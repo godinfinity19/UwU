@@ -27,8 +27,8 @@ function scripted(answers: readonly unknown[], hears = true): Scripted {
 const CLIP = { bytes: new Uint8Array([1, 2, 3]) };
 const SAID = 'اللي خانك مايستاهلش دمعة. قوم واقف تاني.';
 const heard = (said = SAID, language = 'ar-EG') => ({ language, said, about: 'كلام عن التعافي بعد الخيانة.' });
-const youtube = (title = 'اللي خانك مايستاهلش دمعة') => ({ title, text: 'إزاي تقوم تاني بعد ما حد خانك.', tags: ['التعافي', 'الخيانة'] });
-const tiktok = (text = 'قوم واقف تاني، اللي خانك مايستاهلش') => ({ text, tags: ['تعافي'] });
+const youtube = (title = 'اللي خانك مايستاهلش دمعة') => ({ title, text: 'إزاي تقوم تاني', tags: ['التعافي', 'الخيانة'] });
+const tiktok = (text = 'قوم واقف تاني') => ({ text, tags: ['تعافي'] });
 const pass = { faithful: true, safe: true, why: 'ok' };
 const textOf = (ask: EditorAsk | undefined): string => (ask?.parts ?? []).map((part) => (part.kind === 'text' ? part.text : '<clip>')).join('\n');
 
@@ -104,7 +104,7 @@ describe('writeClipWords', () => {
   });
 
   it('sends back a charged word the clip does not say, and keeps the reason when it is not cured', async () => {
-    const model = scripted([{ heard: heard('كلام عن الشغل والفلوس'), platforms: { tiktok: tiktok('لما خانك أقرب الناس') } }, { platforms: {} }]);
+    const model = scripted([{ heard: heard('كلام عن الشغل والفلوس'), platforms: { tiktok: tiktok('خانك أقرب الناس') } }, { platforms: {} }]);
     const result = await writeClipWords(model, { platforms: ['tiktok'], clip: CLIP });
     if (!result.ok) throw new Error(result.error.kind);
     expect(result.value.held).toEqual({ tiktok: 'unsaid' });

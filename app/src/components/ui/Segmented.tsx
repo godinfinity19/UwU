@@ -21,21 +21,23 @@ export type SegItem<T extends string> = {
 
 /**
  * `filter` is the small capsule row that narrows a list. `page` is a page's own tabs, after the owner's frame-14
- * design (2026-11-16): a white paper bar, an icon and a word for each tab, the open one in ink.
+ * design (2026-11-16): a white paper bar, an icon and a word for each tab, the open one in the brand's soft tint
+ * (the owner's word of 2026-12-05: no control is black).
  */
 type Look = 'filter' | 'page';
 
 /**
  * The `page` look: the radii are concentric, the open tab's 14 inside the bar's 20 with 6 between them. The bar sits
- * inside a band of glass, so it is a white tile with no blur of its own (a pane inside a pane is a tile).
+ * inside a band of glass, so it is a white tile with no blur of its own (a pane inside a pane is a tile). The open
+ * tab is the logo's cream with its pink deepened for the words, 7.2:1, and a hairline of its peach.
  */
 const PAGE = {
   bar: 'gap-1 rounded-card bg-white/90 p-1.5 shadow-hair ring-1 ring-[color:var(--paper-line)]',
   /** its side padding is set where it is drawn: `cn` resolves no conflict, so a narrower one cannot be laid over it */
   item: 'flex items-center gap-2.5 rounded-lg px-4 py-3 text-sub font-medium',
-  on: 'text-white',
+  on: 'font-semibold text-brand-700',
   off: 'text-ink-700 hover:bg-ink-50 hover:text-ink-900',
-  pill: 'rounded-lg bg-ink-900 shadow-card',
+  pill: 'rounded-lg bg-brand-50 shadow-hair ring-1 ring-inset ring-brand-200',
 } as const;
 
 /**
@@ -126,8 +128,10 @@ export function Segmented<T extends string>({
   );
 
   const page = look === 'page';
-  // five page tabs and more do not fit one row under 1280 px with their icons: the words stay, the icons wait for room
+  // five page tabs and more do not fit one row under 1280 px with their icons: the words stay, the icons wait for room;
+  // six beside a workflow's picture fit one row only close-set, their icons waiting until 1600 px (measured in Rubik)
   const crowded = page && items.length > 4;
+  const packed = page && items.length > 5;
   return (
     <div
       role="tablist"
@@ -144,7 +148,7 @@ export function Segmented<T extends string>({
       {items.map((item, i) => {
         const active = item.key === value;
         const itemLook = page
-          ? cn(PAGE.item, crowded ? 'sm:px-5 xl:px-6' : 'sm:px-6', active ? PAGE.on : PAGE.off)
+          ? cn(PAGE.item, packed ? undefined : crowded ? 'sm:px-5 xl:px-6' : 'sm:px-6', active ? PAGE.on : PAGE.off)
           : cn(
               'flex items-center justify-center gap-1.5 rounded-full',
               caps ? 'font-mono uppercase tracking-wider' : 'font-medium',
@@ -180,7 +184,7 @@ export function Segmented<T extends string>({
                 className={cn('absolute inset-0 -z-10', page ? PAGE.pill : cn('rounded-full', tone === 'ink' ? 'bg-white' : 'bg-white shadow-hair'))}
               />
             ) : null}
-            {page && item.icon ? <Icon name={item.icon} size={17} className={cn('shrink-0', crowded && 'hidden xl:block')} /> : null}
+            {page && item.icon ? <Icon name={item.icon} size={17} className={cn('shrink-0', packed ? 'hidden min-[1600px]:block' : crowded && 'hidden xl:block')} /> : null}
             {item.mark ? (
               <span aria-hidden className="grid shrink-0 place-items-center">
                 {item.mark}

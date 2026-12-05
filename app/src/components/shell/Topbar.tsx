@@ -213,7 +213,7 @@ function LocaleSwitch() {
           title={LOCALE_META[l].label}
           className={cn(
             'rounded-full px-[9px] py-[4px] font-mono text-mono-lg uppercase transition-colors duration-150 ease-brand',
-            locale === l ? 'bg-ink-900 font-semibold text-white' : 'text-ink-600 hover:text-ink-900',
+            locale === l ? 'bg-white font-semibold text-ink-900 shadow-hair' : 'text-ink-600 hover:text-ink-900',
           )}
         >
           {l}

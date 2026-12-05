@@ -361,8 +361,9 @@ class ClipsKindTest(unittest.TestCase):
         clips.do(work)
         self.assertEqual(steps.facts_handed, [kind.youtube.facts_file(folder / 'work')] * 6)
 
-    def test_a_run_fetches_4k_unless_it_is_asked_for_the_faster_picture(self):
-        for given, lines in (({}, 2160), ({'quality': 'max'}, 2160), ({'quality': 'fast'}, 1440), ({'quality': 'ultra'}, 2160), ({'quality': 7}, 2160)):
+    def test_a_run_fetches_4k_unless_it_is_asked_for_the_faster_or_the_full_hd_picture(self):
+        for given, lines in (({}, 2160), ({'quality': 'max'}, 2160), ({'quality': 'fast'}, 1440), ({'quality': 'fhd'}, 1080),
+                             ({'quality': 'ultra'}, 2160), ({'quality': 7}, 2160)):
             with self.subTest(given=given):
                 steps = Steps(count=1)
                 clips, run, folder, work = self._again(steps, {'link': LINK, 'count': 1, **given})

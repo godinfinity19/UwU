@@ -189,21 +189,6 @@ export function lengthInWords(totalSec: number, locale: Locale = DEFAULT_LOCALE)
   return unitListFmt(locale).format(parts);
 }
 
-/** Decimal, as the media service counts a file (`megabytes = size / 1e6`), largest first. */
-const SIZE_UNITS = [
-  { bytes: 1e9, format: unitFmt('gigabyte', 1) },
-  { bytes: 1e6, format: unitFmt('megabyte', 1) },
-  { bytes: 1e3, format: unitFmt('kilobyte', 0) },
-] as const;
-const bytesFmt = unitFmt('byte', 0);
-
-/** 18_430_000 → "18.4 megabytes" · "18.4 ميغابايت": a file's size in words. */
-export function fileSize(bytes: number, locale: Locale = DEFAULT_LOCALE): string {
-  const size = Math.max(0, bytes);
-  const scale = SIZE_UNITS.find((step) => size >= step.bytes);
-  return scale ? scale.format(locale).format(size / scale.bytes) : bytesFmt(locale).format(size);
-}
-
 /* ── relative time ─────────────────────────────────────────────────────────── */
 
 /** ISO → hours between then and the pinned instant (positive for the past) */

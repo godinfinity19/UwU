@@ -1,17 +1,40 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
-import { useT } from '@/lib/prefs';
+import { useLocale, useT } from '@/lib/prefs';
 import { useDialog } from '@/lib/useDialog';
+import { createWindowStack, placeOf, type WindowEntry, type WindowPlace } from '@/lib/window-stack';
 import { playGenie, pointOf, type GenieRun } from '@/components/motion/genie';
 import { useReduce } from '@/components/motion/reduce';
-import { IconButton } from '@/components/ui/Button';
+import { Button, IconButton } from '@/components/ui/Button';
 import { FitHeight } from '@/components/ui/FitHeight';
+import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
+
+/** The page's one stack of open windows (ADR-149): a window opened from another takes its place, never stands on it. */
+const WINDOWS = createWindowStack();
+const NO_WINDOWS: readonly WindowEntry[] = [];
+
+/**
+ * Where this window stands among the open ones, kept in the stack while it is open. Its title and its close are read
+ * when they are needed, so a window's way back always names the window as it reads now.
+ */
+function useWindowPlace(open: boolean, title: string, onClose: () => void): WindowPlace {
+  const [key] = useState(() => ({}));
+  const latest = useRef({ title, onClose });
+  latest.current = { title, onClose };
+  const entries = useSyncExternalStore(WINDOWS.subscribe, WINDOWS.entries, () => NO_WINDOWS);
+  useEffect(() => {
+    if (!open) return undefined;
+    WINDOWS.push({ key, title: () => latest.current.title, close: () => latest.current.onClose() });
+    return () => WINDOWS.remove(key);
+  }, [open, key]);
+  return placeOf(entries, key);
+}
 
 /**
  * The genie (`components/motion/genie.ts`): the window comes out of the button that opened it and goes back into it.
@@ -69,6 +92,7 @@ export function Modal({
   tall = false,
   fit = false,
   genie = false,
+  aside,
 }: {
   open: boolean;
   onClose: () => void;
@@ -87,6 +111,8 @@ export function Modal({
   fit?: boolean;
   /** opens out of the button that opened it and closes back into it, as a Mac window does into the Dock */
   genie?: boolean;
+  /** a composer's preview: a pane at the window's end, beside the body and as tall as it; first, above it, on a phone */
+  aside?: ReactNode;
 }) {
   const t = useT();
   const titleId = useId();
@@ -94,9 +120,28 @@ export function Modal({
   const reduce = useReduce();
   const folds = genie && !reduce;
   const covered = overlay !== undefined && overlay !== null && overlay !== false;
+  const { below, covered: waiting } = useWindowPlace(open, title, onClose);
+  // the way a window moves aside for the next one and comes back, along the reading's direction
+  const along = useLocale() === 'ar' ? -1 : 1;
+  const closeAll = WINDOWS.closeAll;
 
   useDialog(open, onClose, panel);
   useGenie(open, folds, panel);
+
+  /* A window opened from another takes its place (ADR-149): it slides in from the reading's end while the one under
+     it steps aside and waits hidden; going back, the one under it returns as it was left. A genie window is drawn in
+     and out by its picture, so the window itself only appears and goes. */
+  const entered = folds ? false : reduce ? { opacity: 0 } : below ? { opacity: 0, x: 40 * along } : { opacity: 0, y: 16, scale: 0.985 };
+  const shown = waiting
+    ? { opacity: 0, x: reduce ? 0 : -40 * along, transitionEnd: { visibility: 'hidden' as const } }
+    : { opacity: 1, x: 0, y: 0, scale: 1, visibility: 'visible' as const };
+  const left = folds
+    ? { opacity: 0, transition: { duration: 0 } }
+    : reduce
+      ? { opacity: 0 }
+      : below
+        ? { opacity: 0, x: 40 * along }
+        : { opacity: 0, y: 10, scale: 0.99 };
 
   /* Portalled: `fixed` resolves against the nearest transformed ancestor, and
      every card in this app sits inside a Framer Motion element — so an in-place
@@ -106,26 +151,31 @@ export function Modal({
       <AnimatePresence>
         {open ? (
           <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-4 pt-10 sm:pt-20 no-print">
-          <motion.button
-            type="button"
-            aria-label={t('action.close')}
-            onClick={onClose}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={T.med}
-            className="fixed inset-0 cursor-default bg-ink-900/40 backdrop-blur-[3px]"
-          />
+          {/* one veil for the windows: the first one's; a window opened from it catches a click outside, unseen */}
+          {below ? (
+            <button type="button" aria-label={t('action.close')} tabIndex={-1} onClick={closeAll} className="fixed inset-0 cursor-default" />
+          ) : (
+            <motion.button
+              type="button"
+              aria-label={t('action.close')}
+              onClick={closeAll}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={T.med}
+              className="fixed inset-0 cursor-default bg-ink-900/40 backdrop-blur-[3px]"
+            />
+          )}
           <motion.div
             ref={panel}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
+            inert={waiting}
             style={{ width: '100%', maxWidth: width }}
-            // a genie window is drawn in and out by its picture: the window itself only appears and goes
-            initial={folds ? false : reduce ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={folds ? { opacity: 0, transition: { duration: 0 } } : reduce ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.99 }}
+            initial={entered}
+            animate={shown}
+            exit={left}
             transition={T.swap}
             className={cn(
               // clip, not hidden: a box that hides overflow can still be scrolled by focus, and a field placed outside
@@ -137,22 +187,43 @@ export function Modal({
           >
             {/* A div, not <header>/<footer>: portalled to <body>, those would be a second banner and contentinfo landmark. */}
             <div inert={covered} className="flex shrink-0 items-start gap-4 border-b border-ink-150 px-5 py-4">
-              <div className="min-w-0 flex-1">
+              {below ? (
+                // the way back: Escape does the same, and the close beside the title closes every window
+                <Button size="sm" variant="paper" onClick={onClose} className="shrink-0">
+                  <Icon name="arrow-left" size={13} className="rtl:-scale-x-100" />
+                  {t('action.back')}
+                  <span className="sr-only">
+                    {' — '}
+                    <bdi>{below.title()}</bdi>
+                  </span>
+                </Button>
+              ) : null}
+              <div className={cn('min-w-0 flex-1', below && 'self-center')}>
                 <h2 id={titleId} className="text-sub font-semibold">
                   {title}
                 </h2>
                 {sub ? <p className="mt-1 text-body text-ink-600">{sub}</p> : null}
               </div>
-              <IconButton name="close" label={t('action.close')} size={30} onClick={onClose} />
+              <IconButton name="close" label={t('action.close')} size={30} onClick={below ? closeAll : onClose} />
             </div>
             {bar ? (
               <div inert={covered} className="shrink-0 border-b border-ink-150 px-5 py-3">
                 {bar}
               </div>
             ) : null}
-            <div inert={covered} className={cn('px-5 py-5', tall && 'min-h-0 flex-1 overflow-y-auto')}>
-              {fit ? <FitHeight>{children}</FitHeight> : children}
-            </div>
+            {aside ? (
+              // a composer's two panes: what is made, and at the window's end its preview, as tall as the window
+              <div inert={covered} className={cn('flex flex-col md:flex-row-reverse', tall && 'min-h-0 flex-1')}>
+                <div className="shrink-0 border-b border-ink-150 bg-canvas/70 px-5 py-4 md:w-72 md:overflow-y-auto md:border-b-0 md:border-s md:py-5">
+                  {aside}
+                </div>
+                <div className={cn('min-w-0 flex-1 px-5 py-5', tall && 'min-h-0 overflow-y-auto')}>{fit ? <FitHeight>{children}</FitHeight> : children}</div>
+              </div>
+            ) : (
+              <div inert={covered} className={cn('px-5 py-5', tall && 'min-h-0 flex-1 overflow-y-auto')}>
+                {fit ? <FitHeight>{children}</FitHeight> : children}
+              </div>
+            )}
             {footer ? (
               <div inert={covered} className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-ink-150 bg-white px-5 py-4">
                 {footer}

@@ -19,6 +19,7 @@ import { cn } from '@/lib/cn';
 import { springOf } from '@/lib/motion';
 import { insertMention, matching, mentionAt, type MentionSuggestion } from '@/lib/publishing/mention-handles';
 import { useT } from '@/lib/prefs';
+import { initialOf } from '@/lib/text';
 import { useReduce } from '@/components/motion/reduce';
 
 import { endOf } from './LetterLimit';
@@ -167,7 +168,7 @@ export function useMentionPicker({ field, value, onChange }: { field: { readonly
                   >
                     <span
                       aria-hidden
-                      data-initial={row.handle.slice(0, 1).toUpperCase()}
+                      data-initial={initialOf(row.handle)}
                       className={cn(
                         'grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold before:content-[attr(data-initial)]',
                         row.own ? 'bg-ink-900 text-white' : 'bg-ink-150 text-ink-800',

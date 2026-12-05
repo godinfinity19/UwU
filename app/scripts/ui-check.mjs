@@ -107,7 +107,7 @@ const CONTRAST_LARGE = 3;
 const CONTRAST_PERCENTILE = 0.05;
 /**
  * What is measured of each line box: its middle, without this share at the top and at the bottom.
- * A line box is the font's whole ascent and descent — about 1.5em for IBM Plex Sans Arabic — and
+ * A line box is the font's whole ascent and descent — about 1.5em for IBM Plex Sans Arabic, where this was measured — and
  * its empty top and bottom reached a count chip's border, rose above a 14px badge's circle, and
  * caught the last row of the dock a line slid under: 120 findings, none of them the words (BUG-15).
  */
@@ -189,7 +189,7 @@ function pageUrls(locale) {
  * `returnsTo` names where focus belongs after Escape when that is not the
  * trigger — a dialog opened from a menu item gives focus to the menu's button.
  *
- * `over` says `before` opened a dialog of its own, which this one opens over and leaves open when it closes.
+ * `over` says `before` opened a window of its own, which this one takes the place of (ADR-149) and returns to when it closes.
  *
  * `tab` is a tab of the page to open before anything else, for a control that lives on one that is not shown
  * first. `type` is words to type into a field before the trigger is pressed, for a control that waits for them.
@@ -1462,7 +1462,7 @@ async function checkDialogs(browser) {
           await locate(page, typed.into).fill(typed.text);
         }
         if (dialog.before) await locate(page, dialog.before(locale)).click();
-        // a dialog may open over another one, which `before` opened (`over`): Escape closes the one on top and leaves the rest
+        // a window may open from another one, which `before` opened (`over`): it takes its place, and Escape goes back to it (ADR-149)
         if (dialog.over) await within(page, () => document.querySelector('[role="dialog"]') !== null);
         const under = await page.evaluate(() => document.querySelectorAll('[role="dialog"]').length);
         const trigger = locate(page, dialog.trigger(locale));

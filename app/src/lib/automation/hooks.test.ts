@@ -29,7 +29,7 @@ const { writeLinesFor, WRITE_BUDGET_MS, WRITER_BUSY_WAIT_MS } = await import('./
 const DOOR = { baseUrl: 'https://n8n.shop.example.com', runKey: 'k' };
 const story = (n: number, preview = true) => ({ n, seconds: 30, bytes: 1000, checks: [], preview });
 const stream = () => new ReadableStream<Uint8Array>({ start: (c) => (c.enqueue(new Uint8Array([1, 2, 3])), c.close()) });
-const hook = (line: string, destination = 'التكملة في الستوري الجاية') => ({ ok: true, value: { hook: line, destination, language: 'ar', held: null, by: null, usage: { input: 0, output: 0 } } });
+const hook = (line: string, destination = 'التكملة في الجاية') => ({ ok: true, value: { hook: line, destination, language: 'ar', held: null, by: null, usage: { input: 0, output: 0 } } });
 
 function clock(start = 0) {
   let now = start;
@@ -45,13 +45,13 @@ beforeEach(() => {
 
 describe('writeLinesFor', () => {
   it('asks the writer for each story in order, its small copy alone, and hands each line with where it sends the viewer', async () => {
-    state.write.mockResolvedValueOnce(hook('سطر أول')).mockResolvedValueOnce(hook('سطر تاني', 'الحلقة كاملة على القناة'));
+    state.write.mockResolvedValueOnce(hook('سطر أول')).mockResolvedValueOnce(hook('سطر تاني', 'الحلقة كاملة بالقناة'));
     const out = await writeLinesFor('org', DOOR, 'run-1', [story(2), story(1)], 'passage', clock());
     expect(out).toEqual({
       written: 2,
       lines: [
-        { n: 1, hook: 'سطر أول', destination: 'التكملة في الستوري الجاية' },
-        { n: 2, hook: 'سطر تاني', destination: 'الحلقة كاملة على القناة' },
+        { n: 1, hook: 'سطر أول', destination: 'التكملة في الجاية' },
+        { n: 2, hook: 'سطر تاني', destination: 'الحلقة كاملة بالقناة' },
       ],
     });
     expect(state.clip.mock.calls.map((call) => call[2])).toEqual(['clip-1-preview.mp4', 'clip-2-preview.mp4']);
@@ -62,7 +62,7 @@ describe('writeLinesFor', () => {
     const out = await writeLinesFor('org', DOOR, 'run-1', [story(1), story(2)], 'highlights', clock());
     expect(out.written).toBe(0);
     expect(out.lines.map((line) => line.hook)).toEqual(['', '']);
-    expect(out.lines[0]?.destination).toBe('الحلقة كاملة على القناة');
+    expect(out.lines[0]?.destination).toBe('الحلقة كاملة بالقناة');
     expect(state.clip).not.toHaveBeenCalled();
   });
 
@@ -99,8 +99,8 @@ describe('writeLinesFor', () => {
   });
 
   it('gives the plain line, never an empty hook with the writer’s destination, when the room held the writer’s line', async () => {
-    state.write.mockResolvedValueOnce({ ok: true, value: { hook: null, destination: 'الحلقة كاملة على القناة', language: 'ar', held: 'insult', by: null, usage: { input: 0, output: 0 } } });
+    state.write.mockResolvedValueOnce({ ok: true, value: { hook: null, destination: 'الحلقة كاملة بالقناة', language: 'ar', held: 'insult', by: null, usage: { input: 0, output: 0 } } });
     const out = await writeLinesFor('org', DOOR, 'run-1', [story(1)], 'highlights', clock());
-    expect(out).toEqual({ written: 0, lines: [{ n: 1, hook: '', destination: 'الحلقة كاملة على القناة' }] });
+    expect(out).toEqual({ written: 0, lines: [{ n: 1, hook: '', destination: 'الحلقة كاملة بالقناة' }] });
   });
 });

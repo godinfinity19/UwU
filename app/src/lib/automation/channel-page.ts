@@ -4,7 +4,7 @@ import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
 import { listAccounts } from '@/lib/publishing/accounts';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
-import type { SourceChoice } from './automations';
+import { sourceChoicesOf, type SourceChoice } from './automations';
 import { listSource, openSource, type SourceVideo } from './sources';
 
 /**
@@ -35,9 +35,7 @@ export type ChannelAsk = { readonly accountId: string | null; readonly after: st
 export async function readChannelPage(orgId: string, ask: ChannelAsk, nowMs: number): Promise<ChannelPage | Failure> {
   const accounts = await listAccounts(orgId);
   if (isFailure(accounts)) return accounts;
-  const channels = accounts
-    .filter((account) => account.platform === 'youtube' && account.status === 'connected')
-    .map((account) => ({ id: account.id, name: account.name, handle: account.handle }));
+  const channels = sourceChoicesOf(accounts);
   if (ask.accountId !== null && !channels.some((channel) => channel.id === ask.accountId)) return fail('err.notFound');
   if (channels.length === 0) return { channels, accountId: null, videos: [], cursor: null, more: false, watchedSince: null };
 

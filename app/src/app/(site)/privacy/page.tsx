@@ -31,11 +31,15 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
  * says a clip may pass to its platform when an automation publishes it,
  * section 3 publishes by itself on what was chosen when an automation was
  * turned on, and section 5 lists a source channel's videos.
+ *
+ * A YouTube channel's handle and picture address came with ADR-146 at the
+ * owner's word on 2026-12-04 (ISSUES `PRD-52`): section 2's publishing
+ * accounts item names them, and that the picture itself is not stored.
  */
 export const metadata: Metadata = sitePageMetadata('/privacy')
 
 const CONTENT_EN = `<h1>Privacy Policy</h1>
-<p>Last updated: November 28, 2026 · Effective date: October 23, 2026</p>
+<p>Last updated: December 4, 2026 · Effective date: October 23, 2026</p>
 
 <h2>1. Who We Are</h2>
 <p><strong>UwUMat9</strong> ("we", "us", "our") is an automation control plane operated by <strong>UwU Technologies LLC</strong>. It connects the automation engine you run (such as your own n8n instance), installs workflows on it at your request, shows you the status of the runs and, when you connect accounts to publish to (a Facebook Page and the Instagram account linked to it, a YouTube channel, or a TikTok, Snapchat, X, Pinterest or Vimeo account), publishes the clips you choose to them. For any privacy question, contact us at <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
@@ -46,7 +50,7 @@ const CONTENT_EN = `<h1>Privacy Policy</h1>
   <li><strong>Workspace information:</strong> your workspace's name, its members, their roles and pending invitations.</li>
   <li><strong>Engine connections:</strong> the address of each engine you connect, the label you give it, and the API key you enter for it. The key is encrypted before it is stored (section 6) and is never shown back to you.</li>
   <li><strong>Workflows and runs:</strong> which workflows we installed for you, and for each run on a connected engine its workflow name, status, start and end times, and the error message the engine reported, if any.</li>
-  <li><strong>Publishing accounts:</strong> when you connect an account to publish to (a Facebook Page, a YouTube channel, or a TikTok, Snapchat, X, Pinterest or Vimeo account), its id and its name or username on that platform, who connected it and when, and the access token the platform issued for it, with the token that renews it where the platform issues one. For a Facebook Page, this includes the id and username of the Instagram professional account linked to it. Tokens are encrypted before they are stored (section 6) and are sent only to the platform that issued them. We never store your own Facebook sign-in: if you manage several Pages, it is kept encrypted in your browser for at most ten minutes while you choose one.</li>
+  <li><strong>Publishing accounts:</strong> when you connect an account to publish to (a Facebook Page, a YouTube channel, or a TikTok, Snapchat, X, Pinterest or Vimeo account), its id and its name or username on that platform, who connected it and when, and the access token the platform issued for it, with the token that renews it where the platform issues one. For a Facebook Page, this includes the id and username of the Instagram professional account linked to it. For a YouTube channel, this includes its handle and the address of its picture on YouTube, so the product shows which channel is connected; the picture itself is not stored. Tokens are encrypted before they are stored (section 6) and are sent only to the platform that issued them. We never store your own Facebook sign-in: if you manage several Pages, it is kept encrypted in your browser for at most ten minutes while you choose one.</li>
   <li><strong>Publications:</strong> for each clip you publish, which clip went to which account, its status, the post's id and link on that platform, the words and the platform's own options you sent with it (such as a title, who may watch it, or a board), the time it is scheduled for, and who published it and when. We do not keep the video.</li>
   <li><strong>Source channel:</strong> when you choose a YouTube channel as the source of an automation, the id, title and publication time of each of its videos, whether it is one the automation works on, and which of them were worked on. We do not keep the videos.</li>
   <li><strong>Server requests:</strong> what you tell us when you ask for a managed server.</li>
@@ -120,7 +124,7 @@ const CONTENT_EN = `<h1>Privacy Policy</h1>
 <p>Questions or requests: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
 const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
-<p>آخر تحديث: 28 نوفمبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
+<p>آخر تحديث: 4 ديسمبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
 <p><em>العربية ترجمة استرشادية، والنسخة الإنجليزية هي المرجع.</em></p>
 
 <h2>1. من نحن</h2>
@@ -132,7 +136,7 @@ const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
   <li><strong>بيانات مساحة العمل:</strong> اسم مساحة العمل وأعضاؤها وأدوارهم والدعوات المعلّقة.</li>
   <li><strong>اتصالات المحرّكات:</strong> عنوان كل محرّك تربطه، والاسم الذي تعطيه له، ومفتاح API الذي تدخله. المفتاح يُشفَّر قبل حفظه (البند 6) ولا يُعرض لك مرة أخرى.</li>
   <li><strong>المسارات والتشغيلات:</strong> المسارات التي ثبّتناها لك، ولكل تشغيل على محرّك متصل: اسم المسار وحالته ووقت بدايته ونهايته ورسالة الخطأ التي أبلغ عنها المحرّك إن وُجدت.</li>
-  <li><strong>حسابات النشر:</strong> حين تربط حسابًا للنشر عليه (صفحة Facebook، أو قناة YouTube، أو حساب TikTok أو Snapchat أو X أو Pinterest أو Vimeo) نحفظ رقمه واسمه أو اسم المستخدم فيه على تلك المنصة، ومن ربطه ومتى، ورمز الوصول الذي أصدرته المنصة له، ومعه رمز التجديد حين تصدره المنصة. وفي صفحة Facebook يشمل ذلك رقم حساب Instagram الاحترافي المرتبط بها واسم المستخدم فيه. الرموز تُشفَّر قبل حفظها (البند 6) ولا تُرسَل إلا إلى المنصة التي أصدرتها. ولا نحفظ تسجيل دخولك أنت إلى Facebook أبدًا: إن كنت تدير أكثر من صفحة، يبقى مشفّرًا في متصفّحك عشر دقائق على الأكثر حتى تختار واحدة.</li>
+  <li><strong>حسابات النشر:</strong> حين تربط حسابًا للنشر عليه (صفحة Facebook، أو قناة YouTube، أو حساب TikTok أو Snapchat أو X أو Pinterest أو Vimeo) نحفظ رقمه واسمه أو اسم المستخدم فيه على تلك المنصة، ومن ربطه ومتى، ورمز الوصول الذي أصدرته المنصة له، ومعه رمز التجديد حين تصدره المنصة. وفي صفحة Facebook يشمل ذلك رقم حساب Instagram الاحترافي المرتبط بها واسم المستخدم فيه. وفي قناة YouTube يشمل ذلك معرّفها وعنوان صورتها على YouTube، ليظهر في المنتج أيّ قناة مربوطة؛ أمّا الصورة نفسها فلا نحفظها. الرموز تُشفَّر قبل حفظها (البند 6) ولا تُرسَل إلا إلى المنصة التي أصدرتها. ولا نحفظ تسجيل دخولك أنت إلى Facebook أبدًا: إن كنت تدير أكثر من صفحة، يبقى مشفّرًا في متصفّحك عشر دقائق على الأكثر حتى تختار واحدة.</li>
   <li><strong>المنشورات:</strong> لكل مقطع تنشره: أيّ مقطع ذهب إلى أيّ حساب، وحالته، ورقم المنشور ورابطه على تلك المنصة، والنص وخيارات المنصة التي أرسلتها معه (مثل العنوان، ومن يمكنه المشاهدة، أو اللوحة)، والموعد المجدول له، ومن نشره ومتى. ولا نحتفظ بالفيديو.</li>
   <li><strong>القناة المصدر:</strong> حين تختار قناة YouTube مصدرًا لأتمتة، نحفظ رقم كل فيديو فيها وعنوانه ووقت نشره، وهل هو من الفيديوهات التي تعمل عليها الأتمتة، وأيّها عُمل عليه. ولا نحتفظ بالفيديوهات.</li>
   <li><strong>طلبات الخوادم:</strong> ما تخبرنا به حين تطلب خادمًا مُدارًا.</li>

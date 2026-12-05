@@ -199,10 +199,17 @@ export function StoryDialog({
       tall
       fit
       genie
-      width={960}
+      width={1040}
       onClose={onClose}
       title={many ? t('pub.story.windowAll') : t('pub.story.windowOne', { n: first.n })}
       bar={<Stepper current={step} done={done} onGo={go} steps={STORY_STEPS} />}
+      aside={
+        <PreviewColumn>
+          {/* a story of its own each time another is shown: its video starts from its own beginning */}
+          <ClipPreview key={story.n} src={story.preview} poster={story.poster} seconds={story.seconds} overlay={overlay} picture={null} />
+          {many ? <StoryStepper at={shown} stories={stories} total={total} onShow={setShown} /> : null}
+        </PreviewColumn>
+      }
       overlay={
         sending ? (
           <SendOverlay
@@ -242,7 +249,7 @@ export function StoryDialog({
               </Button>
             )}
             {next ? (
-              <Button variant="ink" onClick={() => go(next)}>
+              <Button variant="solid" onClick={() => go(next)}>
                 {t('pub.step.next')}
               </Button>
             ) : sending ? null : (
@@ -255,13 +262,6 @@ export function StoryDialog({
         </div>
       }
     >
-      <div className="grid gap-x-6 gap-y-4 md:grid-cols-[13.5rem_minmax(0,1fr)]">
-        <PreviewColumn>
-          {/* a story of its own each time another is shown: its video starts from its own beginning */}
-          <ClipPreview key={story.n} src={story.preview} poster={story.poster} seconds={story.seconds} overlay={overlay} picture={null} />
-          {many ? <StoryStepper at={shown} stories={stories} total={total} onShow={setShown} /> : null}
-        </PreviewColumn>
-
         <div className="relative min-w-0">
           <Swap id={step} direction={stepDirection}>
             {step === 'publish' ? (
@@ -302,7 +302,6 @@ export function StoryDialog({
             )}
           </Swap>
         </div>
-      </div>
     </Modal>
   );
 }

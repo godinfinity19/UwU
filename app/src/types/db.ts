@@ -187,6 +187,12 @@ export type PublishingAccountRow = {
   connected_by: string | null
   connected_at: string
   updated_at: string
+  /** a YouTube channel's picture address, on YouTube's picture hosts only (0030); read by the control plane alone */
+  picture_url: string | null
+  /** when the name, handle and picture were last read from the platform (0030): read again before 30 days */
+  identity_at: string | null
+  /** when the sign-in stopped being accepted (status 'error', 0030); null while it works */
+  error_since: string | null
 }
 
 /** 0020's five, and 0023's three: waiting for its time, in an A/B test, called off before its time (ADR-117) */

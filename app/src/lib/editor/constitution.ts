@@ -15,7 +15,7 @@ import { WRITING } from './platforms';
  * written under one set of rules are never mistaken for words written under another.
  */
 
-export const RULES_VERSION = '2026-11-26.1';
+export const RULES_VERSION = '2026-12-04.1';
 
 export const CONSTITUTION = `You are the editor of a short-video studio. A clip was cut from a longer video. You hear what is said in it and you write the words it is published with.
 
@@ -55,7 +55,7 @@ function rulesOf(platform: PublishingPlatform): string {
   if (rules.title) lines.push(`- title: required, one line, at most ${rules.title.max} characters; aim for about ${rules.title.aim} or fewer.`);
   else lines.push('- title: none. Do not write one.');
   const together = rules.tags.kind === 'hashtags' ? ', counted together with its hashtags' : '';
-  lines.push(`- text: required, at most ${rules.text.max} ${unit}${together}; aim for about ${rules.text.aim} characters or fewer.`);
+  lines.push(`- text: required, at most ${rules.text.words} words, hashtags not counted, and at most ${rules.text.max} ${unit}${together}. Fewer words that say it are better than more.`);
   if (rules.tags.kind === 'hashtags') lines.push(`- tags: hashtags without the # sign, no spaces inside one; about ${rules.tags.aim}, never more than ${rules.tags.aim + 2}. Put them in "tags", not in the text.`);
   if (rules.tags.kind === 'keywords') lines.push(`- tags: search phrases, plain words with no # sign; about ${rules.tags.aim}, never more than ${rules.tags.aim + 2}.`);
   if (rules.tags.kind === 'none') lines.push('- tags: none. Leave the list empty.');

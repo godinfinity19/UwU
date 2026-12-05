@@ -13001,3 +13001,271 @@ entries:
     evidence: >-
       ISSUES INF-24, note of 2026-11-30.
 ```
+
+## 2026-12-04 · claude/storyx · A channel shown by its face, and Google's suspended quota review
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Required both YouTube scopes at sign-in, revoking a grant that lacks either before the channel is read.
+    why: >-
+      Full automation's source list and a published clip's processing status need the read scope; a channel connected
+      without it could publish but never be a source, and would fail later where the person cannot see why. Google's
+      reviewer will try exactly these two scopes.
+    evidence: >-
+      lib/publishing/sign-in/youtube.ts; sign-in.test.ts, one case per missing scope, each revoking and keeping nothing.
+  - kind: decision
+    what: >-
+      Kept only YouTube's own picture address and served the picture through a route on this origin, never handing the
+      address to a page.
+    why: >-
+      A page that names a third-party address makes every visitor's browser talk to YouTube's hosts; the route reads
+      only what the organisation kept and bounds what this origin serves (first bytes, size, no redirect), as a clip's
+      video picture already does.
+    evidence: >-
+      lib/publishing/account-picture.ts; the picture route's three tests; the check in migration 0030.
+  - kind: rejected
+    what: >-
+      next/image for the channel's face.
+    why: >-
+      On Workers /_next/image returns the original file, so it bounds nothing that the route does not already bound.
+    evidence: >-
+      CLAUDE.md, the public site's note on the Logomark.
+  - kind: rejected
+    what: >-
+      A YouTube link of its own beside the channel's name.
+    why: >-
+      Two tab stops to the same page; face and name as one link is the larger target, and YouTube's logo stays as a
+      badge on the face.
+    evidence: >-
+      components/ui/ChannelIdentity.tsx.
+  - kind: decision
+    what: >-
+      Added identity_at and error_since now and logged the 30-day refresh pass as W-150 instead of building it.
+    why: >-
+      YouTube's policies (III.E.4) ask for a refresh or a deletion within 30 days; the columns make the pass one query,
+      the pass itself was not in the owner's order, and recording it keeps the gap in front of the reply to Google.
+    evidence: >-
+      supabase/migrations/0030_account_identity.sql; ISSUES W-150.
+  - kind: measurement
+    what: >-
+      Read the quota form's claims against the tree; the cover by thumbnails.set, push notifications and the 30-day
+      refresh are described there and not built.
+    why: >-
+      The reply to Google must say what is built; a claim a reviewer finds unbuilt puts at risk the verification the
+      owner protects.
+    evidence: >-
+      ISSUES W-150, W-151 and W-146.
+  - kind: decision
+    what: >-
+      Left the privacy policy unchanged and drafted the sentence that names a channel's handle and picture for the
+      owner's word; the deploy waits on it.
+    why: >-
+      The policy's publishing-accounts item names an account's id and name but no picture, and legal text changes only
+      at the owner's word, with the sentence quoted before it is changed.
+    evidence: >-
+      app/src/app/(site)/privacy/page.tsx, the English and Arabic items; ISSUES PRD-52.
+  - kind: decision
+    what: >-
+      Numbered the decision ADR-146 and moved the banner past the ids taken on the unmerged Onlook branch.
+    why: >-
+      ADR-144 is burned and ADR-145 and ME-198 are used on UwU/wix-drag-drop-builder-66f5ae; reusing them would collide
+      when that branch merges.
+    evidence: >-
+      The ISSUES banner; that branch's DECISIONS and ISSUES.
+  - kind: deviation
+    what: >-
+      The design skill's context launcher was refused by the shell's allowlist, so the design context was read from the
+      project's own contract instead.
+    why: >-
+      The project keeps no PRODUCT.md or DESIGN.md; its binding design contract is the Liquid Glass section of
+      CLAUDE.md, and the skill's craft floor was read before the UI edits, as its fallback says.
+    evidence: >-
+      The skill's fallback instruction; CLAUDE.md, the design contract.
+  - kind: deviation
+    what: >-
+      The full automation band's source button holding a chosen channel was not seen in the design preview.
+    why: >-
+      The preview's switch and checkbox, pressed from a script, did not save the automation, so the band never showed a
+      channel; the same component and its unlinked form were seen in the settings window's field and the other places.
+    evidence: >-
+      full-clips.tsx and full-storyx.tsx render ChannelIdentity with linked false.
+  - kind: measurement
+    what: >-
+      Typecheck clean, the app's 216 test files and 2,209 tests pass, lint clean, no dead class.
+    why: >-
+      A feature is not done until its tests pass, and the record carries the numbers rather than the word.
+    evidence: >-
+      npm run typecheck, npx vitest run, next lint, scripts/check-dead-classes.mjs, in this session.
+```
+
+## 2026-12-04 · claude/storyx · The graph's stamp, again
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Ran graphify update before committing the change, to write the report's graph findings, so the push stopped on a
+      stamp left at the previous commit.
+    why: >-
+      ISSUES section 3 says to run it after the last code commit, and ME-129 already records the same slip four times;
+      graphify writes nothing when the code's shape has not changed, even with --force, so the stamp cannot move
+      without a new code change.
+    evidence: >-
+      The pre-push gate's failure naming ae0f71f4 against 067ca717; ME-129, its fifth time.
+  - kind: decision
+    what: >-
+      Cleared it the written way, with a code change that was owed: one initialOf in lib/text.ts for the five ways five
+      components worked out a painted initial.
+    why: >-
+      The fifth copy was this branch's own. The others broke a name that opens with an emoji or a flag and showed an
+      underscore for such a handle, and the new one upper-cased by the browser's language, which a Turkish browser
+      would draw differently from the server's render. Writing the stamp by hand or deleting the report would hide the
+      evidence the gate reads.
+    evidence: >-
+      lib/text.test.ts, four new tests red before the function and green after; ISSUES section 3, the graph trap.
+```
+
+## 2026-12-05 · claude/storyx · The owner's eleven points on the Long to Shorts page
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A draft made public later is found by asking YouTube again about a watched source's waiting videos, on a
+      schedule that thins out with the video's age, instead of re-reading the channel's list.
+    why: >-
+      A video first seen as a draft was kept as not public and the source list never described a kept video again,
+      so it was never given a job (BUG-44). videos.list takes fifty ids for one quota unit, and a video goes public
+      mostly in its first hours, so every 15 minutes on its first day, hourly in its first week and twice a day after
+      covers the likely moments at a small cost; five sources a minute keeps one organisation from taking the lane.
+    evidence: >-
+      292c4ae; sources.test.ts and watch.test.ts; ISSUES CL-152.
+  - kind: decision
+    what: >-
+      Full HD 1080 is a third quality a run may ask for (fhd), and the control plane ships before the media service.
+    why: >-
+      The owner asked for it (point 9); it is the lightest download and the shortest wait while every clip stays
+      1080 by 1920. A service older than 0.6.0 reads fhd as unknown and fetches 4K, so shipping the dashboard first
+      breaks nothing; it only runs slower until the install.
+    evidence: >-
+      0207871; addons/media/uwu_media/kinds/clips.py; ISSUES CL-156.
+  - kind: decision
+    what: >-
+      Rubik replaces IBM Plex Sans Arabic as the one face for both scripts, under the same variable and weights.
+    why: >-
+      The owner asked for soft faces in English and Arabic; Rubik draws both as one family, so a mixed line keeps one
+      colour and height, and keeping the variable name meant no call site changed.
+    evidence: >-
+      b1af67d; DECISIONS ADR-147.
+  - kind: rejected
+    what: >-
+      Two faces, a soft Latin beside a soft Arabic.
+    why: >-
+      A line that mixes the scripts would change colour and x-height mid-sentence, and two families cost two
+      downloads.
+    evidence: >-
+      DECISIONS ADR-147, alternatives.
+  - kind: decision
+    what: >-
+      Descriptions, hooks and destination lines hold three words; more words are sent back to be rewritten, never cut.
+    why: >-
+      The owner's point 5 and his later yes for the destination lines. A cut sentence reads broken in front of a
+      viewer, and a provider's schema enforces no length, so the code holds the rule and tells the model.
+    evidence: >-
+      9aa7b55, 949b7d0; guard.ts, hook-fit.ts and their tests; ISSUES CL-155.
+  - kind: decision
+    what: >-
+      History became cards that carry their state on their edge and the route of their clips, and the three figure
+      cards became an Insights tab with a 30-day chart.
+    why: >-
+      The owner read badges, pills and three numbers as slop and asked for the figures gone and a professional graph;
+      the edge says where a video stands without a word on every row, while a dot and a word stay for those who do not
+      see colour.
+    evidence: >-
+      ec013b9, 62bd9da; history-model.test.ts, insights-model.test.ts; DECISIONS ADR-148.
+  - kind: rejected
+    what: >-
+      A page-wide Clips or Stories mode over the channel's videos.
+    why: >-
+      One more mode to remember, on an area the owner called very complicated; the format belongs to the video, so
+      each card offers both.
+    evidence: >-
+      0c35a06; channel-videos.tsx.
+  - kind: decision
+    what: >-
+      A window opened from another takes its place with Back, and a click outside closes them all.
+    why: >-
+      The owner's point 10. Two stacked windows meant two veils and two closes; a stack that replaces keeps the first
+      window as it was, hidden and inert, so Back returns to the person's place.
+    evidence: >-
+      70d8b39; window-stack.test.ts; DECISIONS ADR-149.
+  - kind: decision
+    what: >-
+      The Automation tab's controls read the automation once and hand the list beside them what they read.
+    why: >-
+      Two reads could disagree, a switch saying on beside a list from before; the callback is held in a ref so an
+      inline function causes no second read.
+    evidence: >-
+      0c35a06; full-storyx.tsx useTellHeard.
+  - kind: decision
+    what: >-
+      The cinematic cover (point 6) was not built this round; the plan and the decisions it needs went to the
+      register and the owner.
+    why: >-
+      Keeping a cover with its clip changes the one n8n workflow, which he is told about before it changes; a
+      generated background costs per picture on the customer's key and sends a face to be generated, which needs a
+      privacy sentence; Instagram takes a picture only from a public address. The 540-pixel poster at one second the
+      service already draws is not a cover.
+    evidence: >-
+      ISSUES PRD-32, PRD-33, W-151; docs/research/clip-covers.md.
+  - kind: measurement
+    what: >-
+      Media 0.6.0 could not be installed on customer zero, the SSH door timed out twice while the tunnel answered 200.
+    why: >-
+      The firewall admits the owner's home address only and it changed again; the install and its check go together,
+      so it waits for his step rather than being half done.
+    evidence: >-
+      ssh with ConnectTimeout 15 and 30, both Connection timed out; curl healthz 200; ISSUES INF-37.
+  - kind: decision
+    what: >-
+      INF-20 was closed by what happened on 2026-11-28, not by new work.
+    why: >-
+      Its closing condition was the server reporting 0.3.1; 0.5.0, installed that day, carries the same fix, so the
+      row had been true-closed for a week.
+    evidence: >-
+      git merge-base --is-ancestor df9217d 6bf4ea0; ISSUES CL-157.
+  - kind: measurement
+    what: >-
+      Insights counts only the runs the page loaded, the organisation's newest 200.
+    why: >-
+      An aggregate drawn from a loaded page undercounts once there are more rows than the page holds, and the chart
+      would say nothing; it is registered rather than hidden.
+    evidence: >-
+      app/src/lib/workspace/load.ts LIMITS.runs 200; insights-model.ts insightsOf; ISSUES W-152.
+  - kind: mistake
+    what: >-
+      Ran check-dead-classes without --no-build while the design preview's next dev ran from the same folder.
+    why: >-
+      The script builds into app/.next by default, and the preview then answered HTTP 500 until it was restarted.
+    evidence: >-
+      scripts/check-dead-classes.mjs BUILD_CMD; ISSUES ME-199 and the section 3 trap.
+  - kind: deviation
+    what: >-
+      The memory files were written once, after twelve code commits, and four commit subjects named ids before their
+      rows existed (BUG-44, ADR-147, ADR-148, ADR-149).
+    why: >-
+      The owner asked for everything to be finished and then committed and deployed, so the records were written in
+      one pass; but an id in a commit subject is a claim a parallel session cannot see, which ADR-047 exists to
+      prevent. The lesson went to ROADMAP.
+    evidence: >-
+      git log origin/main..HEAD; memory-check failing ISSUES and CHANGELOG as 12 commits behind before this pass.
+  - kind: measurement
+    what: >-
+      The register's counts after this pass are 67 open and 156 closed, with 120 weak and 190 written lessons.
+    why: >-
+      memory-check derives them from the rows, and the header must match.
+    evidence: >-
+      node scripts/memory-check.mjs on this branch.
+```

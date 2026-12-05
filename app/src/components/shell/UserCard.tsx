@@ -8,6 +8,7 @@ import { LOCALES, LOCALE_META } from '@/lib/i18n';
 import { EASE } from '@/lib/motion';
 import type { MemberRole } from '@/lib/org/types';
 import { usePrefs, useT } from '@/lib/prefs';
+import { initialOf } from '@/lib/text';
 import { usePopover } from '@/lib/usePopover';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
@@ -247,7 +248,7 @@ export function PersonMark({ name, url, size }: { name: string; url: string | nu
   return (
     <span
       aria-hidden
-      data-initial={name.trim().slice(0, 1).toUpperCase()}
+      data-initial={initialOf(name)}
       className="grid shrink-0 place-items-center rounded-full bg-ink-900 font-semibold text-white shadow-hair before:content-[attr(data-initial)]"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}
     />

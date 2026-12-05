@@ -3,9 +3,9 @@
 import type { JSX } from 'react';
 
 import { fail, ok } from '@/lib/action-result';
-import type { ClipsAutomationView, StoryAutomationView } from '@/lib/automation/automations';
+import type { ClipsAutomationView, SourceChoice, StoryAutomationView } from '@/lib/automation/automations';
 import type { SourceVideo } from '@/lib/automation/sources';
-import type { ClipsSettings, StoriesSettings } from '@/lib/automation/settings';
+import { defaultClipsSettings, defaultStoriesSettings, type ClipsSettings, type StoriesSettings } from '@/lib/automation/settings';
 import type { WrittenWords } from '@/lib/editor/words';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
@@ -29,6 +29,7 @@ import { clipFiles, type ClipsAnswer } from '@/app/(dashboard)/workflows/clips-m
 import { ClipsSourceProvider, type ClipsSource } from '@/app/(dashboard)/workflows/clips-source';
 import { LongToShortsView } from '@/app/(dashboard)/workflows/long-to-shorts/long-to-shorts-view';
 import type { RunPublishing } from '@/app/(dashboard)/workflows/publish-actions';
+import type { PublishedByRun } from '@/lib/publishing/published';
 import type { PublishingPlatform } from '@/types/db';
 
 /**
@@ -57,6 +58,15 @@ const PASSAGE_SECONDS = [27.4, 29.1, 24.8, 30, 26.2, 28.7, 22.9, 29.6];
 const STILL = '/brand/eco-hero-640.webp';
 /** And the clip the player plays is the hero's own loop: a real video, with no server to ask. */
 const MOVING = '/brand/eco-hero.webm';
+
+/**
+ * The fixture's two YouTube channels as full automation offers them: the first with a picture (the hero's, since a
+ * channel's own comes through the account's route), the second without one, so both faces can be seen.
+ */
+const PREVIEW_CHANNELS = [
+  { id: 'a0000000-0000-4000-8000-0000000000y1', name: 'Fardous TAROT', handle: '@fardoustarot', picture: STILL, link: 'https://www.youtube.com/channel/UCa1b2c3d4e5f6g7h8i9j0kL' },
+  { id: 'a0000000-0000-4000-8000-0000000000y2', name: 'قناة الحكايات', handle: '@hekayat', picture: null, link: 'https://www.youtube.com/channel/UCb2c3d4e5f6g7h8i9j0kLm1' },
+] as const satisfies readonly SourceChoice[];
 
 const view = (status: ClipsRunView['status'], progress: unknown, rest: Partial<ClipsRunView> = {}): ClipsRunView => ({
   status,
@@ -110,11 +120,11 @@ const INSTAGRAM_ACCOUNT = FIXTURE_INSTAGRAM_ACCOUNT;
 /**
  * The fixture organisation publishes to a Page and the Instagram account linked to it, a YouTube channel, a TikTok
  * account, a Snapchat public profile, an X account, a Pinterest account and a Vimeo account: clip 1 is up on the Page
- * and on its way to Instagram.
+ * and on YouTube and on its way to Instagram; clip 3 is up on X and TikTok refused it.
  */
 const PUBLISHING: RunPublishing = {
   accounts: [
-    { id: PAGE_ACCOUNT, platform: 'facebook', name: 'Corner Shop', handle: null, parentId: null, status: 'connected', connectedAt: '2026-11-13T09:00:00.000Z' },
+    { id: PAGE_ACCOUNT, platform: 'facebook', name: 'Corner Shop', handle: null, parentId: null, status: 'connected', connectedAt: '2026-11-13T09:00:00.000Z', picture: null, link: null },
     {
       id: INSTAGRAM_ACCOUNT,
       platform: 'instagram',
@@ -123,6 +133,8 @@ const PUBLISHING: RunPublishing = {
       parentId: PAGE_ACCOUNT,
       status: 'connected',
       connectedAt: '2026-11-13T09:00:00.000Z',
+      picture: null,
+      link: null,
     },
     {
       id: FIXTURE_YOUTUBE_ACCOUNT,
@@ -132,6 +144,8 @@ const PUBLISHING: RunPublishing = {
       parentId: null,
       status: 'connected',
       connectedAt: '2026-11-18T09:00:00.000Z',
+      picture: null,
+      link: null,
     },
     {
       id: FIXTURE_TIKTOK_ACCOUNT,
@@ -141,6 +155,8 @@ const PUBLISHING: RunPublishing = {
       parentId: null,
       status: 'connected',
       connectedAt: '2026-11-18T09:00:00.000Z',
+      picture: null,
+      link: null,
     },
     {
       id: FIXTURE_SNAPCHAT_ACCOUNT,
@@ -150,6 +166,8 @@ const PUBLISHING: RunPublishing = {
       parentId: null,
       status: 'connected',
       connectedAt: '2026-11-18T09:00:00.000Z',
+      picture: null,
+      link: null,
     },
     {
       id: FIXTURE_X_ACCOUNT,
@@ -159,6 +177,8 @@ const PUBLISHING: RunPublishing = {
       parentId: null,
       status: 'connected',
       connectedAt: '2026-11-18T09:00:00.000Z',
+      picture: null,
+      link: null,
     },
     {
       id: FIXTURE_PINTEREST_ACCOUNT,
@@ -168,6 +188,8 @@ const PUBLISHING: RunPublishing = {
       parentId: null,
       status: 'connected',
       connectedAt: '2026-11-18T09:00:00.000Z',
+      picture: null,
+      link: null,
     },
     {
       id: FIXTURE_VIMEO_ACCOUNT,
@@ -177,6 +199,8 @@ const PUBLISHING: RunPublishing = {
       parentId: null,
       status: 'connected',
       connectedAt: '2026-11-25T09:00:00.000Z',
+      picture: null,
+      link: null,
     },
   ],
   publications: [
@@ -201,6 +225,41 @@ const PUBLISHING: RunPublishing = {
       error: null,
       scheduledFor: null,
       updatedAt: '2026-11-13T10:05:00.000Z',
+    },
+    {
+      // clip 1 is up on YouTube too, so its logos stand two side by side with their one check
+      id: 'b0000000-0000-4000-8000-000000000006',
+      accountId: FIXTURE_YOUTUBE_ACCOUNT,
+      runId: MADE,
+      clipNumber: 1,
+      status: 'published',
+      permalink: 'https://www.youtube.com/shorts/dQw4w9WgXcQ',
+      error: null,
+      scheduledFor: null,
+      updatedAt: '2026-11-13T10:07:00.000Z',
+    },
+    {
+      // clip 3 is up on X and TikTok refused it, so the card shows its soft warm frame and why
+      id: 'b0000000-0000-4000-8000-000000000007',
+      accountId: FIXTURE_X_ACCOUNT,
+      runId: MADE,
+      clipNumber: 3,
+      status: 'published',
+      permalink: 'https://x.com/cornershop/status/1',
+      error: null,
+      scheduledFor: null,
+      updatedAt: '2026-11-13T10:08:00.000Z',
+    },
+    {
+      id: 'b0000000-0000-4000-8000-000000000008',
+      accountId: FIXTURE_TIKTOK_ACCOUNT,
+      runId: MADE,
+      clipNumber: 3,
+      status: 'failed',
+      permalink: null,
+      error: 'pub.err.limit',
+      scheduledFor: null,
+      updatedAt: '2026-11-13T10:09:00.000Z',
     },
     {
       // clip 2 waits for its time on Instagram, so the list shows a scheduled one and its "Call off"
@@ -343,21 +402,23 @@ function previewHooks(onBurn: () => void): NonNullable<ClipsSource['hooks']> {
   };
 }
 
+/** An automation and its last videos as a source starts from: none until it is saved on, unless one is handed in. */
+type AutomationStart<V extends { automation: unknown; recent: unknown }> = Pick<V, 'automation' | 'recent'>;
+
 /**
  * Full StoryX's automation (ADR-139, ADR-141): one YouTube channel to choose, the fixture's Pages and Instagram
  * accounts to send to, off until it is saved on, and then two videos at two of their steps, so the switch, the window
- * and the list of videos can each be seen.
+ * and the list of videos can each be seen. `start` begins it on instead, with its videos (the Automation tab's preview).
  */
-function previewAutomation(): ClipsSource['automation'] {
+function previewAutomation(start: AutomationStart<StoryAutomationView> = { automation: null, recent: [] }): ClipsSource['automation'] {
   const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
   const accounts = PUBLISHING.accounts.flatMap((account) =>
     account.platform === 'facebook' || account.platform === 'instagram' ? [{ id: account.id, platform: account.platform, name: account.name }] : [],
   );
   let view: StoryAutomationView = {
-    sources: [{ id: 'a0000000-0000-4000-8000-0000000000y1', name: 'Fardous TAROT', handle: '@fardoustarot' }],
+    sources: [PREVIEW_CHANNELS[0]],
     accounts,
-    automation: null,
-    recent: [],
+    ...start,
   };
   return {
     read: async () => soon(ok(view)),
@@ -385,10 +446,7 @@ function previewAutomation(): ClipsSource['automation'] {
  */
 function previewChannel(): ClipsSource['channel'] {
   const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
-  const channels = [
-    { id: 'a0000000-0000-4000-8000-0000000000y1', name: 'Fardous TAROT', handle: '@fardoustarot' },
-    { id: 'a0000000-0000-4000-8000-0000000000y2', name: 'قناة الحكايات', handle: '@hekayat' },
-  ];
+  const channels = [...PREVIEW_CHANNELS];
   const row = (n: number, title: string, publishedAt: string, more: Partial<SourceVideo> = {}): SourceVideo => ({
     id: `c0000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`,
     videoId: `vid${String(n).padStart(8, '0')}`,
@@ -429,15 +487,14 @@ function previewChannel(): ClipsSource['channel'] {
 
 /**
  * Full automation of clips (ADR-143): the fixture's YouTube channel to choose, every connected account to send to,
- * off until it is saved on, so the switch and its window can be seen.
+ * off until it is saved on, so the switch and its window can be seen. `start` begins it on, with its videos.
  */
-function previewClipsAutomation(): ClipsSource['clipsAutomation'] {
+function previewClipsAutomation(start: AutomationStart<ClipsAutomationView> = { automation: null, recent: [] }): ClipsSource['clipsAutomation'] {
   const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
   let view: ClipsAutomationView = {
-    sources: [{ id: 'a0000000-0000-4000-8000-0000000000y1', name: 'Fardous TAROT', handle: '@fardoustarot' }],
+    sources: [PREVIEW_CHANNELS[0]],
     accounts: PUBLISHING.accounts.map((account) => ({ id: account.id, platform: account.platform, name: account.name })),
-    automation: null,
-    recent: [],
+    ...start,
   };
   return {
     read: async () => soon(ok(view)),
@@ -531,11 +588,84 @@ export function ChannelVideosPreview(): JSX.Element {
   );
 }
 
+const STORY_ACCOUNT_IDS = PUBLISHING.accounts.filter((account) => account.platform === 'facebook' || account.platform === 'instagram').map((account) => account.id);
+
+/**
+ * Both automations on, watching the fixture's first channel, each with the videos it worked on at every step a list
+ * can show: one moving, one done, one stopped with our word for why. `?state=empty` is the same page before either
+ * was ever turned on.
+ */
+const AUTOMATION_SOURCE: ClipsSource = {
+  ...previewSource(),
+  clipsAutomation: previewClipsAutomation({
+    automation: {
+      enabled: true,
+      sourceAccountId: PREVIEW_CHANNELS[0].id,
+      settings: { ...defaultClipsSettings(), destinations: PUBLISHING.accounts.map((account) => account.id) },
+      rightsAt: '2026-11-29T12:00:00.000Z',
+    },
+    recent: [
+      { title: 'سنة كاملة في البودكاست، وده اللي اتعلمته', step: 'make', why: null, at: '2026-11-29T09:20:00.000Z' },
+      { title: 'A whole year of the podcast: what changed', step: 'done', why: null, at: '2026-11-28T20:40:00.000Z' },
+      { title: 'The tower card, explained slowly', step: 'failed', why: 'auto.why.engine', at: '2026-11-24T10:30:00.000Z' },
+    ],
+  }),
+  automation: previewAutomation({
+    automation: {
+      enabled: true,
+      sourceAccountId: PREVIEW_CHANNELS[0].id,
+      settings: { ...defaultStoriesSettings(), destinations: STORY_ACCOUNT_IDS },
+      rightsAt: '2026-11-28T12:00:00.000Z',
+    },
+    recent: [
+      { title: 'أسئلة المتابعين: الحلقة الأولى', step: 'schedule', why: null, at: '2026-11-29T08:00:00.000Z' },
+      { title: 'What the moon card asks of you', step: 'done', why: null, at: '2026-11-27T10:00:00.000Z' },
+    ],
+  }),
+};
+
+/** The Automation tab: each automation's panel, its controls beside the videos it worked on. */
+export function AutomationPreview({ empty }: { empty: boolean }): JSX.Element {
+  return (
+    <ClipsSourceProvider source={empty ? PREVIEW_CLIPS_SOURCE : AUTOMATION_SOURCE}>
+      <LongToShortsView openRun={null} autoTour={false} startTab="automation" />
+    </ClipsSourceProvider>
+  );
+}
+
+/**
+ * Where the fixture's runs sent their clips, as the page reads it (ADR-148): what the publications above add up to.
+ * The finished run is up on the Page, YouTube and X, on its way to Instagram, and refused once by TikTok, so its card
+ * asks for a review; the stories are up on the Page, one more waiting for its hour there.
+ */
+const PREVIEW_PUBLISHED: PublishedByRun = {
+  [MADE]: { went: ['facebook', 'youtube', 'x'], waiting: ['instagram'], failed: 1 },
+  [STORIES]: { went: ['facebook'], waiting: [], failed: 0 },
+};
+
 /** The workflow's page as Workflows opens it, at rest: the tour is taken by hand here, so every check sees the page itself. */
 export function ClipsPreview(): JSX.Element {
   return (
     <ClipsSourceProvider source={PREVIEW_CLIPS_SOURCE}>
-      <LongToShortsView openRun={null} autoTour={false} />
+      <LongToShortsView openRun={null} autoTour={false} published={PREVIEW_PUBLISHED} />
+    </ClipsSourceProvider>
+  );
+}
+
+/** History, as the page opens on it: every video as a card, its edge and its word saying how it stands (ADR-148). */
+export function HistoryPreview(): JSX.Element {
+  return (
+    <ClipsSourceProvider source={PREVIEW_CLIPS_SOURCE}>
+      <LongToShortsView openRun={null} autoTour={false} startTab="history" published={PREVIEW_PUBLISHED} />
+    </ClipsSourceProvider>
+  );
+}
+
+/** Insights: the fixture's last thirty days as a chart, and where its clips went (ADR-148). */
+export function InsightsPreview(): JSX.Element {
+  return (
+    <ClipsSourceProvider source={PREVIEW_CLIPS_SOURCE}>
+      <LongToShortsView openRun={null} autoTour={false} startTab="insights" published={PREVIEW_PUBLISHED} />
     </ClipsSourceProvider>
   );
 }

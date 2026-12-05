@@ -2,7 +2,7 @@ import 'server-only';
 
 import { fail, isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
 import type { MessageKey } from '@/lib/messages';
-import { listAccounts } from '@/lib/publishing/accounts';
+import { listAccounts, type PublishingAccount } from '@/lib/publishing/accounts';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { STORY_PLATFORMS } from '@/lib/templates/content-repost/stories';
 import type { AutomationJobRow, AutomationRow, AutomationStep, PublishingPlatform } from '@/types/db';
@@ -28,7 +28,24 @@ const RECENT_JOBS = 20;
 
 const CLIPS_TEMPLATE = 'content-repost';
 
-export type SourceChoice = { readonly id: string; readonly name: string; readonly handle: string | null };
+/**
+ * A connected YouTube channel full automation can watch, as a page names it: its name and handle, where its picture is
+ * read on this origin, and its own page on YouTube (`ChannelIdentity` draws it).
+ */
+export type SourceChoice = {
+  readonly id: string;
+  readonly name: string;
+  readonly handle: string | null;
+  readonly picture: string | null;
+  readonly link: string | null;
+};
+
+/** The organisation's connected YouTube channels: the sources a page offers, in the accounts' order. */
+export function sourceChoicesOf(accounts: readonly PublishingAccount[]): SourceChoice[] {
+  return accounts
+    .filter((account) => account.platform === 'youtube' && account.status === 'connected')
+    .map(({ id, name, handle, picture, link }) => ({ id, name, handle, picture, link }));
+}
 export type StoryAccount = { readonly id: string; readonly platform: (typeof STORY_PLATFORMS)[number]; readonly name: string };
 export type RecentVideo = { readonly title: string; readonly step: AutomationStep; readonly why: MessageKey | null; readonly at: string };
 
@@ -59,9 +76,7 @@ const isStoryPlatform = (platform: string): platform is StoryAccount['platform']
 export async function readStoryAutomation(orgId: string, installId: string): Promise<StoryAutomationView | Failure> {
   const accounts = await listAccounts(orgId);
   if (isFailure(accounts)) return accounts;
-  const sources = accounts
-    .filter((account) => account.platform === 'youtube' && account.status === 'connected')
-    .map((account) => ({ id: account.id, name: account.name, handle: account.handle }));
+  const sources = sourceChoicesOf(accounts);
   const storyAccounts = accounts
     .filter((account) => account.status === 'connected')
     .flatMap((account) => (isStoryPlatform(account.platform) ? [{ id: account.id, platform: account.platform, name: account.name }] : []));
@@ -141,7 +156,7 @@ export async function readClipsAutomation(orgId: string, installId: string): Pro
   const accounts = await listAccounts(orgId);
   if (isFailure(accounts)) return accounts;
   const connected = accounts.filter((account) => account.status === 'connected');
-  const sources = connected.filter((account) => account.platform === 'youtube').map((account) => ({ id: account.id, name: account.name, handle: account.handle }));
+  const sources = sourceChoicesOf(accounts);
   const clipAccounts = connected.map((account) => ({ id: account.id, platform: account.platform, name: account.name }));
   const row = await automationOf(orgId, installId, 'clips');
   if (row !== null && isFailure(row)) return row;

@@ -32,7 +32,7 @@ async function call(body: unknown, proof?: string): Promise<Response> {
 describe('POST /api/internal/automation', () => {
   beforeEach(() => {
     vi.stubEnv('TOKEN_ENCRYPTION_KEY', Buffer.from(KEY).toString('base64'));
-    state.plan.mockReset().mockResolvedValue({ looked: 1, queued: 2, due: [{ org: ORG, id: JOB }] });
+    state.plan.mockReset().mockResolvedValue({ looked: 1, rechecked: 0, queued: 2, due: [{ org: ORG, id: JOB }] });
     state.advance.mockReset().mockResolvedValue('make');
   });
   afterEach(() => {
@@ -50,7 +50,7 @@ describe('POST /api/internal/automation', () => {
   it('plans the minute and answers the due jobs', async () => {
     const response = await call({ op: 'plan' }, await internalToken(KEY));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ looked: 1, queued: 2, due: [{ org: ORG, id: JOB }] });
+    expect(await response.json()).toEqual({ looked: 1, rechecked: 0, queued: 2, due: [{ org: ORG, id: JOB }] });
   });
 
   it('moves one job in its own organisation and answers the step it is at', async () => {

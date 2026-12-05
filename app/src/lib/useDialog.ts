@@ -8,6 +8,21 @@ import { tabStops, wrapTo } from '@/lib/tab-stops';
 /** One stack for the page: a dialog opened over another answers the keys alone until it closes. */
 const OPEN_DIALOGS = createDialogStack<RefObject<HTMLElement | null>>();
 
+/** How many frames focus waits for the element that opened a dialog to be reachable again. */
+const GIVE_BACK_FRAMES = 3;
+
+/**
+ * Focus goes back to what opened the dialog. A window opened from another (ADR-149) was opened by a button in the
+ * window under it, which waits hidden and `inert` until the page has drawn it again after this one closed: focus is
+ * then tried once a frame until that button takes it, never moved anywhere else.
+ */
+function giveBack(opener: HTMLElement | null, frames = GIVE_BACK_FRAMES): void {
+  if (!opener?.focus) return;
+  opener.focus();
+  if (document.activeElement === opener || frames <= 0 || !opener.isConnected) return;
+  requestAnimationFrame(() => giveBack(opener, frames - 1));
+}
+
 /** What may hold focus in a panel; which of them Tab stops on is decided where the panel is read. */
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]';
 
@@ -102,7 +117,7 @@ export function useDialog(
       document.removeEventListener('keydown', onKey);
       OPEN_DIALOGS.close(panel);
       if (lockScroll) document.body.style.overflow = previousOverflow;
-      opener?.focus?.();
+      giveBack(opener);
     };
     // `panel` is a ref object and `lockScroll` never changes for a given
     // dialog; only `open` may legitimately restart this.

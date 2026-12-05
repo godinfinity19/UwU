@@ -15,7 +15,8 @@ Three kinds of run: `check`, the server check, and `clips`, one YouTube link in 
 vertical captioned clips out, or stories (ADR-105, ADR-141; `uwu_media/kinds/clips.py`, its steps in `uwu_media/clips/`,
 ported from the content-repost prototype); and since 0.5.0 `hooks`, a stories run's stories again with each story's hook
 line burned in under the captions (`uwu_media/kinds/hooks.py`, the burn in `clips/hook.py`, ADR-141 #3), kept in its own
-run's folder under the names a stories run hands out.
+run's folder under the names a stories run hands out. Since 0.6.0 a clips or stories run may ask for `fhd`, the video's Full HD
+picture (`QUALITY_LINES`), beside `max` (4K) and `fast` (1440); an older service reads it as unknown and fetches 4K.
 
 ## What is here
 

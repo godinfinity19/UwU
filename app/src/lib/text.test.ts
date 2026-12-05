@@ -1,7 +1,48 @@
 import { describe, expect, it } from 'vitest'
 
 import { signed, signedPct } from './format'
-import { isolate, oneLine, sentencesOf } from './text'
+import { countWords, initialOf, isolate, oneLine, sentencesOf } from './text'
+
+describe('countWords', () => {
+  it('counts the runs between spaces, in either script', () => {
+    expect(countWords('ساب شغله ليه')).toBe(3)
+    expect(countWords('  She quit   suddenly ')).toBe(3)
+    expect(countWords('٣ دقائق')).toBe(2)
+  })
+
+  it('counts no word for a dash, an ellipsis or a lone mark, and one for a joined name', () => {
+    expect(countWords('كلام — جميل …')).toBe(2)
+    expect(countWords('AES-256-GCM, done!')).toBe(2)
+    expect(countWords('')).toBe(0)
+    expect(countWords(' \n ')).toBe(0)
+  })
+})
+
+describe('initialOf', () => {
+  it('is the first letter, upper-cased', () => {
+    expect(initialOf('Corner Shop TV')).toBe('C')
+    expect(initialOf('  corner shop')).toBe('C')
+    expect(initialOf('قناة الحكايات')).toBe('ق')
+  })
+
+  it('skips what is not a letter or a digit', () => {
+    expect(initialOf('🇪🇬 Egypt Today')).toBe('E')
+    expect(initialOf('_cornershop')).toBe('C')
+    expect(initialOf('@cornershoptv')).toBe('C')
+    expect(initialOf('٣ دقائق')).toBe('٣')
+  })
+
+  it('keeps a letter whole: one beyond the first plane, or one with its mark', () => {
+    expect(initialOf('𝒜lpha')).toBe('𝒜')
+    expect(initialOf('école')).toBe('É')
+  })
+
+  it('is a question mark for a name with no letter or digit', () => {
+    expect(initialOf('')).toBe('?')
+    expect(initialOf('   ')).toBe('?')
+    expect(initialOf('🎬🎬')).toBe('?')
+  })
+})
 
 describe('oneLine', () => {
   it('keeps the first line only', () => {

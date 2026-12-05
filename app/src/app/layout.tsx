@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { IBM_Plex_Sans_Arabic } from 'next/font/google'
+import { Rubik } from 'next/font/google'
 import { headers } from 'next/headers'
 import Script from 'next/script'
 import { SITE_META } from '@/app/_site/content'
@@ -14,7 +14,11 @@ import { SITE_ORIGIN } from '@/lib/seo/crawlers'
 import './globals.css'
 
 /**
- * ONE face for the entire product: IBM Plex Sans Arabic, both scripts.
+ * ONE face for the entire product: Rubik, both scripts (ADR-147, the owner's
+ * choice on 2026-12-04 of a soft face for English and Arabic alike; IBM Plex
+ * Sans Arabic before it). Its rounded corners are the softness; its Arabic and
+ * its Latin were drawn as one family, so a line that mixes them keeps one
+ * colour and one height.
  *
  * `latin` is in the subset list and is not optional. Loaded with `['arabic']`
  * alone, next/font emits a `unicode-range` covering Arabic only — so every Latin
@@ -22,16 +26,16 @@ import './globals.css'
  * offers, and the product ends up in two typefaces while appearing to declare
  * one. The family does carry a full Latin set; it just has to be asked for.
  *
- * 600 is the reason this moved off the old <link>: that link loaded
- * 300/400/500/700, so `font-semibold` had to be remapped to 500 in the Tailwind
- * config. With a real 600 the remap is gone and headings get the weight they ask
- * for. 700 is loaded because every KPI number is `font-bold`.
+ * 400/500/600/700 are the weights the type ladder uses: `font-semibold` is a
+ * real 600 for headings, and 700 because every KPI number is `font-bold`.
+ * The variable keeps its old name, `--font-ar`, which the Tailwind families
+ * and `globals.css` read.
  *
  * next/font self-hosts under /_next/static/media/, which the live CSP already
  * permits via `font-src 'self'` — so this needs no CSP edit, and the request to
  * fonts.googleapis.com disappears.
  */
-const arabic = IBM_Plex_Sans_Arabic({
+const arabic = Rubik({
   subsets: ['arabic', 'latin'],
   display: 'swap',
   variable: '--font-ar',

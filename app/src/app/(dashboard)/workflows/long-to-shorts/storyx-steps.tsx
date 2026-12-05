@@ -126,7 +126,7 @@ function StylePicker({
                   aria-hidden
                   className={cn(
                     'grid h-5 w-5 shrink-0 place-items-center rounded-full ring-1 transition-colors duration-200',
-                    chosen ? 'bg-ink-900 text-white ring-ink-900' : 'bg-white ring-ink-200',
+                    chosen ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white ring-ink-200',
                   )}
                 >
                   {chosen ? <Icon name="check" size={12} /> : null}

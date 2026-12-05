@@ -27,7 +27,7 @@ export { burnableHook, HOOK, HOOK_LANGUAGES, type HookHolding, type HookLanguage
  */
 
 /** A change to what the writer or the second reader is told here: raise it with the change. */
-export const HOOK_RULES_VERSION = '2026-11-27.1';
+export const HOOK_RULES_VERSION = '2026-12-05.1';
 
 /** Where a story stands in what its run made: a part of one passage, or a highlight of its own. */
 export type StoryPlace = { readonly kind: 'part'; readonly n: number; readonly of: number } | { readonly kind: 'highlight' };
@@ -47,10 +47,13 @@ export type StoryHook = {
   readonly usage: EditorUsage;
 };
 
-/** The room's own words for where a story sends its viewer, in each language it writes a line in. */
+/**
+ * The room's own words for where a story sends its viewer, in each language it writes a line in: three words at most,
+ * like the line above them (the owner's word of 2026-12-05).
+ */
 const DESTINATIONS: { readonly [L in HookLanguage]: { readonly next: string; readonly full: string } } = {
-  ar: { next: 'التكملة في الستوري الجاية', full: 'الحلقة كاملة على القناة' },
-  en: { next: 'Continued in the next story', full: 'Full episode on the channel' },
+  ar: { next: 'التكملة في الجاية', full: 'الحلقة كاملة بالقناة' },
+  en: { next: 'To be continued', full: 'Watch full episode' },
 };
 
 const goesToNext = (place: StoryPlace): boolean => place.kind === 'part' && place.n < place.of;
@@ -84,7 +87,7 @@ const reviewAnswer = z.object({ faithful: z.boolean(), safe: z.boolean(), why: z
 
 const DRAFT_SHAPE: JsonSchema = {
   type: 'object',
-  properties: { heard: HEARD_SHAPE, hook: { type: 'string', description: 'The hook: one line, burned into the top of the story.' } },
+  properties: { heard: HEARD_SHAPE, hook: { type: 'string', description: 'The hook: at most three words, burned into the story under its captions.' } },
   required: ['heard', 'hook'],
 };
 const REWRITE_SHAPE: JsonSchema = { type: 'object', properties: { hook: { type: 'string' } }, required: ['hook'] };
@@ -114,7 +117,7 @@ function languageRule(language: HookLanguage | 'any'): string {
 
 function hookRules(language: HookLanguage | 'any'): string {
   return `THE HOOK
-- One line, at most ${HOOK.max} characters; aim for about ${HOOK.aim} or fewer. A limit is a wall, not a target.
+- One line, at most ${HOOK.words} words and ${HOOK.max} characters. Fewer words that land are better than more. A limit is a wall, not a target.
 - ${languageRule(language)}
 - Build it only from what is said in this story. You have not heard the rest of the video: never say or hint what comes next, how it ends, or what the full video holds.
 - Open a gap a viewer wants closed: a question this story raises, a turn, a feeling they know. Honest curiosity only.
@@ -135,7 +138,7 @@ YOUR TASK NOW
 ${storyIs(place)}
 1. Hear the story. Write down what is said, word for word, in the language it is said in. Do not tidy it, do not translate it, do not add to it. Where you cannot make a word out, write [?] in its place.
 2. In one or two sentences, say what the story is about.
-3. Write its hook: one line burned into the top of the picture, read in the first second, that makes a viewer stay with this story and want ${placeOf(place).goal}.
+3. Write its hook: one line burned into the picture under its captions, read in the first second, that makes a viewer stay with this story and want ${placeOf(place).goal}.
 
 ${hookRules('any')}
 

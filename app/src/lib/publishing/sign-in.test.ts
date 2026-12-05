@@ -6,9 +6,10 @@ import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabas
  * Connecting a YouTube channel, a TikTok account (ADR-118), a Snapchat public profile (ADR-119), an X account
  * (ADR-120), a Pinterest account (ADR-121) or a Vimeo account (ADR-136), at `finishSignIn`:
  * the code is taken only with the state sealed for the same person in the same organisation; a refusal on the
- * platform's screen is a word, not an error; a grant without the posting scope or without a channel is revoked (where
- * the platform has a revoke) and not kept; a channel, an account or a profile is kept with both its tokens sealed.
- * The platforms' calls are stubbed; the database is an in-memory Supabase.
+ * platform's screen is a word, not an error; a grant without a scope it needs (YouTube needs both of its two) or without
+ * a channel is revoked (where the platform has a revoke) and not kept; a channel, an account or a profile is kept with
+ * both its tokens sealed, a YouTube channel with its picture. The platforms' calls are stubbed; the database is an
+ * in-memory Supabase.
  */
 
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -17,6 +18,8 @@ const NOW = Date.parse('2026-11-18T09:00:00.000Z');
 const STATE = 's'.repeat(43);
 const VERIFIER = 'v'.repeat(43);
 const UPLOAD = 'https://www.googleapis.com/auth/youtube.upload';
+const READ = 'https://www.googleapis.com/auth/youtube.readonly';
+const PICTURE = 'https://yt3.ggpht.com/corner-shop=s240-c-k-c0x00ffffff-no-rj';
 
 const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
@@ -91,7 +94,8 @@ const { finishSignIn } = await import('./sign-in');
 const sealedFor = (extra: Record<string, unknown> = {}): string => JSON.stringify({ state: STATE, orgId: ORG, userId: USER, verifier: VERIFIER, ...extra });
 const back = (query: string): URL => new URL(`https://dashboard.example.com/auth/youtube/callback?${query}`);
 const who = { orgId: ORG, userId: USER };
-const grant = { accessToken: 'access-1', accessExpiresAt: '2026-11-18T10:00:00.000Z', refreshToken: 'refresh-1', refreshExpiresAt: null, scopes: [UPLOAD] };
+const grant = { accessToken: 'access-1', accessExpiresAt: '2026-11-18T10:00:00.000Z', refreshToken: 'refresh-1', refreshExpiresAt: null, scopes: [UPLOAD, READ] };
+const cornerShop = { id: 'UCa1b2c3d4e5f6g7h8i9j0kL', title: 'Corner Shop TV', handle: '@cornershoptv', picture: PICTURE };
 
 beforeEach(() => {
   state.db = fakeDatabase();
@@ -120,27 +124,42 @@ describe('finishSignIn', () => {
     expect(await finishSignIn('youtube', { url: back(`error=access_denied&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('denied');
   });
 
-  it('keeps a YouTube channel with both tokens sealed, exchanging the code with the sealed verifier', async () => {
+  it('keeps a YouTube channel with both tokens sealed and its picture, exchanging the code with the sealed verifier', async () => {
     state.google.exchange.mockResolvedValue({ ok: true, value: grant });
-    state.google.channel.mockResolvedValue({ ok: true, value: { id: 'UCa1b2c3d4e5f6g7h8i9j0kL', title: 'Corner Shop TV', handle: '@cornershoptv' } });
+    state.google.channel.mockResolvedValue({ ok: true, value: cornerShop });
     expect(await finishSignIn('youtube', { url: back(`code=4%2Fabc&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('connected');
     expect(state.google.exchange).toHaveBeenCalledWith(expect.objectContaining({ code: '4/abc', verifier: VERIFIER }));
-    expect(state.db.tables.publishing_accounts?.[0]).toMatchObject({
+    const kept = state.db.tables.publishing_accounts?.[0];
+    expect(kept).toMatchObject({
       org_id: ORG,
       platform: 'youtube',
       external_id: 'UCa1b2c3d4e5f6g7h8i9j0kL',
       name: 'Corner Shop TV',
       handle: '@cornershoptv',
+      picture_url: PICTURE,
+      error_since: null,
       token_ciphertext: 'sealed(access-1)',
       refresh_ciphertext: 'sealed(refresh-1)',
       connected_by: USER,
     });
+    expect(kept?.identity_at).toEqual(expect.any(String));
   });
 
-  it('revokes and keeps nothing when the upload scope was unticked', async () => {
-    state.google.exchange.mockResolvedValue({ ok: true, value: { ...grant, scopes: ['https://www.googleapis.com/auth/youtube.readonly'] } });
+  it('keeps a channel whose picture is not on YouTube’s own hosts without one', async () => {
+    state.google.exchange.mockResolvedValue({ ok: true, value: grant });
+    state.google.channel.mockResolvedValue({ ok: true, value: { ...cornerShop, picture: 'https://pictures.example.com/corner.jpg' } });
+    expect(await finishSignIn('youtube', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('connected');
+    expect(state.db.tables.publishing_accounts?.[0]).toMatchObject({ external_id: cornerShop.id, picture_url: null });
+  });
+
+  it.each([
+    ['the upload scope', [READ]],
+    ['the read scope', [UPLOAD]],
+  ])('revokes and keeps nothing when %s was unticked', async (_unticked, scopes) => {
+    state.google.exchange.mockResolvedValue({ ok: true, value: { ...grant, scopes } });
     expect(await finishSignIn('youtube', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('scope');
     expect(state.google.revoke).toHaveBeenCalledWith('refresh-1');
+    expect(state.google.channel).not.toHaveBeenCalled();
     expect(state.db.tables.publishing_accounts).toEqual([]);
   });
 

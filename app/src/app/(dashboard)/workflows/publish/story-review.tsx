@@ -57,7 +57,7 @@ function Timeline({ timed, left }: { timed: Timed; left: readonly number[] }) {
           {timed.slots.map((slot) => (
             <li key={slot.n} className="rule-dotted flex items-center gap-3 py-2.5">
               {/* a story's own shape, its number on it */}
-              <span aria-hidden className="grid h-8 w-5 shrink-0 place-items-center rounded-sm bg-ink-900 text-xs font-semibold tabular-nums text-white">
+              <span aria-hidden className="grid h-8 w-5 shrink-0 place-items-center rounded-sm bg-brand-600 text-xs font-semibold tabular-nums text-white">
                 {slot.n}
               </span>
               <span className="text-body font-medium text-ink-900">{t('clips.story.title', { n: slot.n })}</span>

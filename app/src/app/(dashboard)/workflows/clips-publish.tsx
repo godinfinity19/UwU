@@ -1,27 +1,28 @@
 'use client';
 
-import { motion } from 'framer-motion';
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react';
 
+import { cn } from '@/lib/cn';
+import { joinNames } from '@/lib/engines/names';
 import { inOwnClock } from '@/lib/format';
-import { SPRING } from '@/lib/motion';
 import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { usePrefs, useT } from '@/lib/prefs';
 import { shownAccountName } from '@/lib/publishing/platforms';
+import { inPlatformOrder } from '@/lib/publishing/published';
 import type { Publication } from '@/lib/publishing/publications';
 import { useWorkspace } from '@/lib/workspace/provider';
-import { useReduce } from '@/components/motion/reduce';
+import type { PublishingPlatform } from '@/types/db';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { StatusPill } from '@/components/ui/Pill';
-import { PlatformLogo } from '@/components/ui/PlatformLogo';
+import { PlatformLogo, platformNameOf } from '@/components/ui/PlatformLogo';
+import { PlatformStack } from '@/components/ui/PlatformStack';
 import { UndoButton } from '@/components/ui/UndoButton';
 
 import { useClipsSource } from './clips-source';
 import type { DraftView, RunPublishing } from './publish-actions';
 import type { DraftAccount } from './publish/draft';
-import { failureWords, isMoving, MOVING, STATE_TONE, stateWords } from './publish/publication-words';
+import { failureWords, isMoving, MOVING, stateWords } from './publish/publication-words';
 
 /**
  * ── A clip, published to the organisation's accounts ─────────────────────────
@@ -205,13 +206,17 @@ function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publicatio
  */
 export function DraftNote({ draft, context, onSetAside }: { draft: DraftView; context: string; onSetAside: () => void }) {
   const t = useT();
-  const why = draft.sensitive.length > 0 ? 'clips.draft.sensitive' : draft.written ? 'clips.draft.written' : 'clips.draft.plain';
+  const sensitive = draft.sensitive.length > 0;
+  const why = sensitive ? 'clips.draft.sensitive' : draft.written ? 'clips.draft.written' : 'clips.draft.plain';
+  // a line of words with its mark, never a badge (the owner's word of 2026-12-05); a draft the writer found something
+  // sensitive in wears the soft warm frame, the one way a card asks for a closer look
   return (
-    <div className="sheet-note flex flex-col gap-1.5 rounded-in p-2.5">
+    <div className={cn('flex flex-col gap-1.5 p-2.5', sensitive ? 'note-attention' : 'sheet-note rounded-in')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <StatusPill tone={draft.sensitive.length > 0 ? 'warn' : 'info'} icon={draft.sensitive.length > 0 ? 'alert' : 'sparkles'}>
+        <p className={cn('flex items-center gap-1.5 text-xs font-semibold', sensitive ? 'text-warning-ink' : 'text-brand-700')}>
+          <Icon name={sensitive ? 'alert' : 'sparkles'} size={13} className="shrink-0" />
           {t('clips.draft.ready')}
-        </StatusPill>
+        </p>
         <UndoButton label={t('clips.draft.setAside')} doneLabel={t('undo.removed')} icon="close" context={context} onCommit={onSetAside} />
       </div>
       <p className="text-xs leading-relaxed text-ink-700">{t(why)}</p>
@@ -219,68 +224,138 @@ export function DraftNote({ draft, context, onSetAside }: { draft: DraftView; co
   );
 }
 
+/** A publication's link out, beside its account's name: the post itself, in a new tab. */
+function OpenLink({ href, name }: { href: string; name: string }) {
+  const t = useT();
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="relative grid size-6 shrink-0 place-items-center rounded-full text-brand-700 transition-colors duration-150 ease-brand after:absolute after:-inset-2 hover:bg-ink-50"
+    >
+      <Icon name="external" size={13} />
+      <span className="sr-only">
+        {t('pubstate.open')} — {name} {t('clips.clip.newTab')}
+      </span>
+    </a>
+  );
+}
+
+/** One account's line under a group of logos: its logo, its name and its link once it has one. */
+function AccountLine({ platform, name, permalink, children }: { platform: PublishingPlatform | null; name: string; permalink: string | null; children?: ReactNode }) {
+  return (
+    <li className="flex items-center gap-2 text-xs text-ink-700">
+      {platform ? <PlatformLogo id={platform} box="size-5 shrink-0 rounded-full outline outline-1 -outline-offset-1 outline-black/10" /> : null}
+      <div className="min-w-0 flex-1">
+        <span dir="auto" className="align-page block truncate font-medium text-ink-900">
+          {name}
+        </span>
+        {children}
+      </div>
+      {permalink ? <OpenLink href={permalink} name={name} /> : null}
+    </li>
+  );
+}
+
 /**
- * Where one clip went: a line for each account it was sent to, with its platform's own logo, how it stands (a badge
- * that arrives again each time that changes, turning while its platform still holds it), its link once it is up,
- * its time and "Call off" while it waits, and why when it was refused.
+ * Where one clip went, the owner's word of 2026-12-05: never a badge for each account. The platforms it is up on are
+ * their logos side by side, each half over the one before, with one check beside them; pressed, they open into each
+ * account's name and the link to its post. One on its way, or held for its time, is its own small line with "Call off"
+ * while it waits; one a platform refused sits under them in a soft warm frame that says why, so the eye finds the
+ * problem without the card shouting. A check that arrives while the page is open is drawn in front of the person.
  */
 export function ClipWent({ n, publishing }: { n: number; publishing: RunPublishingState }) {
   const t = useT();
-  const reduce = useReduce();
+  const { locale } = usePrefs();
+  const listId = useId();
   const mayPost = can(useRole(), 'publishing.post');
+  const [open, setOpen] = useState(false);
+  const firstUp = useRef<number | null>(null);
   const { state } = publishing;
+  const mine = state?.publications.filter((publication) => publication.clipNumber === n) ?? [];
+  const up = mine.filter((publication) => publication.status === 'published');
+  useEffect(() => {
+    if (state && firstUp.current === null) firstUp.current = up.length;
+  }, [state, up.length]);
   if (!state) return null;
+
   const nameOf = accountNamer(state);
-  const mine = state.publications.filter((publication) => publication.clipNumber === n);
+  const platformOf = (publication: Publication): PublishingPlatform | null => state.accounts.find((account) => account.id === publication.accountId)?.platform ?? null;
+  const platformsIn = (publications: readonly Publication[]): PublishingPlatform[] => inPlatformOrder(publications.map(platformOf).filter((platform) => platform !== null));
+  const drafts = mine.filter((publication) => publication.status === 'draft');
+  const waiting = mine.filter((publication) => publication.status === 'scheduled' || isMoving(publication.status));
+  const failed = mine.filter((publication) => publication.status === 'failed');
+  const upPlatforms = platformsIn(up);
+  if (up.length + drafts.length + waiting.length + failed.length === 0) return null;
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <p className="eyebrow">{t('clips.card.went')}</p>
-      {mine.length === 0 ? (
-        <p className="text-xs text-ink-600">{t('clips.card.nowhere')}</p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {mine.map((publication) => {
-            const account = state.accounts.find((candidate) => candidate.id === publication.accountId);
+    <div className="flex flex-col gap-2">
+      {up.length > 0 ? (
+        <div>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={listId}
+            onClick={() => setOpen((now) => !now)}
+            className="flex w-full items-center gap-2 rounded-in py-1 pe-1 ps-0.5 transition-colors duration-150 ease-brand hover:bg-ink-50"
+          >
+            <PlatformStack platforms={upPlatforms} mark="up" fresh={firstUp.current !== null && up.length > firstUp.current} />
+            <span className="sr-only">{t('clips.went.up', { platforms: joinNames(upPlatforms.map(platformNameOf), locale) })}</span>
+            <Icon name="chevron-down" size={13} className={cn('ms-auto shrink-0 text-ink-500 transition-transform duration-300 ease-brand', open && 'rotate-180')} />
+          </button>
+          <div id={listId} className="collapse-rows" data-open={open}>
+            <div className="min-h-0 overflow-hidden" inert={!open}>
+              <ul className="flex flex-col gap-1.5 pb-0.5 pt-1.5">
+                {up.map((publication) => (
+                  <AccountLine key={publication.id} platform={platformOf(publication)} name={nameOf(publication.accountId)} permalink={publication.permalink} />
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {drafts.length + waiting.length > 0 ? (
+        <ul className="flex flex-col gap-1.5">
+          {[...drafts, ...waiting].map((publication) => {
+            const platform = platformOf(publication);
             const name = nameOf(publication.accountId);
             return (
-              // the name on a line of its own, so a card's width never cuts it for the badge; how it stands under it
-              <li key={publication.id} className="flex items-start gap-1.5 text-xs text-ink-700">
-                {account ? <PlatformLogo id={account.platform} box="mt-0.5 size-5 shrink-0 rounded-full ring-1 ring-ink-150" /> : null}
-                <div className="min-w-0 flex-1">
-                  <div className="flex min-h-6 items-center gap-1.5">
-                    <span dir="auto" className="align-page min-w-0 flex-1 truncate font-medium text-ink-900">
-                      {name}
-                    </span>
-                    {publication.permalink ? (
-                      <a
-                        href={publication.permalink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="grid size-6 shrink-0 place-items-center rounded-full text-brand-700 transition-colors duration-150 ease-brand hover:bg-ink-50"
-                      >
-                        <Icon name="external" size={13} />
-                        <span className="sr-only">
-                          {t('pubstate.open')} — {name} {t('clips.clip.newTab')}
-                        </span>
-                      </a>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <motion.span key={publication.status} initial={reduce ? false : { scale: 0.6 }} animate={{ scale: 1 }} transition={SPRING.pop} className="shrink-0">
-                      <StatusPill tone={STATE_TONE[publication.status]} live={isMoving(publication.status)}>
-                        {t(stateWords(publication.status, account?.platform ?? null))}
-                      </StatusPill>
-                    </motion.span>
-                    {publication.status === 'scheduled' ? <WaitingLine publication={publication} name={name} mayCancel={mayPost} onCalledOff={publishing.replace} /> : null}
-                  </div>
-                  {publication.status === 'failed' ? <p className="mt-1 text-critical-ink">{t(failureWords(publication.error))}</p> : null}
-                </div>
-              </li>
+              <AccountLine key={publication.id} platform={platform} name={name} permalink={publication.permalink}>
+                {publication.status === 'scheduled' ? (
+                  <WaitingLine publication={publication} name={name} mayCancel={mayPost} onCalledOff={publishing.replace} />
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-ink-700">
+                    <Icon name={publication.status === 'draft' ? 'edit' : 'clock'} size={11} className="shrink-0" />
+                    {t(stateWords(publication.status, platform))}
+                  </span>
+                )}
+              </AccountLine>
             );
           })}
         </ul>
-      )}
+      ) : null}
+
+      {failed.map((publication) => {
+        const platform = platformOf(publication);
+        const name = nameOf(publication.accountId);
+        return (
+          <div key={publication.id} className="note-attention mt-0.5 flex items-start gap-2 px-2.5 py-2">
+            {platform ? <PlatformLogo id={platform} box="mt-px size-5 shrink-0 rounded-full outline outline-1 -outline-offset-1 outline-black/10" /> : null}
+            <div className="min-w-0 flex-1 text-xs">
+              <p className="flex items-center gap-1 font-semibold text-warning-ink">
+                <Icon name="alert" size={12} className="shrink-0" />
+                {t('clips.went.failed', { platform: platform ? platformNameOf(platform) : name })}
+              </p>
+              <p dir="auto" className="align-page mt-0.5 truncate text-ink-700">
+                {name}
+              </p>
+              <p className="mt-1 leading-relaxed text-ink-800">{t(failureWords(publication.error))}</p>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { clock, fileSize, lengthInWords, since } from './format'
+import { clock, lengthInWords, since } from './format'
 import { setNow } from './now'
 
 /**
@@ -21,9 +21,8 @@ describe('figures in Arabic use Western digits like every other figure', () => {
     expect(since('2026-10-20T08:15:00.000Z', 'en')).toMatch(/3/)
   })
 
-  it('in a length and a size said in words', () => {
+  it('in a length said in words', () => {
     expect(lengthInWords(85.4, 'ar')).toBe('دقيقة و25 ثانية')
-    expect(fileSize(18_430_000, 'ar')).toBe('18.4 ميغابايت')
   })
 })
 
@@ -40,14 +39,5 @@ describe('a length in words', () => {
     expect(lengthInWords(59.6, 'en')).toBe('1 minute')
     expect(lengthInWords(0, 'en')).toBe('0 seconds')
     expect(lengthInWords(-3, 'en')).toBe('0 seconds')
-  })
-})
-
-describe('a file size in words', () => {
-  it('counts in thousands, as the media service does, in the largest unit that fits', () => {
-    expect(fileSize(18_430_000, 'en')).toBe('18.4 megabytes')
-    expect(fileSize(1_200_000_000, 'en')).toBe('1.2 gigabytes')
-    expect(fileSize(912_400, 'en')).toBe('912 kilobytes')
-    expect(fileSize(640, 'en')).toBe('640 bytes')
   })
 })

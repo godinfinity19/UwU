@@ -11,8 +11,8 @@ const CONN = '22222222-2222-4222-8222-222222222222';
 const INSTALL = '66666666-6666-4666-8666-666666666666';
 const RUN = '77777777-7777-4777-8777-777777777777';
 const BURN = '88888888-8888-4888-8888-888888888888';
-const NEXT = 'التكملة في الستوري الجاية';
-const FULL = 'الحلقة كاملة على القناة';
+const NEXT = 'التكملة في الجاية';
+const FULL = 'الحلقة كاملة بالقناة';
 
 const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
@@ -80,12 +80,12 @@ afterEach(() => {
 describe('burnHooks', () => {
   it('burns a line into every story the run made, as the room would burn it, with our own words for where it goes', async () => {
     const result = await burnHooks(RUN, [
-      { n: 1, hook: ' «ساب شغله 😢 في يوم واحد» ', language: 'ar' },
+      { n: 1, hook: ' «ساب شغله 😢 ليه» ', language: 'ar' },
       { n: 3, hook: 'this is bullshit', language: 'ar' },
     ]);
     expect(result.ok).toBe(true);
     expect(state.engine.askToBurn).toHaveBeenCalledWith(expect.anything(), '42', [
-      { n: 1, hook: 'ساب شغله في يوم واحد', destination: NEXT },
+      { n: 1, hook: 'ساب شغله ليه', destination: NEXT },
       // a story handed no line, and one whose line the room would never burn, take the plain line
       { n: 2, hook: '', destination: NEXT },
       { n: 3, hook: '', destination: FULL },
@@ -93,7 +93,7 @@ describe('burnHooks', () => {
   });
 
   it('keeps the burn beside the stories it burns, with how many lines the writer wrote and never a word of one', async () => {
-    const result = await burnHooks(RUN, [{ n: 1, hook: 'ساب شغله في يوم واحد', language: 'ar' }]);
+    const result = await burnHooks(RUN, [{ n: 1, hook: 'ساب شغله ليه', language: 'ar' }]);
     const inserted = writes().find((query) => query.op === 'insert' && query.table === 'workflow_runs');
     expect(inserted?.values).toMatchObject({ org_id: ORG, connection_id: CONN, install_id: INSTALL, engine_run_id: '90', request: { v: 1, hooksOf: RUN, written: 1, plain: 2 } });
     expect(JSON.stringify(writes())).not.toContain('ساب');
@@ -102,9 +102,9 @@ describe('burnHooks', () => {
 
   it('sends a highlights run’s every story to the full video, in English for an English line', async () => {
     state.db.tables.workflow_runs = [run({ request: stories('highlights') })];
-    await burnHooks(RUN, [{ n: 2, hook: 'She quit in one day', language: 'en' }]);
+    await burnHooks(RUN, [{ n: 2, hook: 'She quit suddenly', language: 'en' }]);
     const sent = state.engine.askToBurn.mock.calls[0]?.[2] as Row[];
-    expect(sent.map((line) => line.destination)).toEqual([FULL, 'Full episode on the channel', FULL]);
+    expect(sent.map((line) => line.destination)).toEqual([FULL, 'Watch full episode', FULL]);
   });
 
   it('refuses a run that is not stories, and a stories run its server made clips of, before anything is burned', async () => {

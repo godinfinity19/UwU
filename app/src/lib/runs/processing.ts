@@ -46,7 +46,7 @@ export type RunKind = 'clips' | 'hooks' | 'check' | 'other';
 const timeOf = (iso: string | null | undefined): number => (iso ? Date.parse(iso) : Number.NaN);
 
 /** The day a run ended on, by its end, or by its start when it ended without saying so. */
-function endedOn(run: WorkflowRun): string | null {
+export function endedOn(run: WorkflowRun): string | null {
   const at = Number.isFinite(timeOf(run.finishedAt)) ? run.finishedAt : run.startedAt;
   return at && Number.isFinite(timeOf(at)) ? dayKeyIn(at) : null;
 }

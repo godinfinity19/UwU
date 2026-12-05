@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
 import { StatusPill } from '@/components/ui/Pill';
+import { ChannelIdentity, channelOptions } from '@/components/ui/ChannelIdentity';
 import { PlatformLogo } from '@/components/ui/PlatformLogo';
 import { Segmented } from '@/components/ui/Segmented';
 import { SpringSelect } from '@/components/ui/SpringSelect';
@@ -26,15 +27,15 @@ import { fromLocalInput, toLocalInput } from '../publish/draft';
 import { GapField } from '../publish/gap-field';
 import { ScheduleWheel } from '../publish/schedule-wheel';
 import { gapMinutesOf } from '../publish/story-model';
-import { Field, gapDraftOf, Note } from './full-storyx';
+import { Field, gapDraftOf, Note, QualityField, useTellHeard, type AutomationHeard } from './full-storyx';
 
 /**
  * ── Full automation of clips, working (ADR-143) ──────────────────────────────
  *
  * The band's clips controls, made real as Full StoryX's were: the switch, the channel watched (a control that opens
  * the window where it is chosen, with the way to the channel's videos tab), and the window of its settings. In the
- * window: the channel, how many clips, the accounts they go to, a YouTube video's visibility, each Pin's board, and a
- * timeline or drafts. On a timeline only the clips the writer wrote and found nothing sensitive in go out by
+ * window: the channel, how many clips, the picture they are made from, the accounts they go to, a YouTube video's
+ * visibility, each Pin's board, and a timeline or drafts. On a timeline only the clips the writer wrote and found nothing sensitive in go out by
  * themselves; the rest wait as drafts on their clips' cards, which the window says. Turning it on takes the person's
  * statement once. Every word the server says comes back as it said it.
  */
@@ -43,13 +44,23 @@ type Draft = { readonly accountId: string; readonly settings: ClipsSettings; rea
 
 const platformName = (account: ClipAccount): string => PLATFORM_REGISTRY[account.platform].name;
 
-export function FullClipsControls({ installId, onChannel }: { installId: string | null; onChannel?: () => void }) {
+export function FullClipsControls({
+  installId,
+  onChannel,
+  onHeard,
+}: {
+  installId: string | null;
+  onChannel?: () => void;
+  /** told what the controls read or saved, for the list beside them (the Automation tab) */
+  onHeard?: (heard: AutomationHeard) => void;
+}) {
   const t = useT();
   const { clipsAutomation: source } = useClipsSource();
   const [view, setView] = useState<ClipsAutomationView | null>(null);
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [windowFor, setWindowFor] = useState<'edit' | 'turn-on' | null>(null);
   const [busy, setBusy] = useState(false);
+  useTellHeard(view, problem, onHeard);
 
   useEffect(() => {
     if (!installId) return;
@@ -116,20 +127,14 @@ export function FullClipsControls({ installId, onChannel }: { installId: string 
           disabled={view.sources.length === 0}
           className="flex h-12 w-full items-center gap-3 rounded-in bg-white px-3.5 text-start ring-1 ring-ink-150 transition-[box-shadow] duration-150 ease-brand hover:ring-ink-200 disabled:cursor-not-allowed"
         >
-          <PlatformLogo id="youtube" box="size-7 shrink-0 rounded-md" />
           {channel ? (
-            <span className="flex min-w-0 flex-1 items-baseline gap-2">
-              <bdi dir="auto" className="truncate text-body font-semibold text-ink-900">
-                {channel.name}
-              </bdi>
-              {channel.handle ? (
-                <bdi dir="auto" className="truncate text-xs text-ink-600">
-                  {channel.handle}
-                </bdi>
-              ) : null}
-            </span>
+            // the channel as YouTube shows it; not a link here, since the button opens the settings window
+            <ChannelIdentity channel={channel} size="sm" linked={false} className="flex-1" />
           ) : (
-            <span className="min-w-0 flex-1 truncate text-body text-ink-600">{view.sources.length === 0 ? t('auto.fsx.source.none') : t('auto.fsx.source.pick')}</span>
+            <>
+              <PlatformLogo id="youtube" box="size-8 shrink-0 rounded-full ring-1 ring-ink-150" />
+              <span className="min-w-0 flex-1 truncate text-body text-ink-600">{view.sources.length === 0 ? t('auto.fsx.source.none') : t('auto.fsx.source.pick')}</span>
+            </>
           )}
           <Icon name="settings" size={15} className="shrink-0 text-ink-500" />
           <span className="sr-only">{t('auto.fsx.settings')}</span>
@@ -215,7 +220,7 @@ function ClipsSettingsWindow({
           <SpringSelect
             aria-label={t('auto.fsx.source')}
             value={draft.accountId}
-            options={view.sources.map((source) => ({ value: source.id, label: source.handle ? `${isolate(source.name)} (${isolate(source.handle)})` : isolate(source.name) }))}
+            options={channelOptions(view.sources)}
             onChange={(accountId) => setDraft((before) => ({ ...before, accountId }))}
           />
         </Field>
@@ -227,6 +232,7 @@ function ClipsSettingsWindow({
             onChange={(count) => set({ count: Number(count) })}
           />
         </Field>
+        <QualityField value={settings.quality} onChange={(quality) => set({ quality })} />
         <Field title={t('auto.clips.accounts')}>
           {view.accounts.length === 0 ? (
             <p className="text-xs text-ink-600">{t('auto.clips.accounts.none')}</p>

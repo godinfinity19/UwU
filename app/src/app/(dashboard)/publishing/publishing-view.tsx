@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/Button';
 import { UndoButton } from '@/components/ui/UndoButton';
 import { Callout } from '@/components/ui/Callout';
 import { Card, CardHead } from '@/components/ui/Card';
+import { ChannelIdentity } from '@/components/ui/ChannelIdentity';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { inputClass, Modal } from '@/components/ui/Modal';
 import { PlatformMark } from '@/components/ui/PlatformMark';
@@ -27,6 +28,7 @@ import { PlatformSoonBadge } from '@/components/ui/SoonBadge';
 import type { PublishingAccountStatus, PublishingPlatform } from '@/types/db';
 
 import { chooseMetaPage, disconnectAccount, discardMetaChoice, startMetaConnect, startPlatformConnect } from './actions';
+import { justConnectedChannel } from './just-connected';
 import {
   appOf,
   connectAppOf,
@@ -59,7 +61,7 @@ import {
 
 export type MetaOutcome = 'connected' | 'choose' | 'none' | 'denied' | 'failed';
 
-/** An account as this page shows it. */
+/** An account as this page shows it: a YouTube channel also with where its picture is read and its page on YouTube. */
 export type ShownAccount = {
   readonly id: string;
   readonly platform: PublishingPlatform;
@@ -67,6 +69,9 @@ export type ShownAccount = {
   readonly handle: string | null;
   readonly parentId: string | null;
   readonly status: PublishingAccountStatus;
+  readonly connectedAt: string;
+  readonly picture: string | null;
+  readonly link: string | null;
 };
 
 /** A Page offered to choose from: never its token. */
@@ -120,6 +125,7 @@ export function PublishingView({ accounts, choice, outcome, signIn, availability
   const [managing, setManaging] = useState<PublishingPlatform | null>(null);
 
   const standings = useMemo(() => new Map(PLATFORM_ORDER.map((id) => [id, standingOf(accounts, id)] as const)), [accounts]);
+  const kept = justConnectedChannel(accounts, signIn);
   const linked = PLATFORM_ORDER.filter((id) => standings.get(id)?.standing !== 'none').length;
   const shown = PLATFORM_ORDER.filter((id) => {
     const standing = standings.get(id)?.standing ?? 'none';
@@ -145,6 +151,8 @@ export function PublishingView({ accounts, choice, outcome, signIn, availability
         <RevealItem>
           <Callout tone={SIGN_IN_TONE[signIn.outcome]} icon={signIn.outcome === 'connected' ? 'check' : 'info'}>
             {t(`pub.${signIn.platform}.outcome.${signIn.outcome}`)}
+            {/* which channel the sign-in now acts for, as YouTube shows it (YouTube's developer policies) */}
+            {kept ? <ChannelIdentity channel={kept} size="sm" ink="inherit" className="mt-3 w-fit max-w-full" /> : null}
           </Callout>
         </RevealItem>
       ) : null}
@@ -608,12 +616,19 @@ function AccountRow({ account, pageName }: { account: ShownAccount; pageName: st
     <li className="rule-dotted flex flex-col gap-2 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-[min(100%,12rem)] flex-1">
-          {/* a Page is named as one; every other account by its platform, a brand the same in both languages */}
-          <p className="text-xs font-medium text-ink-600">{account.platform === 'facebook' ? t('pub.account.facebook') : PLATFORM_REGISTRY[account.platform].name}</p>
-          <p dir="auto" className="break-words text-body font-semibold text-ink-900 align-page">
-            {shownName}
-          </p>
-          {account.platform === 'instagram' && pageName ? <p className="text-sm text-ink-600">{t('pub.account.via', { page: pageName })}</p> : null}
+          {account.platform === 'youtube' ? (
+            // a channel as YouTube shows it, its face and name opening it on YouTube
+            <ChannelIdentity channel={account} className="w-fit max-w-full" />
+          ) : (
+            <>
+              {/* a Page is named as one; every other account by its platform, a brand the same in both languages */}
+              <p className="text-xs font-medium text-ink-600">{account.platform === 'facebook' ? t('pub.account.facebook') : PLATFORM_REGISTRY[account.platform].name}</p>
+              <p dir="auto" className="break-words text-body font-semibold text-ink-900 align-page">
+                {shownName}
+              </p>
+              {account.platform === 'instagram' && pageName ? <p className="text-sm text-ink-600">{t('pub.account.via', { page: pageName })}</p> : null}
+            </>
+          )}
         </div>
         <StatusPill tone={STATUS_TONE[account.status]}>{t(account.status === 'connected' ? 'pubstate.connected' : 'pubstate.needsSignIn')}</StatusPill>
         {mayManage && !asking ? (

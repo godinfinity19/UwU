@@ -54,10 +54,12 @@ SECTION_LEAD_SECONDS = 6.0  # a section's picture can start a few seconds after 
 SECTION_TAIL_SECONDS = 2.0
 FACTS_NAME = 'clips.json'
 LAYOUT = 'follow'
-QUALITY_LINES = {'max': 2160, 'fast': 1440}
+QUALITY_LINES = {'max': 2160, 'fast': 1440, 'fhd': 1080}
 """How tall a picture a run fetches. The 9:16 crop of a 2160-line picture is 1215 pixels wide, so every one of
 the clip's 1080 is real; of a 1440-line picture it is 810, drawn a third larger. `fast` fetches and decodes
-under half the pixels. The owner's word (2026-11-15): 4K stays there for whoever wants it."""
+under half the pixels. The owner's word (2026-11-15): 4K stays there for whoever wants it. `fhd` (his word of
+2026-12-04) fetches the video's Full HD picture, whose crop is 608 pixels wide: the lightest download and the
+shortest wait, drawn about 1.8 times larger. A service older than it reads `fhd` as unknown and fetches 4K."""
 DEFAULT_QUALITY = 'max'
 FETCHED_AT_ONCE = 6
 """How many downloads a run has in flight: for three clips, every section and every small copy at once. YouTube

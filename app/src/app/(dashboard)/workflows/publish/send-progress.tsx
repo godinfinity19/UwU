@@ -187,11 +187,11 @@ export function SendOverlay({
 
           <div className="flex flex-wrap items-center justify-center gap-2">
             {overall && overall !== 'ok' ? (
-              <Button variant={overall === 'failed' ? 'ink' : 'paper'} icon="edit" onClick={onBack}>
+              <Button variant={overall === 'failed' ? 'solid' : 'paper'} icon="edit" onClick={onBack}>
                 {t('pub.send.back')}
               </Button>
             ) : null}
-            <Button ref={close} variant={overall && overall !== 'failed' ? 'ink' : 'paper'} onClick={onClose}>
+            <Button ref={close} variant={overall && overall !== 'failed' ? 'solid' : 'paper'} onClick={onClose}>
               {done ? t('pub.send.done') : t('action.close')}
             </Button>
             {overall && overall !== 'failed' ? (

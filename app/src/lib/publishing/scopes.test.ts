@@ -55,10 +55,18 @@ describe('the permissions the Publishing page lists', () => {
     }
   });
 
-  // No sign-in reads a picture: YouTube keeps a channel's id, name and handle, TikTok an account's id and name. The
-  // words were written from what each scope allows; a platform's reviewer compares them with what the app does.
-  it('say nothing of a picture, since no sign-in reads one (BUG-39)', () => {
-    for (const key of everyWords) {
+  // One sign-in reads a picture: YouTube's, which keeps the channel's picture with its name and handle so a page shows
+  // which channel it acts for (migration 0030). Every other platform keeps an id and a name and no picture. The words
+  // were written from what each scope allows and the app does; a platform's reviewer compares the two (BUG-39).
+  const channelRead = YOUTUBE_SCOPE_WORDS['https://www.googleapis.com/auth/youtube.readonly'];
+
+  it('say YouTube’s read scope shows the channel’s picture, since the sign-in keeps it', () => {
+    expect(MESSAGES.en[channelRead]).toMatch(/picture/i);
+    expect(MESSAGES.ar[channelRead]).toMatch(/صورت/);
+  });
+
+  it('say nothing of a picture for any other permission, since no other sign-in reads one (BUG-39)', () => {
+    for (const key of everyWords.filter((words) => words !== channelRead)) {
       expect(MESSAGES.en[key], key).not.toMatch(/picture|photo|avatar|image/i);
       expect(MESSAGES.ar[key], key).not.toMatch(/صور/);
     }

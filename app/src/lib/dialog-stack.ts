@@ -1,8 +1,9 @@
 /**
- * The dialogs open on a page, in the order they opened. A dialog can open over
- * another (a clip played from a video's details, a clip published from them),
- * and both listen to the page's keys: only the one on top may answer Escape and
- * hold Tab, or one key would close both and two traps would fight over focus.
+ * The dialogs open on a page, in the order they opened. A window can open from
+ * another (a clip played from a video's details, a clip published from them; it
+ * takes the first one's place, ADR-149), and both listen to the page's keys: only
+ * the one on top may answer Escape and hold Tab, or one key would close both and
+ * two traps would fight over focus.
  */
 export type DialogStack<T> = {
   open(dialog: T): void;

@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { useT } from '@/lib/prefs';
+import type { PublishedByRun } from '@/lib/publishing/published';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection, WorkflowRun } from '@/lib/workspace/types';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
@@ -19,6 +20,7 @@ import { AddContent, TOUR_PARTS, type ProcessRequest } from './add-content';
 import { HeroArt } from './art';
 import { ChannelVideos, type ProcessTarget } from './channel-videos';
 import { History } from './history';
+import { Insights } from './insights';
 import { AutomationTab, SettingsTab } from './other-tabs';
 import { SetupWindow } from './setup-window';
 
@@ -30,8 +32,9 @@ import { SetupWindow } from './setup-window';
  * the tile pauses it). A band says what the workflow is, with its picture rendered in Blender; five tabs hold
  * the rest: Add content (full automation in its place, one video by its link, how a video goes), Channel videos
  * (every video of the channel full automation watches, fifty at a time, each made into clips or stories from its
- * row), Automation (what full automation worked on), History (every video, the processed ones and the queue,
- * each opening onto its clips), and Settings (where it runs, what a run does).
+ * row), Automation (each automation's controls beside what it worked on), History (every video, the processed ones and the queue,
+ * each opening onto its clips), Insights (the last thirty days as a chart, and where the clips went, ADR-148), and
+ * Settings (where it runs, what a run does).
  *
  * "Process video" opens the setup window over the page; a run that starts
  * there is waiting in History's queue when the window closes. The first time
@@ -40,7 +43,7 @@ import { SetupWindow } from './setup-window';
  * links here.
  */
 
-type Tab = 'add' | 'channel' | 'automation' | 'history' | 'settings';
+type Tab = 'add' | 'channel' | 'automation' | 'history' | 'insights' | 'settings';
 
 /** Where the browser remembers that this page's tour was shown. */
 const TOUR_SEEN_KEY = 'uwu.long-to-shorts.tour.v1';
@@ -69,10 +72,13 @@ const tourPart = (name: string) => (): HTMLElement | null => document.querySelec
 
 export function LongToShortsView({
   openRun,
+  published = null,
   autoTour = true,
   startTab = 'add',
 }: {
   openRun: string | null;
+  /** where each run's clips went, read with the page (ADR-148); null when it could not be read */
+  published?: PublishedByRun | null;
   /** whether the tour opens by itself on a first visit; the design preview shows the page at rest */
   autoTour?: boolean;
   /** the tab the page opens on when no run is asked for; the design preview shows each tab as a page of its own */
@@ -183,6 +189,7 @@ export function LongToShortsView({
                 { key: 'channel', label: t('lts.tab.channel'), icon: 'play' },
                 { key: 'automation', label: t('lts.tab.automation'), icon: 'zap' },
                 { key: 'history', label: t('lts.tab.history'), icon: 'clock' },
+                { key: 'insights', label: t('lts.tab.insights'), icon: 'trending-up' },
                 { key: 'settings', label: t('lts.tab.settings'), icon: 'settings' },
               ]}
               label={t('lts.tabs')}
@@ -198,8 +205,9 @@ export function LongToShortsView({
               <AddContent key={formTurn} connections={connections} linkField={linkField} onProcess={setSetup} onTour={takeTour} onChannel={() => setTab('channel')} />
             ) : null}
             {tab === 'channel' ? <ChannelVideos target={target} onProcess={setSetup} onOpen={setDetails} /> : null}
-            {tab === 'automation' ? <AutomationTab installId={target?.installId ?? null} /> : null}
-            {tab === 'history' ? <History library={library} tab={libraryTab} onTab={setLibraryTab} onOpen={setDetails} /> : null}
+            {tab === 'automation' ? <AutomationTab installId={target?.installId ?? null} onChannel={() => setTab('channel')} /> : null}
+            {tab === 'history' ? <History library={library} published={published} tab={libraryTab} onTab={setLibraryTab} onOpen={setDetails} /> : null}
+            {tab === 'insights' ? <Insights library={library} published={published} /> : null}
             {tab === 'settings' ? <SettingsTab connections={connections} /> : null}
           </div>
         </RevealItem>

@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
 
@@ -10,6 +11,7 @@ import { useLocale, useT } from '@/lib/prefs';
 import { TEMPLATE_REGISTRY, type TemplateId } from '@/lib/templates/catalog';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection, WorkflowInstall } from '@/lib/workspace/types';
+import { Glint } from '@/components/motion/Glint';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button, ButtonLink } from '@/components/ui/Button';
@@ -191,11 +193,18 @@ export function WorkflowsView() {
             </Card>
           ) : null}
 
-          <Card tone="ink" className="h-fit">
-            <p className="eyebrow text-white/60">{t('action.contactSales')}</p>
-            <h2 className="mt-2 text-hero font-semibold tracking-tight text-white">{t('wf.custom.title')}</h2>
-            <p className="mt-2 text-body leading-relaxed text-white/75">{t('wf.custom.body')}</p>
-            <ButtonLink href="/contact" variant="onInkSolid" iconAfter="arrow-right" className="mt-5">
+          {/* the one card that offers a person's own work (ADR-148): the logo's ring and seal, the light crossing it */}
+          <Card className="vip-card brand-pattern relative h-fit overflow-clip">
+            <Glint />
+            <div className="flex items-center gap-3">
+              <span aria-hidden className="vip-seal relative grid size-14 shrink-0 place-items-center">
+                <Image src="/brand/logo-320.webp" alt="" width={56} height={56} unoptimized draggable={false} className="relative select-none" />
+              </span>
+              <p className="eyebrow">{t('action.contactSales')}</p>
+            </div>
+            <h2 className="mt-4 text-hero font-semibold tracking-tight text-ink-900">{t('wf.custom.title')}</h2>
+            <p className="mt-2 text-body leading-relaxed text-ink-700">{t('wf.custom.body')}</p>
+            <ButtonLink href="/contact" variant="solid" iconAfter="arrow-right" className="mt-5 rtl:[&>svg]:-scale-x-100">
               {t('action.contactSales')}
             </ButtonLink>
           </Card>

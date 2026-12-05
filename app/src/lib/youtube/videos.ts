@@ -2,6 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
+import { isAccountPictureUrl } from '@/lib/publishing/account-picture-url';
 import { release, sized, type ClipBytes } from '@/lib/publishing/clip-bytes';
 import type { YouTubePrivacy } from '@/lib/publishing/options/limits';
 import { platformFail, platformOk, type PlatformResult } from '@/lib/publishing/platform-error';
@@ -9,6 +10,7 @@ import { platformAnswer, platformCall } from '@/lib/publishing/platform-http';
 import { oneLine } from '@/lib/text';
 
 import { googleErrorOf } from './google';
+import { CHANNEL_ID, VIDEO_ID } from './ids';
 
 /**
  * ── A clip on YouTube (ADR-118) ──────────────────────────────────────────────
@@ -35,28 +37,55 @@ const UPLOAD_PATH = '/upload/youtube/v3/videos';
 const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 const START_TIMEOUT_MS = 15_000;
 
-/** A channel id: `UC` and 22 more. */
-export const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
-/** A video id: 11 characters. */
-export const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
 const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
 
+/** One size of a channel's picture, as `snippet.thumbnails` names it; an address too long to be one is dropped, not refused. */
+const thumbnail = z.object({ url: z.string() }).optional().catch(undefined);
+
 const channelAnswer = z.object({
   items: z
-    .array(z.object({ id: z.string().regex(CHANNEL_ID), snippet: z.object({ title: z.string().max(300), customUrl: z.string().max(120).optional() }) }))
+    .array(
+      z.object({
+        id: z.string().regex(CHANNEL_ID),
+        snippet: z.object({
+          title: z.string().max(300),
+          customUrl: z.string().max(120).optional(),
+          thumbnails: z.object({ default: thumbnail, medium: thumbnail }).optional().catch(undefined),
+        }),
+      }),
+    )
     .max(10)
     .optional(),
 });
 
-export type OwnChannel = { readonly id: string; readonly title: string; readonly handle: string | null };
+/** A channel as the person who signed in owns it: its id, its title, its handle and the address of its picture. */
+export type OwnChannel = { readonly id: string; readonly title: string; readonly handle: string | null; readonly picture: string | null };
 
-/** The channel of the person who signed in, or null when their Google account has none. */
+type Thumbnails = { readonly default?: { readonly url: string }; readonly medium?: { readonly url: string } };
+
+/**
+ * The channel picture shown beside its name: the 240-pixel size, else the 88-pixel one, kept only when its address is
+ * on one of YouTube's picture hosts (`account-picture-url.ts`). Exported for its tests.
+ */
+export function channelPictureOf(thumbnails: Thumbnails | undefined): string | null {
+  for (const size of [thumbnails?.medium, thumbnails?.default]) {
+    if (size && isAccountPictureUrl(size.url)) return size.url;
+  }
+  return null;
+}
+
+/**
+ * The channel of the person who signed in, or null when their Google account has none. Its picture comes in the same
+ * answer (`part=snippet`), so naming the channel with its picture costs no more quota than naming it.
+ */
 export async function readOwnChannel(token: string): Promise<PlatformResult<OwnChannel | null>> {
   const answer = await platformCall({ url: `${YOUTUBE_API}/channels?part=snippet&mine=true`, method: 'GET', headers: bearer(token) }, channelAnswer, googleErrorOf);
   if (!answer.ok) return answer;
   const channel = answer.value.items?.[0];
-  return platformOk(channel ? { id: channel.id, title: oneLine(channel.snippet.title), handle: channel.snippet.customUrl ? oneLine(channel.snippet.customUrl) : null } : null);
+  if (!channel) return platformOk(null);
+  const { title, customUrl, thumbnails } = channel.snippet;
+  return platformOk({ id: channel.id, title: oneLine(title), handle: customUrl ? oneLine(customUrl) : null, picture: channelPictureOf(thumbnails) });
 }
 
 /** What a person chose for a video, as the window and the server's schema read it (`lib/publishing/options`). */

@@ -48,7 +48,7 @@ export function WorkflowHeader({
       <section
         aria-label={title}
         className={cn(
-          'surface-paper relative isolate overflow-hidden rounded-shell px-5 py-6 sm:px-7 lg:px-8 lg:py-7',
+          'surface-paper brand-pattern relative isolate overflow-hidden rounded-shell px-5 py-6 sm:px-7 lg:px-8 lg:py-7',
           art ? 'min-[1400px]:pe-[350px] 2xl:pe-[380px]' : undefined,
         )}
       >

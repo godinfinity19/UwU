@@ -64,7 +64,7 @@ export function ChoiceCards<V extends string>({
                 initial={reduce || !shown.current ? false : { scale: 0.7 }}
                 animate={{ scale: 1 }}
                 transition={SPRING.pop}
-                className={cn('grid size-8 shrink-0 place-items-center rounded-md', on ? 'bg-ink-900 text-white' : 'bg-ink-50 text-ink-700')}
+                className={cn('grid size-8 shrink-0 place-items-center rounded-md', on ? 'bg-brand-600 text-white' : 'bg-ink-50 text-ink-700')}
               >
                 <Icon name={on ? 'check' : option.icon} size={15} strokeWidth={on ? 2.5 : 1.5} />
               </motion.span>

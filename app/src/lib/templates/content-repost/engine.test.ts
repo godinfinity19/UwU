@@ -240,8 +240,8 @@ describe('askToStart', () => {
     expect(bodyOf(calls[0])).toMatchObject({ input: { quality: 'fast', count: 2 } });
     // the words the service reads a run's quality by (`kinds/clips.py`)
     const kind = readFileSync(fileURLToPath(new URL('../../../../../addons/media/uwu_media/kinds/clips.py', import.meta.url)), 'utf8');
-    expect(kind).toContain("QUALITY_LINES = {'max': 2160, 'fast': 1440}");
-    expect(CLIPS_QUALITIES).toEqual(['max', 'fast']);
+    expect(kind).toContain("QUALITY_LINES = {'max': 2160, 'fast': 1440, 'fhd': 1080}");
+    expect(CLIPS_QUALITIES).toEqual(['max', 'fast', 'fhd']);
   });
 
   it('names a stories run’s format and style in the media service’s own words, and a clips run neither', async () => {
@@ -285,8 +285,8 @@ describe('askToStart', () => {
 
 describe('askToBurn', () => {
   const LINES = [
-    { n: 1, hook: 'ساب شغله في يوم واحد', destination: 'التكملة في الستوري الجاية' },
-    { n: 2, hook: '', destination: 'الحلقة كاملة على القناة' },
+    { n: 1, hook: 'ساب شغله في يوم واحد', destination: 'التكملة في الجاية' },
+    { n: 2, hook: '', destination: 'الحلقة كاملة بالقناة' },
   ];
 
   it('knocks on the start door for a hooks run of a stories run, with a token for a run and no key', async () => {

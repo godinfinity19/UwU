@@ -1,5 +1,6 @@
 import { normalizeHashtag, normalizeYouTubeTag } from '@/lib/publishing/options/compose';
 import { YOUTUBE } from '@/lib/publishing/options/limits';
+import { countWords } from '@/lib/text';
 import type { PublishingPlatform } from '@/types/db';
 
 import { neverWord, usesUnsaid } from './lexicon';
@@ -118,6 +119,15 @@ export function fit(platform: PublishingPlatform, raw: RawWords, said: string): 
   const size = measure(sentBody(platform, body, tags), rules.text.measure);
   if (size > rules.text.max) {
     return { ok: false, holding: 'tooLong', fix: `The text counts ${size} against a limit of ${rules.text.max}. Write a shorter one that is still whole.` };
+  }
+  // YouTube keeps its three hashtags in the description: they are never among its words
+  const words = countWords(body.replace(HASHTAG, ' '));
+  if (words > rules.text.words) {
+    return {
+      ok: false,
+      holding: 'tooLong',
+      fix: `The text is ${words} words and at most ${rules.text.words} are taken, hashtags not counted. Write fewer words that still say what the clip is about.`,
+    };
   }
 
   const alt = rules.alt ? fitAlt(oneLine(plain(asText(raw.alt))), rules.alt.max) : '';

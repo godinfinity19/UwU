@@ -70,7 +70,7 @@ export function PublishStories({
   return (
     <>
       {/* the window is the busy state: the button that opens it never disables itself */}
-      <Button size="sm" variant="ink" icon="send" onClick={() => setOpen(true)}>
+      <Button size="sm" variant="solid" icon="send" onClick={() => setOpen(true)}>
         {t('clips.story.publishAll')}
       </Button>
       {open ? (

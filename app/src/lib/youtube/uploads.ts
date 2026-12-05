@@ -7,7 +7,7 @@ import { platformCall } from '@/lib/publishing/platform-http';
 import { oneLine } from '@/lib/text';
 
 import { googleErrorOf } from './google';
-import { CHANNEL_ID, VIDEO_ID } from './videos';
+import { CHANNEL_ID, VIDEO_ID } from './ids';
 
 /**
  * ── A source channel's uploads (ISSUES PRD-31, ADR-139 amendment #3) ─────────

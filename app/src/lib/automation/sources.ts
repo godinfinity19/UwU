@@ -131,6 +131,91 @@ export async function markWorked(orgId: string, videoId: string, runId: string, 
   if (error) console.error(`[automation] a video could not be marked worked on: ${error.code ?? ''} ${error.message}`);
 }
 
+/** What a kept video may still grow out of: made public, processed, or a live that ended. */
+export const PENDING_ELIGIBILITY = ['not-public', 'not-ready', 'live'] as const satisfies readonly Eligibility[];
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+/** The most pending rows read to choose the ones due. */
+const PENDING_READ = 200;
+
+/**
+ * How long a pending video's facts are trusted before YouTube is asked again: a quarter of an hour in its first day
+ * (a draft is often made public within hours), an hour in its first week, then twice a day. One call reads fifty, so a
+ * channel costs one unit a look whatever it holds.
+ */
+export function recheckEveryMs(publishedAtMs: number, nowMs: number): number {
+  const age = nowMs - publishedAtMs;
+  if (age < DAY_MS) return 15 * MINUTE_MS;
+  if (age < 7 * DAY_MS) return 60 * MINUTE_MS;
+  return 12 * 60 * MINUTE_MS;
+}
+
+/** Whether a pending video's facts are due to be asked again. */
+export function isRecheckDue(row: Pick<ChannelVideoRow, 'published_at' | 'facts_at'>, nowMs: number): boolean {
+  if (row.facts_at === null) return true;
+  return nowMs - Date.parse(row.facts_at) >= recheckEveryMs(Date.parse(row.published_at), nowMs);
+}
+
+/**
+ * Ask YouTube again about the source's kept videos that were not yet to be worked on (private, still processing, or
+ * live) and whose facts are due, newest first, fifty at most in one call. A draft made public is then listed like any
+ * new video, at the time YouTube says it was made public, so the watch gives it a job. How many became eligible.
+ */
+export async function recheckPending(orgId: string, sourceId: string, nowMs: number): Promise<number | Failure> {
+  const source = await readSource(orgId, sourceId);
+  if (isFailure(source)) return source;
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('channel_videos')
+    .select('*')
+    .eq('org_id', orgId)
+    .eq('source_id', sourceId)
+    .in('eligibility', [...PENDING_ELIGIBILITY])
+    .eq('state', 'listed')
+    .is('run_id', null)
+    .order('list_key', { ascending: false })
+    .limit(PENDING_READ);
+  if (error) return readFailed('the source list', 'channel_videos', error);
+  const due = ((data ?? []) as ChannelVideoRow[]).filter((row) => isRecheckDue(row, nowMs)).slice(0, UPLOADS_PAGE_SIZE);
+  if (due.length === 0 || !(await takeReading(orgId, source, nowMs))) return 0;
+
+  const token = await tokenFor(orgId, source);
+  if (typeof token !== 'string') return releaseAfter(orgId, source.id, {}, token);
+  const described = await readVideoFacts(token, due.map((row) => row.video_id));
+  if (!described.ok) return releaseAfter(orgId, source.id, {}, youtubeFailure('asking again about videos not yet public', described.error));
+  const factsById = new Map<string, VideoFacts>(described.value.map((facts) => [facts.videoId, facts]));
+  const factsAt = new Date(nowMs).toISOString();
+  let eligible = 0;
+  for (const row of due) {
+    const facts = factsById.get(row.video_id) ?? null;
+    const moved = factsOf(row.video_id, facts, factsAt);
+    const { error: writeError } = await admin.from('channel_videos').update(moved).eq('org_id', orgId).eq('id', row.id);
+    if (writeError) console.error(`[automation] a video's new facts could not be kept: ${writeError.code ?? ''} ${writeError.message}`);
+    else if (moved.eligibility === 'eligible') eligible += 1;
+  }
+  return releaseAfter(orgId, source.id, {}, eligible);
+}
+
+/**
+ * A kept video's row after YouTube was asked again: what it now is, and when it was published, which YouTube moves to
+ * the moment a private video was made public. The list keeps its order by that instant (`list_key`), so a draft made
+ * public stands where a video published then would.
+ */
+function factsOf(videoId: string, facts: VideoFacts | null, factsAt: string) {
+  if (facts === null) return { eligibility: 'gone' as Eligibility, facts_at: factsAt };
+  return {
+    title: facts.title,
+    published_at: facts.publishedAt,
+    list_key: listKeyOf({ videoId, publishedAt: facts.publishedAt }),
+    seconds: facts.seconds,
+    privacy: facts.privacy,
+    upload_status: facts.uploadStatus,
+    live: facts.live,
+    eligibility: eligibilityOf(facts),
+    facts_at: factsAt,
+  };
+}
+
 async function readSource(orgId: string, sourceId: string): Promise<SourceChannelRow | Failure> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from('source_channels').select('*').eq('org_id', orgId).eq('id', sourceId).maybeSingle();

@@ -5,8 +5,10 @@ import { decryptSecret, encryptSecret } from '@/lib/crypto/encryption';
 import type { MetaPage } from '@/lib/meta/login';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { oneLine } from '@/lib/text';
+import { youtubeChannelLink } from '@/lib/youtube/ids';
 import type { PublishingAccountRow, PublishingAccountStatus, PublishingPlatform } from '@/types/db';
 
+import { accountPictureRoute, isAccountPictureUrl } from './account-picture-url';
 import { platformErrorKey, platformLogLine, type PlatformError } from './platform-error';
 import { PLATFORM_ORDER } from './platforms';
 import { renewalFor } from './renewal';
@@ -21,7 +23,7 @@ import type { TokenRenewal, TokenSet } from './tokens';
  * person's session after checking their capability. What leaves for a page is never a token.
  */
 
-/** An account as a page may see it. */
+/** An account as a page may see it: never a token, and never an address on the platform's servers but the account's own page. */
 export type PublishingAccount = {
   readonly id: string;
   readonly platform: PublishingPlatform;
@@ -31,11 +33,20 @@ export type PublishingAccount = {
   readonly parentId: string | null;
   readonly status: PublishingAccountStatus;
   readonly connectedAt: string;
+  /** where a page reads the account's picture: its picture route on this origin (a YouTube channel's, 0030); null when it has none */
+  readonly picture: string | null;
+  /** the account's own page on its platform, where its logo links (a YouTube channel's page); null for the others */
+  readonly link: string | null;
 };
 
-const VISIBLE = 'id, platform, name, handle, parent_id, status, connected_at';
+const VISIBLE = 'id, platform, external_id, name, handle, parent_id, status, connected_at, picture_url';
 
-type VisibleRow = Pick<PublishingAccountRow, 'id' | 'platform' | 'name' | 'handle' | 'parent_id' | 'status' | 'connected_at'>;
+type VisibleRow = Pick<PublishingAccountRow, 'id' | 'platform' | 'external_id' | 'name' | 'handle' | 'parent_id' | 'status' | 'connected_at' | 'picture_url'>;
+
+/** An account's own page on its platform: a YouTube channel's, from its id; null for the others. */
+export function accountLinkOf(platform: PublishingPlatform, externalId: string): string | null {
+  return platform === 'youtube' ? youtubeChannelLink(externalId) : null;
+}
 
 function visible(row: VisibleRow): PublishingAccount {
   return {
@@ -46,6 +57,8 @@ function visible(row: VisibleRow): PublishingAccount {
     parentId: row.parent_id,
     status: row.status,
     connectedAt: row.connected_at,
+    picture: row.picture_url !== null ? accountPictureRoute(row.id) : null,
+    link: accountLinkOf(row.platform, row.external_id),
   };
 }
 
@@ -66,10 +79,13 @@ const HANDLE_MAX = 100;
 
 type Kept = { readonly id: string };
 
-/** One account written: updated where the organisation already has it, added otherwise. */
+/**
+ * One account written: updated where the organisation already has it, added otherwise. Its name, handle and picture
+ * were read from the platform just now (`identity_at`), and its sign-in works again (`error_since` cleared).
+ */
 async function keepAccount(
   orgId: string,
-  values: Omit<PublishingAccountRow, 'id' | 'org_id' | 'connected_at' | 'updated_at' | 'last_error' | 'status'>,
+  values: Omit<PublishingAccountRow, 'id' | 'org_id' | 'connected_at' | 'updated_at' | 'last_error' | 'status' | 'identity_at' | 'error_since'>,
 ): Promise<Kept | Failure> {
   const admin = createSupabaseAdminClient();
   const { data: existing, error: readError } = await admin
@@ -81,7 +97,8 @@ async function keepAccount(
     .maybeSingle();
   if (readError) return readFailed('publishing', 'publishing_accounts', readError);
 
-  const fresh = { ...values, status: 'connected' as const, last_error: null, connected_at: new Date().toISOString() };
+  const nowIso = new Date().toISOString();
+  const fresh = { ...values, status: 'connected' as const, last_error: null, error_since: null, connected_at: nowIso, identity_at: nowIso };
   if (existing) {
     const { error } = await admin.from('publishing_accounts').update(fresh).eq('org_id', orgId).eq('id', existing.id);
     return error ? saveFailed(error) : { id: existing.id };
@@ -107,6 +124,7 @@ export async function keepMetaPage(orgId: string, userId: string, page: MetaPage
     external_id: page.id,
     name,
     handle: null,
+    picture_url: null,
     parent_id: null,
     token_ciphertext: token,
     token_expires_at: null,
@@ -128,6 +146,7 @@ export async function keepMetaPage(orgId: string, userId: string, page: MetaPage
     external_id: linked.id,
     name: handle ?? name,
     handle,
+    picture_url: null,
     parent_id: kept.id,
     token_ciphertext: token,
     token_expires_at: null,
@@ -145,12 +164,15 @@ export type SignedInAccount = {
   readonly externalId: string;
   readonly name: string;
   readonly handle: string | null;
+  /** the address of the account's picture (a YouTube channel's), kept only on the platform's picture hosts */
+  readonly picture?: string | null;
   readonly tokens: TokenSet;
 };
 
 /**
  * A channel or an account kept with its tokens sealed, the refresh token too where the platform hands one out (Vimeo's
- * token lasts on its own and comes with none); connected again, it takes the new ones.
+ * token lasts on its own and comes with none); connected again, it takes the new ones, and its name, handle and picture
+ * as the platform describes them now.
  */
 export async function keepSignedInAccount(orgId: string, userId: string, account: SignedInAccount): Promise<{ readonly id: string; readonly name: string } | Failure> {
   const name = oneLine(account.name).slice(0, NAME_MAX) || account.externalId;
@@ -160,6 +182,7 @@ export async function keepSignedInAccount(orgId: string, userId: string, account
     external_id: account.externalId,
     name,
     handle: account.handle ? oneLine(account.handle).slice(0, HANDLE_MAX) : null,
+    picture_url: account.picture && isAccountPictureUrl(account.picture) ? account.picture : null,
     parent_id: null,
     token_ciphertext: encryptSecret(accessToken),
     token_expires_at: accessExpiresAt,
@@ -293,7 +316,11 @@ async function renewalRefused(orgId: string, row: ReachRow, sentRefresh: string,
   return fail(platformErrorKey(error));
 }
 
-/** An account whose token its platform no longer accepts: marked, so the page asks for a new sign-in instead of failing every clip. */
+/**
+ * An account whose token its platform no longer accepts: marked, so the page asks for a new sign-in instead of failing
+ * every clip, and the time it stopped working kept the first time only (`error_since`), so what is kept of a channel
+ * whose sign-in cannot be renewed is deleted in time (`freshness.ts`).
+ */
 export async function markExpired(orgId: string, accountId: string, detail: string): Promise<void> {
   const admin = createSupabaseAdminClient();
   const { error } = await admin
@@ -301,5 +328,23 @@ export async function markExpired(orgId: string, accountId: string, detail: stri
     .update({ status: 'error', last_error: oneLine(detail).slice(0, 400) })
     .eq('org_id', orgId)
     .eq('id', accountId);
-  if (error) console.error('[publishing] could not mark an account expired:', error.message);
+  if (error) {
+    console.error('[publishing] could not mark an account expired:', error.message);
+    return;
+  }
+  const { error: sinceError } = await admin
+    .from('publishing_accounts')
+    .update({ error_since: new Date().toISOString() })
+    .eq('org_id', orgId)
+    .eq('id', accountId)
+    .is('error_since', null);
+  if (sinceError) console.error('[publishing] could not note when an account stopped working:', sinceError.message);
+}
+
+/** The address of an account's picture, read in the organisation that asks; null for an account that is not its own or has none. */
+export async function accountPictureOf(orgId: string, accountId: string): Promise<string | null | Failure> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.from('publishing_accounts').select('picture_url').eq('org_id', orgId).eq('id', accountId).maybeSingle();
+  if (error) return readFailed('an account picture', 'publishing_accounts', error);
+  return (data?.picture_url as string | null | undefined) ?? null;
 }

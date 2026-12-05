@@ -10,6 +10,7 @@ import { EASE } from '@/lib/motion';
 import { createOrg, switchOrg } from '@/lib/org/actions';
 import type { OrgSummary } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
+import { initialOf } from '@/lib/text';
 import { useMenu } from '@/lib/usePopover';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -268,7 +269,7 @@ export function OrgMark({ org, size = 28 }: { org: OrgSummary; size?: number }) 
   return (
     <span
       aria-hidden
-      data-initial={(org.name.trim()[0] ?? '?').toUpperCase()}
+      data-initial={initialOf(org.name)}
       className="grid shrink-0 place-items-center rounded-md font-semibold text-white before:content-[attr(data-initial)]"
       style={{
         width: size,

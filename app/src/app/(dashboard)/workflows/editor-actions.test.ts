@@ -270,9 +270,9 @@ describe('asking the writer for a story\'s hook line', () => {
   });
 
   it('hears the story as the run made it, told its place, and hands the line back', async () => {
-    state.answers.push({ heard: { language: 'ar-EG', said: STORY_SAID, about: 'ساب شغله' }, hook: 'ساب شغله في يوم واحد' }, { faithful: true, safe: true, why: 'ok' });
+    state.answers.push({ heard: { language: 'ar-EG', said: STORY_SAID, about: 'ساب شغله' }, hook: 'ساب شغله ليه' }, { faithful: true, safe: true, why: 'ok' });
     const result = await writeHook(RUN, 2);
-    expect(result).toEqual({ ok: true, value: { n: 2, hook: 'ساب شغله في يوم واحد', language: 'ar', held: null, writer: true } });
+    expect(result).toEqual({ ok: true, value: { n: 2, hook: 'ساب شغله ليه', language: 'ar', held: null, writer: true } });
     expect(state.engine.askForClip.mock.calls[0]?.slice(1)).toEqual(['42', 'clip-2-preview.mp4']);
     expect(state.asks[0]?.parts.map((part) => part.kind)).toEqual(['clip']);
     expect(state.asks[0]?.instructions).toContain('the last part, part 2 of 2');
