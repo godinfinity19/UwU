@@ -399,10 +399,24 @@ export function PublishDialog({
       tall
       fit
       genie
-      width={960}
+      width={1040}
       onClose={onClose}
       title={t('clips.publish.title', { n })}
       bar={<Stepper current={step} done={done} onGo={go} />}
+      aside={
+        // the post as it will show stands beside every step
+        <PreviewColumn>
+          <ClipPreview
+            ref={handle}
+            src={preview}
+            poster={poster}
+            seconds={seconds}
+            overlay={overlay}
+            picture={picture}
+            badge={step === 'cover' && covers.shared.mode !== 'auto' ? t('pub.preview.cover') : undefined}
+          />
+        </PreviewColumn>
+      }
       overlay={sending ? <SendOverlay n={n} sending={sending} publications={publications} onClose={onClose} onBack={() => setSending(null)} /> : undefined}
       footer={
         // on a phone a sentence beside the buttons takes a line of its own above them, and the buttons keep theirs
@@ -450,20 +464,6 @@ export function PublishDialog({
       }
     >
       <MentionContext.Provider value={mentions}>
-      <div className="grid gap-x-6 gap-y-4 md:grid-cols-[13.5rem_minmax(0,1fr)]">
-        {/* the clip stands beside every step */}
-        <PreviewColumn>
-          <ClipPreview
-            ref={handle}
-            src={preview}
-            poster={poster}
-            seconds={seconds}
-            overlay={overlay}
-            picture={picture}
-            badge={step === 'cover' && covers.shared.mode !== 'auto' ? t('pub.preview.cover') : undefined}
-          />
-        </PreviewColumn>
-
         <div className="relative min-w-0">
           <Swap id={step} direction={stepDirection}>
             {step === 'publish' ? (
@@ -509,7 +509,6 @@ export function PublishDialog({
             )}
           </Swap>
         </div>
-      </div>
       </MentionContext.Provider>
     </Modal>
   );

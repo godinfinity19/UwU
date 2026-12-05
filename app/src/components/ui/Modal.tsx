@@ -92,6 +92,7 @@ export function Modal({
   tall = false,
   fit = false,
   genie = false,
+  aside,
 }: {
   open: boolean;
   onClose: () => void;
@@ -110,6 +111,8 @@ export function Modal({
   fit?: boolean;
   /** opens out of the button that opened it and closes back into it, as a Mac window does into the Dock */
   genie?: boolean;
+  /** a composer's preview: a pane at the window's end, beside the body and as tall as it; first, above it, on a phone */
+  aside?: ReactNode;
 }) {
   const t = useT();
   const titleId = useId();
@@ -208,9 +211,19 @@ export function Modal({
                 {bar}
               </div>
             ) : null}
-            <div inert={covered} className={cn('px-5 py-5', tall && 'min-h-0 flex-1 overflow-y-auto')}>
-              {fit ? <FitHeight>{children}</FitHeight> : children}
-            </div>
+            {aside ? (
+              // a composer's two panes: what is made, and at the window's end its preview, as tall as the window
+              <div inert={covered} className={cn('flex flex-col md:flex-row-reverse', tall && 'min-h-0 flex-1')}>
+                <div className="shrink-0 border-b border-ink-150 bg-canvas/70 px-5 py-4 md:w-72 md:overflow-y-auto md:border-b-0 md:border-s md:py-5">
+                  {aside}
+                </div>
+                <div className={cn('min-w-0 flex-1 px-5 py-5', tall && 'min-h-0 overflow-y-auto')}>{fit ? <FitHeight>{children}</FitHeight> : children}</div>
+              </div>
+            ) : (
+              <div inert={covered} className={cn('px-5 py-5', tall && 'min-h-0 flex-1 overflow-y-auto')}>
+                {fit ? <FitHeight>{children}</FitHeight> : children}
+              </div>
+            )}
             {footer ? (
               <div inert={covered} className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-ink-150 bg-white px-5 py-4">
                 {footer}
