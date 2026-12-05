@@ -43,7 +43,11 @@ jobs:
     # 2026-11-16); they took 16 to 19 minutes when that limit was set (runs
     # 40225831794, 40276638631). The gate grows with every page and dialog it
     # is given, and a job cut off by its limit deploys nothing (ISSUES W-84).
-    timeout-minutes: 55
+    # 55 minutes from 2026-11-16, at the owner's word; 75 from 2026-12-05, at
+    # his word again, after two runs took 52 of the 55 (runs 47524778644 and
+    # 47533888629: the gate about 44 minutes, pages alone 648 to 1090 s from
+    # one runner to the next).
+    timeout-minutes: 75
     environment:
       name: production
       url: https://uwumat9.com
