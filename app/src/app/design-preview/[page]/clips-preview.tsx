@@ -29,6 +29,7 @@ import { clipFiles, type ClipsAnswer } from '@/app/(dashboard)/workflows/clips-m
 import { ClipsSourceProvider, type ClipsSource } from '@/app/(dashboard)/workflows/clips-source';
 import { LongToShortsView } from '@/app/(dashboard)/workflows/long-to-shorts/long-to-shorts-view';
 import type { RunPublishing } from '@/app/(dashboard)/workflows/publish-actions';
+import type { PublishedByRun } from '@/lib/publishing/published';
 import type { PublishingPlatform } from '@/types/db';
 
 /**
@@ -586,11 +587,39 @@ export function ChannelVideosPreview(): JSX.Element {
   );
 }
 
+/**
+ * Where the fixture's runs sent their clips, as the page reads it (ADR-148): what the publications above add up to.
+ * The finished run is up on the Page, YouTube and X, on its way to Instagram, and refused once by TikTok, so its card
+ * asks for a review; the stories are up on the Page, one more waiting for its hour there.
+ */
+const PREVIEW_PUBLISHED: PublishedByRun = {
+  [MADE]: { went: ['facebook', 'youtube', 'x'], waiting: ['instagram'], failed: 1 },
+  [STORIES]: { went: ['facebook'], waiting: [], failed: 0 },
+};
+
 /** The workflow's page as Workflows opens it, at rest: the tour is taken by hand here, so every check sees the page itself. */
 export function ClipsPreview(): JSX.Element {
   return (
     <ClipsSourceProvider source={PREVIEW_CLIPS_SOURCE}>
-      <LongToShortsView openRun={null} autoTour={false} />
+      <LongToShortsView openRun={null} autoTour={false} published={PREVIEW_PUBLISHED} />
+    </ClipsSourceProvider>
+  );
+}
+
+/** History, as the page opens on it: every video as a card, its edge and its word saying how it stands (ADR-148). */
+export function HistoryPreview(): JSX.Element {
+  return (
+    <ClipsSourceProvider source={PREVIEW_CLIPS_SOURCE}>
+      <LongToShortsView openRun={null} autoTour={false} startTab="history" published={PREVIEW_PUBLISHED} />
+    </ClipsSourceProvider>
+  );
+}
+
+/** Insights: the fixture's last thirty days as a chart, and where its clips went (ADR-148). */
+export function InsightsPreview(): JSX.Element {
+  return (
+    <ClipsSourceProvider source={PREVIEW_CLIPS_SOURCE}>
+      <LongToShortsView openRun={null} autoTour={false} startTab="insights" published={PREVIEW_PUBLISHED} />
     </ClipsSourceProvider>
   );
 }

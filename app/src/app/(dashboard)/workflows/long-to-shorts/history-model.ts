@@ -16,10 +16,15 @@ export type CardTone = 'ok' | 'review' | 'bad' | 'working' | 'quiet';
 
 export type CardState = { readonly tone: CardTone; readonly word: MessageKey };
 
-export function cardStateOf(status: RunStatus, published: RunPublished | undefined): CardState {
+/**
+ * `published` is undefined for a run none of whose clips was sent, and null when the page could not read where any
+ * went: a run that succeeded then says only that, never that it waits for a review nobody can be sure of.
+ */
+export function cardStateOf(status: RunStatus, published: RunPublished | undefined | null): CardState {
   if (status === 'queued' || status === 'running') return { tone: 'working', word: `runs.status.${status}` };
   if (status === 'failed') return { tone: 'bad', word: 'runs.status.failed' };
   if (status === 'cancelled') return { tone: 'quiet', word: 'runs.status.cancelled' };
+  if (published === null) return { tone: 'ok', word: 'runs.status.succeeded' };
   if (published && published.failed > 0) return { tone: 'review', word: 'lts.card.notSent' };
   if (published && published.went.length > 0) return { tone: 'ok', word: 'lts.card.published' };
   if (published && published.waiting.length > 0) return { tone: 'ok', word: 'lts.card.onItsWay' };

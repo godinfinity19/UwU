@@ -257,6 +257,11 @@ const config: Config = {
         d5: '#B47ACB',
       },
 
+      /* a chart's two outcomes, a video made and a video failed (ADR-148): a step brighter than the state inks, so a
+         bar reads as a mark beside words that stay ink. Measured with the dataviz validator against white: ΔE 8.5 for
+         deutan vision, 28.6 for normal vision, both 3:1 or better. Never words, never a fill behind them. */
+      chart: { made: '#178A5B', failed: '#D63E2E' },
+
       /* ── LEGACY BRIDGE · the old semantic surface names ───────────────────
          The polarity flips: the old system was a navy "space" canvas with white
          text; the new one is warm paper with ink text. Every value below is a

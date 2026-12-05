@@ -128,8 +128,10 @@ export function Segmented<T extends string>({
   );
 
   const page = look === 'page';
-  // five page tabs and more do not fit one row under 1280 px with their icons: the words stay, the icons wait for room
+  // five page tabs and more do not fit one row under 1280 px with their icons: the words stay, the icons wait for room;
+  // six beside a workflow's picture fit one row only close-set, their icons waiting until 1600 px (measured in Rubik)
   const crowded = page && items.length > 4;
+  const packed = page && items.length > 5;
   return (
     <div
       role="tablist"
@@ -146,7 +148,7 @@ export function Segmented<T extends string>({
       {items.map((item, i) => {
         const active = item.key === value;
         const itemLook = page
-          ? cn(PAGE.item, crowded ? 'sm:px-5 xl:px-6' : 'sm:px-6', active ? PAGE.on : PAGE.off)
+          ? cn(PAGE.item, packed ? undefined : crowded ? 'sm:px-5 xl:px-6' : 'sm:px-6', active ? PAGE.on : PAGE.off)
           : cn(
               'flex items-center justify-center gap-1.5 rounded-full',
               caps ? 'font-mono uppercase tracking-wider' : 'font-medium',
@@ -182,7 +184,7 @@ export function Segmented<T extends string>({
                 className={cn('absolute inset-0 -z-10', page ? PAGE.pill : cn('rounded-full', tone === 'ink' ? 'bg-white' : 'bg-white shadow-hair'))}
               />
             ) : null}
-            {page && item.icon ? <Icon name={item.icon} size={17} className={cn('shrink-0', crowded && 'hidden xl:block')} /> : null}
+            {page && item.icon ? <Icon name={item.icon} size={17} className={cn('shrink-0', packed ? 'hidden min-[1600px]:block' : crowded && 'hidden xl:block')} /> : null}
             {item.mark ? (
               <span aria-hidden className="grid shrink-0 place-items-center">
                 {item.mark}

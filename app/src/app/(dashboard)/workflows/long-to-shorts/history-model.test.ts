@@ -23,6 +23,11 @@ describe('cardStateOf', () => {
     expect(cardStateOf('succeeded', { went: ['instagram'], waiting: [], failed: 1 })).toEqual({ tone: 'review', word: 'lts.card.notSent' });
   });
 
+  it('says only that the run succeeded when where its clips went could not be read', () => {
+    expect(cardStateOf('succeeded', null)).toEqual({ tone: 'ok', word: 'runs.status.succeeded' });
+    expect(cardStateOf('failed', null)).toEqual({ tone: 'bad', word: 'runs.status.failed' });
+  });
+
   it('is green once a clip is up, or on its way, and nothing failed', () => {
     expect(cardStateOf('succeeded', { went: ['instagram', 'facebook'], waiting: [], failed: 0 })).toEqual({ tone: 'ok', word: 'lts.card.published' });
     expect(cardStateOf('succeeded', { went: [], waiting: ['tiktok'], failed: 0 })).toEqual({ tone: 'ok', word: 'lts.card.onItsWay' });
