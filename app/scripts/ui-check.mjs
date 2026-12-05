@@ -91,6 +91,16 @@ const PAGE_CONCURRENCY = 4;
 const LANES = wholeFrom(process.env.UI_CHECK_LANES) ?? 1;
 const NAVIGATION_TIMEOUT_MS = 90_000;
 const FOCUS_TIMEOUT_MS = 3_000;
+/**
+ * How many frames focus has, after Escape, to come back to what opened a dialog: the 60 the product tries
+ * (`GIVE_BACK_FRAMES` in `lib/useDialog.ts`) and 30 for the closing itself. Counted in frames, as the product counts
+ * them: a window under another comes back one tree level a frame under reduced motion (ISSUES §3), so a slow runner
+ * takes longer for the same frames. Run 47524778644 failed on time alone: focus came back after 3.4 to 3.9 s on a CPU
+ * slowed four times, past the 3 s the check gave it, on the frame the product said it would.
+ */
+const RETURN_FRAMES = 90;
+/** A page that draws no frame at all still ends the wait. */
+const RETURN_CEILING_MS = 30_000;
 /** How long a hold (`HoldButton`, 1.2 s to fill) is kept down at most for its window to move on: the fill, then the covers drawn before the sending shows. */
 const HOLD_TIMEOUT_MS = 8_000;
 /**
@@ -975,6 +985,33 @@ async function within(page, predicate, arg, timeout = FOCUS_TIMEOUT_MS) {
   }
 }
 
+/** Starts counting the page's frames from now, for `focusReturns`. @param {import('playwright-core').Page} page */
+async function countFrames(page) {
+  await page.evaluate(() => {
+    const counted = /** @type {Window & { __uiFrames?: number }} */ (window);
+    counted.__uiFrames = 0;
+    const tick = () => {
+      counted.__uiFrames = (counted.__uiFrames ?? 0) + 1;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+/**
+ * Whether focus is on `handle` within `RETURN_FRAMES` frames of `countFrames`.
+ * @param {import('playwright-core').Page} page @param {import('playwright-core').ElementHandle} handle @returns {Promise<boolean>}
+ */
+async function focusReturns(page, handle) {
+  await within(
+    page,
+    ({ el, frames }) => document.activeElement === el || (/** @type {Window & { __uiFrames?: number }} */ (window).__uiFrames ?? 0) > frames,
+    { el: handle, frames: RETURN_FRAMES },
+    RETURN_CEILING_MS,
+  );
+  return page.evaluate((el) => document.activeElement === el, handle);
+}
+
 /** Where focus is, in words, for a failure message. @param {import('playwright-core').Page} page */
 function focusNow(page) {
   return page.evaluate(() => {
@@ -1519,10 +1556,11 @@ async function checkDialogs(browser) {
         for (const finding of [...(await axeFindings(page, [], true)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         const escaped = await tabEscapes(page);
         if (escaped) failures.push(`${where}, open: ${escaped}`);
+        await countFrames(page);
         await page.keyboard.press('Escape');
         const closed = await within(page, (n) => document.querySelectorAll('[role="dialog"]').length === n, under);
         if (!closed) failures.push(`${where}: Escape did not close it`);
-        const returned = handle ? await within(page, (el) => document.activeElement === el, handle) : false;
+        const returned = handle ? await focusReturns(page, handle) : false;
         if (closed && !returned) failures.push(`${where}: focus did not come back to what opened it — it is on ${await focusNow(page)}`);
         for (const error of errors) failures.push(`${where}: ${error}`);
       } catch (error) {
