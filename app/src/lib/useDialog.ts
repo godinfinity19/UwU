@@ -8,19 +8,36 @@ import { tabStops, wrapTo } from '@/lib/tab-stops';
 /** One stack for the page: a dialog opened over another answers the keys alone until it closes. */
 const OPEN_DIALOGS = createDialogStack<RefObject<HTMLElement | null>>();
 
-/** How many frames focus waits for the element that opened a dialog to be reachable again. */
-const GIVE_BACK_FRAMES = 3;
+/**
+ * How many frames focus keeps trying the element that opened a dialog. Counted in frames, not time: the window under
+ * another waits with `visibility: hidden`, and under reduced motion every element carries a 0.01 ms transition
+ * (`globals.css`), so when it comes back `visibility` reaches the button one level of the tree a frame, on a slow
+ * machine as on a fast one. Measured 2026-12-05, the button took focus on the sixth try; three, the limit before, gave
+ * up and focus fell to the page (ISSUES `ME-200`).
+ */
+const GIVE_BACK_FRAMES = 60;
+
+/**
+ * Whether focus is tried again next frame: not on the opener yet, the opener still in the page, nobody put focus
+ * somewhere else meanwhile, and the frames not used up.
+ */
+export function triesAgain({ frame, onOpener, connected, movedAway }: { frame: number; onOpener: boolean; connected: boolean; movedAway: boolean }): boolean {
+  return !onOpener && connected && !movedAway && frame < GIVE_BACK_FRAMES;
+}
 
 /**
  * Focus goes back to what opened the dialog. A window opened from another (ADR-149) was opened by a button in the
  * window under it, which waits hidden and `inert` until the page has drawn it again after this one closed: focus is
- * then tried once a frame until that button takes it, never moved anywhere else.
+ * then tried once a frame until that button takes it. It is never taken from where the person put it meanwhile:
+ * focus still on what held it when the dialog closed, or fallen to the page, is the only focus moved.
  */
-function giveBack(opener: HTMLElement | null, frames = GIVE_BACK_FRAMES): void {
+function giveBack(opener: HTMLElement | null, frame = 0, holder: Element | null = document.activeElement): void {
   if (!opener?.focus) return;
-  opener.focus();
-  if (document.activeElement === opener || frames <= 0 || !opener.isConnected) return;
-  requestAnimationFrame(() => giveBack(opener, frames - 1));
+  const now = document.activeElement;
+  const movedAway = now !== null && now !== document.body && now !== holder && now !== opener;
+  if (!movedAway) opener.focus();
+  if (!triesAgain({ frame, onOpener: document.activeElement === opener, connected: opener.isConnected, movedAway })) return;
+  requestAnimationFrame(() => giveBack(opener, frame + 1, holder));
 }
 
 /** What may hold focus in a panel; which of them Tab stops on is decided where the panel is read. */

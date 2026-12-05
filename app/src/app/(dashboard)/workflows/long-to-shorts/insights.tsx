@@ -168,12 +168,13 @@ function DayChart({ days, peak, made, failed }: { days: readonly InsightDay[]; p
           {ticks.map((value) => (
             <g key={value}>
               <line x1={start} x2={end} y1={yOf(value)} y2={yOf(value)} className={value === 0 ? 'stroke-ink-900/20' : 'stroke-ink-900/[0.07]'} strokeWidth={1} />
+              {/* an SVG word takes its colour from `color` through `fill-current`, as HTML words do: the UI gate erases words by their colour, and a fill of its own would stay in the photograph it measures */}
               <text
                 x={rtl ? end + 8 : start - 8}
                 y={yOf(value)}
                 textAnchor={rtl ? 'start' : 'end'}
                 dominantBaseline="middle"
-                className="fill-ink-600 font-mono text-mono-xs"
+                className="fill-current font-mono text-mono-xs text-ink-600"
               >
                 {group(value, locale)}
               </text>
@@ -185,7 +186,7 @@ function DayChart({ days, peak, made, failed }: { days: readonly InsightDay[]; p
               {day.made > 0 ? <path d={barPath(x, madeTop, barWidth, plotBottom, day.failed === 0)} className="fill-chart-made" /> : null}
               {day.failed > 0 ? <path d={barPath(x, failedTop, barWidth, failedBottom, true)} className="fill-chart-failed" /> : null}
               {(days.length - 1 - i) % NAME_EVERY === 0 ? (
-                <text x={columnAt(i) + step / 2} y={CHART.height - 6} textAnchor="middle" className="fill-ink-600 text-xs">
+                <text x={columnAt(i) + step / 2} y={CHART.height - 6} textAnchor="middle" className="fill-current text-xs text-ink-600">
                   {shortDate(dayIso(day.key), locale)}
                 </text>
               ) : null}

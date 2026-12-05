@@ -84,6 +84,13 @@ const NAVIGATION_TIMEOUT_MS = 90_000;
 const FOCUS_TIMEOUT_MS = 3_000;
 /** How long a hold (`HoldButton`, 1.2 s to fill) is kept down at most for its window to move on: the fill, then the covers drawn before the sending shows. */
 const HOLD_TIMEOUT_MS = 8_000;
+/**
+ * How long the dialog walk looks for a control before its check fails. Playwright's own limit is 30 s, and every check
+ * a renamed, ambiguous or hidden control breaks pays it: on 2026-12-05 two such breakages (a name that also matched
+ * another control, an opener looked up after its window was hidden) left dozens of checks paying it, the dialogs group
+ * ran past the Deploy job's limit, and the job was cancelled before the group could print why (`W-84`).
+ */
+const ACTION_TIMEOUT_MS = 10_000;
 const SETTLE_MS = 400;
 const SETTLE_TIMEOUT_MS = 4_000;
 /** How long a page may take to hydrate, or its reveals to come to rest, before it is measured as it is. */
@@ -211,6 +218,12 @@ const platformTab = (/** @type {string} */ platform) => ({ css: `[role="dialog"]
 const publishHere = () => ({ css: '[role="dialog"] [role="switch"]' });
 /** The round button on a clip's card that plays it, named for the first clip. @param {'en' | 'ar'} l */
 const playClip = (l) => ({ name: label(l, 'clips.card.play').replace('{which}', label(l, 'clips.clip.which').replace('{n}', '1')) });
+/**
+ * A clip card's "Publish", named for the first clip and matched whole: a bare "Publish" also names the "Published on …"
+ * disclosure above it on the same card (ADR-148), and the walk pressed that one instead.
+ * @param {'en' | 'ar'} l
+ */
+const publishClip = (l) => ({ name: `${label(l, 'clips.publish.open')} ${label(l, 'clips.clip.which').replace('{n}', '1')}`, exact: true });
 /** The publish window's "Next", which moves it one step on. @param {'en' | 'ar'} l */
 const nextStep = (l) => ({ name: label(l, 'pub.step.next'), exact: true });
 /** One way to choose the clip's cover: a card, named by its title. @param {'en' | 'ar'} l @param {keyof typeof MESSAGES.en} key */
@@ -294,14 +307,14 @@ const DIALOGS = [
   { name: 'a video’s details, a run that stopped', page: 'clips', tab: historyTab, trigger: (l) => ({ name: label(l, 'clips.lib.details') }) },
   // a clip's player and the publish window open over a video's details, and close alone (`lib/dialog-stack.ts`)
   { name: 'watch a clip', page: 'clips', tab: historyTab, over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: playClip },
-  { name: 'publish a clip', page: 'clips', tab: historyTab, over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: (l) => ({ name: label(l, 'clips.publish.open') }) },
+  { name: 'publish a clip', page: 'clips', tab: historyTab, over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: publishClip },
   ...PANELS.map(({ platform, inside }) => ({
     name: `publish a clip, ${platform}’s panel`,
     page: 'clips',
     tab: historyTab,
     over: true,
     before: (/** @type {'en' | 'ar'} */ l) => ({ name: label(l, 'clips.lib.view') }),
-    trigger: (/** @type {'en' | 'ar'} */ l) => ({ name: label(l, 'clips.publish.open') }),
+    trigger: publishClip,
     inside,
   })),
   ...PUBLISH_FACES.map(({ face, inside }) => ({
@@ -310,7 +323,7 @@ const DIALOGS = [
     tab: historyTab,
     over: true,
     before: (/** @type {'en' | 'ar'} */ l) => ({ name: label(l, 'clips.lib.view') }),
-    trigger: (/** @type {'en' | 'ar'} */ l) => ({ name: label(l, 'clips.publish.open') }),
+    trigger: publishClip,
     inside,
   })),
   // a clip's "Cover" opens the same window on its cover step
@@ -1451,6 +1464,7 @@ async function checkDialogs(browser) {
     for (const dialog of DIALOGS) {
       const where = `${dialog.name} [${locale}]`;
       const context = await newContext(browser, locale, WIDTHS[0]);
+      context.setDefaultTimeout(ACTION_TIMEOUT_MS);
       const page = await context.newPage();
       const errors = collectErrors(page);
       await answerServerActions(page);
@@ -1466,6 +1480,10 @@ async function checkDialogs(browser) {
         if (dialog.over) await within(page, () => document.querySelector('[role="dialog"]') !== null);
         const under = await page.evaluate(() => document.querySelectorAll('[role="dialog"]').length);
         const trigger = locate(page, dialog.trigger(locale));
+        // what focus returns to is held before the trigger opens anything: a window opened from another hides the one
+        // under it, the trigger with it, so a visible match taken later is nothing, or another control with that name
+        const owner = dialog.returnsTo ? locate(page, dialog.returnsTo(locale)) : trigger;
+        const handle = await owner.elementHandle();
         await trigger.click();
         // inside the dialog on top: the last one portalled to the end of <body>
         const focusedInside = await within(page, (n) => {
@@ -1478,8 +1496,6 @@ async function checkDialogs(browser) {
         for (const finding of [...(await axeFindings(page, [], true)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         const escaped = await tabEscapes(page);
         if (escaped) failures.push(`${where}, open: ${escaped}`);
-        const owner = dialog.returnsTo ? locate(page, dialog.returnsTo(locale)) : trigger;
-        const handle = await owner.elementHandle();
         await page.keyboard.press('Escape');
         const closed = await within(page, (n) => document.querySelectorAll('[role="dialog"]').length === n, under);
         if (!closed) failures.push(`${where}: Escape did not close it`);
