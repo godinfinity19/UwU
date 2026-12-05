@@ -13460,3 +13460,112 @@ entries:
     evidence: >-
       ssh with ConnectTimeout 15 at 06:46 Cairo time, Connection timed out; n8n-zero healthz 200; ISSUES INF-37.
 ```
+
+## 2026-12-05 · claude/storyx · The cinematic cover, the writer on the platform's key, media 0.6.0
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The writer's seat reads one platform key, the Worker secret EDITOR_GEMINI_KEY, for every organisation; the
+      customer key card and its vault key are gone.
+    why: >-
+      The owner's word of 2026-12-05 - a company does not send its customers to pay for the model it runs on, and
+      Gemini only holds the seat until our own model takes it; a customer without a key would have no writer at all.
+    evidence: >-
+      app/src/lib/editor/names.ts, router.ts editorFor, lib/env.ts editorModelKey; ADR-150.
+  - kind: decision
+    what: >-
+      A cinematic cover is painted from the clip's smiling frame and handed back only after a second reader compared
+      it with that frame; a second refusal hands back nothing.
+    why: >-
+      The owner asked that no face be distorted at all; the painter is told to keep every face and may not, so a model
+      that painted nothing, told to answer no when in doubt, stands between a customer and a wrong face.
+    evidence: >-
+      app/src/lib/editor/cover.ts paintCinematicCover, PAINT_ATTEMPTS 2; cover.test.ts 9 tests; ADR-151.
+  - kind: rejected
+    what: >-
+      Words on the cover, as the plan in PRD-33 had them.
+    why: >-
+      The platforms lay their own words and buttons on the top and bottom, and an image model's letters come out
+      wrong; the brief forbids any letter and the reader refuses one.
+    evidence: >-
+      cover.ts CINEMATIC_BRIEF and LIKENESS_INSTRUCTIONS; ISSUES CL-162.
+  - kind: rejected
+    what: >-
+      Keeping covers on the customer's server through the template's n8n workflow (PRD-32's proposal).
+    why: >-
+      It changes the one n8n workflow and the media service for a file that lives minutes to days; a private bucket of
+      ours, service role only and emptied when the publication ends, needs neither.
+    evidence: >-
+      supabase/migrations/0031_covers.sql; app/src/lib/publishing/kept-covers.ts.
+  - kind: decision
+    what: >-
+      Instagram's cover goes as cover_url at an address of our storage signed for 6 hours, never as a frame of the clip.
+    why: >-
+      The owner refused a cover that is a moment of the clip, since it shows in the first second; Meta fetches
+      cover_url itself and takes a JPEG.
+    evidence: >-
+      app/src/lib/meta/reels.ts, channels/instagram.ts instagramCover; docs/research/clip-covers.md.
+  - kind: measurement
+    what: >-
+      Google's thumbnails.set page, read on 2026-12-05, supports Shorts once processing has succeeded and does not say
+      the feature is rolling out; an earlier draft of my records said it did, from a search summary.
+    why: >-
+      A platform fact is read on the platform's own page (ME-186); the rows were corrected before the commit.
+    evidence: >-
+      developers.google.com/youtube/data/reference/rest/v3/thumbnails/set, last updated 2026-12-03; ISSUES W-157.
+  - kind: measurement
+    what: >-
+      Media 0.6.0 runs on customer zero after the owner opened the SSH door.
+    why: >-
+      INF-37 closed only when the service itself said 0.6.0; Full HD 1080 now fetches the 1080-line picture.
+    evidence: >-
+      both containers on uwu-media:0.6.0, media healthy, version 0.6.0, cleaner heartbeat 2 s, three doors 401 without a
+      token; ISSUES CL-159.
+  - kind: decision
+    what: >-
+      The UI gate runs its groups in two lanes, longest first, a lane that throws leaving the other to finish.
+    why: >-
+      Run one after another the gate took about 39 of the Deploy job's 55 minutes (W-84); pages and contrast already
+      open four tabs each and the runner has four cores, so two lanes, not seven.
+    evidence: >-
+      app/scripts/ui-check.mjs LANES and main; the whole gate on a placeholder build in 792 s, pages 704 checks in 563 s
+      and contrast 352 in 412 s side by side, dialogs 82 in 379 s, motion 6 in 100 s, wide, menus and sheets, no
+      finding; run one after another the same groups took about 1,370 s on this machine earlier in the day (527, 391, 331, 94 and 6 s, menus and sheets).
+  - kind: decision
+    what: >-
+      The cinematic panel's button stays on the page while a cover is made, held back with aria-disabled, instead of
+      being removed.
+    why: >-
+      Reading the diff before the PR showed that a person who pressed it from the keyboard lost the focus to the page
+      when it vanished; the codebase holds every such button with aria-disabled (clips-hooks, clips-set-up), and the
+      status region above already says what is under way.
+    evidence: >-
+      app/src/app/(dashboard)/workflows/publish/cinematic.tsx CinematicMaker; the dialogs group run again on a new build.
+  - kind: decision
+    what: >-
+      Removed the success log line from paintCover rather than keep it as a warning.
+    why: >-
+      ESLint allows console.warn and console.error only; a painted cover is not a warning, and the held case keeps its
+      line.
+    evidence: >-
+      npm run lint, no-console at editor-actions.ts:233, then no warnings.
+  - kind: mistake
+    what: >-
+      Wrote OWNER_TASKS d-54 in a code comment without reading the file; a done Cloudflare step held that number.
+    why: >-
+      A number written for the owner is a claim until it is read from its file, like an issue's id (ME-10); the step
+      is d-61.
+    evidence: >-
+      grep on OWNER_TASKS; app/src/lib/editor/names.ts; ISSUES ME-201.
+  - kind: decision
+    what: >-
+      The privacy policy's writer paragraph changes in the same commit as the code, under the owner's order for the
+      feature and the deploy, and is quoted to him in full in both languages.
+    why: >-
+      After the deploy the old paragraph would say a customer's own key is used and nothing about a frame or storage,
+      which would be false; the legal-pages test also holds who hears a clip.
+    evidence: >-
+      app/src/app/(site)/privacy/page.tsx; ADR-150, ADR-151.
+```
