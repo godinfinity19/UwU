@@ -13421,3 +13421,42 @@ entries:
     evidence: >-
       878a63a; app/scripts/ui-check.mjs ACTION_TIMEOUT_MS.
 ```
+
+## 2026-12-05 · claude/storyx · Production runs c8dd50c
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Dispatched the Deploy again on main once pull request 96 was merged, without asking a second time.
+    why: >-
+      The owner asked for this round to be deployed, and the first run deployed nothing; the second run carries out
+      the same request rather than a new one. He is told so in the report, with the run's number.
+    evidence: >-
+      gh workflow run deploy.yml --ref main -f confirm=deploy; run 47475982151.
+  - kind: measurement
+    what: >-
+      Run 47475982151 on c8dd50c passed every gate; the Worker uploaded and the routes step failed as always.
+    why: >-
+      The UI checks on the Worker found nothing; health answers c8dd50c on both hosts, the smoke by hand passed 12 of
+      12 and Sentry held no unresolved issue over the last day.
+    evidence: >-
+      pages 704 in 992 s, contrast 352 in 732 s, dialogs 78 in 475 s, motion 6 in 103 s, wide 6 in 11 s, menus 4,
+      sheets 4; the job 46 min 24 s; ISSUES INF-19 and W-149.
+  - kind: measurement
+    what: >-
+      The Deploy job now ends about 9 minutes under its 55-minute limit.
+    why: >-
+      The same 704 page checks took 752 s two hours earlier and 992 s here, so the runner moves the job by minutes;
+      the lasting fix is running the groups in parallel, and raising the limit again is the owner's call.
+    evidence: >-
+      gh run view 47475982151 createdAt and updatedAt; ISSUES W-84.
+  - kind: measurement
+    what: >-
+      Media 0.6.0 is still not installed on customer zero; the SSH door timed out during the deploy and after it.
+    why: >-
+      The dashboard on production now offers Full HD 1080, so until the install a run there that asks for it is
+      fetched in 4K; the firewall rule's source is the owner's step.
+    evidence: >-
+      ssh with ConnectTimeout 15 at 06:46 Cairo time, Connection timed out; n8n-zero healthz 200; ISSUES INF-37.
+```
