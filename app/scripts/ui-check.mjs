@@ -86,8 +86,9 @@ const FOCUS_TIMEOUT_MS = 3_000;
 const HOLD_TIMEOUT_MS = 8_000;
 /**
  * How long the dialog walk looks for a control before its check fails. Playwright's own limit is 30 s, and every check
- * a renamed or ambiguous control breaks pays it: on 2026-12-05 thirty-four checks paid it, the dialogs group ran past
- * the Deploy job's limit, and the job was cancelled before the group could print why (`W-84`).
+ * a renamed, ambiguous or hidden control breaks pays it: on 2026-12-05 two such breakages (a name that also matched
+ * another control, an opener looked up after its window was hidden) left dozens of checks paying it, the dialogs group
+ * ran past the Deploy job's limit, and the job was cancelled before the group could print why (`W-84`).
  */
 const ACTION_TIMEOUT_MS = 10_000;
 const SETTLE_MS = 400;
