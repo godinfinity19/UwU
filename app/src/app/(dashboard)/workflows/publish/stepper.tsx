@@ -60,7 +60,7 @@ export function Stepper({
                   transition={SPRING.pop}
                   className={cn(
                     'grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums',
-                    state === 'ahead' ? 'bg-white text-ink-600 ring-1 ring-inset ring-ink-200' : 'bg-ink-900 text-white',
+                    state === 'ahead' ? 'bg-white text-ink-600 ring-1 ring-inset ring-ink-200' : 'bg-brand-600 text-white',
                   )}
                 >
                   {state === 'done' ? <Drawn mark="check" size={13} strokeWidth={3} /> : index + 1}
@@ -76,7 +76,7 @@ export function Stepper({
                     initial={false}
                     animate={{ scaleX: index < at ? 1 : 0 }}
                     transition={SPRING.settle}
-                    className="absolute inset-0 origin-left rounded-full bg-ink-900 rtl:origin-right"
+                    className="absolute inset-0 origin-left rounded-full bg-brand-500 rtl:origin-right"
                   />
                 </span>
               ) : null}

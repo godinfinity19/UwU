@@ -219,7 +219,7 @@ export function Destinations({
                     {group.map((id) => (
                       <PlatformLogo key={id} id={id} box="size-7 rounded-full ring-2 ring-white" greys />
                     ))}
-                    <span aria-hidden className="absolute -bottom-0.5 -end-0.5 grid size-4 place-items-center rounded-full bg-ink-900 text-white ring-2 ring-white">
+                    <span aria-hidden className="absolute -bottom-0.5 -end-0.5 grid size-4 place-items-center rounded-full bg-brand-600 text-white ring-2 ring-white">
                       <Icon name="plus" size={9} strokeWidth={3} />
                     </span>
                     <span className="sr-only">

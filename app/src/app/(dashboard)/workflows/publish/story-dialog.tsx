@@ -242,7 +242,7 @@ export function StoryDialog({
               </Button>
             )}
             {next ? (
-              <Button variant="ink" onClick={() => go(next)}>
+              <Button variant="solid" onClick={() => go(next)}>
                 {t('pub.step.next')}
               </Button>
             ) : sending ? null : (

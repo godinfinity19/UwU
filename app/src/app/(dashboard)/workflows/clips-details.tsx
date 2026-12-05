@@ -8,16 +8,15 @@ import { useLocale, useT } from '@/lib/prefs';
 import { elapsedSeconds } from '@/lib/runs/processing';
 import { isolate } from '@/lib/text';
 import type { EngineConnection, RunStatus, WorkflowRun } from '@/lib/workspace/types';
-import { RUN_TONE } from '@/components/runs/run-tone';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
-import { StatusPill } from '@/components/ui/Pill';
 import { Segmented } from '@/components/ui/Segmented';
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 
 import { failureOf, newerProgress, plainWords, runSteps } from './clips-model';
 import { ClipsDropped, ClipsSteps, RunOutcome } from './clips-run';
 import { ClipsTarget } from './clips-set-up';
+import { RunOrigin, RunState } from './run-origin';
 import { useClipsRun } from './use-clips-run';
 
 /**
@@ -100,7 +99,7 @@ export function ClipsDetails({
               <div className="flex items-center gap-2">
                 <dt className="sr-only">{t('runs.col.status')}</dt>
                 <dd>
-                  <StatusPill tone={RUN_TONE[status]}>{t(`runs.status.${status}`)}</StatusPill>
+                  <RunState status={status} />
                 </dd>
               </div>
               <div className="flex items-center gap-1.5 text-ink-700">
@@ -124,15 +123,12 @@ export function ClipsDetails({
                   </dd>
                 </div>
               ) : null}
-              {label ? (
-                <div className="flex items-center gap-1.5 text-ink-700">
-                  <Icon name="server" size={13} className="text-ink-500" />
-                  <dt className="sr-only">{t('clips.add.engine')}</dt>
-                  <dd dir="auto" className="font-medium text-ink-900">
-                    {label}
-                  </dd>
-                </div>
-              ) : null}
+              <div className="flex min-w-0 items-center">
+                <dt className="sr-only">{t('clips.detail.workflow')}</dt>
+                <dd className="min-w-0">
+                  <RunOrigin engine={connection?.engine ?? null} format={run?.request?.format ?? 'clips'} />
+                </dd>
+              </div>
             </dl>
           </div>
 

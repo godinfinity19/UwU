@@ -358,6 +358,106 @@
     border: 1px solid var(--ink-150);
     border-radius: 12px;
   }
+  /* ── the state's edge (ADR-148, the owner's word of 2026-12-04): a video's card says where it stands on its edge,
+     not in a badge. A hairline glows from the card's start corner in the state's colour and fades along both edges,
+     and thin concentric rings spread from the same corner under the words, fading out within a few centimetres. The
+     colour is the tint's lift (a tint keeps its own line, the stamp's rule) and the word is always written beside it,
+     so the state never rests on colour alone. Nothing here blurs, so it adds no layer of glass */
+  .state-edge {
+    --edge: var(--ink-300);
+    --edge-at: 0% 0%;
+    position: relative;
+    isolation: isolate;
+  }
+  [dir='rtl'] .state-edge {
+    --edge-at: 100% 0%;
+  }
+  .state-edge[data-tone='ok'] {
+    --edge: theme('colors.success.lift');
+  }
+  .state-edge[data-tone='review'] {
+    --edge: theme('colors.warning.lift');
+  }
+  .state-edge[data-tone='bad'] {
+    --edge: theme('colors.critical.lift');
+  }
+  .state-edge[data-tone='working'] {
+    --edge: theme('colors.info.lift');
+  }
+  .state-edge::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1.5px;
+    background: radial-gradient(130% 150% at var(--edge-at), var(--edge) 0%, color-mix(in oklab, var(--edge) 45%, transparent) 30%, transparent 64%);
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+  .state-edge::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: repeating-radial-gradient(circle at var(--edge-at), color-mix(in oklab, var(--edge) 55%, transparent) 0 1px, transparent 1px 9px);
+    -webkit-mask: radial-gradient(240px circle at var(--edge-at), #000 0%, transparent 100%);
+    mask: radial-gradient(240px circle at var(--edge-at), #000 0%, transparent 100%);
+    pointer-events: none;
+  }
+
+  /* where a video went: from its source to the platforms it is up on, a line whose dots flow toward them (the
+     reading direction, so they run the other way in Arabic), still under reduced motion */
+  .route-flow {
+    background-image: radial-gradient(circle, currentColor 1px, transparent 1.5px);
+    background-size: 6px 4px;
+    background-repeat: repeat-x;
+    background-position: 0 50%;
+    animation: route-flow 1.2s linear infinite;
+  }
+  [dir='rtl'] .route-flow {
+    animation-direction: reverse;
+  }
+  @keyframes route-flow {
+    to {
+      background-position: 6px 50%;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .route-flow {
+      animation: none;
+    }
+  }
+
+  /* where something is up (`PlatformStack`): the success green deepened toward its ink, lit from above, its check in
+     white at 3.4:1 or better where the mark is drawn. The one filled mark of a published row, beside the logos */
+  .check-badge {
+    color: #fff;
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / 0.24), transparent 60%),
+      linear-gradient(160deg, color-mix(in oklab, theme('colors.success.lift') 55%, theme('colors.success.ink')), theme('colors.success.ink'));
+    box-shadow:
+      0 1px 2px color-mix(in oklab, theme('colors.success.ink') 30%, transparent),
+      inset 0 0 0 1px rgb(255 255 255 / 0.18);
+  }
+
+  /* a problem that happened to one thing among many (a platform that did not take a clip): a soft warm border with a
+     faint halo, never a red alarm, so the eye finds it without the card shouting (the owner's word of 2026-12-05). A
+     tint keeps its own line, the stamp's rule; the words inside say what happened, so it never rests on colour */
+  .note-attention {
+    background-color: color-mix(in oklab, theme('colors.warning.wash') 72%, #fff);
+    border: 1.5px solid color-mix(in oklab, theme('colors.warning.lift') 72%, #fff);
+    border-radius: 12px;
+    box-shadow: 0 0 0 3px color-mix(in oklab, theme('colors.warning.lift') 13%, transparent);
+  }
+
   /* a window as tall as what it holds: the box takes its content's measured height (`components/ui/FitHeight.tsx`)
      and glides to the next one, clipped while it moves so a taller step never spills over the footer */
   .fit-height {
@@ -1247,11 +1347,11 @@
 .genie-hidden {
   opacity: 0 !important;
 }
-/* a workflow page's one action: an ink face with white words (19:1 on every platform, where the grade under white
-   words is not: Instagram's yellow reads 1.6:1) and the shown platform's grade as its edge. The face is a
-   variable so a held-back button can be quieter without losing the edge */
+/* a workflow page's one action: a white face with ink words (19:1 on every platform, where the grade under words is
+   not: Instagram's yellow reads 1.6:1 under white) and the shown platform's grade as its edge. White since the owner's
+   word of 2026-12-05 (no control is black). The face is a variable so a held-back button can be quieter */
 .platform-edge {
-  --edge-face: theme('colors.ink.900');
+  --edge-face: #fff;
   border-color: transparent;
   background:
     linear-gradient(var(--edge-face), var(--edge-face)) padding-box,

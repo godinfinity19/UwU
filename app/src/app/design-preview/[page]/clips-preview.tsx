@@ -119,7 +119,7 @@ const INSTAGRAM_ACCOUNT = FIXTURE_INSTAGRAM_ACCOUNT;
 /**
  * The fixture organisation publishes to a Page and the Instagram account linked to it, a YouTube channel, a TikTok
  * account, a Snapchat public profile, an X account, a Pinterest account and a Vimeo account: clip 1 is up on the Page
- * and on its way to Instagram.
+ * and on YouTube and on its way to Instagram; clip 3 is up on X and TikTok refused it.
  */
 const PUBLISHING: RunPublishing = {
   accounts: [
@@ -224,6 +224,41 @@ const PUBLISHING: RunPublishing = {
       error: null,
       scheduledFor: null,
       updatedAt: '2026-11-13T10:05:00.000Z',
+    },
+    {
+      // clip 1 is up on YouTube too, so its logos stand two side by side with their one check
+      id: 'b0000000-0000-4000-8000-000000000006',
+      accountId: FIXTURE_YOUTUBE_ACCOUNT,
+      runId: MADE,
+      clipNumber: 1,
+      status: 'published',
+      permalink: 'https://www.youtube.com/shorts/dQw4w9WgXcQ',
+      error: null,
+      scheduledFor: null,
+      updatedAt: '2026-11-13T10:07:00.000Z',
+    },
+    {
+      // clip 3 is up on X and TikTok refused it, so the card shows its soft warm frame and why
+      id: 'b0000000-0000-4000-8000-000000000007',
+      accountId: FIXTURE_X_ACCOUNT,
+      runId: MADE,
+      clipNumber: 3,
+      status: 'published',
+      permalink: 'https://x.com/cornershop/status/1',
+      error: null,
+      scheduledFor: null,
+      updatedAt: '2026-11-13T10:08:00.000Z',
+    },
+    {
+      id: 'b0000000-0000-4000-8000-000000000008',
+      accountId: FIXTURE_TIKTOK_ACCOUNT,
+      runId: MADE,
+      clipNumber: 3,
+      status: 'failed',
+      permalink: null,
+      error: 'pub.err.limit',
+      scheduledFor: null,
+      updatedAt: '2026-11-13T10:09:00.000Z',
     },
     {
       // clip 2 waits for its time on Instagram, so the list shows a scheduled one and its "Call off"

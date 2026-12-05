@@ -488,7 +488,7 @@ function LinkForm({ linkField, onProcess }: { linkField: RefObject<HTMLInputElem
           shape="tile"
           icon="sparkles"
           aria-disabled={!isVideo || undefined}
-          className="shrink-0 aria-disabled:cursor-not-allowed aria-disabled:[--edge-face:theme(colors.ink.600)]"
+          className="shrink-0 aria-disabled:cursor-not-allowed aria-disabled:text-ink-500 aria-disabled:[--edge-face:theme(colors.ink.50)]"
         >
           {t('lts.manual.go')}
         </Button>

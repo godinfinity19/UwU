@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 
 import type { Failure } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
-import { duration, fileSize } from '@/lib/format';
+import { duration } from '@/lib/format';
 import type { MessageKey } from '@/lib/messages';
 import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
@@ -41,9 +41,9 @@ import { storyAccountsOf } from './publish/story-model';
  *
  * The parts of a video's details (ADR-113, redrawn on 2026-11-18, ADR-122): the clips a run made as a gallery of
  * cards at the clip's own shape, each with its still (or the cover chosen for it), a look at it in place under a
- * pointer, its length and size, what its checks found, where it went and how each publication stands, "Publish" and
- * its file; a clip the run left out keeps its place in the gallery and says why; and the run's stages, each with how
- * it stands.
+ * pointer, its length, what its checks found, where it went (its platforms' logos and one check, ADR-148), "Publish"
+ * and its file; a clip the run left out keeps its place in the gallery and says why; and the run's stages, each with
+ * how it stands.
  */
 
 const SEPARATOR = ' · ';
@@ -342,47 +342,41 @@ function ClipCard({
       </div>
 
       <div className="flex flex-1 flex-col gap-3 px-2 pb-2 pt-3">
-        <div className="flex flex-col gap-1">
-          {clip.checks.length === 0 ? (
-            <p className="flex items-center gap-1.5 text-xs font-medium text-success-ink">
-              <Icon name="check" size={12} strokeWidth={2.5} className="shrink-0" />
-              {t('clips.clip.checked')}
-            </p>
-          ) : (
-            <>
-              <button
-                type="button"
-                aria-expanded={notes}
-                aria-controls={notesId}
-                onClick={() => setNotes((now) => !now)}
-                className="flex items-center gap-1.5 text-start text-xs font-medium text-warning-ink"
-              >
-                <Icon name="alert" size={12} className="shrink-0" />
-                <span className="min-w-0 flex-1">{t('clips.card.notes', { n: clip.checks.length })}</span>
-                <Icon name="chevron-down" size={13} className={cn('shrink-0 transition-transform duration-300 ease-brand', notes && 'rotate-180')} />
-              </button>
-              <div id={notesId} className="collapse-rows" data-open={notes}>
-                <div className="min-h-0 overflow-hidden" inert={!notes}>
-                  <ul className="flex flex-col gap-1 pt-1">
-                    {clip.checks.map((check) => (
-                      <li key={check} className="text-xs leading-relaxed text-ink-700">
-                        {plainWords(t, check)}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+        {/* what the checks found, only when they found something: a clip that passed says nothing, so the one check
+            on a card is where it went (the owner's word of 2026-12-05: no size, no badge per account) */}
+        {clip.checks.length > 0 ? (
+          <div className="flex flex-col gap-1">
+            <button
+              type="button"
+              aria-expanded={notes}
+              aria-controls={notesId}
+              onClick={() => setNotes((now) => !now)}
+              className="flex items-center gap-1.5 text-start text-xs font-medium text-warning-ink"
+            >
+              <Icon name="alert" size={12} className="shrink-0" />
+              <span className="min-w-0 flex-1">{t('clips.card.notes', { n: clip.checks.length })}</span>
+              <Icon name="chevron-down" size={13} className={cn('shrink-0 transition-transform duration-300 ease-brand', notes && 'rotate-180')} />
+            </button>
+            <div id={notesId} className="collapse-rows" data-open={notes}>
+              <div className="min-h-0 overflow-hidden" inert={!notes}>
+                <ul className="flex flex-col gap-1 pt-1">
+                  {clip.checks.map((check) => (
+                    <li key={check} className="text-xs leading-relaxed text-ink-700">
+                      {plainWords(t, check)}
+                    </li>
+                  ))}
+                </ul>
               </div>
-            </>
-          )}
-          <p className="text-xs text-ink-600">{fileSize(clip.bytes, locale)}</p>
-        </div>
+            </div>
+          </div>
+        ) : null}
 
         <ClipWent n={clip.n} publishing={publishing} />
         {draft && mayPost ? <DraftNote draft={draft} context={which} onSetAside={() => void setAside(draft.id)} /> : null}
 
         <div className="mt-auto flex items-center gap-1.5">
           {mayPost && accounts.length > 0 ? (
-            <Button size="sm" variant="ink" icon="send" className="min-w-0 flex-1" onClick={() => setPublish('details')}>
+            <Button size="sm" variant="tonal" icon="send" className="min-w-0 flex-1" onClick={() => setPublish('details')}>
               {t(draft ? 'clips.draft.review' : 'clips.publish.open')}
               <span className="sr-only"> {which}</span>
             </Button>

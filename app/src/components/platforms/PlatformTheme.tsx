@@ -138,7 +138,7 @@ export function PlatformTile({ size, pauseLabel, playLabel, className }: { size:
       <span
         aria-hidden
         className={cn(
-          'absolute -bottom-1 -end-1 grid h-6 w-6 place-items-center rounded-full bg-ink-900 text-white ring-2 ring-white transition-[opacity,scale] duration-200 ease-brand',
+          'absolute -bottom-1 -end-1 grid h-6 w-6 place-items-center rounded-full bg-white text-ink-800 shadow-hair ring-2 ring-white transition-[opacity,scale] duration-200 ease-brand',
           paused ? 'scale-100 opacity-100' : 'scale-75 opacity-0 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100',
         )}
       >
