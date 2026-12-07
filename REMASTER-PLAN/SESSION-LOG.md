@@ -13709,3 +13709,69 @@ entries:
     evidence: >-
       none dispatched; the change waits on main for the next Deploy.
 ```
+
+## 2026-12-08 · claude/storyx · The montage engine's three points, measured before any plan
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Hook lines are burned into stories alone; every gate that keeps them there was located (PRD-53).
+    why: >-
+      The owner asked for hooks in every place the montage engine works. The media service refuses a run that is not
+      stories, the writer's instructions describe a story, writeHook and burnHooks refuse clips, the gallery's button
+      and hooksView are stories-only, and the clips automation has no hooks switch; the n8n door passes a run's kind as
+      it came, so n8n needs no change.
+    evidence: >-
+      kinds/hooks.py not-stories; story-hook.ts; editor-actions.ts and hooks-actions.ts hooks.err.notStories;
+      clips-run.tsx HookStories; clips-actions.ts hooksView; automation/settings.ts hooks in stories only.
+  - kind: measurement
+    what: >-
+      Picture quality has three measured causes, each registered (W-161, W-162, W-163).
+    why: >-
+      Reading the newest runs on customer zero beat guessing at the owner's word "poor at some points". Runs 688 and
+      727 came from 1080-line videos despite max, so their 608-pixel crop was enlarged 1.78 times with plain lanczos;
+      four of the eight newest clips averaged 10.07 to 10.25 Mbit/s, the encoder's ceiling; the hooks burn encodes a
+      second time at the same CRF and ceiling. The colour tags were checked too and are right (bt709, TV range).
+    evidence: >-
+      clips.json source sizes and ffprobe bit rates of clip-1 in the runs folder, read over SSH, read-only.
+  - kind: measurement
+    what: >-
+      The same kind of run took 1.2 to 7 times its length on different days with no code change (INF-38).
+    why: >-
+      The owner believes speed is a language question; the measured slowness is the server's. Nothing else ran beside
+      the slow runs, and the host reports no steal, which KVM may simply not expose. The cause is not measured yet, so
+      it is written as a candidate, not a fact.
+    evidence: >-
+      render seconds per second of clip from every kept report, 433 at 1.39 to 829 at 7.03 and 1037 at 1.24; burn 446
+      at 1.01 to 899 at 4.48; /proc/stat steal 0 over four days.
+  - kind: measurement
+    what: >-
+      A maintained successor to the voice cleaner exists, DPDFNet from CEVA, added to W-75 as evidence.
+    why: >-
+      W-75 said a maintained replacement would be measured before any switch. DPDFNet's code is Apache-2.0, its last
+      push was 2026-12-03, its 48 kHz models run on a processor through ONNX and take the same attenuation limit; the
+      licence of its weights and a comparison with DeepFilterNet3 are not read yet.
+    evidence: >-
+      GitHub API for ceva-ip/DPDFNet (licence, pushed_at); its README model table; arXiv 2512.16420 abstract.
+  - kind: rejected
+    what: >-
+      Neural upscaling on customer zero's processors, and libplacebo's scalers there.
+    why: >-
+      A Real-ESRGAN-class model costs seconds a frame on six cores without a GPU, hours for one clip, and libplacebo needs
+      Vulkan, which on a processor is software and reported as very slow. Round one stays inside the service's own
+      ffmpeg (hqdn3d, deband, cas, colorcorrect, grayworld, lut3d are all in its 6.1.1 build); a GPU add-on is the
+      owner's call later, with its cost and a privacy-policy change.
+    evidence: >-
+      ffmpeg -filters and -buildconf in the media container; ffmpeg-user thread "Is libplacebo only for GPUs?" (2025-05).
+  - kind: rejected
+    what: >-
+      Rewriting the project in Laravel and Rust.
+    why: >-
+      It is a rewrite of about 141 thousand lines, not a port, and Cloudflare Workers run JavaScript, TypeScript, Python
+      and Rust but no PHP. The control plane waits on networks, and the media service's heavy work is already native
+      (x264, ffmpeg, OpenCV, and deep-filter is Rust), so a new language would not touch the time a run takes.
+    evidence: >-
+      line counts of app/src and app/worker, addons/media, supabase/migrations and scripts; Cloudflare's Workers
+      languages page; the stage timings of run 1037.
+```
