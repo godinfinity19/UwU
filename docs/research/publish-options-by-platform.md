@@ -71,6 +71,42 @@ App Review.
 - **The seven other platforms** have no client yet (`lib/publishing/platforms.ts`); their columns are what each will
   ask for once it has one.
 
+## 4. What is left, and what each costs (read 2026-12-08, ADR-153)
+
+The owner's request of 2026-12-08: the options still locked in the window (his reference, Facebook's Subtitles,
+Translations, Location and Collaborators), every other platform's too, and which are free and which are paid. Every
+line below was read today on the platform's own page (V), unless marked.
+
+**What a platform charges.** Only X charges per call: the X API is pay-per-use with no subscription (V, X's pricing
+page): a post costs $0.015, a post with a link $0.200, a user read $0.010 for each account returned, media metadata
+(alt text) $0.005 a request. **YouTube does not charge**: its Data API is free, and what it spends is quota. Since
+2026-12-03 its reference says an upload draws on a bucket of its own, one unit a call, **100 uploads a day and 100 a
+minute for the whole project** by default (V, `videos.insert`); every other call draws on the daily 10,000 units
+(`videoCategories.list` is one unit). The 100 uploads a day are every customer's together: past them, a YouTube
+publication waits for the next day. Meta, TikTok, Snapchat, Pinterest and Vimeo charge nothing for these calls; each
+has rate limits (a Page publishes 30 Reels in 24 hours through the API, V, Reels guide).
+
+| Option | Platform | Where its API has it | Built? | Free or paid | Why not yet, when not |
+|---|---|---|---|---|---|
+| Hashtags, category, licence, paid promotion, subscribers told | YouTube | the upload's own request: `snippet.categoryId`, `status.license` (`youtube`, `creativeCommon`), `paidProductPlacementDetails.hasPaidProductPlacement`, `notifySubscribers` (V) | **yes, ADR-153** | free, no extra quota (one upload call); the categories list is one unit | — |
+| Brand partner | YouTube | `brandPartner` (a channel id or handle), Creator Initiated Brand Partner Access (V) | no | free | the partner's channel must accept the program; next with paid promotion |
+| Title and description per language | YouTube | `localizations`, with `snippet.defaultLanguage` required (V) | no | free (one upload call); the translation is a model call on our key | the writer translates and the person reads it, ADR-137's two readers; next |
+| Caption files, playlists | YouTube | `captions.insert` needs `youtube.force-ssl` or `youtubepartner`; `playlistItems.insert` needs `youtube`, `youtube.force-ssl` or `youtubepartner` (V) | no | free (quota) | the sign-in asks `youtube.upload` and `youtube.readonly` only: a new scope is Google's verification again |
+| Location | YouTube | gone: `recordingDetails.location` is cleared on insert since 2017 (V) | — | — | YouTube has none |
+| Subtitles | Facebook | `POST /{video_id}/captions`: an SRT named `name.locale.srt`, 200 KB at most, one language a file, by anyone who manages the Page (V) | no | free | the clip's timed words must leave the server first (a subtitles file per clip, media and the clip door), and the clips carry burned captions already: a file on top doubles them for a viewer who turns captions on (owner's call) |
+| Translations | Facebook | the same edge, one file per language (V) | no | free; the translation is a model call on our key | after subtitles, and needs the writer's key in production |
+| Location | Facebook, Instagram | `place` on the Reel's finish call; `location_id` on the container: a Page **with location data**, found with Pages Search, which needs a person's user token or the Page Public Metadata Access feature (V) | no | free | the Page's own address works with its own token (next, the smart half); any other place needs a user token we do not keep or Meta's review |
+| Collaborators | Facebook | `POST /{video_id}/collaborators` with the collaborator Page's **id**, 10 invitations a Page a day, an invitation the other Page accepts (V) | no | free | finding a Page's id by its name or link is Pages Search again; another Page the organisation connected is known now |
+| Copyright check | Facebook | `copyright_check_information` on the uploaded video, with `pages_read_engagement` (V, Reels guide) | no | free | new: matches (music, mostly) could be said before the Reel goes, a later step |
+| People tagged | X | `media.tagged_user_ids`, each read from its handle first | no | **paid**: $0.010 a handle read, on top of the post | ADR-120 |
+| A Pin for later | Pinterest | no scheduling in the API (prior V); the control plane holds it | no | free | a Pin carries its cover, which since ADR-151 can be kept in `covers` like Instagram's and YouTube's |
+| Cover, caption files | Vimeo | its thumbnail and text-track upload guides (prior V) | no | free | calls of their own after the upload |
+
+**What follows (U).** The free options of the upload's own request were the first to build: no new permission, no
+extra quota, nothing to review. Next in order: YouTube translations through the writer, the Page's own place on
+Facebook and Instagram, a Pin for later, and the copyright check. Subtitles and translations on Facebook wait for the
+owner's answer on burned captions.
+
 ## Sources (read 2026-11-17)
 
 - Facebook Reels publishing guide: https://developers.facebook.com/docs/video-api/guides/reels-publishing
@@ -85,3 +121,16 @@ App Review.
 - YouTube videos resource: https://developers.google.com/youtube/v3/docs/videos
 - Pinterest video pins (S): https://bundle.social/blog/pinterest-pin-api, https://postproxy.dev/blog/pinterest-api-posting-integration-guide/
 - Facebook ad breaks on Page videos (S): https://developers.facebook.com/docs/graph-api/reference/page/videos/
+
+## Sources (read 2026-12-08)
+
+- Reels Publishing API (updated 2026-07-30): https://developers.facebook.com/documentation/video-api/guides/reels-publishing
+- Video Captions reference (v27.0): https://developers.facebook.com/docs/graph-api/reference/video/captions/
+- Search for a Page (updated 2026-04-17): https://developers.facebook.com/documentation/pages-api/search-pages
+- IG User Media reference (v27.0): https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media
+- YouTube `videos.insert` (updated 2026-12-03): https://developers.google.com/youtube/data/reference/rest/v3/videos/insert
+- YouTube videos resource (updated 2026-12-03): https://developers.google.com/youtube/data/reference/rest/v3/videos
+- YouTube `videoCategories.list`: https://developers.google.com/youtube/data/reference/rest/v3/videoCategories/list
+- YouTube `captions.insert`, `playlistItems.insert` (scopes): https://developers.google.com/youtube/data/reference/rest/v3/captions/insert, https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/insert
+- YouTube hashtag policy: https://support.google.com/youtube/answer/6390658
+- X API pay-per-use pricing: https://docs.x.com/x-api/getting-started/pricing
