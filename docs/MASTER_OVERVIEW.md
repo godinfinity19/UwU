@@ -95,7 +95,10 @@ on the Worker, as two containers of one image since 0.3.0: the service, and the 
 another's program and so has no network, no key and one folder shared with the service (ADR-111). The
 contract it shares with the app is `docs/CONTENT_REPOST_SPEC.md`; `npm run media:test` runs its tests, and two
 of the app's suites read its sources (`engine.test.ts`, `clips-model.test.ts`), so a change under
-`addons/media` runs `npm test` in `app` too.
+`addons/media` runs `npm test` in `app` too. Since 0.8.0 (ADR-154) a clip is encoded under 16 Mbit/s with a
+32M buffer, a ceiling `engine.test.ts` holds under the control plane's `MAX_CLIP_BYTES` by reading the
+service's own numbers, and a section whose picture is HDR (named by `media.probe`) is tone-mapped to SDR
+after its crop and before its scale (`render.tone_map`).
 
 Not on `main`: `prototypes/content-repost/` lives only on the branch `prototype/content-repost-clips`
 (2026-11-11). It is a throwaway clip pipeline in Python that ran on customer zero's server to answer one
