@@ -511,6 +511,26 @@ describe('askForClip', () => {
     expect(received).toBe(MAX_CLIP_BYTES);
   });
 
+  it('lets through the longest clip the media service can make at its ceiling, burned or not', () => {
+    // the service's own numbers: a clip lasts `LONGEST_SECONDS` at most (`kinds/clips.py`), its picture is held under
+    // `-maxrate` with a `-bufsize` it may spend up front (`clips/render.py`), and a hook's burn keeps a ceiling of its
+    // own (`clips/hook.py`); raising either past this limit would leave a finished clip that no page can open
+    const media = (path: string): string =>
+      readFileSync(fileURLToPath(new URL(`../../../../../addons/media/uwu_media/${path}`, import.meta.url)), 'utf8');
+    const encode = /^ENCODE = \[[^\]]*'-maxrate', '(\d+)M', '-bufsize', '(\d+)M'[^\]]*'-b:a', '(\d+)k'/m.exec(media('clips/render.py'));
+    const burn = /^BURN_QUALITY = \{'-crf': '\d+', '-maxrate': '(\d+)M', '-bufsize': '(\d+)M'\}$/m.exec(media('clips/hook.py'));
+    const longest = /^SHORTEST_SECONDS, LONGEST_SECONDS = [\d.]+, ([\d.]+)$/m.exec(media('kinds/clips.py'));
+    if (!encode || !burn || !longest) throw new Error('the media service no longer names its ceiling or its longest clip as this test reads them');
+
+    const seconds = Number(longest[1]);
+    const sound = (Number(encode[3]) * 1e3 * seconds) / 8;
+    const containerShare = 1.02; // an MP4's own boxes, generously
+    for (const [maxrate, bufsize] of [[encode[1], encode[2]], [burn[1], burn[2]]]) {
+      const picture = (Number(maxrate) * 1e6 * seconds + Number(bufsize) * 1e6) / 8;
+      expect((picture + sound) * containerShare).toBeLessThan(MAX_CLIP_BYTES);
+    }
+  });
+
   it('answers a clip the engine did not find, a refused token and a redirect as values', async () => {
     respond(() => json({ error: 'not-found' }, 404));
     expect(await askForClip(door, '42', 'clip-4.mp4')).toEqual({ ok: false, error: { kind: 'rejected', status: 404, detail: '{"error":"not-found"}' } });
