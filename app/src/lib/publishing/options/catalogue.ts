@@ -46,6 +46,7 @@ export const PUBLISH_FIELD_IDS = [
   'board',
   'link',
   'topic',
+  'notify',
 ] as const;
 export type PublishFieldId = (typeof PUBLISH_FIELD_IDS)[number];
 
@@ -120,17 +121,22 @@ export const PUBLISH_FIELDS: Readonly<Record<SocialPlatformId, readonly PublishF
     built('schedule'),
     built('madeForKids'),
     built('aiLabel'),
-    // a hashtag is words in the title or description; a field of its own is to come
-    soon('hashtags'),
+    // ADR-153, all in the upload's own request: hashtags added to the description, where YouTube reads them; a category
+    // from `videoCategories.list`; the licence; paid product placement; whether subscribers are told
+    built('hashtags'),
+    built('category'),
+    built('license'),
+    built('partnership'),
+    built('notify'),
     // a custom thumbnail, set once YouTube has processed the video (`thumbnails.set`, ADR-151); a channel YouTube has
     // not let set one keeps the frame YouTube chose
     built('cover'),
-    soon('captions'),
+    // a title and description per language (`localizations`), the next step: the writer translates, the person reads
     soon('translations'),
-    soon('category'),
-    soon('license'),
+    // caption files (`captions.insert`) and playlists (`playlistItems.insert`) need a scope the sign-in does not ask for,
+    // and a new scope is Google's verification again (ADR-153)
+    soon('captions'),
     soon('playlist'),
-    soon('partnership'),
     absent('earnings'),
   ],
   // POST /2/tweets (ADR-120): the words, who may reply, the two disclosures; X schedules nothing, so the control

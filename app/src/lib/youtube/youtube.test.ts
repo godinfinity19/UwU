@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 const { googleAuthorizeUrl, googleErrorOf, exchangeGoogleCode, renewGoogleToken, YOUTUBE_UPLOAD_SCOPE } = await import('./google');
-const { youtubeInsertBody, isUploadSession, youtubeStateOf, uploadYouTubeVideo, readOwnChannel } = await import('./videos');
+const { youtubeInsertBody, uploadStartUrl, isUploadSession, youtubeStateOf, uploadYouTubeVideo, readOwnChannel } = await import('./videos');
+const { listYouTubeCategories } = await import('./categories');
 
 /**
  * YouTube at its boundary (ADR-118), against Google's own pages (read 2026-11-18): the consent dialog asks for
@@ -104,13 +105,16 @@ describe('the token endpoint', () => {
   });
 });
 
+/** A video as YouTube's own upload starts one (ADR-153): the default category, the standard licence, subscribers told. */
+const PLAIN = { category: null, license: 'youtube' as const, paidPromotion: false, notifySubscribers: true };
+
 describe('youtubeInsertBody', () => {
-  const fields = { title: 'New in the shop', description: 'Words #sale', tags: ['shop', 'sale'], privacy: 'public' as const, madeForKids: false, syntheticMedia: false };
+  const fields = { title: 'New in the shop', description: 'Words #sale', tags: ['shop', 'sale'], privacy: 'public' as const, madeForKids: false, syntheticMedia: false, ...PLAIN };
 
   it('sends the title, the words, the tags and every status field YouTube asks for', () => {
     expect(youtubeInsertBody(fields)).toEqual({
       snippet: { title: 'New in the shop', description: 'Words #sale', tags: ['shop', 'sale'] },
-      status: { privacyStatus: 'public', selfDeclaredMadeForKids: false, containsSyntheticMedia: false },
+      status: { privacyStatus: 'public', selfDeclaredMadeForKids: false, containsSyntheticMedia: false, license: 'youtube' },
     });
   });
 
@@ -119,6 +123,35 @@ describe('youtubeInsertBody', () => {
       privacyStatus: 'unlisted',
       selfDeclaredMadeForKids: false,
       containsSyntheticMedia: false,
+      license: 'youtube',
+    });
+  });
+
+  it('sends the category, the licence and a paid promotion when they were chosen (ADR-153)', () => {
+    const body = youtubeInsertBody({ ...fields, category: '27', license: 'creativeCommon', paidPromotion: true });
+    expect(body).toMatchObject({ snippet: { categoryId: '27' }, status: { license: 'creativeCommon' }, paidProductPlacementDetails: { hasPaidProductPlacement: true } });
+  });
+
+  it('leaves the category and the paid-promotion declaration unset when nothing was chosen, never "none" for the person', () => {
+    const body = youtubeInsertBody(fields);
+    expect(body.snippet).not.toHaveProperty('categoryId');
+    expect(body).not.toHaveProperty('paidProductPlacementDetails');
+  });
+});
+
+describe('uploadStartUrl', () => {
+  const fields = { title: 'T', description: '', tags: [], privacy: 'public' as const, madeForKids: false, syntheticMedia: false, ...PLAIN };
+  const params = (url: string) => Object.fromEntries(new URL(url).searchParams);
+
+  it('names the two parts a plain upload sends, and tells the subscribers as YouTube does by itself', () => {
+    expect(params(uploadStartUrl(fields))).toEqual({ uploadType: 'resumable', part: 'snippet,status' });
+  });
+
+  it('names the paid-promotion part when the body holds it, and asks YouTube not to tell the subscribers only when asked', () => {
+    expect(params(uploadStartUrl({ ...fields, paidPromotion: true, notifySubscribers: false }))).toEqual({
+      uploadType: 'resumable',
+      part: 'snippet,status,paidProductPlacementDetails',
+      notifySubscribers: 'false',
     });
   });
 });
@@ -138,11 +171,11 @@ describe('uploadYouTubeVideo', () => {
     const calls = fakeFetch([() => json({}, 200, { location: SESSION }), () => json({ id: 'dQw4w9WgXcQ', status: { uploadStatus: 'uploaded' } }, 201)]);
     const uploaded = await uploadYouTubeVideo({
       token: 'access-1',
-      fields: { title: 'T', description: 'D', tags: [], privacy: 'unlisted', madeForKids: false, syntheticMedia: true },
+      fields: { title: 'T', description: 'D', tags: [], privacy: 'unlisted', madeForKids: false, syntheticMedia: true, ...PLAIN },
       clip: clip([1, 2, 3, 4, 5]),
     });
     expect(uploaded).toEqual({ ok: true, value: { videoId: 'dQw4w9WgXcQ' } });
-    expect(calls[0]?.url).toBe('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status');
+    expect(calls[0]?.url).toBe('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet%2Cstatus');
     expect((calls[0]?.init.headers as Record<string, string>)['x-upload-content-length']).toBe('5');
     expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({ status: { privacyStatus: 'unlisted', containsSyntheticMedia: true } });
     expect(calls[1]?.url).toBe(SESSION);
@@ -152,14 +185,14 @@ describe('uploadYouTubeVideo', () => {
 
   it('sends nothing on when Google names an upload address that is not its own', async () => {
     const calls = fakeFetch([() => json({}, 200, { location: 'https://evil.example/upload?upload_id=1' })]);
-    const uploaded = await uploadYouTubeVideo({ token: 'access-1', fields: { title: 'T', description: '', tags: [], privacy: 'public', madeForKids: false, syntheticMedia: false }, clip: clip([1]) });
+    const uploaded = await uploadYouTubeVideo({ token: 'access-1', fields: { title: 'T', description: '', tags: [], privacy: 'public', madeForKids: false, syntheticMedia: false, ...PLAIN }, clip: clip([1]) });
     expect(uploaded).toMatchObject({ ok: false, error: { kind: 'malformed' } });
     expect(calls).toHaveLength(1);
   });
 
   it('reads a full quota at the session’s opening as a limit', async () => {
     fakeFetch([() => json({ error: { code: 403, message: 'The request cannot be completed because you have exceeded your quota.', errors: [{ reason: 'quotaExceeded' }] } }, 403)]);
-    const uploaded = await uploadYouTubeVideo({ token: 'access-1', fields: { title: 'T', description: '', tags: [], privacy: 'public', madeForKids: false, syntheticMedia: false }, clip: clip([1]) });
+    const uploaded = await uploadYouTubeVideo({ token: 'access-1', fields: { title: 'T', description: '', tags: [], privacy: 'public', madeForKids: false, syntheticMedia: false, ...PLAIN }, clip: clip([1]) });
     expect(uploaded).toMatchObject({ ok: false, error: { kind: 'limit' } });
   });
 });
@@ -203,5 +236,42 @@ describe('readOwnChannel', () => {
     // a picture YouTube described oddly never costs the channel its connection
     expect(await readOwnChannel('access-1')).toMatchObject({ ok: true, value: { title: 'C', picture: null } });
     expect(await readOwnChannel('access-1')).toMatchObject({ ok: true, value: { title: 'D', picture: null } });
+  });
+});
+
+describe('listYouTubeCategories (ADR-153)', () => {
+  it('asks for one country’s list in the reader’s language and keeps only what a video can be given', async () => {
+    const calls = fakeFetch([
+      () =>
+        json({
+          items: [
+            { id: '22', snippet: { title: 'أشخاص ومدونات', assignable: true } },
+            { id: '18', snippet: { title: 'Short Movies', assignable: false } },
+            { id: '27', snippet: { title: 'تعليم', assignable: true } },
+          ],
+        }),
+    ]);
+    expect(await listYouTubeCategories('access-1', 'ar')).toEqual({
+      ok: true,
+      value: [
+        { id: '22', title: 'أشخاص ومدونات' },
+        { id: '27', title: 'تعليم' },
+      ],
+    });
+    const url = new URL(calls[0]?.url ?? '');
+    expect(url.origin + url.pathname).toBe('https://www.googleapis.com/youtube/v3/videoCategories');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ part: 'snippet', regionCode: 'US', hl: 'ar' });
+    // the token travels in a header, never in the address
+    expect(calls[0]?.url).not.toContain('access-1');
+    expect((calls[0]?.init.headers as Record<string, string>).authorization).toBe('Bearer access-1');
+  });
+
+  it('refuses an answer whose id is not a category id, and reads Google’s refusals as the shared kinds', async () => {
+    fakeFetch([
+      () => json({ items: [{ id: '22;drop', snippet: { title: 'X', assignable: true } }] }),
+      () => json({ error: { code: 401, message: 'Invalid Credentials', errors: [{ reason: 'authError' }] } }, 401),
+    ]);
+    expect(await listYouTubeCategories('access-1', 'en')).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+    expect(await listYouTubeCategories('access-1', 'en')).toMatchObject({ ok: false });
   });
 });

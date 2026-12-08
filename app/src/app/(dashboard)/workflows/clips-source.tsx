@@ -7,7 +7,7 @@ import type { ClipsAutomationView, StoryAutomationView } from '@/lib/automation/
 import type { ChannelAsk, ChannelPage } from '@/lib/automation/channel-page';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
-import type { PinterestBoard, PublishRequest, TikTokCreator } from '@/lib/publishing/options/types';
+import type { PinterestBoard, PublishRequest, TikTokCreator, YouTubeCategory } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
 
 import type { PublishingPlatform } from '@/types/db';
@@ -40,6 +40,7 @@ import {
   readPublishing,
   setAsideDraft,
   readVimeoViews,
+  readYouTubeCategories,
   type PublishOutcome,
   type RunPublishing,
 } from './publish-actions';
@@ -61,6 +62,8 @@ export type PublishingSource = {
   readonly creator: (accountId: string) => Promise<ActionResult<TikTokCreator>>;
   readonly boards: (accountId: string) => Promise<ActionResult<readonly PinterestBoard[]>>;
   readonly vimeoViews: (accountId: string) => Promise<ActionResult<readonly VimeoPrivacy[]>>;
+  /** the categories a YouTube account can give a video, as YouTube names them in the reader's language (ADR-153) */
+  readonly youtubeCategories: (accountId: string) => Promise<ActionResult<readonly YouTubeCategory[]>>;
   /** the accounts a caption may mention, read as the window opens (`readMentions`, ADR-124); none where it is left out */
   readonly mentions?: () => Promise<ActionResult<{ suggestions: readonly MentionSuggestion[] }>>;
 };
@@ -162,6 +165,7 @@ const LIVE: ClipsSource = {
     creator: readCreator,
     boards: readBoards,
     vimeoViews: readVimeoViews,
+    youtubeCategories: readYouTubeCategories,
     mentions: readMentions,
   },
   start: (installId, request) => startClips(installId, request.link, request),

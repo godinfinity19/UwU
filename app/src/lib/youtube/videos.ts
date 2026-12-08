@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { isAccountPictureUrl } from '@/lib/publishing/account-picture-url';
 import { release, sized, type ClipBytes } from '@/lib/publishing/clip-bytes';
-import type { YouTubePrivacy } from '@/lib/publishing/options/limits';
+import type { YouTubeLicense, YouTubePrivacy } from '@/lib/publishing/options/limits';
 import { platformFail, platformOk, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformAnswer, platformCall } from '@/lib/publishing/platform-http';
 import { oneLine } from '@/lib/text';
@@ -31,7 +31,7 @@ import { CHANNEL_ID, VIDEO_ID } from './ids';
  */
 
 const YOUTUBE_API = 'https://www.googleapis.com/youtube/v3';
-const UPLOAD_START = 'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status';
+const UPLOAD_START = 'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable';
 const UPLOAD_HOST = 'www.googleapis.com';
 const UPLOAD_PATH = '/upload/youtube/v3/videos';
 /** How long one clip's upload may take in all: tens of megabytes at a slow link, never an hour. */
@@ -92,24 +92,50 @@ export async function readOwnChannel(token: string): Promise<PlatformResult<OwnC
 /** What a person chose for a video, as the window and the server's schema read it (`lib/publishing/options`). */
 export type YouTubeVideoFields = {
   readonly title: string;
+  /** the words with their hashtags, as they are sent */
   readonly description: string;
   readonly tags: readonly string[];
   readonly privacy: YouTubePrivacy;
   readonly madeForKids: boolean;
   /** realistic altered or synthetic content, as YouTube asks creators to say */
   readonly syntheticMedia: boolean;
+  /** null leaves the channel's default category */
+  readonly category: string | null;
+  readonly license: YouTubeLicense;
+  readonly paidPromotion: boolean;
+  readonly notifySubscribers: boolean;
 };
 
-/** The video resource `videos.insert` is sent, with the visibility that was chosen. Exported for its tests. */
+/**
+ * The video resource `videos.insert` is sent, with what was chosen (ADR-153). A paid promotion is declared only when it
+ * is there: left out, the declaration stays unset, as the reference says, instead of saying "none" for the person.
+ * Exported for its tests.
+ */
 export function youtubeInsertBody(fields: YouTubeVideoFields): Record<string, unknown> {
   const status: Record<string, unknown> = {
     privacyStatus: fields.privacy,
     selfDeclaredMadeForKids: fields.madeForKids,
     containsSyntheticMedia: fields.syntheticMedia,
+    license: fields.license,
   };
   const snippet: Record<string, unknown> = { title: fields.title, description: fields.description };
   if (fields.tags.length > 0) snippet.tags = [...fields.tags];
-  return { snippet, status };
+  if (fields.category) snippet.categoryId = fields.category;
+  const body: Record<string, unknown> = { snippet, status };
+  if (fields.paidPromotion) body.paidProductPlacementDetails = { hasPaidProductPlacement: true };
+  return body;
+}
+
+/**
+ * Where an upload session is opened: every part the body holds is named in `part` (the reference asks it), and the
+ * subscribers are left unnotified only when the person asked. Exported for its tests.
+ */
+export function uploadStartUrl(fields: YouTubeVideoFields): string {
+  const url = new URL(UPLOAD_START);
+  const parts = ['snippet', 'status', ...(fields.paidPromotion ? ['paidProductPlacementDetails'] : [])];
+  url.searchParams.set('part', parts.join(','));
+  if (!fields.notifySubscribers) url.searchParams.set('notifySubscribers', 'false');
+  return url.toString();
 }
 
 /** Whether an address Google handed back is its own upload session, before a token or a clip is sent to it. Exported for its tests. */
@@ -129,7 +155,7 @@ const insertedAnswer = z.object({ id: z.string().regex(VIDEO_ID) });
 export async function uploadYouTubeVideo(input: { readonly token: string; readonly fields: YouTubeVideoFields; readonly clip: ClipBytes }): Promise<PlatformResult<{ readonly videoId: string }>> {
   let start: Response;
   try {
-    start = await fetch(UPLOAD_START, {
+    start = await fetch(uploadStartUrl(input.fields), {
       method: 'POST',
       headers: {
         ...bearer(input.token),

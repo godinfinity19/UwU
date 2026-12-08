@@ -188,6 +188,26 @@ const youtubeChoices = (overrides: Partial<YouTubeOptions> = {}): YouTubeOptions
   privacy: 'public',
   madeForKids: false,
   syntheticMedia: false,
+  hashtags: [],
+  category: null,
+  license: 'youtube',
+  paidPromotion: false,
+  notifySubscribers: true,
+  ...overrides,
+});
+
+/** What the YouTube client is handed for `youtubeChoices()`: the words with their hashtags, and no hashtag list. */
+const sentFields = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  title: 'New in the shop',
+  description: 'Fresh bread every morning.',
+  tags: ['bakery', 'Cairo'],
+  privacy: 'public',
+  madeForKids: false,
+  syntheticMedia: false,
+  category: null,
+  license: 'youtube',
+  paidPromotion: false,
+  notifySubscribers: true,
   ...overrides,
 });
 
@@ -327,8 +347,19 @@ describe('a clip on YouTube', () => {
     expect(outcome).toEqual({ accountId: CHANNEL, status: 'processing', key: null });
     const sent = state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0];
     expect(sent).toMatchObject({ token: CHANNEL_ACCESS, clip: { length: 5 } });
-    expect(sent.fields).toEqual(youtubeChoices());
+    expect(sent.fields).toEqual(sentFields());
     expect(rows()[0]).toMatchObject({ status: 'processing', external_id: 'dQw4w9WgXcQ', caption: 'Fresh bread every morning.', options: { youtube: youtubeChoices() } });
+  });
+
+  it('sends the hashtags inside the description, with the category, the licence, a paid promotion and a quiet upload (ADR-153)', async () => {
+    const chosen = youtubeChoices({ hashtags: ['bakery'], category: '26', license: 'creativeCommon', paidPromotion: true, notifySubscribers: false });
+    await publishTo(who, youtubeAccount, clip, delivery({ youtube: chosen }), NOW);
+
+    expect(state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0].fields).toEqual(
+      sentFields({ description: 'Fresh bread every morning.\n\n#bakery', category: '26', license: 'creativeCommon', paidPromotion: true, notifySubscribers: false }),
+    );
+    // the words a publication keeps are what was sent
+    expect(rows()[0]).toMatchObject({ caption: 'Fresh bread every morning.\n\n#bakery', options: { youtube: chosen } });
   });
 
   it('waits with the control plane for its time, then goes up with what was chosen, read again', async () => {
@@ -340,7 +371,7 @@ describe('a clip on YouTube', () => {
     const sent = await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000);
 
     expect(sent).toMatchObject({ status: 'processing' });
-    expect(state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0].fields).toEqual(youtubeChoices());
+    expect(state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0].fields).toEqual(sentFields());
     expect(rows()[0]).toMatchObject({ status: 'processing', external_id: 'dQw4w9WgXcQ' });
   });
 

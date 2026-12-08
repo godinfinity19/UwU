@@ -97,6 +97,10 @@ const LINES: Record<PublishingPlatform, (props: ReviewProps, t: Translate) => Li
       t(`pub.youtube.privacy.${youtube.privacy}`),
       ...(youtube.tags.length > 0 ? [t('pub.review.tags', { n: youtube.tags.length })] : []),
       ...(youtube.madeForKids ? [t('pub.f.madeForKids')] : []),
+      // ADR-153: what differs from YouTube's own upload is said; its defaults are not
+      ...(youtube.license === 'creativeCommon' ? [t('pub.youtube.license.creativeCommon')] : []),
+      ...(youtube.paidPromotion ? [t('pub.f.paidPromotion')] : []),
+      ...(youtube.notifySubscribers ? [] : [t('pub.review.quietUpload')]),
     ],
     problem: youtubeProblem(youtube),
   }),

@@ -282,6 +282,11 @@ const PANELS = [
   { platform: 'Instagram', inside: () => [platformTab('Instagram')] },
   ...['YouTube', 'TikTok', 'Snapchat', 'X', 'Pinterest', 'Vimeo'].map((platform) => ({ platform, inside: () => [platformTab(platform), publishHere()] })),
   { platform: 'TikTok, as a draft', inside: tiktokDraft },
+  // YouTube's folded options unfolded (ADR-153): its category list as YouTube names it, its licence, its two switches
+  {
+    platform: 'YouTube, its advanced options',
+    inside: (/** @type {'en' | 'ar'} */ l) => [platformTab('YouTube'), publishHere(), { name: label(l, 'pub.window.advanced'), expanded: false }],
+  },
 ];
 /**
  * The publish window's other faces (ADR-122), each measured as it stands: its one "Connect" opened, the cover step

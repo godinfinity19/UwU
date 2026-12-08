@@ -35,6 +35,7 @@ import {
   X_POST,
   X_REPLY_SETTINGS,
   YOUTUBE,
+  YOUTUBE_LICENSES,
   YOUTUBE_PRIVACY,
 } from './limits';
 import type {
@@ -135,8 +136,22 @@ const youtubeSchema = z
     privacy: z.enum(YOUTUBE_PRIVACY),
     madeForKids: z.boolean(),
     syntheticMedia: z.boolean(),
+    // ADR-153: a page loaded before these were offered sends none, and a video held for later was kept without them
+    hashtags: z.array(hashtag).max(YOUTUBE.hashtagsMax).default([]),
+    category: z
+      .string()
+      .regex(new RegExp(`^\\d{1,${YOUTUBE.categoryIdMax}}$`), 'not a category id')
+      .nullable()
+      .default(null),
+    license: z.enum(YOUTUBE_LICENSES).default('youtube'),
+    paidPromotion: z.boolean().default(false),
+    notifySubscribers: z.boolean().default(true),
   })
-  .refine((options) => youtubeTagsChars(options.tags) <= YOUTUBE.tagsCharsMax, 'tags longer than YouTube takes');
+  .refine((options) => youtubeTagsChars(options.tags) <= YOUTUBE.tagsCharsMax, 'tags longer than YouTube takes')
+  .refine((options) => {
+    const text = withHashtags(options.description, options.hashtags);
+    return utf8Bytes(text) <= YOUTUBE.descriptionBytesMax && hashtagsIn(text) <= YOUTUBE.hashtagsInTextMax;
+  }, 'beyond YouTube\'s limits for a description with its hashtags');
 
 const tiktokSchema = z
   .object({

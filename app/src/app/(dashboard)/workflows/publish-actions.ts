@@ -6,15 +6,17 @@ import { fail, isFailure, ok, type ActionResult } from '@/lib/action-result';
 import { listDrafts, settleDraft } from '@/lib/automation/clip-drafts';
 import type { SensitiveTopic } from '@/lib/editor/words';
 import { publishLive } from '@/lib/live/publish';
+import { readLocale } from '@/lib/locale-server';
 import type { MessageKey } from '@/lib/messages';
 import { imageTypeOf } from '@/lib/publishing/images';
 import { listAccounts, reachAccount, type PublishingAccount } from '@/lib/publishing/accounts';
 import { boardsOf } from '@/lib/publishing/channels/pinterest';
 import { creatorSettings } from '@/lib/publishing/channels/tiktok';
 import { viewsOf } from '@/lib/publishing/channels/vimeo';
+import { categoriesOf } from '@/lib/publishing/channels/youtube';
 import { COVER_UPLOAD_MAX_BYTES, FACEBOOK, type VimeoPrivacy } from '@/lib/publishing/options/limits';
 import { publishRequestSchema } from '@/lib/publishing/options/schema';
-import type { PinterestBoard, PublishRequest, TikTokCreator } from '@/lib/publishing/options/types';
+import type { PinterestBoard, PublishRequest, TikTokCreator, YouTubeCategory } from '@/lib/publishing/options/types';
 import { advancePublication, cancelPublication as cancelHeld, publishTo, type Clip, type Covers, type Delivery, type PublishOutcome } from '@/lib/publishing/publisher';
 import { rankHandles, type MentionSuggestion } from '@/lib/publishing/mention-handles';
 import { publishedTexts } from '@/lib/publishing/mentions';
@@ -165,6 +167,22 @@ export async function readVimeoViews(accountId: string): Promise<ActionResult<re
   if (account.platform !== 'vimeo') return fail('err.invalid');
   const views = await viewsOf(s.orgId, account);
   return typeof views === 'string' ? fail(views) : ok(views);
+}
+
+/**
+ * The categories a YouTube account can give a video, in the reader's language, for the publish window as it opens
+ * (ADR-153): YouTube names them, so the window shows its words.
+ */
+export async function readYouTubeCategories(accountId: string): Promise<ActionResult<readonly YouTubeCategory[]>> {
+  const s = await session('publishing.post');
+  if (isFailure(s)) return s;
+  const id = z.guid().safeParse(accountId);
+  if (!id.success) return fail('err.invalid');
+  const account = await reachAccount(s.orgId, id.data);
+  if (isFailure(account)) return account;
+  if (account.platform !== 'youtube') return fail('err.invalid');
+  const categories = await categoriesOf(s.orgId, account, await readLocale());
+  return typeof categories === 'string' ? fail(categories) : ok(categories);
 }
 
 /** A publication waiting for its time, called off (ADR-117): the person who may publish may call it off. */

@@ -9,7 +9,7 @@ import { defaultClipsSettings, defaultStoriesSettings, type ClipsSettings, type 
 import type { WrittenWords } from '@/lib/editor/words';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
-import type { PinterestBoard, TikTokCreator } from '@/lib/publishing/options/types';
+import type { PinterestBoard, TikTokCreator, YouTubeCategory } from '@/lib/publishing/options/types';
 import {
   CLIPS_FAILED,
   CLIPS_RUNNING,
@@ -353,6 +353,14 @@ const BOARDS: readonly PinterestBoard[] = [
 /** The fixture Vimeo account is on a free plan: Unlisted is for paid plans, so the window shows it locked, with why. */
 const VIMEO_VIEWS: readonly VimeoPrivacy[] = ['anybody', 'nobody'];
 
+/** A few of the categories YouTube lists, as it names them in English (ADR-153). */
+const YOUTUBE_CATEGORIES: readonly YouTubeCategory[] = [
+  { id: '22', title: 'People & Blogs' },
+  { id: '24', title: 'Entertainment' },
+  { id: '26', title: 'Howto & Style' },
+  { id: '27', title: 'Education' },
+];
+
 /** What the fixture writer hands back for one platform: Arabic, as a customer's clip would be written for. */
 const WRITTEN: WrittenWords = {
   title: 'اللي خانك مايستاهلش دمعة',
@@ -551,6 +559,7 @@ function previewSource(writerReady = true): ClipsSource {
       creator: async () => ok(CREATOR),
       boards: async () => ok(BOARDS),
       vimeoViews: async () => ok(VIMEO_VIEWS),
+      youtubeCategories: async () => ok(YOUTUBE_CATEGORIES),
       mentions: async () => ok({ suggestions: MENTIONS }),
     },
     start: async () => ok({ runId: QUEUED }),

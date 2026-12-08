@@ -146,6 +146,8 @@ export function PublishDialog({
   const creatorOf = useCreators(given, publishing.creator);
   const boardsOf = useAccountReads(given, 'pinterest', publishing.boards);
   const vimeoViewsOf = useAccountReads(given, 'vimeo', publishing.vimeoViews);
+  // a category is a choice, never a need: a list that could not be read leaves the channel's default (ADR-153)
+  const categoriesOf = useAccountReads(given, 'youtube', publishing.youtubeCategories);
   const mentions = useMentions(publishing.mentions);
   // a TikTok account whose settings say the clip cannot go there, or a Pinterest or Vimeo account whose boards or plan
   // could not be read, is offered as blocked, with why
@@ -331,7 +333,7 @@ export function PublishDialog({
       youtube: () => (
         <>
           <YouTubeWords options={youtube} onChange={setYouTube} scheduled={when.mode === 'schedule'} />
-          <YouTubeAdvanced options={youtube} onChange={setYouTube} />
+          <YouTubeAdvanced options={youtube} onChange={setYouTube} categories={categoriesOf(shown.id)} />
         </>
       ),
       tiktok: () => (

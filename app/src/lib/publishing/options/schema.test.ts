@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { publishRequestSchema } from './schema';
+import { publishRequestSchema, youtubeOptionsSchema } from './schema';
 
 const facebook = {
   title: 'A title',
@@ -93,5 +93,30 @@ describe('a TikTok post or draft, as the server reads it (ADR-118, ADR-126)', ()
 
   it('refuses a post with no visibility: TikTok gives the choice no default', () => {
     expect(publishRequestSchema.safeParse(withTikTok({ ...tiktokBefore, draft: false, privacy: null })).success).toBe(false);
+  });
+});
+
+describe('a YouTube video’s choices (ADR-153)', () => {
+  // what a page loaded before ADR-153 sends, and what a video held for later was kept with
+  const before = { title: 'New in the shop', description: 'Fresh bread', tags: ['bakery'], privacy: 'public', madeForKids: false, syntheticMedia: false };
+
+  it('reads choices kept before the new fields as YouTube’s own upload starts: no category, standard licence, subscribers told', () => {
+    expect(youtubeOptionsSchema.parse(before)).toMatchObject({ hashtags: [], category: null, license: 'youtube', paidPromotion: false, notifySubscribers: true });
+  });
+
+  it('takes a category id, a licence, a paid promotion and a quiet upload, and cleans hashtags as the window does', () => {
+    const parsed = youtubeOptionsSchema.parse({ ...before, hashtags: ['#Cairo'], category: '27', license: 'creativeCommon', paidPromotion: true, notifySubscribers: false });
+    expect(parsed).toMatchObject({ hashtags: ['Cairo'], category: '27', license: 'creativeCommon', paidPromotion: true, notifySubscribers: false });
+  });
+
+  it('refuses a category that is not YouTube’s digits, and a licence YouTube does not have', () => {
+    expect(youtubeOptionsSchema.safeParse({ ...before, category: '22&part=x' }).success).toBe(false);
+    expect(youtubeOptionsSchema.safeParse({ ...before, license: 'publicDomain' }).success).toBe(false);
+  });
+
+  it('counts the hashtags inside the description’s 5,000 bytes, and refuses words past 60 hashtags, where YouTube ignores them all', () => {
+    expect(youtubeOptionsSchema.safeParse({ ...before, description: 'ب'.repeat(2495), hashtags: ['Cairo', 'Giza'] }).success).toBe(false);
+    const sixtyOne = Array.from({ length: 61 }, (_, i) => `#t${i}`).join(' ');
+    expect(youtubeOptionsSchema.safeParse({ ...before, description: sixtyOne }).success).toBe(false);
   });
 });

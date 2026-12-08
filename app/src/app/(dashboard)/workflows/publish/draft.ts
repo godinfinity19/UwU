@@ -182,9 +182,13 @@ export type Problem = { readonly key: MessageKey; readonly params?: Params };
 
 const overLimit = (platform: string): Problem => ({ key: 'pub.window.overLimit', params: { platform } });
 
-/** A YouTube video's words as YouTube counts them: the description in bytes (an Arabic letter takes two), the tags in characters. */
-export function youtubeCounts(options: YouTubeOptions): { readonly descriptionBytes: number; readonly tagsChars: number } {
-  return { descriptionBytes: utf8Bytes(options.description), tagsChars: youtubeTagsChars(options.tags) };
+/**
+ * A YouTube video's words as YouTube counts them: the description with its hashtags in bytes (an Arabic letter takes
+ * two), the hashtags in it, and the tags in characters.
+ */
+export function youtubeCounts(options: YouTubeOptions): { readonly descriptionBytes: number; readonly hashtags: number; readonly tagsChars: number } {
+  const text = withHashtags(options.description, options.hashtags);
+  return { descriptionBytes: utf8Bytes(text), hashtags: hashtagsIn(text), tagsChars: youtubeTagsChars(options.tags) };
 }
 
 /** Why a YouTube video's details cannot be sent as they are, or null when they can. */
@@ -196,7 +200,9 @@ export function youtubeProblem(options: YouTubeOptions): Problem | null {
     options.title.length > YOUTUBE.titleMax ||
     counts.descriptionBytes > YOUTUBE.descriptionBytesMax ||
     counts.tagsChars > YOUTUBE.tagsCharsMax ||
-    options.tags.length > YOUTUBE.tagsMax;
+    options.tags.length > YOUTUBE.tagsMax ||
+    options.hashtags.length > YOUTUBE.hashtagsMax ||
+    counts.hashtags > YOUTUBE.hashtagsInTextMax;
   return over ? overLimit('YouTube') : null;
 }
 

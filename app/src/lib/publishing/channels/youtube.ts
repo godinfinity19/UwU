@@ -1,12 +1,16 @@
 import 'server-only';
 
+import type { MessageKey } from '@/lib/messages';
+import { listYouTubeCategories } from '@/lib/youtube/categories';
 import { setYouTubeThumbnail, uploadYouTubeVideo, youtubeLink, youtubeProgress } from '@/lib/youtube/videos';
 
+import { markExpired, type ReachableAccount } from '../accounts';
 import { imageTypeOf } from '../images';
 import { dropKeptCover, readKeptCover } from '../kept-covers';
+import { withHashtags } from '../options/compose';
 import { youtubeOptionsSchema } from '../options/schema';
-import type { YouTubeOptions } from '../options/types';
-import { platformLogLine } from '../platform-error';
+import type { YouTubeCategory, YouTubeOptions } from '../options/types';
+import { platformErrorKey, platformLogLine } from '../platform-error';
 import { settlePublication } from '../publications';
 
 import { iso, keptUnder, ONCE_A_MINUTE_MS, openClip, refused, restedFor, unread } from './shared';
@@ -22,6 +26,9 @@ import type { AdvanceStep, Prepared, PublishingChannel, PublishOutcome, SendStep
  * (BUG-38). Its processing is asked about once a minute, since every read spends the project's daily quota.
  */
 
+/** A video's description as it is sent: its words, then the hashtags they do not already hold (ADR-153). */
+const youtubeWords = (options: YouTubeOptions): string => withHashtags(options.description, options.hashtags);
+
 /** The clip uploaded with what was chosen; YouTube processes it, then it is up. */
 async function upload({ orgId, account, clip, publicationId, settle }: SendStep, options: YouTubeOptions): Promise<PublishOutcome> {
   const bytes = await openClip(clip);
@@ -35,11 +42,15 @@ async function upload({ orgId, account, clip, publicationId, settle }: SendStep,
     clip: bytes,
     fields: {
       title: options.title,
-      description: options.description,
+      description: youtubeWords(options),
       tags: options.tags,
       privacy: options.privacy,
       madeForKids: options.madeForKids,
       syntheticMedia: options.syntheticMedia,
+      category: options.category,
+      license: options.license,
+      paidPromotion: options.paidPromotion,
+      notifySubscribers: options.notifySubscribers,
     },
   });
   if (!sent.ok) {
@@ -82,9 +93,21 @@ async function advanceVideo({ orgId, account, item, now }: AdvanceStep): Promise
   }
 }
 
+/**
+ * The categories a YouTube account can give a video, in the reader's language, for the publish window as it opens
+ * (ADR-153); our word for why not, YouTube's in the server's log, and an ended sign-in marks the account.
+ */
+export async function categoriesOf(orgId: string, account: ReachableAccount, language: 'en' | 'ar'): Promise<readonly YouTubeCategory[] | MessageKey> {
+  const categories = await listYouTubeCategories(account.token, language);
+  if (categories.ok) return categories.value;
+  if (categories.error.kind === 'expired') await markExpired(orgId, account.id, categories.error.detail);
+  else console.error(`[publishing] a YouTube account's categories could not be read: ${platformLogLine(categories.error)}`);
+  return platformErrorKey(categories.error);
+}
+
 /** What a video is sent with: its description is the words the publication keeps, and its thumbnail a kept cover. */
 const prepared = (options: YouTubeOptions, cover: Uint8Array | null = null): Prepared => ({
-  words: options.description,
+  words: youtubeWords(options),
   keep: { youtube: options },
   cover,
   send: (step) => upload(step, options),

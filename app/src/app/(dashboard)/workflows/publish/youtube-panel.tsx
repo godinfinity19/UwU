@@ -2,23 +2,31 @@
 
 import { PLATFORMS } from '@/lib/platforms/brand';
 import { useT } from '@/lib/prefs';
-import { YOUTUBE, YOUTUBE_PRIVACY } from '@/lib/publishing/options/limits';
-import type { YouTubeOptions } from '@/lib/publishing/options/types';
+import { YOUTUBE, YOUTUBE_LICENSES, YOUTUBE_PRIVACY } from '@/lib/publishing/options/limits';
+import type { YouTubeCategory, YouTubeOptions } from '@/lib/publishing/options/types';
 import { Pills } from '@/components/ui/Pills';
 
+import type { AccountRead } from './account-reads';
 import { Advanced } from './advanced';
 import { Agreement, AgreementLink } from './agreement';
 import { youtubeCounts } from './draft';
-import { CountedField, FieldGroup, FieldNotes, SwitchField, TagsField } from './fields';
+import { CountedField, FieldGroup, FieldNotes, SelectField, SwitchField, TagsField } from './fields';
 import { Rise } from './motion';
+
+/** A YouTube account's categories, read as the window opens (ADR-153). */
+export type CategoriesRead = AccountRead<readonly YouTubeCategory[]>;
+
+/** The list's value for "no category chosen": YouTube's ids are digits, so it can never be one. */
+const DEFAULT_CATEGORY = 'default';
 
 /**
  * ── A video on YouTube: what its Data API takes (ADR-118) ────────────────────
  *
  * In front, what YouTube's own upload asks first: the title (required), the description counted in bytes as YouTube
- * counts it (an Arabic letter takes two), the tags, who can watch, and whether it is made for children (YouTube asks
- * every video); then what publishing agrees to, YouTube's Terms of Service, which its API Services policies ask the
- * product to link. A vertical clip of 3 minutes or less shows as a Short by itself. Folded under "Advanced": altered or
+ * counts it (an Arabic letter takes two) with the hashtags added to it, the tags, who can watch, and whether it is made
+ * for children (YouTube asks every video); then what publishing agrees to, YouTube's Terms of Service, which its API
+ * Services policies ask the product to link. A vertical clip of 3 minutes or less shows as a Short by itself. Folded
+ * under "Advanced" (ADR-153): the category, the licence, paid promotion, whether subscribers are told, and altered or
  * synthetic content. YouTube publishes a scheduled video as public at its time, so the visibility says so while the
  * window schedules.
  */
@@ -73,6 +81,17 @@ export function YouTubeWords({
       </Rise>
       <Rise index={2}>
         <TagsField
+          label={t('pub.f.hashtags')}
+          hint={t('pub.f.youtubeHashtagsHint')}
+          placeholder={t('pub.f.hashtagsAdd')}
+          kind="hashtag"
+          values={options.hashtags}
+          onChange={(hashtags) => set('hashtags', hashtags)}
+          max={YOUTUBE.hashtagsMax}
+        />
+      </Rise>
+      <Rise index={3}>
+        <TagsField
           label={t('pub.f.tags')}
           hint={t('pub.f.tagsHint', { n: counts.tagsChars, max: YOUTUBE.tagsCharsMax })}
           placeholder={t('pub.f.tagsAdd')}
@@ -82,7 +101,7 @@ export function YouTubeWords({
           max={YOUTUBE.tagsMax}
         />
       </Rise>
-      <Rise index={3}>
+      <Rise index={4}>
         <Pills
           legend={t('pub.f.visibility')}
           value={options.privacy}
@@ -91,7 +110,7 @@ export function YouTubeWords({
           hint={scheduled ? t('pub.f.youtubeScheduledHint') : t(`pub.youtube.privacyHint.${options.privacy}`)}
         />
       </Rise>
-      <Rise index={4}>
+      <Rise index={5}>
         <SwitchField
           label={t('pub.f.madeForKids')}
           hint={t('pub.f.madeForKidsHint')}
@@ -100,19 +119,69 @@ export function YouTubeWords({
           onColor={INK}
         />
       </Rise>
-      <Rise index={5}>
+      <Rise index={6}>
         <YouTubeAgreement />
       </Rise>
     </FieldGroup>
   );
 }
 
-/** What a YouTube video can also be set to, folded until it is wanted. */
-export function YouTubeAdvanced({ options, onChange }: Options) {
+/** The choice of a category: YouTube's own list in the reader's language, or the channel's default while there is none. */
+function CategoryField({ value, onChange, categories }: { value: string | null; onChange: (next: string | null) => void; categories: CategoriesRead }) {
   const t = useT();
+  const listed = categories.status === 'ready' ? categories.value : [];
+  const hint =
+    categories.status === 'reading' ? t('pub.youtube.categoriesReading') : categories.status === 'failed' ? t('pub.youtube.categoriesFailed') : t('pub.f.categoryHint');
+  // a category kept from before stays chosen, and shown as chosen, even while the list is read or cannot be: what the
+  // field shows is always what will be sent
+  const kept = value !== null && !listed.some((category) => category.id === value) ? [{ value, label: t('pub.youtube.categoryKept') }] : [];
+  return (
+    <SelectField
+      label={t('pub.f.category')}
+      hint={hint}
+      value={value ?? DEFAULT_CATEGORY}
+      onChange={(next) => onChange(next === DEFAULT_CATEGORY ? null : next)}
+      options={[
+        { value: DEFAULT_CATEGORY, label: t('pub.youtube.categoryDefault') },
+        ...kept,
+        ...listed.map((category) => ({ value: category.id, label: category.title })),
+      ]}
+    />
+  );
+}
+
+/**
+ * What a YouTube video can also be set to, folded until it is wanted (ADR-153): its category, as YouTube names them;
+ * its licence; whether it holds paid promotion; whether the subscribers are told; altered or synthetic content.
+ */
+export function YouTubeAdvanced({ options, onChange, categories }: Options & { categories: CategoriesRead }) {
+  const t = useT();
+  const set = <K extends keyof YouTubeOptions>(key: K, value: YouTubeOptions[K]): void => onChange({ ...options, [key]: value });
   return (
     <Advanced hint={t('pub.window.advancedHint.youtube')}>
       <FieldGroup>
+        <CategoryField value={options.category} onChange={(category) => set('category', category)} categories={categories} />
+        <Pills
+          legend={t('pub.f.license')}
+          value={options.license}
+          options={YOUTUBE_LICENSES.map((license) => ({ value: license, label: t(`pub.youtube.license.${license}`) }))}
+          onChange={(license) => set('license', license)}
+          hint={t(`pub.youtube.licenseHint.${options.license}`)}
+        />
+        <SwitchField
+          label={t('pub.f.paidPromotion')}
+          hint={t('pub.f.paidPromotionHint')}
+          checked={options.paidPromotion}
+          onChange={(paidPromotion) => set('paidPromotion', paidPromotion)}
+          onColor={INK}
+        />
+        <SwitchField
+          label={t('pub.f.notify')}
+          hint={t('pub.f.notifyHint')}
+          checked={options.notifySubscribers}
+          onChange={(notifySubscribers) => set('notifySubscribers', notifySubscribers)}
+          onColor={INK}
+        />
         <SwitchField
           label={t('pub.f.synthetic')}
           hint={t('pub.f.syntheticHint')}

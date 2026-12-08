@@ -116,7 +116,12 @@ describe('the counters', () => {
   });
 
   it('counts a YouTube description in bytes, an Arabic letter as two, and its tags as YouTube does', () => {
-    expect(youtubeCounts({ ...defaultYouTube(), description: 'مصر ok', tags: ['street food', 'cairo'] })).toEqual({ descriptionBytes: 9, tagsChars: 13 + 1 + 5 });
+    expect(youtubeCounts({ ...defaultYouTube(), description: 'مصر ok', tags: ['street food', 'cairo'] })).toEqual({ descriptionBytes: 9, hashtags: 0, tagsChars: 13 + 1 + 5 });
+  });
+
+  it('counts a YouTube description with the hashtags added to it, as it is sent (ADR-153)', () => {
+    // "مصر ok" is 9 bytes; "\n\n#cairo" adds 8 more
+    expect(youtubeCounts({ ...defaultYouTube(), description: 'مصر ok', hashtags: ['cairo'] })).toEqual({ descriptionBytes: 17, hashtags: 1, tagsChars: 0 });
   });
 });
 
