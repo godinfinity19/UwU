@@ -19,7 +19,9 @@ run's folder under the names a stories run hands out. Since 0.6.0 a clips or sto
 picture (`QUALITY_LINES`), beside `max` (4K) and `fast` (1440); an older service reads it as unknown and fetches 4K. Since
 0.7.0 a hooks run burns a clips run's clips as it burns a stories run's stories, says which its source made (`format`), and
 encodes the burn finer than the clip (CRF 16 under 16 Mbit/s, `BURN_ENCODE`, ADR-152); an older service refuses a clips run's
-burn (`not-stories`), and the control plane says the server needs the update.
+burn (`not-stories`), and the control plane says the server needs the update. Since 0.8.0 a clip is encoded under 16
+Mbit/s where it was 10 (`ENCODE`, W-162), and a section whose picture is HDR (PQ or HLG) is tone-mapped to SDR after its
+crop and before its scale (`render.tone_map`, W-76); both measured on the owner's own footage (ADR-154).
 
 ## What is here
 

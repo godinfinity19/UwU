@@ -17,6 +17,9 @@ TIMEOUT_SECONDS = 1800.0  # one call's limit: the longest pass on a 4K section t
 LOG_TAIL_CHARS = 2000
 SILENCE_NOISE_DB = -34
 SILENCE_MIN_SECONDS = 0.45
+HDR_TRANSFERS = frozenset({'smpte2084', 'arib-std-b67'})
+"""The two HDR transfers YouTube serves, PQ and HLG, as ffprobe and zscale name them: a picture in either is
+tone-mapped down to the clip's SDR before it is scaled (`render.tone_map`, W-76)."""
 
 
 def _keep(log: Path | None, tool: str, said: str) -> None:
@@ -72,8 +75,8 @@ def _first_picture(media: Path, log: Path | None) -> float:
 
 
 def probe(media: Path, *, log: Path | None = None) -> dict:
-    """Duration, the first video stream's size and frame rate, where the file's clock starts and where its
-    picture does."""
+    """Duration, the first video stream's size and frame rate, its HDR transfer (None for SDR), where the file's
+    clock starts and where its picture does."""
     out = run(['ffprobe', '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', str(media)], log=log).stdout
     data = json.loads(out)
     video = next((s for s in data.get('streams', []) if s.get('codec_type') == 'video'), None)
@@ -85,6 +88,7 @@ def probe(media: Path, *, log: Path | None = None) -> dict:
         'height': int(video['height']),
         'fps': _rate(video),
         'video_codec': video.get('codec_name', ''),
+        'hdr': video.get('color_transfer') if video.get('color_transfer') in HDR_TRANSFERS else None,
         'start': _seconds(data['format'].get('start_time')) or 0.0,
         'picture_start': _first_picture(media, log),
     }
