@@ -74,8 +74,8 @@ export async function listAccounts(orgId: string): Promise<readonly PublishingAc
 }
 
 /** The most of a name kept: Meta's own limit on a Page's name is far below it. */
-const NAME_MAX = 200;
-const HANDLE_MAX = 100;
+export const NAME_MAX = 200;
+export const HANDLE_MAX = 100;
 
 type Kept = { readonly id: string };
 

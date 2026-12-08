@@ -4,16 +4,17 @@ import { z } from 'zod';
 import { isFailure } from '@/lib/action-result';
 import { getEncryptionKey } from '@/lib/env';
 import { isInternalCall } from '@/lib/live/internal';
+import { refreshIdentities } from '@/lib/publishing/identity';
 import { startScheduled } from '@/lib/publishing/publisher';
 import { planPublishing } from '@/lib/publishing/scheduler';
 
 /**
  * The scheduler's minute (ADR-117), called by the Worker's own cron and queue handlers in process
- * (`lib/live/publishing-dispatch.ts`): `plan` moves what platforms hold and names the publications whose time has
- * come, `start` sends one of them. The Worker's entry answers this path with a 404 from outside; the token is the
- * second lock. Nothing here reads a person's session: no person is present. No platform's app is required here:
- * a channel whose app is not set up on this Worker says so in the server's log and leaves its publications waiting,
- * and the others move on (ADR-118).
+ * (`lib/live/publishing-dispatch.ts`): `plan` moves what platforms hold, names the publications whose time has
+ * come and then reads again the YouTube channels whose name and picture are due (W-150); `start` sends one of them.
+ * The Worker's entry answers this path with a 404 from outside; the token is the second lock. Nothing here reads a
+ * person's session: no person is present. No platform's app is required here: a channel whose app is not set up on
+ * this Worker says so in the server's log and leaves its publications waiting, and the others move on (ADR-118).
  */
 export const dynamic = 'force-dynamic';
 
@@ -44,8 +45,12 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     if (parsed.data.op === 'plan') {
-      const plan = await planPublishing({ now: Date.now() });
-      return isFailure(plan) ? unavailable() : NextResponse.json(plan);
+      const now = Date.now();
+      const plan = await planPublishing({ now });
+      if (isFailure(plan)) return unavailable();
+      // after the plan, which it never fails: a channel read again is worth less than a publication on time
+      const identities = await refreshIdentities({ now });
+      return NextResponse.json({ ...plan, identities });
     }
     const outcome = await startScheduled(parsed.data.id, Date.now());
     // null: another delivery took it, which is as done as this one can make it
