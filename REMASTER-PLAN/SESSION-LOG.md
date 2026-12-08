@@ -13775,3 +13775,132 @@ entries:
       line counts of app/src and app/worker, addons/media, supabase/migrations and scripts; Cloudflare's Workers
       languages page; the stage timings of run 1037.
 ```
+
+## 2026-12-08 · claude/storyx · Hooks on every montage, YouTube's free options, the first round of picture and sound
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A connected YouTube channel is read again inside YouTube's 30 days, which also gives the two channels connected
+      before ADR-146 their picture (BUG-47 to CL-164).
+    why: >-
+      The owner's channels showed no face because nothing read a channel after its sign-in, and YouTube's policies
+      (III.E.4) ask for kept data to be refreshed or deleted within 30 days anyway. One read on the publishing plan's
+      minute does both, with the scope the sign-in already holds and one quota unit a channel.
+    evidence: >-
+      e838721 and d3c0429; lib/publishing/identity.ts (25 days, a day for one kept without a picture, five a minute);
+      ISSUES CL-164. Not deployed.
+  - kind: decision
+    what: >-
+      Every montage takes a hook line, not stories alone (ADR-152, media 0.7.0), and the burn encodes finer than the
+      clip it is burned into.
+    why: >-
+      The owner asked for hooks on every montage first. The burn is a second encode of a finished clip, so at the clip's
+      own CRF 19 under 10M it lost detail twice; at CRF 16 under 16M the loss above the line's box fell by 21% for about
+      the same time, and the longest clip at that cap still fits a clip's 200 MiB.
+    evidence: >-
+      05665b5; the SSIM table in ISSUES CL-167 (20 s of a real clip, seven settings); media tests 423 then.
+  - kind: mistake
+    what: >-
+      When a run's files gained their burned copy, the gallery and the route read it, but three paths that publish kept
+      reading engine_run_id, so what went out lacked the line the customer saw (BUG-48 to CL-166, ME-203).
+    why: >-
+      A second version of a resource was added in one function and the readers of the old field were not searched for
+      across the tree. Found while building PRD-53; every reader now goes through filesRunOf.
+    evidence: >-
+      grep of engine_run_id beside askForClip and askAboutRun; 05665b5; ISSUES ME-203.
+  - kind: decision
+    what: >-
+      Each platform's missing options were read on its own pages and ordered by what they need; YouTube's five free
+      upload fields were built first (ADR-153), the rest listed in PRD-54.
+    why: >-
+      The owner asked which options are free and which cost. Only X charges per call (a post 0.015 dollars, with a link
+      0.200). YouTube's hashtags, category, licence, paid promotion and quiet upload go in the upload's own request, so
+      they need no new scope and no new quota beyond one unit to read the categories.
+    evidence: >-
+      docs/research/publish-options-by-platform.md section 4; 22ae37a and ff5c048; the dialogs gate 84 checked, 0
+      findings; app 2,323 tests then.
+  - kind: rejected
+    what: >-
+      Facebook's subtitles and translations in this round.
+    why: >-
+      Clips already carry burned captions, so a caption file on top would show the words twice when a viewer turns
+      captions on. Burned captions against caption files is the owner's product call, and it is asked, not assumed.
+    evidence: >-
+      PRD-54; the publish window's Facebook panel.
+  - kind: measurement
+    what: >-
+      The clip's ceiling at 16 Mbit/s against 10 (W-162 to CL-168), on 8 s of the owner's own 4K footage through the
+      clip's chain.
+    why: >-
+      Four of the eight newest clips sat at the 10M cap, which reads as the encoder throwing detail away to stay under
+      it. At 16M it took 10.90 Mbit/s against 9.45, SSIM 0.9802 against 0.9783 and VMAF 96.6 against 95.8, for 15
+      percent more bytes; the longest clip at the cap is 182 MB with its sound, under Instagram's 300 MB and the control
+      plane's 200 MiB.
+    evidence: >-
+      scratchpad measure_picture.py (ceiling); c4b4093; 91d6ebe holds the 200 MiB in engine.test.ts and failed at
+      281.7 MB when the ceiling was raised to 24M once.
+  - kind: measurement
+    what: >-
+      A section whose picture is HDR is tone-mapped with Mobius at 203 nits (W-76 to CL-169).
+    why: >-
+      The owner's SDR piece was put in PQ as HDR video places SDR, then brought back by each curve and compared with the
+      SDR crop. Unmapped it came out grey (SSIM 0.867, mean saturation 6.0 against 19.1); Mobius at 203 gave 0.948 and
+      18.2. Hable at 100, the usual recipe, gave 0.935 and 15.9, darker and paler; Mobius at 100 over-saturated (21.9).
+      203 nits is ITU-R BT.2408's reference white.
+    evidence: >-
+      scratchpad measure_hdr2.py; render.tone_map in c4b4093; the service test that converts the test card to PQ.
+  - kind: decision
+    what: >-
+      The tone map names the input transfer, BT.2020 primaries and matrix outright instead of trusting the frame's tags.
+    why: >-
+      The untagged test card made zscale fail with no path between colorspaces; a section whose file lost its tags
+      would fail the same way in production and drop the clip, where naming them maps it anyway.
+    evidence: >-
+      ffmpeg error code 3074 on the test fixture; the setparams prefix in the test; tone_map's tin, pin and min.
+  - kind: rejected
+    what: >-
+      CAS, hqdn3d and deband around the enlargement of a 1080-line source (W-161 stays open).
+    why: >-
+      Fifteen chains were compared with what the 4K piece itself gives. None beat today's Lanczos and fixed fifth on
+      SSIM (0.9454; CAS 0.5 at 0.9419, deband 0.9288, hqdn3d 0.9456 within the noise and lower under VMAF NEG).
+      Ordinary VMAF rose with every stronger sharpening while SSIM fell, which is its enhancement gain; VMAF NEG takes
+      that out and put today's chain within a point of the best.
+    evidence: >-
+      scratchpad measure_picture.py (enlarge, strength) and measure_neg.py; ADR-154 decision 3.
+  - kind: rejected
+    what: >-
+      Adaptive audio, as afftdn tracking its own noise floor (tn=1).
+    why: >-
+      On 60 s of the owner's voice, as recorded and with pink noise at -50 and -40 dBFS, the pauses came out 4 to 6 dB
+      louder than with today's fixed floor, and the gate exists to quiet the pauses. The loudness after the chain
+      already adapts to each clip in two passes.
+    evidence: >-
+      scratchpad measure_voice.py; ADR-154 decision 4.
+  - kind: rejected
+    what: >-
+      A per-clip automatic grade (auto levels or white balance).
+    why: >-
+      There is no reference to measure it against, and the owner approved the look as it is; a change that cannot be
+      measured is not built in a round whose rule is measurement.
+    evidence: >-
+      ADR-154 alternatives considered.
+  - kind: measurement
+    what: >-
+      The UI gate's contrast and dialogs groups on a fresh build of the branch's head, before any deploy is asked for.
+    why: >-
+      ME-200 asks for both before a deploy is asked, and the earlier dialogs run had been on a build made before the
+      last change to the category field. The build carried the two Supabase placeholders and was served on port 3200.
+    evidence: >-
+      contrast 352 checked in 382 s, 0 findings; dialogs 84 checked in 365 s, 0 findings; next build of bf40911.
+  - kind: mistake
+    what: >-
+      A figure was typed into the tone map's comment before the measurement that would produce it had returned (ME-204).
+    why: >-
+      The comment said the colours fell to a third with Hable; the measurement then chose Mobius at 203 nits with other
+      numbers. It was corrected from the script's output before the commit, so the history never carried it. A figure is
+      written from the output once it has come back, never from the expectation.
+    evidence: >-
+      ISSUES ME-204; the measured numbers in tone_map's docstring in c4b4093.
+```
