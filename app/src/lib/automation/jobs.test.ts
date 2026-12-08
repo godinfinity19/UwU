@@ -28,12 +28,12 @@ beforeEach(() => {
 });
 
 describe('a pasted link’s plan', () => {
-  it('carries a clips run’s choices and accounts, waiting as drafts, and is one its schema takes', () => {
+  it('carries a clips run’s choices and accounts with its hook lines, waiting as drafts, and is one its schema takes', () => {
     const plan = planForLink({ quality: 'fast', count: 4 }, [PAGE], 'en');
     expect(plan).toEqual({
       v: 1,
       format: 'clips',
-      clips: { v: 1, count: 4, quality: 'fast', destinations: [PAGE], youtubePrivacy: 'public', pinterestBoards: {}, locale: 'en', publish: { mode: 'drafts' } },
+      clips: { v: 1, count: 4, quality: 'fast', hooks: true, destinations: [PAGE], youtubePrivacy: 'public', pinterestBoards: {}, locale: 'en', publish: { mode: 'drafts' } },
     });
     expect(readJobPlan(plan)).toEqual(plan);
   });

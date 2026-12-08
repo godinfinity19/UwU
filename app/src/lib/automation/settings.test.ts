@@ -78,9 +78,17 @@ describe('slotsFor', () => {
 });
 
 describe('the settings of clips, and what a pasted link carries (ADR-143)', () => {
-  it('reads its own defaults: three clips at the best picture, public on YouTube, drafts', () => {
+  it('reads its own defaults: three clips at the best picture, the hooks on, public on YouTube, drafts', () => {
     const settings = readClipsSettings(defaultClipsSettings());
-    expect(settings).toMatchObject({ count: 3, quality: 'max', youtubePrivacy: 'public', publish: { mode: 'drafts' } });
+    expect(settings).toMatchObject({ count: 3, quality: 'max', hooks: true, youtubePrivacy: 'public', publish: { mode: 'drafts' } });
+  });
+
+  it('reads settings kept before the hooks reached clips as hooks on, and keeps them off once turned off (ADR-152)', () => {
+    const { hooks: _hooks, ...before } = defaultClipsSettings();
+    expect(readClipsSettings(before)?.hooks).toBe(true);
+    expect(readClipsSettings({ ...defaultClipsSettings(), hooks: false })?.hooks).toBe(false);
+    expect(readClipsSettings({ ...defaultClipsSettings(), hooks: 'yes' })).toBeNull();
+    expect(readJobPlan({ v: 1, format: 'clips', clips: before })).toMatchObject({ clips: { hooks: true } });
   });
 
   it('refuses more clips than a run makes, a visibility YouTube does not have, a board id that is not one, and anything unknown', () => {

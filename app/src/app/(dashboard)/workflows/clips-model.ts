@@ -322,8 +322,10 @@ const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   ['voice-off', 'clips.why.voice-off'],
   ['interrupted', 'clips.why.interrupted'],
   ['no-clips', 'clips.why.no-clips'],
-  // a burn of a stories run's hook lines (`kinds/hooks.py`, ADR-141 #3)
+  // a burn of a run's hook lines (`kinds/hooks.py`, ADR-141 #3, ADR-152); `not-stories` is a service older than
+  // 0.7.0 asked to burn a clips run's lines
   ['not-stories', 'clips.why.not-stories'],
+  ['unknown-format', 'clips.why.unknown-format'],
   ['source-gone', 'clips.why.source-gone'],
   ['bad-lines', 'clips.why.bad-lines'],
   ['unexpected', 'clips.why.unexpected'],
@@ -392,7 +394,7 @@ export function galleryOf(format: RunFormat, madeAsAsked: boolean): { readonly s
 /**
  * A finished clip's poster, the clip itself, the clip as a download, and its small copy, the one the page plays
  * (`app/api/clips/[run]/[name]`). Only a clip whose run kept a small copy has one to ask for (`Clip.preview`).
- * `version` names the burn of hook lines whose stories the route now serves under the same names (ADR-141 #3): it
+ * `version` names the burn of hook lines whose files the route now serves under the same names (ADR-141 #3, ADR-152): it
  * changes every address, so a browser never shows a copy it kept from before; the route reads nothing of it.
  */
 export function clipFiles(runId: string, n: number, version: string | null = null): ClipFiles {

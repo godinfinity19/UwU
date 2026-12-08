@@ -6,10 +6,9 @@ import { z } from 'zod';
 import { fail, isFailure, ok, type ActionResult, type Failure } from '@/lib/action-result';
 import { burnableHook, destinationOf, HOOK_LANGUAGES } from '@/lib/editor/story-hook';
 import { publishLive } from '@/lib/live/publish';
-import { askAboutRun, askToBurn, type BurnLine, type Door } from '@/lib/templates/content-repost/engine';
-import { buildHooksRequest, placeOf } from '@/lib/templates/content-repost/hooks';
+import { askAboutRun, askToBurn, type BurnLine, type ClipFacts, type Door } from '@/lib/templates/content-repost/engine';
+import { buildHooksRequest, hookSourceOf, placeOf, type HookSource } from '@/lib/templates/content-repost/hooks';
 import { formatOf, readRunRequest } from '@/lib/templates/content-repost/request';
-import { DEFAULT_STORY_STYLE } from '@/lib/templates/content-repost/stories';
 import type { WorkflowRunRow } from '@/types/db';
 
 import { session, type Session } from '../engines/access';
@@ -18,19 +17,19 @@ import { doorFailure, findBurns, findClipsRun, openDoor } from './clips-access';
 import { keepRun } from './keep-run';
 
 /**
- * ── A stories run's hook lines, burned on the customer's server (ADR-141 #3) ──
+ * ── A run's hook lines, burned on the customer's server (ADR-141 #3, ADR-152) ──
  *
- * The page asks the writer for each story's line (`editor-actions.ts` `writeHook`) and hands the lines here; this
- * action starts the burn, a run of its own on the engine's server (`askToBurn`), and keeps it beside the stories it
- * burns (`hooks.ts`). Every story the run made gets a line: the one the page handed, as the room would burn it
- * (`burnableHook`, checked again here where no client can skip it), or the plain line, and the room's own words for
- * where the viewer goes are made here from the story's place, never taken from the page. No word of a line is kept
- * in the workspace (ADR-138): only how many the writer wrote.
+ * The page asks the writer for each clip's line (`editor-actions.ts` `writeHook`) and hands the lines here; this
+ * action starts the burn, a run of its own on the engine's server (`askToBurn`), and keeps it beside the clips or
+ * stories it burns (`hooks.ts`). Every clip the run made gets a line: the one the page handed, as the room would
+ * burn it (`burnableHook`, checked again here where no client can skip it), or the plain line, and the room's own
+ * words for where the viewer goes are made here from the clip's place, never taken from the page. No word of a line
+ * is kept in the workspace (ADR-138): only how many the writer wrote.
  *
  * `workflows.manage`, as a start asks: a burn is a run on the customer's server.
  */
 
-/** A line as a page hands it: a story's number, the writer's words or none, and the language they are in. */
+/** A line as a page hands it: a clip's number, the writer's words or none, and the language they are in. */
 const linesGiven = z
   .array(z.object({ n: z.number().int().min(1).max(9), hook: z.string().max(400).nullable(), language: z.enum(HOOK_LANGUAGES) }))
   .max(9);
@@ -39,7 +38,7 @@ const linesGiven = z
 const IN_QUEUE: readonly string[] = ['queued', 'running'];
 
 /**
- * A second burn of a run while one waits or works is refused: the same stories would be burned twice. The kept row
+ * A second burn of a run while one waits or works is refused: the same clips would be burned twice. The kept row
  * is a claim and the engine is the truth, as a second start of a video is judged (`clips-actions.ts`).
  */
 async function burnInQueue(s: Session, door: Door, run: WorkflowRunRow): Promise<Failure | null> {
@@ -55,17 +54,22 @@ async function burnInQueue(s: Session, door: Door, run: WorkflowRunRow): Promise
   return IN_QUEUE.includes(asked.value.status) ? fail('hooks.err.alreadyBurning') : null;
 }
 
-/** Each story's line to burn, in the order the run made them. */
-function linesToBurn(given: z.infer<typeof linesGiven>, style: 'highlights' | 'passage', made: readonly number[]): BurnLine[] {
-  const byStory = new Map(given.map((line) => [line.n, line]));
-  return made.map((n) => {
-    const line = byStory.get(n);
+/** Each clip's line to burn, in the order the run made them, with its length for the burn's plan. */
+function linesToBurn(given: z.infer<typeof linesGiven>, source: HookSource, made: readonly ClipFacts[]): BurnLine[] {
+  const byClip = new Map(given.map((line) => [line.n, line]));
+  const numbers = made.map((clip) => clip.n);
+  return made.map(({ n, seconds }) => {
+    const line = byClip.get(n);
     const language = line?.language ?? 'ar';
-    return { n, hook: line ? (burnableHook(line.hook) ?? '') : '', destination: destinationOf(placeOf(style, n, made), language) };
+    return { n, hook: line ? (burnableHook(line.hook) ?? '') : '', destination: destinationOf(placeOf(source, n, numbers), language), seconds };
   });
 }
 
-/** Burn a stories run's hook lines into its stories, on the engine's server. */
+/**
+ * Burn a run's hook lines into its clips or stories, on the engine's server. A run burns what it was asked to make
+ * and what its server says it made, the same: a server older than stories made clips of a stories run, and those are
+ * never burned as stories.
+ */
 export async function burnHooks(runId: unknown, lines: unknown): Promise<ActionResult<{ hooksRunId: string }>> {
   const s = await session('workflows.manage');
   if (isFailure(s)) return s;
@@ -75,19 +79,20 @@ export async function burnHooks(runId: unknown, lines: unknown): Promise<ActionR
   const run = await findClipsRun(s, runId);
   if (isFailure(run)) return run;
   const asked = readRunRequest(run.request);
-  if (!asked || formatOf(asked) !== 'stories' || !run.install_id) return fail('hooks.err.notStories');
+  if (!asked || !run.install_id) return fail('hooks.err.nothingToBurn');
 
   const opened = await openDoor(s, run.connection_id);
   if (isFailure(opened)) return opened;
   const view = await askAboutRun(opened.door, run.engine_run_id);
   if (!view.ok) return doorFailure(view.error, 'view');
-  // a server older than stories made clips: there are no stories to burn a line into
-  if (view.value.status !== 'succeeded' || view.value.format !== 'stories' || view.value.clips.length === 0) return fail('hooks.err.notStories');
+  // a server older than stories says nothing of what it made, and makes clips
+  const made = view.value.format ?? 'clips';
+  if (view.value.status !== 'succeeded' || made !== formatOf(asked) || view.value.clips.length === 0) return fail('hooks.err.nothingToBurn');
 
   const queued = await burnInQueue(s, opened.door, run);
   if (queued) return queued;
 
-  const burn = linesToBurn(given.data, asked.style ?? DEFAULT_STORY_STYLE, view.value.clips.map((clip) => clip.n));
+  const burn = linesToBurn(given.data, hookSourceOf(asked), [...view.value.clips].sort((a, b) => a.n - b.n));
   const started = await askToBurn(opened.door, run.engine_run_id, burn);
   if (!started.ok) return doorFailure(started.error, 'start');
 

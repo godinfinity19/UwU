@@ -84,11 +84,25 @@ describe('burnHooks', () => {
       { n: 3, hook: 'this is bullshit', language: 'ar' },
     ]);
     expect(result.ok).toBe(true);
+    // each line carries its clip's length as the run reported it, which sizes the burn's plan (media 0.7.0)
     expect(state.engine.askToBurn).toHaveBeenCalledWith(expect.anything(), '42', [
-      { n: 1, hook: 'ساب شغله ليه', destination: NEXT },
+      { n: 1, hook: 'ساب شغله ليه', destination: NEXT, seconds: 30 },
       // a story handed no line, and one whose line the room would never burn, take the plain line
-      { n: 2, hook: '', destination: NEXT },
-      { n: 3, hook: '', destination: FULL },
+      { n: 2, hook: '', destination: NEXT, seconds: 30 },
+      { n: 3, hook: '', destination: FULL, seconds: 30 },
+    ]);
+  });
+
+  it('burns a clips run’s every clip too, each sent to the full video it was cut from (ADR-152)', async () => {
+    state.db.tables.workflow_runs = [run({ request: buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: null, destinations: [], quality: 'max', count: 3 }) })];
+    // a server older than stories names no format, and what it made is clips
+    state.engine.askAboutRun.mockResolvedValue({ ok: true, value: { ...madeStories.value, format: undefined } });
+    const result = await burnHooks(RUN, [{ n: 2, hook: 'ساب شغله ليه', language: 'ar' }]);
+    expect(result.ok).toBe(true);
+    expect(state.engine.askToBurn).toHaveBeenCalledWith(expect.anything(), '42', [
+      { n: 1, hook: '', destination: FULL, seconds: 30 },
+      { n: 2, hook: 'ساب شغله ليه', destination: FULL, seconds: 30 },
+      { n: 3, hook: '', destination: FULL, seconds: 30 },
     ]);
   });
 
@@ -107,12 +121,15 @@ describe('burnHooks', () => {
     expect(sent.map((line) => line.destination)).toEqual([FULL, 'Watch full episode', FULL]);
   });
 
-  it('refuses a run that is not stories, and a stories run its server made clips of, before anything is burned', async () => {
-    state.db.tables.workflow_runs = [run({ request: buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: null, destinations: [], quality: 'max', count: 3 }) })];
-    expect(await burnHooks(RUN, [])).toEqual({ ok: false, key: 'hooks.err.notStories' });
-    state.db.tables.workflow_runs = [run()];
-    state.engine.askAboutRun.mockResolvedValue({ ok: true, value: { ...madeStories.value, format: undefined } });
-    expect(await burnHooks(RUN, [])).toEqual({ ok: false, key: 'hooks.err.notStories' });
+  it('refuses a stories run its server made clips of, a run still at work or with nothing made, and one that kept no request', async () => {
+    state.engine.askAboutRun.mockResolvedValueOnce({ ok: true, value: { ...madeStories.value, format: undefined } });
+    expect(await burnHooks(RUN, [])).toEqual({ ok: false, key: 'hooks.err.nothingToBurn' });
+    state.engine.askAboutRun.mockResolvedValueOnce({ ok: true, value: { ...madeStories.value, status: 'running' } });
+    expect(await burnHooks(RUN, [])).toEqual({ ok: false, key: 'hooks.err.nothingToBurn' });
+    state.engine.askAboutRun.mockResolvedValueOnce({ ok: true, value: { ...madeStories.value, clips: [] } });
+    expect(await burnHooks(RUN, [])).toEqual({ ok: false, key: 'hooks.err.nothingToBurn' });
+    state.db.tables.workflow_runs = [run({ request: null })];
+    expect(await burnHooks(RUN, [])).toEqual({ ok: false, key: 'hooks.err.nothingToBurn' });
     expect(state.engine.askToBurn).not.toHaveBeenCalled();
   });
 

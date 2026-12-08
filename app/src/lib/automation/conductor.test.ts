@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
   publish: vi.fn(),
   lines: vi.fn(),
   door: vi.fn(),
+  files: vi.fn(),
   live: vi.fn(),
   accounts: {} as Record<string, unknown>,
 }));
@@ -38,7 +39,7 @@ vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
   askAboutRun: state.view,
   askToBurn: state.burn,
 }));
-vi.mock('@/lib/publishing/run-door', () => ({ openConnectionDoor: state.door }));
+vi.mock('@/lib/publishing/run-door', () => ({ openConnectionDoor: state.door, filesRunOf: state.files }));
 vi.mock('@/lib/publishing/publisher', () => ({ publishTo: state.publish }));
 vi.mock('@/lib/publishing/accounts', () => ({ reachAccount: async (_org: string, id: string) => state.accounts[id] ?? { ok: false, key: 'err.notFound' } }));
 vi.mock('@/lib/live/publish', () => ({ publishLive: state.live }));
@@ -111,8 +112,10 @@ beforeEach(() => {
   db.current.tables.channel_videos = [{ id: VIDEO_ROW, org_id: ORG, video_id: 'v1aaaaaaaaa', title: 'A long talk', eligibility: 'eligible', run_id: null, worked_at: null }];
   db.current.tables.workflow_installs = [{ id: INSTALL, org_id: ORG, connection_id: CONN }];
   db.current.tables.workflow_runs = [];
-  for (const fn of [state.start, state.view, state.burn, state.publish, state.lines, state.door, state.live]) fn.mockReset();
+  for (const fn of [state.start, state.view, state.burn, state.publish, state.lines, state.door, state.files, state.live]) fn.mockReset();
   state.door.mockResolvedValue(DOOR);
+  // no burn of hook lines succeeded: the run's own files go out
+  state.files.mockImplementation(async (_org: string, _run: string, _connection: string, own: string) => own);
   state.start.mockResolvedValue({ ok: true, value: { runId: '42' } });
   state.burn.mockResolvedValue({ ok: true, value: { runId: '43' } });
   state.view.mockResolvedValue(view());
@@ -300,6 +303,16 @@ describe('advanceJob: schedule', () => {
     ]);
     expect(db.current.tables.automations?.[0]).toMatchObject({ last_slot_at: '2026-11-29T10:00:00.000Z' });
     expect(theJob()).toMatchObject({ step: 'done', last_error: null });
+  });
+
+  it('sets the stories its burn of hook lines made, never the run’s first files, once that burn succeeded (BUG-48)', async () => {
+    state.files.mockResolvedValue('43');
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('done');
+    expect(state.files).toHaveBeenCalledWith(ORG, RUN, CONN, '42');
+    expect(state.view.mock.calls.map((call) => call[1])).toEqual(['43']);
+    const clips = state.publish.mock.calls.map(([, , clip]) => clip.engineRunId);
+    expect(clips.length).toBeGreaterThan(0);
+    expect(clips.every((engineRunId) => engineRunId === '43')).toBe(true);
   });
 
   it('puts the next video a gap after the latest time the automation set before', async () => {

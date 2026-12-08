@@ -1,14 +1,14 @@
-"""A story's hook line, burned into the finished story in a short second pass (ADR-141 #3).
+"""A clip's hook line, burned into the finished clip or story in a short second pass (ADR-141 #3, ADR-152).
 
-The writer hears a story's small copy, so its line exists only once the story is made: the story is decoded once
-more, the line drawn on its picture for its whole length, and the picture encoded again as a clip's own encode
-encodes it, with the story's sound copied as it is. The line sits in a translucent dark box just under the
-captions, which end 38% of the height above the bottom, and above the platforms' own bottom bar (the bottom fifth,
-where a viewer replies): the writer's words in white, and under them the room's own words for where the viewer
-goes, in the captions' yellow. A line without the writer's words (the plain line) is the room's words alone, in
-the same box.
+The writer hears a clip's small copy, so its line exists only once the clip is made: the clip is decoded once
+more, the line drawn on its picture for its whole length, and the picture encoded again, a little finer than the
+clip's own encode (`BURN_ENCODE`), with its sound copied as it is. The line sits in a translucent dark box just
+under the captions, which end 38% of the height above the bottom, and above the platforms' own bottom bar (the
+bottom fifth, where a viewer replies): the writer's words in white, and under them the room's own words for where
+the viewer goes, in the captions' yellow. A line without the writer's words (the plain line) is the room's words
+alone, in the same box.
 
-Not at the top: a story's speaker is framed in its upper part, and a box there, under the platforms' top bar, was
+Not at the top: a clip's speaker is framed in its upper part, and a box there, under the platforms' top bar, was
 drawn over the eyes on the owner's own clip (2026-11-27). Under the captions it is over the chest or the table.
 """
 from __future__ import annotations
@@ -36,8 +36,13 @@ BOX_ALPHA = 0x66  # 0 is solid, 255 is invisible: dark enough for white words ov
 WORDS_STROKE = 1.5
 CURVE = 0.5523  # a cubic Bézier's control distance, as a share of the radius, for a quarter circle
 
-VIDEO_ENCODE = ENCODE[:ENCODE.index('-c:a')]
-"""The clip's own picture encode: the burn encodes the picture as the clip was encoded, and copies its sound."""
+BURN_QUALITY = {'-crf': '16', '-maxrate': '16M', '-bufsize': '32M'}
+"""The burn's quality and ceiling, finer than the clip's own (CRF 19 under 10 Mbit/s): the burn encodes a picture
+that was encoded once already, and a second encode at the first one's quality loses fine texture again (ISSUES
+W-163). Its ceiling is raised with it, so the finer encode is not held back where the picture moves."""
+BURN_ENCODE = [BURN_QUALITY.get(ENCODE[index - 1], value) if index else value for index, value in enumerate(ENCODE[:ENCODE.index('-c:a')])]
+"""The clip's own picture encode (its preset, frame rate, colour and keyframes) at the burn's quality; the sound is
+copied as it is."""
 
 
 def _is_arabic(text: str) -> bool:
@@ -106,5 +111,5 @@ def burn(story: Path, out: Path, hook: str, destination: str, length: float, *, 
     script = folder / f'graph-{out.stem}.txt'
     script.write_text(graph, encoding='utf-8')
     small = ['-map', '[small]', '-map', '0:a', *PREVIEW_ENCODE, str(preview)] if preview is not None else []
-    ffmpeg.run(['-y', '-i', str(story), '-filter_complex_script', str(script), '-map', '[vout]', '-map', '0:a', *VIDEO_ENCODE,
+    ffmpeg.run(['-y', '-i', str(story), '-filter_complex_script', str(script), '-map', '[vout]', '-map', '0:a', *BURN_ENCODE,
                 '-c:a', 'copy', '-movflags', '+faststart', str(out), *small], length, progress, log, timeout)

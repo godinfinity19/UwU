@@ -41,6 +41,20 @@ def box_of(ass: str) -> tuple[int, int, int, int]:
     return min(xs), min(ys), max(xs), max(ys)
 
 
+class BurnEncodeTest(unittest.TestCase):
+    def test_the_burn_encodes_the_clips_own_picture_finer_and_leaves_the_sound_to_be_copied(self) -> None:
+        from uwu_media.clips.render import ENCODE
+        picture = ENCODE[:ENCODE.index('-c:a')]
+        self.assertEqual(len(hook.BURN_ENCODE), len(picture))
+        given = dict(zip(hook.BURN_ENCODE[0::2], hook.BURN_ENCODE[1::2]))
+        own = dict(zip(picture[0::2], picture[1::2]))
+        self.assertEqual((given['-crf'], given['-maxrate'], given['-bufsize']), ('16', '16M', '32M'))
+        self.assertLess(int(given['-crf']), int(own['-crf']), 'finer than the clip, never coarser')
+        for kept in ('-c:v', '-preset', '-pix_fmt', '-r', '-x264-params'):
+            self.assertEqual(given[kept], own[kept], kept)
+        self.assertNotIn('-c:a', hook.BURN_ENCODE)
+
+
 class HookFileTest(unittest.TestCase):
     def test_the_line_is_drawn_for_the_whole_story_under_the_captions_and_above_the_bottom_bar(self) -> None:
         ass = hook.hook_ass(ARABIC_HOOK, ARABIC_NEXT, 29.5)

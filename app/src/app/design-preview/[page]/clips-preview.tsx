@@ -390,16 +390,16 @@ function previewEditor(ready: boolean): NonNullable<ClipsSource['editor']> {
 }
 
 /**
- * The stories run's hook lines (ADR-141 #3): each story's line is written after a moment, the even ones left to the
- * plain line, and the burn is started after another; the run then reads as burned, so the gallery's line and its
- * "Write the hooks again" can be seen.
+ * A run's hook lines, clips or stories (ADR-141 #3, ADR-152): each one's line is written after a moment, the even ones
+ * left to the plain line, and the burn is started after another; that run then reads as burned, so the gallery's line
+ * and its "Write the hooks again" can be seen.
  */
-function previewHooks(onBurn: () => void): NonNullable<ClipsSource['hooks']> {
+function previewHooks(onBurn: (runId: string) => void): NonNullable<ClipsSource['hooks']> {
   const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
   return {
-    write: async (_runId, story) => soon(ok({ n: story, hook: story % 2 === 1 ? 'سنة كاملة في البودكاست، وده اللي اتعلمته' : null, language: 'ar' as const, held: null, writer: true })),
-    burn: async () => {
-      onBurn();
+    write: async (_runId, n) => soon(ok({ n, hook: n % 2 === 1 ? 'سنة كاملة في البودكاست، وده اللي اتعلمته' : null, language: 'ar' as const, held: null, writer: true })),
+    burn: async (runId) => {
+      onBurn(runId);
       return soon(ok({ hooksRunId: 'b0000000-0000-4000-8000-000000000016' }));
     },
   };
@@ -511,20 +511,18 @@ function previewClipsAutomation(start: AutomationStart<ClipsAutomationView> = { 
 
 function previewSource(writerReady = true): ClipsSource {
   let reads = 0;
-  let burned = false;
+  const burned = new Set<string>();
   return {
     automation: previewAutomation(),
     clipsAutomation: previewClipsAutomation(),
     channel: previewChannel(),
     editor: previewEditor(writerReady),
-    hooks: previewHooks(() => {
-      burned = true;
-    }),
+    hooks: previewHooks((runId) => burned.add(runId)),
     ready: async () => true,
     read: async (runId) => {
       reads += 1;
       const answer = answerFor(runId, reads);
-      if (runId !== STORIES || !burned || !answer.ok) return answer;
+      if (!burned.has(runId) || !answer.ok) return answer;
       return ok({ ...answer.value, hooks: { status: 'succeeded' as const, progress: null, error: null, shown: 'b0000000-0000-4000-8000-000000000016' } });
     },
     files: (runId, n, version) => ({ ...clipFiles(runId, n, version), poster: STILL, preview: MOVING }),

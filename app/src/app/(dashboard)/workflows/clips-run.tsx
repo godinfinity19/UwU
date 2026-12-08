@@ -23,7 +23,7 @@ import { StatusPill, type Tone } from '@/components/ui/Pill';
 
 import { ClipVideo } from './clip-video';
 import type { ClipsRunView, HooksView } from './clips-actions';
-import { HookStories } from './clips-hooks';
+import { HookLines } from './clips-hooks';
 import { curedBySetUp, failureOf, galleryOf, isClipNumber, plainWords, stageNamed, type Clip, type ClipFiles, type ClipsRead, type DroppedClip } from './clips-model';
 import { ClipWent, DraftNote, draftAccountsOf, useRunPublishing, type RunPublishingState } from './clips-publish';
 import { SetUpControl } from './clips-set-up';
@@ -144,9 +144,9 @@ function ClipsStopped({ view, progress }: { view: ClipsRunView; progress: RunPro
 type Slot = { readonly n: number; readonly clip: Clip | null; readonly dropped: DroppedClip | null };
 
 /**
- * What a run made, as a gallery. A stories run's (StoryX) are stories: named so, published as stories alone, and all
- * of them on one timeline from the button above them; a stories run whose server, older than stories, made clips says
- * so, and offers none of them to publish.
+ * What a run made, as a gallery, with "Add the hooks" above it (ADR-152). A stories run's (StoryX) are stories: named
+ * so, published as stories alone, and all of them on one timeline from the button above them; a stories run whose
+ * server, older than stories, made clips says so, and offers none of them to publish or to burn a line into.
  */
 function ClipsMade({
   runId,
@@ -162,7 +162,7 @@ function ClipsMade({
   dropped: readonly DroppedClip[];
   format: RunFormat;
   madeAsAsked: boolean;
-  /** a stories run's newest burn of its hook lines (ADR-141 #3): its stories are the ones shown once it succeeded */
+  /** the run's newest burn of its hook lines (ADR-141 #3, ADR-152): its files are the ones shown once it succeeded */
   hooks: HooksView | null;
   /** read the run again: a burn at work is followed this way */
   reload: () => void;
@@ -185,10 +185,10 @@ function ClipsMade({
         <p id={countId} className="eyebrow">
           {shown.length === 0 ? t('clips.run.none') : t(stories ? 'clips.run.storyCount' : 'clips.run.count', { n: shown.length })}
         </p>
-        {stories && shown.length > 0 ? (
+        {publishable && shown.length > 0 ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <HookStories runId={runId} stories={shown.map((clip) => clip.n)} hooks={hooks} reload={reload} />
-            <PublishStories runId={runId} clips={shown} publishing={publishing} version={version} />
+            <HookLines runId={runId} noun={stories ? 'story' : 'clip'} made={shown.map((clip) => clip.n)} hooks={hooks} reload={reload} />
+            {stories ? <PublishStories runId={runId} clips={shown} publishing={publishing} version={version} /> : null}
           </div>
         ) : null}
       </div>

@@ -34,8 +34,8 @@ import { Field, gapDraftOf, Note, QualityField, useTellHeard, type AutomationHea
  *
  * The band's clips controls, made real as Full StoryX's were: the switch, the channel watched (a control that opens
  * the window where it is chosen, with the way to the channel's videos tab), and the window of its settings. In the
- * window: the channel, how many clips, the picture they are made from, the accounts they go to, a YouTube video's
- * visibility, each Pin's board, and a timeline or drafts. On a timeline only the clips the writer wrote and found nothing sensitive in go out by
+ * window: the channel, how many clips, the picture they are made from, a hook line burned on each (ADR-152), the
+ * accounts they go to, a YouTube video's visibility, each Pin's board, and a timeline or drafts. On a timeline only the clips the writer wrote and found nothing sensitive in go out by
  * themselves; the rest wait as drafts on their clips' cards, which the window says. Turning it on takes the person's
  * statement once. Every word the server says comes back as it said it.
  */
@@ -233,6 +233,13 @@ function ClipsSettingsWindow({
           />
         </Field>
         <QualityField value={settings.quality} onChange={(quality) => set({ quality })} />
+        <label className="flex items-start justify-between gap-4">
+          <span>
+            <span className="block text-body font-semibold text-ink-900">{t('auto.clips.hooks')}</span>
+            <span className="block text-xs text-ink-600">{t('auto.clips.hooks.why')}</span>
+          </span>
+          <Switch checked={settings.hooks} onCheckedChange={(hooks) => set({ hooks })} aria-label={t('auto.clips.hooks')} />
+        </label>
         <Field title={t('auto.clips.accounts')}>
           {view.accounts.length === 0 ? (
             <p className="text-xs text-ink-600">{t('auto.clips.accounts.none')}</p>

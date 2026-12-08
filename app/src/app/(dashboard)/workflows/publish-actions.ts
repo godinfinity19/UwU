@@ -24,7 +24,7 @@ import { formatOf, readRunRequest } from '@/lib/templates/content-repost/request
 
 import { engineFailure, session } from '../engines/access';
 
-import { findClipsRun, openDoor } from './clips-access';
+import { filesRunOf, findClipsRun, openDoor } from './clips-access';
 
 /**
  * ── A clip of a run, published to the organisation's accounts ────────────────
@@ -89,7 +89,9 @@ export async function publishClip(request: unknown, covers?: FormData, draftId?:
   if (isFailure(run)) return run;
   const opened = await openDoor(s, run.connection_id);
   if (isFailure(opened)) return opened;
-  const view = await askAboutRun(opened.door, run.engine_run_id);
+  // the clip that goes out is the one the page shows: its newest burn of hook lines, or the run's own (BUG-48)
+  const files = await filesRunOf(s, run);
+  const view = await askAboutRun(opened.door, files);
   if (!view.ok) return engineFailure(view.error);
   const facts = view.value.clips.find((made) => made.n === n);
   if (!facts) return fail('clips.err.notFound');
@@ -100,7 +102,7 @@ export async function publishClip(request: unknown, covers?: FormData, draftId?:
   if (stories && view.value.format !== 'stories') return fail('clips.why.bad-format');
   if (stories && !platforms.stories) return fail('pub.err.noOptions');
 
-  const clip: Clip = { door: opened.door, engineRunId: run.engine_run_id, n, reportedBytes: facts.bytes, seconds: facts.seconds };
+  const clip: Clip = { door: opened.door, engineRunId: files, n, reportedBytes: facts.bytes, seconds: facts.seconds };
   const delivery: Delivery = { runId, when, ...platforms, stories: stories ? platforms.stories : null, covers: images };
   const now = Date.now();
   const outcomes: PublishOutcome[] = [];

@@ -1,15 +1,17 @@
-"""Hooks: a stories run's stories again, each with its hook line burned in (ADR-141 #3).
+"""Hooks: a run's clips or stories again, each with its hook line burned in (ADR-141 #3, ADR-152).
 
-A short second pass over a stories run that ended on this server. Each story given a line is decoded once more,
-its line drawn on it for its whole length (`clips/hook.py`), and kept in this run's own `out` under the names a
-stories run hands out (`clip-<n>.mp4`, its small copy, its poster), so the control plane reads and serves a hooks
-run as it does the stories it was made from. A story given no line is kept as it was: the run holds every story of
-its source. One story that cannot be burned fails the run, and the stories of its source stay as they were.
+A short second pass over a clips run or a stories run that ended on this server. Each clip given a line is decoded
+once more, its line drawn on it for its whole length (`clips/hook.py`), and kept in this run's own `out` under the
+names its source hands out (`clip-<n>.mp4`, its small copy, its poster), so the control plane reads and serves a
+hooks run as it does the run it was made from, and the result says what that run made (`format`). A clip given no
+line is kept as it was: the run holds every clip of its source. One clip that cannot be burned fails the run, and
+the clips of its source stay as they were. A story is a clip here: the two are made, named and burned alike.
 
-Asked: `of`, the stories run's id on this server, and `lines`, one for a story by its number: the writer's words
-(`hook`, empty for the plain line) and the room's words for where the viewer goes (`destination`). What was asked
-is forgotten when the run ends (`runs.py`), and the result names the stories by number and file, never their words:
-the words live in the pictures alone.
+Asked: `of`, the source run's id on this server, and `lines`, one for a clip by its number: the writer's words
+(`hook`, empty for the plain line), the room's words for where the viewer goes (`destination`), and, from a control
+plane that knows it, the clip's length in seconds (`seconds`), which only sizes the plan. What was asked is forgotten
+when the run ends (`runs.py`), and the result names the clips by number and file, never their words: the words live
+in the pictures alone.
 """
 
 from __future__ import annotations
@@ -26,25 +28,32 @@ from ..runs import ENDED, OUT, RESULT, RUN_ID, WORK, Failed, Work
 from .clips import POSTER_AT_SECONDS, POSTER_WIDTH
 
 STAGES = ('burn',)
-EXPECTED_PER_STORY = 20.0
-"""Seconds to decode, draw on and encode one story of thirty seconds; the first runs will measure it."""
-STORY_SECONDS = 30.0  # what a story is taken to last when its source says nothing of it
-MOST_STORIES = 9
+FORMATS = ('clips', 'stories')
+"""What a source run may have made. A clips run of a service older than stories (0.4.0) names no format: it made clips."""
+BURN_SECONDS_PER_SECOND = 1.0
+"""Seconds of work to decode, draw on and encode one second of clip, as the plan expects it: run 446 on customer zero
+took 1.01 a second of story. The same server has taken up to 4.5 on a slow day (ISSUES INF-38): the plan is a guess
+the run's own progress then corrects."""
+UNKNOWN_SECONDS = {'clips': 75.0, 'stories': 30.0}
+"""What a clip is taken to last when neither the control plane nor its source says: a clip lasts a minute to a minute
+and a half, a story thirty seconds at most."""
+MOST_LINES = 9  # a stories run makes nine at most, a clips run five
+MOST_SECONDS = 600.0  # the longest clip a line's `seconds` may describe; anything longer is no length
 WORDS_MAX = 200  # characters of a line's words taken; the control plane sends far fewer
 
 
 def _lines(given: Mapping[str, object]) -> dict[int, tuple[str, str]] | None:
-    """The lines asked, by story number, or None when they cannot be read: a number from 1 to 9 given once, and
+    """The lines asked, by clip number, or None when they cannot be read: a number from 1 to 9 given once, and
     words that are text of a bounded length, at least one of the two kinds not empty."""
     lines = given.get('lines')
-    if not isinstance(lines, list) or not 0 < len(lines) <= MOST_STORIES:
+    if not isinstance(lines, list) or not 0 < len(lines) <= MOST_LINES:
         return None
     read: dict[int, tuple[str, str]] = {}
     for line in lines:
         if not isinstance(line, dict):
             return None
         n, words, where = line.get('n'), line.get('hook', ''), line.get('destination', '')
-        if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= MOST_STORIES or n in read:
+        if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= MOST_LINES or n in read:
             return None
         if not isinstance(words, str) or not isinstance(where, str) or len(words) > WORDS_MAX or len(where) > WORDS_MAX:
             return None
@@ -54,8 +63,18 @@ def _lines(given: Mapping[str, object]) -> dict[int, tuple[str, str]] | None:
     return read
 
 
-def _source(home: Path, given: Mapping[str, object]) -> list[dict[str, object]]:
-    """The stories of the run asked about, as its result names them: an ended stories run of this server."""
+def _planned_seconds(line: object) -> float:
+    """A line's length as the plan reads it: the one the control plane sent, or a clip's when it sent none. The
+    plan is read before the source, so a story without its length is taken as long as a clip: the plan errs long."""
+    seconds = line.get('seconds') if isinstance(line, dict) else None
+    if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and 0 < seconds <= MOST_SECONDS:
+        return float(seconds)
+    return UNKNOWN_SECONDS['clips']
+
+
+def _source(home: Path, given: Mapping[str, object]) -> tuple[str, list[dict[str, object]]]:
+    """What the run asked about made, and its clips as its result names them: an ended clips or stories run of this
+    server."""
     run_id = given.get('of')
     if not isinstance(run_id, str) or not RUN_ID.fullmatch(run_id):
         raise Failed('bad-lines')
@@ -67,15 +86,16 @@ def _source(home: Path, given: Mapping[str, object]) -> list[dict[str, object]]:
         result = None
     if not isinstance(result, dict):
         raise Failed('source-gone')
-    if result.get('format') != 'stories':
-        raise Failed('not-stories')
-    stories = result.get('clips')
-    if not isinstance(stories, list) or not all(isinstance(story, dict) and isinstance(story.get('n'), int) for story in stories):
+    made = result.get('format') or 'clips'
+    if made not in FORMATS:
+        raise Failed('unknown-format')
+    clips = result.get('clips')
+    if not isinstance(clips, list) or not all(isinstance(clip, dict) and isinstance(clip.get('n'), int) for clip in clips):
         raise Failed('source-gone')
-    for story in stories:
-        if not (folder / OUT / f'clip-{story["n"]}.mp4').is_file():
+    for clip in clips:
+        if not (folder / OUT / f'clip-{clip["n"]}.mp4').is_file():
             raise Failed('source-gone')
-    return stories
+    return str(made), clips
 
 
 def _kept(source: Path, target: Path) -> None:
@@ -89,8 +109,10 @@ def _kept(source: Path, target: Path) -> None:
 class Hooks:
     def plan(self, given: Mapping[str, object], measured: Mapping[str, object]) -> list[Stage]:
         lines = given.get('lines')
-        count = len(lines) if isinstance(lines, list) and 0 < len(lines) <= MOST_STORIES else 1
-        return [Stage(id='burn', expected=EXPECTED_PER_STORY * count)]
+        if not isinstance(lines, list) or not 0 < len(lines) <= MOST_LINES:
+            # a run read back after a restart is planned with nothing asked: one clip's worth
+            return [Stage(id='burn', expected=BURN_SECONDS_PER_SECOND * UNKNOWN_SECONDS['clips'])]
+        return [Stage(id='burn', expected=BURN_SECONDS_PER_SECOND * sum(_planned_seconds(line) for line in lines))]
 
     def do(self, work: Work) -> dict[str, object]:
         out, scratch, log = work.folder / OUT, work.folder / WORK, work.folder / 'tools.log'
@@ -99,26 +121,26 @@ class Hooks:
                 lines = _lines(work.given)
                 if lines is None:
                     raise Failed('bad-lines')
-                stories = _source(work.home, work.given)
+                made, clips = _source(work.home, work.given)
                 origin = work.home / 'runs' / str(work.given['of']) / OUT
                 out.mkdir(parents=True, exist_ok=True)
                 scratch.mkdir(parents=True, exist_ok=True)
-                made = []
-                for index, story in enumerate(stories):
-                    made.append(self._story(story, lines.get(int(story['n'])), origin, out, scratch, log))
-                    work.at((index + 1) / len(stories))
-                return {'format': 'stories', 'clips': made, 'dropped': _dropped(work.home, work.given)}
+                done = []
+                for index, clip in enumerate(clips):
+                    done.append(self._clip(clip, lines.get(int(clip['n'])), UNKNOWN_SECONDS[made], origin, out, scratch, log))
+                    work.at((index + 1) / len(clips))
+                return {'format': made, 'clips': done, 'dropped': _dropped(work.home, work.given)}
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
 
-    def _story(self, story: dict[str, object], line: tuple[str, str] | None, origin: Path, out: Path, scratch: Path,
-               log: Path) -> dict[str, object]:
-        """One story into `out`: burned when it was given a line, kept as it was when not. Its small copy and its
-        poster go in first and the story itself last, so a story found in `out` is whole."""
-        n = int(story['n'])
+    def _clip(self, clip: dict[str, object], line: tuple[str, str] | None, unknown: float, origin: Path, out: Path,
+              scratch: Path, log: Path) -> dict[str, object]:
+        """One clip into `out`: burned when it was given a line, kept as it was when not. Its small copy and its
+        poster go in first and the clip itself last, so a clip found in `out` is whole."""
+        n = int(clip['n'])
         name, small, poster = f'clip-{n}.mp4', f'clip-{n}-preview.mp4', f'clip-{n}.jpg'
-        had_small = isinstance(story.get('preview'), str) and (origin / small).is_file()
-        seconds = story['seconds'] if isinstance(story.get('seconds'), (int, float)) else STORY_SECONDS
+        had_small = isinstance(clip.get('preview'), str) and (origin / small).is_file()
+        seconds = clip['seconds'] if isinstance(clip.get('seconds'), (int, float)) else unknown
         if line is None:
             for kept in ((small,) if had_small else ()) + (poster, name):
                 if (origin / kept).is_file():
@@ -136,16 +158,16 @@ class Hooks:
             'file': name,
             'poster': poster,
             'preview': small if had_small else None,
-            'seconds': story.get('seconds'),
+            'seconds': clip.get('seconds'),
             'bytes': (out / name).stat().st_size,
-            'from': story.get('from'),
-            'to': story.get('to'),
-            'checks': story.get('checks') if isinstance(story.get('checks'), list) else [],
+            'from': clip.get('from'),
+            'to': clip.get('to'),
+            'checks': clip.get('checks') if isinstance(clip.get('checks'), list) else [],
         }
 
 
 def _dropped(home: Path, given: Mapping[str, object]) -> list[object]:
-    """What the source run dropped, so the stories made of it read the same: the source's own words for it."""
+    """What the source run dropped, so the clips made of it read the same: the source's own words for it."""
     try:
         result = json.loads((home / 'runs' / str(given['of']) / RESULT).read_text(encoding='utf-8'))
     except (OSError, ValueError, KeyError):
