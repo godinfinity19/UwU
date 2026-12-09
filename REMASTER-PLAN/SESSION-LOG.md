@@ -13967,3 +13967,40 @@ entries:
     evidence: >-
       ISSUES W-150 and INF-36; OWNER_TASKS d-62.
 ```
+
+## 2026-12-09 · claude/storyx · A fallen YouTube channel forgotten after ten days
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built the deletion half of W-150 at the owner's word, with ten days instead of the policy's thirty.
+    why: >-
+      The owner said to build it and to keep a customer's data no longer than needed. The deletion reuses
+      removeAccount, the same path as Disconnect, so nothing new decides what is deleted, and the grant is revoked after.
+    evidence: >-
+      app/src/lib/publishing/freshness.ts and its test; ISSUES W-150; CHANGELOG Unreleased.
+  - kind: decision
+    what: >-
+      Moved the channel's fresh read from every 25 days to every 15.
+    why: >-
+      A withdrawn grant is learnt only when a token is next renewed, at the latest at the fresh read. With 25 days plus
+      10 the deletion could land on day 35, past YouTube's 30; with 15 plus 10 it lands by day 25. A test holds the sum.
+    evidence: >-
+      IDENTITY_EVERY_MS in identity.ts; the policy test in freshness.test.ts.
+  - kind: rejected
+    what: >-
+      Changing the privacy policy to name the automatic deletion.
+    why: >-
+      Legal text changes only at the owner's word. The policy already says what Disconnect deletes; the gap is named in
+      W-150 for him.
+    evidence: >-
+      app/src/app/(site)/privacy/page.tsx section 7.
+  - kind: measurement
+    what: >-
+      Tried to read Google's mail for its deadline in the built-in browser.
+    why: >-
+      Zoho asked for the password again before opening Mail, and the owner said not to push him through that check.
+    evidence: >-
+      The accounts.zoho.com re-verification page, 2026-12-09.
+```

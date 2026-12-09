@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { isFailure } from '@/lib/action-result';
 import { getEncryptionKey } from '@/lib/env';
 import { isInternalCall } from '@/lib/live/internal';
+import { forgetFallenChannels } from '@/lib/publishing/freshness';
 import { refreshIdentities } from '@/lib/publishing/identity';
 import { startScheduled } from '@/lib/publishing/publisher';
 import { planPublishing } from '@/lib/publishing/scheduler';
@@ -50,7 +51,8 @@ export async function POST(request: Request): Promise<Response> {
       if (isFailure(plan)) return unavailable();
       // after the plan, which it never fails: a channel read again is worth less than a publication on time
       const identities = await refreshIdentities({ now });
-      return NextResponse.json({ ...plan, identities });
+      const forgotten = await forgetFallenChannels({ now });
+      return NextResponse.json({ ...plan, identities, forgotten });
     }
     const outcome = await startScheduled(parsed.data.id, Date.now());
     // null: another delivery took it, which is as done as this one can make it

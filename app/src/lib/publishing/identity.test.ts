@@ -34,7 +34,7 @@ vi.mock('./accounts', async (importOriginal) => ({
 const { refreshIdentities, keepIdentity, IDENTITIES_PER_MINUTE } = await import('./identity');
 
 /**
- * A YouTube channel's identity read again at its seam (W-150, YouTube's policies III.E.4): what is due (25 days, a day
+ * A YouTube channel's identity read again at its seam (W-150, YouTube's policies III.E.4): what is due (15 days, a day
  * for a channel kept without a picture, nothing touched in the last ten minutes, connected YouTube channels only), one
  * `channels.list` each through the channel's own sign-in, the name, handle and picture written within the channel's
  * own organisation, a sign-in that no longer reads the channel marked, a quota that stops the minute, and a failure
@@ -114,10 +114,10 @@ describe('refreshIdentities', () => {
     expect(write?.filters).toEqual(expect.arrayContaining([['org_id', 'eq', ORG], ['id', 'eq', accountId(1)]]));
   });
 
-  it('reads only what is due: 25 days for a channel with a picture, a day for one without, never one touched in the last ten minutes', async () => {
+  it('reads only what is due: 15 days for a channel with a picture, a day for one without, never one touched in the last ten minutes', async () => {
     state.db.tables.publishing_accounts = [
-      channelRow(1, { picture_url: PICTURE, identity_at: ago(20 * DAY) }),
-      channelRow(2, { picture_url: PICTURE, identity_at: ago(26 * DAY) }),
+      channelRow(1, { picture_url: PICTURE, identity_at: ago(14 * DAY) }),
+      channelRow(2, { picture_url: PICTURE, identity_at: ago(16 * DAY) }),
       channelRow(3, { identity_at: ago(12 * 60 * 60_000) }),
       channelRow(4, { identity_at: ago(2 * DAY), updated_at: ago(5 * 60_000) }),
       channelRow(5, { identity_at: ago(2 * DAY) }),

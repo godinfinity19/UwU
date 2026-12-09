@@ -15,7 +15,8 @@ import { platformLogLine } from './platform-error';
  *
  * YouTube's developer policies (III.E.4) let an app keep what it read from the API about a channel for 30 days
  * unless it reads it again. Each minute the scheduler reads again the few channels whose identity is due, the
- * longest unread first: 25 days after it was last read, or a day after for a channel kept without a picture, so a
+ * longest unread first: 15 days after it was last read (so a grant the user withdrew is learnt in time for
+ * `freshness.ts` to forget the channel inside the policy's 30 days), or a day after for a channel kept without a picture, so a
  * channel connected before pictures were kept (ADR-146) shows its face within minutes of this shipping. One
  * `channels.list` call each (`readOwnChannel`, one unit of quota), through the channel's own sign-in, renewed when it
  * is close to its end.
@@ -27,9 +28,9 @@ import { platformLogLine } from './platform-error';
  * runs across organisations, and each channel is then read and written within its own.
  */
 
-/** How long a channel's identity is kept before it is read again: well inside the policy's 30 days. */
-export const IDENTITY_EVERY_MS = 25 * 24 * 60 * 60_000;
-/** A channel kept without a picture is read again after a day, not after 25. */
+/** How long a channel's identity is kept before it is read again: with `FORGET_AFTER_MS`, inside the policy's 30 days. */
+export const IDENTITY_EVERY_MS = 15 * 24 * 60 * 60_000;
+/** A channel kept without a picture is read again after a day, not after 15. */
 export const PICTURELESS_EVERY_MS = 24 * 60 * 60_000;
 /** A channel touched this recently (tried, renewed, connected) waits for a later minute. */
 export const RETRY_AFTER_MS = 10 * 60_000;

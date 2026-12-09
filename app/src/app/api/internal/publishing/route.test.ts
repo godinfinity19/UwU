@@ -12,10 +12,11 @@ import { INTERNAL_PUBLISHING_PATH, internalToken } from '@/lib/live/internal';
 const KEY = new Uint8Array(32).fill(7);
 const ID = 'b0000000-0000-4000-8000-000000000001';
 
-const state = vi.hoisted(() => ({ plan: vi.fn(), start: vi.fn(), identities: vi.fn() }));
+const state = vi.hoisted(() => ({ plan: vi.fn(), start: vi.fn(), identities: vi.fn(), forget: vi.fn() }));
 
 vi.mock('@/lib/publishing/scheduler', () => ({ planPublishing: (options: unknown) => state.plan(options) }));
 vi.mock('@/lib/publishing/identity', () => ({ refreshIdentities: (options: unknown) => state.identities(options) }));
+vi.mock('@/lib/publishing/freshness', () => ({ forgetFallenChannels: (options: unknown) => state.forget(options) }));
 vi.mock('@/lib/publishing/publisher', () => ({
   startScheduled: (id: string, now: number) => state.start(id, now),
 }));
@@ -37,6 +38,7 @@ describe('POST /api/internal/publishing', () => {
     vi.stubEnv('TOKEN_ENCRYPTION_KEY', Buffer.from(KEY).toString('base64'));
     state.plan.mockReset().mockResolvedValue({ asked: 2, due: [ID] });
     state.identities.mockReset().mockResolvedValue(1);
+    state.forget.mockReset().mockResolvedValue(0);
     state.start.mockReset().mockResolvedValue({ accountId: 'a0000000-0000-4000-8000-000000000002', status: 'processing', key: null });
   });
   afterEach(() => {
@@ -51,14 +53,16 @@ describe('POST /api/internal/publishing', () => {
     expect(state.start).not.toHaveBeenCalled();
   });
 
-  it('plans the minute, then reads the channels due a fresh read at the same instant, and answers both', async () => {
+  it('plans the minute, then reads the channels due a fresh read and forgets the fallen ones at the same instant, and answers all three', async () => {
+    state.forget.mockResolvedValue(1);
     const response = await call({ op: 'plan' }, await internalToken(KEY));
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ asked: 2, due: [ID], identities: 1 });
+    expect(await response.json()).toEqual({ asked: 2, due: [ID], identities: 1, forgotten: 1 });
     expect(state.plan).toHaveBeenCalledWith({ now: expect.any(Number) });
     const [{ now }] = state.plan.mock.calls[0] as [{ now: number }];
     expect(state.identities).toHaveBeenCalledWith({ now });
+    expect(state.forget).toHaveBeenCalledWith({ now });
     expect(state.plan.mock.invocationCallOrder[0]).toBeLessThan(state.identities.mock.invocationCallOrder[0] ?? 0);
   });
 
@@ -67,6 +71,7 @@ describe('POST /api/internal/publishing', () => {
 
     expect((await call({ op: 'plan' }, await internalToken(KEY))).status).toBe(503);
     expect(state.identities).not.toHaveBeenCalled();
+    expect(state.forget).not.toHaveBeenCalled();
   });
 
   it('plans the minute with no Meta app on the Worker: the other platforms do not wait for it', async () => {
