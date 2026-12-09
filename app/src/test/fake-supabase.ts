@@ -26,9 +26,12 @@
  *
  * Storage keeps what was uploaded in `objects`, by `bucket/path`: an upload
  * stores, a download hands the bytes back, a removal deletes, and an address is
- * signed only for an object that is there. Each call lands in `calls`
- * (`storage.upload`, …) and `failures['storage:upload']` (or `:download`,
- * `:createSignedUrl`, `:remove`) makes that call answer with an error.
+ * signed only for an object that is there, and a listing answers one level of
+ * a folder, as Storage does: a folder by its name with no id, a file with its id
+ * and `created_at` (an object's `createdAt`), by name, `offset` and `limit`
+ * (100 unless asked). Each call lands in `calls` (`storage.upload`, …) and
+ * `failures['storage:upload']` (or `:download`, `:createSignedUrl`, `:remove`,
+ * `:list`) makes that call answer with an error.
  */
 
 export type Row = Record<string, unknown>
@@ -104,7 +107,7 @@ export type FakeQuery = PromiseLike<unknown> & {
   maybeSingle(): Promise<{ data: Row | null; error: DbError | null }>
 }
 
-export type StoredObject = { readonly bytes: Uint8Array; readonly contentType: string }
+export type StoredObject = { readonly bytes: Uint8Array; readonly contentType: string; readonly createdAt?: string }
 
 export type FakeDatabase = {
   tables: Record<string, Row[]>
@@ -133,7 +136,10 @@ export function fakeDatabase(): FakeDatabase {
 
 const NO_OBJECT: DbError = { code: '404', message: 'Object not found' }
 
-/** One bucket of `db.objects`, as `storage.from(bucket)` answers: the four calls the server code makes. */
+/** Storage's default page of a listing. */
+const LIST_PAGE = 100
+
+/** One bucket of `db.objects`, as `storage.from(bucket)` answers: the five calls the server code makes. */
 function fakeBucket(db: FakeDatabase, client: ClientKind, bucket: string) {
   const key = (path: string): string => `${bucket}/${path}`
   /** the call recorded, and the error a test asked this kind of call to answer with */
@@ -164,6 +170,21 @@ function fakeBucket(db: FakeDatabase, client: ClientKind, bucket: string) {
       if (error) return { data: null, error }
       for (const path of paths) delete db.objects[key(path)]
       return { data: paths.map((name) => ({ name })), error: null }
+    },
+    list: async (folder = '', options?: { limit?: number; offset?: number }) => {
+      const error = refusal('list', { folder, ...options })
+      if (error) return { data: null, error }
+      const under = `${bucket}/${folder ? `${folder}/` : ''}`
+      const entries = new Map<string, { name: string; id: string | null; created_at: string | null }>()
+      for (const [stored, object] of Object.entries(db.objects)) {
+        if (!stored.startsWith(under)) continue
+        const rest = stored.slice(under.length)
+        const [first = '', ...deeper] = rest.split('/')
+        entries.set(first, deeper.length > 0 ? { name: first, id: null, created_at: null } : { name: first, id: `object-${stored}`, created_at: object.createdAt ?? null })
+      }
+      const offset = options?.offset ?? 0
+      const page = [...entries.values()].sort((a, b) => a.name.localeCompare(b.name)).slice(offset, offset + (options?.limit ?? LIST_PAGE))
+      return { data: page, error: null }
     },
   }
 }

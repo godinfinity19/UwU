@@ -210,6 +210,15 @@ async function readUnended(orgId: string, accountIds: readonly string[] | null):
   }
 }
 
+/** Which of these publications have not ended; read for the daily sweep of kept covers (`cover-sweep.ts`). */
+export async function unendedAmong(orgId: string, publicationIds: readonly string[]): Promise<ReadonlySet<string> | Failure> {
+  if (publicationIds.length === 0) return new Set();
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.from('publications').select('id').eq('org_id', orgId).in('id', publicationIds).in('status', UNENDED);
+  if (error) return readFailed('publishing', 'publications', error);
+  return new Set(((data ?? []) as Array<Pick<PublicationRow, 'id'>>).map((row) => row.id));
+}
+
 /**
  * These accounts' publications that have not ended. Read before the accounts are removed: their publications leave
  * with them (0020's cascade), and what is kept outside the database for one of them, a cover, does not; and read for
