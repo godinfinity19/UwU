@@ -46,6 +46,7 @@ export const PUBLISH_FIELD_IDS = [
   'board',
   'link',
   'topic',
+  'notify',
 ] as const;
 export type PublishFieldId = (typeof PUBLISH_FIELD_IDS)[number];
 
@@ -120,17 +121,23 @@ export const PUBLISH_FIELDS: Readonly<Record<SocialPlatformId, readonly PublishF
     built('schedule'),
     built('madeForKids'),
     built('aiLabel'),
-    // a hashtag is words in the title or description; a field of its own is to come
-    soon('hashtags'),
+    // ADR-153, all in the upload's own request: hashtags added to the description, where YouTube reads them; a category
+    // from `videoCategories.list`; the licence; paid product placement; whether subscribers are told
+    built('hashtags'),
+    built('category'),
+    built('license'),
+    built('partnership'),
+    built('notify'),
     // a custom thumbnail, set once YouTube has processed the video (`thumbnails.set`, ADR-151); a channel YouTube has
     // not let set one keeps the frame YouTube chose
     built('cover'),
+    // a title and description per language (`localizations`, ADR-155), typed by the person; the language of the video's
+    // own words with them (`snippet.defaultLanguage`), which YouTube asks for first
+    built('translations'),
+    // caption files (`captions.insert`) and playlists (`playlistItems.insert`) need a scope the sign-in does not ask for,
+    // and a new scope is Google's verification again (ADR-153)
     soon('captions'),
-    soon('translations'),
-    soon('category'),
-    soon('license'),
     soon('playlist'),
-    soon('partnership'),
     absent('earnings'),
   ],
   // POST /2/tweets (ADR-120): the words, who may reply, the two disclosures; X schedules nothing, so the control
@@ -162,9 +169,9 @@ export const PUBLISH_FIELDS: Readonly<Record<SocialPlatformId, readonly PublishF
     absent('captions'),
     absent('cover'),
   ],
-  // video Pins (API v5, ADR-121): a Pin carries its cover, which a publication never keeps, so one goes now and a Pin
-  // for later is still to come
-  pinterest: [built('title'), built('caption'), built('hashtags'), built('board'), built('link'), built('cover'), built('aiLabel'), soon('schedule')],
+  // video Pins (API v5, ADR-121): Pinterest's API schedules nothing, so the control plane holds a Pin for later and
+  // keeps its cover until its time (ADR-156)
+  pinterest: [built('title'), built('caption'), built('hashtags'), built('board'), built('link'), built('cover'), built('aiLabel'), built('schedule')],
   // the Threads publishing API
   threads: [soon('caption'), soon('topic'), soon('replies'), soon('location'), soon('aiLabel'), soon('schedule')],
   // `POST /me/videos` with the video's fields (ADR-136): name, description, privacy.view, privacy.comments, license;

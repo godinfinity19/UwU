@@ -6,6 +6,7 @@ import {
   hasAngleBrackets,
   hashtagsIn,
   isHttpLink,
+  languageRepeats,
   mentionsIn,
   normalizeHandle,
   normalizeHashtag,
@@ -14,6 +15,7 @@ import {
   withHashtags,
   xWeight,
   youtubeTagsChars,
+  youtubeWordsFit,
 } from './compose';
 import { COUNTRY_CODES } from './countries';
 import {
@@ -35,6 +37,8 @@ import {
   X_POST,
   X_REPLY_SETTINGS,
   YOUTUBE,
+  YOUTUBE_LANGUAGE_CODE,
+  YOUTUBE_LICENSES,
   YOUTUBE_PRIVACY,
 } from './limits';
 import type {
@@ -123,20 +127,51 @@ const youtubeTag = z
   .refine((raw) => normalizeYouTubeTag(raw) !== null, 'not a tag YouTube takes')
   .transform((raw) => normalizeYouTubeTag(raw) ?? '');
 
+const youtubeTitle = z.string().trim().min(1).max(YOUTUBE.titleMax).refine((title) => !hasAngleBrackets(title), 'a title holds no < or >');
+
+const youtubeDescription = z
+  .string()
+  .max(YOUTUBE.descriptionBytesMax)
+  .refine((words) => utf8Bytes(words) <= YOUTUBE.descriptionBytesMax, 'longer than 5000 bytes')
+  .refine((words) => !hasAngleBrackets(words), 'a description holds no < or >');
+
+/** A language as YouTube lists one: the window offers YouTube's own list, and a code of any other shape goes nowhere. */
+const youtubeLanguage = z.string().regex(YOUTUBE_LANGUAGE_CODE, 'not a language code');
+
+/** The title and the description in one more language, each held to the rules of the video's own (ADR-155). */
+const youtubeTranslation = z.object({ language: youtubeLanguage, title: youtubeTitle, description: youtubeDescription });
+
 const youtubeSchema = z
   .object({
-    title: z.string().trim().min(1).max(YOUTUBE.titleMax).refine((title) => !hasAngleBrackets(title), 'a title holds no < or >'),
-    description: z
-      .string()
-      .max(YOUTUBE.descriptionBytesMax)
-      .refine((words) => utf8Bytes(words) <= YOUTUBE.descriptionBytesMax, 'longer than 5000 bytes')
-      .refine((words) => !hasAngleBrackets(words), 'a description holds no < or >'),
+    title: youtubeTitle,
+    description: youtubeDescription,
     tags: z.array(youtubeTag).max(YOUTUBE.tagsMax),
     privacy: z.enum(YOUTUBE_PRIVACY),
     madeForKids: z.boolean(),
     syntheticMedia: z.boolean(),
+    // ADR-153: a page loaded before these were offered sends none, and a video held for later was kept without them
+    hashtags: z.array(hashtag).max(YOUTUBE.hashtagsMax).default([]),
+    category: z
+      .string()
+      .regex(new RegExp(`^\\d{1,${YOUTUBE.categoryIdMax}}$`), 'not a category id')
+      .nullable()
+      .default(null),
+    license: z.enum(YOUTUBE_LICENSES).default('youtube'),
+    paidPromotion: z.boolean().default(false),
+    notifySubscribers: z.boolean().default(true),
+    // ADR-155: a page loaded before other languages were offered sends none, and a video held for later kept none
+    language: youtubeLanguage.nullable().default(null),
+    translations: z.array(youtubeTranslation).max(YOUTUBE.translationsMax).default([]),
   })
-  .refine((options) => youtubeTagsChars(options.tags) <= YOUTUBE.tagsCharsMax, 'tags longer than YouTube takes');
+  .refine((options) => youtubeTagsChars(options.tags) <= YOUTUBE.tagsCharsMax, 'tags longer than YouTube takes')
+  // the hashtags go after the words in every language, so each language's description is counted with them
+  .refine(
+    (options) => [options, ...options.translations].every((words) => youtubeWordsFit(words.description, options.hashtags)),
+    'beyond YouTube\'s limits for a description with its hashtags',
+  )
+  // YouTube refuses words in another language while the title's own is unsaid (`defaultLanguageNotSet`)
+  .refine((options) => options.translations.length === 0 || options.language !== null, 'another language needs the language of the title')
+  .refine((options) => !languageRepeats(options.language, options.translations.map((translation) => translation.language)), 'a language is written once');
 
 const tiktokSchema = z
   .object({

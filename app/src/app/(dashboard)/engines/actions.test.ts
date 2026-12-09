@@ -458,6 +458,66 @@ describe('pacing — every engine call counts against the person (CL-77)', () =>
   })
 })
 
+/**
+ * A connection removed takes its runs with it and their publications (the cascades of 0016 and 0020). A cover kept
+ * for one of those publications that had not ended (ADR-151) is an object in storage, not a row that could follow
+ * them, so it is let go here, once the connection is gone. The cascade itself is the database's and is not played.
+ */
+describe('removeEngineConnection', () => {
+  const OTHER_CONN = '22222222-2222-4222-8222-222222222223'
+  const ACCOUNT = '55555555-5555-4555-8555-555555555555'
+  const runOf = (n: number): string => `33333333-3333-4333-8333-${String(n).padStart(12, '0')}`
+  const publicationOf = (n: number): string => `44444444-4444-4444-8444-${String(n).padStart(12, '0')}`
+  const coverOf = (id: string): string => `covers/${ORG}/${id}.jpg`
+  const kept = (): string[] => Object.keys(state.db.objects).sort()
+  /** a run of a connection with one publication waiting on it, and the cover that publication kept */
+  const waitingOn = (n: number, connectionId: string, status = 'scheduled'): void => {
+    ;(state.db.tables.workflow_runs ??= []).push({ id: runOf(n), org_id: ORG, connection_id: connectionId })
+    ;(state.db.tables.publications ??= []).push({ id: publicationOf(n), org_id: ORG, run_id: runOf(n), account_id: ACCOUNT, status })
+    state.db.objects[coverOf(publicationOf(n))] = { bytes: new Uint8Array([0xff, 0xd8, 0xff]), contentType: 'image/jpeg' }
+  }
+
+  beforeEach(() => {
+    state.db.tables.engine_connections = [connection(), connection({ id: OTHER_CONN, base_url: 'https://n8n.other.example.com' })]
+  })
+
+  it('lets go of the cover a waiting publication of its runs kept, and leaves another connection’s where it is', async () => {
+    waitingOn(1, CONN)
+    waitingOn(2, CONN, 'processing')
+    waitingOn(3, OTHER_CONN)
+
+    expect(await removeEngineConnection(CONN)).toMatchObject({ ok: true })
+    expect(kept()).toEqual([coverOf(publicationOf(3))])
+    for (const query of queriesBy(state.db, 'admin')) expect(query.filters).toContainEqual(['org_id', 'eq', ORG])
+  })
+
+  it('keeps every cover when the connection could not be removed: its publications still wait, with it', async () => {
+    waitingOn(1, CONN)
+    state.db.failures['engine_connections:delete'] = { code: '57014', message: 'canceling statement due to statement timeout' }
+
+    expect(await removeEngineConnection(CONN)).toMatchObject({ ok: false })
+    expect(kept()).toEqual([coverOf(publicationOf(1))])
+  })
+
+  it('removes the connection all the same when its waiting publications cannot be read, and the log says a cover may be left', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    waitingOn(1, CONN)
+    state.db.failures['workflow_runs:select'] = { code: '57014', message: 'canceling statement due to statement timeout' }
+
+    expect(await removeEngineConnection(CONN)).toMatchObject({ ok: true })
+    expect(logged.mock.calls.map((call) => String(call[0])).join('\n')).toContain(`a cover kept for engine connection ${CONN}`)
+    logged.mockRestore()
+  })
+
+  it('finds every waiting publication past the rows one read answers with, and the runs of a hundred and one of them', async () => {
+    state.db.maxRows = 100
+    for (let n = 1; n <= 101; n += 1) waitingOn(n, CONN)
+
+    expect(await removeEngineConnection(CONN)).toMatchObject({ ok: true })
+    expect(kept()).toEqual([])
+  })
+})
+
 describe("telling the organisation's open pages, after the write (ADR-091)", () => {
   const runOne = { id: 'r-1', workflowId: 'wf-1', workflowName: 'One', status: 'succeeded', startedAt: '2026-10-23T08:00:00.000Z', finishedAt: null, error: null }
 

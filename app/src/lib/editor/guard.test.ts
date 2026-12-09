@@ -139,7 +139,21 @@ describe('what fits here is what the server takes', () => {
   const DEFAULTS: OptionsOf = {
     facebook: { title: '', description: '', hashtags: [], countries: [], minAge: null, aiLabel: false, draft: false, cover: false, abTest: null },
     instagram: { caption: '', hashtags: [], shareToFeed: true, collaborators: [], peopleTags: [], coverAtMs: null, audioName: '', trial: 'off', aiLabel: false },
-    youtube: { title: '', description: '', tags: [], privacy: 'public', madeForKids: false, syntheticMedia: false },
+    youtube: {
+      title: '',
+      description: '',
+      tags: [],
+      privacy: 'public',
+      madeForKids: false,
+      syntheticMedia: false,
+      hashtags: [],
+      category: null,
+      license: 'youtube',
+      paidPromotion: false,
+      notifySubscribers: true,
+      language: null,
+      translations: [],
+    },
     tiktok: {
       caption: '',
       hashtags: [],

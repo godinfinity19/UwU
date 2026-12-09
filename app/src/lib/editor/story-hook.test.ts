@@ -4,7 +4,7 @@ import { countWords } from '@/lib/text';
 
 import { fitHook } from './hook-fit';
 import { editorFail, editorOk, type EditorAsk, type EditorError, type EditorModel } from './port';
-import { burnableHook, HOOK, HOOK_RULES_VERSION, plainHook, writeStoryHook, type StoryPlace } from './story-hook';
+import { burnableHook, HOOK, HOOK_RULES_VERSION, plainHook, writeStoryHook, type HookPlace, type StoryPlace } from './story-hook';
 
 type Scripted = EditorModel & { readonly asks: EditorAsk[] };
 
@@ -62,6 +62,31 @@ describe('writeStoryHook', () => {
     expect(model.asks[0]?.instructions).toContain('part 3 of 8');
     expect(model.asks[0]?.instructions).toContain(`at most ${HOOK.words} words and ${HOOK.max} characters`);
     expect(model.asks[0]?.instructions).toContain('Do not say where to watch next');
+  });
+
+  it('tells the writer and the second reader a clip of a clips run is a clip, and sends its viewer to the full video (ADR-152)', async () => {
+    const model = scripted([draft(LINE), pass]);
+    const result = await writeStoryHook(model, { clip: STORY, place: { kind: 'clip' } });
+    if (!result.ok) throw new Error(result.error.kind);
+    expect(result.value).toMatchObject({ hook: LINE, destination: 'الحلقة كاملة بالقناة', held: null });
+    const [write, review] = model.asks;
+    expect(write?.instructions).toContain('posted as a Reel, a YouTube Short or a TikTok video');
+    expect(write?.instructions).toContain('Hear the clip.');
+    expect(write?.instructions).not.toMatch(/\bstor(y|ies)\b/);
+    expect(review?.instructions).toContain('the picture of a clip published under');
+    expect(review?.instructions).not.toMatch(/\bstor(y|ies)\b/);
+    expect(textOf(review)).toContain('WHAT IS SAID IN THE CLIP');
+  });
+
+  it('keeps a story\'s every word: the clip\'s words are another place, never a change to a story\'s ask', async () => {
+    const model = scripted([draft(LINE), pass]);
+    await writeStoryHook(model, { clip: STORY, place: PART });
+    const [write, review] = model.asks;
+    expect(write?.instructions).toContain('This clip is a story: a vertical video of at most a minute');
+    expect(write?.instructions).toContain('Hear the story.');
+    expect(write?.instructions).not.toContain('a Reel, a YouTube Short');
+    expect(review?.instructions).toContain('the picture of a story published under');
+    expect(textOf(review)).toContain('WHAT IS SAID IN THE STORY');
   });
 
   it('writes in English, with English words for the destination, when the story is spoken in English', async () => {
@@ -230,10 +255,13 @@ describe('plainHook', () => {
     expect(plainHook({ kind: 'part', n: 8, of: 8 }, 'en').destination).toBe('Watch full episode');
     expect(plainHook({ kind: 'highlight' }, 'ar').destination).toBe('الحلقة كاملة بالقناة');
     expect(plainHook({ kind: 'part', n: 2, of: 5 }, 'en').destination).toBe('To be continued');
+    // a clip of a clips run is a moment of its own: there is no next part to send its viewer to
+    expect(plainHook({ kind: 'clip' }, 'ar').destination).toBe('الحلقة كاملة بالقناة');
+    expect(plainHook({ kind: 'clip' }, 'en').destination).toBe('Watch full episode');
   });
 
   it('says where to go next in three words at most, the owner’s word of 2026-12-05', () => {
-    const places: readonly StoryPlace[] = [{ kind: 'part', n: 1, of: 2 }, { kind: 'part', n: 2, of: 2 }, { kind: 'highlight' }];
+    const places: readonly HookPlace[] = [{ kind: 'part', n: 1, of: 2 }, { kind: 'part', n: 2, of: 2 }, { kind: 'highlight' }, { kind: 'clip' }];
     for (const language of ['ar', 'en'] as const) {
       for (const place of places) expect(countWords(plainHook(place, language).destination)).toBeLessThanOrEqual(HOOK.words);
     }

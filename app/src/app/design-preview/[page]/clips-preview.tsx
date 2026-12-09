@@ -2,14 +2,15 @@
 
 import type { JSX } from 'react';
 
-import { fail, ok } from '@/lib/action-result';
+import { fail, ok, type Found } from '@/lib/action-result';
 import type { ClipsAutomationView, SourceChoice, StoryAutomationView } from '@/lib/automation/automations';
 import type { SourceVideo } from '@/lib/automation/sources';
 import { defaultClipsSettings, defaultStoriesSettings, type ClipsSettings, type StoriesSettings } from '@/lib/automation/settings';
 import type { WrittenWords } from '@/lib/editor/words';
+import { hasFacts, type AccountFacts, type AccountFactsById, type FactPlatform, type FactsFor } from '@/lib/publishing/account-facts';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
-import type { PinterestBoard, TikTokCreator } from '@/lib/publishing/options/types';
+import type { PinterestBoard, TikTokCreator, YouTubeCategory, YouTubeLanguage } from '@/lib/publishing/options/types';
 import {
   CLIPS_FAILED,
   CLIPS_RUNNING,
@@ -353,6 +354,43 @@ const BOARDS: readonly PinterestBoard[] = [
 /** The fixture Vimeo account is on a free plan: Unlisted is for paid plans, so the window shows it locked, with why. */
 const VIMEO_VIEWS: readonly VimeoPrivacy[] = ['anybody', 'nobody'];
 
+/** A few of the categories YouTube lists, as it names them in English (ADR-153). */
+const YOUTUBE_CATEGORIES: readonly YouTubeCategory[] = [
+  { id: '22', title: 'People & Blogs' },
+  { id: '24', title: 'Entertainment' },
+  { id: '26', title: 'Howto & Style' },
+  { id: '27', title: 'Education' },
+];
+
+/** A few of the languages YouTube lists, as it names them in English (ADR-155). */
+const YOUTUBE_LANGUAGES: readonly YouTubeLanguage[] = [
+  { code: 'ar', name: 'Arabic' },
+  { code: 'en', name: 'English' },
+  { code: 'fr', name: 'French' },
+  { code: 'de', name: 'German' },
+  { code: 'es-419', name: 'Spanish (Latin America)' },
+  { code: 'tr', name: 'Turkish' },
+  { code: 'ur', name: 'Urdu' },
+];
+
+/** What the window reads of a fixture account as it opens, by its platform (ADR-155). */
+const FIXTURE_FACTS: { readonly [P in FactPlatform]: FactsFor<P> } = {
+  tiktok: { platform: 'tiktok', creator: CREATOR },
+  pinterest: { platform: 'pinterest', boards: BOARDS },
+  vimeo: { platform: 'vimeo', views: VIMEO_VIEWS },
+  youtube: { platform: 'youtube', categories: YOUTUBE_CATEGORIES, languages: YOUTUBE_LANGUAGES },
+};
+
+/** The fixture's answer for the accounts a window asks about: each by its platform, as the server answers. */
+function fixtureFacts(accountIds: readonly string[]): AccountFactsById {
+  const answers: Record<string, Found<AccountFacts>> = {};
+  for (const accountId of accountIds) {
+    const platform = PUBLISHING.accounts.find((account) => account.id === accountId)?.platform;
+    if (platform && hasFacts(platform)) answers[accountId] = ok(FIXTURE_FACTS[platform]);
+  }
+  return answers;
+}
+
 /** What the fixture writer hands back for one platform: Arabic, as a customer's clip would be written for. */
 const WRITTEN: WrittenWords = {
   title: 'اللي خانك مايستاهلش دمعة',
@@ -390,16 +428,16 @@ function previewEditor(ready: boolean): NonNullable<ClipsSource['editor']> {
 }
 
 /**
- * The stories run's hook lines (ADR-141 #3): each story's line is written after a moment, the even ones left to the
- * plain line, and the burn is started after another; the run then reads as burned, so the gallery's line and its
- * "Write the hooks again" can be seen.
+ * A run's hook lines, clips or stories (ADR-141 #3, ADR-152): each one's line is written after a moment, the even ones
+ * left to the plain line, and the burn is started after another; that run then reads as burned, so the gallery's line
+ * and its "Write the hooks again" can be seen.
  */
-function previewHooks(onBurn: () => void): NonNullable<ClipsSource['hooks']> {
+function previewHooks(onBurn: (runId: string) => void): NonNullable<ClipsSource['hooks']> {
   const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
   return {
-    write: async (_runId, story) => soon(ok({ n: story, hook: story % 2 === 1 ? 'سنة كاملة في البودكاست، وده اللي اتعلمته' : null, language: 'ar' as const, held: null, writer: true })),
-    burn: async () => {
-      onBurn();
+    write: async (_runId, n) => soon(ok({ n, hook: n % 2 === 1 ? 'سنة كاملة في البودكاست، وده اللي اتعلمته' : null, language: 'ar' as const, held: null, writer: true })),
+    burn: async (runId) => {
+      onBurn(runId);
       return soon(ok({ hooksRunId: 'b0000000-0000-4000-8000-000000000016' }));
     },
   };
@@ -511,20 +549,18 @@ function previewClipsAutomation(start: AutomationStart<ClipsAutomationView> = { 
 
 function previewSource(writerReady = true): ClipsSource {
   let reads = 0;
-  let burned = false;
+  const burned = new Set<string>();
   return {
     automation: previewAutomation(),
     clipsAutomation: previewClipsAutomation(),
     channel: previewChannel(),
     editor: previewEditor(writerReady),
-    hooks: previewHooks(() => {
-      burned = true;
-    }),
+    hooks: previewHooks((runId) => burned.add(runId)),
     ready: async () => true,
     read: async (runId) => {
       reads += 1;
       const answer = answerFor(runId, reads);
-      if (runId !== STORIES || !burned || !answer.ok) return answer;
+      if (!burned.has(runId) || !answer.ok) return answer;
       return ok({ ...answer.value, hooks: { status: 'succeeded' as const, progress: null, error: null, shown: 'b0000000-0000-4000-8000-000000000016' } });
     },
     files: (runId, n, version) => ({ ...clipFiles(runId, n, version), poster: STILL, preview: MOVING }),
@@ -550,9 +586,7 @@ function previewSource(writerReady = true): ClipsSource {
       },
       advance: async (runId) => ok({ publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
       cancel: async () => ok({ publications: PUBLISHING.publications.filter((publication) => publication.status !== 'scheduled') }),
-      creator: async () => ok(CREATOR),
-      boards: async () => ok(BOARDS),
-      vimeoViews: async () => ok(VIMEO_VIEWS),
+      facts: async (accountIds) => ok(fixtureFacts(accountIds)),
       mentions: async () => ok({ suggestions: MENTIONS }),
     },
     start: async () => ok({ runId: QUEUED }),

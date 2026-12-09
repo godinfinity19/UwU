@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { readFailed, saveFailed, type Failure } from '@/lib/action-result';
+import { isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { oneLine } from '@/lib/text';
 import type { PublicationRow, PublicationStatus } from '@/types/db';
@@ -174,6 +174,70 @@ export async function publicationsInFlight(orgId: string, runId: string, nowMs: 
     .in('status', ['processing', 'testing', 'scheduled']);
   if (error) return readFailed('publishing', 'publications', error);
   return ((data ?? []) as InFlight[]).filter((row) => askableNow(row, nowMs));
+}
+
+/** A publication that has not ended: it waits for its time, is on its way, or its platform still works on it. */
+const UNENDED: readonly PublicationStatus[] = ['scheduled', 'uploading', 'processing', 'testing'];
+/** Rows asked for in one read. Supabase's API answers with at most its "Max rows" (1000 unless changed), so a page shorter than this proves nothing. */
+const ROWS_PER_READ = 1000;
+/** Runs named in one read: a hundred ids keep its address a few kilobytes long. */
+const RUNS_PER_READ = 100;
+
+type Unended = Pick<PublicationRow, 'id' | 'run_id'>;
+
+/**
+ * The organisation's publications that have not ended, of these accounts or of all its accounts, read page after
+ * page in order of id, each page after the last id of the one before (keyset), until a page comes back empty: none
+ * is cut off at the API's row limit, whatever that limit is set to.
+ */
+async function readUnended(orgId: string, accountIds: readonly string[] | null): Promise<Unended[] | Failure> {
+  const admin = createSupabaseAdminClient();
+  const found: Unended[] = [];
+  for (let after: string | null = null; ; ) {
+    let query = admin.from('publications').select('id, run_id').eq('org_id', orgId).in('status', UNENDED);
+    if (accountIds) query = query.in('account_id', accountIds);
+    if (after) query = query.gt('id', after);
+    const { data, error } = await query.order('id').limit(ROWS_PER_READ);
+    if (error) return readFailed('publishing', 'publications', error);
+    const page = (data ?? []) as Unended[];
+    const last = page.at(-1);
+    if (!last) return found;
+    found.push(...page);
+    after = last.id;
+  }
+}
+
+/**
+ * The ids of these accounts' publications that have not ended. Read before the accounts are removed: their
+ * publications leave with them (0020's cascade), and what is kept outside the database for one of them, a cover,
+ * does not.
+ */
+export async function unendedOf(orgId: string, accountIds: readonly string[]): Promise<readonly string[] | Failure> {
+  const unended = await readUnended(orgId, accountIds);
+  return isFailure(unended) ? unended : unended.map((row) => row.id);
+}
+
+/**
+ * The ids of the publications that have not ended on the runs of an engine connection. Read before the connection is
+ * removed: its runs leave with it (0016's cascade), and their publications with them (0020's).
+ */
+export async function unendedOfConnection(orgId: string, connectionId: string): Promise<readonly string[] | Failure> {
+  const unended = await readUnended(orgId, null);
+  if (isFailure(unended)) return unended;
+  const runs = [...new Set(unended.map((row) => row.run_id))];
+  const ofConnection = new Set<string>();
+  const admin = createSupabaseAdminClient();
+  for (let from = 0; from < runs.length; from += RUNS_PER_READ) {
+    const { data, error } = await admin
+      .from('workflow_runs')
+      .select('id')
+      .eq('org_id', orgId)
+      .eq('connection_id', connectionId)
+      .in('id', runs.slice(from, from + RUNS_PER_READ));
+    if (error) return readFailed('publishing', 'workflow_runs', error);
+    for (const run of (data ?? []) as Array<{ id: string }>) ofConnection.add(run.id);
+  }
+  return unended.filter((row) => ofConnection.has(row.run_id)).map((row) => row.id);
 }
 
 /**

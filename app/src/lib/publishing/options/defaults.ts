@@ -25,8 +25,23 @@ export function defaultInstagram(): InstagramOptions {
   return { caption: '', hashtags: [], shareToFeed: true, collaborators: [], peopleTags: [], coverAtMs: null, audioName: '', trial: 'off', aiLabel: false };
 }
 
+/** A video as YouTube's own upload starts one: public, the channel's default category, the standard licence, subscribers told. */
 export function defaultYouTube(): YouTubeOptions {
-  return { title: '', description: '', tags: [], privacy: 'public', madeForKids: false, syntheticMedia: false };
+  return {
+    title: '',
+    description: '',
+    tags: [],
+    privacy: 'public',
+    madeForKids: false,
+    syntheticMedia: false,
+    hashtags: [],
+    category: null,
+    license: 'youtube',
+    paidPromotion: false,
+    notifySubscribers: true,
+    language: null,
+    translations: [],
+  };
 }
 
 /** A Pin with no words yet, no board chosen, and no AI mark. */

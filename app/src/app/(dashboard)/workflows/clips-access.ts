@@ -97,8 +97,9 @@ export async function findBurns(s: Session, run: Pick<WorkflowRunRow, 'id' | 'co
 }
 
 /**
- * The engine's id for the run whose files a run's stories are: its newest burn that succeeded, or the run itself.
- * A burn that cannot be read leaves the stories as they were made, and the server's log says why.
+ * The engine's id for the run whose files a run's clips or stories are: its newest burn of hook lines that succeeded
+ * (ADR-141 #3, ADR-152), or the run itself. A burn that cannot be read leaves them as they were made, and the
+ * server's log says why.
  */
 export async function filesRunOf(s: Session, run: WorkflowRunRow): Promise<string> {
   const burns = await findBurns(s, run);

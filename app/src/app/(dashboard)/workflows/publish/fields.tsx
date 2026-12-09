@@ -371,18 +371,21 @@ export function SelectField<V extends string>({
   value,
   onChange,
   options,
+  invalid = false,
 }: {
   label: string;
   hint?: string;
   value: V;
   onChange: (next: V) => void;
   options: readonly { readonly value: V; readonly label: string }[];
+  /** the choice as it stands cannot be sent: the hint says why */
+  invalid?: boolean;
 }) {
   const id = useId();
   const hintId = useId();
   return (
     <Labelled id={id} label={label} hint={hint} hintId={hintId}>
-      <SpringSelect id={id} value={value} onChange={onChange} options={options} aria-describedby={hint ? hintId : undefined} />
+      <SpringSelect id={id} value={value} onChange={onChange} options={options} aria-describedby={hint ? hintId : undefined} aria-invalid={invalid || undefined} />
     </Labelled>
   );
 }
@@ -433,11 +436,14 @@ export function FieldNotes({ platform }: { platform: SocialPlatformId }) {
   );
 }
 
-/** A group of fields under its own heading, a hairline above it. */
+/**
+ * A group of fields under its own heading, a hairline above it. The heading is one level under the window's title:
+ * a platform's panel stands right under that title, with no heading between the two for a reader to step through.
+ */
 export function FieldGroup({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-4 border-t border-ink-150 pt-5 first:border-t-0 first:pt-0">
-      {title ? <h4 className="text-body font-semibold text-ink-900">{title}</h4> : null}
+      {title ? <h3 className="text-body font-semibold text-ink-900">{title}</h3> : null}
       {children}
     </div>
   );

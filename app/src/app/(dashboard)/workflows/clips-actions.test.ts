@@ -743,6 +743,19 @@ describe('readClips', () => {
     expectEveryQueryScoped();
   });
 
+  it('says where a clips run’s newest burn of its hook lines is too, and which burn’s clips are shown (ADR-152)', async () => {
+    const clips = { v: 1, source: 'youtube', videoId: 'aBcDeFgHiJ3', title: null, channel: null, quality: 'max', count: 3, destinations: [] };
+    const ended = { status: 'succeeded', finishedAt: '2026-11-13T10:02:00.000Z', progress: report(9, 'done') };
+    const DONE = '77777777-7777-4777-8777-0000000000d3';
+    state.db.tables.workflow_runs = [
+      run({ request: clips, status: 'succeeded' }),
+      run({ id: DONE, engine_run_id: '52', status: 'succeeded', started_at: '2026-11-13T11:00:00+00:00', finished_at: '2026-11-13T11:02:00+00:00', request: { v: 1, hooksOf: RUN, written: 3, plain: 0 } }),
+    ];
+    state.engine.askAboutRun.mockResolvedValue(answer(view(ended)));
+    expect(await readClips(RUN)).toMatchObject({ ok: true, value: { format: 'clips', hooks: { status: 'succeeded', shown: DONE } } });
+    expectEveryQueryScoped();
+  });
+
   it('reads a run that kept no request as a clips run, made as asked', async () => {
     state.db.tables.workflow_runs = [run()];
     state.engine.askAboutRun.mockResolvedValue(answer(view()));

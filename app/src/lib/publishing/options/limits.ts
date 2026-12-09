@@ -64,11 +64,32 @@ export const YOUTUBE = {
   tagsCharsMax: 500,
   /** tags offered one by one in the window: the product's own bound */
   tagsMax: 30,
+  /** hashtags offered one by one, added to the description: the product's own bound (read 2026-12-08, ADR-153) */
+  hashtagsMax: 15,
+  /** YouTube's hashtag policy: past 60 hashtags in a video's words, it ignores every one of them */
+  hashtagsInTextMax: 60,
+  /** a category id as `videoCategories.list` names them: digits */
+  categoryIdMax: 4,
+  /**
+   * the title and the description in other languages (`localizations`): YouTube states no most (the videos
+   * reference, read 2026-12-09), so this is the product's own bound, kept well inside what one request carries
+   */
+  translationsMax: 20,
 } as const;
+
+/**
+ * A language as YouTube names one: a BCP-47 code, as short as `ar` and as long as `sr-Latn` or `es-419`
+ * (`i18nLanguages.list`, read 2026-12-09). It keys a video's words in that language (ADR-155).
+ */
+export const YOUTUBE_LANGUAGE_CODE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}$/;
 
 /** Who sees a YouTube video: chosen by the person; a scheduled one is private until its time. */
 export const YOUTUBE_PRIVACY = ['public', 'unlisted', 'private'] as const;
 export type YouTubePrivacy = (typeof YOUTUBE_PRIVACY)[number];
+
+/** A video's licence, `status.license` (the videos reference, read 2026-12-08): YouTube's standard one, or Creative Commons. */
+export const YOUTUBE_LICENSES = ['youtube', 'creativeCommon'] as const;
+export type YouTubeLicense = (typeof YOUTUBE_LICENSES)[number];
 
 /** A post on TikTok: the Direct Post reference (read 2026-11-18, ADR-118). */
 export const TIKTOK = {

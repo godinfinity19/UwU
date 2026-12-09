@@ -11,10 +11,11 @@ import { oneLine } from '@/lib/text';
 
 import { markExpired, type ReachableAccount } from '../accounts';
 import type { ClipBytes } from '../clip-bytes';
+import { dropKeptCover } from '../kept-covers';
 import { platformErrorKey, platformLogLine, type PlatformError } from '../platform-error';
 import { settlePublication } from '../publications';
 
-import type { Clip, PublishOutcome, Settle } from './types';
+import type { Clip, CoverToKeep, PublishOutcome, Settle } from './types';
 
 /**
  * ── What every channel does the same way ─────────────────────────────────────
@@ -74,6 +75,16 @@ export async function refused(orgId: string, account: ReachableAccount, error: P
 }
 
 /**
+ * A send that ends before its platform has taken the publication's cover: written up first, then the cover it kept
+ * let go (ADR-151), since no later step of that send is left to let it go.
+ */
+export async function ended(orgId: string, publicationId: string, settled: Promise<PublishOutcome>): Promise<PublishOutcome> {
+  const outcome = await settled;
+  await dropKeptCover(orgId, publicationId);
+  return outcome;
+}
+
+/**
  * A platform's refusal of a read about a publication it holds, written to the log as `what` says it ("Reel 555 could
  * not be read from Meta"): an expired sign-in also marks the account; the next ask tries again.
  */
@@ -106,6 +117,9 @@ export function keptUnder<T>(kept: unknown, platform: string, schema: z.ZodType<
   const parsed = schema.safeParse(own);
   return parsed.success ? parsed.data : null;
 }
+
+/** A cover the platform can do without: kept when it can be, and left to the platform's own choice when it cannot (ADR-151). */
+export const optionalCover = (bytes: Uint8Array | null): CoverToKeep | null => (bytes ? { bytes, needed: false } : null);
 
 /** An instant as the rows keep it. */
 export const iso = (ms: number): string => new Date(ms).toISOString();

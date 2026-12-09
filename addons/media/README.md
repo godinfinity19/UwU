@@ -16,7 +16,12 @@ vertical captioned clips out, or stories (ADR-105, ADR-141; `uwu_media/kinds/cli
 ported from the content-repost prototype); and since 0.5.0 `hooks`, a stories run's stories again with each story's hook
 line burned in under the captions (`uwu_media/kinds/hooks.py`, the burn in `clips/hook.py`, ADR-141 #3), kept in its own
 run's folder under the names a stories run hands out. Since 0.6.0 a clips or stories run may ask for `fhd`, the video's Full HD
-picture (`QUALITY_LINES`), beside `max` (4K) and `fast` (1440); an older service reads it as unknown and fetches 4K.
+picture (`QUALITY_LINES`), beside `max` (4K) and `fast` (1440); an older service reads it as unknown and fetches 4K. Since
+0.7.0 a hooks run burns a clips run's clips as it burns a stories run's stories, says which its source made (`format`), and
+encodes the burn finer than the clip (CRF 16 under 16 Mbit/s, `BURN_ENCODE`, ADR-152); an older service refuses a clips run's
+burn (`not-stories`), and the control plane says the server needs the update. Since 0.8.0 a clip is encoded under 16
+Mbit/s where it was 10 (`ENCODE`, W-162), and a section whose picture is HDR (PQ or HLG) is tone-mapped to SDR after its
+crop and before its scale (`render.tone_map`, W-76); both measured on the owner's own footage (ADR-154).
 
 ## What is here
 
@@ -27,7 +32,7 @@ picture (`QUALITY_LINES`), beside `max` (4K) and `fast` (1440); an older service
 | `uwu_media/reporting.py` | Where events go: a log in the run's folder, and signed to the control plane, newest first |
 | `uwu_media/engine.py` · `token.py` | Waking the waiting workflow, on the engine's own address only, with a token that expires |
 | `uwu_media/api.py` | The four addresses the engine may call |
-| `uwu_media/kinds/` | The kinds of run: `check` (the server check), `clips` (a link in, clips or stories out) and `hooks` (a stories run's stories with their lines burned in) |
+| `uwu_media/kinds/` | The kinds of run: `check` (the server check), `clips` (a link in, clips or stories out) and `hooks` (a clips or stories run's clips with their lines burned in) |
 | `uwu_media/clips/` | A clips run's steps: YouTube through the bought address (`youtube.py`), the moments (`pick.py`), where a section's file begins in the video's clock (`clock.py`), the edit and its captions (`timeline.py`, `captions.py`, `edl.py`), the frame (`framing.py`), the voice handed to the cleaner and taken back (`voice.py`), the sound's mastering and the render (`render.py`) and the clip's check (`inspect.py`) |
 | `uwu_media/cleaner.py` | The voice cleaner: the other container's whole program, standard library alone. It takes a sound left in the folder the two share and leaves the cleaned one there |
 | `stages.json` | The names a stage may have, per kind: the list this service and the control plane both read |

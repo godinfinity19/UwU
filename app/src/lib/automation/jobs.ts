@@ -11,8 +11,9 @@ import { CLIPS_SETTINGS_VERSION, STORIES_SETTINGS_VERSION, type JobPlan } from '
  *
  * The owner's words: the only difference between a pasted link and full automation is the loop at the start. So a run
  * a person starts by its link is given the same job full automation gives a video it finds, with the plan its run was
- * started with: its clips' words written and each kept as a draft, or its stories' hook lines written and burned, all
- * waiting for the person's go. The job waits for the run where full automation's would, and is held once per run.
+ * started with: its clips' or stories' hook lines written and burned (ADR-152), and a clip's words written and each
+ * kept as a draft, all waiting for the person's go. The job waits for the run where full automation's would, and is
+ * held once per run.
  */
 
 /** How long a run is first left before the job looks at it: a run takes minutes to make anything. */
@@ -43,6 +44,7 @@ export function planForLink(started: StartChoices, destinations: readonly string
       v: CLIPS_SETTINGS_VERSION,
       count: started.count,
       quality: started.quality,
+      hooks: true,
       destinations: [...destinations],
       youtubePrivacy: 'public',
       pinterestBoards: {},

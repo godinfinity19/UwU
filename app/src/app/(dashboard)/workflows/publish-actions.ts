@@ -6,25 +6,25 @@ import { fail, isFailure, ok, type ActionResult } from '@/lib/action-result';
 import { listDrafts, settleDraft } from '@/lib/automation/clip-drafts';
 import type { SensitiveTopic } from '@/lib/editor/words';
 import { publishLive } from '@/lib/live/publish';
+import { readLocale } from '@/lib/locale-server';
 import type { MessageKey } from '@/lib/messages';
 import { imageTypeOf } from '@/lib/publishing/images';
+import { FACTS_ACCOUNTS_MAX, type AccountFactsById } from '@/lib/publishing/account-facts';
 import { listAccounts, reachAccount, type PublishingAccount } from '@/lib/publishing/accounts';
-import { boardsOf } from '@/lib/publishing/channels/pinterest';
-import { creatorSettings } from '@/lib/publishing/channels/tiktok';
-import { viewsOf } from '@/lib/publishing/channels/vimeo';
-import { COVER_UPLOAD_MAX_BYTES, FACEBOOK, type VimeoPrivacy } from '@/lib/publishing/options/limits';
+import { COVER_UPLOAD_MAX_BYTES, FACEBOOK } from '@/lib/publishing/options/limits';
 import { publishRequestSchema } from '@/lib/publishing/options/schema';
-import type { PinterestBoard, PublishRequest, TikTokCreator } from '@/lib/publishing/options/types';
+import type { PublishRequest } from '@/lib/publishing/options/types';
 import { advancePublication, cancelPublication as cancelHeld, publishTo, type Clip, type Covers, type Delivery, type PublishOutcome } from '@/lib/publishing/publisher';
 import { rankHandles, type MentionSuggestion } from '@/lib/publishing/mention-handles';
 import { publishedTexts } from '@/lib/publishing/mentions';
+import { readAccountFacts } from '@/lib/publishing/read-account-facts';
 import { listPublications, publicationsInFlight, type Publication } from '@/lib/publishing/publications';
 import { askAboutRun } from '@/lib/templates/content-repost/engine';
 import { formatOf, readRunRequest } from '@/lib/templates/content-repost/request';
 
 import { engineFailure, session } from '../engines/access';
 
-import { findClipsRun, openDoor } from './clips-access';
+import { filesRunOf, findClipsRun, openDoor } from './clips-access';
 
 /**
  * ── A clip of a run, published to the organisation's accounts ────────────────
@@ -89,7 +89,9 @@ export async function publishClip(request: unknown, covers?: FormData, draftId?:
   if (isFailure(run)) return run;
   const opened = await openDoor(s, run.connection_id);
   if (isFailure(opened)) return opened;
-  const view = await askAboutRun(opened.door, run.engine_run_id);
+  // the clip that goes out is the one the page shows: its newest burn of hook lines, or the run's own (BUG-48)
+  const files = await filesRunOf(s, run);
+  const view = await askAboutRun(opened.door, files);
   if (!view.ok) return engineFailure(view.error);
   const facts = view.value.clips.find((made) => made.n === n);
   if (!facts) return fail('clips.err.notFound');
@@ -100,8 +102,9 @@ export async function publishClip(request: unknown, covers?: FormData, draftId?:
   if (stories && view.value.format !== 'stories') return fail('clips.why.bad-format');
   if (stories && !platforms.stories) return fail('pub.err.noOptions');
 
-  const clip: Clip = { door: opened.door, engineRunId: run.engine_run_id, n, reportedBytes: facts.bytes, seconds: facts.seconds };
-  const delivery: Delivery = { runId, when, ...platforms, stories: stories ? platforms.stories : null, covers: images };
+  const clip: Clip = { door: opened.door, engineRunId: files, n, reportedBytes: facts.bytes, seconds: facts.seconds };
+  // a person pressed "Publish" for this clip: nothing here goes alone
+  const delivery: Delivery = { runId, when, alone: false, ...platforms, stories: stories ? platforms.stories : null, covers: images };
   const now = Date.now();
   const outcomes: PublishOutcome[] = [];
   for (const accountId of accountIds) {
@@ -123,46 +126,22 @@ export async function publishClip(request: unknown, covers?: FormData, draftId?:
   return ok({ outcomes });
 }
 
+/** The accounts a window asks about in one request: ids, as many as one clip can be sent to. */
+const factsRequest = z.array(z.guid()).min(1).max(FACTS_ACCOUNTS_MAX);
+
 /**
- * A TikTok account's settings as they are now, for the publish window as it opens (ADR-118): TikTok's guidelines ask
- * the post page to read them each time, to show the account's own visibilities and the interactions it turned off.
+ * What the publish window reads of its accounts as it opens, in one request (ADR-155): a TikTok account's settings as
+ * they are now (its guidelines ask the post page to read them every time, ADR-118), a Pinterest account's boards
+ * (ADR-121), the privacy views a Vimeo account's plan allows (ADR-136), and the categories and languages YouTube
+ * offers, named in the reader's language (ADR-153). Each account answers by itself, so one that cannot be read never
+ * hides the others. A page's requests to the server go one at a time, which is why this is one request and not four.
  */
-export async function readCreator(accountId: string): Promise<ActionResult<TikTokCreator>> {
+export async function readWindowFacts(accountIds: unknown): Promise<ActionResult<AccountFactsById>> {
   const s = await session('publishing.post');
   if (isFailure(s)) return s;
-  const id = z.guid().safeParse(accountId);
-  if (!id.success) return fail('err.invalid');
-  const account = await reachAccount(s.orgId, id.data);
-  if (isFailure(account)) return account;
-  if (account.platform !== 'tiktok') return fail('err.invalid');
-  const creator = await creatorSettings(s.orgId, account);
-  return typeof creator === 'string' ? fail(creator) : ok(creator);
-}
-
-/** A Pinterest account's boards, for the publish window as it opens (ADR-121): a Pin goes on one the person chooses. */
-export async function readBoards(accountId: string): Promise<ActionResult<readonly PinterestBoard[]>> {
-  const s = await session('publishing.post');
-  if (isFailure(s)) return s;
-  const id = z.guid().safeParse(accountId);
-  if (!id.success) return fail('err.invalid');
-  const account = await reachAccount(s.orgId, id.data);
-  if (isFailure(account)) return account;
-  if (account.platform !== 'pinterest') return fail('err.invalid');
-  const boards = await boardsOf(s.orgId, account);
-  return typeof boards === 'string' ? fail(boards) : ok(boards);
-}
-
-/** The privacy views a Vimeo account's plan lets a video have, for the publish window as it opens (ADR-136). */
-export async function readVimeoViews(accountId: string): Promise<ActionResult<readonly VimeoPrivacy[]>> {
-  const s = await session('publishing.post');
-  if (isFailure(s)) return s;
-  const id = z.guid().safeParse(accountId);
-  if (!id.success) return fail('err.invalid');
-  const account = await reachAccount(s.orgId, id.data);
-  if (isFailure(account)) return account;
-  if (account.platform !== 'vimeo') return fail('err.invalid');
-  const views = await viewsOf(s.orgId, account);
-  return typeof views === 'string' ? fail(views) : ok(views);
+  const asked = factsRequest.safeParse(accountIds);
+  if (!asked.success) return fail('err.invalid');
+  return ok(await readAccountFacts(s.orgId, [...new Set(asked.data)], await readLocale(), Date.now()));
 }
 
 /** A publication waiting for its time, called off (ADR-117): the person who may publish may call it off. */

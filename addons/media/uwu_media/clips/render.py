@@ -72,14 +72,39 @@ sharpened with `unsharp=5:5:0.45`, which on customer zero took 26 ms of every fr
 the strengths tried, a fifth gives the picture nearest the first clips' (SSIM 0.9989 against it, where no
 sharpening at all gives 0.9970; 150 frames of the owner's own section, 2026-11-15)."""
 LOOK = f'{SHARPEN},eq=contrast=1.04:saturation=1.07'
+
+
+def tone_map(transfer: str) -> str:
+    """A picture in HDR brought down to the clip's SDR. `transfer` is the section's (`media.probe`): PQ or HLG.
+
+    To linear light with 203 nits as white (ITU-R BT.2408's reference white, where HDR video puts what SDR calls
+    white), BT.2020's colours into BT.709's, what is brighter rolled off (Mobius: linear below its knee, so a face
+    keeps its tone), back to BT.709. The section's transfer, colours and matrix are said outright, as YouTube's HDR
+    pictures all have them, so a frame that does not carry them is mapped all the same. Done after the crop, on the
+    pixels the clip keeps, and before the scale and the look, which are made for SDR. YouTube serves an SDR picture
+    beside an HDR one, so this runs only for a video that has none (W-76).
+
+    Measured on 4 s of the owner's own 4K section put in PQ as HDR video puts SDR (2026-12-08), against the SDR
+    crop: read without a tone map, the picture is grey (SSIM 0.867, colourfulness 6.0 where the SDR picture has
+    19.1); with this one, SSIM 0.948 and 18.2. Hable's curve, the usual recipe, gave 0.935 and 15.9 at 100 nits and
+    0.878 and 12.3 at 203; Reinhard 0.937 and 17.0. It costs about three times the plain crop and scale. HLG was
+    not measured: no section of the owner's is in it.
+    """
+    return (f'zscale=tin={transfer}:pin=bt2020:min=bt2020nc:t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,'
+            'tonemap=tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p')
+
+
 OUT_FPS = 30
-# Quality-targeted with a ceiling: about 7 Mbit/s measured on a seated speaker, never bursts past 10.
-# `faster` at 19, where the first clips had `medium` at 20: measured on customer zero (2026-11-15, 15 s of the
-# owner's own 4K section, best of three) the whole picture chain took 23.4 s against 39.0 s, and against one
-# lossless reference the picture read the same (SSIM 0.98066 against 0.98059) for 8% more bits. `veryfast` at 18
-# and a bicubic scale were both slower than this, and `fast` at 20 saved half as much.
+# Quality-targeted with a ceiling. `faster` at 19, where the first clips had `medium` at 20: measured on customer
+# zero (2026-11-15, 15 s of the owner's own 4K section, best of three) the whole picture chain took 23.4 s against
+# 39.0 s, and against one lossless reference the picture read the same (SSIM 0.98066 against 0.98059) for 8% more
+# bits. `veryfast` at 18 and a bicubic scale were both slower than this, and `fast` at 20 saved half as much.
+# The ceiling was 10 Mbit/s and held half the clips on customer zero against it (W-162): on 8 s of the owner's own
+# 4K section through this chain, at 10M the encode took 9.45 Mbit/s where it would take 11.97 with no ceiling; at
+# 16M it takes 10.90, SSIM 0.9802 against 0.9783 (VMAF 96.6 against 95.8) for 15% more bytes. A clip is 90 s at
+# most, so even one held at the ceiling throughout weighs 180 MB, inside the 300 MB Instagram takes for a Reel.
 ENCODE = [
-    '-c:v', 'libx264', '-preset', 'faster', '-crf', '19', '-maxrate', '10M', '-bufsize', '20M', '-pix_fmt', 'yuv420p', '-r', str(OUT_FPS),
+    '-c:v', 'libx264', '-preset', 'faster', '-crf', '19', '-maxrate', '16M', '-bufsize', '32M', '-pix_fmt', 'yuv420p', '-r', str(OUT_FPS),
     '-x264-params', 'keyint=60:min-keyint=60:scenecut=0',
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart',
 ]
@@ -116,27 +141,33 @@ def _crop(rect: Sequence[int]) -> str:
     return f'crop={w}:{h}:{x}:{y}'
 
 
-def _full(rect: Sequence[int]) -> str:
-    return f'{_crop(rect)},scale={OUT_W}:{OUT_H}:flags=lanczos'
+def _crop_toned(rect: Sequence[int], hdr: str | None) -> str:
+    """The crop, then the tone map when the picture is HDR: on the pixels the clip keeps, before they are scaled."""
+    return f'{_crop(rect)},{tone_map(hdr)}' if hdr else _crop(rect)
 
 
-def _framed(layout: str, framing: Mapping[str, Any], source: str, tight: Sequence[Interval]) -> str:
+def _full(rect: Sequence[int], hdr: str | None = None) -> str:
+    return f'{_crop_toned(rect, hdr)},scale={OUT_W}:{OUT_H}:flags=lanczos'
+
+
+def _framed(layout: str, framing: Mapping[str, Any], source: str, tight: Sequence[Interval], hdr: str | None = None) -> str:
     """A layout's crop, scale and grade. `source` is the chain so far, ending in a label or a comma.
-    `tight` are the output-time stretches the `dynamic` layout shows in its closer shot."""
+    `tight` are the output-time stretches the `dynamic` layout shows in its closer shot. `hdr`, the section's HDR
+    transfer, tone-maps each crop."""
     if layout == 'follow':
-        return f'{source}{_full(framing["follow"])},{LOOK}'
+        return f'{source}{_full(framing["follow"], hdr)},{LOOK}'
     if layout == 'dynamic':
         return (
             f'{source}split=2[forwide][fortight];'
-            f'[forwide]{_full(framing["follow"])}[wide];[fortight]{_full(framing["tight"])}[tight];'
+            f'[forwide]{_full(framing["follow"], hdr)}[wide];[fortight]{_full(framing["tight"], hdr)}[tight];'
             f"[wide][tight]overlay=enable='{select_expression(list(tight)) or 0}',{LOOK}"
         )
     if layout == 'stack':
         top, bottom = framing['stack']['top'], framing['stack']['bottom']
         return (
             f'{source}split=2[upper][lower];'
-            f'[upper]{_crop(top)},scale={OUT_W}:{PANEL_H}:flags=lanczos[top];'
-            f'[lower]{_crop(bottom)},scale={OUT_W}:{PANEL_H}:flags=lanczos[bottom];'
+            f'[upper]{_crop_toned(top, hdr)},scale={OUT_W}:{PANEL_H}:flags=lanczos[top];'
+            f'[lower]{_crop_toned(bottom, hdr)},scale={OUT_W}:{PANEL_H}:flags=lanczos[bottom];'
             f'[top][bottom]vstack=inputs=2,{LOOK}'
         )
     raise Failed('unknown-layout')
@@ -219,14 +250,15 @@ def master(sound: Path, out: Path, intervals: list[Interval], chain: str | None 
 
 
 def graph(layout: str, framing: Mapping[str, Any], intervals: list[Interval], captions: PurePath | None,
-          tight: Sequence[Interval], small: bool = False) -> str:
+          tight: Sequence[Interval], small: bool = False, hdr: str | None = None) -> str:
     """The picture's filter graph as text. `captions` is left out for a clean (no-text) render. With `small`, the
-    finished picture also leaves as `[small]`, at the small copy's size."""
+    finished picture also leaves as `[small]`, at the small copy's size. With `hdr` (the section's HDR transfer),
+    each crop is tone-mapped."""
     burn = f',ass={filter_path(captions)}' if captions else ''
     # The clip is 30 frames a second. A 50 or 60 frame source is brought down to that before the crop, the scale
     # and the look, not after them by the encoder: half of that work was done on frames nobody sees.
     kept = f"[0:v]select='{select_expression(intervals)}',setpts=N/FRAME_RATE/TB,fps={OUT_FPS},"
-    whole = _framed(layout, framing, kept, tight) + burn
+    whole = _framed(layout, framing, kept, tight, hdr) + burn
     if not small:
         return f'{whole}[vout]\n'
     return f'{whole},split=2[vout][whole];[whole]scale={PREVIEW_SIZE}:flags=bicubic[small]\n'
@@ -234,32 +266,32 @@ def graph(layout: str, framing: Mapping[str, Any], intervals: list[Interval], ca
 
 def render(media: Path, out: Path, layout: str, framing: Mapping[str, Any], intervals: list[Interval],
            captions: Path | None, folder: Path, tight: Sequence[Interval] = (), *, sound: Path, preview: Path | None = None,
-           progress: Callable[[float], None], log: Path, timeout: float = TIMEOUT_SECONDS) -> None:
+           progress: Callable[[float], None], log: Path, timeout: float = TIMEOUT_SECONDS, hdr: str | None = None) -> None:
     """Render the clip to `out`, saying how far the encode is through `progress` (0 to 1).
 
     `sound` is the clip's sound, ready (`master`): the encode does no work on it but to pack it. With `preview`,
-    the same encode writes the clip's small copy there, from the same finished picture. ffmpeg's own words go to
-    `log`, and the picture's graph is kept in `folder`.
+    the same encode writes the clip's small copy there, from the same finished picture. `hdr` is the section's HDR
+    transfer, None for SDR (`media.probe`). ffmpeg's own words go to `log`, and the picture's graph is kept in `folder`.
     """
     if layout not in LAYOUTS:
         raise Failed('unknown-layout')
     if not intervals:
         raise Failed('nothing-kept')
     script = folder / f'graph-{layout}.txt'
-    script.write_text(graph(layout, framing, intervals, captions, tight, small=preview is not None), encoding='utf-8')
+    script.write_text(graph(layout, framing, intervals, captions, tight, small=preview is not None, hdr=hdr), encoding='utf-8')
     small = ['-map', '[small]', '-map', '1:a', *PREVIEW_ENCODE, str(preview)] if preview is not None else []
     ffmpeg.run(['-y', '-i', str(media), '-i', str(sound), '-filter_complex_script', str(script),
                 '-map', '[vout]', '-map', '1:a', *ENCODE, str(out), *small], total_length(intervals), progress, log, timeout)
 
 
 def still(media: Path, out: Path, layout: str, framing: Mapping[str, Any], source_time: float, output_time: float,
-          captions: Path | None, tight: Sequence[Interval] = (), *, log: Path | None = None) -> None:
+          captions: Path | None, tight: Sequence[Interval] = (), *, log: Path | None = None, hdr: str | None = None) -> None:
     """One finished frame without rendering the clip: the picture at `source_time`, captioned as at `output_time`.
     A look at the edit in seconds, where a full render would take minutes."""
     burn = f',setpts={output_time:.3f}/TB,ass={filter_path(captions)}' if captions else ''
     if layout == 'dynamic':
         shown = 'tight' if any(shot.start <= output_time < shot.end for shot in tight) else 'follow'
         layout, framing = 'follow', {'follow': framing[shown]}
-    video = _framed(layout, framing, '[0:v]', []) + f'{burn}[vout]'
+    video = _framed(layout, framing, '[0:v]', [], hdr) + f'{burn}[vout]'
     run(FFMPEG + ['-ss', f'{source_time:.3f}', '-i', str(media), '-filter_complex', video, '-map', '[vout]',
                   '-frames:v', '1', '-q:v', '2', str(out)], log=log)

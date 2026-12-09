@@ -97,6 +97,12 @@ const LINES: Record<PublishingPlatform, (props: ReviewProps, t: Translate) => Li
       t(`pub.youtube.privacy.${youtube.privacy}`),
       ...(youtube.tags.length > 0 ? [t('pub.review.tags', { n: youtube.tags.length })] : []),
       ...(youtube.madeForKids ? [t('pub.f.madeForKids')] : []),
+      // ADR-153: what differs from YouTube's own upload is said; its defaults are not
+      ...(youtube.license === 'creativeCommon' ? [t('pub.youtube.license.creativeCommon')] : []),
+      ...(youtube.paidPromotion ? [t('pub.f.paidPromotion')] : []),
+      ...(youtube.notifySubscribers ? [] : [t('pub.review.quietUpload')]),
+      // ADR-155: the other languages the video's words go up in
+      ...(youtube.translations.length > 0 ? [t('pub.review.languages', { n: youtube.translations.length })] : []),
     ],
     problem: youtubeProblem(youtube),
   }),
@@ -129,7 +135,6 @@ const LINES: Record<PublishingPlatform, (props: ReviewProps, t: Translate) => Li
     facts: [...(pinterest.link ? [t('pub.f.link')] : []), ...(pinterest.aiModified ? [t('pub.f.aiLabel')] : [])],
     problem: pinterestProblem(pinterest, {
       accountIds: accounts.filter((account) => account.platform === 'pinterest' && !account.blocked && chosen.includes(account.id)).map((account) => account.id),
-      scheduled: when.mode === 'schedule',
       hasCover: willHavePicture('pinterest', covers, hasPreview),
     }),
   }),

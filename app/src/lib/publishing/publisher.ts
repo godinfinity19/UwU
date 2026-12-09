@@ -7,7 +7,7 @@ import { askAboutRun } from '@/lib/templates/content-repost/engine';
 
 import { reachAccount, type ReachableAccount } from './accounts';
 import { channelFor, keptAsStory, type Clip, type Covers, type Delivery, type PublishOutcome } from './channels';
-import { engineLine, settler } from './channels/shared';
+import { ended, engineLine, settler } from './channels/shared';
 import { dropKeptCover, keepCover } from './kept-covers';
 import { scheduleProblem } from './options/compose';
 import { cancelWaiting, claimCheck, claimDue, claimPublication, readPublication, type InFlight, type Scheduled } from './publications';
@@ -57,11 +57,15 @@ export async function publishTo(who: Who, account: ReachableAccount, clip: Clip,
   });
   if (isFailure(claim)) return failed(claim.key);
   if (claim.kind === 'already') return { accountId: account.id, status: claim.status, key: 'pub.err.already' };
-  // a cover the platform takes after the send waits under the publication; one that cannot wait is left to the
-  // platform's own choice, and never stops the clip (ADR-151)
-  if (prepared.cover) await keepCover(who.orgId, claim.id, prepared.cover);
+  const settle = settler(who.orgId, claim.id, account.id);
+  if (prepared.cover) {
+    const kept = await keepCover(who.orgId, claim.id, prepared.cover.bytes);
+    // a cover the platform can do without is left to its own choice (ADR-151); a publication that cannot go without
+    // the one it was to keep ends here, before anything waits for it (ADR-156)
+    if (!kept && prepared.cover.needed) return settle('failed', 'pub.err.coverNotKept');
+  }
   if (heldHere) return { accountId: account.id, status: 'scheduled', key: null };
-  return prepared.send({ orgId: who.orgId, account, clip, publicationId: claim.id, settle: settler(who.orgId, claim.id, account.id) }, at);
+  return prepared.send({ orgId: who.orgId, account, clip, publicationId: claim.id, settle }, at);
 }
 
 // ── what a platform holds, moved on ──────────────────────────────────────────
@@ -103,16 +107,21 @@ export async function startScheduled(id: string, nowMs: number): Promise<Publish
   return outcome;
 }
 
-/** A due publication this delivery claimed, sent, or marked with why it could not be. */
+/**
+ * A due publication this delivery claimed, sent, or marked with why it could not be. One that ends here, before its
+ * channel is reached, lets go of the cover it kept (ADR-151): a channel lets a cover go as its own send ends, and no
+ * send is left to do it.
+ */
 async function sendClaimed(row: Scheduled, nowMs: number): Promise<PublishOutcome> {
   const settle = settler(row.org_id, row.id, row.account_id);
+  const unsent = (key: MessageKey): Promise<PublishOutcome> => ended(row.org_id, row.id, settle('failed', key));
   const account = await reachAccount(row.org_id, row.account_id, nowMs);
-  if (isFailure(account)) return settle('failed', account.key);
+  if (isFailure(account)) return unsent(account.key);
   const channel = channelFor(account.platform, keptAsStory(row.options));
   const prepared = channel?.holds === 'control-plane' ? channel.restore(row.options, row.caption) : null;
-  if (!prepared) return settle('failed', 'pub.err.noOptions');
+  if (!prepared) return unsent('pub.err.noOptions');
   const clip = await scheduledClip(row);
-  if (!clip) return settle('failed', 'pub.err.clip');
+  if (!clip) return unsent('pub.err.clip');
   return prepared.send({ orgId: row.org_id, account, clip, publicationId: row.id, settle }, null);
 }
 

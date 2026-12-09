@@ -6,8 +6,7 @@ import type { ActionResult } from '@/lib/action-result';
 import type { ClipsAutomationView, StoryAutomationView } from '@/lib/automation/automations';
 import type { ChannelAsk, ChannelPage } from '@/lib/automation/channel-page';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
-import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
-import type { PinterestBoard, PublishRequest, TikTokCreator } from '@/lib/publishing/options/types';
+import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
 
 import type { PublishingPlatform } from '@/types/db';
@@ -28,27 +27,25 @@ import {
 } from './editor-actions';
 import { burnHooks } from './hooks-actions';
 import type { HookLine } from './hooks-model';
+import type { FactsReader } from './publish/account-reads';
 import { readChannelVideos, readFullClips, readFullStoryX, saveFullClips, saveFullStoryX } from './long-to-shorts/automation-actions';
 import {
   advancePublications,
   cancelPublication,
   publishClip,
-  readBoards,
-  readCreator,
   readDestinations,
   readMentions,
   readPublishing,
+  readWindowFacts,
   setAsideDraft,
-  readVimeoViews,
   type PublishOutcome,
   type RunPublishing,
 } from './publish-actions';
 
 /**
  * Where a run's publishing is read, a clip is published with each platform's own fields (its covers as image files
- * beside it), what a platform holds is moved on, a publication waiting for its time is called off, and a TikTok
- * account's settings, a Pinterest account's boards and the privacy views a Vimeo account's plan allows are read as the
- * window opens (ADR-108, ADR-117, ADR-118, ADR-121, ADR-136).
+ * beside it), what a platform holds is moved on, a publication waiting for its time is called off, and what a window
+ * reads of its accounts as it opens is asked for in one request (ADR-108, ADR-117, ADR-155).
  */
 export type PublishingSource = {
   readonly read: (runId: string) => Promise<ActionResult<RunPublishing>>;
@@ -58,9 +55,11 @@ export type PublishingSource = {
   readonly setAside: (draftId: string) => Promise<ActionResult<{ readonly setAside: boolean }>>;
   readonly advance: (runId: string) => Promise<ActionResult<{ publications: readonly Publication[] }>>;
   readonly cancel: (publicationId: string) => Promise<ActionResult<{ publications: readonly Publication[] }>>;
-  readonly creator: (accountId: string) => Promise<ActionResult<TikTokCreator>>;
-  readonly boards: (accountId: string) => Promise<ActionResult<readonly PinterestBoard[]>>;
-  readonly vimeoViews: (accountId: string) => Promise<ActionResult<readonly VimeoPrivacy[]>>;
+  /**
+   * what a window reads of its accounts as it opens, all of them in one request: a TikTok account's settings, a
+   * Pinterest account's boards, the views a Vimeo account's plan allows, and what YouTube offers a channel (ADR-155)
+   */
+  readonly facts: FactsReader;
   /** the accounts a caption may mention, read as the window opens (`readMentions`, ADR-124); none where it is left out */
   readonly mentions?: () => Promise<ActionResult<{ suggestions: readonly MentionSuggestion[] }>>;
 };
@@ -159,9 +158,7 @@ const LIVE: ClipsSource = {
     setAside: setAsideDraft,
     advance: advancePublications,
     cancel: cancelPublication,
-    creator: readCreator,
-    boards: readBoards,
-    vimeoViews: readVimeoViews,
+    facts: readWindowFacts,
     mentions: readMentions,
   },
   start: (installId, request) => startClips(installId, request.link, request),

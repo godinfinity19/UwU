@@ -54,10 +54,15 @@ export type Covers = {
   readonly youtube?: Uint8Array | null;
 };
 
-/** What one clip is sent with: each platform's own fields, one time for all, and the covers. */
+/** What one clip is sent with: each platform's own fields, one time for all, the covers, and whether anyone chose it. */
 export type Delivery = {
   readonly runId: string;
   readonly when: PublishWhen;
+  /**
+   * whether the clip goes alone: an automation's timeline sends it, and no person chose this publication. A platform
+   * whose rules ask that a person chooses each post refuses one that does (Pinterest, ADR-156)
+   */
+  readonly alone: boolean;
   readonly facebook: FacebookOptions | null;
   readonly instagram: InstagramOptions | null;
   readonly youtube: YouTubeOptions | null;
@@ -89,14 +94,21 @@ export type Settle = (status: PublicationStatus, key: MessageKey | null, ids?: S
 /** What a send works with: the organisation, the account and a token it can be used with now, the clip, its row. */
 export type SendStep = { readonly orgId: string; readonly account: ReachableAccount; readonly clip: Clip; readonly publicationId: string; readonly settle: Settle };
 
+/**
+ * A cover that waits under the publication once it is claimed (`kept-covers.ts`). One the platform can do without is
+ * left to the platform's own choice when it cannot be kept, and never stops the clip (ADR-151); one the publication
+ * cannot go without fails it there and then, before anything waits for it (a Pin for later, ADR-156).
+ */
+export type CoverToKeep = { readonly bytes: Uint8Array; readonly needed: boolean };
+
 /** A delivery's options for one platform, ready to be claimed and sent. */
 export type Prepared = {
   /** the words the publication keeps */
   readonly words: string;
   /** what was chosen, kept on the row under the platform's own name */
   readonly keep: Readonly<Record<string, unknown>>;
-  /** a cover the platform takes after the send, kept once the publication is claimed (ADR-151) */
-  readonly cover?: Uint8Array | null;
+  /** a cover the platform is handed after the request that chose it, kept once the publication is claimed */
+  readonly cover?: CoverToKeep | null;
   /** the clip sent now, or, on a platform that holds a clip for a time, held there until `at` */
   readonly send: (step: SendStep, at: number | null) => Promise<PublishOutcome>;
 };

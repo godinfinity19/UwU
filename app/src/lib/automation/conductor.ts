@@ -8,7 +8,7 @@ import { reachAccount } from '@/lib/publishing/accounts';
 import { fitsStory } from '@/lib/publishing/options/compose';
 import { SCHEDULE_WINDOW } from '@/lib/publishing/options/limits';
 import { publishTo, type Delivery } from '@/lib/publishing/publisher';
-import { openConnectionDoor } from '@/lib/publishing/run-door';
+import { filesRunOf, openConnectionDoor } from '@/lib/publishing/run-door';
 import { keepRunFor } from '@/lib/runs/keep-run';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { askAboutRun, askToBurn, askToStart, type Door, type RunView } from '@/lib/templates/content-repost/engine';
@@ -27,7 +27,9 @@ import { markWorked } from './sources';
  *
  * A job is one video worked on by one automation, once. The Worker's minute hands each due job here, and this moves
  * it one step and says when it moves next: start the stories run on the customer's server, wait for its stories,
- * write and burn their hook lines, set them on the automation's timeline (or leave them as drafts), done. No person
+ * write and burn their hook lines, set them on the automation's timeline (or leave them as drafts), done. A clips
+ * run goes the same way, its hook lines burned before its words are written and its drafts kept (ADR-143, ADR-152),
+ * unless its automation turned the hooks off. What goes out is always the newest burn's files (`filesOf`). No person
  * is present: every read and write is scoped by the job's own organisation with the service role, and a step that
  * starts something on the server is taken by one delivery at a time (`claimed_until`, with the row's `updated_at`
  * as its version), so a message delivered twice never starts a run twice.
@@ -209,7 +211,12 @@ async function runRow(orgId: string, runId: string | null): Promise<RunRow | nul
 
 /** What the clips branch shares with the stories branch: the same rules for stopping, trying again and the timeline. */
 function kitOf(loaded: Loaded): StepKit {
-  return { stop, retryOrStop, passes, runRow, door: () => doorOf(loaded.job.org_id, loaded.install), holdTimeline };
+  return { stop, retryOrStop, passes, runRow, door: () => doorOf(loaded.job.org_id, loaded.install), holdTimeline, filesOf: (run) => filesOf(loaded, run) };
+}
+
+/** The engine's id for the run whose files go out: the run's newest burn of its hook lines that succeeded, or the run. */
+async function filesOf({ job, install }: Loaded, run: Pick<RunRow, 'id' | 'engine_run_id'>): Promise<string> {
+  return filesRunOf(job.org_id, run.id, install.connection_id, run.engine_run_id);
 }
 
 /** A run's status and end kept on its row when the engine says they changed, so the Processing page shows them. */
@@ -275,13 +282,17 @@ async function makeStep({ job, install, plan }: Loaded, nowMs: number): Promise<
   return { step: writes ? 'write' : 'schedule', attempts: 0, next_at: at(nowMs), last_error: null };
 }
 
-/** Write each story's line and start the burn; a clips run's words and drafts go to the clips branch. */
+/**
+ * Write each clip's hook line and start the burn. A clips run's lines come first when its automation burns them
+ * (ADR-152), so its words are written, and its drafts kept, once the burn has ended (`burnStep` comes back here);
+ * without hooks, or once burned, its words and drafts go to the clips branch.
+ */
 async function writeStep(loaded: Loaded, nowMs: number): Promise<Values> {
   const clips = clipsOf(loaded);
-  if (clips) return writeClips(clips, kitOf(loaded), nowMs);
+  if (clips && (!clips.settings.hooks || loaded.job.burn_run_id !== null)) return writeClips(clips, kitOf(loaded), nowMs);
   const { job, install } = loaded;
-  const settings = storiesOf(loaded);
-  if (!settings) return stop('auto.why.settings');
+  const source = clips ? 'clips' : (storiesOf(loaded)?.style ?? null);
+  if (source === null) return stop('auto.why.settings');
   const run = await runRow(job.org_id, job.run_id);
   if (!run) return stop('auto.why.runGone');
   const door = await doorOf(job.org_id, install);
@@ -289,7 +300,7 @@ async function writeStep(loaded: Loaded, nowMs: number): Promise<Values> {
   const view = await askAboutRun(door, run.engine_run_id);
   if (!view.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(view.error));
 
-  const { lines } = await writeLinesFor(job.org_id, door, run.engine_run_id, view.value.clips, settings.style);
+  const { lines } = await writeLinesFor(job.org_id, door, run.engine_run_id, view.value.clips, source);
   const burn = await askToBurn(door, run.engine_run_id, lines);
   if (!burn.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(burn.error));
   const request = buildHooksRequest(run.id, lines.map((line) => ({ written: line.hook !== '' })));
@@ -299,17 +310,22 @@ async function writeStep(loaded: Loaded, nowMs: number): Promise<Values> {
   return { step: 'burn', burn_run_id: kept.id, attempts: 0, next_at: at(nowMs + WAIT_BURN_MS), last_error: null };
 }
 
-/** Wait for the burn; stories whose burn failed still go out, without their lines. */
-async function burnStep({ job, install }: Loaded, nowMs: number): Promise<Values> {
+/**
+ * Wait for the burn; clips whose burn failed still go out, without their lines. A stories run's stories are then set
+ * on the timeline; a clips run's words are written next (`writeStep`), so its drafts send what the burn made.
+ */
+async function burnStep(loaded: Loaded, nowMs: number): Promise<Values> {
+  const { job, install } = loaded;
+  const next: AutomationStep = clipsOf(loaded) ? 'write' : 'schedule';
   const burn = await runRow(job.org_id, job.burn_run_id);
-  if (!burn) return { step: 'schedule', next_at: at(nowMs), last_error: 'auto.why.burnFailed' };
+  if (!burn) return { step: next, next_at: at(nowMs), last_error: 'auto.why.burnFailed' };
   const door = await doorOf(job.org_id, install);
   if (isFailure(door)) return stop(door.key);
   const view = await askAboutRun(door, burn.engine_run_id);
   if (!view.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(view.error));
   await keepStatus(job.org_id, burn, view.value);
   if (view.value.status === 'queued' || view.value.status === 'running') return { next_at: at(nowMs + WAIT_BURN_MS) };
-  return { step: 'schedule', attempts: 0, next_at: at(nowMs), last_error: view.value.status === 'failed' ? 'auto.why.burnFailed' : null };
+  return { step: next, attempts: 0, next_at: at(nowMs), last_error: view.value.status === 'failed' ? 'auto.why.burnFailed' : null };
 }
 
 /** Set the stories on the automation's timeline, or leave them as drafts; a clips run's drafts go to the clips branch. */
@@ -328,7 +344,9 @@ async function scheduleStep(loaded: Loaded, nowMs: number): Promise<Values> {
   if (!run) return stop('auto.why.runGone');
   const door = await doorOf(job.org_id, install);
   if (isFailure(door)) return stop(door.key);
-  const view = await askAboutRun(door, run.engine_run_id);
+  // what goes out is what the gallery shows: the stories with their lines burned in, when the burn succeeded (BUG-48)
+  const files = await filesOf(loaded, run);
+  const view = await askAboutRun(door, files);
   if (!view.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(view.error));
   const going = [...view.value.clips].filter((clip) => fitsStory(clip.seconds)).sort((a, b) => a.n - b.n);
   if (going.length === 0) return stop('auto.why.nothingMade');
@@ -339,7 +357,7 @@ async function scheduleStep(loaded: Loaded, nowMs: number): Promise<Values> {
   if (last - nowMs > SCHEDULE_WINDOW.maxAheadMs) return { next_at: at(last - SCHEDULE_WINDOW.maxAheadMs + 5 * 60_000) };
   if (!(await holdTimeline(job.org_id, automation, last))) return { next_at: at(nowMs + TIMELINE_BUSY_MS) };
 
-  const failures = await sendAll({ orgId: job.org_id, userId: who }, settings, run, door, going, slots, nowMs);
+  const failures = await sendAll({ orgId: job.org_id, userId: who }, settings, { id: run.id, engine_run_id: files }, door, going, slots, nowMs);
   await publishLive(job.org_id, 'runs');
   return { step: 'done', last_error: failures > 0 ? 'auto.why.somePublishFailed' : job.last_error };
 }
@@ -366,7 +384,7 @@ async function holdTimeline(orgId: string, automation: AutomationRow, lastMs: nu
 
 type Who = { readonly orgId: string; readonly userId: string };
 
-/** Each story to each story account, at its time; how many could not be set. */
+/** Each story to each story account, at its time; how many could not be set. `run` names the run and its files' engine id. */
 async function sendAll(
   who: Who,
   settings: StoriesSettings,
@@ -388,6 +406,7 @@ async function sendAll(
       const delivery: Delivery = {
         runId: run.id,
         when: { mode: 'schedule', at: at(slots[index] ?? nowMs) },
+        alone: true,
         facebook: null,
         instagram: null,
         youtube: null,

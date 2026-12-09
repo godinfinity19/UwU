@@ -435,7 +435,8 @@ def _render(clip: Clip, at: Progress, log: Path, sound: Future[Path]) -> None:
     assert clip.plan is not None
     target = clip.folder / f'clip-{clip.n}.mp4'
     render.render(clip.folder / 'src.mkv', target, LAYOUT, clip.framing, clip.plan.intervals, clip.folder / 'captions.ass',
-                  clip.folder, [], sound=sound.result(), preview=_small_copy(clip), progress=at, log=log)
+                  clip.folder, [], sound=sound.result(), preview=_small_copy(clip), progress=at, log=log,
+                  hdr=clip.facts.get('hdr') if clip.facts else None)
     clip.file = target
 
 

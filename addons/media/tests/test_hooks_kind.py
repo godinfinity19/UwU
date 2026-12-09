@@ -1,4 +1,4 @@
-"""A hooks run: a stories run's stories again, each with its line burned in, read and handed out as stories."""
+"""A hooks run: a clips or stories run's clips again, each with its line burned in, read and handed out as its source's."""
 
 import json
 import shutil
@@ -28,10 +28,16 @@ def apart(a: bytes, b: bytes) -> float:
 
 
 class PlanTest(unittest.TestCase):
-    def test_a_hooks_run_is_one_stage_expected_by_its_stories(self) -> None:
-        stages = hooks.Hooks().plan({'of': 's1', 'lines': [LINE, {**LINE, 'n': 2}]}, {})
+    def test_a_hooks_run_is_one_stage_expected_by_the_length_of_its_clips(self) -> None:
+        stages = hooks.Hooks().plan({'of': 's1', 'lines': [{**LINE, 'seconds': 30}, {**LINE, 'n': 2, 'seconds': 84.5}]}, {})
         self.assertEqual([stage.id for stage in stages], ['burn'])
-        self.assertEqual(stages[0].expected, 2 * hooks.EXPECTED_PER_STORY)
+        self.assertEqual(stages[0].expected, (30 + 84.5) * hooks.BURN_SECONDS_PER_SECOND)
+
+    def test_a_line_without_its_length_is_planned_as_long_as_a_clip(self) -> None:
+        for seconds in (None, 0, -3, 'long', True, 10_000):
+            line = {**LINE} if seconds is None else {**LINE, 'seconds': seconds}
+            stages = hooks.Hooks().plan({'of': 's1', 'lines': [line]}, {})
+            self.assertEqual(stages[0].expected, hooks.UNKNOWN_SECONDS['clips'] * hooks.BURN_SECONDS_PER_SECOND, seconds)
 
     def test_a_run_read_back_after_a_restart_is_planned_with_nothing_asked(self) -> None:
         self.assertEqual([stage.id for stage in hooks.Hooks().plan({}, {})], ['burn'])
@@ -64,8 +70,9 @@ class HooksRunTest(unittest.TestCase):
     def tearDown(self) -> None:
         self._home.cleanup()
 
-    def stories_run(self, run_id: str = 's1', made: str = 'stories', ended: bool = True) -> Path:
-        """An ended run's folder as a stories run leaves it: its result, its mark, and its stories in `out`."""
+    def stories_run(self, run_id: str = 's1', made: str | None = 'stories', ended: bool = True) -> Path:
+        """An ended run's folder as a stories run leaves it (or a clips run, by `made`; None for a clips run of a
+        service older than stories, whose result names no format): its result, its mark, and its clips in `out`."""
         folder = self.home / 'runs' / run_id
         (folder / OUT).mkdir(parents=True)
         clips = []
@@ -76,8 +83,8 @@ class HooksRunTest(unittest.TestCase):
             clips.append({'n': n, 'file': f'clip-{n}.mp4', 'poster': f'clip-{n}.jpg', 'preview': f'clip-{n}-preview.mp4', 'seconds': 2.0,
                           'bytes': (folder / OUT / f'clip-{n}.mp4').stat().st_size, 'from': 10.0 * n, 'to': 10.0 * n + 2, 'checks': ['too-short']})
         (folder / 'run.json').write_text(json.dumps({'id': run_id, 'kind': 'clips', 'workflowId': 'wf', 'acceptedAt': 1.0}), encoding='utf-8')
-        (folder / RESULT).write_text(json.dumps({'format': made, 'clips': clips, 'dropped': [{'n': 3, 'stage': 'fetch', 'why': 'no-clock'}]}),
-                                     encoding='utf-8')
+        result = {'clips': clips, 'dropped': [{'n': 3, 'stage': 'fetch', 'why': 'no-clock'}]}
+        (folder / RESULT).write_text(json.dumps(result if made is None else {'format': made, **result}), encoding='utf-8')
         if ended:
             (folder / ENDED).touch()
         return folder
@@ -126,10 +133,24 @@ class HooksRunTest(unittest.TestCase):
         self.assertNotIn(LINE['hook'], kept)
         self.assertNotIn(LINE['destination'], kept)
 
-    def test_a_run_that_made_clips_is_never_burned(self) -> None:
-        self.stories_run(made='clips')
+    def test_a_clips_runs_clips_are_burned_and_handed_out_as_clips(self) -> None:
+        source = self.stories_run(made='clips')
+        run, runs = self.run_hooks({'of': 's1', 'lines': [{**LINE, 'destination': 'الحلقة كاملة بالقناة', 'seconds': 2.0}]})
+        self.assertEqual((run.status, run.error), ('succeeded', None))
+        self.assertEqual(run.result['format'], 'clips', 'a clips run burned is read as clips, never as stories')
+        burned = runs.finished_file('h1', 'clip-1.mp4')
+        self.assertGreater(apart(gray(source / OUT / 'clip-1.mp4', 1250, 60), gray(burned, 1250, 60)), 20)
+        self.assertEqual(runs.finished_file('h1', 'clip-2.mp4').read_bytes(), (source / OUT / 'clip-2.mp4').read_bytes())
+
+    def test_a_clips_run_of_a_service_older_than_stories_is_burned_as_clips(self) -> None:
+        self.stories_run(made=None)
         run, _runs = self.run_hooks({'of': 's1', 'lines': [LINE]})
-        self.assertEqual((run.status, run.error), ('failed', 'burn: not-stories'))
+        self.assertEqual((run.status, run.result['format']), ('succeeded', 'clips'))
+
+    def test_a_run_that_made_something_unknown_is_never_burned(self) -> None:
+        self.stories_run(made='posters')
+        run, _runs = self.run_hooks({'of': 's1', 'lines': [LINE]})
+        self.assertEqual((run.status, run.error), ('failed', 'burn: unknown-format'))
 
     def test_a_run_this_server_no_longer_holds_or_has_not_ended_is_not_burned(self) -> None:
         run, _runs = self.run_hooks({'of': 'gone', 'lines': [LINE]})

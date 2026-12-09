@@ -1,10 +1,10 @@
 'use client';
 
-import type { ActionResult } from '@/lib/action-result';
 import type { MessageKey } from '@/lib/messages';
+import type { AccountFacts } from '@/lib/publishing/account-facts';
 import type { TikTokCreator } from '@/lib/publishing/options/types';
 
-import { useAccountReads } from './account-reads';
+import { factOf, type AccountRead } from './account-reads';
 import type { DraftAccount } from './draft';
 
 /**
@@ -21,16 +21,10 @@ export type CreatorState =
   | { readonly status: 'ready'; readonly creator: TikTokCreator }
   | { readonly status: 'failed'; readonly key: MessageKey };
 
-/** Each TikTok account's settings, read once when the window opens; an account not answered yet is still being read. */
-export function useCreators(
-  accounts: readonly DraftAccount[],
-  read: (accountId: string) => Promise<ActionResult<TikTokCreator>>,
-): (accountId: string) => CreatorState {
-  const stateOf = useAccountReads(accounts, 'tiktok', read);
-  return (accountId) => {
-    const state = stateOf(accountId);
-    return state.status === 'ready' ? { status: 'ready', creator: state.value } : state;
-  };
+/** A TikTok account's settings as its panel takes them, from what the window read of the account (`account-reads.ts`). */
+export function creatorStateOf(read: AccountRead<AccountFacts>): CreatorState {
+  const own = factOf(read, 'tiktok', (facts) => facts.creator);
+  return own.status === 'ready' ? { status: 'ready', creator: own.value } : own;
 }
 
 /** An account as the window offers it once its TikTok settings are known: never one whose clip is longer than it may post. */

@@ -14,7 +14,8 @@ import type { InFlight } from './publications';
  * post is checked against the creator's settings as they are when it is posted; a post for later waits with the
  * control plane, a YouTube video too, so calling one off never deletes anything on YouTube (BUG-38); what a platform
  * holds is asked about at its own pace and written up with its link; an X post is made once and never twice; and a
- * Pin goes now, with its cover, on its account's board.
+ * Pin goes with its cover on its account's board, now or held for later with that cover kept until its time, and
+ * never alone on an automation's timeline (ADR-156). Covers wait in the in-memory storage the fake Supabase keeps.
  */
 
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -188,6 +189,30 @@ const youtubeChoices = (overrides: Partial<YouTubeOptions> = {}): YouTubeOptions
   privacy: 'public',
   madeForKids: false,
   syntheticMedia: false,
+  hashtags: [],
+  category: null,
+  license: 'youtube',
+  paidPromotion: false,
+  notifySubscribers: true,
+  language: null,
+  translations: [],
+  ...overrides,
+});
+
+/** What the YouTube client is handed for `youtubeChoices()`: the words with their hashtags, and no hashtag list. */
+const sentFields = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  title: 'New in the shop',
+  description: 'Fresh bread every morning.',
+  tags: ['bakery', 'Cairo'],
+  privacy: 'public',
+  madeForKids: false,
+  syntheticMedia: false,
+  category: null,
+  license: 'youtube',
+  paidPromotion: false,
+  notifySubscribers: true,
+  language: null,
+  translations: [],
   ...overrides,
 });
 
@@ -220,6 +245,7 @@ const clip = { door: { baseUrl: 'https://n8n.shop.example.com', runKey: RUN_KEY 
 const delivery = (overrides: Record<string, unknown> = {}) => ({
   runId: RUN,
   when: { mode: 'now' as const },
+  alone: false,
   facebook: null,
   instagram: null,
   youtube: youtubeChoices(),
@@ -327,8 +353,38 @@ describe('a clip on YouTube', () => {
     expect(outcome).toEqual({ accountId: CHANNEL, status: 'processing', key: null });
     const sent = state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0];
     expect(sent).toMatchObject({ token: CHANNEL_ACCESS, clip: { length: 5 } });
-    expect(sent.fields).toEqual(youtubeChoices());
+    expect(sent.fields).toEqual(sentFields());
     expect(rows()[0]).toMatchObject({ status: 'processing', external_id: 'dQw4w9WgXcQ', caption: 'Fresh bread every morning.', options: { youtube: youtubeChoices() } });
+  });
+
+  it('sends the hashtags inside the description, with the category, the licence, a paid promotion and a quiet upload (ADR-153)', async () => {
+    const chosen = youtubeChoices({ hashtags: ['bakery'], category: '26', license: 'creativeCommon', paidPromotion: true, notifySubscribers: false });
+    await publishTo(who, youtubeAccount, clip, delivery({ youtube: chosen }), NOW);
+
+    expect(state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0].fields).toEqual(
+      sentFields({ description: 'Fresh bread every morning.\n\n#bakery', category: '26', license: 'creativeCommon', paidPromotion: true, notifySubscribers: false }),
+    );
+    // the words a publication keeps are what was sent
+    expect(rows()[0]).toMatchObject({ caption: 'Fresh bread every morning.\n\n#bakery', options: { youtube: chosen } });
+  });
+
+  it('sends the words in each other language with the video’s hashtags after them, and the language of the title (ADR-155)', async () => {
+    const arabic = { language: 'ar', title: 'جديد في المحل', description: 'خبز طازج كل صباح.' };
+    const chosen = youtubeChoices({ hashtags: ['bakery'], language: 'en', translations: [arabic, { language: 'fr', title: 'Nouveau', description: '' }] });
+    await publishTo(who, youtubeAccount, clip, delivery({ youtube: chosen }), NOW);
+
+    expect(state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0].fields).toEqual(
+      sentFields({
+        description: 'Fresh bread every morning.\n\n#bakery',
+        language: 'en',
+        translations: [
+          { ...arabic, description: 'خبز طازج كل صباح.\n\n#bakery' },
+          { language: 'fr', title: 'Nouveau', description: '#bakery' },
+        ],
+      }),
+    );
+    // the row keeps the choices as they were made, so a video held for later is sent the same way
+    expect(rows()[0]).toMatchObject({ options: { youtube: chosen } });
   });
 
   it('waits with the control plane for its time, then goes up with what was chosen, read again', async () => {
@@ -340,8 +396,54 @@ describe('a clip on YouTube', () => {
     const sent = await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000);
 
     expect(sent).toMatchObject({ status: 'processing' });
-    expect(state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0].fields).toEqual(youtubeChoices());
+    expect(state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0].fields).toEqual(sentFields());
     expect(rows()[0]).toMatchObject({ status: 'processing', external_id: 'dQw4w9WgXcQ' });
+  });
+
+  it('keeps a video’s cover for its thumbnail, and schedules the video all the same when the cover cannot be kept (ADR-151)', async () => {
+    const withThumbnail = { when: { mode: 'schedule' as const, at: IN_AN_HOUR }, covers: { main: null, versions: [], pinterest: null, youtube: COVER } };
+    expect(await publishTo(who, youtubeAccount, clip, delivery(withThumbnail), NOW)).toEqual({ accountId: CHANNEL, status: 'scheduled', key: null });
+    expect(Object.keys(state.db.objects)).toEqual([`covers/${ORG}/${String(rows()[0]?.id)}.jpg`]);
+
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.publications = [];
+    state.db.objects = {};
+    state.db.failures['storage:upload'] = { code: '503', message: 'storage is away' };
+    // YouTube shows the frame it chooses itself: a thumbnail is never a reason to hold a video back
+    expect(await publishTo(who, youtubeAccount, clip, delivery(withThumbnail), NOW)).toEqual({ accountId: CHANNEL, status: 'scheduled', key: null });
+    expect(Object.keys(state.db.objects)).toEqual([]);
+  });
+
+  it('lets a held video’s cover go when the video ends before it is sent, so the clip published again carries no cover of the first try', async () => {
+    const withThumbnail = { when: { mode: 'schedule' as const, at: IN_AN_HOUR }, covers: { main: null, versions: [], pinterest: null, youtube: COVER } };
+    await publishTo(who, youtubeAccount, clip, delivery(withThumbnail), NOW);
+    const channel = state.db.tables.publishing_accounts?.find((row) => row.id === CHANNEL);
+    if (channel) channel.status = 'error';
+
+    expect(await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000)).toMatchObject({ status: 'failed', key: 'pub.err.expired' });
+    expect(state.youtube.uploadYouTubeVideo).not.toHaveBeenCalled();
+    expect(Object.keys(state.db.objects)).toEqual([]);
+  });
+
+  it('lets a held video’s cover go when YouTube refuses its upload at its time', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const withThumbnail = { when: { mode: 'schedule' as const, at: IN_AN_HOUR }, covers: { main: null, versions: [], pinterest: null, youtube: COVER } };
+    await publishTo(who, youtubeAccount, clip, delivery(withThumbnail), NOW);
+    state.youtube.uploadYouTubeVideo.mockResolvedValue({ ok: false, error: { kind: 'rejected', status: 400, code: null, detail: 'invalid video' } });
+
+    expect(await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000)).toMatchObject({ status: 'failed' });
+    expect(Object.keys(state.db.objects)).toEqual([]);
+  });
+
+  it('lets a held video’s cover go when its clip cannot be opened at its time', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const withThumbnail = { when: { mode: 'schedule' as const, at: IN_AN_HOUR }, covers: { main: null, versions: [], pinterest: null, youtube: COVER } };
+    await publishTo(who, youtubeAccount, clip, delivery(withThumbnail), NOW);
+    state.engine.askForClip.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'timeout' } });
+
+    expect(await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000)).toMatchObject({ status: 'failed', key: 'pub.err.clip' });
+    expect(state.youtube.uploadYouTubeVideo).not.toHaveBeenCalled();
+    expect(Object.keys(state.db.objects)).toEqual([]);
   });
 
   it('keeps the visibility chosen for a video for later: an unlisted one goes up unlisted at its time', async () => {
@@ -694,6 +796,10 @@ describe('a clip on Pinterest', () => {
     ...overrides,
   });
   const withCover = { main: null, versions: [], pinterest: COVER };
+  const forLater = (overrides: Record<string, unknown> = {}) => delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, pinterest: pinChoices(), covers: withCover, ...overrides });
+  /** where covers wait, as the storage holds them */
+  const keptCovers = (): string[] => Object.keys(state.db.objects);
+  const AT_ITS_TIME = NOW + 61 * 60_000;
 
   it('is pinned now on the board chosen for the account, with its cover, once Pinterest has processed the video', async () => {
     const outcome = await publishTo(who, pinterestAccount, clip, delivery({ pinterest: pinChoices(), covers: withCover }), NOW);
@@ -709,9 +815,101 @@ describe('a clip on Pinterest', () => {
     expect(rows()[0]).toMatchObject({ status: 'published', external_id: PIN_ID, permalink: `https://www.pinterest.com/pin/${PIN_ID}/` });
   });
 
-  it('refuses a Pin for later, and one without a cover, before anything is claimed or sent', async () => {
-    const later = await publishTo(who, pinterestAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, pinterest: pinChoices(), covers: withCover }), NOW);
-    expect(later).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestNow' });
+  it('holds a Pin for later with its cover, pins it at its time with that cover, then lets the cover go', async () => {
+    const later = await publishTo(who, pinterestAccount, clip, forLater(), NOW);
+
+    expect(later).toEqual({ accountId: PIN_ACCOUNT, status: 'scheduled', key: null });
+    expect(state.pinterest.uploadPinterestVideo).not.toHaveBeenCalled();
+    const id = String(rows()[0]?.id);
+    expect(keptCovers()).toEqual([`covers/${ORG}/${id}.jpg`]);
+
+    expect(await startScheduled(id, AT_ITS_TIME)).toMatchObject({ accountId: PIN_ACCOUNT, status: 'published' });
+    const pinned = state.pinterest.createPin.mock.calls[0]?.[0];
+    expect(pinned).toMatchObject({ mediaId: PIN_MEDIA, fields: { boardId: BOARD, description: 'Every morning\n\n#bakery' } });
+    expect([...pinned.cover]).toEqual([...COVER]);
+    expect(keptCovers()).toEqual([]);
+  });
+
+  it('schedules nothing when the cover of a Pin for later cannot be kept: the Pin could not go without it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.failures['storage:upload'] = { code: '503', message: 'storage is away' };
+
+    const later = await publishTo(who, pinterestAccount, clip, forLater(), NOW);
+
+    expect(later).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.coverNotKept' });
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.coverNotKept' });
+    expect(keptCovers()).toEqual([]);
+  });
+
+  it('pins nothing when a held Pin finds no cover at its time, and says so', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await publishTo(who, pinterestAccount, clip, forLater(), NOW);
+    const id = String(rows()[0]?.id);
+    delete state.db.objects[`covers/${ORG}/${id}.jpg`];
+
+    expect(await startScheduled(id, AT_ITS_TIME)).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestCoverLost' });
+    expect(state.pinterest.uploadPinterestVideo).not.toHaveBeenCalled();
+  });
+
+  it('lets a held Pin’s cover go when the Pin could not be made at its time', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await publishTo(who, pinterestAccount, clip, forLater(), NOW);
+    state.pinterest.awaitPinterestMedia.mockResolvedValue({ ok: true, value: 'processing' });
+
+    expect(await startScheduled(String(rows()[0]?.id), AT_ITS_TIME)).toMatchObject({ status: 'failed', key: 'pub.err.pinterestSlow' });
+    expect(keptCovers()).toEqual([]);
+  });
+
+  it('lets a held Pin’s cover go when the Pin is called off', async () => {
+    await publishTo(who, pinterestAccount, clip, forLater(), NOW);
+
+    expect(await cancelPublication(ORG, String(rows()[0]?.id), NOW)).toEqual({ runId: RUN });
+    expect(rows()[0]).toMatchObject({ status: 'cancelled' });
+    expect(keptCovers()).toEqual([]);
+  });
+
+  it('lets a held Pin’s cover go when its account’s sign-in has stopped working by its time: no send is left to do it', async () => {
+    await publishTo(who, pinterestAccount, clip, forLater(), NOW);
+    const account = (state.db.tables.publishing_accounts ?? []).find((row) => row.id === PIN_ACCOUNT);
+    if (account) account.status = 'error';
+
+    expect(await startScheduled(String(rows()[0]?.id), AT_ITS_TIME)).toMatchObject({ status: 'failed', key: 'pub.err.expired' });
+    expect(state.pinterest.uploadPinterestVideo).not.toHaveBeenCalled();
+    expect(keptCovers()).toEqual([]);
+  });
+
+  it('lets a held Pin’s cover go when its run no longer has the clip at its time', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await publishTo(who, pinterestAccount, clip, forLater(), NOW);
+    state.engine.askAboutRun.mockResolvedValue({
+      ok: true,
+      value: { status: 'succeeded', finishedAt: minutesFromNow(-30), error: null, progress: null, clips: [], dropped: [] },
+    });
+
+    expect(await startScheduled(String(rows()[0]?.id), AT_ITS_TIME)).toMatchObject({ status: 'failed', key: 'pub.err.clip' });
+    expect(state.pinterest.uploadPinterestVideo).not.toHaveBeenCalled();
+    expect(keptCovers()).toEqual([]);
+  });
+
+  it('lets a held Pin’s cover go when its kept choices no longer read at its time', async () => {
+    await publishTo(who, pinterestAccount, clip, forLater(), NOW);
+    const held = rows()[0];
+    if (held) held.options = { pinterest: { title: 5 } };
+
+    expect(await startScheduled(String(held?.id), AT_ITS_TIME)).toMatchObject({ status: 'failed', key: 'pub.err.noOptions' });
+    expect(state.pinterest.uploadPinterestVideo).not.toHaveBeenCalled();
+    expect(keptCovers()).toEqual([]);
+  });
+
+  it('refuses a clip that goes alone, on an automation’s timeline, before anything is claimed: Pinterest asks that a person chooses each Pin', async () => {
+    const alone = await publishTo(who, pinterestAccount, clip, forLater({ alone: true }), NOW);
+
+    expect(alone).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestAlone' });
+    expect(rows()).toEqual([]);
+    expect(keptCovers()).toEqual([]);
+  });
+
+  it('refuses a Pin without a cover before anything is claimed or sent', async () => {
     const bare = await publishTo(who, pinterestAccount, clip, delivery({ pinterest: pinChoices() }), NOW);
     expect(bare).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestCover' });
     expect(rows()).toEqual([]);

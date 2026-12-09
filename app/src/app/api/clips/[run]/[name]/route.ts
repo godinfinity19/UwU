@@ -200,7 +200,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ run:
   const opened = await openDoor(s, found.connection_id)
   if (isFailure(opened)) return answer(refusedWith(opened))
 
-  // a stories run whose hook lines were burned hands out its burned stories, under the same names (ADR-141 #3)
+  // a run whose hook lines were burned hands out its burned files, under the same names (ADR-141 #3, ADR-152)
   const clip = await askForClip(opened.door, await filesRunOf(s, found), name)
   if (!clip.ok) return answer(clip.error.kind === 'rejected' && clip.error.status === 404 ? 404 : 502)
 

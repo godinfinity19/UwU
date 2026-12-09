@@ -78,14 +78,16 @@ export const CLIPS_SETTINGS_VERSION = 1;
 
 /**
  * What an automation of clips keeps, and what a pasted link's job carries: the choices a clips run takes (how many,
- * the picture), the accounts its clips go to, the choices the pipeline cannot read from the writer (a YouTube video's
- * visibility, the board each Pin goes on, a Spotlight's language), and how they go out. A Pin's board is a Pinterest
- * board id, as Pinterest's API names one.
+ * the picture), whether each clip's hook line is written and burned in (ADR-152; on unless turned off, so settings
+ * kept before the hooks reached clips read as on), the accounts its clips go to, the choices the pipeline cannot read
+ * from the writer (a YouTube video's visibility, the board each Pin goes on, a Spotlight's language), and how they go
+ * out. A Pin's board is a Pinterest board id, as Pinterest's API names one.
  */
 export const clipsSettingsSchema = z.strictObject({
   v: z.literal(CLIPS_SETTINGS_VERSION),
   count: z.number().int().min(CLIPS_COUNT_MIN).max(CLIPS_COUNT_MAX),
   quality: z.enum(CLIPS_QUALITIES),
+  hooks: z.boolean().default(true),
   destinations: z.array(z.guid()).max(MAX_REQUEST_DESTINATIONS),
   youtubePrivacy: z.enum(YOUTUBE_PRIVACY),
   pinterestBoards: z.record(z.guid(), z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)),
@@ -95,12 +97,13 @@ export const clipsSettingsSchema = z.strictObject({
 
 export type ClipsSettings = z.infer<typeof clipsSettingsSchema>;
 
-/** A new automation of clips: the setup window's own count and picture, public on YouTube, drafts until a timeline is set. */
+/** A new automation of clips: the setup window's own count and picture, the hooks on, public on YouTube, drafts until a timeline is set. */
 export function defaultClipsSettings(): ClipsSettings {
   return {
     v: CLIPS_SETTINGS_VERSION,
     count: DEFAULT_CLIPS_COUNT,
     quality: DEFAULT_CLIPS_QUALITY,
+    hooks: true,
     destinations: [],
     youtubePrivacy: 'public',
     pinterestBoards: {},

@@ -116,7 +116,12 @@ describe('the counters', () => {
   });
 
   it('counts a YouTube description in bytes, an Arabic letter as two, and its tags as YouTube does', () => {
-    expect(youtubeCounts({ ...defaultYouTube(), description: 'مصر ok', tags: ['street food', 'cairo'] })).toEqual({ descriptionBytes: 9, tagsChars: 13 + 1 + 5 });
+    expect(youtubeCounts({ ...defaultYouTube(), description: 'مصر ok', tags: ['street food', 'cairo'] })).toEqual({ descriptionBytes: 9, hashtags: 0, tagsChars: 13 + 1 + 5 });
+  });
+
+  it('counts a YouTube description with the hashtags added to it, as it is sent (ADR-153)', () => {
+    // "مصر ok" is 9 bytes; "\n\n#cairo" adds 8 more
+    expect(youtubeCounts({ ...defaultYouTube(), description: 'مصر ok', hashtags: ['cairo'] })).toEqual({ descriptionBytes: 17, hashtags: 1, tagsChars: 0 });
   });
 });
 
@@ -213,6 +218,41 @@ describe('buildRequest for YouTube', () => {
     expect(result.ok && result.request.youtube?.privacy).toBe('unlisted');
     const now = build(draft({ chosen: [CHANNEL.id], youtube: { ...defaultYouTube(), title: 'Fresh', privacy: 'unlisted' } }), all);
     expect(now.ok && now.request.youtube?.privacy).toBe('unlisted');
+  });
+
+  describe('with its words in other languages (ADR-155)', () => {
+    const french = { language: 'fr', title: 'Pain frais', description: 'Tous les matins' };
+    const video = (overrides: Partial<Draft['youtube']> = {}): Draft => draft({ chosen: [CHANNEL.id], youtube: { ...defaultYouTube(), title: 'Fresh', ...overrides } });
+
+    it('asks which language the title is written in before another language goes with it, as YouTube does', () => {
+      expect(build(video({ translations: [french] }), all)).toEqual({ ok: false, key: 'pub.window.youtubeLanguage' });
+      const sent = build(video({ language: 'en', translations: [french] }), all);
+      expect(sent.ok && sent.request.youtube?.translations).toEqual([french]);
+    });
+
+    it('sends each language only with a title, trimmed as the video’s own is', () => {
+      expect(build(video({ language: 'en', translations: [{ ...french, title: '  ' }] }), all)).toEqual({ ok: false, key: 'pub.window.youtubeTranslationTitle' });
+      const sent = build(video({ language: 'en', translations: [{ ...french, title: '  Pain frais ' }] }), all);
+      expect(sent.ok && sent.request.youtube?.translations).toEqual([french]);
+    });
+
+    it('keeps each language once: not twice among the others, and never the title’s own again', () => {
+      const twice = { ok: false, key: 'pub.window.youtubeLanguageTwice' };
+      expect(build(video({ language: 'en', translations: [french, { ...french, language: 'FR' }] }), all)).toEqual(twice);
+      expect(build(video({ language: 'fr', translations: [french] }), all)).toEqual(twice);
+    });
+
+    it('holds each language to the video’s own limits, its description counted with the hashtags sent after it', () => {
+      const over = { ok: false, key: 'pub.window.overLimit', params: { platform: 'YouTube' } };
+      const inFrench = (overrides: Partial<typeof french>, more: Partial<Draft['youtube']> = {}) => build(video({ language: 'en', translations: [{ ...french, ...overrides }], ...more }), all);
+      expect(inFrench({ description: 'a <b> c' })).toEqual({ ok: false, key: 'pub.window.youtubeBrackets' });
+      expect(inFrench({ title: 'a'.repeat(101) })).toEqual(over);
+      // 4,995 bytes fit by themselves; two line breaks and "#pain" after them make 5,002
+      expect(inFrench({ description: 'a'.repeat(4995) }).ok).toBe(true);
+      expect(inFrench({ description: 'a'.repeat(4995) }, { hashtags: ['pain'] })).toEqual(over);
+      const codes = ['ar', 'de', 'es', 'fr', 'hi', 'id', 'it', 'ja', 'ko', 'ms', 'nl', 'pl', 'pt', 'ru', 'sv', 'th', 'tr', 'uk', 'ur', 'vi', 'zh'];
+      expect(build(video({ language: 'en', translations: codes.map((language) => ({ ...french, language })) }), all)).toEqual(over);
+    });
   });
 });
 
@@ -340,10 +380,12 @@ describe('buildRequest for Pinterest', () => {
     expect(build(draft({ chosen: [PIN.id, OTHER.id], pinterest: pins({ [PIN.id]: '1' }) }), all)).toEqual({ ok: false, key: 'pub.window.pinterestBoard' });
   });
 
-  it('sends a Pin now only, and only with a cover', () => {
+  it('sends a Pin now or for later (ADR-156), and only with a cover', () => {
     const later = { mode: 'schedule' as const, local: asTyped(NOW + 60 * 60_000) };
-    expect(build(draft({ chosen: [PIN.id], when: later, pinterest: pins({ [PIN.id]: '1' }) }), all)).toEqual({ ok: false, key: 'pub.window.pinterestNow' });
+    const held = build(draft({ chosen: [PIN.id], when: later, pinterest: pins({ [PIN.id]: '1' }) }), all);
+    expect(held.ok && held.request.when).toEqual({ mode: 'schedule', at: new Date(NOW + 60 * 60_000).toISOString() });
     expect(build(draft({ chosen: [PIN.id], pinterest: pins({ [PIN.id]: '1' }) }), all, false, false)).toEqual({ ok: false, key: 'pub.window.pinterestCover' });
+    expect(build(draft({ chosen: [PIN.id], when: later, pinterest: pins({ [PIN.id]: '1' }) }), all, false, false)).toEqual({ ok: false, key: 'pub.window.pinterestCover' });
   });
 
   it('sends only the boards of the Pinterest accounts turned on', () => {

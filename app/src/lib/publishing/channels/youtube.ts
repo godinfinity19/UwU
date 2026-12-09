@@ -1,15 +1,21 @@
 import 'server-only';
 
-import { setYouTubeThumbnail, uploadYouTubeVideo, youtubeLink, youtubeProgress } from '@/lib/youtube/videos';
+import type { Locale } from '@/lib/i18n';
+import type { MessageKey } from '@/lib/messages';
+import { listYouTubeCategories } from '@/lib/youtube/categories';
+import { listYouTubeLanguages } from '@/lib/youtube/languages';
+import { setYouTubeThumbnail, uploadYouTubeVideo, youtubeLink, youtubeProgress, type YouTubeVideoFields } from '@/lib/youtube/videos';
 
+import { markExpired, type ReachableAccount } from '../accounts';
 import { imageTypeOf } from '../images';
 import { dropKeptCover, readKeptCover } from '../kept-covers';
+import { withHashtags } from '../options/compose';
 import { youtubeOptionsSchema } from '../options/schema';
-import type { YouTubeOptions } from '../options/types';
-import { platformLogLine } from '../platform-error';
+import type { YouTubeCategory, YouTubeLanguage, YouTubeOptions } from '../options/types';
+import { platformErrorKey, platformLogLine, type PlatformError } from '../platform-error';
 import { settlePublication } from '../publications';
 
-import { iso, keptUnder, ONCE_A_MINUTE_MS, openClip, refused, restedFor, unread } from './shared';
+import { ended, iso, keptUnder, ONCE_A_MINUTE_MS, openClip, optionalCover, refused, restedFor, unread } from './shared';
 import type { AdvanceStep, Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
@@ -22,31 +28,34 @@ import type { AdvanceStep, Prepared, PublishingChannel, PublishOutcome, SendStep
  * (BUG-38). Its processing is asked about once a minute, since every read spends the project's daily quota.
  */
 
+/** A video's description as it is sent: its words, then the hashtags they do not already hold (ADR-153). */
+const youtubeWords = (options: YouTubeOptions): string => withHashtags(options.description, options.hashtags);
+
+/**
+ * What was chosen, as the upload takes it: the hashtags go after the description in every language it is written in,
+ * so a viewer reading another language finds them too (ADR-155).
+ */
+const fieldsOf = (options: YouTubeOptions): YouTubeVideoFields => ({
+  title: options.title,
+  description: youtubeWords(options),
+  tags: options.tags,
+  privacy: options.privacy,
+  madeForKids: options.madeForKids,
+  syntheticMedia: options.syntheticMedia,
+  category: options.category,
+  license: options.license,
+  paidPromotion: options.paidPromotion,
+  notifySubscribers: options.notifySubscribers,
+  language: options.language,
+  translations: options.translations.map((translation) => ({ ...translation, description: withHashtags(translation.description, options.hashtags) })),
+});
+
 /** The clip uploaded with what was chosen; YouTube processes it, then it is up. */
 async function upload({ orgId, account, clip, publicationId, settle }: SendStep, options: YouTubeOptions): Promise<PublishOutcome> {
   const bytes = await openClip(clip);
-  if (!bytes) {
-    const outcome = await settle('failed', 'pub.err.clip');
-    await dropKeptCover(orgId, publicationId);
-    return outcome;
-  }
-  const sent = await uploadYouTubeVideo({
-    token: account.token,
-    clip: bytes,
-    fields: {
-      title: options.title,
-      description: options.description,
-      tags: options.tags,
-      privacy: options.privacy,
-      madeForKids: options.madeForKids,
-      syntheticMedia: options.syntheticMedia,
-    },
-  });
-  if (!sent.ok) {
-    const outcome = await refused(orgId, account, sent.error, settle);
-    await dropKeptCover(orgId, publicationId);
-    return outcome;
-  }
+  if (!bytes) return ended(orgId, publicationId, settle('failed', 'pub.err.clip'));
+  const sent = await uploadYouTubeVideo({ token: account.token, clip: bytes, fields: fieldsOf(options) });
+  if (!sent.ok) return ended(orgId, publicationId, refused(orgId, account, sent.error, settle));
   return settle('processing', null, { external_id: sent.value.videoId });
 }
 
@@ -82,11 +91,34 @@ async function advanceVideo({ orgId, account, item, now }: AdvanceStep): Promise
   }
 }
 
+/** What YouTube offers a video of an account: the categories it can be put in, and the languages its words can be in. */
+export type YouTubeChoices = { readonly categories: readonly YouTubeCategory[]; readonly languages: readonly YouTubeLanguage[] };
+
+/** Our word for why YouTube's lists could not be read; YouTube's own goes to the server's log, and an ended sign-in marks the account. */
+async function unreadChoices(orgId: string, account: ReachableAccount, error: PlatformError): Promise<MessageKey> {
+  if (error.kind === 'expired') await markExpired(orgId, account.id, error.detail);
+  else console.error(`[publishing] what YouTube offers an account could not be read: ${platformLogLine(error)}`);
+  return platformErrorKey(error);
+}
+
+/**
+ * What YouTube offers a video of this account, for the publish window as it opens: the categories (ADR-153) and the
+ * languages (ADR-155), both named by YouTube in the reader's language and asked for together, a unit of the project's
+ * daily quota each. A window that has one list and not the other would offer half of what it shows, so either that
+ * could not be read leaves both unread.
+ */
+export async function choicesOf(orgId: string, account: ReachableAccount, language: Locale): Promise<YouTubeChoices | MessageKey> {
+  const [categories, languages] = await Promise.all([listYouTubeCategories(account.token, language), listYouTubeLanguages(account.token, language)]);
+  if (!categories.ok) return unreadChoices(orgId, account, categories.error);
+  if (!languages.ok) return unreadChoices(orgId, account, languages.error);
+  return { categories: categories.value, languages: languages.value };
+}
+
 /** What a video is sent with: its description is the words the publication keeps, and its thumbnail a kept cover. */
 const prepared = (options: YouTubeOptions, cover: Uint8Array | null = null): Prepared => ({
-  words: options.description,
+  words: youtubeWords(options),
   keep: { youtube: options },
-  cover,
+  cover: optionalCover(cover),
   send: (step) => upload(step, options),
 });
 

@@ -103,6 +103,9 @@ const clipStream = (): ReadableStream<Uint8Array> =>
     },
   });
 
+// what the run's server says it made: two clips, the second with its small copy; a server older than stories names no format
+const MADE = { status: 'succeeded', finishedAt: null, error: null, progress: null, clips: [{ n: 1, seconds: 64, bytes: 9, checks: [], preview: false }, { n: 2, seconds: 61, bytes: 9, checks: [], preview: true }], dropped: [] };
+
 const SAID = 'اللي خانك مايستاهلش دمعة';
 const draft = { heard: { language: 'ar-EG', said: SAID, about: 'تعافٍ' }, platforms: { tiktok: { text: 'قوم واقف تاني', tags: ['تعافي'] } } };
 const passed = { sensitive: [], platforms: { tiktok: { faithful: true, safe: true, why: 'ok' } } };
@@ -117,7 +120,7 @@ beforeEach(() => {
   state.answers.length = 0;
   state.paints.length = 0;
   state.pictures.length = 0;
-  state.engine.askAboutRun.mockReset().mockResolvedValue({ ok: true, value: { status: 'succeeded', finishedAt: null, error: null, progress: null, clips: [{ n: 1, seconds: 64, bytes: 9, checks: [], preview: false }, { n: 2, seconds: 61, bytes: 9, checks: [], preview: true }], dropped: [] } });
+  state.engine.askAboutRun.mockReset().mockResolvedValue({ ok: true, value: MADE });
   state.engine.askForClip.mockReset().mockImplementation(async () => ({ ok: true, value: { body: clipStream(), length: null } }));
 });
 
@@ -225,7 +228,7 @@ describe('asking the writer for a clip\'s words', () => {
   });
 });
 
-describe('asking the writer for a story\'s hook line', () => {
+describe('asking the writer for a hook line (ADR-141 #3, ADR-152)', () => {
   const STORY_SAID = 'أنا سبت الشغل في يوم واحد، ومحدش صدق اللي حصل بعدها.';
   const storiesRun = (style: 'passage' | 'highlights' = 'passage'): Row => ({
     id: RUN, org_id: ORG, connection_id: CONN, install_id: INSTALL, engine_run_id: '42', status: 'succeeded', progress: stages,
@@ -234,6 +237,7 @@ describe('asking the writer for a story\'s hook line', () => {
 
   beforeEach(() => {
     state.db.tables.workflow_runs = [storiesRun()];
+    state.engine.askAboutRun.mockResolvedValue({ ok: true, value: { ...MADE, format: 'stories' } });
   });
 
   it('hears the story as the run made it, told its place, and hands the line back', async () => {
@@ -260,9 +264,21 @@ describe('asking the writer for a story\'s hook line', () => {
     expect(keyOf(await writeHook(RUN, 2))).toBe('editor.err.unavailable');
   });
 
-  it('writes no line for a run that is not stories, a story it did not make, or a viewer', async () => {
+  it('hears a clip of a clips run too, told it is a clip cut from a longer video, and hands the line back', async () => {
+    state.db.tables.workflow_runs = [{ ...storiesRun(), request: { v: 1, source: 'youtube', videoId: 'dQw4w9WgXcQ', title: LONG_TITLE, channel: CHANNEL, quality: 'max', count: 2, destinations: [] } }];
+    state.engine.askAboutRun.mockResolvedValue({ ok: true, value: MADE });
+    state.answers.push({ heard: { language: 'ar-EG', said: STORY_SAID, about: 'ساب شغله' }, hook: 'ساب شغله ليه' }, { faithful: true, safe: true, why: 'ok' });
+    expect(await writeHook(RUN, 2)).toEqual({ ok: true, value: { n: 2, hook: 'ساب شغله ليه', language: 'ar', held: null, writer: true } });
+    expect(state.asks[0]?.instructions).toContain('cut from a longer video');
+    expect(state.asks[0]?.instructions).not.toContain('part 2 of 2');
+  });
+
+  it('writes no line for a run whose server made other than it asked, a clip it did not make, or a viewer', async () => {
+    // a stories run an older server made clips of (BUG-43): its burn would be refused, so no line is written for it
+    state.engine.askAboutRun.mockResolvedValueOnce({ ok: true, value: MADE });
+    expect(keyOf(await writeHook(RUN, 2))).toBe('hooks.err.nothingToBurn');
     state.db.tables.workflow_runs = [{ ...storiesRun(), request: { ...storiesRun().request as Row, format: 'clips' } }];
-    expect(keyOf(await writeHook(RUN, 2))).toBe('hooks.err.notStories');
+    expect(keyOf(await writeHook(RUN, 2))).toBe('hooks.err.nothingToBurn');
     state.db.tables.workflow_runs = [storiesRun()];
     expect(keyOf(await writeHook(RUN, 7))).toBe('clips.err.notFound');
     state.role = 'viewer';

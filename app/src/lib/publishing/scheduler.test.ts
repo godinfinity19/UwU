@@ -375,6 +375,47 @@ describe('startScheduled', () => {
     expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
   });
 
+  describe('a Reel’s kept cover (ADR-151), when its send ends before Meta has the clip', () => {
+    const keptFor = (reel: Row): void => {
+      state.db.objects[`covers/${ORG}/${String(reel.id)}.jpg`] = { bytes: new Uint8Array([0xff, 0xd8, 0xff]), contentType: 'image/jpeg' };
+    };
+
+    it('is let go when Meta refuses the Reel’s container', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const reel = heldReel();
+      state.db.tables.publications = [reel];
+      keptFor(reel);
+      state.meta.startInstagramReel.mockResolvedValue({ ok: false, error: { kind: 'rejected', status: 400, code: 36003, detail: 'aspect ratio' } });
+
+      expect(await startScheduled(String(reel.id), NOW)).toMatchObject({ status: 'failed' });
+      expect(state.db.objects).toEqual({});
+    });
+
+    it('is let go when the Reel’s clip cannot be opened', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const reel = heldReel();
+      state.db.tables.publications = [reel];
+      keptFor(reel);
+      state.engine.askForClip.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'timeout' } });
+
+      expect(await startScheduled(String(reel.id), NOW)).toMatchObject({ status: 'failed', key: 'pub.err.clip' });
+      expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
+      expect(state.db.objects).toEqual({});
+    });
+
+    it('is let go when the Meta app is not set up on the Worker', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.stubEnv('META_APP_SECRET', '');
+      const reel = heldReel();
+      state.db.tables.publications = [reel];
+      keptFor(reel);
+
+      expect(await startScheduled(String(reel.id), NOW)).toMatchObject({ status: 'failed', key: 'pub.err.notSetUp' });
+      expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
+      expect(state.db.objects).toEqual({});
+    });
+  });
+
   it('reaches the account and the run only within the publication’s own organisation', async () => {
     const reel = heldReel();
     state.db.tables.publications = [reel];

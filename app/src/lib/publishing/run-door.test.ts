@@ -16,7 +16,7 @@ vi.mock('@/lib/net/safe-url', async (importOriginal) => ({
 }));
 vi.mock('@/lib/crypto/encryption', () => ({ decryptSecret: (sealed: string) => sealed.replace(/^sealed\((.*)\)$/, '$1') }));
 
-const { openRunDoor } = await import('./run-door');
+const { filesRunOf, openRunDoor } = await import('./run-door');
 
 const burn = (engineRunId: string, status: string, startedAt: string, overrides: Row = {}): Row => ({
   id: crypto.randomUUID(),
@@ -53,5 +53,21 @@ describe('openRunDoor', () => {
     // the burns were read for this organisation and this run's connection alone
     const read = state.db.queries.filter((query) => query.table === 'workflow_runs' && query.filters.some(([column]) => column === 'request->>hooksOf'));
     expect(read[0]?.filters).toEqual(expect.arrayContaining([['org_id', 'eq', ORG], ['connection_id', 'eq', CONN], ['request->>hooksOf', 'eq', RUN]]));
+  });
+});
+
+describe('filesRunOf, as full automation reads it with no person present (ADR-152)', () => {
+  it('names a clips or stories run’s newest burn that succeeded, so what goes out is what the gallery shows (BUG-48)', async () => {
+    state.db.tables.workflow_runs?.push(burn('60', 'succeeded', '2026-11-28T10:00:00Z'), burn('61', 'failed', '2026-11-28T11:00:00Z'));
+    expect(await filesRunOf(ORG, RUN, CONN, '42')).toBe('60');
+  });
+
+  it('names the run itself when it was never burned, or its burns cannot be read, and the log says why', async () => {
+    expect(await filesRunOf(ORG, RUN, CONN, '42')).toBe('42');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.failures = { workflow_runs: { code: '57014', message: 'canceling statement due to statement timeout' } };
+    expect(await filesRunOf(ORG, RUN, CONN, '42')).toBe('42');
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 });

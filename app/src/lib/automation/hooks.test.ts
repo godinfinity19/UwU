@@ -21,9 +21,10 @@ vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
 const { writeLinesFor, WRITE_BUDGET_MS, WRITER_BUSY_WAIT_MS } = await import('./hooks');
 
 /**
- * A stories run's lines written with no page open (ADR-141 #3, ADR-139 #4): the writer hears each story's small copy
- * in turn; a story with no writer, no small copy, or a writer that refuses gets the plain line (an empty hook); a busy
- * writer is waited on once; and the writing stops at its budget, the rest taking the plain line.
+ * A run's lines written with no page open (ADR-141 #3, ADR-139 #4, ADR-152), clips or stories: the writer hears each
+ * one's small copy in turn; one with no writer, no small copy, or a writer that refuses gets the plain line (an empty
+ * hook); a busy writer is waited on once; and the writing stops at its budget, the rest taking the plain line. Every
+ * line carries its clip's length, which sizes the burn's plan.
  */
 
 const DOOR = { baseUrl: 'https://n8n.shop.example.com', runKey: 'k' };
@@ -50,11 +51,27 @@ describe('writeLinesFor', () => {
     expect(out).toEqual({
       written: 2,
       lines: [
-        { n: 1, hook: 'سطر أول', destination: 'التكملة في الجاية' },
-        { n: 2, hook: 'سطر تاني', destination: 'الحلقة كاملة بالقناة' },
+        { n: 1, hook: 'سطر أول', destination: 'التكملة في الجاية', seconds: 30 },
+        { n: 2, hook: 'سطر تاني', destination: 'الحلقة كاملة بالقناة', seconds: 30 },
       ],
     });
     expect(state.clip.mock.calls.map((call) => call[2])).toEqual(['clip-1-preview.mp4', 'clip-2-preview.mp4']);
+  });
+
+  it('writes a clips run’s lines too, each clip told it is a clip and sent to the full video it was cut from', async () => {
+    state.model = null;
+    const out = await writeLinesFor('org', DOOR, 'run-1', [{ ...story(1), seconds: 74 }, story(2)], 'clips', clock());
+    expect(out).toEqual({
+      written: 0,
+      lines: [
+        { n: 1, hook: '', destination: 'الحلقة كاملة بالقناة', seconds: 74 },
+        { n: 2, hook: '', destination: 'الحلقة كاملة بالقناة', seconds: 30 },
+      ],
+    });
+    state.model = { name: 'writer' };
+    state.write.mockResolvedValueOnce(hook('سطر', 'الحلقة كاملة بالقناة'));
+    await writeLinesFor('org', DOOR, 'run-1', [story(1)], 'clips', clock());
+    expect(state.write.mock.calls[0]?.[1]).toMatchObject({ place: { kind: 'clip' } });
   });
 
   it('gives every story the plain line when the organisation has no writer, asking the engine nothing', async () => {
@@ -101,6 +118,6 @@ describe('writeLinesFor', () => {
   it('gives the plain line, never an empty hook with the writer’s destination, when the room held the writer’s line', async () => {
     state.write.mockResolvedValueOnce({ ok: true, value: { hook: null, destination: 'الحلقة كاملة بالقناة', language: 'ar', held: 'insult', by: null, usage: { input: 0, output: 0 } } });
     const out = await writeLinesFor('org', DOOR, 'run-1', [story(1)], 'highlights', clock());
-    expect(out).toEqual({ written: 0, lines: [{ n: 1, hook: '', destination: 'الحلقة كاملة بالقناة' }] });
+    expect(out).toEqual({ written: 0, lines: [{ n: 1, hook: '', destination: 'الحلقة كاملة بالقناة', seconds: 30 }] });
   });
 });

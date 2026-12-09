@@ -38,6 +38,8 @@ export type StepKit = {
   readonly runRow: (orgId: string, runId: string | null) => Promise<RunRowOf | null>;
   readonly door: () => Promise<Door | Failure>;
   readonly holdTimeline: (orgId: string, automation: AutomationRow, lastMs: number) => Promise<boolean>;
+  /** the engine's id for the run whose files go out: its newest burn of hook lines that succeeded, or the run itself */
+  readonly filesOf: (run: RunRowOf) => Promise<string>;
 };
 
 export type ClipsJob = {
@@ -51,17 +53,23 @@ const POSTER_MAX_BYTES = 2 * 1024 * 1024;
 const TIMELINE_BUSY_MS = 60_000;
 const at = (ms: number): string => new Date(ms).toISOString();
 
-type Seen = { readonly run: RunRowOf; readonly door: Door; readonly view: RunView };
+/** A run, its door, the engine's id for the files read, and what the engine says of them now. */
+type Seen = { readonly run: RunRowOf; readonly door: Door; readonly files: string; readonly view: RunView };
 
-/** The run, its door and what the engine says of it now; a value of the step when one of them cannot be had. */
-async function seeRun(clips: ClipsJob, kit: StepKit, nowMs: number): Promise<Seen | StepValues> {
+/**
+ * The run, its door and what the engine says of it now; a value of the step when one of them cannot be had. With
+ * `files`, what is read is the run whose files go out: its newest burn of hook lines (ADR-152), so a clip sent is the
+ * clip the gallery shows (BUG-48).
+ */
+async function seeRun(clips: ClipsJob, kit: StepKit, nowMs: number, files = false): Promise<Seen | StepValues> {
   const run = await kit.runRow(clips.job.org_id, clips.job.run_id);
   if (!run) return kit.stop('auto.why.runGone');
   const door = await kit.door();
   if (isFailure(door)) return kit.stop(door.key);
-  const view = await askAboutRun(door, run.engine_run_id);
+  const read = files ? await kit.filesOf(run) : run.engine_run_id;
+  const view = await askAboutRun(door, read);
   if (!view.ok) return kit.retryOrStop(clips.job, nowMs, 'auto.why.engine', kit.passes(view.error));
-  return { run, door, view: view.value };
+  return { run, door, files: read, view: view.value };
 }
 
 const isSeen = (value: Seen | StepValues): value is Seen => 'view' in value;
@@ -99,7 +107,9 @@ export async function writeClips(clips: ClipsJob, kit: StepKit, nowMs: number): 
   if (isFailure(kept)) return kit.retryOrStop(clips.job, nowMs, 'auto.why.keep', true);
   await publishLive(clips.job.org_id, 'runs');
   const onTimeline = clips.job.trigger === 'loop' && clips.settings.publish.mode === 'timeline';
-  return { step: onTimeline ? 'schedule' : 'done', attempts: 0, next_at: at(nowMs), last_error: drafts.length === 0 ? 'auto.why.nothingMade' : null };
+  // a failed burn is still the job's to say once its drafts are kept: they go out without their lines
+  const burnFailed = clips.job.last_error === 'auto.why.burnFailed' ? clips.job.last_error : null;
+  return { step: onTimeline ? 'schedule' : 'done', attempts: 0, next_at: at(nowMs), last_error: drafts.length === 0 ? 'auto.why.nothingMade' : burnFailed };
 }
 
 const mayGoAlone = (draft: ClipDraft): draft is ClipDraft & { request: NonNullable<ClipDraft['request']> } =>
@@ -111,7 +121,7 @@ export async function scheduleClips(clips: ClipsJob, kit: StepKit, nowMs: number
   if (!automation || settings.publish.mode !== 'timeline') return { step: 'done', last_error: job.last_error };
   const who = automation.rights_by ?? automation.created_by;
   if (!who) return kit.stop('auto.why.noOwner');
-  const seen = await seeRun(clips, kit, nowMs);
+  const seen = await seeRun(clips, kit, nowMs, true);
   if (!isSeen(seen)) return seen;
   const drafts = await listDrafts(job.org_id, seen.run.id);
   if (isFailure(drafts)) return kit.retryOrStop(job, nowMs, 'auto.why.unexpected', true);
@@ -128,10 +138,18 @@ export async function scheduleClips(clips: ClipsJob, kit: StepKit, nowMs: number
   for (const [index, draft] of going.entries()) {
     const facts = seen.view.clips.find((made) => made.n === draft.clip);
     if (!facts) continue;
-    const poster = draft.request.pinterest ? await posterOf(seen.door, seen.run.engine_run_id, draft.clip) : null;
+    const poster = draft.request.pinterest ? await posterOf(seen.door, seen.files, draft.clip) : null;
     const { runId, when: _when, accountIds, clip: _clip, stories: _stories, ...platforms } = draft.request;
-    const delivery: Delivery = { runId, when: { mode: 'schedule', at: at(slots[index] ?? nowMs) }, ...platforms, stories: null, covers: { main: null, versions: [], pinterest: poster } };
-    const clip = { door: seen.door, engineRunId: seen.run.engine_run_id, n: draft.clip, reportedBytes: facts.bytes, seconds: facts.seconds };
+    const delivery: Delivery = {
+      runId,
+      when: { mode: 'schedule', at: at(slots[index] ?? nowMs) },
+      // the timeline sends this clip: nobody chose this publication
+      alone: true,
+      ...platforms,
+      stories: null,
+      covers: { main: null, versions: [], pinterest: poster },
+    };
+    const clip = { door: seen.door, engineRunId: seen.files, n: draft.clip, reportedBytes: facts.bytes, seconds: facts.seconds };
     for (const accountId of accountIds) {
       const account = await reachAccount(job.org_id, accountId, nowMs);
       const outcome = isFailure(account) ? null : await publishTo({ orgId: job.org_id, userId: who }, account, clip, delivery, nowMs);

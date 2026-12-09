@@ -77,15 +77,42 @@ export async function readKeptCover(orgId: string, publicationId: string): Promi
   }
 }
 
-/** A publication's cover let go, once the publication has ended; a publication that kept none asks nothing of anyone. */
-export async function dropKeptCover(orgId: string, publicationId: string): Promise<void> {
-  const path = pathOf(orgId, publicationId);
-  if (!path) return;
+/** The most objects Supabase Storage removes in one call (its guide "Delete Objects", read 2026-12-09). */
+const LET_GO_AT_ONCE = 1000;
+
+/** What a log line says stayed behind: one cover by where it waits, or how many. */
+const leftBehind = (paths: readonly string[]): string => (paths.length === 1 ? `the cover ${paths[0]} was not let go` : `${paths.length} covers were not let go`);
+
+/** One call's worth of covers removed. Left behind, a cover is a picture nobody reads: the log says so, and nothing else waits on it. */
+async function letGo(paths: string[]): Promise<void> {
   try {
-    const { error } = await bucket().remove([path]);
-    // left behind, a cover is a picture nobody reads: the log says so, and nothing else waits on it
-    if (error) console.error(`[publishing] the cover of publication ${publicationId} was not let go: ${why(error)}`);
+    const { error } = await bucket().remove(paths);
+    if (error) console.error(`[publishing] ${leftBehind(paths)}: ${why(error)}`);
   } catch (error) {
-    console.error(`[publishing] the cover of publication ${publicationId} was not let go: ${why(error)}`);
+    console.error(`[publishing] ${leftBehind(paths)}: ${why(error)}`);
   }
+}
+
+/**
+ * The covers of these publications let go: once each has ended, or as they leave with their account. A publication
+ * that kept none asks nothing of anyone, no publication at all asks nothing of the storage, and more of them than
+ * the storage removes at once go in as many calls as that takes.
+ */
+export async function dropKeptCovers(orgId: string, publicationIds: readonly string[]): Promise<void> {
+  const paths = publicationIds.map((publicationId) => pathOf(orgId, publicationId)).filter((path): path is string => path !== null);
+  for (let from = 0; from < paths.length; from += LET_GO_AT_ONCE) await letGo(paths.slice(from, from + LET_GO_AT_ONCE));
+}
+
+/** A publication's cover let go, once the publication has ended. */
+export const dropKeptCover = (orgId: string, publicationId: string): Promise<void> => dropKeptCovers(orgId, [publicationId]);
+
+/**
+ * The covers of publications that left with what was deleted, an account or an engine connection, let go: the
+ * database's cascade takes the rows, and a cover is not a row that could follow them. `holders` were read before the
+ * delete, and this is called only once it has worked. Null when they could not be read: the delete is never refused
+ * for a picture, and the log says whose cover may be left.
+ */
+export async function letLeavingCoversGo(orgId: string, holders: readonly string[] | null, whose: string): Promise<void> {
+  if (holders) return dropKeptCovers(orgId, holders);
+  console.error(`[publishing] a cover kept for ${whose} may be left in storage: its publications could not be read before it was removed`);
 }

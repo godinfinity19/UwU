@@ -13709,3 +13709,518 @@ entries:
     evidence: >-
       none dispatched; the change waits on main for the next Deploy.
 ```
+
+## 2026-12-08 · claude/storyx · The montage engine's three points, measured before any plan
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Hook lines are burned into stories alone; every gate that keeps them there was located (PRD-53).
+    why: >-
+      The owner asked for hooks in every place the montage engine works. The media service refuses a run that is not
+      stories, the writer's instructions describe a story, writeHook and burnHooks refuse clips, the gallery's button
+      and hooksView are stories-only, and the clips automation has no hooks switch; the n8n door passes a run's kind as
+      it came, so n8n needs no change.
+    evidence: >-
+      kinds/hooks.py not-stories; story-hook.ts; editor-actions.ts and hooks-actions.ts hooks.err.notStories;
+      clips-run.tsx HookStories; clips-actions.ts hooksView; automation/settings.ts hooks in stories only.
+  - kind: measurement
+    what: >-
+      Picture quality has three measured causes, each registered (W-161, W-162, W-163).
+    why: >-
+      Reading the newest runs on customer zero beat guessing at the owner's word "poor at some points". Runs 688 and
+      727 came from 1080-line videos despite max, so their 608-pixel crop was enlarged 1.78 times with plain lanczos;
+      four of the eight newest clips averaged 10.07 to 10.25 Mbit/s, the encoder's ceiling; the hooks burn encodes a
+      second time at the same CRF and ceiling. The colour tags were checked too and are right (bt709, TV range).
+    evidence: >-
+      clips.json source sizes and ffprobe bit rates of clip-1 in the runs folder, read over SSH, read-only.
+  - kind: measurement
+    what: >-
+      The same kind of run took 1.2 to 7 times its length on different days with no code change (INF-38).
+    why: >-
+      The owner believes speed is a language question; the measured slowness is the server's. Nothing else ran beside
+      the slow runs, and the host reports no steal, which KVM may simply not expose. The cause is not measured yet, so
+      it is written as a candidate, not a fact.
+    evidence: >-
+      render seconds per second of clip from every kept report, 433 at 1.39 to 829 at 7.03 and 1037 at 1.24; burn 446
+      at 1.01 to 899 at 4.48; /proc/stat steal 0 over four days.
+  - kind: measurement
+    what: >-
+      A maintained successor to the voice cleaner exists, DPDFNet from CEVA, added to W-75 as evidence.
+    why: >-
+      W-75 said a maintained replacement would be measured before any switch. DPDFNet's code is Apache-2.0, its last
+      push was 2026-12-03, its 48 kHz models run on a processor through ONNX and take the same attenuation limit; the
+      licence of its weights and a comparison with DeepFilterNet3 are not read yet.
+    evidence: >-
+      GitHub API for ceva-ip/DPDFNet (licence, pushed_at); its README model table; arXiv 2512.16420 abstract.
+  - kind: rejected
+    what: >-
+      Neural upscaling on customer zero's processors, and libplacebo's scalers there.
+    why: >-
+      A Real-ESRGAN-class model costs seconds a frame on six cores without a GPU, hours for one clip, and libplacebo needs
+      Vulkan, which on a processor is software and reported as very slow. Round one stays inside the service's own
+      ffmpeg (hqdn3d, deband, cas, colorcorrect, grayworld, lut3d are all in its 6.1.1 build); a GPU add-on is the
+      owner's call later, with its cost and a privacy-policy change.
+    evidence: >-
+      ffmpeg -filters and -buildconf in the media container; ffmpeg-user thread "Is libplacebo only for GPUs?" (2025-05).
+  - kind: rejected
+    what: >-
+      Rewriting the project in Laravel and Rust.
+    why: >-
+      It is a rewrite of about 141 thousand lines, not a port, and Cloudflare Workers run JavaScript, TypeScript, Python
+      and Rust but no PHP. The control plane waits on networks, and the media service's heavy work is already native
+      (x264, ffmpeg, OpenCV, and deep-filter is Rust), so a new language would not touch the time a run takes.
+    evidence: >-
+      line counts of app/src and app/worker, addons/media, supabase/migrations and scripts; Cloudflare's Workers
+      languages page; the stage timings of run 1037.
+```
+
+## 2026-12-08 · claude/storyx · Hooks on every montage, YouTube's free options, the first round of picture and sound
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A connected YouTube channel is read again inside YouTube's 30 days, which also gives the two channels connected
+      before ADR-146 their picture (BUG-47 to CL-164).
+    why: >-
+      The owner's channels showed no face because nothing read a channel after its sign-in, and YouTube's policies
+      (III.E.4) ask for kept data to be refreshed or deleted within 30 days anyway. One read on the publishing plan's
+      minute does both, with the scope the sign-in already holds and one quota unit a channel.
+    evidence: >-
+      e838721 and d3c0429; lib/publishing/identity.ts (25 days, a day for one kept without a picture, five a minute);
+      ISSUES CL-164. Not deployed.
+  - kind: decision
+    what: >-
+      Every montage takes a hook line, not stories alone (ADR-152, media 0.7.0), and the burn encodes finer than the
+      clip it is burned into.
+    why: >-
+      The owner asked for hooks on every montage first. The burn is a second encode of a finished clip, so at the clip's
+      own CRF 19 under 10M it lost detail twice; at CRF 16 under 16M the loss above the line's box fell by 21% for about
+      the same time, and the longest clip at that cap still fits a clip's 200 MiB.
+    evidence: >-
+      05665b5; the SSIM table in ISSUES CL-167 (20 s of a real clip, seven settings); media tests 423 then.
+  - kind: mistake
+    what: >-
+      When a run's files gained their burned copy, the gallery and the route read it, but three paths that publish kept
+      reading engine_run_id, so what went out lacked the line the customer saw (BUG-48 to CL-166, ME-203).
+    why: >-
+      A second version of a resource was added in one function and the readers of the old field were not searched for
+      across the tree. Found while building PRD-53; every reader now goes through filesRunOf.
+    evidence: >-
+      grep of engine_run_id beside askForClip and askAboutRun; 05665b5; ISSUES ME-203.
+  - kind: decision
+    what: >-
+      Each platform's missing options were read on its own pages and ordered by what they need; YouTube's five free
+      upload fields were built first (ADR-153), the rest listed in PRD-54.
+    why: >-
+      The owner asked which options are free and which cost. Only X charges per call (a post 0.015 dollars, with a link
+      0.200). YouTube's hashtags, category, licence, paid promotion and quiet upload go in the upload's own request, so
+      they need no new scope and no new quota beyond one unit to read the categories.
+    evidence: >-
+      docs/research/publish-options-by-platform.md section 4; 22ae37a and ff5c048; the dialogs gate 84 checked, 0
+      findings; app 2,323 tests then.
+  - kind: rejected
+    what: >-
+      Facebook's subtitles and translations in this round.
+    why: >-
+      Clips already carry burned captions, so a caption file on top would show the words twice when a viewer turns
+      captions on. Burned captions against caption files is the owner's product call, and it is asked, not assumed.
+    evidence: >-
+      PRD-54; the publish window's Facebook panel.
+  - kind: measurement
+    what: >-
+      The clip's ceiling at 16 Mbit/s against 10 (W-162 to CL-168), on 8 s of the owner's own 4K footage through the
+      clip's chain.
+    why: >-
+      Four of the eight newest clips sat at the 10M cap, which reads as the encoder throwing detail away to stay under
+      it. At 16M it took 10.90 Mbit/s against 9.45, SSIM 0.9802 against 0.9783 and VMAF 96.6 against 95.8, for 15
+      percent more bytes; the longest clip at the cap is 182 MB with its sound, under Instagram's 300 MB and the control
+      plane's 200 MiB.
+    evidence: >-
+      scratchpad measure_picture.py (ceiling); c4b4093; 91d6ebe holds the 200 MiB in engine.test.ts and failed at
+      281.7 MB when the ceiling was raised to 24M once.
+  - kind: measurement
+    what: >-
+      A section whose picture is HDR is tone-mapped with Mobius at 203 nits (W-76 to CL-169).
+    why: >-
+      The owner's SDR piece was put in PQ as HDR video places SDR, then brought back by each curve and compared with the
+      SDR crop. Unmapped it came out grey (SSIM 0.867, mean saturation 6.0 against 19.1); Mobius at 203 gave 0.948 and
+      18.2. Hable at 100, the usual recipe, gave 0.935 and 15.9, darker and paler; Mobius at 100 over-saturated (21.9).
+      203 nits is ITU-R BT.2408's reference white.
+    evidence: >-
+      scratchpad measure_hdr2.py; render.tone_map in c4b4093; the service test that converts the test card to PQ.
+  - kind: decision
+    what: >-
+      The tone map names the input transfer, BT.2020 primaries and matrix outright instead of trusting the frame's tags.
+    why: >-
+      The untagged test card made zscale fail with no path between colorspaces; a section whose file lost its tags
+      would fail the same way in production and drop the clip, where naming them maps it anyway.
+    evidence: >-
+      ffmpeg error code 3074 on the test fixture; the setparams prefix in the test; tone_map's tin, pin and min.
+  - kind: rejected
+    what: >-
+      CAS, hqdn3d and deband around the enlargement of a 1080-line source (W-161 stays open).
+    why: >-
+      Fifteen chains were compared with what the 4K piece itself gives. None beat today's Lanczos and fixed fifth on
+      SSIM (0.9454; CAS 0.5 at 0.9419, deband 0.9288, hqdn3d 0.9456 within the noise and lower under VMAF NEG).
+      Ordinary VMAF rose with every stronger sharpening while SSIM fell, which is its enhancement gain; VMAF NEG takes
+      that out and put today's chain within a point of the best.
+    evidence: >-
+      scratchpad measure_picture.py (enlarge, strength) and measure_neg.py; ADR-154 decision 3.
+  - kind: rejected
+    what: >-
+      Adaptive audio, as afftdn tracking its own noise floor (tn=1).
+    why: >-
+      On 60 s of the owner's voice, as recorded and with pink noise at -50 and -40 dBFS, the pauses came out 4 to 6 dB
+      louder than with today's fixed floor, and the gate exists to quiet the pauses. The loudness after the chain
+      already adapts to each clip in two passes.
+    evidence: >-
+      scratchpad measure_voice.py; ADR-154 decision 4.
+  - kind: rejected
+    what: >-
+      A per-clip automatic grade (auto levels or white balance).
+    why: >-
+      There is no reference to measure it against, and the owner approved the look as it is; a change that cannot be
+      measured is not built in a round whose rule is measurement.
+    evidence: >-
+      ADR-154 alternatives considered.
+  - kind: measurement
+    what: >-
+      The UI gate's contrast and dialogs groups on a fresh build of the branch's head, before any deploy is asked for.
+    why: >-
+      ME-200 asks for both before a deploy is asked, and the earlier dialogs run had been on a build made before the
+      last change to the category field. The build carried the two Supabase placeholders and was served on port 3200.
+    evidence: >-
+      contrast 352 checked in 382 s, 0 findings; dialogs 84 checked in 365 s, 0 findings; next build of bf40911.
+  - kind: mistake
+    what: >-
+      A figure was typed into the tone map's comment before the measurement that would produce it had returned (ME-204).
+    why: >-
+      The comment said the colours fell to a third with Hable; the measurement then chose Mobius at 203 nits with other
+      numbers. It was corrected from the script's output before the commit, so the history never carried it. A figure is
+      written from the output once it has come back, never from the expectation.
+    evidence: >-
+      ISSUES ME-204; the measured numbers in tone_map's docstring in c4b4093.
+```
+
+## 2026-12-09 · claude/storyx · Google's quota reply, found unsent on its seventh day
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Read where the YouTube quota reply stands from the records, the transcript and production, not from the summary.
+    why: >-
+      The owner asked on the seventh day whether we had replied and what Google wanted. The summary had lost the item,
+      so the answer had to come from the sources that keep it.
+    evidence: >-
+      Zoho's list as read on 2026-12-04 (youtube-disputes+...@google.com, "YouTube API Services: Thank you for your
+      submission", 2026-12-03 13:27); a read-only production query (the review account confirmed, never signed into, no
+      engine, no publishing account, no run); /api/health reports e95db96 on both hosts.
+  - kind: mistake
+    what: >-
+      The pending reply fell out of "waiting on you" for five days, and the register claimed a draft that did not exist
+      (ME-205).
+    why: >-
+      On 2026-12-04 the reply waited on the owner's mail text, password and engine, but INF-36 said the draft and the
+      reviewer guide were ready; on 2026-12-05 a status row said Google was still reviewing, while the request waited
+      on us; and on 2026-12-09 the report filed the quota request as a step for later. No owner task carried it, since
+      d-60 still said to send the reply when it came. A request that waits on our answer is written as ours, with its
+      deadline, and the section that lists the owner's steps is built from OWNER_TASKS and the open rows.
+    evidence: >-
+      ISSUES ME-205 and INF-36; OWNER_TASKS d-62.
+  - kind: measurement
+    what: >-
+      One n8n serves the clips of one workspace only, because the run key belongs to the connection (W-165).
+    why: >-
+      Each connection gets its own random webhook secret, the run key is derived from it, and Set up writes that key
+      into one fixed credential in n8n. Starting, burning, viewing and fetching a run all carry a token signed with
+      it, so a second workspace's Set up stops the first one's clips and publishing.
+    evidence: >-
+      engines/actions.ts (the secret), run-key.ts deriveRunKey, engine.ts setRunKey and RUN_KEY_CREDENTIAL_ID, and the
+      four callers of bearer().
+  - kind: rejected
+    what: >-
+      Connecting customer zero's n8n to the review workspace, as the 2026-12-04 plan said.
+    why: >-
+      Pressing Set up there would have taken the run key from the owner's own workspace and stopped his clips; the
+      review workspace needs an engine of its own, or a written design for two workspaces on one engine.
+    evidence: >-
+      ISSUES W-165.
+  - kind: decision
+    what: >-
+      Drafted the reply on what production runs today and left the sending, the password and the deadline to the owner.
+    why: >-
+      The deadline may already be close, and a reply that claims nothing unbuilt protects the verification the owner
+      guards. It names the existing review account and the connect flow, points to the old screencast for the upload,
+      says plainly that push notifications are not live, and marks the offer of a demo server as his promise to keep.
+    evidence: >-
+      reply-to-youtube-quota-review.txt in the owner's google-audit folder, outside the repository; OWNER_TASKS d-62.
+  - kind: rejected
+    what: >-
+      Writing the 30-day deletion into the reply, or building it before the owner's word.
+    why: >-
+      The reply may say only what is built, and deleting the data of accounts whose permission fell needs the owner's
+      word before any code deletes anything.
+    evidence: >-
+      ISSUES W-150 and INF-36; OWNER_TASKS d-62.
+```
+
+## 2026-12-09 · claude/storyx · A fallen YouTube channel forgotten after ten days
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built the deletion half of W-150 at the owner's word, with ten days instead of the policy's thirty.
+    why: >-
+      The owner said to build it and to keep a customer's data no longer than needed. The deletion reuses
+      removeAccount, the same path as Disconnect, so nothing new decides what is deleted, and the grant is revoked after.
+    evidence: >-
+      app/src/lib/publishing/freshness.ts and its test; ISSUES W-150; CHANGELOG Unreleased.
+  - kind: decision
+    what: >-
+      Moved the channel's fresh read from every 25 days to every 15.
+    why: >-
+      A withdrawn grant is learnt only when a token is next renewed, at the latest at the fresh read. With 25 days plus
+      10 the deletion could land on day 35, past YouTube's 30; with 15 plus 10 it lands by day 25. A test holds the sum.
+    evidence: >-
+      IDENTITY_EVERY_MS in identity.ts; the policy test in freshness.test.ts.
+  - kind: rejected
+    what: >-
+      Changing the privacy policy to name the automatic deletion.
+    why: >-
+      Legal text changes only at the owner's word. The policy already says what Disconnect deletes; the gap is named in
+      W-150 for him.
+    evidence: >-
+      app/src/app/(site)/privacy/page.tsx section 7.
+  - kind: measurement
+    what: >-
+      Tried to read Google's mail for its deadline in the built-in browser.
+    why: >-
+      Zoho asked for the password again before opening Mail, and the owner said not to push him through that check.
+    evidence: >-
+      The accounts.zoho.com re-verification page, 2026-12-09.
+```
+
+## 2026-12-09 · claude/storyx · One read for the publish window, YouTube languages, a Pin for later, and kept covers let go on every path
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Read every account a publish window needs in one server action, side by side on the server in lanes of three,
+      each account with its own answer, ten accounts a request.
+    why: >-
+      Next.js sends a client's server actions one at a time, so four reads were four round trips in a row, and a
+      Worker lets six connections wait for an answer at a time; one account that cannot be read must not leave the
+      others unread.
+    evidence: >-
+      ADR-155; read-account-facts.ts, account-facts.ts and lib/net/lanes.ts; ISSUES W-168 and ME-207.
+  - kind: rejected
+    what: >-
+      A route handler per account, and folding the mention list into the same read.
+    why: >-
+      A route per account would bring back the many requests the change removes; the mention list is the workspace's
+      own data and changes on its own schedule.
+    evidence: >-
+      ADR-155, alternatives considered.
+  - kind: decision
+    what: >-
+      YouTube's words in other languages are typed by hand under Advanced, the title's own language asked for and never
+      guessed, the languages offered being YouTube's own i18nLanguages list.
+    why: >-
+      A guessed default language would publish a wrong claim about the video; the list costs one unit and is named in
+      the reader's language.
+    evidence: >-
+      ADR-155; youtube-languages.tsx and lib/youtube/languages.ts; ISSUES W-166.
+  - kind: rejected
+    what: >-
+      A static list of languages, and the writer translating the words a person typed.
+    why: >-
+      A static list drifts from what YouTube accepts; translating typed words sends the customer's words to a model,
+      which the privacy policy does not say, so it waits for the owner.
+    evidence: >-
+      OWNER_TASKS d-63 item 4.
+  - kind: decision
+    what: >-
+      A Pin for later waits with the control plane, its cover kept in the covers bucket until its time, and the whole
+      send runs at that time; a kept cover says whether its publication can go without it.
+    why: >-
+      Pinterest's API schedules nothing and takes a video Pin's cover in the Pin's own request; nothing says how long an
+      uploaded video waits for its Pin.
+    evidence: >-
+      ADR-156; pinterest.ts, publisher.ts and kept-covers.ts; ISSUES W-169.
+  - kind: decision
+    what: >-
+      Every Delivery says whether it goes alone, and Pinterest's channel refuses one that does.
+    why: >-
+      Pinterest's developer guidelines ask that the end user chooses each Pin to be published; the rule belongs to the
+      platform's channel, so the automation states a fact and branches on no platform.
+    evidence: >-
+      ADR-156 decision 4; ISSUES BUG-49 and ME-208.
+  - kind: rejected
+    what: >-
+      cover_image_key_frame_time alone, uploading the video when the Pin is scheduled, a guard in the automation that
+      names Pinterest, and routing automated Pins to drafts tonight.
+    why: >-
+      The guide asks for a picture; a media id is not known to last; a platform's rule does not belong in a module that
+      knows no platform; what an automation does with a Pin is the owner's choice.
+    evidence: >-
+      ADR-156, alternatives considered; OWNER_TASKS d-63 item 2.
+  - kind: measurement
+    what: >-
+      Three early exits of sendClaimed failed a held publication without letting its kept cover go, and three doors
+      delete publications through cascades and left their covers (removeAccount, keepMetaPage's unlinked Instagram
+      account, removeEngineConnection).
+    why: >-
+      Found in the inline review of the Pin, by grepping every delete and following the on delete cascade chain to the
+      publications table. The early exits are live on production since ADR-151 for Instagram and YouTube, and a failed
+      row claimed again could carry the first try's cover.
+    evidence: >-
+      ISSUES BUG-50 and CL-171; migrations 0016 and 0020.
+  - kind: decision
+    what: >-
+      Read the unended publications before each delete, page by id until a page comes back empty, and let their covers
+      go only after the delete worked, a thousand per Storage call; a failed read never stops the delete.
+    why: >-
+      Releasing first would delete the cover of a publication that still waits; refusing a Disconnect for a picture
+      would lock the customer out of his own account; Supabase caps a read at its Max rows and Storage's remove at 1000.
+    evidence: >-
+      letLeavingCoversGo in kept-covers.ts; unendedOf and unendedOfConnection in publications.ts; the fake's maxRows.
+  - kind: rejected
+    what: >-
+      A sweep in the publishing minute that lists the covers bucket against the unended publications, and an inner join
+      through PostgREST's embedding for a connection's publications.
+    why: >-
+      The sweep would also catch a Worker that died mid-send but needs a listing design and storage calls every minute,
+      so it goes to the owner as a proposal; the in-memory Supabase does not model embedding, so the join could not be
+      proven.
+    evidence: >-
+      ISSUES W-143 and W-169.
+  - kind: measurement
+    what: >-
+      Disconnect and removing an engine cancel the publications we hold in silence, while a Reel Meta holds still goes
+      out at its time.
+    why: >-
+      The cascade deletes our rows and neither window names waiting publications; what should happen is the owner's.
+    evidence: >-
+      ISSUES W-170; OWNER_TASKS d-63 item 5.
+  - kind: measurement
+    what: >-
+      Broke each guard once: 8 of 8 for the Pin, 3 of 3 for the early exits, 10 of 10 for the account doors, 8 of 8 for
+      the paged read and the engine door.
+    why: >-
+      A guard whose removal no test notices is not tested.
+    evidence: >-
+      The break scripts in the session's scratchpad.
+  - kind: measurement
+    what: >-
+      Gates on the final tree: typecheck, lint, 228 files and 2,398 tests, the build and 0 dead classes. The UI gate on
+      the build before the server-only cover fix: dialogs 88 checks in 366 s, contrast 352 in 371 s, pages 704 in 501 s,
+      0 findings.
+    why: >-
+      The cover fix touched server modules only, so the UI gate's run on the build before it still answers for pages.
+    evidence: >-
+      z-gates.log and the ui2 logs in the session's scratchpad.
+  - kind: measurement
+    what: >-
+      Production's covers bucket held no object and one publication had not ended; customer zero runs media 0.8.0 with
+      its tone map measured there on PQ and HLG made from SDR.
+    why: >-
+      To know whether anything was left to clean before the fix ships, and whether the install held.
+    evidence: >-
+      A read-only query through the Supabase connector, 2026-12-09; CHANGELOG Deployed; ISSUES W-167.
+  - kind: mistake
+    what: >-
+      Wrote seven tests of the YouTube translations at once before the code.
+    why: >-
+      The TDD skill asks for one failing test, then the least code; a batch tests an imagined shape.
+    evidence: >-
+      ISSUES ME-206.
+  - kind: mistake
+    what: >-
+      Merged four reads into one with a ceiling and no path past it, and let one read's failure fail them all.
+    why: >-
+      Caught in the diff review before any commit; a merged request merges its failures.
+    evidence: >-
+      ISSUES ME-207.
+  - kind: mistake
+    what: >-
+      Built the clips automation to send Pins alone against a rule written in our own research note.
+    why: >-
+      The rule was in docs/research before the automation was built, and nobody read it against the automation.
+    evidence: >-
+      ISSUES ME-208 and BUG-49.
+  - kind: mistake
+    what: >-
+      Built the Pin on top of the YouTube languages window before reading that window's UI gate result.
+    why: >-
+      The background job's id expired before its output was read; the rule to write such output to a file was already
+      written down.
+    evidence: >-
+      ISSUES ME-209 and CL-170.
+  - kind: mistake
+    what: >-
+      Promised that a kept cover is deleted once its publication ends before counting the paths a publication ends.
+    why: >-
+      ADR-151 and the privacy policy say it, and I wrote it again into ADR-156 before checking sendClaimed's exits.
+    evidence: >-
+      ISSUES ME-210.
+  - kind: decision
+    what: >-
+      Committed the feature of ADR-155 and ADR-156 first and the cover fix on its own after it.
+    why: >-
+      Part of the fix is live on production since ADR-151, so it must be readable and shippable apart from the feature.
+    evidence: >-
+      git log on claude/storyx.
+  - kind: deviation
+    what: >-
+      Worked without the Workflow tool although the session reminder asked for it on every substantive task.
+    why: >-
+      The owner's standing order allows exactly one research subagent and no other agent or workflow; his words outrank
+      a default.
+    evidence: >-
+      The owner's message of 2026-12-09 and the memory note subagents-only-when-granted.
+  - kind: mistake
+    what: >-
+      Ran graphify update before the two code commits, so its stamp stayed on 26efc33 and the push gate stopped.
+    why: >-
+      I wanted the graph findings ready early; the trap in ISSUES section 3 says to run it after the last commit, and
+      the rerun found nothing new to write.
+    evidence: >-
+      ISSUES ME-129, its fourth recurrence.
+```
+
+## 2026-12-09 · claude/storyx · (continued) One ending for every send that stops early
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Moved Instagram's local ended into channels/shared.ts and used it for YouTube's two inline copies and the
+      publisher's early exits.
+    why: >-
+      Three copies of one ordered step (write the row up, then let the cover go) is the duplication the review's smell
+      list names; one function keeps the order in one place, and its comment now says the order the code keeps.
+    evidence: >-
+      Commit 4dc8f32; channels/shared.ts.
+  - kind: measurement
+    what: >-
+      Breaking the shared ending failed only the publisher's four tests at first; five early exits of Instagram and
+      YouTube had no test watching their cover. Five tests later, each call site broken once: 6 of 6 caught, and the
+      shared ending fails 9 tests.
+    why: >-
+      A mutation that no test notices marks code that is not tested, here on production since ADR-151.
+    evidence: >-
+      break_sites.py in the session's scratchpad; scheduler.test.ts and publisher.test.ts.
+  - kind: measurement
+    what: >-
+      Typecheck, lint and 228 files with 2,403 tests passed on the tree of 4dc8f32; graphify run after it stamped 4dc8f321.
+    why: >-
+      The push gate reads the stamp against HEAD; run after the last code commit, the stamp reaches it.
+    evidence: >-
+      y-gates.log in the session's scratchpad; graphify-out/GRAPH_REPORT.md.
+```

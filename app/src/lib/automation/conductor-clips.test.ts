@@ -21,9 +21,12 @@ const DOOR = { baseUrl: 'https://n8n.shop.example.com', runKey: 'k' };
 const state = vi.hoisted(() => ({
   view: vi.fn(),
   start: vi.fn(),
+  burn: vi.fn(),
   file: vi.fn(),
+  files: vi.fn(),
   publish: vi.fn(),
   words: vi.fn(),
+  lines: vi.fn(),
   live: vi.fn(),
 }));
 const db: { current: FakeDatabase } = { current: fakeDatabase() };
@@ -33,9 +36,10 @@ vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/templates/content-repost/engine')>()),
   askAboutRun: state.view,
   askToStart: state.start,
+  askToBurn: state.burn,
   askForClip: state.file,
 }));
-vi.mock('@/lib/publishing/run-door', () => ({ openConnectionDoor: async () => DOOR }));
+vi.mock('@/lib/publishing/run-door', () => ({ openConnectionDoor: async () => DOOR, filesRunOf: state.files }));
 vi.mock('@/lib/publishing/publisher', () => ({ publishTo: state.publish }));
 vi.mock('@/lib/publishing/accounts', () => ({
   listAccounts: async () => [
@@ -46,21 +50,24 @@ vi.mock('@/lib/publishing/accounts', () => ({
 }));
 vi.mock('@/lib/live/publish', () => ({ publishLive: state.live }));
 vi.mock('./clip-words', () => ({ writeClipsFor: state.words }));
-vi.mock('./hooks', () => ({ writeLinesFor: vi.fn() }));
+vi.mock('./hooks', () => ({ writeLinesFor: state.lines }));
 
-const { advanceJob } = await import('./conductor');
+const { advanceJob, WAIT_BURN_MS } = await import('./conductor');
 
 /**
- * The clips branch of the pipeline at the conductor's seam (ADR-143): a pasted link's job and an automation's run the
- * same steps. Its clips' words are written and each clip kept as a draft; a pasted link's job ends at its drafts; an
- * automation on a timeline sends the drafts that may go alone and leaves the rest waiting. The engine, the writer,
- * the publisher and the accounts are fakes; the database is the in-memory Supabase.
+ * The clips branch of the pipeline at the conductor's seam (ADR-143, ADR-152): a pasted link's job and an
+ * automation's run the same steps. Its clips' hook lines are burned first when asked for, then its words are written
+ * and each clip kept as a draft; a pasted link's job ends at its drafts; an automation on a timeline sends the drafts
+ * that may go alone, as the burn made them, and leaves the rest waiting. The engine, the writers, the publisher and
+ * the accounts are fakes; the database is the in-memory Supabase.
  */
 
+// the hooks off here: their own describe, below, burns them
 const clipsSettings = (overrides: Row = {}): Row => ({
   v: 1,
   count: 2,
   quality: 'fast',
+  hooks: false,
   destinations: [PAGE, INSTAGRAM],
   youtubePrivacy: 'public',
   pinterestBoards: {},
@@ -117,6 +124,12 @@ const written = (text: string) => ({
 const theJob = () => db.current.tables.automation_jobs?.[0] ?? {};
 const drafts = () => db.current.tables.clip_drafts ?? [];
 
+// each clip's line as the writer with no page open hands it to the burn
+const LINES = [
+  { n: 1, hook: 'سطر', destination: 'الحلقة كاملة بالقناة', seconds: 60 },
+  { n: 2, hook: '', destination: 'الحلقة كاملة بالقناة', seconds: 80 },
+];
+
 beforeEach(() => {
   db.current = fakeDatabase();
   db.current.tables.automation_jobs = [manualJob()];
@@ -128,6 +141,10 @@ beforeEach(() => {
   db.current.tables.automations = [];
   state.view.mockReset().mockResolvedValue(view());
   state.start.mockReset();
+  state.burn.mockReset().mockResolvedValue({ ok: true, value: { runId: '90' } });
+  state.lines.mockReset().mockResolvedValue({ written: 1, lines: LINES });
+  // no burn of hook lines succeeded: the run's own files go out
+  state.files.mockReset().mockImplementation(async (_org: string, _run: string, _connection: string, own: string) => own);
   state.file.mockReset().mockResolvedValue({ ok: false, error: { kind: 'unreachable', message: 'no poster' } });
   state.publish.mockReset().mockResolvedValue({ accountId: 'x', status: 'scheduled', key: null });
   state.words.mockReset().mockResolvedValue({ byClip: new Map([[1, written('First')], [2, null]]), written: 1 });
@@ -198,10 +215,77 @@ describe('an automation’s clips on a timeline', () => {
     expect(state.publish).toHaveBeenCalledTimes(2);
     const deliveries = state.publish.mock.calls.map((call) => call[3] as { when: { mode: string; at: string } });
     expect(deliveries.every((delivery) => delivery.when.mode === 'schedule' && delivery.when.at === '2026-11-29T18:00:00.000Z')).toBe(true);
+    // nobody chose these publications: a platform that asks for a person's choice refuses them (Pinterest, ADR-156)
+    expect(state.publish.mock.calls.map((call) => (call[3] as { alone: boolean }).alone)).toEqual([true, true]);
     expect(state.publish.mock.calls.map((call) => (call[2] as { n: number }).n)).toEqual([1, 1]);
     expect(drafts().find((row) => row.clip === 1)).toMatchObject({ status: 'sent' });
     expect(drafts().find((row) => row.clip === 2)).toMatchObject({ status: 'ready' });
     expect(theJob()).toMatchObject({ step: 'done', last_error: 'auto.why.waitsForYou' });
     expect(db.current.tables.automations?.[0]?.last_slot_at).toBe('2026-11-29T18:00:00.000Z');
+  });
+});
+
+describe('a clips run’s hook lines, burned before its words are written (ADR-152)', () => {
+  const LATER = NOW + WAIT_BURN_MS;
+  const withHooks = (overrides: Row = {}): Row => ({ v: 1, format: 'clips', clips: clipsSettings({ hooks: true, ...overrides }) });
+  const burnRow = () => db.current.tables.workflow_runs?.find((row) => row.engine_run_id === '90');
+
+  beforeEach(() => {
+    db.current.tables.automation_jobs = [manualJob({ step: 'write', settings: withHooks() })];
+  });
+
+  it('writes each clip’s line and asks for the burn, kept beside the run, before any word or draft', async () => {
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('burn');
+    expect(state.lines.mock.calls[0]?.slice(2)).toEqual(['31', view().value.clips, 'clips']);
+    expect(state.burn).toHaveBeenCalledWith(DOOR, '31', LINES);
+    expect(burnRow()).toMatchObject({ org_id: ORG, connection_id: CONN, request: { v: 1, hooksOf: RUN, written: 1, plain: 1 } });
+    expect(theJob()).toMatchObject({ step: 'burn', burn_run_id: burnRow()?.id, last_error: null });
+    expect(state.words).not.toHaveBeenCalled();
+    expect(drafts()).toHaveLength(0);
+  });
+
+  it('burns them for settings kept before the hooks reached clips too, and never when they are turned off', async () => {
+    const { hooks: _hooks, ...before } = clipsSettings();
+    db.current.tables.automation_jobs = [manualJob({ step: 'write', settings: { v: 1, format: 'clips', clips: before } })];
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('burn');
+    db.current.tables.automation_jobs = [manualJob({ step: 'write' })];
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('done');
+    expect(state.burn).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes the words and keeps the drafts once the burn succeeded, burning nothing twice', async () => {
+    await advanceJob(ORG, JOB, NOW);
+    expect(await advanceJob(ORG, JOB, LATER)).toBe('write');
+    expect(theJob()).toMatchObject({ step: 'write', last_error: null });
+    expect(await advanceJob(ORG, JOB, LATER)).toBe('done');
+    expect(drafts()).toHaveLength(2);
+    expect(state.burn).toHaveBeenCalledTimes(1);
+    expect(theJob()).toMatchObject({ step: 'done', last_error: null });
+  });
+
+  it('keeps the drafts without the lines when the burn failed, and says so to the end', async () => {
+    state.view.mockImplementation(async (_door: unknown, id: string) => (id === '90' ? view({ status: 'failed', error: 'burn: not-stories' }) : view()));
+    await advanceJob(ORG, JOB, NOW);
+    expect(await advanceJob(ORG, JOB, LATER)).toBe('write');
+    expect(await advanceJob(ORG, JOB, LATER)).toBe('done');
+    expect(drafts()).toHaveLength(2);
+    expect(theJob()).toMatchObject({ step: 'done', last_error: 'auto.why.burnFailed' });
+  });
+
+  it('sends what the burn made on the timeline, never the run’s first clips (BUG-48)', async () => {
+    const timeline = { mode: 'timeline', firstAt: '2026-11-29T18:00:00.000Z', gapMinutes: 60 };
+    db.current.tables.automation_jobs = [manualJob({ trigger: 'loop', automation_id: AUTOMATION, video_row_id: VIDEO_ROW, install_id: null, settings: null, step: 'write' })];
+    db.current.tables.automations = [
+      { id: AUTOMATION, org_id: ORG, install_id: INSTALL, source_id: 's', format: 'clips', settings: clipsSettings({ hooks: true, publish: timeline }), enabled: true, rights_by: OWNER, created_by: OWNER, last_slot_at: null, updated_at: '2026-11-29T10:00:00.000Z' },
+    ];
+    db.current.tables.channel_videos = [{ id: VIDEO_ROW, org_id: ORG, video_id: 'aaaaaaaaaa1', title: 'The whole episode', run_id: RUN, eligibility: 'eligible' }];
+    state.files.mockResolvedValue('90');
+    await advanceJob(ORG, JOB, NOW);
+    await advanceJob(ORG, JOB, LATER);
+    expect(await advanceJob(ORG, JOB, LATER)).toBe('schedule');
+    expect(await advanceJob(ORG, JOB, LATER)).toBe('done');
+    expect(state.files).toHaveBeenCalledWith(ORG, RUN, CONN, '31');
+    const sent = state.publish.mock.calls.map((call) => (call[2] as { engineRunId: string }).engineRunId);
+    expect(sent).toEqual(['90', '90']);
   });
 });

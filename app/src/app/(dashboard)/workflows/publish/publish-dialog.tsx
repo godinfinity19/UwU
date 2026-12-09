@@ -22,7 +22,7 @@ import type { PublishingPlatform } from '@/types/db';
 import { tickedAtOpen } from '../clips-model';
 import { useClipsSource } from '../clips-source';
 
-import { useAccountReads } from './account-reads';
+import { factOf, useAccountFacts } from './account-reads';
 import { useCinematic, useEditorReady } from './cinematic';
 import { ClipPreview, type PreviewHandle, type PreviewOverlay } from './clip-preview';
 import { CoverStep } from './cover';
@@ -47,7 +47,7 @@ import {
 import { FacebookAdvanced, FacebookWords } from './facebook-panel';
 import { InstagramAdvanced, InstagramWords } from './instagram-panel';
 import { Swap } from './motion';
-import { withBoards } from './pinterest-boards';
+import { withBoards, type BoardsRead } from './pinterest-boards';
 import { PinterestAdvanced, PinterestWords } from './pinterest-panel';
 import { postWords, type PostDrafts } from './post-words';
 import { ReviewStep } from './review';
@@ -56,15 +56,16 @@ import { perAccount, pressGate, sentOf, type AccountRequest } from './send-model
 import { SEND_MARK_ID, SendOverlay, type Sending } from './send-progress';
 import { SnapchatAdvanced, SnapchatWords } from './snapchat-panel';
 import { STEPS, Stepper, type StepId } from './stepper';
-import { useCreators, withCreator } from './tiktok-creator';
+import { creatorStateOf, withCreator, type CreatorState } from './tiktok-creator';
 import { TikTokAdvanced, TikTokWords } from './tiktok-panel';
 import { AccountHeader, LockedView, OffNote } from './views';
 import { VimeoAdvanced, VimeoWords } from './vimeo-panel';
-import { viewsAllowed, withVimeoViews } from './vimeo-views';
+import { viewsAllowed, withVimeoViews, type VimeoViewsRead } from './vimeo-views';
 import { useJoinedAccounts, useReadOnReturn } from './window-hooks';
 import { WriterBar } from './writer';
 import { XAdvanced, XWords } from './x-panel';
-import { YouTubeAdvanced, YouTubeWords } from './youtube-panel';
+import type { LanguagesRead } from './youtube-languages';
+import { YouTubeAdvanced, YouTubeWords, type CategoriesRead } from './youtube-panel';
 
 /**
  * ── Publish a clip, in three steps (the owner's designs of 2026-11-17 and 2026-11-18, ADR-117…ADR-122) ──
@@ -143,9 +144,14 @@ export function PublishDialog({
   const holdHintId = useId();
   const handle = useRef<PreviewHandle | null>(null);
   const gate = useRef(pressGate());
-  const creatorOf = useCreators(given, publishing.creator);
-  const boardsOf = useAccountReads(given, 'pinterest', publishing.boards);
-  const vimeoViewsOf = useAccountReads(given, 'vimeo', publishing.vimeoViews);
+  // every account's settings, boards, plan and lists arrive in one request, and each panel takes its own part (ADR-155)
+  const factsOf = useAccountFacts(given, publishing.facts);
+  const creatorOf = (accountId: string): CreatorState => creatorStateOf(factsOf(accountId));
+  const boardsOf = (accountId: string): BoardsRead => factOf(factsOf(accountId), 'pinterest', (facts) => facts.boards);
+  const vimeoViewsOf = (accountId: string): VimeoViewsRead => factOf(factsOf(accountId), 'vimeo', (facts) => facts.views);
+  // a category is a choice, never a need: a list that could not be read leaves the channel's default (ADR-153)
+  const categoriesOf = (accountId: string): CategoriesRead => factOf(factsOf(accountId), 'youtube', (facts) => facts.categories);
+  const languagesOf = (accountId: string): LanguagesRead => factOf(factsOf(accountId), 'youtube', (facts) => facts.languages);
   const mentions = useMentions(publishing.mentions);
   // a TikTok account whose settings say the clip cannot go there, or a Pinterest or Vimeo account whose boards or plan
   // could not be read, is offered as blocked, with why
@@ -331,7 +337,7 @@ export function PublishDialog({
       youtube: () => (
         <>
           <YouTubeWords options={youtube} onChange={setYouTube} scheduled={when.mode === 'schedule'} />
-          <YouTubeAdvanced options={youtube} onChange={setYouTube} />
+          <YouTubeAdvanced options={youtube} onChange={setYouTube} categories={categoriesOf(shown.id)} languages={languagesOf(shown.id)} />
         </>
       ),
       tiktok: () => (

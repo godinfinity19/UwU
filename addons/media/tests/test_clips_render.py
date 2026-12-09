@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from uwu_media.clips import framing, inspect, media, render
 from uwu_media.clips.edl import Interval
+from uwu_media.kinds import clips as clips_kind
 from uwu_media.runs import Failed
 
 HAS_FFMPEG = bool(shutil.which('ffmpeg') and shutil.which('ffprobe'))
@@ -70,6 +71,29 @@ class GraphTest(unittest.TestCase):
         bare = render.graph('follow', SHAPE, TWO, None, [])
         self.assertTrue(bare.endswith(f'{render.LOOK}[vout]\n'), bare)
         self.assertNotIn(',ass=', bare)
+
+    def test_an_hdr_picture_is_tone_mapped_after_each_crop_and_before_its_scale(self) -> None:
+        # YouTube serves an SDR picture beside an HDR one; a video that has HDR alone came out grey (W-76). The tone
+        # map works on the pixels the clip keeps, and the scale and the look, made for SDR, come after it
+        pq = render.tone_map('smpte2084')
+        follow = render.graph('follow', SHAPE, TWO, None, [], hdr='smpte2084')
+        self.assertIn(f'crop=608:1080:656:0,{pq},scale=1080:1920:flags=lanczos,{render.LOOK}[vout]', follow)
+        # the section's transfer, colours and matrix are said outright, so an untagged frame is mapped all the same
+        self.assertTrue(pq.startswith('zscale=tin=smpte2084:pin=bt2020:min=bt2020nc:t=linear:npl=203,'), pq)
+        self.assertIn('zscale=tin=arib-std-b67:', render.tone_map('arib-std-b67'))
+        for layout in ('dynamic', 'stack'):
+            self.assertEqual(render.graph(layout, SHAPE, TWO, None, [Interval(1.5, 2.5)], hdr='smpte2084').count(pq), 2, layout)
+        for layout in render.LAYOUTS:
+            self.assertNotIn('tonemap', render.graph(layout, SHAPE, TWO, None, [Interval(1.5, 2.5)]), layout)
+
+    def test_the_ceiling_keeps_the_longest_clip_inside_what_instagram_takes(self) -> None:
+        # Instagram takes a Reel of 300 MB at most and 25 Mbit/s (its reference, read 2026-12-08), the least of the
+        # platforms a clip goes to. The ceiling was 10M and held half the clips against it (W-162)
+        ceiling = render.ENCODE[render.ENCODE.index('-maxrate') + 1]
+        sound = render.ENCODE[render.ENCODE.index('-b:a') + 1]
+        self.assertEqual((ceiling, sound), ('16M', '192k'))
+        megabytes = (16e6 + 192e3) * clips_kind.LONGEST_SECONDS / 8 / 1e6
+        self.assertLess(megabytes, 300)
 
     def test_a_captions_path_with_a_drive_letter_is_escaped_for_the_graph(self) -> None:
         # The option's level first (\ ' : =), then the graph's (\ ' [ ] , ;): ffmpeg undoes the graph's, then the option's.
@@ -208,6 +232,28 @@ class RealRenderTest(unittest.TestCase):
         render.still(self.source, out, 'follow', SHAPE, 1.0, 1.0, self.captions)
         picture = stream(out)
         self.assertEqual((picture['width'], picture['height']), (1080, 1920))
+
+    def test_an_hdr_section_keeps_its_colours_only_with_the_tone_map(self) -> None:
+        # the test card made HDR as YouTube serves it (PQ, BT.2020, 10 bits, its white at 203 nits as HDR video puts
+        # SDR's): probed as HDR, and read without the tone map its colours fade, as a video with HDR alone did (W-76)
+        pq = self.folder / 'section-pq.mkv'
+        to_pq = ('setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,zscale=t=linear:npl=203,'
+                 'format=gbrpf32le,zscale=p=bt2020,zscale=t=smpte2084:m=bt2020nc:r=tv:npl=203,format=yuv420p10le')
+        media.run([*media.FFMPEG, '-i', str(self.source), '-t', '1.5', '-vf', to_pq, '-c:v', 'libx264', '-preset', 'ultrafast',
+                   '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-an', str(pq)])
+        self.assertEqual(media.probe(pq)['hdr'], 'smpte2084')
+        self.assertIsNone(media.probe(self.source)['hdr'])
+
+        def colourfulness(hdr: str | None, picture: Path) -> float:
+            out = self.folder / f'{picture.stem}-{hdr}.png'
+            render.still(picture, out, 'follow', SHAPE, 1.0, 1.0, None, hdr=hdr)
+            said = media.run([*render.FFMPEG_INFO, '-i', str(out), '-vf', 'signalstats,metadata=print:key=lavfi.signalstats.SATAVG',
+                              '-f', 'null', '-']).stderr
+            return float(said.rsplit('lavfi.signalstats.SATAVG=', 1)[1].split()[0])
+
+        sdr = colourfulness(None, self.source)
+        self.assertGreater(colourfulness('smpte2084', pq), 0.8 * sdr, 'tone-mapped, the colours stay near the SDR picture')
+        self.assertLess(colourfulness(None, pq), 0.5 * sdr, 'read as SDR, they fade')
 
     def test_the_sound_alone_is_cut_and_mastered_as_the_clip_carries_it(self) -> None:
         out = self.folder / 'voice.wav'

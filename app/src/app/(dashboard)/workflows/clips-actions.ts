@@ -86,17 +86,17 @@ export type ClipsRunView = {
   format: RunFormat;
   /** false only for a stories run whose server, older than stories, made clips: those are not published as stories */
   madeAsAsked: boolean;
-  /** a stories run's newest burn of its hook lines (ADR-141 #3); null for any other run and one never burned */
+  /** the run's newest burn of its hook lines (ADR-141 #3, ADR-152); null for a run never burned */
   hooks: HooksView | null;
 };
 
-/** Where a stories run's newest burn of its hook lines is, as the gallery draws it. */
+/** Where a run's newest burn of its hook lines is, as the gallery draws it. */
 export type HooksView = {
   status: ClipsStatus;
   /** the burn's kept progress while it waits or runs; null once it ended */
   progress: unknown | null;
   error: string | null;
-  /** the burn whose stories are shown and published, by its row: the page adds it to a story's address, so a browser never plays the one it kept before */
+  /** the burn whose clips are shown and published, by its row: the page adds it to a clip's address, so a browser never plays the one it kept before */
   shown: string | null;
 };
 
@@ -357,7 +357,8 @@ export async function readClips(runId: string): Promise<ActionResult<ClipsRunVie
     format,
     // a server older than stories says nothing of what it made, and makes clips
     madeAsAsked: (view.value.format ?? 'clips') === format,
-    hooks: format === 'stories' ? await hooksView(s, run, opened.door) : null,
+    // a clips run's clips take hook lines as a stories run's stories do (ADR-152)
+    hooks: await hooksView(s, run, opened.door),
   });
 }
 
@@ -367,9 +368,9 @@ function burnStatus(status: string): ClipsStatus {
 }
 
 /**
- * A stories run's newest burn of its hook lines (ADR-141 #3), or null for a run never burned and for burns that
- * cannot be read (the stories are then shown as they were made). A burn still in the queue is asked of the engine
- * and kept like any run; an ended one is read from its row. `shown` is the burn whose stories the page shows.
+ * A run's newest burn of its hook lines (ADR-141 #3, ADR-152), or null for a run never burned and for burns that
+ * cannot be read (the clips are then shown as they were made). A burn still in the queue is asked of the engine
+ * and kept like any run; an ended one is read from its row. `shown` is the burn whose clips the page shows.
  */
 async function hooksView(s: Reader, run: WorkflowRunRow, door: Door): Promise<HooksView | null> {
   const burns = await findBurns(s, run);

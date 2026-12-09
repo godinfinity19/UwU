@@ -60,15 +60,15 @@ export async function openConnectionDoor(orgId: string, connectionId: string): P
   return { baseUrl: connection.base_url, runKey };
 }
 
-/** The most burns of one stories run read, as the clips route reads them (`clips-access.ts`). */
+/** The most burns of one run read, as the clips route reads them (`clips-access.ts`). */
 const BURNS_READ = 50;
 
 /**
- * The engine's id for the run whose files are published: a stories run's newest burn of its hook lines that
- * succeeded (ADR-141 #3, `hooks.ts`), or the run itself. A burn that cannot be read publishes the stories as they
- * were made, and the server's log says why.
+ * The engine's id for the run whose files are published: a run's newest burn of its hook lines that succeeded
+ * (ADR-141 #3, ADR-152, `hooks.ts`), or the run itself. A burn that cannot be read publishes the clips as they were
+ * made, and the server's log says why. No person is present: full automation hands its clips on through it too.
  */
-async function filesRunOf(orgId: string, runId: string, connectionId: string, own: string): Promise<string> {
+export async function filesRunOf(orgId: string, runId: string, connectionId: string, own: string): Promise<string> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from('workflow_runs')

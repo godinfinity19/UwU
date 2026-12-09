@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildHooksRequest, burnsOf, placeOf, readHooksRequest } from './hooks';
-import { buildRunRequest, readRunRequest } from './request';
+import { buildHooksRequest, burnsOf, hookSourceOf, placeOf, readHooksRequest } from './hooks';
+import { buildRunRequest, readRunRequest, type RunRequest } from './request';
 
 const RUN = '7d3c3a3e-41a9-4a3b-9c1e-2f7c9b0a1d55';
 
@@ -56,5 +56,25 @@ describe('a story\'s place', () => {
 
   it('is a highlight of its own for a highlights run', () => {
     expect(placeOf('highlights', 2, [1, 2])).toEqual({ kind: 'highlight' });
+  });
+
+  it('is a clip of its own for a clips run, wherever it stands among them (ADR-152)', () => {
+    expect(placeOf('clips', 1, [1, 2, 3])).toEqual({ kind: 'clip' });
+    expect(placeOf('clips', 3, [1, 2, 3])).toEqual({ kind: 'clip' });
+  });
+});
+
+describe('what a run made, as its hook lines are written for it', () => {
+  const asked = (more: Partial<Parameters<typeof buildRunRequest>[0]> = {}): RunRequest =>
+    buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: null, destinations: [], quality: 'max', count: 3, ...more });
+
+  it('is clips for a clips run, and for one kept before stories, which names no format', () => {
+    expect(hookSourceOf(asked())).toBe('clips');
+    expect(hookSourceOf(asked({ format: 'clips' }))).toBe('clips');
+  });
+
+  it('is a stories run’s own style, which tells the writer where each story stands', () => {
+    expect(hookSourceOf(asked({ format: 'stories', style: 'highlights' }))).toBe('highlights');
+    expect(hookSourceOf(asked({ format: 'stories', style: 'passage' }))).toBe('passage');
   });
 });

@@ -23,6 +23,12 @@
  * Auth is recorded the same way: every `auth.*` call lands in `calls` with its
  * arguments (`auth.signUp`, `auth.updateUser`, …) and answers from `auth`, or
  * with an ordinary success when a test did not say otherwise.
+ *
+ * Storage keeps what was uploaded in `objects`, by `bucket/path`: an upload
+ * stores, a download hands the bytes back, a removal deletes, and an address is
+ * signed only for an object that is there. Each call lands in `calls`
+ * (`storage.upload`, …) and `failures['storage:upload']` (or `:download`,
+ * `:createSignedUrl`, `:remove`) makes that call answer with an error.
  */
 
 export type Row = Record<string, unknown>
@@ -98,8 +104,12 @@ export type FakeQuery = PromiseLike<unknown> & {
   maybeSingle(): Promise<{ data: Row | null; error: DbError | null }>
 }
 
+export type StoredObject = { readonly bytes: Uint8Array; readonly contentType: string }
+
 export type FakeDatabase = {
   tables: Record<string, Row[]>
+  /** what Supabase Storage holds, by `bucket/path` */
+  objects: Record<string, StoredObject>
   /** `table` or `table:operation` → every such query answers with this error (an unmigrated table, a constraint) */
   failures: Record<string, DbError>
   /** `rpc` handlers by function name */
@@ -108,6 +118,8 @@ export type FakeDatabase = {
   beforeWrite?: (query: RecordedQuery) => void
   /** `table` → the columns of its unique key: an insert that collides with a stored row answers 23505 */
   unique?: Record<string, readonly string[]>
+  /** the most rows one read answers with, as PostgREST's `max_rows` caps every read (Supabase sets 1000); unset = no cap */
+  maxRows?: number
   queries: RecordedQuery[]
   calls: RecordedCall[]
   user: { id: string } | null
@@ -116,7 +128,44 @@ export type FakeDatabase = {
 }
 
 export function fakeDatabase(): FakeDatabase {
-  return { tables: {}, failures: {}, functions: {}, queries: [], calls: [], user: { id: 'u-1' }, auth: {} }
+  return { tables: {}, objects: {}, failures: {}, functions: {}, queries: [], calls: [], user: { id: 'u-1' }, auth: {} }
+}
+
+const NO_OBJECT: DbError = { code: '404', message: 'Object not found' }
+
+/** One bucket of `db.objects`, as `storage.from(bucket)` answers: the four calls the server code makes. */
+function fakeBucket(db: FakeDatabase, client: ClientKind, bucket: string) {
+  const key = (path: string): string => `${bucket}/${path}`
+  /** the call recorded, and the error a test asked this kind of call to answer with */
+  const refusal = (fn: string, args: Record<string, unknown>): DbError | null => {
+    db.calls.push({ client, fn: `storage.${fn}`, args: { bucket, ...args } })
+    return db.failures[`storage:${fn}`] ?? null
+  }
+  return {
+    upload: async (path: string, bytes: Uint8Array, options?: { contentType?: string; upsert?: boolean }) => {
+      const error = refusal('upload', { path, contentType: options?.contentType })
+      if (error) return { data: null, error }
+      db.objects[key(path)] = { bytes: bytes.slice(), contentType: options?.contentType ?? 'application/octet-stream' }
+      return { data: { path }, error: null }
+    },
+    download: async (path: string) => {
+      const refused = refusal('download', { path })
+      const kept = db.objects[key(path)]
+      if (refused || !kept) return { data: null, error: refused ?? NO_OBJECT }
+      return { data: { arrayBuffer: async () => kept.bytes.slice().buffer }, error: null }
+    },
+    createSignedUrl: async (path: string, seconds: number) => {
+      const refused = refusal('createSignedUrl', { path, seconds })
+      if (refused || !db.objects[key(path)]) return { data: null, error: refused ?? NO_OBJECT }
+      return { data: { signedUrl: `https://storage.test/${key(path)}?signed=${seconds}` }, error: null }
+    },
+    remove: async (paths: string[]) => {
+      const error = refusal('remove', { paths })
+      if (error) return { data: null, error }
+      for (const path of paths) delete db.objects[key(path)]
+      return { data: paths.map((name) => ({ name })), error: null }
+    },
+  }
 }
 
 const REGEX_SPECIAL = /[.*+?^${}()|[\]\\]/g
@@ -209,6 +258,7 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
       signInWithOAuth: (args: unknown) => answer('signInWithOAuth', args),
       signInWithIdToken: (args: unknown) => answer('signInWithIdToken', args),
     },
+    storage: { from: (bucket: string) => fakeBucket(db, client, bucket) },
     rpc: async (fn: string, args: Record<string, unknown>) => {
       db.calls.push({ client, fn, args })
       const handler = db.functions[fn]
@@ -227,7 +277,8 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
       const selected = () => {
         const hit = rows().filter((row) => matches(row, query.filters))
         const sorted = sort ? [...hit].sort(byColumn(sort.column, sort.ascending)) : hit
-        return cap === null ? sorted : sorted.slice(0, cap)
+        const most = Math.min(cap ?? Infinity, db.maxRows ?? Infinity)
+        return most === Infinity ? sorted : sorted.slice(0, most)
       }
       const counted = (n: number): number | null => (countAsked ? n : null)
 
