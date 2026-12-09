@@ -107,16 +107,25 @@ export async function startScheduled(id: string, nowMs: number): Promise<Publish
   return outcome;
 }
 
-/** A due publication this delivery claimed, sent, or marked with why it could not be. */
+/**
+ * A due publication this delivery claimed, sent, or marked with why it could not be. One that ends here, before its
+ * channel is reached, lets go of the cover it kept (ADR-151): a channel lets a cover go as its own send ends, and no
+ * send is left to do it.
+ */
 async function sendClaimed(row: Scheduled, nowMs: number): Promise<PublishOutcome> {
   const settle = settler(row.org_id, row.id, row.account_id);
+  const unsent = async (key: MessageKey): Promise<PublishOutcome> => {
+    const outcome = await settle('failed', key);
+    await dropKeptCover(row.org_id, row.id);
+    return outcome;
+  };
   const account = await reachAccount(row.org_id, row.account_id, nowMs);
-  if (isFailure(account)) return settle('failed', account.key);
+  if (isFailure(account)) return unsent(account.key);
   const channel = channelFor(account.platform, keptAsStory(row.options));
   const prepared = channel?.holds === 'control-plane' ? channel.restore(row.options, row.caption) : null;
-  if (!prepared) return settle('failed', 'pub.err.noOptions');
+  if (!prepared) return unsent('pub.err.noOptions');
   const clip = await scheduledClip(row);
-  if (!clip) return settle('failed', 'pub.err.clip');
+  if (!clip) return unsent('pub.err.clip');
   return prepared.send({ orgId: row.org_id, account, clip, publicationId: row.id, settle }, null);
 }
 

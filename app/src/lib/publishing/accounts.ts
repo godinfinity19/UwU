@@ -9,8 +9,10 @@ import { youtubeChannelLink } from '@/lib/youtube/ids';
 import type { PublishingAccountRow, PublishingAccountStatus, PublishingPlatform } from '@/types/db';
 
 import { accountPictureRoute, isAccountPictureUrl } from './account-picture-url';
+import { letLeavingCoversGo } from './kept-covers';
 import { platformErrorKey, platformLogLine, type PlatformError } from './platform-error';
 import { PLATFORM_ORDER } from './platforms';
+import { unendedOf } from './publications';
 import { renewalFor } from './renewal';
 import type { HeldTokens, SignInPlatform } from './sign-in/types';
 import type { TokenRenewal, TokenSet } from './tokens';
@@ -112,7 +114,8 @@ export type KeptPage = { readonly page: string; readonly instagram: string | nul
 
 /**
  * A chosen Page and the Instagram account linked to it, each with the Page's token sealed. A Page whose
- * Instagram account was unlinked since the last sign-in loses its Instagram row here.
+ * Instagram account was unlinked since the last sign-in loses its Instagram row here, its publications with it
+ * (0020's cascade), and the covers kept for those of them that had not ended.
  */
 export async function keepMetaPage(orgId: string, userId: string, page: MetaPage): Promise<KeptPage | Failure> {
   if (!page.access_token) return fail('pub.meta.cannot');
@@ -137,8 +140,11 @@ export async function keepMetaPage(orgId: string, userId: string, page: MetaPage
   const linked = page.instagram_business_account;
   const admin = createSupabaseAdminClient();
   if (!linked) {
+    const holders = await coverHolders(orgId, await hangingFrom(orgId, kept.id, 'instagram'));
     const { error } = await admin.from('publishing_accounts').delete().eq('org_id', orgId).eq('platform', 'instagram').eq('parent_id', kept.id);
-    return error ? saveFailed(error) : { page: name, instagram: null };
+    if (error) return saveFailed(error);
+    await letLeavingCoversGo(orgId, holders, `the Instagram account of account ${kept.id}`);
+    return { page: name, instagram: null };
   }
   const handle = linked.username ? oneLine(linked.username).slice(0, HANDLE_MAX) : null;
   const instagram = await keepAccount(orgId, {
@@ -196,8 +202,42 @@ export async function keepSignedInAccount(orgId: string, userId: string, account
 /** An account removed, with the tokens its platform's grant is revoked with afterwards (each platform's provider picks one). */
 export type Removed = { readonly name: string; readonly platform: PublishingPlatform; readonly tokens: HeldTokens };
 
-/** One account removed, with the Instagram account that hangs from it and every publication of both (0020's cascade). */
+/**
+ * The accounts that hang from this one, by id: a Page's Instagram account, and only those of one platform when it is
+ * named. Null when they could not be read.
+ */
+async function hangingFrom(orgId: string, parentId: string, platform?: PublishingPlatform): Promise<readonly string[] | null> {
+  const admin = createSupabaseAdminClient();
+  const hanging = admin.from('publishing_accounts').select('id').eq('org_id', orgId).eq('parent_id', parentId);
+  const { data, error } = await (platform ? hanging.eq('platform', platform) : hanging);
+  if (error) {
+    // the log has why; the line that follows it there says whose cover may be left
+    readFailed('publishing', 'publishing_accounts', error);
+    return null;
+  }
+  return ((data ?? []) as Array<Pick<PublishingAccountRow, 'id'>>).map((row) => row.id);
+}
+
+/**
+ * The publications that may hold a kept cover when these accounts go (ADR-151): theirs that have not ended. Read
+ * before the accounts are deleted, since their publications leave with them (0020's cascade). Null when the accounts
+ * or the publications could not be read.
+ */
+async function coverHolders(orgId: string, leaving: readonly string[] | null): Promise<readonly string[] | null> {
+  if (!leaving) return null;
+  if (leaving.length === 0) return [];
+  const waiting = await unendedOf(orgId, leaving);
+  return isFailure(waiting) ? null : waiting;
+}
+
+/**
+ * One account removed, with the Instagram account that hangs from it and every publication of both (0020's cascade),
+ * and the covers kept for those publications let go once the account is gone. A person's Disconnect is never refused
+ * for a picture: when the publications could not be read first, the account goes all the same, and the log says so.
+ */
 export async function removeAccount(orgId: string, accountId: string): Promise<Removed | Failure> {
+  const hanging = await hangingFrom(orgId, accountId);
+  const holders = await coverHolders(orgId, hanging && [accountId, ...hanging]);
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from('publishing_accounts')
@@ -209,6 +249,7 @@ export async function removeAccount(orgId: string, accountId: string): Promise<R
   const removed = (data ?? []) as Array<Pick<PublishingAccountRow, 'name' | 'platform' | 'token_ciphertext' | 'refresh_ciphertext'>>;
   const row = removed[0];
   if (!row) return fail('err.notFound');
+  await letLeavingCoversGo(orgId, holders, `account ${accountId}`);
   const tokens = { access: decryptSecret(row.token_ciphertext), refresh: row.refresh_ciphertext ? decryptSecret(row.refresh_ciphertext) : null };
   return { name: row.name, platform: row.platform, tokens };
 }

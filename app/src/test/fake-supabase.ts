@@ -118,6 +118,8 @@ export type FakeDatabase = {
   beforeWrite?: (query: RecordedQuery) => void
   /** `table` → the columns of its unique key: an insert that collides with a stored row answers 23505 */
   unique?: Record<string, readonly string[]>
+  /** the most rows one read answers with, as PostgREST's `max_rows` caps every read (Supabase sets 1000); unset = no cap */
+  maxRows?: number
   queries: RecordedQuery[]
   calls: RecordedCall[]
   user: { id: string } | null
@@ -275,7 +277,8 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
       const selected = () => {
         const hit = rows().filter((row) => matches(row, query.filters))
         const sorted = sort ? [...hit].sort(byColumn(sort.column, sort.ascending)) : hit
-        return cap === null ? sorted : sorted.slice(0, cap)
+        const most = Math.min(cap ?? Infinity, db.maxRows ?? Infinity)
+        return most === Infinity ? sorted : sorted.slice(0, most)
       }
       const counted = (n: number): number | null => (countAsked ? n : null)
 

@@ -27,7 +27,7 @@ vi.mock('@/lib/crypto/encryption', () => ({
 }));
 vi.mock('./renewal', () => ({ renewalFor: (platform: string) => state.renewals[platform] ?? { kind: 'lasting' } }));
 
-const { reachAccount } = await import('./accounts');
+const { keepMetaPage, reachAccount, removeAccount } = await import('./accounts');
 
 const account = (overrides: Row = {}): Row => ({
   id: CHANNEL,
@@ -130,5 +130,128 @@ describe('reachAccount', () => {
 
   it('reads only the organisation’s own account', async () => {
     expect(await reachAccount('99999999-9999-4999-8999-999999999999', CHANNEL, NOW)).toEqual({ ok: false, key: 'err.notFound' });
+  });
+});
+
+/**
+ * A Page signed in again after its Instagram account was unlinked at Meta: the Instagram row goes, its publications
+ * with it, and the cover kept for one of them that had not ended is let go, as when an account is removed.
+ */
+describe('keepMetaPage', () => {
+  it('lets go of the cover kept for a Reel of the Instagram account a Page no longer has', async () => {
+    const INSTAGRAM = 'a0000000-0000-4000-8000-000000000013';
+    const REEL = 'b0000000-0000-4000-8000-000000000024';
+    const meta = { token_expires_at: null, refresh_ciphertext: null };
+    state.db.tables.publishing_accounts = [
+      account({ platform: 'facebook', external_id: '1234', ...meta }),
+      account({ id: INSTAGRAM, platform: 'instagram', external_id: '5678', parent_id: CHANNEL, ...meta }),
+    ];
+    state.db.tables.publications = [{ id: REEL, org_id: ORG, account_id: INSTAGRAM, status: 'scheduled' }];
+    state.db.objects[`covers/${ORG}/${REEL}.jpg`] = { bytes: new Uint8Array([0xff, 0xd8, 0xff]), contentType: 'image/jpeg' };
+
+    expect(await keepMetaPage(ORG, 'u-1', { id: '1234', name: 'Corner Shop', access_token: 'page-access' })).toEqual({ page: 'Corner Shop', instagram: null });
+    expect(state.db.tables.publishing_accounts?.map((kept) => kept.platform)).toEqual(['facebook']);
+    expect(Object.keys(state.db.objects)).toEqual([]);
+  });
+});
+
+/**
+ * An account removed (Disconnect, and a fallen channel forgotten): its publications leave with it by the database's
+ * cascade, and a cover kept for one of them is not a row that could follow (ADR-151), so it is let go here. The
+ * in-memory storage holds the covers as the bucket would; the cascade itself is the database's and is not played.
+ */
+describe('removeAccount', () => {
+  const WAITING = 'b0000000-0000-4000-8000-000000000021';
+  const coverOf = (publicationId: string, orgId: string = ORG): string => `covers/${orgId}/${publicationId}.jpg`;
+  const keep = (...paths: string[]): void => {
+    for (const path of paths) state.db.objects[path] = { bytes: new Uint8Array([0xff, 0xd8, 0xff]), contentType: 'image/jpeg' };
+  };
+  const publication = (overrides: Row = {}): Row => ({ id: WAITING, org_id: ORG, account_id: CHANNEL, status: 'scheduled', ...overrides });
+  const kept = (): string[] => Object.keys(state.db.objects).sort();
+
+  it('lets go of the cover a waiting publication of the account kept', async () => {
+    state.db.tables.publications = [publication()];
+    keep(coverOf(WAITING));
+
+    expect(await removeAccount(ORG, CHANNEL)).toMatchObject({ name: 'Corner Shop', platform: 'youtube' });
+    expect(state.db.tables.publishing_accounts).toEqual([]);
+    expect(kept()).toEqual([]);
+  });
+
+  it('leaves the cover of another account’s publication where it is, and reads nothing outside the organisation', async () => {
+    const OTHER_ACCOUNT = 'a0000000-0000-4000-8000-000000000012';
+    const THEIRS = 'b0000000-0000-4000-8000-000000000022';
+    state.db.tables.publishing_accounts = [account(), account({ id: OTHER_ACCOUNT, external_id: 'UCzzzzzzzzzzzzzzzzzzzzzz' })];
+    state.db.tables.publications = [publication(), publication({ id: THEIRS, account_id: OTHER_ACCOUNT })];
+    keep(coverOf(WAITING), coverOf(THEIRS));
+
+    await removeAccount(ORG, CHANNEL);
+
+    expect(kept()).toEqual([coverOf(THEIRS)]);
+    for (const query of state.db.queries) expect(query.filters).toContainEqual(['org_id', 'eq', ORG]);
+  });
+
+  it('lets go of the cover kept for a Reel of the Instagram account that leaves with its Page', async () => {
+    const INSTAGRAM = 'a0000000-0000-4000-8000-000000000013';
+    const REEL = 'b0000000-0000-4000-8000-000000000024';
+    const meta = { token_expires_at: null, refresh_ciphertext: null };
+    state.db.tables.publishing_accounts = [
+      account({ platform: 'facebook', external_id: '1234', ...meta }),
+      account({ id: INSTAGRAM, platform: 'instagram', external_id: '5678', parent_id: CHANNEL, ...meta }),
+    ];
+    state.db.tables.publications = [publication({ id: REEL, account_id: INSTAGRAM, status: 'processing' })];
+    keep(coverOf(REEL));
+
+    expect(await removeAccount(ORG, CHANNEL)).toMatchObject({ platform: 'facebook' });
+    expect(kept()).toEqual([]);
+  });
+
+  it('asks nothing of the storage when no publication of the account waits', async () => {
+    state.db.tables.publications = [publication({ status: 'published' }), publication({ id: 'b0000000-0000-4000-8000-000000000025', status: 'failed' })];
+
+    expect(await removeAccount(ORG, CHANNEL)).toMatchObject({ name: 'Corner Shop' });
+    expect(state.db.calls.filter((call) => call.fn.startsWith('storage.'))).toEqual([]);
+  });
+
+  it('lets go of a thousand and one covers past the rows one read answers with, a thousand at a time, the most the storage takes in one call', async () => {
+    const waiting = Array.from({ length: 1001 }, (_, n) => `b0000000-0000-4000-8000-${String(n).padStart(12, '0')}`);
+    state.db.maxRows = 1000;
+    state.db.tables.publications = waiting.map((id) => publication({ id }));
+    keep(...waiting.map((id) => coverOf(id)));
+
+    await removeAccount(ORG, CHANNEL);
+
+    expect(kept()).toEqual([]);
+    const asked = state.db.calls.filter((call) => call.fn === 'storage.remove').map((call) => (call.args as { paths: string[] }).paths.length);
+    expect(asked).toEqual([1000, 1]);
+  });
+
+  it('keeps every cover when the account could not be removed: its publications still wait, with it', async () => {
+    state.db.tables.publications = [publication()];
+    keep(coverOf(WAITING));
+    state.db.failures['publishing_accounts:delete'] = { code: '57014', message: 'canceling statement due to statement timeout' };
+
+    expect(await removeAccount(ORG, CHANNEL)).toMatchObject({ ok: false });
+    expect(kept()).toEqual([coverOf(WAITING)]);
+  });
+
+  it('lets no cover go for another organisation: it removes nothing, and takes nothing away', async () => {
+    state.db.tables.publications = [publication()];
+    keep(coverOf(WAITING));
+
+    expect(await removeAccount('99999999-9999-4999-8999-999999999999', CHANNEL)).toEqual({ ok: false, key: 'err.notFound' });
+    expect(kept()).toEqual([coverOf(WAITING)]);
+  });
+
+  it('removes the account all the same when its waiting publications cannot be read, and the log says a cover may be left', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.publications = [publication()];
+    keep(coverOf(WAITING));
+    state.db.failures['publications:select'] = { code: '57014', message: 'canceling statement due to statement timeout' };
+
+    expect(await removeAccount(ORG, CHANNEL)).toMatchObject({ name: 'Corner Shop' });
+    expect(state.db.tables.publishing_accounts).toEqual([]);
+    expect(logged.mock.calls.map((call) => String(call[0])).join('\n')).toContain(`a cover kept for account ${CHANNEL}`);
+    logged.mockRestore();
   });
 });

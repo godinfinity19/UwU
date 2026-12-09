@@ -11,6 +11,8 @@ import { probeRecord } from '@/lib/engines/probe-record';
 import { ENGINE_ORDER, ENGINE_REGISTRY, type EngineId } from '@/lib/engines/registry';
 import { publishLive } from '@/lib/live/publish';
 import { assertPublicHttpUrl, urlRefusalKey } from '@/lib/net/safe-url';
+import { letLeavingCoversGo } from '@/lib/publishing/kept-covers';
+import { unendedOfConnection } from '@/lib/publishing/publications';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import { oneLine } from '@/lib/text';
@@ -227,7 +229,11 @@ export async function replaceEngineKey(_prev: ActionState, formData: FormData): 
   return succeed('engine.keyReplaced', { n: probe.value.workflowCount ?? 0 });
 }
 
-/** Remove a connection and, through the cascade, its installs and synced runs. */
+/**
+ * Remove a connection and, through the cascade, its installs, its synced runs and their publications. A cover kept for
+ * a publication that had not ended is not a row that could follow: which of them wait is read first, and their covers
+ * are let go once the connection is gone (ADR-151).
+ */
 export async function removeEngineConnection(connectionId: string): Promise<ActionResult> {
   const s = await session('engines.manage');
   if (isFailure(s)) return s;
@@ -235,6 +241,7 @@ export async function removeEngineConnection(connectionId: string): Promise<Acti
   const id = z.string().uuid().safeParse(connectionId);
   if (!id.success) return fail('err.invalid');
 
+  const waiting = await unendedOfConnection(s.orgId, id.data);
   const db = createSupabaseAdminClient();
   const { error, count } = await db
     .from('engine_connections')
@@ -243,6 +250,7 @@ export async function removeEngineConnection(connectionId: string): Promise<Acti
     .eq('id', id.data);
   if (error) return saveFailed(error);
   if (!count) return fail('err.notFound');
+  await letLeavingCoversGo(s.orgId, isFailure(waiting) ? null : waiting, `engine connection ${id.data}`);
   await publishLive(s.orgId, 'connections');
 
   revalidatePath('/engines');
