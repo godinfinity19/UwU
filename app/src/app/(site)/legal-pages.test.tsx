@@ -18,8 +18,9 @@ import {
   defaultX,
   defaultYouTube,
 } from '@/lib/publishing/options/defaults'
-import { PLATFORM_REGISTRY, type PublishingPlatform } from '@/lib/publishing/platforms'
+import { PLATFORM_REGISTRY } from '@/lib/publishing/platforms'
 import { revokesOnDisconnect, SIGN_IN_COOKIE, SIGN_IN_PLATFORMS } from '@/lib/publishing/sign-in'
+import type { PublishingPlatform } from '@/types/db'
 
 import { COOKIE_ROWS } from './cookies/cookies-view'
 import DataDeletionPage from './data-deletion/page'
