@@ -43,7 +43,7 @@ const state = vi.hoisted(() => ({
   tiktok: { readTikTokCreator: vi.fn(), postTikTokClip: vi.fn(), sendTikTokDraft: vi.fn(), tiktokProgress: vi.fn() },
   snapchat: { uploadSnapMedia: vi.fn(), postSpotlight: vi.fn(), postStory: vi.fn(), spotlightState: vi.fn() },
   x: { uploadXMedia: vi.fn(), xMediaState: vi.fn(), createXPost: vi.fn() },
-  pinterest: { uploadPinterestVideo: vi.fn(), awaitPinterestMedia: vi.fn(), createPin: vi.fn() },
+  pinterest: { uploadPinterestVideo: vi.fn(), awaitPinterestMedia: vi.fn(), createPin: vi.fn(), readPinterestBoard: vi.fn() },
   vimeo: { readVimeoRoom: vi.fn(), createVimeoVideo: vi.fn(), sendVimeoBytes: vi.fn(), vimeoProgress: vi.fn() },
 }));
 
@@ -337,6 +337,7 @@ beforeEach(() => {
   state.pinterest.uploadPinterestVideo.mockResolvedValue({ ok: true, value: { mediaId: PIN_MEDIA } });
   state.pinterest.awaitPinterestMedia.mockResolvedValue({ ok: true, value: 'ready' });
   state.pinterest.createPin.mockResolvedValue({ ok: true, value: { pinId: PIN_ID } });
+  state.pinterest.readPinterestBoard.mockResolvedValue({ ok: true, value: 'here' });
   state.vimeo.readVimeoRoom.mockResolvedValue({ ok: true, value: ROOM });
   state.vimeo.createVimeoVideo.mockResolvedValue({ ok: true, value: { videoId: VIMEO_VIDEO, uploadLink: VIMEO_UPLOAD, link: `https://vimeo.com/${VIMEO_VIDEO}` } });
   state.vimeo.sendVimeoBytes.mockResolvedValue({ ok: true, value: undefined });
@@ -813,6 +814,8 @@ describe('a clip on Pinterest', () => {
       fields: { boardId: BOARD, title: 'Fresh bread', description: 'Every morning\n\n#bakery', link: 'https://shop.example.com', altText: 'Loaves on a counter', aiModified: false },
     });
     expect(rows()[0]).toMatchObject({ status: 'published', external_id: PIN_ID, permalink: `https://www.pinterest.com/pin/${PIN_ID}/` });
+    // the window read this account's boards moments ago
+    expect(state.pinterest.readPinterestBoard).not.toHaveBeenCalled();
   });
 
   it('holds a Pin for later with its cover, pins it at its time with that cover, then lets the cover go', async () => {
@@ -828,6 +831,24 @@ describe('a clip on Pinterest', () => {
     expect(pinned).toMatchObject({ mediaId: PIN_MEDIA, fields: { boardId: BOARD, description: 'Every morning\n\n#bakery' } });
     expect([...pinned.cover]).toEqual([...COVER]);
     expect(keptCovers()).toEqual([]);
+    expect(state.pinterest.readPinterestBoard).toHaveBeenCalledWith(PIN_ACCESS, BOARD);
+  });
+
+  it('uploads nothing when a held Pin’s board is gone by its time, says so, and lets its cover go', async () => {
+    await publishTo(who, pinterestAccount, clip, forLater(), NOW);
+    state.pinterest.readPinterestBoard.mockResolvedValue({ ok: true, value: 'gone' });
+
+    expect(await startScheduled(String(rows()[0]?.id), AT_ITS_TIME)).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestBoardGone' });
+    expect(state.pinterest.uploadPinterestVideo).not.toHaveBeenCalled();
+    expect(keptCovers()).toEqual([]);
+  });
+
+  it('still sends a held Pin whose board could not be read at its time: the check spares an upload and never costs a Pin', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await publishTo(who, pinterestAccount, clip, forLater(), NOW);
+    state.pinterest.readPinterestBoard.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'socket hang up' } });
+
+    expect(await startScheduled(String(rows()[0]?.id), AT_ITS_TIME)).toMatchObject({ status: 'published' });
   });
 
   it('schedules nothing when the cover of a Pin for later cannot be kept: the Pin could not go without it', async () => {
