@@ -5,8 +5,20 @@ import { GOOGLE_SIGN_IN_COOKIE } from '@/lib/auth/google-sign-in'
 import { EDITOR_PROVIDERS, type EditorProvider } from '@/lib/editor/port'
 import { LOCALE_COOKIE } from '@/lib/i18n'
 import { ORG_COOKIE } from '@/lib/org/active'
+import { CHANNELS } from '@/lib/publishing/channels'
+import type { Delivery } from '@/lib/publishing/channels/types'
 import { META_PICK_COOKIE, META_STATE_COOKIE } from '@/lib/publishing/meta-flow'
-import { PLATFORM_REGISTRY } from '@/lib/publishing/platforms'
+import {
+  defaultFacebook,
+  defaultInstagram,
+  defaultPinterest,
+  defaultSnapchat,
+  defaultTikTokOptions,
+  defaultVimeo,
+  defaultX,
+  defaultYouTube,
+} from '@/lib/publishing/options/defaults'
+import { PLATFORM_REGISTRY, type PublishingPlatform } from '@/lib/publishing/platforms'
 import { revokesOnDisconnect, SIGN_IN_COOKIE, SIGN_IN_PLATFORMS } from '@/lib/publishing/sign-in'
 
 import { COOKIE_ROWS } from './cookies/cookies-view'
@@ -148,6 +160,50 @@ describe('the writer', () => {
     }
     expect(PRIVACY.en).not.toContain('The one exception is a clip you choose to publish')
     expect(PRIVACY.ar).not.toContain('والاستثناء الوحيد مقطع تختار نشره')
+  })
+})
+
+describe('a kept cover', () => {
+  const PICTURE = new Uint8Array([0xff, 0xd8, 0xff, 0xe0])
+  /** One clip held for later on every platform at once, with a cover of every kind: what a channel keeps of it is its own. */
+  const HELD_WITH_EVERY_COVER: Delivery = {
+    runId: '77777777-7777-4777-8777-777777777777',
+    when: { mode: 'schedule', at: '2026-12-10T09:00:00.000Z' },
+    alone: false,
+    facebook: defaultFacebook(),
+    instagram: defaultInstagram(),
+    youtube: defaultYouTube(),
+    tiktok: defaultTikTokOptions(),
+    snapchat: defaultSnapchat('en'),
+    x: defaultX(),
+    pinterest: defaultPinterest(),
+    vimeo: defaultVimeo(),
+    covers: { main: PICTURE, versions: [PICTURE], pinterest: PICTURE, instagram: PICTURE, youtube: PICTURE },
+  }
+  const CLIP = { door: { baseUrl: 'https://n8n.shop.example.com', runKey: 'run-key' }, engineRunId: '16', n: 1, reportedBytes: 5, seconds: 30 }
+
+  /** The platforms whose cover waits in our storage: those whose channel hands it to be kept until the platform takes it. */
+  const WAITS_FOR = (Object.keys(CHANNELS) as PublishingPlatform[]).filter((platform) => {
+    const prepared = CHANNELS[platform].prepare(HELD_WITH_EVERY_COVER, CLIP)
+    return typeof prepared !== 'string' && Boolean(prepared.cover)
+  })
+  /** How the policy names a platform here: a Pin is Pinterest's post, and the sentence names the post. */
+  const NAMED_AS: Partial<Record<PublishingPlatform, string>> = { pinterest: 'Pin' }
+  const BUILT = (Object.keys(CHANNELS) as PublishingPlatform[]).filter((platform) => PLATFORM_REGISTRY[platform].state === 'built')
+  const WAIT_SAID: Record<Version, string> = { en: 'waits in our storage', ar: 'مساحة التخزين لدينا' }
+
+  it('is held in storage for some platform, so the sentence below has something to name', () => {
+    expect(WAITS_FOR.length).toBeGreaterThan(0)
+  })
+
+  it('names exactly the platforms whose cover waits in our storage, where the writer says how long a cover is kept', () => {
+    for (const version of VERSIONS) {
+      const writer = PRIVACY[version].match(WRITER_SAID[version])?.[1] ?? ''
+      const said = sentencesOf(writer).filter((sentence) => sentence.includes(WAIT_SAID[version]))
+      expect(said, version).toHaveLength(1)
+      const named = BUILT.filter((platform) => names(said[0] ?? '', NAMED_AS[platform] ?? PLATFORM_REGISTRY[platform].name))
+      expect(sorted(named), version).toEqual(sorted(WAITS_FOR))
+    }
   })
 })
 
