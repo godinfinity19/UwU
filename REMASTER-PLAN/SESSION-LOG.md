@@ -14193,3 +14193,34 @@ entries:
     evidence: >-
       ISSUES ME-129, its fourth recurrence.
 ```
+
+## 2026-12-09 · claude/storyx · (continued) One ending for every send that stops early
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Moved Instagram's local ended into channels/shared.ts and used it for YouTube's two inline copies and the
+      publisher's early exits.
+    why: >-
+      Three copies of one ordered step (write the row up, then let the cover go) is the duplication the review's smell
+      list names; one function keeps the order in one place, and its comment now says the order the code keeps.
+    evidence: >-
+      Commit 4dc8f32; channels/shared.ts.
+  - kind: measurement
+    what: >-
+      Breaking the shared ending failed only the publisher's four tests at first; five early exits of Instagram and
+      YouTube had no test watching their cover. Five tests later, each call site broken once: 6 of 6 caught, and the
+      shared ending fails 9 tests.
+    why: >-
+      A mutation that no test notices marks code that is not tested, here on production since ADR-151.
+    evidence: >-
+      break_sites.py in the session's scratchpad; scheduler.test.ts and publisher.test.ts.
+  - kind: measurement
+    what: >-
+      Typecheck, lint and 228 files with 2,403 tests passed on the tree of 4dc8f32; graphify run after it stamped 4dc8f321.
+    why: >-
+      The push gate reads the stamp against HEAD; run after the last code commit, the stamp reaches it.
+    evidence: >-
+      y-gates.log in the session's scratchpad; graphify-out/GRAPH_REPORT.md.
+```
