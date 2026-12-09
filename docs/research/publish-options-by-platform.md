@@ -73,6 +73,10 @@ App Review.
 
 ## 4. What is left, and what each costs (read 2026-12-08, ADR-153)
 
+> **2026-12-09:** two lines of this section are built: YouTube's title and description in other languages
+> (`ADR-155`) and a Pin for a later time (`ADR-156`). What was read for them, and for the options after them, is in
+> [`publish-options-second-round.md`](publish-options-second-round.md).
+
 The owner's request of 2026-12-08: the options still locked in the window (his reference, Facebook's Subtitles,
 Translations, Location and Collaborators), every other platform's too, and which are free and which are paid. Every
 line below was read today on the platform's own page (V), unless marked.

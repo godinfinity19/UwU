@@ -14004,3 +14004,192 @@ entries:
     evidence: >-
       The accounts.zoho.com re-verification page, 2026-12-09.
 ```
+
+## 2026-12-09 · claude/storyx · One read for the publish window, YouTube languages, a Pin for later, and kept covers let go on every path
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Read every account a publish window needs in one server action, side by side on the server in lanes of three,
+      each account with its own answer, ten accounts a request.
+    why: >-
+      Next.js sends a client's server actions one at a time, so four reads were four round trips in a row, and a
+      Worker lets six connections wait for an answer at a time; one account that cannot be read must not leave the
+      others unread.
+    evidence: >-
+      ADR-155; read-account-facts.ts, account-facts.ts and lib/net/lanes.ts; ISSUES W-168 and ME-207.
+  - kind: rejected
+    what: >-
+      A route handler per account, and folding the mention list into the same read.
+    why: >-
+      A route per account would bring back the many requests the change removes; the mention list is the workspace's
+      own data and changes on its own schedule.
+    evidence: >-
+      ADR-155, alternatives considered.
+  - kind: decision
+    what: >-
+      YouTube's words in other languages are typed by hand under Advanced, the title's own language asked for and never
+      guessed, the languages offered being YouTube's own i18nLanguages list.
+    why: >-
+      A guessed default language would publish a wrong claim about the video; the list costs one unit and is named in
+      the reader's language.
+    evidence: >-
+      ADR-155; youtube-languages.tsx and lib/youtube/languages.ts; ISSUES W-166.
+  - kind: rejected
+    what: >-
+      A static list of languages, and the writer translating the words a person typed.
+    why: >-
+      A static list drifts from what YouTube accepts; translating typed words sends the customer's words to a model,
+      which the privacy policy does not say, so it waits for the owner.
+    evidence: >-
+      OWNER_TASKS d-63 item 4.
+  - kind: decision
+    what: >-
+      A Pin for later waits with the control plane, its cover kept in the covers bucket until its time, and the whole
+      send runs at that time; a kept cover says whether its publication can go without it.
+    why: >-
+      Pinterest's API schedules nothing and takes a video Pin's cover in the Pin's own request; nothing says how long an
+      uploaded video waits for its Pin.
+    evidence: >-
+      ADR-156; pinterest.ts, publisher.ts and kept-covers.ts; ISSUES W-169.
+  - kind: decision
+    what: >-
+      Every Delivery says whether it goes alone, and Pinterest's channel refuses one that does.
+    why: >-
+      Pinterest's developer guidelines ask that the end user chooses each Pin to be published; the rule belongs to the
+      platform's channel, so the automation states a fact and branches on no platform.
+    evidence: >-
+      ADR-156 decision 4; ISSUES BUG-49 and ME-208.
+  - kind: rejected
+    what: >-
+      cover_image_key_frame_time alone, uploading the video when the Pin is scheduled, a guard in the automation that
+      names Pinterest, and routing automated Pins to drafts tonight.
+    why: >-
+      The guide asks for a picture; a media id is not known to last; a platform's rule does not belong in a module that
+      knows no platform; what an automation does with a Pin is the owner's choice.
+    evidence: >-
+      ADR-156, alternatives considered; OWNER_TASKS d-63 item 2.
+  - kind: measurement
+    what: >-
+      Three early exits of sendClaimed failed a held publication without letting its kept cover go, and three doors
+      delete publications through cascades and left their covers (removeAccount, keepMetaPage's unlinked Instagram
+      account, removeEngineConnection).
+    why: >-
+      Found in the inline review of the Pin, by grepping every delete and following the on delete cascade chain to the
+      publications table. The early exits are live on production since ADR-151 for Instagram and YouTube, and a failed
+      row claimed again could carry the first try's cover.
+    evidence: >-
+      ISSUES BUG-50 and CL-171; migrations 0016 and 0020.
+  - kind: decision
+    what: >-
+      Read the unended publications before each delete, page by id until a page comes back empty, and let their covers
+      go only after the delete worked, a thousand per Storage call; a failed read never stops the delete.
+    why: >-
+      Releasing first would delete the cover of a publication that still waits; refusing a Disconnect for a picture
+      would lock the customer out of his own account; Supabase caps a read at its Max rows and Storage's remove at 1000.
+    evidence: >-
+      letLeavingCoversGo in kept-covers.ts; unendedOf and unendedOfConnection in publications.ts; the fake's maxRows.
+  - kind: rejected
+    what: >-
+      A sweep in the publishing minute that lists the covers bucket against the unended publications, and an inner join
+      through PostgREST's embedding for a connection's publications.
+    why: >-
+      The sweep would also catch a Worker that died mid-send but needs a listing design and storage calls every minute,
+      so it goes to the owner as a proposal; the in-memory Supabase does not model embedding, so the join could not be
+      proven.
+    evidence: >-
+      ISSUES W-143 and W-169.
+  - kind: measurement
+    what: >-
+      Disconnect and removing an engine cancel the publications we hold in silence, while a Reel Meta holds still goes
+      out at its time.
+    why: >-
+      The cascade deletes our rows and neither window names waiting publications; what should happen is the owner's.
+    evidence: >-
+      ISSUES W-170; OWNER_TASKS d-63 item 5.
+  - kind: measurement
+    what: >-
+      Broke each guard once: 8 of 8 for the Pin, 3 of 3 for the early exits, 10 of 10 for the account doors, 8 of 8 for
+      the paged read and the engine door.
+    why: >-
+      A guard whose removal no test notices is not tested.
+    evidence: >-
+      The break scripts in the session's scratchpad.
+  - kind: measurement
+    what: >-
+      Gates on the final tree: typecheck, lint, 228 files and 2,398 tests, the build and 0 dead classes. The UI gate on
+      the build before the server-only cover fix: dialogs 88 checks in 366 s, contrast 352 in 371 s, pages 704 in 501 s,
+      0 findings.
+    why: >-
+      The cover fix touched server modules only, so the UI gate's run on the build before it still answers for pages.
+    evidence: >-
+      z-gates.log and the ui2 logs in the session's scratchpad.
+  - kind: measurement
+    what: >-
+      Production's covers bucket held no object and one publication had not ended; customer zero runs media 0.8.0 with
+      its tone map measured there on PQ and HLG made from SDR.
+    why: >-
+      To know whether anything was left to clean before the fix ships, and whether the install held.
+    evidence: >-
+      A read-only query through the Supabase connector, 2026-12-09; CHANGELOG Deployed; ISSUES W-167.
+  - kind: mistake
+    what: >-
+      Wrote seven tests of the YouTube translations at once before the code.
+    why: >-
+      The TDD skill asks for one failing test, then the least code; a batch tests an imagined shape.
+    evidence: >-
+      ISSUES ME-206.
+  - kind: mistake
+    what: >-
+      Merged four reads into one with a ceiling and no path past it, and let one read's failure fail them all.
+    why: >-
+      Caught in the diff review before any commit; a merged request merges its failures.
+    evidence: >-
+      ISSUES ME-207.
+  - kind: mistake
+    what: >-
+      Built the clips automation to send Pins alone against a rule written in our own research note.
+    why: >-
+      The rule was in docs/research before the automation was built, and nobody read it against the automation.
+    evidence: >-
+      ISSUES ME-208 and BUG-49.
+  - kind: mistake
+    what: >-
+      Built the Pin on top of the YouTube languages window before reading that window's UI gate result.
+    why: >-
+      The background job's id expired before its output was read; the rule to write such output to a file was already
+      written down.
+    evidence: >-
+      ISSUES ME-209 and CL-170.
+  - kind: mistake
+    what: >-
+      Promised that a kept cover is deleted once its publication ends before counting the paths a publication ends.
+    why: >-
+      ADR-151 and the privacy policy say it, and I wrote it again into ADR-156 before checking sendClaimed's exits.
+    evidence: >-
+      ISSUES ME-210.
+  - kind: decision
+    what: >-
+      Committed the feature of ADR-155 and ADR-156 first and the cover fix on its own after it.
+    why: >-
+      Part of the fix is live on production since ADR-151, so it must be readable and shippable apart from the feature.
+    evidence: >-
+      git log on claude/storyx.
+  - kind: deviation
+    what: >-
+      Worked without the Workflow tool although the session reminder asked for it on every substantive task.
+    why: >-
+      The owner's standing order allows exactly one research subagent and no other agent or workflow; his words outrank
+      a default.
+    evidence: >-
+      The owner's message of 2026-12-09 and the memory note subagents-only-when-granted.
+  - kind: mistake
+    what: >-
+      Ran graphify update before the two code commits, so its stamp stayed on 26efc33 and the push gate stopped.
+    why: >-
+      I wanted the graph findings ready early; the trap in ISSUES section 3 says to run it after the last commit, and
+      the rerun found nothing new to write.
+    evidence: >-
+      ISSUES ME-129, its fourth recurrence.
+```
