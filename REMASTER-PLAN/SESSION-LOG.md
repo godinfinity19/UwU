@@ -13904,3 +13904,66 @@ entries:
     evidence: >-
       ISSUES ME-204; the measured numbers in tone_map's docstring in c4b4093.
 ```
+
+## 2026-12-09 · claude/storyx · Google's quota reply, found unsent on its seventh day
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Read where the YouTube quota reply stands from the records, the transcript and production, not from the summary.
+    why: >-
+      The owner asked on the seventh day whether we had replied and what Google wanted. The summary had lost the item,
+      so the answer had to come from the sources that keep it.
+    evidence: >-
+      Zoho's list as read on 2026-12-04 (youtube-disputes+...@google.com, "YouTube API Services: Thank you for your
+      submission", 2026-12-03 13:27); a read-only production query (the review account confirmed, never signed into, no
+      engine, no publishing account, no run); /api/health reports e95db96 on both hosts.
+  - kind: mistake
+    what: >-
+      The pending reply fell out of "waiting on you" for five days, and the register claimed a draft that did not exist
+      (ME-205).
+    why: >-
+      On 2026-12-04 the reply waited on the owner's mail text, password and engine, but INF-36 said the draft and the
+      reviewer guide were ready; on 2026-12-05 a status row said Google was still reviewing, while the request waited
+      on us; and on 2026-12-09 the report filed the quota request as a step for later. No owner task carried it, since
+      d-60 still said to send the reply when it came. A request that waits on our answer is written as ours, with its
+      deadline, and the section that lists the owner's steps is built from OWNER_TASKS and the open rows.
+    evidence: >-
+      ISSUES ME-205 and INF-36; OWNER_TASKS d-62.
+  - kind: measurement
+    what: >-
+      One n8n serves the clips of one workspace only, because the run key belongs to the connection (W-165).
+    why: >-
+      Each connection gets its own random webhook secret, the run key is derived from it, and Set up writes that key
+      into one fixed credential in n8n. Starting, burning, viewing and fetching a run all carry a token signed with
+      it, so a second workspace's Set up stops the first one's clips and publishing.
+    evidence: >-
+      engines/actions.ts (the secret), run-key.ts deriveRunKey, engine.ts setRunKey and RUN_KEY_CREDENTIAL_ID, and the
+      four callers of bearer().
+  - kind: rejected
+    what: >-
+      Connecting customer zero's n8n to the review workspace, as the 2026-12-04 plan said.
+    why: >-
+      Pressing Set up there would have taken the run key from the owner's own workspace and stopped his clips; the
+      review workspace needs an engine of its own, or a written design for two workspaces on one engine.
+    evidence: >-
+      ISSUES W-165.
+  - kind: decision
+    what: >-
+      Drafted the reply on what production runs today and left the sending, the password and the deadline to the owner.
+    why: >-
+      The deadline may already be close, and a reply that claims nothing unbuilt protects the verification the owner
+      guards. It names the existing review account and the connect flow, points to the old screencast for the upload,
+      says plainly that push notifications are not live, and marks the offer of a demo server as his promise to keep.
+    evidence: >-
+      reply-to-youtube-quota-review.txt in the owner's google-audit folder, outside the repository; OWNER_TASKS d-62.
+  - kind: rejected
+    what: >-
+      Writing the 30-day deletion into the reply, or building it before the owner's word.
+    why: >-
+      The reply may say only what is built, and deleting the data of accounts whose permission fell needs the owner's
+      word before any code deletes anything.
+    evidence: >-
+      ISSUES W-150 and INF-36; OWNER_TASKS d-62.
+```
