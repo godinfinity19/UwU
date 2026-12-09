@@ -26,8 +26,7 @@ const state = vi.hoisted(() => ({
   tiktok: { readTikTokCreator: vi.fn() },
   pinterest: { listPinterestBoards: vi.fn() },
   vimeo: { readVimeoRoom: vi.fn() },
-  categories: { listYouTubeCategories: vi.fn() },
-  languages: { listYouTubeLanguages: vi.fn() },
+  lists: { readYouTubeLists: vi.fn() },
 }));
 
 vi.mock('server-only', () => ({}));
@@ -39,8 +38,7 @@ vi.mock('@/lib/crypto/encryption', () => ({
 vi.mock('@/lib/tiktok/posting', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/tiktok/posting')>()), ...state.tiktok }));
 vi.mock('@/lib/pinterest/posting', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/pinterest/posting')>()), ...state.pinterest }));
 vi.mock('@/lib/vimeo/videos', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/vimeo/videos')>()), ...state.vimeo }));
-vi.mock('@/lib/youtube/categories', () => state.categories);
-vi.mock('@/lib/youtube/languages', () => state.languages);
+vi.mock('@/lib/youtube/lists', () => state.lists);
 
 const { readAccountFacts } = await import('./read-account-facts');
 
@@ -89,12 +87,11 @@ beforeEach(() => {
     account(PAGE, 'facebook', { token_expires_at: null, refresh_ciphertext: null }),
     account(FOREIGN, 'tiktok', { org_id: OTHER_ORG }),
   ];
-  for (const fn of [state.tiktok, state.pinterest, state.vimeo, state.categories, state.languages].flatMap((client) => Object.values(client))) fn.mockReset();
+  for (const fn of [state.tiktok, state.pinterest, state.vimeo, state.lists].flatMap((client) => Object.values(client))) fn.mockReset();
   state.tiktok.readTikTokCreator.mockResolvedValue({ ok: true, value: CREATOR_SETTINGS });
   state.pinterest.listPinterestBoards.mockResolvedValue({ ok: true, value: BOARDS });
   state.vimeo.readVimeoRoom.mockResolvedValue({ ok: true, value: { quota: { free: null, unit: null }, views: ['anybody', 'nobody'] } });
-  state.categories.listYouTubeCategories.mockResolvedValue({ ok: true, value: CATEGORIES });
-  state.languages.listYouTubeLanguages.mockResolvedValue({ ok: true, value: LANGUAGES });
+  state.lists.readYouTubeLists.mockResolvedValue({ ok: true, value: { categories: CATEGORIES, languages: LANGUAGES } });
 });
 
 describe('readAccountFacts', () => {
@@ -108,8 +105,7 @@ describe('readAccountFacts', () => {
     expect(state.tiktok.readTikTokCreator).toHaveBeenCalledWith('tiktok-access');
     expect(state.pinterest.listPinterestBoards).toHaveBeenCalledWith('pinterest-access');
     expect(state.vimeo.readVimeoRoom).toHaveBeenCalledWith('vimeo-access');
-    expect(state.categories.listYouTubeCategories).toHaveBeenCalledWith('youtube-access', 'ar');
-    expect(state.languages.listYouTubeLanguages).toHaveBeenCalledWith('youtube-access', 'ar');
+    expect(state.lists.readYouTubeLists).toHaveBeenCalledWith('youtube-access', 'ar');
   });
 
   it('says why an account could not be read, in our words, and still answers for the others', async () => {
@@ -139,9 +135,15 @@ describe('readAccountFacts', () => {
     expect(await readAccountFacts(ORG, [PAGE, PINNER], 'en', NOW)).toEqual({ [PINNER]: { ok: true, value: { platform: 'pinterest', boards: BOARDS } } });
   });
 
-  it('does not offer a YouTube account’s lists when either could not be read', async () => {
-    state.languages.listYouTubeLanguages.mockResolvedValue({ ok: false, error: { kind: 'limit', detail: 'quotaExceeded' } });
+  it('says why a YouTube account’s lists could not be read, in our words', async () => {
+    state.lists.readYouTubeLists.mockResolvedValue({ ok: false, error: { kind: 'limit', detail: 'quotaExceeded' } });
     expect((await readAccountFacts(ORG, [CHANNEL], 'en', NOW))[CHANNEL]).toEqual({ ok: false, key: 'pub.err.limit' });
+  });
+
+  it('marks a YouTube account whose sign-in ended when its lists are read', async () => {
+    state.lists.readYouTubeLists.mockResolvedValue({ ok: false, error: { kind: 'expired', detail: 'invalid_grant' } });
+    await readAccountFacts(ORG, [CHANNEL], 'en', NOW);
+    expect((state.db.tables.publishing_accounts ?? []).find((row) => row.id === CHANNEL)).toMatchObject({ status: 'error', last_error: 'invalid_grant' });
   });
 
   it('asks the platforms together: the second account is asked while the first has not answered', async () => {
