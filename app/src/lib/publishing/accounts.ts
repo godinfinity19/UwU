@@ -218,6 +218,12 @@ async function hangingFrom(orgId: string, parentId: string, platform?: Publishin
   return ((data ?? []) as Array<Pick<PublishingAccountRow, 'id'>>).map((row) => row.id);
 }
 
+/** The accounts that go when this one is removed: itself and those that hang from it. Null when they could not be read. */
+export async function accountsLeavingWith(orgId: string, accountId: string): Promise<readonly string[] | null> {
+  const hanging = await hangingFrom(orgId, accountId);
+  return hanging && [accountId, ...hanging];
+}
+
 /**
  * The publications that may hold a kept cover when these accounts go (ADR-151): theirs that have not ended. Read
  * before the accounts are deleted, since their publications leave with them (0020's cascade). Null when the accounts
@@ -236,8 +242,7 @@ async function coverHolders(orgId: string, leaving: readonly string[] | null): P
  * for a picture: when the publications could not be read first, the account goes all the same, and the log says so.
  */
 export async function removeAccount(orgId: string, accountId: string): Promise<Removed | Failure> {
-  const hanging = await hangingFrom(orgId, accountId);
-  const holders = await coverHolders(orgId, hanging && [accountId, ...hanging]);
+  const holders = await coverHolders(orgId, await accountsLeavingWith(orgId, accountId));
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from('publishing_accounts')

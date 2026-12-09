@@ -12,6 +12,7 @@ import { nowInstant } from '@/lib/now';
 import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { useLocale, useT } from '@/lib/prefs';
+import { leavingFrom, leavingWords } from '@/lib/publishing/leaving-words';
 import type { EngineView } from '@/lib/workspace/derive';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection } from '@/lib/workspace/types';
@@ -25,7 +26,7 @@ import { Icon } from '@/components/ui/Icon';
 import { StatusPill, type Tone } from '@/components/ui/Pill';
 import { SoonBadge } from '@/components/ui/SoonBadge';
 
-import { removeEngineConnection, syncEngineRuns, testEngineConnection } from './actions';
+import { readConnectionLeaving, removeEngineConnection, syncEngineRuns, testEngineConnection } from './actions';
 import { CONNECTABLE, ConnectEngineForm } from './connect-form';
 import { EngineWorkflows } from './engine-workflows';
 import { ReplaceKeyForm } from './replace-key-form';
@@ -151,6 +152,7 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
   const role = useRole();
   const { toast, retry, openOverlay } = useWorkspace();
   const [pending, start] = useTransition();
+  const [reading, startReading] = useTransition();
   const [busy, setBusy] = useState<'test' | 'sync' | null>(null);
   const [replacingKey, setReplacingKey] = useState(false);
   const mayManage = can(role, 'engines.manage');
@@ -168,18 +170,22 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
     });
   };
 
+  // the question says what goes with the connection, read as it is asked (W-170); unread, it still says that anything waiting is cancelled
   const confirmRemove = () =>
-    openOverlay({
-      kind: 'confirm',
-      title: t('eng.remove.title'),
-      body: t('eng.remove.body'),
-      confirmLabel: t('action.remove'),
-      tone: 'danger',
-      onConfirm: async () => {
-        const res = await removeEngineConnection(connection.id);
-        toast(res.ok ? 'ok' : 'bad', t(res.key, res.params));
-        retry();
-      },
+    startReading(async () => {
+      const leaving = leavingWords(t, await leavingFrom(() => readConnectionLeaving(connection.id)));
+      openOverlay({
+        kind: 'confirm',
+        title: t('eng.remove.title'),
+        body: leaving ? `${t('eng.remove.body')} ${leaving}` : t('eng.remove.body'),
+        confirmLabel: t('action.remove'),
+        tone: 'danger',
+        onConfirm: async () => {
+          const res = await removeEngineConnection(connection.id);
+          toast(res.ok ? 'ok' : 'bad', t(res.key, res.params));
+          retry();
+        },
+      });
     });
 
   const host = (() => {
@@ -240,8 +246,8 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
           </Button>
         ) : null}
         {mayManage ? (
-          <Button size="sm" variant="ghost" icon="trash" className="ms-auto text-critical-ink hover:text-critical-ink" disabled={pending} onClick={confirmRemove}>
-            {t('action.remove')}
+          <Button size="sm" variant="ghost" icon="trash" className="ms-auto text-critical-ink hover:text-critical-ink" disabled={pending} aria-busy={reading} onClick={() => (reading ? undefined : confirmRemove())}>
+            {reading ? t('action.working') : t('action.remove')}
           </Button>
         ) : null}
       </div>

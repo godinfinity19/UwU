@@ -64,7 +64,7 @@ vi.mock('@/lib/engines', async (importOriginal) => {
   return { ...real, engineFor: () => ({ engine: state.engine, ...state.adapter }) }
 })
 
-const { connectEngine, removeEngineConnection, replaceEngineKey, syncEngineRuns, testEngineConnection } = await import('./actions')
+const { connectEngine, readConnectionLeaving, removeEngineConnection, replaceEngineKey, syncEngineRuns, testEngineConnection } = await import('./actions')
 const { setEngineWorkflowActive, viewEngineWorkflow } = await import('./workflow-actions')
 
 function form(fields: Record<string, string>): FormData {
@@ -515,6 +515,39 @@ describe('removeEngineConnection', () => {
 
     expect(await removeEngineConnection(CONN)).toMatchObject({ ok: true })
     expect(kept()).toEqual([])
+  })
+})
+
+describe('readConnectionLeaving (W-170)', () => {
+  const ACCOUNT = '55555555-5555-4555-8555-555555555555'
+  const RUN = '33333333-3333-4333-8333-000000000001'
+
+  beforeEach(() => {
+    state.db.tables.engine_connections = [connection()]
+    state.db.tables.publishing_accounts = [{ id: ACCOUNT, org_id: ORG, platform: 'instagram' }]
+    state.db.tables.workflow_runs = [{ id: RUN, org_id: ORG, connection_id: CONN }]
+    state.db.tables.publications = [
+      { id: '44444444-4444-4444-8444-000000000001', org_id: ORG, run_id: RUN, account_id: ACCOUNT, status: 'scheduled', external_id: null, options: {} },
+      { id: '44444444-4444-4444-8444-000000000002', org_id: ORG, run_id: RUN, account_id: ACCOUNT, status: 'published', external_id: '17900', options: {} },
+    ]
+  })
+
+  it('says what removing the connection takes with it, to a role that may remove it, and writes nothing', async () => {
+    expect(await readConnectionLeaving(CONN)).toEqual({ ok: true, value: { cancelled: 1, atPlatform: 0 } })
+    expect(queriesBy(state.db, 'admin').every((query) => query.op === 'select')).toBe(true)
+    for (const query of queriesBy(state.db, 'admin')) expect(query.filters).toContainEqual(['org_id', 'eq', ORG])
+  })
+
+  it('refuses a role that may not remove engines before it reads anything', async () => {
+    for (const role of ['member', 'viewer'] as const) {
+      state.role = role
+      expect(await readConnectionLeaving(CONN)).toMatchObject({ ok: false })
+    }
+    expect(queriesBy(state.db, 'admin').filter((query) => query.table === 'publications')).toEqual([])
+  })
+
+  it('refuses an id that is not one', async () => {
+    expect(await readConnectionLeaving('../engines')).toMatchObject({ ok: false, key: 'err.invalid' })
   })
 })
 
