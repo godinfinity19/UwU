@@ -7,7 +7,7 @@ import { askAboutRun } from '@/lib/templates/content-repost/engine';
 
 import { reachAccount, type ReachableAccount } from './accounts';
 import { channelFor, keptAsStory, type Clip, type Covers, type Delivery, type PublishOutcome } from './channels';
-import { engineLine, settler } from './channels/shared';
+import { ended, engineLine, settler } from './channels/shared';
 import { dropKeptCover, keepCover } from './kept-covers';
 import { scheduleProblem } from './options/compose';
 import { cancelWaiting, claimCheck, claimDue, claimPublication, readPublication, type InFlight, type Scheduled } from './publications';
@@ -114,11 +114,7 @@ export async function startScheduled(id: string, nowMs: number): Promise<Publish
  */
 async function sendClaimed(row: Scheduled, nowMs: number): Promise<PublishOutcome> {
   const settle = settler(row.org_id, row.id, row.account_id);
-  const unsent = async (key: MessageKey): Promise<PublishOutcome> => {
-    const outcome = await settle('failed', key);
-    await dropKeptCover(row.org_id, row.id);
-    return outcome;
-  };
+  const unsent = (key: MessageKey): Promise<PublishOutcome> => ended(row.org_id, row.id, settle('failed', key));
   const account = await reachAccount(row.org_id, row.account_id, nowMs);
   if (isFailure(account)) return unsent(account.key);
   const channel = channelFor(account.platform, keptAsStory(row.options));

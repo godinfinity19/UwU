@@ -425,6 +425,27 @@ describe('a clip on YouTube', () => {
     expect(Object.keys(state.db.objects)).toEqual([]);
   });
 
+  it('lets a held video’s cover go when YouTube refuses its upload at its time', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const withThumbnail = { when: { mode: 'schedule' as const, at: IN_AN_HOUR }, covers: { main: null, versions: [], pinterest: null, youtube: COVER } };
+    await publishTo(who, youtubeAccount, clip, delivery(withThumbnail), NOW);
+    state.youtube.uploadYouTubeVideo.mockResolvedValue({ ok: false, error: { kind: 'rejected', status: 400, code: null, detail: 'invalid video' } });
+
+    expect(await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000)).toMatchObject({ status: 'failed' });
+    expect(Object.keys(state.db.objects)).toEqual([]);
+  });
+
+  it('lets a held video’s cover go when its clip cannot be opened at its time', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const withThumbnail = { when: { mode: 'schedule' as const, at: IN_AN_HOUR }, covers: { main: null, versions: [], pinterest: null, youtube: COVER } };
+    await publishTo(who, youtubeAccount, clip, delivery(withThumbnail), NOW);
+    state.engine.askForClip.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'timeout' } });
+
+    expect(await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000)).toMatchObject({ status: 'failed', key: 'pub.err.clip' });
+    expect(state.youtube.uploadYouTubeVideo).not.toHaveBeenCalled();
+    expect(Object.keys(state.db.objects)).toEqual([]);
+  });
+
   it('keeps the visibility chosen for a video for later: an unlisted one goes up unlisted at its time', async () => {
     const outcome = await publishTo(who, youtubeAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, youtube: youtubeChoices({ privacy: 'unlisted' }) }), NOW);
     expect(outcome.status).toBe('scheduled');

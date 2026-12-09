@@ -11,6 +11,7 @@ import { oneLine } from '@/lib/text';
 
 import { markExpired, type ReachableAccount } from '../accounts';
 import type { ClipBytes } from '../clip-bytes';
+import { dropKeptCover } from '../kept-covers';
 import { platformErrorKey, platformLogLine, type PlatformError } from '../platform-error';
 import { settlePublication } from '../publications';
 
@@ -71,6 +72,16 @@ export async function refused(orgId: string, account: ReachableAccount, error: P
   if (error.kind === 'expired') await markExpired(orgId, account.id, error.detail);
   else console.error(`[publishing] a clip was not sent to ${account.platform}: ${platformLogLine(error)}`);
   return settle('failed', platformErrorKey(error));
+}
+
+/**
+ * A send that ends before its platform has taken the publication's cover: written up first, then the cover it kept
+ * let go (ADR-151), since no later step of that send is left to let it go.
+ */
+export async function ended(orgId: string, publicationId: string, settled: Promise<PublishOutcome>): Promise<PublishOutcome> {
+  const outcome = await settled;
+  await dropKeptCover(orgId, publicationId);
+  return outcome;
 }
 
 /**

@@ -15,7 +15,7 @@ import type { YouTubeCategory, YouTubeLanguage, YouTubeOptions } from '../option
 import { platformErrorKey, platformLogLine, type PlatformError } from '../platform-error';
 import { settlePublication } from '../publications';
 
-import { iso, keptUnder, ONCE_A_MINUTE_MS, openClip, optionalCover, refused, restedFor, unread } from './shared';
+import { ended, iso, keptUnder, ONCE_A_MINUTE_MS, openClip, optionalCover, refused, restedFor, unread } from './shared';
 import type { AdvanceStep, Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
@@ -53,17 +53,9 @@ const fieldsOf = (options: YouTubeOptions): YouTubeVideoFields => ({
 /** The clip uploaded with what was chosen; YouTube processes it, then it is up. */
 async function upload({ orgId, account, clip, publicationId, settle }: SendStep, options: YouTubeOptions): Promise<PublishOutcome> {
   const bytes = await openClip(clip);
-  if (!bytes) {
-    const outcome = await settle('failed', 'pub.err.clip');
-    await dropKeptCover(orgId, publicationId);
-    return outcome;
-  }
+  if (!bytes) return ended(orgId, publicationId, settle('failed', 'pub.err.clip'));
   const sent = await uploadYouTubeVideo({ token: account.token, clip: bytes, fields: fieldsOf(options) });
-  if (!sent.ok) {
-    const outcome = await refused(orgId, account, sent.error, settle);
-    await dropKeptCover(orgId, publicationId);
-    return outcome;
-  }
+  if (!sent.ok) return ended(orgId, publicationId, refused(orgId, account, sent.error, settle));
   return settle('processing', null, { external_id: sent.value.videoId });
 }
 
