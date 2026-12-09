@@ -109,7 +109,7 @@ export const RULE_LINES: Readonly<Record<ConnectApp, readonly MessageKey[]>> = {
   tiktok: ['pub.rules.once', 'pub.rules.tiktok', 'pub.rules.tiktokReview'],
   snapchat: ['pub.rules.once', 'pub.rules.snapchat', 'pub.rules.snapchatReview'],
   x: ['pub.rules.once', 'pub.rules.x', 'pub.rules.xWeight'],
-  pinterest: ['pub.rules.once', 'pub.rules.pinterest', 'pub.rules.pinterestNow'],
+  pinterest: ['pub.rules.once', 'pub.rules.pinterest', 'pub.rules.pinterestLater'],
   vimeo: ['pub.rules.once', 'pub.rules.vimeo', 'pub.rules.vimeoReady'],
 };
 

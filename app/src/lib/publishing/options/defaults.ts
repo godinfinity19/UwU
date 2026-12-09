@@ -39,6 +39,8 @@ export function defaultYouTube(): YouTubeOptions {
     license: 'youtube',
     paidPromotion: false,
     notifySubscribers: true,
+    language: null,
+    translations: [],
   };
 }
 

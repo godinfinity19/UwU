@@ -5,6 +5,7 @@ vi.mock('server-only', () => ({}));
 const { googleAuthorizeUrl, googleErrorOf, exchangeGoogleCode, renewGoogleToken, YOUTUBE_UPLOAD_SCOPE } = await import('./google');
 const { youtubeInsertBody, uploadStartUrl, isUploadSession, youtubeStateOf, uploadYouTubeVideo, readOwnChannel } = await import('./videos');
 const { listYouTubeCategories } = await import('./categories');
+const { listYouTubeLanguages } = await import('./languages');
 
 /**
  * YouTube at its boundary (ADR-118), against Google's own pages (read 2026-11-18): the consent dialog asks for
@@ -106,7 +107,7 @@ describe('the token endpoint', () => {
 });
 
 /** A video as YouTube's own upload starts one (ADR-153): the default category, the standard licence, subscribers told. */
-const PLAIN = { category: null, license: 'youtube' as const, paidPromotion: false, notifySubscribers: true };
+const PLAIN = { category: null, license: 'youtube' as const, paidPromotion: false, notifySubscribers: true, language: null, translations: [] };
 
 describe('youtubeInsertBody', () => {
   const fields = { title: 'New in the shop', description: 'Words #sale', tags: ['shop', 'sale'], privacy: 'public' as const, madeForKids: false, syntheticMedia: false, ...PLAIN };
@@ -137,6 +138,29 @@ describe('youtubeInsertBody', () => {
     expect(body.snippet).not.toHaveProperty('categoryId');
     expect(body).not.toHaveProperty('paidProductPlacementDetails');
   });
+
+  it('sends the words in each other language under its code, and says which language the title is in (ADR-155)', () => {
+    const body = youtubeInsertBody({
+      ...fields,
+      language: 'ar',
+      translations: [
+        { language: 'en', title: 'New in the shop', description: 'Words #sale' },
+        { language: 'es-419', title: 'Nuevo en la tienda', description: '' },
+      ],
+    });
+    expect(body.snippet).toMatchObject({ defaultLanguage: 'ar' });
+    expect(body.localizations).toEqual({
+      en: { title: 'New in the shop', description: 'Words #sale' },
+      'es-419': { title: 'Nuevo en la tienda', description: '' },
+    });
+  });
+
+  it('says the language of the words when it is known, and sends no other language when none was written', () => {
+    const body = youtubeInsertBody({ ...fields, language: 'ar' });
+    expect(body.snippet).toMatchObject({ defaultLanguage: 'ar' });
+    expect(body).not.toHaveProperty('localizations');
+    expect(youtubeInsertBody(fields).snippet).not.toHaveProperty('defaultLanguage');
+  });
 });
 
 describe('uploadStartUrl', () => {
@@ -153,6 +177,13 @@ describe('uploadStartUrl', () => {
       part: 'snippet,status,paidProductPlacementDetails',
       notifySubscribers: 'false',
     });
+  });
+
+  it('names the localizations part only when the body holds words in another language (ADR-155)', () => {
+    const translated = { ...fields, language: 'ar', translations: [{ language: 'en', title: 'T', description: '' }] };
+    expect(params(uploadStartUrl(translated)).part).toBe('snippet,status,localizations');
+    // the language of the words alone rides in the snippet: no part of its own
+    expect(params(uploadStartUrl({ ...fields, language: 'ar' })).part).toBe('snippet,status');
   });
 });
 
@@ -273,5 +304,58 @@ describe('listYouTubeCategories (ADR-153)', () => {
     ]);
     expect(await listYouTubeCategories('access-1', 'en')).toMatchObject({ ok: false, error: { kind: 'malformed' } });
     expect(await listYouTubeCategories('access-1', 'en')).toMatchObject({ ok: false });
+  });
+});
+
+describe('listYouTubeLanguages (ADR-155)', () => {
+  it('asks for the languages YouTube’s own site supports, named in the reader’s language', async () => {
+    const calls = fakeFetch([
+      () =>
+        json({
+          items: [
+            { id: 'ar', snippet: { hl: 'ar', name: 'العربية' } },
+            { id: 'en-GB', snippet: { hl: 'en-GB', name: 'الإنجليزية (المملكة المتحدة)' } },
+            { id: 'es-419', snippet: { hl: 'es-419', name: 'الإسبانية (أمريكا اللاتينية)' } },
+          ],
+        }),
+    ]);
+    expect(await listYouTubeLanguages('access-1', 'ar')).toEqual({
+      ok: true,
+      value: [
+        { code: 'ar', name: 'العربية' },
+        { code: 'en-GB', name: 'الإنجليزية (المملكة المتحدة)' },
+        { code: 'es-419', name: 'الإسبانية (أمريكا اللاتينية)' },
+      ],
+    });
+    const url = new URL(calls[0]?.url ?? '');
+    expect(url.origin + url.pathname).toBe('https://www.googleapis.com/youtube/v3/i18nLanguages');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ part: 'snippet', hl: 'ar' });
+    // the token travels in a header, never in the address
+    expect(calls[0]?.url).not.toContain('access-1');
+    expect((calls[0]?.init.headers as Record<string, string>).authorization).toBe('Bearer access-1');
+  });
+
+  it('leaves out a code a video’s words could not be keyed by, and keeps the rest of the list', async () => {
+    fakeFetch([
+      () =>
+        json({
+          items: [
+            { id: 'x', snippet: { hl: 'ar"},"x":{"y":"', name: 'X' } },
+            { id: 'long', snippet: { hl: 'de', name: 'D'.repeat(121) } },
+            { id: 'unnamed', snippet: { hl: 'tr', name: '  ' } },
+            { id: 'fr', snippet: { hl: 'fr', name: 'French' } },
+          ],
+        }),
+    ]);
+    expect(await listYouTubeLanguages('access-1', 'en')).toEqual({ ok: true, value: [{ code: 'fr', name: 'French' }] });
+  });
+
+  it('refuses an answer that is not a list of languages, and reads Google’s refusals as the shared kinds', async () => {
+    fakeFetch([
+      () => json({ items: [{ id: 'ar', snippet: { hl: 7, name: 'X' } }] }),
+      () => json({ error: { code: 403, message: 'Quota exceeded', errors: [{ reason: 'quotaExceeded' }] } }, 403),
+    ]);
+    expect(await listYouTubeLanguages('access-1', 'en')).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+    expect(await listYouTubeLanguages('access-1', 'en')).toMatchObject({ ok: false, error: { kind: 'limit' } });
   });
 });

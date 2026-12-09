@@ -11,7 +11,7 @@ import type { InstagramOptions } from '../options/types';
 import { platformErrorKey, platformLogLine } from '../platform-error';
 import { settlePublication } from '../publications';
 
-import { iso, keptUnder, metaAuthFor, ONCE_A_MINUTE_MS, openClip, refused, restedFor, unread } from './shared';
+import { iso, keptUnder, metaAuthFor, ONCE_A_MINUTE_MS, openClip, optionalCover, refused, restedFor, unread } from './shared';
 import type { AdvanceStep, Delivery, Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
@@ -82,7 +82,7 @@ function instagramCover(delivery: Delivery): Uint8Array | null {
 const prepared = (options: InstagramOptions, words: string, cover: Uint8Array | null = null): Prepared => ({
   words,
   keep: { instagram: options },
-  cover,
+  cover: optionalCover(cover),
   send: (step) => sendToInstagram(step, options, words),
 });
 

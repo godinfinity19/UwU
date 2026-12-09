@@ -3,6 +3,7 @@ import {
   hasAngleBrackets,
   hashtagsIn,
   isHttpLink,
+  languageRepeats,
   mentionsIn,
   normalizeHandle,
   normalizeHashtag,
@@ -12,6 +13,7 @@ import {
   withHashtags,
   xWeight,
   youtubeTagsChars,
+  youtubeWordsFit,
 } from '@/lib/publishing/options/compose';
 import { defaultTikTokOptions, TIKTOK_INBOX_DRAFT } from '@/lib/publishing/options/defaults';
 import { FACEBOOK, INSTAGRAM, PINTEREST, SNAPCHAT, TIKTOK, VIMEO, X_POST, YOUTUBE, type TikTokPrivacy, type VimeoPrivacy } from '@/lib/publishing/options/limits';
@@ -191,20 +193,35 @@ export function youtubeCounts(options: YouTubeOptions): { readonly descriptionBy
   return { descriptionBytes: utf8Bytes(text), hashtags: hashtagsIn(text), tagsChars: youtubeTagsChars(options.tags) };
 }
 
-/** Why a YouTube video's details cannot be sent as they are, or null when they can. */
+/**
+ * Why a YouTube video's details cannot be sent as they are, or null when they can. Its words in another language
+ * (ADR-155) are held to what its own are: a title, no `<` or `>`, and YouTube's limits with the video's hashtags after
+ * each description. YouTube also asks which language the title is in before it takes another, and keys the others by
+ * their language, so each is kept once.
+ */
 export function youtubeProblem(options: YouTubeOptions): Problem | null {
+  const { translations } = options;
+  const worded = [options, ...translations];
   if (options.title.trim() === '') return { key: 'pub.window.youtubeTitle' };
-  if (hasAngleBrackets(options.title) || hasAngleBrackets(options.description)) return { key: 'pub.window.youtubeBrackets' };
-  const counts = youtubeCounts(options);
+  if (translations.some((translation) => translation.title.trim() === '')) return { key: 'pub.window.youtubeTranslationTitle' };
+  if (worded.some(({ title, description }) => hasAngleBrackets(title) || hasAngleBrackets(description))) return { key: 'pub.window.youtubeBrackets' };
+  if (translations.length > 0 && options.language === null) return { key: 'pub.window.youtubeLanguage' };
+  if (languageRepeats(options.language, translations.map((translation) => translation.language))) return { key: 'pub.window.youtubeLanguageTwice' };
   const over =
-    options.title.length > YOUTUBE.titleMax ||
-    counts.descriptionBytes > YOUTUBE.descriptionBytesMax ||
-    counts.tagsChars > YOUTUBE.tagsCharsMax ||
+    worded.some(({ title, description }) => title.length > YOUTUBE.titleMax || !youtubeWordsFit(description, options.hashtags)) ||
+    translations.length > YOUTUBE.translationsMax ||
+    youtubeTagsChars(options.tags) > YOUTUBE.tagsCharsMax ||
     options.tags.length > YOUTUBE.tagsMax ||
-    options.hashtags.length > YOUTUBE.hashtagsMax ||
-    counts.hashtags > YOUTUBE.hashtagsInTextMax;
+    options.hashtags.length > YOUTUBE.hashtagsMax;
   return over ? overLimit('YouTube') : null;
 }
+
+/** A YouTube video's choices as they are sent: its title and each language's trimmed, as the server reads them. */
+const youtubeAsSent = (options: YouTubeOptions): YouTubeOptions => ({
+  ...options,
+  title: options.title.trim(),
+  translations: options.translations.map((translation) => ({ ...translation, title: translation.title.trim() })),
+});
 
 /** A TikTok caption's length as it is sent: its words, then the hashtags it does not already hold. */
 export function tiktokCount(options: TikTokDraft): number {
@@ -248,16 +265,15 @@ export function pinterestCount(options: PinterestOptions): number {
   return withHashtags(options.description, options.hashtags).length;
 }
 
-/** What a Pin's check needs beyond its words: the Pinterest accounts turned on, whether it is for later, and its cover. */
-export type PinContext = { readonly accountIds: readonly string[]; readonly scheduled: boolean; readonly hasCover: boolean };
+/** What a Pin's check needs beyond its words: the Pinterest accounts turned on, and its cover. */
+export type PinContext = { readonly accountIds: readonly string[]; readonly hasCover: boolean };
 
 /**
- * Why a Pin cannot be sent as it is, or null when it can: a board for each Pinterest account turned on, now and not
- * later (its cover is never kept), a cover, a full link, and words within Pinterest's limits.
+ * Why a Pin cannot be sent as it is, or null when it can: a board for each Pinterest account turned on, a cover (a
+ * Pin for later keeps the one it was given until its time, ADR-156), a full link, and words within Pinterest's limits.
  */
 export function pinterestProblem(options: PinterestOptions, context: PinContext): Problem | null {
   if (context.accountIds.some((id) => !options.boards[id])) return { key: 'pub.window.pinterestBoard' };
-  if (context.scheduled) return { key: 'pub.window.pinterestNow' };
   if (!context.hasCover) return { key: 'pub.window.pinterestCover' };
   if (options.link !== '' && !isHttpLink(options.link)) return { key: 'pub.window.pinterestLink' };
   const over =
@@ -352,7 +368,7 @@ export function buildRequest(
   if (accountIds.length === 0) return { ok: false, key: 'pub.window.none' };
   const on = new Set(accountIds.map((id) => usable.get(id)?.platform));
   const pinterestIds = accountIds.filter((id) => usable.get(id)?.platform === 'pinterest');
-  const pinContext = { accountIds: pinterestIds, scheduled: draft.when.mode === 'schedule', hasCover: context.hasPinterestCover };
+  const pinContext = { accountIds: pinterestIds, hasCover: context.hasPinterestCover };
 
   const facebook = on.has('facebook') ? { ...draft.facebook, cover: context.hasCover } : null;
   if (facebook && !facebookFits(facebook)) return { ok: false, ...overLimit('Facebook') };
@@ -370,7 +386,7 @@ export function buildRequest(
   const when = whenOf(draft.when, context.nowMs);
   if (typeof when === 'string') return { ok: false, key: when };
   // a YouTube video for later goes up at its time with the visibility that was chosen (ADR-129)
-  const youtube = on.has('youtube') ? { ...draft.youtube, title: draft.youtube.title.trim() } : null;
+  const youtube = on.has('youtube') ? youtubeAsSent(draft.youtube) : null;
   const tiktok = on.has('tiktok') ? tiktokRequestOf(draft.tiktok) : null;
   // a Story carries no words: none are sent for it
   const snapchat = on.has('snapchat') ? (draft.snapchat.kind === 'story' ? { ...draft.snapchat, description: '', hashtags: [] } : draft.snapchat) : null;

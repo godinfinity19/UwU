@@ -57,11 +57,15 @@ export async function publishTo(who: Who, account: ReachableAccount, clip: Clip,
   });
   if (isFailure(claim)) return failed(claim.key);
   if (claim.kind === 'already') return { accountId: account.id, status: claim.status, key: 'pub.err.already' };
-  // a cover the platform takes after the send waits under the publication; one that cannot wait is left to the
-  // platform's own choice, and never stops the clip (ADR-151)
-  if (prepared.cover) await keepCover(who.orgId, claim.id, prepared.cover);
+  const settle = settler(who.orgId, claim.id, account.id);
+  if (prepared.cover) {
+    const kept = await keepCover(who.orgId, claim.id, prepared.cover.bytes);
+    // a cover the platform can do without is left to its own choice (ADR-151); a publication that cannot go without
+    // the one it was to keep ends here, before anything waits for it (ADR-156)
+    if (!kept && prepared.cover.needed) return settle('failed', 'pub.err.coverNotKept');
+  }
   if (heldHere) return { accountId: account.id, status: 'scheduled', key: null };
-  return prepared.send({ orgId: who.orgId, account, clip, publicationId: claim.id, settle: settler(who.orgId, claim.id, account.id) }, at);
+  return prepared.send({ orgId: who.orgId, account, clip, publicationId: claim.id, settle }, at);
 }
 
 // ── what a platform holds, moved on ──────────────────────────────────────────

@@ -2,14 +2,15 @@
 
 import type { JSX } from 'react';
 
-import { fail, ok } from '@/lib/action-result';
+import { fail, ok, type Found } from '@/lib/action-result';
 import type { ClipsAutomationView, SourceChoice, StoryAutomationView } from '@/lib/automation/automations';
 import type { SourceVideo } from '@/lib/automation/sources';
 import { defaultClipsSettings, defaultStoriesSettings, type ClipsSettings, type StoriesSettings } from '@/lib/automation/settings';
 import type { WrittenWords } from '@/lib/editor/words';
+import { hasFacts, type AccountFacts, type AccountFactsById, type FactPlatform, type FactsFor } from '@/lib/publishing/account-facts';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
-import type { PinterestBoard, TikTokCreator, YouTubeCategory } from '@/lib/publishing/options/types';
+import type { PinterestBoard, TikTokCreator, YouTubeCategory, YouTubeLanguage } from '@/lib/publishing/options/types';
 import {
   CLIPS_FAILED,
   CLIPS_RUNNING,
@@ -361,6 +362,35 @@ const YOUTUBE_CATEGORIES: readonly YouTubeCategory[] = [
   { id: '27', title: 'Education' },
 ];
 
+/** A few of the languages YouTube lists, as it names them in English (ADR-155). */
+const YOUTUBE_LANGUAGES: readonly YouTubeLanguage[] = [
+  { code: 'ar', name: 'Arabic' },
+  { code: 'en', name: 'English' },
+  { code: 'fr', name: 'French' },
+  { code: 'de', name: 'German' },
+  { code: 'es-419', name: 'Spanish (Latin America)' },
+  { code: 'tr', name: 'Turkish' },
+  { code: 'ur', name: 'Urdu' },
+];
+
+/** What the window reads of a fixture account as it opens, by its platform (ADR-155). */
+const FIXTURE_FACTS: { readonly [P in FactPlatform]: FactsFor<P> } = {
+  tiktok: { platform: 'tiktok', creator: CREATOR },
+  pinterest: { platform: 'pinterest', boards: BOARDS },
+  vimeo: { platform: 'vimeo', views: VIMEO_VIEWS },
+  youtube: { platform: 'youtube', categories: YOUTUBE_CATEGORIES, languages: YOUTUBE_LANGUAGES },
+};
+
+/** The fixture's answer for the accounts a window asks about: each by its platform, as the server answers. */
+function fixtureFacts(accountIds: readonly string[]): AccountFactsById {
+  const answers: Record<string, Found<AccountFacts>> = {};
+  for (const accountId of accountIds) {
+    const platform = PUBLISHING.accounts.find((account) => account.id === accountId)?.platform;
+    if (platform && hasFacts(platform)) answers[accountId] = ok(FIXTURE_FACTS[platform]);
+  }
+  return answers;
+}
+
 /** What the fixture writer hands back for one platform: Arabic, as a customer's clip would be written for. */
 const WRITTEN: WrittenWords = {
   title: 'اللي خانك مايستاهلش دمعة',
@@ -556,10 +586,7 @@ function previewSource(writerReady = true): ClipsSource {
       },
       advance: async (runId) => ok({ publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
       cancel: async () => ok({ publications: PUBLISHING.publications.filter((publication) => publication.status !== 'scheduled') }),
-      creator: async () => ok(CREATOR),
-      boards: async () => ok(BOARDS),
-      vimeoViews: async () => ok(VIMEO_VIEWS),
-      youtubeCategories: async () => ok(YOUTUBE_CATEGORIES),
+      facts: async (accountIds) => ok(fixtureFacts(accountIds)),
       mentions: async () => ok({ suggestions: MENTIONS }),
     },
     start: async () => ok({ runId: QUEUED }),

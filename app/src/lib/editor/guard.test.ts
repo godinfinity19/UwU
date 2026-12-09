@@ -151,6 +151,8 @@ describe('what fits here is what the server takes', () => {
       license: 'youtube',
       paidPromotion: false,
       notifySubscribers: true,
+      language: null,
+      translations: [],
     },
     tiktok: {
       caption: '',

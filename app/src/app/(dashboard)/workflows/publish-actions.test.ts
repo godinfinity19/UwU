@@ -41,6 +41,7 @@ const state = vi.hoisted(() => ({
   covers: { setReelCover: vi.fn() },
   tests: { createAbTest: vi.fn(), readAbTest: vi.fn() },
   stories: { publishPageStory: vi.fn(), startInstagramStory: vi.fn() },
+  pinterest: { listPinterestBoards: vi.fn() },
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined }));
@@ -48,6 +49,7 @@ vi.mock('@/lib/live/publish', () => ({ publishLive: async (...told: unknown[]) =
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/org/active', () => ({ getActiveOrg: async () => ({ orgId: ORG, role: state.role }) }));
+vi.mock('@/lib/locale-server', () => ({ readLocale: async () => 'en' }));
 vi.mock('@/lib/net/safe-url', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/net/safe-url')>()),
   assertPublicHttpUrl: async () => ({ ok: true }),
@@ -81,8 +83,12 @@ vi.mock('@/lib/meta/stories', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/meta/stories')>()),
   ...state.stories,
 }));
+vi.mock('@/lib/pinterest/posting', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/pinterest/posting')>()),
+  ...state.pinterest,
+}));
 
-const { advancePublications, cancelPublication, publishClip, readDestinations, readPublishing, setAsideDraft } = await import('./publish-actions');
+const { advancePublications, cancelPublication, publishClip, readDestinations, readPublishing, readWindowFacts, setAsideDraft } = await import('./publish-actions');
 
 /** What a person chose for a Page Reel, all left as it was but the words. */
 const facebookOptions = (description: string) => ({
@@ -807,6 +813,55 @@ describe('a clip’s draft, sent or set aside (ADR-143)', () => {
     expect(await setAsideDraft(DRAFT)).toEqual({ ok: true, value: { setAside: true } });
     expect(rowsOf('clip_drafts')[0]).toMatchObject({ status: 'discarded', request: {} });
     expectEveryQueryScoped();
+  });
+});
+
+describe('readWindowFacts (ADR-155)', () => {
+  const PINNER = 'a0000000-0000-4000-8000-000000000003';
+  const BOARDS = [{ id: '549755885175', name: 'New in' }];
+
+  beforeEach(() => {
+    rowsOf('publishing_accounts').push(
+      account({
+        id: PINNER,
+        platform: 'pinterest',
+        external_id: 'pins',
+        name: 'The shop on Pinterest',
+        token_ciphertext: 'sealed(pin-access)',
+        // a token good for hours: nothing here renews one (`accounts.test.ts` does)
+        token_expires_at: new Date(Date.now() + 2 * 60 * 60_000).toISOString(),
+        refresh_ciphertext: 'sealed(refresh)',
+        refresh_expires_at: null,
+      }),
+    );
+    state.pinterest.listPinterestBoards.mockReset();
+    state.pinterest.listPinterestBoards.mockResolvedValue({ ok: true, value: BOARDS });
+  });
+
+  it('lets no viewer read what a window reads of an account, and asks no platform for one', async () => {
+    state.role = 'viewer';
+    expect(await readWindowFacts([PINNER])).toMatchObject({ ok: false, key: 'err.forbidden' });
+    expect(state.db.queries).toHaveLength(0);
+    expect(state.pinterest.listPinterestBoards).not.toHaveBeenCalled();
+  });
+
+  it('reads the accounts asked about in one request, each once, and only inside the caller’s organisation', async () => {
+    const res = await readWindowFacts([PINNER, PINNER, FOREIGN]);
+    expect(res).toEqual({
+      ok: true,
+      value: { [PINNER]: { ok: true, value: { platform: 'pinterest', boards: BOARDS } }, [FOREIGN]: { ok: false, key: 'err.notFound' } },
+    });
+    expect(state.pinterest.listPinterestBoards).toHaveBeenCalledTimes(1);
+    expect(state.pinterest.listPinterestBoards).toHaveBeenCalledWith('pin-access');
+    expectEveryQueryScoped();
+  });
+
+  it('refuses what is not a list of account ids, and more accounts than a clip can go to', async () => {
+    const eleven = Array.from({ length: 11 }, (_, i) => `a0000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`);
+    for (const asked of ['all', [], ['not-an-id'], eleven, null]) {
+      expect(await readWindowFacts(asked), JSON.stringify(asked)).toMatchObject({ ok: false, key: 'err.invalid' });
+    }
+    expect(state.pinterest.listPinterestBoards).not.toHaveBeenCalled();
   });
 });
 

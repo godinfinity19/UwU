@@ -406,6 +406,7 @@ async function sendAll(
       const delivery: Delivery = {
         runId: run.id,
         when: { mode: 'schedule', at: at(slots[index] ?? nowMs) },
+        alone: true,
         facebook: null,
         instagram: null,
         youtube: null,

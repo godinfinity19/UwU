@@ -140,7 +140,15 @@ export async function scheduleClips(clips: ClipsJob, kit: StepKit, nowMs: number
     if (!facts) continue;
     const poster = draft.request.pinterest ? await posterOf(seen.door, seen.files, draft.clip) : null;
     const { runId, when: _when, accountIds, clip: _clip, stories: _stories, ...platforms } = draft.request;
-    const delivery: Delivery = { runId, when: { mode: 'schedule', at: at(slots[index] ?? nowMs) }, ...platforms, stories: null, covers: { main: null, versions: [], pinterest: poster } };
+    const delivery: Delivery = {
+      runId,
+      when: { mode: 'schedule', at: at(slots[index] ?? nowMs) },
+      // the timeline sends this clip: nobody chose this publication
+      alone: true,
+      ...platforms,
+      stories: null,
+      covers: { main: null, versions: [], pinterest: poster },
+    };
     const clip = { door: seen.door, engineRunId: seen.files, n: draft.clip, reportedBytes: facts.bytes, seconds: facts.seconds };
     for (const accountId of accountIds) {
       const account = await reachAccount(job.org_id, accountId, nowMs);

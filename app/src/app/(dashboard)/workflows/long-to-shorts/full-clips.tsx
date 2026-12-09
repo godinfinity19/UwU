@@ -23,6 +23,7 @@ import { SpringSelect } from '@/components/ui/SpringSelect';
 import { Switch } from '@/components/ui/Switch';
 
 import { useClipsSource } from '../clips-source';
+import { factOf, readOf, type FactsAnswer } from '../publish/account-reads';
 import { fromLocalInput, toLocalInput } from '../publish/draft';
 import { GapField } from '../publish/gap-field';
 import { ScheduleWheel } from '../publish/schedule-wheel';
@@ -346,11 +347,15 @@ function PinBoard({ account, board, onBoard }: { account: ClipAccount; board: st
 
   useEffect(() => {
     let live = true;
-    void publishing.boards(account.id).then((answer) => {
+    const keep = (answer: FactsAnswer): void => {
       if (!live) return;
-      if (answer.ok) setBoards(answer.value);
-      else setProblem(answer.key);
-    });
+      const own = factOf(readOf(account.id, answer), 'pinterest', (facts) => facts.boards);
+      if (own.status === 'ready') setBoards(own.value);
+      // an answer always ends the wait: one with no board to offer says so, as one that failed says why
+      else setProblem(own.status === 'failed' ? own.key : 'err.unexpected');
+    };
+    // no answer at all (the network, a deploy in between) reads as a platform that could not be reached
+    void publishing.facts([account.id]).then(keep, () => keep(null));
     return () => {
       live = false;
     };

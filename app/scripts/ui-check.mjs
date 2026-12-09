@@ -243,6 +243,12 @@ const historyTab = () => ({ css: '[role="tab"][id$="-history"]' });
 const platformTab = (/** @type {string} */ platform) => ({ css: `[role="dialog"] [role="tab"]:has-text("${platform} ·")` });
 /** The switch that turns the shown account on, the first switch of its panel. */
 const publishHere = () => ({ css: '[role="dialog"] [role="switch"]' });
+/**
+ * An option of the list that is open. A closed list keeps its options in the page, unseen but with a size of their
+ * own, and two lists of one panel may offer the same name (the language of a title, and a language to add): an
+ * option found by its name alone is the first of them, which may sit in a list nobody opened.
+ */
+const openOption = (/** @type {string} */ name) => ({ css: `[role="dialog"] [role="combobox"][aria-expanded="true"] ~ * [role="option"]:has-text("${name}")` });
 /** The round button on a clip's card that plays it, named for the first clip. @param {'en' | 'ar'} l */
 const playClip = (l) => ({ name: label(l, 'clips.card.play').replace('{which}', label(l, 'clips.clip.which').replace('{n}', '1')) });
 /**
@@ -282,10 +288,25 @@ const PANELS = [
   { platform: 'Instagram', inside: () => [platformTab('Instagram')] },
   ...['YouTube', 'TikTok', 'Snapchat', 'X', 'Pinterest', 'Vimeo'].map((platform) => ({ platform, inside: () => [platformTab(platform), publishHere()] })),
   { platform: 'TikTok, as a draft', inside: tiktokDraft },
+  // Facebook's folded options unfolded (ADR-117): the window shows Facebook first and on, and its "Who sees it" is
+  // the one group there under a heading of its own, which no face had opened (ISSUES `CL-170`)
+  { platform: 'Facebook, its advanced options', inside: (/** @type {'en' | 'ar'} */ l) => [{ name: label(l, 'pub.window.advanced'), expanded: false }] },
   // YouTube's folded options unfolded (ADR-153): its category list as YouTube names it, its licence, its two switches
   {
     platform: 'YouTube, its advanced options',
     inside: (/** @type {'en' | 'ar'} */ l) => [platformTab('YouTube'), publishHere(), { name: label(l, 'pub.window.advanced'), expanded: false }],
+  },
+  // YouTube's languages (ADR-155): one added from the list as YouTube names it (the fixture's is in English in both
+  // languages), so its own title and description are measured, and the title's language is seen asked for
+  {
+    platform: 'YouTube, a language added',
+    inside: (/** @type {'en' | 'ar'} */ l) => [
+      platformTab('YouTube'),
+      publishHere(),
+      { name: label(l, 'pub.window.advanced'), expanded: false },
+      { css: `[role="dialog"] [role="combobox"]:has-text("${label(l, 'pub.f.languageAdd')}")` },
+      openOption('French'),
+    ],
   },
 ];
 /**

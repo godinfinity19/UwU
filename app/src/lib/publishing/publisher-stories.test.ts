@@ -90,6 +90,7 @@ const clip = (seconds: number | null = 30) => ({ door: { baseUrl: 'https://n8n.s
 const delivery = (overrides: Row = {}) => ({
   runId: RUN,
   when: { mode: 'now' as const },
+  alone: false,
   facebook: null,
   instagram: null,
   youtube: null,

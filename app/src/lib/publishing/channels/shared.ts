@@ -14,7 +14,7 @@ import type { ClipBytes } from '../clip-bytes';
 import { platformErrorKey, platformLogLine, type PlatformError } from '../platform-error';
 import { settlePublication } from '../publications';
 
-import type { Clip, PublishOutcome, Settle } from './types';
+import type { Clip, CoverToKeep, PublishOutcome, Settle } from './types';
 
 /**
  * ── What every channel does the same way ─────────────────────────────────────
@@ -106,6 +106,9 @@ export function keptUnder<T>(kept: unknown, platform: string, schema: z.ZodType<
   const parsed = schema.safeParse(own);
   return parsed.success ? parsed.data : null;
 }
+
+/** A cover the platform can do without: kept when it can be, and left to the platform's own choice when it cannot (ADR-151). */
+export const optionalCover = (bytes: Uint8Array | null): CoverToKeep | null => (bytes ? { bytes, needed: false } : null);
 
 /** An instant as the rows keep it. */
 export const iso = (ms: number): string => new Date(ms).toISOString();

@@ -12,6 +12,7 @@ import { Agreement, AgreementLink } from './agreement';
 import { youtubeCounts } from './draft';
 import { CountedField, FieldGroup, FieldNotes, SelectField, SwitchField, TagsField } from './fields';
 import { Rise } from './motion';
+import { YouTubeLanguages, type LanguagesRead } from './youtube-languages';
 
 /** A YouTube account's categories, read as the window opens (ADR-153). */
 export type CategoriesRead = AccountRead<readonly YouTubeCategory[]>;
@@ -26,9 +27,9 @@ const DEFAULT_CATEGORY = 'default';
  * counts it (an Arabic letter takes two) with the hashtags added to it, the tags, who can watch, and whether it is made
  * for children (YouTube asks every video); then what publishing agrees to, YouTube's Terms of Service, which its API
  * Services policies ask the product to link. A vertical clip of 3 minutes or less shows as a Short by itself. Folded
- * under "Advanced" (ADR-153): the category, the licence, paid promotion, whether subscribers are told, and altered or
- * synthetic content. YouTube publishes a scheduled video as public at its time, so the visibility says so while the
- * window schedules.
+ * under "Advanced" (ADR-153): the category, the licence, paid promotion, whether subscribers are told, altered or
+ * synthetic content, and the video's languages (`youtube-languages.tsx`, ADR-155). YouTube publishes a scheduled video
+ * as public at its time, so the visibility says so while the window schedules.
  */
 
 const INK = PLATFORMS.youtube.ink;
@@ -152,9 +153,10 @@ function CategoryField({ value, onChange, categories }: { value: string | null; 
 
 /**
  * What a YouTube video can also be set to, folded until it is wanted (ADR-153): its category, as YouTube names them;
- * its licence; whether it holds paid promotion; whether the subscribers are told; altered or synthetic content.
+ * its licence; whether it holds paid promotion; whether the subscribers are told; altered or synthetic content; and
+ * its words in other languages (ADR-155).
  */
-export function YouTubeAdvanced({ options, onChange, categories }: Options & { categories: CategoriesRead }) {
+export function YouTubeAdvanced({ options, onChange, categories, languages }: Options & { categories: CategoriesRead; languages: LanguagesRead }) {
   const t = useT();
   const set = <K extends keyof YouTubeOptions>(key: K, value: YouTubeOptions[K]): void => onChange({ ...options, [key]: value });
   return (
@@ -190,6 +192,7 @@ export function YouTubeAdvanced({ options, onChange, categories }: Options & { c
           onColor={INK}
         />
       </FieldGroup>
+      <YouTubeLanguages options={options} onChange={onChange} languages={languages} />
       <FieldNotes platform="youtube" />
     </Advanced>
   );

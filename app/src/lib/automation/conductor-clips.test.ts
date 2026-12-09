@@ -215,6 +215,8 @@ describe('an automation’s clips on a timeline', () => {
     expect(state.publish).toHaveBeenCalledTimes(2);
     const deliveries = state.publish.mock.calls.map((call) => call[3] as { when: { mode: string; at: string } });
     expect(deliveries.every((delivery) => delivery.when.mode === 'schedule' && delivery.when.at === '2026-11-29T18:00:00.000Z')).toBe(true);
+    // nobody chose these publications: a platform that asks for a person's choice refuses them (Pinterest, ADR-156)
+    expect(state.publish.mock.calls.map((call) => (call[3] as { alone: boolean }).alone)).toEqual([true, true]);
     expect(state.publish.mock.calls.map((call) => (call[2] as { n: number }).n)).toEqual([1, 1]);
     expect(drafts().find((row) => row.clip === 1)).toMatchObject({ status: 'sent' });
     expect(drafts().find((row) => row.clip === 2)).toMatchObject({ status: 'ready' });

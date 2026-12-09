@@ -104,11 +104,17 @@ export type YouTubeVideoFields = {
   readonly license: YouTubeLicense;
   readonly paidPromotion: boolean;
   readonly notifySubscribers: boolean;
+  /** the language the title and the description are in, as YouTube lists it; null when nobody said */
+  readonly language: string | null;
+  /** the title and the description in other languages, each description with its hashtags, as they are sent */
+  readonly translations: readonly { readonly language: string; readonly title: string; readonly description: string }[];
 };
 
 /**
  * The video resource `videos.insert` is sent, with what was chosen (ADR-153). A paid promotion is declared only when it
  * is there: left out, the declaration stays unset, as the reference says, instead of saying "none" for the person.
+ * The words in other languages go under their codes (`localizations`), beside the language the title itself is in
+ * (`snippet.defaultLanguage`), which the reference asks for once there is another (read 2026-12-09, ADR-155).
  * Exported for its tests.
  */
 export function youtubeInsertBody(fields: YouTubeVideoFields): Record<string, unknown> {
@@ -121,8 +127,12 @@ export function youtubeInsertBody(fields: YouTubeVideoFields): Record<string, un
   const snippet: Record<string, unknown> = { title: fields.title, description: fields.description };
   if (fields.tags.length > 0) snippet.tags = [...fields.tags];
   if (fields.category) snippet.categoryId = fields.category;
+  if (fields.language) snippet.defaultLanguage = fields.language;
   const body: Record<string, unknown> = { snippet, status };
   if (fields.paidPromotion) body.paidProductPlacementDetails = { hasPaidProductPlacement: true };
+  if (fields.translations.length > 0) {
+    body.localizations = Object.fromEntries(fields.translations.map(({ language, title, description }) => [language, { title, description }]));
+  }
   return body;
 }
 
@@ -132,7 +142,7 @@ export function youtubeInsertBody(fields: YouTubeVideoFields): Record<string, un
  */
 export function uploadStartUrl(fields: YouTubeVideoFields): string {
   const url = new URL(UPLOAD_START);
-  const parts = ['snippet', 'status', ...(fields.paidPromotion ? ['paidProductPlacementDetails'] : [])];
+  const parts = ['snippet', 'status', ...(fields.paidPromotion ? ['paidProductPlacementDetails'] : []), ...(fields.translations.length > 0 ? ['localizations'] : [])];
   url.searchParams.set('part', parts.join(','));
   if (!fields.notifySubscribers) url.searchParams.set('notifySubscribers', 'false');
   return url.toString();

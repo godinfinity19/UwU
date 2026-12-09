@@ -301,6 +301,8 @@ describe('advanceJob: schedule', () => {
       [OWNER, INSTAGRAM, 1, '2026-11-29T09:00:00.000Z', true],
       [OWNER, INSTAGRAM, 2, '2026-11-29T10:00:00.000Z', true],
     ]);
+    // nobody chose these publications: each delivery says it goes alone (ADR-156)
+    expect(state.publish.mock.calls.every(([, , , delivery]) => delivery.alone === true)).toBe(true);
     expect(db.current.tables.automations?.[0]).toMatchObject({ last_slot_at: '2026-11-29T10:00:00.000Z' });
     expect(theJob()).toMatchObject({ step: 'done', last_error: null });
   });

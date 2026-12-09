@@ -1,0 +1,156 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
+
+/**
+ * What a publish window reads of its accounts as it opens, in one go (ADR-155): each account by its own platform, an
+ * account that cannot be read saying why without hiding the others, nothing of another organisation's, and the
+ * platforms asked together instead of one after another. An in-memory Supabase holds the accounts; each platform's
+ * own client is a stub at the edge of this code.
+ */
+
+const ORG = '11111111-1111-4111-8111-111111111111';
+const OTHER_ORG = '99999999-9999-4999-8999-999999999999';
+const CREATOR = 'a0000000-0000-4000-8000-000000000001';
+const PINNER = 'a0000000-0000-4000-8000-000000000002';
+const STUDIO = 'a0000000-0000-4000-8000-000000000003';
+const CHANNEL = 'a0000000-0000-4000-8000-000000000004';
+const PAGE = 'a0000000-0000-4000-8000-000000000005';
+const FOREIGN = 'a0000000-0000-4000-8000-000000000009';
+
+const NOW = Date.parse('2026-12-09T18:30:00.000Z');
+const IN_TWO_HOURS = new Date(NOW + 2 * 60 * 60_000).toISOString();
+
+const state = vi.hoisted(() => ({
+  db: null as unknown as FakeDatabase,
+  tiktok: { readTikTokCreator: vi.fn() },
+  pinterest: { listPinterestBoards: vi.fn() },
+  vimeo: { readVimeoRoom: vi.fn() },
+  categories: { listYouTubeCategories: vi.fn() },
+  languages: { listYouTubeLanguages: vi.fn() },
+}));
+
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
+vi.mock('@/lib/crypto/encryption', () => ({
+  encryptSecret: (plain: string) => `sealed(${plain})`,
+  decryptSecret: (sealed: string) => sealed.replace(/^sealed\((.*)\)$/, '$1'),
+}));
+vi.mock('@/lib/tiktok/posting', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/tiktok/posting')>()), ...state.tiktok }));
+vi.mock('@/lib/pinterest/posting', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/pinterest/posting')>()), ...state.pinterest }));
+vi.mock('@/lib/vimeo/videos', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/vimeo/videos')>()), ...state.vimeo }));
+vi.mock('@/lib/youtube/categories', () => state.categories);
+vi.mock('@/lib/youtube/languages', () => state.languages);
+
+const { readAccountFacts } = await import('./read-account-facts');
+
+const account = (id: string, platform: string, overrides: Row = {}): Row => ({
+  id,
+  org_id: ORG,
+  platform,
+  external_id: `external-${platform}`,
+  name: `The shop on ${platform}`,
+  handle: null,
+  parent_id: null,
+  token_ciphertext: `sealed(${platform}-access)`,
+  token_expires_at: IN_TWO_HOURS,
+  refresh_ciphertext: 'sealed(refresh)',
+  refresh_expires_at: null,
+  status: 'connected',
+  last_error: null,
+  ...overrides,
+});
+
+const CREATOR_SETTINGS = {
+  nickname: 'The shop',
+  username: 'theshop',
+  privacyOptions: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'],
+  commentDisabled: false,
+  duetDisabled: true,
+  stitchDisabled: false,
+  maxSeconds: 600,
+};
+const BOARDS = [{ id: '549755885175', name: 'New in' }];
+const CATEGORIES = [{ id: '22', title: 'People & Blogs' }];
+const LANGUAGES = [
+  { code: 'ar', name: 'Arabic' },
+  { code: 'en', name: 'English' },
+];
+
+beforeEach(() => {
+  state.db = fakeDatabase();
+  state.db.user = null;
+  state.db.tables.publishing_accounts = [
+    account(CREATOR, 'tiktok'),
+    account(PINNER, 'pinterest'),
+    // Vimeo's token lasts while it is used: no end and no refresh token
+    account(STUDIO, 'vimeo', { token_expires_at: null, refresh_ciphertext: null }),
+    account(CHANNEL, 'youtube'),
+    account(PAGE, 'facebook', { token_expires_at: null, refresh_ciphertext: null }),
+    account(FOREIGN, 'tiktok', { org_id: OTHER_ORG }),
+  ];
+  for (const fn of [state.tiktok, state.pinterest, state.vimeo, state.categories, state.languages].flatMap((client) => Object.values(client))) fn.mockReset();
+  state.tiktok.readTikTokCreator.mockResolvedValue({ ok: true, value: CREATOR_SETTINGS });
+  state.pinterest.listPinterestBoards.mockResolvedValue({ ok: true, value: BOARDS });
+  state.vimeo.readVimeoRoom.mockResolvedValue({ ok: true, value: { quota: { free: null, unit: null }, views: ['anybody', 'nobody'] } });
+  state.categories.listYouTubeCategories.mockResolvedValue({ ok: true, value: CATEGORIES });
+  state.languages.listYouTubeLanguages.mockResolvedValue({ ok: true, value: LANGUAGES });
+});
+
+describe('readAccountFacts', () => {
+  it('reads each account by its own platform, with that account’s own token, in the reader’s language', async () => {
+    expect(await readAccountFacts(ORG, [CREATOR, PINNER, STUDIO, CHANNEL], 'ar', NOW)).toEqual({
+      [CREATOR]: { ok: true, value: { platform: 'tiktok', creator: CREATOR_SETTINGS } },
+      [PINNER]: { ok: true, value: { platform: 'pinterest', boards: BOARDS } },
+      [STUDIO]: { ok: true, value: { platform: 'vimeo', views: ['anybody', 'nobody'] } },
+      [CHANNEL]: { ok: true, value: { platform: 'youtube', categories: CATEGORIES, languages: LANGUAGES } },
+    });
+    expect(state.tiktok.readTikTokCreator).toHaveBeenCalledWith('tiktok-access');
+    expect(state.pinterest.listPinterestBoards).toHaveBeenCalledWith('pinterest-access');
+    expect(state.vimeo.readVimeoRoom).toHaveBeenCalledWith('vimeo-access');
+    expect(state.categories.listYouTubeCategories).toHaveBeenCalledWith('youtube-access', 'ar');
+    expect(state.languages.listYouTubeLanguages).toHaveBeenCalledWith('youtube-access', 'ar');
+  });
+
+  it('says why an account could not be read, in our words, and still answers for the others', async () => {
+    state.pinterest.listPinterestBoards.mockResolvedValue({ ok: false, error: { kind: 'limit', detail: 'Too many requests' } });
+    const facts = await readAccountFacts(ORG, [PINNER, CREATOR], 'en', NOW);
+    expect(facts[PINNER]).toEqual({ ok: false, key: 'pub.err.limit' });
+    expect(facts[CREATOR]).toMatchObject({ ok: true, value: { platform: 'tiktok' } });
+  });
+
+  it('keeps an account whose reading broke to itself: it says so, the log says how, and the others still answer', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.pinterest.listPinterestBoards.mockRejectedValue(new Error('socket hang up'));
+    const facts = await readAccountFacts(ORG, [PINNER, CREATOR], 'en', NOW);
+    expect(facts[PINNER]).toEqual({ ok: false, key: 'err.unexpected' });
+    expect(facts[CREATOR]).toMatchObject({ ok: true, value: { platform: 'tiktok' } });
+    expect(said).toHaveBeenCalledWith(expect.stringContaining(PINNER), expect.any(Error));
+    said.mockRestore();
+  });
+
+  it('reads nothing of another organisation’s account, and asks its platform nothing', async () => {
+    const facts = await readAccountFacts(ORG, [FOREIGN], 'en', NOW);
+    expect(facts[FOREIGN]).toEqual({ ok: false, key: 'err.notFound' });
+    expect(state.tiktok.readTikTokCreator).not.toHaveBeenCalled();
+  });
+
+  it('leaves out an account whose platform has nothing to read, and asks nothing for it', async () => {
+    expect(await readAccountFacts(ORG, [PAGE, PINNER], 'en', NOW)).toEqual({ [PINNER]: { ok: true, value: { platform: 'pinterest', boards: BOARDS } } });
+  });
+
+  it('does not offer a YouTube account’s lists when either could not be read', async () => {
+    state.languages.listYouTubeLanguages.mockResolvedValue({ ok: false, error: { kind: 'limit', detail: 'quotaExceeded' } });
+    expect((await readAccountFacts(ORG, [CHANNEL], 'en', NOW))[CHANNEL]).toEqual({ ok: false, key: 'pub.err.limit' });
+  });
+
+  it('asks the platforms together: the second account is asked while the first has not answered', async () => {
+    let answerTikTok: (answer: unknown) => void = () => undefined;
+    state.tiktok.readTikTokCreator.mockReturnValue(new Promise((resolve) => (answerTikTok = resolve)));
+    const reading = readAccountFacts(ORG, [CREATOR, PINNER], 'en', NOW);
+    await vi.waitFor(() => expect(state.pinterest.listPinterestBoards).toHaveBeenCalled());
+    // Pinterest has been asked, and TikTok has still said nothing
+    answerTikTok({ ok: true, value: CREATOR_SETTINGS });
+    expect(Object.keys(await reading)).toEqual([CREATOR, PINNER]);
+  });
+});

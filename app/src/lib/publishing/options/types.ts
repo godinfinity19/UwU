@@ -73,10 +73,23 @@ export type YouTubeOptions = {
   readonly paidPromotion: boolean;
   /** the channel's subscribers are told of the new video, as YouTube does unless asked not to */
   readonly notifySubscribers: boolean;
+  /**
+   * the language the title and the description are written in, as YouTube lists it (`snippet.defaultLanguage`), or
+   * null when nobody said: YouTube asks for it once the words are given in another language too (ADR-155)
+   */
+  readonly language: string | null;
+  /** the title and the description in other languages: YouTube shows each viewer the one that matches them */
+  readonly translations: readonly YouTubeTranslation[];
 };
+
+/** A video's title and description in one more language, as `localizations` takes them (ADR-155). */
+export type YouTubeTranslation = { readonly language: string; readonly title: string; readonly description: string };
 
 /** A category a video can be put in, in the reader's language, as YouTube names it. */
 export type YouTubeCategory = { readonly id: string; readonly title: string };
+
+/** A language a video's words can be in, named in the reader's language, as YouTube lists it. */
+export type YouTubeLanguage = { readonly code: string; readonly name: string };
 
 /**
  * A post on TikTok (ADR-118), as its content sharing guidelines ask the post page to take it: the privacy chosen by

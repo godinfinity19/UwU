@@ -70,7 +70,18 @@ export const YOUTUBE = {
   hashtagsInTextMax: 60,
   /** a category id as `videoCategories.list` names them: digits */
   categoryIdMax: 4,
+  /**
+   * the title and the description in other languages (`localizations`): YouTube states no most (the videos
+   * reference, read 2026-12-09), so this is the product's own bound, kept well inside what one request carries
+   */
+  translationsMax: 20,
 } as const;
+
+/**
+ * A language as YouTube names one: a BCP-47 code, as short as `ar` and as long as `sr-Latn` or `es-419`
+ * (`i18nLanguages.list`, read 2026-12-09). It keys a video's words in that language (ADR-155).
+ */
+export const YOUTUBE_LANGUAGE_CODE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}$/;
 
 /** Who sees a YouTube video: chosen by the person; a scheduled one is private until its time. */
 export const YOUTUBE_PRIVACY = ['public', 'unlisted', 'private'] as const;

@@ -1,4 +1,4 @@
-import { SCHEDULE_WINDOW, STORY } from './limits';
+import { SCHEDULE_WINDOW, STORY, YOUTUBE } from './limits';
 
 /**
  * ── The words a clip is published with, as a person types them ──────────────
@@ -60,6 +60,21 @@ export function utf8Bytes(text: string): number {
 /** A YouTube title, description or tag may hold neither `<` nor `>`. */
 export function hasAngleBrackets(text: string): boolean {
   return /[<>]/.test(text);
+}
+
+/** Whether a YouTube description goes with these hashtags: inside its 5,000 bytes, and no more than 60 hashtags in all. */
+export function youtubeWordsFit(description: string, hashtags: readonly string[]): boolean {
+  const text = withHashtags(description, hashtags);
+  return utf8Bytes(text) <= YOUTUBE.descriptionBytesMax && hashtagsIn(text) <= YOUTUBE.hashtagsInTextMax;
+}
+
+/**
+ * Whether a language is written twice among a video's words: its own language and each other one, compared without
+ * case, as BCP-47 codes are. YouTube keys the other languages by their code, so a second one would overwrite the first.
+ */
+export function languageRepeats(own: string | null, others: readonly string[]): boolean {
+  const codes = [...(own === null ? [] : [own]), ...others].map((code) => code.toLowerCase());
+  return new Set(codes).size < codes.length;
 }
 
 /** A YouTube tag as typed, its spaces folded, or null when YouTube would not take it (empty, a comma, `<` or `>`). */
