@@ -292,9 +292,13 @@ const PANELS = [
   { platform: 'Instagram', inside: () => [platformTab('Instagram')] },
   ...['YouTube', 'TikTok', 'Snapchat', 'X', 'Pinterest', 'Vimeo'].map((platform) => ({ platform, inside: () => [platformTab(platform), publishHere()] })),
   { platform: 'TikTok, as a draft', inside: tiktokDraft },
-  // Facebook's folded options unfolded (ADR-117): the window shows Facebook first and on, and its "Who sees it" is
-  // the one group there under a heading of its own, which no face had opened (ISSUES `CL-170`)
-  { platform: 'Facebook, its advanced options', inside: (/** @type {'en' | 'ar'} */ l) => [{ name: label(l, 'pub.window.advanced'), expanded: false }] },
+  // Facebook's folded options unfolded (ADR-117): the window shows Facebook first, and its "Who sees it" is the one
+  // group there under a heading of its own, which no face had opened (ISSUES `CL-170`). Clip 1 is already up on the
+  // Page in the fixture, and a window ticks no account that holds its clip (`CL-174`), so Facebook is turned on first
+  {
+    platform: 'Facebook, its advanced options',
+    inside: (/** @type {'en' | 'ar'} */ l) => [publishHere(), { name: label(l, 'pub.window.advanced'), expanded: false }],
+  },
   // YouTube's folded options unfolded (ADR-153): its category list as YouTube names it, its licence, its two switches
   {
     platform: 'YouTube, its advanced options',
@@ -326,7 +330,8 @@ const PUBLISH_FACES = [
   { face: 'the cover step', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l)] },
   {
     face: 'a moment as the cover, and a platform’s own',
-    inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), coverWay(l, 'pub.cover.mode.frame'), { name: label(l, 'pub.cover.custom'), expanded: false }],
+    // Facebook (shown first, off since clip 1 is up on the Page) is turned on, so a platform has a cover of its own to unfold
+    inside: (/** @type {'en' | 'ar'} */ l) => [publishHere(), nextStep(l), coverWay(l, 'pub.cover.mode.frame'), { name: label(l, 'pub.cover.custom'), expanded: false }],
   },
   { face: 'a picture as the cover', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), coverWay(l, 'pub.cover.mode.upload')] },
   // the cinematic cover (ADR-151): its panel before anything is asked, then once the fixture's writer has painted it
@@ -338,7 +343,8 @@ const PUBLISH_FACES = [
   { face: 'the last step', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), nextStep(l)] },
   // a TikTok draft names where its words and cover are chosen, and how the creator finishes it (ADR-126)
   { face: 'the last step, with a TikTok draft', inside: (/** @type {'en' | 'ar'} */ l) => [...tiktokDraft(l), nextStep(l), nextStep(l)] },
-  { face: 'the sending', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), nextStep(l), publishAll()] },
+  // Facebook turned on first (clip 1 is up on the Page, so it opens off), then held to send
+  { face: 'the sending', inside: (/** @type {'en' | 'ar'} */ l) => [publishHere(), nextStep(l), nextStep(l), publishAll()] },
 ];
 /** @type {DialogCheck[]} */
 const DIALOGS = [
