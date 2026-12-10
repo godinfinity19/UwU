@@ -22,7 +22,9 @@ import { revokeGrant } from './sign-in';
  * `IDENTITY_EVERY_MS`. That read plus these ten days stays inside the policy's 30 (a test holds the sum).
  *
  * No person is present: the read of what is due runs across organisations, and each channel is then removed within
- * its own. A channel marked before `error_since` existed (0030) starts its ten days at its first minute here.
+ * its own. A channel already fallen when 0030 was applied took its last update as the time it fell (0030 wrote it),
+ * and `markExpired` gives every later fall its time; one still without a time starts its ten days at its first minute
+ * here, so none is kept for ever. Every channel forgotten leaves a line in the Worker's logs.
  */
 
 /** How long a channel whose sign-in stopped working is kept before it is forgotten. */
@@ -34,7 +36,7 @@ export const FORGETS_PER_MINUTE = 5;
 
 type Fallen = Pick<PublishingAccountRow, 'id' | 'org_id'>;
 
-/** A fallen channel marked before 0030 starts its ten days now, so none is kept for ever. */
+/** A fallen channel with no time (0030 and `markExpired` leave none, so this is a net) starts its ten days now. */
 async function startClocks(nowMs: number): Promise<void> {
   const admin = createSupabaseAdminClient();
   // nosemgrep: no-admin-client-query-without-org-filter — every organisation's fallen channels; each is removed within its own below
@@ -62,6 +64,8 @@ async function forgetOne(row: Fallen): Promise<boolean> {
     console.error(`[publishing] fallen channel ${row.id} could not be removed: ${removed.key}`);
     return false;
   }
+  // an automatic deletion leaves its trace, so a customer who asks where a channel went can be answered
+  console.warn(`[publishing] fallen channel ${row.id} of organisation ${row.org_id} was forgotten, ten days after its sign-in stopped`);
   try {
     await revokeGrant('youtube', removed.tokens);
   } catch (error) {
