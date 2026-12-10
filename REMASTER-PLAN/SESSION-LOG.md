@@ -14453,3 +14453,55 @@ entries:
     evidence: >-
       npm ls rimraf (eslint 8.57.1, file-entry-cache 6.0.1, flat-cache 3.2.0, rimraf 3.0.2).
 ```
+
+## 2026-12-10 · claude/storyx · Pull request 109, the forget lane's trace, and the privacy sentence it needs
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Opened pull request 109 for ADR-158, ADR-159, BUG-51 and their records, and dispatched nothing on GitHub.
+    why: >-
+      CI runs only when the owner asks (ADR-128), and a deploy waits for his word.
+    evidence: >-
+      https://github.com/godinfinity19/UwU/pull/109; npx vitest run on ca9d6d2 passed 235 files and 2495 tests.
+  - kind: measurement
+    what: >-
+      The forget lane of W-150 is live in production (4fe4a3b is in 2f48c4e) while section 7 of the privacy policy does
+      not name it; production held two connected YouTube channels and none fallen.
+    why: >-
+      The sentence for section 7 had to be drafted from what runs, and whether a deletion is due decides how soon.
+    evidence: >-
+      git merge-base --is-ancestor 4fe4a3b 2f48c4e; a count of publishing_accounts by platform and status, read only.
+  - kind: mistake
+    what: >-
+      Wrote in freshness.ts and in W-150 that a channel fallen before 0030 starts its ten days at its first minute,
+      without reading 0030, which dates every row already fallen from its last update.
+    why: >-
+      Found while drafting the privacy sentence; the comment and the record now say what the migration does.
+    evidence: >-
+      supabase/migrations/0030_account_identity.sql sets error_since to updated_at; ISSUES ME-217; ce9bd9c.
+  - kind: decision
+    what: >-
+      A forgotten channel now leaves one line in the Worker's logs naming its row and its organisation.
+    why: >-
+      An automatic deletion with no person present wrote a line only when it failed, so nobody could say where a
+      customer's channel went.
+    evidence: >-
+      ce9bd9c; the new test in freshness.test.ts failed before the line and passed after it.
+  - kind: decision
+    what: >-
+      Drafted a sentence for section 7 of the privacy policy and a clause for section 5, in both languages, and left
+      them unapplied in OWNER_TASKS item 6 of the pre-release list.
+    why: >-
+      Legal text changes only at the owner's word, with the current sentence quoted first.
+    evidence: >-
+      docs/OWNER_TASKS.md; app/src/app/(site)/privacy/page.tsx sections 5 and 7 unchanged.
+  - kind: deviation
+    what: >-
+      The reviewer's second n8n and media 0.9.0 on customer zero were not installed.
+    why: >-
+      SSH to the server times out again while its n8n answers through the tunnel; the owner fixes the firewall rule.
+    evidence: >-
+      ssh timed out on port 22; the n8n health address answered 200; OWNER_TASKS item 41.
+```
