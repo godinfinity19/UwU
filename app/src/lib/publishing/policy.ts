@@ -60,22 +60,29 @@ export type PolicyFamily = 'meta' | 'google' | 'tiktok' | 'x' | 'vimeo' | 'pinte
 const RETRY_AFTER = { header: 'retry-after', form: 'seconds-or-date' } as const;
 const READ = '2026-12-10';
 const META_RATE = 'https://developers.facebook.com/docs/graph-api/overview/rate-limiting/';
-const INSTAGRAM_PUBLISHING = 'https://developers.facebook.com/docs/instagram-platform/content-publishing/';
-const YOUTUBE_QUOTA = 'https://developers.google.com/youtube/v3/determine_quota_cost';
+const INSTAGRAM_PUBLISHING = 'https://developers.facebook.com/documentation/instagram-platform/content-publishing';
+const YOUTUBE_QUOTA = 'https://developers.google.com/youtube/data/determine_quota_cost';
 const TIKTOK_DIRECT_POST = 'https://developers.tiktok.com/doc/content-posting-api-reference-direct-post';
 const VIMEO_RATE = 'https://developer.vimeo.com/guidelines/rate-limiting';
 
 export const PLATFORM_POLICY = {
   // a Page token and Instagram are counted under Meta's business use case limits, whose header names the wait;
-  // both those and the platform limits count calls over a rolling hour
+  // both those and the platform limits count calls over a rolling hour. Every code Meta names for a limit is here,
+  // and its error reader takes these codes as its limits (`lib/meta/graph.ts`)
   meta: {
     comeBack: [RETRY_AFTER, { header: 'x-business-use-case-usage', form: 'meta-usage' }],
     caps: {
+      // the platform's limits: the app's, the person's, the Page's, and a custom one
       '4': { per: 'app', frees: HOUR, source: META_RATE, read: READ },
       '17': { per: 'user', frees: HOUR, source: META_RATE, read: READ },
       '32': { per: 'page', frees: HOUR, source: META_RATE, read: READ },
       '613': { per: 'app', frees: HOUR, source: META_RATE, read: READ },
-      // Instagram's API-published posts in a 24-hour moving period (the same page says 50 for carousels)
+      // the business use case limits publishing meets: the Page calls of a Page or system user token, and Instagram's
+      '80001': { per: 'page', frees: HOUR, source: META_RATE, read: READ },
+      '80002': { per: 'account', frees: HOUR, source: META_RATE, read: READ },
+      // Instagram's posts published through the API in a 24-hour moving period, 100 on its publishing page (50 where
+      // the page speaks of carousels); the code is 9, subcode 2207042, on Instagram's error codes page
+      // (https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes)
       '9': { count: 100, per: 'account', frees: DAY, source: INSTAGRAM_PUBLISHING, read: READ },
     },
   },

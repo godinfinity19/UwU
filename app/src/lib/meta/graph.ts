@@ -59,8 +59,11 @@ const graphErrorSchema = z.object({
 
 /** A token Meta no longer accepts (190), or a session that ended (102). */
 const EXPIRED_CODES = new Set([102, 190]);
-/** Too many calls or posts: the app's (4), Instagram's posting limit (9), the person's (17), the Page's (32), an hour's (613). */
-const LIMIT_CODES = new Set([4, 9, 17, 32, 613]);
+/**
+ * Too many calls or posts: every code Meta names for a limit, each kept with its window in the policy record
+ * (ADR-158), so a code is a limit and has its window in one place.
+ */
+const LIMIT_CODES: ReadonlySet<number> = new Set(Object.keys(PLATFORM_POLICY.meta.caps).map(Number));
 /** A permission the app or the person lacks: 10, and the 200s. */
 const isPermissionCode = (code: number): boolean => code === 10 || (code >= 200 && code <= 299);
 

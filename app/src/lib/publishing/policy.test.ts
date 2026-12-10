@@ -127,6 +127,9 @@ describe('each platform’s error reader builds its limits from the record', () 
     const pageLimit = JSON.stringify({ error: { message: 'Page request limit reached', code: 32 } });
     const usage = JSON.stringify({ '1': [{ estimated_time_to_regain_access: 7 }] });
     expect(retryAtOf(graphErrorOf(400, pageLimit, headers({ 'x-business-use-case-usage': usage })))).toBe(NOW + 7 * MINUTE);
+    // the business use case limits of Instagram (80002) and of a Page token's calls (80001) wait for the rolling hour
+    expect(retryAtOf(graphErrorOf(400, JSON.stringify({ error: { message: 'too many calls', code: 80002 } })))).toBe(NOW + HOUR);
+    expect(graphErrorOf(400, JSON.stringify({ error: { message: 'too many calls', code: 80001 } }))).toMatchObject({ kind: 'limit' });
     expect(retryAtOf(vimeoErrorOf(429, JSON.stringify({ error: 'slow down', error_code: 9000 }), headers({ 'x-ratelimit-reset': '2026-12-10T18:31:00+00:00' })))).toBe(
       at('2026-12-10T18:31:00.000Z'),
     );
