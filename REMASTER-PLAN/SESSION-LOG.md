@@ -14224,3 +14224,93 @@ entries:
     evidence: >-
       y-gates.log in the session's scratchpad; graphify-out/GRAPH_REPORT.md.
 ```
+
+## 2026-12-10 · claude/storyx · Seven follow-ups of the reviewer's audit (ADR-157)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built BUG-49 as the owner's choice (a) with one registry of platforms that ask a person to choose each post,
+      read by the publisher's refusal and by the clips timeline.
+    why: >-
+      The refusal lived inside Pinterest's channel, so the timeline could not know to route around it; one client-safe
+      registry keeps the rule in one place and lets the timeline send every other account and leave the Pin as a draft.
+    evidence: >-
+      Commit f2fc9bb; lib/publishing/chosen-by-person.ts; conductor-clips.test.ts.
+  - kind: decision
+    what: >-
+      Made the "Write it" action accept only a language code, refused before the clip is fetched.
+    why: >-
+      The language is interpolated into the writer's instructions, so free text there is a prompt injection; a strict
+      code pattern is the address check of this boundary.
+    evidence: >-
+      Commit cb06bbb; editor-actions.ts LANGUAGE_CODE; editor-actions.test.ts.
+  - kind: decision
+    what: >-
+      Sent a clip's accounts in requests of up to three, which the server sends side by side, instead of one request
+      for all accounts or a streaming route handler.
+    why: >-
+      Next sends a client's server actions one at a time, so speed must come from inside one action; one request for
+      everything makes the progress ring jump from nothing to all and can pass the 2 MB a server action takes with every
+      platform's covers; a route handler needs its own Origin check for one round less at six accounts.
+    evidence: >-
+      Commit 10f0d33; send-model.ts inSends; limits.ts COVERS_PER_REQUEST_MAX; docs/research/review-engine-and-proposals.md
+      section 7.
+  - kind: decision
+    what: >-
+      Left the eighth approved proposal, a policy record per platform, unbuilt this session and named it next.
+    why: >-
+      It touches every channel's retry and the rule that a Graph write is never retried; half of it would be a record
+      nothing reads, which the constitution calls speculative.
+    evidence: >-
+      ADR-157 "Not built"; ROADMAP current focus.
+  - kind: decision
+    what: >-
+      Ran no workflow and no agent beyond the one research subagent although ultracode was on.
+    why: >-
+      The owner's standing order allows exactly one research subagent and nothing else; his words outrank a default.
+    evidence: >-
+      The owner's message of 2026-12-09 and the memory note subagents-only-when-granted.
+  - kind: measurement
+    what: >-
+      Lint clean, typecheck clean, 234 files with 2,461 tests passed, next build passed; five mutations of "Write it" and
+      the sends' server lanes each caught by a test.
+    why: >-
+      A guard no test notices is untested code; each was broken once to see its test fail.
+    evidence: >-
+      mutate.py in the session's scratchpad; the background job logs.
+  - kind: measurement
+    what: >-
+      npm ls after the overrides lists glob 14.0.6, minimatch 11.0.12, terser 5.51.4, cross-spawn 7.1.2 and ws 8.23.2,
+      nothing invalid, once three stale lock entries were dropped.
+    why: >-
+      Overrides do not move nested copies the lock already pins; dropping the pinned entries let npm resolve them again.
+    evidence: >-
+      Commit e417688; lock_prune.py in the session's scratchpad.
+  - kind: mistake
+    what: >-
+      Clicked the browser pane by coordinates read off a scaled screenshot; the clicks took page pixels, so three
+      switches were missed and the check ran twice.
+    why: >-
+      The screenshot was 800 by 600 while the page was 1024 by 768; a click by reference reported the page pixels it
+      used, which is how the frame was found.
+    evidence: >-
+      ISSUES ME-213.
+  - kind: mistake
+    what: >-
+      Committed the BUG-49 change to what the publish window ticks at open without running its dialogs in the UI gate;
+      three faces assumed Facebook was ticked and timed out in both languages.
+    why: >-
+      Clip 1 is already up on the Page in the fixture, and the window now ticks no account that holds its clip; the gate
+      run on the publish dialogs alone caught it before the push, and the gate now turns Facebook on first.
+    evidence: >-
+      ISSUES ME-214; the gate fix commit; UI_CHECK_DIALOG=publish runs in the session's background jobs.
+  - kind: measurement
+    what: >-
+      The new dialog filter ran one face in 9 seconds where the whole dialogs group takes several minutes.
+    why: >-
+      Proposal 5 promised a faster check of one window; this is the first measured run of it.
+    evidence: >-
+      UI_CHECK_DIALOG="publish a clip, Facebook, its advanced" against next start on port 3200.
+```
