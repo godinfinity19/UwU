@@ -13,6 +13,7 @@ const CONN = '77777777-7777-4777-8777-777777777777';
 const RUN = '12121212-1212-4212-8212-121212121212';
 const PAGE = '88888888-8888-4888-8888-888888888888';
 const INSTAGRAM = '99999999-9999-4999-8999-999999999999';
+const PIN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OWNER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const NOW = Date.parse('2026-11-29T12:00:00.000Z');
 const MINUTE = 60_000;
@@ -45,8 +46,9 @@ vi.mock('@/lib/publishing/accounts', () => ({
   listAccounts: async () => [
     { id: PAGE, platform: 'facebook', status: 'connected', name: 'Page', handle: null },
     { id: INSTAGRAM, platform: 'instagram', status: 'connected', name: 'Insta', handle: null },
+    { id: PIN, platform: 'pinterest', status: 'connected', name: 'Pins', handle: null },
   ],
-  reachAccount: async (_org: string, id: string) => ({ id, platform: id === PAGE ? 'facebook' : 'instagram', token: 't' }),
+  reachAccount: async (_org: string, id: string) => ({ id, platform: id === PAGE ? 'facebook' : id === PIN ? 'pinterest' : 'instagram', token: 't' }),
 }));
 vi.mock('@/lib/live/publish', () => ({ publishLive: state.live }));
 vi.mock('./clip-words', () => ({ writeClipsFor: state.words }));
@@ -222,6 +224,56 @@ describe('an automation’s clips on a timeline', () => {
     expect(drafts().find((row) => row.clip === 2)).toMatchObject({ status: 'ready' });
     expect(theJob()).toMatchObject({ step: 'done', last_error: 'auto.why.waitsForYou' });
     expect(db.current.tables.automations?.[0]?.last_slot_at).toBe('2026-11-29T18:00:00.000Z');
+  });
+
+  // Pinterest asks that a person chooses each Pin (its developer guidelines, ADR-156): the timeline sends the rest
+  describe('with a Pinterest account among its destinations (BUG-49)', () => {
+    const withPin = (text: string) => ({
+      ...written(text),
+      words: { ...written(text).words, pinterest: { title: `Pin ${text}`, text, tags: ['podcast'], alt: null } },
+    });
+    const toSchedule = async (): Promise<void> => {
+      await advanceJob(ORG, JOB, NOW);
+      db.current.tables.automation_jobs = [{ ...theJob(), step: 'schedule', next_at: new Date(NOW - MINUTE).toISOString() }];
+    };
+
+    beforeEach(() => {
+      const settings = clipsSettings({ publish: timeline, destinations: [PAGE, INSTAGRAM, PIN], pinterestBoards: { [PIN]: '987654' } });
+      db.current.tables.automations = [{ ...(db.current.tables.automations?.[0] ?? {}), settings }];
+      state.words.mockResolvedValue({ byClip: new Map([[1, withPin('First')], [2, withPin('Second')]]), written: 2 });
+    });
+
+    it('sends every other account on the timeline and leaves the draft waiting for its owner, its Pin with it', async () => {
+      await toSchedule();
+      expect(await advanceJob(ORG, JOB, NOW)).toBe('done');
+
+      const accounts = state.publish.mock.calls.map((call) => (call[1] as { id: string }).id);
+      expect(accounts).toEqual([PAGE, INSTAGRAM, PAGE, INSTAGRAM]);
+      expect(drafts().map((row) => row.status)).toEqual(['ready', 'ready']);
+      expect((drafts()[0]?.request as { accountIds: string[] }).accountIds).toContain(PIN);
+      expect(theJob()).toMatchObject({ step: 'done', last_error: 'auto.why.pinsWaitForYou' });
+      // nothing is read for a Pin the timeline never sends
+      expect(state.file).not.toHaveBeenCalled();
+    });
+
+    it('gives a clip only a Pin waits on no time of the timeline', async () => {
+      const settings = clipsSettings({ publish: timeline, destinations: [PIN], pinterestBoards: { [PIN]: '987654' } });
+      db.current.tables.automations = [{ ...(db.current.tables.automations?.[0] ?? {}), settings }];
+      await toSchedule();
+      expect(await advanceJob(ORG, JOB, NOW)).toBe('done');
+
+      expect(state.publish).not.toHaveBeenCalled();
+      expect(drafts().map((row) => row.status)).toEqual(['ready', 'ready']);
+      expect(db.current.tables.automations?.[0]?.last_slot_at).toBeNull();
+      expect(theJob()).toMatchObject({ last_error: 'auto.why.pinsWaitForYou' });
+    });
+
+    it('still says first what failed, then what the writer left to its owner', async () => {
+      state.publish.mockResolvedValue({ accountId: 'x', status: 'failed', key: 'pub.err.network' });
+      await toSchedule();
+      await advanceJob(ORG, JOB, NOW);
+      expect(theJob()).toMatchObject({ last_error: 'auto.why.somePublishFailed' });
+    });
   });
 });
 

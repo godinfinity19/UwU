@@ -5,6 +5,8 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { oneLine } from '@/lib/text';
 import type { PublicationRow, PublicationStatus } from '@/types/db';
 
+import { RECLAIMABLE } from './reclaim';
+
 /**
  * ── What was published, where ────────────────────────────────────────────────
  *
@@ -44,9 +46,6 @@ function visible(row: VisibleRow): Publication {
     updatedAt: row.updated_at,
   };
 }
-
-/** A row a new claim may take over: one that failed, or a schedule called off (ADR-117). */
-const RECLAIMABLE: readonly PublicationStatus[] = ['failed', 'cancelled'];
 
 /** Every publication of one run, oldest first. */
 export async function listPublications(orgId: string, runId: string): Promise<readonly Publication[] | Failure> {

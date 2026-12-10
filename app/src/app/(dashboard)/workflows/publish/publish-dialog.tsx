@@ -19,7 +19,7 @@ import { MentionContext } from '@/components/ui/MentionMenu';
 import { Modal } from '@/components/ui/Modal';
 import type { PublishingPlatform } from '@/types/db';
 
-import { tickedAtOpen } from '../clips-model';
+import { notHolding, tickedAtOpen } from '../clips-model';
 import { useClipsSource } from '../clips-source';
 
 import { factOf, useAccountFacts } from './account-reads';
@@ -161,7 +161,10 @@ export function PublishDialog({
   const seed = fromDraft?.request ?? null;
   const [chosen, setChosen] = useState<readonly string[]>(() =>
     tickedAtOpen(
-      given.filter((account) => !account.blocked).map((account) => account.id),
+      notHolding(
+        given.filter((account) => !account.blocked).map((account) => account.id),
+        publications,
+      ),
       seed ? seed.accountIds : meant,
     ),
   );

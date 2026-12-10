@@ -37,8 +37,8 @@ import type { Prepared, PublishingChannel, PublishOutcome, SendStep } from './ty
  * A held Pin's board is asked about before its clip is uploaded (ADR-157): one deleted since the Pin was set would
  * refuse it only after the whole upload.
  *
- * Pinterest asks that a person chooses each Pin to be published (its developer guidelines, read 2026-12-09): a clip
- * that goes alone, sent by an automation's timeline, is refused before anything is claimed.
+ * Pinterest asks that a person chooses each Pin to be published (its developer guidelines, read 2026-12-09): the
+ * publisher refuses a clip that goes alone before it reaches this channel (`chosen-by-person.ts`).
  */
 
 /** How long a send waits for Pinterest to process a video, asking every few seconds; its guide says seconds. */
@@ -143,7 +143,6 @@ export const pinterestChannel: PublishingChannel = {
   prepare: (delivery, clip) => {
     const options = delivery.pinterest;
     if (!options) return 'pub.err.noOptions';
-    if (delivery.alone) return 'pub.err.pinterestAlone';
     const cover = delivery.covers.pinterest;
     if (!cover) return 'pub.err.pinterestCover';
     if (!fitsPinterest(clip.seconds)) return 'pub.err.pinterestLength';

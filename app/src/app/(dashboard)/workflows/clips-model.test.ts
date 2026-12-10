@@ -12,6 +12,7 @@ import { isClipsProgress } from '@/lib/templates/content-repost/stages';
 import { isolate } from '@/lib/text';
 import { ACTIVE_FIXTURE } from '@/lib/workspace/fixtures';
 import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
+import type { PublicationStatus } from '@/types/db';
 
 import type { ClipsRunView } from './clips-actions';
 import {
@@ -37,6 +38,7 @@ import {
   readyConnections,
   runSteps,
   stageNamed,
+  notHolding,
   tickedAtOpen,
   UNREAD,
   videoPicture,
@@ -583,6 +585,15 @@ describe('the accounts ticked when a clip’s publish window opens', () => {
 
   it('are every account that can take the clip, for a run that named none', () => {
     expect(tickedAtOpen([PAGE, INSTAGRAM], [])).toEqual([PAGE, INSTAGRAM]);
+  });
+
+  it('leave out an account that already holds the clip, so a draft the timeline sent in part opens on what waits', () => {
+    const held = (accountId: string, status: PublicationStatus) => ({ accountId, status });
+    expect(notHolding([PAGE, INSTAGRAM], [held(PAGE, 'scheduled')])).toEqual([INSTAGRAM]);
+    // a publication that failed, or a schedule called off, may be claimed again
+    expect(notHolding([PAGE, INSTAGRAM], [held(PAGE, 'failed'), held(INSTAGRAM, 'cancelled')])).toEqual([PAGE, INSTAGRAM]);
+    // every account holding it leaves nothing ticked, never every account
+    expect(tickedAtOpen(notHolding([PAGE], [held(PAGE, 'published')]), [])).toEqual([]);
   });
 
   it('never include an account that cannot take this clip, or one that is no longer connected', () => {

@@ -379,6 +379,7 @@ function PinBoard({ account, board, onBoard }: { account: ClipAccount; board: st
           }}
         />
       )}
+      {boards && boards.length > 0 ? <p className="mt-2 text-xs text-ink-600">{t('auto.clips.board.why')}</p> : null}
     </Field>
   );
 }

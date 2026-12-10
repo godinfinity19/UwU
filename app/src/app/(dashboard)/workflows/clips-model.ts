@@ -1,6 +1,7 @@
 import type { ActionResult, Failure } from '@/lib/action-result';
 import type { Translator } from '@/lib/i18n';
 import type { MessageKey } from '@/lib/messages';
+import { holdsClip } from '@/lib/publishing/reclaim';
 import { keepProgress, STAGE_STATES, type ProgressReport, type RunProgress, type Stage, type StageState } from '@/lib/progress/model';
 import { stageName } from '@/lib/progress/words';
 import type { TemplateId } from '@/lib/templates/catalog';
@@ -9,6 +10,7 @@ import { CLIPS_STAGES, isClipsProgress } from '@/lib/templates/content-repost/st
 import type { RunFormat, StoryStyle } from '@/lib/templates/content-repost/stories';
 import { isolate } from '@/lib/text';
 import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
+import type { PublicationStatus } from '@/types/db';
 
 import type { ClipsRunView } from './clips-actions';
 
@@ -413,6 +415,15 @@ export function clipFiles(runId: string, n: number, version: string | null = nul
  */
 export function tickedAtOpen(usable: readonly string[], meant: readonly string[]): string[] {
   return meant.length === 0 ? [...usable] : usable.filter((id) => meant.includes(id));
+}
+
+/**
+ * The accounts that do not hold this clip yet. One that holds it would answer "already", so it is not ticked again:
+ * a draft the timeline sent in part opens on what still waits for its owner (BUG-49).
+ */
+export function notHolding(usable: readonly string[], publications: readonly { readonly accountId: string; readonly status: PublicationStatus }[]): string[] {
+  const holding = new Set(publications.filter((publication) => holdsClip(publication.status)).map((publication) => publication.accountId));
+  return usable.filter((id) => !holding.has(id));
 }
 
 /**
