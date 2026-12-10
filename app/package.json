@@ -61,13 +61,24 @@
   "overrides": {
     "postcss": "$postcss",
     "@opennextjs/cloudflare": {
-      "glob": "^14.0.2"
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.10"
     },
     "@node-minify/core": {
-      "glob": "^14.0.2"
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.10"
+    },
+    "@node-minify/terser": {
+      "terser": "^5.51.3"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.1"
+      "minimatch": "^11.0.10"
+    },
+    "eslint": {
+      "cross-spawn": "^7.1.1"
+    },
+    "miniflare": {
+      "ws": "^8.23.0"
     }
   }
 }
