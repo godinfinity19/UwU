@@ -14347,3 +14347,86 @@ entries:
       Pages 704, contrast 352, dialogs 88, motion 6, wide 6, menus 4, sheets 4, no finding; health reports 2f48c4e; smoke
       12 of 12; no X-Robots-Tag on the site, noindex on the dashboard's sign-in.
 ```
+
+## 2026-12-10 · claude/storyx · The policy record per platform and each clip's poster (ADR-158, ADR-159)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built the eighth approved proposal as a record of what differs between platforms (how a refusal names when to
+      come back, and the windows the pages state), and left the shared rules where they live.
+    why: >-
+      A read retried after a network failure, a write never retried, and three lanes for a fan-out are already one
+      rule for every platform, each in one place; moving them into the record would have made two places for one rule.
+    evidence: >-
+      app/src/lib/publishing/policy.ts; commit 700a2fa.
+  - kind: decision
+    what: >-
+      A held publication refused for a limit waits once, for the time the platform named or ten minutes, spread over
+      five minutes by its id; a person's own send is told at once.
+    why: >-
+      The amendment to ADR-139 tells a refusal that will not change at once and waits out a passing one; a limit frees
+      by itself, nobody watches a held send, and a person can choose another moment.
+    evidence: >-
+      heldSettler in channels/shared.ts; waitUntil in policy.ts; scheduler.test.ts and publisher.test.ts.
+  - kind: rejected
+    what: >-
+      A column counting a publication's waits.
+    why: >-
+      The count is at most one, and the row's kept error (pub.err.limit while scheduled) already says it; no migration
+      for a fact the row holds.
+    evidence: >-
+      WAITED_FOR_LIMIT in publications.ts.
+  - kind: rejected
+    what: >-
+      Reading X's x-rate-limit-reset and Pinterest's x-ratelimit-reset.
+    why: >-
+      X's page says retry-after spares the client its clock's skew; Pinterest's page shows its reset header without
+      saying the unit, and a header read in the wrong unit is worse than none.
+    evidence: >-
+      docs/research/platform-limits.md, sections X and Pinterest.
+  - kind: decision
+    what: >-
+      Kept the status filter on the move back to scheduled, and tested it as a filter, since no reachable state
+      today lets another writer change a claimed row.
+    why: >-
+      The mutation run found it the one guard no test caught; the claim is a compare-and-set, and its inverse should be
+      one too, so a channel that ever writes progress before a limit cannot be sent twice.
+    evidence: >-
+      mutate.py in the session's scratchpad, 11 of 12 caught before the assertion, 12 of 12 after.
+  - kind: mistake
+    what: >-
+      Built the record's Meta codes from the list already in the code (4, 9, 17, 32, 613) instead of the page's own
+      tables, missing 80001 and 80002, the business use case codes our tokens get.
+    why: >-
+      The rate-limiting page has a second table for business use case limits; only reading it line by line for the
+      research note found the two codes, before the push.
+    evidence: >-
+      ISSUES ME-215, BUG-51 to CL-176, commit 8e5f1d6.
+  - kind: measurement
+    what: >-
+      On three of the owner's clips the chosen posters sit at 10.5, 67.0 and 29.0 s with eyes open, where the three at
+      1.0 s showed the presenter looking down or with her eyes nearly shut.
+    why: >-
+      The owner asked for a picture made for each clip; a frame chosen by a detector had to be seen to beat the fixed
+      second before it shipped.
+    evidence: >-
+      posters-before-after.jpg in the owner's Videos folder; docs/research/clip-posters.md.
+  - kind: measurement
+    what: >-
+      The check's picture and sound passes side by side took 0.51 s against 0.75 s one after the other, and the frames
+      cost the shared decode 0.09 s against 0.51 s for a second decode, on the owner's PC.
+    why: >-
+      The speed side objective asks for measured numbers, and the poster had to cost less than a second pass.
+    evidence: >-
+      time_measure.py and end_to_end.py in the session's scratchpad; not measured on customer zero's server (W-172).
+  - kind: rejected
+    what: >-
+      Running prettier on the changed files.
+    why: >-
+      The app has no prettier configuration and every file differs from prettier's defaults; formatting is ESLint's,
+      and next lint found nothing.
+    evidence: >-
+      npx prettier --check listed all 24 files; npm run lint clean.
+```
