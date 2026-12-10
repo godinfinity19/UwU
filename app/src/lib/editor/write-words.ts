@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { PublishingPlatform } from '@/types/db';
 
 import { askFor, HEARD_SHAPE, heardAnswer, languageOf, saidPart, sourceOf, Tally, type ClipToRead, type Heard } from './ask';
-import { REVIEW_INSTRUCTIONS, rewriteInstructions, RULES_VERSION, writeInstructions } from './constitution';
+import { askedIn, REVIEW_INSTRUCTIONS, rewriteInstructions, RULES_VERSION, writeInstructions } from './constitution';
 import { fit, type RawWords } from './guard';
 import { editorFail, editorOk, type EditorModel, type EditorResult, type JsonSchema } from './port';
 import { WRITING } from './platforms';
@@ -34,7 +34,15 @@ import { SENSITIVE_TOPICS, type ClipWords, type HeldWords, type Holding, type Se
 export type WriteInput = {
   readonly platforms: readonly PublishingPlatform[];
   readonly clip: ClipToRead;
+  /**
+   * a language code to write every platform's words in instead of the speaker's: a YouTube video's words in another
+   * language (ADR-155). Checked as a code by the caller, since it is written into the instructions
+   */
+  readonly language?: string;
 };
+
+/** What one job keeps between its asks: the seat, what was heard, what it cost, and the language asked for. */
+type Room = { readonly model: EditorModel; readonly heard: Heard; readonly tally: Tally; readonly language: string | undefined };
 
 const WRITE_TOKENS = 8192;
 const REWRITE_TOKENS = 4096;
@@ -129,14 +137,17 @@ function pick<T>(record: PerPlatform<T>, keep: (platform: PublishingPlatform) =>
 }
 
 /** The second reader's answer for words that fit. Its refusal to answer is the job's failure: unread words do not pass. */
-async function review(model: EditorModel, heard: Heard, words: ClipWords, tally: Tally): Promise<EditorResult<{ readonly review: Review; readonly model: string }>> {
+async function review({ model, heard, tally, language }: Room, words: ClipWords): Promise<EditorResult<{ readonly review: Review; readonly model: string }>> {
   const platforms = keysOf(words);
   const answer = await askFor(
     model,
     {
       role: 'review',
       instructions: REVIEW_INSTRUCTIONS,
-      parts: [saidPart(heard), { kind: 'text', text: `THE TOPICS YOU MAY NAME AS SENSITIVE: ${SENSITIVE_TOPICS.join(', ')}\n\nTHE WORDS WRITTEN FOR EACH PLATFORM:\n${JSON.stringify(words, null, 1)}` }],
+      parts: [
+        saidPart(heard),
+        { kind: 'text', text: `${askedIn(language)}THE TOPICS YOU MAY NAME AS SENSITIVE: ${SENSITIVE_TOPICS.join(', ')}\n\nTHE WORDS WRITTEN FOR EACH PLATFORM:\n${JSON.stringify(words, null, 1)}` },
+      ],
       schema: reviewShape(platforms),
       maxOutputTokens: REVIEW_TOKENS,
     },
@@ -147,13 +158,13 @@ async function review(model: EditorModel, heard: Heard, words: ClipWords, tally:
 }
 
 /** The platforms that were sent back, written again with what was wrong; an answer that cannot be had cures nothing. */
-async function rewrite(model: EditorModel, heard: Heard, fixes: Partial<Record<PublishingPlatform, string>>, tally: Tally): Promise<Readonly<Record<string, RawWords>>> {
+async function rewrite({ model, heard, tally, language }: Room, fixes: Partial<Record<PublishingPlatform, string>>): Promise<Readonly<Record<string, RawWords>>> {
   const platforms = keysOf(fixes);
   const answer = await askFor(
     model,
     {
       role: 'write',
-      instructions: rewriteInstructions(platforms),
+      instructions: rewriteInstructions(platforms, language),
       parts: [saidPart(heard), { kind: 'text', text: `WHY EACH WAS SENT BACK:\n${platforms.map((platform) => `- ${platform}: ${fixes[platform]}`).join('\n')}` }],
       schema: { type: 'object', properties: { platforms: platformsShape(platforms, wordsShape) }, required: ['platforms'] },
       maxOutputTokens: REWRITE_TOKENS,
@@ -172,15 +183,13 @@ type Passed = { readonly words: ClipWords; readonly held: HeldWords; readonly se
 
 /** Fit, then read by the second reader: what passed both, what was held with why, and what a rewrite could cure. */
 async function judge(
-  model: EditorModel,
+  room: Room,
   platforms: readonly PublishingPlatform[],
   written: Readonly<Record<string, RawWords>>,
-  heard: Heard,
-  tally: Tally,
 ): Promise<EditorResult<Passed & { readonly fixes: Partial<Record<PublishingPlatform, string>> }>> {
-  const fitted = fitAll(platforms, written, heard.said);
+  const fitted = fitAll(platforms, written, room.heard.said);
   if (keysOf(fitted.words).length === 0) return editorOk({ words: {}, held: fitted.held, fixes: fitted.fixes, sensitive: [], reviewer: null });
-  const read = await review(model, heard, fitted.words, tally);
+  const read = await review(room, fitted.words);
   if (!read.ok) return read;
   const verdicts = readReview(keysOf(fitted.words), read.value.review);
   return editorOk({
@@ -200,22 +209,24 @@ export async function writeClipWords(model: EditorModel, input: WriteInput): Pro
   if (!source) return editorFail({ kind: 'malformed', detail: 'nothing to write from: no clip this model can hear, and no words of it' });
 
   const tally = new Tally();
-  const draft = await askFor(model, { role: 'write', instructions: writeInstructions(platforms), parts: [source], schema: draftShape(platforms), maxOutputTokens: WRITE_TOKENS }, draftAnswer, tally);
+  const instructions = writeInstructions(platforms, input.language);
+  const draft = await askFor(model, { role: 'write', instructions, parts: [source], schema: draftShape(platforms), maxOutputTokens: WRITE_TOKENS }, draftAnswer, tally);
   if (!draft.ok) return draft;
   const { heard, platforms: written } = draft.value.value;
+  const room: Room = { model, heard, tally, language: input.language };
 
-  const first = await judge(model, platforms, written, heard, tally);
+  const first = await judge(room, platforms, written);
   if (!first.ok) return first;
   let { words, held } = first.value;
   let { sensitive, reviewer } = first.value;
 
   if (keysOf(first.value.fixes).length > 0) {
     // once: what comes back wrong a second time is a person's to read
-    const rewritten = await rewrite(model, heard, first.value.fixes, tally);
+    const rewritten = await rewrite(room, first.value.fixes);
     // a platform the editor did not write again keeps the reason it was first held for
     const tried = keysOf(first.value.fixes).filter((platform) => platform in rewritten);
     if (tried.length > 0) {
-      const again = await judge(model, tried, rewritten, heard, tally);
+      const again = await judge(room, tried, rewritten);
       if (!again.ok) return again;
       words = { ...words, ...again.value.words };
       held = pick({ ...held, ...again.value.held }, (platform) => !(platform in again.value.words));

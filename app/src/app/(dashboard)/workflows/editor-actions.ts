@@ -65,6 +65,15 @@ const COVER_ALLOWANCE: RateLimitPolicy = { limit: 10, windowMs: 10 * 60_000 };
 const PLATFORMS: readonly PublishingPlatform[] = ['facebook', 'instagram', 'youtube', 'tiktok', 'snapchat', 'x', 'pinterest', 'vimeo'];
 const smallCopyOf = (clip: number): string => `clip-${clip}-preview.mp4`;
 const isClipNumber = (clip: unknown): clip is number => typeof clip === 'number' && Number.isInteger(clip) && clip >= 1 && clip <= 9;
+/** A language code as YouTube's list writes one (`ar`, `zh-CN`, `es-419`, `sr-Latn`): it is written into the writer's instructions. */
+const LANGUAGE_CODE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/;
+const LANGUAGE_MAX = 20;
+
+/** The language the words are asked in: none for the speaker's own, or a language code; false for anything else. */
+function readLanguage(asked: unknown): string | null | false {
+  if (asked === undefined || asked === null) return null;
+  return typeof asked === 'string' && asked.length <= LANGUAGE_MAX && LANGUAGE_CODE.test(asked) ? asked : false;
+}
 
 /** A clip's small copy, read from the engine no further than the editor hears. */
 async function readSmallCopy(door: Door, engineRunId: WorkflowRunRow['engine_run_id'], clip: number): Promise<Uint8Array | Failure> {
@@ -101,15 +110,18 @@ function readPlatforms(named: unknown): PublishingPlatform[] {
 }
 
 /**
- * One clip's words for the platforms named, written by this organisation's editor from the clip's own small copy.
- * Nothing is published and nothing is kept: the words go back to the window.
+ * One clip's words for the platforms named, written by this organisation's editor from the clip's own small copy, in
+ * the speaker's language or, for a YouTube video's words in another language, in the one asked (ADR-155). Nothing is
+ * published and nothing is kept: the words go back to the window.
  */
-export async function writeWords(runId: unknown, clip: unknown, named: unknown): Promise<ActionResult<WordsView>> {
+export async function writeWords(runId: unknown, clip: unknown, named: unknown, askedLanguage?: unknown): Promise<ActionResult<WordsView>> {
   const s = await session('publishing.post');
   if (isFailure(s)) return s;
   const platforms = readPlatforms(named);
   if (platforms.length === 0) return fail('editor.err.noPlatform');
   if (!isClipNumber(clip)) return fail('clips.err.notFound');
+  const inLanguage = readLanguage(askedLanguage);
+  if (inLanguage === false) return fail('editor.err.language');
 
   const run = await findClipsRun(s, runId);
   if (isFailure(run)) return run;
@@ -119,7 +131,7 @@ export async function writeWords(runId: unknown, clip: unknown, named: unknown):
   if (isFailure(copy)) return copy;
 
   // the clip alone goes: what the run knows of the long video (its title, its channel) stays here (ADR-138)
-  const written = await writeClipWords(model, { platforms, clip: { bytes: copy.bytes } });
+  const written = await writeClipWords(model, { platforms, clip: { bytes: copy.bytes }, ...(inLanguage ? { language: inLanguage } : {}) });
   if (!written.ok) return editorFailure('writing a clip\'s words', written.error);
   const { words, held, sensitive, language } = written.value;
   return ok({ words, held, sensitive, language });

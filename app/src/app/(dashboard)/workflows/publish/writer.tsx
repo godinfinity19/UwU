@@ -29,7 +29,7 @@ import type { WordsView } from '../editor-actions';
  * A control on content that slides and fades, so it is paper, never glass (ADR-089).
  */
 
-const WHY = {
+export const HELD_WHY = {
   tooLong: 'pub.write.why.tooLong',
   empty: 'pub.write.why.empty',
   banned: 'pub.write.why.banned',
@@ -138,7 +138,7 @@ export function WriterBar({
         {held.map(([platform, holding]) => (
           <p key={platform} className="flex items-start gap-2 text-xs text-ink-700">
             <Icon name="info" size={13} className="mt-[2px] shrink-0" />
-            {t('pub.write.held', { platform: isolate(PLATFORM_REGISTRY[platform].name), why: t(WHY[holding]) })}
+            {t('pub.write.held', { platform: isolate(PLATFORM_REGISTRY[platform].name), why: t(HELD_WHY[holding]) })}
           </p>
         ))}
       </div>

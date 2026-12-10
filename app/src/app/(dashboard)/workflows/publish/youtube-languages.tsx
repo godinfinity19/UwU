@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 
+import type { ActionResult, Failure } from '@/lib/action-result';
+import type { Holding } from '@/lib/editor/words';
 import { useT } from '@/lib/prefs';
 import { utf8Bytes, withHashtags } from '@/lib/publishing/options/compose';
 import { YOUTUBE } from '@/lib/publishing/options/limits';
@@ -9,9 +11,12 @@ import type { YouTubeLanguage, YouTubeOptions, YouTubeTranslation } from '@/lib/
 import { Button } from '@/components/ui/Button';
 import { SpringSelect } from '@/components/ui/SpringSelect';
 
+import { Refusal } from '../clips-set-up';
+
 import type { AccountRead } from './account-reads';
 import { CountedField, FieldGroup, SelectField } from './fields';
 import { Rise } from './motion';
+import { HELD_WHY } from './writer';
 
 /**
  * ── A YouTube video's words in other languages (ADR-155) ─────────────────────
@@ -20,7 +25,8 @@ import { Rise } from './motion';
  * (`localizations`), and asks first which language the video's own words are in (`snippet.defaultLanguage`). The
  * languages offered are YouTube's own list, read with the account as the window opens; a language kept from before
  * stays, named by its code, while the list is read or cannot be. Each description is counted as it is sent: with the
- * video's hashtags after it.
+ * video's hashtags after it. Where the writer is there, each language's words can be written by it from the clip, for
+ * the person to read before anything is sent.
  */
 
 /** A YouTube account's languages, read as the window opens. */
@@ -57,18 +63,71 @@ function OwnLanguage({ options, onChange, listed }: Options & { listed: readonly
   );
 }
 
+/**
+ * The writer, asked for one language's title and description (ADR-155): the window lays what it wrote into that
+ * language's fields itself, and answers what to say here, held with why or refused. Null on a day it is not there.
+ */
+export type TranslationWriter = (language: string) => Promise<ActionResult<{ readonly held: Holding | null }>>;
+
+/** "Write it": the writer writes this language's title and description from the clip, for the person to read and change. */
+function WriteIt({ write, language, name }: { write: TranslationWriter; language: string; name: string }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const [held, setHeld] = useState<Holding | null>(null);
+  const [refusal, setRefusal] = useState<Failure | null>(null);
+  const writing = useRef(false);
+
+  const ask = async (): Promise<void> => {
+    // the lock closes before the first wait: a second press while the clip is heard asks for nothing
+    if (writing.current) return;
+    writing.current = true;
+    setBusy(true);
+    setHeld(null);
+    setRefusal(null);
+    try {
+      const answer = await write(language);
+      if (answer.ok) setHeld(answer.value.held);
+      else setRefusal(answer);
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      {/* `aria-disabled` while it works: a button that disables itself under the finger drops focus to the page */}
+      <Button size="sm" variant="paper" icon={busy ? 'spinner' : 'sparkles'} aria-disabled={busy || undefined} onClick={() => void ask()}>
+        {t(busy ? 'pub.write.busy' : 'pub.f.writeIt')}
+        <span className="sr-only"> — {name}</span>
+      </Button>
+      <p role="status" className="basis-full text-xs text-ink-700 empty:hidden">
+        {held ? t('pub.write.held', { platform: name, why: t(HELD_WHY[held]) }) : null}
+      </p>
+      {refusal ? (
+        <div className="basis-full">
+          <Refusal failure={refusal} />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 /** One other language: its title and its description, held to what the video's own are, and the way to drop it. */
 function Translation({
   translation,
   name,
   hashtags,
   arrived,
+  writer,
   onChange,
   onRemove,
 }: {
   translation: YouTubeTranslation;
   name: string;
   hashtags: readonly string[];
+  /** the writer, for this language's words; null while it is not there */
+  writer: TranslationWriter | null;
   /** added in this window just now: its title takes the focus, so the next keys type it */
   arrived: boolean;
   onChange: (next: YouTubeTranslation) => void;
@@ -94,7 +153,8 @@ function Translation({
         multiline
         rows={3}
       />
-      <div>
+      <div className="flex flex-wrap items-center gap-2">
+        {writer ? <WriteIt write={writer} language={translation.language} name={name} /> : null}
         <Button size="sm" variant="ghost" icon="trash" onClick={onRemove}>
           {t('pub.f.remove', { name })}
         </Button>
@@ -130,7 +190,13 @@ function useFocusAfterRemoval(addId: string): { readonly list: RefObject<HTMLDiv
 }
 
 /** Each other language with its own title and description, and the list YouTube offers to add one from. */
-function OtherLanguages({ options, onChange, languages, listed }: Options & { languages: LanguagesRead; listed: readonly YouTubeLanguage[] }) {
+function OtherLanguages({
+  options,
+  onChange,
+  languages,
+  listed,
+  writer,
+}: Options & { languages: LanguagesRead; listed: readonly YouTubeLanguage[]; writer: TranslationWriter | null }) {
   const t = useT();
   const addId = useId();
   const hintId = useId();
@@ -166,6 +232,7 @@ function OtherLanguages({ options, onChange, languages, listed }: Options & { la
             name={nameIn(listed, translation.language)}
             hashtags={options.hashtags}
             arrived={arrived === translation.language}
+            writer={writer}
             onChange={(next) => setTranslations(translations.map((held) => (held.language === translation.language ? next : held)))}
             onRemove={() => remove(translation.language)}
           />
@@ -188,13 +255,13 @@ function OtherLanguages({ options, onChange, languages, listed }: Options & { la
 }
 
 /** The video's languages: the one its own words are in, then each other language with its own title and description. */
-export function YouTubeLanguages({ options, onChange, languages }: Options & { languages: LanguagesRead }) {
+export function YouTubeLanguages({ options, onChange, languages, writer }: Options & { languages: LanguagesRead; writer: TranslationWriter | null }) {
   const t = useT();
   const listed = languages.status === 'ready' ? languages.value : [];
   return (
     <FieldGroup title={t('pub.f.languages')}>
       <OwnLanguage options={options} onChange={onChange} listed={listed} />
-      <OtherLanguages options={options} onChange={onChange} languages={languages} listed={listed} />
+      <OtherLanguages options={options} onChange={onChange} languages={languages} listed={listed} writer={writer} />
     </FieldGroup>
   );
 }

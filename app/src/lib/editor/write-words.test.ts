@@ -72,6 +72,34 @@ describe('writeClipWords', () => {
     expect(result.value.held).toEqual({});
   });
 
+  it('writes in the language asked, and tells the rewrite and the second reader so', async () => {
+    const english = (title: string) => ({ title, text: 'Standing up again', tags: ['recovery'] });
+    const model = scripted([
+      { heard: heard(), platforms: { youtube: english('S'.repeat(101)) } },
+      { platforms: { youtube: english('Stand up again') } },
+      { sensitive: [], platforms: { youtube: pass } },
+    ]);
+    const result = await writeClipWords(model, { platforms: ['youtube'], clip: CLIP, language: 'en' });
+    if (!result.ok) throw new Error(result.error.kind);
+    expect(result.value.held).toEqual({});
+    expect(result.value.words.youtube?.title).toBe('Stand up again');
+    expect(model.asks.map((ask) => ask.role)).toEqual(['write', 'write', 'review']);
+    expect(model.asks[0]?.instructions).toContain('THE LANGUAGE TO WRITE IN: en');
+    expect(model.asks[1]?.instructions).toContain('THE LANGUAGE TO WRITE IN: en');
+    // the second reader is told the words are in that language on purpose, so it reads them as true or not, only
+    expect(textOf(model.asks[2])).toContain('THE WORDS WERE ASKED IN: en');
+    // what was heard is still written down in the language it was said in
+    expect(result.value.language).toBe('ar-EG');
+  });
+
+  it('says nothing of a language when none is asked: the speaker\'s own', async () => {
+    const model = scripted([{ heard: heard(), platforms: { youtube: youtube() } }, { sensitive: [], platforms: { youtube: pass } }]);
+    await writeClipWords(model, { platforms: ['youtube'], clip: CLIP });
+    const sent = model.asks.map((ask) => `${ask.instructions}\n${textOf(ask)}`).join('\n');
+    expect(sent).not.toContain('THE LANGUAGE TO WRITE IN');
+    expect(sent).not.toContain('THE WORDS WERE ASKED IN');
+  });
+
   it('holds what the second reader sends back twice, and keeps what it passed', async () => {
     const fail = { faithful: false, safe: true, why: 'the clip never promises this' };
     const model = scripted([

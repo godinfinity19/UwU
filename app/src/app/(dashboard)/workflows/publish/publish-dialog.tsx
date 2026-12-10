@@ -3,8 +3,8 @@
 import { motion } from 'framer-motion';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
-import type { ActionResult } from '@/lib/action-result';
-import { withWords } from '@/lib/editor/apply';
+import { ok, type ActionResult } from '@/lib/action-result';
+import { withTranslation, withWords } from '@/lib/editor/apply';
 import type { ClipWords } from '@/lib/editor/words';
 import { SPRING } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
@@ -64,7 +64,7 @@ import { viewsAllowed, withVimeoViews, type VimeoViewsRead } from './vimeo-views
 import { useJoinedAccounts, useReadOnReturn } from './window-hooks';
 import { WriterBar } from './writer';
 import { XAdvanced, XWords } from './x-panel';
-import type { LanguagesRead } from './youtube-languages';
+import type { LanguagesRead, TranslationWriter } from './youtube-languages';
 import { YouTubeAdvanced, YouTubeWords, type CategoriesRead } from './youtube-panel';
 
 /**
@@ -139,7 +139,7 @@ export function PublishDialog({
   const t = useT();
   const { locale } = usePrefs();
   const { toast } = useWorkspace();
-  const { publishing } = useClipsSource();
+  const { publishing, editor } = useClipsSource();
   const panelId = useId();
   const holdHintId = useId();
   const handle = useRef<PreviewHandle | null>(null);
@@ -322,6 +322,18 @@ export function PublishDialog({
   // a second press while the first is still drawing the cover or sending is ignored: the clip goes once
   const send = (): Promise<void> => gate.current.run(sendClip);
 
+  // a YouTube language's words written by the writer, laid in by the window as the state stands when they come back
+  const writeTranslation: TranslationWriter | null =
+    paintReady && editor
+      ? async (language) => {
+          const answer = await editor.write(runId, n, ['youtube'], language);
+          if (!answer.ok) return answer;
+          const words = answer.value.words.youtube;
+          if (words) setYouTube((options) => withTranslation(options, language, words));
+          return ok({ held: words ? null : (answer.value.held.youtube ?? 'empty') });
+        }
+      : null;
+
   /** What one account asks for in the details step: its words and its folded options. */
   const options = (shown: DraftAccount): ReactNode => {
     const panels: Record<DraftAccount['platform'], () => ReactNode> = {
@@ -340,7 +352,7 @@ export function PublishDialog({
       youtube: () => (
         <>
           <YouTubeWords options={youtube} onChange={setYouTube} scheduled={when.mode === 'schedule'} />
-          <YouTubeAdvanced options={youtube} onChange={setYouTube} categories={categoriesOf(shown.id)} languages={languagesOf(shown.id)} />
+          <YouTubeAdvanced options={youtube} onChange={setYouTube} categories={categoriesOf(shown.id)} languages={languagesOf(shown.id)} writer={writeTranslation} />
         </>
       ),
       tiktok: () => (
