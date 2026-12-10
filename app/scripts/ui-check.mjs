@@ -52,6 +52,8 @@
  *   UI_CHECK_CHROME  a Chrome/Chromium executable; without it the installed
  *                    Google Chrome is used (`channel: 'chrome'`, as on GitHub's runners)
  *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets — run one group
+ *   UI_CHECK_DIALOG  words a dialog's name holds (any case): only the dialogs group runs, and only on those
+ *                    dialogs, so a change to one window is checked in a minute, not the whole list
  *   UI_CHECK_LANES   how many groups run at once (default 1, one after another; 2 on a machine with room to spare)
  *   UI_CHECK_WIDTHS  the page widths, comma-separated (default 1440,1024,768,390);
  *                    dialogs and menus use the first
@@ -75,7 +77,9 @@ import { SITE_PAGES } from '../src/lib/site-paths.ts';
 
 const APP_DIR = fileURLToPath(new URL('..', import.meta.url));
 const BASE = (process.env.UI_CHECK_URL ?? 'http://localhost:3100').replace(/\/+$/, '');
-const ONLY = process.env.UI_CHECK_ONLY ?? '';
+const DIALOG_WORDS = (process.env.UI_CHECK_DIALOG ?? '').trim().toLowerCase();
+// a dialog named alone runs the one group that opens dialogs
+const ONLY = process.env.UI_CHECK_ONLY ?? (DIALOG_WORDS ? 'dialogs' : '');
 const LOCALES = /** @type {const} */ (['en', 'ar']);
 /** A desktop, the two tablet breakpoints (`lg` 1024, `md` 768 — where the site's links collided) and a phone; the first is the dialogs' and menus' width. */
 const WIDTHS = widthsFrom(process.env.UI_CHECK_WIDTHS) ?? [1440, 1024, 768, 390];
@@ -1541,13 +1545,21 @@ async function checkWide(browser) {
   return { name: 'wide', count, failures };
 }
 
+/** The dialogs the run opens: every one, or those whose name holds `UI_CHECK_DIALOG`; none at all is a mistake, said. */
+function chosenDialogs() {
+  if (!DIALOG_WORDS) return DIALOGS;
+  const chosen = DIALOGS.filter((dialog) => dialog.name.toLowerCase().includes(DIALOG_WORDS));
+  if (chosen.length === 0) throw new Error(`UI_CHECK_DIALOG matched no dialog. The names: ${DIALOGS.map((dialog) => dialog.name).join(' · ')}`);
+  return chosen;
+}
+
 /** @param {import('playwright-core').Browser} browser */
 async function checkDialogs(browser) {
   /** @type {string[]} */
   const failures = [];
   let count = 0;
   for (const locale of LOCALES) {
-    for (const dialog of DIALOGS) {
+    for (const dialog of chosenDialogs()) {
       const where = `${dialog.name} [${locale}]`;
       const context = await newContext(browser, locale, WIDTHS[0]);
       context.setDefaultTimeout(ACTION_TIMEOUT_MS);
@@ -1789,6 +1801,8 @@ async function buildWithoutSettings() {
 async function main() {
   const chosen = ONLY ? Object.entries(GROUPS).filter(([name]) => name === ONLY) : Object.entries(GROUPS);
   if (chosen.length === 0) throw new Error(`UI_CHECK_ONLY must be one of ${Object.keys(GROUPS).join(', ')}`);
+  // words that name no dialog are said before a browser starts
+  chosenDialogs();
   const refused = chosen.some(([name]) => name === 'pages') ? await buildWithoutSettings() : null;
   if (refused) {
     // said and counted as a failure, not thrown: nothing was measured, and there is no stack worth reading
