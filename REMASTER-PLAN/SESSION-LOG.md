@@ -14430,3 +14430,26 @@ entries:
     evidence: >-
       npx prettier --check listed all 24 files; npm run lint clean.
 ```
+
+## 2026-12-10 · claude/storyx · Dependabot alert 50 still open after SEC-54 (SEC-55)
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Closed SEC-54 on npm ls of the versions the overrides set, without checking every copy of each alert's package
+      in the lock against the alert's range; a copy of glob 7.2.3 under rimraf 3 keeps alert 50 open on main.
+    why: >-
+      GitHub named the alert in the message of the next push; the lock holds node_modules/rimraf/node_modules/glob at
+      7.2.3, reached from eslint 8.57.1 through file-entry-cache and flat-cache.
+    evidence: >-
+      ISSUES SEC-55 and ME-216; gh api repos/godinfinity19/UwU/dependabot/alerts/50 (glob, below 14.0.6, development).
+  - kind: rejected
+    what: >-
+      Forcing glob 14 under rimraf 3 with one more override in this pull request.
+    why: >-
+      rimraf 3 calls glob 7 with a callback and glob 14 has none, so the lint's cache could break; the fix needs flat-cache's
+      code read first, or ESLint 9, and is its own change.
+    evidence: >-
+      npm ls rimraf (eslint 8.57.1, file-entry-cache 6.0.1, flat-cache 3.2.0, rimraf 3.0.2).
+```
