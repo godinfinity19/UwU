@@ -488,10 +488,49 @@ class ClipsKindTest(unittest.TestCase):
         self.assertEqual(first, {
             'n': 1, 'quality': 'max', 'moment': [30.0, 100.0], 'asked': [24.0, 102.0], 'begins': 16.7, 'picture_from': 6.0,
             'source': [3840, 2160, 30.0], 'seconds': 68.4, 'tightened': 1.6, 'frame': 'stationary', 'framed_on': 'small-copy',
-            'voice': 'cleaned', 'checks': [], 'dropped': None,
+            'voice': 'cleaned', 'checks': [], 'poster': {'at': 1.0, 'why': 'no-frames'}, 'dropped': None,
         })
         self.assertEqual((second['n'], second['begins'], second['dropped']), (2, 116.7, {'stage': 'frame', 'why': 'no-presenter'}))
         self.assertNotIn('كلمة', written, 'numbers and plain words only, never the video\'s own text')
+
+    def test_the_poster_is_taken_where_its_choice_says_and_the_result_and_the_facts_say_where(self):
+        steps = Steps(count=2)
+        clips, run, folder, work = self.start(steps)
+        taken: list[list[str]] = []
+        chose: list[tuple[list[str], float]] = []
+        real_run = kind.media.run
+
+        def choose(frames, length, **_):
+            chose.append(([frame.name for frame in frames], length))
+            return kind.poster.Choice(12.5, 'best-face')
+
+        def run_tool(args, **kw):
+            if str(args[-1]).endswith('.jpg'):
+                taken.append(args)
+            return real_run(args, **kw)
+
+        with mock.patch.object(kind.poster, 'choose', choose), mock.patch.object(kind.media, 'run', run_tool):
+            result = clips.do(work)
+        self.assertEqual([clip['poster_at'] for clip in result['clips']], [12.5, 12.5])
+        self.assertEqual(chose, [([], 68.4), ([], 68.4)], 'chosen on the clip\'s frames, for its measured length')
+        self.assertEqual([args[args.index('-ss') + 1] for args in taken], ['12.500', '12.500'])
+        self.assertTrue(all(args[args.index('-i') + 1].endswith('.mp4') and 'preview' not in args[args.index('-i') + 1]
+                            for args in taken), 'taken from the clip itself, not its small copy')
+        frames = [kw['frames'] for _video, kw in steps.measured]
+        self.assertEqual([path.name for path in frames], ['poster-frames', 'poster-frames'])
+        self.assertFalse(any(path.exists() for path in frames), 'the frames go once the poster is chosen')
+        facts = json.loads((folder / 'clips.json').read_text(encoding='utf-8'))
+        self.assertEqual([fact['poster'] for fact in facts], [{'at': 12.5, 'why': 'best-face'}] * 2)
+
+    def test_a_clip_that_fails_its_check_chooses_no_poster_and_leaves_no_frames(self):
+        steps = Steps(count=2, checks={2: ['black-picture']})
+        clips, run, folder, work = self.start(steps)
+        chose: list[float] = []
+        with mock.patch.object(kind.poster, 'choose', lambda frames, length, **_: chose.append(length) or kind.poster.Choice(3.0, 'best-face')):
+            result = clips.do(work)
+        self.assertEqual(result['dropped'], [{'n': 2, 'stage': 'inspect', 'why': 'black-picture'}])
+        self.assertEqual(len(chose), 1, 'only the clip that passed had its poster chosen')
+        self.assertFalse((folder / 'work').exists())
 
     def test_a_run_that_fails_before_any_clip_still_says_so_in_its_facts(self):
         clips, run, folder, work = self.start(Steps(), given={'link': 42})

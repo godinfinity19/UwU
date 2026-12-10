@@ -22,10 +22,9 @@ import shutil
 from pathlib import Path
 from typing import Mapping
 
-from ..clips import hook, media
+from ..clips import hook, poster
 from ..progress import Stage
 from ..runs import ENDED, OUT, RESULT, RUN_ID, WORK, Failed, Work
-from .clips import POSTER_AT_SECONDS, POSTER_WIDTH
 
 STAGES = ('burn',)
 FORMATS = ('clips', 'stories')
@@ -98,6 +97,16 @@ def _source(home: Path, given: Mapping[str, object]) -> tuple[str, list[dict[str
     return str(made), clips
 
 
+def _poster_at(clip: Mapping[str, object], seconds: float) -> float:
+    """Where a burned clip's poster is taken: where its source took its own (`poster_at`, 0.9.0), the same moment
+    with its line drawn on it, or where every poster was taken before when the source does not say or says
+    something no clip of `seconds` holds."""
+    at = clip.get('poster_at')
+    if isinstance(at, (int, float)) and not isinstance(at, bool) and 0 <= at <= seconds:
+        return float(at)
+    return poster.FALLBACK_SECONDS
+
+
 def _kept(source: Path, target: Path) -> None:
     """A file of the source kept as it is: linked where the volume allows it, copied where it does not."""
     try:
@@ -138,25 +147,26 @@ class Hooks:
         """One clip into `out`: burned when it was given a line, kept as it was when not. Its small copy and its
         poster go in first and the clip itself last, so a clip found in `out` is whole."""
         n = int(clip['n'])
-        name, small, poster = f'clip-{n}.mp4', f'clip-{n}-preview.mp4', f'clip-{n}.jpg'
+        name, small, still = f'clip-{n}.mp4', f'clip-{n}-preview.mp4', f'clip-{n}.jpg'
         had_small = isinstance(clip.get('preview'), str) and (origin / small).is_file()
         seconds = clip['seconds'] if isinstance(clip.get('seconds'), (int, float)) else unknown
+        at = _poster_at(clip, float(seconds))
         if line is None:
-            for kept in ((small,) if had_small else ()) + (poster, name):
+            for kept in ((small,) if had_small else ()) + (still, name):
                 if (origin / kept).is_file():
                     _kept(origin / kept, out / kept)
         else:
             burned = scratch / name
             hook.burn(origin / name, burned, line[0], line[1], float(seconds), folder=scratch,
                       preview=scratch / small if had_small else None, progress=lambda fraction: None, log=log)
-            media.run(media.FFMPEG + ['-ss', f'{POSTER_AT_SECONDS:.1f}', '-i', str(burned), '-frames:v', '1',
-                                      '-vf', f'scale={POSTER_WIDTH}:-2', '-q:v', '3', str(scratch / poster)], log=log)
-            for done in ((small,) if had_small else ()) + (poster, name):
+            poster.take(burned, at, scratch / still, log=log)
+            for done in ((small,) if had_small else ()) + (still, name):
                 os.replace(scratch / done, out / done)
         return {
             'n': n,
             'file': name,
-            'poster': poster,
+            'poster': still,
+            'poster_at': at,
             'preview': small if had_small else None,
             'seconds': clip.get('seconds'),
             'bytes': (out / name).stat().st_size,

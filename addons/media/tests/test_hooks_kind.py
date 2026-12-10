@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from uwu_media.clips import media
@@ -96,6 +97,21 @@ class HooksRunTest(unittest.TestCase):
         runs.accept({'kind': 'hooks', 'run': {'id': run_id, 'workflowId': 'wf'}, 'input': given})
         self.assertTrue(done.wait(120), 'the hooks run did not end')
         return ended[0], runs
+
+    def test_a_burned_clip_takes_its_poster_where_its_source_took_its_own(self) -> None:
+        source = self.stories_run(made='clips')
+        result = json.loads((source / RESULT).read_text(encoding='utf-8'))
+        result['clips'][0]['poster_at'] = 1.5
+        result['clips'][1]['poster_at'] = 9.0  # past the end of a two-second clip: not a moment it holds
+        (source / RESULT).write_text(json.dumps(result), encoding='utf-8')
+        taken: list[float] = []
+        real = hooks.poster.take
+        with unittest.mock.patch.object(hooks.poster, 'take', lambda video, at, target, **kw: taken.append(at) or real(video, at, target, **kw)):
+            run, runs = self.run_hooks({'of': 's1', 'lines': [LINE, {**LINE, 'n': 2}]})
+        self.assertEqual((run.status, run.error), ('succeeded', None))
+        self.assertEqual(taken, [1.5, hooks.poster.FALLBACK_SECONDS])
+        self.assertEqual([clip['poster_at'] for clip in run.result['clips']], [1.5, hooks.poster.FALLBACK_SECONDS])
+        self.assertIsNotNone(runs.finished_file('h1', 'clip-1.jpg'))
 
     def test_each_story_given_a_line_is_burned_and_handed_out_under_a_stories_runs_names(self) -> None:
         source = self.stories_run()

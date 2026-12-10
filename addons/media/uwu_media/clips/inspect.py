@@ -7,10 +7,13 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Mapping
 
 from .media import FFMPEG, probe, run
+from .poster import FRAMES_PER_SECOND, WIDTH
 from .render import FFMPEG_INFO, TARGET_LUFS
 
 PICTURE_CHECKS = 'blackdetect=d=0.3:pix_th=0.10,freezedetect=n=-55dB:d=3'
@@ -57,9 +60,15 @@ def _frozen(said: str, picture_end: float) -> list[float]:
     return [max(0.0, end - start) for start, end in zip(starts, ends)]
 
 
-def _picture(video: Path) -> list[str]:
-    """Every frame of `video` through the picture checks; its sound is not decoded."""
-    return [*FFMPEG_INFO, '-i', str(video), '-an', '-vf', PICTURE_CHECKS, '-f', 'null', '-']
+def _picture(video: Path, frames: Path | None = None) -> list[str]:
+    """Every frame of `video` through the picture checks; its sound is not decoded. With `frames`, the same decode
+    also leaves two frames a second there, WIDTH wide, the ones a poster is chosen from (`poster.py`): a second
+    decode of the small copy for them took as long as the checks, 0.51 s a clip on the owner's PC, and this 0.09 s."""
+    if frames is None:
+        return [*FFMPEG_INFO, '-i', str(video), '-an', '-vf', PICTURE_CHECKS, '-f', 'null', '-']
+    graph = f'[0:v]split=2[checked][kept];[checked]{PICTURE_CHECKS}[seen];[kept]fps={FRAMES_PER_SECOND},scale={WIDTH}:-2[frames]'
+    return [*FFMPEG_INFO, '-y', '-i', str(video), '-an', '-filter_complex', graph,
+            '-map', '[seen]', '-f', 'null', '-', '-map', '[frames]', '-q:v', '3', str(frames / '%04d.jpg')]
 
 
 def _sound(video: Path) -> list[str]:
@@ -67,17 +76,31 @@ def _sound(video: Path) -> list[str]:
     return [*FFMPEG_INFO, '-i', str(video), '-vn', '-af', SOUND_CHECK, '-f', 'null', '-']
 
 
-def measure(video: Path, *, checked: Path | None = None, log: Path | None = None) -> dict[str, Any]:
+def _empty(folder: Path) -> None:
+    """A folder with nothing in it, made afresh: ffmpeg numbers the frames it leaves from one."""
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+
+
+def measure(video: Path, *, checked: Path | None = None, frames: Path | None = None, log: Path | None = None) -> dict[str, Any]:
     """Size, length, loudness and true peak, the black and frozen stretches, and the picture's and the sound's own
     lengths: a gap between those two means the cuts drifted apart. A file without sound measures no loudness.
 
     `checked` is the clip's small copy, when its encode wrote one: the same finished picture at a quarter of the
     size, so the picture is looked at there. Decoding the clip itself for that took 21 s a clip on customer zero.
-    The clip's own facts, lengths and sound are always read from the clip."""
+    The clip's own facts, lengths and sound are always read from the clip. With `frames`, a folder emptied here,
+    the picture's decode also leaves the frames its poster is chosen from (`_picture`).
+
+    The picture is decoded beside the sound, each on its own processor: on the owner's PC the two took 0.51 s a
+    clip side by side and 0.75 s one after the other."""
     facts = probe(video, log=log)
     lengths = _stream_lengths(video, log)
-    seen = run(_picture(checked or video), log=log).stderr
-    said = run(_sound(video), log=log).stderr if 'audio' in lengths else ''
+    if frames is not None:
+        _empty(frames)
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix='clip-loudness') as beside:
+        heard = beside.submit(run, _sound(video), log=log) if 'audio' in lengths else None
+        seen = run(_picture(checked or video, frames), log=log).stderr
+        said = heard.result().stderr if heard is not None else ''
     picture, heard = lengths.get('video'), lengths.get('audio')
     loudness, peak = LOUDNESS_LINE.findall(said), PEAK_LINE.findall(said)
     black = [float(found) for found in BLACK_LINE.findall(seen)]

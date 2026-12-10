@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping
 
-from ..clips import clock, framing, inspect, media, pick, render, timeline, voice, youtube
+from ..clips import clock, framing, inspect, media, pick, poster, render, timeline, voice, youtube
 from ..progress import Stage
 from ..runs import OUT, WORK, Failed, Work
 
@@ -72,8 +72,6 @@ them: it keeps them all busy by itself."""
 SMALL = 'small'
 """The folder of a clip's small copy: the same stretch of the video at a few hundred lines, picture alone,
 which the presenter is found on. Decoding the 4K section for that took 38 s a clip on customer zero."""
-POSTER_AT_SECONDS = 1.0
-POSTER_WIDTH = 540
 SOUND_TAG = re.compile(r'\[[^\]]*\]')
 """YouTube's captions name a sound in brackets ([موسيقى], [تصفيق]): a caption shows what is said, not that."""
 FATAL_CHECKS = frozenset({'no-sound', 'too-short', 'black-picture'})
@@ -82,11 +80,13 @@ VOICE_AS_RECORDED = 'voice-not-cleaned'
 """A clip's check when its voice came back from no cleaner: it is mastered from the section's own sound."""
 
 EXPECTED_ONCE = {'fetch-info': 10.0, 'pick': 2.0, 'store': 3.0}
-EXPECTED_PER_CLIP = {'fetch': 15.0, 'words': 5.0, 'frame': 10.0, 'render': 135.0, 'inspect': 6.0}
+EXPECTED_PER_CLIP = {'fetch': 15.0, 'words': 5.0, 'frame': 10.0, 'render': 135.0, 'inspect': 9.0}
 """Seconds a clip, on customer zero's server (6 processors), from a run of three 65 s clips of a 4K video on
 2026-11-15: 44 s to fetch them all together, 13 s for their words and 28 s for their presenters side by side,
 139 s to render each in turn, 17 s to check them side by side. A run of one clip takes longer a clip than
-that in the stages that work side by side; the bar only needs each stage's share of the whole."""
+that in the stages that work side by side; the bar only needs each stage's share of the whole. The check's
+3 s more since 0.9.0 are its poster's choice, 1.9 s to 2.7 s a clip on the owner's PC and not yet measured on
+the server (ISSUES W-172)."""
 MEASURED_CLIP_SECONDS = 65.0
 """How long the clips EXPECTED_PER_CLIP was measured on ran: a story's stages are expected to take its share."""
 STAGES = ('fetch-info', 'pick', 'fetch', 'words', 'frame', 'render', 'inspect', 'store')
@@ -122,6 +122,8 @@ class Clip:
     preview: str | None = None
     measured: dict = field(default_factory=dict)
     checks: list[str] = field(default_factory=list)
+    chosen: poster.Choice | None = None
+    """Where its poster was taken, and why there (`poster.choose`); None until its check has passed."""
 
 
 def _count(given: Mapping[str, object]) -> int:
@@ -325,6 +327,7 @@ def _keep_facts(clips: list[Clip], folder: Path, quality: str) -> None:
         'framed_on': clip.framed_on,
         'voice': 'cleaned' if clip.cleaned else 'as-recorded',
         'checks': clip.checks,
+        'poster': {'at': clip.chosen.at, 'why': clip.chosen.why} if clip.chosen else None,
         'dropped': {'stage': clip.stage, 'why': clip.failure} if clip.failure else None,
     } for clip in clips]
     try:
@@ -441,23 +444,28 @@ def _render(clip: Clip, at: Progress, log: Path, sound: Future[Path]) -> None:
 
 
 def _inspect(clip: Clip, out: Path, log: Path) -> None:
-    """The clip's check, then its poster. The picture is looked at in the clip's small copy when its encode wrote
-    one. Only a clip that passed, and has its poster, is moved into `out`, the clip itself last: a clip found
-    there is whole."""
+    """The clip's check, then its poster, taken at the moment its presenter looks best (`poster.py`), chosen on
+    the frames the check's own decode left. The picture is looked at in the clip's small copy when its encode
+    wrote one. Only a clip that passed, and has its poster, is moved into `out`, the clip itself last: a clip
+    found there is whole."""
     assert clip.file is not None
     preview = _small_copy(clip)
     small = preview if preview.is_file() and preview.stat().st_size > 0 else None
-    clip.measured = inspect.measure(clip.file, checked=small, log=log)
-    clip.checks = inspect.verdict(clip.measured) + ([] if clip.cleaned else [VOICE_AS_RECORDED])
-    fatal = sorted(FATAL_CHECKS.intersection(clip.checks))
-    if fatal:
-        raise Failed(fatal[0])
-    poster = clip.folder / f'clip-{clip.n}.jpg'
-    media.run(media.FFMPEG + ['-ss', f'{POSTER_AT_SECONDS:.1f}', '-i', str(clip.file), '-frames:v', '1',
-                              '-vf', f'scale={POSTER_WIDTH}:-2', '-q:v', '3', str(poster)], log=log)
-    if not poster.is_file() or poster.stat().st_size == 0:
+    frames = clip.folder / poster.FRAMES
+    try:
+        clip.measured = inspect.measure(clip.file, checked=small, frames=frames, log=log)
+        clip.checks = inspect.verdict(clip.measured) + ([] if clip.cleaned else [VOICE_AS_RECORDED])
+        fatal = sorted(FATAL_CHECKS.intersection(clip.checks))
+        if fatal:
+            raise Failed(fatal[0])
+        clip.chosen = poster.choose(sorted(frames.glob('*.jpg')), float(clip.measured['duration']), log=log)
+    finally:
+        shutil.rmtree(frames, ignore_errors=True)  # a clip's frames are a few megabytes, and its folder lives to the run's end
+    still = clip.folder / f'clip-{clip.n}.jpg'
+    poster.take(clip.file, clip.chosen.at, still, log=log)
+    if not still.is_file() or still.stat().st_size == 0:
         raise Failed('no-picture')  # ffmpeg found no frame to make it from, and said nothing went wrong
-    os.replace(poster, out / poster.name)
+    os.replace(still, out / still.name)
     if small is not None:
         os.replace(small, out / small.name)
         clip.preview = small.name
@@ -476,6 +484,7 @@ def _result(clips: list[Clip], made: str) -> dict[str, object]:
             'n': clip.n,
             'file': clip.file.name,
             'poster': f'clip-{clip.n}.jpg',
+            'poster_at': round(clip.chosen.at, 1) if clip.chosen else None,
             'preview': clip.preview,
             'seconds': round(float(clip.plan.output_length), 1) if clip.plan else None,
             'bytes': clip.file.stat().st_size,
