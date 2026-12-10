@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { COVER_UPLOAD_MAX_BYTES, FACEBOOK } from './limits';
+import { COVER_UPLOAD_MAX_BYTES, COVERS_PER_REQUEST_MAX, FACEBOOK } from './limits';
 
 /**
  * The covers of one publish request travel in one server action, and Next refuses a body past
@@ -25,8 +25,8 @@ function bodySizeLimitBytes(): number {
 
 describe('cover limits', () => {
   it('lets every cover one request can carry fit the server action’s body limit', () => {
-    // the Reel's and each A/B version's (Facebook's four), and the Pin's
-    const coversAtMost = FACEBOOK.abVersionsMax + 1;
-    expect(coversAtMost * COVER_UPLOAD_MAX_BYTES + ROOM_FOR_THE_REST).toBeLessThanOrEqual(bodySizeLimitBytes());
+    // the Reel's and each A/B version's (Facebook's four), and one more: the window starts a new request past it
+    expect(COVERS_PER_REQUEST_MAX).toBeGreaterThanOrEqual(FACEBOOK.abVersionsMax);
+    expect(COVERS_PER_REQUEST_MAX * COVER_UPLOAD_MAX_BYTES + ROOM_FOR_THE_REST).toBeLessThanOrEqual(bodySizeLimitBytes());
   });
 });

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 
 import { defaultFacebook, defaultInstagram, defaultPinterest, defaultVimeo, type DraftAccount } from './draft';
-import { groupedAccounts, overallOf, perAccount, pressGate, progressOf, sentOf, verdictOf, type Sent } from './send-model';
+import { groupedAccounts, inSends, overallOf, pressGate, progressOf, sentOf, verdictOf, type Sent } from './send-model';
 
 const PAGE = '11111111-1111-4111-8111-111111111111';
 const INSTAGRAM = '22222222-2222-4222-8222-222222222222';
@@ -28,6 +28,10 @@ const REQUEST: PublishRequest = {
   pinterest: { ...defaultPinterest(), title: 'A Pin', boards: { [PINS]: '549755885175', [MORE_PINS]: '549755885176' } },
   vimeo: null,
 };
+
+/** One request for each account, as the window sends them when a request holds one account. */
+const perAccount = (request: PublishRequest, accounts: readonly DraftAccount[]) =>
+  inSends(request, accounts, { width: 1 }).map((send) => ({ accountId: send.accounts[0]?.id, request: send.request }));
 
 describe('one request for each account, so each answers on its own', () => {
   it('sends each account its own platform’s words and nobody else’s', () => {
@@ -71,6 +75,38 @@ describe('one request for each account, so each answers on its own', () => {
 
   it('adds no story choices to a clip’s request', () => {
     for (const part of perAccount(REQUEST, ACCOUNTS)) expect(part.request.stories ?? null).toBeNull();
+  });
+});
+
+describe('a few accounts in one request, sent side by side by the server (proposal 6)', () => {
+  const sendsOf = (request: PublishRequest, fits?: (platforms: ReadonlySet<string>) => boolean) =>
+    inSends(request, ACCOUNTS, fits ? { fits } : {}).map((send) => send.accounts.map((account) => account.id));
+
+  it('sends three accounts a request, in the order they were chosen', () => {
+    expect(sendsOf({ ...REQUEST, accountIds: [PAGE, INSTAGRAM, PINS, MORE_PINS] })).toEqual([[PAGE, INSTAGRAM, PINS], [MORE_PINS]]);
+  });
+
+  it('carries each request its own accounts’ platforms and boards, and nobody else’s', () => {
+    const [first, second] = inSends({ ...REQUEST, accountIds: [PAGE, INSTAGRAM, PINS, MORE_PINS] }, ACCOUNTS);
+    expect(first?.request).toMatchObject({ accountIds: [PAGE, INSTAGRAM, PINS], facebook: { title: 'A Reel' }, instagram: { caption: 'A caption' } });
+    expect(first?.request.pinterest?.boards).toEqual({ [PINS]: '549755885175' });
+    expect(second?.request).toMatchObject({ accountIds: [MORE_PINS], facebook: null, instagram: null });
+    expect(second?.request.pinterest?.boards).toEqual({ [MORE_PINS]: '549755885176' });
+  });
+
+  it('starts a new request before an account whose platform’s covers would not fit in it', () => {
+    const notBoth = (platforms: ReadonlySet<string>) => !(platforms.has('facebook') && platforms.has('pinterest'));
+    expect(sendsOf({ ...REQUEST, accountIds: [PAGE, INSTAGRAM, PINS, MORE_PINS] }, notBoth)).toEqual([[PAGE, INSTAGRAM], [PINS, MORE_PINS]]);
+  });
+
+  it('still sends an account whose covers do not fit even alone, alone', () => {
+    expect(sendsOf(REQUEST, () => false)).toEqual([[PAGE], [INSTAGRAM], [PINS]]);
+  });
+
+  it('sends a story’s accounts in one request with each platform’s own story choices (StoryX)', () => {
+    const stories = { facebook: { aiLabel: true }, instagram: { aiLabel: false } };
+    const [send] = inSends({ ...REQUEST, accountIds: [PAGE, INSTAGRAM], facebook: null, instagram: null, pinterest: null, stories }, ACCOUNTS);
+    expect(send?.request).toMatchObject({ accountIds: [PAGE, INSTAGRAM], stories });
   });
 });
 

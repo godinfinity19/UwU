@@ -401,6 +401,24 @@ describe('publishClip', () => {
     expect(state.meta.startInstagramReel.mock.calls[0]?.[0]).toMatchObject({ instagramId: '17841', auth: { token: 'page-token' } });
   });
 
+  it('sends the accounts of one request side by side, and answers each in the order they were asked for', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // the Page's upload waits until Instagram's has started: one after another, this request would never end
+    state.meta.publishPageReel.mockImplementationOnce(async () => {
+      await held;
+      return { ok: true, value: { videoId: '555' } };
+    });
+    const answer = publishClip(request({ clip: 1, accountIds: [PAGE, INSTAGRAM], caption: '' }));
+    await vi.waitFor(() => expect(state.meta.startInstagramReel).toHaveBeenCalled());
+    release();
+    const res = await answer;
+    expect(res.ok && res.value.outcomes.map((outcome) => outcome.accountId)).toEqual([PAGE, INSTAGRAM]);
+    expect(res.ok && res.value.outcomes.every((outcome) => outcome.status === 'processing')).toBe(true);
+  });
+
   it('cannot reach another organisation’s account', async () => {
     const res = await publishClip(request({clip: 1, accountIds: [FOREIGN], caption: '' }));
     expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: FOREIGN, status: 'failed', key: 'err.notFound' }] } });
