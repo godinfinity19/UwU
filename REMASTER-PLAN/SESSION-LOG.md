@@ -14314,3 +14314,36 @@ entries:
     evidence: >-
       UI_CHECK_DIALOG="publish a clip, Facebook, its advanced" against next start on port 3200.
 ```
+
+## 2026-12-10 · claude/storyx · Production runs 2f48c4e
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Ran the UI gate's contrast and dialogs groups on the machine before dispatching the Deploy, though the owner had
+      already said yes.
+    why: >-
+      The constitution asks for those two groups before any deploy is asked for (ME-200), and only the publish window's
+      dialogs had run; a finding in the Deploy's own gate costs a whole run of about fifty minutes.
+    evidence: >-
+      Dialogs 88 checks in 344 s and contrast 352 checks in 350 s, no finding, against next start on port 3200.
+  - kind: decision
+    what: >-
+      Did not run a multi-agent workflow for the deploy, though the workflow-authoring skill came with the owner's yes and
+      ultracode was on.
+    why: >-
+      The owner's standing order of 2026-12-09 allows one research subagent and no other agent or workflow; a merge, a
+      dispatch and a watch are mechanical steps a workflow would not make more correct.
+    evidence: >-
+      No Agent or Workflow call this turn.
+  - kind: measurement
+    what: >-
+      Production runs 2f48c4e, the merge of pull request 106, from 15:13 UTC.
+    why: >-
+      Run 48568096180 passed every gate, the UI checks on the Worker included; the routes step failed as always (INF-19)
+      after the upload, so the smoke was run by hand.
+    evidence: >-
+      Pages 704, contrast 352, dialogs 88, motion 6, wide 6, menus 4, sheets 4, no finding; health reports 2f48c4e; smoke
+      12 of 12; no X-Robots-Tag on the site, noindex on the dashboard's sign-in.
+```
