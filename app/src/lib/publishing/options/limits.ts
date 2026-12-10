@@ -170,6 +170,8 @@ export const VIMEO = {
   descriptionMax: 5000,
   /** a file of up to 24 hours (and 300 GB, far beyond a clip) */
   secondsMax: 24 * 3600,
+  /** the latest moment a cover may be drawn from: within the longest file Vimeo takes */
+  coverAtMsMax: 24 * 3600 * 1000,
 } as const;
 
 /**

@@ -4,7 +4,7 @@ vi.mock('server-only', () => ({}));
 
 const { VIMEO_ACCEPT, vimeoErrorOf } = await import('./api');
 const { exchangeVimeoCode, revokeVimeoToken, vimeoAuthorizeUrl } = await import('./oauth');
-const { createVimeoVideo, isVimeoUpload, quotaRefusal, readVimeoRoom, sendVimeoBytes, viewsOfPlan, vimeoProgress } = await import('./videos');
+const { createVimeoVideo, isVimeoUpload, quotaRefusal, readVimeoRoom, sendVimeoBytes, setVimeoThumbnail, viewsOfPlan, vimeoProgress } = await import('./videos');
 
 /**
  * Vimeo at its boundary (ADR-136), against its own pages (read 2026-11-25): the sign-in by authorization code, its
@@ -246,6 +246,26 @@ describe('sendVimeoBytes', () => {
     expect(await sendVimeoBytes({ uploadLink: UPLOAD, first: clipOf(data), reopen: async () => clipOf(data) })).toMatchObject({ ok: false, error: { kind: 'unreachable' } });
     fakeFetch([() => tus(1), () => heard(1, 5)]);
     expect(await sendVimeoBytes({ uploadLink: UPLOAD, first: clipOf(data), reopen: async () => null })).toMatchObject({ ok: false, error: { kind: 'unreachable' } });
+  });
+});
+
+describe('setVimeoThumbnail', () => {
+  it('makes the frame at the moment, in whole seconds, the video’s active thumbnail', async () => {
+    const calls = fakeFetch([() => json({ uri: `/videos/${VIDEO}/pictures/1234`, active: true }, 201)]);
+    expect(await setVimeoThumbnail(TOKEN, VIDEO, 12_400)).toEqual({ ok: true, value: null });
+    expect(calls[0]?.url).toBe(`https://api.vimeo.com/videos/${VIDEO}/pictures`);
+    expect(calls[0]?.init.method).toBe('POST');
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ time: 12, active: true });
+    expect(header(calls[0], 'authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(header(calls[0], 'accept')).toBe(VIMEO_ACCEPT);
+  });
+
+  it('says why Vimeo refused it, and asks nothing for an id that is not Vimeo’s', async () => {
+    fakeFetch([() => json({ error: 'You do not have permission to do this.', error_code: 3200 }, 403)]);
+    expect(await setVimeoThumbnail(TOKEN, VIDEO, 0)).toMatchObject({ ok: false });
+    const calls = fakeFetch([() => json({}, 201)]);
+    expect(await setVimeoThumbnail(TOKEN, '../me', 0)).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+    expect(calls).toEqual([]);
   });
 });
 

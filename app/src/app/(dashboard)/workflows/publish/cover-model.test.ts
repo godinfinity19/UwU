@@ -32,6 +32,8 @@ describe('one cover for the clip, as far as each platform takes it', () => {
     const covers = shared({ mode: 'frame', atMs: 4200, image: frame });
     expect(resolveCover('instagram', covers, true)).toEqual({ pick: { mode: 'frame', atMs: 4200, image: null }, from: 'shared' });
     expect(resolveCover('tiktok', covers, true)).toEqual({ pick: { mode: 'frame', atMs: 4200, image: null }, from: 'shared' });
+    expect(resolveCover('vimeo', covers, true)).toEqual({ pick: { mode: 'frame', atMs: 4200, image: null }, from: 'shared' });
+    expect(momentOf('vimeo', covers, true)).toBe(4200);
   });
 
   it('never sends a moment later than a platform takes', () => {
@@ -58,6 +60,10 @@ describe('one cover for the clip, as far as each platform takes it', () => {
     expect(resolveCover('tiktok', covers, true)).toEqual({ pick: { mode: 'frame', atMs: 21_500, image: null }, from: 'fallback' });
     expect(coverSaying('tiktok', covers, true)).toBe('smileMoment');
     expect(momentOf('tiktok', covers, true)).toBe(21_500);
+    // Vimeo too draws its cover from a moment: it gets the smile
+    expect(coverSaying('vimeo', covers, true)).toBe('smileMoment');
+    expect(momentOf('vimeo', covers, true)).toBe(21_500);
+    expect(pictureFor('vimeo', covers, true)).toBeNull();
     // Instagram takes the picture, so no moment goes with it
     expect(momentOf('instagram', covers, true)).toBeNull();
     expect(coverSaying('facebook', covers, true)).toBe('shared.cinematic');
@@ -109,9 +115,9 @@ describe('one cover for the clip, as far as each platform takes it', () => {
 
   it('says so for the platforms whose cover this window does not choose', () => {
     const covers = shared({ mode: 'upload', image: picture });
-    // Vimeo's API takes a cover the product does not send yet; Snapchat's and X's take none
+    // Snapchat's and X's APIs take none; Vimeo takes a moment, so a picture leaves it to its own
     expect(coverSaying('youtube', covers, true)).toBe('shared.upload');
-    expect(coverSaying('vimeo', covers, true)).toBe('soon');
+    expect(coverSaying('vimeo', covers, true)).toBe('momentOnly');
     expect(coverSaying('snapchat', covers, true)).toBe('none');
     expect(coverSaying('x', covers, true)).toBe('none');
   });
@@ -121,6 +127,8 @@ describe('one cover for the clip, as far as each platform takes it', () => {
     expect(sharedModes({ hasPreview: true, canPaint: false })).toEqual(['auto', 'frame', 'upload']);
     expect(sharedModes({ hasPreview: false, canPaint: true })).toEqual(['auto', 'upload']);
     expect(ownModes('tiktok', { hasPreview: true, canPaint: true })).toEqual(['auto', 'frame']);
+    expect(ownModes('vimeo', { hasPreview: true, canPaint: true })).toEqual(['auto', 'frame']);
+    expect(ownModes('vimeo', { hasPreview: false, canPaint: true })).toEqual(['auto']);
     // the cinematic cover is the clip's, painted once: no platform is given one of its own
     expect(ownModes('pinterest', { hasPreview: true, canPaint: true })).toEqual(['frame', 'upload']);
     expect(ownModes('facebook', { hasPreview: true, canPaint: true })).toEqual(['auto', 'frame', 'upload']);

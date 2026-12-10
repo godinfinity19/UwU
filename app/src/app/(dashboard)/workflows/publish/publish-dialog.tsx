@@ -262,7 +262,7 @@ export function PublishDialog({
       snapchat,
       x,
       pinterest,
-      vimeo,
+      vimeo: { ...vimeo, coverAtMs: momentOf('vimeo', covers, hasPreview) },
     };
     const built = buildRequest(draft, {
       runId,

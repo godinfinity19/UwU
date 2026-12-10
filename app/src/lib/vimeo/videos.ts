@@ -221,6 +221,21 @@ export async function sendVimeoBytes(input: {
   return platformFail({ kind: 'unreachable', detail: `Vimeo had ${offset} of ${length} bytes after ${SEND_ATTEMPTS} sends` });
 }
 
+const pictureAnswer = z.object({ uri: z.string().max(200).optional() });
+
+/**
+ * The frame at a moment of the video made its active thumbnail (ADR-157): `POST /videos/{video_id}/pictures` with
+ * `time` and `active` (Vimeo's API description 3.4, operation `create_video_thumbnail`, scope `upload`; its guide
+ * "Working with Thumbnail Uploads" gives `time` in seconds). Asked once the video is available, since nothing says
+ * what Vimeo does before its transcode is done. Sent in whole seconds: no page says a fraction is taken.
+ */
+export async function setVimeoThumbnail(token: string, videoId: string, atMs: number): Promise<PlatformResult<null>> {
+  if (!VIMEO_ID.test(videoId)) return platformFail({ kind: 'malformed', detail: 'not a Vimeo video id' });
+  const body = { time: Math.round(atMs / 1000), active: true };
+  const answer = await vimeoCall(token, { url: `${VIMEO_API}/videos/${videoId}/pictures`, method: 'POST', json: body }, pictureAnswer);
+  return answer.ok ? platformOk(null) : answer;
+}
+
 const VIDEO_FIELDS = 'uri,link,status,upload.status,transcode.status';
 
 const progressAnswer = z.object({

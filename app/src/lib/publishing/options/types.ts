@@ -172,6 +172,8 @@ export type VimeoOptions = {
   readonly view: VimeoPrivacy;
   readonly comments: VimeoComments;
   readonly license: VimeoLicense | null;
+  /** the moment Vimeo draws the video's thumbnail from, once it is available (ADR-157); null leaves Vimeo's own */
+  readonly coverAtMs: number | null;
 };
 
 /**
