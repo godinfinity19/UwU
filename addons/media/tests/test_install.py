@@ -158,11 +158,13 @@ class InstallTest(unittest.TestCase):
         path.write_bytes(text.encode('utf-8'))  # bytes: a line end Windows adds would break a script
         return path
 
-    def install(self, *extra: str, proxy: str | None = None, stops: bool = False) -> str:
-        """Run the install as an operator would, and answer what it printed. `stops`: it is expected to stop with an error."""
+    def install(self, *extra: str, proxy: str | None = None, stops: bool = False, given: dict[str, str] | None = None) -> str:
+        """Run the install as an operator would, and answer what it printed. `stops`: it is expected to stop with an error;
+        `given`: more of the operator's settings (UWU_MEDIA_STACK, UWU_ENGINE_NETWORK)."""
         env = {name: value for name, value in os.environ.items() if not name.upper().startswith('UWU_')}
         env.update(UWU_TEST_DIR=self.root.as_posix(), UWU_TEST_SHIMS=self.shims.as_posix(),
                    UWU_TEST_INSTALL=(self.root / 'install.sh').as_posix(), UWU_ENGINE_CONTAINER='uwu-test-engine')
+        env.update(given or {})
         if proxy is not None:
             env['UWU_EGRESS_PROXY'] = proxy
         done = subprocess.run([find_bash(), '-c', START, 'install', self.source.as_posix(), self.workflow.as_posix(), *extra],
@@ -248,6 +250,26 @@ class InstallTest(unittest.TestCase):
         self.write(env, '\n'.join([*lines, *(f'{name}={value}' for name, value in by_hand.items())]) + '\n')
         self.install()
         self.assertEqual({name: self.env_file()[name] for name in by_hand}, by_hand, 'an install run again does not drop them')
+
+    def test_a_second_stack_has_its_own_folder_project_and_keys_and_leaves_the_first_alone(self) -> None:
+        self.install()
+        first_env, first_media_key = self.env_file(), self.key('secrets/media.key')
+        review = Path(f'{self.home.as_posix()}-review')
+        said = self.install(given={'UWU_MEDIA_STACK': 'review', 'UWU_ENGINE_NETWORK': 'n8n_review'})
+        docker = (self.root / 'docker.log').read_text(encoding='utf-8')
+        self.assertIn('--project-name uwu-media-review up', docker, 'a compose project of its own')
+        self.assertIn('uwu-media-review-media-1', docker, 'and its own container is the one awaited')
+        self.assertIn('service uwu-media-review on n8n_review', said)
+        stack_env = dict(line.split('=', 1) for line in (review / 'app' / '.env').read_text(encoding='utf-8').splitlines() if '=' in line)
+        self.assertEqual((stack_env['UWU_ENGINE_NETWORK'], stack_env['UWU_SECRETS_DIR']), ('n8n_review', f'{review.as_posix()}/secrets'))
+        self.assertNotEqual((review / 'secrets' / 'media.key').read_text(encoding='ascii').strip(), first_media_key, 'keys of its own')
+        self.assertEqual((self.env_file(), self.key('secrets/media.key')), (first_env, first_media_key), 'the first stack is left as it was')
+
+    def test_a_stack_name_that_is_not_a_plain_name_stops_the_install_before_anything_is_made(self) -> None:
+        said = self.install(stops=True, given={'UWU_MEDIA_STACK': '../media'})
+        self.assertIn('UWU_MEDIA_STACK', said)
+        self.assertFalse((self.root / 'docker.log').exists(), 'nothing was asked of docker')
+        self.assertFalse(self.home.exists(), 'and no folder was made')
 
 
 if __name__ == '__main__':

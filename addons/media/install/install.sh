@@ -6,6 +6,11 @@
 #
 #   install.sh <folder holding this add-on> <the workflow document> [--new-keys]
 #
+# A second engine on the same server gets a stack of its own (UWU_MEDIA_STACK=<name>): its own folder
+# (/opt/uwu/media-<name>), compose project (uwu-media-<name>), keys and volumes, on that engine's own network
+# (UWU_ENGINE_NETWORK), since the service answers there as `uwu-media` and two of them on one network would
+# answer for each other. The first stack is left as it is.
+#
 # It can be run again: the two keys are made once and kept, the image is rebuilt from the folder given,
 # and the workflows and their credentials are replaced by their ids, never duplicated. The one exception is
 # the run key: the dashboard's "Set up" writes its own into the engine (ADR-105), so run.key goes into the
@@ -21,6 +26,14 @@ WORKFLOW=${2:?the workflow document (app/src/lib/templates/content-repost/n8n-wo
 NEW_KEYS=${3:-}
 
 HOME_DIR=/opt/uwu/media
+STACK=${UWU_MEDIA_STACK:-}
+PROJECT=uwu-media
+if [ -n "$STACK" ]; then
+  [[ $STACK =~ ^[a-z][a-z0-9-]{0,19}$ ]] || { echo "UWU_MEDIA_STACK: a lowercase name of up to 20 letters, digits and dashes" >&2; exit 2; }
+  HOME_DIR="$HOME_DIR-$STACK"
+  PROJECT="uwu-media-$STACK"
+fi
+SERVICE_CONTAINER="$PROJECT-media-1"
 ENGINE_CONTAINER=${UWU_ENGINE_CONTAINER:-n8n-n8n-1}
 ENGINE_NETWORK=${UWU_ENGINE_NETWORK:-n8n_default}
 ENGINE_URL=${UWU_ENGINE_URL:-http://n8n:5678}
@@ -67,13 +80,13 @@ UWU_EGRESS_PROXY=$EGRESS_PROXY
 UWU_REPORT_URL=$REPORT_URL
 UWU_REPORT_SECRET_FILE=$REPORT_SECRET_FILE
 EOF
-docker compose --project-directory "$HOME_DIR/app" up -d --build --quiet-pull --force-recreate
+docker compose --project-directory "$HOME_DIR/app" --project-name "$PROJECT" up -d --build --quiet-pull --force-recreate
 for _ in $(seq 1 45); do
-  state=$(docker inspect -f '{{.State.Health.Status}}' uwu-media-media-1 2>/dev/null || echo starting)
+  state=$(docker inspect -f '{{.State.Health.Status}}' "$SERVICE_CONTAINER" 2>/dev/null || echo starting)
   [ "$state" = healthy ] && break
   sleep 2
 done
-[ "$state" = healthy ] || { echo "the service did not become healthy" >&2; docker logs --tail 20 uwu-media-media-1 >&2; exit 1; }
+[ "$state" = healthy ] || { echo "the service did not become healthy" >&2; docker logs --tail 20 "$SERVICE_CONTAINER" >&2; exit 1; }
 echo "the service is healthy"
 
 # What the engine imports passes through a file inside its container. The file is made new each time with a
@@ -166,4 +179,4 @@ install_workflow "$WORKFLOW" "$WORKFLOW_ID"
 # service publishes no port. The document sits beside the run workflow's.
 install_workflow "$(dirname "$WORKFLOW")/n8n-files-workflow.json" "$FILES_WORKFLOW_ID"
 
-echo "installed: workflows $WORKFLOW_ID and $FILES_WORKFLOW_ID, service uwu-media on $ENGINE_NETWORK"
+echo "installed: workflows $WORKFLOW_ID and $FILES_WORKFLOW_ID, service $PROJECT on $ENGINE_NETWORK"
