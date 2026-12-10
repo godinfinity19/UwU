@@ -54,7 +54,7 @@ async function upload({ orgId, account, clip, settle }: SendStep, options: Vimeo
   const sent = await sendVimeoBytes({ uploadLink, first: bytes, reopen: () => openClip(clip) });
   if (!sent.ok) {
     console.error(`[publishing] Vimeo video ${videoId} was made, and its file did not arrive: it stays on the account without one`);
-    return refused(orgId, account, sent.error, settle);
+    return refused(orgId, account, sent.error, settle, { afterMade: true });
   }
   return settle('processing', null, { external_id: videoId, permalink: link });
 }

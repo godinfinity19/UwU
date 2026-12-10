@@ -16,7 +16,7 @@ import { StatusPill } from '@/components/ui/Pill';
 import { PlatformLogo } from '@/components/ui/PlatformLogo';
 
 import { videoName } from '@/app/(dashboard)/workflows/clips-details';
-import { failureWords, isMoving, STATE_TONE, stateWords } from '@/app/(dashboard)/workflows/publish/publication-words';
+import { failureWords, isMoving, STATE_TONE, stateWords, waitingWords } from '@/app/(dashboard)/workflows/publish/publication-words';
 
 import { feedRows, trackOf, type PublishingFeed, type TrackStep } from './publishing-feed';
 
@@ -72,6 +72,7 @@ export function PublishingList({ feed }: { feed: PublishingFeed }) {
             const run = view.data.runs.find((candidate) => candidate.id === publication.runId) ?? null;
             const clip = t('clips.clip.title', { n: publication.clipNumber });
             const steps = trackOf(publication.status);
+            const waiting = waitingWords(publication.status, publication.error);
             return (
               <li key={publication.id} className="rule-dotted flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
                 {account ? (
@@ -89,6 +90,7 @@ export function PublishingList({ feed }: { feed: PublishingFeed }) {
                     {run ? t('runs.pub.clipOf', { clip, video: videoName(t, run, locale) }) : clip}
                   </p>
                   {publication.status === 'failed' ? <p className="mt-0.5 text-xs text-critical-ink">{t(failureWords(publication.error))}</p> : null}
+                  {waiting ? <p className="mt-0.5 text-xs text-ink-700">{t(waiting)}</p> : null}
                 </div>
                 {steps ? <Track steps={steps} /> : null}
                 {/* the badge arrives again each time what it says changes */}

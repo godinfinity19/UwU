@@ -417,6 +417,50 @@ describe('a clip on YouTube', () => {
     expect(Object.keys(state.db.objects)).toEqual([]);
   });
 
+  describe('when YouTube refuses a held video for its daily quota (ADR-158)', () => {
+    const withThumbnail = { when: { mode: 'schedule' as const, at: IN_AN_HOUR }, covers: { main: null, versions: [], pinterest: null, youtube: COVER } };
+    const AT_ITS_TIME = NOW + 61 * 60_000;
+    // when the reader says the quota resets (midnight Pacific in life; here within the channel's token, which lasts two hours)
+    const RESET = NOW + 90 * 60_000;
+    const quota = { ok: false, error: { kind: 'limit', detail: 'quota', retryAt: RESET } };
+
+    it('waits for the quota’s reset with its cover, then goes up', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await publishTo(who, youtubeAccount, clip, delivery(withThumbnail), NOW);
+      const id = String(rows()[0]?.id);
+      state.youtube.uploadYouTubeVideo.mockResolvedValueOnce(quota);
+
+      expect(await startScheduled(id, AT_ITS_TIME)).toEqual({ accountId: CHANNEL, status: 'scheduled', key: 'pub.wait.limit' });
+      expect(rows()[0]).toMatchObject({ status: 'scheduled', error: 'pub.err.limit' });
+      expect(Date.parse(String(rows()[0]?.scheduled_for))).toBeGreaterThanOrEqual(RESET);
+      expect(Object.keys(state.db.objects)).toEqual([`covers/${ORG}/${id}.jpg`]);
+
+      expect(await startScheduled(id, RESET + 5 * 60_000)).toMatchObject({ status: 'processing' });
+      expect(rows()[0]).toMatchObject({ status: 'processing', external_id: 'dQw4w9WgXcQ', error: null });
+    });
+
+    it('is told when the quota refuses it again at its new time, and lets its cover go', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await publishTo(who, youtubeAccount, clip, delivery(withThumbnail), NOW);
+      const id = String(rows()[0]?.id);
+      state.youtube.uploadYouTubeVideo.mockResolvedValue(quota);
+      await startScheduled(id, AT_ITS_TIME);
+
+      expect(await startScheduled(id, RESET + 5 * 60_000)).toEqual({ accountId: CHANNEL, status: 'failed', key: 'pub.err.limit' });
+      expect(Object.keys(state.db.objects)).toEqual([]);
+    });
+
+    it('tells a person who publishes now at once, whatever time YouTube named', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      state.youtube.uploadYouTubeVideo.mockResolvedValue(quota);
+
+      expect(await publishTo(who, youtubeAccount, clip, delivery(), NOW)).toEqual({ accountId: CHANNEL, status: 'failed', key: 'pub.err.limit' });
+      expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.limit' });
+    });
+  });
+
   it('lets a held video’s cover go when the video ends before it is sent, so the clip published again carries no cover of the first try', async () => {
     const withThumbnail = { when: { mode: 'schedule' as const, at: IN_AN_HOUR }, covers: { main: null, versions: [], pinterest: null, youtube: COVER } };
     await publishTo(who, youtubeAccount, clip, delivery(withThumbnail), NOW);
@@ -874,6 +918,21 @@ describe('a clip on Pinterest', () => {
     expect(state.pinterest.uploadPinterestVideo).not.toHaveBeenCalled();
   });
 
+  it('waits for Pinterest’s limit with its cover, then pins it with that cover (ADR-158)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await publishTo(who, pinterestAccount, clip, forLater(), NOW);
+    const id = String(rows()[0]?.id);
+    state.pinterest.createPin.mockResolvedValueOnce({ ok: false, error: { kind: 'limit', detail: 'Too many requests' } });
+
+    expect(await startScheduled(id, AT_ITS_TIME)).toEqual({ accountId: PIN_ACCOUNT, status: 'scheduled', key: 'pub.wait.limit' });
+    expect(keptCovers()).toEqual([`covers/${ORG}/${id}.jpg`]);
+
+    expect(await startScheduled(id, AT_ITS_TIME + 16 * 60_000)).toMatchObject({ status: 'published' });
+    expect([...(state.pinterest.createPin.mock.calls[1]?.[0].cover ?? [])]).toEqual([...COVER]);
+    expect(keptCovers()).toEqual([]);
+  });
+
   it('lets a held Pin’s cover go when the Pin could not be made at its time', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await publishTo(who, pinterestAccount, clip, forLater(), NOW);
@@ -957,6 +1016,29 @@ describe('a clip on Pinterest', () => {
 describe('a clip on Vimeo', () => {
   const vimeoDelivery = (overrides: Record<string, unknown> = {}) => delivery({ youtube: null, tiktok: null, vimeo: vimeoChoices(), ...overrides });
   const vimeoPublication = (overrides: Row = {}) => publication({ account_id: VIMEO_ACCOUNT, external_id: VIMEO_VIDEO, permalink: `https://vimeo.com/${VIMEO_VIDEO}`, ...overrides });
+
+  describe('when Vimeo refuses a held video for a limit (ADR-158)', () => {
+    const later = () => vimeoDelivery({ when: { mode: 'schedule', at: IN_AN_HOUR } });
+    const minute = { ok: false, error: { kind: 'limit', detail: 'slow down', retryAt: NOW + 62 * 60_000 } };
+
+    it('waits when Vimeo refused before it made the video', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await publishTo(who, vimeoAccount, clip, later(), NOW);
+      state.vimeo.createVimeoVideo.mockResolvedValueOnce(minute);
+
+      expect(await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000)).toMatchObject({ status: 'scheduled', key: 'pub.wait.limit' });
+    });
+
+    it('is told at once when Vimeo refused the file of a video it had made: sent again, a second video would follow', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await publishTo(who, vimeoAccount, clip, later(), NOW);
+      state.vimeo.sendVimeoBytes.mockResolvedValueOnce(minute);
+
+      expect(await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000)).toMatchObject({ status: 'failed', key: 'pub.err.limit' });
+      expect(state.vimeo.createVimeoVideo).toHaveBeenCalledTimes(1);
+    });
+  });
 
   it('goes up now with what was chosen, on the account’s lasting token, once its quota has room for the clip', async () => {
     const outcome = await publishTo(who, vimeoAccount, clip, vimeoDelivery(), NOW);

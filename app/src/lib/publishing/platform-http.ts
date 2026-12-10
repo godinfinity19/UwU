@@ -31,8 +31,8 @@ export type PlatformCall = {
   readonly form?: Readonly<Record<string, string>>;
 };
 
-/** How one platform's error answer reads as the shared kinds. */
-export type ErrorReader = (status: number, text: string) => PlatformError;
+/** How one platform's error answer reads as the shared kinds; the headers say when a limit ends (`policy.ts`). */
+export type ErrorReader = (status: number, text: string, headers: Headers) => PlatformError;
 
 function payloadOf(call: PlatformCall): { readonly body: string; readonly type: string } | null {
   if (call.form) return { body: new URLSearchParams(call.form).toString(), type: 'application/x-www-form-urlencoded' };
@@ -70,7 +70,7 @@ export async function platformAnswer<T>(res: Response, schema: z.ZodType<T>, rea
         : { kind: 'unreachable', detail: 'The answer was cut off before it ended.' },
     );
   }
-  if (!res.ok) return platformFail(readError(res.status, read.text));
+  if (!res.ok) return platformFail(readError(res.status, read.text, res.headers));
   let body: unknown = null;
   if (read.text.trim() !== '') {
     try {

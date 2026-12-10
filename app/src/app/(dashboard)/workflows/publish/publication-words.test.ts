@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { stateWords } from './publication-words';
+import { stateWords, waitingWords } from './publication-words';
 
 /**
  * How a publication stands, in the words every page that names one reads (ADR-108, ADR-126): a state is its own word,
@@ -17,5 +17,17 @@ describe('a publication’s state in our words', () => {
     expect(stateWords('published', 'tiktok')).toBe('pubstate.published');
     expect(stateWords('processing', 'facebook')).toBe('pubstate.processing');
     expect(stateWords('draft', null)).toBe('pubstate.draft');
+  });
+});
+
+describe('why a waiting publication has its time (ADR-158)', () => {
+  it('says the platform’s limit moved it, for one the scheduler sent back to wait', () => {
+    expect(waitingWords('scheduled', 'pub.err.limit')).toBe('pub.wait.limit');
+  });
+
+  it('says nothing more for one waiting for the time it was given, nor for one that failed for the limit', () => {
+    expect(waitingWords('scheduled', null)).toBeNull();
+    expect(waitingWords('failed', 'pub.err.limit')).toBeNull();
+    expect(waitingWords('cancelled', 'pub.err.limit')).toBeNull();
   });
 });

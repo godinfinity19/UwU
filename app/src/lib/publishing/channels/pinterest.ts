@@ -103,18 +103,22 @@ async function boardIsGone({ account }: SendStep, options: PinterestOptions): Pr
   return false;
 }
 
-/** A held Pin at its time: its board asked about, then pinned with the cover it kept, which is let go however the send ends. */
+/**
+ * A held Pin at its time: its board asked about, then pinned with the cover it kept, which is let go however the send
+ * ends, unless the Pin was sent back to wait for Pinterest's limit: the cover waits with it (ADR-158).
+ */
 async function postHeld(step: SendStep, options: PinterestOptions, words: string): Promise<PublishOutcome> {
   const cover = await readKeptCover(step.orgId, step.publicationId);
   if (!cover) {
     console.error(`[publishing] held Pin ${step.publicationId} found no cover kept for it at its time`);
     return step.settle('failed', 'pub.err.pinterestCoverLost');
   }
+  let outcome: PublishOutcome | null = null;
   try {
-    if (await boardIsGone(step, options)) return await step.settle('failed', 'pub.err.pinterestBoardGone');
-    return await post(step, options, words, cover);
+    outcome = (await boardIsGone(step, options)) ? await step.settle('failed', 'pub.err.pinterestBoardGone') : await post(step, options, words, cover);
+    return outcome;
   } finally {
-    await dropKeptCover(step.orgId, step.publicationId);
+    if (outcome?.status !== 'scheduled') await dropKeptCover(step.orgId, step.publicationId);
   }
 }
 

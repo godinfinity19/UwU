@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import type { PlatformError, PlatformResult } from '@/lib/publishing/platform-error';
 import { platformCall, type PlatformCall } from '@/lib/publishing/platform-http';
+import { limited, PLATFORM_POLICY } from '@/lib/publishing/policy';
 import { oneLine } from '@/lib/text';
 
 /**
@@ -40,7 +41,7 @@ function wordsOf(body: z.infer<typeof errorBody>, status: number): string {
 }
 
 /** What Vimeo's error answer means for the caller. Exported for its tests. */
-export function vimeoErrorOf(status: number, text: string): PlatformError {
+export function vimeoErrorOf(status: number, text: string, headers: Headers = new Headers()): PlatformError {
   let parsed: unknown = null;
   try {
     parsed = JSON.parse(text);
@@ -51,7 +52,7 @@ export function vimeoErrorOf(status: number, text: string): PlatformError {
   const body = shape.success ? shape.data : {};
   const detail = wordsOf(body, status);
   if (status === 401) return { kind: 'expired', detail };
-  if (status === 429) return { kind: 'limit', detail };
+  if (status === 429) return limited(PLATFORM_POLICY.vimeo, body.error_code ?? null, detail, headers);
   if (status === 403 && body.error_code !== undefined && QUOTA_CODES.has(body.error_code)) return { kind: 'refused', reason: 'quota', detail };
   if (status === 403) return { kind: 'permission', detail };
   return { kind: 'rejected', status, code: body.error_code ?? null, detail };

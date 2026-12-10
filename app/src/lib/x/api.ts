@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import type { PlatformError, PlatformResult } from '@/lib/publishing/platform-error';
 import { platformCall, type PlatformCall } from '@/lib/publishing/platform-http';
+import { limited, PLATFORM_POLICY } from '@/lib/publishing/policy';
 import { oneLine } from '@/lib/text';
 
 /**
@@ -29,7 +30,7 @@ const errorBody = z.object({
 });
 
 /** What X's error answer means for the caller, its API's and its OAuth endpoints' both. Exported for its tests. */
-export function xErrorOf(status: number, text: string): PlatformError {
+export function xErrorOf(status: number, text: string, headers: Headers = new Headers()): PlatformError {
   let parsed: unknown = null;
   try {
     parsed = JSON.parse(text);
@@ -42,7 +43,7 @@ export function xErrorOf(status: number, text: string): PlatformError {
   const detail = oneLine([body.error ?? body.title, words].filter(Boolean).join(': ')) || `HTTP ${status}`;
   if (status === 401 || (body.error !== undefined && EXPIRED_OAUTH.has(body.error))) return { kind: 'expired', detail };
   // 402: the installation's credits are spent (X's API is sold per use); 429: too many calls
-  if (status === 429 || status === 402) return { kind: 'limit', detail };
+  if (status === 429 || status === 402) return limited(PLATFORM_POLICY.x, null, detail, headers);
   if (status === 403 && body.type?.endsWith('/client-forbidden')) return { kind: 'permission', detail };
   return { kind: 'rejected', status, code: null, detail };
 }

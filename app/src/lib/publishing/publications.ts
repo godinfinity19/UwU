@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
+import type { MessageKey } from '@/lib/messages';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { oneLine } from '@/lib/text';
 import type { PublicationRow, PublicationStatus } from '@/types/db';
@@ -307,10 +308,28 @@ export async function cancelWaiting(orgId: string, id: string): Promise<'cancell
 
 // ── the scheduler's own reads (ADR-117): every organisation's, each row then handled in its own organisation ──
 
-/** A publication the scheduler acts on, with the organisation it belongs to. */
-export type Scheduled = InFlight & Pick<PublicationRow, 'org_id' | 'run_id' | 'clip_number' | 'published_by'>;
+/** A publication the scheduler acts on, with the organisation it belongs to and the error it keeps. */
+export type Scheduled = InFlight & Pick<PublicationRow, 'org_id' | 'run_id' | 'clip_number' | 'published_by' | 'error'>;
 
-const SCHEDULED = `${IN_FLIGHT}, org_id, run_id, clip_number, published_by`;
+const SCHEDULED = `${IN_FLIGHT}, org_id, run_id, clip_number, published_by, error`;
+
+/** What a held publication keeps as its error while it waits for its platform's limit (ADR-158). */
+export const WAITED_FOR_LIMIT = 'pub.err.limit' satisfies MessageKey;
+
+/**
+ * A claimed publication sent back to wait for its platform (ADR-158): scheduled again for the time it waits until,
+ * keeping the limit as its error. Only the row this claim holds is moved.
+ */
+export async function sendBackToWait(orgId: string, id: string, until: string): Promise<Failure | null> {
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin
+    .from('publications')
+    .update({ status: 'scheduled', scheduled_for: until, error: WAITED_FOR_LIMIT })
+    .eq('org_id', orgId)
+    .eq('id', id)
+    .eq('status', 'uploading');
+  return error ? saveFailed(error) : null;
+}
 
 /** The publications the control plane holds whose time has come, the oldest first: ids only, each started apart. */
 export async function dueToStart(now: string, limit: number): Promise<readonly string[] | Failure> {
