@@ -6,6 +6,7 @@ import { fail, isFailure, ok, type ActionResult } from '@/lib/action-result';
 import { listDrafts, settleDraft } from '@/lib/automation/clip-drafts';
 import type { SensitiveTopic } from '@/lib/editor/words';
 import { publishLive } from '@/lib/live/publish';
+import { inLanes, LANE_WIDTH } from '@/lib/net/lanes';
 import { readLocale } from '@/lib/locale-server';
 import type { MessageKey } from '@/lib/messages';
 import { imageTypeOf } from '@/lib/publishing/images';
@@ -73,6 +74,8 @@ async function coversOf(form: FormData | undefined, versions: number): Promise<C
  * One clip of a run, to each account chosen, with each platform's own fields (ADR-117) and one time for all. The
  * covers come as image files in the second argument (`cover`, `cover-1`…), never in the request itself. A request the
  * window opened from a clip's draft names it (`draftId`, ADR-143): once any account takes the clip, the draft is sent.
+ * The accounts of one request are sent side by side, in lanes (proposal 6, scatter-gather), and answered in the order
+ * they were asked for: each account has its own row and its own platform, so none waits on another.
  */
 export async function publishClip(request: unknown, covers?: FormData, draftId?: unknown): Promise<ActionResult<{ outcomes: readonly PublishOutcome[] }>> {
   const s = await session('publishing.post');
@@ -106,15 +109,12 @@ export async function publishClip(request: unknown, covers?: FormData, draftId?:
   // a person pressed "Publish" for this clip: nothing here goes alone
   const delivery: Delivery = { runId, when, alone: false, ...platforms, stories: stories ? platforms.stories : null, covers: images };
   const now = Date.now();
-  const outcomes: PublishOutcome[] = [];
-  for (const accountId of accountIds) {
+  const outcomes = await inLanes(accountIds, LANE_WIDTH, async (accountId): Promise<PublishOutcome> => {
     const account = await reachAccount(s.orgId, accountId, now);
-    outcomes.push(
-      isFailure(account)
-        ? { accountId, status: 'failed', key: account.key }
-        : await publishTo({ orgId: s.orgId, userId: s.userId }, account, clip, delivery, now),
-    );
-  }
+    return isFailure(account)
+      ? { accountId, status: 'failed', key: account.key }
+      : publishTo({ orgId: s.orgId, userId: s.userId }, account, clip, delivery, now);
+  });
   // the draft it came from leaves the card once the clip went somewhere: a draft no account took still waits
   const fromDraft = z.guid().safeParse(draftId);
   if (fromDraft.success && outcomes.some((outcome) => outcome.status !== 'failed')) {

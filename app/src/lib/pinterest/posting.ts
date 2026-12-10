@@ -54,6 +54,21 @@ export async function listPinterestBoards(token: string): Promise<PlatformResult
   return platformOk(boards);
 }
 
+const boardAnswer = z.object({ id: z.string().regex(PINTEREST_ID) });
+
+/**
+ * Whether a board still stands, asked before a held Pin's clip is uploaded (ADR-157): `GET /v5/boards/{board_id}`
+ * (scope `boards:read`; its API description 5.32.0, read 2026-12-09) answers the board, or 404 when it cannot be found.
+ * Pinterest names no code for a deleted board, so a 404 is read as gone; every other refusal is said as it is. An id
+ * that is not one of Pinterest's is no board, and is never put in an address.
+ */
+export async function readPinterestBoard(token: string, boardId: string): Promise<PlatformResult<'here' | 'gone'>> {
+  if (!PINTEREST_ID.test(boardId)) return platformOk('gone');
+  const answer = await pinterestCall({ url: `${PINTEREST_API}/v5/boards/${boardId}`, method: 'GET', headers: bearer(token) }, boardAnswer);
+  if (answer.ok) return platformOk('here');
+  return answer.error.kind === 'rejected' && answer.error.status === 404 ? platformOk('gone') : platformFail(answer.error);
+}
+
 const registered = z.object({
   media_id: z.string().regex(PINTEREST_ID),
   upload_url: z.string().max(2048),

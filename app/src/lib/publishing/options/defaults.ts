@@ -51,7 +51,7 @@ export function defaultPinterest(): PinterestOptions {
 
 /** A Vimeo video with no words yet: public, open to comments, and under no licence, as Vimeo's own upload starts. */
 export function defaultVimeo(): VimeoOptions {
-  return { name: '', description: '', view: 'anybody', comments: 'anybody', license: null };
+  return { name: '', description: '', view: 'anybody', comments: 'anybody', license: null, coverAtMs: null };
 }
 
 /** A post anyone may reply to, with neither disclosure. */

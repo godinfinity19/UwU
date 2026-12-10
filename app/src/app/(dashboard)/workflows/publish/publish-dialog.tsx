@@ -3,12 +3,13 @@
 import { motion } from 'framer-motion';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
-import type { ActionResult } from '@/lib/action-result';
-import { withWords } from '@/lib/editor/apply';
+import { ok, type ActionResult } from '@/lib/action-result';
+import { withTranslation, withWords } from '@/lib/editor/apply';
 import type { ClipWords } from '@/lib/editor/words';
 import { SPRING } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
+import { COVERS_PER_REQUEST_MAX } from '@/lib/publishing/options/limits';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { SocialPlatformId } from '@/lib/publishing/platforms';
 import type { Publication } from '@/lib/publishing/publications';
@@ -19,7 +20,7 @@ import { MentionContext } from '@/components/ui/MentionMenu';
 import { Modal } from '@/components/ui/Modal';
 import type { PublishingPlatform } from '@/types/db';
 
-import { tickedAtOpen } from '../clips-model';
+import { notHolding, tickedAtOpen } from '../clips-model';
 import { useClipsSource } from '../clips-source';
 
 import { factOf, useAccountFacts } from './account-reads';
@@ -52,7 +53,7 @@ import { PinterestAdvanced, PinterestWords } from './pinterest-panel';
 import { postWords, type PostDrafts } from './post-words';
 import { ReviewStep } from './review';
 import { PreviewColumn } from './preview-column';
-import { perAccount, pressGate, sentOf, type AccountRequest } from './send-model';
+import { inSends, pressGate, sentOf, type Send } from './send-model';
 import { SEND_MARK_ID, SendOverlay, type Sending } from './send-progress';
 import { SnapchatAdvanced, SnapchatWords } from './snapchat-panel';
 import { STEPS, Stepper, type StepId } from './stepper';
@@ -64,7 +65,7 @@ import { viewsAllowed, withVimeoViews, type VimeoViewsRead } from './vimeo-views
 import { useJoinedAccounts, useReadOnReturn } from './window-hooks';
 import { WriterBar } from './writer';
 import { XAdvanced, XWords } from './x-panel';
-import type { LanguagesRead } from './youtube-languages';
+import type { LanguagesRead, TranslationWriter } from './youtube-languages';
 import { YouTubeAdvanced, YouTubeWords, type CategoriesRead } from './youtube-panel';
 
 /**
@@ -139,7 +140,7 @@ export function PublishDialog({
   const t = useT();
   const { locale } = usePrefs();
   const { toast } = useWorkspace();
-  const { publishing } = useClipsSource();
+  const { publishing, editor } = useClipsSource();
   const panelId = useId();
   const holdHintId = useId();
   const handle = useRef<PreviewHandle | null>(null);
@@ -161,7 +162,10 @@ export function PublishDialog({
   const seed = fromDraft?.request ?? null;
   const [chosen, setChosen] = useState<readonly string[]>(() =>
     tickedAtOpen(
-      given.filter((account) => !account.blocked).map((account) => account.id),
+      notHolding(
+        given.filter((account) => !account.blocked).map((account) => account.id),
+        publications,
+      ),
       seed ? seed.accountIds : meant,
     ),
   );
@@ -262,7 +266,7 @@ export function PublishDialog({
       snapchat,
       x,
       pinterest,
-      vimeo,
+      vimeo: { ...vimeo, coverAtMs: momentOf('vimeo', covers, hasPreview) },
     };
     const built = buildRequest(draft, {
       runId,
@@ -277,38 +281,47 @@ export function PublishDialog({
       toast('bad', t(built.key, built.params));
       return;
     }
-    /** The pictures that go beside one account's request: its platform's cover, and a Reel's test versions' covers. */
-    const formOf = (part: AccountRequest): FormData | undefined => {
+    // a Reel's test versions' covers go with a request that holds a Page
+    const versionPictures = (built.request.facebook?.abTest?.versions ?? []).filter((_, index) => versionCovers[index]).length;
+    /** How many covers a request for these platforms carries: each picture platform's own, and a Reel's versions'. */
+    const coversFor = (platforms: ReadonlySet<PublishingPlatform>): number =>
+      [...platforms].filter((platform) => isPicturePlatform(platform) && pictures[platform] !== null).length + (platforms.has('facebook') ? versionPictures : 0);
+    /** The pictures that go beside one request: each of its platforms' cover, and a Reel's test versions' covers. */
+    const formOf = (send: Send): FormData | undefined => {
       const form = new FormData();
-      if (isPicturePlatform(part.platform)) {
-        const picture = pictures[part.platform];
-        if (picture) form.set(PICTURE_FIELD[part.platform], picture, `${PICTURE_FIELD[part.platform]}.jpg`);
+      for (const platform of new Set(send.accounts.map((account) => account.platform))) {
+        const picture = isPicturePlatform(platform) ? pictures[platform] : null;
+        if (picture && isPicturePlatform(platform)) form.set(PICTURE_FIELD[platform], picture, `${PICTURE_FIELD[platform]}.jpg`);
       }
-      part.request.facebook?.abTest?.versions.forEach((_, index) => {
+      send.request.facebook?.abTest?.versions.forEach((_, index) => {
         const image = versionCovers[index];
         if (image) form.set(`cover-${index + 1}`, image, `cover-${index + 1}.jpg`);
       });
       return [...form.keys()].length > 0 ? form : undefined;
     };
 
-    const parts = perAccount(built.request, accounts);
+    const sends = inSends(built.request, accounts, { fits: (platforms) => coversFor(platforms) <= COVERS_PER_REQUEST_MAX });
     setSending({
-      rows: parts.flatMap((part) => {
-        const to = accounts.find((candidate) => candidate.id === part.accountId);
-        return to ? [{ account: to, sent: null }] : [];
-      }),
+      rows: sends.flatMap((send) => send.accounts.map((account) => ({ account, sent: null }))),
       at: 0,
       scheduled: built.request.when.mode === 'schedule',
     });
-    // the page carries the sending, one account after another: this window may be closed, but leaving the page
+    // the page carries the sending, a request after another: this window may be closed, but leaving the page
     // before the last account has answered would leave the rest unsent, so the browser asks first
     const askBeforeLeaving = (event: BeforeUnloadEvent): void => event.preventDefault();
     window.addEventListener('beforeunload', askBeforeLeaving);
     try {
-      for (const [index, part] of parts.entries()) {
-        // no answer at all (the network, a deploy in between): the line says to look before sending again
-        const sent = sentOf(await publishing.publish(part.request, formOf(part), fromDraft?.id).catch(() => null), part.accountId);
-        setSending((state) => (state ? { ...state, at: index + 1, rows: state.rows.map((row) => (row.account.id === part.accountId ? { ...row, sent } : row)) } : state));
+      let answered = 0;
+      for (const send of sends) {
+        // no answer at all (the network, a deploy in between): each of its lines says to look before sending again
+        setSending((state) => (state ? { ...state, flight: send.accounts.length } : state));
+        const answer = await publishing.publish(send.request, formOf(send), fromDraft?.id).catch(() => null);
+        answered += send.accounts.length;
+        const at = answered;
+        const inSend = new Set(send.accounts.map((account) => account.id));
+        setSending((state) =>
+          state ? { ...state, at, rows: state.rows.map((row) => (inSend.has(row.account.id) ? { ...row, sent: sentOf(answer, row.account.id) } : row)) } : state,
+        );
         // the page reads the run again after each answer, so the clip's card and this window say the same
         void onSent();
       }
@@ -318,6 +331,18 @@ export function PublishDialog({
   };
   // a second press while the first is still drawing the cover or sending is ignored: the clip goes once
   const send = (): Promise<void> => gate.current.run(sendClip);
+
+  // a YouTube language's words written by the writer, laid in by the window as the state stands when they come back
+  const writeTranslation: TranslationWriter | null =
+    paintReady && editor
+      ? async (language) => {
+          const answer = await editor.write(runId, n, ['youtube'], language);
+          if (!answer.ok) return answer;
+          const words = answer.value.words.youtube;
+          if (words) setYouTube((options) => withTranslation(options, language, words));
+          return ok({ held: words ? null : (answer.value.held.youtube ?? 'empty') });
+        }
+      : null;
 
   /** What one account asks for in the details step: its words and its folded options. */
   const options = (shown: DraftAccount): ReactNode => {
@@ -337,7 +362,7 @@ export function PublishDialog({
       youtube: () => (
         <>
           <YouTubeWords options={youtube} onChange={setYouTube} scheduled={when.mode === 'schedule'} />
-          <YouTubeAdvanced options={youtube} onChange={setYouTube} categories={categoriesOf(shown.id)} languages={languagesOf(shown.id)} />
+          <YouTubeAdvanced options={youtube} onChange={setYouTube} categories={categoriesOf(shown.id)} languages={languagesOf(shown.id)} writer={writeTranslation} />
         </>
       ),
       tiktok: () => (

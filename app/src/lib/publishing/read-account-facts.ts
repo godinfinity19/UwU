@@ -3,7 +3,7 @@ import 'server-only';
 import { fail, isFailure, ok, type Failure, type Found } from '@/lib/action-result';
 import type { Locale } from '@/lib/i18n';
 import type { MessageKey } from '@/lib/messages';
-import { inLanes } from '@/lib/net/lanes';
+import { inLanes, LANE_WIDTH } from '@/lib/net/lanes';
 
 import { hasFacts, type AccountFacts, type AccountFactsById, type FactPlatform, type FactsFor } from './account-facts';
 import { reachAccount, type ReachableAccount } from './accounts';
@@ -20,12 +20,6 @@ import { choicesOf } from './channels/youtube';
  * four accounts were four waits in a row, each signing the person in again. Here every account is asked about inside
  * one request, side by side. Each platform's own reading stays where it was (its channel); this only fans them out.
  */
-
-/**
- * How many accounts are read at once. An account's read holds two connections at its most (YouTube is asked for its
- * categories and its languages together), and a Worker lets six wait for an answer at a time (`lib/net/lanes.ts`).
- */
-const LANES = 3;
 
 /** One platform's reading of an account: its facts, or our word for why not (the platform's own is in the server's log). */
 type FactsRead<P extends FactPlatform> = (orgId: string, account: ReachableAccount, language: Locale) => Promise<FactsFor<P> | MessageKey>;
@@ -70,7 +64,7 @@ async function ownFactsOf(orgId: string, accountId: string, language: Locale, no
  * platform has nothing to read is left out.
  */
 export async function readAccountFacts(orgId: string, accountIds: readonly string[], language: Locale, nowMs: number): Promise<AccountFactsById> {
-  const answers = await inLanes(accountIds, LANES, (accountId) => ownFactsOf(orgId, accountId, language, nowMs));
+  const answers = await inLanes(accountIds, LANE_WIDTH, (accountId) => ownFactsOf(orgId, accountId, language, nowMs));
   const byId: Record<string, Found<AccountFacts> | Failure> = {};
   accountIds.forEach((accountId, index) => {
     const answer = answers[index];

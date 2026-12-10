@@ -71,7 +71,8 @@ export type PublishingSource = {
  */
 export type EditorSource = {
   readonly read: () => Promise<ActionResult<EditorView>>;
-  readonly write: (runId: string, clip: number, platforms: readonly PublishingPlatform[]) => Promise<ActionResult<WordsView>>;
+  /** the clip's words for the platforms named, in the speaker's language or in the language asked (a YouTube video's words in another) */
+  readonly write: (runId: string, clip: number, platforms: readonly PublishingPlatform[], language?: string) => Promise<ActionResult<WordsView>>;
   /** the moment the clip's cover is painted from: where the speaker smiles */
   readonly pick: (runId: string, clip: number) => Promise<ActionResult<CoverMomentView>>;
   /** the cinematic cover painted from the frame the page drew at that moment (`run`, `frame`) */
@@ -166,7 +167,7 @@ const LIVE: ClipsSource = {
   picture: videoPicture,
   editor: {
     read: readEditor,
-    write: (runId, clip, platforms) => writeWords(runId, clip, platforms),
+    write: (runId, clip, platforms, language) => writeWords(runId, clip, platforms, language),
     pick: (runId, clip) => pickCoverMoment(runId, clip),
     paint: (form) => paintCover(form),
   },

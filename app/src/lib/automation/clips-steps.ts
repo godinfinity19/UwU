@@ -4,11 +4,11 @@ import { isFailure, type Failure } from '@/lib/action-result';
 import type { EngineError } from '@/lib/engines/port';
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
-import { readCappedBytes } from '@/lib/net/capped-body';
 import { listAccounts, reachAccount } from '@/lib/publishing/accounts';
+import { aloneRefusal } from '@/lib/publishing/chosen-by-person';
 import { SCHEDULE_WINDOW } from '@/lib/publishing/options/limits';
 import { publishTo, type Delivery } from '@/lib/publishing/publisher';
-import { askAboutRun, askForClip, type Door, type RunView } from '@/lib/templates/content-repost/engine';
+import { askAboutRun, type Door, type RunView } from '@/lib/templates/content-repost/engine';
 import { readRunRequest } from '@/lib/templates/content-repost/request';
 import type { AutomationJobRow, AutomationRow, PublishingPlatform, WorkflowRunRow } from '@/types/db';
 
@@ -24,8 +24,9 @@ import { slotsFor, type ClipsSettings } from './settings';
  * clips go to (the writer with no page open, `clip-words.ts`), composed into each clip's publish request
  * (`compose-clip.ts`), every clip kept as a draft. `schedule`, for an automation on a timeline only: the drafts that
  * may go alone (every platform's words the writer's, nothing sensitive) go out on the automation's timeline through
- * `publishTo`, each then marked sent; the rest wait for a person. A pasted link's job ends at its drafts. The
- * conductor hands in what it shares with the stories branch (`StepKit`), so the two read the same rules.
+ * `publishTo`, each then marked sent; the rest wait for a person, and so does a Pin, which Pinterest asks a person to
+ * choose (BUG-49). A pasted link's job ends at its drafts. The conductor hands in what it shares with the stories
+ * branch (`StepKit`), so the two read the same rules.
  */
 
 export type StepValues = Partial<Pick<AutomationJobRow, 'step' | 'run_id' | 'burn_run_id' | 'attempts' | 'next_at' | 'last_error'>>;
@@ -48,8 +49,6 @@ export type ClipsJob = {
   readonly settings: ClipsSettings;
 };
 
-/** The largest poster read for a Pin's cover. */
-const POSTER_MAX_BYTES = 2 * 1024 * 1024;
 const TIMELINE_BUSY_MS = 60_000;
 const at = (ms: number): string => new Date(ms).toISOString();
 
@@ -115,7 +114,39 @@ export async function writeClips(clips: ClipsJob, kit: StepKit, nowMs: number): 
 const mayGoAlone = (draft: ClipDraft): draft is ClipDraft & { request: NonNullable<ClipDraft['request']> } =>
   draft.status === 'ready' && draft.request !== null && draft.written && draft.sensitive.length === 0;
 
-/** The drafts that may go alone, on the automation's timeline; the rest wait for a person. */
+/** A draft that may go alone, its accounts split between the timeline and the draft's owner. */
+type Split = { readonly draft: ClipDraft & { request: NonNullable<ClipDraft['request']> }; readonly alone: readonly string[]; readonly forOwner: readonly string[] };
+
+/**
+ * Each draft that may go alone, its accounts split: those the timeline sends, and those on a platform whose rules ask
+ * that a person chooses each post (`aloneRefusal`), left to the draft's owner (BUG-49). An account no longer listed is
+ * sent, so its failure is counted as any other.
+ */
+function splitForOwner(drafts: readonly ClipDraft[], platformOf: ReadonlyMap<string, PublishingPlatform>): Split[] {
+  const waits = (id: string): boolean => {
+    const platform = platformOf.get(id);
+    return platform !== undefined && aloneRefusal(platform) !== null;
+  };
+  return drafts.filter(mayGoAlone).map((draft) => ({
+    draft,
+    alone: draft.request.accountIds.filter((id) => !waits(id)),
+    forOwner: draft.request.accountIds.filter(waits),
+  }));
+}
+
+/** What the job says once its timeline is set: what failed first, then what waits for a person, and why. */
+function whyDone(job: AutomationJobRow, failures: number, drafts: readonly ClipDraft[], splits: readonly Split[]): string | null {
+  if (failures > 0) return 'auto.why.somePublishFailed';
+  if (drafts.some((draft) => draft.status === 'ready' && !mayGoAlone(draft))) return 'auto.why.waitsForYou';
+  if (splits.some((split) => split.forOwner.length > 0)) return 'auto.why.pinsWaitForYou';
+  return job.last_error;
+}
+
+/**
+ * The drafts that may go alone, on the automation's timeline; the rest wait for a person. A draft one of whose
+ * platforms asks that a person chooses each post is sent everywhere else and stays a draft for its owner, who
+ * publishes it from the clip: the accounts the timeline set answer "already" there (BUG-49).
+ */
 export async function scheduleClips(clips: ClipsJob, kit: StepKit, nowMs: number): Promise<StepValues> {
   const { job, automation, settings } = clips;
   if (!automation || settings.publish.mode !== 'timeline') return { step: 'done', last_error: job.last_error };
@@ -123,10 +154,12 @@ export async function scheduleClips(clips: ClipsJob, kit: StepKit, nowMs: number
   if (!who) return kit.stop('auto.why.noOwner');
   const seen = await seeRun(clips, kit, nowMs, true);
   if (!isSeen(seen)) return seen;
-  const drafts = await listDrafts(job.org_id, seen.run.id);
-  if (isFailure(drafts)) return kit.retryOrStop(job, nowMs, 'auto.why.unexpected', true);
-  const going = drafts.filter(mayGoAlone);
-  if (going.length === 0) return { step: 'done', last_error: drafts.length > 0 ? 'auto.why.waitsForYou' : job.last_error };
+  const [drafts, accounts] = await Promise.all([listDrafts(job.org_id, seen.run.id), listAccounts(job.org_id)]);
+  if (isFailure(drafts) || isFailure(accounts)) return kit.retryOrStop(job, nowMs, 'auto.why.unexpected', true);
+  const splits = splitForOwner(drafts, new Map(accounts.map((account) => [account.id, account.platform])));
+  // a draft only its owner may send takes no time of the timeline
+  const going = splits.filter((split) => split.alone.length > 0);
+  if (going.length === 0) return { step: 'done', last_error: whyDone(job, 0, drafts, splits) };
 
   const slots = slotsFor(going.length, settings.publish, automation.last_slot_at, nowMs);
   const last = slots.at(-1) ?? nowMs;
@@ -135,11 +168,10 @@ export async function scheduleClips(clips: ClipsJob, kit: StepKit, nowMs: number
   if (!(await kit.holdTimeline(job.org_id, automation, last))) return { next_at: at(nowMs + TIMELINE_BUSY_MS) };
 
   let failures = 0;
-  for (const [index, draft] of going.entries()) {
+  for (const [index, { draft, alone, forOwner }] of going.entries()) {
     const facts = seen.view.clips.find((made) => made.n === draft.clip);
     if (!facts) continue;
-    const poster = draft.request.pinterest ? await posterOf(seen.door, seen.files, draft.clip) : null;
-    const { runId, when: _when, accountIds, clip: _clip, stories: _stories, ...platforms } = draft.request;
+    const { runId, when: _when, accountIds: _accountIds, clip: _clip, stories: _stories, ...platforms } = draft.request;
     const delivery: Delivery = {
       runId,
       when: { mode: 'schedule', at: at(slots[index] ?? nowMs) },
@@ -147,25 +179,16 @@ export async function scheduleClips(clips: ClipsJob, kit: StepKit, nowMs: number
       alone: true,
       ...platforms,
       stories: null,
-      covers: { main: null, versions: [], pinterest: poster },
+      covers: { main: null, versions: [], pinterest: null },
     };
     const clip = { door: seen.door, engineRunId: seen.files, n: draft.clip, reportedBytes: facts.bytes, seconds: facts.seconds };
-    for (const accountId of accountIds) {
+    for (const accountId of alone) {
       const account = await reachAccount(job.org_id, accountId, nowMs);
       const outcome = isFailure(account) ? null : await publishTo({ orgId: job.org_id, userId: who }, account, clip, delivery, nowMs);
       if (!outcome || outcome.status === 'failed') failures += 1;
     }
-    await settleDraft(job.org_id, draft.id, 'sent', at(nowMs));
+    if (forOwner.length === 0) await settleDraft(job.org_id, draft.id, 'sent', at(nowMs));
   }
   await publishLive(job.org_id, 'runs');
-  const waiting = drafts.length > going.length;
-  return { step: 'done', last_error: failures > 0 ? 'auto.why.somePublishFailed' : waiting ? 'auto.why.waitsForYou' : job.last_error };
-}
-
-/** A clip's own poster, the cover a Pin is refused without until the cinematic cover is built; null when it cannot be read. */
-async function posterOf(door: Door, engineRunId: string, n: number): Promise<Uint8Array | null> {
-  const file = await askForClip(door, engineRunId, `clip-${n}.jpg`);
-  if (!file.ok) return null;
-  const bytes = await readCappedBytes({ headers: new Headers(), body: file.value.body }, POSTER_MAX_BYTES);
-  return bytes === null || bytes.byteLength === 0 ? null : bytes;
+  return { step: 'done', last_error: whyDone(job, failures, drafts, splits) };
 }

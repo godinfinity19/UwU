@@ -15,7 +15,7 @@ import { WRITING } from './platforms';
  * written under one set of rules are never mistaken for words written under another.
  */
 
-export const RULES_VERSION = '2026-12-04.1';
+export const RULES_VERSION = '2026-12-10.1';
 
 export const CONSTITUTION = `You are the editor of a short-video studio. A clip was cut from a longer video. You hear what is said in it and you write the words it is published with.
 
@@ -63,8 +63,26 @@ function rulesOf(platform: PublishingPlatform): string {
   return lines.join('\n');
 }
 
+/**
+ * The words asked in another language than the speaker's, for viewers who read it (a YouTube video's words in other
+ * languages, ADR-155): only here does principle 4's "write in the language the speaker speaks" give way. The code is
+ * checked as a language code before it reaches this text (`editor-actions.ts`), so nothing else can be written into it.
+ */
+function languageTask(language: string | undefined): string {
+  if (!language) return '';
+  return `
+
+THE LANGUAGE TO WRITE IN: ${language}
+The person asked for these words in this language (a BCP-47 code), for viewers who read it. Here, and only here, principle 4's "write in the language the speaker speaks" gives way: write every platform's words in ${language}, as the best editor of a channel in that language would write them from this clip. Carry the meaning of what is said, never word by word, and add nothing the clip does not say. Every other principle holds as written.`;
+}
+
+/** What the second reader is told of words asked in another language: the language itself is no fault. */
+export function askedIn(language: string | undefined): string {
+  return language ? `THE WORDS WERE ASKED IN: ${language}. The person asked for them in this language: writing in it is no fault. Read them as true to the clip and safe, or not, in that language.\n\n` : '';
+}
+
 /** What the editor is asked to do when it writes: hear the clip, say what it heard, write each platform's words. */
-export function writeInstructions(platforms: readonly PublishingPlatform[]): string {
+export function writeInstructions(platforms: readonly PublishingPlatform[], language?: string): string {
   return `${CONSTITUTION}
 
 YOUR TASK NOW
@@ -75,11 +93,11 @@ YOUR TASK NOW
 Answer with JSON only, in the shape you were given.
 
 THE PLATFORMS
-${platforms.map(rulesOf).join('\n\n')}`;
+${platforms.map(rulesOf).join('\n\n')}${languageTask(language)}`;
 }
 
 /** What the editor is asked when words it wrote must be written again: the same rules, and what was wrong. */
-export function rewriteInstructions(platforms: readonly PublishingPlatform[]): string {
+export function rewriteInstructions(platforms: readonly PublishingPlatform[], language?: string): string {
   return `${CONSTITUTION}
 
 YOUR TASK NOW
@@ -88,7 +106,7 @@ Some of the words written for this clip were sent back. You are given what is sa
 Answer with JSON only, in the shape you were given.
 
 THE PLATFORMS
-${platforms.map(rulesOf).join('\n\n')}`;
+${platforms.map(rulesOf).join('\n\n')}${languageTask(language)}`;
 }
 
 /** What the second reader is asked: to find what is wrong, with the same principles and no stake in the words. */

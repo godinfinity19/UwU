@@ -3,15 +3,17 @@ import type { MessageKey, Params } from '@/lib/messages';
 import type { PublishRequest, StoryDelivery } from '@/lib/publishing/options/types';
 import type { PublicationStatus, PublishingPlatform } from '@/types/db';
 
+import { LANE_WIDTH } from '@/lib/net/lanes';
+
 import type { DraftAccount } from './draft';
 import { isMoving } from './publication-words';
 
 /**
- * ── A clip sent to its accounts, one at a time (the owner's word of 2026-11-18, ADR-122) ──
+ * ── A clip sent to its accounts, a few at a time (ADR-122, proposal 6) ──
  *
- * The window sends one request for each account, in the order they were chosen, so each account answers on its own
- * and how far the sending is can be shown as it is: the share of accounts that have answered, never a guess. Each
- * request carries its own platform's words and nobody else's. How one account ended is its platform's answer, a
+ * The window sends its accounts in requests of up to three, in the order they were chosen, and the server sends a
+ * request's accounts side by side; how far the sending is is shown as it is: the share of accounts that have
+ * answered, never a guess. Each request carries its accounts' platforms' words and nobody else's. How one account ended is its platform's answer, a
  * refusal of the request itself, or no answer at all; how the whole sending went is read from them. Pure and
  * client-safe.
  */
@@ -84,37 +86,61 @@ export function pressGate(): PressGate {
 
 const NOBODY = { facebook: null, instagram: null, youtube: null, tiktok: null, snapchat: null, x: null, pinterest: null, vimeo: null } as const;
 
-/** Each platform's own part of a request, typed over every platform an account can be kept for. */
-const OWN: { readonly [P in PublishingPlatform]: (request: PublishRequest, accountId: string) => Partial<PublishRequest> } = {
+/** Each platform's own part of a request, for the accounts one request goes to, typed over every platform kept. */
+const OWN: { readonly [P in PublishingPlatform]: (request: PublishRequest, accountIds: readonly string[]) => Partial<PublishRequest> } = {
   facebook: (request) => ({ facebook: request.facebook }),
   instagram: (request) => ({ instagram: request.instagram }),
   youtube: (request) => ({ youtube: request.youtube }),
   tiktok: (request) => ({ tiktok: request.tiktok }),
   snapchat: (request) => ({ snapchat: request.snapchat }),
   x: (request) => ({ x: request.x }),
-  // a Pinterest account is sent its own board alone
-  pinterest: (request, accountId) => {
-    const board = request.pinterest?.boards[accountId];
-    return { pinterest: request.pinterest ? { ...request.pinterest, boards: board ? { [accountId]: board } : {} } : null };
+  // a Pinterest account is sent its own board, and no other account's
+  pinterest: (request, accountIds) => {
+    if (!request.pinterest) return { pinterest: null };
+    const boards = Object.fromEntries(Object.entries(request.pinterest.boards).filter(([accountId]) => accountIds.includes(accountId)));
+    return { pinterest: { ...request.pinterest, boards } };
   },
   vimeo: (request) => ({ vimeo: request.vimeo }),
 };
 
-export type AccountRequest = { readonly accountId: string; readonly platform: PublishingPlatform; readonly request: PublishRequest };
-
-/** A story's choices as one account is sent them (StoryX): its own platform's, and null for the other. */
-function ownStory(stories: StoryDelivery, platform: PublishingPlatform): StoryDelivery {
-  return { facebook: platform === 'facebook' ? stories.facebook : null, instagram: platform === 'instagram' ? stories.instagram : null };
+/** A story's choices as the accounts of one request are sent them (StoryX): their platforms', and null for the other. */
+function ownStories(stories: StoryDelivery, platforms: ReadonlySet<PublishingPlatform>): StoryDelivery {
+  return { facebook: platforms.has('facebook') ? stories.facebook : null, instagram: platforms.has('instagram') ? stories.instagram : null };
 }
 
-/** One request for each account of `request`, in its order; an account the window does not know is left out. */
-export function perAccount(request: PublishRequest, accounts: readonly DraftAccount[]): AccountRequest[] {
-  return request.accountIds.flatMap((accountId) => {
-    const account = accounts.find((candidate) => candidate.id === accountId);
-    if (!account) return [];
-    const story = request.stories ? { stories: ownStory(request.stories, account.platform) } : {};
-    return [{ accountId, platform: account.platform, request: { ...request, ...NOBODY, ...OWN[account.platform](request, accountId), ...story, accountIds: [accountId] } }];
-  });
+/** The request for some of a clip's accounts: their platforms' words and choices, and nobody else's. */
+function forAccounts(request: PublishRequest, accounts: readonly DraftAccount[]): PublishRequest {
+  const accountIds = accounts.map((account) => account.id);
+  const platforms = new Set(accounts.map((account) => account.platform));
+  const own = [...platforms].reduce<Partial<PublishRequest>>((sum, platform) => ({ ...sum, ...OWN[platform](request, accountIds) }), {});
+  const story = request.stories ? { stories: ownStories(request.stories, platforms) } : {};
+  return { ...request, ...NOBODY, ...own, ...story, accountIds };
+}
+
+/** One request the window sends, and the accounts it goes to: the server sends them side by side. */
+export type Send = { readonly accounts: readonly DraftAccount[]; readonly request: PublishRequest };
+
+/**
+ * How the window sends one clip (proposal 6, scatter-gather): its accounts in requests of up to `width` (the server's
+ * lanes, `LANE_WIDTH`), in the order they were chosen, each request carrying its accounts' platforms only. A request
+ * also takes no account whose platform would make its covers too heavy for one request (`fits`, the window's own
+ * count); an account that does not fit even alone still goes, alone, as it always did. An account the window does
+ * not know is left out.
+ */
+export function inSends(
+  request: PublishRequest,
+  accounts: readonly DraftAccount[],
+  { width = LANE_WIDTH, fits = () => true }: { readonly width?: number; readonly fits?: (platforms: ReadonlySet<PublishingPlatform>) => boolean } = {},
+): Send[] {
+  const known = request.accountIds.flatMap((accountId) => accounts.find((candidate) => candidate.id === accountId) ?? []);
+  const groups: DraftAccount[][] = [];
+  for (const account of known) {
+    const last = groups.at(-1);
+    const joined = last ? new Set([...last, account].map((member) => member.platform)) : null;
+    if (last && joined && last.length < Math.max(1, width) && fits(joined)) last.push(account);
+    else groups.push([account]);
+  }
+  return groups.map((group) => ({ accounts: group, request: forAccounts(request, group) }));
 }
 
 /**

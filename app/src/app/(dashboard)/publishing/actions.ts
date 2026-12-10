@@ -9,6 +9,8 @@ import { isProduction, metaSettings } from '@/lib/env';
 import { authorizeUrl, listPages, mayPublish } from '@/lib/meta/login';
 import { keepMetaPage, removeAccount } from '@/lib/publishing/accounts';
 import { CONNECT_COOKIE_TTL_MS, newState } from '@/lib/publishing/connect-state';
+import { leavingWithAccount } from '@/lib/publishing/leaving';
+import type { Leaving } from '@/lib/publishing/leaving-words';
 import {
   META_COOKIE_TTL_MS,
   META_PICK_COOKIE,
@@ -119,6 +121,19 @@ export async function startPlatformConnect(platform: unknown): Promise<ActionRes
     maxAge: CONNECT_COOKIE_TTL_MS / 1000,
   });
   return ok({ url: opened.url });
+}
+
+/**
+ * What disconnecting an account takes with it, for the question asked in place to say before anyone presses (W-170):
+ * the publications waiting here, which it cancels, and the Reels Facebook holds for later, which still go out.
+ */
+export async function readAccountLeaving(accountId: string): Promise<ActionResult<Leaving>> {
+  const s = await session('publishing.manage');
+  if (isFailure(s)) return s;
+  const id = accountIdSchema.safeParse(accountId);
+  if (!id.success) return fail('err.invalid');
+  const leaving = await leavingWithAccount(s.orgId, id.data);
+  return isFailure(leaving) ? leaving : ok(leaving);
 }
 
 /**

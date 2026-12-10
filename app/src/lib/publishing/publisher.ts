@@ -8,6 +8,7 @@ import { askAboutRun } from '@/lib/templates/content-repost/engine';
 import { reachAccount, type ReachableAccount } from './accounts';
 import { channelFor, keptAsStory, type Clip, type Covers, type Delivery, type PublishOutcome } from './channels';
 import { ended, engineLine, settler } from './channels/shared';
+import { aloneRefusal } from './chosen-by-person';
 import { dropKeptCover, keepCover } from './kept-covers';
 import { scheduleProblem } from './options/compose';
 import { cancelWaiting, claimCheck, claimDue, claimPublication, readPublication, type InFlight, type Scheduled } from './publications';
@@ -39,6 +40,9 @@ export async function publishTo(who: Who, account: ReachableAccount, clip: Clip,
   // a stories run's clip goes through its platform's story channel, where there is one (StoryX)
   const channel = channelFor(account.platform, Boolean(delivery.stories));
   if (!channel) return failed('pub.err.noStories');
+  // a platform whose rules ask that a person chooses each post takes none that nobody chose (BUG-49)
+  const refusal = delivery.alone ? aloneRefusal(account.platform) : null;
+  if (refusal) return failed(refusal);
   const prepared = channel.prepare(delivery, clip);
   if (typeof prepared === 'string') return failed(prepared);
 

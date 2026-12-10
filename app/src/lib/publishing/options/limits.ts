@@ -170,6 +170,8 @@ export const VIMEO = {
   descriptionMax: 5000,
   /** a file of up to 24 hours (and 300 GB, far beyond a clip) */
   secondsMax: 24 * 3600,
+  /** the latest moment a cover may be drawn from: within the longest file Vimeo takes */
+  coverAtMsMax: 24 * 3600 * 1000,
 } as const;
 
 /**
@@ -205,3 +207,9 @@ export const SCHEDULE_WINDOW = { minAheadMs: 10 * 60_000, maxAheadMs: 29 * 24 * 
  * server action's body past 2 MB (`next.config.mjs`): five of these fit with room for the rest (`limits.test.ts`).
  */
 export const COVER_UPLOAD_MAX_BYTES = 390_000;
+
+/**
+ * The most covers one publish request may carry: the Reel's and each A/B version's (Facebook's four) and one more.
+ * The window sends several accounts in one request (proposal 6) and starts a new one before a cover past this.
+ */
+export const COVERS_PER_REQUEST_MAX = FACEBOOK.abVersionsMax + 1;

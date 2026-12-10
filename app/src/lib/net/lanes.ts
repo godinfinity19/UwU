@@ -9,6 +9,13 @@
  * `work` answers with a result, as every call to a platform here does. One that throws fails the whole call. A width
  * under one is one lane: no piece of work is ever left undone for want of a lane.
  */
+
+/**
+ * The width a fan-out here takes: three. A piece of work holds two connections at its most (an account's read asks
+ * YouTube two things together; a clip's send streams from the engine while it uploads to the platform), so three
+ * lanes fill the six a Worker lets wait.
+ */
+export const LANE_WIDTH = 3;
 export async function inLanes<T, R>(items: readonly T[], width: number, work: (item: T, index: number) => Promise<R>): Promise<R[]> {
   const answers: R[] = [];
   // one iterator for every lane: each takes whatever comes next

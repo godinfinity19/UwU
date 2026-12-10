@@ -106,6 +106,56 @@ _Avoid_: staging, test site, preview (a Cloudflare feature of another shape)
 **Customer zero**:
 The owner's own channel, served exactly as any other customer is.
 
+### Publishing
+
+**Clip**:
+One short video a run made, kept in the run's folder on the customer's server; the control plane streams it and never keeps it.
+_Avoid_: reel, short (each is one platform's kind of post), video
+
+**Story** (StoryX, «القصص إكس»):
+A clip made for a platform's stories: thirty seconds at most, from a run asked for stories, and sent only as a story.
+_Avoid_: قصص alone, reel
+
+**Hook line**:
+The short line burned into a clip under its captions, written by the writer from the clip alone, or a plain line when the writer's is held.
+_Avoid_: caption (the clip's own words, said), title
+
+**Publishing platform**:
+A service a clip is published to through its owner's documented API: Facebook, Instagram, YouTube, TikTok, Snapchat, X, Pinterest and Vimeo today.
+_Avoid_: channel (the code's word for one platform's publishing), social network, provider
+
+**Publishing account**:
+One place on a publishing platform an organization publishes to: a Page, an Instagram account, a channel, a profile, a board's owner.
+_Avoid_: destination in prose, connection (an engine's), integration
+
+**Publication**:
+One clip on its way to, or at, one publishing account; there is at most one for each clip and account.
+_Avoid_: post (what the platform makes of it), upload
+
+**Draft**:
+A clip's words and choices kept for a person to read and send, when an automation may not send it alone.
+_Avoid_: pending, queued
+
+**Goes alone**:
+Said of a clip an automation sends with nobody pressing for it; a platform whose rules ask a person to choose each post (Pinterest) is never sent one alone, and the clip waits for its owner as a draft.
+_Avoid_: auto-post, unattended
+
+**Timeline**:
+An automation's spacing of its clips across time, one slot after another, the same across every video it takes.
+_Avoid_: schedule (one publication's own time), queue
+
+**Kept cover**:
+A cover image waiting with its publication until the platform takes it, then deleted, however the publication ends.
+_Avoid_: thumbnail store, saved image
+
+**Writer**:
+The model in the editor's seat that writes a clip's words from the clip alone, on the control plane's own key, read a second time before anything is shown.
+_Avoid_: AI, assistant, the model's vendor name
+
+**Send**:
+One request the publish window makes: up to three of a clip's accounts, which the server sends side by side.
+_Avoid_: batch, job
+
 ### States
 
 **Soon**:

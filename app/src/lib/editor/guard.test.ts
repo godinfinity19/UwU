@@ -170,7 +170,7 @@ describe('what fits here is what the server takes', () => {
     snapchat: { kind: 'spotlight', description: '', hashtags: [], locale: 'ar_AE', storyDays: 1, link: '' },
     x: { text: '', hashtags: [], replySettings: 'everyone', aiLabel: false, partnership: false },
     pinterest: { title: '', description: '', hashtags: [], link: '', altText: '', aiModified: false, boards: {} },
-    vimeo: { name: '', description: '', view: 'anybody', comments: 'anybody', license: null },
+    vimeo: { name: '', description: '', view: 'anybody', comments: 'anybody', license: null, coverAtMs: null },
   };
   const SCHEMAS = {
     facebook: facebookOptionsSchema,

@@ -47,3 +47,15 @@ const FIELDS: { readonly [P in PublishingPlatform]: (words: WrittenWords) => Par
 export function withWords<P extends PublishingPlatform, O extends OptionsOf[P]>(platform: P, options: O, words: WrittenWords): O {
   return { ...options, ...FIELDS[platform](words) };
 }
+
+/**
+ * A YouTube video's title and description in one of its other languages (ADR-155), as the editor wrote them in that
+ * language: only that language's words change, as `FIELDS.youtube` lays a title and a body, and a language removed
+ * while the editor wrote is not brought back.
+ */
+export function withTranslation(options: YouTubeOptions, language: string, words: WrittenWords): YouTubeOptions {
+  return {
+    ...options,
+    translations: options.translations.map((held) => (held.language === language ? { ...held, title: words.title ?? '', description: words.text } : held)),
+  };
+}

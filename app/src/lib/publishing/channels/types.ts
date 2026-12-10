@@ -60,7 +60,7 @@ export type Delivery = {
   readonly when: PublishWhen;
   /**
    * whether the clip goes alone: an automation's timeline sends it, and no person chose this publication. A platform
-   * whose rules ask that a person chooses each post refuses one that does (Pinterest, ADR-156)
+   * whose rules ask that a person chooses each post refuses one that does (`chosen-by-person.ts`, ADR-156)
    */
   readonly alone: boolean;
   readonly facebook: FacebookOptions | null;

@@ -5,6 +5,8 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { oneLine } from '@/lib/text';
 import type { PublicationRow, PublicationStatus } from '@/types/db';
 
+import { RECLAIMABLE } from './reclaim';
+
 /**
  * ── What was published, where ────────────────────────────────────────────────
  *
@@ -44,9 +46,6 @@ function visible(row: VisibleRow): Publication {
     updatedAt: row.updated_at,
   };
 }
-
-/** A row a new claim may take over: one that failed, or a schedule called off (ADR-117). */
-const RECLAIMABLE: readonly PublicationStatus[] = ['failed', 'cancelled'];
 
 /** Every publication of one run, oldest first. */
 export async function listPublications(orgId: string, runId: string): Promise<readonly Publication[] | Failure> {
@@ -183,23 +182,26 @@ const ROWS_PER_READ = 1000;
 /** Runs named in one read: a hundred ids keep its address a few kilobytes long. */
 const RUNS_PER_READ = 100;
 
-type Unended = Pick<PublicationRow, 'id' | 'run_id'>;
+/** A publication that has not ended, as a removal reads it: which account and run it is of, and who holds it. */
+export type UnendedRow = Pick<PublicationRow, 'id' | 'run_id' | 'account_id' | 'status' | 'external_id' | 'options'>;
+
+const UNENDED_COLUMNS = 'id, run_id, account_id, status, external_id, options';
 
 /**
  * The organisation's publications that have not ended, of these accounts or of all its accounts, read page after
  * page in order of id, each page after the last id of the one before (keyset), until a page comes back empty: none
  * is cut off at the API's row limit, whatever that limit is set to.
  */
-async function readUnended(orgId: string, accountIds: readonly string[] | null): Promise<Unended[] | Failure> {
+async function readUnended(orgId: string, accountIds: readonly string[] | null): Promise<UnendedRow[] | Failure> {
   const admin = createSupabaseAdminClient();
-  const found: Unended[] = [];
+  const found: UnendedRow[] = [];
   for (let after: string | null = null; ; ) {
-    let query = admin.from('publications').select('id, run_id').eq('org_id', orgId).in('status', UNENDED);
+    let query = admin.from('publications').select(UNENDED_COLUMNS).eq('org_id', orgId).in('status', UNENDED);
     if (accountIds) query = query.in('account_id', accountIds);
     if (after) query = query.gt('id', after);
     const { data, error } = await query.order('id').limit(ROWS_PER_READ);
     if (error) return readFailed('publishing', 'publications', error);
-    const page = (data ?? []) as Unended[];
+    const page = (data ?? []) as UnendedRow[];
     const last = page.at(-1);
     if (!last) return found;
     found.push(...page);
@@ -207,21 +209,41 @@ async function readUnended(orgId: string, accountIds: readonly string[] | null):
   }
 }
 
+/** Which of these publications have not ended; read for the daily sweep of kept covers (`cover-sweep.ts`). */
+export async function unendedAmong(orgId: string, publicationIds: readonly string[]): Promise<ReadonlySet<string> | Failure> {
+  if (publicationIds.length === 0) return new Set();
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.from('publications').select('id').eq('org_id', orgId).in('id', publicationIds).in('status', UNENDED);
+  if (error) return readFailed('publishing', 'publications', error);
+  return new Set(((data ?? []) as Array<Pick<PublicationRow, 'id'>>).map((row) => row.id));
+}
+
 /**
- * The ids of these accounts' publications that have not ended. Read before the accounts are removed: their
- * publications leave with them (0020's cascade), and what is kept outside the database for one of them, a cover,
- * does not.
+ * These accounts' publications that have not ended. Read before the accounts are removed: their publications leave
+ * with them (0020's cascade), and what is kept outside the database for one of them, a cover, does not; and read for
+ * the removal's window, which says what goes with it (`leaving.ts`, W-170).
  */
+export function unendedRowsOf(orgId: string, accountIds: readonly string[]): Promise<readonly UnendedRow[] | Failure> {
+  return readUnended(orgId, accountIds);
+}
+
+/** The ids of these accounts' publications that have not ended (`unendedRowsOf`). */
 export async function unendedOf(orgId: string, accountIds: readonly string[]): Promise<readonly string[] | Failure> {
   const unended = await readUnended(orgId, accountIds);
   return isFailure(unended) ? unended : unended.map((row) => row.id);
 }
 
-/**
- * The ids of the publications that have not ended on the runs of an engine connection. Read before the connection is
- * removed: its runs leave with it (0016's cascade), and their publications with them (0020's).
- */
+/** The ids of the publications that have not ended on the runs of an engine connection (`unendedRowsOfConnection`). */
 export async function unendedOfConnection(orgId: string, connectionId: string): Promise<readonly string[] | Failure> {
+  const unended = await unendedRowsOfConnection(orgId, connectionId);
+  return isFailure(unended) ? unended : unended.map((row) => row.id);
+}
+
+/**
+ * The publications that have not ended on the runs of an engine connection. Read before the connection is removed:
+ * its runs leave with it (0016's cascade), and their publications with them (0020's).
+ */
+export async function unendedRowsOfConnection(orgId: string, connectionId: string): Promise<readonly UnendedRow[] | Failure> {
   const unended = await readUnended(orgId, null);
   if (isFailure(unended)) return unended;
   const runs = [...new Set(unended.map((row) => row.run_id))];
@@ -237,7 +259,7 @@ export async function unendedOfConnection(orgId: string, connectionId: string): 
     if (error) return readFailed('publishing', 'workflow_runs', error);
     for (const run of (data ?? []) as Array<{ id: string }>) ofConnection.add(run.id);
   }
-  return unended.filter((row) => ofConnection.has(row.run_id)).map((row) => row.id);
+  return unended.filter((row) => ofConnection.has(row.run_id));
 }
 
 /**

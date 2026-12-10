@@ -237,6 +237,8 @@ const vimeoSchema = z.object({
   view: z.enum(VIMEO_PRIVACY),
   comments: z.enum(VIMEO_COMMENTS),
   license: z.enum(VIMEO_LICENSES).nullable(),
+  // a video held before covers reached Vimeo kept no moment: it goes with Vimeo's own
+  coverAtMs: z.number().int().min(0).max(VIMEO.coverAtMsMax).nullable().default(null),
 });
 
 const storySchema = z.object({ aiLabel: z.boolean() });

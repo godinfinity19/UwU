@@ -2,8 +2,7 @@ import 'server-only';
 
 import type { Locale } from '@/lib/i18n';
 import type { MessageKey } from '@/lib/messages';
-import { listYouTubeCategories } from '@/lib/youtube/categories';
-import { listYouTubeLanguages } from '@/lib/youtube/languages';
+import { readYouTubeLists, type YouTubeLists } from '@/lib/youtube/lists';
 import { setYouTubeThumbnail, uploadYouTubeVideo, youtubeLink, youtubeProgress, type YouTubeVideoFields } from '@/lib/youtube/videos';
 
 import { markExpired, type ReachableAccount } from '../accounts';
@@ -11,7 +10,7 @@ import { imageTypeOf } from '../images';
 import { dropKeptCover, readKeptCover } from '../kept-covers';
 import { withHashtags } from '../options/compose';
 import { youtubeOptionsSchema } from '../options/schema';
-import type { YouTubeCategory, YouTubeLanguage, YouTubeOptions } from '../options/types';
+import type { YouTubeOptions } from '../options/types';
 import { platformErrorKey, platformLogLine, type PlatformError } from '../platform-error';
 import { settlePublication } from '../publications';
 
@@ -92,8 +91,6 @@ async function advanceVideo({ orgId, account, item, now }: AdvanceStep): Promise
 }
 
 /** What YouTube offers a video of an account: the categories it can be put in, and the languages its words can be in. */
-export type YouTubeChoices = { readonly categories: readonly YouTubeCategory[]; readonly languages: readonly YouTubeLanguage[] };
-
 /** Our word for why YouTube's lists could not be read; YouTube's own goes to the server's log, and an ended sign-in marks the account. */
 async function unreadChoices(orgId: string, account: ReachableAccount, error: PlatformError): Promise<MessageKey> {
   if (error.kind === 'expired') await markExpired(orgId, account.id, error.detail);
@@ -103,15 +100,13 @@ async function unreadChoices(orgId: string, account: ReachableAccount, error: Pl
 
 /**
  * What YouTube offers a video of this account, for the publish window as it opens: the categories (ADR-153) and the
- * languages (ADR-155), both named by YouTube in the reader's language and asked for together, a unit of the project's
- * daily quota each. A window that has one list and not the other would offer half of what it shows, so either that
- * could not be read leaves both unread.
+ * languages (ADR-155), named by YouTube in the reader's language, kept a day for every channel (ADR-157). Read with
+ * this account's token when nothing is kept, so a sign-in that ended is still marked here; when the lists are kept,
+ * it is found at the account's next call instead (its upload, or the identity read of `lib/publishing/identity.ts`).
  */
-export async function choicesOf(orgId: string, account: ReachableAccount, language: Locale): Promise<YouTubeChoices | MessageKey> {
-  const [categories, languages] = await Promise.all([listYouTubeCategories(account.token, language), listYouTubeLanguages(account.token, language)]);
-  if (!categories.ok) return unreadChoices(orgId, account, categories.error);
-  if (!languages.ok) return unreadChoices(orgId, account, languages.error);
-  return { categories: categories.value, languages: languages.value };
+export async function choicesOf(orgId: string, account: ReachableAccount, language: Locale): Promise<YouTubeLists | MessageKey> {
+  const lists = await readYouTubeLists(account.token, language);
+  return lists.ok ? lists.value : unreadChoices(orgId, account, lists.error);
 }
 
 /** What a video is sent with: its description is the words the publication keeps, and its thumbnail a kept cover. */

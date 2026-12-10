@@ -1,7 +1,15 @@
 import 'server-only';
 
 import type { MessageKey } from '@/lib/messages';
-import { awaitPinterestMedia, createPin, listPinterestBoards, pinLink, uploadPinterestVideo, type PinFields } from '@/lib/pinterest/posting';
+import {
+  awaitPinterestMedia,
+  createPin,
+  listPinterestBoards,
+  pinLink,
+  readPinterestBoard,
+  uploadPinterestVideo,
+  type PinFields,
+} from '@/lib/pinterest/posting';
 
 import { markExpired, type ReachableAccount } from '../accounts';
 import { dropKeptCover, readKeptCover } from '../kept-covers';
@@ -26,8 +34,11 @@ import type { Prepared, PublishingChannel, PublishOutcome, SendStep } from './ty
  * runs at its time. Pinterest takes a cover in the Pin's own request and never after, so that cover waits under the
  * publication (`kept-covers.ts`): a held Pin cannot go without it, and it is let go however the send ends.
  *
- * Pinterest asks that a person chooses each Pin to be published (its developer guidelines, read 2026-12-09): a clip
- * that goes alone, sent by an automation's timeline, is refused before anything is claimed.
+ * A held Pin's board is asked about before its clip is uploaded (ADR-157): one deleted since the Pin was set would
+ * refuse it only after the whole upload.
+ *
+ * Pinterest asks that a person chooses each Pin to be published (its developer guidelines, read 2026-12-09): the
+ * publisher refuses a clip that goes alone before it reaches this channel (`chosen-by-person.ts`).
  */
 
 /** How long a send waits for Pinterest to process a video, asking every few seconds; its guide says seconds. */
@@ -79,7 +90,20 @@ async function post({ orgId, account, clip, settle }: SendStep, options: Pintere
   return settle('published', null, { external_id: pinId, permalink: pinLink(pinId), published_at: iso(Date.now()) });
 }
 
-/** A held Pin at its time: pinned with the cover it kept, which is let go however the send ends. */
+/**
+ * Whether a held Pin's board is gone by its time. Only a board Pinterest cannot find stops the Pin: a check that could
+ * not be read lets the send go on and meet whatever Pinterest says, so the check spares an upload and never costs a Pin.
+ */
+async function boardIsGone({ account }: SendStep, options: PinterestOptions): Promise<boolean> {
+  const boardId = options.boards[account.id];
+  if (!boardId) return false;
+  const board = await readPinterestBoard(account.token, boardId);
+  if (board.ok) return board.value === 'gone';
+  console.error(`[publishing] a held Pin's board could not be read before its upload: ${platformLogLine(board.error)}`);
+  return false;
+}
+
+/** A held Pin at its time: its board asked about, then pinned with the cover it kept, which is let go however the send ends. */
 async function postHeld(step: SendStep, options: PinterestOptions, words: string): Promise<PublishOutcome> {
   const cover = await readKeptCover(step.orgId, step.publicationId);
   if (!cover) {
@@ -87,6 +111,7 @@ async function postHeld(step: SendStep, options: PinterestOptions, words: string
     return step.settle('failed', 'pub.err.pinterestCoverLost');
   }
   try {
+    if (await boardIsGone(step, options)) return await step.settle('failed', 'pub.err.pinterestBoardGone');
     return await post(step, options, words, cover);
   } finally {
     await dropKeptCover(step.orgId, step.publicationId);
@@ -118,7 +143,6 @@ export const pinterestChannel: PublishingChannel = {
   prepare: (delivery, clip) => {
     const options = delivery.pinterest;
     if (!options) return 'pub.err.noOptions';
-    if (delivery.alone) return 'pub.err.pinterestAlone';
     const cover = delivery.covers.pinterest;
     if (!cover) return 'pub.err.pinterestCover';
     if (!fitsPinterest(clip.seconds)) return 'pub.err.pinterestLength';

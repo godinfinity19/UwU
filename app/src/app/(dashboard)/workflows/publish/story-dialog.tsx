@@ -21,7 +21,7 @@ import { Destinations, firstView, tabIdOf, viewsOf, type View } from './destinat
 import type { DraftAccount, WhenDraft } from './draft';
 import { Swap } from './motion';
 import { PreviewColumn } from './preview-column';
-import { perAccount, pressGate, sentOf } from './send-model';
+import { inSends, pressGate, sentOf } from './send-model';
 import { SEND_MARK_ID, SendOverlay, type Sending } from './send-progress';
 import { STORY_STEPS, Stepper, type StepId } from './stepper';
 import { buildStoryRequests, DEFAULT_GAP, defaultStory, isStoryPlatform, timelineOf, type GapDraft } from './story-model';
@@ -151,15 +151,10 @@ export function StoryDialog({
       toast('bad', t(built.key, built.params));
       return;
     }
-    // story by story, and inside each, account by account: a passage's parts leave in their order
-    const jobs = built.requests.flatMap(({ n, request }) =>
-      perAccount(request, accounts).flatMap((part) => {
-        const to = accounts.find((candidate) => candidate.id === part.accountId);
-        return to ? [{ n, part, to }] : [];
-      }),
-    );
+    // story by story, and inside each, its accounts side by side: a passage's parts leave in their order
+    const jobs = built.requests.flatMap(({ n, request }) => inSends(request, accounts).map((send) => ({ n, send })));
     setSending({
-      rows: jobs.map(({ n, to }) => ({ account: to, sent: null, ...(many ? { story: n } : {}) })),
+      rows: jobs.flatMap(({ n, send }) => send.accounts.map((account) => ({ account, sent: null, ...(many ? { story: n } : {}) }))),
       at: 0,
       scheduled: built.requests.every(({ request }) => request.when.mode === 'schedule'),
     });
@@ -167,9 +162,17 @@ export function StoryDialog({
     const askBeforeLeaving = (event: BeforeUnloadEvent): void => event.preventDefault();
     window.addEventListener('beforeunload', askBeforeLeaving);
     try {
-      for (const [index, job] of jobs.entries()) {
-        const sent = sentOf(await publishing.publish(job.part.request).catch(() => null), job.part.accountId);
-        setSending((state) => (state ? { ...state, at: index + 1, rows: state.rows.map((row, i) => (i === index ? { ...row, sent } : row)) } : state));
+      let answered = 0;
+      for (const { send } of jobs) {
+        setSending((state) => (state ? { ...state, flight: send.accounts.length } : state));
+        const answer = await publishing.publish(send.request).catch(() => null);
+        // the rows of this request are the next ones in order: a story's accounts, after the stories before it
+        const first = answered;
+        answered += send.accounts.length;
+        const at = answered;
+        setSending((state) =>
+          state ? { ...state, at, rows: state.rows.map((row, i) => (i >= first && i < at ? { ...row, sent: sentOf(answer, row.account.id) } : row)) } : state,
+        );
         void onSent();
       }
     } finally {

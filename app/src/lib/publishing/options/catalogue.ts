@@ -177,7 +177,7 @@ export const PUBLISH_FIELDS: Readonly<Record<SocialPlatformId, readonly PublishF
   // `POST /me/videos` with the video's fields (ADR-136): name, description, privacy.view, privacy.comments, license;
   // Vimeo schedules nothing through the API, so the control plane publishes at the time; a thumbnail and a text track
   // are calls of their own (its thumbnail and text track upload guides), to come
-  vimeo: [built('title'), built('caption'), built('privacy'), built('comments'), built('license'), built('schedule'), soon('cover'), soon('captions')],
+  vimeo: [built('title'), built('caption'), built('privacy'), built('comments'), built('license'), built('schedule'), built('cover'), soon('captions')],
   // API v2's video fields: title, description, tags, hashtags, category, visibility, is_for_kids, is_ai_altered
   dailymotion: [
     soon('title'),

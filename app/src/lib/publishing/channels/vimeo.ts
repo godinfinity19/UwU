@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { MessageKey } from '@/lib/messages';
-import { createVimeoVideo, quotaRefusal, readVimeoRoom, sendVimeoBytes, vimeoProgress, type VimeoVideoFields } from '@/lib/vimeo/videos';
+import { createVimeoVideo, quotaRefusal, readVimeoRoom, sendVimeoBytes, setVimeoThumbnail, vimeoProgress, type VimeoVideoFields } from '@/lib/vimeo/videos';
 
 import { markExpired, type ReachableAccount } from '../accounts';
 import { release } from '../clip-bytes';
@@ -22,7 +22,8 @@ import type { AdvanceStep, Prepared, PublishingChannel, PublishOutcome, SendStep
  * with what was chosen and its bytes are sent by tus, resumed where Vimeo stopped (`lib/vimeo/videos.ts`). A video whose file did not arrive stays on the account as Vimeo's placeholder: the sign-in
  * asks for no `delete` scope, so the server's log names it. Vimeo's API schedules nothing, so a video for later is held
  * by the control plane and uploaded at its time; its transcoding is asked about once a minute, inside the account's
- * own pace (a free account's 25 calls a minute).
+ * own pace (a free account's 25 calls a minute). Once it is available and written up, the moment chosen as its cover
+ * is made its thumbnail (ADR-157); a cover Vimeo refuses never fails the video, which keeps Vimeo's own.
  */
 
 const fieldsOf = (options: VimeoOptions): VimeoVideoFields => ({
@@ -58,6 +59,14 @@ async function upload({ orgId, account, clip, settle }: SendStep, options: Vimeo
   return settle('processing', null, { external_id: videoId, permalink: link });
 }
 
+/** The moment chosen as a video's cover made its thumbnail; Vimeo's refusal goes to the log, and the video keeps its own. */
+async function coverVideo(account: ReachableAccount, videoId: string, kept: unknown): Promise<void> {
+  const atMs = keptUnder(kept, 'vimeo', vimeoOptionsSchema)?.coverAtMs ?? null;
+  if (atMs === null) return;
+  const set = await setVimeoThumbnail(account.token, videoId, atMs);
+  if (!set.ok) console.error(`[publishing] the cover of Vimeo video ${videoId} was not set: ${platformLogLine(set.error)}`);
+}
+
 /** A video on Vimeo: written up once it is available, failed when Vimeo could not take it or the quota ran out. */
 async function advanceVideo({ orgId, account, item, now }: AdvanceStep): Promise<void> {
   const videoId = item.external_id;
@@ -66,7 +75,9 @@ async function advanceVideo({ orgId, account, item, now }: AdvanceStep): Promise
   if (!progress.ok) return unread(orgId, account, progress.error, `video ${videoId} could not be read from Vimeo`);
   const { state, link, reason } = progress.value;
   if (state === 'published') {
-    await settlePublication(orgId, item.id, { status: 'published', ...(link ? { permalink: link } : {}), published_at: iso(now) });
+    const unsaved = await settlePublication(orgId, item.id, { status: 'published', ...(link ? { permalink: link } : {}), published_at: iso(now) });
+    // only once the row is written up: a row left as it was is asked about again, and would make a second thumbnail
+    if (!unsaved) await coverVideo(account, videoId, item.options);
   } else if (state === 'failed' || state === 'quota') {
     // Vimeo's own words go to the server's log; the page reads ours (ADR-108)
     console.error(`[publishing] Vimeo did not keep video ${videoId}: ${reason ?? 'it gave no reason'}`);

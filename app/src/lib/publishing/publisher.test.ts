@@ -43,8 +43,8 @@ const state = vi.hoisted(() => ({
   tiktok: { readTikTokCreator: vi.fn(), postTikTokClip: vi.fn(), sendTikTokDraft: vi.fn(), tiktokProgress: vi.fn() },
   snapchat: { uploadSnapMedia: vi.fn(), postSpotlight: vi.fn(), postStory: vi.fn(), spotlightState: vi.fn() },
   x: { uploadXMedia: vi.fn(), xMediaState: vi.fn(), createXPost: vi.fn() },
-  pinterest: { uploadPinterestVideo: vi.fn(), awaitPinterestMedia: vi.fn(), createPin: vi.fn() },
-  vimeo: { readVimeoRoom: vi.fn(), createVimeoVideo: vi.fn(), sendVimeoBytes: vi.fn(), vimeoProgress: vi.fn() },
+  pinterest: { uploadPinterestVideo: vi.fn(), awaitPinterestMedia: vi.fn(), createPin: vi.fn(), readPinterestBoard: vi.fn() },
+  vimeo: { readVimeoRoom: vi.fn(), createVimeoVideo: vi.fn(), sendVimeoBytes: vi.fn(), vimeoProgress: vi.fn(), setVimeoThumbnail: vi.fn() },
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
@@ -237,6 +237,7 @@ const vimeoChoices = (overrides: Partial<VimeoOptions> = {}): VimeoOptions => ({
   view: 'anybody',
   comments: 'anybody',
   license: null,
+  coverAtMs: null,
   ...overrides,
 });
 
@@ -337,9 +338,11 @@ beforeEach(() => {
   state.pinterest.uploadPinterestVideo.mockResolvedValue({ ok: true, value: { mediaId: PIN_MEDIA } });
   state.pinterest.awaitPinterestMedia.mockResolvedValue({ ok: true, value: 'ready' });
   state.pinterest.createPin.mockResolvedValue({ ok: true, value: { pinId: PIN_ID } });
+  state.pinterest.readPinterestBoard.mockResolvedValue({ ok: true, value: 'here' });
   state.vimeo.readVimeoRoom.mockResolvedValue({ ok: true, value: ROOM });
   state.vimeo.createVimeoVideo.mockResolvedValue({ ok: true, value: { videoId: VIMEO_VIDEO, uploadLink: VIMEO_UPLOAD, link: `https://vimeo.com/${VIMEO_VIDEO}` } });
   state.vimeo.sendVimeoBytes.mockResolvedValue({ ok: true, value: undefined });
+  state.vimeo.setVimeoThumbnail.mockResolvedValue({ ok: true, value: null });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -813,6 +816,8 @@ describe('a clip on Pinterest', () => {
       fields: { boardId: BOARD, title: 'Fresh bread', description: 'Every morning\n\n#bakery', link: 'https://shop.example.com', altText: 'Loaves on a counter', aiModified: false },
     });
     expect(rows()[0]).toMatchObject({ status: 'published', external_id: PIN_ID, permalink: `https://www.pinterest.com/pin/${PIN_ID}/` });
+    // the window read this account's boards moments ago
+    expect(state.pinterest.readPinterestBoard).not.toHaveBeenCalled();
   });
 
   it('holds a Pin for later with its cover, pins it at its time with that cover, then lets the cover go', async () => {
@@ -828,6 +833,24 @@ describe('a clip on Pinterest', () => {
     expect(pinned).toMatchObject({ mediaId: PIN_MEDIA, fields: { boardId: BOARD, description: 'Every morning\n\n#bakery' } });
     expect([...pinned.cover]).toEqual([...COVER]);
     expect(keptCovers()).toEqual([]);
+    expect(state.pinterest.readPinterestBoard).toHaveBeenCalledWith(PIN_ACCESS, BOARD);
+  });
+
+  it('uploads nothing when a held Pin’s board is gone by its time, says so, and lets its cover go', async () => {
+    await publishTo(who, pinterestAccount, clip, forLater(), NOW);
+    state.pinterest.readPinterestBoard.mockResolvedValue({ ok: true, value: 'gone' });
+
+    expect(await startScheduled(String(rows()[0]?.id), AT_ITS_TIME)).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestBoardGone' });
+    expect(state.pinterest.uploadPinterestVideo).not.toHaveBeenCalled();
+    expect(keptCovers()).toEqual([]);
+  });
+
+  it('still sends a held Pin whose board could not be read at its time: the check spares an upload and never costs a Pin', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await publishTo(who, pinterestAccount, clip, forLater(), NOW);
+    state.pinterest.readPinterestBoard.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'socket hang up' } });
+
+    expect(await startScheduled(String(rows()[0]?.id), AT_ITS_TIME)).toMatchObject({ status: 'published' });
   });
 
   it('schedules nothing when the cover of a Pin for later cannot be kept: the Pin could not go without it', async () => {
@@ -1024,6 +1047,60 @@ describe('a clip on Vimeo', () => {
 
     expect(state.vimeo.vimeoProgress).toHaveBeenLastCalledWith(VIMEO_ACCESS, VIMEO_VIDEO);
     expect(rows()[0]).toMatchObject({ status: 'published', permalink: `https://vimeo.com/${VIMEO_VIDEO}` });
+  });
+
+  it('gives a video its cover at the moment chosen once Vimeo has it available, after writing it up (ADR-157)', async () => {
+    const withMoment = vimeoPublication({ options: { vimeo: vimeoChoices({ coverAtMs: 12_400 }) } });
+    state.db.tables.publications = [withMoment];
+    state.vimeo.vimeoProgress.mockResolvedValueOnce({ ok: true, value: { state: 'published', link: `https://vimeo.com/${VIMEO_VIDEO}`, reason: null } });
+
+    await advancePublication(ORG, held(withMoment), NOW);
+
+    expect(rows()[0]).toMatchObject({ status: 'published' });
+    expect(state.vimeo.setVimeoThumbnail).toHaveBeenCalledWith(VIMEO_ACCESS, VIMEO_VIDEO, 12_400);
+    expect(state.vimeo.setVimeoThumbnail.mock.invocationCallOrder[0]).toBeGreaterThan(state.vimeo.vimeoProgress.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it('leaves Vimeo’s own cover when no moment was chosen, and for a video still on its way', async () => {
+    state.db.tables.publications = [vimeoPublication({ options: { vimeo: vimeoChoices() } })];
+    state.vimeo.vimeoProgress.mockResolvedValueOnce({ ok: true, value: { state: 'published', link: null, reason: null } });
+    await advancePublication(ORG, held(rows()[0] ?? {}), NOW);
+    const later = vimeoPublication({ options: { vimeo: vimeoChoices({ coverAtMs: 5000 }) } });
+    state.db.tables.publications = [later];
+    state.vimeo.vimeoProgress.mockResolvedValueOnce({ ok: true, value: { state: 'processing', link: null, reason: null } });
+    await advancePublication(ORG, held(later), NOW);
+
+    expect(state.vimeo.setVimeoThumbnail).not.toHaveBeenCalled();
+  });
+
+  it('sets no cover while the video’s row could not be written up, since the next minute asks about it again', async () => {
+    const withMoment = vimeoPublication({ options: { vimeo: vimeoChoices({ coverAtMs: 12_400 }) } });
+    state.db.tables.publications = [withMoment];
+    // the claim goes through; the write-up after it does not
+    state.db.beforeWrite = () => {
+      state.db.failures['publications:update'] = { code: '08006', message: 'connection failure' };
+    };
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.vimeo.vimeoProgress.mockResolvedValueOnce({ ok: true, value: { state: 'published', link: null, reason: null } });
+
+    await advancePublication(ORG, held(withMoment), NOW);
+
+    expect(state.vimeo.vimeoProgress).toHaveBeenCalledTimes(1);
+    expect(rows()[0]).toMatchObject({ status: 'processing' });
+    expect(state.vimeo.setVimeoThumbnail).not.toHaveBeenCalled();
+  });
+
+  it('never fails a video over its cover: written up all the same, and the log says why', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const withMoment = vimeoPublication({ options: { vimeo: vimeoChoices({ coverAtMs: 12_400 }) } });
+    state.db.tables.publications = [withMoment];
+    state.vimeo.vimeoProgress.mockResolvedValueOnce({ ok: true, value: { state: 'published', link: null, reason: null } });
+    state.vimeo.setVimeoThumbnail.mockResolvedValueOnce({ ok: false, error: { kind: 'permission', detail: 'You do not have permission to do this.' } });
+
+    await advancePublication(ORG, held(withMoment), NOW);
+
+    expect(rows()[0]).toMatchObject({ status: 'published' });
+    expect(logged.mock.calls.flat().join(' ')).toContain(`cover of Vimeo video ${VIMEO_VIDEO}`);
   });
 
   it('fails a video Vimeo could not take in our words, its quota apart, its status in the server’s log', async () => {

@@ -77,6 +77,60 @@ export async function readKeptCover(orgId: string, publicationId: string): Promi
   }
 }
 
+/** A kept cover as the bucket lists it: the publication it waits for, and when it was kept (null when the bucket did not say). */
+export type KeptCoverEntry = { readonly publicationId: string; readonly keptAt: number | null };
+
+/** Storage's default page of a listing (its guide "List all files in a bucket"): a shorter page is the folder's last. */
+const LIST_PAGE = 100;
+/** A cover's file, as `pathOf` names it. */
+const COVER_FILE = /^(.+)\.jpg$/;
+
+type Listed = { readonly name: string; readonly id: string | null; readonly created_at?: string | null };
+
+/** One folder of the bucket, a page at a time, up to `max` entries; null when it could not be listed. */
+async function listFolder(folder: string, max: number): Promise<Listed[] | null> {
+  const found: Listed[] = [];
+  try {
+    for (let offset = 0; offset < max; offset += LIST_PAGE) {
+      const { data, error } = await bucket().list(folder, { limit: LIST_PAGE, offset, sortBy: { column: 'name', order: 'asc' } });
+      if (error) {
+        console.error(`[publishing] the covers bucket could not be listed: ${why(error)}`);
+        return null;
+      }
+      const page = (data ?? []) as Listed[];
+      found.push(...page);
+      if (page.length < LIST_PAGE) return found;
+    }
+    console.error(`[publishing] the covers bucket holds more than ${max} entries in one folder: the rest wait for another day`);
+    return found;
+  } catch (error) {
+    console.error(`[publishing] the covers bucket could not be listed: ${why(error)}`);
+    return null;
+  }
+}
+
+/** The organisations with a folder in the bucket, by id; null when the bucket could not be listed. */
+export async function coverOrganisations(max: number): Promise<readonly string[] | null> {
+  const listed = await listFolder('', max);
+  return listed && listed.filter((entry) => entry.id === null && UUID.test(entry.name)).map((entry) => entry.name);
+}
+
+/**
+ * An organisation's kept covers, as many as `max`: only files named as `pathOf` names a cover, so a file that is not
+ * one is never judged; null when its folder could not be listed.
+ */
+export async function keptCoversOf(orgId: string, max: number): Promise<readonly KeptCoverEntry[] | null> {
+  if (!UUID.test(orgId)) return null;
+  const listed = await listFolder(orgId, max);
+  if (!listed) return null;
+  return listed.flatMap((entry) => {
+    const publicationId = COVER_FILE.exec(entry.name)?.[1];
+    if (entry.id === null || !publicationId || !UUID.test(publicationId)) return [];
+    const keptAt = entry.created_at ? Date.parse(entry.created_at) : Number.NaN;
+    return [{ publicationId, keptAt: Number.isNaN(keptAt) ? null : keptAt }];
+  });
+}
+
 /** The most objects Supabase Storage removes in one call (its guide "Delete Objects", read 2026-12-09). */
 const LET_GO_AT_ONCE = 1000;
 

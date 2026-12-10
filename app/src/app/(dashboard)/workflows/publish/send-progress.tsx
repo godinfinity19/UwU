@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/cn';
 import type { MessageKey } from '@/lib/messages';
 import { DUR, EASE, SPRING } from '@/lib/motion';
-import { useT } from '@/lib/prefs';
+import { useLocale, useT } from '@/lib/prefs';
 import { PUBLISHING_ON_PROCESSING } from '@/lib/publishing/processing-link';
 import type { Publication } from '@/lib/publishing/publications';
 import { Drawn, type DrawnMark } from '@/components/motion/Drawn';
@@ -42,8 +42,10 @@ const rowKey = (row: SendRow): string => `${row.story ?? ''}:${row.account.id}`;
 
 export type Sending = {
   readonly rows: readonly SendRow[];
-  /** the row being sent now; past the last once every account has answered */
+  /** the first row being sent now; past the last once every account has answered */
   readonly at: number;
+  /** how many rows, from `at`, the request in flight holds: the server sends them side by side */
+  readonly flight?: number;
   readonly scheduled: boolean;
 };
 
@@ -91,13 +93,17 @@ export function SendOverlay({
   onBack: () => void;
 }) {
   const t = useT();
+  const locale = useLocale();
   const reduce = useReduce();
   const close = useRef<HTMLButtonElement | null>(null);
   const rows = sending.rows.map((row) => ({ ...row, sent: standing(row, publications) }));
   const answered = rows.filter((row) => row.sent !== null).length;
   const done = answered === rows.length;
   const overall: Overall | null = done ? overallOf(rows.flatMap((row) => (row.sent ? [row.sent] : []))) : null;
+  // the ring shows the first account of the request in flight, and the line names every one of them
   const now = rows[sending.at]?.account ?? null;
+  const flying = rows.slice(sending.at, sending.at + Math.max(1, sending.flight ?? 1)).map((row) => row.account.name);
+  const flyingNames = new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(flying);
   const share = progressOf(answered, rows.length);
 
   // the button that was pressed has left: focus goes to the one control that is always here, without taking the view
@@ -117,7 +123,7 @@ export function SendOverlay({
         <div role="status" className="flex flex-col items-center gap-1 self-end text-center">
           <h3 className="text-tile font-semibold text-ink-900">{head ? t(head.title) : (title ?? t('pub.send.sending', { n }))}</h3>
           <p className="max-w-[44ch] text-body text-ink-600">
-            {head ? t(head.sub) : now ? `${t('pub.send.to', { name: now.name })} · ${t('pub.send.count', { done: answered, total: rows.length })}` : t('pub.send.count', { done: answered, total: rows.length })}
+            {head ? t(head.sub) : now ? `${t('pub.send.to', { name: flyingNames })} · ${t('pub.send.count', { done: answered, total: rows.length })}` : t('pub.send.count', { done: answered, total: rows.length })}
           </p>
         </div>
 

@@ -1,5 +1,5 @@
 import { PUBLISH_FIELDS } from '@/lib/publishing/options/catalogue';
-import { INSTAGRAM, PINTEREST, TIKTOK } from '@/lib/publishing/options/limits';
+import { INSTAGRAM, PINTEREST, TIKTOK, VIMEO } from '@/lib/publishing/options/limits';
 import type { PublishingPlatform } from '@/types/db';
 
 /**
@@ -8,8 +8,9 @@ import type { PublishingPlatform } from '@/types/db';
  * The cover is chosen once, for the clip, and every platform is given as much of it as its API takes. Facebook,
  * Pinterest and YouTube take a picture: a frame drawn from the clip, a picture of the person's, or the cinematic
  * cover the editor painted from the moment the speaker smiles. Instagram takes a picture too (its `cover_url`), and a
- * frame still goes to it as a moment it draws itself. TikTok takes only a moment: a cinematic cover reaches it as the
- * moment it was painted from, the smile. Snapchat's and X's APIs take none. A platform may be given a cover of its
+ * frame still goes to it as a moment it draws itself. TikTok and Vimeo take only a moment (Vimeo draws it once the
+ * video is available, ADR-157): a cinematic cover reaches them as the moment it was painted from, the smile.
+ * Snapchat's and X's APIs take none. A platform may be given a cover of its
  * own, which wins over the shared one. Pure and client-safe: the window reads what each platform is sent, and says it,
  * from here.
  */
@@ -24,7 +25,7 @@ export type CoverPick =
 export const AUTO_COVER: CoverPick = { mode: 'auto' };
 
 /** The platforms whose cover this window chooses. */
-export const COVER_PLATFORMS = ['facebook', 'instagram', 'youtube', 'tiktok', 'pinterest'] as const;
+export const COVER_PLATFORMS = ['facebook', 'instagram', 'youtube', 'tiktok', 'pinterest', 'vimeo'] as const;
 export type CoverPlatform = (typeof COVER_PLATFORMS)[number];
 
 /** The clip's shared cover, and the covers given to one platform alone. */
@@ -36,16 +37,24 @@ export const NO_COVERS: Covers = { shared: AUTO_COVER, own: {} };
 export type CoverTaking = 'picture' | 'moment' | 'soon' | 'none';
 
 /** How each platform takes a frame of the clip: drawn here as a picture, or as a moment it draws itself. */
-const FRAME_AS: Readonly<Record<CoverPlatform, 'picture' | 'moment'>> = { facebook: 'picture', pinterest: 'picture', youtube: 'picture', instagram: 'moment', tiktok: 'moment' };
+const FRAME_AS: Readonly<Record<CoverPlatform, 'picture' | 'moment'>> = {
+  facebook: 'picture',
+  pinterest: 'picture',
+  youtube: 'picture',
+  instagram: 'moment',
+  tiktok: 'moment',
+  vimeo: 'moment',
+};
 
-/** The platforms whose API takes a picture as the cover: every one but TikTok, which draws its own from a moment. */
-const TAKES_PICTURE: Readonly<Record<CoverPlatform, boolean>> = { facebook: true, pinterest: true, youtube: true, instagram: true, tiktok: false };
+/** The platforms whose API takes a picture as the cover: every one but TikTok and Vimeo, which draw their own from a moment. */
+const TAKES_PICTURE: Readonly<Record<CoverPlatform, boolean>> = { facebook: true, pinterest: true, youtube: true, instagram: true, tiktok: false, vimeo: false };
 
 /** The latest moment each platform takes as a cover. */
 const LATEST_MS: Readonly<Record<CoverPlatform, number>> = {
   facebook: INSTAGRAM.coverAtMsMax,
   instagram: INSTAGRAM.coverAtMsMax,
   tiktok: TIKTOK.coverAtMsMax,
+  vimeo: VIMEO.coverAtMsMax,
   pinterest: PINTEREST.secondsMax * 1000,
   // a YouTube thumbnail is a picture: any frame of the clip may be drawn for it
   youtube: Number.POSITIVE_INFINITY,
@@ -79,11 +88,11 @@ export function sharedModes({ hasPreview, canPaint }: CoverMeans): readonly Cove
 }
 
 /**
- * The covers a platform may be given as its own: a Pin has no cover of its own, TikTok takes no picture, and the
- * cinematic cover is the clip's, painted once, so it is chosen only as the shared cover.
+ * The covers a platform may be given as its own: a Pin has no cover of its own, TikTok and Vimeo take no picture, and
+ * the cinematic cover is the clip's, painted once, so it is chosen only as the shared cover.
  */
 export function ownModes(platform: CoverPlatform, means: CoverMeans): readonly CoverPick['mode'][] {
-  if (platform === 'tiktok') return means.hasPreview ? ['auto', 'frame'] : ['auto'];
+  if (!TAKES_PICTURE[platform]) return means.hasPreview ? ['auto', 'frame'] : ['auto'];
   const modes = sharedModes(means).filter((mode) => mode !== 'cinematic');
   return platform === 'pinterest' ? modes.filter((mode) => mode !== 'auto') : modes;
 }
@@ -102,7 +111,7 @@ export function resolveCover(platform: CoverPlatform, covers: Covers, hasPreview
   if (shared.mode === 'frame') return FRAME_AS[platform] === 'moment' ? { pick: asMoment(platform, shared.atMs), from: 'shared' } : { pick: shared, from: 'shared' };
   if (shared.mode === 'upload' || shared.mode === 'cinematic') {
     if (TAKES_PICTURE[platform]) return { pick: shared, from: 'shared' };
-    // a picture cannot be handed to TikTok: a cinematic cover reaches it as the moment it was painted from
+    // a picture cannot be handed to TikTok or Vimeo: a cinematic cover reaches them as the moment it was painted from
     return shared.mode === 'cinematic' ? { pick: asMoment(platform, shared.atMs), from: 'fallback' } : { pick: AUTO_COVER, from: 'fallback' };
   }
   if (platform === 'pinterest') {
@@ -139,8 +148,11 @@ export function pictureFor(platform: CoverPlatform, covers: Covers, hasPreview: 
   return pick.image;
 }
 
-/** The moment a platform that draws its own cover is sent: the moment of a frame, or of a cinematic cover for TikTok. */
-export function momentOf(platform: 'instagram' | 'tiktok', covers: Covers, hasPreview: boolean): number | null {
+/** The platforms that are sent a moment of the clip to draw their cover from. */
+export type MomentPlatform = 'instagram' | 'tiktok' | 'vimeo';
+
+/** The moment a platform that draws its own cover is sent: the moment of a frame, or of a cinematic cover for TikTok and Vimeo. */
+export function momentOf(platform: MomentPlatform, covers: Covers, hasPreview: boolean): number | null {
   const { pick } = resolveCover(platform, covers, hasPreview);
   return pick.mode === 'frame' ? pick.atMs : null;
 }

@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
-import { fail, isFailure, readFailed, saveFailed, succeed, type ActionResult, type ActionState } from '@/lib/action-result';
+import { fail, isFailure, ok, readFailed, saveFailed, succeed, type ActionResult, type ActionState } from '@/lib/action-result';
 import { encryptSecret } from '@/lib/crypto/encryption';
 import { baseUrlRefusalKey, engineFor, type EngineProbe, type EngineResult } from '@/lib/engines';
 import { probeRecord } from '@/lib/engines/probe-record';
@@ -12,6 +12,8 @@ import { ENGINE_ORDER, ENGINE_REGISTRY, type EngineId } from '@/lib/engines/regi
 import { publishLive } from '@/lib/live/publish';
 import { assertPublicHttpUrl, urlRefusalKey } from '@/lib/net/safe-url';
 import { letLeavingCoversGo } from '@/lib/publishing/kept-covers';
+import { leavingWithConnection } from '@/lib/publishing/leaving';
+import type { Leaving } from '@/lib/publishing/leaving-words';
 import { unendedOfConnection } from '@/lib/publishing/publications';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
@@ -234,6 +236,19 @@ export async function replaceEngineKey(_prev: ActionState, formData: FormData): 
  * a publication that had not ended is not a row that could follow: which of them wait is read first, and their covers
  * are let go once the connection is gone (ADR-151).
  */
+/**
+ * What removing a connection takes with it, for its window to say before anyone presses (W-170): the publications of
+ * its runs waiting here, which it cancels, and those a platform holds for later, which still go out. Reads only.
+ */
+export async function readConnectionLeaving(connectionId: string): Promise<ActionResult<Leaving>> {
+  const s = await session('engines.manage');
+  if (isFailure(s)) return s;
+  const id = z.string().uuid().safeParse(connectionId);
+  if (!id.success) return fail('err.invalid');
+  const leaving = await leavingWithConnection(s.orgId, id.data);
+  return isFailure(leaving) ? leaving : ok(leaving);
+}
+
 export async function removeEngineConnection(connectionId: string): Promise<ActionResult> {
   const s = await session('engines.manage');
   if (isFailure(s)) return s;

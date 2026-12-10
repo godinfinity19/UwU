@@ -4,7 +4,8 @@ vi.mock('server-only', () => ({}));
 
 const { pinterestErrorOf } = await import('./api');
 const { exchangePinterestCode, pinterestAuthorizeUrl, readPinterestUser, renewPinterestToken } = await import('./oauth');
-const { awaitPinterestMedia, createPin, isPinterestUpload, listPinterestBoards, pinLink, pinterestMediaState, uploadPinterestVideo } = await import('./posting');
+const { awaitPinterestMedia, createPin, isPinterestUpload, listPinterestBoards, pinLink, pinterestMediaState, readPinterestBoard, uploadPinterestVideo } =
+  await import('./posting');
 
 /**
  * Pinterest at its boundary (ADR-121), against its own pages (read 2026-11-18): the sign-in with a Basic header and a
@@ -110,6 +111,26 @@ describe('the boards', () => {
     ]);
     expect(await listPinterestBoards(ACCESS)).toEqual({ ok: true, value: [{ id: '1', name: 'New in the shop' }, { id: '2', name: 'وصفات' }] });
     expect(new URL(calls[1]?.url ?? '').searchParams.get('bookmark')).toBe('b2');
+  });
+
+  it('says a board stands when Pinterest answers it, asked by its id with the account’s token', async () => {
+    const calls = fakeFetch([() => json({ id: '549755885175', name: 'New in', privacy: 'PUBLIC' })]);
+    expect(await readPinterestBoard(ACCESS, '549755885175')).toEqual({ ok: true, value: 'here' });
+    expect(calls[0]?.url).toBe('https://api.pinterest.com/v5/boards/549755885175');
+    expect(new Headers(calls[0]?.init.headers).get('authorization')).toBe(`Bearer ${ACCESS}`);
+  });
+
+  it('says a board is gone when Pinterest cannot find it', async () => {
+    fakeFetch([() => json({ code: 40, message: 'Board not found.' }, 404)]);
+    expect(await readPinterestBoard(ACCESS, '549755885175')).toEqual({ ok: true, value: 'gone' });
+  });
+
+  it('says why a board could not be read otherwise, and asks nothing for an id that is not one', async () => {
+    fakeFetch([() => json({ code: 2, message: 'Authentication failed.' }, 401)]);
+    expect(await readPinterestBoard(ACCESS, '549755885175')).toMatchObject({ ok: false, error: { kind: 'expired' } });
+    const calls = fakeFetch([() => json({})]);
+    expect(await readPinterestBoard(ACCESS, '../pins')).toEqual({ ok: true, value: 'gone' });
+    expect(calls).toEqual([]);
   });
 });
 

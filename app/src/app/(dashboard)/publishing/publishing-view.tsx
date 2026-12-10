@@ -10,6 +10,7 @@ import type { MessageKey } from '@/lib/messages';
 import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
+import { leavingFrom, leavingWords, type Leaving } from '@/lib/publishing/leaving-words';
 import { PLATFORM_ORDER, PLATFORM_REGISTRY, shownAccountName, standingOf, type PlatformStanding, type SocialPlatformId } from '@/lib/publishing/platforms';
 import type { SignInOutcome, SignInPlatform } from '@/lib/publishing/sign-in';
 import { useWorkspace } from '@/lib/workspace/provider';
@@ -27,7 +28,7 @@ import { Segmented } from '@/components/ui/Segmented';
 import { PlatformSoonBadge } from '@/components/ui/SoonBadge';
 import type { PublishingAccountStatus, PublishingPlatform } from '@/types/db';
 
-import { chooseMetaPage, disconnectAccount, discardMetaChoice, startMetaConnect, startPlatformConnect } from './actions';
+import { chooseMetaPage, disconnectAccount, discardMetaChoice, readAccountLeaving, startMetaConnect, startPlatformConnect } from './actions';
 import { justConnectedChannel } from './just-connected';
 import {
   appOf,
@@ -588,7 +589,8 @@ function Disclosure({
 
 /**
  * The platform's accounts, each with how it stands and, for a role that may, "Disconnect", asked again in place
- * (a second window over this one would be a dialog in a dialog for one yes).
+ * (a second window over this one would be a dialog in a dialog for one yes). The question says what goes with the
+ * account, read as it is asked (W-170): what waits here is cancelled, and a Reel Facebook holds still goes out.
  */
 function AccountList({ accounts, all }: { accounts: readonly ShownAccount[]; all: readonly ShownAccount[] }) {
   const t = useT();
@@ -607,9 +609,17 @@ function AccountRow({ account, pageName }: { account: ShownAccount; pageName: st
   const answer = useAnswer();
   const mayManage = can(useRole(), 'publishing.manage');
   const [asking, setAsking] = useState(false);
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
+  const [reading, startReading] = useTransition();
   const [pending, start] = useTransition();
   const shownName = shownAccountName(account);
 
+  const ask = () =>
+    startReading(async () => {
+      // unread, the question still says that anything waiting is cancelled
+      setLeaving(await leavingFrom(() => readAccountLeaving(account.id)));
+      setAsking(true);
+    });
   const remove = () => start(async () => answer(await disconnectAccount(account.id)));
 
   return (
@@ -632,8 +642,8 @@ function AccountRow({ account, pageName }: { account: ShownAccount; pageName: st
         </div>
         <StatusPill tone={STATUS_TONE[account.status]}>{t(account.status === 'connected' ? 'pubstate.connected' : 'pubstate.needsSignIn')}</StatusPill>
         {mayManage && !asking ? (
-          <Button size="sm" variant="ghost" onClick={() => setAsking(true)}>
-            {t('pub.account.remove')}
+          <Button size="sm" variant="ghost" aria-busy={reading} onClick={() => (reading ? undefined : ask())}>
+            {reading ? t('action.working') : t('pub.account.remove')}
             <span className="sr-only"> — {shownName}</span>
           </Button>
         ) : null}
@@ -649,6 +659,7 @@ function AccountRow({ account, pageName }: { account: ShownAccount; pageName: st
           <p className="mt-1 text-sm text-ink-700">
             {t('pub.account.removeBody')}
             {account.platform === 'facebook' ? ` ${t('pub.account.removeWithPage')}` : null}
+            {leavingWords(t, leaving) ? ` ${leavingWords(t, leaving)}` : null}
           </p>
           <div className="mt-3 flex flex-wrap justify-end gap-2">
             <Button size="sm" variant="ghost" disabled={pending} onClick={() => setAsking(false)}>

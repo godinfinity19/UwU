@@ -401,8 +401,8 @@ describe('buildRequest for Vimeo (ADR-136)', () => {
   const all = [PAGE, INSTAGRAM, VIDEO];
   const overLimit = { ok: false, key: 'pub.window.overLimit', params: { platform: 'Vimeo' } };
 
-  it('starts as a public video anyone may comment on, under no licence', () => {
-    expect(defaultVimeo()).toEqual({ name: '', description: '', view: 'anybody', comments: 'anybody', license: null });
+  it('starts as a public video anyone may comment on, under no licence, with Vimeo’s own cover', () => {
+    expect(defaultVimeo()).toEqual({ name: '', description: '', view: 'anybody', comments: 'anybody', license: null, coverAtMs: null });
   });
 
   it('asks for a title, and holds the title to 128 characters and the description to 5,000', () => {
@@ -412,8 +412,8 @@ describe('buildRequest for Vimeo (ADR-136)', () => {
   });
 
   it('sends Vimeo’s options, the title trimmed, only when a Vimeo account is turned on', () => {
-    const sent = build(draft({ chosen: [VIDEO.id], vimeo: { ...defaultVimeo(), name: '  Fresh  ', view: 'unlisted', license: 'by-sa' } }), all);
-    expect(sent.ok && sent.request.vimeo).toEqual({ name: 'Fresh', description: '', view: 'unlisted', comments: 'anybody', license: 'by-sa' });
+    const sent = build(draft({ chosen: [VIDEO.id], vimeo: { ...defaultVimeo(), name: '  Fresh  ', view: 'unlisted', license: 'by-sa', coverAtMs: 4200 } }), all);
+    expect(sent.ok && sent.request.vimeo).toEqual({ name: 'Fresh', description: '', view: 'unlisted', comments: 'anybody', license: 'by-sa', coverAtMs: 4200 });
     const pageOnly = build(draft({ chosen: [PAGE.id] }), all);
     expect(pageOnly.ok && pageOnly.request.vimeo).toBeNull();
   });

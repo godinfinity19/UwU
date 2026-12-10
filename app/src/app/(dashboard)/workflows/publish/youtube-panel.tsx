@@ -12,7 +12,7 @@ import { Agreement, AgreementLink } from './agreement';
 import { youtubeCounts } from './draft';
 import { CountedField, FieldGroup, FieldNotes, SelectField, SwitchField, TagsField } from './fields';
 import { Rise } from './motion';
-import { YouTubeLanguages, type LanguagesRead } from './youtube-languages';
+import { YouTubeLanguages, type LanguagesRead, type TranslationWriter } from './youtube-languages';
 
 /** A YouTube account's categories, read as the window opens (ADR-153). */
 export type CategoriesRead = AccountRead<readonly YouTubeCategory[]>;
@@ -156,7 +156,13 @@ function CategoryField({ value, onChange, categories }: { value: string | null; 
  * its licence; whether it holds paid promotion; whether the subscribers are told; altered or synthetic content; and
  * its words in other languages (ADR-155).
  */
-export function YouTubeAdvanced({ options, onChange, categories, languages }: Options & { categories: CategoriesRead; languages: LanguagesRead }) {
+export function YouTubeAdvanced({
+  options,
+  onChange,
+  categories,
+  languages,
+  writer,
+}: Options & { categories: CategoriesRead; languages: LanguagesRead; writer: TranslationWriter | null }) {
   const t = useT();
   const set = <K extends keyof YouTubeOptions>(key: K, value: YouTubeOptions[K]): void => onChange({ ...options, [key]: value });
   return (
@@ -192,7 +198,7 @@ export function YouTubeAdvanced({ options, onChange, categories, languages }: Op
           onColor={INK}
         />
       </FieldGroup>
-      <YouTubeLanguages options={options} onChange={onChange} languages={languages} />
+      <YouTubeLanguages options={options} onChange={onChange} languages={languages} writer={writer} />
       <FieldNotes platform="youtube" />
     </Advanced>
   );
