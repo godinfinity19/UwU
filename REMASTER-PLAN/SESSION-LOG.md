@@ -14616,4 +14616,15 @@ entries:
       next slice deployed, so W-174 stays open until he sees ten from his clips.
     evidence: >-
       app/.dev.vars absent; ISSUES W-174.
+  - kind: mistake
+    what: >-
+      Registered xrdp as a service nobody here had installed and advised a firewall rule that admits port 22 alone,
+      without searching our records for its name; corrected the same night before the owner read it (ME-219).
+    why: >-
+      xrdp is the owner's Remote Desktop, installed at his request on 2026-11-10 and written in CHANGELOG, OWNER_TASKS
+      and HANDOFF; the advice would have locked him out of the server's desktop, his way to reset n8n's password. The
+      real risk is the rule's Source set to Any on a day his address changes, so SEC-56 is now a low check of that rule.
+    evidence: >-
+      CHANGELOG line 440 (XFCE and xrdp with a user of his own); OWNER_TASKS Remote Desktop steps; the memory note on
+      customer zero's server; ISSUES SEC-56 and ME-219.
 ```
