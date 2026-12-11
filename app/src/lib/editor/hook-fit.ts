@@ -20,9 +20,15 @@ import type { Holding } from './words';
  */
 export const HOOK = { max: 48, words: 3 } as const;
 
+/** How long a line set into a picture may be, in characters and in words: a hook's (`HOOK`) or a thumbnail's (ADR-161). */
+export type LineBounds = { readonly max: number; readonly words: number };
+
 /** The languages the room has its own destination words in. Any other spoken language gets the Arabic line (ADR-141 #3). */
 export const HOOK_LANGUAGES = ['ar', 'en'] as const;
 export type HookLanguage = (typeof HOOK_LANGUAGES)[number];
+
+/** The language a line is written in, from the BCP 47 tag of what was heard: English for English, Arabic for every other. */
+export const lineLanguageOf = (spoken: string): HookLanguage => (/^en(?:-|$)/i.test(spoken.trim()) ? 'en' : 'ar');
 
 /** Why a hook was not burned: a holding of the words' own, a promise a story cannot keep, or the wrong language. */
 export type HookHolding = Holding | 'promise' | 'language';
@@ -95,9 +101,9 @@ export function burnableHook(raw: unknown): string | null {
 
 /**
  * The writer's line, fit or refused. `said` is everything said in the story: a charged word is fit only when the
- * story says it too.
+ * story says it too. `bounds` is a hook's unless a thumbnail's words are fitted (ADR-161): the same rules, another size.
  */
-export function fitHook(raw: unknown, said: string, language: HookLanguage): HookFit {
+export function fitHook(raw: unknown, said: string, language: HookLanguage, bounds: LineBounds = HOOK): HookFit {
   const text = asText(raw);
   // an address is a promise of a link: refused whole rather than cut out of the sentence it stood in
   if (LINK.test(text)) return { ok: false, holding: 'promise', fix: PROMISE_FIX };
@@ -110,12 +116,12 @@ export function fitHook(raw: unknown, said: string, language: HookLanguage): Hoo
   if (!writtenIn(line, language)) {
     return { ok: false, holding: 'language', fix: `The line must be written in ${language === 'ar' ? 'Arabic' : 'English'}, in that language's own letters.` };
   }
-  if (line.length > HOOK.max) {
-    return { ok: false, holding: 'tooLong', fix: `The line is ${line.length} characters and at most ${HOOK.max} are taken. Write a shorter one that is still a whole thought.` };
+  if (line.length > bounds.max) {
+    return { ok: false, holding: 'tooLong', fix: `The line is ${line.length} characters and at most ${bounds.max} are taken. Write a shorter one that is still a whole thought.` };
   }
   const words = countWords(line);
-  if (words > HOOK.words) {
-    return { ok: false, holding: 'tooLong', fix: `The line is ${words} words and at most ${HOOK.words} are taken. Write fewer words that still open the gap.` };
+  if (words > bounds.words) {
+    return { ok: false, holding: 'tooLong', fix: `The line is ${words} words and at most ${bounds.words} are taken. Write fewer words that still open the gap.` };
   }
   return { ok: true, line };
 }

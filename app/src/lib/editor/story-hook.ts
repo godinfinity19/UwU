@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { askFor, HEARD_SHAPE, heardAnswer, saidPart, sourceOf, Tally, type ClipToRead, type Heard } from './ask';
 import { CONSTITUTION } from './constitution';
-import { fitHook, HOOK, type HookHolding, type HookLanguage } from './hook-fit';
+import { fitHook, HOOK, lineLanguageOf, type HookHolding, type HookLanguage } from './hook-fit';
 import { editorFail, editorOk, type EditorModel, type EditorResult, type EditorUsage, type JsonSchema } from './port';
 import type { WrittenBy } from './words';
 
@@ -79,8 +79,6 @@ export function plainHook(place: HookPlace, language: HookLanguage): StoryHook {
   return { hook: null, destination: destinationOf(place, language), language, held: null, by: null, usage: { input: 0, output: 0 } };
 }
 
-/** English for a story spoken in English; Arabic for every other, the language ADR-141 #3 writes a line in. */
-const hookLanguageOf = (heard: Heard): HookLanguage => (/^en(?:-|$)/i.test(heard.language.trim()) ? 'en' : 'ar');
 
 const WRITE_TOKENS = 8192;
 const REWRITE_TOKENS = 1024;
@@ -260,7 +258,7 @@ export async function writeStoryHook(model: EditorModel, input: HookInput): Prom
   const draft = await askFor(model, { role: 'write', instructions: hookInstructions(input.place), parts: [source], schema: draftShape(noun), maxOutputTokens: WRITE_TOKENS }, draftAnswer, tally);
   if (!draft.ok) return draft;
   const { heard } = draft.value.value;
-  const language = hookLanguageOf(heard);
+  const language = lineLanguageOf(heard.language);
 
   let line: unknown = draft.value.value.hook;
   let judged = await judge(model, line, heard, language, noun, tally);

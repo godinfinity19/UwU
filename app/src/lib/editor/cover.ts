@@ -103,21 +103,30 @@ THE COVER
 - Keep the speaker large, their face in the upper middle of the picture, and leave the top and the bottom calm: the platforms lay their own words and buttons there.
 - Never add any letter, digit, logo, watermark, caption, frame or border.`;
 
-const LIKENESS_INSTRUCTIONS = `You painted nothing here. You are given two pictures: THE FRAME, taken from a video, and THE COVER, painted from that frame for the video's cover. The cover changes the background, the light and the colour on purpose, and that is not what you judge. Your work is to find what is wrong with the people in it.
+const LIKENESS_QUESTIONS = `You painted nothing here. You are given two pictures: THE FRAME, taken from a video, and THE COVER, painted from that frame for the video's cover. The cover changes the background, the light and the colour on purpose, and that is not what you judge. Your work is to find what is wrong with the people in it.
 
 Answer three questions:
 - same: is every person in the cover plainly the same person as in the frame: the same face shape and proportions, eyes, nose, mouth, teeth, jaw, skin tone, age, hairline, hair and beard? A face that was beautified, slimmed, made younger or older, given another skin tone, or turned into someone who only looks alike is not the same. A person added or removed is not the same.
 - distorted: does any face, hand or body in the cover show a flaw of painting: a warped or doubled feature, eyes that do not match, melted or plastic skin, broken teeth, an extra or missing finger, a body bent in a way a body cannot bend?
 - words: does the cover hold any letter, digit, logo, watermark, caption, frame or border?
-When you are in doubt, answer same false, distorted true and words true. In "why", say in one short English sentence what is wrong, or write "ok".
+When you are in doubt, answer same false, distorted true and words true. In "why", say in one short English sentence what is wrong, or write "ok".`;
+const LIKENESS_ANSWER = 'Answer with JSON only, in the shape you were given.';
 
-Answer with JSON only, in the shape you were given.`;
+/** What the reader that painted nothing is told: the same questions for every picture, and a brief's own note when it has one. */
+const likenessInstructions = (note?: string): string => (note ? `${LIKENESS_QUESTIONS}\n${note}\n\n${LIKENESS_ANSWER}` : `${LIKENESS_QUESTIONS}\n\n${LIKENESS_ANSWER}`);
 
 /** What the painter is told when its first cover was sent back: the same brief, and why. */
-const againBrief = (why: string): string => `${CINEMATIC_BRIEF}
+const againBrief = (brief: string, why: string): string => `${brief}
 
 A first cover painted from this frame was sent back by a reader who compared it with the frame: ${why}
 Paint it again, and keep every face exactly as it is in the frame.`;
+
+/**
+ * What a painting from a frame is told, the version of those words kept with the picture it paints, and what the
+ * reader that compares them is told besides its questions, when the brief asks for something those questions would
+ * otherwise send back.
+ */
+export type PaintBrief = { readonly brief: string; readonly rules: string; readonly readerNote?: string };
 
 /**
  * The moment a clip's cover is painted from: the review model watches the clip's small copy and names it. A seat that
@@ -149,24 +158,36 @@ function sideBySide(frame: EditorPart, cover: EditorPart): readonly EditorPart[]
  * refusal to answer is the job's failure: a cover nobody compared is never handed back.
  */
 export async function paintCinematicCover(model: EditorModel, input: { readonly frame: Uint8Array; readonly type: PictureType }): Promise<EditorResult<PaintedCover>> {
+  return paintCompared(model, { ...input, brief: { brief: CINEMATIC_BRIEF, rules: COVER_RULES_VERSION } });
+}
+
+/**
+ * A picture painted from one frame of a clip under the brief given, and compared with that frame by a model that
+ * painted nothing: the cinematic cover's loop and the creative thumbnail's (ADR-161), so the two can never keep a
+ * face by two different rules. One more painting with why when the first is sent back, then held.
+ */
+export async function paintCompared(
+  model: EditorModel,
+  input: { readonly frame: Uint8Array; readonly type: PictureType; readonly brief: PaintBrief },
+): Promise<EditorResult<PaintedCover>> {
   if (!model.paint) return editorFail({ kind: 'forbidden', detail: 'this seat cannot paint' });
   const frame: EditorPart = { kind: 'picture', bytes: input.frame, type: input.type };
   const tally = new Tally();
   let why = 'no cover was painted';
   for (let attempt = 0; attempt < PAINT_ATTEMPTS; attempt += 1) {
-    const painted = await model.paint({ instructions: attempt === 0 ? CINEMATIC_BRIEF : againBrief(why), parts: [frame], aspect: '9:16' });
+    const painted = await model.paint({ instructions: attempt === 0 ? input.brief.brief : againBrief(input.brief.brief, why), parts: [frame], aspect: '9:16' });
     if (!painted.ok) return painted;
     const cover: EditorPart = { kind: 'picture', bytes: painted.value.bytes, type: painted.value.type };
     const read = await askFor(
       model,
-      { role: 'review', instructions: LIKENESS_INSTRUCTIONS, parts: sideBySide(frame, cover), schema: LIKENESS_SHAPE, maxOutputTokens: LIKENESS_TOKENS },
+      { role: 'review', instructions: likenessInstructions(input.brief.readerNote), parts: sideBySide(frame, cover), schema: LIKENESS_SHAPE, maxOutputTokens: LIKENESS_TOKENS },
       likenessAnswer,
       tally,
     );
     if (!read.ok) return read;
     const verdict = read.value.value;
     if (verdict.same && !verdict.distorted && !verdict.words) {
-      return editorOk({ ok: true, bytes: painted.value.bytes, type: painted.value.type, painter: painted.value.model, reviewer: read.value.model, rules: COVER_RULES_VERSION });
+      return editorOk({ ok: true, bytes: painted.value.bytes, type: painted.value.type, painter: painted.value.model, reviewer: read.value.model, rules: input.brief.rules });
     }
     why = verdict.why;
   }
