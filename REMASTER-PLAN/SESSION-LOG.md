@@ -14505,3 +14505,115 @@ entries:
     evidence: >-
       ssh timed out on port 22; the n8n health address answered 200; OWNER_TASKS item 41.
 ```
+
+## 2026-12-11 · claude/storyx · The creative thumbnail's first slice, the reviewer's engine, media 0.9.0, and no batch path
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Cancelled the batch path for good at the owner's word: the rules in CLAUDE.md, CLAUDE_DESKTOP.md, the house
+      skill claude-api-design and OWNER_TASKS item 20 now say no batch API of any provider is used (ADR-160).
+    why: >-
+      He wrote that the batch API will not be used; the skill's files, two npm scripts and two workflow steps stay
+      until he says yes to deleting them, because a deletion is explained first and waits for his word.
+    evidence: >-
+      DECISIONS ADR-160; .agents/skills/anthropic-batch untouched; package.json batch and batch:test untouched.
+  - kind: measurement
+    what: >-
+      Sentry captures errors on both sides of production: a browser error thrown on the sign-in page and a server
+      error from a malformed router header both arrived in the project uwumat9-app.
+    why: >-
+      The owner asked to make sure Sentry catches errors; a configuration read is not a capture.
+    evidence: >-
+      UWUMAT9-APP-1 (browser, release 2f48c4e, 23:22:40 UTC) and UWUMAT9-APP-5 (GET /(auth)/login/page, 23:23:54 UTC);
+      server events carry no release, browser events carry the commit.
+  - kind: measurement
+    what: >-
+      The editor uses gemini-4-hydrogen and gemini-3.5-flash-lite for words and reading and
+      gemini-nano-banana-2.1 for painting, all on the platform key, which is set in production.
+    why: >-
+      The owner asked which Google models run and which family, to choose others; the answer is the file and the
+      price page, not memory.
+    evidence: >-
+      app/src/lib/editor/gemini/models.ts; wrangler secret list on production shows EDITOR_GEMINI_KEY among 15;
+      aistudio.google.com docs models and pricing read 2026-12-11; docs/research/models-credits-sentry-2026-12-11.md.
+  - kind: decision
+    what: >-
+      Installed media 0.9.0 on customer zero's server after a sqlite3 backup of its n8n, from a git archive checked by
+      sha256 on both sides, as a systemd unit (CL-178).
+    why: >-
+      The owner opened the SSH door and asked that open work be finished; the install had his word since 2026-12-10.
+    evidence: >-
+      backup integrity ok with 2 workflows; 70 files matched; both workflows active=1; healthz ok and 401 unsigned.
+  - kind: measurement
+    what: >-
+      start-run.py check could not start a run on customer zero after the dashboard's Set up; the engine answered 403
+      invalid signature, so the poster stays unmeasured on the server (W-172).
+    why: >-
+      The dashboard writes the run key since Set up, as install.sh says; the first run must start from the dashboard.
+    evidence: >-
+      /opt/uwu/media-src/check-0.9.0.log; unit uwu-media-check-090 failed with exit code 1.
+  - kind: decision
+    what: >-
+      Gave the reviewer's workspace its own engine on the same server, n8n-review on network n8n_review with its own
+      key and data, its own media stack uwu-media-review, and a tunnel rule for n8n-review.uwumat9.com (ADR-162).
+    why: >-
+      One engine serves one workspace's clips (W-165), so the reviewer on customer zero's n8n would stop the owner's
+      clips at its first Set up; the owner chose a free second n8n on 2026-12-10.
+    evidence: >-
+      6aa292c (UWU_MEDIA_STACK, two tests red then green); n8n-review 2.47.3 healthy with aliases n8n-review-n8n-1 and
+      n8n-review only; review media 0.9.0 healthy and 401 unsigned; cloudflared ingress validate OK; n8n-zero 200.
+  - kind: mistake
+    what: >-
+      Ran compose up on the tunnel's compose file without a project name, so a second cloudflared started beside the
+      original for about two minutes, both serving the tunnel.
+    why: >-
+      The original was started as project uwu-tunnel and the folder's default name is cloudflared-app; recreated the
+      original with -p uwu-tunnel, then removed the duplicate; the lesson is ME-218.
+    evidence: >-
+      docker inspect labels com.docker.compose.project; 4 registered connections on uwu-tunnel-cloudflared-1 after the
+      fix; n8n-zero healthz 200 from outside.
+  - kind: measurement
+    what: >-
+      xrdp runs on customer zero's server and listens on every address on port 3389; it answered from the owner's PC,
+      whose address the firewall allows, so whether it answers anyone else is the firewall rule's to say (SEC-56).
+    why: >-
+      Found while checking how the egress proxy is reached; remote desktop open to the world would invite password
+      guessing on a server holding the owner's engine.
+    evidence: >-
+      ss -ltnp shows *:3389 for xrdp; systemctl is-enabled xrdp enabled; Test-NetConnection 3389 True, 631 False.
+  - kind: decision
+    what: >-
+      Designed the creative thumbnail as three asks with their own checkers (an idea read by a second model, a scene
+      compared with its frame, words set by our typesetter) and built its first slice in lib/editor/thumbnail (ADR-161).
+    why: >-
+      The owner wants a designed picture like his own thumbnails, not a frame; the design was settled with one
+      read-only consultation of Fable 5.2, the exception he allowed to working without sub-agents.
+    evidence: >-
+      17 new tests pass; 2513 app tests in 237 files pass; tsc and ESLint clean; docs/research/creative-thumbnails.md.
+  - kind: rejected
+    what: >-
+      Letting the painter draw the Arabic words and a reader model check them.
+    why: >-
+      A reader model misses a dropped dot or a broken join in stylised calligraphy, and a misspelling would be published
+      under a real person's name; our typesetter makes the words exact by construction.
+    evidence: >-
+      DECISIONS ADR-161 decision 4.
+  - kind: rejected
+    what: >-
+      Nano Banana Pro with the owner's own thumbnails as style references.
+    why: >-
+      His pictures are data beyond the clip (ADR-138) and the painter costs four times as much; house looks written by
+      us describe his two families in words instead, and the choice stays his.
+    evidence: >-
+      app/src/lib/editor/thumbnail/styles.ts; Google's pricing page lists 0.134 dollars against 0.0336 at 1K.
+  - kind: deviation
+    what: >-
+      No live thumbnail was painted for the owner to judge.
+    why: >-
+      The platform key is a write-only Worker secret and this PC holds no development variables; a sample needs the
+      next slice deployed, so W-174 stays open until he sees ten from his clips.
+    evidence: >-
+      app/.dev.vars absent; ISSUES W-174.
+```

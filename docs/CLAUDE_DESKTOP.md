@@ -25,11 +25,8 @@
 
 ## Batch
 
-A conversation cannot run on the Message Batches API: batches are asynchronous (most finish within an
-hour, 24 hours at most) and Claude Desktop has no setting for them. In a **Code** session the model sends
-bulk work (ten or more independent calls nobody waits on) through the `anthropic-batch` skill at half
-price. The skill needs `ANTHROPIC_BATCH_API_KEY` in the user environment (`OWNER_TASKS` د-٢٠); relaunch
-the app after setting it.
+No batch API is used (ADR-160, the owner's word of 2026-12-11): a conversation cannot run on one, and no
+Code session sends bulk work to one either. `OWNER_TASKS` د-٢٠ is closed for good.
 
 ## Set up a device
 
@@ -74,7 +71,7 @@ Cost is a requirement: use the fewest tokens that still give correct, profession
 - Read only what the task needs (a range, a search result, a summary), never whole large files or logs by default.
 - Pick an approach and commit to it; revisit it only when new evidence contradicts it.
 - Keep replies short: the result, what was verified, what was not, the next step. No restating, no filler.
-- Ten or more independent model calls whose answers are not needed this minute go through the Message Batches API at half price (in the UwUMat9 repository: the anthropic-batch skill). Never loop ordinary calls for bulk work.
+- No batch API: bulk model work runs through ordinary calls, and only when the work needs it.
 - Do not create files just to think; delete any temporary file you made.
 
 Engineering principles (Matt Pocock's skills):
@@ -95,8 +92,9 @@ In the UwUMat9 repository, CLAUDE.md is the law: read ISSUES.md, ROADMAP.md and 
 
 ## Updating
 
-- **House skills** (`claude-api-design`, `anthropic-batch`): change them in this repository's `.agents/skills/`
-  first, copy them to the marketplace, bump the plugin's version, push, and put the new commit in `ref`
-  (the marketplace's README).
+- **House skills** (`claude-api-design`): change them in this repository's `.agents/skills/` first, copy
+  them to the marketplace, bump the plugin's version, push, and put the new commit in `ref` (the
+  marketplace's README). `anthropic-batch` was retired by ADR-160 and leaves the marketplace at the
+  owner's word, since the marketplace is a repository of its own.
 - **This configuration:** change it on the device and here in the same sitting. Claude Desktop reads it
   at launch, so relaunch the app after any change.
