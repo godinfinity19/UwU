@@ -14968,3 +14968,30 @@ entries:
     evidence: >-
       ISSUES PRD-30 and INF-36; docs/OWNER_TASKS.md.
 ```
+
+## 2026-12-14 · claude/storyx · Long to Shorts (continued): the push gate, and a door test's race
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Ran graphify update before the commit again, so its stamp stayed on 87e410bc and the pre-push gate stopped
+      the push of 1031f7f and 65469d9; ME-129's seventh time.
+    why: >-
+      The graph was built early to write its findings into the report and to pass memory strict before committing;
+      graphify writes nothing when the topology did not change, so a graph built before a commit can never be
+      stamped with it.
+    evidence: >-
+      memory-check, Graphify two commits behind; ISSUES section 3 on graphify and the push gate; ME-129.
+  - kind: measurement
+    what: >-
+      The earlier entry called the door test's failure Windows-only; it is a race on any system, and W-177 is fixed
+      as CL-181 in the commit that also lets the graph be stamped.
+    why: >-
+      The service may close the third connection before its request arrives (an empty read) or after (the unread
+      request makes the close a reset, read as an error); the test now reads both as closed and any answer as a
+      failure, a fix the row itself named.
+    evidence: >-
+      test_review.py closed_unanswered; 10 of 10 runs pass; with the limit raised to three the test fails; 18 tests
+      in the file pass.
+```
