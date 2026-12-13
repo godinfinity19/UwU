@@ -14674,4 +14674,25 @@ entries:
     evidence: >-
       grep of app/src for youtube/v3 (categories.ts, languages.ts, uploads.ts, videos.ts); lists.ts keeps both a day;
       git merge-base shows languages.ts cf3e853 and categories.ts 22ae37a in origin/main 2f48c4e.
+  - kind: decision
+    what: >-
+      The owner chose the channel brazilians over a new Google account, reversing my recommendation; the plan became
+      ten steps, the reply offers to reconnect after Disconnect instead of sharing a login, and every Short and the
+      automation in the reviewer's workspace publish unlisted.
+    why: >-
+      His call. The channel has 9.26K subscribers and two long videos of his own (52:55 and 46:17), so no upload is
+      needed and long uploads suggest it is already phone-verified; unlisted keeps test videos away from its audience.
+    evidence: >-
+      The channel's public videos page read in the built-in browser; production's publishing_accounts read with a
+      read-only query (connected in the workspace UwUMat9 since 2026-11-20, one publication, no source).
+  - kind: measurement
+    what: >-
+      brazilians would be connected in two workspaces on one Google grant, so a Disconnect in the reviewer's workspace
+      most likely ends the connection in the owner's own too, and the forget lane removes it there after ten days.
+    why: >-
+      Google's page describes programmatic revocation as removing the permissions granted to the app, not one token;
+      written into OWNER_TASKS item 62 so neither side is disconnected during the review without knowing it.
+    evidence: >-
+      developers.google.com/identity/protocols/oauth2/web-server, token revocation section, read 2026-12-13; not
+      measured, since measuring it would revoke a live grant.
 ```
