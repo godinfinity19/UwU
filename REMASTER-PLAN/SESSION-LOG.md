@@ -14879,3 +14879,92 @@ entries:
     evidence: >-
       ISSUES ME-221, PRD-30, PRD-56; docs/research/make-long-to-shorts.md withdrawal note; ROADMAP Current focus.
 ```
+
+## 2026-12-14 · claude/storyx · Long to Shorts as one n8n workflow that conducts a run a stage at a time (ADR-163)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built ADR-115 as ADR-163. A clips run is opened stepped; the workflow asks the media service for each of
+      its eight stages and waits at that stage's own Wait, which the service wakes with what the stage found; the
+      service keeps the order, the heavy state and one run at a time.
+    why: >-
+      The owner answered the three recommendations with "start with the recommendations". He reviews the work in
+      n8n, so every stage has to be nodes he can open, while a run's sounds and the voice cleaner's jobs live
+      across stages and cannot move into n8n. n8n's wait suffix lets one execution wait at many waits, resumed by
+      a signature that belongs to the run and not to the path.
+    evidence: >-
+      docs/research/long-to-shorts-one-workflow.md; n8n@2.47.3 waiting-webhooks.ts and Wait.node.ts read at the
+      tag; addons/media/uwu_media/steps.py, runs.py, api.py; app/src/lib/templates/content-repost/n8n-workflow.json.
+  - kind: rejected
+    what: A loop over the clips inside n8n.
+    why: >-
+      One execution parks at one node at a time, so clips would be fetched and framed one after another where the
+      service works six and three at once, and a forum report describes a wait inside a loop working an item twice.
+    evidence: >-
+      kinds/clips.py, the at_once values; the research note's rejected options.
+  - kind: rejected
+    what: Runs taking turns stage by stage instead of one run at a time and whole.
+    why: >-
+      The first run would wait at each gate behind the second and take about twice as long; a stepped run keeps
+      its turn while it waits at a gate.
+    evidence: >-
+      runs.py, the gate inside the run thread's turn; test_steps.py.
+  - kind: decision
+    what: >-
+      A failed run is let go by the workflow's own Error Trigger, and a gate that waits ten minutes frees a run
+      whose workflow stopped asking without failing.
+    why: >-
+      n8n runs a workflow that holds an Error Trigger as its own error workflow for any run not started by hand, so
+      the service hears at once; a stopped or edited execution never fails, so the gate is the backstop.
+    evidence: >-
+      execute-error-workflow.ts and execution-lifecycle-hooks.ts at n8n@2.47.3; GATE_SECONDS in runs.py; W-176 for
+      the ten minutes a refused wake still costs.
+  - kind: mistake
+    what: >-
+      Merging the two workflows carried the run workflow's failure settings to the question doors; a failed poll
+      would have been kept in n8n and woken the error path. Caught in my own review before the commit.
+    why: >-
+      n8n decides what to keep and whether to run the Error Trigger per workflow, not per node; the old second
+      workflow kept no failed execution and had no error path, and the merge was checked node by node only. The
+      automation conductor asks the run door every minute with no page open, so an outage would have flooded both.
+    evidence: >-
+      git show HEAD for n8n-files-workflow.json settings (saveDataErrorExecution none); base-execute-context.ts
+      continueOnFail and HttpRequestV3.node.ts at the tag; ISSUES ME-222; the new test fails when onError is removed.
+  - kind: decision
+    what: >-
+      The install checks a publish by the line n8n prints after it has published, and says when n8n takes the
+      workflow only after a restart; the old second workflow is unpublished first and kept until the owner's word.
+    why: >-
+      n8n prints "Publishing workflow with ID" before it tries, so a refused publish passed the old check; n8n lets
+      one published workflow hold a webhook path; deleting anything waits for his yes after it is explained.
+    evidence: >-
+      publish/workflow.ts and cli-workflow-publisher.ts at n8n@2.47.3; ISSUES BUG-53 and CL-180; test_install.py,
+      the refused publish's test red with the old check and green with the new.
+  - kind: measurement
+    what: >-
+      Three links of the generated layout passed under "Go on after the checks?"; after moving the run's end below
+      the ladder and spacing the rows 200 apart, none does.
+    why: >-
+      The owner reads the workflow on n8n's canvas, where a line drawn under a node reads as a wrong connection.
+    evidence: >-
+      A scratch script modelling Vue Flow's bezier and n8n's backward step path, an approximation of the canvas and
+      not its renderer; to be looked at on the canvas once installed.
+  - kind: measurement
+    what: >-
+      The service's 481 tests pass; the app's 2523 pass; tsc for the app and the Worker, lint on the changed files
+      and the memory gate pass; one earlier full media run hit a Windows-only connection abort.
+    why: >-
+      Every rule of the workflow is held by a test that reads the service's own sources, so a stage renamed on one
+      side fails on the other.
+    evidence: >-
+      npm run media:test (Ran 481, OK, skipped 4); npx vitest run (2523); n8n-workflow.test.ts (19); W-177.
+  - kind: deviation
+    what: Nothing was installed on customer zero's n8n, and the reviewer's n8n was not touched.
+    why: >-
+      An install needs a copy of n8n's database and the owner's word at install time, and the reviewer's engine
+      stays as Google is reviewing it until the review ends.
+    evidence: >-
+      ISSUES PRD-30 and INF-36; docs/OWNER_TASKS.md.
+```

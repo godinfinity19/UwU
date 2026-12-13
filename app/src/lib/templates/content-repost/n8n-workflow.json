@@ -1,12 +1,143 @@
 {
-  "name": "Content repost",
+  "name": "Long to Shorts",
   "nodes": [
     {
-      "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c01",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000001",
+      "name": "Note: about this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -720
+      ],
+      "parameters": {
+        "content": "## Long to Shorts\n\nOne long YouTube video in, short vertical clips or StoryX stories out, made on this server by the UwU media service that runs beside n8n.\n\nThis workflow conducts every run, one stage at a time. A stage is three nodes: a call that asks the media service for the stage, a wait the service wakes when the stage ends, and a decision to go on. Open a wait to read what its stage found, in numbers.\n\nThe heavy work (downloading, captions, framing, sound, rendering) runs inside the media service. No node here runs code or a command, and no key is typed into one: every key is a stored credential.\n\nThree doors open to your UwUMat9 dashboard alone, each checked with the run key: start a run, ask where a run is, and fetch one finished clip.",
+        "height": 520,
+        "width": 460,
+        "color": 4
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000002",
+      "name": "Note: start a run",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -200
+      ],
+      "parameters": {
+        "content": "### Start a run\nYour dashboard asks for a run with a signed token. The media service opens it, and this door answers at once with the run's id; the run goes on in the background. A clips run is conducted stage by stage below; a burn of hook lines and the server check are worked in one piece.",
+        "height": 420,
+        "width": 1160,
+        "color": 7
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000003",
+      "name": "Note: the clips run",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1180,
+        -560
+      ],
+      "parameters": {
+        "content": "### The clips run, stage by stage\nRead the video, choose the moments, fetch their sections, read their words, find the presenter, render, check, and keep.\n\nEach wait is woken by the media service when its stage ends. A stage that fails, or a wait that runs out of time, goes to \"How did the run end?\".",
+        "height": 1720,
+        "width": 700,
+        "color": 6
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000004",
+      "name": "Note: hook lines and the check",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1180,
+        1220
+      ],
+      "parameters": {
+        "content": "### Hook lines and the server check\nWorked by the media service in one piece, and woken once, when they end.",
+        "height": 420,
+        "width": 700,
+        "color": 6
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000005",
+      "name": "Note: how the run ended",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1960,
+        1000
+      ],
+      "parameters": {
+        "content": "### How the run ended\nA run that succeeded ends here. A run that failed, or did not answer in time, fails this execution with the media service's own word, so it stays in your executions to read.",
+        "height": 460,
+        "width": 560,
+        "color": 5
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000006",
+      "name": "Note: where a run is",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        480
+      ],
+      "parameters": {
+        "content": "### Where a run is\nYour dashboard asks; the media service answers how far the run is, stage by stage, and once it has ended, what it made. If the service does not answer, the door says so, and nothing here fails.",
+        "height": 260,
+        "width": 740,
+        "color": 7
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000007",
+      "name": "Note: one clip",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        760
+      ],
+      "parameters": {
+        "content": "### One clip\nYour dashboard asks for one finished file of a run (a clip, its poster, or its small copy to watch), and it is handed over as it is. A file that is not there, or a service that does not answer, is told apart.",
+        "height": 380,
+        "width": 960,
+        "color": 7
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000008",
+      "name": "Note: when this workflow fails",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        1160
+      ],
+      "parameters": {
+        "content": "### When a run fails\nIf a run fails anywhere, this workflow runs again from here and tells the media service to let the run go, so the next run is not kept waiting.",
+        "height": 300,
+        "width": 740,
+        "color": 3
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000009",
       "name": "Run requested",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [0, 0],
+      "position": [
+        0,
+        0
+      ],
       "webhookId": "5f0c6c5e-8d0e-4a7b-9d0c-7f1d2c3b4a51",
       "parameters": {
         "httpMethod": "POST",
@@ -15,48 +146,731 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "credentials": { "jwtAuth": { "id": "uwuRunKey0000001", "name": "UwU run key" } }
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuRunKey0000001",
+          "name": "UwU run key"
+        }
+      }
     },
     {
-      "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c02",
-      "name": "Start the run",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000a",
+      "name": "Open the run",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [220, 0],
+      "position": [
+        220,
+        0
+      ],
       "parameters": {
-        "method": "POST",
-        "url": "http://uwu-media:8080/v1/runs",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "http://uwu-media:8080/v1/runs",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ kind: $json.body.kind, run: { id: $execution.id, workflowId: $workflow.id, workflowName: $workflow.name, resumeUrl: $execution.resumeUrl }, input: $json.body.input ?? {} }) }}",
-        "options": { "timeout": 10000 }
+        "jsonBody": "={{ JSON.stringify({ kind: $json.body.kind, run: { id: $execution.id, workflowId: $workflow.id, workflowName: $workflow.name, resumeUrl: $execution.resumeUrl }, input: $json.body.input ?? {}, stepped: $json.body.kind === 'clips' }) }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
       },
-      "credentials": { "httpHeaderAuth": { "id": "uwuMediaKey00001", "name": "UwU media key" } },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 2000
     },
     {
-      "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c03",
-      "name": "Answer the request",
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
-      "position": [440, 0],
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000b",
+      "name": "Did the service take it?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
       "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ JSON.stringify({ runId: $execution.id, status: $json.status, stages: $json.stages }) }}",
-        "options": { "responseCode": 202 }
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000c",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 300,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
       }
     },
     {
-      "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c04",
-      "name": "Wait for the run to end",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000d",
+      "name": "Answer: run started",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        -100
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ runId: $execution.id, status: $json.body.status, stages: $json.body.stages }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000e",
+      "name": "Answer: run refused",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        100
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: $json.body?.error ?? 'unavailable' }) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000f",
+      "name": "Refused",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        880,
+        100
+      ],
+      "parameters": {
+        "errorMessage": "={{ 'The media service refused the run: ' + ($json.body?.error ?? 'no answer') }}"
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000010",
+      "name": "Which kind of run?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        -100
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000011",
+                    "leftValue": "={{ $('Run requested').first().json.body.kind }}",
+                    "rightValue": "clips",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "clips"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000012",
+                    "leftValue": "={{ $('Run requested').first().json.body.kind }}",
+                    "rightValue": "hooks",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "hooks"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000013",
+                    "leftValue": "={{ $('Run requested').first().json.body.kind }}",
+                    "rightValue": "check",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "check"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000014",
+      "name": "Read the video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        -440
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/fetch-info",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000015",
+      "name": "Video read",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
-      "position": [660, 0],
-      "webhookId": "5f0c6c5e-8d0e-4a7b-9d0c-7f1d2c3b4a52",
+      "position": [
+        1440,
+        -440
+      ],
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000001",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 6,
+        "resumeUnit": "hours",
+        "options": {
+          "webhookSuffix": "fetch-info"
+        }
+      },
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000016",
+      "name": "Go on after the video?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1660,
+        -440
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000017",
+              "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
+              "rightValue": "done",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000018",
+      "name": "Choose the moments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        -240
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/pick",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000019",
+      "name": "Moments chosen",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        -240
+      ],
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000002",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "pick"
+        }
+      },
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001a",
+      "name": "Go on after the moments?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1660,
+        -240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001b",
+              "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
+              "rightValue": "done",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001c",
+      "name": "Fetch the sections",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        -40
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/fetch",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001d",
+      "name": "Sections fetched",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        -40
+      ],
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000003",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "hours",
+        "options": {
+          "webhookSuffix": "fetch"
+        }
+      },
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001e",
+      "name": "Go on after the sections?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1660,
+        -40
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001f",
+              "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
+              "rightValue": "done",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000020",
+      "name": "Read the words",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        160
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/words",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000021",
+      "name": "Words read",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        160
+      ],
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000004",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "hours",
+        "options": {
+          "webhookSuffix": "words"
+        }
+      },
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000022",
+      "name": "Go on after the words?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1660,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000023",
+              "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
+              "rightValue": "done",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000024",
+      "name": "Find the presenter",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        360
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/frame",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000025",
+      "name": "Presenter found",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        360
+      ],
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000005",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "hours",
+        "options": {
+          "webhookSuffix": "frame"
+        }
+      },
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000026",
+      "name": "Go on after the presenter?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1660,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000027",
+              "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
+              "rightValue": "done",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000028",
+      "name": "Render the clips",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        560
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/render",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000029",
+      "name": "Clips rendered",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        560
+      ],
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000006",
       "parameters": {
         "resume": "webhook",
         "httpMethod": "POST",
@@ -66,25 +880,43 @@
         "limitType": "afterTimeInterval",
         "resumeAmount": 3,
         "resumeUnit": "hours",
-        "options": {}
+        "options": {
+          "webhookSuffix": "render"
+        }
       },
-      "credentials": { "jwtAuth": { "id": "uwuResumeKey0001", "name": "UwU resume key" } }
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
     },
     {
-      "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c05",
-      "name": "Did it succeed?",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002a",
+      "name": "Go on after rendering?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [880, 0],
+      "position": [
+        1660,
+        560
+      ],
       "parameters": {
         "conditions": {
-          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
           "conditions": [
             {
-              "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c15",
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002b",
               "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
-              "rightValue": "succeeded",
-              "operator": { "type": "string", "operation": "equals" }
+              "rightValue": "done",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
             }
           ],
           "combinator": "and"
@@ -93,36 +925,1023 @@
       }
     },
     {
-      "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c06",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002c",
+      "name": "Check the clips",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        760
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/inspect",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002d",
+      "name": "Clips checked",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        760
+      ],
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000007",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "hours",
+        "options": {
+          "webhookSuffix": "inspect"
+        }
+      },
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002e",
+      "name": "Go on after the checks?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1660,
+        760
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002f",
+              "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
+              "rightValue": "done",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000030",
+      "name": "Keep the clips",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        960
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/store",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000031",
+      "name": "Clips kept",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        960
+      ],
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000008",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "store"
+        }
+      },
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000032",
+      "name": "Wait for the burn",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1220,
+        1300
+      ],
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000009",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 6,
+        "resumeUnit": "hours",
+        "options": {}
+      },
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000033",
+      "name": "Wait for the check",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1220,
+        1440
+      ],
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-00000000000a",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 6,
+        "resumeUnit": "hours",
+        "options": {}
+      },
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000034",
+      "name": "How did the run end?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2020,
+        1160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000035",
+              "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
+              "rightValue": "succeeded",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000036",
       "name": "Done",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
-      "position": [1100, -100],
+      "position": [
+        2260,
+        1080
+      ],
       "parameters": {}
     },
     {
-      "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c07",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000037",
       "name": "Fail the run",
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
-      "position": [1100, 100],
+      "position": [
+        2260,
+        1260
+      ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'The run did not report its end in time' }}"
+        "errorMessage": "={{ $json.body?.error ?? 'The run did not answer in time' }}"
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000038",
+      "name": "Run asked about",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        580
+      ],
+      "webhookId": "2a9c4e61-7d3b-4f8a-b5c6-1e2d3f4a5b61",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "uwu/content-repost/run",
+        "authentication": "jwtAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuRunKey0000001",
+          "name": "UwU run key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000039",
+      "name": "Read the run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        580
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=http://uwu-media:8080/v1/runs/{{ encodeURIComponent(String($json.body.runId ?? '')) }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003a",
+      "name": "Answer with the run",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        580
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.body ?? { error: 'unavailable' }) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode ?? 503 }}"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003b",
+      "name": "Clip asked for",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        880
+      ],
+      "webhookId": "2a9c4e61-7d3b-4f8a-b5c6-1e2d3f4a5b62",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "uwu/content-repost/clip",
+        "authentication": "jwtAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuRunKey0000001",
+          "name": "UwU run key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003c",
+      "name": "Read the clip",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        880
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=http://uwu-media:8080/v1/files/{{ encodeURIComponent(String($json.body.runId ?? '')) }}/{{ encodeURIComponent(String($json.body.name ?? '')) }}",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003d",
+      "name": "Is the clip there?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        880
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003e",
+              "leftValue": "={{ $json.statusCode ?? 0 }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003f",
+      "name": "Answer with the clip",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        800
+      ],
+      "parameters": {
+        "respondWith": "binary",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000040",
+      "name": "Answer: no clip",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        960
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: $json.error ? 'unavailable' : 'not-found' }) }}",
+        "options": {
+          "responseCode": "={{ $json.error ? 503 : 404 }}"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000041",
+      "name": "When this workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        1280
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000042",
+      "name": "Release the run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        1280
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/runs/{{ encodeURIComponent(String($json.execution?.id ?? '')) }}/abandon",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
       }
     }
   ],
   "connections": {
-    "Run requested": { "main": [[{ "node": "Start the run", "type": "main", "index": 0 }]] },
-    "Start the run": { "main": [[{ "node": "Answer the request", "type": "main", "index": 0 }]] },
-    "Answer the request": { "main": [[{ "node": "Wait for the run to end", "type": "main", "index": 0 }]] },
-    "Wait for the run to end": { "main": [[{ "node": "Did it succeed?", "type": "main", "index": 0 }]] },
-    "Did it succeed?": {
-      "main": [[{ "node": "Done", "type": "main", "index": 0 }], [{ "node": "Fail the run", "type": "main", "index": 0 }]]
+    "Run requested": {
+      "main": [
+        [
+          {
+            "node": "Open the run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open the run": {
+      "main": [
+        [
+          {
+            "node": "Did the service take it?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Did the service take it?": {
+      "main": [
+        [
+          {
+            "node": "Answer: run started",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer: run refused",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer: run refused": {
+      "main": [
+        [
+          {
+            "node": "Refused",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer: run started": {
+      "main": [
+        [
+          {
+            "node": "Which kind of run?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which kind of run?": {
+      "main": [
+        [
+          {
+            "node": "Read the video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait for the burn",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait for the check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the video": {
+      "main": [
+        [
+          {
+            "node": "Video read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video read": {
+      "main": [
+        [
+          {
+            "node": "Go on after the video?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Go on after the video?": {
+      "main": [
+        [
+          {
+            "node": "Choose the moments",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "How did the run end?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose the moments": {
+      "main": [
+        [
+          {
+            "node": "Moments chosen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Moments chosen": {
+      "main": [
+        [
+          {
+            "node": "Go on after the moments?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Go on after the moments?": {
+      "main": [
+        [
+          {
+            "node": "Fetch the sections",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "How did the run end?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch the sections": {
+      "main": [
+        [
+          {
+            "node": "Sections fetched",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sections fetched": {
+      "main": [
+        [
+          {
+            "node": "Go on after the sections?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Go on after the sections?": {
+      "main": [
+        [
+          {
+            "node": "Read the words",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "How did the run end?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the words": {
+      "main": [
+        [
+          {
+            "node": "Words read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Words read": {
+      "main": [
+        [
+          {
+            "node": "Go on after the words?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Go on after the words?": {
+      "main": [
+        [
+          {
+            "node": "Find the presenter",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "How did the run end?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the presenter": {
+      "main": [
+        [
+          {
+            "node": "Presenter found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Presenter found": {
+      "main": [
+        [
+          {
+            "node": "Go on after the presenter?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Go on after the presenter?": {
+      "main": [
+        [
+          {
+            "node": "Render the clips",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "How did the run end?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render the clips": {
+      "main": [
+        [
+          {
+            "node": "Clips rendered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clips rendered": {
+      "main": [
+        [
+          {
+            "node": "Go on after rendering?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Go on after rendering?": {
+      "main": [
+        [
+          {
+            "node": "Check the clips",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "How did the run end?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the clips": {
+      "main": [
+        [
+          {
+            "node": "Clips checked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clips checked": {
+      "main": [
+        [
+          {
+            "node": "Go on after the checks?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Go on after the checks?": {
+      "main": [
+        [
+          {
+            "node": "Keep the clips",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "How did the run end?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep the clips": {
+      "main": [
+        [
+          {
+            "node": "Clips kept",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clips kept": {
+      "main": [
+        [
+          {
+            "node": "How did the run end?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for the burn": {
+      "main": [
+        [
+          {
+            "node": "How did the run end?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for the check": {
+      "main": [
+        [
+          {
+            "node": "How did the run end?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "How did the run end?": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail the run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run asked about": {
+      "main": [
+        [
+          {
+            "node": "Read the run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the run": {
+      "main": [
+        [
+          {
+            "node": "Answer with the run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clip asked for": {
+      "main": [
+        [
+          {
+            "node": "Read the clip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the clip": {
+      "main": [
+        [
+          {
+            "node": "Is the clip there?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is the clip there?": {
+      "main": [
+        [
+          {
+            "node": "Answer with the clip",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer: no clip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When this workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Release the run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
     "executionOrder": "v1",
     "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
     "saveManualExecutions": false,
     "saveExecutionProgress": false
   }

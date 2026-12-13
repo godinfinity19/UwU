@@ -323,6 +323,8 @@ const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   ['voice-not-cleaned', 'clips.why.voice-not-cleaned'],
   ['voice-off', 'clips.why.voice-off'],
   ['interrupted', 'clips.why.interrupted'],
+  // a stepped run (ADR-163) whose workflow failed, or never asked for its next stage
+  ['abandoned', 'clips.why.abandoned'],
   ['no-clips', 'clips.why.no-clips'],
   // a burn of a run's hook lines (`kinds/hooks.py`, ADR-141 #3, ADR-152); `not-stories` is a service older than
   // 0.7.0 asked to burn a clips run's lines

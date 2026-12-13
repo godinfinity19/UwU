@@ -1,9 +1,11 @@
-"""The service's door: four addresses, for the engine on the same network and for nobody else.
+"""The service's door: six addresses, for the engine on the same network and for nobody else.
 
-    GET  /healthz                 is the service up (no key: it says nothing but that)
-    POST /v1/runs                 start a run; the same run id again answers the run already known
-    GET  /v1/runs/<id>            where a run is
-    GET  /v1/files/<id>/<name>    a file an ended run made: `clip-<n>.mp4` or its poster `clip-<n>.jpg`
+    GET  /healthz                        is the service up (no key: it says nothing but that)
+    POST /v1/runs                        start a run; the same run id again answers the run already known
+    GET  /v1/runs/<id>                   where a run is
+    POST /v1/runs/<id>/steps/<stage>     a stepped run's next stage, and the wait its end wakes (ADR-163)
+    POST /v1/runs/<id>/abandon           let a stepped run go: its workflow failed
+    GET  /v1/files/<id>/<name>           a file an ended run made: `clip-<n>.mp4` or its poster `clip-<n>.jpg`
 
 What this service answers is JSON, but for the files of the last address, and a body is read only up to its limit. Without the shared key, every GET
 and POST but GET /healthz is answered 401 {"error":"unauthorized"}, whatever its address: which addresses exist
@@ -37,10 +39,15 @@ MAX_CONNECTIONS = 32
 """Connections served at once. Each takes a thread before any key is checked, so they are counted: a caller
 that opens them and says nothing cannot use up the threads a run needs."""
 RUN_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})$')
+STEP_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/steps/([a-z][a-z0-9-]{0,31})')
+ABANDON_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/abandon')
 FILE_PATH = re.compile(r'^/v1/files/([A-Za-z0-9_-]{1,64})/([a-z0-9.-]{1,32})$')
 FILE_TYPES = {'.mp4': 'video/mp4', '.jpg': 'image/jpeg'}
 CHUNK_BYTES = 1024 * 1024
-REFUSALS = {'bad-request': 400, 'unknown-kind': 400, 'busy': 503, 'unavailable': 503}
+REFUSALS = {
+    'bad-request': 400, 'unknown-kind': 400, 'unknown-step': 400, 'not-found': 404,
+    'not-stepped': 409, 'out-of-order': 409, 'ended': 409, 'busy': 503, 'unavailable': 503,
+}
 
 
 class Server(ThreadingHTTPServer):
@@ -162,18 +169,41 @@ class Handler(BaseHTTPRequestHandler):
     def _post(self) -> None:
         if not self._keyed():
             return
-        if self.path != '/v1/runs':
+        handle = self._post_route()
+        if handle is None:
             self._answer(404, {'error': 'not-found'})
             return
         body = self._body()
         if body is None:
             return
         try:
-            run, new = self.server.runs.accept(body)
+            status, answer = handle(body)
         except Refused as refusal:
             self._answer(REFUSALS.get(refusal.code, 400), {'error': refusal.code})
             return
-        self._answer(202 if new else 200, {'runId': run.id, 'status': run.status, 'stages': run.plan.names()})
+        self._answer(status, answer)
+
+    def _post_route(self) -> Callable[[object], tuple[int, dict[str, object]]] | None:
+        """What a POST to this address does, or None for an address that is not there."""
+        runs = self.server.runs
+        if self.path == '/v1/runs':
+            return self._start
+        step = STEP_PATH.fullmatch(self.path)
+        if step:
+            return lambda body: self._step(step.group(1), step.group(2), body)
+        letting_go = ABANDON_PATH.fullmatch(self.path)
+        if letting_go:
+            return lambda body: (200, {'runId': runs.abandon(letting_go.group(1)).id, 'abandoned': True})
+        return None
+
+    def _start(self, body: object) -> tuple[int, dict[str, object]]:
+        run, new = self.server.runs.accept(body)
+        return 202 if new else 200, {'runId': run.id, 'status': run.status, 'stages': run.plan.names()}
+
+    def _step(self, run_id: str, step: str, body: object) -> tuple[int, dict[str, object]]:
+        address = body.get('resumeUrl') if isinstance(body, dict) else None
+        run, new = self.server.runs.ask_step(run_id, step, address)
+        return 202 if new else 200, {'runId': run.id, 'step': step, 'status': run.status}
 
 
 def serve(port: int, key: str, runs: Runs, ready: Callable[[Server], None] | None = None) -> None:

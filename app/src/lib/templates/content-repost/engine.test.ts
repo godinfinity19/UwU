@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MAX_LIST_ITEMS } from '@/lib/engines/limits';
+import { translatorFor } from '@/lib/i18n';
 
 import {
   askAboutRun,
@@ -19,7 +20,6 @@ import {
   RUN_WORKFLOW_NAME,
   setRunKey,
 } from './engine';
-import filesDocument from './n8n-files-workflow.json';
 import runDocument from './n8n-workflow.json';
 import { CLIPS_QUALITIES } from './quality';
 
@@ -57,7 +57,7 @@ const bodyOf = (call: Call | undefined): unknown => JSON.parse(String(call?.init
 
 /** A door's address, from the path its workflow document opens it on. */
 function doorUrl(nodeName: string): string {
-  const node = [...runDocument.nodes, ...filesDocument.nodes].find((n) => n.name === nodeName);
+  const node = runDocument.nodes.find((n) => n.name === nodeName);
   return `${BASE}/webhook/${String((node?.parameters as { path?: string } | undefined)?.path)}`;
 }
 
@@ -297,7 +297,7 @@ describe('askToBurn', () => {
     expect(tokenOf(calls[0]).sub).toBe('run');
     expectNoKey(calls[0]);
     // the run workflow hands a request's kind and input on as they came: no step of it changes for a new kind
-    const start = runDocument.nodes.find((node) => node.name === 'Start the run');
+    const start = runDocument.nodes.find((node) => node.name === 'Open the run');
     expect(JSON.stringify(start?.parameters)).toContain('kind: $json.body.kind');
   });
 
@@ -722,9 +722,9 @@ describe('clipTypeOf', () => {
   });
 });
 
-describe('the doors, as the two workflow documents open them', () => {
+describe('the doors, as the one workflow document opens them', () => {
   const fromRepo = (path: string): string => readFileSync(fileURLToPath(new URL(`../../../../../${path}`, import.meta.url)), 'utf8');
-  const doors = [...runDocument.nodes, ...filesDocument.nodes].filter((n) => n.type === 'n8n-nodes-base.webhook');
+  const doors = runDocument.nodes.filter((n) => n.type === 'n8n-nodes-base.webhook');
 
   it('are the three paths the calls knock on, each opened only with the run key credential', () => {
     expect(doors.map((n) => (n.parameters as { path?: string }).path)).toEqual(['uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip']);
@@ -737,5 +737,12 @@ describe('the doors, as the two workflow documents open them', () => {
     expect(runDocument.name).toBe(RUN_WORKFLOW_NAME);
     expect(fromRepo('addons/media/install/install.sh')).toMatch(new RegExp(`^WORKFLOW_ID=${RUN_WORKFLOW_ID}\\r?$`, 'm'));
     expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("OUT_FILE = re.compile(r'clip-[1-9](?:\\.mp4|\\.jpg|-preview\\.mp4)')");
+  });
+
+  it('is named to a person whose start door went quiet as n8n names it, in both languages', () => {
+    // the sentence tells them which workflow to turn on in their engine: the name it has there, never an older one
+    for (const locale of ['en', 'ar'] as const) {
+      expect(translatorFor(locale)('clips.err.switchedOff')).toContain(RUN_WORKFLOW_NAME);
+    }
   });
 });

@@ -71,7 +71,8 @@ done
     'openssl': '#!/bin/sh\n# openssl rand -hex 32\nod -An -N32 -tx1 /dev/urandom | tr -d " \\n"\necho\n',
 }
 
-ENGINE = '''"""n8n's command line as install.sh uses it, over a file of the credentials the engine holds."""
+ENGINE = '''"""n8n's command line as install.sh uses it, over a file of the credentials the engine holds and one of
+its workflows: each workflow's webhook paths, and whether it is published."""
 import json
 import os
 import sys
@@ -79,6 +80,54 @@ from pathlib import Path
 
 HERE = Path(os.environ['UWU_TEST_DIR'])
 HELD = HERE / 'engine.json'
+WORKFLOWS = HERE / 'workflows.json'
+WORKFLOW_COMMANDS = ('import:workflow', 'publish:workflow', 'unpublish:workflow', 'list:workflow')
+# n8n 2.47.3's own words (packages/cli/src/commands/cli-workflow-publisher.ts): what a publish or an unpublish ends with
+RESTART = 'Restart n8n to apply this change to a running instance.'
+REPUBLISH = ('Republishing a published workflow from the CLI is not supported when the publication service is off. '
+             'Unpublish it first, or use the public API on the running instance.')
+
+
+def workflows(command, options):
+    held = json.loads(WORKFLOWS.read_text(encoding='utf-8')) if WORKFLOWS.exists() else {}
+    if command == 'import:workflow':
+        given = json.loads(Path(options['input']).read_text(encoding='utf-8'))
+        for document in given:  # an import leaves what it imports unpublished (import.service.ts)
+            paths = [node['parameters']['path'] for node in document['nodes'] if node.get('type') == 'n8n-nodes-base.webhook']
+            held[document['id']] = {'name': document['name'], 'paths': paths, 'published': False}
+        with open(HERE / 'workflows.log', 'a', encoding='utf-8') as log:
+            log.write(json.dumps([document['id'] for document in given]) + '\\n')
+        print(f'Successfully imported {len(given)} workflow' + ('s' if len(given) != 1 else ''))
+    elif command == 'list:workflow':
+        for workflow_id, workflow in held.items():
+            if options.get('active') is None or workflow['published'] == (options['active'] == 'true'):
+                print(workflow_id)
+    elif command == 'publish:workflow':
+        wanted = options['id']
+        print(f'Publishing workflow with ID: {wanted} (current version)')
+        if wanted not in held:
+            print(f'Workflow "{wanted}" not found.')
+            return 1
+        if held[wanted]['published']:
+            print(REPUBLISH)
+            return 1
+        taken = {path for other, workflow in held.items() if other != wanted and workflow['published'] for path in workflow['paths']}
+        if taken & set(held[wanted]['paths']):
+            print('There is a conflict with one of the webhooks.')
+            return 1
+        held[wanted]['published'] = True
+        print(RESTART)
+    else:
+        wanted = options['id']
+        print(f'Unpublishing workflow with ID: {wanted}')
+        if wanted not in held:
+            print(f'Workflow "{wanted}" not found.')
+            return 1
+        held[wanted]['published'] = False
+        print('Workflow unpublished successfully')
+        print(RESTART)
+    WORKFLOWS.write_text(json.dumps(held), encoding='utf-8')
+    return 0
 
 
 def main() -> int:
@@ -102,10 +151,8 @@ def main() -> int:
             print('No credentials found with specified filters')
             return 1
         print(json.dumps([{'id': options['id'], 'name': held[options['id']]['name'], 'data': %r}]))
-    elif command == 'import:workflow':
-        print('Successfully imported 1 workflow')
-    elif command == 'publish:workflow':
-        print(f"Publishing workflow with ID: {options['id']}")
+    elif command in WORKFLOW_COMMANDS:
+        return workflows(command, options)
     else:
         print(f'the stand-in engine does not know {command}', file=sys.stderr)
         return 3
@@ -114,6 +161,15 @@ def main() -> int:
 
 sys.exit(main())
 ''' % SEALED
+
+
+WORKFLOW_ID, OLD_FILES_WORKFLOW_ID = 'uwuContentRepost', 'uwuContentRepostClips'
+DOORS = ('uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip')
+
+
+def workflow(name: str, *paths: str) -> dict:
+    """A workflow document whose only nodes are its doors: what the stand-in engine reads of one."""
+    return {'name': name, 'nodes': [{'type': 'n8n-nodes-base.webhook', 'parameters': {'path': path}} for path in paths]}
 
 
 def find_bash() -> str | None:
@@ -149,8 +205,7 @@ class InstallTest(unittest.TestCase):
         for name in ('uwu_media/__init__.py', 'fonts/OFL.txt', 'Dockerfile', 'compose.yaml', 'requirements.txt'):
             (self.source / name).parent.mkdir(parents=True, exist_ok=True)
             self.write(self.source / name, '')
-        self.workflow = self.write(self.root / 'templates' / 'n8n-workflow.json', '{"name": "Content repost", "nodes": []}')
-        self.write(self.root / 'templates' / 'n8n-files-workflow.json', '{"name": "Content repost: runs and clips", "nodes": []}')
+        self.workflow = self.write(self.root / 'templates' / 'n8n-workflow.json', json.dumps(workflow('Long to Shorts', *DOORS)))
 
     @staticmethod
     def write(path: Path, text: str) -> Path:
@@ -198,6 +253,47 @@ class InstallTest(unittest.TestCase):
     def env_file(self) -> dict[str, str]:
         lines = (self.home / 'app' / '.env').read_text(encoding='utf-8').splitlines()
         return dict(line.split('=', 1) for line in lines if '=' in line)
+
+    def engine_workflows(self) -> dict:
+        return json.loads((self.root / 'workflows.json').read_text(encoding='utf-8'))
+
+    def engine_runs(self, workflows: dict[str, tuple[bool, tuple[str, ...]]]) -> None:
+        """The workflows the engine holds before the install: whether each is published, and its doors."""
+        held = {workflow_id: {'name': workflow_id, 'paths': list(paths), 'published': published}
+                for workflow_id, (published, paths) in workflows.items()}
+        (self.root / 'workflows.json').write_text(json.dumps(held), encoding='utf-8')
+
+    def test_one_workflow_is_installed_and_published_with_all_three_doors(self) -> None:
+        said = self.install()
+        held = self.engine_workflows()
+        self.assertEqual(list(held), [WORKFLOW_ID], 'one workflow, and no other is imported')
+        self.assertEqual((held[WORKFLOW_ID]['published'], held[WORKFLOW_ID]['paths']), (True, list(DOORS)))
+        self.assertIn(f'installed: workflow {WORKFLOW_ID}', said)
+
+    def test_the_old_second_workflow_is_unpublished_before_the_one_takes_its_doors_and_is_kept(self) -> None:
+        # an engine installed before ADR-163: the run's workflow, and a second one answering at /run and /clip
+        self.engine_runs({WORKFLOW_ID: (True, DOORS[:1]), OLD_FILES_WORKFLOW_ID: (True, DOORS[1:])})
+        self.install()
+        held = self.engine_workflows()
+        self.assertTrue(held[WORKFLOW_ID]['published'], 'the one workflow holds all three doors')
+        self.assertFalse(held[OLD_FILES_WORKFLOW_ID]['published'], 'n8n lets one published workflow hold a path')
+        self.assertIn(OLD_FILES_WORKFLOW_ID, held, 'unpublished and kept: deleting it waits for the owner\'s word')
+        self.assertEqual([json.loads(line) for line in (self.root / 'workflows.log').read_text(encoding='utf-8').splitlines()], [[WORKFLOW_ID]])
+
+    def test_an_install_run_again_publishes_the_one_workflow_again(self) -> None:
+        self.install()
+        self.install()
+        self.assertTrue(self.engine_workflows()[WORKFLOW_ID]['published'], 'the import unpublishes it, so the publish is never a republish')
+
+    def test_a_publish_the_engine_refuses_stops_the_install_with_the_engines_words(self) -> None:
+        self.engine_runs({'someoneElses': (True, DOORS[:1])})  # another workflow already answers at the start door
+        said = self.install(stops=True)
+        self.assertIn('There is a conflict with one of the webhooks.', said)
+        self.assertNotIn('installed:', said)
+
+    def test_the_install_says_when_the_engine_applies_the_workflow_only_once_restarted(self) -> None:
+        said = self.install()
+        self.assertIn('restart uwu-test-engine when no run is in progress', said)
 
     def test_an_install_run_again_leaves_the_run_key_the_dashboard_wrote(self) -> None:
         said = self.install()

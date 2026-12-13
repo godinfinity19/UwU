@@ -24,7 +24,7 @@ import { RUN_FORMATS, type RunFormat, type StoryStyle } from './stories';
  *     `setRunKey` writes the run key into the engine's credential, both through
  *     n8n's public API with the connection's API key — the only calls that carry a key;
  *   · `askToStart`, `askAboutRun` and `askForClip` knock on the template's three
- *     doors (webhooks of the two workflows in this folder) with a token that
+ *     doors (webhooks of the one workflow in this folder, ADR-163) with a token that
  *     expires in a minute (`run-key.ts`). The engine keeps a webhook's request
  *     headers in its database, so no key ever goes to a door, the API key least.
  *
@@ -36,11 +36,14 @@ import { RUN_FORMATS, type RunFormat, type StoryStyle } from './stories';
  * is timed while it is waited on (`guarded`).
  */
 
-/** The engine credential that checks every door's token: both workflow documents name it. */
+/** The engine credential that checks every door's token: the workflow document names it on each door. */
 export const RUN_KEY_CREDENTIAL_ID = 'uwuRunKey0000001';
-/** The run workflow as `addons/media/install/install.sh` imports it: its id on the engine, and its name. */
+/**
+ * The run workflow as `addons/media/install/install.sh` imports it: its id on the engine, kept from before it held
+ * every stage (an engine is checked by this id), and its name, as n8n shows it.
+ */
 export const RUN_WORKFLOW_ID = 'uwuContentRepost';
-export const RUN_WORKFLOW_NAME = 'Content repost';
+export const RUN_WORKFLOW_NAME = 'Long to Shorts';
 
 const START_PATH = '/webhook/uwu/content-repost';
 const RUN_PATH = '/webhook/uwu/content-repost/run';

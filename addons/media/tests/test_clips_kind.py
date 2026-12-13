@@ -16,6 +16,7 @@ from unittest import mock
 from uwu_media.kinds import clips as kind
 from uwu_media.progress import Plan
 from uwu_media.runs import Failed, Run, Work
+from uwu_media.steps import Steps as Gates
 
 LINK = 'https://www.youtube.com/watch?v=abcdefghijk'
 WORDS = [{'t0': i * 0.5, 't1': i * 0.5 + 0.4, 'w': 'كلمة'} for i in range(400)]
@@ -187,7 +188,8 @@ class Steps:
         # one at a time here, so the order of the calls is the order asked; `side_by_side` keeps the service's own numbers
         in_turn = [] if self.side_by_side else [mock.patch.object(kind, 'FETCHED_AT_ONCE', 1), mock.patch.object(kind, 'LIGHT_AT_ONCE', 1)]
         return in_turn + [
-            mock.patch.object(kind.youtube, 'fetch_facts', lambda video, folder, proxy, **_: SimpleNamespace(duration=900.0, heatmap=[], words=WORDS)),
+            mock.patch.object(kind.youtube, 'fetch_facts', lambda video, folder, proxy, **_: SimpleNamespace(
+                duration=900.0, heatmap=[], chapters=[(0.0, 900.0, 'فصل')], height=2160, words=WORDS)),
             mock.patch.object(kind.pick, 'pick', lambda *a, **k: moments(self.count)),
             mock.patch.object(kind.youtube, 'fetch_section', fetch_section),
             mock.patch.object(kind.media, 'span', span),
@@ -492,6 +494,27 @@ class ClipsKindTest(unittest.TestCase):
         })
         self.assertEqual((second['n'], second['begins'], second['dropped']), (2, 116.7, {'stage': 'frame', 'why': 'no-presenter'}))
         self.assertNotIn('كلمة', written, 'numbers and plain words only, never the video\'s own text')
+
+    def test_a_stepped_run_wakes_each_stage_with_what_it_found_in_numbers_and_plain_words(self):
+        steps = Steps(count=2, fail={('frame', 2): 'no-presenter', ('frame-small', 2): 'no-presenter'})
+        clips, run, folder, _ = self.start(steps)
+        run.stepped, run.steps = True, Gates(run.plan.names())
+        for name in run.plan.names():
+            run.steps.ask(name)  # the workflow has asked for every stage: the run flows through its gates
+        woken: list[tuple[str, dict]] = []
+        work = Work(run, folder, self.home, lambda: None, lambda step, found: woken.append((step, found)))
+        result = clips.do(work)
+        self.assertEqual([step for step, _ in woken], ['fetch-info', 'pick', 'fetch', 'words', 'frame', 'render', 'inspect'],
+                         'every stage but the last, whose end the run\'s own end carries')
+        found = dict(woken)
+        self.assertEqual(found['fetch-info'], {'video': {'seconds': 900.0, 'words': 400, 'chapters': 1, 'replayCurve': False, 'height': 2160}})
+        self.assertEqual(found['pick'], {'moments': [{'n': 1, 'from': 30.0, 'to': 100.0, 'score': 1.0},
+                                                     {'n': 2, 'from': 130.0, 'to': 200.0, 'score': 1.0}]})
+        self.assertEqual([clip['voice'] for clip in found['words']['clips']], [None, None], 'no sound is mastered before the words')
+        self.assertEqual(found['frame']['clips'][1]['dropped'], {'stage': 'frame', 'why': 'no-presenter'})
+        self.assertEqual(found['inspect']['clips'][0]['seconds'], result['clips'][0]['seconds'])
+        self.assertNotIn('كلمة', json.dumps(woken, ensure_ascii=False), 'never a word of the video, nor a chapter\'s title')
+        self.assertNotIn('فصل', json.dumps(woken, ensure_ascii=False))
 
     def test_the_poster_is_taken_where_its_choice_says_and_the_result_and_the_facts_say_where(self):
         steps = Steps(count=2)

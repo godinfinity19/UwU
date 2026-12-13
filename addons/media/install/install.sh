@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Install the media service beside an n8n engine, and the content-repost workflow in that engine.
+# Install the media service beside an n8n engine, and the Long to Shorts workflow in that engine: one workflow,
+# holding the template's three doors and every stage of a run (ADR-115, ADR-163).
 #
 # The interim path, used on customer zero, until the control plane installs through the engine's own
-# API (ISSUES INF-13). Run as root on the engine's server:
+# API (ISSUES INF-13). Run as root on the engine's server, when no run is in progress:
 #
 #   install.sh <folder holding this add-on> <the workflow document> [--new-keys]
 #
@@ -12,7 +13,7 @@
 # answer for each other. The first stack is left as it is.
 #
 # It can be run again: the two keys are made once and kept, the image is rebuilt from the folder given,
-# and the workflows and their credentials are replaced by their ids, never duplicated. The one exception is
+# and the workflow and its credentials are replaced by their ids, never duplicated. The one exception is
 # the run key: the dashboard's "Set up" writes its own into the engine (ADR-105), so run.key goes into the
 # engine only while the engine holds no run key, or with --new-keys; an install run again never takes the
 # dashboard's key back. Once that Set up has run, start-run.py's run.key no longer opens the doors.
@@ -39,9 +40,11 @@ ENGINE_NETWORK=${UWU_ENGINE_NETWORK:-n8n_default}
 ENGINE_URL=${UWU_ENGINE_URL:-http://n8n:5678}
 SERVICE_UID=10001
 WORKFLOW_ID=uwuContentRepost
-FILES_WORKFLOW_ID=uwuContentRepostClips
+OLD_FILES_WORKFLOW_ID=uwuContentRepostClips
 RUN_KEY_ID=uwuRunKey0000001
 IN_ENGINE_TMP=''
+ENGINE_SAID=''
+RESTART_NEEDED=''
 
 umask 077
 install -d -m 700 "$HOME_DIR" "$HOME_DIR/app"
@@ -106,17 +109,18 @@ out_of_engine() {
 trap out_of_engine EXIT
 
 # The engine's command line answers 0 even when it imported nothing, so each step is checked by what it said.
+# What it said stays in ENGINE_SAID.
 engine_did() { # <what it must say> <command...>
-  local must_say=$1 said
+  local must_say=$1
   shift
-  said=$(docker exec -u node "$ENGINE_CONTAINER" "$@" </dev/null 2>&1) || true
+  ENGINE_SAID=$(docker exec -u node "$ENGINE_CONTAINER" "$@" </dev/null 2>&1) || true
   out_of_engine
-  if ! printf '%s\n' "$said" | grep -q "$must_say"; then
+  if ! printf '%s\n' "$ENGINE_SAID" | grep -q "$must_say"; then
     echo "the engine did not say: $must_say" >&2
-    printf '%s\n' "$said" | grep -v 'license SDK' | tail -4 >&2
+    printf '%s\n' "$ENGINE_SAID" | grep -v 'license SDK' | tail -4 >&2
     exit 1
   fi
-  printf '%s\n' "$said" | grep -v 'license SDK' | tail -2
+  printf '%s\n' "$ENGINE_SAID" | grep -v 'license SDK' | tail -2
 }
 
 # The engine holds the shared key twice: once to send to the service, once to check the token that wakes a
@@ -161,22 +165,32 @@ print(json.dumps(credentials))
 PY
 engine_did "Successfully imported $imported credentials" n8n import:credentials --input="$IN_ENGINE_TMP"
 
-install_workflow() { # <document> <id>: imported under its own id, so a second install replaces it
-  echo "== the workflow $2"
-  new_engine_file
-  python3 - "$1" "$2" <<'PY' | into_engine
+# Until ADR-163 a second workflow answered the dashboard's two questions about a run (where it is, one of its
+# clips). The one workflow answers them now, and n8n lets one published workflow hold a webhook's path: the old
+# one is unpublished first, and left in the engine, unpublished, until the owner says it may be deleted.
+if docker exec -u node "$ENGINE_CONTAINER" n8n list:workflow --active=true --onlyId </dev/null 2>/dev/null | grep -qw "$OLD_FILES_WORKFLOW_ID"; then
+  echo "== the old second workflow $OLD_FILES_WORKFLOW_ID, unpublished: its doors are the one workflow's now"
+  engine_did 'Workflow unpublished successfully' n8n unpublish:workflow --id="$OLD_FILES_WORKFLOW_ID"
+fi
+
+echo "== the workflow $WORKFLOW_ID"
+new_engine_file
+python3 - "$WORKFLOW" "$WORKFLOW_ID" <<'PY' | into_engine
 import json
 import sys
 
 document = json.load(open(sys.argv[1], encoding='utf-8'))
 print(json.dumps([{**document, 'id': sys.argv[2], 'active': False}]))
 PY
-  engine_did 'Successfully imported 1 workflow' n8n import:workflow --input="$IN_ENGINE_TMP"
-  engine_did "Publishing workflow with ID: $2" n8n publish:workflow --id="$2"
-}
-install_workflow "$WORKFLOW" "$WORKFLOW_ID"
-# The control plane's questions about a run (where it is, one of its clips) go through the engine too: the
-# service publishes no port. The document sits beside the run workflow's.
-install_workflow "$(dirname "$WORKFLOW")/n8n-files-workflow.json" "$FILES_WORKFLOW_ID"
+# The import leaves the workflow unpublished (n8n 2.47.3 unpublishes one it replaces), so the publish is never a
+# republish, which n8n's command line refuses. The engine says "Publishing workflow…" before it tries: what it
+# says once it has published is when the change applies, and that is what is checked.
+engine_did 'Successfully imported 1 workflow' n8n import:workflow --input="$IN_ENGINE_TMP"
+engine_did 'this change' n8n publish:workflow --id="$WORKFLOW_ID"
+case $ENGINE_SAID in *'Restart n8n'*) RESTART_NEEDED=yes ;; esac
 
-echo "installed: workflows $WORKFLOW_ID and $FILES_WORKFLOW_ID, service $PROJECT on $ENGINE_NETWORK"
+echo "installed: workflow $WORKFLOW_ID, service $PROJECT on $ENGINE_NETWORK"
+if [ -n "$RESTART_NEEDED" ]; then
+  # n8n's command line cannot hand a running engine its new webhooks unless the engine runs its publication service
+  echo "the engine takes the workflow once it starts again: restart $ENGINE_CONTAINER when no run is in progress"
+fi

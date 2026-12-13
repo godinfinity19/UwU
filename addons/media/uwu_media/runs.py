@@ -2,6 +2,11 @@
 
 One run at a time is the rule the clip era paid for: three encodes at once on a small server starved
 each other until none finished. A second run waits its turn and says so.
+
+A run is worked in one of two ways. A single run works all its stages and wakes its workflow once, at its end.
+A stepped run (ADR-163) is conducted by its workflow: each stage waits at its gate until the workflow asks for it
+(`steps.py`), and wakes that stage's own wait when it ends, with what it found. A stepped run keeps its turn
+while it waits at a gate, so runs are still worked one at a time, whole.
 """
 
 from __future__ import annotations
@@ -20,8 +25,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterator, Mapping, Protocol
 
-from .progress import Plan, PlanError, Stage
+from .engine import is_waiting_address
+from .progress import NAME, Plan, PlanError, Stage
 from .reporting import LOG, utc
+from .steps import ASKED, KNOWN, Steps
 
 # Matched whole (`fullmatch`): a pattern's `$` also matches before a final line break, which would let one through.
 RUN_ID = re.compile(r'[A-Za-z0-9_-]{1,64}')
@@ -38,6 +45,12 @@ that run, while its run is among them, and starts a new run once it is not, as a
 restored from a copy."""
 BEAT_SECONDS = 5.0
 """A running run speaks at least this often. The control plane calls a run quiet after six missed beats."""
+GATE_SECONDS = 600.0
+"""How long a stepped run waits at a gate for its workflow to ask for the stage. A workflow asks within a second of
+being woken; one that does not ask in ten minutes has stopped (it was edited, or its engine went down), and the run
+is let go, failed as `abandoned`, so the next run in line is not held behind it."""
+Findings = Callable[[], dict[str, object]]
+"""What a stage found, in numbers and plain words, for the wait it wakes; asked for only when a wait is woken."""
 FINISHED = ('succeeded', 'failed')
 ENDED = 'ended'
 """The file a run's folder gets once its end has been said. A restart reads only the folders without it, and
@@ -92,6 +105,14 @@ class Run:
     finished_at: float | None = None
     error: str | None = None
     result: dict[str, object] = field(default_factory=dict)
+    stepped: bool = False
+    """Whether its workflow conducts it a stage at a time (ADR-163)."""
+    steps: Steps | None = None
+    """A stepped run's gates while it is worked; None for any other run, and for one read back after a restart."""
+    resume_step: str | None = None
+    """The stage its workflow asked for last: the wait the run's end wakes. None until a stage is asked for."""
+    abandoned: bool = False
+    """Its workflow let it go, or never asked for its next stage: nothing waits for its end."""
 
     def event(self) -> dict[str, object]:
         """The run as the control plane's run event names it (`docs/api.md`). A new report every call."""
@@ -110,17 +131,40 @@ class Run:
         """What the waiting workflow is woken with."""
         return {'runId': self.id, 'outcome': self.status, 'error': self.error, 'result': self.result}
 
+    def end_call(self) -> tuple[str | None, dict[str, object]] | None:
+        """Where the run's end wakes its workflow, and with what: for a stepped run, the wait of the stage it was asked
+        for last; for any other run, its one wait. None when nothing waits there: no address was given, a stepped run
+        was never asked for a stage, or its workflow let it go."""
+        if not self.resume_url or self.abandoned:
+            return None
+        if not self.stepped:
+            return None, self.summary()
+        if self.resume_step is None:
+            return None
+        return self.resume_step, {**self.summary(), 'step': self.resume_step, 'ended': True}
+
 
 class Work:
     """What a kind is handed to do one run: what was asked, a folder of its own, and a way to say how far it is."""
 
-    def __init__(self, run: Run, folder: Path, home: Path, tell: Callable[[], None]) -> None:
+    def __init__(
+        self,
+        run: Run,
+        folder: Path,
+        home: Path,
+        tell: Callable[[], None],
+        woke: Callable[[str, dict[str, object]], None] | None = None,
+    ) -> None:
         self.given, self.folder, self.home = run.given, folder, home
-        self._plan, self._tell = run.plan, tell
+        self._run, self._plan, self._tell, self._woke = run, run.plan, tell, woke
 
     @contextmanager
-    def stage(self, stage_id: str) -> Iterator[None]:
-        """Work one stage: it is running inside the block, done after it, failed when the block raises."""
+    def stage(self, stage_id: str, findings: Findings | None = None) -> Iterator[None]:
+        """Work one stage: it is running inside the block, done after it, failed when the block raises.
+
+        In a stepped run the stage first waits until its workflow asks for it, and once done it wakes that stage's
+        wait with `findings` (the run's last stage leaves that to the run's end, which carries its result)."""
+        self._wait_turn(stage_id)
         self._plan.start(stage_id)
         self._tell()
         try:
@@ -130,6 +174,27 @@ class Work:
             raise
         self._plan.done()
         self._tell()
+        self._say_done(stage_id, findings)
+
+    def _wait_turn(self, stage_id: str) -> None:
+        steps = self._run.steps
+        if steps is None or steps.wait(stage_id, GATE_SECONDS):
+            return
+        # The workflow let the run go, or never asked: the run fails where it stopped, and nothing is woken.
+        self._run.abandoned = True
+        self._plan.start(stage_id)
+        self._plan.failed()
+        raise Failed('abandoned')
+
+    def _say_done(self, stage_id: str, findings: Findings | None) -> None:
+        if self._run.steps is None or self._woke is None or self._run.abandoned or stage_id == self._plan.names()[-1]:
+            return
+        try:
+            found = findings() if findings else {}
+        except Exception:  # noqa: BLE001 - what a stage found is told, never the reason it fails
+            traceback.print_exc()
+            found = {}
+        self._woke(stage_id, found)
 
     def at(self, fraction: float) -> None:
         """How far the running stage is. Only noted here: the run's beat is the one voice that reports it,
@@ -199,6 +264,17 @@ def _ended_view(folder: Path) -> dict[str, object] | None:
     return {**last, 'kind': kind, 'result': result}
 
 
+def _step_name(value: object) -> str | None:
+    """A stage's name as a plan names it, or None."""
+    return value if isinstance(value, str) and NAME.fullmatch(value) else None
+
+
+def _about(run: Run) -> dict[str, object]:
+    """What a run's folder keeps of it (`run.json`), to end it properly if a restart cuts it short. Never what it was asked."""
+    return {'id': run.id, 'kind': run.kind, 'workflowId': run.workflow_id, 'workflowName': run.workflow_name,
+            'resumeUrl': run.resume_url, 'acceptedAt': run.accepted_at, 'stepped': run.stepped, 'resumeStep': run.resume_step}
+
+
 def _moment(text: object) -> float | None:
     try:
         return datetime.fromisoformat(str(text).replace('Z', '+00:00')).timestamp()
@@ -246,6 +322,9 @@ def _cut_short(
             given={},
             plan=plan,
             accepted_at=float(about['acceptedAt']),
+            # a folder written before stepped runs were (0.9.0 and older) is a single run's
+            stepped=about.get('stepped') is True,
+            resume_step=_step_name(about.get('resumeStep')),
         )
     except (OSError, ValueError, LookupError, TypeError, PlanError):
         return None  # a folder that cannot be read is left as it is: there is no run to end
@@ -264,8 +343,13 @@ class Runs:
         tell: Callable[[Run], None],
         ended: Callable[[Run], None],
         clock: Callable[[], float] = time.monotonic,
+        *,
+        wake: Callable[[Run, dict[str, object]], None] | None = None,
     ) -> None:
+        """`ended` is handed every run once its end is said; `wake`, a stepped run's stage once it is done, with what
+        the stage's wait is woken with."""
         self._home, self._kinds, self._tell, self._ended, self._clock = home, kinds, tell, ended, clock
+        self._wake = wake
         self._runs: dict[str, Run] = {}
         self._waiting: queue.Queue[Run] = queue.Queue()
         self._lock = threading.Lock()
@@ -286,9 +370,9 @@ class Runs:
         """Take a run, or hand back the one already known by that id: starting twice starts once."""
         if not isinstance(body, dict) or not isinstance(body.get('run'), dict):
             raise Refused('bad-request')
-        about, given = body['run'], body.get('input') or {}
+        about, given, stepped = body['run'], body.get('input') or {}, body.get('stepped', False)
         run_id, workflow_id, kind_name = _text(about.get('id'), 64), _text(about.get('workflowId'), 200), _text(body.get('kind'), 40)
-        if not run_id or not RUN_ID.fullmatch(run_id) or not workflow_id or not isinstance(given, dict):
+        if not run_id or not RUN_ID.fullmatch(run_id) or not workflow_id or not isinstance(given, dict) or not isinstance(stepped, bool):
             raise Refused('bad-request')
         with self._lock:
             known = self._runs.get(run_id)
@@ -308,7 +392,10 @@ class Runs:
                 given=given,
                 plan=Plan(kind.plan(given, self.measured()), self._clock),
                 accepted_at=time.time(),
+                stepped=stepped,
             )
+            if stepped:
+                run.steps = Steps(run.plan.names())
             try:
                 self._remember(run)
             except OSError:
@@ -351,8 +438,63 @@ class Runs:
         for left in (OUT, WORK):
             if (folder / left).exists():
                 shutil.rmtree(folder / left)  # one that cannot be removed refuses the run: nothing is taken over it
-        about = {'id': run.id, 'kind': run.kind, 'workflowId': run.workflow_id, 'workflowName': run.workflow_name, 'resumeUrl': run.resume_url, 'acceptedAt': run.accepted_at}
-        (folder / 'run.json').write_text(json.dumps(about, ensure_ascii=False), encoding='utf-8')
+        (folder / 'run.json').write_text(json.dumps(_about(run), ensure_ascii=False), encoding='utf-8')
+
+    def ask_step(self, run_id: str, step: str, address: object) -> tuple[Run, bool]:
+        """Let a stepped run's stage through, and have its end wake the wait at `address` (`$execution.resumeUrl`).
+        Asked again, the stage is answered as known and starts nothing twice: an engine may try its call again."""
+        if not is_waiting_address(address):
+            raise Refused('bad-request')
+        with self._lock:
+            run = self._runs.get(run_id) if RUN_ID.fullmatch(run_id) else None
+            if run is None:
+                raise Refused('not-found')
+            if not run.stepped:
+                raise Refused('not-stepped')
+            answer = run.steps.ask(step) if run.steps is not None else 'ended'
+            if answer not in (ASKED, KNOWN):
+                raise Refused(answer)
+            if answer == ASKED or step == run.resume_step:  # an earlier stage asked again never takes the wait back
+                run.resume_step, run.resume_url = step, str(address)
+                self._note(run)
+        return run, answer == ASKED
+
+    def abandon(self, run_id: str) -> Run:
+        """Let a stepped run go, at its workflow's word (its workflow failed): it fails at its next gate, or at once
+        while it waits at one, and nothing is woken. A stage already at work is finished first."""
+        with self._lock:
+            run = self._runs.get(run_id) if RUN_ID.fullmatch(run_id) else None
+            if run is None:
+                raise Refused('not-found')
+            if not run.stepped:
+                raise Refused('not-stepped')
+            if run.steps is None or run.status in FINISHED:
+                raise Refused('ended')
+            run.abandoned = True
+            run.steps.close()
+        return run
+
+    def _note(self, run: Run) -> None:
+        """Keep a stepped run's newest wait in its folder, whole or not at all: a restart wakes that wait. One that
+        cannot be kept is noted in this service's log; a restart then wakes the wait before it, which no longer waits."""
+        folder = self._home / 'runs' / run.id
+        part = folder / 'run.json.part'
+        try:
+            part.write_text(json.dumps(_about(run), ensure_ascii=False), encoding='utf-8')
+            os.replace(part, folder / 'run.json')
+        except OSError:
+            print(f'run {run.id}: its newest wait could not be kept on disk', flush=True)
+
+    def _woke(self, run: Run, step: str, findings: dict[str, object]) -> None:
+        """Wake the wait of a stepped run's stage that is done. A failure there never stops the run: it waits at its
+        next gate, and the workflow that was not woken waits out its limit."""
+        if self._wake is None:
+            return
+        body = {'runId': run.id, 'step': step, 'outcome': 'done', 'ended': False, 'findings': findings}
+        try:
+            self._wake(run, body)
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
 
     def _keep_result(self, run: Run) -> None:
         """Write a finished run's result into its folder, whole or not at all, before its end is said: a restart that
@@ -462,7 +604,8 @@ class Runs:
         status, error = 'failed', 'run: unexpected'
         try:
             beat.start()  # inside the try: a thread that cannot start ends the run as failed, never leaves it running
-            result = self._kinds[run.kind].do(Work(run, folder, self._home, lambda: self._say(run)))
+            work = Work(run, folder, self._home, lambda: self._say(run), lambda step, found: self._woke(run, step, found))
+            result = self._kinds[run.kind].do(work)
             status, error = 'succeeded', None
         except Failed as failure:
             error = f'{run.plan.stopped_in() or "run"}: {failure.code}'
@@ -477,6 +620,8 @@ class Runs:
             # ended without its end time, or failed without its error.
             run.status, run.error, run.result, run.finished_at = status, error, result, time.time()
             run.given = {}  # what was asked for is not kept once the work is over
+            if run.steps is not None:
+                run.steps.close()  # a stage asked for from now on is refused as `ended`; one asked again is known
             # On disk before it is said: a restart after the end is said finds the result beside the event saying it.
             self._keep_result(run)
             self._say(run)

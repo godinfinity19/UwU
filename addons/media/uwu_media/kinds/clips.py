@@ -38,7 +38,7 @@ from typing import Callable, Mapping
 
 from ..clips import clock, framing, inspect, media, pick, poster, render, timeline, voice, youtube
 from ..progress import Stage
-from ..runs import OUT, WORK, Failed, Work
+from ..runs import OUT, WORK, Failed, Findings, Work
 
 DEFAULT_COUNT, MOST_CLIPS = 3, 5
 SHORTEST_SECONDS, LONGEST_SECONDS = 60.0, 90.0
@@ -114,7 +114,8 @@ class Clip:
     framed_on: str | None = None
     voice_job: str | None = None
     """The name its sound waits under at the cleaner; None when no cleaner was asked."""
-    cleaned: bool = False
+    cleaned: bool | None = None
+    """Whether its sound was mastered from its cleaned voice; None until its sound is mastered."""
     facts: dict = field(default_factory=dict)
     plan: timeline.Timeline | None = None
     framing: dict = field(default_factory=dict)
@@ -199,10 +200,10 @@ def _side_by_side(work: Work, stage_id: str, alive: list[Clip], step: Step, at_o
             work.at(done / len(alive))
 
 
-def _each(work: Work, stage_id: str, clips: list[Clip], step: Step, at_once: int = 1) -> None:
+def _each(work: Work, stage_id: str, clips: list[Clip], step: Step, at_once: int = 1, findings: Findings | None = None) -> None:
     """Do one stage for every clip still standing, `at_once` of them side by side. A clip that fails is dropped;
     none left fails the stage."""
-    with work.stage(stage_id):
+    with work.stage(stage_id, findings):
         alive = [clip for clip in clips if clip.failure is None]
         if at_once > 1 and len(alive) > 1:
             _side_by_side(work, stage_id, alive, step, at_once)
@@ -234,26 +235,29 @@ class Clips:
         run_id, jobs, quality = work.folder.name, self._jobs, _quality(work.given)
         ended = threading.Event()
         sounds = ThreadPoolExecutor(max_workers=1, thread_name_prefix='clip-sound')
+        # What each stage found is asked for once the stage is done, and only by a stepped run (ADR-163): the
+        # names it reads are set inside the stage.
+        found = lambda: {'clips': _facts_of(clips, quality)}  # noqa: E731
         try:
-            with work.stage('fetch-info'):
+            with work.stage('fetch-info', lambda: {'video': _video_findings(facts)}):
                 video = youtube.video_id(_link(work.given))
                 style = _story_style(work.given)
                 facts = youtube.fetch_facts(video, scratch, self._proxy)
-            with work.stage('pick'):
+            with work.stage('pick', lambda: {'moments': _moment_findings(moments)}):
                 moments = _moments(work.given, facts, style)
             clips.extend(Clip(n=i + 1, moment=m, folder=scratch / f'clip-{i + 1}', story=style is not None)
                          for i, m in enumerate(moments))
-            self._fetch(work, video, clips, facts.duration, youtube.facts_file(scratch), QUALITY_LINES[quality])
-            _each(work, 'words', clips, lambda clip, at: _words(clip, facts.words, log, jobs, run_id), LIGHT_AT_ONCE)
+            self._fetch(work, video, clips, facts.duration, youtube.facts_file(scratch), QUALITY_LINES[quality], found)
+            _each(work, 'words', clips, lambda clip, at: _words(clip, facts.words, log, jobs, run_id), LIGHT_AT_ONCE, found)
             # From here each clip's sound is mastered, one after another, beside the stages that do not need it
             # yet: a clip's render asks for its sound and waits only if it is not ready.
             ready = {clip.n: sounds.submit(_sound, clip, jobs, log, ended) for clip in clips if clip.failure is None}
-            _each(work, 'frame', clips, lambda clip, at: _frame(clip, log), LIGHT_AT_ONCE)
+            _each(work, 'frame', clips, lambda clip, at: _frame(clip, log), LIGHT_AT_ONCE, found)
             for clip in clips:
                 if clip.failure is not None and clip.n in ready:
                     ready[clip.n].cancel()  # no render will ask for it
-            _each(work, 'render', clips, lambda clip, at: _render(clip, at, log, ready[clip.n]))
-            _each(work, 'inspect', clips, lambda clip, at: _inspect(clip, out, log), LIGHT_AT_ONCE)
+            _each(work, 'render', clips, lambda clip, at: _render(clip, at, log, ready[clip.n]), findings=found)
+            _each(work, 'inspect', clips, lambda clip, at: _inspect(clip, out, log), LIGHT_AT_ONCE, found)
             with work.stage('store'):
                 return _result(clips, FORMATS[0] if style is None else 'stories')
         finally:
@@ -266,10 +270,11 @@ class Clips:
             _keep_facts(clips, work.folder, quality)
             shutil.rmtree(scratch, ignore_errors=True)
 
-    def _fetch(self, work: Work, video: str, clips: list[Clip], duration: float, facts: Path, lines: int) -> None:
+    def _fetch(self, work: Work, video: str, clips: list[Clip], duration: float, facts: Path, lines: int,
+               findings: Findings) -> None:
         """Every clip's section and its small copy, the sections asked for first. A section that fails drops its
         clip; a small copy that fails drops nothing, and its clip's presenter is then found on the section itself."""
-        with work.stage('fetch'):
+        with work.stage('fetch', findings):
             for clip in clips:
                 clip.folder.mkdir(parents=True, exist_ok=True)
                 clip.file_start = max(0.0, clip.moment.start - SECTION_LEAD_SECONDS)
@@ -307,13 +312,34 @@ def _keep_logs(scratch: Path, folder: Path) -> None:
             continue  # a log that cannot be kept is not the run's failure
 
 
+def _video_findings(facts: youtube.Facts) -> dict[str, object]:
+    """What the video offers, in numbers: never its words or its chapters' titles."""
+    return {'seconds': round(facts.duration, 1), 'words': len(facts.words), 'chapters': len(facts.chapters),
+            'replayCurve': bool(facts.heatmap), 'height': facts.height}
+
+
+def _moment_findings(moments: list[pick.Moment]) -> list[dict[str, object]]:
+    """The moments chosen, in the video's seconds, each with the score it was chosen by."""
+    return [{'n': n, 'from': round(m.start, 1), 'to': round(m.end, 1), 'score': round(m.score, 3)}
+            for n, m in enumerate(moments, start=1)]
+
+
 def _keep_facts(clips: list[Clip], folder: Path, quality: str) -> None:
-    """What each clip was made from stays with the run when the working files go: where its moment and its section
-    sat in the video, where the section's file began, what its presenter was found on, whether its voice was
-    cleaned, and what its check found. Numbers and plain words only, never a path or a word of the video. Without
-    it a clip that looks wrong cannot be traced: run 21's early captions were measured from the finished clip,
-    because nothing had kept where its section began."""
-    kept = [{
+    """What each clip was made from stays with the run when the working files go (`_facts_of`). Without it a clip
+    that looks wrong cannot be traced: run 21's early captions were measured from the finished clip, because nothing
+    had kept where its section began."""
+    try:
+        (folder / FACTS_NAME).write_text(json.dumps(_facts_of(clips, quality), ensure_ascii=False), encoding='utf-8')
+    except OSError:
+        pass  # facts that cannot be kept are not the run's failure
+
+
+def _facts_of(clips: list[Clip], quality: str) -> list[dict[str, object]]:
+    """What each clip was made from, as far as the run has gone: where its moment and its section sat in the video,
+    where the section's file began, what its presenter was found on, whether its voice was cleaned, what its check
+    found, and where it was dropped. Numbers and plain words only, never a path or a word of the video. A stepped
+    run's waits are woken with it after every stage that works on the clips."""
+    return [{
         'n': clip.n,
         'quality': quality,
         'moment': [round(clip.moment.start, 3), round(clip.moment.end, 3)],
@@ -325,15 +351,11 @@ def _keep_facts(clips: list[Clip], folder: Path, quality: str) -> None:
         'tightened': clip.plan.tightened_seconds if clip.plan else None,
         'frame': clip.framing.get('mode'),
         'framed_on': clip.framed_on,
-        'voice': 'cleaned' if clip.cleaned else 'as-recorded',
+        'voice': None if clip.cleaned is None else 'cleaned' if clip.cleaned else 'as-recorded',
         'checks': clip.checks,
         'poster': {'at': clip.chosen.at, 'why': clip.chosen.why} if clip.chosen else None,
         'dropped': {'stage': clip.stage, 'why': clip.failure} if clip.failure else None,
     } for clip in clips]
-    try:
-        (folder / FACTS_NAME).write_text(json.dumps(kept, ensure_ascii=False), encoding='utf-8')
-    except OSError:
-        pass  # facts that cannot be kept are not the run's failure
 
 
 def _words(clip: Clip, words: list[dict], log: Path, jobs: voice.Jobs, run_id: str) -> None:

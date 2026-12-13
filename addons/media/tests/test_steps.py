@@ -1,0 +1,344 @@
+"""A stepped run (ADR-163): the engine's workflow asks for each stage in turn, and each stage wakes that stage's own
+Wait node when it ends. The run's heavy state stays here; the workflow decides whether it goes on."""
+
+import json
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+from unittest import mock
+
+from uwu_media import runs as runs_module
+from uwu_media.api import Server
+from uwu_media.engine import KEY_HEADER, ResumeError, is_waiting_address, resume_target
+from uwu_media.progress import Stage
+from uwu_media.reporting import EventLog
+from uwu_media.runs import Failed, Refused, Run, Runs, Work
+from uwu_media.steps import Steps
+
+ENGINE = 'http://n8n:5678'
+KEY = 'k' * 40
+
+
+def waiting(run_id: str, n: int = 0) -> str:
+    """The address n8n gives a waiting execution (`$execution.resumeUrl`), a token of its own each time it is asked."""
+    return f'https://n8n.example/webhook-waiting/{run_id}?signature=token-{n}'
+
+
+class Three:
+    """A kind of three stages, each saying what it found, its second held or failed when a test says so."""
+
+    def __init__(self) -> None:
+        self.hold = threading.Event()
+        self.hold.set()
+        self.in_render = threading.Event()
+        self.fail_with: Exception | None = None
+
+    def plan(self, given: dict, measured: dict) -> list[Stage]:
+        return [Stage('fetch-info', 5), Stage('render', 30), Stage('store', 1)]
+
+    def do(self, work: Work) -> dict[str, object]:
+        video: dict[str, object] = {}
+        with work.stage('fetch-info', findings=lambda: {'video': dict(video)}):
+            video['seconds'] = 600.0
+        with work.stage('render', findings=lambda: {'clips': [{'n': 1, 'dropped': None}]}):
+            self.in_render.set()
+            self.hold.wait(5)
+            if self.fail_with:
+                raise self.fail_with
+        with work.stage('store'):
+            return {'clips': [{'n': 1}], 'dropped': []}
+
+
+def opening(run_id: str = '41', stepped: object = True) -> dict[str, object]:
+    return {'kind': 'three', 'run': {'id': run_id, 'workflowId': 'uwuContentRepost', 'workflowName': 'Long to Shorts',
+                                     'resumeUrl': waiting(run_id)}, 'input': {}, 'stepped': stepped}
+
+
+def release(runs: Runs, *run_ids: str) -> None:
+    """Let a test's stepped runs go and wait for their ends: a run left at its gate would hold its thread for
+    GATE_SECONDS, and one still ending would write into a folder being removed."""
+    for run_id in run_ids:
+        try:
+            runs.abandon(run_id)
+        except Refused:
+            continue
+        deadline = time.monotonic() + 5
+        while (runs.view(run_id) or {}).get('status') not in runs_module.FINISHED and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+
+class SteppedRunsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+        self.kind = Three()
+        self.turn = threading.Condition()
+        self.woken: list[tuple[str, str | None, dict[str, object]]] = []
+        self.ended: list[Run] = []
+        self.runs = self.service()
+        self.runs.start()
+        self.addCleanup(release, self.runs, '41', '42', '77')
+        self.addCleanup(self.kind.hold.set)  # first: a held stage ends before its run is let go
+
+    def service(self) -> Runs:
+        log = EventLog(self.home)
+
+        def wake(run: Run, body: dict[str, object]) -> None:
+            with self.turn:
+                self.woken.append((run.id, run.resume_step, body))
+                self.turn.notify_all()
+
+        def ended(run: Run) -> None:
+            with self.turn:
+                self.ended.append(run)
+                self.turn.notify_all()
+
+        return Runs(self.home, {'three': self.kind}, lambda run: log.write(run.id, run.event()), ended, wake=wake)
+
+    def woken_at(self, count: int) -> list[str | None]:
+        with self.turn:
+            self.assertTrue(self.turn.wait_for(lambda: len(self.woken) >= count, 5), 'the stage did not wake its wait')
+        return [step for _, step, _ in self.woken]
+
+    def finish(self, count: int = 1) -> Run:
+        with self.turn:
+            self.assertTrue(self.turn.wait_for(lambda: len(self.ended) >= count, 5), 'the run did not end')
+        return self.ended[-1]
+
+    def test_no_stage_starts_until_the_workflow_asks_for_it(self) -> None:
+        self.runs.accept(opening())
+        self.assertFalse(self.kind.in_render.wait(0.3))
+        self.assertEqual([stage['state'] for stage in self.runs.view('41')['progress']['stages']], ['pending'] * 3)
+        self.runs.ask_step('41', 'fetch-info', waiting('41', 1))
+        self.assertEqual(self.woken_at(1), ['fetch-info'])
+        self.assertEqual(self.woken[0][2], {'runId': '41', 'step': 'fetch-info', 'outcome': 'done', 'ended': False,
+                                            'findings': {'video': {'seconds': 600.0}}})
+        self.assertFalse(self.kind.in_render.is_set(), 'the next stage waits to be asked for in its turn')
+
+    def test_each_stage_wakes_its_own_wait_and_the_last_one_ends_the_run(self) -> None:
+        self.runs.accept(opening())
+        for n, step in enumerate(('fetch-info', 'render', 'store'), start=1):
+            self.runs.ask_step('41', step, waiting('41', n))
+            if step != 'store':
+                self.woken_at(n)
+        ended = self.finish()
+        self.assertEqual([step for _, step, _ in self.woken], ['fetch-info', 'render'], 'the last stage wakes nobody before the end')
+        self.assertEqual(self.woken[1][2]['findings'], {'clips': [{'n': 1, 'dropped': None}]})
+        self.assertEqual(ended.end_call(), ('store', {'runId': '41', 'outcome': 'succeeded', 'error': None,
+                                                      'result': {'clips': [{'n': 1}], 'dropped': []}, 'step': 'store', 'ended': True}))
+        self.assertEqual(ended.resume_url, waiting('41', 3), 'the address the last stage was asked with')
+
+    def test_stages_are_asked_in_the_plans_order_and_one_asked_again_is_answered_again(self) -> None:
+        self.kind.hold.clear()
+        self.runs.accept(opening())
+        for step, code in (('render', 'out-of-order'), ('nothing', 'unknown-step')):
+            with self.assertRaises(Refused) as refusal:
+                self.runs.ask_step('41', step, waiting('41', 1))
+            self.assertEqual(refusal.exception.code, code)
+        run, new = self.runs.ask_step('41', 'fetch-info', waiting('41', 1))
+        self.assertTrue(new)
+        again, new_again = self.runs.ask_step('41', 'fetch-info', waiting('41', 2))
+        self.assertIs(again, run)
+        self.assertFalse(new_again, 'the engine retrying its call starts the stage once')
+        self.assertEqual((run.resume_step, run.resume_url), ('fetch-info', waiting('41', 2)), 'and keeps the newest address')
+        self.kind.hold.set()
+        self.runs.abandon('41')
+        self.finish()
+
+    def test_a_run_that_is_not_stepped_takes_no_step_and_is_woken_once_at_its_end_as_before(self) -> None:
+        self.runs.accept(opening(stepped=False))
+        ended = self.finish()
+        self.assertEqual(self.woken, [])
+        self.assertEqual(ended.end_call(), (None, {'runId': '41', 'outcome': 'succeeded', 'error': None,
+                                                   'result': {'clips': [{'n': 1}], 'dropped': []}}))
+        for ask in (lambda: self.runs.ask_step('41', 'fetch-info', waiting('41')), lambda: self.runs.abandon('41')):
+            with self.assertRaises(Refused) as refusal:
+                ask()
+            self.assertEqual(refusal.exception.code, 'not-stepped')
+
+    def test_a_run_is_opened_stepped_only_when_told_so_in_plain_words(self) -> None:
+        for told in ('yes', 1, None, [True]):
+            with self.assertRaises(Refused) as refusal:
+                self.runs.accept(opening(stepped=told))
+            self.assertEqual(refusal.exception.code, 'bad-request', repr(told))
+
+    def test_a_stage_that_fails_wakes_its_own_wait_with_the_runs_end(self) -> None:
+        self.kind.fail_with = Failed('download-failed')
+        self.runs.accept(opening())
+        self.runs.ask_step('41', 'fetch-info', waiting('41', 1))
+        self.woken_at(1)
+        self.runs.ask_step('41', 'render', waiting('41', 2))
+        ended = self.finish()
+        self.assertEqual([step for _, step, _ in self.woken], ['fetch-info'])
+        self.assertEqual(ended.end_call(), ('render', {'runId': '41', 'outcome': 'failed', 'error': 'render: download-failed',
+                                                       'result': {}, 'step': 'render', 'ended': True}))
+        with self.assertRaises(Refused) as refusal:
+            self.runs.ask_step('41', 'store', waiting('41', 3))
+        self.assertEqual(refusal.exception.code, 'ended')
+
+    def test_a_stage_never_asked_for_abandons_the_run_wakes_nobody_and_lets_the_next_run_work(self) -> None:
+        with mock.patch.object(runs_module, 'GATE_SECONDS', 0.3):
+            self.runs.accept(opening())
+            self.runs.ask_step('41', 'fetch-info', waiting('41', 1))
+            self.woken_at(1)
+            ended = self.finish()
+        self.assertEqual((ended.status, ended.error), ('failed', 'render: abandoned'))
+        self.assertIsNone(ended.end_call(), 'the workflow that stopped asking is not waiting anywhere')
+        self.assertEqual([stage['state'] for stage in self.runs.view('41')['progress']['stages']], ['done', 'failed', 'pending'])
+        self.runs.accept(opening('42', stepped=False))
+        self.assertEqual(self.finish(2).id, '42')
+
+    def test_a_run_abandoned_at_its_gate_ends_at_once_and_wakes_nobody(self) -> None:
+        self.runs.accept(opening())
+        self.runs.ask_step('41', 'fetch-info', waiting('41', 1))
+        self.woken_at(1)
+        self.assertEqual(self.runs.abandon('41').id, '41')
+        ended = self.finish()
+        self.assertEqual((ended.status, ended.error, ended.end_call()), ('failed', 'render: abandoned', None))
+
+    def test_a_run_abandoned_while_it_waits_its_turn_ends_at_its_first_stage(self) -> None:
+        self.kind.hold.clear()
+        self.runs.accept(opening('41'))
+        self.runs.ask_step('41', 'fetch-info', waiting('41', 1))
+        self.woken_at(1)
+        self.runs.ask_step('41', 'render', waiting('41', 2))
+        self.assertTrue(self.kind.in_render.wait(5))
+        self.runs.accept(opening('42'))
+        self.assertEqual(self.runs.view('42')['status'], 'queued')
+        self.runs.abandon('42')
+        self.kind.hold.set()
+        self.woken_at(2)
+        self.runs.ask_step('41', 'store', waiting('41', 3))
+        self.finish(2)
+        self.assertEqual([(run.id, run.status, run.error) for run in self.ended],
+                         [('41', 'succeeded', None), ('42', 'failed', 'fetch-info: abandoned')])
+
+    def test_what_cannot_be_abandoned_is_refused_by_name(self) -> None:
+        with self.assertRaises(Refused) as refusal:
+            self.runs.abandon('404')
+        self.assertEqual(refusal.exception.code, 'not-found')
+        self.runs.accept(opening())
+        self.runs.abandon('41')
+        self.finish()
+        with self.assertRaises(Refused) as refusal:
+            self.runs.abandon('41')
+        self.assertEqual(refusal.exception.code, 'ended')
+
+    def test_a_step_of_a_run_nobody_knows_is_not_found(self) -> None:
+        with self.assertRaises(Refused) as refusal:
+            self.runs.ask_step('404', 'fetch-info', waiting('404'))
+        self.assertEqual(refusal.exception.code, 'not-found')
+
+    def test_a_restart_wakes_a_stepped_run_at_the_stage_it_was_asked_for_last(self) -> None:
+        self.kind.hold.clear()
+        self.runs.accept(opening('77'))
+        self.runs.ask_step('77', 'fetch-info', waiting('77', 1))
+        self.woken_at(1)
+        self.runs.ask_step('77', 'render', waiting('77', 2))
+        self.assertTrue(self.kind.in_render.wait(5))
+        about = json.loads((self.home / 'runs' / '77' / 'run.json').read_text(encoding='utf-8'))
+        self.assertEqual((about['stepped'], about['resumeStep'], about['resumeUrl']), (True, 'render', waiting('77', 2)))
+
+        restarted = self.service()
+        self.assertEqual(restarted.recover(), 1)
+        ended = self.finish()
+        self.assertEqual((ended.id, ended.status, ended.error), ('77', 'failed', 'render: interrupted'))
+        call = ended.end_call()
+        self.assertEqual((call[0], call[1]['ended'], call[1]['outcome']), ('render', True, 'failed'))
+
+        self.kind.hold.set()  # the service the restart replaced is, in this test, still alive: let it end
+        self.woken_at(2)
+        self.runs.ask_step('77', 'store', waiting('77', 3))
+        self.finish(2)
+
+
+class StepsTest(unittest.TestCase):
+    def test_the_stages_are_asked_for_in_order_once_each(self) -> None:
+        steps = Steps(['a', 'b', 'c'])
+        self.assertEqual([steps.ask(name) for name in ('b', 'a', 'a', 'z', 'b')], ['out-of-order', 'asked', 'known', 'unknown-step', 'asked'])
+
+    def test_a_gate_opens_when_its_stage_is_asked_for_and_never_after_it_is_closed(self) -> None:
+        steps = Steps(['a', 'b'])
+        threading.Timer(0.05, steps.ask, args=('a',)).start()
+        self.assertTrue(steps.wait('a', 5))
+        self.assertFalse(steps.wait('b', 0.05), 'a stage nobody asked for waits out its time')
+        steps.close()
+        self.assertFalse(steps.wait('b', 5), 'a closed gate answers at once')
+        self.assertEqual(steps.ask('b'), 'ended')
+
+
+class WakingAStageTest(unittest.TestCase):
+    def test_a_stage_is_woken_at_its_own_suffix_before_the_signature(self) -> None:
+        self.assertEqual(resume_target(ENGINE, 'https://n8n.example/webhook-waiting/88?signature=abc', 'render'),
+                         'http://n8n:5678/webhook-waiting/88/render?signature=abc')
+        self.assertEqual(resume_target(ENGINE, 'https://n8n.example/webhook-waiting/88', 'fetch-info'),
+                         'http://n8n:5678/webhook-waiting/88/fetch-info')
+
+    def test_a_suffix_is_refused_on_an_address_that_has_one_and_when_it_is_not_a_plain_name(self) -> None:
+        for given, suffix in (('https://x/webhook-waiting/88/done', 'render'), ('https://x/webhook-waiting/88', 'Render'),
+                              ('https://x/webhook-waiting/88', '../x'), ('https://x/webhook-waiting/88', '')):
+            with self.assertRaises(ResumeError):
+                resume_target(ENGINE, given, suffix)
+
+    def test_a_step_is_asked_only_with_an_address_the_engine_waits_at(self) -> None:
+        self.assertTrue(is_waiting_address('https://n8n.example/webhook-waiting/88?signature=abc'))
+        self.assertTrue(is_waiting_address('http://n8n:5678/webhook-waiting/88'))
+        for address in ('https://x/webhook-waiting/88/done', 'https://x/webhook/88', 'https://x/webhook-waiting/88?a=<b>',
+                        'not an address', '', 'https://x/webhook-waiting/' + 'a' * 65):
+            self.assertFalse(is_waiting_address(address), address)
+
+
+class StepAddressesTest(unittest.TestCase):
+    """The two addresses a stepped run adds to the service's door."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.kind = Three()
+        self.kind.hold.clear()
+        runs = Runs(Path(folder.name), {'three': self.kind}, lambda run: None, lambda run: None)
+        runs.start()
+        self.addCleanup(release, runs, '41')
+        self.addCleanup(self.kind.hold.set)
+        self.server = Server(('127.0.0.1', 0), KEY, runs)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.base = f'http://127.0.0.1:{self.server.server_address[1]}'
+
+    def call(self, path: str, body: object, key: str | None = KEY) -> tuple[int, dict]:
+        request = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), method='POST')
+        if key is not None:
+            request.add_header(KEY_HEADER, key)
+        try:
+            with urllib.request.urlopen(request, timeout=5) as answer:
+                return answer.status, json.loads(answer.read())
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read() or b'{}')
+
+    def test_a_step_is_asked_with_the_key_and_the_address_the_engine_waits_at(self) -> None:
+        self.assertEqual(self.call('/v1/runs', opening())[0], 202)
+        status, body = self.call('/v1/runs/41/steps/fetch-info', {'resumeUrl': waiting('41', 1)})
+        self.assertEqual((status, body['runId'], body['step']), (202, '41', 'fetch-info'))
+        self.assertEqual(self.call('/v1/runs/41/steps/fetch-info', {'resumeUrl': waiting('41', 2)})[0], 200)
+        self.assertEqual(self.call('/v1/runs/41/steps/store', {'resumeUrl': waiting('41', 3)}), (409, {'error': 'out-of-order'}))
+        self.assertEqual(self.call('/v1/runs/41/steps/nothing', {'resumeUrl': waiting('41', 3)}), (400, {'error': 'unknown-step'}))
+        self.assertEqual(self.call('/v1/runs/41/steps/render', {'resumeUrl': 'https://elsewhere.example/steal'}), (400, {'error': 'bad-request'}))
+        self.assertEqual(self.call('/v1/runs/41/steps/render', {}), (400, {'error': 'bad-request'}))
+        self.assertEqual(self.call('/v1/runs/9/steps/fetch-info', {'resumeUrl': waiting('9')}), (404, {'error': 'not-found'}))
+        self.assertEqual(self.call('/v1/runs/41/steps/render', {'resumeUrl': waiting('41', 4)}, key=None), (401, {'error': 'unauthorized'}))
+
+    def test_a_run_is_abandoned_through_its_own_address(self) -> None:
+        self.call('/v1/runs', opening())
+        self.assertEqual(self.call('/v1/runs/41/abandon', {}), (200, {'runId': '41', 'abandoned': True}))
+        self.assertEqual(self.call('/v1/runs/9/abandon', {}), (404, {'error': 'not-found'}))
+        self.assertEqual(self.call('/v1/runs/41/abandon', {}, key=None), (401, {'error': 'unauthorized'}))
+
+
+if __name__ == '__main__':
+    unittest.main()
