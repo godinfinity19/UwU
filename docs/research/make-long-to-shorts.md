@@ -71,3 +71,73 @@ tool, never the bytes.
 - It was built from Make's reference and SDK, never against a live account (`W-22`).
 
 These are kept as `W-175` in `ISSUES.md`.
+
+## 2026-12-13, evening: Make runs the workflow (the owner's correction)
+
+The owner rejected "Make only sends the start": the workflow must run inside Make the way it runs inside n8n,
+with only the differences Make's environment forces. That is right, and it is what n8n does too: n8n never cuts a
+video either. It orchestrates (receive, start the media service, answer, wait for the end, decide, answer the run
+and its clips) and the heavy work is the media service, an add-on on the customer's server (CLAUDE.md §0.1). Make
+can orchestrate every one of those steps. Read in Make's own pages the same evening, all **re-read**:
+
+| Fact | Source |
+|---|---|
+| A "Webhook response" sets a status, custom headers and a body of "text, HTML, XML, JSON"; a 3xx with `Location` is a documented use. No binary body is described | apps.make.com/gateway (Make connector, `app_documentation_get gateway`) |
+| "By default, Make processes webhooks in parallel"; "Process data in order" makes one wait for the last | help.make.com/scenario-settings (updated 09 Dec 2026) |
+| "If a scenario starts with an instant trigger, [errors before deactivation] is ignored and the scenario is deactivated immediately once the first error has occurred" | same page |
+| "Keep data confidential": Make keeps no payload of a run in its execution logs | same page |
+| HTTP module v4: HTTPS only (self-signed certificates refused), timeout 1 to 300 seconds, credentials in a keychain, mutual TLS available | apps.make.com/http (Make connector) |
+| The Make API creates keychain keys (`POST /keys`, "Create a key") | developers.make.com/api-documentation/api-reference/keys |
+| Teams: $29 a month for 10,000 credits ($2.90 per 1,000); data transfer 5 GB per 10,000 monthly credits; webhook queue 667 per 10,000 credits; execution logs kept 30 days | make.com/pricing |
+| Running a scenario through the API: "A scenario cannot run twice concurrently" | the Make connector's `scenarios_run` description |
+
+### The shape this gives
+
+- **One scenario for the template** (the owner's rule for n8n, `ME-116`, kept for Make): one custom webhook and a
+  router with four routes, the n8n template's three webhooks and its wait.
+  - `start` (from the dashboard): ask the media service to start the run, giving it this scenario's own webhook
+    address to call at the end and a one-time token kept in a Make data store; answer 202 with the run's id.
+  - `ended` (from the media service): check the token against the data store, record the outcome, answer 200.
+    This is n8n's `Wait for the run to end`, as a second entry into the same scenario, because one Make run lasts
+    40 minutes at most and a video takes up to an hour (`INF-38`).
+  - `run` (from the dashboard): read the run from the media service, answer its JSON.
+  - `clip` (from the dashboard): ask the media service for a one-minute link to that file and answer 307 with it.
+- **A failed video is not a failed scenario.** An error deactivates a webhook scenario at once, so every module that
+  can fail carries an error handler that answers instead, and a failed run is recorded, never thrown (n8n's
+  `Fail the run` has no Make twin).
+- **Bytes never pass through Make.** A body is text, the answer must come within 180 seconds, and each byte counts
+  against 5 GB a month on 10,000 credits: one clip of about 100 MB fetched in and sent out is 200 MB, about 25 clips
+  a month. Make authorizes each clip (the `clip` route) and the bytes go from the customer's server to the
+  dashboard, which follows the link only to that server's own media address.
+- **Progress does not cost credits.** Each Make route spends a few credits, so the dashboard does not poll a run
+  through Make: the media service's signed events (`reporting.py`) carry progress, and Make is asked at the start,
+  at the end and per clip. (`UWU_REPORT_URL` is empty on both stacks today: read on the server 2026-12-13.)
+- **The media service gets a door Make can reach.** Make runs in Make's cloud and n8n beside the service on a
+  private network: the door goes through the server's Cloudflare tunnel, at a hostname of its own, behind Cloudflare
+  Access with a service token Make sends, on a listener of its own that requires Access's signed assertion, so the
+  private door n8n uses keeps its key and nothing else changes for n8n.
+- **Because no clip passes through Make, Make Core ($9) is enough** for a customer: the 40 minutes, the file size
+  and the data transfer are never reached. The Free plan still cannot be connected (no API).
+
+### What it costs to build (each slice reviewed before the next)
+
+1. Media service 0.10.0: the public listener (Access assertion), the `ended` call to a Make webhook (today it
+   resumes only n8n's `/webhook-waiting/` path at `UWU_ENGINE_URL`, `engine.py`), and one-minute signed file links.
+   A third media stack on customer zero's server for Make (the reviewer's pattern, `ADR-162`).
+2. The Make blueprint, checked with Make's own validators (the connector's `validate_blueprint_schema`,
+   `validate_module_configuration`, `validate_hook_configuration`, `validate_scheduling_schema`) and run by hand
+   in the owner's Make account first.
+3. The dashboard: `W-175`; "Set up" on Make (webhook, keys, data store, scenario, switched on); one door port with
+   an n8n and a Make adapter behind `openDoor`, `checkClipsReady` and `lib/publishing/run-door.ts`; run ids per
+   engine; tests.
+4. An ADR amending `ADR-105`, the records, the UI gate, a deploy at the owner's word, and a live run.
+
+Two credentials keep the authority with the engine: the Access service token opens the door (network), and the
+media key, which only Make holds, mints a clip's one-minute link (authority). The dashboard keeps the same service
+token, sealed per connection, to follow a link through Access, and never holds the media key, so it can fetch only
+what Make handed it.
+
+Open before slice 1: who writes the Access service token into Make (the owner pastes it once into "Set up", and
+the dashboard writes it into the keychain by API; the control plane can create one per server later), and whether
+the owner's Make work stays out of the reviewer's workspace while Google reviews it (Make is connected there since
+2026-12-13 18:23 UTC, read from production).

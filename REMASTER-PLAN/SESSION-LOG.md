@@ -14756,3 +14756,95 @@ entries:
       Make connector environment_get (one organization, a private space and My Team, no scenarios);
       lib/make/adapter.ts installWorkflow; production read of the Google Review workspace (no engine, no account).
 ```
+
+## 2026-12-13 · claude/storyx · The reviewer's workspace ready, the final reply, the schedule's hint, and Make as the engine
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The Google Review workspace is ready for the reviewers: the reviewer's n8n connected (18:20 UTC), the owner's
+      Make connected (18:23), Long to Shorts set up on n8n (18:25:47) and the channel brazilians connected with both
+      scopes and its picture read (18:25:20); no run, so no clip and no Short yet.
+    why: >-
+      The reply had to state only what is true in the account Google will open, and the owner asked for the exact
+      path to send now.
+    evidence: >-
+      Read-only SQL on production (engine_connections, workflow_installs, publishing_accounts, workflow_runs for the
+      organisation 9180f8c4); run durations on customer zero's server over 30 days (clips 4 to 31 minutes, 53 with
+      three at once; 14 of 15 succeeded) gave the reply's "usually 5 to 30 minutes".
+  - kind: decision
+    what: >-
+      Wrote the final reply with the reviewers' path button by button and every YouTube Data API call with its parts,
+      asking them to publish Unlisted or Private; the reviewers now make the clips and Shorts themselves, and the
+      owner may start one run first so clips are waiting.
+    why: >-
+      Every label was read from messages.ts at a tree whose dashboard differs from production only in three files
+      outside the path, so the reviewers see exactly these words; the channel is the owner's real one with
+      subscribers.
+    evidence: >-
+      lib/youtube/videos.ts (channels.list part=snippet mine=true, videos.list part=status, resumable videos.insert,
+      thumbnails.set), lib/youtube/uploads.ts (channels.list part=contentDetails, playlistItems.list,
+      videos.list part=snippet,contentDetails,status), categories.ts and languages.ts (the account's own token),
+      video-facts.ts (oEmbed, not the Data API), lib/automation/sources.ts chooseSource.
+  - kind: measurement
+    what: >-
+      The schedule's hint said in both languages that Facebook and YouTube hold a scheduled clip themselves; since
+      ADR-129 (2026-11-21) only Facebook does. Fixed with a test that reads the holders from the channels (BUG-52,
+      CL-179).
+    why: >-
+      A Google reviewer scheduling a Short would have read a false sentence about where the clip waits, and nothing
+      tied the words to the channels' holds field.
+    evidence: >-
+      platforms.test.ts failed on youtube in en and ar before the change and passed after; commit 0a122eb; tsc and
+      next lint clean; 2515 tests in 237 files passed on the second full run.
+  - kind: measurement
+    what: >-
+      The first full test run, started while tsc and ESLint were running, had two files fail and one test time out
+      (the className conflicts scan); the run alone passed every file.
+    why: >-
+      Recorded so a failure under load is not read as a regression in this change.
+    evidence: >-
+      vitest output, 2 failed and 235 passed, then 237 passed and 2515 tests passed.
+  - kind: mistake
+    what: >-
+      Told the owner Make could only send the start of Long to Shorts, with the run's state and files coming from the
+      media service directly; the owner rejected it.
+    why: >-
+      Make's limits (5 MB body, 180-second answer, 40-minute run) were read correctly but used to shrink the engine's
+      role; n8n never cuts a video either, it receives, starts, waits, decides and answers, and Make can do each of
+      those. The lesson is ME-220.
+    evidence: >-
+      The owner's message of 2026-12-13 evening; docs/research/make-long-to-shorts.md before and after.
+  - kind: decision
+    what: >-
+      Proposed Long to Shorts inside Make as one scenario with one webhook and a router of four routes (start, ended,
+      run, clip), an error handler on every module, clips handed out as a 307 to a one-minute signed link on the media
+      service, progress from the media service's signed reports, and a media door Make reaches through the tunnel
+      behind Cloudflare Access; nothing is built before the owner answers.
+    why: >-
+      It keeps the owner's rule of one workflow per template, mirrors n8n's three webhooks and its wait, and stays
+      inside Make's documented limits; the wait becomes a second entry because one Make run ends at 40 minutes and a
+      video can take an hour.
+    evidence: >-
+      Make connector app_documentation_get for gateway and http; help.make.com scenario settings (updated
+      2026-12-09); developers.make.com keys API; make.com/en/pricing; engine.py and settings.py in the media service.
+  - kind: rejected
+    what: >-
+      Passing clip bytes through Make, polling a run's progress through Make, and Make's run API as the door.
+    why: >-
+      A webhook response body is text and must come within 180 seconds, and each byte counts against 5 GB a month per
+      10,000 credits (about 25 clips of 100 MB fetched in and sent out); every poll spends credits; the run API cannot
+      run one scenario twice at once, and runs overlap.
+    evidence: >-
+      apps.make.com/gateway, make.com/en/pricing, the Make connector's scenarios_run description.
+  - kind: measurement
+    what: >-
+      A webhook scenario in Make is switched off at its first error, webhooks run in parallel by default, and the Make
+      API creates keychain keys.
+    why: >-
+      These decide the design's error handlers, its per-run token and where the media door's credential is kept.
+    evidence: >-
+      help.make.com scenario settings, the sentence on instant triggers; developers.make.com api-reference keys
+      (Create a key).
+```
