@@ -14696,3 +14696,63 @@ entries:
       developers.google.com/identity/protocols/oauth2/web-server, token revocation section, read 2026-12-13; not
       measured, since measuring it would revoke a live grant.
 ```
+
+## 2026-12-13 · claude/storyx · Brave's timeout, and Long to Shorts on Make
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The owner's Brave timed out on uwumat9.com while the site answered everywhere else from the same machine and
+      network: 24 of 24 requests with curl, the app's own browser, all four Cloudflare edge addresses.
+    why: >-
+      To tell a site that is down from one browser that cannot reach it; production answered its health check on
+      2f48c4e throughout, and nothing was changed.
+    evidence: >-
+      curl loops and --resolve per edge address; DNS over HTTPS from Google and Cloudflare; Brave's Local State and
+      profile read for proxy, secure DNS and VPN only (none set); Windows proxy off; default route on Ethernet, none
+      through Tailscale; the zone's HTTPS record carries ech and h3, and the ECH outer name cloudflare-ech.com was
+      reachable.
+  - kind: rejected
+    what: >-
+      Launching a headless Brave with a throwaway profile to capture a net log.
+    why: >-
+      lean-ctx's allowlist refuses brave.exe, and widening the allowlist is a security setting that stays the
+      owner's; the owner was given the steps instead (restart, flush sockets and host cache, secure DNS off).
+    evidence: >-
+      The allowlist's refusal of brave.exe in this session.
+  - kind: measurement
+    what: >-
+      Make cannot carry Long to Shorts the way n8n does: a webhook body is capped at 5 MB on every plan, Make waits
+      180 seconds for a scenario's answer, the Free plan has no API access, and one run lasts 5 minutes on Free and 40
+      on paid plans.
+    why: >-
+      The owner asked for the workflow to install on Make from the Workflows page; clips are tens of megabytes and
+      runs last minutes to hours, so Make can only send the start, and run views and files must come from the media
+      service directly.
+    evidence: >-
+      apps.make.com/gateway and make.com/en/pricing re-read in the built-in browser on 2026-12-13; the rest of the
+      research agent's findings are marked as its word in docs/research/make-long-to-shorts.md.
+  - kind: measurement
+    what: >-
+      The reviewer's engine is ready for the owner's three steps: n8n-review, uwu-media-review and the tunnel are up,
+      and n8n-review holds both template workflows, active.
+    why: >-
+      With an n8n connection that holds the run workflow, the Workflows page already offers Long to Shorts to set up
+      and open, which is what the owner asked to see, with no code.
+    evidence: >-
+      A read-only ssh script on customer zero's server: docker ps, n8n list:workflow (uwuContentRepost and
+      uwuContentRepostClips, both active), healthz ok.
+  - kind: decision
+    what: >-
+      Registered W-175 for the Make adapter's install path (refuses more than one team, sends no confirmed=true,
+      schedule literal not from Make's page) and asked the owner to choose between the reviewer on n8n now and a
+      Make build with the media service opened through the tunnel.
+    why: >-
+      The owner's own Make account (zone us2) holds two teams, so today's install would be refused; and a Make build
+      changes who serves clip files (ADR-105), needs a paid Make plan, a media service release and a deploy, which is
+      his decision against the review's deadline of 2026-12-22.
+    evidence: >-
+      Make connector environment_get (one organization, a private space and My Team, no scenarios);
+      lib/make/adapter.ts installWorkflow; production read of the Google Review workspace (no engine, no account).
+```
