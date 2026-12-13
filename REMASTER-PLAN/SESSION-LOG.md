@@ -14628,3 +14628,50 @@ entries:
       CHANGELOG line 440 (XFCE and xrdp with a user of his own); OWNER_TASKS Remote Desktop steps; the memory note on
       customer zero's server; ISSUES SEC-56 and ME-219.
 ```
+
+## 2026-12-13 · claude/storyx · Google's second answer on the YouTube quota review
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Read Google's request for a sample compliance-connected YouTube account under the demo credentials as a channel
+      connected inside the Google Review workspace itself, with sample data made through our client, and planned it as
+      thirteen steps in OWNER_TASKS item 62.
+    why: >-
+      Our previous reply asked the reviewer to connect a channel of their own; their answer asks us to provide one,
+      and their form already asked for full access and sample data. Due within seven business days of Friday
+      2026-12-11, so Tuesday 2026-12-22.
+    evidence: >-
+      The owner's screenshot of the email; reply-to-youtube-quota-review-FINAL.txt; form-answers.txt; ISSUES INF-36.
+  - kind: decision
+    what: >-
+      Recommended a Google account made only for the review, with its own phone-verified channel, over reusing one of
+      the owner's channels.
+    why: >-
+      Its login can be shared with the reviewers so they can reconnect after trying Disconnect, which revokes the grant;
+      the owner's accounts hold his own channels and hawser122 is protected. Phone verification is needed because
+      unverified channels cannot upload past 15 minutes nor take custom thumbnails, and one number verifies two
+      channels a year.
+    evidence: >-
+      support.google.com/youtube/answer/171664 read in the built-in browser on 2026-12-13.
+  - kind: rejected
+    what: >-
+      Reusing the channel brazilians (the owner's second Google account) as the sample channel.
+    why: >-
+      Faster, since it was connected once for the verification video, but its Google login is the owner's personal
+      account and cannot be shared, so the reviewers could not connect it again; kept as the fallback if his phone
+      number has verified two channels this year.
+    evidence: >-
+      OWNER_TASKS item 45 (the verification video connected brazilians); ISSUES INF-28.
+  - kind: measurement
+    what: >-
+      The client calls seven YouTube Data API endpoints, two more than the quota form named: videoCategories.list and
+      i18nLanguages.list, read when the publish window opens and kept for a day, both in the code production runs.
+    why: >-
+      Google will verify the total usage of the API, so the reply names every call, what starts it and where a
+      reviewer sees it.
+    evidence: >-
+      grep of app/src for youtube/v3 (categories.ts, languages.ts, uploads.ts, videos.ts); lists.ts keeps both a day;
+      git merge-base shows languages.ts cf3e853 and categories.ts 22ae37a in origin/main 2f48c4e.
+```
