@@ -14848,3 +14848,34 @@ entries:
       help.make.com scenario settings, the sentence on instant triggers; developers.make.com api-reference keys
       (Create a key).
 ```
+
+## 2026-12-13 · claude/storyx · The one deep workflow the owner approved on 2026-11-16 was never built
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      ADR-115 (one n8n workflow named Long to Shorts with its three doors, every stage as nodes, model calls as
+      nodes and its own Error Trigger) was accepted by the owner on 2026-11-16 and left unbuilt for 27 days; he
+      opened n8n tonight and found the same two thin workflows of 7 and 8 nodes.
+    why: >-
+      ADR-115 was parked until the server could be reached, and when it could, each new feature (StoryX, hooks,
+      the burn, quality, the poster) went into the media service instead, six releases after the order. PRD-30
+      kept saying the merge awaited his word although his word was given. The thin shape began with ADR-098, where
+      his sentence about starting the build was written down as acceptance of a thin workflow. Today the two
+      workflows were also presented to him as Long to Shorts, and Make was designed on the same thin shape.
+    evidence: >-
+      DECISIONS.md ADR-098 (2026-11-11) and ADR-115 (2026-11-16); ISSUES PRD-30 and ME-116; git log of addons/media
+      since 2026-11-16 (ten commits, media 0.4.0 to 0.9.0); kinds/clips.py STAGES and about 3,400 lines in
+      kinds and clips; the owner's two screenshots of n8n-zero.
+  - kind: decision
+    what: >-
+      Withdrew the Make design written the same evening and put the one deep n8n workflow first, to be built once
+      the owner confirms its shape; Google's reply stays ready and unaffected.
+    why: >-
+      The Make scenario copied the thin n8n shape, which is exactly what the owner rejects; the deep workflow is
+      already his decision, so the remaining questions are only how the model calls keep the key with us and when
+      the reviewer's engine may change.
+    evidence: >-
+      ISSUES ME-221, PRD-30, PRD-56; docs/research/make-long-to-shorts.md withdrawal note; ROADMAP Current focus.
+```

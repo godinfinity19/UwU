@@ -74,6 +74,12 @@ These are kept as `W-175` in `ISSUES.md`.
 
 ## 2026-12-13, evening: Make runs the workflow (the owner's correction)
 
+> **Withdrawn the same night (ISSUES `ME-221`, `PRD-56`).** The shape below copies today's thin n8n workflow: four
+> routes around a media service that runs every stage itself. The owner's standing order is the opposite (ADR-115,
+> 2026-11-16): the template is one deep workflow inside the engine, every stage of a run a node. The facts about Make
+> in the table stay true; the scenario is designed again after n8n's one workflow is built, with the same stages,
+> each a call to the media service whose end calls the scenario back, so no execution passes Make's 40 minutes.
+
 The owner rejected "Make only sends the start": the workflow must run inside Make the way it runs inside n8n,
 with only the differences Make's environment forces. That is right, and it is what n8n does too: n8n never cuts a
 video either. It orchestrates (receive, start the media service, answer, wait for the end, decide, answer the run
