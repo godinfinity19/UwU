@@ -15188,3 +15188,81 @@ entries:
       libass ass.h and Changelog, libass9 0.17.1 and ffmpeg 6.1.1 in our image, Netflix's Arabic timed text guide, the
       BBC's subtitle guidelines, Captions' help page, read on 2026-12-15.
 ```
+
+## 2026-12-15 · claude/storyx · Long-To-Shorts-Workflow installed on customer zero for the owner's first test
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Renamed the workflow to Long-To-Shorts-Workflow where n8n shows it, kept its id uwuContentRepost, and left the
+      template's name on the dashboard as Long to Shorts.
+    why: >-
+      The owner named the workflow inside n8n, not the product. The dashboard finds a workflow on an engine by its id
+      alone, so a name change moves no door, token or readiness check, and a connection that was ready stays ready.
+    evidence: >-
+      hasRunWorkflow asks /api/v1/workflows/uwuContentRepost (engine.ts); four tests failed on the new constant before
+      the document and the messages followed; 629 tests pass in the template's and the workflows' folders.
+  - kind: decision
+    what: >-
+      Installed from a commit, not from the working tree: git archive of 768e8ee unpacked on the server and compared by
+      hash before the installer ran.
+    why: >-
+      What runs on the server is then exactly one commit, and the record can name it; the procedure in memory asks for
+      the committed tree.
+    evidence: >-
+      74 files on each side; install.sh, the workflow document and the service's version file hash equal.
+  - kind: measurement
+    what: >-
+      The install took about two minutes with no n8n restart; n8n's own database shows the workflow published, 75 nodes
+      with the ledger and its two writers, its three doors as its webhooks; each door answers 401 without a token from
+      inside n8n's network and from outside through the tunnel.
+    why: >-
+      A door that answers 401 is published and checking tokens; a 404 would have meant n8n had not taken the workflow.
+      Checking from outside too is what production's Worker reaches.
+    evidence: >-
+      cz-verify-lts.sh and curl against n8n-zero.uwumat9.com on 2026-12-15 near 00:50 CET; the backup
+      n8n-before-lts-workflow-20261215-004714.sqlite passed integrity_check.
+  - kind: measurement
+    what: >-
+      n8n's publish printed Failed to record an activity entry, which the install of 2026-12-14 did not.
+    why: >-
+      It is n8n's activity feed relay, caught and logged as a warning; the publication is recorded and the doors
+      answer, so nothing waits on it.
+    evidence: >-
+      dist/events/relays/activity.event-relay.js line 216 in the n8n container; install-0.10.0.log holds no such line.
+  - kind: measurement
+    what: >-
+      Before the owner's first run, from inside the service: the engine answers at its own address and a TCP
+      connection opens to the egress address; no address or key was printed.
+    why: >-
+      A stepped run is woken through the engine's inside address and fetches through the egress address; both are
+      what a real run needs that the contract test's stand-in never used.
+    evidence: >-
+      cz-preflight-run.sh; UWU_EGRESS_PROXY set, UWU_REPORT_URL empty, the cleaner's heartbeat a second old.
+  - kind: rejected
+    what: >-
+      Deploying the branch so the dashboard would carry the new name before the owner's test.
+    why: >-
+      Production finds the workflow by its id and knocks on the same doors with the same tokens, so it drives the new
+      workflow as it is; only the name it keeps a page-started run under differs until a deploy, which needs his word
+      for that run.
+    evidence: >-
+      git diff origin/main...HEAD on engine.ts and clips-model.ts changes no door, schema or path.
+  - kind: rejected
+    what: >-
+      Removing the old second workflow from n8n as part of making the workflow unified.
+    why: >-
+      Deleting anything waits for the owner's yes after an explanation; it is unpublished and answers nothing, so the
+      unified workflow works without its removal.
+    evidence: >-
+      uwuContentRepostClips is active 0 with no published version in workflow_entity.
+  - kind: rejected
+    what: >-
+      Starting a real run myself before the owner's test.
+    why: >-
+      Only the dashboard's run key opens the start door and it is not mine to take; he asked to make the first one
+      himself with a pasted link.
+    evidence: >-
+      The run key is the dashboard's since Set up; install.sh kept it.
+```
