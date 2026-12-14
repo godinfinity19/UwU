@@ -1,5 +1,5 @@
 {
-  "name": "Long to Shorts",
+  "name": "Long-To-Shorts-Workflow",
   "nodes": [
     {
       "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000001",
@@ -11,7 +11,7 @@
         -760
       ],
       "parameters": {
-        "content": "## Long to Shorts\n\nOne long YouTube video in, short vertical clips or StoryX stories out, made on this server by the UwU media service that runs beside n8n.\n\nThis workflow conducts every run, one stage at a time, in two lanes: the top lane gets what the clips are made from, the lower lane makes them. A stage is a call that asks the media service for it, a wait the service wakes when it ends, and a decision to go on. A stage that fails stops at its own red node.\n\nWhile a run is in progress, open it under Executions to read what each stage found; a run that failed stays there. Every clips run is written as one line in the data table \"long to shorts runs\".\n\nNo node here runs code or a command, and no key is typed into one: every key is a stored credential. Three doors open to your UwUMat9 dashboard alone, each checked with the run key.",
+        "content": "## Long-To-Shorts-Workflow\n\nOne long YouTube video in, short vertical clips or StoryX stories out, made on this server by the UwU media service that runs beside n8n.\n\nThis workflow conducts every run, one stage at a time, in two lanes: the top lane gets what the clips are made from, the lower lane makes them. A stage is a call that asks the media service for it, a wait the service wakes when it ends, and a decision to go on. A stage that fails stops at its own red node.\n\nWhile a run is in progress, open it under Executions to read what each stage found; a run that failed stays there. Every clips run is written as one line in the data table \"long to shorts runs\".\n\nNo node here runs code or a command, and no key is typed into one: every key is a stored credential. Three doors open to your UwUMat9 dashboard alone, each checked with the run key.",
         "height": 620,
         "width": 480,
         "color": 4

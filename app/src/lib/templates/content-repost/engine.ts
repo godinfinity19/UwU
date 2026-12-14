@@ -40,10 +40,11 @@ import { RUN_FORMATS, type RunFormat, type StoryStyle } from './stories';
 export const RUN_KEY_CREDENTIAL_ID = 'uwuRunKey0000001';
 /**
  * The run workflow as `addons/media/install/install.sh` imports it: its id on the engine, kept from before it held
- * every stage (an engine is checked by this id), and its name, as n8n shows it.
+ * every stage (an engine is checked by this id), and its name, as n8n shows it: the owner's word of 2026-12-15,
+ * while the dashboard still calls the template Long to Shorts.
  */
 export const RUN_WORKFLOW_ID = 'uwuContentRepost';
-export const RUN_WORKFLOW_NAME = 'Long to Shorts';
+export const RUN_WORKFLOW_NAME = 'Long-To-Shorts-Workflow';
 
 const START_PATH = '/webhook/uwu/content-repost';
 const RUN_PATH = '/webhook/uwu/content-repost/run';

@@ -283,7 +283,7 @@ describe('the Long to Shorts workflow for n8n', () => {
   });
 
   it('opens with a note that says what it does, for whoever opens it in n8n', () => {
-    expect(String(param(notes[0] as Node, 'content'))).toMatch(/^## Long to Shorts\n/);
+    expect(String(param(notes[0] as Node, 'content'))).toMatch(/^## Long-To-Shorts-Workflow\n/);
   });
 
   it('keeps a run that failed to read, and nothing of one that succeeded', () => {

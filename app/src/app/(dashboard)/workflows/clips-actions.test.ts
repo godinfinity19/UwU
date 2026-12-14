@@ -501,7 +501,7 @@ describe('startClips', () => {
       install_id: INSTALL,
       engine_run_id: '42',
       engine_workflow_id: 'uwuContentRepost',
-      workflow_name: 'Long to Shorts',
+      workflow_name: 'Long-To-Shorts-Workflow',
       status: 'running',
     });
     expect(values.started_at).toBe(values.synced_at);
