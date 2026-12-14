@@ -13,13 +13,15 @@ import document from './n8n-workflow.json';
  * conducts every stage of a clips run, each stage a call, a wait and a decision, while the media service beside
  * the engine does the heavy work. These tests hold the rules a later edit would break without noticing: no node
  * that runs code or commands, no secret typed into a node, no address but the media service's, the stages in
- * the order the service plans them, and every way out of a run leading to how it ended.
+ * the order the service plans them, every way out of a run stopping where the owner reads it, a ledger line in
+ * plain numbers, and a canvas whose notes are read beside their nodes, never under them (BUG-54).
  */
 
 type Node = (typeof document.nodes)[number];
 type Link = { readonly node: string };
 const nodes: readonly Node[] = document.nodes;
 const working = nodes.filter((n) => n.type !== 'n8n-nodes-base.stickyNote');
+const notes = nodes.filter((n) => n.type === 'n8n-nodes-base.stickyNote');
 const byName = (name: string): Node => {
   const node = nodes.find((n) => n.name === name);
   if (!node) throw new Error(`no node named ${name}`);
@@ -30,13 +32,19 @@ const outputs = (name: string): readonly (readonly Link[])[] =>
   (document.connections as Record<string, { main: Link[][] } | undefined>)[name]?.main ?? [];
 const next = (name: string, output = 0): string | undefined => outputs(name)[output]?.[0]?.node;
 const fromRepo = (path: string): string => readFileSync(fileURLToPath(new URL(`../../../../../${path}`, import.meta.url)), 'utf8');
+const conditionsOf = (name: string): { leftValue: string; rightValue: unknown; operator: { type: string } }[] =>
+  (param(byName(name), 'conditions') as { conditions: { leftValue: string; rightValue: unknown; operator: { type: string } }[] }).conditions;
 
 /** Every node kind the workflow may use. A node that runs code, a command or a query is not one of them. */
-const ALLOWED = ['webhook', 'httpRequest', 'respondToWebhook', 'wait', 'if', 'switch', 'noOp', 'stopAndError', 'errorTrigger', 'stickyNote'].map(
+const ALLOWED = ['webhook', 'httpRequest', 'respondToWebhook', 'wait', 'if', 'switch', 'noOp', 'stopAndError', 'errorTrigger', 'dataTable', 'stickyNote'].map(
   (kind) => `n8n-nodes-base.${kind}`,
 );
 const DOORS = ['uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip'];
 const ENDED = 'How did the run end?';
+const LEDGER_OPENED = 'Open the ledger';
+const LINE_WRITERS = ["Write the run's line", "Write the failed run's line"];
+/** The calls that only ask: none of them may fail the execution, or every poll of the dashboard could. */
+const QUESTIONS = ['Read the run', 'Read the clip', 'Read the finished run', 'Read the failed run'];
 
 /** The clips run's stages as the media service plans them (`kinds/clips.py`), in order. */
 function serviceStages(): string[] {
@@ -44,10 +52,10 @@ function serviceStages(): string[] {
   return [...line.matchAll(/'([a-z-]+)'/g)].map((match) => match[1] ?? '');
 }
 
-/** The clips run as the workflow conducts it: from the kind switch, each stage's call, its wait, and its decision. */
+/** The clips run as the workflow conducts it: after the ledger opens, each stage's call, its wait, and its decision. */
 function conducted(): { stage: string; ask: Node; wait: Node; goOn: Node | null }[] {
   const stages: { stage: string; ask: Node; wait: Node; goOn: Node | null }[] = [];
-  let at = next('Which kind of run?', 0);
+  let at = next(LEDGER_OPENED);
   while (at && at !== ENDED) {
     const ask = byName(at);
     const wait = byName(next(ask.name) ?? '');
@@ -58,6 +66,37 @@ function conducted(): { stage: string; ask: Node; wait: Node; goOn: Node | null 
     at = goOn ? next(goOn.name, 0) : after;
   }
   return stages;
+}
+
+/* ── the canvas, in its own units: a node is 100 square, and its name is written under it ── */
+
+type Box = { left: number; top: number; right: number; bottom: number };
+const at = (node: Node): [number, number] => [node.position[0] ?? 0, node.position[1] ?? 0];
+/** Where a node and its name stand, with room for a name wider than the node. */
+const footprint = (node: Node): Box => {
+  const [x, y] = at(node);
+  return { left: x - 40, top: y, right: x + 140, bottom: y + 150 };
+};
+const noteBox = (note: Node): Box => {
+  const [x, y] = at(note);
+  return { left: x, top: y, right: x + Number(param(note, 'width')), bottom: y + Number(param(note, 'height')) };
+};
+const holds = (outer: Box, inner: Box): boolean =>
+  inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom;
+const meet = (a: Box, b: Box): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/**
+ * How tall a note's words stand, generously. Measured on the owner's screen (2026-12-14): a body letter is about
+ * 5.5 units wide and a line 19 tall, a heading line about 26. Counted here at 6.5 a letter, 20 a line, 32 a heading
+ * line (a heading letter at 9), 12 between blocks, 16 above the first, and 24 to spare under the last.
+ */
+function wordsHeight(note: Node): number {
+  const inside = Number(param(note, 'width')) - 40;
+  const blocks = String(param(note, 'content')).split('\n').filter((line) => line.trim() !== '');
+  const tall = blocks.reduce((sum, block) => sum + (block.startsWith('#')
+    ? Math.ceil((block.replace(/^#+\s*/, '').length * 9) / inside) * 32
+    : Math.ceil(block.length / Math.floor(inside / 6.5)) * 20), 0);
+  return 16 + tall + 12 * (blocks.length - 1) + 24;
 }
 
 describe('the Long to Shorts workflow for n8n', () => {
@@ -132,6 +171,7 @@ describe('the Long to Shorts workflow for n8n', () => {
   });
 
   it('conducts a clips run through every stage the service plans, in its order, each asked for at its own wait', () => {
+    expect(next('Which kind of run?', 0)).toBe(LEDGER_OPENED);
     const stages = conducted();
     expect(stages.map((s) => s.stage)).toEqual(serviceStages());
     expect(serviceStages()).toHaveLength(8);
@@ -146,13 +186,17 @@ describe('the Long to Shorts workflow for n8n', () => {
     expect(fromRepo('addons/media/uwu_media/api.py')).toContain("STEP_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/steps/([a-z][a-z0-9-]{0,31})')");
   });
 
-  it('goes on only when a stage says it is done, and takes every other answer, or none, to how the run ended', () => {
+  it('goes on only when a stage says it is done, and stops at that stage’s own node on any other answer, or none', () => {
     const stages = conducted();
-    for (const { goOn } of stages.slice(0, -1)) {
+    for (const { ask, wait, goOn } of stages.slice(0, -1)) {
       expect(goOn).not.toBeNull();
-      const condition = (param(goOn as Node, 'conditions') as { conditions: { leftValue: string; rightValue: string }[] }).conditions[0];
-      expect(condition).toMatchObject({ leftValue: "={{ $json.body?.outcome ?? 'no-answer' }}", rightValue: 'done' });
-      expect(next((goOn as Node).name, 1)).toBe(ENDED);
+      expect(conditionsOf((goOn as Node).name)).toMatchObject([{ leftValue: "={{ $json.body?.outcome ?? 'no-answer' }}", rightValue: 'done' }]);
+      const stopped = byName(next((goOn as Node).name, 1) ?? '');
+      expect(stopped.type).toBe('n8n-nodes-base.stopAndError');
+      expect(stopped.name).toMatch(/^Stopped at /);
+      // the service's own word when it gave one; otherwise which call went unanswered, and for how long
+      const { resumeAmount, resumeUnit } = wait.parameters as { resumeAmount: number; resumeUnit: string };
+      expect(param(stopped, 'errorMessage')).toBe(`={{ $json.body?.error ?? '${ask.name} got no answer within ${resumeAmount} ${resumeUnit}' }}`);
     }
     const last = stages.at(-1);
     expect(last?.goOn).toBeNull();
@@ -164,27 +208,42 @@ describe('the Long to Shorts workflow for n8n', () => {
   it('works a burn of hook lines and the server check in one piece, woken once at their own wait', () => {
     expect(next('Which kind of run?', 1)).toBe('Wait for the burn');
     expect(next('Which kind of run?', 2)).toBe('Wait for the check');
+    const pieceEnded = 'How did the burn or the check end?';
     for (const name of ['Wait for the burn', 'Wait for the check']) {
       expect(param(byName(name), 'options')).toEqual({});
-      expect(next(name)).toBe(ENDED);
+      expect(next(name)).toBe(pieceEnded);
     }
+    expect(conditionsOf(pieceEnded)).toMatchObject([{ leftValue: "={{ $json.body?.outcome ?? 'no-answer' }}", rightValue: 'succeeded' }]);
+    expect(byName(next(pieceEnded, 0) ?? '').type).toBe('n8n-nodes-base.noOp');
+    expect(byName(next(pieceEnded, 1) ?? '').type).toBe('n8n-nodes-base.stopAndError');
   });
 
-  it('ends as failed unless the service said the run succeeded, including when nothing came back', () => {
-    const condition = (param(byName(ENDED), 'conditions') as { conditions: { leftValue: string; rightValue: string }[] }).conditions[0];
-    expect(condition).toMatchObject({ leftValue: "={{ $json.body?.outcome ?? 'no-answer' }}", rightValue: 'succeeded' });
-    expect(next(ENDED, 0)).toBe('Done');
+  it('ends as failed unless the service said the run succeeded, and writes a run that succeeded in the ledger', () => {
+    expect(conditionsOf(ENDED)).toMatchObject([{ leftValue: "={{ $json.body?.outcome ?? 'no-answer' }}", rightValue: 'succeeded' }]);
     expect(next(ENDED, 1)).toBe('Fail the run');
     expect(byName('Fail the run').type).toBe('n8n-nodes-base.stopAndError');
+    expect(next(ENDED, 0)).toBe('Read the finished run');
+    expect(next('Read the finished run')).toBe("Write the run's line");
+    expect(next("Write the run's line")).toBe('Done');
   });
 
-  it('lets the run go when anything in it fails, so the next run is not held behind it', () => {
+  it('lets the run go when anything in it fails, so the next run is not held behind it, and writes a clips run’s line', () => {
     expect(byName('When this workflow fails').type).toBe('n8n-nodes-base.errorTrigger');
     const release = byName(next('When this workflow fails') ?? '');
     expect(release.parameters).toMatchObject({ method: 'POST', options: { response: { response: { neverError: true } } } });
     expect(String(param(release, 'url'))).toMatch(/\/v1\/runs\/\{\{ .*\$json\.execution\?\.id.* \}\}\/abandon$/);
     // n8n runs a workflow holding an Error Trigger as its own error workflow only while none is named in its settings
     expect(document.settings).not.toHaveProperty('errorWorkflow');
+    expect(next(release.name)).toBe('Read the failed run');
+    expect(String(param(byName('Read the failed run'), 'url'))).toContain("$('When this workflow fails').first().json.execution?.id");
+    // a burn or a check that failed has no line: the ledger's columns are a clips run's stages
+    expect(next('Read the failed run')).toBe('Was it a clips run?');
+    expect(conditionsOf('Was it a clips run?')).toMatchObject([
+      { leftValue: '={{ $json.statusCode ?? 0 }}', rightValue: 200, operator: { type: 'number' } },
+      { leftValue: "={{ $json.body?.kind ?? '' }}", rightValue: 'clips', operator: { type: 'string' } },
+    ]);
+    expect(next('Was it a clips run?', 0)).toBe("Write the failed run's line");
+    expect(outputs('Was it a clips run?')[1] ?? []).toEqual([]);
   });
 
   it('answers where a run is and hands over one clip, as the service answers', () => {
@@ -200,9 +259,9 @@ describe('the Long to Shorts workflow for n8n', () => {
     }
   });
 
-  it('never fails on a question: a service that does not answer is told to the dashboard, and only a run’s failure is kept', () => {
+  it('never fails on a question or a line in the ledger: only a run’s failure is kept', () => {
     // n8n keeps a failed execution and runs the error trigger for it; two doors asked every few seconds would flood both
-    for (const name of ['Read the run', 'Read the clip']) {
+    for (const name of [...QUESTIONS, LEDGER_OPENED, ...LINE_WRITERS]) {
       expect((byName(name) as { onError?: string }).onError).toBe('continueRegularOutput');
     }
     expect(param(byName('Answer with the run'), 'options')).toEqual({ responseCode: '={{ $json.statusCode ?? 503 }}' });
@@ -210,7 +269,8 @@ describe('the Long to Shorts workflow for n8n', () => {
     expect(param(noClip, 'options')).toEqual({ responseCode: '={{ $json.error ? 503 : 404 }}' });
     expect(String(param(noClip, 'responseBody'))).toContain("$json.error ? 'unavailable' : 'not-found'");
     // a run's own steps fail the execution, so it is kept to read and the run is let go
-    const stepsAndStart = working.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && !['Read the run', 'Read the clip'].includes(n.name));
+    const stepsAndStart = working.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && !QUESTIONS.includes(n.name));
+    expect(stepsAndStart.length).toBe(10);
     expect(stepsAndStart.filter((n) => 'onError' in n)).toEqual([]);
   });
 
@@ -223,7 +283,6 @@ describe('the Long to Shorts workflow for n8n', () => {
   });
 
   it('opens with a note that says what it does, for whoever opens it in n8n', () => {
-    const notes = nodes.filter((n) => n.type === 'n8n-nodes-base.stickyNote');
     expect(String(param(notes[0] as Node, 'content'))).toMatch(/^## Long to Shorts\n/);
   });
 
@@ -239,6 +298,89 @@ describe('the Long to Shorts workflow for n8n', () => {
 
   it('is shaped for the engine’s API: a name, nodes, connections and settings, and nothing else', () => {
     expect(Object.keys(document).sort()).toEqual(['connections', 'name', 'nodes', 'settings']);
+  });
+});
+
+describe('the ledger of runs, a data table inside n8n', () => {
+  type Column = { name: string; type: string };
+  const ledger = (): { opened: Node; columns: Column[] } => {
+    const opened = byName(LEDGER_OPENED);
+    return { opened, columns: (param(opened, 'columns') as { column: Column[] }).column };
+  };
+
+  it('is opened before a clips run’s first stage, made once and never changed', () => {
+    const { opened, columns } = ledger();
+    expect(opened.parameters).toMatchObject({ resource: 'table', operation: 'create', options: { createIfNotExists: true } });
+    expect(next(LEDGER_OPENED)).toBe(conducted()[0]?.ask.name);
+    // n8n 2.47.3 lower-cases a table's name before it looks the table up by it, and a column's name is a word
+    const name = String(param(opened, 'tableName'));
+    expect(name).toBe(name.toLowerCase());
+    for (const column of columns) {
+      expect(column.name).toMatch(/^[a-zA-Z][a-zA-Z0-9_]*$/);
+      expect(['number', 'string']).toContain(column.type);
+    }
+    expect(columns.map((c) => c.name)).toContain('seconds_render');
+  });
+
+  it('is written by both endings into that table, with exactly its columns in their types', () => {
+    const { opened, columns } = ledger();
+    for (const writer of LINE_WRITERS.map(byName)) {
+      expect(writer.parameters).toMatchObject({ resource: 'row', operation: 'insert',
+        dataTableId: { __rl: true, mode: 'name', value: param(opened, 'tableName') } });
+      const mapped = param(writer, 'columns') as { mappingMode: string; value: Record<string, unknown>; schema: { id: string; type: string }[] };
+      expect(mapped.mappingMode).toBe('defineBelow');
+      expect(Object.keys(mapped.value)).toEqual(columns.map((c) => c.name));
+      expect(mapped.schema.map((s) => [s.id, s.type])).toEqual(columns.map((c) => [c.name, c.type]));
+    }
+  });
+
+  it('holds numbers and plain words only: of what a run was asked, its quality and its count, and never its video', () => {
+    const lines = JSON.stringify(LINE_WRITERS.map((name) => param(byName(name), 'columns')));
+    expect([...lines.matchAll(/\.input\?\.(\w+)/g)].map((match) => match[1]).sort()).toEqual(['count', 'quality']);
+    expect(lines).not.toMatch(/link|title|channel|video/i);
+  });
+
+  it('times each stage by the service’s own clock, one column a stage', () => {
+    const timed = ledger().columns.filter((c) => c.name.startsWith('seconds_'));
+    expect(timed).toHaveLength(serviceStages().length);
+    const value = (param(byName("Write the run's line"), 'columns') as { value: Record<string, string> }).value;
+    expect(timed.map((c) => /s\.id === '([a-z-]+)'/.exec(value[c.name] ?? '')?.[1])).toEqual(serviceStages());
+    // `progress.py`: a stage says its own seconds
+    expect(fromRepo('addons/media/uwu_media/progress.py')).toContain("out['elapsed'] = round(");
+  });
+});
+
+describe('the canvas the owner reads in n8n (BUG-54)', () => {
+  it('writes every note’s words above the nodes it holds, and inside the note', () => {
+    for (const note of notes) {
+      const box = noteBox(note);
+      const tops = working.filter((n) => holds(box, footprint(n))).map((n) => at(n)[1]);
+      const wordsEnd = box.top + wordsHeight(note);
+      expect(wordsEnd, note.name).toBeLessThanOrEqual(box.bottom);
+      expect(wordsEnd, note.name).toBeLessThanOrEqual(Math.min(...tops, box.bottom));
+    }
+  });
+
+  it('puts every working node, with its name, inside one note, and no two notes over each other', () => {
+    const boxes = notes.map(noteBox);
+    for (const node of working) {
+      expect(boxes.filter((box) => holds(box, footprint(node))).length, node.name).toBe(1);
+    }
+    for (const [i, a] of boxes.entries()) {
+      for (const b of boxes.slice(i + 1)) expect(meet(a, b)).toBe(false);
+    }
+  });
+
+  it('gives each stage its own note, and every link points right but the one from the first lane to the second', () => {
+    for (const { ask, wait, goOn } of conducted()) {
+      const parts = [ask, wait, ...(goOn ? [goOn, byName(next(goOn.name, 1) ?? '')] : [])];
+      const holders = notes.filter((note) => parts.every((part) => holds(noteBox(note), footprint(part))));
+      expect(holders.map((note) => note.name), ask.name).toHaveLength(1);
+      expect(String(param(holders[0] as Node, 'content'))).toMatch(new RegExp(`^### \\d\\. ${ask.name}`));
+    }
+    const links = Object.entries(document.connections).flatMap(([from, out]) => out.main.flat().map((link) => [from, link.node] as const));
+    const back = links.filter(([from, to]) => at(byName(to))[0] <= at(byName(from))[0]);
+    expect(back).toEqual([['Go on after the words?', 'Find the presenter']]);
   });
 });
 

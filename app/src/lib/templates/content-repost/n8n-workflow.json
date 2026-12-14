@@ -7,13 +7,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -520,
-        -720
+        -600,
+        -760
       ],
       "parameters": {
-        "content": "## Long to Shorts\n\nOne long YouTube video in, short vertical clips or StoryX stories out, made on this server by the UwU media service that runs beside n8n.\n\nThis workflow conducts every run, one stage at a time. A stage is three nodes: a call that asks the media service for the stage, a wait the service wakes when the stage ends, and a decision to go on. Open a wait to read what its stage found, in numbers.\n\nThe heavy work (downloading, captions, framing, sound, rendering) runs inside the media service. No node here runs code or a command, and no key is typed into one: every key is a stored credential.\n\nThree doors open to your UwUMat9 dashboard alone, each checked with the run key: start a run, ask where a run is, and fetch one finished clip.",
-        "height": 520,
-        "width": 460,
+        "content": "## Long to Shorts\n\nOne long YouTube video in, short vertical clips or StoryX stories out, made on this server by the UwU media service that runs beside n8n.\n\nThis workflow conducts every run, one stage at a time, in two lanes: the top lane gets what the clips are made from, the lower lane makes them. A stage is a call that asks the media service for it, a wait the service wakes when it ends, and a decision to go on. A stage that fails stops at its own red node.\n\nWhile a run is in progress, open it under Executions to read what each stage found; a run that failed stays there. Every clips run is written as one line in the data table \"long to shorts runs\".\n\nNo node here runs code or a command, and no key is typed into one: every key is a stored credential. Three doors open to your UwUMat9 dashboard alone, each checked with the run key.",
+        "height": 620,
+        "width": 480,
         "color": 4
       }
     },
@@ -23,114 +23,66 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -40,
-        -200
+        -60,
+        -380
       ],
       "parameters": {
-        "content": "### Start a run\nYour dashboard asks for a run with a signed token. The media service opens it, and this door answers at once with the run's id; the run goes on in the background. A clips run is conducted stage by stage below; a burn of hook lines and the server check are worked in one piece.",
-        "height": 420,
-        "width": 1160,
+        "content": "### Start a run\nYour dashboard asks for a run with a signed token. The media service opens it, and this door answers at once with the run's id. A clips run then opens its ledger and goes stage by stage, on the right. A burn of hook lines and the server check are worked in one piece, here.",
+        "height": 680,
+        "width": 1780,
         "color": 7
       }
     },
     {
       "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000003",
-      "name": "Note: the clips run",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [
-        1180,
-        -560
-      ],
-      "parameters": {
-        "content": "### The clips run, stage by stage\nRead the video, choose the moments, fetch their sections, read their words, find the presenter, render, check, and keep.\n\nEach wait is woken by the media service when its stage ends. A stage that fails, or a wait that runs out of time, goes to \"How did the run end?\".",
-        "height": 1720,
-        "width": 700,
-        "color": 6
-      }
-    },
-    {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000004",
-      "name": "Note: hook lines and the check",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [
-        1180,
-        1220
-      ],
-      "parameters": {
-        "content": "### Hook lines and the server check\nWorked by the media service in one piece, and woken once, when they end.",
-        "height": 420,
-        "width": 700,
-        "color": 6
-      }
-    },
-    {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000005",
-      "name": "Note: how the run ended",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [
-        1960,
-        1000
-      ],
-      "parameters": {
-        "content": "### How the run ended\nA run that succeeded ends here. A run that failed, or did not answer in time, fails this execution with the media service's own word, so it stays in your executions to read.",
-        "height": 460,
-        "width": 560,
-        "color": 5
-      }
-    },
-    {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000006",
       "name": "Note: where a run is",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -40,
-        480
+        -60,
+        340
       ],
       "parameters": {
         "content": "### Where a run is\nYour dashboard asks; the media service answers how far the run is, stage by stage, and once it has ended, what it made. If the service does not answer, the door says so, and nothing here fails.",
-        "height": 260,
-        "width": 740,
+        "height": 300,
+        "width": 760,
         "color": 7
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000007",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000004",
       "name": "Note: one clip",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -40,
-        760
+        -60,
+        680
       ],
       "parameters": {
         "content": "### One clip\nYour dashboard asks for one finished file of a run (a clip, its poster, or its small copy to watch), and it is handed over as it is. A file that is not there, or a service that does not answer, is told apart.",
-        "height": 380,
-        "width": 960,
+        "height": 500,
+        "width": 980,
         "color": 7
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000008",
-      "name": "Note: when this workflow fails",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000005",
+      "name": "Note: when a run fails",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -40,
-        1160
+        -60,
+        1220
       ],
       "parameters": {
-        "content": "### When a run fails\nIf a run fails anywhere, this workflow runs again from here and tells the media service to let the run go, so the next run is not kept waiting.",
-        "height": 300,
-        "width": 740,
+        "content": "### When a run fails\nIf anything in a run fails, this workflow runs again from here: it tells the media service to let the run go, so the next run is not kept waiting, and writes the failed run's line in the ledger.",
+        "height": 320,
+        "width": 1140,
         "color": 3
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000009",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000006",
       "name": "Run requested",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -154,7 +106,7 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000a",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000007",
       "name": "Open the run",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -192,7 +144,7 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000b",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000008",
       "name": "Did the service take it?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -210,7 +162,7 @@
           },
           "conditions": [
             {
-              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000c",
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000009",
               "leftValue": "={{ $json.statusCode }}",
               "rightValue": 300,
               "operator": {
@@ -225,13 +177,13 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000d",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000a",
       "name": "Answer: run started",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
         660,
-        -100
+        -120
       ],
       "parameters": {
         "respondWith": "json",
@@ -242,13 +194,13 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000e",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000b",
       "name": "Answer: run refused",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
         660,
-        100
+        120
       ],
       "parameters": {
         "respondWith": "json",
@@ -259,26 +211,26 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000f",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000c",
       "name": "Refused",
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
         880,
-        100
+        120
       ],
       "parameters": {
         "errorMessage": "={{ 'The media service refused the run: ' + ($json.body?.error ?? 'no answer') }}"
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000010",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000d",
       "name": "Which kind of run?",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
         880,
-        -100
+        -120
       ],
       "parameters": {
         "rules": {
@@ -293,7 +245,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000011",
+                    "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000e",
                     "leftValue": "={{ $('Run requested').first().json.body.kind }}",
                     "rightValue": "clips",
                     "operator": {
@@ -317,7 +269,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000012",
+                    "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000000f",
                     "leftValue": "={{ $('Run requested').first().json.body.kind }}",
                     "rightValue": "hooks",
                     "operator": {
@@ -341,7 +293,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000013",
+                    "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000010",
                     "leftValue": "={{ $('Run requested').first().json.body.kind }}",
                     "rightValue": "check",
                     "operator": {
@@ -361,13 +313,237 @@
       }
     },
     {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000011",
+      "name": "Open the ledger",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        -240
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "long to shorts runs",
+        "columns": {
+          "column": [
+            {
+              "name": "run",
+              "type": "number"
+            },
+            {
+              "name": "outcome",
+              "type": "string"
+            },
+            {
+              "name": "stopped_at",
+              "type": "string"
+            },
+            {
+              "name": "error",
+              "type": "string"
+            },
+            {
+              "name": "format",
+              "type": "string"
+            },
+            {
+              "name": "quality",
+              "type": "string"
+            },
+            {
+              "name": "asked",
+              "type": "number"
+            },
+            {
+              "name": "clips",
+              "type": "number"
+            },
+            {
+              "name": "dropped",
+              "type": "number"
+            },
+            {
+              "name": "seconds",
+              "type": "number"
+            },
+            {
+              "name": "seconds_read",
+              "type": "number"
+            },
+            {
+              "name": "seconds_choose",
+              "type": "number"
+            },
+            {
+              "name": "seconds_fetch",
+              "type": "number"
+            },
+            {
+              "name": "seconds_words",
+              "type": "number"
+            },
+            {
+              "name": "seconds_presenter",
+              "type": "number"
+            },
+            {
+              "name": "seconds_render",
+              "type": "number"
+            },
+            {
+              "name": "seconds_check",
+              "type": "number"
+            },
+            {
+              "name": "seconds_keep",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000012",
+      "name": "Wait for the burn",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        -60
+      ],
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000001",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 6,
+        "resumeUnit": "hours",
+        "options": {}
+      },
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000013",
+      "name": "Wait for the check",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        80
+      ],
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000002",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 6,
+        "resumeUnit": "hours",
+        "options": {}
+      },
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
+    },
+    {
       "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000014",
+      "name": "How did the burn or the check end?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        10
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000015",
+              "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
+              "rightValue": "succeeded",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000016",
+      "name": "Burn or check done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -60
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000017",
+      "name": "Fail the burn or the check",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        80
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.body?.error ?? 'The run did not answer in time' }}"
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000018",
+      "name": "Note: stage 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1780,
+        -360
+      ],
+      "parameters": {
+        "content": "### 1. Read the video\nIts length, its words and its chapters, read once.",
+        "height": 540,
+        "width": 760,
+        "color": 6
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000019",
       "name": "Read the video",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1220,
-        -440
+        1840,
+        -240
       ],
       "parameters": {
         "authentication": "genericCredentialType",
@@ -392,15 +568,15 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000015",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001a",
       "name": "Video read",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1440,
-        -440
+        2040,
+        -240
       ],
-      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000001",
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000003",
       "parameters": {
         "resume": "webhook",
         "httpMethod": "POST",
@@ -422,13 +598,13 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000016",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001b",
       "name": "Go on after the video?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1660,
-        -440
+        2240,
+        -240
       ],
       "parameters": {
         "conditions": {
@@ -440,7 +616,7 @@
           },
           "conditions": [
             {
-              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000017",
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001c",
               "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
               "rightValue": "done",
               "operator": {
@@ -455,12 +631,41 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000018",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001d",
+      "name": "Stopped at the video",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2380,
+        0
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.body?.error ?? 'Read the video got no answer within 6 hours' }}"
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001e",
+      "name": "Note: stage 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2580,
+        -360
+      ],
+      "parameters": {
+        "content": "### 2. Choose the moments\nThe strongest moments, each with its score, none overlapping.",
+        "height": 540,
+        "width": 760,
+        "color": 6
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001f",
       "name": "Choose the moments",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1220,
+        2640,
         -240
       ],
       "parameters": {
@@ -486,15 +691,15 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000019",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000020",
       "name": "Moments chosen",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1440,
+        2840,
         -240
       ],
-      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000002",
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000004",
       "parameters": {
         "resume": "webhook",
         "httpMethod": "POST",
@@ -516,12 +721,12 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001a",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000021",
       "name": "Go on after the moments?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1660,
+        3040,
         -240
       ],
       "parameters": {
@@ -534,7 +739,7 @@
           },
           "conditions": [
             {
-              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001b",
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000022",
               "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
               "rightValue": "done",
               "operator": {
@@ -549,13 +754,42 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001c",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000023",
+      "name": "Stopped at the moments",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3180,
+        0
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.body?.error ?? 'Choose the moments got no answer within 15 minutes' }}"
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000024",
+      "name": "Note: stage 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3380,
+        -360
+      ],
+      "parameters": {
+        "content": "### 3. Fetch the sections\nOnly the parts of the video the clips are cut from.",
+        "height": 540,
+        "width": 760,
+        "color": 6
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000025",
       "name": "Fetch the sections",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1220,
-        -40
+        3440,
+        -240
       ],
       "parameters": {
         "authentication": "genericCredentialType",
@@ -580,15 +814,15 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001d",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000026",
       "name": "Sections fetched",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1440,
-        -40
+        3640,
+        -240
       ],
-      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000003",
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000005",
       "parameters": {
         "resume": "webhook",
         "httpMethod": "POST",
@@ -610,13 +844,13 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001e",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000027",
       "name": "Go on after the sections?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1660,
-        -40
+        3840,
+        -240
       ],
       "parameters": {
         "conditions": {
@@ -628,7 +862,7 @@
           },
           "conditions": [
             {
-              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001f",
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000028",
               "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
               "rightValue": "done",
               "operator": {
@@ -643,13 +877,42 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000020",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000029",
+      "name": "Stopped at the sections",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3980,
+        0
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.body?.error ?? 'Fetch the sections got no answer within 1 hours' }}"
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002a",
+      "name": "Note: stage 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4180,
+        -360
+      ],
+      "parameters": {
+        "content": "### 4. Read the words\nEvery word of each clip with its time, for the captions.",
+        "height": 540,
+        "width": 760,
+        "color": 6
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002b",
       "name": "Read the words",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1220,
-        160
+        4240,
+        -240
       ],
       "parameters": {
         "authentication": "genericCredentialType",
@@ -674,15 +937,15 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000021",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002c",
       "name": "Words read",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1440,
-        160
+        4440,
+        -240
       ],
-      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000004",
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000006",
       "parameters": {
         "resume": "webhook",
         "httpMethod": "POST",
@@ -704,13 +967,13 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000022",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002d",
       "name": "Go on after the words?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1660,
-        160
+        4640,
+        -240
       ],
       "parameters": {
         "conditions": {
@@ -722,7 +985,7 @@
           },
           "conditions": [
             {
-              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000023",
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002e",
               "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
               "rightValue": "done",
               "operator": {
@@ -737,13 +1000,42 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000024",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002f",
+      "name": "Stopped at the words",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        4780,
+        0
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.body?.error ?? 'Read the words got no answer within 1 hours' }}"
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000030",
+      "name": "Note: stage 5",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1780,
+        340
+      ],
+      "parameters": {
+        "content": "### 5. Find the presenter\nWhere the speaker's face is, to frame each clip in 9:16.",
+        "height": 540,
+        "width": 760,
+        "color": 5
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000031",
       "name": "Find the presenter",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1220,
-        360
+        1840,
+        460
       ],
       "parameters": {
         "authentication": "genericCredentialType",
@@ -768,15 +1060,15 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000025",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000032",
       "name": "Presenter found",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1440,
-        360
+        2040,
+        460
       ],
-      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000005",
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000007",
       "parameters": {
         "resume": "webhook",
         "httpMethod": "POST",
@@ -798,13 +1090,13 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000026",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000033",
       "name": "Go on after the presenter?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1660,
-        360
+        2240,
+        460
       ],
       "parameters": {
         "conditions": {
@@ -816,7 +1108,7 @@
           },
           "conditions": [
             {
-              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000027",
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000034",
               "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
               "rightValue": "done",
               "operator": {
@@ -831,13 +1123,42 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000028",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000035",
+      "name": "Stopped at the presenter",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2380,
+        700
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.body?.error ?? 'Find the presenter got no answer within 1 hours' }}"
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000036",
+      "name": "Note: stage 6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2580,
+        340
+      ],
+      "parameters": {
+        "content": "### 6. Render the clips\nPicture, mastered sound and captions, encoded clip by clip.",
+        "height": 540,
+        "width": 760,
+        "color": 5
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000037",
       "name": "Render the clips",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1220,
-        560
+        2640,
+        460
       ],
       "parameters": {
         "authentication": "genericCredentialType",
@@ -862,15 +1183,15 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000029",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000038",
       "name": "Clips rendered",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1440,
-        560
+        2840,
+        460
       ],
-      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000006",
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000008",
       "parameters": {
         "resume": "webhook",
         "httpMethod": "POST",
@@ -892,13 +1213,13 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002a",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000039",
       "name": "Go on after rendering?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1660,
-        560
+        3040,
+        460
       ],
       "parameters": {
         "conditions": {
@@ -910,7 +1231,7 @@
           },
           "conditions": [
             {
-              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002b",
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003a",
               "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
               "rightValue": "done",
               "operator": {
@@ -925,13 +1246,42 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002c",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003b",
+      "name": "Stopped at rendering",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3180,
+        700
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.body?.error ?? 'Render the clips got no answer within 3 hours' }}"
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003c",
+      "name": "Note: stage 7",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3380,
+        340
+      ],
+      "parameters": {
+        "content": "### 7. Check the clips\nEach finished clip checked on the server before it is kept.",
+        "height": 540,
+        "width": 760,
+        "color": 5
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003d",
       "name": "Check the clips",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1220,
-        760
+        3440,
+        460
       ],
       "parameters": {
         "authentication": "genericCredentialType",
@@ -956,15 +1306,15 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002d",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003e",
       "name": "Clips checked",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1440,
-        760
+        3640,
+        460
       ],
-      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000007",
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000009",
       "parameters": {
         "resume": "webhook",
         "httpMethod": "POST",
@@ -986,13 +1336,13 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002e",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003f",
       "name": "Go on after the checks?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1660,
-        760
+        3840,
+        460
       ],
       "parameters": {
         "conditions": {
@@ -1004,7 +1354,7 @@
           },
           "conditions": [
             {
-              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000002f",
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000040",
               "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
               "rightValue": "done",
               "operator": {
@@ -1019,13 +1369,42 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000030",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000041",
+      "name": "Stopped at the checks",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3980,
+        700
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.body?.error ?? 'Check the clips got no answer within 1 hours' }}"
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000042",
+      "name": "Note: stage 8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4180,
+        340
+      ],
+      "parameters": {
+        "content": "### 8. Keep the clips, and how the run ended\nThe clips are kept; the run ends as succeeded or failed.",
+        "height": 540,
+        "width": 760,
+        "color": 5
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000043",
       "name": "Keep the clips",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1220,
-        960
+        4240,
+        460
       ],
       "parameters": {
         "authentication": "genericCredentialType",
@@ -1050,15 +1429,15 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000031",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000044",
       "name": "Clips kept",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1440,
-        960
+        4440,
+        460
       ],
-      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000008",
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-00000000000a",
       "parameters": {
         "resume": "webhook",
         "httpMethod": "POST",
@@ -1080,69 +1459,13 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000032",
-      "name": "Wait for the burn",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
-      "position": [
-        1220,
-        1300
-      ],
-      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000009",
-      "parameters": {
-        "resume": "webhook",
-        "httpMethod": "POST",
-        "incomingAuthentication": "jwtAuth",
-        "responseMode": "onReceived",
-        "limitWaitTime": true,
-        "limitType": "afterTimeInterval",
-        "resumeAmount": 6,
-        "resumeUnit": "hours",
-        "options": {}
-      },
-      "credentials": {
-        "jwtAuth": {
-          "id": "uwuResumeKey0001",
-          "name": "UwU resume key"
-        }
-      }
-    },
-    {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000033",
-      "name": "Wait for the check",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
-      "position": [
-        1220,
-        1440
-      ],
-      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-00000000000a",
-      "parameters": {
-        "resume": "webhook",
-        "httpMethod": "POST",
-        "incomingAuthentication": "jwtAuth",
-        "responseMode": "onReceived",
-        "limitWaitTime": true,
-        "limitType": "afterTimeInterval",
-        "resumeAmount": 6,
-        "resumeUnit": "hours",
-        "options": {}
-      },
-      "credentials": {
-        "jwtAuth": {
-          "id": "uwuResumeKey0001",
-          "name": "UwU resume key"
-        }
-      }
-    },
-    {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000034",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000045",
       "name": "How did the run end?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2020,
-        1160
+        4640,
+        460
       ],
       "parameters": {
         "conditions": {
@@ -1154,7 +1477,7 @@
           },
           "conditions": [
             {
-              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000035",
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000046",
               "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
               "rightValue": "succeeded",
               "operator": {
@@ -1169,37 +1492,297 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000036",
-      "name": "Done",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
-      "position": [
-        2260,
-        1080
-      ],
-      "parameters": {}
-    },
-    {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000037",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000047",
       "name": "Fail the run",
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        2260,
-        1260
+        4780,
+        700
       ],
       "parameters": {
         "errorMessage": "={{ $json.body?.error ?? 'The run did not answer in time' }}"
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000038",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000048",
+      "name": "Note: the ledger",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4980,
+        300
+      ],
+      "parameters": {
+        "content": "### The run's line in the ledger\nA run that succeeded is written as one line in the data table \"long to shorts runs\": how long each stage took, how many clips it made, and how it ended. Numbers and plain words only.",
+        "height": 580,
+        "width": 680,
+        "color": 4
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000049",
+      "name": "Read the finished run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5040,
+        460
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=http://uwu-media:8080/v1/runs/{{ encodeURIComponent(String($execution.id)) }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000004a",
+      "name": "Write the run's line",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5260,
+        460
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "long to shorts runs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run": "={{ Number($execution.id) || null }}",
+            "outcome": "={{ $json.body?.status ?? 'succeeded' }}",
+            "stopped_at": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.state === 'failed' || s.state === 'running')?.id ?? '' }}",
+            "error": "={{ $json.body?.error ?? '' }}",
+            "format": "={{ $json.body?.result?.format ?? '' }}",
+            "quality": "={{ $('Run requested').first().json.body.input?.quality ?? '' }}",
+            "asked": "={{ $('Run requested').first().json.body.input?.count ?? null }}",
+            "clips": "={{ ($json.body?.result?.clips ?? []).length }}",
+            "dropped": "={{ ($json.body?.result?.dropped ?? []).length }}",
+            "seconds": "={{ $json.body?.startedAt && $json.body?.finishedAt ? Math.round((Date.parse($json.body.finishedAt) - Date.parse($json.body.startedAt)) / 1000) : null }}",
+            "seconds_read": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'fetch-info')?.elapsed ?? null }}",
+            "seconds_choose": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'pick')?.elapsed ?? null }}",
+            "seconds_fetch": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'fetch')?.elapsed ?? null }}",
+            "seconds_words": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'words')?.elapsed ?? null }}",
+            "seconds_presenter": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'frame')?.elapsed ?? null }}",
+            "seconds_render": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'render')?.elapsed ?? null }}",
+            "seconds_check": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'inspect')?.elapsed ?? null }}",
+            "seconds_keep": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'store')?.elapsed ?? null }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run",
+              "displayName": "run",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "outcome",
+              "displayName": "outcome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stopped_at",
+              "displayName": "stopped_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "format",
+              "displayName": "format",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "quality",
+              "displayName": "quality",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "asked",
+              "displayName": "asked",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "clips",
+              "displayName": "clips",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dropped",
+              "displayName": "dropped",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds",
+              "displayName": "seconds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_read",
+              "displayName": "seconds_read",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_choose",
+              "displayName": "seconds_choose",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_fetch",
+              "displayName": "seconds_fetch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_words",
+              "displayName": "seconds_words",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_presenter",
+              "displayName": "seconds_presenter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_render",
+              "displayName": "seconds_render",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_check",
+              "displayName": "seconds_check",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_keep",
+              "displayName": "seconds_keep",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000004b",
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        5480,
+        460
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000004c",
       "name": "Run asked about",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
         0,
-        580
+        480
       ],
       "webhookId": "2a9c4e61-7d3b-4f8a-b5c6-1e2d3f4a5b61",
       "parameters": {
@@ -1217,13 +1800,13 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000039",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000004d",
       "name": "Read the run",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         220,
-        580
+        480
       ],
       "parameters": {
         "authentication": "genericCredentialType",
@@ -1250,13 +1833,13 @@
       "onError": "continueRegularOutput"
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003a",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000004e",
       "name": "Answer with the run",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
         440,
-        580
+        480
       ],
       "parameters": {
         "respondWith": "json",
@@ -1267,13 +1850,13 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003b",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000004f",
       "name": "Clip asked for",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
         0,
-        880
+        920
       ],
       "webhookId": "2a9c4e61-7d3b-4f8a-b5c6-1e2d3f4a5b62",
       "parameters": {
@@ -1291,13 +1874,13 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003c",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000050",
       "name": "Read the clip",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         220,
-        880
+        920
       ],
       "parameters": {
         "authentication": "genericCredentialType",
@@ -1324,13 +1907,13 @@
       "onError": "continueRegularOutput"
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003d",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000051",
       "name": "Is the clip there?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
         440,
-        880
+        920
       ],
       "parameters": {
         "conditions": {
@@ -1342,7 +1925,7 @@
           },
           "conditions": [
             {
-              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003e",
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000052",
               "leftValue": "={{ $json.statusCode ?? 0 }}",
               "rightValue": 200,
               "operator": {
@@ -1357,13 +1940,13 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000003f",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000053",
       "name": "Answer with the clip",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
         660,
-        800
+        840
       ],
       "parameters": {
         "respondWith": "binary",
@@ -1373,13 +1956,13 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000040",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000054",
       "name": "Answer: no clip",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
         660,
-        960
+        1000
       ],
       "parameters": {
         "respondWith": "json",
@@ -1390,24 +1973,24 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000041",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000055",
       "name": "When this workflow fails",
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
         0,
-        1280
+        1360
       ],
       "parameters": {}
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000042",
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000056",
       "name": "Release the run",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         220,
-        1280
+        1360
       ],
       "parameters": {
         "authentication": "genericCredentialType",
@@ -1431,6 +2014,292 @@
           "id": "uwuMediaKey00001",
           "name": "UwU media key"
         }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000057",
+      "name": "Read the failed run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        1360
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=http://uwu-media:8080/v1/runs/{{ encodeURIComponent(String($('When this workflow fails').first().json.execution?.id ?? '')) }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000058",
+      "name": "Was it a clips run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        1360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000059",
+              "leftValue": "={{ $json.statusCode ?? 0 }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000005a",
+              "leftValue": "={{ $json.body?.kind ?? '' }}",
+              "rightValue": "clips",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000005b",
+      "name": "Write the failed run's line",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        1360
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "long to shorts runs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run": "={{ Number($('When this workflow fails').first().json.execution?.id) || null }}",
+            "outcome": "failed",
+            "stopped_at": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.state === 'failed' || s.state === 'running')?.id ?? '' }}",
+            "error": "={{ $json.body?.error ?? $('When this workflow fails').first().json.execution?.error?.message ?? '' }}",
+            "format": "={{ $json.body?.result?.format ?? '' }}",
+            "quality": "",
+            "asked": null,
+            "clips": "={{ ($json.body?.result?.clips ?? []).length }}",
+            "dropped": "={{ ($json.body?.result?.dropped ?? []).length }}",
+            "seconds": "={{ $json.body?.startedAt && $json.body?.finishedAt ? Math.round((Date.parse($json.body.finishedAt) - Date.parse($json.body.startedAt)) / 1000) : null }}",
+            "seconds_read": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'fetch-info')?.elapsed ?? null }}",
+            "seconds_choose": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'pick')?.elapsed ?? null }}",
+            "seconds_fetch": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'fetch')?.elapsed ?? null }}",
+            "seconds_words": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'words')?.elapsed ?? null }}",
+            "seconds_presenter": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'frame')?.elapsed ?? null }}",
+            "seconds_render": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'render')?.elapsed ?? null }}",
+            "seconds_check": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'inspect')?.elapsed ?? null }}",
+            "seconds_keep": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.id === 'store')?.elapsed ?? null }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run",
+              "displayName": "run",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "outcome",
+              "displayName": "outcome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stopped_at",
+              "displayName": "stopped_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "format",
+              "displayName": "format",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "quality",
+              "displayName": "quality",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "asked",
+              "displayName": "asked",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "clips",
+              "displayName": "clips",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dropped",
+              "displayName": "dropped",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds",
+              "displayName": "seconds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_read",
+              "displayName": "seconds_read",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_choose",
+              "displayName": "seconds_choose",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_fetch",
+              "displayName": "seconds_fetch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_words",
+              "displayName": "seconds_words",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_presenter",
+              "displayName": "seconds_presenter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_render",
+              "displayName": "seconds_render",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_check",
+              "displayName": "seconds_check",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds_keep",
+              "displayName": "seconds_keep",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
       }
     }
   ],
@@ -1501,7 +2370,7 @@
       "main": [
         [
           {
-            "node": "Read the video",
+            "node": "Open the ledger",
             "type": "main",
             "index": 0
           }
@@ -1516,6 +2385,57 @@
         [
           {
             "node": "Wait for the check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for the burn": {
+      "main": [
+        [
+          {
+            "node": "How did the burn or the check end?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for the check": {
+      "main": [
+        [
+          {
+            "node": "How did the burn or the check end?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "How did the burn or the check end?": {
+      "main": [
+        [
+          {
+            "node": "Burn or check done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail the burn or the check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open the ledger": {
+      "main": [
+        [
+          {
+            "node": "Read the video",
             "type": "main",
             "index": 0
           }
@@ -1555,7 +2475,7 @@
         ],
         [
           {
-            "node": "How did the run end?",
+            "node": "Stopped at the video",
             "type": "main",
             "index": 0
           }
@@ -1595,7 +2515,7 @@
         ],
         [
           {
-            "node": "How did the run end?",
+            "node": "Stopped at the moments",
             "type": "main",
             "index": 0
           }
@@ -1635,7 +2555,7 @@
         ],
         [
           {
-            "node": "How did the run end?",
+            "node": "Stopped at the sections",
             "type": "main",
             "index": 0
           }
@@ -1675,7 +2595,7 @@
         ],
         [
           {
-            "node": "How did the run end?",
+            "node": "Stopped at the words",
             "type": "main",
             "index": 0
           }
@@ -1715,7 +2635,7 @@
         ],
         [
           {
-            "node": "How did the run end?",
+            "node": "Stopped at the presenter",
             "type": "main",
             "index": 0
           }
@@ -1755,7 +2675,7 @@
         ],
         [
           {
-            "node": "How did the run end?",
+            "node": "Stopped at rendering",
             "type": "main",
             "index": 0
           }
@@ -1795,7 +2715,7 @@
         ],
         [
           {
-            "node": "How did the run end?",
+            "node": "Stopped at the checks",
             "type": "main",
             "index": 0
           }
@@ -1824,33 +2744,11 @@
         ]
       ]
     },
-    "Wait for the burn": {
-      "main": [
-        [
-          {
-            "node": "How did the run end?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Wait for the check": {
-      "main": [
-        [
-          {
-            "node": "How did the run end?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "How did the run end?": {
       "main": [
         [
           {
-            "node": "Done",
+            "node": "Read the finished run",
             "type": "main",
             "index": 0
           }
@@ -1858,6 +2756,28 @@
         [
           {
             "node": "Fail the run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the finished run": {
+      "main": [
+        [
+          {
+            "node": "Write the run's line",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the run's line": {
+      "main": [
+        [
+          {
+            "node": "Done",
             "type": "main",
             "index": 0
           }
@@ -1931,6 +2851,39 @@
         [
           {
             "node": "Release the run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release the run": {
+      "main": [
+        [
+          {
+            "node": "Read the failed run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the failed run": {
+      "main": [
+        [
+          {
+            "node": "Was it a clips run?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Was it a clips run?": {
+      "main": [
+        [
+          {
+            "node": "Write the failed run's line",
             "type": "main",
             "index": 0
           }
