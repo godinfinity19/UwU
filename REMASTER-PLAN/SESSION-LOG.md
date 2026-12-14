@@ -15089,3 +15089,102 @@ entries:
       CLIPS_POLL_MS and LIST_POLL_MS in the code; UWU_REPORT_URL present in the service's container (its delivery not
       measured today).
 ```
+
+## 2026-12-15 · claude/storyx · four approved proposals built and checked, and the speed goal redefined for workflows
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Took the owner's correction of the 50 percent goal for workflows as the rule: deeper, smarter, more professional
+      output in the same run time, not a shorter run; saved in memory.
+    why: >-
+      He said so in plain words after the review showed rendering is about 80 percent of a run; time an engineering
+      change saves goes into quality, and a change the customer sees goes to him as a proposal first.
+    evidence: >-
+      His message of 2026-12-15; memory file speed-side-objective.md.
+  - kind: decision
+    what: >-
+      Laid the eight stages out as two rows of four, one note per stage headed with its number, each stage with its own
+      Stopped at node, so one link goes back instead of seven.
+    why: >-
+      BUG-54 showed two notes' words under nodes and a return loop under each of eight rows; a note per stage also
+      tells the owner which nodes belong together without reading links.
+    evidence: >-
+      n8n-workflow.test.ts, the canvas tests; 13 of 26 failed on the old workflow, 26 of 26 on the new one.
+  - kind: decision
+    what: >-
+      Kept a ledger of clips runs in an n8n Data table, one line a run, filled by expressions from the service's own
+      view, never failing a run and never holding the link (ADR-164).
+    why: >-
+      n8n keeps nothing of a run that succeeded, so the owner saw no history inside the engine; a Data table is on by
+      default in 2.47.3 and needs no credential or vendor.
+    evidence: >-
+      The dataTable node 1.1 read in the n8n container; four lines read back from the throwaway engine's database.
+  - kind: measurement
+    what: >-
+      The contract test ran the real workflow against the service's own code on a throwaway n8n twice; the first run
+      failed one check of 29, the second passed all 29 and took itself down.
+    why: >-
+      The one failure was the test's: n8n 2.47.3 marks an execution it will not keep with deletedAt and prunes it
+      later, so a check of what is kept filters deletedAt IS NULL; now a trap in ISSUES.
+    evidence: >-
+      /opt/uwu/contract-run.log and contract-run2.log on customer zero's server; execution-lifecycle-hooks.js and
+      execution-persistence.js read in the container.
+  - kind: measurement
+    what: >-
+      Measured the new layout on n8n's own canvas: in all 14 notes the words end 55 to 87 units above the first node,
+      every one of the 61 working nodes sits in a note, and no note's words pass its right edge.
+    why: >-
+      ME-224 asks that a workflow's shape be measured where n8n draws it; a screenshot at fit-to-view could not be
+      read, so each note's and node's box was read from the page itself.
+    evidence: >-
+      The throwaway engine through an SSH tunnel in the built-in browser; getBoundingClientRect of every node and a
+      Range over each note's words, divided by the canvas zoom.
+  - kind: mistake
+    what: >-
+      The entry of 2026-12-14 above says UWU_REPORT_URL is present in the service's container; its value is empty, the
+      service's start line says reports go to here, and no event reaches the control plane from customer zero.
+    why: >-
+      I took the variable's name in the container's environment for a setting; compose writes the name always. The
+      owner approved P2 on that premise. ME-225; W-178 corrected.
+    evidence: >-
+      docker logs of uwu-media-media-1 ("reports go to: here"); the container's UWU_REPORT_URL and
+      UWU_REPORT_SECRET_FILE read as empty, without printing values.
+  - kind: decision
+    what: >-
+      Held P2's build until the owner says how the service gets its report key, and proposed a key derived from the
+      connection's webhook secret, handed over by Set up through a new door of the same workflow.
+    why: >-
+      Nothing in the code gives the service an address and key; the webhook secret never leaves the control plane, and
+      a derived key cannot open n8n's doors as the run key can. It adds a key on his server and changes how events are
+      signed (ADR-091), so it is his to approve.
+    evidence: >-
+      saveConnection in engines/actions.ts; verifyRunSignature in run-ingest.ts; settings.py and install.sh.
+  - kind: rejected
+    what: >-
+      Proposing a larger caption size.
+    why: >-
+      The Arabic rows are already 67 pixels, the first clips' 56 grown by 1.2 at the owner's word, which is the BBC's
+      3.5 percent of a 1920-line picture; the research note first framed it as a change and was corrected.
+    evidence: >-
+      LOOK and FIRST_LOOK in captions.py; the BBC's subtitle guidelines for vertical video.
+  - kind: rejected
+    what: >-
+      Proposing keyword emphasis chosen by a model inside the run as the first emphasis.
+    why: >-
+      The service on the customer's server holds no model key and the gateway that would let a run ask our model is not
+      built (ADR-115 number 4); emphasis read from the speaker's own voice needs neither and is proposed first.
+    evidence: >-
+      ADR-150, ADR-163 Not in this step; docs/research/caption-craft.md.
+  - kind: decision
+    what: >-
+      Sent one research agent on Opus 5.5 at medium effort for caption craft, and read its key facts again at their
+      sources before writing them.
+    why: >-
+      The owner's standing rule of 2026-12-09; an agent's report is a claim, and caption rendering decisions lean on
+      libass behaviour and published standards.
+    evidence: >-
+      libass ass.h and Changelog, libass9 0.17.1 and ffmpeg 6.1.1 in our image, Netflix's Arabic timed text guide, the
+      BBC's subtitle guidelines, Captions' help page, read on 2026-12-15.
+```

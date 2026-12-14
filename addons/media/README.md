@@ -172,6 +172,23 @@ the image). The install's tests (`tests/test_install.py`) run `install/install.s
 Windows, in a folder of their own with stand-ins for docker, the engine and the tools only root may use; they
 skip where there is no such bash.
 
+**The contract test** runs the Long to Shorts workflow, as the install puts it into n8n, against this service's
+own code. As root on an engine's server, with this folder and the workflow document copied there:
+
+```bash
+bash tests/contract/run.sh <this folder> <app/src/lib/templates/content-repost/n8n-workflow.json> [--keep | --down]
+```
+
+It starts a throwaway n8n of the image the server's engine runs (`UWU_CONTRACT_ENGINE_IMAGE` names another), on
+its own network and on `127.0.0.1:5679` only; installs this folder into it with the real `install/install.sh` as
+the stack `contract`; then puts in the service's place `tests/contract/stand_in.py`, which runs the service's own
+API, engine and runs with kinds that make no media (each stage sleeps, `render` writes small files), and runs
+`tests/contract/scenarios.py`: a run that succeeds, one that fails at its render, one whose workflow fails and so
+lets it go, stages that end before their waits are reached, a burn, and a kind the service does not know, checked
+from the doors to the line each clips run leaves in the engine's ledger (ADR-164) and to which executions n8n
+keeps. It takes itself down when it ends; `--keep` leaves it up to be looked at through an SSH tunnel to
+`127.0.0.1:5679`, and `--down` takes a kept one down. The server's own engine and service are never touched.
+
 ## Install on an engine's server (interim)
 
 As root on the server, with this folder and the workflow document copied there:
