@@ -14995,3 +14995,37 @@ entries:
       test_review.py closed_unanswered; 10 of 10 runs pass; with the limit raised to three the test fails; 18 tests
       in the file pass.
 ```
+
+## 2026-12-14 · claude/storyx · Long to Shorts installed on customer zero
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Installed media 0.10.0 and the one Long to Shorts workflow on customer zero's n8n from commit bedd827, on the
+      owner's word, after a consistent copy of n8n's database.
+    why: >-
+      The owner asked to see the workflow inside n8n; it existed only in the repository. The production dashboard
+      finds the workflow by its id and its three paths, which did not change, so it keeps working with the new one.
+    evidence: >-
+      Backup n8n-before-media-0.10.0-20261214-170302.sqlite, integrity ok; both containers on uwu-media 0.10.0;
+      Long to Shorts published, the old second workflow unpublished and kept; three doors answer 401 without a token;
+      the review stack untouched.
+  - kind: mistake
+    what: >-
+      The first systemd-run of install.sh failed at once: the unit ran from the root folder, so the relative script
+      path did not exist.
+    why: >-
+      systemd-run does not inherit the shell's working folder; the second try gave the full path and
+      working-directory, and nothing had changed on the server in between.
+    evidence: >-
+      install-0.10.0.log, "No such file or directory", then the full install's lines.
+  - kind: rejected
+    what: >-
+      Starting the first stepped run myself through the production dashboard or start-run.py.
+    why: >-
+      Starting a run asks for the owner's word that the video is his, which is not mine to give, and start-run.py's
+      key is refused since the dashboard's Set up wrote its own run key into the engine.
+    evidence: >-
+      start-run.py docstring; startClips asks the ownership question on every start.
+```
