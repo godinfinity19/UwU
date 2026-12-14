@@ -15029,3 +15029,63 @@ entries:
     evidence: >-
       start-run.py docstring; startClips asks the ownership question on every start.
 ```
+
+## 2026-12-14 · claude/storyx · an engineering review of the installed Long to Shorts, on the owner's question
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Rendering is 77 to 80 percent of a clips run on customer zero; the median run at max quality takes about 707
+      seconds for a median of three clips.
+    why: >-
+      The owner asked whether the workflow is more efficient; the honest answer needs where the time goes, read from
+      the runs rather than estimated.
+    evidence: >-
+      The last event of every succeeded clips run among the last 60 folders (15 shown, 13 at max quality); median
+      seconds per stage at max are fetch-info 15, pick 0, fetch 55, words 11, frame 38, render 569, inspect 20, store 0.
+  - kind: decision
+    what: >-
+      Told the owner the one workflow is not faster; it conducts the same work and adds a few seconds per run
+      (counted, not measured), and its gain is control and visibility.
+    why: >-
+      Each of the eight stages adds an ask and a wake; the two stages that take no time (pick, store) wake before n8n
+      reaches its wait and are tried again a second later. A speed claim the numbers do not support is not made.
+    evidence: >-
+      RESUME_WAITS_SECONDS in engine.py; pick and store at 0.0 seconds in the measured runs.
+  - kind: rejected
+    what: >-
+      Proposing that a failed stage be tried again instead of failing the run.
+    why: >-
+      One clips run in 22 failed on customer zero, at words with no-picture, which a second try would not change; the
+      evidence does not justify the service change it needs.
+    evidence: >-
+      The last event of every clips run folder on customer zero, 21 succeeded and 1 failed.
+  - kind: mistake
+    what: >-
+      Told the owner that opening any wait shows what its stage found, without reading the workflow's save settings.
+    why: >-
+      saveDataSuccessExecution is none, as in both old workflows, so a succeeded execution is deleted when it ends;
+      the findings show while the run waits and in a failed run only. ME-223.
+    evidence: >-
+      The workflow's settings; ISSUES ME-223.
+  - kind: mistake
+    what: >-
+      Checked the workflow's layout with a model of the canvas that left out a note's text height and how n8n draws a
+      link going back left, and wrote in the changelog that no link was drawn under a node.
+    why: >-
+      The owner's screenshot showed two notes' text under nodes and a return loop under each row; the changelog line
+      was corrected. BUG-54, ME-224.
+    evidence: >-
+      The owner's screenshot, cropped and enlarged; CHANGELOG under Unreleased.
+  - kind: measurement
+    what: >-
+      The run page asks n8n for a run's progress every four seconds while the media service already sends each event
+      to the control plane.
+    why: >-
+      Each ask is a Worker request, the tunnel, an execution in the customer's n8n and a call to the service; the
+      graph named use-clips-run.ts as a second caller of followClipsRun, which the text search had not shown. W-178.
+    evidence: >-
+      CLIPS_POLL_MS and LIST_POLL_MS in the code; UWU_REPORT_URL present in the service's container (its delivery not
+      measured today).
+```
