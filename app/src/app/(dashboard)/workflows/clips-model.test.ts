@@ -27,6 +27,7 @@ import {
   galleryOf,
   hear,
   isClipNumber,
+  isLastingReadFailure,
   isSetUp,
   libraryCounts,
   libraryTabOf,
@@ -39,6 +40,7 @@ import {
   runSteps,
   stageNamed,
   notHolding,
+  shownStatus,
   tickedAtOpen,
   UNREAD,
   videoPicture,
@@ -601,5 +603,38 @@ describe('the accounts ticked when a clip’s publish window opens', () => {
     // the clip is too long for a Page Reel, so the Page is not among the usable ones
     expect(tickedAtOpen([INSTAGRAM], [PAGE, INSTAGRAM])).toEqual([INSTAGRAM]);
     expect(tickedAtOpen([INSTAGRAM], [PAGE])).toEqual([]);
+  });
+});
+
+describe('a refusal of a run read', () => {
+  it('lasts when only the person can cure it: clips set up again, the engine connected again, another engine', () => {
+    for (const key of ['clips.err.notSetUp', 'clips.err.reconnect', 'clips.err.notN8n', 'clips.err.notInstalled', 'err.notFound', 'err.invalid']) {
+      expect(isLastingReadFailure(key)).toBe(true);
+    }
+  });
+
+  it('passes otherwise, even when it reads as final: a sign-in that could not be checked, a run door answering 404 while an engine restarts', () => {
+    for (const key of ['err.signIn', 'clips.err.notFound', 'clips.err.engine', 'clips.err.switchedOff', 'eng.err.tooMany', 'clips.run.unreachable', 'err.unexpected']) {
+      expect(isLastingReadFailure(key)).toBe(false);
+    }
+  });
+});
+
+describe('the status a followed run shows', () => {
+  it("is its server's, which is fresher than the workspace's copy, while neither has seen it end", () => {
+    expect(shownStatus('running', 'queued')).toBe('running');
+    expect(shownStatus(undefined, 'queued')).toBe('queued');
+    expect(shownStatus(null, null)).toBeNull();
+  });
+
+  it("is the end the workspace already knows, when the page's own reads have not heard it (BUG-58)", () => {
+    expect(shownStatus('running', 'succeeded')).toBe('succeeded');
+    expect(shownStatus('running', 'failed')).toBe('failed');
+    expect(shownStatus('queued', 'cancelled')).toBe('cancelled');
+  });
+
+  it("is the server's end over the workspace's, and never a run that ended starting again", () => {
+    expect(shownStatus('failed', 'running')).toBe('failed');
+    expect(shownStatus('succeeded', 'failed')).toBe('succeeded');
   });
 });

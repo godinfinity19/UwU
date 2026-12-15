@@ -16,7 +16,7 @@ import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 
 import { videoName } from '../clips-details';
-import { clipsInstallIds, clipsLibrary, newerProgress } from '../clips-model';
+import { clipsInstallIds, clipsLibrary, newerProgress, shownStatus } from '../clips-model';
 import { useFollowedRuns } from '../use-followed-runs';
 import { queueAhead } from './setup-model';
 
@@ -46,7 +46,7 @@ export function Started({ runId, count }: { runId: string; count: number }) {
   const installIds = useMemo(() => clipsInstallIds(view.data.installs), [view.data.installs]);
   const library = useMemo(() => clipsLibrary(view.data.runs, installIds), [view.data.runs, installIds]);
   const run = library.find((candidate) => candidate.id === runId) ?? null;
-  const status: RunStatus = heard?.view?.status ?? run?.status ?? 'queued';
+  const status: RunStatus = shownStatus(heard?.view?.status, run?.status) ?? 'queued';
   const progress = newerProgress(heard?.progress ?? null, run?.progress ?? null);
   const moment = useRunMoment(status, progress);
   const ahead = queueAhead(library, runId).length;

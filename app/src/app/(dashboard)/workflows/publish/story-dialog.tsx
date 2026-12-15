@@ -21,6 +21,7 @@ import { Destinations, firstView, tabIdOf, viewsOf, type View } from './destinat
 import type { DraftAccount, WhenDraft } from './draft';
 import { Swap } from './motion';
 import { PreviewColumn } from './preview-column';
+import { sendInBrowser } from './send-in-browser';
 import { inSends, pressGate, sentOf } from './send-model';
 import { SEND_MARK_ID, SendOverlay, type Sending } from './send-progress';
 import { STORY_STEPS, Stepper, type StepId } from './stepper';
@@ -165,7 +166,8 @@ export function StoryDialog({
       let answered = 0;
       for (const { send } of jobs) {
         setSending((state) => (state ? { ...state, flight: send.accounts.length } : state));
-        const answer = await publishing.publish(send.request).catch(() => null);
+        // a request that got no answer at all is sent again, as the clip window does (BUG-59)
+        const answer = await sendInBrowser(() => publishing.publish(send.request), send.accounts.length);
         // the rows of this request are the next ones in order: a story's accounts, after the stories before it
         const first = answered;
         answered += send.accounts.length;

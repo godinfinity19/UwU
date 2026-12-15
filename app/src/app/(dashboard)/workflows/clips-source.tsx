@@ -11,8 +11,9 @@ import type { Publication } from '@/lib/publishing/publications';
 
 import type { PublishingPlatform } from '@/types/db';
 
-import { checkClipsReady, readClips, startClips } from './clips-actions';
+import { checkClipsReady, startClips } from './clips-actions';
 import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer, type StartRequest } from './clips-model';
+import { readRunOverHttp } from './clips-read';
 import {
   paintCover,
   pickCoverMoment,
@@ -82,15 +83,17 @@ export type EditorSource = {
 /**
  * Where the clips panel learns which connections can make clips, reads an open
  * run, and finds its files. The page uses the real ones: `checkClipsReady`
- * asks each engine, `readClips` asks the run's server, the clips route serves
- * the files. The design preview hands in its own, so the card can be shown in
- * every state with no session, no database and no server
+ * asks each engine, the run's route asks the run's server (`readClips`, read
+ * over HTTP and never as an action, ADR-169), the clips route serves the files.
+ * The design preview hands in its own, so the card can be shown in every state
+ * with no session, no database and no server
  * (`design-preview/[page]/clips-preview.tsx`).
  */
 export type ClipsSource = {
   /** whether clips can be made on a connection: a yes, a no, or null when it could not be asked. It never fails */
   readonly ready: (connectionId: string) => Promise<boolean | null>;
-  readonly read: (runId: string) => Promise<ClipsAnswer>;
+  /** one read of a run; it throws when no answer came back, and gives up when its signal is aborted */
+  readonly read: (runId: string, signal: AbortSignal) => Promise<ClipsAnswer>;
   /** a clip's files; `version` names the burn of hook lines whose stories are shown (ADR-141 #3) */
   readonly files: (runId: string, n: number, version?: string | null) => ClipFiles;
   readonly publishing: PublishingSource;
@@ -151,7 +154,7 @@ async function askReady(connectionId: string): Promise<boolean | null> {
 
 const LIVE: ClipsSource = {
   ready: askReady,
-  read: readClips,
+  read: (runId, signal) => readRunOverHttp(fetch, runId, signal),
   files: clipFiles,
   publishing: {
     read: readPublishing,

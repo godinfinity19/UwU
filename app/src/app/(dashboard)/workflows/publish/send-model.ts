@@ -84,6 +84,50 @@ export function pressGate(): PressGate {
   };
 }
 
+/**
+ * The pauses before a request that got no answer at all is sent again: twice, a moment and then a few seconds later,
+ * which outlasts a network that changed or a laptop waking, and never a person's patience (ADR-169).
+ */
+export const RESEND_WAITS_MS: readonly number[] = [1_500, 4_000];
+
+/** A try that got no answer: how long it took to fail, and what the browser threw. */
+export type FailedTry = { readonly afterMs: number; readonly error: unknown };
+
+/**
+ * A request sent until something answers it (ISSUES `BUG-59`): one that got no answer at all (the network dropped
+ * it, or it never left) is sent again after each pause, since the server takes a clip once per account
+ * (`claimPublication`) and answers a repeat it already took "already there". An answer, a refusal included, is never
+ * sent again. Null when no try was answered; every try that failed is kept, to be told.
+ */
+export async function sendUntilAnswered<T>(
+  send: () => Promise<T>,
+  {
+    waits = RESEND_WAITS_MS,
+    pause,
+    now,
+    mayRetry = () => true,
+  }: {
+    readonly waits?: readonly number[];
+    readonly pause: (ms: number) => Promise<void>;
+    readonly now: () => number;
+    /** false for a failure a second try cannot cure: a page from an earlier build, which waits for a reload */
+    readonly mayRetry?: (error: unknown) => boolean;
+  },
+): Promise<{ readonly answer: T | null; readonly failed: readonly FailedTry[] }> {
+  const failed: FailedTry[] = [];
+  for (let tried = 0; ; tried += 1) {
+    const began = now();
+    try {
+      return { answer: await send(), failed };
+    } catch (error) {
+      failed.push({ afterMs: now() - began, error });
+      const wait = waits[tried];
+      if (wait === undefined || !mayRetry(error)) return { answer: null, failed };
+      await pause(wait);
+    }
+  }
+}
+
 const NOBODY = { facebook: null, instagram: null, youtube: null, tiktok: null, snapchat: null, x: null, pinterest: null, vimeo: null } as const;
 
 /** Each platform's own part of a request, for the accounts one request goes to, typed over every platform kept. */

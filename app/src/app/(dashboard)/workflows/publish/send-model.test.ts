@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 
 import { defaultFacebook, defaultInstagram, defaultPinterest, defaultVimeo, type DraftAccount } from './draft';
-import { groupedAccounts, inSends, overallOf, pressGate, progressOf, sentOf, verdictOf, type Sent } from './send-model';
+import { groupedAccounts, inSends, overallOf, pressGate, progressOf, RESEND_WAITS_MS, sendUntilAnswered, sentOf, verdictOf, type Sent } from './send-model';
 
 const PAGE = '11111111-1111-4111-8111-111111111111';
 const INSTAGRAM = '22222222-2222-4222-8222-222222222222';
@@ -240,5 +240,76 @@ describe('a press while the one before it is still at work', () => {
     sending.end();
     await again;
     expect(sending.started()).toBe(1);
+  });
+});
+
+describe('a request that got no answer at all (BUG-59)', () => {
+  const ANSWER = { ok: true as const, value: { outcomes: [] } };
+  const REFUSED = { ok: false as const, key: 'err.forbidden' as const };
+
+  /** Sends that end as the test lists them: an answer, or a request the network dropped; each takes 300 ms of a fake clock. */
+  function sends(script: readonly ('answer' | 'refused' | 'dropped')[]) {
+    let clock = 0;
+    let sent = 0;
+    const pauses: number[] = [];
+    return {
+      send: async () => {
+        const step = script[sent];
+        sent += 1;
+        clock += 300;
+        if (step === 'dropped') throw new TypeError('Failed to fetch');
+        if (step === 'refused') return REFUSED;
+        if (step === 'answer') return ANSWER;
+        throw new Error('sent past the script');
+      },
+      pause: async (ms: number) => {
+        pauses.push(ms);
+        clock += ms;
+      },
+      now: () => clock,
+      sent: () => sent,
+      pauses,
+    };
+  }
+
+  it('is answered at once most of the time, and nothing is paused or kept', async () => {
+    const s = sends(['answer']);
+    expect(await sendUntilAnswered(s.send, s)).toEqual({ answer: ANSWER, failed: [] });
+    expect(s.sent()).toBe(1);
+    expect(s.pauses).toEqual([]);
+  });
+
+  it('is sent again after a pause when it got no answer, since the server takes a clip once per account', async () => {
+    const s = sends(['dropped', 'answer']);
+    const settled = await sendUntilAnswered(s.send, s);
+    expect(settled.answer).toEqual(ANSWER);
+    expect(settled.failed).toHaveLength(1);
+    expect(settled.failed[0]?.error).toBeInstanceOf(TypeError);
+    expect(settled.failed[0]?.afterMs).toBe(300);
+    expect(s.pauses).toEqual([RESEND_WAITS_MS[0]]);
+  });
+
+  it('is given up after its last pause, with every try that failed kept to be told', async () => {
+    const s = sends(['dropped', 'dropped', 'dropped', 'answer']);
+    const settled = await sendUntilAnswered(s.send, s);
+    expect(settled.answer).toBeNull();
+    expect(settled.failed).toHaveLength(RESEND_WAITS_MS.length + 1);
+    expect(s.sent()).toBe(RESEND_WAITS_MS.length + 1);
+    expect(s.pauses).toEqual([...RESEND_WAITS_MS]);
+  });
+
+  it('is never sent again after an answer, even a refusal: only silence is', async () => {
+    const s = sends(['refused', 'answer']);
+    expect(await sendUntilAnswered(s.send, s)).toEqual({ answer: REFUSED, failed: [] });
+    expect(s.sent()).toBe(1);
+  });
+
+  it('is not sent again when no second try can cure it: a page from an earlier build waits for a reload', async () => {
+    const s = sends(['dropped', 'answer']);
+    const settled = await sendUntilAnswered(s.send, { ...s, mayRetry: () => false });
+    expect(settled.answer).toBeNull();
+    expect(settled.failed).toHaveLength(1);
+    expect(s.sent()).toBe(1);
+    expect(s.pauses).toEqual([]);
   });
 });

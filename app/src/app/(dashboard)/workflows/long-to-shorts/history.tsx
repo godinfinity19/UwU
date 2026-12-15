@@ -20,7 +20,7 @@ import { PlatformStack } from '@/components/ui/PlatformStack';
 import { Segmented } from '@/components/ui/Segmented';
 
 import { sentWhen, videoName } from '../clips-details';
-import { libraryTabOf, newerProgress, type ClipsRead, type LibraryTab } from '../clips-model';
+import { libraryTabOf, newerProgress, shownStatus, type ClipsRead, type LibraryTab } from '../clips-model';
 import { useClipsSource } from '../clips-source';
 import { RunOrigin } from '../run-origin';
 import { useFollowedRuns } from '../use-followed-runs';
@@ -120,7 +120,7 @@ function VideoCard({ run, heard, published, onOpen }: { run: WorkflowRun; heard:
   const locale = useLocale();
   const reduce = useReduce();
   const { view } = useWorkspace();
-  const status = heard?.view?.status ?? run.status;
+  const status = shownStatus(heard?.view?.status, run.status) ?? run.status;
   const progress = newerProgress(heard?.progress ?? null, run.progress);
   const moment = useRunMoment(status, progress);
   const name = videoName(t, run, locale);
