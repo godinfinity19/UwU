@@ -567,6 +567,22 @@ describe('startClips', () => {
     }
   });
 
+  it('asks for clips as long as the person chose and keeps the length with the run; the service’s own minute, a length no run makes and stories send none (ADR-165)', async () => {
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    const asked = async (choices: Row): Promise<unknown> => {
+      state.engine.askToStart.mockClear();
+      state.db.tables.workflow_runs = [];
+      expect((await startClips(INSTALL, LINK, { ...MINE, ...choices })).ok).toBe(true);
+      return state.engine.askToStart.mock.calls[0]?.[2];
+    };
+    expect(await asked({ quality: 'fhd', count: 5, seconds: 180 })).toEqual({ quality: 'fhd', count: 5, seconds: 180 });
+    expect((writes().find((q) => q.table === 'workflow_runs')?.values as Row).request).toMatchObject({ quality: 'fhd', count: 5, seconds: 180 });
+    for (const other of [60, 0, 90, 241, '180', null, [180], Number.NaN]) {
+      expect(await asked({ seconds: other })).toEqual({ quality: 'max', count: 3 });
+    }
+    expect(await asked({ format: 'stories', seconds: 180 })).not.toHaveProperty('seconds');
+  });
+
   it('starts stories in the style and number chosen, eight highlights unless told, and keeps the run as stories', async () => {
     state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
     const asked = async (choices: Row): Promise<unknown> => {

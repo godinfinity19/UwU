@@ -262,11 +262,12 @@ export async function hasRunWorkflow(creds: EngineCredentials): Promise<EngineRe
 }
 
 /**
- * What a run is told beside its video: which picture to fetch (`quality.ts`) and how many clips to make
- * (`options.ts`), or for a stories run (`stories.ts`) how many stories and in which style.
+ * What a run is told beside its video: which picture to fetch (`quality.ts`), how many clips to make and how long
+ * they last at least (`options.ts`; none for the service's own clips), or for a stories run (`stories.ts`) how many
+ * stories and in which style.
  */
 export type StartChoices =
-  | { readonly quality: ClipsQuality; readonly count: number; readonly format?: 'clips' }
+  | { readonly quality: ClipsQuality; readonly count: number; readonly format?: 'clips'; readonly seconds?: number }
   | { readonly quality: ClipsQuality; readonly count: number; readonly format: 'stories'; readonly style: StoryStyle };
 
 /**
@@ -285,7 +286,10 @@ export async function askToStart(door: Door, videoId: string, choices: StartChoi
   const url = engineUrl(door.baseUrl, START_PATH);
   if (!url) return engineFail(NOT_HTTP);
   const { quality, count } = choices;
-  const input = choices.format === 'stories' ? { link, quality, count, format: 'stories', style: choices.style } : { link, quality, count };
+  const input =
+    choices.format === 'stories'
+      ? { link, quality, count, format: 'stories', style: choices.style }
+      : { link, quality, count, ...(choices.seconds !== undefined ? { seconds: choices.seconds } : {}) };
   const body = model ? { kind: 'clips', input, model: { url: model.url, pass: model.pass } } : { kind: 'clips', input };
   return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body }, startAnswer);
 }

@@ -7,7 +7,7 @@ import type { Translator } from '@/lib/i18n';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
 import { MAX_LINK_LENGTH, youtubeVideoId } from '@/lib/templates/content-repost/link';
-import { CLIPS_COUNTS, PROCESSING_OPTION_ORDER, processingOptionState, type ProcessingOptionId } from '@/lib/templates/content-repost/options';
+import { CLIPS_COUNTS, CLIPS_LENGTHS, PROCESSING_OPTION_ORDER, processingOptionState, type ProcessingOptionId } from '@/lib/templates/content-repost/options';
 import { CLIPS_QUALITIES } from '@/lib/templates/content-repost/quality';
 import { SOURCE_ORDER, SOURCE_REGISTRY, sourceState, type SourceEntry, type SourceId } from '@/lib/templates/content-repost/sources';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -199,16 +199,15 @@ function SourceTile({ id }: { id: SourceId }) {
 
 /* ── 3 · the processing ────────────────────────────────────────────────────── */
 
-type LockedOption = Exclude<ProcessingOptionId, 'picture' | 'count'>;
+type LockedOption = Exclude<ProcessingOptionId, 'picture' | 'count' | 'length'>;
 
 const OPTION_WORDS = {
   shape: { icon: 'thumbnail', name: 'runsetup.proc.shape', now: 'runsetup.proc.shape.now', soon: 'runsetup.proc.shape.soon' },
   captions: { icon: 'captions', name: 'runsetup.proc.captions', now: 'runsetup.proc.captions.now', soon: 'runsetup.proc.captions.soon' },
-  length: { icon: 'clock', name: 'runsetup.proc.length', now: 'runsetup.proc.length.now', soon: 'runsetup.proc.length.soon' },
   frame: { icon: 'user', name: 'runsetup.proc.frame', now: 'runsetup.proc.frame.now', soon: 'runsetup.proc.frame.soon' },
 } as const satisfies Record<LockedOption, { icon: IconName; name: MessageKey; now: MessageKey; soon: MessageKey }>;
 
-const isLocked = (id: ProcessingOptionId): id is LockedOption => id !== 'picture' && id !== 'count';
+const isLocked = (id: ProcessingOptionId): id is LockedOption => id !== 'picture' && id !== 'count' && id !== 'length';
 
 /** How the run is made: a stories run's own choices (StoryX, `storyx-steps.tsx`), or a clips run's. */
 export function ProcessingStep({ draft, onChange }: { draft: SetupDraft; onChange: Change }) {
@@ -216,8 +215,8 @@ export function ProcessingStep({ draft, onChange }: { draft: SetupDraft; onChang
 }
 
 /**
- * How the clips are made: the two choices the installed engine takes (which picture, how many clips), then
- * every other choice with what a run does today and what waits to be built.
+ * How the clips are made: the three choices the installed engine takes (which picture, how many clips, how long
+ * they last at least), then every other choice with what a run does today and what waits to be built.
  */
 function ClipProcessing({ draft, onChange }: { draft: SetupDraft; onChange: Change }) {
   const t = useT();
@@ -249,6 +248,16 @@ function ClipProcessing({ draft, onChange }: { draft: SetupDraft; onChange: Chan
         }))}
         onChange={(count) => onChange({ count })}
         hint={t('runsetup.proc.count.hint')}
+      />
+      <Pills
+        legend={t('runsetup.proc.length')}
+        value={draft.seconds}
+        options={CLIPS_LENGTHS.map((seconds) => ({
+          value: seconds,
+          label: seconds < 60 ? t('runsetup.proc.length.seconds', { n: seconds }) : t('runsetup.proc.length.minutes', { n: seconds / 60 }),
+        }))}
+        onChange={(seconds) => onChange({ seconds })}
+        hint={t('runsetup.proc.length.hint')}
       />
 
       <ul className="flex flex-col">

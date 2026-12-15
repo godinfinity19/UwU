@@ -49,6 +49,8 @@ export type StartRequest = {
   readonly link: string;
   readonly quality: ClipsQuality;
   readonly count: number;
+  /** how long a clips run's clips last at least, when it is not the service's own (`options.ts`) */
+  readonly seconds?: number;
   readonly destinations: string[];
   readonly rights: true;
   readonly format?: 'stories';

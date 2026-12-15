@@ -256,6 +256,17 @@ describe('askToStart', () => {
     expect(Object.keys((bodyOf(calls[1]) as { input: object }).input)).toEqual(['link', 'quality', 'count']);
   });
 
+  it('asks for clips as long as the run was told, in the media service’s own word, and for no length when it was not (ADR-165)', async () => {
+    respond(() => json({ runId: '42' }, 202));
+    await askToStart(door, VIDEO, { quality: 'fhd', count: 5, seconds: 180 });
+    expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'fhd', count: 5, seconds: 180 } });
+    // the word the service reads a run's length by (`kinds/clips.py`, `_seconds`)
+    const kind = readFileSync(fileURLToPath(new URL('../../../../../addons/media/uwu_media/kinds/clips.py', import.meta.url)), 'utf8');
+    expect(kind).toContain("value = given.get('seconds')");
+    await askToStart(door, VIDEO, MAX);
+    expect(Object.keys((bodyOf(calls[1]) as { input: object }).input)).toEqual(['link', 'quality', 'count']);
+  });
+
   it('hands a run the model\'s gateway and its pass beside its input, never inside what the media service reads (ADR-166)', async () => {
     respond(() => json({ runId: '42' }, 202));
     const model = { url: 'https://dashboard.example.com/api/engine-model', pass: 'v2.k.iv.tag.data' };

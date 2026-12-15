@@ -27,7 +27,7 @@ import {
   type StartChoices as EngineStartChoices,
 } from '@/lib/templates/content-repost/engine';
 import { youtubeVideoId } from '@/lib/templates/content-repost/link';
-import { DEFAULT_CLIPS_COUNT, isClipsCount } from '@/lib/templates/content-repost/options';
+import { DEFAULT_CLIPS_COUNT, isClipsCount, isClipsSeconds, secondsToAsk } from '@/lib/templates/content-repost/options';
 import { DEFAULT_CLIPS_QUALITY, isClipsQuality, type ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { DEFAULT_STORY_COUNT, DEFAULT_STORY_STYLE, isStoryCount, isStoryStyle, type RunFormat } from '@/lib/templates/content-repost/stories';
 import { buildRunRequest, formatOf, MAX_REQUEST_DESTINATIONS, readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
@@ -183,6 +183,8 @@ export type StartChoices = {
   readonly quality?: unknown;
   /** how many clips the run makes (`options.ts`): anything but a count it takes is three; for stories, eight */
   readonly count?: unknown;
+  /** how long a clips run's clips last at least (`options.ts`): anything but a length it makes is the service's own */
+  readonly seconds?: unknown;
   /** what the run makes (`stories.ts`): `stories`, or clips for anything else */
   readonly format?: unknown;
   /** how a stories run chooses its stories: anything but a style it takes is highlights */
@@ -302,7 +304,10 @@ async function videoInQueue(s: Session, door: Door, connectionId: string, videoI
  * default; anything but `stories` is a clips run, told exactly what a run was told before stories existed.
  */
 function chosen(asked: StartChoices, quality: ClipsQuality): EngineStartChoices {
-  if (asked.format !== 'stories') return { quality, count: isClipsCount(asked.count) ? asked.count : DEFAULT_CLIPS_COUNT };
+  if (asked.format !== 'stories') {
+    const seconds = isClipsSeconds(asked.seconds) ? secondsToAsk(asked.seconds) : undefined;
+    return { quality, count: isClipsCount(asked.count) ? asked.count : DEFAULT_CLIPS_COUNT, ...(seconds !== undefined ? { seconds } : {}) };
+  }
   return {
     format: 'stories',
     style: isStoryStyle(asked.style) ? asked.style : DEFAULT_STORY_STYLE,
