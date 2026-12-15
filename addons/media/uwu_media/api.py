@@ -201,8 +201,8 @@ class Handler(BaseHTTPRequestHandler):
         return 202 if new else 200, {'runId': run.id, 'status': run.status, 'stages': run.plan.names()}
 
     def _step(self, run_id: str, step: str, body: object) -> tuple[int, dict[str, object]]:
-        address = body.get('resumeUrl') if isinstance(body, dict) else None
-        run, new = self.server.runs.ask_step(run_id, step, address)
+        asked = body if isinstance(body, dict) else {}
+        run, new = self.server.runs.ask_step(run_id, step, asked.get('resumeUrl'), asked.get('try', 1), asked.get('last', True))
         return 202 if new else 200, {'runId': run.id, 'step': step, 'status': run.status}
 
 

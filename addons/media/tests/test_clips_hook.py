@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from uwu_media.clips import hook, media
 
@@ -53,6 +54,22 @@ class BurnEncodeTest(unittest.TestCase):
         for kept in ('-c:v', '-preset', '-pix_fmt', '-r', '-x264-params'):
             self.assertEqual(given[kept], own[kept], kept)
         self.assertNotIn('-c:a', hook.BURN_ENCODE)
+
+    def test_a_long_clips_burn_is_held_under_the_ceiling_its_length_allows_the_clip_itself(self) -> None:
+        # the burned clip replaces the clip, so it weighs no more than a clip of its length may (`render.ceiling`)
+        self.assertEqual(hook.burn_encode(68.4), hook.BURN_ENCODE)
+        long = hook.burn_encode(270.6)
+        given = dict(zip(long[0::2], long[1::2]))
+        self.assertEqual((given['-crf'], given['-maxrate'], given['-bufsize']), ('16', '5600k', '11200k'))
+
+    def test_a_longer_clips_burn_is_given_longer_to_encode(self) -> None:
+        limits: list[float] = []
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(hook.ffmpeg, 'run', lambda args, seconds, progress, log, timeout: limits.append(timeout) or 0.0):
+            for length in (68.0, 270.0):
+                hook.burn(Path(folder) / 'clip.mp4', Path(folder) / 'burned.mp4', ARABIC_HOOK, '', length, folder=Path(folder),
+                          progress=lambda fraction: None, log=Path(folder) / 'log')
+        self.assertEqual(limits, [media.TIMEOUT_SECONDS, 3 * media.TIMEOUT_SECONDS])
 
 
 class HookFileTest(unittest.TestCase):

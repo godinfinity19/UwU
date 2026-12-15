@@ -2,7 +2,8 @@
 # The Long to Shorts contract test (ADR-163, ADR-164): the real installer puts the real workflow into a throwaway n8n of
 # the version customer zero runs, the media service is swapped for a stand-in that does no media work
 # (stand_in.py), and scenarios.py drives the workflow through its own doors as the dashboard does, then reads
-# what n8n kept: the executions it saved and the ledger's lines.
+# what n8n kept: the executions it saved and the ledger's lines. One setting of the workflow's Recipe is changed for
+# the test, the seconds before YouTube is asked again (ADR-165), so its three waits take half a minute, not five.
 #
 # Run as root on a server with Docker, when no install is in progress there:
 #
@@ -58,9 +59,23 @@ cp -a "$SOURCE" "$COPY"
 sed -i "s#^\(    image: \)uwu-media:.*#\1$IMAGE#" "$COPY/compose.yaml"
 [ "$(grep -c "image: $IMAGE" "$COPY/compose.yaml")" = 2 ] || { echo "the add-on's image could not be renamed" >&2; exit 1; }
 
+echo "== the workflow, its Recipe set as an owner sets it: YouTube asked again after 5 seconds, not 45"
+python3 - "$WORKFLOW" "$WORK/workflow.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding='utf-8') as source:
+    document = json.load(source)
+recipe = next(node for node in document['nodes'] if node['name'] == 'Recipe')
+fields = {field['name']: field for field in recipe['parameters']['assignments']['assignments']}
+fields['recipe.youtubeWaitSeconds']['value'] = 5
+with open(sys.argv[2], 'w', encoding='utf-8') as copy:
+    json.dump(document, copy)
+PY
+
 echo "== the real installer, into the throwaway engine"
 UWU_MEDIA_STACK=$STACK UWU_ENGINE_CONTAINER=$ENGINE UWU_ENGINE_NETWORK=$NETWORK UWU_ENGINE_URL=http://$ENGINE:5678 \
-  bash "$COPY/install/install.sh" "$COPY" "$WORKFLOW"
+  bash "$COPY/install/install.sh" "$COPY" "$WORK/workflow.json"
 
 echo "== the stand-in, in the service's place on the engine's network"
 docker stop "uwu-media-$STACK-media-1" >/dev/null

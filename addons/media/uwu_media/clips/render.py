@@ -24,7 +24,7 @@ from .. import ffmpeg  # the final encode, which says how far it is
 from ..runs import Failed
 from .edl import Interval, cut_times, select_expression, total_length
 from .framing import OUT_H, OUT_W
-from .media import FFMPEG, TIMEOUT_SECONDS, run  # every other call: to its end, with a time limit
+from .media import FFMPEG, TIMEOUT_SECONDS, limit, run  # every other call: to its end, with a time limit
 
 LAYOUTS = ('follow', 'dynamic', 'stack')
 PANEL_H = OUT_H // 2
@@ -108,6 +108,38 @@ ENCODE = [
     '-x264-params', 'keyint=60:min-keyint=60:scenecut=0',
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart',
 ]
+TOP_CEILING, SOUND_BITS = 16_000_000, 192_000
+"""ENCODE's own ceiling and sound, in bits a second, for the sums below."""
+BUFFER_SECONDS = 2.0
+"""The encoder's buffer, in seconds of its ceiling: what a clip may spend on top of the ceiling itself."""
+CLIP_BYTES = 190 * 1024 * 1024
+"""What a finished clip may weigh: under the 200 MiB the control plane hands on, with room for the file's own boxes
+(`MAX_CLIP_BYTES` in the app's `lib/templates/content-repost/engine.ts`, whose test reads this line). A clip of
+90 s is inside it at the whole ceiling; a run may ask for clips of minutes (ADR-165), and those are held lower."""
+
+
+def ceiling(seconds: float, top: int = TOP_CEILING) -> int:
+    """The ceiling of a clip's picture, in bits a second, for a clip of `seconds`: `top`, or under it the most that
+    keeps the clip's file inside CLIP_BYTES with its sound, to the hundred kilobits below."""
+    fits = (CLIP_BYTES * 8 - SOUND_BITS * seconds) / (seconds + BUFFER_SECONDS)
+    return int(min(top, fits) // 100_000) * 100_000
+
+
+def _rate(bits: int) -> str:
+    return f'{bits // 1_000_000}M' if bits % 1_000_000 == 0 else f'{bits // 1000}k'
+
+
+def with_ceiling(arguments: Sequence[str], bits: int) -> list[str]:
+    """An encode's arguments with its ceiling set to `bits` a second, and its buffer to BUFFER_SECONDS of it."""
+    said = {'-maxrate': _rate(bits), '-bufsize': _rate(int(bits * BUFFER_SECONDS))}
+    return [said.get(arguments[index - 1], value) if index else value for index, value in enumerate(arguments)]
+
+
+def encode(seconds: float) -> list[str]:
+    """ENCODE for a clip of `seconds`: the same encode under the ceiling its length allows (`ceiling`)."""
+    return with_ceiling(ENCODE, ceiling(seconds))
+
+
 PREVIEW_SIZE = '540:960'  # half the clip's frame each way
 PREVIEW_ENCODE = [
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28', '-maxrate', '1200k', '-bufsize', '2400k', '-pix_fmt', 'yuv420p', '-r', str(OUT_FPS),
@@ -266,12 +298,13 @@ def graph(layout: str, framing: Mapping[str, Any], intervals: list[Interval], ca
 
 def render(media: Path, out: Path, layout: str, framing: Mapping[str, Any], intervals: list[Interval],
            captions: Path | None, folder: Path, tight: Sequence[Interval] = (), *, sound: Path, preview: Path | None = None,
-           progress: Callable[[float], None], log: Path, timeout: float = TIMEOUT_SECONDS, hdr: str | None = None) -> None:
+           progress: Callable[[float], None], log: Path, timeout: float | None = None, hdr: str | None = None) -> None:
     """Render the clip to `out`, saying how far the encode is through `progress` (0 to 1).
 
     `sound` is the clip's sound, ready (`master`): the encode does no work on it but to pack it. With `preview`,
     the same encode writes the clip's small copy there, from the same finished picture. `hdr` is the section's HDR
     transfer, None for SDR (`media.probe`). ffmpeg's own words go to `log`, and the picture's graph is kept in `folder`.
+    Left to itself the encode is given the time its clip's length allows (`media.limit`).
     """
     if layout not in LAYOUTS:
         raise Failed('unknown-layout')
@@ -280,8 +313,10 @@ def render(media: Path, out: Path, layout: str, framing: Mapping[str, Any], inte
     script = folder / f'graph-{layout}.txt'
     script.write_text(graph(layout, framing, intervals, captions, tight, small=preview is not None, hdr=hdr), encoding='utf-8')
     small = ['-map', '[small]', '-map', '1:a', *PREVIEW_ENCODE, str(preview)] if preview is not None else []
+    length = total_length(intervals)
     ffmpeg.run(['-y', '-i', str(media), '-i', str(sound), '-filter_complex_script', str(script),
-                '-map', '[vout]', '-map', '1:a', *ENCODE, str(out), *small], total_length(intervals), progress, log, timeout)
+                '-map', '[vout]', '-map', '1:a', *encode(length), str(out), *small], length, progress, log,
+               limit(length) if timeout is None else timeout)
 
 
 def still(media: Path, out: Path, layout: str, framing: Mapping[str, Any], source_time: float, output_time: float,

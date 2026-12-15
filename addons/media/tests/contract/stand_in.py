@@ -3,7 +3,9 @@
 It is the service's own runs, gates, doors and wake-ups (`uwu_media.runs`, `.api`, `.engine`), started as
 `__main__` starts them, with kinds that do no media work: a clips run walks the clips kind's own stages, a few
 seconds each, and leaves one small file per clip; a hooks run has one stage. What a run is given steers it:
-`seconds` a stage, `count` its clips, `fail_at` a stage that fails, `refuse_step` a stage whose ask is refused.
+`stage_seconds` a stage, `count` its clips, `fail_at` a stage that fails, `refuse_step` a stage whose ask is
+refused, `again` how many times its first stage may not be read yet (ADR-165). A clips run says back what it was
+given and how often its first stage was tried (`standIn`), for the test to read what the workflow sent.
 It runs inside the media image, on the throwaway engine's network, as `uwu-media`. Never beside a real engine.
 """
 
@@ -23,18 +25,32 @@ from uwu_media.settings import SettingsError, load, prepare_home
 
 LONGEST_STAGE_SECONDS = 30
 MOST_CLIPS = 9
+MOST_REFUSALS = 9
+NOT_YET = 'stand-in-not-yet'
+"""The word the first stage fails with while it may not be read yet: the one a workflow may ask again after."""
 CLIP = b'stand-in clip '
 """What a stand-in clip holds, followed by its number: the test reads it back through the clip door."""
 
 
 def _seconds(given: Mapping[str, object]) -> float:
-    value = given.get('seconds', 1)
+    value = given.get('stage_seconds', 1)
     return float(value) if isinstance(value, (int, float)) and 0 <= value <= LONGEST_STAGE_SECONDS else 1.0
 
 
 def _count(given: Mapping[str, object]) -> int:
     value = given.get('count', 2)
     return value if isinstance(value, int) and 1 <= value <= MOST_CLIPS else 2
+
+
+def _refusals(given: Mapping[str, object]) -> int:
+    value = given.get('again', 0)
+    return value if isinstance(value, int) and 0 <= value <= MOST_REFUSALS else 0
+
+
+def _work(given: Mapping[str, object], name: str) -> None:
+    time.sleep(_seconds(given))
+    if given.get('fail_at') == name:
+        raise Failed('injected')
 
 
 class StandInClips:
@@ -47,16 +63,27 @@ class StandInClips:
         out = work.folder / OUT
         out.mkdir(parents=True, exist_ok=True)
         count = _count(work.given)
-        for name in STAGES:
+        tries = 0
+
+        def read() -> str:
+            nonlocal tries
+            tries += 1
+            _work(work.given, STAGES[0])
+            if tries <= _refusals(work.given):
+                raise Failed(NOT_YET)
+            return STAGES[0]
+
+        # the first stage as the clips kind works it: a failure that may pass is asked about again
+        work.tried(STAGES[0], read, {NOT_YET}, lambda name: {'standIn': name})
+        for name in STAGES[1:]:
             with work.stage(name, lambda name=name: {'standIn': name}):
-                time.sleep(_seconds(work.given))
-                if work.given.get('fail_at') == name:
-                    raise Failed('injected')
+                _work(work.given, name)
                 if name == 'render':
                     for n in range(1, count + 1):
                         (out / f'clip-{n}.mp4').write_bytes(CLIP + str(n).encode())
         clips = [{'n': n, 'file': f'clip-{n}.mp4', 'bytes': len(CLIP) + len(str(n))} for n in range(1, count + 1)]
-        return {'format': 'clips', 'clips': clips, 'dropped': []}
+        said = {'tries': tries, 'quality': work.given.get('quality'), 'seconds': work.given.get('seconds')}
+        return {'format': 'clips', 'clips': clips, 'dropped': [], 'standIn': said}
 
 
 class StandInHooks:
@@ -74,11 +101,11 @@ class StandInHooks:
 class StandInRuns(Runs):
     """The service's runs, refusing the ask for a stage a run was told to refuse, as a stage it no longer takes."""
 
-    def ask_step(self, run_id: str, step: str, address: object) -> tuple[Run, bool]:
+    def ask_step(self, run_id: str, step: str, address: object, attempt: object = 1, last: object = True) -> tuple[Run, bool]:
         known = self._runs.get(run_id)
         if known is not None and known.given.get('refuse_step') == step:
             raise Refused('injected')
-        return super().ask_step(run_id, step, address)
+        return super().ask_step(run_id, step, address, attempt, last)
 
 
 def main() -> int:

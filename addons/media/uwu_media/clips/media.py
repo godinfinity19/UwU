@@ -14,6 +14,8 @@ from ..runs import Failed
 
 FFMPEG = ['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y']
 TIMEOUT_SECONDS = 1800.0  # one call's limit: the longest pass on a 4K section took under 7 minutes
+MEASURED_SECONDS = 90.0
+"""The longest section the limits were set on: a run's clips lasted a minute to a minute and a half."""
 LOG_TAIL_CHARS = 2000
 SILENCE_NOISE_DB = -34
 SILENCE_MIN_SECONDS = 0.45
@@ -28,6 +30,13 @@ def _keep(log: Path | None, tool: str, said: str) -> None:
         return
     with open(log, 'a', encoding='utf-8') as out:
         out.write(f'--- {tool} failed\n{said[-LOG_TAIL_CHARS:]}\n')
+
+
+def limit(seconds: float, measured: float = TIMEOUT_SECONDS) -> float:
+    """One call's time limit for a section or a clip that lasts `seconds`. A run may ask for clips of four minutes
+    (ADR-165): one longer than the limits were set on is given the same room for each of its seconds, and a
+    shorter one the limit as it stands."""
+    return measured * max(1.0, seconds / MEASURED_SECONDS)
 
 
 def run(args: list[str], *, log: Path | None = None, timeout: float = TIMEOUT_SECONDS) -> subprocess.CompletedProcess:

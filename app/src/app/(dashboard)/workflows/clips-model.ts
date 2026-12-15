@@ -295,7 +295,11 @@ export function hear(known: ClipsRead, answer: ClipsAnswer, heardAt: string): Cl
 const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
   ['bad-link', 'clips.why.bad-link'],
   ['bad-format', 'clips.why.bad-format'],
+  // a clip length outside what the service makes (`kinds/clips.py`, ADR-165)
+  ['bad-length', 'clips.why.bad-length'],
   ['video-unavailable', 'clips.why.video-unavailable'],
+  // YouTube's own check of a server, which passes by itself: the workflow has asked again as often as it is set to
+  ['youtube-asked-sign-in', 'clips.why.youtube-not-answering'],
   ['live-video', 'clips.why.live-video'],
   ['too-short', 'clips.why.too-short'],
   ['no-captions', 'clips.why.no-captions'],

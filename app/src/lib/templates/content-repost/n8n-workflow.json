@@ -24,12 +24,12 @@
       "typeVersion": 1,
       "position": [
         -60,
-        -380
+        -460
       ],
       "parameters": {
-        "content": "### Start a run\nYour dashboard asks for a run with a signed token. The media service opens it, and this door answers at once with the run's id. A clips run then opens its ledger and goes stage by stage, on the right. A burn of hook lines and the server check are worked in one piece, here.",
-        "height": 680,
-        "width": 1780,
+        "content": "### Start a run\nYour dashboard asks for a run with a signed token. **Recipe** holds this engine's own settings, the ones a clips run takes when your dashboard names none: the picture's quality (max, fast or fhd), how many clips, how many seconds each lasts at least (0 leaves the length to the media service, a minute to a minute and a half), and how often and how many seconds apart YouTube is asked again when it will not answer.\nThe media service opens the run, and this door answers at once with its id. A clips run then opens its ledger and goes stage by stage, on the right. A burn of hook lines and the server check are worked in one piece, here.",
+        "height": 760,
+        "width": 2000,
         "color": 7
       }
     },
@@ -106,12 +106,60 @@
       }
     },
     {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000060",
+      "name": "Recipe",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000061",
+              "name": "recipe.quality",
+              "value": "max",
+              "type": "string"
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000062",
+              "name": "recipe.count",
+              "value": 3,
+              "type": "number"
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000063",
+              "name": "recipe.seconds",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000064",
+              "name": "recipe.youtubeTries",
+              "value": 4,
+              "type": "number"
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000065",
+              "name": "recipe.youtubeWaitSeconds",
+              "value": 45,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
       "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000007",
       "name": "Open the run",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        220,
+        440,
         0
       ],
       "parameters": {
@@ -121,7 +169,7 @@
         "url": "http://uwu-media:8080/v1/runs",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ kind: $json.body.kind, run: { id: $execution.id, workflowId: $workflow.id, workflowName: $workflow.name, resumeUrl: $execution.resumeUrl }, input: $json.body.input ?? {}, stepped: $json.body.kind === 'clips' }) }}",
+        "jsonBody": "={{ JSON.stringify({ kind: $('Run requested').first().json.body.kind, run: { id: $execution.id, workflowId: $workflow.id, workflowName: $workflow.name, resumeUrl: $execution.resumeUrl }, input: $('Run requested').first().json.body.kind === 'clips' ? Object.assign({ quality: $('Recipe').first().json.recipe.quality, count: $('Recipe').first().json.recipe.count }, $('Recipe').first().json.recipe.seconds > 0 ? { seconds: $('Recipe').first().json.recipe.seconds } : {}, $('Run requested').first().json.body.input ?? {}) : $('Run requested').first().json.body.input ?? {}, stepped: $('Run requested').first().json.body.kind === 'clips' }) }}",
         "options": {
           "timeout": 10000,
           "response": {
@@ -149,7 +197,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        440,
+        660,
         0
       ],
       "parameters": {
@@ -182,7 +230,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        660,
+        880,
         -120
       ],
       "parameters": {
@@ -199,7 +247,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        660,
+        880,
         120
       ],
       "parameters": {
@@ -216,7 +264,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        880,
+        1100,
         120
       ],
       "parameters": {
@@ -229,7 +277,7 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        880,
+        1100,
         -120
       ],
       "parameters": {
@@ -318,7 +366,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        1100,
+        1320,
         -240
       ],
       "onError": "continueRegularOutput",
@@ -413,7 +461,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1100,
+        1320,
         -60
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000001",
@@ -441,7 +489,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1100,
+        1320,
         80
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000002",
@@ -469,7 +517,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1320,
+        1540,
         10
       ],
       "parameters": {
@@ -502,7 +550,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        1540,
+        1760,
         -60
       ],
       "parameters": {}
@@ -513,7 +561,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        1540,
+        1760,
         80
       ],
       "parameters": {
@@ -526,12 +574,12 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        1780,
-        -360
+        2000,
+        -420
       ],
       "parameters": {
-        "content": "### 1. Read the video\nIts length, its words and its chapters, read once.",
-        "height": 540,
+        "content": "### 1. Read the video\nIts length, its words and its chapters, read once. YouTube sometimes will not answer a server for a minute or two: the stage then answers \"again\", this workflow waits, longer each time, and asks once more, as often as **Recipe** says. Its last try, or any other answer, stops here.",
+        "height": 740,
         "width": 760,
         "color": 6
       }
@@ -542,7 +590,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1840,
+        2060,
         -240
       ],
       "parameters": {
@@ -552,7 +600,7 @@
         "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/fetch-info",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, try: $runIndex + 1, last: $runIndex + 1 >= Math.min(6, Math.max(1, Number($('Recipe').first().json.recipe.youtubeTries) || 1)) }) }}",
         "options": {
           "timeout": 10000
         }
@@ -573,7 +621,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        2040,
+        2260,
         -240
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000003",
@@ -600,34 +648,105 @@
     {
       "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001b",
       "name": "Go on after the video?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
       "position": [
-        2240,
+        2460,
         -240
       ],
       "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
+        "rules": {
+          "values": [
             {
-              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001c",
-              "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
-              "rightValue": "done",
-              "operator": {
-                "type": "string",
-                "operation": "equals"
-              }
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000001c",
+                    "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
+                    "rightValue": "done",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "done"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000066",
+                    "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
+                    "rightValue": "again",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "again"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000067",
+                    "leftValue": "={{ ['done', 'again'].includes($json.body?.outcome ?? 'no-answer') ? 'answered' : 'stop' }}",
+                    "rightValue": "stop",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "stop"
             }
-          ],
-          "combinator": "and"
+          ]
         },
         "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000068",
+      "name": "Wait before asking again",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2600,
+        -40
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ Math.min(300, Math.max(5, Number($('Recipe').first().json.recipe.youtubeWaitSeconds) || 45) * ($runIndex + 1)) }}",
+        "unit": "seconds"
       }
     },
     {
@@ -636,8 +755,8 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        2380,
-        0
+        2600,
+        160
       ],
       "parameters": {
         "errorMessage": "={{ $json.body?.error ?? 'Read the video got no answer within 6 hours' }}"
@@ -649,7 +768,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        2580,
+        2800,
         -360
       ],
       "parameters": {
@@ -665,7 +784,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2640,
+        2860,
         -240
       ],
       "parameters": {
@@ -696,7 +815,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        2840,
+        3060,
         -240
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000004",
@@ -726,7 +845,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3040,
+        3260,
         -240
       ],
       "parameters": {
@@ -759,7 +878,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        3180,
+        3400,
         0
       ],
       "parameters": {
@@ -772,7 +891,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        3380,
+        3600,
         -360
       ],
       "parameters": {
@@ -788,7 +907,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3440,
+        3660,
         -240
       ],
       "parameters": {
@@ -819,7 +938,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        3640,
+        3860,
         -240
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000005",
@@ -849,7 +968,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3840,
+        4060,
         -240
       ],
       "parameters": {
@@ -882,7 +1001,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        3980,
+        4200,
         0
       ],
       "parameters": {
@@ -895,7 +1014,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        4180,
+        4400,
         -360
       ],
       "parameters": {
@@ -911,7 +1030,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        4240,
+        4460,
         -240
       ],
       "parameters": {
@@ -942,7 +1061,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        4440,
+        4660,
         -240
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000006",
@@ -972,7 +1091,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        4640,
+        4860,
         -240
       ],
       "parameters": {
@@ -1005,7 +1124,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        4780,
+        5000,
         0
       ],
       "parameters": {
@@ -1018,7 +1137,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        1780,
+        2000,
         340
       ],
       "parameters": {
@@ -1034,7 +1153,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1840,
+        2060,
         460
       ],
       "parameters": {
@@ -1065,7 +1184,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        2040,
+        2260,
         460
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000007",
@@ -1095,7 +1214,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2240,
+        2460,
         460
       ],
       "parameters": {
@@ -1128,7 +1247,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        2380,
+        2600,
         700
       ],
       "parameters": {
@@ -1141,7 +1260,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        2580,
+        2800,
         340
       ],
       "parameters": {
@@ -1157,7 +1276,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2640,
+        2860,
         460
       ],
       "parameters": {
@@ -1188,7 +1307,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        2840,
+        3060,
         460
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000008",
@@ -1218,7 +1337,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3040,
+        3260,
         460
       ],
       "parameters": {
@@ -1251,7 +1370,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        3180,
+        3400,
         700
       ],
       "parameters": {
@@ -1264,7 +1383,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        3380,
+        3600,
         340
       ],
       "parameters": {
@@ -1280,7 +1399,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3440,
+        3660,
         460
       ],
       "parameters": {
@@ -1311,7 +1430,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        3640,
+        3860,
         460
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000009",
@@ -1341,7 +1460,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3840,
+        4060,
         460
       ],
       "parameters": {
@@ -1374,7 +1493,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        3980,
+        4200,
         700
       ],
       "parameters": {
@@ -1387,7 +1506,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        4180,
+        4400,
         340
       ],
       "parameters": {
@@ -1403,7 +1522,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        4240,
+        4460,
         460
       ],
       "parameters": {
@@ -1434,7 +1553,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        4440,
+        4660,
         460
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-00000000000a",
@@ -1464,7 +1583,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        4640,
+        4860,
         460
       ],
       "parameters": {
@@ -1497,7 +1616,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        4780,
+        5000,
         700
       ],
       "parameters": {
@@ -1510,11 +1629,11 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        4980,
+        5200,
         300
       ],
       "parameters": {
-        "content": "### The run's line in the ledger\nA run that succeeded is written as one line in the data table \"long to shorts runs\": how long each stage took, how many clips it made, and how it ended. Numbers and plain words only.",
+        "content": "### The run's line in the ledger\nA run that succeeded is written as one line in the data table \"long to shorts runs\": how long each stage took, how many clips it made, the quality and the count it was made with (the request's, or Recipe's where the request named none), and how it ended. Numbers and plain words only.",
         "height": 580,
         "width": 680,
         "color": 4
@@ -1526,7 +1645,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        5040,
+        5260,
         460
       ],
       "parameters": {
@@ -1559,7 +1678,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        5260,
+        5480,
         460
       ],
       "onError": "continueRegularOutput",
@@ -1579,8 +1698,8 @@
             "stopped_at": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.state === 'failed' || s.state === 'running')?.id ?? '' }}",
             "error": "={{ $json.body?.error ?? '' }}",
             "format": "={{ $json.body?.result?.format ?? '' }}",
-            "quality": "={{ $('Run requested').first().json.body.input?.quality ?? '' }}",
-            "asked": "={{ $('Run requested').first().json.body.input?.count ?? null }}",
+            "quality": "={{ $('Run requested').first().json.body.input?.quality ?? $('Recipe').first().json.recipe.quality }}",
+            "asked": "={{ $('Run requested').first().json.body.input?.count ?? $('Recipe').first().json.recipe.count }}",
             "clips": "={{ ($json.body?.result?.clips ?? []).length }}",
             "dropped": "={{ ($json.body?.result?.dropped ?? []).length }}",
             "seconds": "={{ $json.body?.startedAt && $json.body?.finishedAt ? Math.round((Date.parse($json.body.finishedAt) - Date.parse($json.body.startedAt)) / 1000) : null }}",
@@ -1770,7 +1889,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        5480,
+        5700,
         460
       ],
       "parameters": {}
@@ -2308,6 +2427,17 @@
       "main": [
         [
           {
+            "node": "Recipe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recipe": {
+      "main": [
+        [
+          {
             "node": "Open the run",
             "type": "main",
             "index": 0
@@ -2475,7 +2605,25 @@
         ],
         [
           {
+            "node": "Wait before asking again",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Stopped at the video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait before asking again": {
+      "main": [
+        [
+          {
+            "node": "Read the video",
             "type": "main",
             "index": 0
           }

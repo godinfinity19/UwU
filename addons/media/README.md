@@ -12,8 +12,8 @@ Dockerfile's checksums), the Cairo font the owner approved for the captions (`fo
 the voice cleaner's tool (`deep-filter`, by checksum), which runs in a second container of the same image that
 has no network at all (ADR-111).
 
-Three kinds of run: `check`, the server check, and `clips`, one YouTube link in and up to three
-vertical captioned clips out, or stories (ADR-105, ADR-141; `uwu_media/kinds/clips.py`, its steps in `uwu_media/clips/`,
+Three kinds of run: `check`, the server check, and `clips`, one YouTube link in and up to five
+vertical captioned clips out (three unless asked), or stories (ADR-105, ADR-141; `uwu_media/kinds/clips.py`, its steps in `uwu_media/clips/`,
 ported from the content-repost prototype); and since 0.5.0 `hooks`, a stories run's stories again with each story's hook
 line burned in under the captions (`uwu_media/kinds/hooks.py`, the burn in `clips/hook.py`, ADR-141 #3), kept in its own
 run's folder under the names a stories run hands out. Since 0.6.0 a clips or stories run may ask for `fhd`, the video's Full HD
@@ -25,7 +25,9 @@ Mbit/s where it was 10 (`ENCODE`, W-162), and a section whose picture is HDR (PQ
 crop and before its scale (`render.tone_map`, W-76); both measured on the owner's own footage (ADR-154). Since 0.10.0 a run
 opened `stepped` waits at a gate before each stage until its workflow asks for that stage, and wakes the stage's own wait
 with what it found (ADR-163); a run opened without it is worked as before, so an engine that still runs the older
-workflows is served as it was.
+workflows is served as it was. Since 0.11.0 (ADR-165) a stage's ask may name its try, and a first stage YouTube would
+not answer wakes its wait with `again` and waits to be asked once more; a clips run may ask how long its clips last
+at least (`seconds`), and a longer clip is encoded under a lower ceiling so its file still passes the clip door.
 
 ## What is here
 
@@ -50,11 +52,13 @@ workflows is served as it was.
 
 ```
 POST /v1/runs   { "kind": "check", "run": { "id", "workflowId", "workflowName", "resumeUrl" }, "input": {} }
-                { "kind": "clips", ..., "input": { "link": "<a YouTube link>", "count": 1-5, "quality": "max" | "fast" }, "stepped": true }
+                { "kind": "clips", ..., "input": { "link": "<a YouTube link>", "count": 1-5, "quality": "max" | "fast" | "fhd",
+                                                   "seconds": 30-240 }, "stepped": true }
                 { "kind": "hooks", ..., "input": { "of": "<an ended stories run's id>", "lines": [{ "n": 1-9, "hook": "…", "destination": "…" }] } }
   202  { "runId", "status", "stages": ["tools", ...] }      the same run id again answers 200 and starts nothing
-POST /v1/runs/<id>/steps/<stage>  { "resumeUrl" }           a stepped run's next stage, asked for: 202 { "runId", "step", "status" },
-                                                            200 when it was asked for before (n8n's retries start nothing twice)
+POST /v1/runs/<id>/steps/<stage>  { "resumeUrl", "try": 1-6, "last": true | false }
+                                                            a stepped run's next stage, asked for: 202 { "runId", "step", "status" },
+                                                            200 when that try was asked for before (n8n's retries start nothing twice)
 POST /v1/runs/<id>/abandon        {}                        a stepped run let go: it fails at its next gate and wakes nobody
 GET  /v1/runs/<id>                                          where the run is; once ended, its result (after a restart too)
 GET  /v1/files/<id>/<name>                                  a file an ended run made: clip-<n>.mp4, its poster clip-<n>.jpg,
@@ -65,6 +69,14 @@ GET  /healthz                                               no key; says only th
 `quality` is how tall a picture the run fetches: `max` (the default, and what any other value means) takes the
 video at up to 2160 lines, so every pixel of a clip's 1080 is the video's own; `fast` takes it at up to 1440 and
 draws it a third larger, and has under half the pixels to fetch and decode.
+
+`seconds` (since 0.11.0, ADR-165) is the least a clip lasts, 30 to 240: its moments are then picked from two seconds
+over it to one and a half times it, a clip whose tightening would take it under it keeps its pauses, and one still
+under it is dropped (`too-short`). Left out, the clips are the ones the service always made, a minute to a minute and
+a half. A length outside that fails the run at its first stage as `bad-length`, before YouTube is asked; stories take
+no length. A longer clip is held under a lower encode ceiling, the most that keeps its file under 190 MiB
+(`render.ceiling`: 16 Mbit/s up to a minute and a half, 8.4 at three minutes, 5.6 at four and a half), and is given
+longer to arrive and to encode (`media.limit`) and its voice longer to come back from the cleaner (`voice.wait_for`).
 
 A clips run's result names its clips by number and length, never by a word of the video:
 `{ "clips": [{ "n", "file", "poster", "preview", "seconds", "bytes", "from", "to", "checks" }], "dropped": [{ "n", "stage", "why" }] }`.
@@ -79,6 +91,17 @@ another kind's plan `unknown-step` (400), and one of a run that has ended, or of
 and `not-stepped` (409). A gate waits ten minutes for its stage (`GATE_SECONDS`): a run whose workflow stopped asking,
 or was let go, fails there as `<stage>: abandoned`. A stepped run keeps its turn while it waits at a gate, so runs are
 still worked one at a time and whole.
+
+**A stage asked for again (since 0.11.0, ADR-165).** An ask may name its try (`try`, 1 to `MOST_TRIES`, 6) and say
+whether it is the workflow's last (`last`). Left out, an ask is the first try and the last, which is how 0.10.0's
+workflow is still served. A stage worked through `Work.tried` whose work fails for a reason that may pass by itself,
+when its ask said more tries follow, does not end the run: it wakes its wait with
+`{ runId, step, outcome: "again", ended: false, error: "<plain-word>", try, findings: {} }`, stays `running`, and
+waits at its gate, ten minutes at most, for the next try. On its last try the failure ends the run as any other
+does. One stage is tried so today, `fetch-info`, and for one word, `youtube-asked-sign-in`: YouTube's check of the
+server's address ("Sign in to confirm you're not a bot"), read from what yt-dlp said in that call and told apart
+from a video that is private or not there (`video-unavailable`). How often to ask and how long to wait between are
+the workflow's to say (its Recipe node).
 
 A clip's small copy (`preview`, null when none was written) is the clip itself at half its size each way and
 never over 1.3 Mbit/s, with a keyframe every second: a page plays that one, where the clip (60 MB and more)

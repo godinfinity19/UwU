@@ -17,7 +17,7 @@ from uwu_media.engine import KEY_HEADER, ResumeError, is_waiting_address, resume
 from uwu_media.progress import Stage
 from uwu_media.reporting import EventLog
 from uwu_media.runs import Failed, Refused, Run, Runs, Work
-from uwu_media.steps import Steps
+from uwu_media.steps import MOST_TRIES, Steps
 
 ENGINE = 'http://n8n:5678'
 KEY = 'k' * 40
@@ -28,22 +28,31 @@ def waiting(run_id: str, n: int = 0) -> str:
     return f'https://n8n.example/webhook-waiting/{run_id}?signature=token-{n}'
 
 
+MAY_PASS = 'asked-to-wait'
+"""A failure that may pass by itself, as a platform's refusal that it lifts a minute later."""
+
+
 class Three:
-    """A kind of three stages, each saying what it found, its second held or failed when a test says so."""
+    """A kind of three stages, each saying what it found, its second held or failed when a test says so. Its first
+    stage may be asked for again: it fails with each of `refusals` in turn before it does its work."""
 
     def __init__(self) -> None:
         self.hold = threading.Event()
         self.hold.set()
         self.in_render = threading.Event()
         self.fail_with: Exception | None = None
+        self.refusals: list[str] = []
 
     def plan(self, given: dict, measured: dict) -> list[Stage]:
         return [Stage('fetch-info', 5), Stage('render', 30), Stage('store', 1)]
 
+    def _read(self) -> dict[str, object]:
+        if self.refusals:
+            raise Failed(self.refusals.pop(0))
+        return {'seconds': 600.0}
+
     def do(self, work: Work) -> dict[str, object]:
-        video: dict[str, object] = {}
-        with work.stage('fetch-info', findings=lambda: {'video': dict(video)}):
-            video['seconds'] = 600.0
+        work.tried('fetch-info', self._read, again={MAY_PASS}, findings=lambda video: {'video': dict(video)})
         with work.stage('render', findings=lambda: {'clips': [{'n': 1, 'dropped': None}]}):
             self.in_render.set()
             self.hold.wait(5)
@@ -229,6 +238,81 @@ class SteppedRunsTest(unittest.TestCase):
             self.runs.abandon('41')
         self.assertEqual(refusal.exception.code, 'ended')
 
+    def test_a_try_that_may_pass_wakes_its_wait_to_be_asked_again_and_the_next_try_goes_on(self) -> None:
+        self.kind.refusals = [MAY_PASS]
+        self.runs.accept(opening())
+        self.runs.ask_step('41', 'fetch-info', waiting('41', 1), last=False)
+        self.assertEqual(self.woken_at(1), ['fetch-info'])
+        self.assertEqual(self.woken[0][2], {'runId': '41', 'step': 'fetch-info', 'outcome': 'again', 'ended': False,
+                                            'error': MAY_PASS, 'try': 1, 'findings': {}})
+        self.assertEqual(self.runs.view('41')['progress']['stages'][0]['state'], 'running', 'the stage is still at work')
+        _, new = self.runs.ask_step('41', 'fetch-info', waiting('41', 1), last=False)
+        self.assertFalse(new, 'the engine trying its first call again starts no second try')
+        self.assertFalse(self.kind.in_render.is_set())
+        run, new = self.runs.ask_step('41', 'fetch-info', waiting('41', 2), attempt=2, last=True)
+        self.assertTrue(new)
+        self.woken_at(2)
+        self.assertEqual(self.woken[1][2], {'runId': '41', 'step': 'fetch-info', 'outcome': 'done', 'ended': False,
+                                            'findings': {'video': {'seconds': 600.0}}})
+        self.assertEqual(run.resume_url, waiting('41', 2), 'the wait of the try asked for last')
+
+    def test_a_last_try_fails_the_run_with_its_word_and_so_does_one_never_said_not_to_be_the_last(self) -> None:
+        # a workflow older than this (0.10.0's) names no try: its one ask is its last, and the run ends as it did
+        for count, (run_id, told) in enumerate((('41', {'last': True}), ('42', {})), start=1):
+            self.kind.refusals = [MAY_PASS]
+            self.runs.accept(opening(run_id))
+            self.runs.ask_step(run_id, 'fetch-info', waiting(run_id, 1), **told)
+            ended = self.finish(count)
+            self.assertEqual((ended.id, ended.status, ended.error), (run_id, 'failed', f'fetch-info: {MAY_PASS}'))
+            self.assertEqual((ended.end_call()[0], ended.end_call()[1]['ended']), ('fetch-info', True))
+        self.assertEqual(self.woken, [], 'no wait is woken to ask again')
+
+    def test_a_failure_that_does_not_pass_by_itself_is_never_asked_for_again(self) -> None:
+        self.kind.refusals = ['bad-link']
+        self.runs.accept(opening())
+        self.runs.ask_step('41', 'fetch-info', waiting('41', 1), last=False)
+        ended = self.finish()
+        self.assertEqual((ended.error, self.woken), ('fetch-info: bad-link', []))
+
+    def test_a_stage_to_be_asked_again_and_never_asked_for_is_abandoned(self) -> None:
+        with mock.patch.object(runs_module, 'GATE_SECONDS', 0.3):
+            self.kind.refusals = [MAY_PASS]
+            self.runs.accept(opening())
+            self.runs.ask_step('41', 'fetch-info', waiting('41', 1), last=False)
+            self.woken_at(1)
+            ended = self.finish()
+        self.assertEqual((ended.status, ended.error, ended.end_call()), ('failed', 'fetch-info: abandoned', None))
+        self.assertEqual([stage['state'] for stage in self.runs.view('41')['progress']['stages']], ['failed', 'pending', 'pending'])
+
+    def test_a_stage_has_its_tries_and_no_more_whatever_its_workflow_says(self) -> None:
+        self.kind.refusals = [MAY_PASS] * (MOST_TRIES + 3)
+        self.runs.accept(opening())
+        for attempt in range(1, MOST_TRIES + 1):
+            self.runs.ask_step('41', 'fetch-info', waiting('41', attempt), attempt=attempt, last=False)
+            if attempt < MOST_TRIES:
+                self.woken_at(attempt)
+        ended = self.finish()
+        self.assertEqual((ended.error, len(self.woken)), (f'fetch-info: {MAY_PASS}', MOST_TRIES - 1))
+
+    def test_a_try_is_named_by_a_whole_number_within_the_tries_and_its_last_in_plain_words(self) -> None:
+        self.runs.accept(opening())
+        for told in ({'attempt': 0}, {'attempt': MOST_TRIES + 1}, {'attempt': True}, {'attempt': '2'}, {'attempt': 1.0},
+                     {'last': 'yes'}, {'last': 1}, {'last': None}):
+            with self.assertRaises(Refused) as refusal:
+                self.runs.ask_step('41', 'fetch-info', waiting('41'), **told)
+            self.assertEqual(refusal.exception.code, 'bad-request', told)
+        with self.assertRaises(Refused) as refusal:
+            self.runs.ask_step('41', 'fetch-info', waiting('41'), attempt=2)
+        self.assertEqual(refusal.exception.code, 'out-of-order', 'a second try is asked for only once the first asked for it')
+        self.runs.abandon('41')
+        self.finish()
+
+    def test_a_run_that_is_not_stepped_tries_its_stage_once(self) -> None:
+        self.kind.refusals = [MAY_PASS]
+        self.runs.accept(opening(stepped=False))
+        ended = self.finish()
+        self.assertEqual((ended.error, self.woken), (f'fetch-info: {MAY_PASS}', []))
+
     def test_a_step_of_a_run_nobody_knows_is_not_found(self) -> None:
         with self.assertRaises(Refused) as refusal:
             self.runs.ask_step('404', 'fetch-info', waiting('404'))
@@ -270,6 +354,28 @@ class StepsTest(unittest.TestCase):
         steps.close()
         self.assertFalse(steps.wait('b', 5), 'a closed gate answers at once')
         self.assertEqual(steps.ask('b'), 'ended')
+
+    def test_a_stage_opened_again_is_let_through_once_more_and_only_by_its_next_try(self) -> None:
+        steps = Steps(['a', 'b'])
+        self.assertEqual(steps.ask('a'), 'asked')
+        self.assertEqual(steps.again('a'), 2)
+        self.assertEqual([steps.ask('a'), steps.ask('a', 1), steps.ask('b'), steps.ask('a', 3)],
+                         ['known', 'known', 'out-of-order', 'out-of-order'],
+                         'a call tried again starts nothing, and nothing passes the one try that is open')
+        self.assertFalse(steps.wait('a', 0.05, 2))
+        self.assertEqual([steps.ask('a', 2), steps.ask('a', 2), steps.ask('b')], ['asked', 'known', 'asked'])
+        self.assertTrue(steps.wait('a', 0.05, 2))
+
+    def test_a_stage_has_its_tries_and_is_opened_no_more_after_them(self) -> None:
+        steps = Steps(['a'], tries=2)
+        steps.ask('a')
+        self.assertEqual(steps.again('a'), 2)
+        self.assertEqual(steps.ask('a', 2), 'asked')
+        self.assertIsNone(steps.again('a'))
+        steps = Steps(['a', 'b'])
+        steps.ask('a')
+        steps.close()
+        self.assertIsNone(steps.again('a'), 'nor once the gates are closed')
 
 
 class WakingAStageTest(unittest.TestCase):
@@ -332,6 +438,17 @@ class StepAddressesTest(unittest.TestCase):
         self.assertEqual(self.call('/v1/runs/41/steps/render', {}), (400, {'error': 'bad-request'}))
         self.assertEqual(self.call('/v1/runs/9/steps/fetch-info', {'resumeUrl': waiting('9')}), (404, {'error': 'not-found'}))
         self.assertEqual(self.call('/v1/runs/41/steps/render', {'resumeUrl': waiting('41', 4)}, key=None), (401, {'error': 'unauthorized'}))
+
+    def test_a_step_names_its_try_and_whether_it_is_the_last(self) -> None:
+        self.kind.refusals = [MAY_PASS]
+        self.call('/v1/runs', opening())
+        self.assertEqual(self.call('/v1/runs/41/steps/fetch-info', {'resumeUrl': waiting('41', 1), 'try': 1, 'last': False})[0], 202)
+        deadline = time.monotonic() + 5
+        while self.call('/v1/runs/41/steps/fetch-info', {'resumeUrl': waiting('41', 2), 'try': 2, 'last': True})[0] == 409 and time.monotonic() < deadline:
+            time.sleep(0.01)  # 409 until the first try has failed and asked for the second
+        self.assertEqual(self.call('/v1/runs/41/steps/fetch-info', {'resumeUrl': waiting('41', 2), 'try': 2, 'last': True})[0], 200, 'known by now')
+        for told in ({'try': 0}, {'try': '2'}, {'last': 'no'}):
+            self.assertEqual(self.call('/v1/runs/41/steps/render', {'resumeUrl': waiting('41', 3), **told}), (400, {'error': 'bad-request'}), told)
 
     def test_a_run_is_abandoned_through_its_own_address(self) -> None:
         self.call('/v1/runs', opening())

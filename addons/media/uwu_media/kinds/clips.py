@@ -42,6 +42,16 @@ from ..runs import OUT, WORK, Failed, Findings, Work
 
 DEFAULT_COUNT, MOST_CLIPS = 3, 5
 SHORTEST_SECONDS, LONGEST_SECONDS = 60.0, 90.0
+"""How long a clip's moment is, unless the run says how long its clips last at least (`seconds`, ADR-165)."""
+LEAST_ASKED_SECONDS, MOST_ASKED_SECONDS = 30.0, 240.0
+"""What a run may ask its clips to last at least. Four minutes at most: a clip may then run to six, and one any
+longer would be held under four megabits a second to stay a file the control plane hands on (`render.ceiling`)."""
+LONGEST_SHARE = 1.5
+"""A moment is at most this many times what its clip was asked to last at least, as a clip of a minute is chosen
+up to a minute and a half."""
+FLOOR_ROOM_SECONDS = 2.0
+"""A moment is chosen this much over what was asked: a clip opens and closes on a word, a little inside its
+moment's ends, and is still as long as it was asked to be."""
 FORMATS = ('clips', 'stories')
 STORY_STYLES = ('highlights', 'passage')
 """How a run's stories are chosen, the first unless the run names another: moments of their own, or one passage
@@ -151,11 +161,36 @@ def _story_count(given: Mapping[str, object]) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MOST_STORIES else DEFAULT_STORIES
 
 
-def _moments(given: Mapping[str, object], facts: youtube.Facts, style: str | None) -> list[pick.Moment]:
-    """The moments a run makes: its clips, or its stories in the style it named."""
+def _seconds(given: Mapping[str, object]) -> float | None:
+    """How long the run's clips were asked to last at least, or None when it was not told: the moments are then the
+    ones the service always chose. A length this service does not make is Failed('bad-length'), a word of its own
+    since whoever set it (a workflow's Recipe, a request) can put it right: a customer who asked for clips of three
+    minutes is never handed clips of one."""
+    value = given.get('seconds')
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not LEAST_ASKED_SECONDS <= value <= MOST_ASKED_SECONDS:
+        raise Failed('bad-length')
+    return float(value)
+
+
+def _length_share(given: Mapping[str, object]) -> float:
+    """How long the run's clips are expected to be, as a share of the clips the stages were measured on: halfway
+    between the shortest and the longest it may make. One when it was not told, or was told a length that is none
+    (that run fails at its first stage, and its plan is never worked)."""
+    try:
+        asked = _seconds(given)
+    except Failed:
+        return 1.0
+    return 1.0 if asked is None else asked * (1 + LONGEST_SHARE) / 2 / MEASURED_CLIP_SECONDS
+
+
+def _moments(given: Mapping[str, object], facts: youtube.Facts, style: str | None, floor: float | None) -> list[pick.Moment]:
+    """The moments a run makes: its clips, each as long as the run asked at least (`floor`) when it did, or its
+    stories in the style it named."""
     if style is None:
-        return pick.pick(facts.words, facts.heatmap, facts.duration, count=_count(given),
-                         shortest=SHORTEST_SECONDS, longest=LONGEST_SECONDS)
+        shortest, longest = (SHORTEST_SECONDS, LONGEST_SECONDS) if floor is None else (floor + FLOOR_ROOM_SECONDS, floor * LONGEST_SHARE)
+        return pick.pick(facts.words, facts.heatmap, facts.duration, count=_count(given), shortest=shortest, longest=longest)
     choose = pick.pick_passage if style == 'passage' else pick.pick_highlights
     return choose(facts.words, facts.heatmap, facts.duration, count=_story_count(given))
 
@@ -223,7 +258,7 @@ class Clips:
     def plan(self, given: Mapping[str, object], measured: Mapping[str, object]) -> list[Stage]:
         stories = given.get('format') == 'stories'
         count = _story_count(given) if stories else _count(given)
-        share = pick.STORY_SECONDS / MEASURED_CLIP_SECONDS if stories else 1.0
+        share = pick.STORY_SECONDS / MEASURED_CLIP_SECONDS if stories else _length_share(given)
         return [Stage(id=name, expected=EXPECTED_ONCE.get(name, EXPECTED_PER_CLIP.get(name, 0.0) * count * share))
                 for name in STAGES]
 
@@ -238,20 +273,27 @@ class Clips:
         # What each stage found is asked for once the stage is done, and only by a stepped run (ADR-163): the
         # names it reads are set inside the stage.
         found = lambda: {'clips': _facts_of(clips, quality)}  # noqa: E731
+        def read() -> tuple[str, str | None, float | None, youtube.Facts]:
+            """What the run asked, read before YouTube is asked anything, and then the video's facts."""
+            video = youtube.video_id(_link(work.given))
+            style = _story_style(work.given)
+            floor = None if style else _seconds(work.given)
+            return video, style, floor, youtube.fetch_facts(video, scratch, self._proxy)
+
         try:
-            with work.stage('fetch-info', lambda: {'video': _video_findings(facts)}):
-                video = youtube.video_id(_link(work.given))
-                style = _story_style(work.given)
-                facts = youtube.fetch_facts(video, scratch, self._proxy)
+            # The one stage its workflow may ask for again (ADR-165): YouTube refuses an address for a while and
+            # then answers it, and how long to wait and how often to ask are the workflow's to say.
+            video, style, floor, facts = work.tried('fetch-info', read, youtube.MAY_PASS, lambda read: {'video': _video_findings(read[3])})
             with work.stage('pick', lambda: {'moments': _moment_findings(moments)}):
-                moments = _moments(work.given, facts, style)
+                moments = _moments(work.given, facts, style, floor)
             clips.extend(Clip(n=i + 1, moment=m, folder=scratch / f'clip-{i + 1}', story=style is not None)
                          for i, m in enumerate(moments))
             self._fetch(work, video, clips, facts.duration, youtube.facts_file(scratch), QUALITY_LINES[quality], found)
-            _each(work, 'words', clips, lambda clip, at: _words(clip, facts.words, log, jobs, run_id), LIGHT_AT_ONCE, found)
+            _each(work, 'words', clips, lambda clip, at: _words(clip, facts.words, log, jobs, run_id, floor), LIGHT_AT_ONCE, found)
             # From here each clip's sound is mastered, one after another, beside the stages that do not need it
             # yet: a clip's render asks for its sound and waits only if it is not ready.
-            ready = {clip.n: sounds.submit(_sound, clip, jobs, log, ended) for clip in clips if clip.failure is None}
+            wait = voice.wait_for(sum(float(clip.facts.get('duration') or 0.0) for clip in clips if clip.voice_job))
+            ready = {clip.n: sounds.submit(_sound, clip, jobs, log, ended, wait) for clip in clips if clip.failure is None}
             _each(work, 'frame', clips, lambda clip, at: _frame(clip, log), LIGHT_AT_ONCE, found)
             for clip in clips:
                 if clip.failure is not None and clip.n in ready:
@@ -358,8 +400,11 @@ def _facts_of(clips: list[Clip], quality: str) -> list[dict[str, object]]:
     } for clip in clips]
 
 
-def _words(clip: Clip, words: list[dict], log: Path, jobs: voice.Jobs, run_id: str) -> None:
+def _words(clip: Clip, words: list[dict], log: Path, jobs: voice.Jobs, run_id: str, floor: float | None = None) -> None:
     """YouTube's words for this section, placed on its own clock, and the edit they make.
+
+    A clip its run asked to last at least `floor` seconds is never made shorter: when tightening its long pauses
+    would leave it under that, they stay as they were said, and a clip still under it is Failed('too-short').
 
     The section's file kept the video's timestamps, so its first one says which second of the video it begins at
     (`clock.origin`); `normalise` then starts the file's clock at zero, and a word spoken at second T of the video
@@ -382,6 +427,10 @@ def _words(clip: Clip, words: list[dict], log: Path, jobs: voice.Jobs, run_id: s
         edit |= {'span': (round(clip.moment.start - clip.origin, 3), round(clip.moment.end - clip.origin, 3)),
                  'longest_pause': math.inf}
     clip.plan = timeline.plan_timeline(clip.facts, local, silences, edit)
+    if floor is not None and clip.plan.output_length < floor:
+        clip.plan = timeline.plan_timeline(clip.facts, local, silences, edit | {'longest_pause': math.inf})
+        if clip.plan.output_length < floor:
+            raise Failed('too-short')
     (clip.folder / 'captions.ass').write_text(clip.plan.ass, encoding='utf-8')
 
 
@@ -400,12 +449,13 @@ def _ask_for_voice(clip: Clip, jobs: voice.Jobs, run_id: str, log: Path) -> None
         clip.voice_job = name
 
 
-def _sound(clip: Clip, jobs: voice.Jobs, log: Path, ended: threading.Event) -> Path:
+def _sound(clip: Clip, jobs: voice.Jobs, log: Path, ended: threading.Event, wait: float = voice.WAIT_SECONDS) -> Path:
     """The clip's sound, mastered ahead of its render: from its cleaned voice when the cleaner gave one back that
     sits on the section's clock, from the section's own sound otherwise. Done on the sound's own thread; a run
-    that has ended while the voice was waited for gets nothing mastered."""
+    that has ended while the voice was waited for gets nothing mastered. `wait` is how long its voice is waited
+    for from when its sound was left (`voice.wait_for`)."""
     assert clip.plan is not None
-    cleaned = _cleaned_voice(clip, jobs, ended)
+    cleaned = _cleaned_voice(clip, jobs, ended, wait)
     if ended.is_set():
         raise Failed('interrupted')
     target = clip.folder / 'sound.wav'
@@ -414,13 +464,13 @@ def _sound(clip: Clip, jobs: voice.Jobs, log: Path, ended: threading.Event) -> P
     return target
 
 
-def _cleaned_voice(clip: Clip, jobs: voice.Jobs, ended: threading.Event) -> Path | None:
+def _cleaned_voice(clip: Clip, jobs: voice.Jobs, ended: threading.Event, wait: float) -> Path | None:
     """The clip's cleaned voice, once the cleaner has answered and the answer sits on the section's clock."""
     if clip.voice_job is None:
         return None
     answered, target = clip.folder / 'cleaned.wav', clip.folder / 'voice.wav'
     try:
-        if not jobs.collect(clip.voice_job, answered, stop=ended):
+        if not jobs.collect(clip.voice_job, answered, wait, stop=ended):
             return None
         voice.accept(clip.folder / 'noisy.wav', answered, target)
     except Failed:

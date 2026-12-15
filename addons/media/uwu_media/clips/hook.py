@@ -19,8 +19,8 @@ from typing import Callable
 from .. import ffmpeg  # the burn's encode, which says how far it is
 from .captions import (ARABIC_CHAR_WIDTH, ARABIC_ROW_PITCH, BLOCK_BOTTOM_FROM_BOTTOM, ENGLISH_CHAR_WIDTH, ENGLISH_ROW_PITCH, FRAME_H,
                        FRAME_W, GRADIENT_TOP, LOOK, ass_time, bgr, clean_text, fitted, head, rows)
-from .media import TIMEOUT_SECONDS
-from .render import ENCODE, PREVIEW_ENCODE, PREVIEW_SIZE, filter_path
+from .media import limit
+from .render import ENCODE, PREVIEW_ENCODE, PREVIEW_SIZE, ceiling, filter_path, with_ceiling
 
 BELOW_CAPTIONS = 48  # the box's top edge, this far under the captions' lowest row
 TEXT_WIDTH = 900  # the widest a row of the line may be drawn, between the story's margins
@@ -43,6 +43,12 @@ W-163). Its ceiling is raised with it, so the finer encode is not held back wher
 BURN_ENCODE = [BURN_QUALITY.get(ENCODE[index - 1], value) if index else value for index, value in enumerate(ENCODE[:ENCODE.index('-c:a')])]
 """The clip's own picture encode (its preset, frame rate, colour and keyframes) at the burn's quality; the sound is
 copied as it is."""
+
+
+def burn_encode(seconds: float) -> list[str]:
+    """BURN_ENCODE for a clip of `seconds`: the burned clip takes the clip's place, so it is held under the ceiling a
+    clip of its length is (`render.ceiling`), which for a clip of up to 90 s is the burn's own."""
+    return with_ceiling(BURN_ENCODE, ceiling(seconds))
 
 
 def _is_arabic(text: str) -> bool:
@@ -100,10 +106,11 @@ def hook_ass(hook: str, destination: str, length: float) -> str:
 
 
 def burn(story: Path, out: Path, hook: str, destination: str, length: float, *, folder: Path, preview: Path | None = None,
-         progress: Callable[[float], None], log: Path, timeout: float = TIMEOUT_SECONDS) -> None:
+         progress: Callable[[float], None], log: Path, timeout: float | None = None) -> None:
     """The finished `story` with its line burned in, written to `out`, saying how far the encode is through
     `progress` (0 to 1). With `preview`, the same encode writes the burned story's small copy there. The line's
-    subtitle file and the burn's graph are kept in `folder`, ffmpeg's own words in `log`."""
+    subtitle file and the burn's graph are kept in `folder`, ffmpeg's own words in `log`. Left to itself the burn is
+    given the time its length allows (`media.limit`)."""
     lines = folder / f'{out.stem}.ass'
     lines.write_text(hook_ass(hook, destination, length), encoding='utf-8')
     burned = f'[0:v]ass={filter_path(lines)}'
@@ -111,5 +118,6 @@ def burn(story: Path, out: Path, hook: str, destination: str, length: float, *, 
     script = folder / f'graph-{out.stem}.txt'
     script.write_text(graph, encoding='utf-8')
     small = ['-map', '[small]', '-map', '0:a', *PREVIEW_ENCODE, str(preview)] if preview is not None else []
-    ffmpeg.run(['-y', '-i', str(story), '-filter_complex_script', str(script), '-map', '[vout]', '-map', '0:a', *BURN_ENCODE,
-                '-c:a', 'copy', '-movflags', '+faststart', str(out), *small], length, progress, log, timeout)
+    ffmpeg.run(['-y', '-i', str(story), '-filter_complex_script', str(script), '-map', '[vout]', '-map', '0:a', *burn_encode(length),
+                '-c:a', 'copy', '-movflags', '+faststart', str(out), *small], length, progress, log,
+               limit(length) if timeout is None else timeout)

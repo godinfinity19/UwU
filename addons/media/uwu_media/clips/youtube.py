@@ -29,6 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ..runs import Failed
 from ..settings import EGRESS_PREFIX
+from .media import limit
 
 VIDEO_ID = re.compile(r'[A-Za-z0-9_-]{11}')
 WATCH_URL = 'https://www.youtube.com/watch?v={}'
@@ -69,6 +70,15 @@ LONGEST_WORD = 0.7  # seconds: a word's end is never later than this after its s
 SHORTEST_VIDEO_SECONDS = 180.0
 LIVE_STATES = frozenset({'is_live', 'is_upcoming', 'post_live'})  # on air, announced, or ended and not yet a video
 LOG_NAME = 'yt-dlp.log'
+LONGEST_SAID = 64 * 1024  # bytes of one call's own words that are read back from the log
+ASKED_TO_SIGN_IN = 'youtube-asked-sign-in'
+SIGN_IN_CHECK = re.compile(r'Sign in to confirm you.{1,3}re not a bot')
+"""YouTube's answer to an address it takes for a program, as yt-dlp passes it on (its apostrophe comes curled or
+straight). It is not about the video: on customer zero (2026-12-15) one public video was refused at 03:27, read at
+03:55 and refused again at 04:08, through the same address, by yt-dlp 2026.10.26 and 2026.12.12 alike."""
+MAY_PASS = frozenset({ASKED_TO_SIGN_IN})
+"""The plain words of `fetch_facts` that may pass by themselves: asked again later, YouTube may answer. Every other
+word is about the video or this server, and asking again changes nothing."""
 HOME_NAME = 'yt-dlp-home'
 KEPT_VARIABLES = ('PATH', 'SYSTEMROOT')  # where programs are found; Windows starts no program without the second
 
@@ -163,9 +173,11 @@ def _id_in(scheme: str, host: str, path: str, query: str) -> str | None:
 def fetch_facts(video_id: str, folder: Path, proxy: str | None, run: Runner = run_ytdlp) -> Facts:
     """What the video offers, in one call that writes its facts and its Arabic automatic captions, not the video.
 
-    Failed: 'no-egress' without the bought address; 'video-unavailable' when yt-dlp fails or writes no facts;
-    'live-video' for a broadcast that is on air, announced, or not yet made a video; 'too-short' under three
-    minutes; 'no-captions' without Arabic automatic captions holding a word.
+    Failed: 'no-egress' without the bought address; 'youtube-asked-sign-in' when YouTube would not answer this
+    address without a sign-in (`MAY_PASS`: the one failure that asking again may cure); 'video-unavailable' when
+    yt-dlp fails for anything else or writes no facts; 'live-video' for a broadcast that is on air, announced, or
+    not yet made a video; 'too-short' under three minutes; 'no-captions' without Arabic automatic captions
+    holding a word.
     """
     url, egress = _watch_url(video_id), _egress(proxy)
     folder.mkdir(parents=True, exist_ok=True)
@@ -174,8 +186,9 @@ def fetch_facts(video_id: str, folder: Path, proxy: str | None, run: Runner = ru
     for stale in (info_file, handed, *caption_files):
         stale.unlink(missing_ok=True)  # what is read below, or handed on, was written by this call
     args = ['yt-dlp', *COMMON_FLAGS, '--proxy', egress, *FACTS_FLAGS, '-o', _template(folder / FACTS_NAME), url]
+    said_before = _log_size(folder)
     if run(args, env=_environment(folder), folder=folder, timeout=FACTS_TIMEOUT_SECONDS) != 0:
-        raise Failed('video-unavailable')
+        raise Failed(ASKED_TO_SIGN_IN if SIGN_IN_CHECK.search(_said_since(folder, said_before)) else 'video-unavailable')
     info = _read_json(info_file)
     if not isinstance(info, dict):
         raise Failed('video-unavailable')
@@ -183,6 +196,24 @@ def fetch_facts(video_id: str, folder: Path, proxy: str | None, run: Runner = ru
     without_page = {key: value for key, value in info.items() if key not in PAGE_KEYS}
     handed.write_text(json.dumps(without_page, ensure_ascii=False), encoding='utf-8')
     return facts
+
+
+def _log_size(folder: Path) -> int:
+    try:
+        return (folder / LOG_NAME).stat().st_size
+    except OSError:
+        return 0
+
+
+def _said_since(folder: Path, start: int) -> str:
+    """What yt-dlp wrote to the folder's log from byte `start` on: one call's own words, never an earlier call's.
+    Read to tell one failure from another, and never passed on: they name paths and the video."""
+    try:
+        with open(folder / LOG_NAME, 'rb') as log:
+            log.seek(start)
+            return log.read(LONGEST_SAID).decode('utf-8', errors='replace')
+    except OSError:
+        return ''
 
 
 def facts_file(folder: Path) -> Path:
@@ -227,7 +258,7 @@ def fetch_section(video_id: str, start: float, end: float, target: Path, proxy: 
     target.unlink(missing_ok=True)  # a file left by an earlier attempt is never taken as this one's
     args = ['yt-dlp', *COMMON_FLAGS, '--proxy', egress, '--download-sections', f'*{start:.3f}-{end:.3f}',
             '-f', picture or section_picture(), *SECTION_FLAGS, *checked, *KEPT_CLOCK, '-o', _template(target), *source]
-    code = run(args, env=_environment(folder), folder=folder, timeout=SECTION_TIMEOUT_SECONDS)
+    code = run(args, env=_environment(folder), folder=folder, timeout=limit(end - start, SECTION_TIMEOUT_SECONDS))
     if code != 0 or not target.is_file() or target.stat().st_size == 0:
         raise Failed('download-failed')
 

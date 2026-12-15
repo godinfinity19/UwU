@@ -7,6 +7,10 @@ A run is worked in one of two ways. A single run works all its stages and wakes 
 A stepped run (ADR-163) is conducted by its workflow: each stage waits at its gate until the workflow asks for it
 (`steps.py`), and wakes that stage's own wait when it ends, with what it found. A stepped run keeps its turn
 while it waits at a gate, so runs are still worked one at a time, whole.
+
+A stage may be one its workflow asks for again (`Work.tried`, ADR-165): when its work fails for a reason that
+may pass by itself, it wakes its wait with `again` instead of ending the run, and waits to be asked for its
+next try. How long to wait before that, and which try is the last, are the workflow's to say.
 """
 
 from __future__ import annotations
@@ -23,12 +27,14 @@ from contextlib import contextmanager
 from datetime import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterator, Mapping, Protocol
+from typing import Callable, Collection, Iterator, Mapping, Protocol, TypeVar
 
 from .engine import is_waiting_address
 from .progress import NAME, Plan, PlanError, Stage
 from .reporting import LOG, utc
-from .steps import ASKED, KNOWN, Steps
+from .steps import ASKED, KNOWN, MOST_TRIES, Steps
+
+Answer = TypeVar('Answer')
 
 # Matched whole (`fullmatch`): a pattern's `$` also matches before a final line break, which would let one through.
 RUN_ID = re.compile(r'[A-Za-z0-9_-]{1,64}')
@@ -113,6 +119,9 @@ class Run:
     """The stage its workflow asked for last: the wait the run's end wakes. None until a stage is asked for."""
     abandoned: bool = False
     """Its workflow let it go, or never asked for its next stage: nothing waits for its end."""
+    last_try: bool = True
+    """Whether the try its workflow asked for last is that stage's last: a failure of it is then the run's,
+    whatever it failed for. True until a workflow says otherwise, as one older than tries never does."""
 
     def event(self) -> dict[str, object]:
         """The run as the control plane's run event names it (`docs/api.md`). A new report every call."""
@@ -154,9 +163,12 @@ class Work:
         home: Path,
         tell: Callable[[], None],
         woke: Callable[[str, dict[str, object]], None] | None = None,
+        again: Callable[[str, str, int], None] | None = None,
     ) -> None:
+        """`woke` wakes the wait of a stage that is done, with what it found; `again` wakes the wait of a stage to
+        be asked for once more, with the plain word its try failed for and that try's number."""
         self.given, self.folder, self.home = run.given, folder, home
-        self._run, self._plan, self._tell, self._woke = run, run.plan, tell, woke
+        self._run, self._plan, self._tell, self._woke, self._again = run, run.plan, tell, woke, again
 
     @contextmanager
     def stage(self, stage_id: str, findings: Findings | None = None) -> Iterator[None]:
@@ -175,6 +187,49 @@ class Work:
         self._plan.done()
         self._tell()
         self._say_done(stage_id, findings)
+
+    def tried(self, stage_id: str, step: Callable[[], Answer], again: Collection[str],
+              findings: Callable[[Answer], dict[str, object]] | None = None) -> Answer:
+        """Work a stage its workflow may ask for again: `step` is its work, and `again` the plain words of the
+        failures that may pass by themselves (a platform that answers otherwise a minute later).
+
+        In a stepped run, a try that fails with one of those words wakes the stage's wait with `again` and the
+        word, and the stage, still at work, waits at its gate for its next try to be asked for. The failure of a
+        try said to be the last, a failure with any other word, and every failure of a run that is not stepped,
+        is the stage's, as in `stage`. `findings` is handed what `step` answered."""
+        self._wait_turn(stage_id)
+        self._plan.start(stage_id)
+        self._tell()
+        try:
+            while True:
+                try:
+                    answer = step()
+                    break
+                except Failed as failure:
+                    if failure.code not in again or not self._asked_again(stage_id, failure.code):
+                        raise
+        except BaseException:
+            self._plan.failed()
+            raise
+        self._plan.done()
+        self._tell()
+        self._say_done(stage_id, (lambda: findings(answer)) if findings else None)
+        return answer
+
+    def _asked_again(self, stage_id: str, word: str) -> bool:
+        """Have the workflow ask for the stage's next try, and wait until it has. False when no next try will be
+        asked for: the run is not stepped, the try that failed was its last, or the stage has had its tries."""
+        run, steps = self._run, self._run.steps
+        if steps is None or self._again is None or run.abandoned or run.last_try:
+            return False
+        following = steps.again(stage_id)
+        if following is None:
+            return False
+        self._again(stage_id, word, following - 1)
+        if steps.wait(stage_id, GATE_SECONDS, following):
+            return True
+        run.abandoned = True  # the workflow let the run go, or never asked: nothing is woken
+        raise Failed('abandoned')
 
     def _wait_turn(self, stage_id: str) -> None:
         steps = self._run.steps
@@ -440,10 +495,14 @@ class Runs:
                 shutil.rmtree(folder / left)  # one that cannot be removed refuses the run: nothing is taken over it
         (folder / 'run.json').write_text(json.dumps(_about(run), ensure_ascii=False), encoding='utf-8')
 
-    def ask_step(self, run_id: str, step: str, address: object) -> tuple[Run, bool]:
+    def ask_step(self, run_id: str, step: str, address: object, attempt: object = 1, last: object = True) -> tuple[Run, bool]:
         """Let a stepped run's stage through, and have its end wake the wait at `address` (`$execution.resumeUrl`).
-        Asked again, the stage is answered as known and starts nothing twice: an engine may try its call again."""
-        if not is_waiting_address(address):
+        Asked again, the stage is answered as known and starts nothing twice: an engine may try its call again.
+
+        `attempt` is which try of the stage this is, 1 unless the stage asked to be asked again (`Work.tried`), and
+        `last` whether its workflow will ask for no other: a try that is not the last may be answered `again`."""
+        a_try = isinstance(attempt, int) and not isinstance(attempt, bool) and 1 <= attempt <= MOST_TRIES
+        if not is_waiting_address(address) or not a_try or not isinstance(last, bool):
             raise Refused('bad-request')
         with self._lock:
             run = self._runs.get(run_id) if RUN_ID.fullmatch(run_id) else None
@@ -451,9 +510,11 @@ class Runs:
                 raise Refused('not-found')
             if not run.stepped:
                 raise Refused('not-stepped')
-            answer = run.steps.ask(step) if run.steps is not None else 'ended'
+            answer = run.steps.ask(step, attempt) if run.steps is not None else 'ended'
             if answer not in (ASKED, KNOWN):
                 raise Refused(answer)
+            if answer == ASKED:
+                run.last_try = last
             if answer == ASKED or step == run.resume_step:  # an earlier stage asked again never takes the wait back
                 run.resume_step, run.resume_url = step, str(address)
                 self._note(run)
@@ -488,9 +549,17 @@ class Runs:
     def _woke(self, run: Run, step: str, findings: dict[str, object]) -> None:
         """Wake the wait of a stepped run's stage that is done. A failure there never stops the run: it waits at its
         next gate, and the workflow that was not woken waits out its limit."""
+        self._wake_with(run, {'runId': run.id, 'step': step, 'outcome': 'done', 'ended': False, 'findings': findings})
+
+    def _woke_again(self, run: Run, step: str, word: str, attempt: int) -> None:
+        """Wake the wait of a stage to be asked for once more: the try that failed, and the plain word it failed
+        for. A wait that is not woken waits out its limit, and the stage its gate's, as after any stage."""
+        self._wake_with(run, {'runId': run.id, 'step': step, 'outcome': 'again', 'ended': False, 'error': word,
+                              'try': attempt, 'findings': {}})
+
+    def _wake_with(self, run: Run, body: dict[str, object]) -> None:
         if self._wake is None:
             return
-        body = {'runId': run.id, 'step': step, 'outcome': 'done', 'ended': False, 'findings': findings}
         try:
             self._wake(run, body)
         except Exception:  # noqa: BLE001
@@ -604,7 +673,8 @@ class Runs:
         status, error = 'failed', 'run: unexpected'
         try:
             beat.start()  # inside the try: a thread that cannot start ends the run as failed, never leaves it running
-            work = Work(run, folder, self._home, lambda: self._say(run), lambda step, found: self._woke(run, step, found))
+            work = Work(run, folder, self._home, lambda: self._say(run), lambda step, found: self._woke(run, step, found),
+                        lambda step, word, attempt: self._woke_again(run, step, word, attempt))
             result = self._kinds[run.kind].do(work)
             status, error = 'succeeded', None
         except Failed as failure:

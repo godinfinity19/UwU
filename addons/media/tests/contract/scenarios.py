@@ -126,7 +126,7 @@ def start(key: str, kind: str, given: dict[str, object]) -> tuple[int, dict[str,
 
 
 def scenario_succeeds(key: str, engine: Engine) -> None:
-    status, answer, took = start(key, 'clips', {'seconds': 1, 'quality': 'max', 'count': 2})
+    status, answer, took = start(key, 'clips', {'stage_seconds': 1, 'quality': 'fhd', 'count': 2})
     run_id = str(answer.get('runId', ''))
     check(status == 202 and run_id.isdigit(), f'a clips run is started: {status} {answer}')
     check(took < 3, f'the start door answers before the run\'s waits ({took:.1f} s)')
@@ -144,14 +144,14 @@ def scenario_succeeds(key: str, engine: Engine) -> None:
     if line:
         check(line.get('outcome') == 'succeeded' and line.get('stopped_at') == '', f'as succeeded: {line.get("outcome")}')
         check(line.get('clips') == 2 and line.get('dropped') == 0, f'with its clips: {line.get("clips")} made, {line.get("dropped")} dropped')
-        check(line.get('quality') == 'max' and line.get('asked') == 2, f'with what it was asked: {line.get("quality")}, {line.get("asked")}')
+        check(line.get('quality') == 'fhd' and line.get('asked') == 2, f'with what it was asked: {line.get("quality")}, {line.get("asked")}')
         check(all(isinstance(line.get(c), (int, float)) for c in TIMED), 'with each stage\'s seconds')
         check(isinstance(line.get('seconds'), (int, float)) and line['seconds'] >= 8, f'and its whole time: {line.get("seconds")} s')
     check(engine.execution(run_id) is None, 'its execution is not kept')
 
 
 def scenario_fails(key: str, engine: Engine) -> None:
-    status, answer, _ = start(key, 'clips', {'seconds': 1, 'fail_at': 'render'})
+    status, answer, _ = start(key, 'clips', {'stage_seconds': 1, 'fail_at': 'render'})
     run_id = str(answer.get('runId', ''))
     view = follow(key, run_id)
     check(view.get('status') == 'failed' and view.get('error') == 'render: injected', f'a run that fails at render ends so: {view.get("error")}')
@@ -166,7 +166,7 @@ def scenario_fails(key: str, engine: Engine) -> None:
 
 
 def scenario_let_go(key: str, engine: Engine) -> None:
-    status, answer, _ = start(key, 'clips', {'seconds': 1, 'refuse_step': 'words'})
+    status, answer, _ = start(key, 'clips', {'stage_seconds': 1, 'refuse_step': 'words'})
     run_id = str(answer.get('runId', ''))
     view = follow(key, run_id)
     check(view.get('status') == 'failed' and view.get('error') == 'words: abandoned',
@@ -178,17 +178,67 @@ def scenario_let_go(key: str, engine: Engine) -> None:
     check(kept is not None and kept[0] == 'error', f'its execution is kept, as failed: {kept}')
 
 
+def stand_in(view: dict[str, object]) -> dict[str, object]:
+    """What the stand-in says back of a clips run that succeeded: what it was given and how often its first stage was tried."""
+    result = view.get('result')
+    said = result.get('standIn') if isinstance(result, dict) else None
+    return said if isinstance(said, dict) else {}
+
+
+def clips_of(view: dict[str, object]) -> int:
+    result = view.get('result')
+    clips = result.get('clips') if isinstance(result, dict) else None
+    return len(clips) if isinstance(clips, list) else -1
+
+
 def scenario_quick(key: str, engine: Engine) -> None:
-    status, answer, _ = start(key, 'clips', {'seconds': 0, 'count': 1})
+    status, answer, _ = start(key, 'clips', {'stage_seconds': 0})
     run_id = str(answer.get('runId', ''))
     view = follow(key, run_id)
     check(view.get('status') == 'succeeded', f'stages that end before their waits are reached still wake them: {view.get("status")} {view.get("error")}')
+    said = stand_in(view)
+    check(said.get('quality') == 'max' and clips_of(view) == 3 and said.get('seconds') is None,
+          f'a run that names no quality, count or length is given the recipe\'s: {said.get("quality")}, {clips_of(view)} clips, length {said.get("seconds")}')
+    check(said.get('tries') == 1, f'and its first stage is asked for once: {said.get("tries")}')
     line = settled(engine, run_id, True)
     check(line is not None and line.get('outcome') == 'succeeded', 'and the run is written as succeeded')
+    check(line is not None and line.get('quality') == 'max' and line.get('asked') == 3,
+          f'with what it was made with: {line and (line.get("quality"), line.get("asked"))}')
+
+
+def scenario_asked_again(key: str, engine: Engine) -> None:
+    """The contract's engine has its Recipe set to ask again after 5 seconds (run.sh), as often as the document says."""
+    status, answer, _ = start(key, 'clips', {'stage_seconds': 0, 'count': 1, 'again': 2, 'seconds': 180})
+    run_id = str(answer.get('runId', ''))
+    view = follow(key, run_id)
+    check(view.get('status') == 'succeeded', f'a first stage that may not be read yet is asked for again until it is: {view.get("status")} {view.get("error")}')
+    said = stand_in(view)
+    check(said.get('tries') == 3, f'once for each time it said so, and once more: {said.get("tries")} tries')
+    check(said.get('seconds') == 180, f'and what the request names reaches the service as it came: length {said.get("seconds")}')
+    line = settled(engine, run_id, True)
+    check(line is not None and line.get('outcome') == 'succeeded', 'the run is written as succeeded')
+    check(line is not None and isinstance(line.get('seconds'), (int, float)) and line['seconds'] >= 14,
+          f'having waited between its tries, longer each time (5 s, then 10 s): {line and line.get("seconds")} s in all')
+    check(engine.execution(run_id) is None, 'its execution is not kept')
+
+
+def scenario_asked_too_often(key: str, engine: Engine) -> None:
+    status, answer, _ = start(key, 'clips', {'stage_seconds': 0, 'again': 9})
+    run_id = str(answer.get('runId', ''))
+    view = follow(key, run_id)
+    check(view.get('status') == 'failed' and view.get('error') == 'fetch-info: stand-in-not-yet',
+          f'a first stage that is never ready stops the run at the recipe\'s last try, in the service\'s own word: {view.get("error")}')
+    line = settled(engine, run_id, True)
+    check(line is not None and line.get('outcome') == 'failed' and line.get('stopped_at') == 'fetch-info',
+          f'its line says where it stopped: {line and (line.get("stopped_at"), line.get("error"))}')
+    check(line is not None and isinstance(line.get('seconds'), (int, float)) and line['seconds'] >= 29,
+          f'after four tries, having waited 5, 10 and 15 seconds between them: {line and line.get("seconds")} s in all')
+    kept = engine.execution(run_id)
+    check(kept is not None and kept[0] == 'error', f'its execution is kept, as failed: {kept}')
 
 
 def scenario_burn(key: str, engine: Engine) -> None:
-    status, answer, took = start(key, 'hooks', {'seconds': 1})
+    status, answer, took = start(key, 'hooks', {'stage_seconds': 1})
     run_id = str(answer.get('runId', ''))
     check(status == 202 and took < 3, f'a burn is started ({status}, {took:.1f} s)')
     view = follow(key, run_id)
@@ -206,7 +256,8 @@ def scenario_unknown(key: str, engine: Engine) -> None:
 def main() -> int:
     key = Path(sys.argv[1]).read_text(encoding='ascii').strip()
     engine = Engine(sys.argv[2])
-    for scenario in (scenario_succeeds, scenario_fails, scenario_let_go, scenario_quick, scenario_burn, scenario_unknown):
+    for scenario in (scenario_succeeds, scenario_fails, scenario_let_go, scenario_quick, scenario_asked_again, scenario_asked_too_often,
+                     scenario_burn, scenario_unknown):
         print(f'== {scenario.__name__.removeprefix("scenario_")}', flush=True)
         scenario(key, engine)
     print(f'{len(failures)} failed' if failures else 'every check passed', flush=True)

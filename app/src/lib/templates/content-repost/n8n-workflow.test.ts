@@ -36,9 +36,12 @@ const conditionsOf = (name: string): { leftValue: string; rightValue: unknown; o
   (param(byName(name), 'conditions') as { conditions: { leftValue: string; rightValue: unknown; operator: { type: string } }[] }).conditions;
 
 /** Every node kind the workflow may use. A node that runs code, a command or a query is not one of them. */
-const ALLOWED = ['webhook', 'httpRequest', 'respondToWebhook', 'wait', 'if', 'switch', 'noOp', 'stopAndError', 'errorTrigger', 'dataTable', 'stickyNote'].map(
+const ALLOWED = ['webhook', 'httpRequest', 'respondToWebhook', 'wait', 'if', 'switch', 'set', 'noOp', 'stopAndError', 'errorTrigger', 'dataTable', 'stickyNote'].map(
   (kind) => `n8n-nodes-base.${kind}`,
 );
+/** The engine's own settings (ADR-165): the one node that sets values, and the stage its tries are for. */
+const RECIPE = 'Recipe';
+const ASKED_AGAIN = { stage: 'fetch-info', pause: 'Wait before asking again' };
 const DOORS = ['uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip'];
 const ENDED = 'How did the run end?';
 const LEDGER_OPENED = 'Open the ledger';
@@ -118,8 +121,12 @@ describe('the Long to Shorts workflow for n8n', () => {
 
   it('never has a key sent to it: every door and every wait checks a token signed with a stored key', () => {
     // measured on customer zero's n8n (2026-11-11): a header key was in its database in clear, for every run it kept
-    const waits = working.filter((n) => n.type === 'n8n-nodes-base.wait');
+    // every wait but the one that waits for time alone, which nothing wakes and which holds no key
+    const waits = working.filter((n) => n.type === 'n8n-nodes-base.wait' && n.name !== ASKED_AGAIN.pause);
     expect(waits.length).toBeGreaterThan(0);
+    expect(working.filter((n) => n.type === 'n8n-nodes-base.wait')).toHaveLength(waits.length + 1);
+    expect(byName(ASKED_AGAIN.pause).parameters).toMatchObject({ resume: 'timeInterval', unit: 'seconds' });
+    expect('credentials' in byName(ASKED_AGAIN.pause)).toBe(false);
     for (const wait of waits) {
       expect(wait.parameters).toMatchObject({ resume: 'webhook', httpMethod: 'POST', incomingAuthentication: 'jwtAuth', responseMode: 'onReceived', limitWaitTime: true });
       expect((wait as { credentials?: unknown }).credentials).toEqual({ jwtAuth: { id: 'uwuResumeKey0001', name: 'UwU resume key' } });
@@ -149,8 +156,9 @@ describe('the Long to Shorts workflow for n8n', () => {
 
   it('opens a run with exactly what the service reads, stepped when it is a clips run', () => {
     const body = String(param(byName('Open the run'), 'jsonBody'));
-    for (const member of ['kind: $json.body.kind', 'id: $execution.id', 'workflowId: $workflow.id', 'workflowName: $workflow.name',
-      'resumeUrl: $execution.resumeUrl', 'input: $json.body.input ?? {}', "stepped: $json.body.kind === 'clips'"]) {
+    const request = "$('Run requested').first().json.body";
+    for (const member of [`kind: ${request}.kind`, 'id: $execution.id', 'workflowId: $workflow.id', 'workflowName: $workflow.name',
+      'resumeUrl: $execution.resumeUrl', `stepped: ${request}.kind === 'clips'`]) {
       expect(body).toContain(member);
     }
     const service = fromRepo('addons/media/uwu_media/runs.py');
@@ -158,6 +166,65 @@ describe('the Long to Shorts workflow for n8n', () => {
       "body.get('input')", "body.get('stepped', False)"]) {
       expect(service).toContain(read);
     }
+  });
+
+  it('keeps the engine’s own settings in one node of plain values, which a clips run takes where its request names none', () => {
+    const recipe = byName(RECIPE);
+    expect(working.filter((n) => n.type === 'n8n-nodes-base.set')).toEqual([recipe]);
+    expect(next('Run requested')).toBe(RECIPE);
+    expect(next(RECIPE)).toBe('Open the run');
+    const fields = (param(recipe, 'assignments') as { assignments: { name: string; value: unknown; type: string }[] }).assignments;
+    // values a person types, never an expression: a setting is read as it stands
+    expect(fields.map((f) => [f.name, f.value, f.type])).toEqual([
+      ['recipe.quality', 'max', 'string'],
+      ['recipe.count', 3, 'number'],
+      ['recipe.seconds', 0, 'number'],
+      ['recipe.youtubeTries', 4, 'number'],
+      ['recipe.youtubeWaitSeconds', 45, 'number'],
+    ]);
+    // the request's own choices are laid over the recipe's, for a clips run alone; no length is sent while the recipe names none
+    const body = String(param(byName('Open the run'), 'jsonBody'));
+    const [request, own] = ["$('Run requested').first().json.body", "$('Recipe').first().json.recipe"];
+    expect(body).toContain(
+      `input: ${request}.kind === 'clips' ? Object.assign({ quality: ${own}.quality, count: ${own}.count }, ${own}.seconds > 0 ? { seconds: ${own}.seconds } : {}, ${request}.input ?? {}) : ${request}.input ?? {}`,
+    );
+    // the service's own defaults are the recipe's, and it reads each of the three by that name (`kinds/clips.py`)
+    const kind = fromRepo('addons/media/uwu_media/kinds/clips.py');
+    expect(kind).toContain("DEFAULT_QUALITY = 'max'");
+    expect(kind).toContain('DEFAULT_COUNT, MOST_CLIPS = 3, 5');
+    for (const read of ["given.get('quality', DEFAULT_QUALITY)", "given.get('count', DEFAULT_COUNT)", "given.get('seconds')"]) expect(kind).toContain(read);
+  });
+
+  it('asks for the video again when the service says so, waiting longer each time, as often as the recipe says', () => {
+    const first = conducted()[0];
+    if (!first?.goOn) throw new Error('the clips run has no first stage that decides');
+    expect(first.stage).toBe(ASKED_AGAIN.stage);
+    // the service: the one stage that may answer `again`, what it wakes its wait with, and the tries it lets through
+    expect(fromRepo('addons/media/uwu_media/kinds/clips.py')).toContain(`work.tried('${ASKED_AGAIN.stage}', read, youtube.MAY_PASS`);
+    const runs = fromRepo('addons/media/uwu_media/runs.py');
+    expect(runs).toContain("'outcome': 'again', 'ended': False");
+    expect(fromRepo('addons/media/uwu_media/api.py')).toContain("asked.get('try', 1), asked.get('last', True)");
+    const most = /^MOST_TRIES = (\d+)$/m.exec(fromRepo('addons/media/uwu_media/steps.py'))?.[1];
+    expect(most).toBeDefined();
+    // each ask names its try, and says it is the last at the recipe's number, or the service's when that is lower
+    const body = String(param(first.ask, 'jsonBody'));
+    expect(body).toContain('try: $runIndex + 1');
+    expect(body).toContain(`last: $runIndex + 1 >= Math.min(${most}, Math.max(1, Number($('Recipe').first().json.recipe.youtubeTries) || 1))`);
+    // three ways on from the stage's wait, each named on the canvas
+    expect(first.goOn.type).toBe('n8n-nodes-base.switch');
+    const rules = (param(first.goOn, 'rules') as { values: { outputKey: string; conditions: { conditions: { leftValue: string; rightValue: string }[] } }[] }).values;
+    expect(rules.map((r) => [r.outputKey, r.conditions.conditions[0]?.leftValue, r.conditions.conditions[0]?.rightValue])).toEqual([
+      ['done', "={{ $json.body?.outcome ?? 'no-answer' }}", 'done'],
+      ['again', "={{ $json.body?.outcome ?? 'no-answer' }}", 'again'],
+      ['stop', "={{ ['done', 'again'].includes($json.body?.outcome ?? 'no-answer') ? 'answered' : 'stop' }}", 'stop'],
+    ]);
+    expect(next(first.goOn.name, 1)).toBe(ASKED_AGAIN.pause);
+    expect(next(ASKED_AGAIN.pause)).toBe(first.ask.name);
+    // the pause grows with each try and stays well inside the time the service waits at a gate to be asked
+    const pause = String(param(byName(ASKED_AGAIN.pause), 'amount'));
+    expect(pause).toBe("={{ Math.min(300, Math.max(5, Number($('Recipe').first().json.recipe.youtubeWaitSeconds) || 45) * ($runIndex + 1)) }}");
+    const gate = Number(/^GATE_SECONDS = ([\d.]+)$/m.exec(runs)?.[1]);
+    expect(gate).toBeGreaterThanOrEqual(2 * 300);
   });
 
   it('answers the start door with the run’s id, or with the service’s refusal, and fails a refused run where the owner reads it', () => {
@@ -188,10 +255,13 @@ describe('the Long to Shorts workflow for n8n', () => {
 
   it('goes on only when a stage says it is done, and stops at that stage’s own node on any other answer, or none', () => {
     const stages = conducted();
-    for (const { ask, wait, goOn } of stages.slice(0, -1)) {
+    for (const { stage, ask, wait, goOn } of stages.slice(0, -1)) {
       expect(goOn).not.toBeNull();
-      expect(conditionsOf((goOn as Node).name)).toMatchObject([{ leftValue: "={{ $json.body?.outcome ?? 'no-answer' }}", rightValue: 'done' }]);
-      const stopped = byName(next((goOn as Node).name, 1) ?? '');
+      // the stage that may be asked for again decides three ways (its own test); every other one, two
+      const again = stage === ASKED_AGAIN.stage;
+      if (!again) expect(conditionsOf((goOn as Node).name)).toMatchObject([{ leftValue: "={{ $json.body?.outcome ?? 'no-answer' }}", rightValue: 'done' }]);
+      expect(outputs((goOn as Node).name)).toHaveLength(again ? 3 : 2);
+      const stopped = byName(next((goOn as Node).name, again ? 2 : 1) ?? '');
       expect(stopped.type).toBe('n8n-nodes-base.stopAndError');
       expect(stopped.name).toMatch(/^Stopped at /);
       // the service's own word when it gave one; otherwise which call went unanswered, and for how long
@@ -338,6 +408,10 @@ describe('the ledger of runs, a data table inside n8n', () => {
     const lines = JSON.stringify(LINE_WRITERS.map((name) => param(byName(name), 'columns')));
     expect([...lines.matchAll(/\.input\?\.(\w+)/g)].map((match) => match[1]).sort()).toEqual(['count', 'quality']);
     expect(lines).not.toMatch(/link|title|channel|video/i);
+    // a run that named neither was made with the recipe's, and its line says so (ADR-165)
+    const made = (param(byName("Write the run's line"), 'columns') as { value: Record<string, string> }).value;
+    expect(made.quality).toBe("={{ $('Run requested').first().json.body.input?.quality ?? $('Recipe').first().json.recipe.quality }}");
+    expect(made.asked).toBe("={{ $('Run requested').first().json.body.input?.count ?? $('Recipe').first().json.recipe.count }}");
   });
 
   it('times each stage by the service’s own clock, one column a stage', () => {
@@ -373,14 +447,15 @@ describe('the canvas the owner reads in n8n (BUG-54)', () => {
 
   it('gives each stage its own note, and every link points right but the one from the first lane to the second', () => {
     for (const { ask, wait, goOn } of conducted()) {
-      const parts = [ask, wait, ...(goOn ? [goOn, byName(next(goOn.name, 1) ?? '')] : [])];
+      const parts = [ask, wait, ...(goOn ? [goOn, ...outputs(goOn.name).slice(1).map((out) => byName(out[0]?.node ?? ''))] : [])];
       const holders = notes.filter((note) => parts.every((part) => holds(noteBox(note), footprint(part))));
       expect(holders.map((note) => note.name), ask.name).toHaveLength(1);
       expect(String(param(holders[0] as Node, 'content'))).toMatch(new RegExp(`^### \\d\\. ${ask.name}`));
     }
     const links = Object.entries(document.connections).flatMap(([from, out]) => out.main.flat().map((link) => [from, link.node] as const));
     const back = links.filter(([from, to]) => at(byName(to))[0] <= at(byName(from))[0]);
-    expect(back).toEqual([['Go on after the words?', 'Find the presenter']]);
+    // and the one that goes back to ask YouTube again (ADR-165)
+    expect(back).toEqual([[ASKED_AGAIN.pause, 'Read the video'], ['Go on after the words?', 'Find the presenter']]);
   });
 });
 

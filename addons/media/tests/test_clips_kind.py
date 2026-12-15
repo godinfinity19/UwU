@@ -54,6 +54,7 @@ class Cleaner:
         self.asked: list[str] = []
         self.forgotten: list[str] = []
         self.stops: list = []
+        self.waits: list[float] = []
 
     def open(self) -> bool:
         return self.there
@@ -66,6 +67,7 @@ class Cleaner:
     def collect(self, name: str, target: Path, timeout: float = 0.0, stop=None) -> bool:
         self.calls.append(f'collect:{name}')
         self.stops.append(stop)
+        self.waits.append(timeout)
         if int(name.rsplit('-', 1)[1]) in self.fails:
             return False
         Path(target).write_bytes(b'cleaned')
@@ -515,6 +517,106 @@ class ClipsKindTest(unittest.TestCase):
         self.assertEqual(found['inspect']['clips'][0]['seconds'], result['clips'][0]['seconds'])
         self.assertNotIn('كلمة', json.dumps(woken, ensure_ascii=False), 'never a word of the video, nor a chapter\'s title')
         self.assertNotIn('فصل', json.dumps(woken, ensure_ascii=False))
+
+    def test_a_video_youtube_would_not_answer_is_read_again_when_its_workflow_asks_for_the_next_try(self):
+        clips, run, folder, _ = self.start(Steps(count=1), given={'link': LINK, 'count': 1})
+        answered, refusals = kind.youtube.fetch_facts, [Failed(kind.youtube.ASKED_TO_SIGN_IN)]
+
+        def facts(video, scratch, proxy, **kw):
+            if refusals:
+                raise refusals.pop()
+            return answered(video, scratch, proxy, **kw)
+
+        run.stepped, run.steps, run.last_try = True, Gates(run.plan.names()), False
+        run.steps.ask('fetch-info')
+        asked: list[tuple[str, str, int]] = []
+
+        def again(step, word, attempt):
+            asked.append((step, word, attempt))
+            run.steps.ask(step, attempt + 1)  # the workflow asks for the next try,
+            for name in run.plan.names()[1:]:
+                run.steps.ask(name)  # and for every stage after it: the run flows through its gates
+
+        work = Work(run, folder, self.home, lambda: None, lambda step, found: None, again)
+        with mock.patch.object(kind.youtube, 'fetch_facts', facts):
+            result = clips.do(work)
+        self.assertEqual(asked, [('fetch-info', 'youtube-asked-sign-in', 1)])
+        self.assertEqual([clip['n'] for clip in result['clips']], [1])
+
+    def test_a_run_told_how_long_its_clips_last_at_least_picks_them_so_and_is_planned_for_their_length(self):
+        picked: list[dict] = []
+        long = SimpleNamespace(start=6.0, end=206.0, intervals=[], ass='[Script Info]', output_length=195.0, tightened_seconds=5.0)
+        told = {'link': LINK, 'count': 1, 'seconds': 180}
+        clips, run, folder, work = self.start(Steps(count=1), given=told)
+        with mock.patch.object(kind.pick, 'pick', lambda *a, **k: picked.append(k) or moments(1)), \
+                mock.patch.object(kind.timeline, 'plan_timeline', lambda *a: long):
+            result = clips.do(work)
+        # a little over what was asked, so the clip is still that long once it opens and closes on a word; and at
+        # most half as long again, as a clip of a minute is chosen up to a minute and a half
+        self.assertEqual((picked[0]['shortest'], picked[0]['longest'], result['clips'][0]['seconds']), (182.0, 270.0, 195.0))
+        render = lambda stages: next(stage.expected for stage in stages if stage.id == 'render')  # noqa: E731
+        untold = {'link': LINK, 'count': 1}
+        self.assertEqual(render(clips.plan(told, {})), render(clips.plan(untold, {})) * 225 / kind.MEASURED_CLIP_SECONDS,
+                         'planned for clips halfway between the shortest and the longest it may make')
+        clips, run, folder, work = self._again(Steps(count=1), given=untold)
+        with mock.patch.object(kind.pick, 'pick', lambda *a, **k: picked.append(k) or moments(1)):
+            clips.do(work)
+        self.assertEqual((picked[1]['shortest'], picked[1]['longest']), (60.0, 90.0), 'untold, the moments it always chose')
+
+    def test_a_clip_tightening_would_leave_shorter_than_asked_keeps_its_pauses_and_one_still_shorter_is_dropped(self):
+        lengths = {False: 176.5, True: 183.1}  # with its long pauses tightened, and with every pause as it was said
+        plans: list[bool] = []
+
+        def plan(facts, words, silences, edit):
+            kept = edit.get('longest_pause') == math.inf
+            plans.append(kept)
+            return SimpleNamespace(start=6.0, end=189.1, intervals=[], ass='[Script Info]', output_length=lengths[kept],
+                                   tightened_seconds=0.0 if kept else 6.6)
+
+        told = {'link': LINK, 'count': 1, 'seconds': 180}
+        clips, run, folder, work = self.start(Steps(count=1), given=told)
+        with mock.patch.object(kind.timeline, 'plan_timeline', plan):
+            result = clips.do(work)
+        self.assertEqual((plans, result['clips'][0]['seconds']), ([False, True], 183.1))
+        lengths[True] = 179.2  # under what was asked even so: no clip shorter than asked is ever made
+        clips, run, folder, work = self._again(Steps(count=1), given=told)
+        with mock.patch.object(kind.timeline, 'plan_timeline', plan), self.assertRaises(Failed) as failed:
+            clips.do(work)
+        self.assertEqual((failed.exception.code, run.plan.stopped_in()), ('too-short', 'words'))
+        plans.clear()  # untold, a clip is tightened as it always was, whatever length that leaves it
+        clips, run, folder, work = self._again(Steps(count=1), given={'link': LINK, 'count': 1})
+        with mock.patch.object(kind.timeline, 'plan_timeline', plan):
+            clips.do(work)
+        self.assertEqual(plans, [False])
+
+    def test_a_length_this_service_does_not_make_fails_the_run_before_youtube_is_asked(self):
+        for wrong in (29, 241, '180', True, [180, 240], float('nan')):
+            asked: list[tuple] = []
+            given = {'link': LINK, 'seconds': wrong}
+            clips, run, folder, work = self._again(Steps(count=1), given=given)
+            with mock.patch.object(kind.youtube, 'fetch_facts', lambda *a, **k: asked.append(a)), self.assertRaises(Failed) as failed:
+                clips.do(work)
+            self.assertEqual((failed.exception.code, asked), ('bad-length', []), repr(wrong))
+            self.assertEqual([stage.expected for stage in clips.plan(given, {})], [stage.expected for stage in clips.plan({'link': LINK}, {})],
+                             'a run is planned as it is taken, before what it asked is read: its plan is the plain one')
+
+    def test_stories_keep_their_own_length_whatever_length_the_run_names(self):
+        picked: list[dict] = []
+        given = {'link': LINK, 'format': 'stories', 'count': 2, 'seconds': 180}
+        clips, run, folder, work = self.start(Steps(count=2), given=given)
+        with mock.patch.object(kind.pick, 'pick_highlights', lambda *a, **k: picked.append(k) or stories(2)):
+            clips.do(work)
+        self.assertEqual(picked, [{'count': 2}])
+
+    def test_the_voices_of_a_run_are_waited_for_as_long_as_cleaning_them_all_may_take(self):
+        # the cleaner cleans one sound at a time, so the last clip's voice comes back after every one before it: a
+        # wait that is the same whatever was left would give up on the last voices of a run of long clips
+        steps = Steps(count=2)
+        clips, run, folder, work = self.start(steps, given={'link': LINK, 'count': 2})
+        left: list[float] = []
+        with mock.patch.object(kind.voice, 'wait_for', lambda seconds: left.append(seconds) or 777.0):
+            clips.do(work)
+        self.assertEqual((left, steps.cleaner.waits), ([160.0], [777.0, 777.0]), 'two sections of 80 s were left together')
 
     def test_the_poster_is_taken_where_its_choice_says_and_the_result_and_the_facts_say_where(self):
         steps = Steps(count=2)

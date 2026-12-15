@@ -296,9 +296,12 @@ describe('askToBurn', () => {
     expect(bodyOf(calls[0])).toEqual({ kind: 'hooks', input: { of: '42', lines: LINES } });
     expect(tokenOf(calls[0]).sub).toBe('run');
     expectNoKey(calls[0]);
-    // the run workflow hands a request's kind and input on as they came: no step of it changes for a new kind
+    // the run workflow hands a request's kind on as it came, and the input of any run but a clips run too (a clips
+    // run's is laid over the engine's own recipe, ADR-165): no step of it changes for a new kind
     const start = runDocument.nodes.find((node) => node.name === 'Open the run');
-    expect(JSON.stringify(start?.parameters)).toContain('kind: $json.body.kind');
+    const request = "$('Run requested').first().json.body";
+    expect(JSON.stringify(start?.parameters)).toContain(`kind: ${request}.kind`);
+    expect(JSON.stringify(start?.parameters)).toContain(`: ${request}.input ?? {}, stepped:`);
   });
 
   it('sends nothing for a run id the media service would not take, nor for no line at all', async () => {
@@ -529,6 +532,13 @@ describe('askForClip', () => {
       const picture = (Number(maxrate) * 1e6 * seconds + Number(bufsize) * 1e6) / 8;
       expect((picture + sound) * containerShare).toBeLessThan(MAX_CLIP_BYTES);
     }
+    // a run may ask for longer clips (ADR-165): each is then held under a lower ceiling, the most that keeps its
+    // file inside the service's own limit (`render.ceiling`, whose test does the sums), and that limit is under ours
+    const limit = /^CLIP_BYTES = (\d+) \* 1024 \* 1024$/m.exec(media('clips/render.py'));
+    if (!limit) throw new Error('the media service no longer names what a clip may weigh as this test reads it');
+    expect(Number(limit[1]) * 1024 * 1024 * containerShare).toBeLessThan(MAX_CLIP_BYTES);
+    expect(media('clips/render.py')).toContain("'-map', '[vout]', '-map', '1:a', *encode(length)");
+    expect(media('clips/hook.py')).toContain("'-map', '[vout]', '-map', '0:a', *burn_encode(length)");
   });
 
   it('answers a clip the engine did not find, a refused token and a redirect as values', async () => {
