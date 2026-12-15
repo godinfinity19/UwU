@@ -1,22 +1,24 @@
+import type { Failure } from '@/lib/action-result';
 import { reportTrouble } from '@/lib/observability/client';
 import { isFromEarlierBuild } from '@/lib/stale-build';
 
-import { sendUntilAnswered, type FailedTry } from './send-model';
+import { sendUntilAnswered, unansweredAnswer, type FailedTry } from './send-model';
 
 /**
  * One request of a publish window, sent from the browser until something answers it (`sendUntilAnswered`, ISSUES
  * `BUG-59`): sent again after a pause when it got no answer at all, never when the page is from an earlier build
- * (only a reload cures that), and told to the error tracker whenever a try went unanswered. Null when none was
- * answered: each of its accounts then says to look before sending again.
+ * (only a reload cures that), and told to the error tracker whenever a try went unanswered. When none was answered,
+ * what its accounts say comes from `unansweredAnswer`: to reload when the page is from an earlier build, otherwise
+ * (null) to look before sending again.
  */
-export async function sendInBrowser<T>(send: () => Promise<T>, accounts: number, form?: FormData): Promise<T | null> {
+export async function sendInBrowser<T>(send: () => Promise<T>, accounts: number, form?: FormData): Promise<T | Failure | null> {
   const sent = await sendUntilAnswered(send, {
     pause: (ms) => new Promise<void>((resolve) => window.setTimeout(resolve, ms)),
     now: () => performance.now(),
     mayRetry: (error) => !isFromEarlierBuild(error),
   });
   tellUnanswered(sent, accounts, form);
-  return sent.answer;
+  return sent.answer ?? unansweredAnswer(sent.failed);
 }
 
 /**

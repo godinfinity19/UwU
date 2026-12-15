@@ -1,9 +1,10 @@
-import type { ActionResult } from '@/lib/action-result';
+import { fail, type ActionResult, type Failure } from '@/lib/action-result';
 import type { MessageKey, Params } from '@/lib/messages';
 import type { PublishRequest, StoryDelivery } from '@/lib/publishing/options/types';
 import type { PublicationStatus, PublishingPlatform } from '@/types/db';
 
 import { LANE_WIDTH } from '@/lib/net/lanes';
+import { isFromEarlierBuild } from '@/lib/stale-build';
 
 import type { DraftAccount } from './draft';
 import { isMoving } from './publication-words';
@@ -22,7 +23,7 @@ import { isMoving } from './publication-words';
 export type Sent =
   | { readonly kind: 'answered'; readonly status: PublicationStatus; readonly key: MessageKey | null }
   | { readonly kind: 'refused'; readonly key: MessageKey; readonly params?: Params }
-  /** the network, or a deploy in between: nothing was said, and the clip may or may not have gone */
+  /** the network: nothing was said, and the clip may or may not have gone (a deploy in between is a refusal, `unansweredAnswer`) */
   | { readonly kind: 'silent' };
 
 /** What the publish action answered for one request: each account's outcome, or a refusal of the request itself. */
@@ -126,6 +127,16 @@ export async function sendUntilAnswered<T>(
       await pause(wait);
     }
   }
+}
+
+/**
+ * What a request no try answered leaves its accounts, judged by its last try (BUG-59): nothing to go on after the
+ * network (null: each account says to look before sending again), or, when the page is from an earlier build, the
+ * refusal that says so. Such a request never reached code that knows it, so nothing was sent and only a reload cures it.
+ */
+export function unansweredAnswer(failed: readonly FailedTry[]): Failure | null {
+  const last = failed.at(-1);
+  return last !== undefined && isFromEarlierBuild(last.error) ? fail('err.stale.body') : null;
 }
 
 const NOBODY = { facebook: null, instagram: null, youtube: null, tiktok: null, snapchat: null, x: null, pinterest: null, vimeo: null } as const;

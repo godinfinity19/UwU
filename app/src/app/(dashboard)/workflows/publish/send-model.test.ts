@@ -1,9 +1,10 @@
+import { UnrecognizedActionError } from 'next/dist/client/components/unrecognized-action-error';
 import { describe, expect, it } from 'vitest';
 
 import type { PublishRequest } from '@/lib/publishing/options/types';
 
 import { defaultFacebook, defaultInstagram, defaultPinterest, defaultVimeo, type DraftAccount } from './draft';
-import { groupedAccounts, inSends, overallOf, pressGate, progressOf, RESEND_WAITS_MS, sendUntilAnswered, sentOf, verdictOf, type Sent } from './send-model';
+import { groupedAccounts, inSends, overallOf, pressGate, progressOf, RESEND_WAITS_MS, sendUntilAnswered, sentOf, unansweredAnswer, verdictOf, type FailedTry, type Sent } from './send-model';
 
 const PAGE = '11111111-1111-4111-8111-111111111111';
 const INSTAGRAM = '22222222-2222-4222-8222-222222222222';
@@ -311,5 +312,29 @@ describe('a request that got no answer at all (BUG-59)', () => {
     expect(settled.failed).toHaveLength(1);
     expect(s.sent()).toBe(1);
     expect(s.pauses).toEqual([]);
+  });
+});
+
+describe('what a request no try answered leaves its accounts (BUG-59)', () => {
+  const tried = (error: unknown): FailedTry => ({ afterMs: 120, error });
+  const EARLIER_BUILD = new UnrecognizedActionError('Server Action "abc" was not found on the server.');
+
+  it('leaves nothing to go on after the network: each account says to look before sending again', () => {
+    expect(unansweredAnswer([tried(new TypeError('Failed to fetch'))])).toBeNull();
+    expect(sentOf(unansweredAnswer([tried(new TypeError('Failed to fetch'))]), 'acc-1')).toEqual({ kind: 'silent' });
+  });
+
+  it('says the page is from an earlier build when that is why: such a request never reached code that knows it, so nothing went', () => {
+    const answer = unansweredAnswer([tried(new TypeError('Failed to fetch')), tried(EARLIER_BUILD)]);
+    expect(answer).toEqual({ ok: false, key: 'err.stale.body' });
+    expect(verdictOf(sentOf(answer, 'acc-1'))).toBe('failed');
+  });
+
+  it('judges by the last try, the one the window was left with', () => {
+    expect(unansweredAnswer([tried(EARLIER_BUILD), tried(new TypeError('Failed to fetch'))])).toBeNull();
+  });
+
+  it('has nothing to say when nothing failed', () => {
+    expect(unansweredAnswer([])).toBeNull();
   });
 });

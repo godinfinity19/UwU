@@ -320,7 +320,7 @@ export function PublishDialog({
       for (const send of sends) {
         setSending((state) => (state ? { ...state, flight: send.accounts.length } : state));
         // a request that got no answer at all is sent again, twice: the server takes a clip once per account. Still
-        // none (the network, a deploy in between): each of its lines says to look before sending again (BUG-59)
+        // none: each of its lines says to look before sending again, or to reload after a deploy in between (BUG-59)
         const form = formOf(send);
         const answer = await sendInBrowser(() => publishing.publish(send.request, form, fromDraft?.id), send.accounts.length, form);
         answered += send.accounts.length;
