@@ -43,6 +43,16 @@ class Folder(unittest.TestCase):
         self.folder = Path(held.name)
 
 
+class WaitTest(unittest.TestCase):
+    def test_sounds_left_together_are_waited_for_twice_as_long_as_the_cleaner_takes_them_one_by_one(self) -> None:
+        # three sections of a minute and a half, what every run left before ADR-165: the wait every run had
+        self.assertEqual(voice.wait_for(3 * 90.0), voice.WAIT_SECONDS)
+        # five clips of three minutes are 900 s of sound. The cleaner takes about 0.4 s for a second of it
+        # (`cleaner.py`: a 100 s section in about 40 s), one sound at a time, so the last comes back after 360 s
+        self.assertEqual(voice.wait_for(5 * 180.0), 720.0)
+        self.assertEqual(voice.wait_for(0.0), voice.WAIT_SECONDS, 'a run with no voice to clean waits no differently')
+
+
 @unittest.skipUnless(numpy is not None, 'numpy is not installed here')
 class LagTest(unittest.TestCase):
     def test_a_sound_that_runs_behind_or_ahead_is_measured_to_the_sample(self) -> None:

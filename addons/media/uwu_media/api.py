@@ -1,4 +1,4 @@
-"""The service's door: six addresses, for the engine on the same network and for nobody else.
+"""The service's door: seven addresses, for the engine on the same network and for nobody else.
 
     GET  /healthz                        is the service up (no key: it says nothing but that)
     POST /v1/runs                        start a run; the same run id again answers the run already known
@@ -6,8 +6,10 @@
     POST /v1/runs/<id>/steps/<stage>     a stepped run's next stage, and the wait its end wakes (ADR-163)
     POST /v1/runs/<id>/abandon           let a stepped run go: its workflow failed
     GET  /v1/files/<id>/<name>           a file an ended run made: `clip-<n>.mp4` or its poster `clip-<n>.jpg`
+    GET  /v1/runs/<id>/lent/<name>       a file a run lends while it is worked: a clip's sound `clip-<n>-sound.wav`,
+                                         its lines `clip-<n>-words.json`, a frame of it `clip-<n>-frame.jpg` (ADR-166)
 
-What this service answers is JSON, but for the files of the last address, and a body is read only up to its limit. Without the shared key, every GET
+What this service answers is JSON, but for the files of the last two addresses, and a body is read only up to its limit. Without the shared key, every GET
 and POST but GET /healthz is answered 401 {"error":"unauthorized"}, whatever its address: which addresses exist
 is not said either.
 
@@ -42,7 +44,8 @@ RUN_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})$')
 STEP_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/steps/([a-z][a-z0-9-]{0,31})')
 ABANDON_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/abandon')
 FILE_PATH = re.compile(r'^/v1/files/([A-Za-z0-9_-]{1,64})/([a-z0-9.-]{1,32})$')
-FILE_TYPES = {'.mp4': 'video/mp4', '.jpg': 'image/jpeg'}
+LENT_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})/lent/([a-z0-9.-]{1,32})$')
+FILE_TYPES = {'.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.wav': 'audio/wav', '.json': 'application/json'}
 CHUNK_BYTES = 1024 * 1024
 REFUSALS = {
     'bad-request': 400, 'unknown-kind': 400, 'unknown-step': 400, 'not-found': 404,
@@ -162,6 +165,10 @@ class Handler(BaseHTTPRequestHandler):
         if wanted:
             self._send_file(self.server.runs.finished_file(wanted.group(1), wanted.group(2)))
             return
+        lent = LENT_PATH.match(self.path)
+        if lent:
+            self._send_file(self.server.runs.lent_file(lent.group(1), lent.group(2)))
+            return
         found = RUN_PATH.match(self.path)
         view = self.server.runs.view(found.group(1)) if found else None
         self._answer(200, view) if view else self._answer(404, {'error': 'not-found'})
@@ -202,7 +209,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _step(self, run_id: str, step: str, body: object) -> tuple[int, dict[str, object]]:
         asked = body if isinstance(body, dict) else {}
-        run, new = self.server.runs.ask_step(run_id, step, asked.get('resumeUrl'), asked.get('try', 1), asked.get('last', True))
+        run, new = self.server.runs.ask_step(run_id, step, asked.get('resumeUrl'), asked.get('try', 1), asked.get('last', True),
+                                             asked.get('given'))
         return 202 if new else 200, {'runId': run.id, 'step': step, 'status': run.status}
 
 

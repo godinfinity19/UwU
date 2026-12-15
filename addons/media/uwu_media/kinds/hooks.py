@@ -36,29 +36,22 @@ the run's own progress then corrects."""
 UNKNOWN_SECONDS = {'clips': 75.0, 'stories': 30.0}
 """What a clip is taken to last when neither the control plane nor its source says: a clip lasts a minute to a minute
 and a half, a story thirty seconds at most."""
-MOST_LINES = 9  # a stories run makes nine at most, a clips run five
+MOST_LINES = hook.MOST_LINES
 MOST_SECONDS = 600.0  # the longest clip a line's `seconds` may describe; anything longer is no length
-WORDS_MAX = 200  # characters of a line's words taken; the control plane sends far fewer
 
 
 def _lines(given: Mapping[str, object]) -> dict[int, tuple[str, str]] | None:
-    """The lines asked, by clip number, or None when they cannot be read: a number from 1 to 9 given once, and
-    words that are text of a bounded length, at least one of the two kinds not empty."""
+    """The lines asked, by clip number, or None when they cannot be read: every one a line (`hook.line_of`), and
+    each clip's number given once. A burn is all this kind does, so one line it cannot read refuses them all."""
     lines = given.get('lines')
     if not isinstance(lines, list) or not 0 < len(lines) <= MOST_LINES:
         return None
     read: dict[int, tuple[str, str]] = {}
-    for line in lines:
-        if not isinstance(line, dict):
+    for asked in lines:
+        line = hook.line_of(asked)
+        if line is None or line[0] in read:
             return None
-        n, words, where = line.get('n'), line.get('hook', ''), line.get('destination', '')
-        if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= MOST_LINES or n in read:
-            return None
-        if not isinstance(words, str) or not isinstance(where, str) or len(words) > WORDS_MAX or len(where) > WORDS_MAX:
-            return None
-        if not words.strip() and not where.strip():
-            return None
-        read[n] = (words, where)
+        read[line[0]] = line[1:]
     return read
 
 

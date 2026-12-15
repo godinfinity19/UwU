@@ -19,6 +19,11 @@ sound is then mastered on a thread of its own, while the stages before its rende
 the sound ready. The same encode writes the clip's small copy, the one a page plays, and the clip's check
 looks at the picture there.
 
+A workflow with model nodes of its own works with the run between its stages (ADR-166). Asked to, the `words`
+stage lends each clip's sound and its caption lines while the run is worked (`_lend`): what the workflow's model
+hears, and the lines' own times to name a moment by. The `render` stage draws the hook lines its ask hands it in
+the clip's one encode (`_handed_lines`). A clip nothing was lent for, or handed no line, is made as it always was.
+
 A run can make stories instead (the owner's order of 2026-11-27): the same stages, with the moments chosen in
 the style the run names (`pick.pick_highlights`, `pick.pick_passage`), and each story kept to the span it was
 chosen with, every pause in it, so a highlight lasts STORY_SECONDS to the frame.
@@ -36,7 +41,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping
 
-from ..clips import clock, framing, inspect, media, pick, poster, render, timeline, voice, youtube
+from ..clips import clock, framing, hook, inspect, media, pick, poster, render, timeline, voice, youtube
 from ..progress import Stage
 from ..runs import OUT, WORK, Failed, Findings, Work
 
@@ -126,6 +131,9 @@ class Clip:
     """The name its sound waits under at the cleaner; None when no cleaner was asked."""
     cleaned: bool | None = None
     """Whether its sound was mastered from its cleaned voice; None until its sound is mastered."""
+    hook: str | None = None
+    """`drawn` once its render drew the hook line it was handed, `unread` when it was handed one that is no line;
+    None for a clip handed none."""
     facts: dict = field(default_factory=dict)
     plan: timeline.Timeline | None = None
     framing: dict = field(default_factory=dict)
@@ -289,7 +297,8 @@ class Clips:
             clips.extend(Clip(n=i + 1, moment=m, folder=scratch / f'clip-{i + 1}', story=style is not None)
                          for i, m in enumerate(moments))
             self._fetch(work, video, clips, facts.duration, youtube.facts_file(scratch), QUALITY_LINES[quality], found)
-            _each(work, 'words', clips, lambda clip, at: _words(clip, facts.words, log, jobs, run_id, floor), LIGHT_AT_ONCE, found)
+            _each(work, 'words', clips, lambda clip, at: _words(clip, facts.words, log, jobs, run_id, floor, _lending(work)),
+                  LIGHT_AT_ONCE, found)
             # From here each clip's sound is mastered, one after another, beside the stages that do not need it
             # yet: a clip's render asks for its sound and waits only if it is not ready.
             wait = voice.wait_for(sum(float(clip.facts.get('duration') or 0.0) for clip in clips if clip.voice_job))
@@ -298,7 +307,8 @@ class Clips:
             for clip in clips:
                 if clip.failure is not None and clip.n in ready:
                     ready[clip.n].cancel()  # no render will ask for it
-            _each(work, 'render', clips, lambda clip, at: _render(clip, at, log, ready[clip.n]), findings=found)
+            _each(work, 'render', clips, lambda clip, at: _render(clip, at, log, ready[clip.n], work.handed('render')),
+                  findings=found)
             _each(work, 'inspect', clips, lambda clip, at: _inspect(clip, out, log), LIGHT_AT_ONCE, found)
             with work.stage('store'):
                 return _result(clips, FORMATS[0] if style is None else 'stories')
@@ -394,13 +404,51 @@ def _facts_of(clips: list[Clip], quality: str) -> list[dict[str, object]]:
         'frame': clip.framing.get('mode'),
         'framed_on': clip.framed_on,
         'voice': None if clip.cleaned is None else 'cleaned' if clip.cleaned else 'as-recorded',
+        'hook': clip.hook,
         'checks': clip.checks,
         'poster': {'at': clip.chosen.at, 'why': clip.chosen.why} if clip.chosen else None,
         'dropped': {'stage': clip.stage, 'why': clip.failure} if clip.failure else None,
     } for clip in clips]
 
 
-def _words(clip: Clip, words: list[dict], log: Path, jobs: voice.Jobs, run_id: str, floor: float | None = None) -> None:
+def _lending(work: Work) -> Path | None:
+    """Where the `words` stage lends from, when its ask said to lend (`{"lend": true}`); None when it did not."""
+    return work.lent() if work.handed('words').get('lend') is True else None
+
+
+def _lend(clip: Clip, lent: Path, log: Path) -> None:
+    """Leave the clip's sound and its caption lines where its workflow reads them while the run is worked (ADR-166):
+    the sound as the clip will join it, and each line with its number and its seconds on the clip's own clock, so
+    a moment can be named by its lines. A sound that cannot be cut costs the clip its hook line and nothing else."""
+    assert clip.plan is not None
+    try:
+        render.heard(clip.folder / 'src.mkv', lent / f'clip-{clip.n}-sound.wav', clip.plan.intervals, log=log)
+    except Failed:
+        return
+    lines = [{'i': i, 'from': event['start'], 'to': event['end'], 'text': event.get('ar') or event.get('en') or ''}
+             for i, event in enumerate(clip.plan.events, start=1)]
+    said = {'n': clip.n, 'seconds': round(float(clip.plan.output_length), 1), 'lines': lines}
+    (lent / f'clip-{clip.n}-words.json').write_text(json.dumps(said, ensure_ascii=False), encoding='utf-8')
+
+
+def _handed_lines(handed: Mapping[str, object]) -> tuple[dict[int, tuple[str, str]], set[int]]:
+    """The hook lines a render's ask handed it, by clip number, and the numbers handed something that is no line.
+    Each line is read by itself (`hook.line_of`): one that cannot be read leaves its own clip without a line, and
+    the others are drawn. A number given twice keeps its first line."""
+    lines = handed.get('lines')
+    read: dict[int, tuple[str, str]] = {}
+    unread: set[int] = set()
+    for asked in lines if isinstance(lines, list) else []:
+        line = hook.line_of(asked)
+        if line is not None:
+            read.setdefault(line[0], line[1:])
+        elif isinstance(asked, dict) and isinstance(asked.get('n'), int) and not isinstance(asked.get('n'), bool):
+            unread.add(asked['n'])
+    return read, unread - set(read)
+
+
+def _words(clip: Clip, words: list[dict], log: Path, jobs: voice.Jobs, run_id: str, floor: float | None = None,
+           lent: Path | None = None) -> None:
     """YouTube's words for this section, placed on its own clock, and the edit they make.
 
     A clip its run asked to last at least `floor` seconds is never made shorter: when tightening its long pauses
@@ -410,7 +458,7 @@ def _words(clip: Clip, words: list[dict], log: Path, jobs: voice.Jobs, run_id: s
     (`clock.origin`); `normalise` then starts the file's clock at zero, and a word spoken at second T of the video
     sits at T less that origin, to within a few milliseconds. A section whose clock cannot be read is dropped here.
     The section's sound is handed to the cleaner as soon as it is on that clock: its voice is needed back only at
-    the render, minutes from now.
+    the render, minutes from now. With `lent`, the clip's sound and lines are left there for its workflow (`_lend`).
     """
     section, source = clip.folder / 'section.mkv', clip.folder / 'src.mkv'
     clip.origin = clock.origin(*media.span(section, log=log), clip.file_start, clip.file_end)
@@ -432,6 +480,8 @@ def _words(clip: Clip, words: list[dict], log: Path, jobs: voice.Jobs, run_id: s
         if clip.plan.output_length < floor:
             raise Failed('too-short')
     (clip.folder / 'captions.ass').write_text(clip.plan.ass, encoding='utf-8')
+    if lent is not None:
+        _lend(clip, lent, log)
 
 
 def _ask_for_voice(clip: Clip, jobs: voice.Jobs, run_id: str, log: Path) -> None:
@@ -504,15 +554,22 @@ def _small_copy(clip: Clip) -> Path:
     return clip.folder / f'clip-{clip.n}-preview.mp4'
 
 
-def _render(clip: Clip, at: Progress, log: Path, sound: Future[Path]) -> None:
+def _render(clip: Clip, at: Progress, log: Path, sound: Future[Path], handed: Mapping[str, object] | None = None) -> None:
     """The clip and its small copy, made in its own working folder: a render that stops partway leaves its half
-    there, never in `out`. Its sound was mastered ahead of it; a sound that could not be drops the clip here."""
+    there, never in `out`. Its sound was mastered ahead of it; a sound that could not be drops the clip here.
+    A hook line its stage was `handed` for it is drawn in the same encode, for the clip's whole length."""
     assert clip.plan is not None
     target = clip.folder / f'clip-{clip.n}.mp4'
+    lines, unread = _handed_lines(handed or {})
+    drawn = None
+    if clip.n in lines:
+        drawn = clip.folder / 'hook.ass'
+        drawn.write_text(hook.hook_ass(*lines[clip.n], float(clip.plan.output_length)), encoding='utf-8')
     render.render(clip.folder / 'src.mkv', target, LAYOUT, clip.framing, clip.plan.intervals, clip.folder / 'captions.ass',
                   clip.folder, [], sound=sound.result(), preview=_small_copy(clip), progress=at, log=log,
-                  hdr=clip.facts.get('hdr') if clip.facts else None)
+                  hdr=clip.facts.get('hdr') if clip.facts else None, hook=drawn)
     clip.file = target
+    clip.hook = 'drawn' if drawn is not None else 'unread' if clip.n in unread else None
 
 
 def _inspect(clip: Clip, out: Path, log: Path) -> None:
@@ -562,6 +619,7 @@ def _result(clips: list[Clip], made: str) -> dict[str, object]:
             'bytes': clip.file.stat().st_size,
             'from': round(clip.moment.start, 1),
             'to': round(clip.moment.end, 1),
+            'hook': clip.hook == 'drawn',
             'checks': clip.checks,
         } for clip in kept],
         'dropped': [{'n': clip.n, 'stage': clip.stage, 'why': clip.failure} for clip in clips if clip.failure],

@@ -73,6 +73,18 @@ class GraphTest(unittest.TestCase):
         self.assertTrue(bare.endswith(f'{render.LOOK}[vout]\n'), bare)
         self.assertNotIn(',ass=', bare)
 
+    def test_a_hook_line_is_drawn_in_the_clips_own_encode_after_its_captions(self) -> None:
+        # the line was burned in a second encode of the finished clip (ADR-152); a run whose workflow hands it to the
+        # render draws it here, and the picture is encoded once (ADR-166). The small copy is cut after it: a page
+        # plays what the clip shows.
+        line = PurePosixPath('/var/lib/uwu-media/runs/r1/hook.ass')
+        both = render.graph('follow', SHAPE, TWO, CAPTIONS, [], small=True, hook=line)
+        self.assertTrue(both.endswith(',ass=/var/lib/uwu-media/runs/r1/captions.ass,ass=/var/lib/uwu-media/runs/r1/hook.ass,'
+                                      'split=2[vout][whole];[whole]scale=540:960:flags=bicubic[small]\n'), both)
+        alone = render.graph('follow', SHAPE, TWO, None, [], hook=line)
+        self.assertTrue(alone.endswith(f'{render.LOOK},ass=/var/lib/uwu-media/runs/r1/hook.ass[vout]\n'), alone)
+        self.assertNotIn('hook.ass', render.graph('follow', SHAPE, TWO, CAPTIONS, []))
+
     def test_an_hdr_picture_is_tone_mapped_after_each_crop_and_before_its_scale(self) -> None:
         # YouTube serves an SDR picture beside an HDR one; a video that has HDR alone came out grey (W-76). The tone
         # map works on the pixels the clip keeps, and the scale and the look, made for SDR, come after it
@@ -289,6 +301,24 @@ class RealRenderTest(unittest.TestCase):
         sdr = colourfulness(None, self.source)
         self.assertGreater(colourfulness('smpte2084', pq), 0.8 * sdr, 'tone-mapped, the colours stay near the SDR picture')
         self.assertLess(colourfulness(None, pq), 0.5 * sdr, 'read as SDR, they fade')
+
+    def test_a_clips_sound_is_lent_on_one_channel_cut_as_the_clip_is_and_not_mastered(self) -> None:
+        # what the workflow's model hears before the clip exists (ADR-166): the words and their times are the clip's
+        out = self.folder / 'heard.wav'
+        render.heard(self.source, out, self.kept)
+        sound = stream(out)
+        self.assertEqual((sound['codec_name'], sound['sample_rate'], sound['channels']), ('pcm_s16le', str(render.HEARD_RATE), 1))
+        self.assertAlmostEqual(float(sound['duration']), 2.8, delta=0.03)
+        self.assertLess(out.stat().st_size, 2.8 * render.HEARD_RATE * 2 + 4096, 'two bytes a sample: three minutes are under 6 MB')
+
+    def test_a_render_handed_a_hook_line_draws_it_in_the_one_encode(self) -> None:
+        out, sound, line = self.folder / 'hooked.mp4', self.folder / 'hooked-sound.wav', self.folder / 'hook.ass'
+        render.master(self.source, sound, self.kept)
+        line.write_text(ASS, encoding='utf-8')
+        render.render(self.source, out, 'follow', SHAPE, self.kept, self.captions, self.folder, sound=sound, hook=line,
+                      progress=lambda fraction: None, log=self.folder / 'ffmpeg.log')
+        self.assertEqual((stream(out)['width'], stream(out)['height']), (1080, 1920))
+        self.assertIn(f',ass={render.filter_path(line)}[vout]', (self.folder / 'graph-follow.txt').read_text(encoding='utf-8'))
 
     def test_the_sound_alone_is_cut_and_mastered_as_the_clip_carries_it(self) -> None:
         out = self.folder / 'voice.wav'

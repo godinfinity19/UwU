@@ -107,6 +107,8 @@ class Steps:
         self.mastered: dict[int, tuple[Path, bool]] = {}
         self.sounds: dict[int, Path] = {}
         self.previews: list[Path] = []
+        self.hooks: dict[int, str | None] = {}
+        """The hook line each render was handed, as the subtitle file that draws it; None for a render handed none."""
 
     def _maybe_fail(self, step: str, path: Path) -> None:
         self.calls.append(f'{step}:{clip_number(path)}')
@@ -162,8 +164,9 @@ class Steps:
             self._maybe_fail('master', Path(out))
             Path(out).write_bytes(b'the sound')
 
-        def render(source, target, layout, framing, intervals, captions, work, tight, *, sound, preview=None, progress, **_):
+        def render(source, target, layout, framing, intervals, captions, work, tight, *, sound, preview=None, progress, hook=None, **_):
             target = Path(target)
+            self.hooks[clip_number(target)] = Path(hook).read_text(encoding='utf-8') if hook is not None else None
             target.write_bytes(b'half a clip')  # what ffmpeg leaves behind when it stops partway
             self.rendered.append(target)
             self.sounds[clip_number(target)] = Path(sound)
@@ -205,7 +208,9 @@ class Steps:
             mock.patch.object(kind.timeline, 'words_for', words_for),
             mock.patch.object(kind.timeline, 'auto_edit', lambda words, a, b: {}),
             mock.patch.object(kind.timeline, 'plan_timeline', lambda facts, words, silences, edit: SimpleNamespace(
-                start=6.0, end=76.0, intervals=[], ass='[Script Info]', output_length=68.4, tightened_seconds=1.6)),
+                start=6.0, end=76.0, intervals=[], ass='[Script Info]', output_length=68.4, tightened_seconds=1.6, events=[
+                    {'start': 0.2, 'end': 2.6, 'ar': 'كلمة كلمة كلمة', 'en': ''},
+                    {'start': 2.6, 'end': 5.0, 'ar': '', 'en': 'three plain words'}])),
             mock.patch.object(kind.framing, 'plan', frame),
             mock.patch.object(kind.render, 'master', master),
             mock.patch.object(kind.render, 'render', render),
@@ -492,7 +497,7 @@ class ClipsKindTest(unittest.TestCase):
         self.assertEqual(first, {
             'n': 1, 'quality': 'max', 'moment': [30.0, 100.0], 'asked': [24.0, 102.0], 'begins': 16.7, 'picture_from': 6.0,
             'source': [3840, 2160, 30.0], 'seconds': 68.4, 'tightened': 1.6, 'frame': 'stationary', 'framed_on': 'small-copy',
-            'voice': 'cleaned', 'checks': [], 'poster': {'at': 1.0, 'why': 'no-frames'}, 'dropped': None,
+            'voice': 'cleaned', 'hook': None, 'checks': [], 'poster': {'at': 1.0, 'why': 'no-frames'}, 'dropped': None,
         })
         self.assertEqual((second['n'], second['begins'], second['dropped']), (2, 116.7, {'stage': 'frame', 'why': 'no-presenter'}))
         self.assertNotIn('كلمة', written, 'numbers and plain words only, never the video\'s own text')
@@ -517,6 +522,67 @@ class ClipsKindTest(unittest.TestCase):
         self.assertEqual(found['inspect']['clips'][0]['seconds'], result['clips'][0]['seconds'])
         self.assertNotIn('كلمة', json.dumps(woken, ensure_ascii=False), 'never a word of the video, nor a chapter\'s title')
         self.assertNotIn('فصل', json.dumps(woken, ensure_ascii=False))
+
+    def test_a_words_stage_asked_to_lend_leaves_each_clips_sound_and_lines_for_its_workflow_to_read(self):
+        # the workflow's model hears a clip before it is rendered (ADR-166): its sound, and its lines with their own
+        # times to name a moment by. A sound that cannot be lent costs its clip a hook line and nothing else.
+        steps = Steps(count=3)
+        clips, run, folder, work = self.start(steps)
+        heard: list[tuple[str, str]] = []
+
+        def lend(sound, out, intervals, **_):
+            heard.append((Path(sound).name, Path(out).name))
+            if clip_number(Path(sound)) == 2:
+                raise Failed('tool-failed')
+            Path(out).write_bytes(b'RIFF')
+
+        run.handed = {'words': {'lend': True}}
+        with mock.patch.object(kind.render, 'heard', lend):
+            result = clips.do(work)
+        self.assertEqual(sorted(heard), [('src.mkv', f'clip-{n}-sound.wav') for n in (1, 2, 3)])
+        self.assertEqual(sorted(path.name for path in (folder / 'lent').iterdir()),
+                         ['clip-1-sound.wav', 'clip-1-words.json', 'clip-3-sound.wav', 'clip-3-words.json'])
+        self.assertEqual(json.loads((folder / 'lent' / 'clip-3-words.json').read_text(encoding='utf-8')), {
+            'n': 3, 'seconds': 68.4, 'lines': [{'i': 1, 'from': 0.2, 'to': 2.6, 'text': 'كلمة كلمة كلمة'},
+                                            {'i': 2, 'from': 2.6, 'to': 5.0, 'text': 'three plain words'}]})
+        self.assertEqual([clip['n'] for clip in result['clips']], [1, 2, 3], 'the clip whose sound could not be lent is made all the same')
+
+    def test_a_run_whose_words_stage_was_asked_plainly_lends_nothing(self):
+        clips, run, folder, work = self.start(Steps(count=1), given={'link': LINK, 'count': 1})
+        with mock.patch.object(kind.render, 'heard', side_effect=AssertionError('no sound is cut for a run that lends none')):
+            clips.do(work)
+        self.assertFalse((folder / 'lent').exists())
+
+    def test_a_render_handed_hook_lines_draws_each_on_its_own_clip_in_that_clips_one_encode(self):
+        steps = Steps(count=3)
+        clips, run, folder, work = self.start(steps)
+        run.handed = {'render': {'lines': [
+            {'n': 1, 'hook': 'three words here', 'destination': 'Watch full episode'},
+            {'n': 2, 'hook': '', 'destination': 'الحلقة كاملة بالقناة'},  # the plain line: the room's words alone
+            {'n': 3, 'hook': 7, 'destination': 'Watch full episode'},  # not a line: its clip is made without one
+            {'n': 9, 'hook': 'for a clip this run never made', 'destination': ''},
+        ]}}
+        result = clips.do(work)
+        self.assertIn('three words here', steps.hooks[1])
+        self.assertIn('Watch full episode', steps.hooks[1])
+        self.assertIn('الحلقة كاملة بالقناة', steps.hooks[2])
+        self.assertIsNone(steps.hooks[3])
+        self.assertIn(f',{kind.hook.ass_time(68.4)},', steps.hooks[1], 'drawn for the whole of its own clip')
+        self.assertEqual([clip['hook'] for clip in result['clips']], [True, True, False])
+        facts = json.loads((folder / 'clips.json').read_text(encoding='utf-8'))
+        self.assertEqual([fact['hook'] for fact in facts], ['drawn', 'drawn', 'unread'])
+        self.assertNotIn('three words here', json.dumps([result, facts]), 'the words live in the picture alone')
+
+    def test_a_render_handed_nothing_it_can_read_as_lines_makes_its_clips_as_it_always_did(self):
+        for handed in ({}, {'lines': 'three words here'}, {'lines': ['three words here']}, {'lines': None}):
+            with self.subTest(handed=handed):
+                self.home = Path(tempfile.mkdtemp())
+                self.addCleanup(lambda home=self.home: __import__('shutil').rmtree(home, ignore_errors=True))
+                steps = Steps(count=1)
+                clips, run, folder, work = self.start(steps, given={'link': LINK, 'count': 1})
+                run.handed = {'render': handed}
+                result = clips.do(work)
+                self.assertEqual((steps.hooks, [clip['hook'] for clip in result['clips']]), ({1: None}, [False]))
 
     def test_a_video_youtube_would_not_answer_is_read_again_when_its_workflow_asks_for_the_next_try(self):
         clips, run, folder, _ = self.start(Steps(count=1), given={'link': LINK, 'count': 1})

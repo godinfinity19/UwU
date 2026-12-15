@@ -30,6 +30,8 @@ def waiting(run_id: str, n: int = 0) -> str:
 
 MAY_PASS = 'asked-to-wait'
 """A failure that may pass by itself, as a platform's refusal that it lifts a minute later."""
+LENT_NAME, LENT_BYTES = 'clip-1-sound.wav', b'RIFF a sound of the clip'
+"""A file the kind's second stage lends while the run is worked, as a clips run lends a clip's sound to be heard."""
 
 
 class Three:
@@ -42,6 +44,8 @@ class Three:
         self.in_render = threading.Event()
         self.fail_with: Exception | None = None
         self.refusals: list[str] = []
+        self.handed: dict[str, dict] = {}
+        """What each stage was handed by its ask, as the stage read it once it was let through."""
 
     def plan(self, given: dict, measured: dict) -> list[Stage]:
         return [Stage('fetch-info', 5), Stage('render', 30), Stage('store', 1)]
@@ -53,9 +57,13 @@ class Three:
 
     def do(self, work: Work) -> dict[str, object]:
         work.tried('fetch-info', self._read, again={MAY_PASS}, findings=lambda video: {'video': dict(video)})
+        self.handed['fetch-info'] = dict(work.handed('fetch-info'))
         with work.stage('render', findings=lambda: {'clips': [{'n': 1, 'dropped': None}]}):
+            self.handed['render'] = dict(work.handed('render'))
+            (work.lent() / LENT_NAME).write_bytes(LENT_BYTES)
             self.in_render.set()
             self.hold.wait(5)
+            self.handed['render, later'] = dict(work.handed('render'))
             if self.fail_with:
                 raise self.fail_with
         with work.stage('store'):
@@ -307,6 +315,60 @@ class SteppedRunsTest(unittest.TestCase):
         self.runs.abandon('41')
         self.finish()
 
+    def test_a_stage_is_handed_what_its_ask_carried_and_one_asked_plainly_is_handed_nothing(self) -> None:
+        # the workflow's own nodes make what a later stage needs (a clip's hook line, ADR-166): the ask hands it over
+        lines = {'lines': [{'n': 1, 'hook': 'three words here', 'destination': 'Watch full episode'}]}
+        self.kind.hold.clear()
+        self.runs.accept(opening())
+        self.runs.ask_step('41', 'fetch-info', waiting('41', 1))
+        self.woken_at(1)
+        self.runs.ask_step('41', 'render', waiting('41', 2), given=lines)
+        self.assertTrue(self.kind.in_render.wait(5))
+        self.assertEqual(self.kind.handed, {'fetch-info': {}, 'render': lines})
+        # n8n may try a call again: the ask is known, and what the stage was handed first stays what it is handed
+        self.runs.ask_step('41', 'render', waiting('41', 3), given={'lines': []})
+        self.kind.hold.set()
+        self.woken_at(2)
+        self.assertEqual(self.kind.handed['render, later'], lines)
+        self.runs.ask_step('41', 'store', waiting('41', 4))
+        self.finish()
+
+    def test_what_a_stage_is_handed_is_an_object_or_its_ask_is_refused(self) -> None:
+        self.runs.accept(opening())
+        for given in (['lines'], 'lines', 7, True):
+            with self.assertRaises(Refused) as refusal:
+                self.runs.ask_step('41', 'fetch-info', waiting('41'), given=given)
+            self.assertEqual(refusal.exception.code, 'bad-request', given)
+        self.assertEqual(self.runs.view('41')['progress']['stages'][0]['state'], 'pending', 'a refused ask lets nothing through')
+        self.runs.abandon('41')
+        self.finish()
+
+    def test_a_run_that_is_not_stepped_hands_its_stages_nothing(self) -> None:
+        self.runs.accept(opening(stepped=False))
+        self.finish()
+        self.assertEqual(self.kind.handed, {'fetch-info': {}, 'render': {}, 'render, later': {}})
+
+    def test_a_file_a_run_lends_is_handed_out_while_it_is_worked_and_never_after(self) -> None:
+        self.kind.hold.clear()
+        self.runs.accept(opening())
+        self.assertIsNone(self.runs.lent_file('41', LENT_NAME), 'nothing is lent before the stage that lends it')
+        self.runs.ask_step('41', 'fetch-info', waiting('41', 1))
+        self.woken_at(1)
+        self.runs.ask_step('41', 'render', waiting('41', 2))
+        self.assertTrue(self.kind.in_render.wait(5))
+        lent = self.runs.lent_file('41', LENT_NAME)
+        self.assertIsNotNone(lent)
+        self.assertEqual(lent.read_bytes(), LENT_BYTES)
+        for name in ('clip-1.mp4', '../run.json', 'clip-1-sound.wav/..', 'clip-0-sound.wav', 'clip-1-sound.mp3', ''):
+            self.assertIsNone(self.runs.lent_file('41', name), name)
+        self.assertIsNone(self.runs.lent_file('9', LENT_NAME), 'a run nobody knows lends nothing')
+        self.kind.hold.set()
+        self.woken_at(2)
+        self.runs.ask_step('41', 'store', waiting('41', 3))
+        self.finish()
+        self.assertIsNone(self.runs.lent_file('41', LENT_NAME), 'what a run lent goes when it ends')
+        self.assertFalse((self.home / 'runs' / '41' / 'lent').exists())
+
     def test_a_run_that_is_not_stepped_tries_its_stage_once(self) -> None:
         self.kind.refusals = [MAY_PASS]
         self.runs.accept(opening(stepped=False))
@@ -449,6 +511,33 @@ class StepAddressesTest(unittest.TestCase):
         self.assertEqual(self.call('/v1/runs/41/steps/fetch-info', {'resumeUrl': waiting('41', 2), 'try': 2, 'last': True})[0], 200, 'known by now')
         for told in ({'try': 0}, {'try': '2'}, {'last': 'no'}):
             self.assertEqual(self.call('/v1/runs/41/steps/render', {'resumeUrl': waiting('41', 3), **told}), (400, {'error': 'bad-request'}), told)
+
+    def test_a_steps_ask_hands_its_stage_what_it_carries_and_what_the_run_lends_is_read_with_the_key(self) -> None:
+        self.kind.hold.clear()
+        self.call('/v1/runs', opening())
+        handed = {'lines': [{'n': 1, 'hook': 'three words here', 'destination': ''}]}
+        self.assertEqual(self.call('/v1/runs/41/steps/fetch-info', {'resumeUrl': waiting('41', 1), 'given': ['not', 'an', 'object']}), (400, {'error': 'bad-request'}))
+        self.assertEqual(self.call('/v1/runs/41/steps/fetch-info', {'resumeUrl': waiting('41', 1)})[0], 202)
+        deadline = time.monotonic() + 5
+        while self.call('/v1/runs/41/steps/render', {'resumeUrl': waiting('41', 2), 'given': handed})[0] == 409 and time.monotonic() < deadline:
+            time.sleep(0.01)  # 409 while the first stage is still at work
+        self.assertTrue(self.kind.in_render.wait(5))
+        self.assertEqual(self.kind.handed['render'], handed)
+
+        def read(path: str, key: str | None = KEY) -> tuple[int, str | None, bytes]:
+            request = urllib.request.Request(self.base + path)
+            if key is not None:
+                request.add_header(KEY_HEADER, key)
+            try:
+                with urllib.request.urlopen(request, timeout=5) as answer:
+                    return answer.status, answer.headers.get('content-type'), answer.read()
+            except urllib.error.HTTPError as error:
+                return error.code, None, b''
+
+        self.assertEqual(read(f'/v1/runs/41/lent/{LENT_NAME}'), (200, 'audio/wav', LENT_BYTES))
+        self.assertEqual(read(f'/v1/runs/41/lent/{LENT_NAME}', key=None)[0], 401)
+        self.assertEqual(read('/v1/runs/41/lent/clip-1.mp4')[0], 404)
+        self.assertEqual(read(f'/v1/runs/9/lent/{LENT_NAME}')[0], 404)
 
     def test_a_run_is_abandoned_through_its_own_address(self) -> None:
         self.call('/v1/runs', opening())

@@ -210,6 +210,13 @@ def voice_chain(gate: str = GATE) -> str:
     return ','.join(part for part in (VOICE_HEAD, gate, VOICE_TAIL) if part)
 
 
+def kept_sound(intervals: list[Interval]) -> str:
+    """The head of a sound graph: the kept stretches of the first input's sound, joined on the container's clock,
+    so a second of the sound is the same second of the picture."""
+    return (f"[0:a]aresample=async=1:first_pts=0,{CUT_FRAMES},aselect='{select_expression(intervals)}',"
+            'asetpts=N/SR/TB')
+
+
 def voice_graph(intervals: list[Interval], one_channel: bool = False, chain: str | None = None) -> str:
     """The sound's graph as text: the kept stretches joined and mastered, then two branches of the same sound.
     `[measured]` is what the loudness filter read to measure it; `[kept]` is the mastered voice as it is, for that
@@ -225,8 +232,7 @@ def voice_graph(intervals: list[Interval], one_channel: bool = False, chain: str
     joins = [0.0, *cut_times(intervals), total_length(intervals)]
     dips = '*'.join(f'min(1,abs(t-{at:.4f})/{DECLICK_SECONDS})' for at in joins)
     heard_on_two = f':{ONE_OF_TWO}' if one_channel else ''
-    return (f"[0:a]aresample=async=1:first_pts=0,{CUT_FRAMES},aselect='{select_expression(intervals)}',"
-            f"asetpts=N/SR/TB,volume='{dips}':eval=frame,{WIDE_FRAMES},{chain or voice_chain()},"
+    return (f"{kept_sound(intervals)},volume='{dips}':eval=frame,{WIDE_FRAMES},{chain or voice_chain()},"
             f'asplit=2[tomeasure][kept];[tomeasure]loudnorm={LOUDNESS}{heard_on_two}:print_format=json[measured]')
 
 
@@ -281,12 +287,26 @@ def master(sound: Path, out: Path, intervals: list[Interval], chain: str | None 
     return measured
 
 
+HEARD_RATE = 16000
+"""The rate of the sound a model is lent to hear (`heard`): speech is whole under 8 kHz, and three minutes of
+one channel at two bytes a sample are under 6 MB."""
+
+
+def heard(sound: Path, out: Path, intervals: list[Interval], *, log: Path | None = None) -> None:
+    """The clip's sound as it is lent to be heard before the clip exists (ADR-166): the kept stretches joined as
+    the clip joins them, on one channel at `HEARD_RATE`, written to `out` as a 16-bit WAV. Not mastered: what is
+    said and when is the clip's, and that is all a reader of it needs."""
+    run(FFMPEG + ['-i', str(sound), '-filter_complex', f'{kept_sound(intervals)}[heard]', '-map', '[heard]',
+                  '-ac', '1', '-ar', str(HEARD_RATE), '-c:a', 'pcm_s16le', str(out)], log=log)
+
+
 def graph(layout: str, framing: Mapping[str, Any], intervals: list[Interval], captions: PurePath | None,
-          tight: Sequence[Interval], small: bool = False, hdr: str | None = None) -> str:
+          tight: Sequence[Interval], small: bool = False, hdr: str | None = None, hook: PurePath | None = None) -> str:
     """The picture's filter graph as text. `captions` is left out for a clean (no-text) render. With `small`, the
     finished picture also leaves as `[small]`, at the small copy's size. With `hdr` (the section's HDR transfer),
-    each crop is tone-mapped."""
-    burn = f',ass={filter_path(captions)}' if captions else ''
+    each crop is tone-mapped. `hook` is the clip's hook line as a subtitle file (`hook.hook_ass`), drawn after
+    the captions in the same pass, so a clip handed its line is encoded once (ADR-166)."""
+    burn = ''.join(f',ass={filter_path(drawn)}' for drawn in (captions, hook) if drawn)
     # The clip is 30 frames a second. A 50 or 60 frame source is brought down to that before the crop, the scale
     # and the look, not after them by the encoder: half of that work was done on frames nobody sees.
     kept = f"[0:v]select='{select_expression(intervals)}',setpts=N/FRAME_RATE/TB,fps={OUT_FPS},"
@@ -298,12 +318,14 @@ def graph(layout: str, framing: Mapping[str, Any], intervals: list[Interval], ca
 
 def render(media: Path, out: Path, layout: str, framing: Mapping[str, Any], intervals: list[Interval],
            captions: Path | None, folder: Path, tight: Sequence[Interval] = (), *, sound: Path, preview: Path | None = None,
-           progress: Callable[[float], None], log: Path, timeout: float | None = None, hdr: str | None = None) -> None:
+           progress: Callable[[float], None], log: Path, timeout: float | None = None, hdr: str | None = None,
+           hook: Path | None = None) -> None:
     """Render the clip to `out`, saying how far the encode is through `progress` (0 to 1).
 
     `sound` is the clip's sound, ready (`master`): the encode does no work on it but to pack it. With `preview`,
     the same encode writes the clip's small copy there, from the same finished picture. `hdr` is the section's HDR
-    transfer, None for SDR (`media.probe`). ffmpeg's own words go to `log`, and the picture's graph is kept in `folder`.
+    transfer, None for SDR (`media.probe`); `hook` the clip's hook line as a subtitle file, drawn in this encode.
+    ffmpeg's own words go to `log`, and the picture's graph is kept in `folder`.
     Left to itself the encode is given the time its clip's length allows (`media.limit`).
     """
     if layout not in LAYOUTS:
@@ -311,7 +333,8 @@ def render(media: Path, out: Path, layout: str, framing: Mapping[str, Any], inte
     if not intervals:
         raise Failed('nothing-kept')
     script = folder / f'graph-{layout}.txt'
-    script.write_text(graph(layout, framing, intervals, captions, tight, small=preview is not None, hdr=hdr), encoding='utf-8')
+    script.write_text(graph(layout, framing, intervals, captions, tight, small=preview is not None, hdr=hdr, hook=hook),
+                      encoding='utf-8')
     small = ['-map', '[small]', '-map', '1:a', *PREVIEW_ENCODE, str(preview)] if preview is not None else []
     length = total_length(intervals)
     ffmpeg.run(['-y', '-i', str(media), '-i', str(sound), '-filter_complex_script', str(script),

@@ -42,6 +42,9 @@ ERROR_CODE = re.compile(r'[a-z0-9-]{1,40}')
 OUT_FILE = re.compile(r'clip-[1-9](?:\.mp4|\.jpg|-preview\.mp4)')
 """What a run may hand out: a finished clip, its poster, and the small copy of it a page plays, named by the
 run, never by what it was asked."""
+LENT_FILE = re.compile(r'clip-[1-9]-(?:sound\.wav|words\.json|frame\.jpg)')
+"""What a run may lend while it is worked: a clip's sound, its caption lines with their times, and one frame of
+its picture."""
 MAX_WAITING = 20
 MAX_REMEMBERED = 200
 """How many finished runs the service keeps, in mind and on disk. Asked about, such a run is answered from memory, or
@@ -70,6 +73,9 @@ WORK = 'work'
 removes it for a run it cut short. The finished clips are kept elsewhere in the run's folder."""
 OUT = 'out'
 """The folder of the clips a run kept, the only files a run hands out (`finished_file`)."""
+LENT = 'lent'
+"""The folder of what a run lends while it is worked (`Work.lent`, `lent_file`): a clip's sound for the workflow's
+model to hear, a frame for it to paint from (ADR-166). It goes when the run ends, and a restart removes it."""
 
 
 class Refused(Exception):
@@ -122,6 +128,9 @@ class Run:
     last_try: bool = True
     """Whether the try its workflow asked for last is that stage's last: a failure of it is then the run's,
     whatever it failed for. True until a workflow says otherwise, as one older than tries never does."""
+    handed: dict[str, dict[str, object]] = field(default_factory=dict)
+    """What each stage's ask handed it (`Runs.ask_step`), by the stage's name: what the workflow's own nodes made
+    that the stage needs. Forgotten with what was asked when the run ends."""
 
     def event(self) -> dict[str, object]:
         """The run as the control plane's run event names it (`docs/api.md`). A new report every call."""
@@ -169,6 +178,18 @@ class Work:
         be asked for once more, with the plain word its try failed for and that try's number."""
         self.given, self.folder, self.home = run.given, folder, home
         self._run, self._plan, self._tell, self._woke, self._again = run, run.plan, tell, woke, again
+
+    def handed(self, stage_id: str) -> Mapping[str, object]:
+        """What the workflow handed a stage with its ask (ADR-166): nothing for a stage asked for plainly, for one not
+        asked for yet, and for every stage of a run that is not stepped. Read inside the stage, once it is let through."""
+        return self._run.handed.get(stage_id, {})
+
+    def lent(self) -> Path:
+        """The folder of what the run lends while it is worked: a file written here under a name the run may lend
+        (`LENT_FILE`) is handed out by `Runs.lent_file` until the run ends."""
+        folder = self.folder / LENT
+        folder.mkdir(exist_ok=True)
+        return folder
 
     @contextmanager
     def stage(self, stage_id: str, findings: Findings | None = None) -> Iterator[None]:
@@ -490,19 +511,22 @@ class Runs:
         (folder / ENDED).unlink(missing_ok=True)
         (folder / RESULT).unlink(missing_ok=True)
         (folder / LOG).unlink(missing_ok=True)
-        for left in (OUT, WORK):
+        for left in (OUT, WORK, LENT):
             if (folder / left).exists():
                 shutil.rmtree(folder / left)  # one that cannot be removed refuses the run: nothing is taken over it
         (folder / 'run.json').write_text(json.dumps(_about(run), ensure_ascii=False), encoding='utf-8')
 
-    def ask_step(self, run_id: str, step: str, address: object, attempt: object = 1, last: object = True) -> tuple[Run, bool]:
+    def ask_step(self, run_id: str, step: str, address: object, attempt: object = 1, last: object = True,
+                 given: object = None) -> tuple[Run, bool]:
         """Let a stepped run's stage through, and have its end wake the wait at `address` (`$execution.resumeUrl`).
         Asked again, the stage is answered as known and starts nothing twice: an engine may try its call again.
 
         `attempt` is which try of the stage this is, 1 unless the stage asked to be asked again (`Work.tried`), and
-        `last` whether its workflow will ask for no other: a try that is not the last may be answered `again`."""
+        `last` whether its workflow will ask for no other: a try that is not the last may be answered `again`.
+        `given` is what the workflow hands the stage, an object the stage reads itself (`Work.handed`); it is
+        taken with the ask that lets the stage through, never with one answered as known."""
         a_try = isinstance(attempt, int) and not isinstance(attempt, bool) and 1 <= attempt <= MOST_TRIES
-        if not is_waiting_address(address) or not a_try or not isinstance(last, bool):
+        if not is_waiting_address(address) or not a_try or not isinstance(last, bool) or not isinstance(given, (dict, type(None))):
             raise Refused('bad-request')
         with self._lock:
             run = self._runs.get(run_id) if RUN_ID.fullmatch(run_id) else None
@@ -515,6 +539,7 @@ class Runs:
                 raise Refused(answer)
             if answer == ASKED:
                 run.last_try = last
+                run.handed[step] = dict(given or {})
             if answer == ASKED or step == run.resume_step:  # an earlier stage asked again never takes the wait back
                 run.resume_step, run.resume_url = step, str(address)
                 self._note(run)
@@ -618,7 +643,8 @@ class Runs:
                 self._runs[run.id] = run
             self._keep_result(run)
             self._say(run)
-            shutil.rmtree(self._home / 'runs' / run.id / WORK, ignore_errors=True)
+            for left in (WORK, LENT):
+                shutil.rmtree(self._home / 'runs' / run.id / left, ignore_errors=True)
             self._mark_ended(run.id)
         self._prune()
         if cut_short:
@@ -649,6 +675,17 @@ class Runs:
         folder = self._home / 'runs' / run_id
         path = folder / OUT / name
         return path if (folder / ENDED).exists() and path.is_file() else None
+
+    def lent_file(self, run_id: str, name: str) -> Path | None:
+        """A file a run lends while it is worked, by its plain name (`clip-2-sound.wav`); None for anything else.
+
+        Only of a run at work: the folder it lends from is removed as the run ends, before its end is said, and
+        when a run is taken under the same id. The name is matched whole and joined to that folder, so no name
+        can reach another."""
+        if not RUN_ID.fullmatch(run_id) or not LENT_FILE.fullmatch(name):
+            return None
+        path = self._home / 'runs' / run_id / LENT / name
+        return path if path.is_file() else None
 
     def _work(self) -> None:
         while True:
@@ -689,7 +726,8 @@ class Runs:
             # The beat is silent now, so the end is set in one piece and said once: no event shows a run
             # ended without its end time, or failed without its error.
             run.status, run.error, run.result, run.finished_at = status, error, result, time.time()
-            run.given = {}  # what was asked for is not kept once the work is over
+            run.given, run.handed = {}, {}  # what was asked for, and handed to its stages, is not kept once the work is over
+            shutil.rmtree(folder / LENT, ignore_errors=True)  # and nothing it lent outlives it
             if run.steps is not None:
                 run.steps.close()  # a stage asked for from now on is refused as `ended`; one asked again is known
             # On disk before it is said: a restart after the end is said finds the result beside the event saying it.

@@ -1,8 +1,11 @@
-"""A clip's hook line, burned into the finished clip or story in a short second pass (ADR-141 #3, ADR-152).
+"""A clip's hook line: drawn in the clip's own encode when its workflow hands the line to the render (ADR-166),
+or burned into the finished clip or story in a short second pass (ADR-141 #3, ADR-152).
 
-The writer hears a clip's small copy, so its line exists only once the clip is made: the clip is decoded once
-more, the line drawn on its picture for its whole length, and the picture encoded again, a little finer than the
-clip's own encode (`BURN_ENCODE`), with its sound copied as it is. The line sits in a translucent dark box just
+A workflow whose own model nodes wrote the line before the render hands it over, and the render draws it with the
+captions: one encode, nothing decoded twice (`hook_ass`, `render.graph`). A writer that hears a clip's small copy
+has its line only once the clip is made: the clip is then decoded once more, the line drawn on its picture for its
+whole length, and the picture encoded again, a little finer than the clip's own encode (`BURN_ENCODE`), with its
+sound copied as it is (`burn`). Either way the line sits in a translucent dark box just
 under the captions, which end 38% of the height above the bottom, and above the platforms' own bottom bar (the
 bottom fifth, where a viewer replies): the writer's words in white, and under them the room's own words for where
 the viewer goes, in the captions' yellow. A line without the writer's words (the plain line) is the room's words
@@ -43,6 +46,26 @@ W-163). Its ceiling is raised with it, so the finer encode is not held back wher
 BURN_ENCODE = [BURN_QUALITY.get(ENCODE[index - 1], value) if index else value for index, value in enumerate(ENCODE[:ENCODE.index('-c:a')])]
 """The clip's own picture encode (its preset, frame rate, colour and keyframes) at the burn's quality; the sound is
 copied as it is."""
+
+
+MOST_LINES = 9  # a stories run makes nine at most, a clips run five
+WORDS_MAX = 200  # characters of a line's words taken; a writer sends far fewer
+
+
+def line_of(asked: object) -> tuple[int, str, str] | None:
+    """One hook line as it was asked, or None when it cannot be read: the clip it is for by its number (1 to 9), the
+    writer's words (`hook`, empty for the plain line) and the room's words for where the viewer goes (`destination`),
+    each text of a bounded length, and at least one of the two with something left to draw."""
+    if not isinstance(asked, dict):
+        return None
+    n, words, where = asked.get('n'), asked.get('hook', ''), asked.get('destination', '')
+    if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= MOST_LINES:
+        return None
+    if not isinstance(words, str) or not isinstance(where, str) or len(words) > WORDS_MAX or len(where) > WORDS_MAX:
+        return None
+    if not clean_text(words) and not clean_text(where):
+        return None
+    return n, words, where
 
 
 def burn_encode(seconds: float) -> list[str]:
