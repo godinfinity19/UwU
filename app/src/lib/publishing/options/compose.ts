@@ -1,4 +1,4 @@
-import { SCHEDULE_WINDOW, STORY, YOUTUBE } from './limits';
+import { FACEBOOK, SCHEDULE_WINDOW, STORY, YOUTUBE } from './limits';
 
 /**
  * ── The words a clip is published with, as a person types them ──────────────
@@ -155,6 +155,20 @@ export function scheduleProblem(atMs: number, nowMs: number): 'invalid' | 'tooSo
   if (ahead < SCHEDULE_WINDOW.minAheadMs) return 'tooSoon';
   if (ahead > SCHEDULE_WINDOW.maxAheadMs) return 'tooFar';
   return null;
+}
+
+/** Which of a Page's two doors a clip goes through on Facebook. */
+export type FacebookDoor = 'reel' | 'video';
+
+/**
+ * Which of a Page's doors a clip goes through: a Reel when its length is one a Reel takes, a Page video when it is
+ * not and Meta takes it as a video (PRD-37: a clip is routed, never refused, while a door takes it); none when neither
+ * does or its run did not report its length.
+ */
+export function facebookDoor(seconds: number | null): FacebookDoor | null {
+  if (seconds === null) return null;
+  if (seconds >= FACEBOOK.reelSeconds.min && seconds <= FACEBOOK.reelSeconds.max) return 'reel';
+  return seconds >= FACEBOOK.videoSeconds.min && seconds <= FACEBOOK.videoSeconds.max ? 'video' : null;
 }
 
 /** Whether a clip's length is one a story takes on both platforms (`STORY`); a length its run did not report is not. */

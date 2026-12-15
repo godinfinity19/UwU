@@ -256,11 +256,16 @@ const openOption = (/** @type {string} */ name) => ({ css: `[role="dialog"] [rol
 /** The round button on a clip's card that plays it, named for the first clip. @param {'en' | 'ar'} l */
 const playClip = (l) => ({ name: label(l, 'clips.card.play').replace('{which}', label(l, 'clips.clip.which').replace('{n}', '1')) });
 /**
- * A clip card's "Publish", named for the first clip and matched whole: a bare "Publish" also names the "Published on …"
+ * A clip card's "Publish", named for its clip and matched whole: a bare "Publish" also names the "Published on …"
  * disclosure above it on the same card (ADR-148), and the walk pressed that one instead.
+ * A clip with checks to look at says "Review and publish" instead (`clips.draft.review`).
  * @param {'en' | 'ar'} l
+ * @param {number} n
+ * @param {string} [key]
  */
-const publishClip = (l) => ({ name: `${label(l, 'clips.publish.open')} ${label(l, 'clips.clip.which').replace('{n}', '1')}`, exact: true });
+const publishClipNumber = (l, n, key = 'clips.publish.open') => ({ name: `${label(l, key)} ${label(l, 'clips.clip.which').replace('{n}', String(n))}`, exact: true });
+/** The first clip's "Publish". @param {'en' | 'ar'} l */
+const publishClip = (l) => publishClipNumber(l, 1);
 /** The publish window's "Next", which moves it one step on. @param {'en' | 'ar'} l */
 const nextStep = (l) => ({ name: label(l, 'pub.step.next'), exact: true });
 /** One way to choose the clip's cover: a card, named by its title. @param {'en' | 'ar'} l @param {keyof typeof MESSAGES.en} key */
@@ -397,6 +402,21 @@ const DIALOGS = [
   })),
   // a clip's "Cover" opens the same window on its cover step
   { name: 'publish a clip, opened on its cover', page: 'clips', tab: historyTab, over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: (l) => ({ name: label(l, 'clips.card.cover') }) },
+  // a clip of three minutes goes to the Page as a video, not a Reel (PRD-37): Facebook's advanced options with the
+  // Reel's own three switches drawn off and saying why, and the last step naming the Page video. The Page does not hold
+  // clip 3, so its window opens with Facebook on; clip 3 has two checks to look at, so its card says "Review and publish"
+  ...[
+    { face: 'Facebook’s advanced options', inside: (/** @type {'en' | 'ar'} */ l) => [{ name: label(l, 'pub.window.advanced'), expanded: false }] },
+    { face: 'the last step', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), nextStep(l)] },
+  ].map(({ face, inside }) => ({
+    name: `publish a clip of three minutes, ${face}`,
+    page: 'clips',
+    tab: historyTab,
+    over: true,
+    before: (/** @type {'en' | 'ar'} */ l) => ({ name: label(l, 'clips.lib.view') }),
+    trigger: (/** @type {'en' | 'ar'} */ l) => publishClipNumber(l, 3, 'clips.draft.review'),
+    inside,
+  })),
   // a stories run's gallery, its stories on one timeline, and one story's own window (StoryX, ADR-141)
   { name: 'a stories run’s details', page: 'clips', tab: historyTab, trigger: storiesRun },
   ...STORY_FACES.map(({ face, inside }) => ({

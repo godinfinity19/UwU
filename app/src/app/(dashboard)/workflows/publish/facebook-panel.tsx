@@ -26,7 +26,8 @@ import { Rise } from './motion';
  * In front, its words: a title, a description and hashtags. Folded under "Advanced": who sees it (countries and an
  * age), the AI label, a draft left on the Page, and a test of up to three more versions that Facebook judges and
  * publishes the best of. What the API does not take is said at the end (`FieldNotes`), never drawn as a control.
- * The cover is its own step (`cover.tsx`).
+ * The cover is its own step (`cover.tsx`). A clip longer than a Reel goes to the Page as a video (PRD-37), which
+ * takes the words, the audience and the cover but none of the Reel's own three switches: they are drawn off, and say why.
  */
 
 const INK = PLATFORMS.facebook.ink;
@@ -42,6 +43,8 @@ export type FacebookAdvancedProps = Options & {
   onVersionCovers: (next: readonly (Blob | null)[]) => void;
   /** the window publishes later: a draft is not scheduled, and the switch says so */
   scheduled: boolean;
+  /** the clip goes to the Page as a video, not a Reel (`facebookDoor`, PRD-37): the Reel's own switches are drawn off */
+  pageVideo: boolean;
 };
 
 /** The words a Page Reel goes with: what most people set, and all most people need. */
@@ -137,7 +140,7 @@ const nextVersionKey = (() => {
 })();
 
 /** The test's other versions: each its own words and, if the person wants, its own cover. */
-function VersionTest({ test, options, onChange, versionCovers, onVersionCovers }: { test: AbTest } & Omit<FacebookAdvancedProps, 'scheduled'>) {
+function VersionTest({ test, options, onChange, versionCovers, onVersionCovers }: { test: AbTest } & Omit<FacebookAdvancedProps, 'scheduled' | 'pageVideo'>) {
   const t = useT();
   const [keys, setKeys] = useState<readonly number[]>(() => test.versions.map(() => nextVersionKey()));
   const setTest = (next: Partial<AbTest>): void => onChange({ ...options, abTest: { ...test, ...next } });
@@ -206,11 +209,13 @@ function VersionTest({ test, options, onChange, versionCovers, onVersionCovers }
   );
 }
 
-/** What a Page Reel can also be set to, folded until it is wanted. */
-export function FacebookAdvanced({ options, onChange, versionCovers, onVersionCovers, scheduled }: FacebookAdvancedProps) {
+/** What a Page Reel can also be set to, folded until it is wanted; a Page video's Reel-only switches drawn off. */
+export function FacebookAdvanced({ options, onChange, versionCovers, onVersionCovers, scheduled, pageVideo }: FacebookAdvancedProps) {
   const t = useT();
   const set = <K extends keyof FacebookOptions>(key: K, value: FacebookOptions[K]): void => onChange({ ...options, [key]: value });
-  const testing = options.abTest !== null;
+  const testing = !pageVideo && options.abTest !== null;
+  /** A Reel-only switch's hint: its own, or why a Page video does not take it. */
+  const reelHint = (own: string): string => (pageVideo ? t('pub.f.reelOnlyHint') : own);
 
   return (
     <Advanced hint={t('pub.window.advancedHint.facebook')}>
@@ -230,30 +235,32 @@ export function FacebookAdvanced({ options, onChange, versionCovers, onVersionCo
       <FieldGroup>
         <SwitchField
           label={t('pub.f.aiLabel')}
-          hint={t('pub.f.aiLabelHint', { platform: 'Facebook' })}
-          checked={options.aiLabel}
+          hint={reelHint(t('pub.f.aiLabelHint', { platform: 'Facebook' }))}
+          checked={!pageVideo && options.aiLabel}
+          disabled={pageVideo}
           onChange={(aiLabel) => set('aiLabel', aiLabel)}
           onColor={INK}
         />
         <SwitchField
           label={t('pub.f.draft')}
-          hint={options.draft && scheduled ? t('pub.f.draftNotScheduled') : t('pub.f.draftHint')}
-          checked={options.draft && !testing}
-          disabled={testing}
+          hint={reelHint(options.draft && scheduled ? t('pub.f.draftNotScheduled') : t('pub.f.draftHint'))}
+          checked={!pageVideo && options.draft && !testing}
+          disabled={pageVideo || testing}
           onChange={(draft) => set('draft', draft)}
           onColor={INK}
         />
         <SwitchField
           label={t('pub.f.abtest')}
-          hint={t('pub.f.abtestHint')}
+          hint={reelHint(t('pub.f.abtestHint'))}
           checked={testing}
+          disabled={pageVideo}
           onChange={(on) => {
             onChange({ ...options, draft: on ? false : options.draft, abTest: on ? { ...FIRST_TEST, versions: [...FIRST_TEST.versions] } : null });
             if (!on) onVersionCovers([]);
           }}
           onColor={INK}
         />
-        {options.abTest ? (
+        {testing && options.abTest ? (
           <VersionTest test={options.abTest} options={options} onChange={onChange} versionCovers={versionCovers} onVersionCovers={onVersionCovers} />
         ) : null}
       </FieldGroup>

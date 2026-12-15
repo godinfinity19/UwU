@@ -8,6 +8,7 @@ import { inOwnClock } from '@/lib/format';
 import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { usePrefs, useT } from '@/lib/prefs';
+import { facebookDoor } from '@/lib/publishing/options/compose';
 import { shownAccountName } from '@/lib/publishing/platforms';
 import { inPlatformOrder } from '@/lib/publishing/published';
 import type { Publication } from '@/lib/publishing/publications';
@@ -37,8 +38,6 @@ import { failureWords, isMoving, MOVING, stateWords, waitingWords } from './publ
 const ADVANCE_EVERY_MS = 15_000;
 /** The least time between a card's own read and the one a change elsewhere asks of it. */
 const LIVE_REREAD_MIN_MS = 3_000;
-/** A Facebook Reel is 3 to 90 seconds (`lib/meta/reels.ts`, which is the server's). */
-const PAGE_REEL = { min: 3, max: 90 } as const;
 
 /** Whether asking again can show anything new: one is moving, or one waiting has reached its time. */
 function worthAsking(publications: readonly Publication[], nowMs: number): boolean {
@@ -119,18 +118,19 @@ export function accountNamer(state: RunPublishing): (id: string) => string {
 
 /**
  * The accounts a clip can be published to, as the publish window takes them: the connected ones, an Instagram
- * account standing with the Page it came with, and a Page that cannot take a clip of this length saying so.
+ * account standing with the Page it came with, and a Page that takes a clip of this length through neither of its
+ * doors saying so (a Reel or a Page video, `facebookDoor`, the server's own rule).
  */
 export function draftAccountsOf(state: RunPublishing, seconds: number | null): DraftAccount[] {
   const nameOf = accountNamer(state);
-  const fitsPageReel = seconds !== null && seconds >= PAGE_REEL.min && seconds <= PAGE_REEL.max;
+  const pageTakesIt = facebookDoor(seconds) !== null;
   return state.accounts
     .filter((account) => account.status === 'connected')
     .map((account) => ({
       id: account.id,
       platform: account.platform,
       name: nameOf(account.id),
-      blocked: account.platform === 'facebook' && !fitsPageReel ? 'pub.err.length' : null,
+      blocked: account.platform === 'facebook' && !pageTakesIt ? 'pub.err.length' : null,
       pairedWith: account.parentId,
     }));
 }

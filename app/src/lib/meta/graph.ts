@@ -28,6 +28,13 @@ export const GRAPH_VERSION = 'v25.0';
 /** A Graph API object's id as Meta writes it, digits only: a Page, a video, a container, a test. */
 export const GRAPH_ID = /^[0-9]{1,30}$/;
 const GRAPH_ORIGIN = 'https://graph.facebook.com';
+/** Meta's host for a video's bytes: every phase of a Page video's upload goes there (PRD-37). */
+const GRAPH_VIDEO_ORIGIN = 'https://graph-video.facebook.com';
+
+/** Which of Meta's hosts a call goes to: the Graph API's, or the one Meta takes a video's bytes on. */
+export type GraphHost = 'graph' | 'video';
+
+const originOf = (host: GraphHost = 'graph'): string => (host === 'video' ? GRAPH_VIDEO_ORIGIN : GRAPH_ORIGIN);
 
 const REQUEST_TIMEOUT_MS = 15_000;
 /** The most a Graph answer may weigh: a list of a person's Pages is the largest thing read. */
@@ -105,6 +112,8 @@ export type GraphCall = {
   /** the query of a read or a delete, the form of a write */
   readonly params?: Readonly<Record<string, string>>;
   readonly auth?: MetaAuth;
+  /** the Graph API's host unless the call carries a video's upload */
+  readonly host?: GraphHost;
 };
 
 /** Meta's answer, read no further than `MAX_ANSWER_BYTES` and parsed with `schema`. Exported for the upload, which answers the same way. */
@@ -138,7 +147,7 @@ export async function graphCall<T>(call: GraphCall, schema: z.ZodType<T>): Promi
     params.set('access_token', call.auth.token);
     params.set('appsecret_proof', await appSecretProof(call.auth.token, call.auth.appSecret));
   }
-  const url = new URL(`${GRAPH_ORIGIN}/${GRAPH_VERSION}${call.path}`);
+  const url = new URL(`${originOf(call.host)}/${GRAPH_VERSION}${call.path}`);
   const init: RequestInit = {
     method: call.method,
     headers: { accept: 'application/json' },
@@ -158,18 +167,28 @@ export async function graphCall<T>(call: GraphCall, schema: z.ZodType<T>): Promi
   return graphAnswer(res, schema);
 }
 
-/** A file sent as a part of a multipart write: an image, never a clip (a clip goes through the resumable upload). */
+/**
+ * A file sent as a part of a multipart write: an image, or one window of a Page video's bytes (PRD-37); never a whole
+ * clip, which goes through a resumable upload as a stream.
+ */
 export type GraphFile = { readonly field: string; readonly name: string; readonly type: string; readonly bytes: Uint8Array };
 
-/** How long a multipart write may take: an image of a few hundred kilobytes, never a minute. */
+/** How long a multipart write may take unless the call says: an image of a few hundred kilobytes, never a minute. */
 const MULTIPART_TIMEOUT_MS = 60_000;
 
 /**
  * One multipart write to the Graph API: its fields, one file, and the token with its proof as fields of the same
- * form. Never tried again, like every write.
+ * form, on the host and within the time the call names. Never tried again, like every write.
  */
 export async function graphMultipart<T>(
-  call: { readonly path: string; readonly fields: Readonly<Record<string, string>>; readonly file: GraphFile; readonly auth: MetaAuth },
+  call: {
+    readonly path: string;
+    readonly fields: Readonly<Record<string, string>>;
+    readonly file: GraphFile;
+    readonly auth: MetaAuth;
+    readonly host?: GraphHost;
+    readonly timeoutMs?: number;
+  },
   schema: z.ZodType<T>,
 ): Promise<MetaResult<T>> {
   if (!GRAPH_PATH.test(call.path)) return metaFail({ kind: 'malformed', detail: 'A Graph path was not one.' });
@@ -181,12 +200,12 @@ export async function graphMultipart<T>(
 
   let res: Response;
   try {
-    res = await fetch(`${GRAPH_ORIGIN}/${GRAPH_VERSION}${call.path}`, {
+    res = await fetch(`${originOf(call.host)}/${GRAPH_VERSION}${call.path}`, {
       method: 'POST',
       headers: { accept: 'application/json' },
       body: form,
       redirect: 'manual',
-      signal: AbortSignal.timeout(MULTIPART_TIMEOUT_MS),
+      signal: AbortSignal.timeout(call.timeoutMs ?? MULTIPART_TIMEOUT_MS),
     });
   } catch (error) {
     return metaFail({ kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'fetch failed' });

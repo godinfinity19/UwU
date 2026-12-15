@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { base64Of, ClipEndedEarly, clipForm, partsFailure, partsOf } from './clip-bytes';
+import { base64Of, ClipEndedEarly, clipForm, partReader, partsFailure, partsOf } from './clip-bytes';
 
 /**
  * A clip read in parts (ADR-118, ADR-119): the parts come out at exactly their sizes however the engine's stream cuts
@@ -35,6 +35,40 @@ describe('partsOf', () => {
       for await (const part of partsOf(clipOf(bytes(10), 16), [8, 8])) expect(part.length).toBe(8);
     };
     await expect(read()).rejects.toBeInstanceOf(ClipEndedEarly);
+  });
+});
+
+describe('partReader', () => {
+  it('hands out each part at the size named when it is read, in order', async () => {
+    const data = bytes(23);
+    const parts = partReader(clipOf(data));
+    const read = [await parts.read(3), await parts.read(11), await parts.read(9)];
+    await parts.close();
+    expect(read.map((part) => part.length)).toEqual([3, 11, 9]);
+    expect(Uint8Array.from(read.flatMap((part) => [...part]))).toEqual(data);
+  });
+
+  it('stops with the engine’s fault when the clip ends before a part is whole', async () => {
+    const parts = partReader(clipOf(bytes(10), 16));
+    expect((await parts.read(8)).length).toBe(8);
+    await expect(parts.read(8)).rejects.toBeInstanceOf(ClipEndedEarly);
+    await parts.close();
+  });
+
+  it('lets the engine’s stream go once it is closed, so its read ends now', async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2]));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const parts = partReader({ body, length: 10 });
+    await parts.read(1);
+    await parts.close();
+    expect(cancelled).toBe(true);
   });
 });
 

@@ -9,6 +9,7 @@ import type { ClipWords } from '@/lib/editor/words';
 import { SPRING } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
+import { facebookDoor } from '@/lib/publishing/options/compose';
 import { COVERS_PER_REQUEST_MAX } from '@/lib/publishing/options/limits';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { SocialPlatformId } from '@/lib/publishing/platforms';
@@ -145,6 +146,8 @@ export function PublishDialog({
   const holdHintId = useId();
   const handle = useRef<PreviewHandle | null>(null);
   const gate = useRef(pressGate());
+  // a clip a Reel refuses goes to a Page as a video, which takes none of the Reel's own switches (PRD-37)
+  const pageVideo = facebookDoor(seconds) === 'video';
   // every account's settings, boards, plan and lists arrive in one request, and each panel takes its own part (ADR-155)
   const factsOf = useAccountFacts(given, publishing.facts);
   const creatorOf = (accountId: string): CreatorState => creatorStateOf(factsOf(accountId));
@@ -276,6 +279,7 @@ export function PublishDialog({
       hasCover: pictures.facebook !== null,
       hasPinterestCover: pictures.pinterest !== null,
       vimeoViews,
+      pageVideo,
     });
     if (!built.ok) {
       toast('bad', t(built.key, built.params));
@@ -350,7 +354,14 @@ export function PublishDialog({
       facebook: () => (
         <>
           <FacebookWords options={facebook} onChange={setFacebook} />
-          <FacebookAdvanced options={facebook} onChange={setFacebook} versionCovers={versionCovers} onVersionCovers={setVersionCovers} scheduled={when.mode === 'schedule'} />
+          <FacebookAdvanced
+            options={facebook}
+            onChange={setFacebook}
+            versionCovers={versionCovers}
+            onVersionCovers={setVersionCovers}
+            scheduled={when.mode === 'schedule'}
+            pageVideo={pageVideo}
+          />
         </>
       ),
       instagram: () => (
@@ -522,6 +533,7 @@ export function PublishDialog({
                   show(`account:${accountId}`);
                   go('details');
                 }}
+                pageVideo={pageVideo}
               />
             ) : step === 'cover' ? (
               <CoverStep

@@ -15,6 +15,7 @@ import { PlatformLogo, platformNameOf } from '@/components/ui/PlatformLogo';
 
 import { isCoverPlatform, resolveCover, willHavePicture, type CoverPick, type Covers } from './cover-model';
 import {
+  facebookAsSent,
   facebookFits,
   finishedInApp,
   instagramFits,
@@ -70,6 +71,8 @@ export type ReviewProps = {
   nowMs: number;
   /** back to an account's details, to mend them */
   onFix: (accountId: string) => void;
+  /** the clip goes to a Page as a video, not a Reel (PRD-37): said on the Page's line, which then has no Reel choices */
+  pageVideo: boolean;
 };
 
 /** What else one account's post was set to, and what stops it, as each platform says it. */
@@ -81,12 +84,14 @@ const overLimit = (platform: string): Problem => ({ key: 'pub.window.overLimit',
 
 /** Each platform's line, typed over every platform an account can be kept for: a new one does not compile without its own. */
 const LINES: Record<PublishingPlatform, (props: ReviewProps, t: Translate) => Line> = {
-  facebook: ({ drafts: { facebook } }, t) => ({
-    facts: [
-      ...(facebook.abTest ? [t('pub.review.versions', { n: facebook.abTest.versions.length + 1 })] : []),
-      ...(facebook.draft && !facebook.abTest ? [t('pubstate.draft')] : []),
-    ],
-    problem: facebookFits(facebook) ? null : overLimit('Facebook'),
+  facebook: ({ drafts: { facebook }, pageVideo }, t) => ({
+    facts: pageVideo
+      ? [t('pub.review.pageVideo')]
+      : [
+          ...(facebook.abTest ? [t('pub.review.versions', { n: facebook.abTest.versions.length + 1 })] : []),
+          ...(facebook.draft && !facebook.abTest ? [t('pubstate.draft')] : []),
+        ],
+    problem: facebookFits(facebookAsSent(facebook, pageVideo)) ? null : overLimit('Facebook'),
   }),
   instagram: ({ drafts: { instagram } }, t) => ({
     facts: instagram.trial !== 'off' ? [t('pub.f.trial')] : [],
