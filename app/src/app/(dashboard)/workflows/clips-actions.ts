@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { fail, isFailure, ok, readFailed, saveFailed, type ActionResult, type Failure } from '@/lib/action-result';
 import { planForLink, queueManualJob } from '@/lib/automation/jobs';
 import { markWorked } from '@/lib/automation/sources';
+import { modelHandoff } from '@/lib/engine-model/pass';
 import { publishLive } from '@/lib/live/publish';
 import { readLocale } from '@/lib/locale-server';
 import { keepProgress, progressViewOf, type RunProgress } from '@/lib/progress/model';
@@ -26,7 +27,7 @@ import {
   type StartChoices as EngineStartChoices,
 } from '@/lib/templates/content-repost/engine';
 import { youtubeVideoId } from '@/lib/templates/content-repost/link';
-import { DEFAULT_CLIPS_COUNT, isClipsCount } from '@/lib/templates/content-repost/options';
+import { DEFAULT_CLIPS_COUNT, isClipsCount, isClipsSeconds, secondsToAsk } from '@/lib/templates/content-repost/options';
 import { DEFAULT_CLIPS_QUALITY, isClipsQuality, type ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { DEFAULT_STORY_COUNT, DEFAULT_STORY_STYLE, isStoryCount, isStoryStyle, type RunFormat } from '@/lib/templates/content-repost/stories';
 import { buildRunRequest, formatOf, MAX_REQUEST_DESTINATIONS, readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
@@ -79,8 +80,11 @@ export type ClipsRunView = {
   /** the run's kept progress (`RunProgress`) while it waits, runs, or where it stopped; null once it succeeded */
   progress: unknown | null;
   error: string | null;
-  /** `preview`: the run kept a small copy of the clip, the one the page plays */
-  clips: { n: number; seconds: number | null; bytes: number; checks: string[]; preview: boolean }[];
+  /**
+   * `preview`: the run kept a small copy of the clip, the one the page plays; `hooked`: its render drew the hook
+   * line its workflow wrote (ADR-166), so no second line is burned over it
+   */
+  clips: { n: number; seconds: number | null; bytes: number; checks: string[]; preview: boolean; hooked?: true }[];
   dropped: { n: number; stage: string | null; why: string | null }[];
   /** what the run was asked to make (StoryX): its clips are published as Reels and posts, or as stories alone */
   format: RunFormat;
@@ -179,6 +183,8 @@ export type StartChoices = {
   readonly quality?: unknown;
   /** how many clips the run makes (`options.ts`): anything but a count it takes is three; for stories, eight */
   readonly count?: unknown;
+  /** how long a clips run's clips last at least (`options.ts`): anything but a length it makes is the service's own */
+  readonly seconds?: unknown;
   /** what the run makes (`stories.ts`): `stories`, or clips for anything else */
   readonly format?: unknown;
   /** how a stories run chooses its stories: anything but a style it takes is highlights */
@@ -224,8 +230,11 @@ export async function startClips(installId: string, link: string, choices: Start
   if (isFailure(destinations)) return destinations;
 
   const told = chosen(asked, isClipsQuality(asked.quality) ? asked.quality : DEFAULT_CLIPS_QUALITY);
+  // a clips run's hook lines are written by its own workflow and drawn in its render, when the seat has a model
+  // (ADR-166); a stories run's lines are burned after it, as before
+  const model = told.format === 'stories' ? undefined : modelHandoff(s.orgId, install.connection_id);
   // the video's public title is asked for beside the start: a listing that is slow or gone costs the run only its name
-  const [started, facts] = await Promise.all([askToStart(opened.door, videoId, told), lookUpVideo(videoId)]);
+  const [started, facts] = await Promise.all([askToStart(opened.door, videoId, told, model), lookUpVideo(videoId)]);
   if (!started.ok) return doorFailure(started.error, 'start');
 
   const kept = await keepRun(s, install, started.value.runId, buildRunRequest({ videoId, facts, destinations, ...told }));
@@ -234,7 +243,7 @@ export async function startClips(installId: string, link: string, choices: Start
   await markWorked(s.orgId, videoId, kept.id, new Date().toISOString());
   // a pasted link runs every step full automation runs (ADR-143): its job writes the words and keeps the drafts; a
   // job that could not be queued costs the run nothing, and the log says why
-  const queuedJob = await queueManualJob(s.orgId, install.id, kept.id, planForLink(told, destinations, await readLocale()), Date.now());
+  const queuedJob = await queueManualJob(s.orgId, install.id, kept.id, planForLink(told, destinations, await readLocale(), model !== undefined), Date.now());
   if (queuedJob !== true) console.error(`[clips] the pipeline's job for run ${kept.id} could not be queued: ${queuedJob.key}`);
   await publishLive(s.orgId, 'runs');
 
@@ -295,7 +304,10 @@ async function videoInQueue(s: Session, door: Door, connectionId: string, videoI
  * default; anything but `stories` is a clips run, told exactly what a run was told before stories existed.
  */
 function chosen(asked: StartChoices, quality: ClipsQuality): EngineStartChoices {
-  if (asked.format !== 'stories') return { quality, count: isClipsCount(asked.count) ? asked.count : DEFAULT_CLIPS_COUNT };
+  if (asked.format !== 'stories') {
+    const seconds = isClipsSeconds(asked.seconds) ? secondsToAsk(asked.seconds) : undefined;
+    return { quality, count: isClipsCount(asked.count) ? asked.count : DEFAULT_CLIPS_COUNT, ...(seconds !== undefined ? { seconds } : {}) };
+  }
   return {
     format: 'stories',
     style: isStoryStyle(asked.style) ? asked.style : DEFAULT_STORY_STYLE,
@@ -352,7 +364,14 @@ export async function readClips(runId: string): Promise<ActionResult<ClipsRunVie
     status: view.value.status,
     progress: progressViewOf(view.value.status) ? progress : null,
     error: view.value.error === null ? null : oneLine(view.value.error),
-    clips: view.value.clips.map(({ n, seconds, bytes, checks, preview }) => ({ n, seconds, bytes, checks: [...checks], preview: preview === true })),
+    clips: view.value.clips.map(({ n, seconds, bytes, checks, preview, hooked }) => ({
+      n,
+      seconds,
+      bytes,
+      checks: [...checks],
+      preview: preview === true,
+      ...(hooked === true ? { hooked: true as const } : {}),
+    })),
     dropped: view.value.dropped.map(({ n, stage, why }) => ({ n, stage, why })),
     format,
     // a server older than stories says nothing of what it made, and makes clips

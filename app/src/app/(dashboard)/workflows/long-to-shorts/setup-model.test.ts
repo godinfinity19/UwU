@@ -91,6 +91,19 @@ describe('what a start sends', () => {
       rights: true,
     });
   });
+
+  it('asks for clips as long as chosen, and sends no length for the service’s own minute or for stories', () => {
+    expect(startRequestOf(draft({ link: VIDEO, rights: true, quality: 'fhd', count: 5, seconds: 180 }))).toEqual({
+      link: VIDEO,
+      quality: 'fhd',
+      count: 5,
+      destinations: [],
+      rights: true,
+      seconds: 180,
+    });
+    expect(Object.keys(startRequestOf(draft({ link: VIDEO, rights: true, seconds: 60 })) ?? {})).not.toContain('seconds');
+    expect(Object.keys(startRequestOf(draft({ link: VIDEO, rights: true, format: 'stories', count: 8, seconds: 180 })) ?? {})).not.toContain('seconds');
+  });
 });
 
 describe('the draft kept for the tab, across a sign-in at a platform', () => {
@@ -112,6 +125,11 @@ describe('the draft kept for the tab, across a sign-in at a platform', () => {
     expect(readDraft(odd, known)).toEqual(draft({ link: VIDEO }));
     const long = JSON.stringify({ link: 'x'.repeat(MAX_LINK_LENGTH + 1) });
     expect(readDraft(long, known)?.link).toBe('');
+  });
+
+  it('keeps the clips’ length for the tab, and takes a length no run makes for the service’s own minute', () => {
+    expect(readDraft(writeDraft(draft({ link: VIDEO, seconds: 180 })), known)?.seconds).toBe(180);
+    for (const seconds of [95, 0, '180', null]) expect(readDraft(JSON.stringify({ link: VIDEO, seconds }), known)?.seconds).toBe(60);
   });
 
   it('is nothing for what is not a draft: no text, text that is not JSON, or JSON of another shape', () => {

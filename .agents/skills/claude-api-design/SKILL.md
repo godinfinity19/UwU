@@ -16,7 +16,7 @@ Deterministic code comes first: a parser, a regex, a lookup table or a stored ea
 | Who waits | Path |
 | --- | --- |
 | A person, now | Messages API. Stream only when someone watches the text arrive. |
-| Nobody, or the job can wait an hour | Message Batches API: half price, stacks with prompt caching, most batches finish within an hour (24 h at most). With 10 or more independent items, use the `anthropic-batch` skill. |
+| Nobody, or the job can wait an hour | Still the Messages API: UwUMat9 uses no batch API of any provider (ADR-160, the owner's word). |
 
 ## 3. Model and effort
 
@@ -35,7 +35,7 @@ Run 5 to 20 real cases on the candidate before moving up a tier, and move down w
 ## 4. Cache
 
 - Order the request stable-first: tools, then system prompt, then shared documents and examples, then the per-request part.
-- Put `cache_control` on the last stable block. Use `"ttl": "1h"` for batches and for bursts longer than five minutes.
+- Put `cache_control` on the last stable block. Use `"ttl": "1h"` for bursts longer than five minutes.
 - Keep the stable prefix byte-identical across calls: timestamps, ids and reordered keys stay out of it.
 - A cache read costs a tenth of the input price, a write 1.25 times it (5-minute TTL) or twice it (1 hour): a 5-minute prefix pays off from its second use, a 1-hour prefix from its third.
 
@@ -52,7 +52,7 @@ Run 5 to 20 real cases on the candidate before moving up a tier, and move down w
 
 ## 7. Eval
 
-- Keep 20 to 50 real inputs with the properties a good answer must have, and run them on every prompt or model change. Run them as a batch: half price.
+- Keep 20 to 50 real inputs with the properties a good answer must have, and run them on every prompt or model change.
 - Track cost per **successful** task, not per call.
 
 ## Sources

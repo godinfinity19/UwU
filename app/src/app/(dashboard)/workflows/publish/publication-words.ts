@@ -45,6 +45,14 @@ const KEPT_ERRORS = [
   'pub.err.noOptions',
 ] as const satisfies readonly MessageKey[];
 
+/**
+ * Why a publication waiting for its time has that time: one the scheduler sent back to wait for its platform's limit
+ * keeps the limit as its error (ADR-158); any other waits for the time it was given, with nothing more to say.
+ */
+export function waitingWords(status: PublicationStatus, kept: string | null): 'pub.wait.limit' | null {
+  return status === 'scheduled' && kept === 'pub.err.limit' ? 'pub.wait.limit' : null;
+}
+
 /** A row's kept error as our words; anything else reads as the platform's plain refusal. */
 export function failureWords(kept: string | null): (typeof KEPT_ERRORS)[number] {
   return KEPT_ERRORS.find((key) => key === kept) ?? 'pub.err.rejected';

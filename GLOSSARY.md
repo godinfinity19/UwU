@@ -156,6 +156,18 @@ _Avoid_: AI, assistant, the model's vendor name
 One request the publish window makes: up to three of a clip's accounts, which the server sends side by side.
 _Avoid_: batch, job
 
+**Limit**:
+A platform's refusal that frees by itself: too many calls or posts within a window its own page states, often with the time it may be asked again.
+_Avoid_: quota error or rate-limit error without saying whose
+
+**Waits once**:
+What a publication the control plane holds does when its platform refuses it for a limit: it goes back to wait for the time the platform named, once; a person's own send is told at once.
+_Avoid_: retry, back-off
+
+**Poster**:
+The one picture a clip shows before it plays, taken at the moment its presenter looks best; a cover is what a platform is given, and a poster is not one.
+_Avoid_: thumbnail, cover
+
 ### States
 
 **Soon**:

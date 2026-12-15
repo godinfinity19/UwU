@@ -7,9 +7,11 @@ import document from './n8n-files-workflow.json';
 import runWorkflow from './n8n-workflow.json';
 
 /**
- * The second content-repost workflow: the control plane's two questions about a run, answered by the engine
- * from the media service beside it (where a run is, and one of its clips). The service publishes no port, so
- * the engine is the only way in; these tests hold that it stays the same narrow way in as the first workflow.
+ * The old second content-repost workflow: the control plane's two questions about a run, answered by the engine
+ * from the media service beside it (where a run is, and one of its clips). Since ADR-163 the one Long to Shorts
+ * workflow holds both doors and nothing installs this document: it is kept, as the engine that still runs it
+ * (the reviewer's) has it, until the owner says it may be deleted. These tests hold that it stays the same narrow
+ * way in while it is kept.
  */
 
 type Node = (typeof document.nodes)[number];

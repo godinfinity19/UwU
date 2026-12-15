@@ -20,7 +20,11 @@ import { CLIPS_SETTINGS_VERSION, STORIES_SETTINGS_VERSION, type JobPlan } from '
 export const FIRST_LOOK_MS = 3 * 60_000;
 
 /** The plan a pasted link's job carries: what its run was started with, its clips and stories waiting as drafts. */
-export function planForLink(started: StartChoices, destinations: readonly string[], locale: 'en' | 'ar'): JobPlan {
+/**
+ * The plan of a run a person started by its link. `drawn` says the run's own workflow writes its hook lines and
+ * draws them in its render (ADR-166): the job then burns no second line over them.
+ */
+export function planForLink(started: StartChoices, destinations: readonly string[], locale: 'en' | 'ar', drawn = false): JobPlan {
   if (started.format === 'stories') {
     return {
       v: 1,
@@ -44,7 +48,7 @@ export function planForLink(started: StartChoices, destinations: readonly string
       v: CLIPS_SETTINGS_VERSION,
       count: started.count,
       quality: started.quality,
-      hooks: true,
+      hooks: !drawn,
       destinations: [...destinations],
       youtubePrivacy: 'public',
       pinterestBoards: {},

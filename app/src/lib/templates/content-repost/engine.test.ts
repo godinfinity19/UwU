@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MAX_LIST_ITEMS } from '@/lib/engines/limits';
+import { translatorFor } from '@/lib/i18n';
 
 import {
   askAboutRun,
@@ -19,7 +20,6 @@ import {
   RUN_WORKFLOW_NAME,
   setRunKey,
 } from './engine';
-import filesDocument from './n8n-files-workflow.json';
 import runDocument from './n8n-workflow.json';
 import { CLIPS_QUALITIES } from './quality';
 
@@ -57,7 +57,7 @@ const bodyOf = (call: Call | undefined): unknown => JSON.parse(String(call?.init
 
 /** A door's address, from the path its workflow document opens it on. */
 function doorUrl(nodeName: string): string {
-  const node = [...runDocument.nodes, ...filesDocument.nodes].find((n) => n.name === nodeName);
+  const node = runDocument.nodes.find((n) => n.name === nodeName);
   return `${BASE}/webhook/${String((node?.parameters as { path?: string } | undefined)?.path)}`;
 }
 
@@ -256,6 +256,28 @@ describe('askToStart', () => {
     expect(Object.keys((bodyOf(calls[1]) as { input: object }).input)).toEqual(['link', 'quality', 'count']);
   });
 
+  it('asks for clips as long as the run was told, in the media service’s own word, and for no length when it was not (ADR-165)', async () => {
+    respond(() => json({ runId: '42' }, 202));
+    await askToStart(door, VIDEO, { quality: 'fhd', count: 5, seconds: 180 });
+    expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'fhd', count: 5, seconds: 180 } });
+    // the word the service reads a run's length by (`kinds/clips.py`, `_seconds`)
+    const kind = readFileSync(fileURLToPath(new URL('../../../../../addons/media/uwu_media/kinds/clips.py', import.meta.url)), 'utf8');
+    expect(kind).toContain("value = given.get('seconds')");
+    await askToStart(door, VIDEO, MAX);
+    expect(Object.keys((bodyOf(calls[1]) as { input: object }).input)).toEqual(['link', 'quality', 'count']);
+  });
+
+  it('hands a run the model\'s gateway and its pass beside its input, never inside what the media service reads (ADR-166)', async () => {
+    respond(() => json({ runId: '42' }, 202));
+    const model = { url: 'https://dashboard.example.com/api/engine-model', pass: 'v2.k.iv.tag.data' };
+    await askToStart(door, VIDEO, MAX, model);
+    expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max', count: 3 }, model });
+    expectNoKey(calls[0]);
+    // a run handed no model is told exactly what it was told before
+    await askToStart(door, VIDEO, MAX, undefined);
+    expect(Object.keys(bodyOf(calls[1]) as object)).toEqual(['kind', 'input']);
+  });
+
   it('reads the engine’s execution id as text, and refuses one the media service would not take', async () => {
     respond(() => json({ runId: 1234 }, 202));
     expect(await askToStart(door, VIDEO, MAX)).toEqual({ ok: true, value: { runId: '1234' } });
@@ -296,9 +318,12 @@ describe('askToBurn', () => {
     expect(bodyOf(calls[0])).toEqual({ kind: 'hooks', input: { of: '42', lines: LINES } });
     expect(tokenOf(calls[0]).sub).toBe('run');
     expectNoKey(calls[0]);
-    // the run workflow hands a request's kind and input on as they came: no step of it changes for a new kind
-    const start = runDocument.nodes.find((node) => node.name === 'Start the run');
-    expect(JSON.stringify(start?.parameters)).toContain('kind: $json.body.kind');
+    // the run workflow hands a request's kind on as it came, and the input of any run but a clips run too (a clips
+    // run's is laid over the engine's own recipe, ADR-165): no step of it changes for a new kind
+    const start = runDocument.nodes.find((node) => node.name === 'Open the run');
+    const request = "$('Run requested').first().json.body";
+    expect(JSON.stringify(start?.parameters)).toContain(`kind: ${request}.kind`);
+    expect(JSON.stringify(start?.parameters)).toContain(`: ${request}.input ?? {}, stepped:`);
   });
 
   it('sends nothing for a run id the media service would not take, nor for no line at all', async () => {
@@ -339,6 +364,13 @@ describe('askAboutRun', () => {
         dropped: [{ n: 2, stage: 'inspect', why: 'black-picture' }],
       },
     });
+  });
+
+  it('says which clips had their hook line drawn in their own render, and nothing of the rest (ADR-166)', async () => {
+    const clips = (succeededView.result as { clips: Record<string, unknown>[] }).clips;
+    respond(() => json({ ...succeededView, result: { ...succeededView.result, clips: [{ ...clips[0], hook: true }, { ...clips[1], hook: false }] } }));
+    const res = await askAboutRun(door, '42');
+    expect(res.ok ? res.value.clips.map((clip) => clip.hooked) : null).toEqual([true, undefined]);
   });
 
   it('says what a finished run made, and nothing when its service does not say or says a word this build does not know', async () => {
@@ -529,6 +561,13 @@ describe('askForClip', () => {
       const picture = (Number(maxrate) * 1e6 * seconds + Number(bufsize) * 1e6) / 8;
       expect((picture + sound) * containerShare).toBeLessThan(MAX_CLIP_BYTES);
     }
+    // a run may ask for longer clips (ADR-165): each is then held under a lower ceiling, the most that keeps its
+    // file inside the service's own limit (`render.ceiling`, whose test does the sums), and that limit is under ours
+    const limit = /^CLIP_BYTES = (\d+) \* 1024 \* 1024$/m.exec(media('clips/render.py'));
+    if (!limit) throw new Error('the media service no longer names what a clip may weigh as this test reads it');
+    expect(Number(limit[1]) * 1024 * 1024 * containerShare).toBeLessThan(MAX_CLIP_BYTES);
+    expect(media('clips/render.py')).toContain("'-map', '[vout]', '-map', '1:a', *encode(length)");
+    expect(media('clips/hook.py')).toContain("'-map', '[vout]', '-map', '0:a', *burn_encode(length)");
   });
 
   it('answers a clip the engine did not find, a refused token and a redirect as values', async () => {
@@ -722,9 +761,9 @@ describe('clipTypeOf', () => {
   });
 });
 
-describe('the doors, as the two workflow documents open them', () => {
+describe('the doors, as the one workflow document opens them', () => {
   const fromRepo = (path: string): string => readFileSync(fileURLToPath(new URL(`../../../../../${path}`, import.meta.url)), 'utf8');
-  const doors = [...runDocument.nodes, ...filesDocument.nodes].filter((n) => n.type === 'n8n-nodes-base.webhook');
+  const doors = runDocument.nodes.filter((n) => n.type === 'n8n-nodes-base.webhook');
 
   it('are the three paths the calls knock on, each opened only with the run key credential', () => {
     expect(doors.map((n) => (n.parameters as { path?: string }).path)).toEqual(['uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip']);
@@ -737,5 +776,12 @@ describe('the doors, as the two workflow documents open them', () => {
     expect(runDocument.name).toBe(RUN_WORKFLOW_NAME);
     expect(fromRepo('addons/media/install/install.sh')).toMatch(new RegExp(`^WORKFLOW_ID=${RUN_WORKFLOW_ID}\\r?$`, 'm'));
     expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("OUT_FILE = re.compile(r'clip-[1-9](?:\\.mp4|\\.jpg|-preview\\.mp4)')");
+  });
+
+  it('is named to a person whose start door went quiet as n8n names it, in both languages', () => {
+    // the sentence tells them which workflow to turn on in their engine: the name it has there, never an older one
+    for (const locale of ['en', 'ar'] as const) {
+      expect(translatorFor(locale)('clips.err.switchedOff')).toContain(RUN_WORKFLOW_NAME);
+    }
   });
 });

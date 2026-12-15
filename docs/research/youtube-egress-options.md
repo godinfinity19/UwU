@@ -446,3 +446,54 @@ Sources: [IPRoyal](https://iproyal.com/isp-proxies/),
 [Rayobyte pricing](https://www.rayobyte.com/pricing/),
 [Rayobyte refunds](https://portal.rayobyte.com/en/support/solutions/articles/64000256601-proxy-cancellation-refunds),
 [Webshare](https://www.webshare.io/static-residential-proxy).
+
+## 2026-12-15: the bought address refused for a night (ISSUES `INF-39`, ADR-165)
+
+The address had carried clips runs since 2026-11-13; the last two that passed are runs 1105 (2026-12-13) and 1113
+(2026-12-14), whose clips are still on the server. On 2026-12-15 the owner's run failed in 5.4 s at 03:27 (server
+time, CET) and the service worded it `video-unavailable`. What yt-dlp had been told was "Sign in to confirm you're
+not a bot".
+
+**Measured from the server, one page request each** (the service's own container, through the address):
+
+| When | yt-dlp | Player clients | Answer |
+|---|---|---|---|
+| 03:27 | 2026.10.26 | default | refused (the owner's run) |
+| 03:55 | 2026.10.26 | default | read, in 15.9 s |
+| 04:08:42 | 2026.10.26 | default | refused |
+| 04:09:20 | 2026.12.12, ejs 0.9.0 | default | refused |
+| 04:58:07 onwards | 2026.10.26 | default, four tries 45, 90 and 135 s apart | refused, all four |
+| 05:04:12 | 2026.12.12 | default (`tv_samsung`, `visionos`), verbose | both `LOGIN_REQUIRED` |
+| 05:04:40 | 2026.12.12 | `android_vr`, `web_embedded`, `mweb`, `web_safari`, `tv`, `ios`, `android`, `web`, `tv_simply` | `LOGIN_REQUIRED` from eight, `UNPLAYABLE` from `tv_simply` |
+| 05:04:58 | 2026.12.12 | default, a second video (read and cut on 2026-12-05) | both `LOGIN_REQUIRED` |
+| 05:06:49 onwards | 2026.10.26 | default, four tries | refused, all four |
+
+So the refusal is of the address: not the video, not a player client, not the yt-dlp version, not the workflow.
+The three verbose requests were 28 and 18 seconds apart and 87 seconds after the run before them, so nothing here
+says whether a long quiet lifts it (`ME-227`). yt-dlp's verbose output on the server reads "PO Token Providers:
+none".
+
+**What yt-dlp's own pages say** (read 2026-12-15):
+
+- The Extractors page, on YouTube: when the default clients fail, it suggests the `mweb` client together with a PO
+  Token, and gives the rate a guest session is held to, about 300 videos an hour
+  ([Extractors](https://github.com/yt-dlp/yt-dlp/wiki/Extractors)).
+- The PO Token Guide names one provider plugin, `bgutil-ytdlp-pot-provider`, "Maintained by a yt-dlp maintainer",
+  and says of such plugins that they are not affiliated with yt-dlp
+  ([PO Token Guide](https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide)). The clip era ran that provider on the
+  old VPS, beside a signed-in browser; the signed-in browser is not coming back (the owner's rule).
+- The FAQ calls HTTP 429 a soft block of the address, lifted by cookies or by another address. It has no entry for
+  the sign-in check by name ([FAQ](https://github.com/yt-dlp/yt-dlp/wiki/FAQ)).
+- The changelog since the version the service pins: 2026.11.23 "Temporarily remove `web` from default clients";
+  2026.12.06 "Adjust default player clients", "Update ejs to 0.9.0"; 2026.12.12 "Fix webpage client extraction",
+  "Fix `tv_simply` client extraction" ([Changelog](https://github.com/yt-dlp/yt-dlp/blob/master/Changelog.md)).
+  The newer version was measured above and did not pass the check.
+
+**What was built, and what it does not do.** The refusal has its own word and its own sentence in the dashboard,
+and the workflow asks again after a growing wait (ADR-165). That carries a run over a refusal of minutes. It does
+nothing for an address refused for hours.
+
+**The choices left, each the owner's:** wait and measure how long a refusal lasts (free); a second address or a
+small pool (paid, and no vendor's page promises YouTube); the PO Token provider (it stands in for a browser's
+attestation, so it is weighed against Google's review of the app before anything else); a source that is a file the
+customer uploads, for a customer's own videos (a new build, and the only one that needs nothing of YouTube).

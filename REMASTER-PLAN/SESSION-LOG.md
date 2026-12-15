@@ -14314,3 +14314,1199 @@ entries:
     evidence: >-
       UI_CHECK_DIALOG="publish a clip, Facebook, its advanced" against next start on port 3200.
 ```
+
+## 2026-12-10 · claude/storyx · Production runs 2f48c4e
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Ran the UI gate's contrast and dialogs groups on the machine before dispatching the Deploy, though the owner had
+      already said yes.
+    why: >-
+      The constitution asks for those two groups before any deploy is asked for (ME-200), and only the publish window's
+      dialogs had run; a finding in the Deploy's own gate costs a whole run of about fifty minutes.
+    evidence: >-
+      Dialogs 88 checks in 344 s and contrast 352 checks in 350 s, no finding, against next start on port 3200.
+  - kind: decision
+    what: >-
+      Did not run a multi-agent workflow for the deploy, though the workflow-authoring skill came with the owner's yes and
+      ultracode was on.
+    why: >-
+      The owner's standing order of 2026-12-09 allows one research subagent and no other agent or workflow; a merge, a
+      dispatch and a watch are mechanical steps a workflow would not make more correct.
+    evidence: >-
+      No Agent or Workflow call this turn.
+  - kind: measurement
+    what: >-
+      Production runs 2f48c4e, the merge of pull request 106, from 15:13 UTC.
+    why: >-
+      Run 48568096180 passed every gate, the UI checks on the Worker included; the routes step failed as always (INF-19)
+      after the upload, so the smoke was run by hand.
+    evidence: >-
+      Pages 704, contrast 352, dialogs 88, motion 6, wide 6, menus 4, sheets 4, no finding; health reports 2f48c4e; smoke
+      12 of 12; no X-Robots-Tag on the site, noindex on the dashboard's sign-in.
+```
+
+## 2026-12-10 · claude/storyx · The policy record per platform and each clip's poster (ADR-158, ADR-159)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built the eighth approved proposal as a record of what differs between platforms (how a refusal names when to
+      come back, and the windows the pages state), and left the shared rules where they live.
+    why: >-
+      A read retried after a network failure, a write never retried, and three lanes for a fan-out are already one
+      rule for every platform, each in one place; moving them into the record would have made two places for one rule.
+    evidence: >-
+      app/src/lib/publishing/policy.ts; commit 700a2fa.
+  - kind: decision
+    what: >-
+      A held publication refused for a limit waits once, for the time the platform named or ten minutes, spread over
+      five minutes by its id; a person's own send is told at once.
+    why: >-
+      The amendment to ADR-139 tells a refusal that will not change at once and waits out a passing one; a limit frees
+      by itself, nobody watches a held send, and a person can choose another moment.
+    evidence: >-
+      heldSettler in channels/shared.ts; waitUntil in policy.ts; scheduler.test.ts and publisher.test.ts.
+  - kind: rejected
+    what: >-
+      A column counting a publication's waits.
+    why: >-
+      The count is at most one, and the row's kept error (pub.err.limit while scheduled) already says it; no migration
+      for a fact the row holds.
+    evidence: >-
+      WAITED_FOR_LIMIT in publications.ts.
+  - kind: rejected
+    what: >-
+      Reading X's x-rate-limit-reset and Pinterest's x-ratelimit-reset.
+    why: >-
+      X's page says retry-after spares the client its clock's skew; Pinterest's page shows its reset header without
+      saying the unit, and a header read in the wrong unit is worse than none.
+    evidence: >-
+      docs/research/platform-limits.md, sections X and Pinterest.
+  - kind: decision
+    what: >-
+      Kept the status filter on the move back to scheduled, and tested it as a filter, since no reachable state
+      today lets another writer change a claimed row.
+    why: >-
+      The mutation run found it the one guard no test caught; the claim is a compare-and-set, and its inverse should be
+      one too, so a channel that ever writes progress before a limit cannot be sent twice.
+    evidence: >-
+      mutate.py in the session's scratchpad, 11 of 12 caught before the assertion, 12 of 12 after.
+  - kind: mistake
+    what: >-
+      Built the record's Meta codes from the list already in the code (4, 9, 17, 32, 613) instead of the page's own
+      tables, missing 80001 and 80002, the business use case codes our tokens get.
+    why: >-
+      The rate-limiting page has a second table for business use case limits; only reading it line by line for the
+      research note found the two codes, before the push.
+    evidence: >-
+      ISSUES ME-215, BUG-51 to CL-176, commit 8e5f1d6.
+  - kind: measurement
+    what: >-
+      On three of the owner's clips the chosen posters sit at 10.5, 67.0 and 29.0 s with eyes open, where the three at
+      1.0 s showed the presenter looking down or with her eyes nearly shut.
+    why: >-
+      The owner asked for a picture made for each clip; a frame chosen by a detector had to be seen to beat the fixed
+      second before it shipped.
+    evidence: >-
+      posters-before-after.jpg in the owner's Videos folder; docs/research/clip-posters.md.
+  - kind: measurement
+    what: >-
+      The check's picture and sound passes side by side took 0.51 s against 0.75 s one after the other, and the frames
+      cost the shared decode 0.09 s against 0.51 s for a second decode, on the owner's PC.
+    why: >-
+      The speed side objective asks for measured numbers, and the poster had to cost less than a second pass.
+    evidence: >-
+      time_measure.py and end_to_end.py in the session's scratchpad; not measured on customer zero's server (W-172).
+  - kind: rejected
+    what: >-
+      Running prettier on the changed files.
+    why: >-
+      The app has no prettier configuration and every file differs from prettier's defaults; formatting is ESLint's,
+      and next lint found nothing.
+    evidence: >-
+      npx prettier --check listed all 24 files; npm run lint clean.
+```
+
+## 2026-12-10 · claude/storyx · Dependabot alert 50 still open after SEC-54 (SEC-55)
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Closed SEC-54 on npm ls of the versions the overrides set, without checking every copy of each alert's package
+      in the lock against the alert's range; a copy of glob 7.2.3 under rimraf 3 keeps alert 50 open on main.
+    why: >-
+      GitHub named the alert in the message of the next push; the lock holds node_modules/rimraf/node_modules/glob at
+      7.2.3, reached from eslint 8.57.1 through file-entry-cache and flat-cache.
+    evidence: >-
+      ISSUES SEC-55 and ME-216; gh api repos/godinfinity19/UwU/dependabot/alerts/50 (glob, below 14.0.6, development).
+  - kind: rejected
+    what: >-
+      Forcing glob 14 under rimraf 3 with one more override in this pull request.
+    why: >-
+      rimraf 3 calls glob 7 with a callback and glob 14 has none, so the lint's cache could break; the fix needs flat-cache's
+      code read first, or ESLint 9, and is its own change.
+    evidence: >-
+      npm ls rimraf (eslint 8.57.1, file-entry-cache 6.0.1, flat-cache 3.2.0, rimraf 3.0.2).
+```
+
+## 2026-12-10 · claude/storyx · Pull request 109, the forget lane's trace, and the privacy sentence it needs
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Opened pull request 109 for ADR-158, ADR-159, BUG-51 and their records, and dispatched nothing on GitHub.
+    why: >-
+      CI runs only when the owner asks (ADR-128), and a deploy waits for his word.
+    evidence: >-
+      https://github.com/godinfinity19/UwU/pull/109; npx vitest run on ca9d6d2 passed 235 files and 2495 tests.
+  - kind: measurement
+    what: >-
+      The forget lane of W-150 is live in production (4fe4a3b is in 2f48c4e) while section 7 of the privacy policy does
+      not name it; production held two connected YouTube channels and none fallen.
+    why: >-
+      The sentence for section 7 had to be drafted from what runs, and whether a deletion is due decides how soon.
+    evidence: >-
+      git merge-base --is-ancestor 4fe4a3b 2f48c4e; a count of publishing_accounts by platform and status, read only.
+  - kind: mistake
+    what: >-
+      Wrote in freshness.ts and in W-150 that a channel fallen before 0030 starts its ten days at its first minute,
+      without reading 0030, which dates every row already fallen from its last update.
+    why: >-
+      Found while drafting the privacy sentence; the comment and the record now say what the migration does.
+    evidence: >-
+      supabase/migrations/0030_account_identity.sql sets error_since to updated_at; ISSUES ME-217; ce9bd9c.
+  - kind: decision
+    what: >-
+      A forgotten channel now leaves one line in the Worker's logs naming its row and its organisation.
+    why: >-
+      An automatic deletion with no person present wrote a line only when it failed, so nobody could say where a
+      customer's channel went.
+    evidence: >-
+      ce9bd9c; the new test in freshness.test.ts failed before the line and passed after it.
+  - kind: decision
+    what: >-
+      Drafted a sentence for section 7 of the privacy policy and a clause for section 5, in both languages, and left
+      them unapplied in OWNER_TASKS item 6 of the pre-release list.
+    why: >-
+      Legal text changes only at the owner's word, with the current sentence quoted first.
+    evidence: >-
+      docs/OWNER_TASKS.md; app/src/app/(site)/privacy/page.tsx sections 5 and 7 unchanged.
+  - kind: deviation
+    what: >-
+      The reviewer's second n8n and media 0.9.0 on customer zero were not installed.
+    why: >-
+      SSH to the server times out again while its n8n answers through the tunnel; the owner fixes the firewall rule.
+    evidence: >-
+      ssh timed out on port 22; the n8n health address answered 200; OWNER_TASKS item 41.
+```
+
+## 2026-12-11 · claude/storyx · The creative thumbnail's first slice, the reviewer's engine, media 0.9.0, and no batch path
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Cancelled the batch path for good at the owner's word: the rules in CLAUDE.md, CLAUDE_DESKTOP.md, the house
+      skill claude-api-design and OWNER_TASKS item 20 now say no batch API of any provider is used (ADR-160).
+    why: >-
+      He wrote that the batch API will not be used; the skill's files, two npm scripts and two workflow steps stay
+      until he says yes to deleting them, because a deletion is explained first and waits for his word.
+    evidence: >-
+      DECISIONS ADR-160; .agents/skills/anthropic-batch untouched; package.json batch and batch:test untouched.
+  - kind: measurement
+    what: >-
+      Sentry captures errors on both sides of production: a browser error thrown on the sign-in page and a server
+      error from a malformed router header both arrived in the project uwumat9-app.
+    why: >-
+      The owner asked to make sure Sentry catches errors; a configuration read is not a capture.
+    evidence: >-
+      UWUMAT9-APP-1 (browser, release 2f48c4e, 23:22:40 UTC) and UWUMAT9-APP-5 (GET /(auth)/login/page, 23:23:54 UTC);
+      server events carry no release, browser events carry the commit.
+  - kind: measurement
+    what: >-
+      The editor uses gemini-4-hydrogen and gemini-3.5-flash-lite for words and reading and
+      gemini-nano-banana-2.1 for painting, all on the platform key, which is set in production.
+    why: >-
+      The owner asked which Google models run and which family, to choose others; the answer is the file and the
+      price page, not memory.
+    evidence: >-
+      app/src/lib/editor/gemini/models.ts; wrangler secret list on production shows EDITOR_GEMINI_KEY among 15;
+      aistudio.google.com docs models and pricing read 2026-12-11; docs/research/models-credits-sentry-2026-12-11.md.
+  - kind: decision
+    what: >-
+      Installed media 0.9.0 on customer zero's server after a sqlite3 backup of its n8n, from a git archive checked by
+      sha256 on both sides, as a systemd unit (CL-178).
+    why: >-
+      The owner opened the SSH door and asked that open work be finished; the install had his word since 2026-12-10.
+    evidence: >-
+      backup integrity ok with 2 workflows; 70 files matched; both workflows active=1; healthz ok and 401 unsigned.
+  - kind: measurement
+    what: >-
+      start-run.py check could not start a run on customer zero after the dashboard's Set up; the engine answered 403
+      invalid signature, so the poster stays unmeasured on the server (W-172).
+    why: >-
+      The dashboard writes the run key since Set up, as install.sh says; the first run must start from the dashboard.
+    evidence: >-
+      /opt/uwu/media-src/check-0.9.0.log; unit uwu-media-check-090 failed with exit code 1.
+  - kind: decision
+    what: >-
+      Gave the reviewer's workspace its own engine on the same server, n8n-review on network n8n_review with its own
+      key and data, its own media stack uwu-media-review, and a tunnel rule for n8n-review.uwumat9.com (ADR-162).
+    why: >-
+      One engine serves one workspace's clips (W-165), so the reviewer on customer zero's n8n would stop the owner's
+      clips at its first Set up; the owner chose a free second n8n on 2026-12-10.
+    evidence: >-
+      6aa292c (UWU_MEDIA_STACK, two tests red then green); n8n-review 2.47.3 healthy with aliases n8n-review-n8n-1 and
+      n8n-review only; review media 0.9.0 healthy and 401 unsigned; cloudflared ingress validate OK; n8n-zero 200.
+  - kind: mistake
+    what: >-
+      Ran compose up on the tunnel's compose file without a project name, so a second cloudflared started beside the
+      original for about two minutes, both serving the tunnel.
+    why: >-
+      The original was started as project uwu-tunnel and the folder's default name is cloudflared-app; recreated the
+      original with -p uwu-tunnel, then removed the duplicate; the lesson is ME-218.
+    evidence: >-
+      docker inspect labels com.docker.compose.project; 4 registered connections on uwu-tunnel-cloudflared-1 after the
+      fix; n8n-zero healthz 200 from outside.
+  - kind: measurement
+    what: >-
+      xrdp runs on customer zero's server and listens on every address on port 3389; it answered from the owner's PC,
+      whose address the firewall allows, so whether it answers anyone else is the firewall rule's to say (SEC-56).
+    why: >-
+      Found while checking how the egress proxy is reached; remote desktop open to the world would invite password
+      guessing on a server holding the owner's engine.
+    evidence: >-
+      ss -ltnp shows *:3389 for xrdp; systemctl is-enabled xrdp enabled; Test-NetConnection 3389 True, 631 False.
+  - kind: decision
+    what: >-
+      Designed the creative thumbnail as three asks with their own checkers (an idea read by a second model, a scene
+      compared with its frame, words set by our typesetter) and built its first slice in lib/editor/thumbnail (ADR-161).
+    why: >-
+      The owner wants a designed picture like his own thumbnails, not a frame; the design was settled with one
+      read-only consultation of Fable 5.2, the exception he allowed to working without sub-agents.
+    evidence: >-
+      17 new tests pass; 2513 app tests in 237 files pass; tsc and ESLint clean; docs/research/creative-thumbnails.md.
+  - kind: rejected
+    what: >-
+      Letting the painter draw the Arabic words and a reader model check them.
+    why: >-
+      A reader model misses a dropped dot or a broken join in stylised calligraphy, and a misspelling would be published
+      under a real person's name; our typesetter makes the words exact by construction.
+    evidence: >-
+      DECISIONS ADR-161 decision 4.
+  - kind: rejected
+    what: >-
+      Nano Banana Pro with the owner's own thumbnails as style references.
+    why: >-
+      His pictures are data beyond the clip (ADR-138) and the painter costs four times as much; house looks written by
+      us describe his two families in words instead, and the choice stays his.
+    evidence: >-
+      app/src/lib/editor/thumbnail/styles.ts; Google's pricing page lists 0.134 dollars against 0.0336 at 1K.
+  - kind: deviation
+    what: >-
+      No live thumbnail was painted for the owner to judge.
+    why: >-
+      The platform key is a write-only Worker secret and this PC holds no development variables; a sample needs the
+      next slice deployed, so W-174 stays open until he sees ten from his clips.
+    evidence: >-
+      app/.dev.vars absent; ISSUES W-174.
+  - kind: mistake
+    what: >-
+      Registered xrdp as a service nobody here had installed and advised a firewall rule that admits port 22 alone,
+      without searching our records for its name; corrected the same night before the owner read it (ME-219).
+    why: >-
+      xrdp is the owner's Remote Desktop, installed at his request on 2026-11-10 and written in CHANGELOG, OWNER_TASKS
+      and HANDOFF; the advice would have locked him out of the server's desktop, his way to reset n8n's password. The
+      real risk is the rule's Source set to Any on a day his address changes, so SEC-56 is now a low check of that rule.
+    evidence: >-
+      CHANGELOG line 440 (XFCE and xrdp with a user of his own); OWNER_TASKS Remote Desktop steps; the memory note on
+      customer zero's server; ISSUES SEC-56 and ME-219.
+```
+
+## 2026-12-13 · claude/storyx · Google's second answer on the YouTube quota review
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Read Google's request for a sample compliance-connected YouTube account under the demo credentials as a channel
+      connected inside the Google Review workspace itself, with sample data made through our client, and planned it as
+      thirteen steps in OWNER_TASKS item 62.
+    why: >-
+      Our previous reply asked the reviewer to connect a channel of their own; their answer asks us to provide one,
+      and their form already asked for full access and sample data. Due within seven business days of Friday
+      2026-12-11, so Tuesday 2026-12-22.
+    evidence: >-
+      The owner's screenshot of the email; reply-to-youtube-quota-review-FINAL.txt; form-answers.txt; ISSUES INF-36.
+  - kind: decision
+    what: >-
+      Recommended a Google account made only for the review, with its own phone-verified channel, over reusing one of
+      the owner's channels.
+    why: >-
+      Its login can be shared with the reviewers so they can reconnect after trying Disconnect, which revokes the grant;
+      the owner's accounts hold his own channels and hawser122 is protected. Phone verification is needed because
+      unverified channels cannot upload past 15 minutes nor take custom thumbnails, and one number verifies two
+      channels a year.
+    evidence: >-
+      support.google.com/youtube/answer/171664 read in the built-in browser on 2026-12-13.
+  - kind: rejected
+    what: >-
+      Reusing the channel brazilians (the owner's second Google account) as the sample channel.
+    why: >-
+      Faster, since it was connected once for the verification video, but its Google login is the owner's personal
+      account and cannot be shared, so the reviewers could not connect it again; kept as the fallback if his phone
+      number has verified two channels this year.
+    evidence: >-
+      OWNER_TASKS item 45 (the verification video connected brazilians); ISSUES INF-28.
+  - kind: measurement
+    what: >-
+      The client calls seven YouTube Data API endpoints, two more than the quota form named: videoCategories.list and
+      i18nLanguages.list, read when the publish window opens and kept for a day, both in the code production runs.
+    why: >-
+      Google will verify the total usage of the API, so the reply names every call, what starts it and where a
+      reviewer sees it.
+    evidence: >-
+      grep of app/src for youtube/v3 (categories.ts, languages.ts, uploads.ts, videos.ts); lists.ts keeps both a day;
+      git merge-base shows languages.ts cf3e853 and categories.ts 22ae37a in origin/main 2f48c4e.
+  - kind: decision
+    what: >-
+      The owner chose the channel brazilians over a new Google account, reversing my recommendation; the plan became
+      ten steps, the reply offers to reconnect after Disconnect instead of sharing a login, and every Short and the
+      automation in the reviewer's workspace publish unlisted.
+    why: >-
+      His call. The channel has 9.26K subscribers and two long videos of his own (52:55 and 46:17), so no upload is
+      needed and long uploads suggest it is already phone-verified; unlisted keeps test videos away from its audience.
+    evidence: >-
+      The channel's public videos page read in the built-in browser; production's publishing_accounts read with a
+      read-only query (connected in the workspace UwUMat9 since 2026-11-20, one publication, no source).
+  - kind: measurement
+    what: >-
+      brazilians would be connected in two workspaces on one Google grant, so a Disconnect in the reviewer's workspace
+      most likely ends the connection in the owner's own too, and the forget lane removes it there after ten days.
+    why: >-
+      Google's page describes programmatic revocation as removing the permissions granted to the app, not one token;
+      written into OWNER_TASKS item 62 so neither side is disconnected during the review without knowing it.
+    evidence: >-
+      developers.google.com/identity/protocols/oauth2/web-server, token revocation section, read 2026-12-13; not
+      measured, since measuring it would revoke a live grant.
+```
+
+## 2026-12-13 · claude/storyx · Brave's timeout, and Long to Shorts on Make
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The owner's Brave timed out on uwumat9.com while the site answered everywhere else from the same machine and
+      network: 24 of 24 requests with curl, the app's own browser, all four Cloudflare edge addresses.
+    why: >-
+      To tell a site that is down from one browser that cannot reach it; production answered its health check on
+      2f48c4e throughout, and nothing was changed.
+    evidence: >-
+      curl loops and --resolve per edge address; DNS over HTTPS from Google and Cloudflare; Brave's Local State and
+      profile read for proxy, secure DNS and VPN only (none set); Windows proxy off; default route on Ethernet, none
+      through Tailscale; the zone's HTTPS record carries ech and h3, and the ECH outer name cloudflare-ech.com was
+      reachable.
+  - kind: rejected
+    what: >-
+      Launching a headless Brave with a throwaway profile to capture a net log.
+    why: >-
+      lean-ctx's allowlist refuses brave.exe, and widening the allowlist is a security setting that stays the
+      owner's; the owner was given the steps instead (restart, flush sockets and host cache, secure DNS off).
+    evidence: >-
+      The allowlist's refusal of brave.exe in this session.
+  - kind: measurement
+    what: >-
+      Make cannot carry Long to Shorts the way n8n does: a webhook body is capped at 5 MB on every plan, Make waits
+      180 seconds for a scenario's answer, the Free plan has no API access, and one run lasts 5 minutes on Free and 40
+      on paid plans.
+    why: >-
+      The owner asked for the workflow to install on Make from the Workflows page; clips are tens of megabytes and
+      runs last minutes to hours, so Make can only send the start, and run views and files must come from the media
+      service directly.
+    evidence: >-
+      apps.make.com/gateway and make.com/en/pricing re-read in the built-in browser on 2026-12-13; the rest of the
+      research agent's findings are marked as its word in docs/research/make-long-to-shorts.md.
+  - kind: measurement
+    what: >-
+      The reviewer's engine is ready for the owner's three steps: n8n-review, uwu-media-review and the tunnel are up,
+      and n8n-review holds both template workflows, active.
+    why: >-
+      With an n8n connection that holds the run workflow, the Workflows page already offers Long to Shorts to set up
+      and open, which is what the owner asked to see, with no code.
+    evidence: >-
+      A read-only ssh script on customer zero's server: docker ps, n8n list:workflow (uwuContentRepost and
+      uwuContentRepostClips, both active), healthz ok.
+  - kind: decision
+    what: >-
+      Registered W-175 for the Make adapter's install path (refuses more than one team, sends no confirmed=true,
+      schedule literal not from Make's page) and asked the owner to choose between the reviewer on n8n now and a
+      Make build with the media service opened through the tunnel.
+    why: >-
+      The owner's own Make account (zone us2) holds two teams, so today's install would be refused; and a Make build
+      changes who serves clip files (ADR-105), needs a paid Make plan, a media service release and a deploy, which is
+      his decision against the review's deadline of 2026-12-22.
+    evidence: >-
+      Make connector environment_get (one organization, a private space and My Team, no scenarios);
+      lib/make/adapter.ts installWorkflow; production read of the Google Review workspace (no engine, no account).
+```
+
+## 2026-12-13 · claude/storyx · The reviewer's workspace ready, the final reply, the schedule's hint, and Make as the engine
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The Google Review workspace is ready for the reviewers: the reviewer's n8n connected (18:20 UTC), the owner's
+      Make connected (18:23), Long to Shorts set up on n8n (18:25:47) and the channel brazilians connected with both
+      scopes and its picture read (18:25:20); no run, so no clip and no Short yet.
+    why: >-
+      The reply had to state only what is true in the account Google will open, and the owner asked for the exact
+      path to send now.
+    evidence: >-
+      Read-only SQL on production (engine_connections, workflow_installs, publishing_accounts, workflow_runs for the
+      organisation 9180f8c4); run durations on customer zero's server over 30 days (clips 4 to 31 minutes, 53 with
+      three at once; 14 of 15 succeeded) gave the reply's "usually 5 to 30 minutes".
+  - kind: decision
+    what: >-
+      Wrote the final reply with the reviewers' path button by button and every YouTube Data API call with its parts,
+      asking them to publish Unlisted or Private; the reviewers now make the clips and Shorts themselves, and the
+      owner may start one run first so clips are waiting.
+    why: >-
+      Every label was read from messages.ts at a tree whose dashboard differs from production only in three files
+      outside the path, so the reviewers see exactly these words; the channel is the owner's real one with
+      subscribers.
+    evidence: >-
+      lib/youtube/videos.ts (channels.list part=snippet mine=true, videos.list part=status, resumable videos.insert,
+      thumbnails.set), lib/youtube/uploads.ts (channels.list part=contentDetails, playlistItems.list,
+      videos.list part=snippet,contentDetails,status), categories.ts and languages.ts (the account's own token),
+      video-facts.ts (oEmbed, not the Data API), lib/automation/sources.ts chooseSource.
+  - kind: measurement
+    what: >-
+      The schedule's hint said in both languages that Facebook and YouTube hold a scheduled clip themselves; since
+      ADR-129 (2026-11-21) only Facebook does. Fixed with a test that reads the holders from the channels (BUG-52,
+      CL-179).
+    why: >-
+      A Google reviewer scheduling a Short would have read a false sentence about where the clip waits, and nothing
+      tied the words to the channels' holds field.
+    evidence: >-
+      platforms.test.ts failed on youtube in en and ar before the change and passed after; commit 0a122eb; tsc and
+      next lint clean; 2515 tests in 237 files passed on the second full run.
+  - kind: measurement
+    what: >-
+      The first full test run, started while tsc and ESLint were running, had two files fail and one test time out
+      (the className conflicts scan); the run alone passed every file.
+    why: >-
+      Recorded so a failure under load is not read as a regression in this change.
+    evidence: >-
+      vitest output, 2 failed and 235 passed, then 237 passed and 2515 tests passed.
+  - kind: mistake
+    what: >-
+      Told the owner Make could only send the start of Long to Shorts, with the run's state and files coming from the
+      media service directly; the owner rejected it.
+    why: >-
+      Make's limits (5 MB body, 180-second answer, 40-minute run) were read correctly but used to shrink the engine's
+      role; n8n never cuts a video either, it receives, starts, waits, decides and answers, and Make can do each of
+      those. The lesson is ME-220.
+    evidence: >-
+      The owner's message of 2026-12-13 evening; docs/research/make-long-to-shorts.md before and after.
+  - kind: decision
+    what: >-
+      Proposed Long to Shorts inside Make as one scenario with one webhook and a router of four routes (start, ended,
+      run, clip), an error handler on every module, clips handed out as a 307 to a one-minute signed link on the media
+      service, progress from the media service's signed reports, and a media door Make reaches through the tunnel
+      behind Cloudflare Access; nothing is built before the owner answers.
+    why: >-
+      It keeps the owner's rule of one workflow per template, mirrors n8n's three webhooks and its wait, and stays
+      inside Make's documented limits; the wait becomes a second entry because one Make run ends at 40 minutes and a
+      video can take an hour.
+    evidence: >-
+      Make connector app_documentation_get for gateway and http; help.make.com scenario settings (updated
+      2026-12-09); developers.make.com keys API; make.com/en/pricing; engine.py and settings.py in the media service.
+  - kind: rejected
+    what: >-
+      Passing clip bytes through Make, polling a run's progress through Make, and Make's run API as the door.
+    why: >-
+      A webhook response body is text and must come within 180 seconds, and each byte counts against 5 GB a month per
+      10,000 credits (about 25 clips of 100 MB fetched in and sent out); every poll spends credits; the run API cannot
+      run one scenario twice at once, and runs overlap.
+    evidence: >-
+      apps.make.com/gateway, make.com/en/pricing, the Make connector's scenarios_run description.
+  - kind: measurement
+    what: >-
+      A webhook scenario in Make is switched off at its first error, webhooks run in parallel by default, and the Make
+      API creates keychain keys.
+    why: >-
+      These decide the design's error handlers, its per-run token and where the media door's credential is kept.
+    evidence: >-
+      help.make.com scenario settings, the sentence on instant triggers; developers.make.com api-reference keys
+      (Create a key).
+```
+
+## 2026-12-13 · claude/storyx · The one deep workflow the owner approved on 2026-11-16 was never built
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      ADR-115 (one n8n workflow named Long to Shorts with its three doors, every stage as nodes, model calls as
+      nodes and its own Error Trigger) was accepted by the owner on 2026-11-16 and left unbuilt for 27 days; he
+      opened n8n tonight and found the same two thin workflows of 7 and 8 nodes.
+    why: >-
+      ADR-115 was parked until the server could be reached, and when it could, each new feature (StoryX, hooks,
+      the burn, quality, the poster) went into the media service instead, six releases after the order. PRD-30
+      kept saying the merge awaited his word although his word was given. The thin shape began with ADR-098, where
+      his sentence about starting the build was written down as acceptance of a thin workflow. Today the two
+      workflows were also presented to him as Long to Shorts, and Make was designed on the same thin shape.
+    evidence: >-
+      DECISIONS.md ADR-098 (2026-11-11) and ADR-115 (2026-11-16); ISSUES PRD-30 and ME-116; git log of addons/media
+      since 2026-11-16 (ten commits, media 0.4.0 to 0.9.0); kinds/clips.py STAGES and about 3,400 lines in
+      kinds and clips; the owner's two screenshots of n8n-zero.
+  - kind: decision
+    what: >-
+      Withdrew the Make design written the same evening and put the one deep n8n workflow first, to be built once
+      the owner confirms its shape; Google's reply stays ready and unaffected.
+    why: >-
+      The Make scenario copied the thin n8n shape, which is exactly what the owner rejects; the deep workflow is
+      already his decision, so the remaining questions are only how the model calls keep the key with us and when
+      the reviewer's engine may change.
+    evidence: >-
+      ISSUES ME-221, PRD-30, PRD-56; docs/research/make-long-to-shorts.md withdrawal note; ROADMAP Current focus.
+```
+
+## 2026-12-14 · claude/storyx · Long to Shorts as one n8n workflow that conducts a run a stage at a time (ADR-163)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built ADR-115 as ADR-163. A clips run is opened stepped; the workflow asks the media service for each of
+      its eight stages and waits at that stage's own Wait, which the service wakes with what the stage found; the
+      service keeps the order, the heavy state and one run at a time.
+    why: >-
+      The owner answered the three recommendations with "start with the recommendations". He reviews the work in
+      n8n, so every stage has to be nodes he can open, while a run's sounds and the voice cleaner's jobs live
+      across stages and cannot move into n8n. n8n's wait suffix lets one execution wait at many waits, resumed by
+      a signature that belongs to the run and not to the path.
+    evidence: >-
+      docs/research/long-to-shorts-one-workflow.md; n8n@2.47.3 waiting-webhooks.ts and Wait.node.ts read at the
+      tag; addons/media/uwu_media/steps.py, runs.py, api.py; app/src/lib/templates/content-repost/n8n-workflow.json.
+  - kind: rejected
+    what: A loop over the clips inside n8n.
+    why: >-
+      One execution parks at one node at a time, so clips would be fetched and framed one after another where the
+      service works six and three at once, and a forum report describes a wait inside a loop working an item twice.
+    evidence: >-
+      kinds/clips.py, the at_once values; the research note's rejected options.
+  - kind: rejected
+    what: Runs taking turns stage by stage instead of one run at a time and whole.
+    why: >-
+      The first run would wait at each gate behind the second and take about twice as long; a stepped run keeps
+      its turn while it waits at a gate.
+    evidence: >-
+      runs.py, the gate inside the run thread's turn; test_steps.py.
+  - kind: decision
+    what: >-
+      A failed run is let go by the workflow's own Error Trigger, and a gate that waits ten minutes frees a run
+      whose workflow stopped asking without failing.
+    why: >-
+      n8n runs a workflow that holds an Error Trigger as its own error workflow for any run not started by hand, so
+      the service hears at once; a stopped or edited execution never fails, so the gate is the backstop.
+    evidence: >-
+      execute-error-workflow.ts and execution-lifecycle-hooks.ts at n8n@2.47.3; GATE_SECONDS in runs.py; W-176 for
+      the ten minutes a refused wake still costs.
+  - kind: mistake
+    what: >-
+      Merging the two workflows carried the run workflow's failure settings to the question doors; a failed poll
+      would have been kept in n8n and woken the error path. Caught in my own review before the commit.
+    why: >-
+      n8n decides what to keep and whether to run the Error Trigger per workflow, not per node; the old second
+      workflow kept no failed execution and had no error path, and the merge was checked node by node only. The
+      automation conductor asks the run door every minute with no page open, so an outage would have flooded both.
+    evidence: >-
+      git show HEAD for n8n-files-workflow.json settings (saveDataErrorExecution none); base-execute-context.ts
+      continueOnFail and HttpRequestV3.node.ts at the tag; ISSUES ME-222; the new test fails when onError is removed.
+  - kind: decision
+    what: >-
+      The install checks a publish by the line n8n prints after it has published, and says when n8n takes the
+      workflow only after a restart; the old second workflow is unpublished first and kept until the owner's word.
+    why: >-
+      n8n prints "Publishing workflow with ID" before it tries, so a refused publish passed the old check; n8n lets
+      one published workflow hold a webhook path; deleting anything waits for his yes after it is explained.
+    evidence: >-
+      publish/workflow.ts and cli-workflow-publisher.ts at n8n@2.47.3; ISSUES BUG-53 and CL-180; test_install.py,
+      the refused publish's test red with the old check and green with the new.
+  - kind: measurement
+    what: >-
+      Three links of the generated layout passed under "Go on after the checks?"; after moving the run's end below
+      the ladder and spacing the rows 200 apart, none does.
+    why: >-
+      The owner reads the workflow on n8n's canvas, where a line drawn under a node reads as a wrong connection.
+    evidence: >-
+      A scratch script modelling Vue Flow's bezier and n8n's backward step path, an approximation of the canvas and
+      not its renderer; to be looked at on the canvas once installed.
+  - kind: measurement
+    what: >-
+      The service's 481 tests pass; the app's 2523 pass; tsc for the app and the Worker, lint on the changed files
+      and the memory gate pass; one earlier full media run hit a Windows-only connection abort.
+    why: >-
+      Every rule of the workflow is held by a test that reads the service's own sources, so a stage renamed on one
+      side fails on the other.
+    evidence: >-
+      npm run media:test (Ran 481, OK, skipped 4); npx vitest run (2523); n8n-workflow.test.ts (19); W-177.
+  - kind: deviation
+    what: Nothing was installed on customer zero's n8n, and the reviewer's n8n was not touched.
+    why: >-
+      An install needs a copy of n8n's database and the owner's word at install time, and the reviewer's engine
+      stays as Google is reviewing it until the review ends.
+    evidence: >-
+      ISSUES PRD-30 and INF-36; docs/OWNER_TASKS.md.
+```
+
+## 2026-12-14 · claude/storyx · Long to Shorts (continued): the push gate, and a door test's race
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Ran graphify update before the commit again, so its stamp stayed on 87e410bc and the pre-push gate stopped
+      the push of 1031f7f and 65469d9; ME-129's seventh time.
+    why: >-
+      The graph was built early to write its findings into the report and to pass memory strict before committing;
+      graphify writes nothing when the topology did not change, so a graph built before a commit can never be
+      stamped with it.
+    evidence: >-
+      memory-check, Graphify two commits behind; ISSUES section 3 on graphify and the push gate; ME-129.
+  - kind: measurement
+    what: >-
+      The earlier entry called the door test's failure Windows-only; it is a race on any system, and W-177 is fixed
+      as CL-181 in the commit that also lets the graph be stamped.
+    why: >-
+      The service may close the third connection before its request arrives (an empty read) or after (the unread
+      request makes the close a reset, read as an error); the test now reads both as closed and any answer as a
+      failure, a fix the row itself named.
+    evidence: >-
+      test_review.py closed_unanswered; 10 of 10 runs pass; with the limit raised to three the test fails; 18 tests
+      in the file pass.
+```
+
+## 2026-12-14 · claude/storyx · Long to Shorts installed on customer zero
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Installed media 0.10.0 and the one Long to Shorts workflow on customer zero's n8n from commit bedd827, on the
+      owner's word, after a consistent copy of n8n's database.
+    why: >-
+      The owner asked to see the workflow inside n8n; it existed only in the repository. The production dashboard
+      finds the workflow by its id and its three paths, which did not change, so it keeps working with the new one.
+    evidence: >-
+      Backup n8n-before-media-0.10.0-20261214-170302.sqlite, integrity ok; both containers on uwu-media 0.10.0;
+      Long to Shorts published, the old second workflow unpublished and kept; three doors answer 401 without a token;
+      the review stack untouched.
+  - kind: mistake
+    what: >-
+      The first systemd-run of install.sh failed at once: the unit ran from the root folder, so the relative script
+      path did not exist.
+    why: >-
+      systemd-run does not inherit the shell's working folder; the second try gave the full path and
+      working-directory, and nothing had changed on the server in between.
+    evidence: >-
+      install-0.10.0.log, "No such file or directory", then the full install's lines.
+  - kind: rejected
+    what: >-
+      Starting the first stepped run myself through the production dashboard or start-run.py.
+    why: >-
+      Starting a run asks for the owner's word that the video is his, which is not mine to give, and start-run.py's
+      key is refused since the dashboard's Set up wrote its own run key into the engine.
+    evidence: >-
+      start-run.py docstring; startClips asks the ownership question on every start.
+```
+
+## 2026-12-14 · claude/storyx · an engineering review of the installed Long to Shorts, on the owner's question
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Rendering is 77 to 80 percent of a clips run on customer zero; the median run at max quality takes about 707
+      seconds for a median of three clips.
+    why: >-
+      The owner asked whether the workflow is more efficient; the honest answer needs where the time goes, read from
+      the runs rather than estimated.
+    evidence: >-
+      The last event of every succeeded clips run among the last 60 folders (15 shown, 13 at max quality); median
+      seconds per stage at max are fetch-info 15, pick 0, fetch 55, words 11, frame 38, render 569, inspect 20, store 0.
+  - kind: decision
+    what: >-
+      Told the owner the one workflow is not faster; it conducts the same work and adds a few seconds per run
+      (counted, not measured), and its gain is control and visibility.
+    why: >-
+      Each of the eight stages adds an ask and a wake; the two stages that take no time (pick, store) wake before n8n
+      reaches its wait and are tried again a second later. A speed claim the numbers do not support is not made.
+    evidence: >-
+      RESUME_WAITS_SECONDS in engine.py; pick and store at 0.0 seconds in the measured runs.
+  - kind: rejected
+    what: >-
+      Proposing that a failed stage be tried again instead of failing the run.
+    why: >-
+      One clips run in 22 failed on customer zero, at words with no-picture, which a second try would not change; the
+      evidence does not justify the service change it needs.
+    evidence: >-
+      The last event of every clips run folder on customer zero, 21 succeeded and 1 failed.
+  - kind: mistake
+    what: >-
+      Told the owner that opening any wait shows what its stage found, without reading the workflow's save settings.
+    why: >-
+      saveDataSuccessExecution is none, as in both old workflows, so a succeeded execution is deleted when it ends;
+      the findings show while the run waits and in a failed run only. ME-223.
+    evidence: >-
+      The workflow's settings; ISSUES ME-223.
+  - kind: mistake
+    what: >-
+      Checked the workflow's layout with a model of the canvas that left out a note's text height and how n8n draws a
+      link going back left, and wrote in the changelog that no link was drawn under a node.
+    why: >-
+      The owner's screenshot showed two notes' text under nodes and a return loop under each row; the changelog line
+      was corrected. BUG-54, ME-224.
+    evidence: >-
+      The owner's screenshot, cropped and enlarged; CHANGELOG under Unreleased.
+  - kind: measurement
+    what: >-
+      The run page asks n8n for a run's progress every four seconds while the media service already sends each event
+      to the control plane.
+    why: >-
+      Each ask is a Worker request, the tunnel, an execution in the customer's n8n and a call to the service; the
+      graph named use-clips-run.ts as a second caller of followClipsRun, which the text search had not shown. W-178.
+    evidence: >-
+      CLIPS_POLL_MS and LIST_POLL_MS in the code; UWU_REPORT_URL present in the service's container (its delivery not
+      measured today).
+```
+
+## 2026-12-15 · claude/storyx · four approved proposals built and checked, and the speed goal redefined for workflows
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Took the owner's correction of the 50 percent goal for workflows as the rule: deeper, smarter, more professional
+      output in the same run time, not a shorter run; saved in memory.
+    why: >-
+      He said so in plain words after the review showed rendering is about 80 percent of a run; time an engineering
+      change saves goes into quality, and a change the customer sees goes to him as a proposal first.
+    evidence: >-
+      His message of 2026-12-15; memory file speed-side-objective.md.
+  - kind: decision
+    what: >-
+      Laid the eight stages out as two rows of four, one note per stage headed with its number, each stage with its own
+      Stopped at node, so one link goes back instead of seven.
+    why: >-
+      BUG-54 showed two notes' words under nodes and a return loop under each of eight rows; a note per stage also
+      tells the owner which nodes belong together without reading links.
+    evidence: >-
+      n8n-workflow.test.ts, the canvas tests; 13 of 26 failed on the old workflow, 26 of 26 on the new one.
+  - kind: decision
+    what: >-
+      Kept a ledger of clips runs in an n8n Data table, one line a run, filled by expressions from the service's own
+      view, never failing a run and never holding the link (ADR-164).
+    why: >-
+      n8n keeps nothing of a run that succeeded, so the owner saw no history inside the engine; a Data table is on by
+      default in 2.47.3 and needs no credential or vendor.
+    evidence: >-
+      The dataTable node 1.1 read in the n8n container; four lines read back from the throwaway engine's database.
+  - kind: measurement
+    what: >-
+      The contract test ran the real workflow against the service's own code on a throwaway n8n twice; the first run
+      failed one check of 29, the second passed all 29 and took itself down.
+    why: >-
+      The one failure was the test's: n8n 2.47.3 marks an execution it will not keep with deletedAt and prunes it
+      later, so a check of what is kept filters deletedAt IS NULL; now a trap in ISSUES.
+    evidence: >-
+      /opt/uwu/contract-run.log and contract-run2.log on customer zero's server; execution-lifecycle-hooks.js and
+      execution-persistence.js read in the container.
+  - kind: measurement
+    what: >-
+      Measured the new layout on n8n's own canvas: in all 14 notes the words end 55 to 87 units above the first node,
+      every one of the 61 working nodes sits in a note, and no note's words pass its right edge.
+    why: >-
+      ME-224 asks that a workflow's shape be measured where n8n draws it; a screenshot at fit-to-view could not be
+      read, so each note's and node's box was read from the page itself.
+    evidence: >-
+      The throwaway engine through an SSH tunnel in the built-in browser; getBoundingClientRect of every node and a
+      Range over each note's words, divided by the canvas zoom.
+  - kind: mistake
+    what: >-
+      The entry of 2026-12-14 above says UWU_REPORT_URL is present in the service's container; its value is empty, the
+      service's start line says reports go to here, and no event reaches the control plane from customer zero.
+    why: >-
+      I took the variable's name in the container's environment for a setting; compose writes the name always. The
+      owner approved P2 on that premise. ME-225; W-178 corrected.
+    evidence: >-
+      docker logs of uwu-media-media-1 ("reports go to: here"); the container's UWU_REPORT_URL and
+      UWU_REPORT_SECRET_FILE read as empty, without printing values.
+  - kind: decision
+    what: >-
+      Held P2's build until the owner says how the service gets its report key, and proposed a key derived from the
+      connection's webhook secret, handed over by Set up through a new door of the same workflow.
+    why: >-
+      Nothing in the code gives the service an address and key; the webhook secret never leaves the control plane, and
+      a derived key cannot open n8n's doors as the run key can. It adds a key on his server and changes how events are
+      signed (ADR-091), so it is his to approve.
+    evidence: >-
+      saveConnection in engines/actions.ts; verifyRunSignature in run-ingest.ts; settings.py and install.sh.
+  - kind: rejected
+    what: >-
+      Proposing a larger caption size.
+    why: >-
+      The Arabic rows are already 67 pixels, the first clips' 56 grown by 1.2 at the owner's word, which is the BBC's
+      3.5 percent of a 1920-line picture; the research note first framed it as a change and was corrected.
+    evidence: >-
+      LOOK and FIRST_LOOK in captions.py; the BBC's subtitle guidelines for vertical video.
+  - kind: rejected
+    what: >-
+      Proposing keyword emphasis chosen by a model inside the run as the first emphasis.
+    why: >-
+      The service on the customer's server holds no model key and the gateway that would let a run ask our model is not
+      built (ADR-115 number 4); emphasis read from the speaker's own voice needs neither and is proposed first.
+    evidence: >-
+      ADR-150, ADR-163 Not in this step; docs/research/caption-craft.md.
+  - kind: decision
+    what: >-
+      Sent one research agent on Opus 5.5 at medium effort for caption craft, and read its key facts again at their
+      sources before writing them.
+    why: >-
+      The owner's standing rule of 2026-12-09; an agent's report is a claim, and caption rendering decisions lean on
+      libass behaviour and published standards.
+    evidence: >-
+      libass ass.h and Changelog, libass9 0.17.1 and ffmpeg 6.1.1 in our image, Netflix's Arabic timed text guide, the
+      BBC's subtitle guidelines, Captions' help page, read on 2026-12-15.
+```
+
+## 2026-12-15 · claude/storyx · Long-To-Shorts-Workflow installed on customer zero for the owner's first test
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Renamed the workflow to Long-To-Shorts-Workflow where n8n shows it, kept its id uwuContentRepost, and left the
+      template's name on the dashboard as Long to Shorts.
+    why: >-
+      The owner named the workflow inside n8n, not the product. The dashboard finds a workflow on an engine by its id
+      alone, so a name change moves no door, token or readiness check, and a connection that was ready stays ready.
+    evidence: >-
+      hasRunWorkflow asks /api/v1/workflows/uwuContentRepost (engine.ts); four tests failed on the new constant before
+      the document and the messages followed; 629 tests pass in the template's and the workflows' folders.
+  - kind: decision
+    what: >-
+      Installed from a commit, not from the working tree: git archive of 768e8ee unpacked on the server and compared by
+      hash before the installer ran.
+    why: >-
+      What runs on the server is then exactly one commit, and the record can name it; the procedure in memory asks for
+      the committed tree.
+    evidence: >-
+      74 files on each side; install.sh, the workflow document and the service's version file hash equal.
+  - kind: measurement
+    what: >-
+      The install took about two minutes with no n8n restart; n8n's own database shows the workflow published, 75 nodes
+      with the ledger and its two writers, its three doors as its webhooks; each door answers 401 without a token from
+      inside n8n's network and from outside through the tunnel.
+    why: >-
+      A door that answers 401 is published and checking tokens; a 404 would have meant n8n had not taken the workflow.
+      Checking from outside too is what production's Worker reaches.
+    evidence: >-
+      cz-verify-lts.sh and curl against n8n-zero.uwumat9.com on 2026-12-15 near 00:50 CET; the backup
+      n8n-before-lts-workflow-20261215-004714.sqlite passed integrity_check.
+  - kind: measurement
+    what: >-
+      n8n's publish printed Failed to record an activity entry, which the install of 2026-12-14 did not.
+    why: >-
+      It is n8n's activity feed relay, caught and logged as a warning; the publication is recorded and the doors
+      answer, so nothing waits on it.
+    evidence: >-
+      dist/events/relays/activity.event-relay.js line 216 in the n8n container; install-0.10.0.log holds no such line.
+  - kind: measurement
+    what: >-
+      Before the owner's first run, from inside the service: the engine answers at its own address and a TCP
+      connection opens to the egress address; no address or key was printed.
+    why: >-
+      A stepped run is woken through the engine's inside address and fetches through the egress address; both are
+      what a real run needs that the contract test's stand-in never used.
+    evidence: >-
+      cz-preflight-run.sh; UWU_EGRESS_PROXY set, UWU_REPORT_URL empty, the cleaner's heartbeat a second old.
+  - kind: rejected
+    what: >-
+      Deploying the branch so the dashboard would carry the new name before the owner's test.
+    why: >-
+      Production finds the workflow by its id and knocks on the same doors with the same tokens, so it drives the new
+      workflow as it is; only the name it keeps a page-started run under differs until a deploy, which needs his word
+      for that run.
+    evidence: >-
+      git diff origin/main...HEAD on engine.ts and clips-model.ts changes no door, schema or path.
+  - kind: rejected
+    what: >-
+      Removing the old second workflow from n8n as part of making the workflow unified.
+    why: >-
+      Deleting anything waits for the owner's yes after an explanation; it is unpublished and answers nothing, so the
+      unified workflow works without its removal.
+    evidence: >-
+      uwuContentRepostClips is active 0 with no published version in workflow_entity.
+  - kind: rejected
+    what: >-
+      Starting a real run myself before the owner's test.
+    why: >-
+      Only the dashboard's run key opens the start door and it is not mine to take; he asked to make the first one
+      himself with a pasted link.
+    evidence: >-
+      The run key is the dashboard's since Set up; install.sh kept it.
+```
+
+## 2026-12-15 · claude/storyx · the owner's first run stopped at YouTube's check, and the workflow learns to ask again (ADR-165)
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The owner's run 1121 failed in 5.4 seconds at the first stage and the dashboard said the video was private or
+      deleted. The service's log for that call held YouTube's sentence asking to sign in to confirm it is not a bot.
+      The same public video was read at 03:55 and refused again at 04:08, server time.
+    why: >-
+      The word shown to the owner was wrong about his video, and a failure that comes and goes within half an hour
+      is one a run can outwait; both facts decide what to build before anything else is touched.
+    evidence: >-
+      The run's stages file and the service's log on customer zero; a page request from the service's own container
+      through the egress address at each of the three times.
+  - kind: decision
+    what: >-
+      The refusal has its own plain word, youtube-asked-sign-in, read from what yt-dlp wrote during that one call,
+      and it is the only member of a set of words that may pass by themselves.
+    why: >-
+      A video that is not there never comes back and a refused address often does within minutes, so one word for
+      both hides the case worth waiting for. Reading only what was written after the call began keeps an older
+      refusal in the same log from colouring a new failure.
+    evidence: >-
+      test_a_video_youtube_would_not_answer_without_a_sign_in_is_told_apart_from_one_that_is_not_there failed before
+      youtube.py changed; both spellings of the apostrophe YouTube uses are covered.
+  - kind: decision
+    what: >-
+      The service gained the mechanism to work a stage again and a ceiling of six tries; how many tries and how
+      long to wait between them are values in the workflow.
+    why: >-
+      The owner reads and tunes the workflow, not files on the server, and he asked for the engine to be visible as
+      nodes. A wait hidden inside a stage would also run against the gate's ten minutes with nobody able to see it.
+    evidence: >-
+      steps.py lets exactly one try through and answers an earlier try as known; an ask that names no try behaves as
+      0.10.0 did, shown by the unchanged stepped tests still passing.
+  - kind: decision
+    what: >-
+      The engine's own settings live in one Set node named Recipe between the start door and the node that opens
+      the run, and a request's value wins over the Recipe's.
+    why: >-
+      A run started inside n8n, or the workflow imported on a new server, had no quality or count in sight because
+      both arrived only in the dashboard's request. One node of plain values is what he adjusts when he moves it.
+    evidence: >-
+      The workflow test holds the Recipe to the service's own DEFAULT_QUALITY and DEFAULT_COUNT by reading clips.py,
+      and fails on a second Set node or on a value that looks like a secret or an address.
+  - kind: decision
+    what: >-
+      A run may ask how long its clips last at least, 30 to 240 seconds, and a longer clip is encoded under a lower
+      ceiling so its file stays under 190 MiB.
+    why: >-
+      The owner asked for clips of at least three minutes. At the old ceiling a three minute clip weighs about 360 MB
+      and the control plane hands on 200 MiB at most, so either the door or the bit rate had to move.
+    evidence: >-
+      render.ceiling gives 8.4 Mbit/s at 183.1 s and 5.6 at 270.6 s in its test; engine.test.ts reads CLIP_BYTES
+      from render.py and holds it under MAX_CLIP_BYTES.
+  - kind: rejected
+    what: >-
+      Raising the 200 MiB the clip door hands on so a long clip could keep the whole 16 Mbit/s.
+    why: >-
+      The platforms a clip goes to have their own limits on a file's weight and none was read for clips of minutes
+      tonight; lowering the ceiling is safe everywhere, and what it costs the picture can be measured on the first
+      long clip and revisited.
+    evidence: >-
+      ISSUES W-182 names the measurement still owed: SSIM and VMAF NEG of one long clip at its ceiling against the
+      same clip with none.
+  - kind: rejected
+    what: >-
+      Asking again inside the service, with a sleep between tries.
+    why: >-
+      The policy would sit in a file on the server and the wait would be invisible in n8n, against the owner's order
+      that the engine be nodes he can read.
+    evidence: >-
+      ADR-165, alternatives.
+  - kind: rejected
+    what: >-
+      n8n's own Retry On Fail on the node that asks for the stage.
+    why: >-
+      The ask is answered as known the second time and starts nothing, by design since ADR-163, so repeating the
+      call does not work the stage again.
+    evidence: >-
+      steps.py ask returns known for a try already let through; api.py answers it 200.
+  - kind: measurement
+    what: >-
+      The contract test passed every check on a throwaway n8n 2.47.3 installed by the real installer, with two new
+      cases. A run asked again made three tries in 27 seconds and one asked too often stopped after four tries in 35
+      seconds with the stand-in's own word.
+    why: >-
+      The loop is a path through the canvas that only a running n8n can prove; reading the document cannot show
+      that a time-interval wait returns to the right node with the right try number.
+    evidence: >-
+      /opt/uwu/media-src/contract-0.11.0-dev1.log on customer zero; the test removed its container, network and
+      folder when it ended.
+  - kind: decision
+    what: >-
+      Brought up a dev engine beside the owner's real one, its own n8n on a loopback port with its own media stack
+      and keys, instead of installing 0.11.0 on his engine to try it.
+    why: >-
+      His engine is the one he tests from the dashboard and it runs a version proven by the contract test; an
+      unproven service under it would mix my faults with YouTube's. A second stack is what ADR-162 already allows.
+    evidence: >-
+      up.sh on the server; the dev start door answers 401 without a token and the real stack still reports 0.10.0.
+  - kind: measurement
+    what: >-
+      On the dev engine the real workflow met the real refusal. n8n's record of the execution shows the read node
+      run four times, three answers of again, waits of 45, 90 and 135 seconds and the stop node raising the honest
+      word; the ledger's line says failed at fetch-info after 281 seconds.
+    why: >-
+      This is the owner's fault reproduced end to end through the new nodes, which is the only proof that the run
+      he saw stop would now wait and then say why.
+    evidence: >-
+      nodes.py over the dev n8n's database for execution 1; the dev ledger table.
+  - kind: measurement
+    what: >-
+      Three verbose requests showed every player client refused with LOGIN_REQUIRED on yt-dlp 2026.12.12, for the
+      owner's video and for a video that was read and cut on 2026-12-05. Runs 1105 and 1113 had passed through the
+      same address on 2026-12-13 and 2026-12-14.
+    why: >-
+      It rules out the video, the client, the yt-dlp version and the workflow, and leaves the address, which decides
+      that no code change tonight produces his clips.
+    evidence: >-
+      probe_facts2.py in the dev stack's volume at 05:04:12, 05:04:40 and 05:04:58; the two runs' folders on the
+      real stack with their dates.
+  - kind: mistake
+    what: >-
+      I meant to leave five quiet minutes before the verbose requests and sent the first 87 seconds after the
+      previous try, then two more 28 and 18 seconds apart.
+    why: >-
+      I counted my own steps instead of reading the server's clock that was printed in front of me, so tonight's
+      numbers cannot say whether a quiet spell lifts the refusal. ISSUES ME-227.
+    evidence: >-
+      The timestamps in the probe's own output against the dev run's last try.
+  - kind: mistake
+    what: >-
+      Two scripts sent to the server on stdin failed on shell details. A docker exec with -i swallowed the rest of
+      one script, and a quoted VAR=value before a command was read as a program name in another.
+    why: >-
+      Neither is caught by bash -n, and the first failed silently, shown only by a missing line of output. ISSUES
+      ME-226.
+    evidence: >-
+      The second request's line never appeared; up.sh stopped at its installer line on its first run.
+  - kind: rejected
+    what: >-
+      Installing the PO Token provider that yt-dlp's guide names, to get the owner's clips tonight.
+    why: >-
+      It stands in for a browser's attestation to YouTube. The app is under Google's review for its YouTube access
+      and the owner's rule is never to risk that review, so it is his to weigh, not mine to try.
+    evidence: >-
+      yt-dlp's PO Token Guide read 2026-12-15; the standing order on Google's verification in memory.
+  - kind: decision
+    what: >-
+      Left a patient retry running on the dev engine for his video, four tries a run and twenty quiet minutes
+      between runs, nine runs at most, and stopped sending single requests by hand.
+    why: >-
+      One request in about thirteen passed tonight, so a low steady rate may meet an opening without adding to
+      whatever made the address suspect, and every try is the workflow's own, recorded in its ledger.
+    evidence: >-
+      patient.sh under systemd on the server, logging to /opt/uwu/dev/patient.log; its first run ended at 05:11:42
+      refused.
+  - kind: rejected
+    what: >-
+      Changing the automation's conductor tonight so a job starts a new run when YouTube would not answer.
+    why: >-
+      It moves which run a watched video is marked with and needs its own tests at the conductor's seam; the
+      owner's order tonight is the engine in the workflow, so it is written down as a weak point instead.
+    evidence: >-
+      conductor.ts makeStep stops on any failed run; ISSUES W-180.
+```
+
+## 2026-12-15 · claude/storyx · five long clips through the bought ISP address, and each clip's hook written inside the workflow (ADR-166)
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      When YouTube refused the server I offered the owner a run from his own line, without first saying that both
+      media stacks already leave through the bought IPRoyal address and that the refusal was of that address.
+    why: >-
+      He had to ask whether I had forgotten the ISP. Measured right after, the refusal had lifted by itself and
+      the next run went through the same address, so the proposal would have cost him for nothing. ISSUES ME-229.
+    evidence: >-
+      Both stacks' UWU_EGRESS_PROXY compared by a hash of its value; run 165's fetch_tries of 1 for every clip.
+  - kind: measurement
+    what: >-
+      Run 165 on the dev engine, conducted stage by stage by the n8n workflow, made five clips of 180.1, 183.7,
+      203.9, 183.1 and 190.0 seconds at 1080 by 1920, 128 to 159 MiB each, the voice cleaned and no check failed,
+      in 28 minutes 55 seconds.
+    why: >-
+      It is the owner's order of five clips of at least three minutes at 1080 from his video, and it measures two
+      of the three long-clip numbers that were only computed before (the file stays under the clip door, no time
+      limit was passed).
+    evidence: >-
+      result.json and clips.json of run 165 on the dev stack; the clips copied whole to his Videos folder and the
+      sizes compared.
+  - kind: decision
+    what: >-
+      The model's seat stays on the Worker behind one gateway, and the workflow carries the craft; a clips run is
+      handed a sealed three-hour pass instead of any key.
+    why: >-
+      The key is the platform's for every customer and a customer's server is readable by its customer, so a key
+      in n8n's credentials would be a key given away. A pass names one organisation's connection, runs out, and
+      buys only hook lines.
+    evidence: >-
+      ADR-166; pass.test.ts and gateway.test.ts, each guard broken once and caught.
+  - kind: rejected
+    what: >-
+      Lending the clip's sound as WAV, which the first version of the lend did.
+    why: >-
+      Three minutes is 5.8 MB, and five asks at once held by one Worker as bytes, base64 and JSON came near an
+      isolate's 128 MB. Google downsamples audio to 16 kbit/s on one channel whatever it receives (its audio page,
+      read the same day), so Opus at 32 kbit/s loses nothing it hears; 34 seconds measured 139 KB.
+    evidence: >-
+      test_a_clips_sound_is_lent_on_one_channel_cut_as_the_clip_is_and_not_mastered red then green; the stand-in's
+      log of sound sizes from run 278.
+  - kind: rejected
+    what: >-
+      Moving the pass into an authorization header so the route could check it before reading the body.
+    why: >-
+      The workflow's own test forbids any header set by hand in a node, the rule that keeps typed secrets out of
+      n8n; instead the route refuses a body that does not say its length or says too much, and counts each
+      address's knocks before reading anything, the pair every open door here uses.
+    evidence: >-
+      Two of route.test.ts's five tests and two new gateway tests red before route.ts and gateway.ts changed;
+      five mutations of the route and five of the gateway's new lines caught.
+  - kind: measurement
+    what: >-
+      The hook lane was run on the dev engine against a stand-in gateway on its network. Both clips' sound (Ogg,
+      about 139 KB for 34 s) and lines (23 and 22) and the 1,745-character craft arrived, the two lines came back
+      and were drawn in each clip's one encode, the result said hook true, and nothing lent was left after.
+    why: >-
+      The real gateway needs production, where the model's key is; this proves every node of the lane, the
+      multipart upload, the aggregate and the render's draw without it.
+    evidence: >-
+      run 278 on the dev engine; the stand-in's log lines; a frame two seconds into each clip showing the line.
+  - kind: decision
+    what: >-
+      Runs started by an automation keep writing their hooks after the clips and burning them for now.
+    why: >-
+      Moving the conductor onto the pass changes a path with its own tests and its own timeline, and the owner's
+      order was the manual run's engine; it is written down instead.
+    evidence: >-
+      The graph shows writeStoryHook called from three places, and modelHandoff from startClips alone; ISSUES W-185.
+```

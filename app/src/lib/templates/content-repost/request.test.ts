@@ -78,3 +78,19 @@ describe('a stories run’s request (StoryX)', () => {
     expect(Object.keys(buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: null, quality: 'max', count: 3, destinations: [] }))).not.toContain('format');
   });
 });
+
+describe('a clips run’s length (ADR-165)', () => {
+  const long = buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: null, quality: 'fhd', count: 5, destinations: [], seconds: 180 });
+
+  it('keeps how long its clips were asked to last at least, and comes back as it was stored', () => {
+    expect(long).toMatchObject({ quality: 'fhd', count: 5, seconds: 180 });
+    expect(readRunRequest(JSON.parse(JSON.stringify(long)))).toEqual(long);
+  });
+
+  it('keeps no length for the service’s own clips, and reads none a run does not make or a stories run names', () => {
+    expect(Object.keys(buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: null, quality: 'max', count: 3, destinations: [] }))).not.toContain('seconds');
+    for (const seconds of [29, 241, 180.5, '180']) expect(readRunRequest({ ...long, seconds })).toBeNull();
+    expect(readRunRequest({ ...long, format: 'stories', style: 'passage', count: 8 })).toBeNull();
+    expect(Object.keys(buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: null, quality: 'max', count: 8, destinations: [], format: 'stories', style: 'passage', seconds: 180 }))).not.toContain('seconds');
+  });
+});

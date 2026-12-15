@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { MESSAGES } from '@/lib/messages';
 import type { PublishingPlatform } from '@/types/db';
 
 import { CHANNELS } from './channels';
@@ -57,6 +58,20 @@ describe('the social platforms the Publishing page shows, checked against the tr
     expect(standingOf(accounts, 'instagram')).toEqual({ standing: 'connected', count: 1 });
     expect(standingOf(accounts, 'tiktok')).toEqual({ standing: 'none', count: 0 });
     expect(standingOf([], 'facebook')).toEqual({ standing: 'none', count: 0 });
+  });
+
+  // The schedule's hint says which platforms keep a scheduled clip themselves. It said YouTube did for three weeks
+  // after ADR-129 moved YouTube's scheduled uploads to the control plane, and a reviewer reads it while scheduling.
+  it.each([
+    ['en', ';'],
+    ['ar', '،'],
+  ] as const)('the %s schedule hint names as holding a clip itself exactly the platforms whose channel holds it', (locale, clauseEnd) => {
+    const holders = MESSAGES[locale]['pub.when.hint'].split(clauseEnd)[0] ?? '';
+    for (const id of KEPT) {
+      // a name is a Latin word: in Arabic a conjunction joins it with no space («وYouTube»), so only Latin letters bound it
+      const named = new RegExp(`(^|[^A-Za-z])${PLATFORM_REGISTRY[id].name}([^A-Za-z]|$)`).test(holders);
+      expect([id, named]).toEqual([id, CHANNELS[id].holds === 'platform']);
+    }
   });
 
   it('lists every platform once, under its own key, and answers each with its own state', () => {

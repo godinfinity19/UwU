@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { platformFail, platformOk, type PlatformError, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformCall, type PlatformCall } from '@/lib/publishing/platform-http';
+import { limited, PLATFORM_POLICY } from '@/lib/publishing/policy';
 import { oneLine } from '@/lib/text';
 
 /**
@@ -39,7 +40,7 @@ const errorBody = z.object({
 });
 
 /** What Snap's error answer means for the caller, its API's and its OAuth endpoint's both. Exported for its tests. */
-export function snapErrorOf(status: number, text: string): PlatformError {
+export function snapErrorOf(status: number, text: string, headers: Headers = new Headers()): PlatformError {
   let parsed: unknown = null;
   try {
     parsed = JSON.parse(text);
@@ -51,7 +52,7 @@ export function snapErrorOf(status: number, text: string): PlatformError {
   const code = body.error_code ?? body.error ?? '';
   const detail = oneLine([code, body.debug_message ?? body.error_description ?? body.display_message].filter(Boolean).join(': ')) || `HTTP ${status}`;
   if (status === 401 || EXPIRED_OAUTH.has(code)) return { kind: 'expired', detail };
-  if (status === 429 || LIMIT_CODES.has(code)) return { kind: 'limit', detail };
+  if (status === 429 || LIMIT_CODES.has(code)) return limited(PLATFORM_POLICY.snapchat, code, detail, headers);
   if (status === 403 || PERMISSION_CODES.has(code)) return { kind: 'permission', detail };
   return { kind: 'rejected', status, code: null, detail };
 }

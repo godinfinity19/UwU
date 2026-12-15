@@ -7,11 +7,15 @@ import {
   CLIPS_COUNT_MAX,
   CLIPS_COUNT_MIN,
   CLIPS_COUNTS,
+  CLIPS_LENGTHS,
   DEFAULT_CLIPS_COUNT,
+  DEFAULT_CLIPS_SECONDS,
   isClipsCount,
+  isClipsSeconds,
   PROCESSING_OPTION_ORDER,
   PROCESSING_OPTIONS,
   processingOptionState,
+  secondsToAsk,
 } from './options';
 
 /** The media service's clips kind (`addons/media/uwu_media/kinds/clips.py`), read as written. */
@@ -35,6 +39,27 @@ describe('how many clips a run makes', () => {
   it('takes a whole number in the range and nothing else', () => {
     expect([1, 3, 5].every(isClipsCount)).toBe(true);
     for (const wrong of [0, 6, 2.5, -1, Number.NaN, '3', true, null, undefined]) expect(isClipsCount(wrong)).toBe(false);
+  });
+});
+
+describe('how long a run’s clips last at least', () => {
+  const number = (pattern: RegExp): number[] => (pattern.exec(SERVICE)?.slice(1) ?? []).map(Number);
+
+  it('stays inside what the media service takes, and its one minute is the service’s own clips of 60 to 90 seconds', () => {
+    const [least, most] = number(/^LEAST_ASKED_SECONDS, MOST_ASKED_SECONDS = ([\d.]+), ([\d.]+)$/m);
+    expect(CLIPS_LENGTHS.every((seconds) => seconds >= (least ?? Infinity) && seconds <= (most ?? -Infinity))).toBe(true);
+    const [shortest, longest] = number(/^SHORTEST_SECONDS, LONGEST_SECONDS = ([\d.]+), ([\d.]+)$/m);
+    const [share] = number(/^LONGEST_SHARE = ([\d.]+)$/m);
+    expect([shortest, longest]).toEqual([DEFAULT_CLIPS_SECONDS, DEFAULT_CLIPS_SECONDS * (share ?? 0)]);
+    expect(CLIPS_LENGTHS).toContain(DEFAULT_CLIPS_SECONDS);
+    expect(CLIPS_LENGTHS).toContain(180);
+  });
+
+  it('takes a listed length and nothing else, and asks for none when it is the service’s own', () => {
+    expect(CLIPS_LENGTHS.every(isClipsSeconds)).toBe(true);
+    for (const wrong of [0, 29, 90, 241, 180.5, '180', true, null, undefined]) expect(isClipsSeconds(wrong)).toBe(false);
+    expect(secondsToAsk(DEFAULT_CLIPS_SECONDS)).toBeUndefined();
+    expect(secondsToAsk(180)).toBe(180);
   });
 });
 

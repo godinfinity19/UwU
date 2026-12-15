@@ -49,6 +49,8 @@ export type StartRequest = {
   readonly link: string;
   readonly quality: ClipsQuality;
   readonly count: number;
+  /** how long a clips run's clips last at least, when it is not the service's own (`options.ts`) */
+  readonly seconds?: number;
   readonly destinations: string[];
   readonly rights: true;
   readonly format?: 'stories';
@@ -295,7 +297,11 @@ export function hear(known: ClipsRead, answer: ClipsAnswer, heardAt: string): Cl
 const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
   ['bad-link', 'clips.why.bad-link'],
   ['bad-format', 'clips.why.bad-format'],
+  // a clip length outside what the service makes (`kinds/clips.py`, ADR-165)
+  ['bad-length', 'clips.why.bad-length'],
   ['video-unavailable', 'clips.why.video-unavailable'],
+  // YouTube's own check of a server, which passes by itself: the workflow has asked again as often as it is set to
+  ['youtube-asked-sign-in', 'clips.why.youtube-not-answering'],
   ['live-video', 'clips.why.live-video'],
   ['too-short', 'clips.why.too-short'],
   ['no-captions', 'clips.why.no-captions'],
@@ -323,6 +329,8 @@ const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   ['voice-not-cleaned', 'clips.why.voice-not-cleaned'],
   ['voice-off', 'clips.why.voice-off'],
   ['interrupted', 'clips.why.interrupted'],
+  // a stepped run (ADR-163) whose workflow failed, or never asked for its next stage
+  ['abandoned', 'clips.why.abandoned'],
   ['no-clips', 'clips.why.no-clips'],
   // a burn of a run's hook lines (`kinds/hooks.py`, ADR-141 #3, ADR-152); `not-stories` is a service older than
   // 0.7.0 asked to burn a clips run's lines

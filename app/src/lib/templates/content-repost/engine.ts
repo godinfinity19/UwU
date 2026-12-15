@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { errorDetail, requestEngine } from '@/lib/engines/http';
 import { MAX_LIST_ITEMS } from '@/lib/engines/limits';
+import type { ModelHandoff } from '@/lib/engine-model/pass';
 import { engineFail, engineOk, type EngineCredentials, type EngineError, type EngineResult } from '@/lib/engines/port';
 import { readCappedText } from '@/lib/net/capped-body';
 import { resilientFetch } from '@/lib/net/resilient-fetch';
@@ -24,7 +25,7 @@ import { RUN_FORMATS, type RunFormat, type StoryStyle } from './stories';
  *     `setRunKey` writes the run key into the engine's credential, both through
  *     n8n's public API with the connection's API key — the only calls that carry a key;
  *   · `askToStart`, `askAboutRun` and `askForClip` knock on the template's three
- *     doors (webhooks of the two workflows in this folder) with a token that
+ *     doors (webhooks of the one workflow in this folder, ADR-163) with a token that
  *     expires in a minute (`run-key.ts`). The engine keeps a webhook's request
  *     headers in its database, so no key ever goes to a door, the API key least.
  *
@@ -36,11 +37,15 @@ import { RUN_FORMATS, type RunFormat, type StoryStyle } from './stories';
  * is timed while it is waited on (`guarded`).
  */
 
-/** The engine credential that checks every door's token: both workflow documents name it. */
+/** The engine credential that checks every door's token: the workflow document names it on each door. */
 export const RUN_KEY_CREDENTIAL_ID = 'uwuRunKey0000001';
-/** The run workflow as `addons/media/install/install.sh` imports it: its id on the engine, and its name. */
+/**
+ * The run workflow as `addons/media/install/install.sh` imports it: its id on the engine, kept from before it held
+ * every stage (an engine is checked by this id), and its name, as n8n shows it: the owner's word of 2026-12-15,
+ * while the dashboard still calls the template Long to Shorts.
+ */
 export const RUN_WORKFLOW_ID = 'uwuContentRepost';
-export const RUN_WORKFLOW_NAME = 'Content repost';
+export const RUN_WORKFLOW_NAME = 'Long-To-Shorts-Workflow';
 
 const START_PATH = '/webhook/uwu/content-repost';
 const RUN_PATH = '/webhook/uwu/content-repost/run';
@@ -98,6 +103,8 @@ export type ClipFacts = {
   readonly bytes: number;
   readonly checks: readonly string[];
   readonly preview: boolean;
+  /** its hook line was drawn in its own render (ADR-166), so no second line is burned over it */
+  readonly hooked?: true;
 };
 /** A clip that did not make it, the stage it stopped in, and the plain word for why. */
 export type DroppedClip = { readonly n: number; readonly stage: string | null; readonly why: string | null };
@@ -148,6 +155,8 @@ const clipFacts = z.object({
   checks: z.array(word).max(MAX_LIST_ITEMS),
   // the small copy's file name, read only to learn whether the run kept this clip's own
   preview: word.nullish(),
+  // true when its render drew the hook line its workflow handed it (media 0.12.0)
+  hook: z.boolean().nullish(),
 });
 const droppedClip = z.object({ n: z.number().int().min(1).max(9), stage: word.nullable(), why: word.nullable() });
 
@@ -178,7 +187,11 @@ const runView = z
       finishedAt: view.finishedAt ?? null,
       error: view.error ?? null,
       progress: view.progress ?? null,
-      clips: (view.result?.clips ?? []).map(({ preview, ...clip }) => ({ ...clip, preview: preview === previewName(clip.n) })),
+      clips: (view.result?.clips ?? []).map(({ preview, hook, ...clip }) => ({
+        ...clip,
+        preview: preview === previewName(clip.n),
+        ...(hook === true ? { hooked: true as const } : {}),
+      })),
       dropped: view.result?.dropped ?? [],
       ...(view.result?.format ? { format: view.result.format } : {}),
     }),
@@ -249,11 +262,12 @@ export async function hasRunWorkflow(creds: EngineCredentials): Promise<EngineRe
 }
 
 /**
- * What a run is told beside its video: which picture to fetch (`quality.ts`) and how many clips to make
- * (`options.ts`), or for a stories run (`stories.ts`) how many stories and in which style.
+ * What a run is told beside its video: which picture to fetch (`quality.ts`), how many clips to make and how long
+ * they last at least (`options.ts`; none for the service's own clips), or for a stories run (`stories.ts`) how many
+ * stories and in which style.
  */
 export type StartChoices =
-  | { readonly quality: ClipsQuality; readonly count: number; readonly format?: 'clips' }
+  | { readonly quality: ClipsQuality; readonly count: number; readonly format?: 'clips'; readonly seconds?: number }
   | { readonly quality: ClipsQuality; readonly count: number; readonly format: 'stories'; readonly style: StoryStyle };
 
 /**
@@ -261,16 +275,23 @@ export type StartChoices =
  * choices in the media service's own words; its workflow hands the whole `input` on, and a service that does
  * not know a word works as it always did. So a clips run is told only what it was told before stories existed,
  * and a stories run that reaches an older service comes back saying it made clips (`RunView.format`).
+ *
+ * A run handed the model's gateway (ADR-166) carries it beside its input, never inside it: the workflow reads it
+ * for its own hook nodes, and the media service is never told of it. A workflow older than its hook nodes ignores it.
  */
-export async function askToStart(door: Door, videoId: string, choices: StartChoices): Promise<EngineResult<{ runId: string }>> {
+export async function askToStart(door: Door, videoId: string, choices: StartChoices, model?: ModelHandoff): Promise<EngineResult<{ runId: string }>> {
   const link = `${WATCH_LINK}${videoId}`;
   // the id read back out of the address it makes: an id that is not one cannot be sent
   if (youtubeVideoId(link) !== videoId) return engineFail({ kind: 'malformed', detail: 'Not a YouTube video id.' });
   const url = engineUrl(door.baseUrl, START_PATH);
   if (!url) return engineFail(NOT_HTTP);
   const { quality, count } = choices;
-  const input = choices.format === 'stories' ? { link, quality, count, format: 'stories', style: choices.style } : { link, quality, count };
-  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body: { kind: 'clips', input } }, startAnswer);
+  const input =
+    choices.format === 'stories'
+      ? { link, quality, count, format: 'stories', style: choices.style }
+      : { link, quality, count, ...(choices.seconds !== undefined ? { seconds: choices.seconds } : {}) };
+  const body = model ? { kind: 'clips', input, model: { url: model.url, pass: model.pass } } : { kind: 'clips', input };
+  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body }, startAnswer);
 }
 
 /**

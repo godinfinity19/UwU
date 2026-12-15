@@ -154,6 +154,13 @@ class SilencesTest(Folder):
 
 
 class RunTest(Folder):
+    def test_a_longer_section_is_given_the_same_room_for_each_of_its_seconds(self) -> None:
+        # the limits were set on sections of a minute and a half; a run may ask for clips of four minutes (ADR-165)
+        self.assertEqual(media.limit(60.0), media.TIMEOUT_SECONDS)
+        self.assertEqual(media.limit(media.MEASURED_SECONDS), media.TIMEOUT_SECONDS)
+        self.assertEqual(media.limit(3 * media.MEASURED_SECONDS), 3 * media.TIMEOUT_SECONDS)
+        self.assertEqual(media.limit(180.0, 1000.0), 2000.0, 'of whichever limit the call was given')
+
     def test_a_missing_tool_is_said_in_a_plain_word(self) -> None:
         with self.assertRaises(Failed) as refused:
             media.run(['uwu-media-no-such-tool', '-version'])

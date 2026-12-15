@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { CLIPS_COUNT_MAX, CLIPS_COUNT_MIN } from './options';
+import { CLIPS_COUNT_MAX, CLIPS_COUNT_MIN, CLIPS_LENGTHS } from './options';
 import { CLIPS_QUALITIES, type ClipsQuality } from './quality';
 import { RUN_FORMATS, STORY_COUNT_MAX, STORY_STYLES, type RunFormat, type StoryStyle } from './stories';
 
@@ -42,12 +42,16 @@ export const runRequestSchema = z.object({
   format: z.enum(RUN_FORMATS).optional(),
   style: z.enum(STORY_STYLES).optional(),
   count: z.number().int().min(CLIPS_COUNT_MIN).max(STORY_COUNT_MAX),
+  // how long a clips run's clips were asked to last at least (`options.ts`); none for the service's own clips
+  seconds: z.number().int().min(Math.min(...CLIPS_LENGTHS)).max(Math.max(...CLIPS_LENGTHS)).optional(),
   destinations: z.array(z.guid()).max(MAX_REQUEST_DESTINATIONS),
 }).superRefine((request, ctx) => {
   const stories = request.format === 'stories';
   if (request.count > (stories ? STORY_COUNT_MAX : CLIPS_COUNT_MAX)) ctx.addIssue({ code: 'custom', path: ['count'], message: 'count' });
   // a style says how stories are chosen: a stories run names one, a clips run none
   if (stories !== (request.style !== undefined)) ctx.addIssue({ code: 'custom', path: ['style'], message: 'style' });
+  // a story's length is its style's own: a stories run is never told one
+  if (stories && request.seconds !== undefined) ctx.addIssue({ code: 'custom', path: ['seconds'], message: 'seconds' });
 });
 export type RunRequest = z.infer<typeof runRequestSchema>;
 
@@ -80,7 +84,9 @@ export function buildRunRequest(input: {
   readonly destinations: readonly string[];
   readonly format?: RunFormat;
   readonly style?: StoryStyle;
+  readonly seconds?: number;
 }): RunRequest {
+  const stories = input.format === 'stories';
   return {
     v: RUN_REQUEST_VERSION,
     source: 'youtube',
@@ -88,8 +94,9 @@ export function buildRunRequest(input: {
     title: input.facts ? cut(input.facts.title, MAX_TITLE_CHARS) : null,
     channel: input.facts?.channel ? cut(input.facts.channel, MAX_CHANNEL_CHARS) : null,
     quality: input.quality,
-    ...(input.format === 'stories' ? { format: 'stories' as const, style: input.style } : {}),
+    ...(stories ? { format: 'stories' as const, style: input.style } : {}),
     count: input.count,
+    ...(!stories && input.seconds !== undefined ? { seconds: input.seconds } : {}),
     destinations: [...input.destinations],
   };
 }

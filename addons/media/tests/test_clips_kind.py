@@ -16,6 +16,7 @@ from unittest import mock
 from uwu_media.kinds import clips as kind
 from uwu_media.progress import Plan
 from uwu_media.runs import Failed, Run, Work
+from uwu_media.steps import Steps as Gates
 
 LINK = 'https://www.youtube.com/watch?v=abcdefghijk'
 WORDS = [{'t0': i * 0.5, 't1': i * 0.5 + 0.4, 'w': 'كلمة'} for i in range(400)]
@@ -53,6 +54,7 @@ class Cleaner:
         self.asked: list[str] = []
         self.forgotten: list[str] = []
         self.stops: list = []
+        self.waits: list[float] = []
 
     def open(self) -> bool:
         return self.there
@@ -65,6 +67,7 @@ class Cleaner:
     def collect(self, name: str, target: Path, timeout: float = 0.0, stop=None) -> bool:
         self.calls.append(f'collect:{name}')
         self.stops.append(stop)
+        self.waits.append(timeout)
         if int(name.rsplit('-', 1)[1]) in self.fails:
             return False
         Path(target).write_bytes(b'cleaned')
@@ -84,8 +87,10 @@ class Steps:
 
     def __init__(self, count: int = 3, fail: dict | None = None, checks: dict | None = None, no_poster: tuple = (),
                  lost_clock: tuple = (), no_preview: tuple = (), voice_off: tuple = (), cleaner: Cleaner | None = None,
-                 side_by_side: bool = False) -> None:
+                 side_by_side: bool = False, fail_once: dict | None = None) -> None:
         self.calls: list[str] = []
+        self.fail_once = dict(fail_once or {})
+        """Like `fail`, but each word is said once: the step's next call for that clip goes through."""
         self.side_by_side = side_by_side
         self.together = threading.Barrier(count, timeout=10) if side_by_side else None
         self.met: set[int] = set()
@@ -104,10 +109,12 @@ class Steps:
         self.mastered: dict[int, tuple[Path, bool]] = {}
         self.sounds: dict[int, Path] = {}
         self.previews: list[Path] = []
+        self.hooks: dict[int, str | None] = {}
+        """The hook line each render was handed, as the subtitle file that draws it; None for a render handed none."""
 
     def _maybe_fail(self, step: str, path: Path) -> None:
         self.calls.append(f'{step}:{clip_number(path)}')
-        word = self.fail.get((step, clip_number(path)))
+        word = self.fail_once.pop((step, clip_number(path)), None) or self.fail.get((step, clip_number(path)))
         if word:
             raise Failed(word)
 
@@ -159,8 +166,9 @@ class Steps:
             self._maybe_fail('master', Path(out))
             Path(out).write_bytes(b'the sound')
 
-        def render(source, target, layout, framing, intervals, captions, work, tight, *, sound, preview=None, progress, **_):
+        def render(source, target, layout, framing, intervals, captions, work, tight, *, sound, preview=None, progress, hook=None, **_):
             target = Path(target)
+            self.hooks[clip_number(target)] = Path(hook).read_text(encoding='utf-8') if hook is not None else None
             target.write_bytes(b'half a clip')  # what ffmpeg leaves behind when it stops partway
             self.rendered.append(target)
             self.sounds[clip_number(target)] = Path(sound)
@@ -187,7 +195,9 @@ class Steps:
         # one at a time here, so the order of the calls is the order asked; `side_by_side` keeps the service's own numbers
         in_turn = [] if self.side_by_side else [mock.patch.object(kind, 'FETCHED_AT_ONCE', 1), mock.patch.object(kind, 'LIGHT_AT_ONCE', 1)]
         return in_turn + [
-            mock.patch.object(kind.youtube, 'fetch_facts', lambda video, folder, proxy, **_: SimpleNamespace(duration=900.0, heatmap=[], words=WORDS)),
+            mock.patch.object(kind, 'REFETCH_PAUSE_SECONDS', 0.0),
+            mock.patch.object(kind.youtube, 'fetch_facts', lambda video, folder, proxy, **_: SimpleNamespace(
+                duration=900.0, heatmap=[], chapters=[(0.0, 900.0, 'فصل')], height=2160, words=WORDS)),
             mock.patch.object(kind.pick, 'pick', lambda *a, **k: moments(self.count)),
             mock.patch.object(kind.youtube, 'fetch_section', fetch_section),
             mock.patch.object(kind.media, 'span', span),
@@ -201,7 +211,9 @@ class Steps:
             mock.patch.object(kind.timeline, 'words_for', words_for),
             mock.patch.object(kind.timeline, 'auto_edit', lambda words, a, b: {}),
             mock.patch.object(kind.timeline, 'plan_timeline', lambda facts, words, silences, edit: SimpleNamespace(
-                start=6.0, end=76.0, intervals=[], ass='[Script Info]', output_length=68.4, tightened_seconds=1.6)),
+                start=6.0, end=76.0, intervals=[], ass='[Script Info]', output_length=68.4, tightened_seconds=1.6, events=[
+                    {'start': 0.2, 'end': 2.6, 'ar': 'كلمة كلمة كلمة', 'en': ''},
+                    {'start': 2.6, 'end': 5.0, 'ar': '', 'en': 'three plain words'}])),
             mock.patch.object(kind.framing, 'plan', frame),
             mock.patch.object(kind.render, 'master', master),
             mock.patch.object(kind.render, 'render', render),
@@ -280,6 +292,33 @@ class ClipsKindTest(unittest.TestCase):
         self.assertEqual(failed.exception.code, 'no-presenter')
         self.assertEqual(run.plan.stopped_in(), 'frame')
         self.assertFalse((folder / 'work').exists())
+
+    def test_a_section_refused_once_is_fetched_again_alone_after_the_others_and_its_clip_is_kept(self):
+        # YouTube's video servers refused two sections of ten on 2026-12-15 (dev run 88: ffmpeg's HTTP error, exit
+        # code 8) while the other eight arrived: a refusal of one download, not of the address
+        steps = Steps(count=3, fail_once={('fetch', 2): 'download-failed'})
+        clips, run, folder, work = self.start(steps)
+        slept: list[float] = []
+        with mock.patch.object(kind, 'REFETCH_PAUSE_SECONDS', 12.5), mock.patch.object(kind.time, 'sleep', slept.append):
+            result = clips.do(work)
+        fetched = [call for call in steps.calls if call.split(':')[0] in ('fetch', 'small')]
+        self.assertEqual(fetched, ['fetch:1', 'fetch:2', 'fetch:3', 'small:1', 'small:2', 'small:3', 'fetch:2'])
+        self.assertEqual(slept, [12.5], 'a pause before the second try, once whatever how many are tried again')
+        self.assertEqual(([clip['n'] for clip in result['clips']], result['dropped']), ([1, 2, 3], []))
+        facts = json.loads((folder / 'clips.json').read_text(encoding='utf-8'))
+        self.assertEqual([fact['fetch_tries'] for fact in facts], [1, 2, 1])
+
+    def test_a_section_refused_twice_drops_its_clip_and_one_that_ran_out_of_time_is_not_asked_again(self):
+        steps = Steps(count=3, fail={('fetch', 2): 'download-failed'})
+        clips, run, folder, work = self.start(steps)
+        result = clips.do(work)
+        self.assertEqual(steps.calls.count('fetch:2'), 2)
+        self.assertEqual(result['dropped'], [{'n': 2, 'stage': 'fetch', 'why': 'download-failed'}])
+        steps = Steps(count=3, fail={('fetch', 2): 'yt-dlp-timeout'})
+        clips, run, folder, work = self._again(steps)
+        result = clips.do(work)
+        self.assertEqual(steps.calls.count('fetch:2'), 1, 'half an hour more for a section that took half an hour already is not spent')
+        self.assertEqual(result['dropped'], [{'n': 2, 'stage': 'fetch', 'why': 'yt-dlp-timeout'}])
 
     def test_a_section_that_cannot_be_fetched_drops_its_clip_and_the_run_fails_when_none_can(self):
         clips, run, folder, work = self.start(Steps(fail={('fetch', 2): 'download-failed'}))
@@ -486,12 +525,233 @@ class ClipsKindTest(unittest.TestCase):
         written = (folder / 'clips.json').read_text(encoding='utf-8')
         first, second = json.loads(written)
         self.assertEqual(first, {
-            'n': 1, 'quality': 'max', 'moment': [30.0, 100.0], 'asked': [24.0, 102.0], 'begins': 16.7, 'picture_from': 6.0,
+            'n': 1, 'quality': 'max', 'moment': [30.0, 100.0], 'asked': [24.0, 102.0], 'fetch_tries': 1, 'begins': 16.7, 'picture_from': 6.0,
             'source': [3840, 2160, 30.0], 'seconds': 68.4, 'tightened': 1.6, 'frame': 'stationary', 'framed_on': 'small-copy',
-            'voice': 'cleaned', 'checks': [], 'dropped': None,
+            'voice': 'cleaned', 'hook': None, 'checks': [], 'poster': {'at': 1.0, 'why': 'no-frames'}, 'dropped': None,
         })
         self.assertEqual((second['n'], second['begins'], second['dropped']), (2, 116.7, {'stage': 'frame', 'why': 'no-presenter'}))
         self.assertNotIn('كلمة', written, 'numbers and plain words only, never the video\'s own text')
+
+    def test_a_stepped_run_wakes_each_stage_with_what_it_found_in_numbers_and_plain_words(self):
+        steps = Steps(count=2, fail={('frame', 2): 'no-presenter', ('frame-small', 2): 'no-presenter'})
+        clips, run, folder, _ = self.start(steps)
+        run.stepped, run.steps = True, Gates(run.plan.names())
+        for name in run.plan.names():
+            run.steps.ask(name)  # the workflow has asked for every stage: the run flows through its gates
+        woken: list[tuple[str, dict]] = []
+        work = Work(run, folder, self.home, lambda: None, lambda step, found: woken.append((step, found)))
+        result = clips.do(work)
+        self.assertEqual([step for step, _ in woken], ['fetch-info', 'pick', 'fetch', 'words', 'frame', 'render', 'inspect'],
+                         'every stage but the last, whose end the run\'s own end carries')
+        found = dict(woken)
+        self.assertEqual(found['fetch-info'], {'video': {'seconds': 900.0, 'words': 400, 'chapters': 1, 'replayCurve': False, 'height': 2160}})
+        self.assertEqual(found['pick'], {'moments': [{'n': 1, 'from': 30.0, 'to': 100.0, 'score': 1.0},
+                                                     {'n': 2, 'from': 130.0, 'to': 200.0, 'score': 1.0}]})
+        self.assertEqual([clip['voice'] for clip in found['words']['clips']], [None, None], 'no sound is mastered before the words')
+        self.assertEqual(found['frame']['clips'][1]['dropped'], {'stage': 'frame', 'why': 'no-presenter'})
+        self.assertEqual(found['inspect']['clips'][0]['seconds'], result['clips'][0]['seconds'])
+        self.assertNotIn('كلمة', json.dumps(woken, ensure_ascii=False), 'never a word of the video, nor a chapter\'s title')
+        self.assertNotIn('فصل', json.dumps(woken, ensure_ascii=False))
+
+    def test_a_words_stage_asked_to_lend_leaves_each_clips_sound_and_lines_for_its_workflow_to_read(self):
+        # the workflow's model hears a clip before it is rendered (ADR-166): its sound, and its lines with their own
+        # times to name a moment by. A sound that cannot be lent costs its clip a hook line and nothing else.
+        steps = Steps(count=3)
+        clips, run, folder, work = self.start(steps)
+        heard: list[tuple[str, str]] = []
+
+        def lend(sound, out, intervals, **_):
+            heard.append((Path(sound).name, Path(out).name))
+            if clip_number(Path(sound)) == 2:
+                raise Failed('tool-failed')
+            Path(out).write_bytes(b'RIFF')
+
+        run.handed = {'words': {'lend': True}}
+        with mock.patch.object(kind.render, 'heard', lend):
+            result = clips.do(work)
+        self.assertEqual(sorted(heard), [('src.mkv', f'clip-{n}-sound.ogg') for n in (1, 2, 3)])
+        self.assertEqual(sorted(path.name for path in (folder / 'lent').iterdir()),
+                         ['clip-1-sound.ogg', 'clip-1-words.json', 'clip-3-sound.ogg', 'clip-3-words.json'])
+        self.assertEqual(json.loads((folder / 'lent' / 'clip-3-words.json').read_text(encoding='utf-8')), {
+            'n': 3, 'seconds': 68.4, 'lines': [{'i': 1, 'from': 0.2, 'to': 2.6, 'text': 'كلمة كلمة كلمة'},
+                                            {'i': 2, 'from': 2.6, 'to': 5.0, 'text': 'three plain words'}]})
+        self.assertEqual([clip['n'] for clip in result['clips']], [1, 2, 3], 'the clip whose sound could not be lent is made all the same')
+
+    def test_a_run_whose_words_stage_was_asked_plainly_lends_nothing(self):
+        clips, run, folder, work = self.start(Steps(count=1), given={'link': LINK, 'count': 1})
+        with mock.patch.object(kind.render, 'heard', side_effect=AssertionError('no sound is cut for a run that lends none')):
+            clips.do(work)
+        self.assertFalse((folder / 'lent').exists())
+
+    def test_a_render_handed_hook_lines_draws_each_on_its_own_clip_in_that_clips_one_encode(self):
+        steps = Steps(count=3)
+        clips, run, folder, work = self.start(steps)
+        run.handed = {'render': {'lines': [
+            {'n': 1, 'hook': 'three words here', 'destination': 'Watch full episode'},
+            {'n': 2, 'hook': '', 'destination': 'الحلقة كاملة بالقناة'},  # the plain line: the room's words alone
+            {'n': 3, 'hook': 7, 'destination': 'Watch full episode'},  # not a line: its clip is made without one
+            {'n': 9, 'hook': 'for a clip this run never made', 'destination': ''},
+        ]}}
+        result = clips.do(work)
+        self.assertIn('three words here', steps.hooks[1])
+        self.assertIn('Watch full episode', steps.hooks[1])
+        self.assertIn('الحلقة كاملة بالقناة', steps.hooks[2])
+        self.assertIsNone(steps.hooks[3])
+        self.assertIn(f',{kind.hook.ass_time(68.4)},', steps.hooks[1], 'drawn for the whole of its own clip')
+        self.assertEqual([clip['hook'] for clip in result['clips']], [True, True, False])
+        facts = json.loads((folder / 'clips.json').read_text(encoding='utf-8'))
+        self.assertEqual([fact['hook'] for fact in facts], ['drawn', 'drawn', 'unread'])
+        self.assertNotIn('three words here', json.dumps([result, facts]), 'the words live in the picture alone')
+
+    def test_a_render_handed_nothing_it_can_read_as_lines_makes_its_clips_as_it_always_did(self):
+        for handed in ({}, {'lines': 'three words here'}, {'lines': ['three words here']}, {'lines': None}):
+            with self.subTest(handed=handed):
+                self.home = Path(tempfile.mkdtemp())
+                self.addCleanup(lambda home=self.home: __import__('shutil').rmtree(home, ignore_errors=True))
+                steps = Steps(count=1)
+                clips, run, folder, work = self.start(steps, given={'link': LINK, 'count': 1})
+                run.handed = {'render': handed}
+                result = clips.do(work)
+                self.assertEqual((steps.hooks, [clip['hook'] for clip in result['clips']]), ({1: None}, [False]))
+
+    def test_a_video_youtube_would_not_answer_is_read_again_when_its_workflow_asks_for_the_next_try(self):
+        clips, run, folder, _ = self.start(Steps(count=1), given={'link': LINK, 'count': 1})
+        answered, refusals = kind.youtube.fetch_facts, [Failed(kind.youtube.ASKED_TO_SIGN_IN)]
+
+        def facts(video, scratch, proxy, **kw):
+            if refusals:
+                raise refusals.pop()
+            return answered(video, scratch, proxy, **kw)
+
+        run.stepped, run.steps, run.last_try = True, Gates(run.plan.names()), False
+        run.steps.ask('fetch-info')
+        asked: list[tuple[str, str, int]] = []
+
+        def again(step, word, attempt):
+            asked.append((step, word, attempt))
+            run.steps.ask(step, attempt + 1)  # the workflow asks for the next try,
+            for name in run.plan.names()[1:]:
+                run.steps.ask(name)  # and for every stage after it: the run flows through its gates
+
+        work = Work(run, folder, self.home, lambda: None, lambda step, found: None, again)
+        with mock.patch.object(kind.youtube, 'fetch_facts', facts):
+            result = clips.do(work)
+        self.assertEqual(asked, [('fetch-info', 'youtube-asked-sign-in', 1)])
+        self.assertEqual([clip['n'] for clip in result['clips']], [1])
+
+    def test_a_run_told_how_long_its_clips_last_at_least_picks_them_so_and_is_planned_for_their_length(self):
+        picked: list[dict] = []
+        long = SimpleNamespace(start=6.0, end=206.0, intervals=[], ass='[Script Info]', output_length=195.0, tightened_seconds=5.0)
+        told = {'link': LINK, 'count': 1, 'seconds': 180}
+        clips, run, folder, work = self.start(Steps(count=1), given=told)
+        with mock.patch.object(kind.pick, 'pick', lambda *a, **k: picked.append(k) or moments(1)), \
+                mock.patch.object(kind.timeline, 'plan_timeline', lambda *a: long):
+            result = clips.do(work)
+        # a little over what was asked, so the clip is still that long once it opens and closes on a word; and at
+        # most half as long again, as a clip of a minute is chosen up to a minute and a half
+        self.assertEqual((picked[0]['shortest'], picked[0]['longest'], result['clips'][0]['seconds']), (182.0, 270.0, 195.0))
+        render = lambda stages: next(stage.expected for stage in stages if stage.id == 'render')  # noqa: E731
+        untold = {'link': LINK, 'count': 1}
+        self.assertEqual(render(clips.plan(told, {})), render(clips.plan(untold, {})) * 225 / kind.MEASURED_CLIP_SECONDS,
+                         'planned for clips halfway between the shortest and the longest it may make')
+        clips, run, folder, work = self._again(Steps(count=1), given=untold)
+        with mock.patch.object(kind.pick, 'pick', lambda *a, **k: picked.append(k) or moments(1)):
+            clips.do(work)
+        self.assertEqual((picked[1]['shortest'], picked[1]['longest']), (60.0, 90.0), 'untold, the moments it always chose')
+
+    def test_a_clip_tightening_would_leave_shorter_than_asked_keeps_its_pauses_and_one_still_shorter_is_dropped(self):
+        lengths = {False: 176.5, True: 183.1}  # with its long pauses tightened, and with every pause as it was said
+        plans: list[bool] = []
+
+        def plan(facts, words, silences, edit):
+            kept = edit.get('longest_pause') == math.inf
+            plans.append(kept)
+            return SimpleNamespace(start=6.0, end=189.1, intervals=[], ass='[Script Info]', output_length=lengths[kept],
+                                   tightened_seconds=0.0 if kept else 6.6)
+
+        told = {'link': LINK, 'count': 1, 'seconds': 180}
+        clips, run, folder, work = self.start(Steps(count=1), given=told)
+        with mock.patch.object(kind.timeline, 'plan_timeline', plan):
+            result = clips.do(work)
+        self.assertEqual((plans, result['clips'][0]['seconds']), ([False, True], 183.1))
+        lengths[True] = 179.2  # under what was asked even so: no clip shorter than asked is ever made
+        clips, run, folder, work = self._again(Steps(count=1), given=told)
+        with mock.patch.object(kind.timeline, 'plan_timeline', plan), self.assertRaises(Failed) as failed:
+            clips.do(work)
+        self.assertEqual((failed.exception.code, run.plan.stopped_in()), ('too-short', 'words'))
+        plans.clear()  # untold, a clip is tightened as it always was, whatever length that leaves it
+        clips, run, folder, work = self._again(Steps(count=1), given={'link': LINK, 'count': 1})
+        with mock.patch.object(kind.timeline, 'plan_timeline', plan):
+            clips.do(work)
+        self.assertEqual(plans, [False])
+
+    def test_a_length_this_service_does_not_make_fails_the_run_before_youtube_is_asked(self):
+        for wrong in (29, 241, '180', True, [180, 240], float('nan')):
+            asked: list[tuple] = []
+            given = {'link': LINK, 'seconds': wrong}
+            clips, run, folder, work = self._again(Steps(count=1), given=given)
+            with mock.patch.object(kind.youtube, 'fetch_facts', lambda *a, **k: asked.append(a)), self.assertRaises(Failed) as failed:
+                clips.do(work)
+            self.assertEqual((failed.exception.code, asked), ('bad-length', []), repr(wrong))
+            self.assertEqual([stage.expected for stage in clips.plan(given, {})], [stage.expected for stage in clips.plan({'link': LINK}, {})],
+                             'a run is planned as it is taken, before what it asked is read: its plan is the plain one')
+
+    def test_stories_keep_their_own_length_whatever_length_the_run_names(self):
+        picked: list[dict] = []
+        given = {'link': LINK, 'format': 'stories', 'count': 2, 'seconds': 180}
+        clips, run, folder, work = self.start(Steps(count=2), given=given)
+        with mock.patch.object(kind.pick, 'pick_highlights', lambda *a, **k: picked.append(k) or stories(2)):
+            clips.do(work)
+        self.assertEqual(picked, [{'count': 2}])
+
+    def test_the_voices_of_a_run_are_waited_for_as_long_as_cleaning_them_all_may_take(self):
+        # the cleaner cleans one sound at a time, so the last clip's voice comes back after every one before it: a
+        # wait that is the same whatever was left would give up on the last voices of a run of long clips
+        steps = Steps(count=2)
+        clips, run, folder, work = self.start(steps, given={'link': LINK, 'count': 2})
+        left: list[float] = []
+        with mock.patch.object(kind.voice, 'wait_for', lambda seconds: left.append(seconds) or 777.0):
+            clips.do(work)
+        self.assertEqual((left, steps.cleaner.waits), ([160.0], [777.0, 777.0]), 'two sections of 80 s were left together')
+
+    def test_the_poster_is_taken_where_its_choice_says_and_the_result_and_the_facts_say_where(self):
+        steps = Steps(count=2)
+        clips, run, folder, work = self.start(steps)
+        taken: list[list[str]] = []
+        chose: list[tuple[list[str], float]] = []
+        real_run = kind.media.run
+
+        def choose(frames, length, **_):
+            chose.append(([frame.name for frame in frames], length))
+            return kind.poster.Choice(12.5, 'best-face')
+
+        def run_tool(args, **kw):
+            if str(args[-1]).endswith('.jpg'):
+                taken.append(args)
+            return real_run(args, **kw)
+
+        with mock.patch.object(kind.poster, 'choose', choose), mock.patch.object(kind.media, 'run', run_tool):
+            result = clips.do(work)
+        self.assertEqual([clip['poster_at'] for clip in result['clips']], [12.5, 12.5])
+        self.assertEqual(chose, [([], 68.4), ([], 68.4)], 'chosen on the clip\'s frames, for its measured length')
+        self.assertEqual([args[args.index('-ss') + 1] for args in taken], ['12.500', '12.500'])
+        self.assertTrue(all(args[args.index('-i') + 1].endswith('.mp4') and 'preview' not in args[args.index('-i') + 1]
+                            for args in taken), 'taken from the clip itself, not its small copy')
+        frames = [kw['frames'] for _video, kw in steps.measured]
+        self.assertEqual([path.name for path in frames], ['poster-frames', 'poster-frames'])
+        self.assertFalse(any(path.exists() for path in frames), 'the frames go once the poster is chosen')
+        facts = json.loads((folder / 'clips.json').read_text(encoding='utf-8'))
+        self.assertEqual([fact['poster'] for fact in facts], [{'at': 12.5, 'why': 'best-face'}] * 2)
+
+    def test_a_clip_that_fails_its_check_chooses_no_poster_and_leaves_no_frames(self):
+        steps = Steps(count=2, checks={2: ['black-picture']})
+        clips, run, folder, work = self.start(steps)
+        chose: list[float] = []
+        with mock.patch.object(kind.poster, 'choose', lambda frames, length, **_: chose.append(length) or kind.poster.Choice(3.0, 'best-face')):
+            result = clips.do(work)
+        self.assertEqual(result['dropped'], [{'n': 2, 'stage': 'inspect', 'why': 'black-picture'}])
+        self.assertEqual(len(chose), 1, 'only the clip that passed had its poster chosen')
+        self.assertFalse((folder / 'work').exists())
 
     def test_a_run_that_fails_before_any_clip_still_says_so_in_its_facts(self):
         clips, run, folder, work = self.start(Steps(), given={'link': 42})

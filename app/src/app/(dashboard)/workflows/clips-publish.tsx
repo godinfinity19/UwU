@@ -22,7 +22,7 @@ import { UndoButton } from '@/components/ui/UndoButton';
 import { useClipsSource } from './clips-source';
 import type { DraftView, RunPublishing } from './publish-actions';
 import type { DraftAccount } from './publish/draft';
-import { failureWords, isMoving, MOVING, stateWords } from './publish/publication-words';
+import { failureWords, isMoving, MOVING, stateWords, waitingWords } from './publish/publication-words';
 
 /**
  * ── A clip, published to the organisation's accounts ─────────────────────────
@@ -156,6 +156,7 @@ function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publicatio
 
   if (!publication.scheduledFor) return null;
   const at = t('pub.at', { time: inOwnClock(publication.scheduledFor, locale) });
+  const why = waitingWords(publication.status, publication.error);
 
   const callOff = (): void =>
     start(async () => {
@@ -194,6 +195,7 @@ function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publicatio
           <span className="sr-only"> — {name}</span>
         </button>
       ) : null}
+      {why ? <span className="basis-full text-ink-700">{t(why)}</span> : null}
     </div>
   );
 }

@@ -23,7 +23,8 @@ export type PlatformError =
   | { readonly kind: 'unreachable'; readonly detail: string }
   | { readonly kind: 'expired'; readonly detail: string }
   | { readonly kind: 'permission'; readonly detail: string }
-  | { readonly kind: 'limit'; readonly detail: string }
+  /** `retryAt`: when the platform may be asked again (ms since the epoch), when its answer or its page says (`policy.ts`) */
+  | { readonly kind: 'limit'; readonly detail: string; readonly retryAt?: number }
   | { readonly kind: 'refused'; readonly reason: PlatformRefusal; readonly detail: string }
   | { readonly kind: 'rejected'; readonly status: number; readonly code: number | null; readonly detail: string }
   | { readonly kind: 'malformed'; readonly detail: string };
@@ -50,6 +51,7 @@ export function platformLogLine(error: PlatformError): string {
     return `rejected (HTTP ${error.status}${code}): ${error.detail}`;
   }
   if (error.kind === 'refused') return `refused (${error.reason}): ${error.detail}`;
+  if (error.kind === 'limit' && error.retryAt !== undefined) return `limit (until ${new Date(error.retryAt).toISOString()}): ${error.detail}`;
   return `${error.kind}: ${error.detail}`;
 }
 

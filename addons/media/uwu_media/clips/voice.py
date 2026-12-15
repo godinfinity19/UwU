@@ -33,6 +33,8 @@ LAG_REACH = 4800  # a tenth of a second either way is far more than any filter's
 LAG_SECONDS = 20.0
 MOST_MISSING = RATE // 10  # the tool drops its last few hundredths of a second; a section's end is never inside a clip
 WAIT_SECONDS = 300.0  # from when a sound is left: it is handed over minutes before its voice is needed
+CLEANING_SHARE = 0.4
+"""Seconds of cleaning a second of sound takes: a 100 s section takes about 40 s on customer zero (`cleaner.py`)."""
 POLL_SECONDS = 0.25
 HEADER_ROOM = 4096
 """How many bytes an answer may be larger than the sound it answers: the two are the same samples, and a tool
@@ -49,6 +51,15 @@ def _numpy() -> Any:
     except ImportError:
         raise Failed('voice-off') from None
     return numpy
+
+
+def wait_for(seconds: float) -> float:
+    """How long a voice is waited for, from when its sound was left, when `seconds` of sound were left together.
+
+    The cleaner cleans one sound at a time, so a run's last voice comes back once every sound left with it has
+    been cleaned: twice the time that takes, and never under WAIT_SECONDS, which three sections of a minute and a
+    half stay inside."""
+    return max(WAIT_SECONDS, 2 * CLEANING_SHARE * seconds)
 
 
 def extract(media: Path, wav: Path, *, log: Path | None = None) -> None:

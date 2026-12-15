@@ -3,6 +3,8 @@
 import json
 import shutil
 import tempfile
+import threading
+import time
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -131,9 +133,51 @@ class MeasureTest(unittest.TestCase):
             with unittest.mock.patch.object(inspect, 'run', lambda args, **kw: asked.append(args) or real(args, **kw)):
                 inspect.measure(clip)
         passes = [args for args in asked if args[0] == 'ffmpeg']
-        self.assertEqual(len(passes), 2)
-        self.assertIn('-an', passes[0])
-        self.assertIn('-vn', passes[1])
+        # the two run side by side, so either may be asked for first
+        self.assertEqual(sorted(('-an' in args, '-vn' in args) for args in passes), [(False, True), (True, False)])
+
+    def test_the_picture_and_the_sound_are_decoded_side_by_side(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            clip = make(Path(folder) / 'clip.mp4', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30:duration=2',
+                        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=2', '-c:a', 'aac')
+            spans: dict[str, tuple[float, float]] = {}
+            lock, real = threading.Lock(), inspect.run
+
+            def timed(args, **kw):
+                began = time.monotonic()
+                time.sleep(0.4)  # long enough that two passes one after the other cannot overlap
+                done = real(args, **kw)
+                if args[0] == 'ffmpeg':
+                    with lock:
+                        spans['picture' if '-an' in args else 'sound'] = (began, time.monotonic())
+                return done
+
+            with unittest.mock.patch.object(inspect, 'run', timed):
+                inspect.measure(clip)
+        (picture_from, picture_to), (sound_from, sound_to) = spans['picture'], spans['sound']
+        self.assertLess(max(picture_from, sound_from), min(picture_to, sound_to), 'the two passes overlap in time')
+
+    def test_the_checks_decode_also_leaves_two_frames_a_second_for_the_poster(self) -> None:
+        # one decode of the small copy for both: a second one for the frames took as long as the checks
+        with tempfile.TemporaryDirectory() as folder:
+            clip = make(Path(folder) / 'clip.mp4', '-f', 'lavfi', '-i', 'testsrc2=size=540x960:rate=30:duration=6',
+                        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=6', '-c:a', 'aac')
+            small = make(Path(folder) / 'clip-preview.mp4',
+                         '-f', 'lavfi', '-i', 'testsrc2=size=270x480:rate=30:duration=3',
+                         '-f', 'lavfi', '-i', 'color=c=black:size=270x480:rate=30:duration=3',
+                         '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]', '-map', '[v]')
+            frames = Path(folder) / 'frames'
+            frames.mkdir()
+            (frames / '9999.jpg').write_bytes(b'a frame of an earlier look')
+            measured = inspect.measure(clip, checked=small, frames=frames)
+            left = sorted(frames.glob('*.jpg'))
+            size = media.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height',
+                              '-of', 'csv=p=0', str(left[0])]).stdout.strip()
+        self.assertIn(len(left), (12, 13), 'two a second over six seconds, and nothing left from before')
+        self.assertEqual(left[0].name, '0001.jpg')
+        self.assertEqual(size, '540,960', 'as wide as the poster, whatever the size of the picture decoded')
+        self.assertEqual(measured['black_stretches'], 1, 'and the checks still looked at every frame')
+        self.assertAlmostEqual(measured['black_seconds'], 3.0, delta=0.1)
 
     def test_a_contact_sheet_is_ten_frames_in_one_small_picture(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

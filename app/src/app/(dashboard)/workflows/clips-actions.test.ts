@@ -44,6 +44,8 @@ const state = vi.hoisted(() => ({
   engine: { hasRunWorkflow: vi.fn(), setRunKey: vi.fn(), askToStart: vi.fn(), askAboutRun: vi.fn() },
   /** YouTube's public listing of a video (`video-facts.ts`): nothing, unless a test says what it answers */
   lookUp: vi.fn(),
+  /** the model's gateway a run is handed (`engine-model/pass.ts`): none, unless a test says the seat has a model */
+  handoff: vi.fn(),
 }));
 
 vi.mock('next/cache', () => ({
@@ -76,6 +78,7 @@ vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
 }));
 
 vi.mock('@/lib/templates/content-repost/video-facts', () => ({ lookUpVideo: state.lookUp }));
+vi.mock('@/lib/engine-model/pass', () => ({ modelHandoff: state.handoff }));
 vi.mock('@/lib/locale-server', () => ({ readLocale: async () => 'en' }));
 
 const { checkClipsReady, readClips, setUpClips, startClips } = await import('./clips-actions');
@@ -169,6 +172,7 @@ beforeEach(() => {
   state.db.tables.workflow_runs = [];
   state.db.unique = { workflow_runs: ['connection_id', 'engine_run_id'] };
   state.role = 'owner';
+  state.handoff.mockReset();
   state.published = [];
   state.revalidated = [];
   for (const fn of Object.values(state.engine)) fn.mockReset();
@@ -488,8 +492,8 @@ describe('startClips', () => {
     state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
     const res = await startClips(INSTALL, `  https://youtu.be/${VIDEO}?si=share-tracker-123&t=3 `, MINE);
 
-    // told nothing else: the sharpest picture and three clips, as before the choices existed
-    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 });
+    // told nothing else: the sharpest picture and three clips, as before the choices existed, and no model while the seat is empty
+    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, undefined);
     // the run is kept once; the source lists' mark and the pipeline's job have their own tests
     const [insert, ...more] = writes().filter((q) => q.table !== 'channel_videos' && q.table !== 'automation_jobs');
     expect(more).toEqual([]);
@@ -501,7 +505,7 @@ describe('startClips', () => {
       install_id: INSTALL,
       engine_run_id: '42',
       engine_workflow_id: 'uwuContentRepost',
-      workflow_name: 'Content repost',
+      workflow_name: 'Long-To-Shorts-Workflow',
       status: 'running',
     });
     expect(values.started_at).toBe(values.synced_at);
@@ -523,6 +527,28 @@ describe('startClips', () => {
     expectEveryQueryScoped();
   });
 
+  it('hands a clips run the model\'s gateway when the seat has a model, and leaves its hook lines to its workflow\'s render (ADR-166)', async () => {
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    const handoff = { url: 'https://dashboard.example.com/api/engine-model', pass: 'sealed(pass)' };
+    state.handoff.mockReturnValueOnce(handoff);
+    expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
+    expect(state.handoff).toHaveBeenCalledWith(ORG, CONN);
+    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, handoff);
+    // the pipeline's job burns no second line over the one the render drew
+    const job = writes().find((q) => q.table === 'automation_jobs');
+    expect(job?.values).toMatchObject({ settings: { format: 'clips', clips: { hooks: false } } });
+  });
+
+  it('hands a stories run no model, so its lines are burned as before, and a clips run none while the seat is empty', async () => {
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    expect((await startClips(INSTALL, LINK, { ...MINE, format: 'stories' })).ok).toBe(true);
+    expect(state.handoff).not.toHaveBeenCalled();
+    expect(writes().find((q) => q.table === 'automation_jobs')?.values).toMatchObject({ settings: { format: 'stories', stories: { hooks: true } } });
+    state.db.tables.workflow_runs = [];
+    expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
+    expect(state.engine.askToStart).toHaveBeenLastCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, undefined);
+  });
+
   it('asks for the picture and the count the person chose, and for the sharpest and three when it is told anything else', async () => {
     state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
     const asked = async (choices: Row): Promise<unknown> => {
@@ -539,6 +565,22 @@ describe('startClips', () => {
     for (const other of [0, 6, 2.5, '3', null, [3], Number.NaN]) {
       expect(await asked({ count: other })).toEqual({ quality: 'max', count: 3 });
     }
+  });
+
+  it('asks for clips as long as the person chose and keeps the length with the run; the service’s own minute, a length no run makes and stories send none (ADR-165)', async () => {
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    const asked = async (choices: Row): Promise<unknown> => {
+      state.engine.askToStart.mockClear();
+      state.db.tables.workflow_runs = [];
+      expect((await startClips(INSTALL, LINK, { ...MINE, ...choices })).ok).toBe(true);
+      return state.engine.askToStart.mock.calls[0]?.[2];
+    };
+    expect(await asked({ quality: 'fhd', count: 5, seconds: 180 })).toEqual({ quality: 'fhd', count: 5, seconds: 180 });
+    expect((writes().find((q) => q.table === 'workflow_runs')?.values as Row).request).toMatchObject({ quality: 'fhd', count: 5, seconds: 180 });
+    for (const other of [60, 0, 90, 241, '180', null, [180], Number.NaN]) {
+      expect(await asked({ seconds: other })).toEqual({ quality: 'max', count: 3 });
+    }
+    expect(await asked({ format: 'stories', seconds: 180 })).not.toHaveProperty('seconds');
   });
 
   it('starts stories in the style and number chosen, eight highlights unless told, and keeps the run as stories', async () => {
@@ -846,6 +888,29 @@ describe('readClips', () => {
     expect(writes()).toHaveLength(0);
     expect(state.published).toEqual([]);
     expectEveryQueryScoped();
+  });
+
+  it('says which clips had their hook line drawn in their own render, so the gallery offers no second one (ADR-166)', async () => {
+    state.db.tables.workflow_runs = [run({ status: 'succeeded', finished_at: '2026-11-13T10:21:00+00:00', progress: kept(9) })];
+    state.engine.askAboutRun.mockResolvedValue(
+      answer(
+        view({
+          status: 'succeeded',
+          finishedAt: '2026-11-13T10:21:00.000Z',
+          progress: report(12, 'done'),
+          clips: [
+            { n: 1, seconds: 180.1, bytes: 145_502_811, checks: [], preview: true, hooked: true },
+            { n: 2, seconds: 183.7, bytes: 149_610_169, checks: [], preview: true },
+          ],
+        }),
+      ),
+    );
+
+    const read = await readClips(RUN);
+    expect(read.ok ? read.value.clips : null).toEqual([
+      { n: 1, seconds: 180.1, bytes: 145_502_811, checks: [], preview: true, hooked: true },
+      { n: 2, seconds: 183.7, bytes: 149_610_169, checks: [], preview: true },
+    ]);
   });
 
   it('keeps a run’s new status, end and error on its row with its newer report, and tells the open pages', async () => {

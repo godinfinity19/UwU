@@ -23,6 +23,17 @@ from uwu_media.runs import Refused, Run, Runs, Work
 KEY = 'the-shared-key-between-engine-and-service-0001'
 
 
+def closed_unanswered(connection: socket.socket, request: bytes) -> bool:
+    """Send a request and say whether the service closed the connection without a byte of answer. It may close
+    before the request arrives or after: before, the answer is an empty read; after, the closed socket still held the
+    unread request, so the connection is reset, which reads as an error (WinError 10053 here, 2026-12-14)."""
+    try:
+        connection.sendall(request)
+        return connection.recv(4096) == b''
+    except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+        return True
+
+
 class Link:
     def __init__(self, answers: list[object]) -> None:
         self.answers, self.sent = answers, []
@@ -335,8 +346,7 @@ class DoorTest(unittest.TestCase):
         idle = [socket.create_connection(server.server_address, timeout=5) for _ in range(2)]
         time.sleep(0.2)
         with socket.create_connection(server.server_address, timeout=5) as third:
-            third.sendall(b'GET /healthz HTTP/1.0\r\n\r\n')
-            self.assertEqual(third.recv(4096), b'', 'the third connection is closed unanswered')
+            self.assertTrue(closed_unanswered(third, b'GET /healthz HTTP/1.0\r\n\r\n'), 'the third connection is closed unanswered')
         for peer in idle:
             peer.close()
         time.sleep(0.3)

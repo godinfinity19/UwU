@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { platformFail, platformOk, type PlatformError, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformCall } from '@/lib/publishing/platform-http';
+import { limited, PLATFORM_POLICY } from '@/lib/publishing/policy';
 import { after, type RenewableTokens, type TokenRenewal } from '@/lib/publishing/tokens';
 import { oneLine } from '@/lib/text';
 
@@ -65,7 +66,7 @@ const LIMIT_REASONS = new Set(['quotaExceeded', 'rateLimitExceeded', 'userRateLi
 const EXPIRED_GRANTS = new Set(['invalid_grant', 'unauthorized_client']);
 
 /** What Google's error answer means for the caller: the OAuth endpoint's and the API's both. Exported for its tests. */
-export function googleErrorOf(status: number, text: string): PlatformError {
+export function googleErrorOf(status: number, text: string, headers: Headers = new Headers()): PlatformError {
   let parsed: unknown = null;
   try {
     parsed = JSON.parse(text);
@@ -84,7 +85,7 @@ export function googleErrorOf(status: number, text: string): PlatformError {
   const reason = error.errors?.find((entry) => entry.reason)?.reason ?? '';
   const detail = oneLine(error.message ?? reason) || `HTTP ${status}`;
   if (status === 401) return { kind: 'expired', detail };
-  if (LIMIT_REASONS.has(reason)) return { kind: 'limit', detail };
+  if (LIMIT_REASONS.has(reason)) return limited(PLATFORM_POLICY.google, reason, detail, headers);
   if (status === 403) return { kind: 'permission', detail };
   return { kind: 'rejected', status, code: error.code ?? null, detail };
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start a run of the content-repost workflow from the engine's own server, and follow it to its end.
+"""Start a run of the Long to Shorts workflow from the engine's own server, and follow it to its end.
 
 The operator's stand-in for the dashboard's "run now" until the control plane can reach the engine
 (ISSUES INF-13). Run as root on the engine's server:

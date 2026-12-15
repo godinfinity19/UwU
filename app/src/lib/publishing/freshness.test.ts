@@ -40,8 +40,8 @@ const { IDENTITY_EVERY_MS } = await import('./identity');
 /**
  * A fallen YouTube channel forgotten at its seam (W-150): ten days after its sign-in stopped working it is removed
  * the way Disconnect removes it, within its own organisation, and its grant revoked; nothing younger, nothing
- * connected, no other platform; a channel marked before `error_since` existed gets its clock started; and the fresh
- * read plus the ten days stays inside YouTube's 30.
+ * connected, no other platform; a fallen channel with no time gets its clock started; every channel forgotten leaves
+ * a line in the logs; and the fresh read plus the ten days stays inside YouTube's 30.
  */
 
 const fallen = (n: number, overrides: Row = {}): Row => ({
@@ -114,5 +114,15 @@ describe('forgetFallenChannels', () => {
 
     expect(await forgetFallenChannels({ now: NOW })).toBe(1);
     expect(state.removed).toEqual([{ orgId: ORG, id: accountId(1) }]);
+  });
+
+  it('leaves a line in the logs for each channel it forgets, naming it and its organisation', async () => {
+    state.db.tables.publishing_accounts = [fallen(1), fallen(2, { error_since: ago(9 * DAY) })];
+
+    await forgetFallenChannels({ now: NOW });
+
+    const lines = vi.mocked(console.warn).mock.calls.map((call) => String(call[0]));
+    expect(lines).toEqual([expect.stringContaining(accountId(1))]);
+    expect(lines[0]).toContain(ORG);
   });
 });

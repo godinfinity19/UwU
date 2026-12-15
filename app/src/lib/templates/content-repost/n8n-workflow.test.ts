@@ -3,110 +3,538 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { HOOK_CRAFT } from '@/lib/editor/briefs/clip-hook';
 import { isNamedStage } from '@/lib/progress/words';
 
+import { RUN_KEY_CREDENTIAL_ID, RUN_WORKFLOW_NAME } from './engine';
 import document from './n8n-workflow.json';
 
 /**
- * The content-repost workflow as n8n runs it (ADR-098): thin, with nothing in
- * it but a trigger, one call, a wait and an end. These tests hold the rules a
- * later edit would break without noticing: no node that runs code or commands,
- * no secret typed into a node, no address but the media service's, and the
- * request body the service reads.
+ * Long to Shorts as n8n runs it (ADR-115, ADR-163): one workflow that holds the template's three doors and
+ * conducts every stage of a clips run, each stage a call, a wait and a decision, while the media service beside
+ * the engine does the heavy work. These tests hold the rules a later edit would break without noticing: no node
+ * that runs code or commands, no secret typed into a node, no address but the media service's, the stages in
+ * the order the service plans them, every way out of a run stopping where the owner reads it, a ledger line in
+ * plain numbers, and a canvas whose notes are read beside their nodes, never under them (BUG-54).
  */
 
 type Node = (typeof document.nodes)[number];
+type Link = { readonly node: string };
 const nodes: readonly Node[] = document.nodes;
+const working = nodes.filter((n) => n.type !== 'n8n-nodes-base.stickyNote');
+const notes = nodes.filter((n) => n.type === 'n8n-nodes-base.stickyNote');
 const byName = (name: string): Node => {
   const node = nodes.find((n) => n.name === name);
   if (!node) throw new Error(`no node named ${name}`);
   return node;
 };
+const param = (node: Node, key: string): unknown => (node.parameters as Record<string, unknown>)[key];
+const outputs = (name: string): readonly (readonly Link[])[] =>
+  (document.connections as Record<string, { main: Link[][] } | undefined>)[name]?.main ?? [];
+const next = (name: string, output = 0): string | undefined => outputs(name)[output]?.[0]?.node;
 const fromRepo = (path: string): string => readFileSync(fileURLToPath(new URL(`../../../../../${path}`, import.meta.url)), 'utf8');
+const conditionsOf = (name: string): { leftValue: string; rightValue: unknown; operator: { type: string } }[] =>
+  (param(byName(name), 'conditions') as { conditions: { leftValue: string; rightValue: unknown; operator: { type: string } }[] }).conditions;
 
 /** Every node kind the workflow may use. A node that runs code, a command or a query is not one of them. */
-const ALLOWED = ['webhook', 'httpRequest', 'respondToWebhook', 'wait', 'if', 'noOp', 'stopAndError'].map((kind) => `n8n-nodes-base.${kind}`);
+const ALLOWED = ['webhook', 'httpRequest', 'respondToWebhook', 'wait', 'if', 'switch', 'set', 'noOp', 'stopAndError', 'errorTrigger', 'dataTable', 'stickyNote',
+  'splitOut', 'filter', 'aggregate'].map(
+  (kind) => `n8n-nodes-base.${kind}`,
+);
+/** The engine's own settings (ADR-165): the one node that sets values, and the stage its tries are for. */
+const RECIPE = 'Recipe';
+const ASKED_AGAIN = { stage: 'fetch-info', pause: 'Wait before asking again' };
+const DOORS = ['uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip'];
+const ENDED = 'How did the run end?';
+const LEDGER_OPENED = 'Open the ledger';
+const LINE_WRITERS = ["Write the run's line", "Write the failed run's line"];
+/** The calls that only ask: none of them may fail the execution, or every poll of the dashboard could. */
+const QUESTIONS = ['Read the run', 'Read the clip', 'Read the finished run', 'Read the failed run'];
+/** The hook lane's first node (ADR-166): it decides whether the lane runs. */
+const HOOK_GATE = 'Hooks asked for?';
+/** The hook lane, between the words and the presenter, in its order. */
+const HOOK_LANE = [HOOK_GATE, 'Hook craft', 'Clips to hook', 'Clips still standing', 'Lend the lines', 'Lend the sound', 'Write the hook', 'Gather the hooks'];
+/** The one call that leaves the engine's network: to the model's gateway, with the pass its run was handed. */
+const MODEL_CALL = 'Write the hook';
+/** Whether a run writes hooks: the recipe says so and its request carried the model's pass. */
+const HOOKS_ON = "$('Recipe').first().json.recipe.hooks === true && typeof $('Run requested').first().json.body.model?.pass === 'string'";
 
-describe('the content-repost workflow for n8n', () => {
-  it('is only a trigger, one call, a wait and an end: no node runs code or commands', () => {
+/** The clips run's stages as the media service plans them (`kinds/clips.py`), in order. */
+function serviceStages(): string[] {
+  const line = /^STAGES = \(([^)]*)\)$/m.exec(fromRepo('addons/media/uwu_media/kinds/clips.py'))?.[1] ?? '';
+  return [...line.matchAll(/'([a-z-]+)'/g)].map((match) => match[1] ?? '');
+}
+
+/** The clips run as the workflow conducts it: after the ledger opens, each stage's call, its wait, and its decision. */
+function conducted(): { stage: string; ask: Node; wait: Node; goOn: Node | null }[] {
+  const stages: { stage: string; ask: Node; wait: Node; goOn: Node | null }[] = [];
+  let at = next(LEDGER_OPENED);
+  while (at && at !== ENDED) {
+    const ask = byName(at);
+    const wait = byName(next(ask.name) ?? '');
+    const stage = String((param(wait, 'options') as { webhookSuffix?: string }).webhookSuffix);
+    const after = next(wait.name);
+    const goOn = after && after !== ENDED ? byName(after) : null;
+    stages.push({ stage, ask, wait, goOn });
+    at = goOn ? next(goOn.name, 0) : after;
+    // the hook lane runs between two stages and is no stage: its own test walks it
+    if (at === HOOK_GATE) at = next(HOOK_GATE, 1);
+  }
+  return stages;
+}
+
+/* ── the canvas, in its own units: a node is 100 square, and its name is written under it ── */
+
+type Box = { left: number; top: number; right: number; bottom: number };
+const at = (node: Node): [number, number] => [node.position[0] ?? 0, node.position[1] ?? 0];
+/** Where a node and its name stand, with room for a name wider than the node. */
+const footprint = (node: Node): Box => {
+  const [x, y] = at(node);
+  return { left: x - 40, top: y, right: x + 140, bottom: y + 150 };
+};
+const noteBox = (note: Node): Box => {
+  const [x, y] = at(note);
+  return { left: x, top: y, right: x + Number(param(note, 'width')), bottom: y + Number(param(note, 'height')) };
+};
+const holds = (outer: Box, inner: Box): boolean =>
+  inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom;
+const meet = (a: Box, b: Box): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/**
+ * How tall a note's words stand, generously. Measured on the owner's screen (2026-12-14): a body letter is about
+ * 5.5 units wide and a line 19 tall, a heading line about 26. Counted here at 6.5 a letter, 20 a line, 32 a heading
+ * line (a heading letter at 9), 12 between blocks, 16 above the first, and 24 to spare under the last.
+ */
+function wordsHeight(note: Node): number {
+  const inside = Number(param(note, 'width')) - 40;
+  const blocks = String(param(note, 'content')).split('\n').filter((line) => line.trim() !== '');
+  const tall = blocks.reduce((sum, block) => sum + (block.startsWith('#')
+    ? Math.ceil((block.replace(/^#+\s*/, '').length * 9) / inside) * 32
+    : Math.ceil(block.length / Math.floor(inside / 6.5)) * 20), 0);
+  return 16 + tall + 12 * (blocks.length - 1) + 24;
+}
+
+describe('the Long to Shorts workflow for n8n', () => {
+  it('is one workflow, named as the dashboard names it, and runs no code and no command', () => {
+    expect(document.name).toBe(RUN_WORKFLOW_NAME);
     expect(nodes.map((n) => n.type).filter((type) => !ALLOWED.includes(type))).toEqual([]);
-    expect(nodes).toHaveLength(7);
+    expect(new Set(nodes.map((n) => n.name)).size).toBe(nodes.length);
+    expect(new Set(nodes.map((n) => n.id)).size).toBe(nodes.length);
   });
 
-  it('is started only by a request that proves it holds the run key, with a token that expires', () => {
-    const trigger = byName('Run requested');
-    expect(trigger.parameters).toMatchObject({ httpMethod: 'POST', authentication: 'jwtAuth', responseMode: 'responseNode' });
-    expect(trigger.credentials).toEqual({ jwtAuth: { id: 'uwuRunKey0000001', name: 'UwU run key' } });
+  it('holds the template’s three doors, each opened only with the run key, with a token that expires', () => {
+    const doors = working.filter((n) => n.type === 'n8n-nodes-base.webhook');
+    expect(doors.map((n) => param(n, 'path'))).toEqual(DOORS);
+    for (const door of doors) {
+      expect(door.parameters).toMatchObject({ httpMethod: 'POST', authentication: 'jwtAuth', responseMode: 'responseNode' });
+      expect((door as { credentials?: unknown }).credentials).toEqual({ jwtAuth: { id: RUN_KEY_CREDENTIAL_ID, name: 'UwU run key' } });
+    }
   });
 
-  it('never has a key sent to it: the engine stores the headers of what starts and wakes a run', () => {
+  it('never has a key sent to it: every door and every wait checks a token signed with a stored key', () => {
     // measured on customer zero's n8n (2026-11-11): a header key was in its database in clear, for every run it kept
-    const doors = nodes.filter((n) => n.type === 'n8n-nodes-base.webhook' || n.type === 'n8n-nodes-base.wait');
-    const ways = doors.map((n) => (n.parameters as { authentication?: string; incomingAuthentication?: string }).authentication ?? (n.parameters as { incomingAuthentication?: string }).incomingAuthentication);
-    expect(ways).toEqual(['jwtAuth', 'jwtAuth']);
-    expect(doors.flatMap((n) => Object.keys((n as { credentials?: object }).credentials ?? {}))).toEqual(['jwtAuth', 'jwtAuth']);
+    // every wait but the one that waits for time alone, which nothing wakes and which holds no key
+    const waits = working.filter((n) => n.type === 'n8n-nodes-base.wait' && n.name !== ASKED_AGAIN.pause);
+    expect(waits.length).toBeGreaterThan(0);
+    expect(working.filter((n) => n.type === 'n8n-nodes-base.wait')).toHaveLength(waits.length + 1);
+    expect(byName(ASKED_AGAIN.pause).parameters).toMatchObject({ resume: 'timeInterval', unit: 'seconds' });
+    expect('credentials' in byName(ASKED_AGAIN.pause)).toBe(false);
+    for (const wait of waits) {
+      expect(wait.parameters).toMatchObject({ resume: 'webhook', httpMethod: 'POST', incomingAuthentication: 'jwtAuth', responseMode: 'onReceived', limitWaitTime: true });
+      expect((wait as { credentials?: unknown }).credentials).toEqual({ jwtAuth: { id: 'uwuResumeKey0001', name: 'UwU resume key' } });
+    }
     // the service makes the token it wakes a run with
     expect(fromRepo('addons/media/uwu_media/engine.py')).toContain('bearer(key, RESUME_PURPOSE)');
   });
 
-  it('calls one address, the media service on the engine’s own network, with a stored credential', () => {
-    const calls = nodes.filter((n) => n.type === 'n8n-nodes-base.httpRequest');
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.parameters).toMatchObject({ method: 'POST', url: 'http://uwu-media:8080/v1/runs', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth' });
-    expect(calls[0]?.credentials).toEqual({ httpHeaderAuth: { id: 'uwuMediaKey00001', name: 'UwU media key' } });
+  it('calls only the media service on the engine’s own network, through the stored media key, but for the model', () => {
+    const calls = working.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && n.name !== MODEL_CALL);
+    for (const call of calls) {
+      expect(String(param(call, 'url'))).toMatch(/^=?http:\/\/uwu-media:8080\/v1\//);
+      expect(call.parameters).toMatchObject({ authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth' });
+      expect((call as { credentials?: unknown }).credentials).toEqual({ httpHeaderAuth: { id: 'uwuMediaKey00001', name: 'UwU media key' } });
+    }
     // the same name and port the add-on's compose file gives the service
-    const compose = fromRepo('addons/media/compose.yaml');
-    expect(compose).toContain('aliases: [uwu-media]');
+    expect(fromRepo('addons/media/compose.yaml')).toContain('aliases: [uwu-media]');
     expect(fromRepo('addons/media/uwu_media/settings.py')).toContain('DEFAULT_PORT = 8080');
   });
 
-  it('sends the service exactly what it reads: the kind, the run and what was asked', () => {
-    const body = String((byName('Start the run').parameters as { jsonBody?: string }).jsonBody);
-    for (const member of ['kind: $json.body.kind', 'id: $execution.id', 'workflowId: $workflow.id', 'workflowName: $workflow.name', 'resumeUrl: $execution.resumeUrl', 'input: $json.body.input ?? {}']) {
+  it('types no secret into a node: every key is a stored credential, and no header is set by hand', () => {
+    expect(JSON.stringify(working.map((n) => n.parameters))).not.toMatch(/headerParameters|sendHeaders|x-uwu-|apiKey|password|secret|token/i);
+    const credentialed = working.filter((n) => 'credentials' in n).map((n) => n.type);
+    expect(new Set(credentialed)).toEqual(new Set(['n8n-nodes-base.webhook', 'n8n-nodes-base.httpRequest', 'n8n-nodes-base.wait']));
+    // the model's gateway takes the pass its run was handed, never a key of the engine's
+    expect(working.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && !('credentials' in n)).map((n) => n.name)).toEqual([MODEL_CALL]);
+  });
+
+  it('opens a run with exactly what the service reads, stepped when it is a clips run', () => {
+    const body = String(param(byName('Open the run'), 'jsonBody'));
+    const request = "$('Run requested').first().json.body";
+    for (const member of [`kind: ${request}.kind`, 'id: $execution.id', 'workflowId: $workflow.id', 'workflowName: $workflow.name',
+      'resumeUrl: $execution.resumeUrl', `stepped: ${request}.kind === 'clips'`]) {
       expect(body).toContain(member);
     }
     const service = fromRepo('addons/media/uwu_media/runs.py');
-    for (const read of ["about.get('id')", "about.get('workflowId')", "about.get('workflowName')", "about.get('resumeUrl')", "body.get('kind')", "body.get('input')"]) {
+    for (const read of ["about.get('id')", "about.get('workflowId')", "about.get('workflowName')", "about.get('resumeUrl')", "body.get('kind')",
+      "body.get('input')", "body.get('stepped', False)"]) {
       expect(service).toContain(read);
     }
   });
 
-  it('types no secret into a node: every key is a stored credential, and no header is set by hand', () => {
-    const text = JSON.stringify(nodes.map((n) => n.parameters));
-    expect(text).not.toMatch(/headerParameters|sendHeaders|x-uwu-|apiKey|password|secret|token/i);
-    const credentialed = nodes.filter((n) => 'credentials' in n).map((n) => n.name);
-    expect(credentialed).toEqual(['Run requested', 'Start the run', 'Wait for the run to end']);
+  it('keeps the engine’s own settings in one node of plain values, which a clips run takes where its request names none', () => {
+    const recipe = byName(RECIPE);
+    // the recipe is the one node of settings; the hook craft is the one node of words, its own test below
+    expect(working.filter((n) => n.type === 'n8n-nodes-base.set').map((n) => n.name)).toEqual([RECIPE, 'Hook craft']);
+    expect(next('Run requested')).toBe(RECIPE);
+    expect(next(RECIPE)).toBe('Open the run');
+    const fields = (param(recipe, 'assignments') as { assignments: { name: string; value: unknown; type: string }[] }).assignments;
+    // values a person types, never an expression: a setting is read as it stands
+    expect(fields.map((f) => [f.name, f.value, f.type])).toEqual([
+      ['recipe.quality', 'max', 'string'],
+      ['recipe.count', 3, 'number'],
+      ['recipe.seconds', 0, 'number'],
+      ['recipe.youtubeTries', 4, 'number'],
+      ['recipe.youtubeWaitSeconds', 45, 'number'],
+      ['recipe.hooks', true, 'boolean'],
+    ]);
+    // the request's own choices are laid over the recipe's, for a clips run alone; no length is sent while the recipe names none
+    const body = String(param(byName('Open the run'), 'jsonBody'));
+    const [request, own] = ["$('Run requested').first().json.body", "$('Recipe').first().json.recipe"];
+    expect(body).toContain(
+      `input: ${request}.kind === 'clips' ? Object.assign({ quality: ${own}.quality, count: ${own}.count }, ${own}.seconds > 0 ? { seconds: ${own}.seconds } : {}, ${request}.input ?? {}) : ${request}.input ?? {}`,
+    );
+    // the service's own defaults are the recipe's, and it reads each of the three by that name (`kinds/clips.py`)
+    const kind = fromRepo('addons/media/uwu_media/kinds/clips.py');
+    expect(kind).toContain("DEFAULT_QUALITY = 'max'");
+    expect(kind).toContain('DEFAULT_COUNT, MOST_CLIPS = 3, 5');
+    for (const read of ["given.get('quality', DEFAULT_QUALITY)", "given.get('count', DEFAULT_COUNT)", "given.get('seconds')"]) expect(kind).toContain(read);
   });
 
-  it('waits to be woken by the service, and not for ever', () => {
-    const wait = byName('Wait for the run to end');
-    expect(wait.parameters).toMatchObject({ resume: 'webhook', httpMethod: 'POST', incomingAuthentication: 'jwtAuth', limitWaitTime: true, resumeAmount: 3, resumeUnit: 'hours' });
-    expect((wait as { credentials?: object }).credentials).toEqual({ jwtAuth: { id: 'uwuResumeKey0001', name: 'UwU resume key' } });
+  it('asks for the video again when the service says so, waiting longer each time, as often as the recipe says', () => {
+    const first = conducted()[0];
+    if (!first?.goOn) throw new Error('the clips run has no first stage that decides');
+    expect(first.stage).toBe(ASKED_AGAIN.stage);
+    // the service: the one stage that may answer `again`, what it wakes its wait with, and the tries it lets through
+    expect(fromRepo('addons/media/uwu_media/kinds/clips.py')).toContain(`work.tried('${ASKED_AGAIN.stage}', read, youtube.MAY_PASS`);
+    const runs = fromRepo('addons/media/uwu_media/runs.py');
+    expect(runs).toContain("'outcome': 'again', 'ended': False");
+    expect(fromRepo('addons/media/uwu_media/api.py')).toContain("asked.get('try', 1), asked.get('last', True)");
+    const most = /^MOST_TRIES = (\d+)$/m.exec(fromRepo('addons/media/uwu_media/steps.py'))?.[1];
+    expect(most).toBeDefined();
+    // each ask names its try, and says it is the last at the recipe's number, or the service's when that is lower
+    const body = String(param(first.ask, 'jsonBody'));
+    expect(body).toContain('try: $runIndex + 1');
+    expect(body).toContain(`last: $runIndex + 1 >= Math.min(${most}, Math.max(1, Number($('Recipe').first().json.recipe.youtubeTries) || 1))`);
+    // three ways on from the stage's wait, each named on the canvas
+    expect(first.goOn.type).toBe('n8n-nodes-base.switch');
+    const rules = (param(first.goOn, 'rules') as { values: { outputKey: string; conditions: { conditions: { leftValue: string; rightValue: string }[] } }[] }).values;
+    expect(rules.map((r) => [r.outputKey, r.conditions.conditions[0]?.leftValue, r.conditions.conditions[0]?.rightValue])).toEqual([
+      ['done', "={{ $json.body?.outcome ?? 'no-answer' }}", 'done'],
+      ['again', "={{ $json.body?.outcome ?? 'no-answer' }}", 'again'],
+      ['stop', "={{ ['done', 'again'].includes($json.body?.outcome ?? 'no-answer') ? 'answered' : 'stop' }}", 'stop'],
+    ]);
+    expect(next(first.goOn.name, 1)).toBe(ASKED_AGAIN.pause);
+    expect(next(ASKED_AGAIN.pause)).toBe(first.ask.name);
+    // the pause grows with each try and stays well inside the time the service waits at a gate to be asked
+    const pause = String(param(byName(ASKED_AGAIN.pause), 'amount'));
+    expect(pause).toBe("={{ Math.min(300, Math.max(5, Number($('Recipe').first().json.recipe.youtubeWaitSeconds) || 45) * ($runIndex + 1)) }}");
+    const gate = Number(/^GATE_SECONDS = ([\d.]+)$/m.exec(runs)?.[1]);
+    expect(gate).toBeGreaterThanOrEqual(2 * 300);
   });
 
-  it('ends as failed unless the service said the run succeeded, including when nothing came back', () => {
-    const condition = (byName('Did it succeed?').parameters as { conditions: { conditions: { leftValue: string; rightValue: string }[] } }).conditions.conditions[0];
-    expect(condition).toMatchObject({ leftValue: "={{ $json.body?.outcome ?? 'no-answer' }}", rightValue: 'succeeded' });
-    const [yes, no] = document.connections['Did it succeed?'].main;
-    expect(yes?.[0]?.node).toBe('Done');
-    expect(no?.[0]?.node).toBe('Fail the run');
+  it('answers the start door with the run’s id, or with the service’s refusal, and fails a refused run where the owner reads it', () => {
+    expect(next('Did the service take it?', 0)).toBe('Answer: run started');
+    expect(next('Did the service take it?', 1)).toBe('Answer: run refused');
+    expect(String(param(byName('Answer: run started'), 'responseBody'))).toContain('runId: $execution.id');
+    expect(next('Answer: run refused')).toBe('Refused');
+    expect(byName('Refused').type).toBe('n8n-nodes-base.stopAndError');
+    // the service's own answer, kept whole: a refusal is not thrown before the dashboard hears it
+    expect(byName('Open the run').parameters).toMatchObject({ options: { response: { response: { fullResponse: true, neverError: true } } } });
+  });
+
+  it('conducts a clips run through every stage the service plans, in its order, each asked for at its own wait', () => {
+    expect(next('Which kind of run?', 0)).toBe(LEDGER_OPENED);
+    const stages = conducted();
+    expect(stages.map((s) => s.stage)).toEqual(serviceStages());
+    expect(serviceStages()).toHaveLength(8);
+    for (const { stage, ask } of stages) {
+      expect(ask.type).toBe('n8n-nodes-base.httpRequest');
+      expect(ask.parameters).toMatchObject({ method: 'POST', url: `=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/${stage}` });
+      expect(String(param(ask, 'jsonBody'))).toContain('resumeUrl: $execution.resumeUrl');
+    }
+    // the stage names are the ones both sides read, and plain enough to be a path's last segment
+    const listed: Record<string, string[]> = JSON.parse(fromRepo('addons/media/stages.json'));
+    expect(listed.clips).toEqual(serviceStages());
+    expect(fromRepo('addons/media/uwu_media/api.py')).toContain("STEP_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/steps/([a-z][a-z0-9-]{0,31})')");
+  });
+
+  it('goes on only when a stage says it is done, and stops at that stage’s own node on any other answer, or none', () => {
+    const stages = conducted();
+    for (const { stage, ask, wait, goOn } of stages.slice(0, -1)) {
+      expect(goOn).not.toBeNull();
+      // the stage that may be asked for again decides three ways (its own test); every other one, two
+      const again = stage === ASKED_AGAIN.stage;
+      if (!again) expect(conditionsOf((goOn as Node).name)).toMatchObject([{ leftValue: "={{ $json.body?.outcome ?? 'no-answer' }}", rightValue: 'done' }]);
+      expect(outputs((goOn as Node).name)).toHaveLength(again ? 3 : 2);
+      const stopped = byName(next((goOn as Node).name, again ? 2 : 1) ?? '');
+      expect(stopped.type).toBe('n8n-nodes-base.stopAndError');
+      expect(stopped.name).toMatch(/^Stopped at /);
+      // the service's own word when it gave one; otherwise which call went unanswered, and for how long
+      const { resumeAmount, resumeUnit } = wait.parameters as { resumeAmount: number; resumeUnit: string };
+      expect(param(stopped, 'errorMessage')).toBe(`={{ $json.body?.error ?? '${ask.name} got no answer within ${resumeAmount} ${resumeUnit}' }}`);
+    }
+    const last = stages.at(-1);
+    expect(last?.goOn).toBeNull();
+    expect(next(last?.wait.name ?? '')).toBe(ENDED);
+    // what a stage's wait is woken with (`runs.py`): done, or the run's end
+    expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("'outcome': 'done', 'ended': False");
+  });
+
+  it('works a burn of hook lines and the server check in one piece, woken once at their own wait', () => {
+    expect(next('Which kind of run?', 1)).toBe('Wait for the burn');
+    expect(next('Which kind of run?', 2)).toBe('Wait for the check');
+    const pieceEnded = 'How did the burn or the check end?';
+    for (const name of ['Wait for the burn', 'Wait for the check']) {
+      expect(param(byName(name), 'options')).toEqual({});
+      expect(next(name)).toBe(pieceEnded);
+    }
+    expect(conditionsOf(pieceEnded)).toMatchObject([{ leftValue: "={{ $json.body?.outcome ?? 'no-answer' }}", rightValue: 'succeeded' }]);
+    expect(byName(next(pieceEnded, 0) ?? '').type).toBe('n8n-nodes-base.noOp');
+    expect(byName(next(pieceEnded, 1) ?? '').type).toBe('n8n-nodes-base.stopAndError');
+  });
+
+  it('ends as failed unless the service said the run succeeded, and writes a run that succeeded in the ledger', () => {
+    expect(conditionsOf(ENDED)).toMatchObject([{ leftValue: "={{ $json.body?.outcome ?? 'no-answer' }}", rightValue: 'succeeded' }]);
+    expect(next(ENDED, 1)).toBe('Fail the run');
     expect(byName('Fail the run').type).toBe('n8n-nodes-base.stopAndError');
+    expect(next(ENDED, 0)).toBe('Read the finished run');
+    expect(next('Read the finished run')).toBe("Write the run's line");
+    expect(next("Write the run's line")).toBe('Done');
   });
 
-  it('connects every node, in one line from the trigger', () => {
+  it('lets the run go when anything in it fails, so the next run is not held behind it, and writes a clips run’s line', () => {
+    expect(byName('When this workflow fails').type).toBe('n8n-nodes-base.errorTrigger');
+    const release = byName(next('When this workflow fails') ?? '');
+    expect(release.parameters).toMatchObject({ method: 'POST', options: { response: { response: { neverError: true } } } });
+    expect(String(param(release, 'url'))).toMatch(/\/v1\/runs\/\{\{ .*\$json\.execution\?\.id.* \}\}\/abandon$/);
+    // n8n runs a workflow holding an Error Trigger as its own error workflow only while none is named in its settings
+    expect(document.settings).not.toHaveProperty('errorWorkflow');
+    expect(next(release.name)).toBe('Read the failed run');
+    expect(String(param(byName('Read the failed run'), 'url'))).toContain("$('When this workflow fails').first().json.execution?.id");
+    // a burn or a check that failed has no line: the ledger's columns are a clips run's stages
+    expect(next('Read the failed run')).toBe('Was it a clips run?');
+    expect(conditionsOf('Was it a clips run?')).toMatchObject([
+      { leftValue: '={{ $json.statusCode ?? 0 }}', rightValue: 200, operator: { type: 'number' } },
+      { leftValue: "={{ $json.body?.kind ?? '' }}", rightValue: 'clips', operator: { type: 'string' } },
+    ]);
+    expect(next('Was it a clips run?', 0)).toBe("Write the failed run's line");
+    expect(outputs('Was it a clips run?')[1] ?? []).toEqual([]);
+  });
+
+  it('answers where a run is and hands over one clip, as the service answers', () => {
+    expect(next('Run asked about')).toBe('Read the run');
+    expect(next('Read the run')).toBe('Answer with the run');
+    expect(next('Clip asked for')).toBe('Read the clip');
+    expect(next('Is the clip there?', 0)).toBe('Answer with the clip');
+    expect(next('Is the clip there?', 1)).toBe('Answer: no clip');
+    expect(byName('Answer with the clip').parameters).toMatchObject({ respondWith: 'binary' });
+    for (const name of ['Read the run', 'Read the clip']) {
+      const asked = String(param(byName(name), 'url')).match(/\{\{.*?\}\}/g) ?? [];
+      expect(asked.every((value) => value.includes('encodeURIComponent(String($json.body.'))).toBe(true);
+    }
+  });
+
+  it('never fails on a question or a line in the ledger: only a run’s failure is kept', () => {
+    // n8n keeps a failed execution and runs the error trigger for it; two doors asked every few seconds would flood both
+    for (const name of [...QUESTIONS, LEDGER_OPENED, ...LINE_WRITERS]) {
+      expect((byName(name) as { onError?: string }).onError).toBe('continueRegularOutput');
+    }
+    expect(param(byName('Answer with the run'), 'options')).toEqual({ responseCode: '={{ $json.statusCode ?? 503 }}' });
+    const noClip = byName('Answer: no clip');
+    expect(param(noClip, 'options')).toEqual({ responseCode: '={{ $json.error ? 503 : 404 }}' });
+    expect(String(param(noClip, 'responseBody'))).toContain("$json.error ? 'unavailable' : 'not-found'");
+    // a run's own steps fail the execution, so it is kept to read and the run is let go
+    const stepsAndStart = working.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && !QUESTIONS.includes(n.name) && !HOOK_LANE.includes(n.name));
+    expect(stepsAndStart.length).toBe(10);
+    expect(stepsAndStart.filter((n) => 'onError' in n)).toEqual([]);
+  });
+
+  it('connects every working node, from one of its doors or its error trigger', () => {
     const targets = Object.values(document.connections).flatMap((out) => out.main.flat().map((link) => link.node));
-    const names = nodes.map((n) => n.name);
+    const names = working.map((n) => n.name);
     expect(targets.filter((name) => !names.includes(name))).toEqual([]);
-    expect(names.filter((name) => name !== 'Run requested' && !targets.includes(name))).toEqual([]);
-    expect(new Set(nodes.map((n) => n.id)).size).toBe(nodes.length);
+    const starts = working.filter((n) => n.type === 'n8n-nodes-base.webhook' || n.type === 'n8n-nodes-base.errorTrigger').map((n) => n.name);
+    expect(names.filter((name) => !starts.includes(name) && !targets.includes(name))).toEqual([]);
   });
 
-  it('keeps no data of a run that succeeded', () => {
-    expect(document.settings).toMatchObject({ saveDataSuccessExecution: 'none', saveExecutionProgress: false, saveManualExecutions: false });
+  it('opens with a note that says what it does, for whoever opens it in n8n', () => {
+    expect(String(param(notes[0] as Node, 'content'))).toMatch(/^## Long-To-Shorts-Workflow\n/);
+  });
+
+  it('keeps a run that failed to read, and nothing of one that succeeded', () => {
+    expect(document.settings).toEqual({
+      executionOrder: 'v1',
+      saveDataSuccessExecution: 'none',
+      saveDataErrorExecution: 'all',
+      saveManualExecutions: false,
+      saveExecutionProgress: false,
+    });
   });
 
   it('is shaped for the engine’s API: a name, nodes, connections and settings, and nothing else', () => {
     expect(Object.keys(document).sort()).toEqual(['connections', 'name', 'nodes', 'settings']);
+  });
+});
+
+describe('the hook lane, where the model writes each clip\'s hook (ADR-166)', () => {
+  it('runs between the words and the presenter, only when the recipe says so and the run was handed the model', () => {
+    expect(next('Go on after the words?', 0)).toBe(HOOK_GATE);
+    expect(conditionsOf(HOOK_GATE)).toMatchObject([
+      { leftValue: "={{ $('Recipe').first().json.recipe.hooks }}", operator: { type: 'boolean', operation: 'true' } },
+      { leftValue: "={{ $('Run requested').first().json.body.model?.pass ?? '' }}", operator: { type: 'string', operation: 'notEmpty' } },
+    ]);
+    expect(next(HOOK_GATE, 1)).toBe('Find the presenter');
+    // every node of the lane leads to the next, and the last to the presenter
+    expect([...HOOK_LANE.slice(1), 'Find the presenter'].map((name, i) => [next(HOOK_LANE[i] ?? '', 0), name])).toEqual(
+      [...HOOK_LANE.slice(1), 'Find the presenter'].map((name) => [name, name]),
+    );
+  });
+
+  it('asks the words stage to lend what the model hears, and the render to draw what came back, only when hooks are written', () => {
+    expect(String(param(byName('Read the words'), 'jsonBody'))).toBe(`={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lend: ${HOOKS_ON} } }) }}`);
+    expect(String(param(byName('Render the clips'), 'jsonBody'))).toBe(
+      "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lines: $('Gather the hooks').isExecuted ? ($('Gather the hooks').first().json.lines ?? []) : [] } }) }}",
+    );
+    // the service's own words: what a stage is handed, and the files a run lends
+    const kind = fromRepo('addons/media/uwu_media/kinds/clips.py');
+    expect(kind).toContain("work.handed('words').get('lend') is True");
+    expect(kind).toContain("work.handed('render')");
+    expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("LENT_FILE = re.compile(r'clip-[1-9]-(?:sound\\.ogg|words\\.json|frame\\.jpg)')");
+  });
+
+  it('carries the craft word for word as the room keeps it, and hands the gateway each standing clip\'s sound and lines', () => {
+    const craft = (param(byName('Hook craft'), 'assignments') as { assignments: { name: string; value: unknown }[] }).assignments;
+    expect(craft.map((field) => [field.name, field.value])).toEqual([['craft', HOOK_CRAFT]]);
+    expect(param(byName('Hook craft'), 'includeOtherFields')).toBe(true);
+    expect(param(byName('Clips to hook'), 'fieldToSplitOut')).toBe('body.findings.clips');
+    expect(String(JSON.stringify(param(byName('Clips still standing'), 'conditions')))).toContain('$json.dropped === null');
+    expect(String(param(byName('Lend the lines'), 'url'))).toBe('=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $json.n }}-words.json');
+    expect(String(param(byName('Lend the sound'), 'url'))).toBe("=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $('Clips still standing').item.json.n }}-sound.ogg");
+    expect(param(byName('Lend the sound'), 'options')).toMatchObject({ response: { response: { responseFormat: 'file', outputPropertyName: 'sound' } } });
+    const call = byName(MODEL_CALL);
+    expect(call.parameters).toMatchObject({ method: 'POST', url: "={{ $('Run requested').first().json.body.model.url }}", contentType: 'multipart-form-data' });
+    const fields = (param(call, 'bodyParameters') as { parameters: { name: string; value?: string; parameterType?: string; inputDataFieldName?: string }[] }).parameters;
+    expect(fields).toEqual([
+      { name: 'pass', value: "={{ $('Run requested').first().json.body.model.pass }}" },
+      { name: 'shape', value: 'hook' },
+      { name: 'craft', value: "={{ $('Hook craft').first().json.craft }}" },
+      { name: 'lines', value: "={{ JSON.stringify($('Lend the lines').item.json) }}" },
+      { parameterType: 'formBinaryData', name: 'sound', inputDataFieldName: 'sound' },
+    ]);
+    // the fields the gateway reads (`engine-model/gateway.ts`)
+    const gateway = fromRepo('app/src/lib/engine-model/gateway.ts');
+    for (const name of ['pass', 'shape', 'craft', 'lines', 'sound']) expect(gateway).toContain(`form.get('${name}')`);
+  });
+
+  it('never stops a run: a clip whose hook cannot be had is made without one, and the lane always hands the presenter on', () => {
+    for (const name of ['Lend the lines', 'Lend the sound', MODEL_CALL]) {
+      const node = byName(name) as { onError?: string; retryOnFail?: boolean };
+      expect(node.onError, name).toBe('continueRegularOutput');
+      // the model is asked once a clip: the gateway itself asks again for a passing failure
+      expect(node.retryOnFail, name).toBeUndefined();
+    }
+    for (const name of ['Clips still standing', 'Gather the hooks']) expect((byName(name) as { alwaysOutputData?: boolean }).alwaysOutputData, name).toBe(true);
+    expect(byName('Gather the hooks').parameters).toMatchObject({ aggregate: 'aggregateAllItemData', destinationFieldName: 'lines' });
+    // a line that is no line is left out by the service, one clip at a time (`kinds/clips.py`, `_handed_lines`)
+    expect(fromRepo('addons/media/uwu_media/kinds/clips.py')).toContain('line = hook.line_of(asked)');
+  });
+});
+
+describe('the ledger of runs, a data table inside n8n', () => {
+  type Column = { name: string; type: string };
+  const ledger = (): { opened: Node; columns: Column[] } => {
+    const opened = byName(LEDGER_OPENED);
+    return { opened, columns: (param(opened, 'columns') as { column: Column[] }).column };
+  };
+
+  it('is opened before a clips run’s first stage, made once and never changed', () => {
+    const { opened, columns } = ledger();
+    expect(opened.parameters).toMatchObject({ resource: 'table', operation: 'create', options: { createIfNotExists: true } });
+    expect(next(LEDGER_OPENED)).toBe(conducted()[0]?.ask.name);
+    // n8n 2.47.3 lower-cases a table's name before it looks the table up by it, and a column's name is a word
+    const name = String(param(opened, 'tableName'));
+    expect(name).toBe(name.toLowerCase());
+    for (const column of columns) {
+      expect(column.name).toMatch(/^[a-zA-Z][a-zA-Z0-9_]*$/);
+      expect(['number', 'string']).toContain(column.type);
+    }
+    expect(columns.map((c) => c.name)).toContain('seconds_render');
+  });
+
+  it('is written by both endings into that table, with exactly its columns in their types', () => {
+    const { opened, columns } = ledger();
+    for (const writer of LINE_WRITERS.map(byName)) {
+      expect(writer.parameters).toMatchObject({ resource: 'row', operation: 'insert',
+        dataTableId: { __rl: true, mode: 'name', value: param(opened, 'tableName') } });
+      const mapped = param(writer, 'columns') as { mappingMode: string; value: Record<string, unknown>; schema: { id: string; type: string }[] };
+      expect(mapped.mappingMode).toBe('defineBelow');
+      expect(Object.keys(mapped.value)).toEqual(columns.map((c) => c.name));
+      expect(mapped.schema.map((s) => [s.id, s.type])).toEqual(columns.map((c) => [c.name, c.type]));
+    }
+  });
+
+  it('holds numbers and plain words only: of what a run was asked, its quality and its count, and never its video', () => {
+    const lines = JSON.stringify(LINE_WRITERS.map((name) => param(byName(name), 'columns')));
+    expect([...lines.matchAll(/\.input\?\.(\w+)/g)].map((match) => match[1]).sort()).toEqual(['count', 'quality']);
+    expect(lines).not.toMatch(/link|title|channel|video/i);
+    // a run that named neither was made with the recipe's, and its line says so (ADR-165)
+    const made = (param(byName("Write the run's line"), 'columns') as { value: Record<string, string> }).value;
+    expect(made.quality).toBe("={{ $('Run requested').first().json.body.input?.quality ?? $('Recipe').first().json.recipe.quality }}");
+    expect(made.asked).toBe("={{ $('Run requested').first().json.body.input?.count ?? $('Recipe').first().json.recipe.count }}");
+  });
+
+  it('times each stage by the service’s own clock, one column a stage', () => {
+    const timed = ledger().columns.filter((c) => c.name.startsWith('seconds_'));
+    expect(timed).toHaveLength(serviceStages().length);
+    const value = (param(byName("Write the run's line"), 'columns') as { value: Record<string, string> }).value;
+    expect(timed.map((c) => /s\.id === '([a-z-]+)'/.exec(value[c.name] ?? '')?.[1])).toEqual(serviceStages());
+    // `progress.py`: a stage says its own seconds
+    expect(fromRepo('addons/media/uwu_media/progress.py')).toContain("out['elapsed'] = round(");
+  });
+});
+
+describe('the canvas the owner reads in n8n (BUG-54)', () => {
+  it('writes every note’s words above the nodes it holds, and inside the note', () => {
+    for (const note of notes) {
+      const box = noteBox(note);
+      const tops = working.filter((n) => holds(box, footprint(n))).map((n) => at(n)[1]);
+      const wordsEnd = box.top + wordsHeight(note);
+      expect(wordsEnd, note.name).toBeLessThanOrEqual(box.bottom);
+      expect(wordsEnd, note.name).toBeLessThanOrEqual(Math.min(...tops, box.bottom));
+    }
+  });
+
+  it('puts every working node, with its name, inside one note, and no two notes over each other', () => {
+    const boxes = notes.map(noteBox);
+    for (const node of working) {
+      expect(boxes.filter((box) => holds(box, footprint(node))).length, node.name).toBe(1);
+    }
+    for (const [i, a] of boxes.entries()) {
+      for (const b of boxes.slice(i + 1)) expect(meet(a, b)).toBe(false);
+    }
+  });
+
+  it('gives each stage its own note, and every link points right but the one from the first lane to the second', () => {
+    for (const { ask, wait, goOn } of conducted()) {
+      const parts = [ask, wait, ...(goOn ? [goOn, ...outputs(goOn.name).slice(1).map((out) => byName(out[0]?.node ?? ''))] : [])];
+      const holders = notes.filter((note) => parts.every((part) => holds(noteBox(note), footprint(part))));
+      expect(holders.map((note) => note.name), ask.name).toHaveLength(1);
+      expect(String(param(holders[0] as Node, 'content'))).toMatch(new RegExp(`^### \\d\\. ${ask.name}`));
+    }
+    const links = Object.entries(document.connections).flatMap(([from, out]) => out.main.flat().map((link) => [from, link.node] as const));
+    const back = links.filter(([from, to]) => at(byName(to))[0] <= at(byName(from))[0]);
+    // and the one that goes back to ask YouTube again (ADR-165)
+    expect(back).toEqual([[ASKED_AGAIN.pause, 'Read the video'], ['Go on after the words?', HOOK_GATE]]);
   });
 });
 

@@ -88,8 +88,14 @@ export type SettledIds = {
   readonly published_at?: string;
 };
 
-/** A claimed publication's row written, and the outcome a page reads for it. */
-export type Settle = (status: PublicationStatus, key: MessageKey | null, ids?: SettledIds) => Promise<PublishOutcome>;
+/** A refusal that may pass: the platform's limit, and when the platform said it may be asked again, if it said (ADR-158). */
+export type Passing = { readonly retryAt: number | null };
+
+/**
+ * A claimed publication's row written, and the outcome a page reads for it. A refusal that may pass says so
+ * (`passing`): a publication the scheduler holds waits for it once, a person's own send is told at once.
+ */
+export type Settle = (status: PublicationStatus, key: MessageKey | null, ids?: SettledIds, passing?: Passing) => Promise<PublishOutcome>;
 
 /** What a send works with: the organisation, the account and a token it can be used with now, the clip, its row. */
 export type SendStep = { readonly orgId: string; readonly account: ReachableAccount; readonly clip: Clip; readonly publicationId: string; readonly settle: Settle };
@@ -125,14 +131,17 @@ type Common = {
   readonly advance: (step: AdvanceStep) => Promise<void>;
 };
 
-/** A platform that holds a clip scheduled for later itself (Facebook, YouTube): one waiting there is taken down there. */
+/** A platform that holds a clip scheduled for later itself (Facebook): one waiting there is taken down there. */
 type HeldByPlatform = Common & {
   readonly holds: 'platform';
   /** a publication the platform holds for later, taken down there; null once it is, otherwise our word for why not */
   readonly takeDown: (account: ReachableAccount, externalId: string) => Promise<MessageKey | null>;
 };
 
-/** A platform whose API schedules nothing (Instagram, TikTok): the control plane holds the clip and sends it at its time. */
+/**
+ * A platform whose API schedules nothing (Instagram, TikTok), or whose scheduling we do not use (YouTube, ADR-129): the
+ * control plane holds the clip and sends it at its time.
+ */
 type HeldByControlPlane = Common & {
   readonly holds: 'control-plane';
   /** a scheduled publication's kept options, read again as the window's schema reads them; null when they no longer read */

@@ -416,6 +416,85 @@ describe('startScheduled', () => {
     });
   });
 
+  describe('a Reel Meta refuses for a limit (ADR-158)', () => {
+    const keptFor = (reel: Row): void => {
+      state.db.objects[`covers/${ORG}/${String(reel.id)}.jpg`] = { bytes: new Uint8Array([0xff, 0xd8, 0xff]), contentType: 'image/jpeg' };
+    };
+    const limitUntil = (retryAt?: number) => ({ ok: false, error: { kind: 'limit', detail: 'Application request limit reached', ...(retryAt === undefined ? {} : { retryAt }) } });
+    const waitedUntil = (row: Row | undefined): number => Date.parse(String(row?.scheduled_for));
+
+    it('waits for the time Meta named, once, keeping its cover, and says why its time moved', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const reel = heldReel();
+      state.db.tables.publications = [reel];
+      keptFor(reel);
+      state.meta.startInstagramReel.mockResolvedValue(limitUntil(NOW + 19 * 60_000));
+
+      expect(await startScheduled(String(reel.id), NOW)).toEqual({ accountId: INSTAGRAM, status: 'scheduled', key: 'pub.wait.limit' });
+
+      const waiting = rowById(String(reel.id));
+      expect(waiting).toMatchObject({ status: 'scheduled', error: 'pub.err.limit', external_id: null });
+      expect(waitedUntil(waiting)).toBeGreaterThanOrEqual(NOW + 19 * 60_000);
+      expect(waitedUntil(waiting)).toBeLessThan(NOW + 24 * 60_000);
+      expect(Object.keys(state.db.objects)).toEqual([`covers/${ORG}/${String(reel.id)}.jpg`]);
+      // every step after the claim, the one that sends it back to wait included, stays within its organisation
+      for (const query of state.db.queries.slice(1)) expect(query.filters, `${query.op} ${query.table}`).toContainEqual(['org_id', 'eq', ORG]);
+      // and it moves the row back only while this send's claim still holds it: a row something else moved on stays as it is
+      const sentBack = state.db.queries.find((query) => query.op === 'update' && (query.values as Record<string, unknown> | undefined)?.error === 'pub.err.limit');
+      expect(sentBack?.filters).toContainEqual(['status', 'eq', 'uploading']);
+      // nothing more before its new time
+      expect(await startScheduled(String(reel.id), NOW + 60_000)).toBeNull();
+    });
+
+    it('goes out at the new time, and the limit no longer stands on its row', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const reel = heldReel();
+      state.db.tables.publications = [reel];
+      state.meta.startInstagramReel.mockResolvedValueOnce(limitUntil(NOW + 19 * 60_000));
+      await startScheduled(String(reel.id), NOW);
+
+      expect(await startScheduled(String(reel.id), NOW + 25 * 60_000)).toEqual({ accountId: INSTAGRAM, status: 'processing', key: null });
+      expect(rowById(String(reel.id))).toMatchObject({ status: 'processing', container_id: '9001', error: null });
+      expect(state.meta.startInstagramReel).toHaveBeenCalledTimes(2);
+    });
+
+    it('waits ten minutes when Meta named no time', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const reel = heldReel();
+      state.db.tables.publications = [reel];
+      state.meta.startInstagramReel.mockResolvedValue(limitUntil());
+
+      expect(await startScheduled(String(reel.id), NOW)).toMatchObject({ status: 'scheduled' });
+      const until = waitedUntil(rowById(String(reel.id)));
+      expect(until).toBeGreaterThanOrEqual(NOW + 10 * 60_000);
+      expect(until).toBeLessThan(NOW + 15 * 60_000);
+    });
+
+    it('is told on its second refusal, and its cover let go', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const reel = heldReel({ error: 'pub.err.limit' });
+      state.db.tables.publications = [reel];
+      keptFor(reel);
+      state.meta.startInstagramReel.mockResolvedValue(limitUntil(NOW + 19 * 60_000));
+
+      expect(await startScheduled(String(reel.id), NOW)).toEqual({ accountId: INSTAGRAM, status: 'failed', key: 'pub.err.limit' });
+      expect(rowById(String(reel.id))).toMatchObject({ status: 'failed', error: 'pub.err.limit' });
+      expect(state.db.objects).toEqual({});
+    });
+
+    it('is told at once when the time Meta named is more than a day away', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const reel = heldReel();
+      state.db.tables.publications = [reel];
+      state.meta.startInstagramReel.mockResolvedValue(limitUntil(NOW + 30 * 60 * 60_000));
+
+      expect(await startScheduled(String(reel.id), NOW)).toMatchObject({ status: 'failed', key: 'pub.err.limit' });
+    });
+  });
+
   it('reaches the account and the run only within the publication’s own organisation', async () => {
     const reel = heldReel();
     state.db.tables.publications = [reel];

@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { platformFail, platformOk, type PlatformError, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformCall, type PlatformCall } from '@/lib/publishing/platform-http';
+import { limited, PLATFORM_POLICY } from '@/lib/publishing/policy';
 import { oneLine } from '@/lib/text';
 
 /**
@@ -22,11 +23,11 @@ const PERMISSION_CODES = new Set(['scope_not_authorized', 'access_denied', 'scop
 const LIMIT_CODES = new Set(['rate_limit_exceeded', 'spam_risk_too_many_posts', 'spam_risk_too_many_pending_share', 'reached_active_user_cap']);
 
 /** A TikTok error code read as the shared kinds. Exported for its tests. */
-export function tiktokCodeError(code: string, message: string, status: number): PlatformError {
+export function tiktokCodeError(code: string, message: string, status: number, headers: Headers = new Headers()): PlatformError {
   const detail = oneLine(message ? `${code}: ${message}` : code);
   if (EXPIRED_CODES.has(code)) return { kind: 'expired', detail };
   if (PERMISSION_CODES.has(code)) return { kind: 'permission', detail };
-  if (LIMIT_CODES.has(code)) return { kind: 'limit', detail };
+  if (LIMIT_CODES.has(code)) return limited(PLATFORM_POLICY.tiktok, code, detail, headers);
   if (code === 'unaudited_client_can_only_post_to_private_accounts') return { kind: 'refused', reason: 'private-only', detail };
   if (code === 'privacy_level_option_mismatch') return { kind: 'refused', reason: 'privacy-mismatch', detail };
   if (code === 'spam_risk_user_banned_from_posting') return { kind: 'refused', reason: 'banned', detail };
@@ -42,7 +43,7 @@ const errorBody = z.object({
 });
 
 /** What TikTok's error answer means for the caller, whatever the HTTP status. Exported for its tests. */
-export function tiktokErrorOf(status: number, text: string): PlatformError {
+export function tiktokErrorOf(status: number, text: string, headers: Headers = new Headers()): PlatformError {
   let parsed: unknown = null;
   try {
     parsed = JSON.parse(text);
@@ -52,10 +53,13 @@ export function tiktokErrorOf(status: number, text: string): PlatformError {
   const shape = errorBody.safeParse(parsed);
   if (shape.success) {
     const { error, error_description: description } = shape.data;
-    return typeof error === 'string' ? tiktokCodeError(error, description ?? '', status) : tiktokCodeError(error.code, error.message ?? '', status);
+    return typeof error === 'string'
+      ? tiktokCodeError(error, description ?? '', status, headers)
+      : tiktokCodeError(error.code, error.message ?? '', status, headers);
   }
   if (status === 401) return { kind: 'expired', detail: `HTTP ${status}` };
-  if (status === 429) return { kind: 'limit', detail: `HTTP ${status}` };
+  // TikTok answers a call over its rate with 429 and this code
+  if (status === 429) return limited(PLATFORM_POLICY.tiktok, 'rate_limit_exceeded', `HTTP ${status}`, headers);
   return { kind: 'rejected', status, code: null, detail: oneLine(text) || `HTTP ${status}` };
 }
 

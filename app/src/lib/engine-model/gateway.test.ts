@@ -1,0 +1,163 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { EditorAsk, EditorError, EditorModel } from '@/lib/editor/port';
+import { editorFail, editorOk } from '@/lib/editor/port';
+import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
+import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabase';
+
+const ORG = '11111111-1111-4111-8111-111111111111';
+const OTHER_ORG = '22222222-2222-4222-8222-222222222222';
+const CONN = '33333333-3333-4333-8333-333333333333';
+const NOW = Date.UTC(2026, 11, 15, 14, 0, 0);
+
+type Scripted = EditorModel & { readonly asks: EditorAsk[] };
+const state: { db: FakeDatabase; model: Scripted | null } = { db: fakeDatabase(), model: null };
+
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
+vi.mock('@/lib/crypto/encryption', () => ({
+  encryptSecret: (plain: string) => `sealed(${plain})`,
+  decryptSecret: (sealed: string) => {
+    const opened = /^sealed\((.*)\)$/s.exec(sealed);
+    if (!opened?.[1]) throw new Error('Invalid ciphertext format.');
+    return opened[1];
+  },
+}));
+vi.mock('@/lib/editor/router', () => ({ editorFor: async () => state.model, editorReady: () => state.model !== null }));
+vi.mock('@/lib/urls', () => ({ dashboardUrl: () => 'https://dashboard.example.com' }));
+
+const { answerHookAsk, callerAddress, SOUND_MAX_BYTES, withinKnocks } = await import('./gateway');
+const { sealPass } = await import('./pass');
+
+const isError = (value: unknown): value is EditorError => typeof value === 'object' && value !== null && 'kind' in value && 'detail' in value;
+function scripted(answers: readonly unknown[]): Scripted {
+  const left = [...answers];
+  const asks: EditorAsk[] = [];
+  return {
+    provider: 'gemini',
+    hears: true,
+    asks,
+    async ask(ask) {
+      asks.push(ask);
+      const next = left.shift();
+      if (next === undefined) throw new Error(`the script ran out at ask ${asks.length}`);
+      return isError(next) ? editorFail(next) : editorOk({ json: next, model: `${ask.role}-model`, usage: { input: 10, output: 5 } });
+    },
+  };
+}
+
+/** The first page of an Ogg file: `OggS`, then the rest of a page header. */
+const OGG = new Uint8Array([0x4f, 0x67, 0x67, 0x53, 0, 2, ...new Array<number>(26).fill(0)]);
+const SAID = 'أنا سبت الشغل في يوم واحد، ومحدش صدق اللي حصل بعدها.';
+const LINE = 'ساب شغله ليه؟';
+const LINES = { n: 2, seconds: 183.7, lines: [{ i: 1, from: 0, to: 2.5, text: 'أهلا بيكم' }, { i: 2, from: 2.5, to: 6, text: 'أنا سبت الشغل في يوم واحد' }, { i: 3, from: 6, to: 9.5, text: 'ومحدش صدق اللي حصل بعدها' }] };
+const CRAFT = 'FIND THE STRONGEST MOMENT\nTake the turn.';
+const draft = (hook: string) => ({ heard: { language: 'ar-EG', said: SAID, about: 'واحد ساب شغله فجأة.' }, peak: { from: 2, to: 3, why: 'the turn' }, hook });
+const pass = { faithful: true, safe: true, why: 'ok' };
+
+function form(fields: { pass?: string; shape?: string; craft?: string; lines?: string; sound?: Uint8Array | string } = {}): FormData {
+  const data = new FormData();
+  data.set('pass', fields.pass ?? sealPass(ORG, CONN, NOW));
+  data.set('shape', fields.shape ?? 'hook');
+  data.set('craft', fields.craft ?? CRAFT);
+  data.set('lines', fields.lines ?? JSON.stringify(LINES));
+  const sound = fields.sound ?? OGG;
+  if (typeof sound === 'string') data.set('sound', sound);
+  else data.set('sound', new Blob([sound], { type: 'audio/ogg' }), 'clip-2-sound.ogg');
+  return data;
+}
+
+beforeEach(() => {
+  _clearRateLimits();
+  state.db = fakeDatabase();
+  state.db.tables.engine_connections = [
+    { id: CONN, org_id: ORG, engine: 'n8n' },
+    { id: '44444444-4444-4444-8444-444444444444', org_id: OTHER_ORG, engine: 'n8n' },
+  ];
+  state.model = scripted([draft(LINE), pass]);
+});
+
+describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
+  it('writes a clip\'s hook from its sound and its lines on the platform\'s model, in the media service\'s own shape', async () => {
+    const answer = await answerHookAsk(form(), NOW);
+    expect(answer).toEqual({
+      status: 200,
+      body: { n: 2, hook: LINE, destination: 'الحلقة كاملة بالقناة', language: 'ar', held: null, peak: { from: 2, to: 3 } },
+    });
+    const [write] = state.model?.asks ?? [];
+    expect(write?.parts[0]).toEqual({ kind: 'sound', bytes: OGG, type: 'audio/ogg' });
+    expect(write?.instructions).toContain(CRAFT);
+    expect(write?.instructions).toContain('about 3 minutes');
+  });
+
+  it('hands a line the room held as the plain line: an empty hook and the room\'s own destination', async () => {
+    state.model = scripted([draft('اضغط على الرابط'), { kind: 'unavailable', detail: 'overloaded' }, { kind: 'unavailable', detail: 'overloaded' }]);
+    const answer = await answerHookAsk(form(), NOW);
+    expect(answer.status).toBe(200);
+    expect(answer.body).toMatchObject({ n: 2, hook: '', destination: 'الحلقة كاملة بالقناة', held: 'promise' });
+  });
+
+  it('refuses a request without a pass, with one it cannot open, and with one that ran out, and asks the model nothing', async () => {
+    for (const sealed of ['', 'v2.k.iv.tag.data', sealPass(ORG, CONN, NOW - 4 * 60 * 60 * 1000)]) {
+      expect(await answerHookAsk(form({ pass: sealed }), NOW)).toEqual({ status: 401, body: { refused: 'pass' } });
+    }
+    expect(state.model?.asks).toEqual([]);
+  });
+
+  it('refuses a pass whose connection is gone, is another organisation\'s, or is no n8n engine', async () => {
+    const elsewhere = sealPass(ORG, '44444444-4444-4444-8444-444444444444', NOW);
+    const gone = sealPass(ORG, '55555555-5555-4555-8555-555555555555', NOW);
+    expect((await answerHookAsk(form({ pass: elsewhere }), NOW)).status).toBe(403);
+    expect((await answerHookAsk(form({ pass: gone }), NOW)).status).toBe(403);
+    state.db.tables.engine_connections = [{ id: CONN, org_id: ORG, engine: 'make' }];
+    expect(await answerHookAsk(form(), NOW)).toEqual({ status: 403, body: { refused: 'connection' } });
+    expect(state.model?.asks).toEqual([]);
+  });
+
+  it('refuses another shape, a sound that is no Ogg file or larger than any clip\'s sound, a long craft, and lines it cannot read', async () => {
+    const tooBig = new Uint8Array(SOUND_MAX_BYTES + 1);
+    tooBig.set(OGG);
+    const refusals: [Parameters<typeof form>[0], string][] = [
+      [{ shape: 'cover' }, 'shape'],
+      [{ sound: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) }, 'sound'],
+      [{ sound: 'OggS' + 'x'.repeat(40) }, 'sound'],
+      [{ sound: new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x24, 0, 0, 0, 0x57, 0x41, 0x56, 0x45, ...new Array<number>(20).fill(0)]) }, 'sound'],
+      [{ sound: tooBig }, 'sound'],
+      [{ craft: 'x'.repeat(8001) }, 'craft'],
+      [{ lines: 'not json' }, 'lines'],
+      [{ lines: JSON.stringify({ ...LINES, n: 10 }) }, 'lines'],
+      [{ lines: JSON.stringify({ ...LINES, lines: [] }) }, 'lines'],
+      [{ lines: JSON.stringify({ ...LINES, lines: [{ i: 1, from: 0, to: 2, text: 'x'.repeat(401) }] }) }, 'lines'],
+    ];
+    for (const [fields, word] of refusals) expect(await answerHookAsk(form(fields), NOW)).toEqual({ status: 400, body: { refused: word } });
+    expect(state.model?.asks).toEqual([]);
+  });
+
+  it('says the seat is empty, or that the writer did not answer, and never hands a line nobody wrote', async () => {
+    state.model = null;
+    expect(await answerHookAsk(form(), NOW)).toEqual({ status: 503, body: { refused: 'seat' } });
+    state.model = scripted([{ kind: 'unauthorized', detail: 'API key not valid' }]);
+    expect(await answerHookAsk(form(), NOW)).toEqual({ status: 502, body: { refused: 'model' } });
+  });
+
+  it('keeps every address to its knocks, whatever it carries, and counts another address apart', async () => {
+    for (let knock = 0; knock < 30; knock += 1) expect(await withinKnocks('203.0.113.7')).toBe(true);
+    expect(await withinKnocks('203.0.113.7')).toBe(false);
+    expect(await withinKnocks('198.51.100.9')).toBe(true);
+  });
+
+  it('reads the caller\'s address as Cloudflare writes it, else the last hop Cloudflare appended, else as local', () => {
+    expect(callerAddress(new Headers({ 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '10.0.0.1, 198.51.100.9' }))).toBe('203.0.113.7');
+    expect(callerAddress(new Headers({ 'x-forwarded-for': '10.0.0.1, 198.51.100.9' }))).toBe('198.51.100.9');
+    expect(callerAddress(new Headers({ 'x-forwarded-for': ' ' }))).toBe('local');
+    expect(callerAddress(new Headers())).toBe('local');
+  });
+
+  it('keeps every run\'s pass to its allowance', async () => {
+
+    const sealed = sealPass(ORG, CONN, NOW);
+    state.model = null;
+    for (let ask = 0; ask < 20; ask += 1) expect((await answerHookAsk(form({ pass: sealed }), NOW)).status).toBe(503);
+    expect(await answerHookAsk(form({ pass: sealed }), NOW)).toEqual({ status: 429, body: { refused: 'allowance' } });
+    expect((await answerHookAsk(form(), NOW)).status).toBe(503);
+  });
+});

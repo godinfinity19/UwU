@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { readCappedText } from '@/lib/net/capped-body';
 import { resilientFetch } from '@/lib/net/resilient-fetch';
 import type { PlatformError, PlatformResult } from '@/lib/publishing/platform-error';
+import { limited, PLATFORM_POLICY } from '@/lib/publishing/policy';
 import { oneLine } from '@/lib/text';
 
 /**
@@ -58,13 +59,16 @@ const graphErrorSchema = z.object({
 
 /** A token Meta no longer accepts (190), or a session that ended (102). */
 const EXPIRED_CODES = new Set([102, 190]);
-/** Too many calls or posts: the app's (4), Instagram's posting limit (9), the person's (17), the Page's (32), an hour's (613). */
-const LIMIT_CODES = new Set([4, 9, 17, 32, 613]);
+/**
+ * Too many calls or posts: every code Meta names for a limit, each kept with its window in the policy record
+ * (ADR-158), so a code is a limit and has its window in one place.
+ */
+const LIMIT_CODES: ReadonlySet<number> = new Set(Object.keys(PLATFORM_POLICY.meta.caps).map(Number));
 /** A permission the app or the person lacks: 10, and the 200s. */
 const isPermissionCode = (code: number): boolean => code === 10 || (code >= 200 && code <= 299);
 
 /** What Meta's error answer means for the caller: its code decides, whatever the status. Exported for its tests. */
-export function graphErrorOf(status: number, text: string): MetaError {
+export function graphErrorOf(status: number, text: string, headers: Headers = new Headers()): MetaError {
   let parsed: unknown = null;
   try {
     parsed = JSON.parse(text);
@@ -77,7 +81,7 @@ export function graphErrorOf(status: number, text: string): MetaError {
   const detail = oneLine(userMessage ?? message ?? '') || `HTTP ${status}`;
   if (code !== undefined && EXPIRED_CODES.has(code)) return { kind: 'expired', detail };
   if (code !== undefined && isPermissionCode(code)) return { kind: 'permission', detail };
-  if (code !== undefined && LIMIT_CODES.has(code)) return { kind: 'limit', detail };
+  if (code !== undefined && LIMIT_CODES.has(code)) return limited(PLATFORM_POLICY.meta, code, detail, headers);
   return { kind: 'rejected', status, code: code ?? null, detail };
 }
 
@@ -113,7 +117,7 @@ export async function graphAnswer<T>(res: Response, schema: z.ZodType<T>): Promi
         : { kind: 'unreachable', detail: 'The answer was cut off before it ended.' },
     );
   }
-  if (!res.ok) return metaFail(graphErrorOf(res.status, read.text));
+  if (!res.ok) return metaFail(graphErrorOf(res.status, read.text, res.headers));
   let body: unknown;
   try {
     body = JSON.parse(read.text);

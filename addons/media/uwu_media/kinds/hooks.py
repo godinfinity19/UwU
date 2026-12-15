@@ -22,10 +22,9 @@ import shutil
 from pathlib import Path
 from typing import Mapping
 
-from ..clips import hook, media
+from ..clips import hook, poster
 from ..progress import Stage
 from ..runs import ENDED, OUT, RESULT, RUN_ID, WORK, Failed, Work
-from .clips import POSTER_AT_SECONDS, POSTER_WIDTH
 
 STAGES = ('burn',)
 FORMATS = ('clips', 'stories')
@@ -37,29 +36,22 @@ the run's own progress then corrects."""
 UNKNOWN_SECONDS = {'clips': 75.0, 'stories': 30.0}
 """What a clip is taken to last when neither the control plane nor its source says: a clip lasts a minute to a minute
 and a half, a story thirty seconds at most."""
-MOST_LINES = 9  # a stories run makes nine at most, a clips run five
+MOST_LINES = hook.MOST_LINES
 MOST_SECONDS = 600.0  # the longest clip a line's `seconds` may describe; anything longer is no length
-WORDS_MAX = 200  # characters of a line's words taken; the control plane sends far fewer
 
 
 def _lines(given: Mapping[str, object]) -> dict[int, tuple[str, str]] | None:
-    """The lines asked, by clip number, or None when they cannot be read: a number from 1 to 9 given once, and
-    words that are text of a bounded length, at least one of the two kinds not empty."""
+    """The lines asked, by clip number, or None when they cannot be read: every one a line (`hook.line_of`), and
+    each clip's number given once. A burn is all this kind does, so one line it cannot read refuses them all."""
     lines = given.get('lines')
     if not isinstance(lines, list) or not 0 < len(lines) <= MOST_LINES:
         return None
     read: dict[int, tuple[str, str]] = {}
-    for line in lines:
-        if not isinstance(line, dict):
+    for asked in lines:
+        line = hook.line_of(asked)
+        if line is None or line[0] in read:
             return None
-        n, words, where = line.get('n'), line.get('hook', ''), line.get('destination', '')
-        if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= MOST_LINES or n in read:
-            return None
-        if not isinstance(words, str) or not isinstance(where, str) or len(words) > WORDS_MAX or len(where) > WORDS_MAX:
-            return None
-        if not words.strip() and not where.strip():
-            return None
-        read[n] = (words, where)
+        read[line[0]] = line[1:]
     return read
 
 
@@ -96,6 +88,16 @@ def _source(home: Path, given: Mapping[str, object]) -> tuple[str, list[dict[str
         if not (folder / OUT / f'clip-{clip["n"]}.mp4').is_file():
             raise Failed('source-gone')
     return str(made), clips
+
+
+def _poster_at(clip: Mapping[str, object], seconds: float) -> float:
+    """Where a burned clip's poster is taken: where its source took its own (`poster_at`, 0.9.0), the same moment
+    with its line drawn on it, or where every poster was taken before when the source does not say or says
+    something no clip of `seconds` holds."""
+    at = clip.get('poster_at')
+    if isinstance(at, (int, float)) and not isinstance(at, bool) and 0 <= at <= seconds:
+        return float(at)
+    return poster.FALLBACK_SECONDS
 
 
 def _kept(source: Path, target: Path) -> None:
@@ -138,25 +140,26 @@ class Hooks:
         """One clip into `out`: burned when it was given a line, kept as it was when not. Its small copy and its
         poster go in first and the clip itself last, so a clip found in `out` is whole."""
         n = int(clip['n'])
-        name, small, poster = f'clip-{n}.mp4', f'clip-{n}-preview.mp4', f'clip-{n}.jpg'
+        name, small, still = f'clip-{n}.mp4', f'clip-{n}-preview.mp4', f'clip-{n}.jpg'
         had_small = isinstance(clip.get('preview'), str) and (origin / small).is_file()
         seconds = clip['seconds'] if isinstance(clip.get('seconds'), (int, float)) else unknown
+        at = _poster_at(clip, float(seconds))
         if line is None:
-            for kept in ((small,) if had_small else ()) + (poster, name):
+            for kept in ((small,) if had_small else ()) + (still, name):
                 if (origin / kept).is_file():
                     _kept(origin / kept, out / kept)
         else:
             burned = scratch / name
             hook.burn(origin / name, burned, line[0], line[1], float(seconds), folder=scratch,
                       preview=scratch / small if had_small else None, progress=lambda fraction: None, log=log)
-            media.run(media.FFMPEG + ['-ss', f'{POSTER_AT_SECONDS:.1f}', '-i', str(burned), '-frames:v', '1',
-                                      '-vf', f'scale={POSTER_WIDTH}:-2', '-q:v', '3', str(scratch / poster)], log=log)
-            for done in ((small,) if had_small else ()) + (poster, name):
+            poster.take(burned, at, scratch / still, log=log)
+            for done in ((small,) if had_small else ()) + (still, name):
                 os.replace(scratch / done, out / done)
         return {
             'n': n,
             'file': name,
-            'poster': poster,
+            'poster': still,
+            'poster_at': at,
             'preview': small if had_small else None,
             'seconds': clip.get('seconds'),
             'bytes': (out / name).stat().st_size,

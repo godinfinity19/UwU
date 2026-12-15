@@ -250,6 +250,7 @@ describe('plainHook', () => {
       language: 'ar',
       held: null,
       by: null,
+      peak: null,
       usage: { input: 0, output: 0 },
     });
     expect(plainHook({ kind: 'part', n: 8, of: 8 }, 'en').destination).toBe('Watch full episode');
@@ -272,5 +273,66 @@ describe('plainHook', () => {
     expect(fitHook('الحلقة كاملة بالقناة', SAID, 'ar')).toMatchObject({ ok: false, holding: 'promise' });
     expect(fitHook('To be continued', 'he left', 'en')).toMatchObject({ ok: false, holding: 'promise' });
     expect(fitHook('Watch full episode', 'he left', 'en')).toMatchObject({ ok: false, holding: 'promise' });
+  });
+});
+
+describe('writeStoryHook from a clip\'s sound and its numbered lines, as the engine\'s workflow asks (ADR-166)', () => {
+  const SOUND = new Uint8Array([0x4f, 0x67, 0x67, 0x53, 1, 2]);
+  const LINES = [
+    { i: 1, from: 0, to: 2.5, text: 'أهلا بيكم يا جماعة' },
+    { i: 2, from: 2.5, to: 6, text: 'أنا سبت الشغل في يوم واحد' },
+    { i: 3, from: 6, to: 9.5, text: 'ومحدش صدق اللي حصل بعدها' },
+  ];
+  const CRAFT = 'HOW TO FIND THE STRONGEST MOMENT\nTake the turn, never the greeting.';
+  const CLIP: HookPlace = { kind: 'clip' };
+  const peaked = (hook: string, peak: unknown = { from: 2, to: 3, why: 'the turn' }) => ({ ...draft(hook), peak });
+  const fromSound = { clip: { sound: SOUND }, place: CLIP, lines: LINES, craft: CRAFT, seconds: 183.7 };
+
+  it('hears the sound, reads the lines by their numbers, and names the strongest moment by them', async () => {
+    const model = scripted([peaked(LINE), pass]);
+    const result = await writeStoryHook(model, fromSound);
+    if (!result.ok) throw new Error(result.error.kind);
+    expect(result.value).toMatchObject({ hook: LINE, destination: 'الحلقة كاملة بالقناة', held: null, peak: { from: 2, to: 3 } });
+    const [write, review] = model.asks;
+    expect(write?.parts[0]).toEqual({ kind: 'sound', bytes: SOUND, type: 'audio/ogg' });
+    expect(textOf(write)).toContain('2. [2.5 to 6.0] أنا سبت الشغل في يوم واحد');
+    expect(write?.schema).toMatchObject({ required: ['heard', 'peak', 'hook'] });
+    expect(write?.instructions).toContain('about 3 minutes');
+    // the second reader is handed words alone, as before: never the sound
+    expect(review?.parts.every((part) => part.kind === 'text')).toBe(true);
+  });
+
+  it('puts the workflow\'s craft inside the task, before the room\'s own rules, which no craft can undo', async () => {
+    const model = scripted([peaked(LINE), pass]);
+    await writeStoryHook(model, fromSound);
+    const instructions = model.asks[0]?.instructions ?? '';
+    expect(instructions.indexOf(CRAFT)).toBeGreaterThan(instructions.indexOf('YOUR TASK NOW'));
+    expect(instructions.indexOf(CRAFT)).toBeLessThan(instructions.indexOf('THE HOOK\n'));
+    expect(instructions.indexOf('THE HOOK\n')).toBeLessThan(instructions.indexOf('Answer with JSON only'));
+  });
+
+  it('keeps the line and drops a strongest moment named by lines the clip does not have', async () => {
+    for (const peak of [{ from: 0, to: 2, why: '' }, { from: 3, to: 2, why: '' }, { from: 2, to: 9, why: '' }, { from: 1.5, to: 2, why: '' }, 'lines 2 to 3']) {
+      const result = await writeStoryHook(scripted([peaked(LINE, peak), pass]), fromSound);
+      if (!result.ok) throw new Error(result.error.kind);
+      expect(result.value).toMatchObject({ hook: LINE, peak: null });
+    }
+  });
+
+  it('reads the lines alone to a model that does not hear, and never hands it the sound', async () => {
+    const model = scripted([peaked(LINE), pass], false);
+    const result = await writeStoryHook(model, fromSound);
+    expect(result.ok).toBe(true);
+    expect(model.asks[0]?.parts.every((part) => part.kind === 'text')).toBe(true);
+    expect(textOf(model.asks[0])).toContain('3. [6.0 to 9.5] ومحدش صدق اللي حصل بعدها');
+  });
+
+  it('asks a clip heard whole for no strongest moment, and gives it none', async () => {
+    const model = scripted([draft(LINE), pass]);
+    const result = await writeStoryHook(model, { clip: STORY, place: CLIP });
+    if (!result.ok) throw new Error(result.error.kind);
+    expect(result.value.peak).toBeNull();
+    expect(model.asks[0]?.schema).toMatchObject({ required: ['heard', 'hook'] });
+    expect(plainHook(CLIP, 'ar').peak).toBeNull();
   });
 });

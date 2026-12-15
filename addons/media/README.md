@@ -1,8 +1,9 @@
 # The media service
 
 The add-on that does a run's heavy media work on the engine's own server (ADR-098). The engine's workflow
-starts a run here and waits; this service works the run's stages one at a time, says how far it is, and
-wakes the workflow when the run has ended.
+starts a run here; this service works the run's stages one at a time, says how far it is, and wakes the
+workflow when the run has ended. Since 0.10.0 the Long to Shorts workflow conducts a clips run itself, a
+stage at a time: it asks for each stage, and the service wakes that stage's own wait when it ends (ADR-163).
 
 It is installed only on a server whose workflows need it. It holds no customer credential and publishes no
 port. Its core is Python's standard library and ffmpeg; a clips run adds yt-dlp (with deno for YouTube's
@@ -11,8 +12,8 @@ Dockerfile's checksums), the Cairo font the owner approved for the captions (`fo
 the voice cleaner's tool (`deep-filter`, by checksum), which runs in a second container of the same image that
 has no network at all (ADR-111).
 
-Three kinds of run: `check`, the server check, and `clips`, one YouTube link in and up to three
-vertical captioned clips out, or stories (ADR-105, ADR-141; `uwu_media/kinds/clips.py`, its steps in `uwu_media/clips/`,
+Three kinds of run: `check`, the server check, and `clips`, one YouTube link in and up to five
+vertical captioned clips out (three unless asked), or stories (ADR-105, ADR-141; `uwu_media/kinds/clips.py`, its steps in `uwu_media/clips/`,
 ported from the content-repost prototype); and since 0.5.0 `hooks`, a stories run's stories again with each story's hook
 line burned in under the captions (`uwu_media/kinds/hooks.py`, the burn in `clips/hook.py`, ADR-141 #3), kept in its own
 run's folder under the names a stories run hands out. Since 0.6.0 a clips or stories run may ask for `fhd`, the video's Full HD
@@ -21,7 +22,19 @@ picture (`QUALITY_LINES`), beside `max` (4K) and `fast` (1440); an older service
 encodes the burn finer than the clip (CRF 16 under 16 Mbit/s, `BURN_ENCODE`, ADR-152); an older service refuses a clips run's
 burn (`not-stories`), and the control plane says the server needs the update. Since 0.8.0 a clip is encoded under 16
 Mbit/s where it was 10 (`ENCODE`, W-162), and a section whose picture is HDR (PQ or HLG) is tone-mapped to SDR after its
-crop and before its scale (`render.tone_map`, W-76); both measured on the owner's own footage (ADR-154).
+crop and before its scale (`render.tone_map`, W-76); both measured on the owner's own footage (ADR-154). Since 0.10.0 a run
+opened `stepped` waits at a gate before each stage until its workflow asks for that stage, and wakes the stage's own wait
+with what it found (ADR-163); a run opened without it is worked as before, so an engine that still runs the older
+workflows is served as it was. Since 0.11.0 (ADR-165) a stage's ask may name its try, and a first stage YouTube would
+not answer wakes its wait with `again` and waits to be asked once more; a clips run may ask how long its clips last
+at least (`seconds`), and a longer clip is encoded under a lower ceiling so its file still passes the clip door. Since
+0.12.0 (ADR-166) a stage's ask may hand the stage what it is to use (`given`, an object, `{}` when left out): `words`
+handed `{"lend": true}` leaves each clip's sound (Ogg Opus, one channel, 32 kbit/s) and its numbered caption lines where
+the workflow reads them while the run is worked (`GET /v1/runs/<id>/lent/clip-<n>-sound.ogg` and
+`clip-<n>-words.json`), and `render` handed `{"lines": [{"n", "hook", "destination"}]}` draws each clip's hook line in
+the clip's one encode, a line it cannot read leaving its own clip without one; what was lent is removed when the run
+ends. A section YouTube refused at fetch is asked for once more, alone, 30 s after the others, and ffmpeg's own line
+is kept in its log (`-loglevel error`).
 
 ## What is here
 
@@ -30,8 +43,9 @@ crop and before its scale (`render.tone_map`, W-76); both measured on the owner'
 | `uwu_media/progress.py` | A run's stages and the reports about them: the producer's half of the progress contract |
 | `uwu_media/runs.py` | Taking runs and working them, one at a time; ending a run that a restart cut short; keeping the folders of the newest ended runs |
 | `uwu_media/reporting.py` | Where events go: a log in the run's folder, and signed to the control plane, newest first |
-| `uwu_media/engine.py` · `token.py` | Waking the waiting workflow, on the engine's own address only, with a token that expires |
-| `uwu_media/api.py` | The four addresses the engine may call |
+| `uwu_media/steps.py` | A stepped run's gates: each stage asked for once, in its plan's order, and a gate that waits ten minutes at most |
+| `uwu_media/engine.py` · `token.py` | Waking the waiting workflow, at a stage's own wait or the run's, on the engine's own address only, with a token that expires |
+| `uwu_media/api.py` | The six addresses the engine may call |
 | `uwu_media/kinds/` | The kinds of run: `check` (the server check), `clips` (a link in, clips or stories out) and `hooks` (a clips or stories run's clips with their lines burned in) |
 | `uwu_media/clips/` | A clips run's steps: YouTube through the bought address (`youtube.py`), the moments (`pick.py`), where a section's file begins in the video's clock (`clock.py`), the edit and its captions (`timeline.py`, `captions.py`, `edl.py`), the frame (`framing.py`), the voice handed to the cleaner and taken back (`voice.py`), the sound's mastering and the render (`render.py`) and the clip's check (`inspect.py`) |
 | `uwu_media/cleaner.py` | The voice cleaner: the other container's whole program, standard library alone. It takes a sound left in the folder the two share and leaves the cleaned one there |
@@ -45,9 +59,14 @@ crop and before its scale (`render.tone_map`, W-76); both measured on the owner'
 
 ```
 POST /v1/runs   { "kind": "check", "run": { "id", "workflowId", "workflowName", "resumeUrl" }, "input": {} }
-                { "kind": "clips", ..., "input": { "link": "<a YouTube link>", "count": 1-5, "quality": "max" | "fast" } }
+                { "kind": "clips", ..., "input": { "link": "<a YouTube link>", "count": 1-5, "quality": "max" | "fast" | "fhd",
+                                                   "seconds": 30-240 }, "stepped": true }
                 { "kind": "hooks", ..., "input": { "of": "<an ended stories run's id>", "lines": [{ "n": 1-9, "hook": "…", "destination": "…" }] } }
   202  { "runId", "status", "stages": ["tools", ...] }      the same run id again answers 200 and starts nothing
+POST /v1/runs/<id>/steps/<stage>  { "resumeUrl", "try": 1-6, "last": true | false }
+                                                            a stepped run's next stage, asked for: 202 { "runId", "step", "status" },
+                                                            200 when that try was asked for before (n8n's retries start nothing twice)
+POST /v1/runs/<id>/abandon        {}                        a stepped run let go: it fails at its next gate and wakes nobody
 GET  /v1/runs/<id>                                          where the run is; once ended, its result (after a restart too)
 GET  /v1/files/<id>/<name>                                  a file an ended run made: clip-<n>.mp4, its poster clip-<n>.jpg,
                                                             or its small copy clip-<n>-preview.mp4
@@ -58,12 +77,38 @@ GET  /healthz                                               no key; says only th
 video at up to 2160 lines, so every pixel of a clip's 1080 is the video's own; `fast` takes it at up to 1440 and
 draws it a third larger, and has under half the pixels to fetch and decode.
 
+`seconds` (since 0.11.0, ADR-165) is the least a clip lasts, 30 to 240: its moments are then picked from two seconds
+over it to one and a half times it, a clip whose tightening would take it under it keeps its pauses, and one still
+under it is dropped (`too-short`). Left out, the clips are the ones the service always made, a minute to a minute and
+a half. A length outside that fails the run at its first stage as `bad-length`, before YouTube is asked; stories take
+no length. A longer clip is held under a lower encode ceiling, the most that keeps its file under 190 MiB
+(`render.ceiling`: 16 Mbit/s up to a minute and a half, 8.4 at three minutes, 5.6 at four and a half), and is given
+longer to arrive and to encode (`media.limit`) and its voice longer to come back from the cleaner (`voice.wait_for`).
+
 A clips run's result names its clips by number and length, never by a word of the video:
 `{ "clips": [{ "n", "file", "poster", "preview", "seconds", "bytes", "from", "to", "checks" }], "dropped": [{ "n", "stage", "why" }] }`.
 The finished clips stay in the run's folder (`runs/<id>/out/`), and nothing else is there: a clip is made among
 the working files and moved into `out/`, with its poster and its small copy, only once its check has passed. The
 working files (`runs/<id>/work/`) are removed when the run ends, or at the next start for a run a restart cut short.
-The control plane reads a run and its clips through the engine (`n8n-files-workflow.json`), never here.
+The control plane reads a run and its clips through the engine (the second and third doors of the Long to Shorts
+workflow, `n8n-workflow.json`), never here.
+
+A stage is asked for once, and only next: one asked before it is due is refused `out-of-order` (409), one of
+another kind's plan `unknown-step` (400), and one of a run that has ended, or of a run not opened `stepped`, `ended`
+and `not-stepped` (409). A gate waits ten minutes for its stage (`GATE_SECONDS`): a run whose workflow stopped asking,
+or was let go, fails there as `<stage>: abandoned`. A stepped run keeps its turn while it waits at a gate, so runs are
+still worked one at a time and whole.
+
+**A stage asked for again (since 0.11.0, ADR-165).** An ask may name its try (`try`, 1 to `MOST_TRIES`, 6) and say
+whether it is the workflow's last (`last`). Left out, an ask is the first try and the last, which is how 0.10.0's
+workflow is still served. A stage worked through `Work.tried` whose work fails for a reason that may pass by itself,
+when its ask said more tries follow, does not end the run: it wakes its wait with
+`{ runId, step, outcome: "again", ended: false, error: "<plain-word>", try, findings: {} }`, stays `running`, and
+waits at its gate, ten minutes at most, for the next try. On its last try the failure ends the run as any other
+does. One stage is tried so today, `fetch-info`, and for one word, `youtube-asked-sign-in`: YouTube's check of the
+server's address ("Sign in to confirm you're not a bot"), read from what yt-dlp said in that call and told apart
+from a video that is private or not there (`video-unavailable`). How often to ask and how long to wait between are
+the workflow's to say (its Recipe node).
 
 A clip's small copy (`preview`, null when none was written) is the clip itself at half its size each way and
 never over 1.3 Mbit/s, with a keyframe every second: a page plays that one, where the clip (60 MB and more)
@@ -124,6 +169,12 @@ address with `?signature=`), and only on `UWU_ENGINE_URL`: the host it was given
 token signed with the shared key that expires in a minute (`uwu_media/token.py`), never the key: the engine
 keeps that call's headers in its database.
 
+A stepped run wakes each stage's own wait at the waiting address with the stage's name added to its path
+(n8n's wait suffix), with `{ runId, step, outcome: "done", ended: false, findings }`: what the stage found in numbers
+and plain words (the video's length and counts, the moments and their scores, each clip's facts as `clips.json`
+keeps them). Its last stage wakes nothing of its own; the run's end wakes the wait of the stage it ended at, with
+`step` and `ended: true` beside `{ runId, outcome, error, result }`. A run that was let go wakes nobody.
+
 A report never carries what a run was asked for, a path, or a tool's own message: stage names from
 `stages.json`, numbers, and an error as `<stage>: <plain-word>`.
 
@@ -151,6 +202,23 @@ the image). The install's tests (`tests/test_install.py`) run `install/install.s
 Windows, in a folder of their own with stand-ins for docker, the engine and the tools only root may use; they
 skip where there is no such bash.
 
+**The contract test** runs the Long to Shorts workflow, as the install puts it into n8n, against this service's
+own code. As root on an engine's server, with this folder and the workflow document copied there:
+
+```bash
+bash tests/contract/run.sh <this folder> <app/src/lib/templates/content-repost/n8n-workflow.json> [--keep | --down]
+```
+
+It starts a throwaway n8n of the image the server's engine runs (`UWU_CONTRACT_ENGINE_IMAGE` names another), on
+its own network and on `127.0.0.1:5679` only; installs this folder into it with the real `install/install.sh` as
+the stack `contract`; then puts in the service's place `tests/contract/stand_in.py`, which runs the service's own
+API, engine and runs with kinds that make no media (each stage sleeps, `render` writes small files), and runs
+`tests/contract/scenarios.py`: a run that succeeds, one that fails at its render, one whose workflow fails and so
+lets it go, stages that end before their waits are reached, a burn, and a kind the service does not know, checked
+from the doors to the line each clips run leaves in the engine's ledger (ADR-164) and to which executions n8n
+keeps. It takes itself down when it ends; `--keep` leaves it up to be looked at through an SSH tunnel to
+`127.0.0.1:5679`, and `--down` takes a kept one down. The server's own engine and service are never touched.
+
 ## Install on an engine's server (interim)
 
 As root on the server, with this folder and the workflow document copied there:
@@ -162,8 +230,12 @@ python3 install/start-run.py clips <a YouTube link>
 ```
 
 The first makes the two keys (once; `--new-keys` makes them afresh), builds and starts the service on the
-engine's network, and puts both workflows (the run's, and the runs-and-clips one beside it) and their
-credentials into n8n: the media key and the resume key every time, the run key only while n8n holds none.
+engine's network, and puts the Long to Shorts workflow (named `Long-To-Shorts-Workflow` in n8n, id
+`uwuContentRepost`) and its credentials into n8n: the media key and the resume key every time, the run key only while n8n holds none. An engine installed before 0.10.0 holds a second
+workflow, "Content repost: runs and clips" (`uwuContentRepostClips`), at the paths the one workflow now answers;
+n8n lets one published workflow hold a path, so the install unpublishes it first and leaves it in n8n until the
+owner says it may be deleted. A publish is checked by what n8n says once it has published, and when n8n says
+the change applies only after a restart, the install says so: restart the engine when no run is in progress.
 Whether it holds one is read from n8n's own words (the credential's id, or «No credentials found» on 2.47.3);
 on any other answer the install stops before it gives n8n anything. An install given no `UWU_EGRESS_PROXY`,
 `UWU_REPORT_URL` or `UWU_REPORT_SECRET_FILE` keeps the value the last `.env` held, written by an install or by

@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from unittest import mock
 
 from uwu_media.clips import framing, inspect, media, render
 from uwu_media.clips.edl import Interval
@@ -72,6 +73,18 @@ class GraphTest(unittest.TestCase):
         self.assertTrue(bare.endswith(f'{render.LOOK}[vout]\n'), bare)
         self.assertNotIn(',ass=', bare)
 
+    def test_a_hook_line_is_drawn_in_the_clips_own_encode_after_its_captions(self) -> None:
+        # the line was burned in a second encode of the finished clip (ADR-152); a run whose workflow hands it to the
+        # render draws it here, and the picture is encoded once (ADR-166). The small copy is cut after it: a page
+        # plays what the clip shows.
+        line = PurePosixPath('/var/lib/uwu-media/runs/r1/hook.ass')
+        both = render.graph('follow', SHAPE, TWO, CAPTIONS, [], small=True, hook=line)
+        self.assertTrue(both.endswith(',ass=/var/lib/uwu-media/runs/r1/captions.ass,ass=/var/lib/uwu-media/runs/r1/hook.ass,'
+                                      'split=2[vout][whole];[whole]scale=540:960:flags=bicubic[small]\n'), both)
+        alone = render.graph('follow', SHAPE, TWO, None, [], hook=line)
+        self.assertTrue(alone.endswith(f'{render.LOOK},ass=/var/lib/uwu-media/runs/r1/hook.ass[vout]\n'), alone)
+        self.assertNotIn('hook.ass', render.graph('follow', SHAPE, TWO, CAPTIONS, []))
+
     def test_an_hdr_picture_is_tone_mapped_after_each_crop_and_before_its_scale(self) -> None:
         # YouTube serves an SDR picture beside an HDR one; a video that has HDR alone came out grey (W-76). The tone
         # map works on the pixels the clip keeps, and the scale and the look, made for SDR, come after it
@@ -92,8 +105,42 @@ class GraphTest(unittest.TestCase):
         ceiling = render.ENCODE[render.ENCODE.index('-maxrate') + 1]
         sound = render.ENCODE[render.ENCODE.index('-b:a') + 1]
         self.assertEqual((ceiling, sound), ('16M', '192k'))
+        self.assertEqual((render.TOP_CEILING, render.SOUND_BITS), (16_000_000, 192_000), 'the same numbers, for the sums')
         megabytes = (16e6 + 192e3) * clips_kind.LONGEST_SECONDS / 8 / 1e6
         self.assertLess(megabytes, 300)
+
+    def test_a_longer_clip_is_held_under_a_lower_ceiling_so_its_file_stays_one_the_control_plane_hands_on(self) -> None:
+        # the control plane hands on a clip of 200 MiB at most (`MAX_CLIP_BYTES` in the app's
+        # `lib/templates/content-repost/engine.ts`, whose test reads CLIP_BYTES here): a run may ask for clips of
+        # minutes (ADR-165), and at the whole ceiling one of three minutes would weigh 360 MB
+        for seconds in (30.0, 68.4, 90.6):
+            self.assertEqual(render.ceiling(seconds), render.TOP_CEILING, f'{seconds}: a clip as long as any made before keeps the whole ceiling')
+        longest = clips_kind.MOST_ASKED_SECONDS * clips_kind.LONGEST_SHARE + 1.0
+        for seconds in (91.0, 120.0, 183.1, 270.6, longest):
+            bits = render.ceiling(seconds)
+            # the encoder may spend its buffer on top of the ceiling itself; an MP4's own boxes, generously, are 2%
+            weight = (bits * (seconds + render.BUFFER_SECONDS) + render.SOUND_BITS * seconds) / 8 * 1.02
+            self.assertLessEqual(weight, 200 * 1024 * 1024, seconds)
+            self.assertGreaterEqual(bits, 4_000_000, f'{seconds}: the longest clip a run may ask for still has four megabits a second')
+        self.assertEqual((render.ceiling(183.1), render.ceiling(270.6)), (8_400_000, 5_600_000))
+
+    def test_a_longer_clip_is_given_longer_to_encode(self) -> None:
+        limits: list[float] = []
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(render.ffmpeg, 'run', lambda args, seconds, progress, log, timeout: limits.append(timeout) or 0.0):
+            for length in (68.0, 270.0):
+                render.render(Path(folder) / 'src.mkv', Path(folder) / 'clip.mp4', 'follow', SHAPE, [Interval(0.0, length)],
+                              None, Path(folder), sound=Path(folder) / 'sound.wav', progress=lambda fraction: None, log=Path(folder) / 'log')
+        self.assertEqual(limits, [render.TIMEOUT_SECONDS, 3 * render.TIMEOUT_SECONDS])
+
+    def test_a_clips_encode_names_its_own_ceiling_and_a_buffer_of_two_seconds_of_it(self) -> None:
+        self.assertEqual(render.encode(68.4), render.ENCODE)
+        long = render.encode(270.6)
+        given = dict(zip(long[0::2], long[1::2]))
+        self.assertEqual((given['-maxrate'], given['-bufsize']), ('5600k', '11200k'))
+        rest = lambda arguments: [value for index, value in enumerate(arguments)  # noqa: E731
+                                  if index == 0 or arguments[index - 1] not in ('-maxrate', '-bufsize')]
+        self.assertEqual(rest(long), rest(render.ENCODE), 'nothing else of the encode changes with the length')
 
     def test_a_captions_path_with_a_drive_letter_is_escaped_for_the_graph(self) -> None:
         # The option's level first (\ ' : =), then the graph's (\ ' [ ] , ;): ffmpeg undoes the graph's, then the option's.
@@ -254,6 +301,25 @@ class RealRenderTest(unittest.TestCase):
         sdr = colourfulness(None, self.source)
         self.assertGreater(colourfulness('smpte2084', pq), 0.8 * sdr, 'tone-mapped, the colours stay near the SDR picture')
         self.assertLess(colourfulness(None, pq), 0.5 * sdr, 'read as SDR, they fade')
+
+    def test_a_clips_sound_is_lent_on_one_channel_cut_as_the_clip_is_and_not_mastered(self) -> None:
+        # what the workflow's model hears before the clip exists (ADR-166): the words and their times are the clip's
+        out = self.folder / 'heard.ogg'
+        render.heard(self.source, out, self.kept)
+        sound = stream(out)
+        self.assertEqual((sound['codec_name'], sound['channels']), ('opus', 1))
+        self.assertAlmostEqual(float(sound['duration']), 2.8, delta=0.05)
+        self.assertEqual(out.read_bytes()[:4], b'OggS')
+        self.assertLess(out.stat().st_size, 2.8 * render.HEARD_BITS / 8 * 1.5 + 4096, 'four minutes are about a megabyte')
+
+    def test_a_render_handed_a_hook_line_draws_it_in_the_one_encode(self) -> None:
+        out, sound, line = self.folder / 'hooked.mp4', self.folder / 'hooked-sound.wav', self.folder / 'hook.ass'
+        render.master(self.source, sound, self.kept)
+        line.write_text(ASS, encoding='utf-8')
+        render.render(self.source, out, 'follow', SHAPE, self.kept, self.captions, self.folder, sound=sound, hook=line,
+                      progress=lambda fraction: None, log=self.folder / 'ffmpeg.log')
+        self.assertEqual((stream(out)['width'], stream(out)['height']), (1080, 1920))
+        self.assertIn(f',ass={render.filter_path(line)}[vout]', (self.folder / 'graph-follow.txt').read_text(encoding='utf-8'))
 
     def test_the_sound_alone_is_cut_and_mastered_as_the_clip_carries_it(self) -> None:
         out = self.folder / 'voice.wav'

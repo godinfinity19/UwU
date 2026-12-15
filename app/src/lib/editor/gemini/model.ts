@@ -2,7 +2,7 @@ import 'server-only';
 
 import { imageTypeOf } from '@/lib/publishing/images';
 
-import { editorFail, editorOk, type EditorAnswer, type EditorAsk, type EditorError, type EditorModel, type EditorPart, type EditorResult, type PaintAsk, type Painted, type PictureType } from '../port';
+import { editorFail, editorOk, type EditorAnswer, type EditorAsk, type EditorError, type EditorModel, type EditorPart, type EditorResult, type PaintAsk, type Painted, type PictureType, type SoundType } from '../port';
 import { dropClip, putClip, type HeardFile, type Wait } from './files';
 import { geminiJson, interactionAnswer, interactionFailure, INTERACTIONS_URL, jsonOf, outputImage, outputText, PAINTED_ANSWER_MAX_BYTES, usageOf, type Fetch } from './interactions';
 import { GEMINI_API_REVISION, GEMINI_IMAGE_MODEL, GEMINI_IMAGE_SIZE, GEMINI_MODELS, GEMINI_THINKING } from './models';
@@ -14,7 +14,9 @@ import { GEMINI_API_REVISION, GEMINI_IMAGE_MODEL, GEMINI_IMAGE_SIZE, GEMINI_MODE
  * port's. It knows no principle, no platform and no rule of the room. When the product's own model is served, a
  * second file like this one takes the seat (`router.ts`) and this one is deleted.
  *
- * A clip the model is to hear is uploaded, heard once and deleted; a picture it is to look at, small, goes inline. A
+ * A clip the model is to hear is uploaded, heard once and deleted; a picture it is to look at, and a clip's sound it
+ * is to hear, go inline: four minutes of a clip's sound are about a megabyte, and Google takes 20 MB a request
+ * inline (its audio page, read 2026-12-15), so nothing of it is left with Google past the answer. A
  * model the key may not use is passed over for the next one of its role (`models.ts`). An answer Google could not give
  * for a passing reason is asked for once more; nothing else is ever sent twice.
  */
@@ -33,12 +35,14 @@ const defaultWait: Wait = (ms) => new Promise((resolve) => setTimeout(resolve, m
 type InputPart =
   | { readonly type: 'text'; readonly text: string }
   | { readonly type: 'video'; readonly uri: string; readonly mime_type: 'video/mp4' }
-  | { readonly type: 'image'; readonly data: string; readonly mime_type: PictureType };
+  | { readonly type: 'image'; readonly data: string; readonly mime_type: PictureType }
+  | { readonly type: 'audio'; readonly data: string; readonly mime_type: SoundType };
 
-/** Words and a picture as Google's input names them; null for a clip, which is uploaded first. */
+/** Words, a picture and a sound as Google's input names them; null for a clip, which is uploaded first. */
 function inlineOf(part: EditorPart): InputPart | null {
   if (part.kind === 'text') return { type: 'text', text: part.text };
   if (part.kind === 'picture') return { type: 'image', data: Buffer.from(part.bytes).toString('base64'), mime_type: part.type };
+  if (part.kind === 'sound') return { type: 'audio', data: Buffer.from(part.bytes).toString('base64'), mime_type: part.type };
   return null;
 }
 
@@ -125,9 +129,9 @@ export function geminiEditor(key: string, deps: GeminiDeps = {}): EditorModel {
     async paint(ask) {
       const input: InputPart[] = [];
       for (const part of ask.parts) {
-        const inline = inlineOf(part);
-        // the painter is handed pictures and words: a clip is the writer's, heard through an upload
-        if (!inline) return editorFail({ kind: 'rejected', status: 0, code: null, detail: 'a clip was put in front of the painter' });
+        const inline = part.kind === 'text' || part.kind === 'picture' ? inlineOf(part) : null;
+        // the painter is handed pictures and words: a clip and a sound are the writer's, to be heard
+        if (!inline) return editorFail({ kind: 'rejected', status: 0, code: null, detail: `a ${part.kind} was put in front of the painter` });
         input.push(inline);
       }
       const painted = await paintModel(fetcher, key, ask, input);

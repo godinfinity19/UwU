@@ -66,16 +66,16 @@ def largest_face(boxes: Sequence[Sequence[float]] | None, width: int, height: in
     return {'cx': float((x + w / 2) / width), 'cy': float((y + h / 2) / height), 'w': float(w / width), 'h': float(h / height)}
 
 
-def _note(log: Path | None, text: str) -> None:
+def note(log: Path | None, text: str) -> None:
     """A tool's own words, kept in the run's folder: they can name paths, so they never travel in an error."""
     if log is not None:
         with open(log, 'a', encoding='utf-8') as out:
             out.write(text)
 
 
-def _opencv(model: Path) -> Any:
+def load_opencv(model: Path) -> Any:
     """OpenCV, once the model it will load is known to be there. Asked for here, and only here, because only
-    looking for a face needs it."""
+    looking for a face needs it (a clip's presenter, and its poster: `poster.py`)."""
     if not model.is_file():
         raise Failed('no-face-model')
     try:
@@ -85,12 +85,12 @@ def _opencv(model: Path) -> Any:
     return cv2
 
 
-def _detector(cv2: Any, model: Path, size: tuple[int, int], log: Path | None) -> Any:
-    """YuNet, sized for the proxies. A model OpenCV cannot load is the same as none; what OpenCV said goes to the log."""
+def face_detector(cv2: Any, model: Path, size: tuple[int, int], log: Path | None) -> Any:
+    """YuNet, sized for the frames it will look at. A model OpenCV cannot load is the same as none; what OpenCV said goes to the log."""
     try:
         return cv2.FaceDetectorYN.create(str(model), '', size, SCORE_THRESHOLD, NMS_THRESHOLD, TOP_K)
     except cv2.error as error:
-        _note(log, f'--- opencv could not load the face model\n{error}\n')
+        note(log, f'--- opencv could not load the face model\n{error}\n')
         raise Failed('no-face-model') from None
 
 
@@ -104,7 +104,7 @@ def _detect(cv2: Any, frames: Sequence[Path], model: Path, log: Path | None) -> 
             raise Failed('proxy-unreadable')
         height, width = image.shape[:2]
         if detector is None:
-            detector = _detector(cv2, model, (width, height), log)
+            detector = face_detector(cv2, model, (width, height), log)
         _found, boxes = detector.detect(image)
         face = largest_face(boxes, width, height)
         if face is not None:
@@ -114,7 +114,7 @@ def _detect(cv2: Any, frames: Sequence[Path], model: Path, log: Path | None) -> 
 
 def detect_faces(frames: Sequence[Path], *, model: Path = MODEL, log: Path | None = None) -> list[dict[str, float]]:
     """The largest face of each proxy frame, as shares of the frame (see `largest_face`). Frames without one are left out."""
-    return _detect(_opencv(model), frames, model, log)
+    return _detect(load_opencv(model), frames, model, log)
 
 
 def find_faces(media: Path, start: float, end: float, folder: Path, *, model: Path = MODEL,
@@ -125,7 +125,7 @@ def find_faces(media: Path, start: float, end: float, folder: Path, *, model: Pa
     removed once read, whatever happens: the folders of a service's last runs are kept, and a clip's proxies take
     tens of megabytes.
     """
-    cv2 = _opencv(model)
+    cv2 = load_opencv(model)
     proxies = folder / PROXY_FOLDER
     try:
         frames = extract_proxies(media, start, end, proxies, log=log)

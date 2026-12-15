@@ -1,5 +1,5 @@
 import { MAX_LINK_LENGTH, youtubeVideoId } from '@/lib/templates/content-repost/link';
-import { DEFAULT_CLIPS_COUNT, isClipsCount } from '@/lib/templates/content-repost/options';
+import { DEFAULT_CLIPS_COUNT, DEFAULT_CLIPS_SECONDS, isClipsCount, isClipsSeconds, secondsToAsk } from '@/lib/templates/content-repost/options';
 import { DEFAULT_CLIPS_QUALITY, isClipsQuality, type ClipsQuality } from '@/lib/templates/content-repost/quality';
 import {
   DEFAULT_STORY_COUNT,
@@ -47,6 +47,8 @@ export type SetupDraft = {
   readonly quality: ClipsQuality;
   /** how many clips, or stories, the run makes: its format's own range */
   readonly count: number;
+  /** how long a clips run's clips last at least, in seconds (`CLIPS_LENGTHS`); a stories run's are its style's own */
+  readonly seconds: number;
   /** the publishing accounts the clips are meant for, by id */
   readonly destinations: readonly string[];
 };
@@ -58,6 +60,7 @@ export const EMPTY_DRAFT: SetupDraft = {
   style: DEFAULT_STORY_STYLE,
   quality: DEFAULT_CLIPS_QUALITY,
   count: DEFAULT_CLIPS_COUNT,
+  seconds: DEFAULT_CLIPS_SECONDS,
   destinations: [],
 };
 
@@ -120,19 +123,29 @@ export function standingOf(step: SetupStepId, current: SetupStepId, draft: Setup
 
 /**
  * What a start sends, from a draft nothing holds back: the link as pasted, the choices, and each destination once;
- * a stories run its format and style too, a clips run neither.
+ * a stories run its format and style too, a clips run neither, but its clips' length when it is not the service's own.
  */
 export function startRequestOf(draft: SetupDraft): StartRequest | null {
   if (blockedStep(draft) !== null) return null;
   const request: StartRequest = { link: draft.link, quality: draft.quality, count: draft.count, destinations: [...new Set(draft.destinations)], rights: true };
-  return draft.format === 'stories' ? { ...request, format: 'stories', style: draft.style } : request;
+  if (draft.format === 'stories') return { ...request, format: 'stories', style: draft.style };
+  const seconds = secondsToAsk(draft.seconds);
+  return seconds === undefined ? request : { ...request, seconds };
 }
 
 /* ── the draft, kept for the tab ───────────────────────────────────────────── */
 
 /** The draft as text. The person's word on the video is not written: it is given again for each start. */
 export function writeDraft(draft: SetupDraft): string {
-  return JSON.stringify({ link: draft.link, format: draft.format, style: draft.style, quality: draft.quality, count: draft.count, destinations: draft.destinations });
+  return JSON.stringify({
+    link: draft.link,
+    format: draft.format,
+    style: draft.style,
+    quality: draft.quality,
+    count: draft.count,
+    seconds: draft.seconds,
+    destinations: draft.destinations,
+  });
 }
 
 /**
@@ -153,6 +166,7 @@ export function readDraft(stored: string | null, knownAccounts: ReadonlySet<stri
   const style: unknown = Reflect.get(value, 'style');
   const quality: unknown = Reflect.get(value, 'quality');
   const count: unknown = Reflect.get(value, 'count');
+  const seconds: unknown = Reflect.get(value, 'seconds');
   const destinations: unknown = Reflect.get(value, 'destinations');
   const format: RunFormat = Reflect.get(value, 'format') === 'stories' ? 'stories' : 'clips';
   return {
@@ -162,6 +176,7 @@ export function readDraft(stored: string | null, knownAccounts: ReadonlySet<stri
     style: isStoryStyle(style) ? style : DEFAULT_STORY_STYLE,
     quality: isClipsQuality(quality) ? quality : DEFAULT_CLIPS_QUALITY,
     count: fitsCount(format, count) ? count : defaultCount(format),
+    seconds: isClipsSeconds(seconds) ? seconds : DEFAULT_CLIPS_SECONDS,
     destinations: Array.isArray(destinations) ? destinations.filter((id): id is string => typeof id === 'string' && knownAccounts.has(id)) : [],
   };
 }

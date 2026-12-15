@@ -7,7 +7,7 @@ import { askAboutRun } from '@/lib/templates/content-repost/engine';
 
 import { reachAccount, type ReachableAccount } from './accounts';
 import { channelFor, keptAsStory, type Clip, type Covers, type Delivery, type PublishOutcome } from './channels';
-import { ended, engineLine, settler } from './channels/shared';
+import { ended, engineLine, heldSettler, settler } from './channels/shared';
 import { aloneRefusal } from './chosen-by-person';
 import { dropKeptCover, keepCover } from './kept-covers';
 import { scheduleProblem } from './options/compose';
@@ -117,7 +117,8 @@ export async function startScheduled(id: string, nowMs: number): Promise<Publish
  * send is left to do it.
  */
 async function sendClaimed(row: Scheduled, nowMs: number): Promise<PublishOutcome> {
-  const settle = settler(row.org_id, row.id, row.account_id);
+  // a platform's limit sends it back to wait for the time the platform named, once (ADR-158)
+  const settle = heldSettler(row, nowMs);
   const unsent = (key: MessageKey): Promise<PublishOutcome> => ended(row.org_id, row.id, settle('failed', key));
   const account = await reachAccount(row.org_id, row.account_id, nowMs);
   if (isFailure(account)) return unsent(account.key);

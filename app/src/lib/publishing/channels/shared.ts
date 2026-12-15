@@ -13,7 +13,8 @@ import { markExpired, type ReachableAccount } from '../accounts';
 import type { ClipBytes } from '../clip-bytes';
 import { dropKeptCover } from '../kept-covers';
 import { platformErrorKey, platformLogLine, type PlatformError } from '../platform-error';
-import { settlePublication } from '../publications';
+import { waitUntil } from '../policy';
+import { sendBackToWait, settlePublication, WAITED_FOR_LIMIT, type Scheduled } from '../publications';
 
 import type { Clip, CoverToKeep, PublishOutcome, Settle } from './types';
 
@@ -67,20 +68,47 @@ export function settler(orgId: string, publicationId: string, accountId: string)
   };
 }
 
-/** A platform's refusal of a send: an expired sign-in marks the account, anything else is written to the log. */
-export async function refused(orgId: string, account: ReachableAccount, error: PlatformError, settle: Settle): Promise<PublishOutcome> {
+/**
+ * A held publication's settling (ADR-158): as a person's, except that a refusal that may pass sends it back to wait
+ * for the time its platform named, once (`waitUntil`). While it waits its row keeps the limit as its error, which is
+ * how its next refusal knows it has waited, and how a page says why its time moved.
+ */
+export function heldSettler(row: Pick<Scheduled, 'org_id' | 'id' | 'account_id' | 'error'>, nowMs: number): Settle {
+  const settle = settler(row.org_id, row.id, row.account_id);
+  return async (status, key, ids, passing) => {
+    const waitedBefore = row.error === WAITED_FOR_LIMIT;
+    const until = passing ? waitUntil({ publicationId: row.id, waitedBefore, retryAt: passing.retryAt, now: nowMs }) : null;
+    if (until === null) return settle(status, key, ids);
+    const at = iso(until);
+    if (await sendBackToWait(row.org_id, row.id, at)) return settle(status, key, ids);
+    console.warn(`[publishing] held publication ${row.id} waits for its platform's limit until ${at}`);
+    return { accountId: row.account_id, status: 'scheduled', key: 'pub.wait.limit' };
+  };
+}
+
+/** How a send reached a refusal: after it made something on the platform, the clip is not sent again for it. */
+export type RefusedAt = { readonly afterMade?: boolean };
+
+/**
+ * A platform's refusal of a send: an expired sign-in marks the account, anything else is written to the log. A limit
+ * may pass (a held publication waits for it), unless the send had already made something there: sent again, a
+ * second one would follow (a Vimeo video without its file stays on the account).
+ */
+export async function refused(orgId: string, account: ReachableAccount, error: PlatformError, settle: Settle, { afterMade = false }: RefusedAt = {}): Promise<PublishOutcome> {
   if (error.kind === 'expired') await markExpired(orgId, account.id, error.detail);
   else console.error(`[publishing] a clip was not sent to ${account.platform}: ${platformLogLine(error)}`);
-  return settle('failed', platformErrorKey(error));
+  const passing = error.kind === 'limit' && !afterMade ? { retryAt: error.retryAt ?? null } : undefined;
+  return settle('failed', platformErrorKey(error), undefined, passing);
 }
 
 /**
  * A send that ends before its platform has taken the publication's cover: written up first, then the cover it kept
- * let go (ADR-151), since no later step of that send is left to let it go.
+ * let go (ADR-151), since no later step of that send is left to let it go. One sent back to wait for its platform
+ * has not ended: its cover waits with it (ADR-158).
  */
 export async function ended(orgId: string, publicationId: string, settled: Promise<PublishOutcome>): Promise<PublishOutcome> {
   const outcome = await settled;
-  await dropKeptCover(orgId, publicationId);
+  if (outcome.status !== 'scheduled') await dropKeptCover(orgId, publicationId);
   return outcome;
 }
 

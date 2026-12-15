@@ -71,15 +71,18 @@ class FakeYtDlp:
     """Stands in for yt-dlp: notes each call and writes what yt-dlp would have written where its -o says.
 
     `info` and each of `captions` are JSON to write, or text to write as it is; `section` is the bytes of a
-    section's file, None for no file."""
+    section's file, None for no file; `says` is what it writes to the folder's log, as yt-dlp's own words."""
 
     def __init__(self, *, code: int = 0, info: object = None, captions: dict[str, object] | None = None,
-                 section: bytes | None = b'\x1aE\xdf\xa3 a section') -> None:
-        self.code, self.info, self.captions, self.section = code, info, captions or {}, section
+                 section: bytes | None = b'\x1aE\xdf\xa3 a section', says: str = '') -> None:
+        self.code, self.info, self.captions, self.section, self.says = code, info, captions or {}, section, says
         self.calls: list[dict] = []
 
     def __call__(self, args: list[str], *, env: dict[str, str], folder: Path, timeout: float) -> int:
         self.calls.append({'args': list(args), 'env': dict(env), 'folder': folder, 'timeout': timeout})
+        if self.says:
+            with open(folder / youtube.LOG_NAME, 'a', encoding='utf-8') as log:
+                log.write(self.says + '\n')
         out = Path(args[args.index('-o') + 1].replace('%%', '%'))
         if '--skip-download' in args:
             if self.info is not None:
@@ -219,6 +222,23 @@ class FetchFactsTest(FolderTest):
                      FakeYtDlp(info=info(duration=None), captions={'ar-orig': CAPTIONS})):
             self.assertEqual(self.failure(lambda: youtube.fetch_facts(VIDEO, self.folder, PROXY, run=fake)), 'video-unavailable')
 
+    def test_a_video_youtube_would_not_answer_without_a_sign_in_is_told_apart_from_one_that_is_not_there(self) -> None:
+        # customer zero, 2026-12-15: the same public video was refused at 03:27, read at 03:55 and refused again at
+        # 04:08, each time in these words (ISSUES INF-39). It may pass by itself; a video that is not there never does
+        asked = 'ERROR: [youtube] Ab3_dE-6hJk: Sign in to confirm you’re not a bot. This helps protect our community.'
+        for said in (asked, asked.replace('’', "'")):
+            refused = FakeYtDlp(code=1, says=said)
+            self.assertEqual(self.failure(lambda: youtube.fetch_facts(VIDEO, self.folder, PROXY, run=refused)), 'youtube-asked-sign-in')
+        self.assertIn(youtube.ASKED_TO_SIGN_IN, youtube.MAY_PASS)
+        # what an earlier call said stays in the folder's log: a later failure is read from its own words alone
+        for other in ("ERROR: [youtube] Ab3_dE-6hJk: Private video. Sign in if you've been granted access to this video",
+                      'ERROR: [youtube] Ab3_dE-6hJk: Sign in to confirm your age. This video may be inappropriate for some users.', ''):
+            gone = FakeYtDlp(code=1, says=other)
+            self.assertEqual(self.failure(lambda: youtube.fetch_facts(VIDEO, self.folder, PROXY, run=gone)), 'video-unavailable', other)
+        # and a call that worked is never failed for what it said on its way
+        worked = FakeYtDlp(info=info(), captions={'ar-orig': CAPTIONS}, says=asked)
+        self.assertEqual(youtube.fetch_facts(VIDEO, self.folder, PROXY, run=worked).duration, 600.0)
+
     def test_a_broadcast_on_air_announced_or_not_yet_a_video_is_live(self) -> None:
         for changes in ({'is_live': True}, {'live_status': 'is_live'}, {'live_status': 'is_upcoming'},
                         {'live_status': 'post_live', 'duration': None}):
@@ -320,13 +340,33 @@ class FetchSectionTest(FolderTest):
                              'yt-dlp-missing')
         self.assertEqual(fake.calls, [])
 
+    def test_a_longer_section_is_given_longer_to_arrive(self) -> None:
+        fake = FakeYtDlp(info=info(), captions={'ar-orig': CAPTIONS})
+        with mock.patch.dict(sys.modules, {'certifi': SimpleNamespace(where=lambda: CA_FILE)}):
+            for start, end in ((10.0, 100.0), (10.0, 280.0)):
+                try:
+                    youtube.fetch_section(VIDEO, start, end, self.folder / 'section.mkv', PROXY, run=fake)
+                except Failed:
+                    pass  # the stand-in leaves no file; what it was called with is what is read here
+        self.assertEqual([call['timeout'] for call in fake.calls], [youtube.SECTION_TIMEOUT_SECONDS, 3 * youtube.SECTION_TIMEOUT_SECONDS])
+
     def test_the_section_keeps_the_videos_own_clock(self) -> None:
         # ffmpeg starts each stream at its own seek point before the asked start (YouTube's sound up to ten seconds
         # before it) and, left alone, restarts the clock there: the file then cannot say where the asked start fell
         args = self.section_args()
         given = [args[index + 1] for index, arg in enumerate(args) if arg == '--downloader-args']
-        self.assertIn('ffmpeg_o:-copyts', given, 'among ffmpeg\'s output options, where yt-dlp puts what follows its inputs')
+        after = [arg.split(':', 1)[1].split() for arg in given if arg.startswith('ffmpeg_o:')]
+        self.assertEqual(len(after), 1, 'yt-dlp keeps the last of two arguments for one place: they are given as one')
+        self.assertIn('-copyts', after[0], 'among ffmpeg\'s output options, where yt-dlp puts what follows its inputs')
         self.assertEqual(len(given), 2, 'the certificate check before the inputs, the clock after them')
+
+    def test_ffmpeg_says_why_a_section_failed(self) -> None:
+        # yt-dlp's --quiet hands ffmpeg `-loglevel quiet`, and a refused section left only "ffmpeg exited with code
+        # 8" in its log (dev run 88): 8 is the low byte of every one of ffmpeg's HTTP errors. A later -loglevel wins.
+        args = self.section_args()
+        given = [args[index + 1] for index, arg in enumerate(args) if arg == '--downloader-args']
+        after = next(arg.split(':', 1)[1].split() for arg in given if arg.startswith('ffmpeg_o:'))
+        self.assertEqual(after[after.index('-loglevel') + 1], 'error')
 
     def test_a_run_may_ask_for_a_shorter_picture_or_for_the_small_copy(self) -> None:
         shorter = 'bv*[height<=1440][dynamic_range=SDR]+ba/bv*[height<=1440]+ba/b'
