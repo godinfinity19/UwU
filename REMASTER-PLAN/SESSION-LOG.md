@@ -15435,3 +15435,78 @@ entries:
     evidence: >-
       conductor.ts makeStep stops on any failed run; ISSUES W-180.
 ```
+
+## 2026-12-15 · claude/storyx · five long clips through the bought ISP address, and each clip's hook written inside the workflow (ADR-166)
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      When YouTube refused the server I offered the owner a run from his own line, without first saying that both
+      media stacks already leave through the bought IPRoyal address and that the refusal was of that address.
+    why: >-
+      He had to ask whether I had forgotten the ISP. Measured right after, the refusal had lifted by itself and
+      the next run went through the same address, so the proposal would have cost him for nothing. ISSUES ME-229.
+    evidence: >-
+      Both stacks' UWU_EGRESS_PROXY compared by a hash of its value; run 165's fetch_tries of 1 for every clip.
+  - kind: measurement
+    what: >-
+      Run 165 on the dev engine, conducted stage by stage by the n8n workflow, made five clips of 180.1, 183.7,
+      203.9, 183.1 and 190.0 seconds at 1080 by 1920, 128 to 159 MiB each, the voice cleaned and no check failed,
+      in 28 minutes 55 seconds.
+    why: >-
+      It is the owner's order of five clips of at least three minutes at 1080 from his video, and it measures two
+      of the three long-clip numbers that were only computed before (the file stays under the clip door, no time
+      limit was passed).
+    evidence: >-
+      result.json and clips.json of run 165 on the dev stack; the clips copied whole to his Videos folder and the
+      sizes compared.
+  - kind: decision
+    what: >-
+      The model's seat stays on the Worker behind one gateway, and the workflow carries the craft; a clips run is
+      handed a sealed three-hour pass instead of any key.
+    why: >-
+      The key is the platform's for every customer and a customer's server is readable by its customer, so a key
+      in n8n's credentials would be a key given away. A pass names one organisation's connection, runs out, and
+      buys only hook lines.
+    evidence: >-
+      ADR-166; pass.test.ts and gateway.test.ts, each guard broken once and caught.
+  - kind: rejected
+    what: >-
+      Lending the clip's sound as WAV, which the first version of the lend did.
+    why: >-
+      Three minutes is 5.8 MB, and five asks at once held by one Worker as bytes, base64 and JSON came near an
+      isolate's 128 MB. Google downsamples audio to 16 kbit/s on one channel whatever it receives (its audio page,
+      read the same day), so Opus at 32 kbit/s loses nothing it hears; 34 seconds measured 139 KB.
+    evidence: >-
+      test_a_clips_sound_is_lent_on_one_channel_cut_as_the_clip_is_and_not_mastered red then green; the stand-in's
+      log of sound sizes from run 278.
+  - kind: rejected
+    what: >-
+      Moving the pass into an authorization header so the route could check it before reading the body.
+    why: >-
+      The workflow's own test forbids any header set by hand in a node, the rule that keeps typed secrets out of
+      n8n; instead the route refuses a body that does not say its length or says too much, and counts each
+      address's knocks before reading anything, the pair every open door here uses.
+    evidence: >-
+      Two of route.test.ts's five tests and two new gateway tests red before route.ts and gateway.ts changed;
+      five mutations of the route and five of the gateway's new lines caught.
+  - kind: measurement
+    what: >-
+      The hook lane was run on the dev engine against a stand-in gateway on its network. Both clips' sound (Ogg,
+      about 139 KB for 34 s) and lines (23 and 22) and the 1,745-character craft arrived, the two lines came back
+      and were drawn in each clip's one encode, the result said hook true, and nothing lent was left after.
+    why: >-
+      The real gateway needs production, where the model's key is; this proves every node of the lane, the
+      multipart upload, the aggregate and the render's draw without it.
+    evidence: >-
+      run 278 on the dev engine; the stand-in's log lines; a frame two seconds into each clip showing the line.
+  - kind: decision
+    what: >-
+      Runs started by an automation keep writing their hooks after the clips and burning them for now.
+    why: >-
+      Moving the conductor onto the pass changes a path with its own tests and its own timeline, and the owner's
+      order was the manual run's engine; it is written down instead.
+    evidence: >-
+      The graph shows writeStoryHook called from three places, and modelHandoff from startClips alone; ISSUES W-185.
+```
