@@ -30,12 +30,13 @@
  * No dependencies. Node >= 18.
  */
 
-import { execSync } from 'node:child_process'
+import { execFileSync, execSync } from 'node:child_process'
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { graphedFiles } from './graph-stamp.mjs'
+import { codeCommitsSince } from './memory-silence.mjs'
 import { lintSessionLog } from './session-log-lint.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -54,6 +55,14 @@ const git = (cmd) => {
     return ''
   }
 }
+/** git with an argument list, no shell between: a format with a space stays one argument. */
+const gitArgs = (args) => {
+  try {
+    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim()
+  } catch {
+    return ''
+  }
+}
 const read = (f) => (existsSync(resolve(ROOT, f)) ? readFileSync(resolve(ROOT, f), 'utf8') : null)
 
 const findings = []
@@ -64,17 +73,16 @@ const add = (level, title, detail, fix) => findings.push({ level, title, detail,
 // 1. SILENCE — code moved, memory did not
 // ─────────────────────────────────────────────────────────────
 function checkSilence(file, threshold) {
-  const lastTouch = git(`log -1 --format=%H -- ${file}`)
-  if (!lastTouch) {
+  // merges are not counted: they bring commits counted where they were made (scripts/memory-silence.mjs, CL-185)
+  const commits = codeCommitsSince(gitArgs, file, CODE_PATHS)
+  if (commits === null) {
     add('WARN', `${file} — لم يُلمَس في أي كوميت`, 'لا تاريخ لهذا الملف في git.', `تتبّعه: git add ${file}`)
     return
   }
-  const since = git(`rev-list ${lastTouch}..HEAD -- ${CODE_PATHS.join(' ')}`)
-  const n = since ? since.split('\n').filter(Boolean).length : 0
+  const n = commits.length
   if (n === 0) return
   const level = n > threshold ? 'FAIL' : 'WARN'
-  const subjects = git(`log ${lastTouch}..HEAD --format=%h %s -- ${CODE_PATHS.join(' ')}`)
-    .split('\n').filter(Boolean).slice(0, 5)
+  const subjects = commits.slice(0, 5)
   add(
     level,
     `${file} متأخّر بـ${n} كوميت كود`,
