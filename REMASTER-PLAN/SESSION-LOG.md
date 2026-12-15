@@ -15510,3 +15510,91 @@ entries:
     evidence: >-
       The graph shows writeStoryHook called from three places, and modelHandoff from startClips alone; ISSUES W-185.
 ```
+
+## 2026-12-15 · claude/storyx · The thumbnail inside the workflow (ADR-167)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Each clip's thumbnail is asked of the control plane's gateway in two shapes, an idea from the clip's sound and
+      a scene painted from that idea, and its words are set by the media service on the scene the workflow hands it.
+    why: >-
+      The owner ordered the thumbnail maker as nodes inside the workflow, on the platform's key kept on Cloudflare.
+      The key cannot live in n8n, a painter's letters are the fault its reader looks for, and no n8n node draws text
+      without running code, so the steps are nodes, the model stays behind the one door and the typesetting stays
+      in the service.
+    evidence: >-
+      ADR-167; engine-model/thumbnail.test.ts, n8n-workflow.test.ts and test_clips_thumb.py, red before the code.
+  - kind: decision
+    what: >-
+      The idea is answered sealed for its pass and its clip, and the scene shape paints only an idea it sealed.
+    why: >-
+      A pass is an allowance on the platform's own key; without the seal, whoever reads a run's request inside the
+      engine could have any picture painted on our bill.
+    evidence: >-
+      thumbnail.test.ts refuses another pass's seal, another clip's, a garbled one and a malformed idea.
+  - kind: rejected
+    what: >-
+      Answering the painted scene as base64 inside JSON.
+    why: >-
+      The workflow would need a Convert to File node, a kind its test does not allow, and a third more bytes would
+      cross the Worker; the scene is answered as the picture itself and taken as a file by the HTTP node.
+    evidence: >-
+      The ALLOWED node kinds in n8n-workflow.test.ts; route.test.ts answers a scene with its type, length and
+      nosniff.
+  - kind: rejected
+    what: >-
+      Lending the painter a frame of the rendered clip.
+    why: >-
+      The rendered clip carries burned captions and the hook line, and a painter shown letters paints letters,
+      which the reader then sends back; the frame is made again from the clip's section without them.
+    evidence: >-
+      kinds/clips.py _lend_frame calls render.still with no captions; test_clips_kind holds the still's times.
+  - kind: measurement
+    what: >-
+      Run 291 on the dev engine against a stand-in gateway made three 1080 by 1920 thumbnails of 288 to 302 KB
+      through three idea asks and three scene asks, and two of the three had their words over the speaker's mouth.
+    why: >-
+      Every node of the lane, the binary answer, the hand door and the typesetter are proven without production;
+      looking at the pictures, not only at the result, found what the tests could not.
+    evidence: >-
+      result.json of run 291 names thumb for each clip; the stand-in's log lines; the three pictures copied to the
+      PC and looked at.
+  - kind: decision
+    what: >-
+      The media service moves a thumbnail's words to the other band when the scene's largest face lies under the
+      band the idea asked for more than under the other.
+    why: >-
+      The painter is told to keep the band calm but may not; the face finder already ships with the service for
+      the presenter and answers in milliseconds for nothing. Asking the reader where the face is was rejected as a
+      third model call for the same answer.
+    evidence: >-
+      test_clips_thumb PlaceTest and DressFaceTest red then green; run 310 logged that clips 1 and 3 were set in
+      the lower band, clear of the face, and the pictures show it.
+  - kind: decision
+    what: >-
+      A painted picture counts its paintings and the scene's log line names them, beside the idea's tokens.
+    why: >-
+      What a thumbnail costs is read from the Worker's log (W-187), and the log may keep no word of a clip, so a
+      count is what can be written.
+    evidence: >-
+      cover.test.ts, editor thumbnail.test.ts and engine-model thumbnail.test.ts red then green.
+  - kind: measurement
+    what: >-
+      The deploy of 09d8844 uploaded the Worker and fell at the routes as every deploy has since 2026-11-13, after
+      46 minutes 32 seconds; the smoke run by hand passed 9 of 9.
+    why: >-
+      INF-19 waits on the owner's token permission, so each deploy is checked by hand before anything is built on
+      it.
+    evidence: >-
+      run 49569982830; /api/health on both hosts answered 09d8844.
+  - kind: mistake
+    what: >-
+      A Python script that rewrote four memory files on Windows turned their line endings to CRLF.
+    why: >-
+      Path.write_text writes the platform's line separator; git warned before the commit and the files were turned
+      back with sed and counted. ISSUES ME-230.
+    evidence: >-
+      git's warning that CRLF will be replaced by LF; grep counted no carriage return after the fix.
+```
