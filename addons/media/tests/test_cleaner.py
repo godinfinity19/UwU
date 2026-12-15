@@ -4,6 +4,7 @@ program, and it runs only in the cleaner's container."""
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -136,10 +137,17 @@ class SweepTest(Folder):
         self.assertGreaterEqual(gone, 1)
 
 
+MEDIA = Path(__file__).resolve().parents[1]
+SERVE = 'import sys; from pathlib import Path; from uwu_media import cleaner; cleaner.serve(Path(sys.argv[1]), sys.argv[2:], 2)'
+
+
 class ServeTest(Folder):
     def test_it_says_it_is_alive_and_works_the_jobs_that_arrive(self) -> None:
-        served = threading.Thread(target=cleaner.serve, args=(self.folder, self.tool, 2), daemon=True)
-        served.start()
+        # its own process, as in its container, stopped when the test ends: a thread running `serve` polled on under
+        # every later test in the process, and a test that patched time.sleep heard it (ME-233)
+        served = subprocess.Popen([sys.executable, '-c', SERVE, str(self.folder), *self.tool], cwd=MEDIA, stdout=subprocess.DEVNULL)
+        self.addCleanup(served.wait, 10)
+        self.addCleanup(served.kill)
         self.leave('41-1.wav')
         self.leave('41-2.wav')
         until = time.monotonic() + 15
