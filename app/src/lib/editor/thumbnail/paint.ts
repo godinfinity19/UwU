@@ -19,7 +19,7 @@ import { isThumbnailStyle, PALETTES, THUMBNAIL_STYLES, type ThumbnailStyle, type
  */
 
 /** A change to what the painter or the reader is told here: raise it with the change. */
-export const THUMBNAIL_RULES_VERSION = '2026-12-11.1';
+export const THUMBNAIL_RULES_VERSION = '2026-12-15.1';
 
 const FACES = `KEEP EVERY FACE. This rule comes before every other.
 - Every person in the frame stays exactly who they are: the same face shape and proportions, the same eyes, eyebrows, nose, mouth, teeth, jaw, ears, skin tone and its texture, age, hairline, hair, beard and expression.
@@ -36,20 +36,31 @@ function handsOf(concept: ThumbnailConcept): string {
     : "- Keep each person's pose.";
 }
 
+/**
+ * Where the face and the calm band go, inside the middle square a feed crops a vertical picture to (rows 420 to 1500
+ * of 1920 on Instagram's grid): the words are set there afterwards by the media service (`clips/thumb.py`), at the
+ * same parts of the height. A change here is a change there.
+ */
 function bandOf(concept: ThumbnailConcept): { readonly face: string; readonly calm: string } {
   return concept.band === 'top'
     ? {
-        face: 'Keep the speaker large, their face in the middle of the picture, below its upper quarter.',
-        calm: 'Leave the upper quarter of the picture calm and a little darker, with nothing important in it: words will be set there afterwards.',
+        face: "Keep the speaker large, their face a little below the middle of the picture, between about half and two thirds of its height.",
+        calm: "Leave the band from about a quarter to about two fifths of the picture's height, across its whole width, calm, smooth, out of focus and a little darker, with nothing important in it: words will be set there afterwards.",
       }
     : {
-        face: 'Keep the speaker large, their face in the upper middle of the picture.',
-        calm: 'Leave the lower third of the picture, above its bottom fifth, calm and a little darker, with nothing important in it: words will be set there afterwards.',
+        face: "Keep the speaker large, their face a little above the middle of the picture, between about a quarter and two fifths of its height.",
+        calm: "Leave the band from about three fifths to about three quarters of the picture's height, across its whole width, calm, smooth, out of focus and a little darker, with nothing important in it: words will be set there afterwards.",
       };
 }
 
+/** The workflow's own notes on the picture (`briefs/thumbnail-craft.ts`), told after the faces and the idea and before the look's rules, which they never undo. */
+function craftBlock(craft: string | undefined): string {
+  const notes = craft?.trim();
+  return notes ? `\n\nTHE WORKFLOW'S NOTES\n${notes}` : '';
+}
+
 /** What the painter is told: the faces, the idea, the look. The same words whoever sits in the seat. */
-function thumbnailBrief(concept: ThumbnailConcept, style: ThumbnailStyle): string {
+function thumbnailBrief(concept: ThumbnailConcept, style: ThumbnailStyle, craft: string | undefined): string {
   const band = bandOf(concept);
   return `Make a professional, eye-catching thumbnail for a vertical video, 9:16, from this frame of it: the still picture a viewer sees among many others in a feed. One idea, readable in a second, bigger than life.
 
@@ -60,7 +71,7 @@ THE IDEA
 - ${concept.idea}
 - The place: ${concept.scene}
 - ${concept.prop ? `The speaker holds ${concept.prop}.` : 'The speaker holds nothing new.'}
-- The colours: ${PALETTES[concept.palette]}.
+- The colours: ${PALETTES[concept.palette]}.${craftBlock(craft)}
 
 THE LOOK
 - ${style.look}
@@ -68,18 +79,20 @@ THE LOOK
 - Light the speaker as part of the place: a soft key light on the face, a rim light that lifts them from the background, a natural skin tone. Rich contrast and saturated colour, with a gentle vignette.
 - ${band.face}
 - ${band.calm}
+- Keep the top fifth and the bottom fifth of the picture free of anything important: the platforms lay their names and buttons there.
 - Never add any letter, digit, logo, watermark, caption, sign, frame or border.`;
 }
 
 /**
  * A clip's thumbnail scene painted from one frame, compared with that frame by a model that painted nothing, or held
  * when it was sent back twice. Its refusal to answer is the job's failure: a scene nobody compared is never handed back.
+ * `craft` is the workflow's own notes on the picture (ADR-167), told to the painter and never to the reader.
  */
 export async function paintThumbnailScene(
   model: EditorModel,
-  input: { readonly frame: Uint8Array; readonly type: PictureType; readonly concept: ThumbnailConcept; readonly style: ThumbnailStyleId },
+  input: { readonly frame: Uint8Array; readonly type: PictureType; readonly concept: ThumbnailConcept; readonly style: ThumbnailStyleId; readonly craft?: string },
 ): Promise<EditorResult<PaintedCover>> {
   if (!isThumbnailStyle(input.style)) return editorFail({ kind: 'malformed', detail: 'a style no page offers' });
-  const brief = { brief: thumbnailBrief(input.concept, THUMBNAIL_STYLES[input.style]), rules: THUMBNAIL_RULES_VERSION, readerNote: SILHOUETTE_NOTE };
+  const brief = { brief: thumbnailBrief(input.concept, THUMBNAIL_STYLES[input.style], input.craft), rules: THUMBNAIL_RULES_VERSION, readerNote: SILHOUETTE_NOTE };
   return paintCompared(model, { frame: input.frame, type: input.type, brief });
 }

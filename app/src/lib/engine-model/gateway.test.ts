@@ -25,7 +25,14 @@ vi.mock('@/lib/crypto/encryption', () => ({
 vi.mock('@/lib/editor/router', () => ({ editorFor: async () => state.model, editorReady: () => state.model !== null }));
 vi.mock('@/lib/urls', () => ({ dashboardUrl: () => 'https://dashboard.example.com' }));
 
-const { answerHookAsk, callerAddress, SOUND_MAX_BYTES, withinKnocks } = await import('./gateway');
+const { answerModelAsk, callerAddress, withinKnocks } = await import('./gateway');
+const { SOUND_MAX_BYTES } = await import('./answer');
+type GatewayAnswer = Awaited<ReturnType<typeof answerModelAsk>>;
+/** The JSON an answer carries: every hook is answered in JSON. */
+const bodyOf = (answer: GatewayAnswer): Readonly<Record<string, unknown>> => {
+  if (!('body' in answer)) throw new Error('the gateway answered a picture');
+  return answer.body;
+};
 const { sealPass } = await import('./pass');
 
 const isError = (value: unknown): value is EditorError => typeof value === 'object' && value !== null && 'kind' in value && 'detail' in value;
@@ -78,7 +85,7 @@ beforeEach(() => {
 
 describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
   it('writes a clip\'s hook from its sound and its lines on the platform\'s model, in the media service\'s own shape', async () => {
-    const answer = await answerHookAsk(form(), NOW);
+    const answer = await answerModelAsk(form(), NOW);
     expect(answer).toEqual({
       status: 200,
       body: { n: 2, hook: LINE, destination: 'الحلقة كاملة بالقناة', language: 'ar', held: null, peak: { from: 2, to: 3 } },
@@ -91,14 +98,14 @@ describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
 
   it('hands a line the room held as the plain line: an empty hook and the room\'s own destination', async () => {
     state.model = scripted([draft('اضغط على الرابط'), { kind: 'unavailable', detail: 'overloaded' }, { kind: 'unavailable', detail: 'overloaded' }]);
-    const answer = await answerHookAsk(form(), NOW);
+    const answer = await answerModelAsk(form(), NOW);
     expect(answer.status).toBe(200);
-    expect(answer.body).toMatchObject({ n: 2, hook: '', destination: 'الحلقة كاملة بالقناة', held: 'promise' });
+    expect(bodyOf(answer)).toMatchObject({ n: 2, hook: '', destination: 'الحلقة كاملة بالقناة', held: 'promise' });
   });
 
   it('refuses a request without a pass, with one it cannot open, and with one that ran out, and asks the model nothing', async () => {
     for (const sealed of ['', 'v2.k.iv.tag.data', sealPass(ORG, CONN, NOW - 4 * 60 * 60 * 1000)]) {
-      expect(await answerHookAsk(form({ pass: sealed }), NOW)).toEqual({ status: 401, body: { refused: 'pass' } });
+      expect(await answerModelAsk(form({ pass: sealed }), NOW)).toEqual({ status: 401, body: { refused: 'pass' } });
     }
     expect(state.model?.asks).toEqual([]);
   });
@@ -106,10 +113,10 @@ describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
   it('refuses a pass whose connection is gone, is another organisation\'s, or is no n8n engine', async () => {
     const elsewhere = sealPass(ORG, '44444444-4444-4444-8444-444444444444', NOW);
     const gone = sealPass(ORG, '55555555-5555-4555-8555-555555555555', NOW);
-    expect((await answerHookAsk(form({ pass: elsewhere }), NOW)).status).toBe(403);
-    expect((await answerHookAsk(form({ pass: gone }), NOW)).status).toBe(403);
+    expect((await answerModelAsk(form({ pass: elsewhere }), NOW)).status).toBe(403);
+    expect((await answerModelAsk(form({ pass: gone }), NOW)).status).toBe(403);
     state.db.tables.engine_connections = [{ id: CONN, org_id: ORG, engine: 'make' }];
-    expect(await answerHookAsk(form(), NOW)).toEqual({ status: 403, body: { refused: 'connection' } });
+    expect(await answerModelAsk(form(), NOW)).toEqual({ status: 403, body: { refused: 'connection' } });
     expect(state.model?.asks).toEqual([]);
   });
 
@@ -128,15 +135,15 @@ describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
       [{ lines: JSON.stringify({ ...LINES, lines: [] }) }, 'lines'],
       [{ lines: JSON.stringify({ ...LINES, lines: [{ i: 1, from: 0, to: 2, text: 'x'.repeat(401) }] }) }, 'lines'],
     ];
-    for (const [fields, word] of refusals) expect(await answerHookAsk(form(fields), NOW)).toEqual({ status: 400, body: { refused: word } });
+    for (const [fields, word] of refusals) expect(await answerModelAsk(form(fields), NOW)).toEqual({ status: 400, body: { refused: word } });
     expect(state.model?.asks).toEqual([]);
   });
 
   it('says the seat is empty, or that the writer did not answer, and never hands a line nobody wrote', async () => {
     state.model = null;
-    expect(await answerHookAsk(form(), NOW)).toEqual({ status: 503, body: { refused: 'seat' } });
+    expect(await answerModelAsk(form(), NOW)).toEqual({ status: 503, body: { refused: 'seat' } });
     state.model = scripted([{ kind: 'unauthorized', detail: 'API key not valid' }]);
-    expect(await answerHookAsk(form(), NOW)).toEqual({ status: 502, body: { refused: 'model' } });
+    expect(await answerModelAsk(form(), NOW)).toEqual({ status: 502, body: { refused: 'model' } });
   });
 
   it('keeps every address to its knocks, whatever it carries, and counts another address apart', async () => {
@@ -156,8 +163,8 @@ describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
 
     const sealed = sealPass(ORG, CONN, NOW);
     state.model = null;
-    for (let ask = 0; ask < 20; ask += 1) expect((await answerHookAsk(form({ pass: sealed }), NOW)).status).toBe(503);
-    expect(await answerHookAsk(form({ pass: sealed }), NOW)).toEqual({ status: 429, body: { refused: 'allowance' } });
-    expect((await answerHookAsk(form(), NOW)).status).toBe(503);
+    for (let ask = 0; ask < 20; ask += 1) expect((await answerModelAsk(form({ pass: sealed }), NOW)).status).toBe(503);
+    expect(await answerModelAsk(form({ pass: sealed }), NOW)).toEqual({ status: 429, body: { refused: 'allowance' } });
+    expect((await answerModelAsk(form(), NOW)).status).toBe(503);
   });
 });

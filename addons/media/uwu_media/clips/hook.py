@@ -74,14 +74,15 @@ def burn_encode(seconds: float) -> list[str]:
     return with_ceiling(BURN_ENCODE, ceiling(seconds))
 
 
-def _is_arabic(text: str) -> bool:
+def is_arabic(text: str) -> bool:
+    """Whether a text holds an Arabic letter: a hook line or a thumbnail's words are then set in Cairo."""
     return any('؀' <= char <= 'ۿ' or 'ݐ' <= char <= 'ݿ' for char in text)
 
 
 def _face(text: str) -> tuple[str, float, float]:
     """The style a line is set in, the share of the font size a character takes, and a second row's distance:
     Arabic in Cairo, whose rows take their direction from their own letters; anything else in the English face."""
-    return ('AR', ARABIC_CHAR_WIDTH, ARABIC_ROW_PITCH) if _is_arabic(text) else ('EN', ENGLISH_CHAR_WIDTH, ENGLISH_ROW_PITCH)
+    return ('AR', ARABIC_CHAR_WIDTH, ARABIC_ROW_PITCH) if is_arabic(text) else ('EN', ENGLISH_CHAR_WIDTH, ENGLISH_ROW_PITCH)
 
 
 def _rounded(left: int, top: int, right: int, bottom: int, radius: int) -> str:

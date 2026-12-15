@@ -153,6 +153,12 @@
               "name": "recipe.hooks",
               "value": true,
               "type": "boolean"
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000008e",
+              "name": "recipe.thumbnails",
+              "value": true,
+              "type": "boolean"
             }
           ]
         },
@@ -1046,7 +1052,7 @@
         "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/words",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lend: $('Recipe').first().json.recipe.hooks === true && typeof $('Run requested').first().json.body.model?.pass === 'string' } }) }}",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lend: ($('Recipe').first().json.recipe.hooks === true || $('Recipe').first().json.recipe.thumbnails === true) && typeof $('Run requested').first().json.body.model?.pass === 'string' } }) }}",
         "options": {
           "timeout": 10000
         }
@@ -1763,7 +1769,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        6040,
+        8480,
         340
       ],
       "parameters": {
@@ -1779,7 +1785,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        6100,
+        8540,
         460
       ],
       "parameters": {
@@ -1789,7 +1795,7 @@
         "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/store",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { thumbs: $('Gather the thumbnails').isExecuted ? ($('Gather the thumbnails').first().json.thumbs ?? []) : [] } }) }}",
         "options": {
           "timeout": 10000
         }
@@ -1810,7 +1816,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        6300,
+        8740,
         460
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-00000000000a",
@@ -1840,7 +1846,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        6500,
+        8940,
         460
       ],
       "parameters": {
@@ -1873,7 +1879,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        6640,
+        9080,
         700
       ],
       "parameters": {
@@ -1886,7 +1892,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        6840,
+        9280,
         300
       ],
       "parameters": {
@@ -1902,7 +1908,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        6900,
+        9340,
         460
       ],
       "parameters": {
@@ -1935,7 +1941,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        7120,
+        9560,
         460
       ],
       "onError": "continueRegularOutput",
@@ -2146,7 +2152,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        7340,
+        9780,
         460
       ],
       "parameters": {}
@@ -2677,6 +2683,440 @@
         },
         "options": {}
       }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000a6",
+      "name": "Note: the thumbnails",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        6040,
+        300
+      ],
+      "parameters": {
+        "content": "### Thumbnails: an idea for each clip, painted, and its words set\nWhen the dashboard hands the run the model, each clip that passed its check is heard by the model with Thumbnail craft, which designs one idea: a picture, a place, a palette and two to four words. The idea is painted around the clip's own frame and compared with it, and the media service sets the words on the scene when the clips are kept. A model that does not answer costs only that clip's thumbnail.",
+        "height": 580,
+        "width": 2400,
+        "color": 2
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000008f",
+      "name": "Thumbnails asked for?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6100,
+        460
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000090",
+              "leftValue": "={{ $('Recipe').first().json.recipe.thumbnails }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000091",
+              "leftValue": "={{ $('Run requested').first().json.body.model?.pass ?? '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000092",
+      "name": "Thumbnail craft",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        6300,
+        460
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000093",
+              "name": "idea",
+              "value": "Version 2026-12-15.1, the Long to Shorts workflow's own notes on a thumbnail's idea.\n\nFIND THE PICTURE IN THE CLIP\nListen for the clip's strongest moment, as a hook is found: a turn, a reveal or an admission, a claim that stands alone, a peak of feeling heard in the voice, a question raised before it is answered, stakes made concrete. The feeling the speaker has at that moment is the face the thumbnail shows; its stakes are the place around them.\n\nONE IDEA A VIEWER READS IN A SECOND\n- The picture asks the question the clip answers: it opens a gap and never closes it. Show the stakes, the turn or the question, never the answer or the ending.\n- One subject, the speaker, large. At most one object in their hands, chosen because the clip talks about it or what it stands for. One place.\n- Make the moment bigger than life with the place, the light and the scale, never with a claim: everything shown is said in the clip or is only its setting.\n- The expression must match what the voice feels at the peak; a calm talk never gets a shocked face.\n\nTHE WORDS\n- Two to four words that add what the picture cannot say: the question, the turn, the stakes. Never words that describe what the picture already shows.\n- The speaker's own words when three of them carry the moment, in the speaker's own dialect; otherwise the plainest words a viewer knows.\n- Concrete beats abstract: a person, a number, an object, a feeling.\n\nCOLOUR AND PLACE\n- Choose the palette whose mood is the clip's mood: warm for a confession or a memory, deep and cool for a warning or a mystery, rich red and gold for a fight or a high stake, soft and light for hope.\n- Put the words where the picture is calm: across the top when the face sits low, low when the face sits high.\n\nRead the idea back as a stranger scrolling past: if it does not make you want the answer, design it again.",
+              "type": "string"
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000094",
+              "name": "picture",
+              "value": "Version 2026-12-15.1, the Long to Shorts workflow's own notes on a thumbnail's picture.\n\nTHE SUBJECT\n- The speaker is the brightest, sharpest and most saturated thing in the picture; the place behind is a little darker and softer, so the face reads first on a small screen.\n- Light the face with one soft key light from the side the speaker faces, a gentle fill, and a rim light that separates hair and shoulders from the background. A catch light in the eyes.\n- Natural skin with its own texture: no plastic smoothing, no glow on the skin, no change to the face.\n\nDEPTH AND COMPOSITION\n- Three planes: an element of the place close to the camera and out of focus, the speaker sharp, the place behind with haze and depth of field.\n- The speaker large and centred across, the eyes clear; nothing important at the very edges, where a feed crops.\n- Keep the band where the words will be set smooth, dark and out of focus: an even area with no detail that competes with letters.\n\nCOLOUR AND FINISH\n- One dominant colour family, one supporting, one small accent; rich contrast with deep shadows and clean highlights, never muddy midtones.\n- A photographic, cinematic finish, sharp where the eye lands, like a still from a film's poster.\n- Nothing that reads as text: no letters, numbers, signs, screens with writing, logos, frames or borders.",
+              "type": "string"
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000095",
+              "name": "style",
+              "value": "story",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000096",
+      "name": "Clips to dress",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        6500,
+        460
+      ],
+      "parameters": {
+        "fieldToSplitOut": "body.findings.clips",
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000097",
+      "name": "Clips that passed",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        6700,
+        460
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000098",
+              "leftValue": "={{ $json.dropped === null && Number.isInteger($json.n) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000099",
+      "name": "Sound for the idea",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6900,
+        460
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $json.n }}-sound.ogg",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "sound"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000009a",
+      "name": "Design the idea",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7100,
+        460
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Run requested').first().json.body.model.url }}",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "pass",
+              "value": "={{ $('Run requested').first().json.body.model.pass }}"
+            },
+            {
+              "name": "shape",
+              "value": "idea"
+            },
+            {
+              "name": "n",
+              "value": "={{ $('Clips that passed').item.json.n }}"
+            },
+            {
+              "name": "style",
+              "value": "={{ $('Thumbnail craft').first().json.style }}"
+            },
+            {
+              "name": "craft",
+              "value": "={{ $('Thumbnail craft').first().json.idea }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "sound",
+              "inputDataFieldName": "sound"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000009b",
+      "name": "Ideas to paint",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        7300,
+        460
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000009c",
+              "leftValue": "={{ $json.ok === true && Number.isInteger($json.n) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000009d",
+      "name": "Lend the frame",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7500,
+        460
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $json.n }}-frame.jpg",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "frame"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000009e",
+      "name": "Paint the scene",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7700,
+        460
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Run requested').first().json.body.model.url }}",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "pass",
+              "value": "={{ $('Run requested').first().json.body.model.pass }}"
+            },
+            {
+              "name": "shape",
+              "value": "scene"
+            },
+            {
+              "name": "n",
+              "value": "={{ $('Ideas to paint').item.json.n }}"
+            },
+            {
+              "name": "seal",
+              "value": "={{ $('Ideas to paint').item.json.seal }}"
+            },
+            {
+              "name": "craft",
+              "value": "={{ $('Thumbnail craft').first().json.picture }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "frame",
+              "inputDataFieldName": "frame"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 300000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "scene"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000009f",
+      "name": "Hand the scene",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7900,
+        460
+      ],
+      "parameters": {
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/hand/clip-{{ $('Ideas to paint').item.json.n }}-scene",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "scene",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000a0",
+      "name": "The words to set",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        8100,
+        460
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000a1",
+              "name": "n",
+              "value": "={{ $('Ideas to paint').item.json.n ?? 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000a2",
+              "name": "words",
+              "value": "={{ $('Ideas to paint').item.json.words ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000a3",
+              "name": "band",
+              "value": "={{ $('Ideas to paint').item.json.band ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000a4",
+              "name": "lettering",
+              "value": "={{ $('Ideas to paint').item.json.lettering ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000a5",
+      "name": "Gather the thumbnails",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        8300,
+        460
+      ],
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "thumbs",
+        "options": {}
+      },
+      "alwaysOutputData": true
     }
   ],
   "connections": {
@@ -3113,7 +3553,7 @@
       "main": [
         [
           {
-            "node": "Keep the clips",
+            "node": "Thumbnails asked for?",
             "type": "main",
             "index": 0
           }
@@ -3384,6 +3824,145 @@
         [
           {
             "node": "Find the presenter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Thumbnails asked for?": {
+      "main": [
+        [
+          {
+            "node": "Thumbnail craft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Keep the clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Thumbnail craft": {
+      "main": [
+        [
+          {
+            "node": "Clips to dress",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clips to dress": {
+      "main": [
+        [
+          {
+            "node": "Clips that passed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clips that passed": {
+      "main": [
+        [
+          {
+            "node": "Sound for the idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sound for the idea": {
+      "main": [
+        [
+          {
+            "node": "Design the idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Design the idea": {
+      "main": [
+        [
+          {
+            "node": "Ideas to paint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ideas to paint": {
+      "main": [
+        [
+          {
+            "node": "Lend the frame",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lend the frame": {
+      "main": [
+        [
+          {
+            "node": "Paint the scene",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Paint the scene": {
+      "main": [
+        [
+          {
+            "node": "Hand the scene",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hand the scene": {
+      "main": [
+        [
+          {
+            "node": "The words to set",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "The words to set": {
+      "main": [
+        [
+          {
+            "node": "Gather the thumbnails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gather the thumbnails": {
+      "main": [
+        [
+          {
+            "node": "Keep the clips",
             "type": "main",
             "index": 0
           }

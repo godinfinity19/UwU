@@ -77,7 +77,7 @@ describe('painting a cinematic cover from the frame', () => {
   it('tells the painter to keep every face before anything else, and hands back a cover a second model compared with the frame', async () => {
     const s = seat([passed], [COVER_A]);
     const result = await paintCinematicCover(s.model, { frame: FRAME, type: 'image/jpeg' });
-    expect(result).toEqual({ ok: true, value: { ok: true, bytes: COVER_A, type: 'image/jpeg', painter: 'painter-model', reviewer: 'review-model', rules: COVER_RULES_VERSION } });
+    expect(result).toEqual({ ok: true, value: { ok: true, bytes: COVER_A, type: 'image/jpeg', painter: 'painter-model', reviewer: 'review-model', rules: COVER_RULES_VERSION, paintings: 1 } });
     const brief = s.paints[0]?.instructions ?? '';
     expect(brief.indexOf('KEEP EVERY FACE')).toBeGreaterThanOrEqual(0);
     expect(brief.indexOf('KEEP EVERY FACE')).toBeLessThan(brief.indexOf('THE COVER'));
@@ -96,13 +96,14 @@ describe('painting a cinematic cover from the frame', () => {
     const s = seat([{ same: false, distorted: false, words: false, why: 'the jaw is narrower' }, passed], [COVER_A, COVER_B]);
     const result = await paintCinematicCover(s.model, { frame: FRAME, type: 'image/jpeg' });
     expect(result.ok && result.value.ok ? result.value.bytes : null).toEqual(COVER_B);
+    expect(result.ok ? result.value.paintings : null).toBe(2); // what a cover cost is read from the log by its paintings (W-187)
     expect(s.paints[1]?.instructions).toContain('the jaw is narrower');
   });
 
   it('holds the cover when it is sent back twice, whatever for, and paints no third', async () => {
     const s = seat([{ same: true, distorted: true, words: false, why: 'an extra finger' }, { same: true, distorted: false, words: true, why: 'a caption appeared' }], [COVER_A, COVER_B]);
     const result = await paintCinematicCover(s.model, { frame: FRAME, type: 'image/jpeg' });
-    expect(result).toEqual({ ok: true, value: { ok: false, held: 'likeness', why: 'a caption appeared' } });
+    expect(result).toEqual({ ok: true, value: { ok: false, held: 'likeness', why: 'a caption appeared', paintings: 2 } });
     expect(s.paints).toHaveLength(2);
   });
 

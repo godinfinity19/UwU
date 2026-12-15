@@ -31,6 +31,8 @@ def waiting(run_id: str, n: int = 0) -> str:
 MAY_PASS = 'asked-to-wait'
 """A failure that may pass by itself, as a platform's refusal that it lifts a minute later."""
 LENT_NAME, LENT_BYTES = 'clip-1-sound.ogg', b'OggS a sound of the clip'
+SCENE_PNG, SCENE_JPEG = b'\x89PNG\r\n\x1a\n a painted scene', b'\xff\xd8\xff\xe0 a painted scene'
+"""Pictures a workflow hands a run while it is worked, as Long to Shorts hands a clip's painted thumbnail scene."""
 """A file the kind's second stage lends while the run is worked, as a clips run lends a clip's sound to be heard."""
 
 
@@ -46,6 +48,8 @@ class Three:
         self.refusals: list[str] = []
         self.handed: dict[str, dict] = {}
         """What each stage was handed by its ask, as the stage read it once it was let through."""
+        self.scene: bytes | None = None
+        """The picture the workflow handed for clip 1, as the last stage found it."""
 
     def plan(self, given: dict, measured: dict) -> list[Stage]:
         return [Stage('fetch-info', 5), Stage('render', 30), Stage('store', 1)]
@@ -67,6 +71,8 @@ class Three:
             if self.fail_with:
                 raise self.fail_with
         with work.stage('store'):
+            scene = work.handed_file('clip-1-scene')
+            self.scene = scene.read_bytes() if scene else None
             return {'clips': [{'n': 1}], 'dropped': []}
 
 
@@ -368,6 +374,43 @@ class SteppedRunsTest(unittest.TestCase):
         self.finish()
         self.assertIsNone(self.runs.lent_file('41', LENT_NAME), 'what a run lent goes when it ends')
         self.assertFalse((self.home / 'runs' / '41' / 'lent').exists())
+
+    def test_a_picture_the_workflow_hands_is_kept_for_its_run_while_it_is_worked_and_never_after(self) -> None:
+        self.runs.accept(opening())
+        for name in ('clip-0-scene', 'clip-1-scene.jpg', 'clip-1-scene/..', '../run', 'clip-1-sound.ogg', ''):
+            with self.assertRaises(Refused) as refusal:
+                self.runs.hand('41', name, SCENE_PNG)
+            self.assertEqual(refusal.exception.code, 'bad-request', name)
+        for picture in (b'GIF89a a picture it does not take', b'', b'\x89PNG' + b'x' * runs_module.HANDED_MAX_BYTES):
+            with self.assertRaises(Refused) as refusal:
+                self.runs.hand('41', 'clip-1-scene', picture)
+            self.assertEqual(refusal.exception.code, 'bad-request')
+        with self.assertRaises(Refused) as refusal:
+            self.runs.hand('9', 'clip-1-scene', SCENE_PNG)
+        self.assertEqual(refusal.exception.code, 'not-found', 'a run nobody knows takes nothing')
+        self.runs.hand('41', 'clip-1-scene', SCENE_JPEG)
+        self.runs.hand('41', 'clip-1-scene', SCENE_PNG)  # the same name again replaces it, whatever picture it is
+        self.runs.ask_step('41', 'fetch-info', waiting('41', 1))
+        self.woken_at(1)
+        self.runs.ask_step('41', 'render', waiting('41', 2))
+        self.woken_at(2)
+        self.runs.ask_step('41', 'store', waiting('41', 3))
+        self.finish()
+        self.assertEqual(self.kind.scene, SCENE_PNG)
+        self.assertFalse((self.home / 'runs' / '41' / 'handed').exists(), 'what a run was handed goes when it ends')
+        with self.assertRaises(Refused) as refusal:
+            self.runs.hand('41', 'clip-1-scene', SCENE_PNG)
+        self.assertEqual(refusal.exception.code, 'ended')
+
+    def test_a_run_that_is_not_stepped_is_handed_nothing(self) -> None:
+        self.kind.hold.clear()
+        self.runs.accept(opening(stepped=False))
+        self.assertTrue(self.kind.in_render.wait(5))
+        with self.assertRaises(Refused) as refusal:
+            self.runs.hand('41', 'clip-1-scene', SCENE_PNG)
+        self.assertEqual(refusal.exception.code, 'not-stepped')
+        self.kind.hold.set()
+        self.finish()
 
     def test_a_run_that_is_not_stepped_tries_its_stage_once(self) -> None:
         self.kind.refusals = [MAY_PASS]

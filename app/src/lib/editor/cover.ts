@@ -46,9 +46,10 @@ export type CoverMoment = {
 /** Why a painted cover did not reach the page: it was compared with its frame and sent back each time. */
 export type CoverHolding = 'likeness';
 
+/** `paintings`: how many pictures were painted for it, one or two: what it cost is read from the log by them (W-187). */
 export type PaintedCover =
-  | { readonly ok: true; readonly bytes: Uint8Array; readonly type: PictureType; readonly painter: string; readonly reviewer: string; readonly rules: string }
-  | { readonly ok: false; readonly held: CoverHolding; readonly why: string };
+  | { readonly ok: true; readonly bytes: Uint8Array; readonly type: PictureType; readonly painter: string; readonly reviewer: string; readonly rules: string; readonly paintings: number }
+  | { readonly ok: false; readonly held: CoverHolding; readonly why: string; readonly paintings: number };
 
 const MOMENT_SHAPE: JsonSchema = {
   type: 'object',
@@ -187,9 +188,9 @@ export async function paintCompared(
     if (!read.ok) return read;
     const verdict = read.value.value;
     if (verdict.same && !verdict.distorted && !verdict.words) {
-      return editorOk({ ok: true, bytes: painted.value.bytes, type: painted.value.type, painter: painted.value.model, reviewer: read.value.model, rules: input.brief.rules });
+      return editorOk({ ok: true, bytes: painted.value.bytes, type: painted.value.type, painter: painted.value.model, reviewer: read.value.model, rules: input.brief.rules, paintings: attempt + 1 });
     }
     why = verdict.why;
   }
-  return editorOk({ ok: false, held: 'likeness', why });
+  return editorOk({ ok: false, held: 'likeness', why, paintings: PAINT_ATTEMPTS });
 }
