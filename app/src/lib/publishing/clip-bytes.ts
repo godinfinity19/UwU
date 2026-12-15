@@ -130,16 +130,20 @@ export function takeBytes(held: readonly Uint8Array[], size: number): { readonly
   return { chunk, rest };
 }
 
+/** A clip read a part at a time: `read` hands out the next `size` bytes, `close` lets the engine's stream go. */
+export type PartReader = { readonly read: (size: number) => Promise<Uint8Array>; readonly close: () => Promise<void> };
+
 /**
- * The clip read a part at a time, each of `size(index)` bytes, never more than one part held: an upload sent in parts
- * (TikTok's chunks, Snap's encrypted parts). Ends with an error when the clip ends before its declared length.
+ * The clip read a part at a time, each part's size named when it is read, never more than one part held: an upload
+ * whose platform names each next part (a Page video's windows at Meta, PRD-37). `read` throws `ClipEndedEarly` when
+ * the clip ends before a part is whole.
  */
-export async function* partsOf(clip: ClipBytes, sizes: readonly number[]): AsyncGenerator<Uint8Array> {
+export function partReader(clip: ClipBytes): PartReader {
   const reader = clip.body.getReader();
   let held: Uint8Array[] = [];
   let heldBytes = 0;
-  try {
-    for (const size of sizes) {
+  return {
+    read: async (size) => {
       while (heldBytes < size) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -150,9 +154,21 @@ export async function* partsOf(clip: ClipBytes, sizes: readonly number[]): Async
       const { chunk, rest } = takeBytes(held, size);
       held = rest;
       heldBytes -= size;
-      yield chunk;
-    }
+      return chunk;
+    },
+    close: () => reader.cancel().catch(() => undefined),
+  };
+}
+
+/**
+ * The clip read a part at a time, each of the sizes given, never more than one part held: an upload sent in parts
+ * (TikTok's chunks, Snap's encrypted parts). Ends with an error when the clip ends before its declared length.
+ */
+export async function* partsOf(clip: ClipBytes, sizes: readonly number[]): AsyncGenerator<Uint8Array> {
+  const parts = partReader(clip);
+  try {
+    for (const size of sizes) yield await parts.read(size);
   } finally {
-    await reader.cancel().catch(() => undefined);
+    await parts.close();
   }
 }

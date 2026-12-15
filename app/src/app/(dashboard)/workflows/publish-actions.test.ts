@@ -38,6 +38,7 @@ const state = vi.hoisted(() => ({
     deleteReel: vi.fn(),
     reelPermalink: vi.fn(),
   },
+  pageVideos: { publishPageVideo: vi.fn(), pageVideoProgress: vi.fn() },
   covers: { setReelCover: vi.fn() },
   tests: { createAbTest: vi.fn(), readAbTest: vi.fn() },
   stories: { publishPageStory: vi.fn(), startInstagramStory: vi.fn() },
@@ -70,6 +71,10 @@ vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
 vi.mock('@/lib/meta/reels', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/meta/reels')>()),
   ...state.meta,
+}));
+vi.mock('@/lib/meta/page-videos', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/meta/page-videos')>()),
+  ...state.pageVideos,
 }));
 vi.mock('@/lib/meta/covers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/meta/covers')>()),
@@ -228,9 +233,17 @@ beforeEach(() => {
   state.db.unique = { publications: ['account_id', 'run_id', 'clip_number'] };
   state.role = 'owner';
   state.live.mockReset();
-  for (const fn of [...Object.values(state.engine), ...Object.values(state.meta), ...Object.values(state.covers), ...Object.values(state.tests), ...Object.values(state.stories)]) {
+  for (const fn of [
+    ...Object.values(state.engine),
+    ...Object.values(state.meta),
+    ...Object.values(state.pageVideos),
+    ...Object.values(state.covers),
+    ...Object.values(state.tests),
+    ...Object.values(state.stories),
+  ]) {
     fn.mockReset();
   }
+  state.pageVideos.publishPageVideo.mockResolvedValue({ ok: true, value: { videoId: '888' } });
   state.covers.setReelCover.mockResolvedValue({ ok: true, value: undefined });
   state.tests.createAbTest.mockResolvedValue({ ok: true, value: { id: '777' } });
   state.meta.deleteReel.mockResolvedValue({ ok: true, value: undefined });
@@ -386,19 +399,43 @@ describe('publishClip', () => {
     expect(rowsOf('publications')[0]).toMatchObject({ status: 'processing', error: null, external_id: '555' });
   });
 
-  it('never sends the Page a clip longer than a Reel, and still sends it to Instagram', async () => {
-    const res = await publishClip(request({clip: 2, accountIds: [PAGE, INSTAGRAM], caption: '' }));
+  it('sends the Page a clip longer than a Reel as a Page video, and Instagram the same clip as a Reel (PRD-37)', async () => {
+    const res = await publishClip(request({ clip: 2, accountIds: [PAGE, INSTAGRAM], caption: 'hello' }));
     expect(res).toEqual({
       ok: true,
       value: {
         outcomes: [
-          { accountId: PAGE, status: 'failed', key: 'pub.err.length' },
+          { accountId: PAGE, status: 'processing', key: null },
           { accountId: INSTAGRAM, status: 'processing', key: null },
         ],
       },
     });
     expect(state.meta.publishPageReel).not.toHaveBeenCalled();
+    expect(state.pageVideos.publishPageVideo.mock.calls[0]?.[0]).toMatchObject({ pageId: '1234', description: 'hello', clip: { length: 5 } });
+    expect(rowsOf('publications').find((row) => row.account_id === PAGE)).toMatchObject({
+      status: 'processing',
+      external_id: '888',
+      options: { facebook: expect.objectContaining({ door: 'video' }) },
+    });
     expect(state.meta.startInstagramReel.mock.calls[0]?.[0]).toMatchObject({ instagramId: '17841', auth: { token: 'page-token' } });
+  });
+
+  it('schedules a Page video for Meta to publish at its time, and keeps it as scheduled', async () => {
+    const at = new Date(Date.now() + 3600_000).toISOString();
+    const res = await publishClip({ ...request({ clip: 2, accountIds: [PAGE], caption: 'hello' }), when: { mode: 'schedule', at } });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'scheduled', key: null }] } });
+    expect(state.pageVideos.publishPageVideo.mock.calls[0]?.[0]).toMatchObject({ scheduledAt: Date.parse(at) });
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'scheduled', external_id: '888' });
+  });
+
+  it('refuses a Reel’s own choices on a clip that goes as a Page video, before anything is sent', async () => {
+    for (const chosen of [{ aiLabel: true }, { draft: true }, { abTest: { goal: 'REELS_PLAYS', minutes: 60, versions: [{ title: 'B', description: '' }] } }]) {
+      state.db.tables.publications = [];
+      const res = await publishClip({ ...request({ clip: 2, accountIds: [PAGE], caption: '' }), facebook: { ...facebookOptions(''), ...chosen } });
+      expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'failed', key: 'pub.err.reelOnly' }] } });
+    }
+    expect(state.pageVideos.publishPageVideo).not.toHaveBeenCalled();
+    expect(state.engine.askForClip).not.toHaveBeenCalled();
   });
 
   it('sends the accounts of one request side by side, and answers each in the order they were asked for', async () => {
@@ -654,6 +691,17 @@ describe('advancePublications', () => {
     state.meta.pageReelProgress.mockResolvedValue({ ok: true, value: { state: 'published', permalink: 'https://www.facebook.com/reel/555/', reason: null } });
     await advancePublications(RUN);
     expect(rowsOf('publications')[0]).toMatchObject({ status: 'published', permalink: 'https://www.facebook.com/reel/555/' });
+  });
+
+  it('asks about a Page video through its own door, and keeps its link once Meta published it (PRD-37)', async () => {
+    state.db.tables.publications = [
+      publication({ account_id: PAGE, status: 'processing', container_id: null, external_id: '888', options: { facebook: { ...facebookOptions(''), door: 'video' } } }),
+    ];
+    state.pageVideos.pageVideoProgress.mockResolvedValue({ ok: true, value: { state: 'published', permalink: 'https://www.facebook.com/1234/videos/888/', reason: null } });
+    await advancePublications(RUN);
+    expect(state.pageVideos.pageVideoProgress).toHaveBeenCalledWith('888', { token: 'page-token', appSecret: 'app-secret' });
+    expect(state.meta.pageReelProgress).not.toHaveBeenCalled();
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'published', permalink: 'https://www.facebook.com/1234/videos/888/' });
   });
 
   it('asks Meta nothing about a publication another call moved since it was read, so a container is published once', async () => {

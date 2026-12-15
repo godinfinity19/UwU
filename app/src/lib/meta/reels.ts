@@ -24,8 +24,6 @@ const RUPLOAD_ORIGIN = 'https://rupload.facebook.com';
 /** How long one clip's upload may take in all: tens of megabytes at a slow link, never an hour. */
 const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 
-/** A Page Reel is 3 to 90 seconds long (Meta's Reels publishing guide). */
-export const PAGE_REEL_SECONDS = { min: 3, max: 90 } as const;
 /** An Instagram caption holds 2,200 characters (the Media reference). */
 export const INSTAGRAM_CAPTION_MAX = 2200;
 
@@ -161,7 +159,8 @@ const phaseSchema = z
   })
   .partial();
 
-const reelStatusAnswer = z.object({
+/** A video's `status` and link as Meta reads them back: a Reel's, and a Page video's (`page-videos.ts`). */
+export const reelStatusAnswer = z.object({
   status: z
     .object({
       video_status: z.string().max(40),
@@ -174,7 +173,8 @@ const reelStatusAnswer = z.object({
   permalink_url: z.string().max(500).optional(),
 });
 
-type ReelStatus = NonNullable<z.infer<typeof reelStatusAnswer>['status']>;
+/** Meta's `status` object of a video. */
+export type ReelStatus = NonNullable<z.infer<typeof reelStatusAnswer>['status']>;
 type Phase = z.infer<typeof phaseSchema>;
 
 export type PublishState = 'processing' | 'scheduled' | 'published' | 'draft' | 'failed';
@@ -192,6 +192,12 @@ function stopped(phase: Phase | undefined): boolean {
   return phase?.status === 'error' || Boolean(phase?.error);
 }
 
+/** Whether Meta stopped a video: its status says it failed, a phase stopped, or its publishing did. A Reel's or a Page video's. */
+export function stoppedAtMeta(status: ReelStatus | undefined): boolean {
+  const video = status?.video_status;
+  return Boolean(video && FAILED_VIDEO.has(video)) || phasesOf(status).some(stopped) || status?.publishing_phase?.publish_status === 'error';
+}
+
 /**
  * Where a Page Reel stands, from Meta's `status` object. `publish_status` is what the finish call asked for, not
  * what happened: Meta's own example shows `published` while the file is still arriving (ISSUES BUG-31). A Reel is
@@ -201,15 +207,15 @@ function stopped(phase: Phase | undefined): boolean {
 export function reelStateOf(status: ReelStatus | undefined): PublishState {
   const video = status?.video_status;
   const publishing = status?.publishing_phase;
-  if ((video && FAILED_VIDEO.has(video)) || phasesOf(status).some(stopped) || publishing?.publish_status === 'error') return 'failed';
+  if (stoppedAtMeta(status)) return 'failed';
   if (publishing?.publish_status === 'draft' && video === 'ready') return 'draft';
   if (publishing?.publish_status === 'scheduled') return 'scheduled';
   const done = publishing?.status !== undefined && DONE.has(publishing.status);
   return done && (publishing?.publish_status ?? 'published') === 'published' ? 'published' : 'processing';
 }
 
-/** Meta's own words for why a Page Reel stopped, from the first phase that has them. */
-function reasonOf(status: ReelStatus | undefined): string | null {
+/** Meta's own words for why a video stopped, from the first phase that has them: a Reel's or a Page video's. */
+export function stopReasonOf(status: ReelStatus | undefined): string | null {
   return phasesOf(status).find((phase) => phase?.error?.message)?.error?.message ?? null;
 }
 
@@ -237,7 +243,7 @@ export async function pageReelProgress(videoId: string, auth: MetaAuth): Promise
   return metaOk({
     state,
     permalink: state === 'published' ? facebookLink(read.value.permalink_url) : null,
-    reason: state === 'failed' ? reasonOf(read.value.status) : null,
+    reason: state === 'failed' ? stopReasonOf(read.value.status) : null,
   });
 }
 

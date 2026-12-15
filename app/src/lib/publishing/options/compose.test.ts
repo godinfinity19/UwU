@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { fitsStory, hashtagsIn, mentionsIn, normalizeHandle, normalizeHashtag, scheduleProblem, withHashtags, xWeight } from './compose';
+import { facebookDoor, fitsStory, hashtagsIn, mentionsIn, normalizeHandle, normalizeHashtag, scheduleProblem, withHashtags, xWeight } from './compose';
+
+describe('which of a Page’s doors a clip goes through (PRD-37)', () => {
+  it('sends a clip of three to ninety seconds as a Reel, as the Reels publishing guide takes it', () => {
+    for (const seconds of [3, 61.5, 90]) expect(facebookDoor(seconds)).toBe('reel');
+  });
+
+  it('sends a clip a Reel refuses as a Page video, up to the forty minutes Meta takes', () => {
+    for (const seconds of [1, 2.9, 90.6, 180, 240, 2400]) expect(facebookDoor(seconds)).toBe('video');
+  });
+
+  it('sends nothing longer than forty minutes, shorter than a second, or of a length nobody reported', () => {
+    for (const seconds of [2400.1, 0.5, null]) expect(facebookDoor(seconds)).toBeNull();
+  });
+});
 
 describe('a clip’s length as a story takes it (StoryX)', () => {
   it('takes three to sixty seconds, as Meta’s Stories guide and the IG User Media reference say', () => {

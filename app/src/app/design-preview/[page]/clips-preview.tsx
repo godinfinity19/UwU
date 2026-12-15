@@ -92,9 +92,10 @@ function answerFor(runId: string, read: number): ClipsAnswer {
       return ok(
         view('succeeded', { seq: 420, stages: clipsStages(null) }, {
           clips: [
-            // clip 1 has a small copy, played in the page; clip 3 is of a run that kept none, and opens in a tab
+            // clip 1 has a small copy, played in the page; clip 3 is of a run that kept none, and opens in a tab. Clip 3
+            // lasts three minutes, as the owner's do, so Facebook takes it as a video on the Page, not a Reel (PRD-37)
             { n: 1, seconds: 84.6, bytes: 18_430_000, checks: [], preview: true },
-            { n: 3, seconds: 71.2, bytes: 15_120_000, checks: ['loudness-off', 'voice-not-cleaned'], preview: false },
+            { n: 3, seconds: 184.2, bytes: 36_840_000, checks: ['loudness-off', 'voice-not-cleaned'], preview: false },
           ],
           dropped: [{ n: 2, stage: 'frame', why: 'no-presenter' }],
         }),

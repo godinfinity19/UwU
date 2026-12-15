@@ -1,65 +1,101 @@
 import 'server-only';
 
+import { z } from 'zod';
+
 import type { MessageKey } from '@/lib/messages';
 import { createAbTest, readAbTest } from '@/lib/meta/ab-tests';
 import { setReelCover } from '@/lib/meta/covers';
-import type { MetaAuth } from '@/lib/meta/graph';
-import { deleteReel, PAGE_REEL_SECONDS, pageReelProgress, publishPageReel, reelPermalink, type ReelState } from '@/lib/meta/reels';
+import type { MetaAuth, MetaResult } from '@/lib/meta/graph';
+import { pageVideoProgress, publishPageVideo } from '@/lib/meta/page-videos';
+import { deleteReel, pageReelProgress, publishPageReel, reelPermalink, type ReelState } from '@/lib/meta/reels';
 
-import { withHashtags } from '../options/compose';
+import type { ClipBytes } from '../clip-bytes';
+import { facebookDoor, withHashtags, type FacebookDoor } from '../options/compose';
 import type { FacebookOptions } from '../options/types';
 import { platformLogLine } from '../platform-error';
 import { settlePublication } from '../publications';
 
-import { iso, metaAuthFor, notTakenDown, openClip, refused, unread } from './shared';
+import { iso, keptUnder, metaAuthFor, notTakenDown, openClip, refused, unread } from './shared';
 import type { AdvanceStep, Covers, Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
- * ── A clip as a Facebook Page Reel (ADR-108, ADR-117) ────────────────────────
+ * ── A clip on a Facebook Page: a Reel, or a Page video (ADR-108, ADR-117, PRD-37) ──
  *
- * A Page Reel's title, audience, AI label, draft or time go as Meta names them (`lib/meta/reels.ts`); its cover
- * through the thumbnails edge; an A/B test of its versions through Meta's tests. A Reel scheduled for later is sent
- * now and held by Meta until its time, so one waiting is taken down at Meta. A Page Reel is 3 to 90 seconds.
+ * A clip of 3 to 90 seconds goes up as a Page Reel: its title, audience, AI label, draft or time as Meta names them
+ * (`lib/meta/reels.ts`), and an A/B test of its versions through Meta's tests. A clip a Reel refuses goes up as a
+ * Page video (`lib/meta/page-videos.ts`, up to 40 minutes): its words, title, audience and time, but no draft, test
+ * or AI label, which only a Reel takes, so a clip sent with one of those is refused rather than sent without it. Either
+ * way its cover goes through the thumbnails edge, a clip scheduled for later is sent now and held by Meta until its
+ * time, and one waiting is taken down at Meta. The door a publication went through is kept on its row.
  */
 
-/** Whether a clip's length is one a Page Reel takes; a clip whose length the run did not report is not sent. */
-const fitsPageReel = (seconds: number | null): boolean => seconds !== null && seconds >= PAGE_REEL_SECONDS.min && seconds <= PAGE_REEL_SECONDS.max;
+/** The choices only a Reel takes: a clip that goes as a Page video is refused with one, never sent without it. */
+const reelOnly = (options: FacebookOptions): boolean => options.draft || options.aiLabel || options.abTest !== null;
+
+/** The door a publication went through, as its row keeps it; a Reel kept before Page videos (PRD-37) says nothing. */
+const keptDoor = z.object({ door: z.enum(['reel', 'video']) });
+const doorOf = (kept: unknown): FacebookDoor => keptUnder(kept, 'facebook', keptDoor)?.door ?? 'reel';
+
+/** What a Page's door hands back once it has the clip: the video's id at Meta. */
+type ThroughDoor = (auth: MetaAuth, clip: ClipBytes) => Promise<MetaResult<{ videoId: string }>>;
 
 /**
- * A cover laid on a Page Reel. Its failure never undoes the Reel: the Reel is up, and the page is told why its
- * cover is not. A Page connected before covers were asked for refuses with a permission (ADR-117): connected
- * again, it takes covers.
+ * A cover laid on a Page Reel or Page video, through the Video Thumbnails edge both are videos to. Its failure never
+ * undoes the video: it is up, and the page is told why its cover is not. A Page connected before covers were asked
+ * for refuses with a permission (ADR-117): connected again, it takes covers.
  */
 async function applyCover(videoId: string, image: Uint8Array | null, auth: MetaAuth): Promise<MessageKey | null> {
   if (!image) return null;
   const set = await setReelCover(videoId, image, auth);
   if (set.ok) return null;
-  console.error(`[publishing] Reel ${videoId} did not take its cover: ${platformLogLine(set.error)}`);
+  console.error(`[publishing] Video ${videoId} on a Page did not take its cover: ${platformLogLine(set.error)}`);
   return set.error.kind === 'permission' ? 'pub.note.coverReconnect' : 'pub.note.cover';
 }
 
-/** A Page Reel now, as a draft, or held by Meta until its time; then its cover. */
-async function sendToPage(step: SendStep, options: FacebookOptions, words: string, at: number | null, cover: Uint8Array | null): Promise<PublishOutcome> {
+/** The clip through one of the Page's doors, then its cover; `held` when Meta keeps it until its time. */
+async function throughPage(step: SendStep, held: boolean, cover: Uint8Array | null, send: ThroughDoor): Promise<PublishOutcome> {
   const { orgId, account, clip, settle } = step;
   const auth = metaAuthFor(account);
   if (!auth) return settle('failed', 'pub.err.notSetUp');
   const bytes = await openClip(clip);
   if (!bytes) return settle('failed', 'pub.err.clip');
-  const state: ReelState = options.draft ? 'DRAFT' : at !== null ? 'SCHEDULED' : 'PUBLISHED';
-  const sent = await publishPageReel({
-    pageId: account.externalId,
-    auth,
-    clip: bytes,
-    description: words,
-    state,
-    title: options.title || undefined,
-    scheduledAt: at ?? undefined,
-    audience: { countries: options.countries, minAge: options.minAge },
-    aiLabel: options.aiLabel,
-  });
+  const sent = await send(auth, bytes);
   if (!sent.ok) return refused(orgId, account, sent.error, settle);
   const note = await applyCover(sent.value.videoId, cover, auth);
-  return settle(state === 'SCHEDULED' ? 'scheduled' : 'processing', note, { external_id: sent.value.videoId });
+  return settle(held ? 'scheduled' : 'processing', note, { external_id: sent.value.videoId });
+}
+
+/** A Page Reel now, as a draft, or held by Meta until its time; then its cover. */
+async function sendToPage(step: SendStep, options: FacebookOptions, words: string, at: number | null, cover: Uint8Array | null): Promise<PublishOutcome> {
+  const state: ReelState = options.draft ? 'DRAFT' : at !== null ? 'SCHEDULED' : 'PUBLISHED';
+  return throughPage(step, state === 'SCHEDULED', cover, (auth, clip) =>
+    publishPageReel({
+      pageId: step.account.externalId,
+      auth,
+      clip,
+      description: words,
+      state,
+      title: options.title || undefined,
+      scheduledAt: at ?? undefined,
+      audience: { countries: options.countries, minAge: options.minAge },
+      aiLabel: options.aiLabel,
+    }),
+  );
+}
+
+/** A clip a Reel refuses, as a video on the Page now or held by Meta until its time; then its cover (PRD-37). */
+async function sendPageVideo(step: SendStep, options: FacebookOptions, words: string, at: number | null, cover: Uint8Array | null): Promise<PublishOutcome> {
+  return throughPage(step, at !== null, cover, (auth, clip) =>
+    publishPageVideo({
+      pageId: step.account.externalId,
+      auth,
+      clip,
+      description: words,
+      title: options.title || undefined,
+      scheduledAt: at ?? undefined,
+      audience: { countries: options.countries, minAge: options.minAge },
+    }),
+  );
 }
 
 /**
@@ -122,23 +158,25 @@ async function testOnPage(step: SendStep, options: FacebookOptions, words: strin
   return settle('testing', note, { external_id: controlId, ab_test_id: created.value.id });
 }
 
-function prepare(options: FacebookOptions, covers: Covers): Prepared {
+function prepare(options: FacebookOptions, covers: Covers, door: FacebookDoor): Prepared {
   const words = withHashtags(options.description, options.hashtags);
-  return {
-    words,
-    keep: { facebook: options },
-    send: (step, at) => (options.abTest ? testOnPage(step, options, words, at, covers) : sendToPage(step, options, words, at, covers.main)),
-  };
+  const send: Prepared['send'] =
+    door === 'video'
+      ? (step, at) => sendPageVideo(step, options, words, at, covers.main)
+      : (step, at) => (options.abTest ? testOnPage(step, options, words, at, covers) : sendToPage(step, options, words, at, covers.main));
+  return { words, keep: { facebook: { ...options, door } }, send };
 }
 
 /**
- * A Page Reel Meta holds: written up once Meta has published it, kept waiting while Meta holds it for its time,
- * and failed with Meta's reason in the server's log.
+ * A Page Reel or Page video Meta holds, asked about through the door it went through: written up once Meta has
+ * published it, kept waiting while Meta holds it for its time, and failed with Meta's reason in the server's log.
  */
-async function advancePageReel({ orgId, account, item, now }: AdvanceStep, auth: MetaAuth): Promise<void> {
+async function advanceOnPage({ orgId, account, item, now }: AdvanceStep, auth: MetaAuth): Promise<void> {
   if (!item.external_id) return;
-  const progress = await pageReelProgress(item.external_id, auth);
-  if (!progress.ok) return unread(orgId, account, progress.error, `Reel ${item.external_id} could not be read from Meta`);
+  const door = doorOf(item.options);
+  const what = door === 'video' ? 'Page video' : 'Reel';
+  const progress = door === 'video' ? await pageVideoProgress(item.external_id, auth) : await pageReelProgress(item.external_id, auth);
+  if (!progress.ok) return unread(orgId, account, progress.error, `${what} ${item.external_id} could not be read from Meta`);
   const { state, permalink, reason } = progress.value;
   if (state === 'published') {
     await settlePublication(orgId, item.id, { status: 'published', permalink, published_at: iso(now) });
@@ -146,7 +184,7 @@ async function advancePageReel({ orgId, account, item, now }: AdvanceStep, auth:
     await settlePublication(orgId, item.id, { status: 'draft', error: null });
   } else if (state === 'failed') {
     // Meta's own words go to the server's log; the page reads ours (ADR-108)
-    console.error(`[publishing] Meta did not publish Reel ${item.external_id} on its Page: ${reason ?? 'it gave no reason'}`);
+    console.error(`[publishing] Meta did not publish ${what} ${item.external_id} on its Page: ${reason ?? 'it gave no reason'}`);
     await settlePublication(orgId, item.id, { status: 'failed', error: 'pub.err.rejected' });
   }
 }
@@ -170,16 +208,18 @@ export const facebookChannel: PublishingChannel = {
   holds: 'platform',
   prepare: (delivery, clip) => {
     if (!delivery.facebook) return 'pub.err.noOptions';
-    if (!fitsPageReel(clip.seconds)) return 'pub.err.length';
-    return prepare(delivery.facebook, delivery.covers);
+    const door = facebookDoor(clip.seconds);
+    if (!door) return 'pub.err.length';
+    if (door === 'video' && reelOnly(delivery.facebook)) return 'pub.err.reelOnly';
+    return prepare(delivery.facebook, delivery.covers, door);
   },
-  // a Page Reel is asked about on every call: Meta sets no pace for it
+  // a Page Reel or Page video is asked about on every call: Meta sets no pace for it
   readyToAsk: () => true,
   advance: async (step) => {
     const auth = metaAuthFor(step.account);
     if (!auth) return;
     if (step.item.status === 'testing') await advanceTest(step, auth);
-    else await advancePageReel(step, auth);
+    else await advanceOnPage(step, auth);
   },
   takeDown: async (account, externalId) => {
     const auth = metaAuthFor(account);

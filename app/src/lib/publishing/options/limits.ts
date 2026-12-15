@@ -24,6 +24,14 @@ export const FACEBOOK = {
   abMinutesMax: 7 * 24 * 60,
   /** a thumbnail on the Video Thumbnails edge: 10 MB at most */
   coverMaxBytes: 10 * 1024 * 1024,
+  /** a Page Reel: 3 to 90 seconds (the Reels publishing guide; error 1363128) */
+  reelSeconds: { min: 3, max: 90 },
+  /**
+   * a Page video, where a clip a Reel refuses goes (`/{page-id}/videos`, PRD-37): 1 second to 40 minutes and 2 GB
+   * (Meta's video error codes 1363026 and 1363023, read 2026-12-15)
+   */
+  videoSeconds: { min: 1, max: 40 * 60 },
+  videoBytesMax: 2 * 1024 * 1024 * 1024,
 } as const;
 
 /** What an A/B test is judged by: the goals Meta lists that a Reel is measured on. */

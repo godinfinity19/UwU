@@ -15717,3 +15717,58 @@ entries:
     evidence: >-
       tests/test_clips_kind.py before this change.
 ```
+
+## 2026-12-15 · claude/storyx · A long clip to a Facebook Page as a Page video, and a privacy sentence the lanes outgrew
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A clip a Reel refuses goes to the Page as a Page video through the chunked upload of /videos on Meta's video
+      host, chosen by one rule the window and the server read (facebookDoor).
+    why: >-
+      The owner's rule that a constraint routes a clip and never blocks a use, and his clips now last three minutes;
+      the chunked upload is the one the Page videos reference names, and that reference takes a Page token. ADR-168.
+    evidence: >-
+      docs/research/facebook-captions-long-video.md, read on Meta's pages on 2026-12-15; commit 32735b6.
+  - kind: rejected
+    what: >-
+      The Resumable Upload API, file_url, the whole clip as source, and sending a long clip without its Reel-only
+      choices.
+    why: >-
+      The first needs a User token we never keep, the second a public address we never hand out, the third holds the
+      clip whole in a 128 MB isolate, and the last publishes something other than what was chosen.
+    evidence: >-
+      ADR-108 and ADR-106; Meta's publishing guide names a User access token.
+  - kind: mistake
+    what: >-
+      The hook lane (ADR-166) and the thumbnail lane (ADR-167), built earlier today, hand the model a clip's sound,
+      its numbered caption lines and a clean frame, and the privacy policy's writer paragraph was not read beside
+      that code.
+    why: >-
+      The paragraph still says a small copy of a clip goes for two purposes and that the clip and a cover's frame
+      are all that is sent; legal-pages.test.tsx passed because it looks for Google's name, not for what is sent.
+      ISSUES ME-234, PRD-57.
+    evidence: >-
+      app/src/app/(site)/privacy/page.tsx, the writer paragraph; app/src/lib/engine-model/hook.ts reads lines from
+      the request; story-hook.ts took lines in commit 04cb31d.
+  - kind: decision
+    what: >-
+      Register the gap as PRD-57 and leave the privacy policy as it is until the owner reads the sentences and gives
+      his word, rather than rewrite it now.
+    why: >-
+      A legal sentence changes only with the owner's word after it is quoted to him; only customer zero runs the
+      template today, so no other customer is affected before he answers.
+    evidence: >-
+      The template is soon for every connection whose engine does not hold the run workflow (checkClipsReady).
+  - kind: measurement
+    what: >-
+      The whole app suite passed (2,617 tests in 242 files), with tsc, next lint and the dead-class check; the UI gate
+      passed on a placeholder build: contrast 352 checked, dialogs 92 and pages 704, with no finding.
+    why: >-
+      The panel, the dialog and the review changed, so the gate's contrast and dialogs groups run before the deploy
+      (ME-200), and the window's new faces got their lines in DIALOGS.
+    evidence: >-
+      vitest, tsc, next lint and scripts/check-dead-classes.mjs on this tree; npm run ui:check on a build with the two
+      placeholders.
+```

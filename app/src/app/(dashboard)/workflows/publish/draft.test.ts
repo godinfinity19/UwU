@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { VIMEO_PRIVACY, type VimeoPrivacy } from '@/lib/publishing/options/limits';
+import { FACEBOOK, VIMEO_PRIVACY, type VimeoPrivacy } from '@/lib/publishing/options/limits';
 
 import {
   AB_DURATIONS,
@@ -14,7 +14,9 @@ import {
   defaultVimeo,
   defaultX,
   defaultYouTube,
+  facebookAsSent,
   facebookCount,
+  facebookFits,
   finishedInApp,
   instagramCounts,
   splitTyped,
@@ -68,7 +70,8 @@ const build = (
   hasCover = false,
   hasPinterestCover = true,
   vimeoViews: readonly VimeoPrivacy[] = VIMEO_PRIVACY,
-) => buildRequest(value, { runId: RUN, clip: 2, accounts, nowMs: NOW, hasCover, hasPinterestCover, vimeoViews });
+  pageVideo = false,
+) => buildRequest(value, { runId: RUN, clip: 2, accounts, nowMs: NOW, hasCover, hasPinterestCover, vimeoViews, pageVideo });
 
 describe('addTag', () => {
   it('adds a hashtag as typed, without its mark, once, whatever its case', () => {
@@ -157,6 +160,23 @@ describe('buildRequest', () => {
     expect(build(draft({ when: { mode: 'schedule', local: asTyped(NOW + 5 * 60_000) } }))).toEqual({ ok: false, key: 'pub.when.tooSoon' });
     expect(build(draft({ when: { mode: 'schedule', local: asTyped(NOW + 30 * 86_400_000) } }))).toEqual({ ok: false, key: 'pub.when.tooFar' });
     expect(build(draft({ when: { mode: 'schedule', local: '' } }))).toEqual({ ok: false, key: 'pub.err.when' });
+  });
+
+  it('sends a clip that goes to the Page as a video without the Reel’s own choices, as its panel shows them (PRD-37)', () => {
+    const reelChoices = { aiLabel: true, draft: true, abTest: { goal: 'REELS_PLAYS' as const, minutes: 60, versions: [{ title: 'B', description: '' }] } };
+    const value = draft({ facebook: { ...defaultFacebook(), title: 'Long', ...reelChoices } });
+    const asVideo = build(value, [PAGE], false, true, VIMEO_PRIVACY, true);
+    expect(asVideo.ok && asVideo.request.facebook).toMatchObject({ title: 'Long', aiLabel: false, draft: false, abTest: null });
+    const asReel = build(value, [PAGE]);
+    expect(asReel.ok && asReel.request.facebook).toMatchObject(reelChoices);
+  });
+
+  it('judges a Page video by what it sends: a version past the limits stops a Reel, never a Page video, which sends no test (PRD-37)', () => {
+    const versions = [{ title: 'x'.repeat(FACEBOOK.titleMax + 1), description: '' }];
+    const testing = { ...defaultFacebook(), abTest: { goal: 'REELS_PLAYS' as const, minutes: 60, versions } };
+    expect(facebookFits(facebookAsSent(testing, false))).toBe(false);
+    expect(facebookFits(facebookAsSent(testing, true))).toBe(true);
+    expect(facebookAsSent(testing, false)).toBe(testing);
   });
 
   it('refuses details past what a platform takes, and names the platform', () => {

@@ -166,6 +166,17 @@ export function facebookFits(options: FacebookOptions): boolean {
   return versionsFit && inRange && test.versions.length >= 1 && test.versions.length <= FACEBOOK.abVersionsMax - 1;
 }
 
+/** The choices only a Reel takes, off: a clip that goes to a Page as a video is sent without them, as its panel shows. */
+const REEL_CHOICES_OFF = { aiLabel: false, draft: false, abTest: null } as const satisfies Partial<FacebookOptions>;
+
+/**
+ * A Page's options as they will be sent, which is what the request and the review judge: a clip that goes to the Page
+ * as a video (`facebookDoor`, PRD-37) goes without the Reel's own choices, whatever the draft still holds of them.
+ */
+export function facebookAsSent(options: FacebookOptions, pageVideo: boolean): FacebookOptions {
+  return pageVideo ? { ...options, ...REEL_CHOICES_OFF } : options;
+}
+
 /** Whether an Instagram Reel's details are within what Instagram takes. */
 export function instagramFits(options: InstagramOptions): boolean {
   const counts = instagramCounts(options);
@@ -361,6 +372,8 @@ export function buildRequest(
     readonly hasPinterestCover: boolean;
     /** the privacy views every Vimeo account turned on allows, as read when the window opened */
     readonly vimeoViews: readonly VimeoPrivacy[];
+    /** whether a Page takes this clip as a video, not a Reel (`facebookDoor`, PRD-37): its panel shows the Reel's own choices off */
+    readonly pageVideo: boolean;
   },
 ): Built {
   const usable = new Map(context.accounts.filter((account) => !account.blocked).map((account) => [account.id, account]));
@@ -370,7 +383,7 @@ export function buildRequest(
   const pinterestIds = accountIds.filter((id) => usable.get(id)?.platform === 'pinterest');
   const pinContext = { accountIds: pinterestIds, hasCover: context.hasPinterestCover };
 
-  const facebook = on.has('facebook') ? { ...draft.facebook, cover: context.hasCover } : null;
+  const facebook = on.has('facebook') ? { ...facebookAsSent(draft.facebook, context.pageVideo), cover: context.hasCover } : null;
   if (facebook && !facebookFits(facebook)) return { ok: false, ...overLimit('Facebook') };
   const instagram = on.has('instagram') ? draft.instagram : null;
   if (instagram && !instagramFits(instagram)) return { ok: false, ...overLimit('Instagram') };
