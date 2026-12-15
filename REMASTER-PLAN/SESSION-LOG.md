@@ -15598,3 +15598,28 @@ entries:
     evidence: >-
       git's warning that CRLF will be replaced by LF; grep counted no carriage return after the fix.
 ```
+
+## 2026-12-15 · claude/storyx · A test that skipped the wrong class, caught by the deploy
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      An edit block that inserted a test class before a decorated one moved that class's skip decorator onto the new
+      class, so the old class ran without ffmpeg on GitHub's runner and the deploy stopped before its build.
+    why: >-
+      The block was anchored on the class line, not on its decorator, and ffmpeg is on this PC, so the local suite
+      passed. ISSUES ME-231.
+    evidence: >-
+      Deploy run 49585829061 failed at the node-only suites with FileNotFoundError for ffmpeg in two DressTest
+      tests; production stayed on 09d8844.
+  - kind: measurement
+    what: >-
+      The runner's failure was made again on this PC by running the media suite with ffmpeg taken off the PATH, the
+      same two errors; after the fix the suite passed that way (541, 55 skipped) and with ffmpeg.
+    why: >-
+      A loop that goes red on the fault itself is what tells a fix from a guess.
+    evidence: >-
+      A scratch runner that drops the ffmpeg folder from PATH before unittest starts; memory, batch and egress
+      suites passed too.
+```
