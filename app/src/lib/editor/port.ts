@@ -24,11 +24,18 @@ export type EditorRole = 'write' | 'review';
 /** The pictures the seat looks at and paints: what a browser draws and every platform takes. */
 export type PictureType = 'image/jpeg' | 'image/png';
 
-/** One thing put in front of the model: words, a clip it watches and hears (an MP4, held whole), or a picture it looks at. */
+/** The sound the seat hears without a picture: a clip's own sound as the media service lends it, Ogg Opus (ADR-166). */
+export type SoundType = 'audio/ogg';
+
+/**
+ * One thing put in front of the model: words, a clip it watches and hears (an MP4, held whole), a picture it looks
+ * at, or a clip's sound alone, which is far smaller than the clip and is all a hook needs to be heard (ADR-166).
+ */
 export type EditorPart =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'clip'; readonly bytes: Uint8Array }
-  | { readonly kind: 'picture'; readonly bytes: Uint8Array; readonly type: PictureType };
+  | { readonly kind: 'picture'; readonly bytes: Uint8Array; readonly type: PictureType }
+  | { readonly kind: 'sound'; readonly bytes: Uint8Array; readonly type: SoundType };
 
 /** The shape an answer must have, as JSON Schema. Lengths are never left to it: the room checks them itself. */
 export type JsonSchema = Readonly<Record<string, unknown>>;

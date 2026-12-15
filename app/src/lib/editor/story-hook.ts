@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { askFor, HEARD_SHAPE, heardAnswer, saidPart, sourceOf, Tally, type ClipToRead, type Heard } from './ask';
 import { CONSTITUTION } from './constitution';
 import { fitHook, HOOK, lineLanguageOf, type HookHolding, type HookLanguage } from './hook-fit';
-import { editorFail, editorOk, type EditorModel, type EditorResult, type EditorUsage, type JsonSchema } from './port';
+import { editorFail, editorOk, type EditorModel, type EditorPart, type EditorResult, type EditorUsage, type JsonSchema } from './port';
 import type { WrittenBy } from './words';
 
 export { burnableHook, HOOK, HOOK_LANGUAGES, type HookHolding, type HookLanguage } from './hook-fit';
@@ -25,10 +25,15 @@ export { burnableHook, HOOK, HOOK_LANGUAGES, type HookHolding, type HookLanguage
  * is a clip; the rules are the same words for both.
  *
  * The clip is all of a customer's that the model is handed (ADR-138).
+ *
+ * The engine's own workflow asks for a clip's hook through the model's gateway while its run is worked (ADR-166):
+ * it hands the clip's sound and its caption lines, numbered, and its own craft for finding the strongest moment.
+ * The writer then names that moment by its lines before it writes, and the craft is told inside the task, before
+ * the room's own rules, which no craft undoes: the code below checks the line whatever the writer was told.
  */
 
 /** A change to what the writer or the second reader is told here: raise it with the change. */
-export const HOOK_RULES_VERSION = '2026-12-08.1';
+export const HOOK_RULES_VERSION = '2026-12-15.1';
 
 /** Where a story stands in what its run made: a part of one passage, or a highlight of its own. */
 export type StoryPlace = { readonly kind: 'part'; readonly n: number; readonly of: number } | { readonly kind: 'highlight' };
@@ -36,7 +41,22 @@ export type StoryPlace = { readonly kind: 'part'; readonly n: number; readonly o
 /** Where a hook's clip stands: a story's place, or a clip of a clips run, each a moment of its own (ADR-152). */
 export type HookPlace = StoryPlace | { readonly kind: 'clip' };
 
-export type HookInput = { readonly clip: ClipToRead; readonly place: HookPlace };
+/** One caption line of a clip, numbered from one, with its seconds on the clip's own clock (ADR-166). */
+export type ClipLine = { readonly i: number; readonly from: number; readonly to: number; readonly text: string };
+
+/** A clip's strongest moment, named by the numbers of its first and last caption lines. */
+export type Peak = { readonly from: number; readonly to: number };
+
+export type HookInput = {
+  readonly clip: ClipToRead;
+  readonly place: HookPlace;
+  /** the clip's caption lines, when its workflow lent them: the writer names the strongest moment by them */
+  readonly lines?: readonly ClipLine[];
+  /** how the workflow wants the strongest moment found and the line made: told inside the task, under the room's rules */
+  readonly craft?: string;
+  /** the clip's length in seconds, when its run said it: the writer is told how long the clip is */
+  readonly seconds?: number;
+};
 
 export type StoryHook = {
   /** the writer's line, passed by the room and a second reader; null when the story takes the plain line */
@@ -48,6 +68,8 @@ export type StoryHook = {
   readonly held: HookHolding | null;
   /** who wrote, when a writer did: what one provider writes may never train another's model (ADR-104) */
   readonly by: WrittenBy | null;
+  /** the clip's strongest moment by its lines, when it was given lines and named lines it has */
+  readonly peak: Peak | null;
   readonly usage: EditorUsage;
 };
 
@@ -76,7 +98,7 @@ export function destinationOf(place: HookPlace, language: HookLanguage): string 
 
 /** The plain line: our words alone, for a clip whose writer could not answer or whose line was held. */
 export function plainHook(place: HookPlace, language: HookLanguage): StoryHook {
-  return { hook: null, destination: destinationOf(place, language), language, held: null, by: null, usage: { input: 0, output: 0 } };
+  return { hook: null, destination: destinationOf(place, language), language, held: null, by: null, peak: null, usage: { input: 0, output: 0 } };
 }
 
 
@@ -84,7 +106,8 @@ const WRITE_TOKENS = 8192;
 const REWRITE_TOKENS = 1024;
 const REVIEW_TOKENS = 1024;
 
-const draftAnswer = z.object({ heard: heardAnswer, hook: z.unknown() });
+const draftAnswer = z.object({ heard: heardAnswer, hook: z.unknown(), peak: z.unknown().optional() });
+const peakAnswer = z.object({ from: z.number().int(), to: z.number().int(), why: z.string().max(600) });
 const rewriteAnswer = z.object({ hook: z.unknown() });
 const reviewAnswer = z.object({ faithful: z.boolean(), safe: z.boolean(), why: z.string().max(600) });
 
@@ -94,12 +117,52 @@ const nounOf = (place: HookPlace): Noun => (place.kind === 'clip' ? 'clip' : 'st
 /** The label the clip's words are handed under (`saidPart`). */
 const labelOf = (noun: Noun): 'STORY' | 'CLIP' => (noun === 'clip' ? 'CLIP' : 'STORY');
 
-function draftShape(noun: Noun): JsonSchema {
+const PEAK_SHAPE: JsonSchema = {
+  type: 'object',
+  properties: {
+    from: { type: 'integer', description: 'The number of the first caption line of the strongest moment.' },
+    to: { type: 'integer', description: 'The number of its last caption line.' },
+    why: { type: 'string', description: 'One short sentence: why this moment is the strongest.' },
+  },
+  required: ['from', 'to', 'why'],
+};
+
+/** What the writer answers. With lines, the strongest moment comes before the hook, so it is chosen before it is written. */
+function draftShape(noun: Noun, peak: boolean): JsonSchema {
+  const hook = { type: 'string', description: `The hook: at most three words, burned into the ${noun} under its captions.` };
   return {
     type: 'object',
-    properties: { heard: HEARD_SHAPE, hook: { type: 'string', description: `The hook: at most three words, burned into the ${noun} under its captions.` } },
-    required: ['heard', 'hook'],
+    properties: peak ? { heard: HEARD_SHAPE, peak: PEAK_SHAPE, hook } : { heard: HEARD_SHAPE, hook },
+    required: peak ? ['heard', 'peak', 'hook'] : ['heard', 'hook'],
   };
+}
+
+const tenths = (value: number): string => value.toFixed(1);
+
+/** The clip's caption lines as the writer reads them: each with its number and its seconds on the clip's clock. */
+function linesPart(lines: readonly ClipLine[]): EditorPart {
+  const listed = lines.map((line) => `${line.i}. [${tenths(line.from)} to ${tenths(line.to)}] ${line.text}`).join('\n');
+  return { kind: 'text', text: `THE CLIP'S CAPTION LINES, numbered, each with its seconds on the clip's own clock:\n${listed}` };
+}
+
+/** What the writer is handed: the clip or its sound when it hears, and its numbered lines when there are any. */
+function partsOf(model: EditorModel, input: HookInput): EditorPart[] | null {
+  const heard = sourceOf(model, input.clip);
+  if (input.lines && input.lines.length > 0) {
+    const lines = linesPart(input.lines);
+    return heard && heard.kind !== 'text' ? [heard, lines] : [lines];
+  }
+  return heard ? [heard] : null;
+}
+
+/** The strongest moment the writer named, or null when it names lines the clip does not have. */
+function peakOf(raw: unknown, lines: readonly ClipLine[] | undefined): Peak | null {
+  if (!lines || lines.length === 0) return null;
+  const parsed = peakAnswer.safeParse(raw);
+  if (!parsed.success) return null;
+  const { from, to } = parsed.data;
+  const numbers = new Set(lines.map((line) => line.i));
+  return from <= to && numbers.has(from) && numbers.has(to) ? { from, to } : null;
 }
 const REWRITE_SHAPE: JsonSchema = { type: 'object', properties: { hook: { type: 'string' } }, required: ['hook'] };
 const REVIEW_SHAPE: JsonSchema = {
@@ -139,26 +202,45 @@ function hookRules(language: HookLanguage | 'any', noun: Noun): string {
 - No hashtags, no @ names, no emoji, no quotation marks around the line. It is burned into the picture, which draws letters, digits and punctuation only.`;
 }
 
+/** How long a clip is, in the words the writer is told; a minute to a minute and a half when its run did not say. */
+function lengthOf(seconds: number | undefined): string {
+  if (seconds === undefined || !Number.isFinite(seconds) || seconds <= 0) return 'a minute to a minute and a half';
+  const minutes = Math.round(seconds / 60);
+  return minutes <= 1 ? 'about a minute' : `about ${minutes} minutes`;
+}
+
 /** What the clip is, as the writer is told it: a story where stories go, a clip where short videos go. */
-function whatItIs(place: HookPlace): string {
+function whatItIs(place: HookPlace, seconds?: number): string {
   if (place.kind === 'clip') {
-    return `This clip is a short vertical video of a minute to a minute and a half, posted as a Reel, a YouTube Short or a TikTok video, and cut from a longer video. ${placeOf(place).where}`;
+    return `This clip is a short vertical video of ${lengthOf(seconds)}, posted as a Reel, a YouTube Short or a TikTok video, and cut from a longer video. ${placeOf(place).where}`;
   }
   return `This clip is a story: a vertical video of at most a minute, posted as a story on a Facebook Page or an Instagram account, and cut from a longer video. ${placeOf(place).where}`;
 }
 
-/** What the writer is asked first: hear the clip, say what it heard, write its hook. */
-function hookInstructions(place: HookPlace): string {
+/** The workflow's craft, told inside the task and before the room's own rules (ADR-166). */
+const craftOf = (craft: string | undefined): string => (craft?.trim() ? `HOW THIS WORKFLOW WANTS IT DONE\n${craft.trim()}\n\n` : '');
+
+/**
+ * What the writer is asked first: hear the clip, say what it heard, write its hook. Given the clip's lines, it also
+ * names the clip's strongest moment by them, and builds the hook from that moment.
+ */
+function hookInstructions(input: HookInput): string {
+  const { place } = input;
   const noun = nounOf(place);
+  const lined = Boolean(input.lines && input.lines.length > 0);
+  const steps = lined
+    ? `3. Find the ${noun}'s strongest moment: the run of one to four of its caption lines a viewer would least want to miss. Name it by the numbers of its first and last lines, and say in one short sentence why it is the strongest.
+4. Write its hook from that moment: one line burned into the picture under its captions, read in the first second, that makes a viewer stay with this ${noun} and want ${placeOf(place).goal}.`
+    : `3. Write its hook: one line burned into the picture under its captions, read in the first second, that makes a viewer stay with this ${noun} and want ${placeOf(place).goal}.`;
   return `${CONSTITUTION}
 
 YOUR TASK NOW
-${whatItIs(place)}
+${whatItIs(place, input.seconds)}
 1. Hear the ${noun}. Write down what is said, word for word, in the language it is said in. Do not tidy it, do not translate it, do not add to it. Where you cannot make a word out, write [?] in its place.
 2. In one or two sentences, say what the ${noun} is about.
-3. Write its hook: one line burned into the picture under its captions, read in the first second, that makes a viewer stay with this ${noun} and want ${placeOf(place).goal}.
+${steps}
 
-${hookRules('any', noun)}
+${craftOf(input.craft)}${hookRules('any', noun)}
 
 Answer with JSON only, in the shape you were given.`;
 }
@@ -250,12 +332,13 @@ async function rewrite(model: EditorModel, again: Again, tally: Tally): Promise<
 export async function writeStoryHook(model: EditorModel, input: HookInput): Promise<EditorResult<StoryHook>> {
   // the writer is told the place, so a place no run can give would be told to it as a fact
   if (!isPlace(input.place)) return editorFail({ kind: 'malformed', detail: 'a place no run can give' });
-  const source = sourceOf(model, input.clip);
-  if (!source) return editorFail({ kind: 'malformed', detail: 'nothing to write from: no clip this model can hear, and no words of it' });
+  const parts = partsOf(model, input);
+  if (!parts) return editorFail({ kind: 'malformed', detail: 'nothing to write from: no clip this model can hear, and no words of it' });
   const noun = nounOf(input.place);
+  const lined = Boolean(input.lines && input.lines.length > 0);
 
   const tally = new Tally();
-  const draft = await askFor(model, { role: 'write', instructions: hookInstructions(input.place), parts: [source], schema: draftShape(noun), maxOutputTokens: WRITE_TOKENS }, draftAnswer, tally);
+  const draft = await askFor(model, { role: 'write', instructions: hookInstructions(input), parts, schema: draftShape(noun, lined), maxOutputTokens: WRITE_TOKENS }, draftAnswer, tally);
   if (!draft.ok) return draft;
   const { heard } = draft.value.value;
   const language = lineLanguageOf(heard.language);
@@ -285,6 +368,7 @@ export async function writeStoryHook(model: EditorModel, input: HookInput): Prom
     language,
     held: result.ok ? null : result.holding,
     by,
+    peak: peakOf(draft.value.value.peak, input.lines),
     usage: tally.total,
   });
 }

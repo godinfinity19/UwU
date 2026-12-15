@@ -187,7 +187,10 @@ function ClipsMade({
         </p>
         {publishable && shown.length > 0 ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <HookLines runId={runId} noun={stories ? 'story' : 'clip'} made={shown.map((clip) => clip.n)} hooks={hooks} reload={reload} />
+            {/* a run whose workflow drew every clip's hook in its render is offered no second line (ADR-166) */}
+            {shown.every((clip) => clip.hooked === true) ? null : (
+              <HookLines runId={runId} noun={stories ? 'story' : 'clip'} made={shown.map((clip) => clip.n)} hooks={hooks} reload={reload} />
+            )}
             {stories ? <PublishStories runId={runId} clips={shown} publishing={publishing} version={version} /> : null}
           </div>
         ) : null}

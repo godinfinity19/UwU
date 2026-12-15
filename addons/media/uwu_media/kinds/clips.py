@@ -450,7 +450,7 @@ def _lend(clip: Clip, lent: Path, log: Path) -> None:
     a moment can be named by its lines. A sound that cannot be cut costs the clip its hook line and nothing else."""
     assert clip.plan is not None
     try:
-        render.heard(clip.folder / 'src.mkv', lent / f'clip-{clip.n}-sound.wav', clip.plan.intervals, log=log)
+        render.heard(clip.folder / 'src.mkv', lent / f'clip-{clip.n}-sound.ogg', clip.plan.intervals, log=log)
     except Failed:
         return
     lines = [{'i': i, 'from': event['start'], 'to': event['end'], 'text': event.get('ar') or event.get('en') or ''}

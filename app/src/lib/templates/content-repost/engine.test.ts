@@ -256,6 +256,17 @@ describe('askToStart', () => {
     expect(Object.keys((bodyOf(calls[1]) as { input: object }).input)).toEqual(['link', 'quality', 'count']);
   });
 
+  it('hands a run the model\'s gateway and its pass beside its input, never inside what the media service reads (ADR-166)', async () => {
+    respond(() => json({ runId: '42' }, 202));
+    const model = { url: 'https://dashboard.example.com/api/engine-model', pass: 'v2.k.iv.tag.data' };
+    await askToStart(door, VIDEO, MAX, model);
+    expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max', count: 3 }, model });
+    expectNoKey(calls[0]);
+    // a run handed no model is told exactly what it was told before
+    await askToStart(door, VIDEO, MAX, undefined);
+    expect(Object.keys(bodyOf(calls[1]) as object)).toEqual(['kind', 'input']);
+  });
+
   it('reads the engine’s execution id as text, and refuses one the media service would not take', async () => {
     respond(() => json({ runId: 1234 }, 202));
     expect(await askToStart(door, VIDEO, MAX)).toEqual({ ok: true, value: { runId: '1234' } });
@@ -342,6 +353,13 @@ describe('askAboutRun', () => {
         dropped: [{ n: 2, stage: 'inspect', why: 'black-picture' }],
       },
     });
+  });
+
+  it('says which clips had their hook line drawn in their own render, and nothing of the rest (ADR-166)', async () => {
+    const clips = (succeededView.result as { clips: Record<string, unknown>[] }).clips;
+    respond(() => json({ ...succeededView, result: { ...succeededView.result, clips: [{ ...clips[0], hook: true }, { ...clips[1], hook: false }] } }));
+    const res = await askAboutRun(door, '42');
+    expect(res.ok ? res.value.clips.map((clip) => clip.hooked) : null).toEqual([true, undefined]);
   });
 
   it('says what a finished run made, and nothing when its service does not say or says a word this build does not know', async () => {

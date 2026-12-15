@@ -11,7 +11,7 @@
         -760
       ],
       "parameters": {
-        "content": "## Long-To-Shorts-Workflow\n\nOne long YouTube video in, short vertical clips or StoryX stories out, made on this server by the UwU media service that runs beside n8n.\n\nThis workflow conducts every run, one stage at a time, in two lanes: the top lane gets what the clips are made from, the lower lane makes them. A stage is a call that asks the media service for it, a wait the service wakes when it ends, and a decision to go on. A stage that fails stops at its own red node.\n\nWhile a run is in progress, open it under Executions to read what each stage found; a run that failed stays there. Every clips run is written as one line in the data table \"long to shorts runs\".\n\nNo node here runs code or a command, and no key is typed into one: every key is a stored credential. Three doors open to your UwUMat9 dashboard alone, each checked with the run key.",
+        "content": "## Long-To-Shorts-Workflow\n\nOne long YouTube video in, short vertical clips or StoryX stories out, made on this server by the UwU media service that runs beside n8n.\n\nThis workflow conducts every run, one stage at a time, in two lanes: the top lane gets what the clips are made from, the lower lane makes them. A stage is a call that asks the media service for it, a wait the service wakes when it ends, and a decision to go on. A stage that fails stops at its own red node.\n\nWhile a run is in progress, open it under Executions to read what each stage found; a run that failed stays there. Every clips run is written as one line in the data table \"long to shorts runs\".\n\nWhen the dashboard hands a run the model, the hook lane at the start of the lower lane asks it for each clip's hook, from the clip's own sound and lines and the craft in the node \"Hook craft\", and the render draws it in the clip.\n\nNo node here runs code or a command, and no key is typed into one: every key is a stored credential, and the model is reached only with the pass its run was handed. Three doors open to your UwUMat9 dashboard alone, each checked with the run key.",
         "height": 620,
         "width": 480,
         "color": 4
@@ -147,6 +147,12 @@
               "name": "recipe.youtubeWaitSeconds",
               "value": 45,
               "type": "number"
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000081",
+              "name": "recipe.hooks",
+              "value": true,
+              "type": "boolean"
             }
           ]
         },
@@ -1040,7 +1046,7 @@
         "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/words",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lend: $('Recipe').first().json.recipe.hooks === true && typeof $('Run requested').first().json.body.model?.pass === 'string' } }) }}",
         "options": {
           "timeout": 10000
         }
@@ -1132,12 +1138,263 @@
       }
     },
     {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000080",
+      "name": "Note: the hooks",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2000,
+        340
+      ],
+      "parameters": {
+        "content": "### Hooks: each clip's strongest moment, written by the model\nWhen the dashboard hands the run the model, each standing clip's sound and lines go to the model's gateway with the craft in Hook craft, and its hook comes back for the render. A model that does not answer costs only the hook.",
+        "height": 540,
+        "width": 1600,
+        "color": 2
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000082",
+      "name": "Hooks asked for?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2060,
+        460
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000083",
+              "leftValue": "={{ $('Recipe').first().json.recipe.hooks }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000084",
+              "leftValue": "={{ $('Run requested').first().json.body.model?.pass ?? '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000085",
+      "name": "Hook craft",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2260,
+        460
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000086",
+              "name": "craft",
+              "value": "Version 2026-12-15.1, the Long to Shorts workflow's own notes.\n\nFIND THE STRONGEST MOMENT\nYou hear the clip's sound and read its caption lines, numbered, each with its seconds. Listen for what the words alone do not carry: a voice that rises or breaks, a pause before a reveal, laughter, a sudden silence, a change of pace.\nWeigh every run of one to four consecutive lines by these signals, the strongest first:\n1. A turn: the point where the story or the argument changes direction.\n2. A reveal or an admission: something said as if for the first time.\n3. A claim that stands alone: bold or surprising, and understood by a stranger who heard nothing before it.\n4. A peak of feeling heard in the voice: anger, laughter, tears, awe.\n5. A question the clip raises before it answers it.\n6. Stakes made concrete: a number, a contrast, a before and an after.\nPass over greetings, introductions, thanks, a speaker searching for words, lines that only make sense with the rest of the video, and the last seconds when they only wind down.\nWhen two moments are equally strong, take the earlier one: a viewer meets it sooner.\n\nTURN IT INTO THE HOOK\n- The hook opens the gap that moment closes: name the stakes, the turn or the question, never the answer.\n- Use the speaker's own words when three of them carry the moment; otherwise the plainest words of the speaker's own dialect.\n- Concrete beats abstract: a person, a number, an object, a feeling the viewer knows.\n- Present tense, active voice, no filler, no exclamation marks.\n- Never put words in the speaker's mouth, never promise what the clip does not deliver, never tease how the full video ends.\n- Read it as a viewer scrolling past in the first second: if it would not stop you, write it again.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000087",
+      "name": "Clips to hook",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        2460,
+        460
+      ],
+      "parameters": {
+        "fieldToSplitOut": "body.findings.clips",
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000088",
+      "name": "Clips still standing",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        2660,
+        460
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000089",
+              "leftValue": "={{ $json.dropped === null && Number.isInteger($json.n) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000008a",
+      "name": "Lend the lines",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        460
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $json.n }}-words.json",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000008b",
+      "name": "Lend the sound",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3060,
+        460
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $('Clips still standing').item.json.n }}-sound.ogg",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "sound"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000008c",
+      "name": "Write the hook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3260,
+        460
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Run requested').first().json.body.model.url }}",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "pass",
+              "value": "={{ $('Run requested').first().json.body.model.pass }}"
+            },
+            {
+              "name": "shape",
+              "value": "hook"
+            },
+            {
+              "name": "craft",
+              "value": "={{ $('Hook craft').first().json.craft }}"
+            },
+            {
+              "name": "lines",
+              "value": "={{ JSON.stringify($('Lend the lines').item.json) }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "sound",
+              "inputDataFieldName": "sound"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000008d",
+      "name": "Gather the hooks",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        3460,
+        460
+      ],
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "lines",
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
       "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000030",
       "name": "Note: stage 5",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        2000,
+        3640,
         340
       ],
       "parameters": {
@@ -1153,7 +1410,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2060,
+        3700,
         460
       ],
       "parameters": {
@@ -1184,7 +1441,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        2260,
+        3900,
         460
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000007",
@@ -1214,7 +1471,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2460,
+        4100,
         460
       ],
       "parameters": {
@@ -1247,7 +1504,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        2600,
+        4240,
         700
       ],
       "parameters": {
@@ -1260,7 +1517,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        2800,
+        4440,
         340
       ],
       "parameters": {
@@ -1276,7 +1533,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2860,
+        4500,
         460
       ],
       "parameters": {
@@ -1286,7 +1543,7 @@
         "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/render",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lines: $('Gather the hooks').isExecuted ? ($('Gather the hooks').first().json.lines ?? []) : [] } }) }}",
         "options": {
           "timeout": 10000
         }
@@ -1307,7 +1564,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        3060,
+        4700,
         460
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000008",
@@ -1337,7 +1594,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3260,
+        4900,
         460
       ],
       "parameters": {
@@ -1370,7 +1627,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        3400,
+        5040,
         700
       ],
       "parameters": {
@@ -1383,7 +1640,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        3600,
+        5240,
         340
       ],
       "parameters": {
@@ -1399,7 +1656,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3660,
+        5300,
         460
       ],
       "parameters": {
@@ -1430,7 +1687,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        3860,
+        5500,
         460
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-000000000009",
@@ -1460,7 +1717,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        4060,
+        5700,
         460
       ],
       "parameters": {
@@ -1493,7 +1750,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        4200,
+        5840,
         700
       ],
       "parameters": {
@@ -1506,7 +1763,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        4400,
+        6040,
         340
       ],
       "parameters": {
@@ -1522,7 +1779,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        4460,
+        6100,
         460
       ],
       "parameters": {
@@ -1553,7 +1810,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        4660,
+        6300,
         460
       ],
       "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-00000000000a",
@@ -1583,7 +1840,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        4860,
+        6500,
         460
       ],
       "parameters": {
@@ -1616,7 +1873,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        5000,
+        6640,
         700
       ],
       "parameters": {
@@ -1629,7 +1886,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        5200,
+        6840,
         300
       ],
       "parameters": {
@@ -1645,7 +1902,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        5260,
+        6900,
         460
       ],
       "parameters": {
@@ -1678,7 +1935,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        5480,
+        7120,
         460
       ],
       "onError": "continueRegularOutput",
@@ -1889,7 +2146,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        5700,
+        7340,
         460
       ],
       "parameters": {}
@@ -2736,7 +2993,7 @@
       "main": [
         [
           {
-            "node": "Find the presenter",
+            "node": "Hooks asked for?",
             "type": "main",
             "index": 0
           }
@@ -3032,6 +3289,101 @@
         [
           {
             "node": "Write the failed run's line",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hooks asked for?": {
+      "main": [
+        [
+          {
+            "node": "Hook craft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find the presenter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hook craft": {
+      "main": [
+        [
+          {
+            "node": "Clips to hook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clips to hook": {
+      "main": [
+        [
+          {
+            "node": "Clips still standing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clips still standing": {
+      "main": [
+        [
+          {
+            "node": "Lend the lines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lend the lines": {
+      "main": [
+        [
+          {
+            "node": "Lend the sound",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lend the sound": {
+      "main": [
+        [
+          {
+            "node": "Write the hook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the hook": {
+      "main": [
+        [
+          {
+            "node": "Gather the hooks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gather the hooks": {
+      "main": [
+        [
+          {
+            "node": "Find the presenter",
             "type": "main",
             "index": 0
           }

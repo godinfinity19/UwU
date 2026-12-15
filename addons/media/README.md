@@ -27,7 +27,14 @@ opened `stepped` waits at a gate before each stage until its workflow asks for t
 with what it found (ADR-163); a run opened without it is worked as before, so an engine that still runs the older
 workflows is served as it was. Since 0.11.0 (ADR-165) a stage's ask may name its try, and a first stage YouTube would
 not answer wakes its wait with `again` and waits to be asked once more; a clips run may ask how long its clips last
-at least (`seconds`), and a longer clip is encoded under a lower ceiling so its file still passes the clip door.
+at least (`seconds`), and a longer clip is encoded under a lower ceiling so its file still passes the clip door. Since
+0.12.0 (ADR-166) a stage's ask may hand the stage what it is to use (`given`, an object, `{}` when left out): `words`
+handed `{"lend": true}` leaves each clip's sound (Ogg Opus, one channel, 32 kbit/s) and its numbered caption lines where
+the workflow reads them while the run is worked (`GET /v1/runs/<id>/lent/clip-<n>-sound.ogg` and
+`clip-<n>-words.json`), and `render` handed `{"lines": [{"n", "hook", "destination"}]}` draws each clip's hook line in
+the clip's one encode, a line it cannot read leaving its own clip without one; what was lent is removed when the run
+ends. A section YouTube refused at fetch is asked for once more, alone, 30 s after the others, and ffmpeg's own line
+is kept in its log (`-loglevel error`).
 
 ## What is here
 

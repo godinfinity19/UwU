@@ -288,16 +288,21 @@ def master(sound: Path, out: Path, intervals: list[Interval], chain: str | None 
 
 
 HEARD_RATE = 16000
-"""The rate of the sound a model is lent to hear (`heard`): speech is whole under 8 kHz, and three minutes of
-one channel at two bytes a sample are under 6 MB."""
+"""The rate of the sound a model is lent to hear (`heard`): speech is whole under 8 kHz."""
+
+HEARD_BITS = 32_000
+"""Its bits a second, as Opus: speech at 32 kbit/s keeps every word and the voice that says it, and four minutes
+are about a megabyte, where a WAV of them was 7.7 MB that the workflow, the gateway and Google each carried whole.
+Google hears audio at 16 kbit/s whatever it is sent (its audio page, read 2026-12-15)."""
 
 
 def heard(sound: Path, out: Path, intervals: list[Interval], *, log: Path | None = None) -> None:
     """The clip's sound as it is lent to be heard before the clip exists (ADR-166): the kept stretches joined as
-    the clip joins them, on one channel at `HEARD_RATE`, written to `out` as a 16-bit WAV. Not mastered: what is
-    said and when is the clip's, and that is all a reader of it needs."""
+    the clip joins them, on one channel at `HEARD_RATE`, written to `out` as Ogg Opus at `HEARD_BITS`. Not
+    mastered: what is said and when is the clip's, and that is all a reader of it needs."""
     run(FFMPEG + ['-i', str(sound), '-filter_complex', f'{kept_sound(intervals)}[heard]', '-map', '[heard]',
-                  '-ac', '1', '-ar', str(HEARD_RATE), '-c:a', 'pcm_s16le', str(out)], log=log)
+                  '-ac', '1', '-ar', str(HEARD_RATE), '-c:a', 'libopus', '-b:a', str(HEARD_BITS), '-f', 'ogg', str(out)],
+        log=log)
 
 
 def graph(layout: str, framing: Mapping[str, Any], intervals: list[Interval], captions: PurePath | None,

@@ -11,8 +11,11 @@ import { editorFail, editorOk, type EditorAnswer, type EditorAsk, type EditorMod
  * in how they read a model.
  */
 
-/** A clip to write for: its bytes for a model that hears, its words for one that does not. Either is enough. */
-export type ClipToRead = { readonly bytes?: Uint8Array; readonly words?: string };
+/**
+ * A clip to write for: its bytes for a model that hears, or its sound alone as the media service lends it (Ogg
+ * Opus, ADR-166), and its words for one that does not. Any of them is enough.
+ */
+export type ClipToRead = { readonly bytes?: Uint8Array; readonly sound?: Uint8Array; readonly words?: string };
 
 /** The longest transcript kept: about an hour of speech, far beyond a clip. */
 const SAID_MAX = 120_000;
@@ -71,9 +74,13 @@ export async function askFor<T>(model: EditorModel, ask: EditorAsk, schema: z.Zo
   return editorFail({ kind: 'malformed', detail: last });
 }
 
-/** What the model is given to write from: the clip itself when it hears and there is one, the clip's words otherwise. */
+/**
+ * What the model is given to write from: the clip itself when it hears and there is one, else the clip's sound when
+ * it hears and there is one, the clip's words otherwise.
+ */
 export function sourceOf(model: EditorModel, clip: ClipToRead): EditorPart | null {
   if (model.hears && clip.bytes && clip.bytes.byteLength > 0) return { kind: 'clip', bytes: clip.bytes };
+  if (model.hears && clip.sound && clip.sound.byteLength > 0) return { kind: 'sound', bytes: clip.sound, type: 'audio/ogg' };
   const words = clip.words?.trim();
   return words ? { kind: 'text', text: `WHAT IS SAID IN THE CLIP, word for word:\n${words}` } : null;
 }

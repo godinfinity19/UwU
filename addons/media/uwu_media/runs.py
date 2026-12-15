@@ -42,7 +42,7 @@ ERROR_CODE = re.compile(r'[a-z0-9-]{1,40}')
 OUT_FILE = re.compile(r'clip-[1-9](?:\.mp4|\.jpg|-preview\.mp4)')
 """What a run may hand out: a finished clip, its poster, and the small copy of it a page plays, named by the
 run, never by what it was asked."""
-LENT_FILE = re.compile(r'clip-[1-9]-(?:sound\.wav|words\.json|frame\.jpg)')
+LENT_FILE = re.compile(r'clip-[1-9]-(?:sound\.ogg|words\.json|frame\.jpg)')
 """What a run may lend while it is worked: a clip's sound, its caption lines with their times, and one frame of
 its picture."""
 MAX_WAITING = 20
@@ -677,7 +677,7 @@ class Runs:
         return path if (folder / ENDED).exists() and path.is_file() else None
 
     def lent_file(self, run_id: str, name: str) -> Path | None:
-        """A file a run lends while it is worked, by its plain name (`clip-2-sound.wav`); None for anything else.
+        """A file a run lends while it is worked, by its plain name (`clip-2-sound.ogg`); None for anything else.
 
         Only of a run at work: the folder it lends from is removed as the run ends, before its end is said, and
         when a run is taken under the same id. The name is matched whole and joined to that folder, so no name

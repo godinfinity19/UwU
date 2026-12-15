@@ -304,12 +304,13 @@ class RealRenderTest(unittest.TestCase):
 
     def test_a_clips_sound_is_lent_on_one_channel_cut_as_the_clip_is_and_not_mastered(self) -> None:
         # what the workflow's model hears before the clip exists (ADR-166): the words and their times are the clip's
-        out = self.folder / 'heard.wav'
+        out = self.folder / 'heard.ogg'
         render.heard(self.source, out, self.kept)
         sound = stream(out)
-        self.assertEqual((sound['codec_name'], sound['sample_rate'], sound['channels']), ('pcm_s16le', str(render.HEARD_RATE), 1))
-        self.assertAlmostEqual(float(sound['duration']), 2.8, delta=0.03)
-        self.assertLess(out.stat().st_size, 2.8 * render.HEARD_RATE * 2 + 4096, 'two bytes a sample: three minutes are under 6 MB')
+        self.assertEqual((sound['codec_name'], sound['channels']), ('opus', 1))
+        self.assertAlmostEqual(float(sound['duration']), 2.8, delta=0.05)
+        self.assertEqual(out.read_bytes()[:4], b'OggS')
+        self.assertLess(out.stat().st_size, 2.8 * render.HEARD_BITS / 8 * 1.5 + 4096, 'four minutes are about a megabyte')
 
     def test_a_render_handed_a_hook_line_draws_it_in_the_one_encode(self) -> None:
         out, sound, line = self.folder / 'hooked.mp4', self.folder / 'hooked-sound.wav', self.folder / 'hook.ass'

@@ -6,7 +6,7 @@
     POST /v1/runs/<id>/steps/<stage>     a stepped run's next stage, and the wait its end wakes (ADR-163)
     POST /v1/runs/<id>/abandon           let a stepped run go: its workflow failed
     GET  /v1/files/<id>/<name>           a file an ended run made: `clip-<n>.mp4` or its poster `clip-<n>.jpg`
-    GET  /v1/runs/<id>/lent/<name>       a file a run lends while it is worked: a clip's sound `clip-<n>-sound.wav`,
+    GET  /v1/runs/<id>/lent/<name>       a file a run lends while it is worked: a clip's sound `clip-<n>-sound.ogg`,
                                          its lines `clip-<n>-words.json`, a frame of it `clip-<n>-frame.jpg` (ADR-166)
 
 What this service answers is JSON, but for the files of the last two addresses, and a body is read only up to its limit. Without the shared key, every GET
@@ -45,7 +45,7 @@ STEP_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/steps/([a-z][a-z0-9-]{0,
 ABANDON_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/abandon')
 FILE_PATH = re.compile(r'^/v1/files/([A-Za-z0-9_-]{1,64})/([a-z0-9.-]{1,32})$')
 LENT_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})/lent/([a-z0-9.-]{1,32})$')
-FILE_TYPES = {'.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.wav': 'audio/wav', '.json': 'application/json'}
+FILE_TYPES = {'.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.ogg': 'audio/ogg', '.json': 'application/json'}
 CHUNK_BYTES = 1024 * 1024
 REFUSALS = {
     'bad-request': 400, 'unknown-kind': 400, 'unknown-step': 400, 'not-found': 404,

@@ -213,6 +213,25 @@ describe('gemini adapter: a picture to look at, and a picture painted (ADR-151)'
     expect(result?.ok ? null : result?.error.kind).toBe('rejected');
     expect(net.calls).toEqual([]);
   });
+
+  it('hears a clip\'s sound inline, as audio in base64: nothing is uploaded and nothing is left with Google (ADR-166)', async () => {
+    const sound = new Uint8Array([0x4f, 0x67, 0x67, 0x53, 1, 2, 3, 4]);
+    const net = scriptedFetch([answer({ hook: 'ok' })]);
+    const result = await geminiEditor(KEY, net).ask({ ...ASK, parts: [{ kind: 'sound', bytes: sound, type: 'audio/ogg' }, { kind: 'text', text: 'the lines' }] });
+    expect(result.ok ? result.value.json : null).toEqual({ hook: 'ok' });
+    expect(net.calls.map((call) => new URL(call.url).pathname)).toEqual(['/v1beta/interactions']);
+    expect(sentBody(net.calls[0]).input).toEqual([
+      { type: 'audio', data: base64(sound), mime_type: 'audio/ogg' },
+      { type: 'text', text: 'the lines' },
+    ]);
+  });
+
+  it('never puts a sound in front of the painter either, and sends nothing when one is handed to it', async () => {
+    const net = scriptedFetch([]);
+    const result = await geminiEditor(KEY, net).paint?.({ ...PAINT, parts: [{ kind: 'sound', bytes: new Uint8Array([1, 2]), type: 'audio/ogg' }] });
+    expect(result?.ok ? null : result?.error.kind).toBe('rejected');
+    expect(net.calls).toEqual([]);
+  });
 });
 
 describe('gemini adapter: when Google does not answer', () => {

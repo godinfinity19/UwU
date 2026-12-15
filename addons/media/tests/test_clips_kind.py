@@ -569,9 +569,9 @@ class ClipsKindTest(unittest.TestCase):
         run.handed = {'words': {'lend': True}}
         with mock.patch.object(kind.render, 'heard', lend):
             result = clips.do(work)
-        self.assertEqual(sorted(heard), [('src.mkv', f'clip-{n}-sound.wav') for n in (1, 2, 3)])
+        self.assertEqual(sorted(heard), [('src.mkv', f'clip-{n}-sound.ogg') for n in (1, 2, 3)])
         self.assertEqual(sorted(path.name for path in (folder / 'lent').iterdir()),
-                         ['clip-1-sound.wav', 'clip-1-words.json', 'clip-3-sound.wav', 'clip-3-words.json'])
+                         ['clip-1-sound.ogg', 'clip-1-words.json', 'clip-3-sound.ogg', 'clip-3-words.json'])
         self.assertEqual(json.loads((folder / 'lent' / 'clip-3-words.json').read_text(encoding='utf-8')), {
             'n': 3, 'seconds': 68.4, 'lines': [{'i': 1, 'from': 0.2, 'to': 2.6, 'text': 'كلمة كلمة كلمة'},
                                             {'i': 2, 'from': 2.6, 'to': 5.0, 'text': 'three plain words'}]})

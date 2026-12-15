@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { errorDetail, requestEngine } from '@/lib/engines/http';
 import { MAX_LIST_ITEMS } from '@/lib/engines/limits';
+import type { ModelHandoff } from '@/lib/engine-model/pass';
 import { engineFail, engineOk, type EngineCredentials, type EngineError, type EngineResult } from '@/lib/engines/port';
 import { readCappedText } from '@/lib/net/capped-body';
 import { resilientFetch } from '@/lib/net/resilient-fetch';
@@ -102,6 +103,8 @@ export type ClipFacts = {
   readonly bytes: number;
   readonly checks: readonly string[];
   readonly preview: boolean;
+  /** its hook line was drawn in its own render (ADR-166), so no second line is burned over it */
+  readonly hooked?: true;
 };
 /** A clip that did not make it, the stage it stopped in, and the plain word for why. */
 export type DroppedClip = { readonly n: number; readonly stage: string | null; readonly why: string | null };
@@ -152,6 +155,8 @@ const clipFacts = z.object({
   checks: z.array(word).max(MAX_LIST_ITEMS),
   // the small copy's file name, read only to learn whether the run kept this clip's own
   preview: word.nullish(),
+  // true when its render drew the hook line its workflow handed it (media 0.12.0)
+  hook: z.boolean().nullish(),
 });
 const droppedClip = z.object({ n: z.number().int().min(1).max(9), stage: word.nullable(), why: word.nullable() });
 
@@ -182,7 +187,11 @@ const runView = z
       finishedAt: view.finishedAt ?? null,
       error: view.error ?? null,
       progress: view.progress ?? null,
-      clips: (view.result?.clips ?? []).map(({ preview, ...clip }) => ({ ...clip, preview: preview === previewName(clip.n) })),
+      clips: (view.result?.clips ?? []).map(({ preview, hook, ...clip }) => ({
+        ...clip,
+        preview: preview === previewName(clip.n),
+        ...(hook === true ? { hooked: true as const } : {}),
+      })),
       dropped: view.result?.dropped ?? [],
       ...(view.result?.format ? { format: view.result.format } : {}),
     }),
@@ -265,8 +274,11 @@ export type StartChoices =
  * choices in the media service's own words; its workflow hands the whole `input` on, and a service that does
  * not know a word works as it always did. So a clips run is told only what it was told before stories existed,
  * and a stories run that reaches an older service comes back saying it made clips (`RunView.format`).
+ *
+ * A run handed the model's gateway (ADR-166) carries it beside its input, never inside it: the workflow reads it
+ * for its own hook nodes, and the media service is never told of it. A workflow older than its hook nodes ignores it.
  */
-export async function askToStart(door: Door, videoId: string, choices: StartChoices): Promise<EngineResult<{ runId: string }>> {
+export async function askToStart(door: Door, videoId: string, choices: StartChoices, model?: ModelHandoff): Promise<EngineResult<{ runId: string }>> {
   const link = `${WATCH_LINK}${videoId}`;
   // the id read back out of the address it makes: an id that is not one cannot be sent
   if (youtubeVideoId(link) !== videoId) return engineFail({ kind: 'malformed', detail: 'Not a YouTube video id.' });
@@ -274,7 +286,8 @@ export async function askToStart(door: Door, videoId: string, choices: StartChoi
   if (!url) return engineFail(NOT_HTTP);
   const { quality, count } = choices;
   const input = choices.format === 'stories' ? { link, quality, count, format: 'stories', style: choices.style } : { link, quality, count };
-  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body: { kind: 'clips', input } }, startAnswer);
+  const body = model ? { kind: 'clips', input, model: { url: model.url, pass: model.pass } } : { kind: 'clips', input };
+  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body }, startAnswer);
 }
 
 /**

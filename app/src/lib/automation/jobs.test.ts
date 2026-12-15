@@ -38,6 +38,12 @@ describe('a pasted link’s plan', () => {
     expect(readJobPlan(plan)).toEqual(plan);
   });
 
+  it('burns no line over a clips run whose own workflow drew its hook lines in its render (ADR-166)', () => {
+    const plan = planForLink({ quality: 'fhd', count: 5 }, [PAGE], 'ar', true);
+    expect(plan).toMatchObject({ format: 'clips', clips: { hooks: false, count: 5, quality: 'fhd' } });
+    expect(readJobPlan(plan)).toEqual(plan);
+  });
+
   it('carries a stories run’s style with its hook lines, waiting as drafts', () => {
     const plan = planForLink({ format: 'stories', style: 'passage', quality: 'max', count: 6 }, [PAGE], 'ar');
     expect(plan).toMatchObject({ format: 'stories', stories: { style: 'passage', count: 6, hooks: true, destinations: [PAGE], publish: { mode: 'drafts' } } });

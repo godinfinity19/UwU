@@ -30,7 +30,7 @@ def waiting(run_id: str, n: int = 0) -> str:
 
 MAY_PASS = 'asked-to-wait'
 """A failure that may pass by itself, as a platform's refusal that it lifts a minute later."""
-LENT_NAME, LENT_BYTES = 'clip-1-sound.wav', b'RIFF a sound of the clip'
+LENT_NAME, LENT_BYTES = 'clip-1-sound.ogg', b'OggS a sound of the clip'
 """A file the kind's second stage lends while the run is worked, as a clips run lends a clip's sound to be heard."""
 
 
@@ -359,7 +359,7 @@ class SteppedRunsTest(unittest.TestCase):
         lent = self.runs.lent_file('41', LENT_NAME)
         self.assertIsNotNone(lent)
         self.assertEqual(lent.read_bytes(), LENT_BYTES)
-        for name in ('clip-1.mp4', '../run.json', 'clip-1-sound.wav/..', 'clip-0-sound.wav', 'clip-1-sound.mp3', ''):
+        for name in ('clip-1.mp4', '../run.json', 'clip-1-sound.ogg/..', 'clip-0-sound.ogg', 'clip-1-sound.wav', 'clip-1-sound.mp3', ''):
             self.assertIsNone(self.runs.lent_file('41', name), name)
         self.assertIsNone(self.runs.lent_file('9', LENT_NAME), 'a run nobody knows lends nothing')
         self.kind.hold.set()
@@ -534,7 +534,7 @@ class StepAddressesTest(unittest.TestCase):
             except urllib.error.HTTPError as error:
                 return error.code, None, b''
 
-        self.assertEqual(read(f'/v1/runs/41/lent/{LENT_NAME}'), (200, 'audio/wav', LENT_BYTES))
+        self.assertEqual(read(f'/v1/runs/41/lent/{LENT_NAME}'), (200, 'audio/ogg', LENT_BYTES))
         self.assertEqual(read(f'/v1/runs/41/lent/{LENT_NAME}', key=None)[0], 401)
         self.assertEqual(read('/v1/runs/41/lent/clip-1.mp4')[0], 404)
         self.assertEqual(read(f'/v1/runs/9/lent/{LENT_NAME}')[0], 404)

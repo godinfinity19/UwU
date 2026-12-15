@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { HOOK_CRAFT } from '@/lib/editor/briefs/clip-hook';
 import { isNamedStage } from '@/lib/progress/words';
 
 import { RUN_KEY_CREDENTIAL_ID, RUN_WORKFLOW_NAME } from './engine';
@@ -36,7 +37,8 @@ const conditionsOf = (name: string): { leftValue: string; rightValue: unknown; o
   (param(byName(name), 'conditions') as { conditions: { leftValue: string; rightValue: unknown; operator: { type: string } }[] }).conditions;
 
 /** Every node kind the workflow may use. A node that runs code, a command or a query is not one of them. */
-const ALLOWED = ['webhook', 'httpRequest', 'respondToWebhook', 'wait', 'if', 'switch', 'set', 'noOp', 'stopAndError', 'errorTrigger', 'dataTable', 'stickyNote'].map(
+const ALLOWED = ['webhook', 'httpRequest', 'respondToWebhook', 'wait', 'if', 'switch', 'set', 'noOp', 'stopAndError', 'errorTrigger', 'dataTable', 'stickyNote',
+  'splitOut', 'filter', 'aggregate'].map(
   (kind) => `n8n-nodes-base.${kind}`,
 );
 /** The engine's own settings (ADR-165): the one node that sets values, and the stage its tries are for. */
@@ -48,6 +50,14 @@ const LEDGER_OPENED = 'Open the ledger';
 const LINE_WRITERS = ["Write the run's line", "Write the failed run's line"];
 /** The calls that only ask: none of them may fail the execution, or every poll of the dashboard could. */
 const QUESTIONS = ['Read the run', 'Read the clip', 'Read the finished run', 'Read the failed run'];
+/** The hook lane's first node (ADR-166): it decides whether the lane runs. */
+const HOOK_GATE = 'Hooks asked for?';
+/** The hook lane, between the words and the presenter, in its order. */
+const HOOK_LANE = [HOOK_GATE, 'Hook craft', 'Clips to hook', 'Clips still standing', 'Lend the lines', 'Lend the sound', 'Write the hook', 'Gather the hooks'];
+/** The one call that leaves the engine's network: to the model's gateway, with the pass its run was handed. */
+const MODEL_CALL = 'Write the hook';
+/** Whether a run writes hooks: the recipe says so and its request carried the model's pass. */
+const HOOKS_ON = "$('Recipe').first().json.recipe.hooks === true && typeof $('Run requested').first().json.body.model?.pass === 'string'";
 
 /** The clips run's stages as the media service plans them (`kinds/clips.py`), in order. */
 function serviceStages(): string[] {
@@ -67,6 +77,8 @@ function conducted(): { stage: string; ask: Node; wait: Node; goOn: Node | null 
     const goOn = after && after !== ENDED ? byName(after) : null;
     stages.push({ stage, ask, wait, goOn });
     at = goOn ? next(goOn.name, 0) : after;
+    // the hook lane runs between two stages and is no stage: its own test walks it
+    if (at === HOOK_GATE) at = next(HOOK_GATE, 1);
   }
   return stages;
 }
@@ -135,8 +147,8 @@ describe('the Long to Shorts workflow for n8n', () => {
     expect(fromRepo('addons/media/uwu_media/engine.py')).toContain('bearer(key, RESUME_PURPOSE)');
   });
 
-  it('calls only the media service on the engine’s own network, through the stored media key', () => {
-    const calls = working.filter((n) => n.type === 'n8n-nodes-base.httpRequest');
+  it('calls only the media service on the engine’s own network, through the stored media key, but for the model', () => {
+    const calls = working.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && n.name !== MODEL_CALL);
     for (const call of calls) {
       expect(String(param(call, 'url'))).toMatch(/^=?http:\/\/uwu-media:8080\/v1\//);
       expect(call.parameters).toMatchObject({ authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth' });
@@ -151,7 +163,8 @@ describe('the Long to Shorts workflow for n8n', () => {
     expect(JSON.stringify(working.map((n) => n.parameters))).not.toMatch(/headerParameters|sendHeaders|x-uwu-|apiKey|password|secret|token/i);
     const credentialed = working.filter((n) => 'credentials' in n).map((n) => n.type);
     expect(new Set(credentialed)).toEqual(new Set(['n8n-nodes-base.webhook', 'n8n-nodes-base.httpRequest', 'n8n-nodes-base.wait']));
-    expect(working.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && !('credentials' in n))).toEqual([]);
+    // the model's gateway takes the pass its run was handed, never a key of the engine's
+    expect(working.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && !('credentials' in n)).map((n) => n.name)).toEqual([MODEL_CALL]);
   });
 
   it('opens a run with exactly what the service reads, stepped when it is a clips run', () => {
@@ -170,7 +183,8 @@ describe('the Long to Shorts workflow for n8n', () => {
 
   it('keeps the engine’s own settings in one node of plain values, which a clips run takes where its request names none', () => {
     const recipe = byName(RECIPE);
-    expect(working.filter((n) => n.type === 'n8n-nodes-base.set')).toEqual([recipe]);
+    // the recipe is the one node of settings; the hook craft is the one node of words, its own test below
+    expect(working.filter((n) => n.type === 'n8n-nodes-base.set').map((n) => n.name)).toEqual([RECIPE, 'Hook craft']);
     expect(next('Run requested')).toBe(RECIPE);
     expect(next(RECIPE)).toBe('Open the run');
     const fields = (param(recipe, 'assignments') as { assignments: { name: string; value: unknown; type: string }[] }).assignments;
@@ -181,6 +195,7 @@ describe('the Long to Shorts workflow for n8n', () => {
       ['recipe.seconds', 0, 'number'],
       ['recipe.youtubeTries', 4, 'number'],
       ['recipe.youtubeWaitSeconds', 45, 'number'],
+      ['recipe.hooks', true, 'boolean'],
     ]);
     // the request's own choices are laid over the recipe's, for a clips run alone; no length is sent while the recipe names none
     const body = String(param(byName('Open the run'), 'jsonBody'));
@@ -339,7 +354,7 @@ describe('the Long to Shorts workflow for n8n', () => {
     expect(param(noClip, 'options')).toEqual({ responseCode: '={{ $json.error ? 503 : 404 }}' });
     expect(String(param(noClip, 'responseBody'))).toContain("$json.error ? 'unavailable' : 'not-found'");
     // a run's own steps fail the execution, so it is kept to read and the run is let go
-    const stepsAndStart = working.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && !QUESTIONS.includes(n.name));
+    const stepsAndStart = working.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && !QUESTIONS.includes(n.name) && !HOOK_LANE.includes(n.name));
     expect(stepsAndStart.length).toBe(10);
     expect(stepsAndStart.filter((n) => 'onError' in n)).toEqual([]);
   });
@@ -368,6 +383,70 @@ describe('the Long to Shorts workflow for n8n', () => {
 
   it('is shaped for the engine’s API: a name, nodes, connections and settings, and nothing else', () => {
     expect(Object.keys(document).sort()).toEqual(['connections', 'name', 'nodes', 'settings']);
+  });
+});
+
+describe('the hook lane, where the model writes each clip\'s hook (ADR-166)', () => {
+  it('runs between the words and the presenter, only when the recipe says so and the run was handed the model', () => {
+    expect(next('Go on after the words?', 0)).toBe(HOOK_GATE);
+    expect(conditionsOf(HOOK_GATE)).toMatchObject([
+      { leftValue: "={{ $('Recipe').first().json.recipe.hooks }}", operator: { type: 'boolean', operation: 'true' } },
+      { leftValue: "={{ $('Run requested').first().json.body.model?.pass ?? '' }}", operator: { type: 'string', operation: 'notEmpty' } },
+    ]);
+    expect(next(HOOK_GATE, 1)).toBe('Find the presenter');
+    // every node of the lane leads to the next, and the last to the presenter
+    expect([...HOOK_LANE.slice(1), 'Find the presenter'].map((name, i) => [next(HOOK_LANE[i] ?? '', 0), name])).toEqual(
+      [...HOOK_LANE.slice(1), 'Find the presenter'].map((name) => [name, name]),
+    );
+  });
+
+  it('asks the words stage to lend what the model hears, and the render to draw what came back, only when hooks are written', () => {
+    expect(String(param(byName('Read the words'), 'jsonBody'))).toBe(`={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lend: ${HOOKS_ON} } }) }}`);
+    expect(String(param(byName('Render the clips'), 'jsonBody'))).toBe(
+      "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lines: $('Gather the hooks').isExecuted ? ($('Gather the hooks').first().json.lines ?? []) : [] } }) }}",
+    );
+    // the service's own words: what a stage is handed, and the files a run lends
+    const kind = fromRepo('addons/media/uwu_media/kinds/clips.py');
+    expect(kind).toContain("work.handed('words').get('lend') is True");
+    expect(kind).toContain("work.handed('render')");
+    expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("LENT_FILE = re.compile(r'clip-[1-9]-(?:sound\\.ogg|words\\.json|frame\\.jpg)')");
+  });
+
+  it('carries the craft word for word as the room keeps it, and hands the gateway each standing clip\'s sound and lines', () => {
+    const craft = (param(byName('Hook craft'), 'assignments') as { assignments: { name: string; value: unknown }[] }).assignments;
+    expect(craft.map((field) => [field.name, field.value])).toEqual([['craft', HOOK_CRAFT]]);
+    expect(param(byName('Hook craft'), 'includeOtherFields')).toBe(true);
+    expect(param(byName('Clips to hook'), 'fieldToSplitOut')).toBe('body.findings.clips');
+    expect(String(JSON.stringify(param(byName('Clips still standing'), 'conditions')))).toContain('$json.dropped === null');
+    expect(String(param(byName('Lend the lines'), 'url'))).toBe('=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $json.n }}-words.json');
+    expect(String(param(byName('Lend the sound'), 'url'))).toBe("=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $('Clips still standing').item.json.n }}-sound.ogg");
+    expect(param(byName('Lend the sound'), 'options')).toMatchObject({ response: { response: { responseFormat: 'file', outputPropertyName: 'sound' } } });
+    const call = byName(MODEL_CALL);
+    expect(call.parameters).toMatchObject({ method: 'POST', url: "={{ $('Run requested').first().json.body.model.url }}", contentType: 'multipart-form-data' });
+    const fields = (param(call, 'bodyParameters') as { parameters: { name: string; value?: string; parameterType?: string; inputDataFieldName?: string }[] }).parameters;
+    expect(fields).toEqual([
+      { name: 'pass', value: "={{ $('Run requested').first().json.body.model.pass }}" },
+      { name: 'shape', value: 'hook' },
+      { name: 'craft', value: "={{ $('Hook craft').first().json.craft }}" },
+      { name: 'lines', value: "={{ JSON.stringify($('Lend the lines').item.json) }}" },
+      { parameterType: 'formBinaryData', name: 'sound', inputDataFieldName: 'sound' },
+    ]);
+    // the fields the gateway reads (`engine-model/gateway.ts`)
+    const gateway = fromRepo('app/src/lib/engine-model/gateway.ts');
+    for (const name of ['pass', 'shape', 'craft', 'lines', 'sound']) expect(gateway).toContain(`form.get('${name}')`);
+  });
+
+  it('never stops a run: a clip whose hook cannot be had is made without one, and the lane always hands the presenter on', () => {
+    for (const name of ['Lend the lines', 'Lend the sound', MODEL_CALL]) {
+      const node = byName(name) as { onError?: string; retryOnFail?: boolean };
+      expect(node.onError, name).toBe('continueRegularOutput');
+      // the model is asked once a clip: the gateway itself asks again for a passing failure
+      expect(node.retryOnFail, name).toBeUndefined();
+    }
+    for (const name of ['Clips still standing', 'Gather the hooks']) expect((byName(name) as { alwaysOutputData?: boolean }).alwaysOutputData, name).toBe(true);
+    expect(byName('Gather the hooks').parameters).toMatchObject({ aggregate: 'aggregateAllItemData', destinationFieldName: 'lines' });
+    // a line that is no line is left out by the service, one clip at a time (`kinds/clips.py`, `_handed_lines`)
+    expect(fromRepo('addons/media/uwu_media/kinds/clips.py')).toContain('line = hook.line_of(asked)');
   });
 });
 
@@ -455,7 +534,7 @@ describe('the canvas the owner reads in n8n (BUG-54)', () => {
     const links = Object.entries(document.connections).flatMap(([from, out]) => out.main.flat().map((link) => [from, link.node] as const));
     const back = links.filter(([from, to]) => at(byName(to))[0] <= at(byName(from))[0]);
     // and the one that goes back to ask YouTube again (ADR-165)
-    expect(back).toEqual([[ASKED_AGAIN.pause, 'Read the video'], ['Go on after the words?', 'Find the presenter']]);
+    expect(back).toEqual([[ASKED_AGAIN.pause, 'Read the video'], ['Go on after the words?', HOOK_GATE]]);
   });
 });
 
