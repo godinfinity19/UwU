@@ -15266,3 +15266,172 @@ entries:
     evidence: >-
       The run key is the dashboard's since Set up; install.sh kept it.
 ```
+
+## 2026-12-15 · claude/storyx · the owner's first run stopped at YouTube's check, and the workflow learns to ask again (ADR-165)
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The owner's run 1121 failed in 5.4 seconds at the first stage and the dashboard said the video was private or
+      deleted. The service's log for that call held YouTube's sentence asking to sign in to confirm it is not a bot.
+      The same public video was read at 03:55 and refused again at 04:08, server time.
+    why: >-
+      The word shown to the owner was wrong about his video, and a failure that comes and goes within half an hour
+      is one a run can outwait; both facts decide what to build before anything else is touched.
+    evidence: >-
+      The run's stages file and the service's log on customer zero; a page request from the service's own container
+      through the egress address at each of the three times.
+  - kind: decision
+    what: >-
+      The refusal has its own plain word, youtube-asked-sign-in, read from what yt-dlp wrote during that one call,
+      and it is the only member of a set of words that may pass by themselves.
+    why: >-
+      A video that is not there never comes back and a refused address often does within minutes, so one word for
+      both hides the case worth waiting for. Reading only what was written after the call began keeps an older
+      refusal in the same log from colouring a new failure.
+    evidence: >-
+      test_a_video_youtube_would_not_answer_without_a_sign_in_is_told_apart_from_one_that_is_not_there failed before
+      youtube.py changed; both spellings of the apostrophe YouTube uses are covered.
+  - kind: decision
+    what: >-
+      The service gained the mechanism to work a stage again and a ceiling of six tries; how many tries and how
+      long to wait between them are values in the workflow.
+    why: >-
+      The owner reads and tunes the workflow, not files on the server, and he asked for the engine to be visible as
+      nodes. A wait hidden inside a stage would also run against the gate's ten minutes with nobody able to see it.
+    evidence: >-
+      steps.py lets exactly one try through and answers an earlier try as known; an ask that names no try behaves as
+      0.10.0 did, shown by the unchanged stepped tests still passing.
+  - kind: decision
+    what: >-
+      The engine's own settings live in one Set node named Recipe between the start door and the node that opens
+      the run, and a request's value wins over the Recipe's.
+    why: >-
+      A run started inside n8n, or the workflow imported on a new server, had no quality or count in sight because
+      both arrived only in the dashboard's request. One node of plain values is what he adjusts when he moves it.
+    evidence: >-
+      The workflow test holds the Recipe to the service's own DEFAULT_QUALITY and DEFAULT_COUNT by reading clips.py,
+      and fails on a second Set node or on a value that looks like a secret or an address.
+  - kind: decision
+    what: >-
+      A run may ask how long its clips last at least, 30 to 240 seconds, and a longer clip is encoded under a lower
+      ceiling so its file stays under 190 MiB.
+    why: >-
+      The owner asked for clips of at least three minutes. At the old ceiling a three minute clip weighs about 360 MB
+      and the control plane hands on 200 MiB at most, so either the door or the bit rate had to move.
+    evidence: >-
+      render.ceiling gives 8.4 Mbit/s at 183.1 s and 5.6 at 270.6 s in its test; engine.test.ts reads CLIP_BYTES
+      from render.py and holds it under MAX_CLIP_BYTES.
+  - kind: rejected
+    what: >-
+      Raising the 200 MiB the clip door hands on so a long clip could keep the whole 16 Mbit/s.
+    why: >-
+      The platforms a clip goes to have their own limits on a file's weight and none was read for clips of minutes
+      tonight; lowering the ceiling is safe everywhere, and what it costs the picture can be measured on the first
+      long clip and revisited.
+    evidence: >-
+      ISSUES W-182 names the measurement still owed: SSIM and VMAF NEG of one long clip at its ceiling against the
+      same clip with none.
+  - kind: rejected
+    what: >-
+      Asking again inside the service, with a sleep between tries.
+    why: >-
+      The policy would sit in a file on the server and the wait would be invisible in n8n, against the owner's order
+      that the engine be nodes he can read.
+    evidence: >-
+      ADR-165, alternatives.
+  - kind: rejected
+    what: >-
+      n8n's own Retry On Fail on the node that asks for the stage.
+    why: >-
+      The ask is answered as known the second time and starts nothing, by design since ADR-163, so repeating the
+      call does not work the stage again.
+    evidence: >-
+      steps.py ask returns known for a try already let through; api.py answers it 200.
+  - kind: measurement
+    what: >-
+      The contract test passed every check on a throwaway n8n 2.47.3 installed by the real installer, with two new
+      cases. A run asked again made three tries in 27 seconds and one asked too often stopped after four tries in 35
+      seconds with the stand-in's own word.
+    why: >-
+      The loop is a path through the canvas that only a running n8n can prove; reading the document cannot show
+      that a time-interval wait returns to the right node with the right try number.
+    evidence: >-
+      /opt/uwu/media-src/contract-0.11.0-dev1.log on customer zero; the test removed its container, network and
+      folder when it ended.
+  - kind: decision
+    what: >-
+      Brought up a dev engine beside the owner's real one, its own n8n on a loopback port with its own media stack
+      and keys, instead of installing 0.11.0 on his engine to try it.
+    why: >-
+      His engine is the one he tests from the dashboard and it runs a version proven by the contract test; an
+      unproven service under it would mix my faults with YouTube's. A second stack is what ADR-162 already allows.
+    evidence: >-
+      up.sh on the server; the dev start door answers 401 without a token and the real stack still reports 0.10.0.
+  - kind: measurement
+    what: >-
+      On the dev engine the real workflow met the real refusal. n8n's record of the execution shows the read node
+      run four times, three answers of again, waits of 45, 90 and 135 seconds and the stop node raising the honest
+      word; the ledger's line says failed at fetch-info after 281 seconds.
+    why: >-
+      This is the owner's fault reproduced end to end through the new nodes, which is the only proof that the run
+      he saw stop would now wait and then say why.
+    evidence: >-
+      nodes.py over the dev n8n's database for execution 1; the dev ledger table.
+  - kind: measurement
+    what: >-
+      Three verbose requests showed every player client refused with LOGIN_REQUIRED on yt-dlp 2026.12.12, for the
+      owner's video and for a video that was read and cut on 2026-12-05. Runs 1105 and 1113 had passed through the
+      same address on 2026-12-13 and 2026-12-14.
+    why: >-
+      It rules out the video, the client, the yt-dlp version and the workflow, and leaves the address, which decides
+      that no code change tonight produces his clips.
+    evidence: >-
+      probe_facts2.py in the dev stack's volume at 05:04:12, 05:04:40 and 05:04:58; the two runs' folders on the
+      real stack with their dates.
+  - kind: mistake
+    what: >-
+      I meant to leave five quiet minutes before the verbose requests and sent the first 87 seconds after the
+      previous try, then two more 28 and 18 seconds apart.
+    why: >-
+      I counted my own steps instead of reading the server's clock that was printed in front of me, so tonight's
+      numbers cannot say whether a quiet spell lifts the refusal. ISSUES ME-227.
+    evidence: >-
+      The timestamps in the probe's own output against the dev run's last try.
+  - kind: mistake
+    what: >-
+      Two scripts sent to the server on stdin failed on shell details. A docker exec with -i swallowed the rest of
+      one script, and a quoted VAR=value before a command was read as a program name in another.
+    why: >-
+      Neither is caught by bash -n, and the first failed silently, shown only by a missing line of output. ISSUES
+      ME-226.
+    evidence: >-
+      The second request's line never appeared; up.sh stopped at its installer line on its first run.
+  - kind: rejected
+    what: >-
+      Installing the PO Token provider that yt-dlp's guide names, to get the owner's clips tonight.
+    why: >-
+      It stands in for a browser's attestation to YouTube. The app is under Google's review for its YouTube access
+      and the owner's rule is never to risk that review, so it is his to weigh, not mine to try.
+    evidence: >-
+      yt-dlp's PO Token Guide read 2026-12-15; the standing order on Google's verification in memory.
+  - kind: decision
+    what: >-
+      Left a patient retry running on the dev engine for his video, four tries a run and twenty quiet minutes
+      between runs, nine runs at most, and stopped sending single requests by hand.
+    why: >-
+      One request in about thirteen passed tonight, so a low steady rate may meet an opening without adding to
+      whatever made the address suspect, and every try is the workflow's own, recorded in its ledger.
+    evidence: >-
+      patient.sh under systemd on the server, logging to /opt/uwu/dev/patient.log; its first run ended at 05:11:42
+      refused.
+  - kind: rejected
+    what: >-
+      Changing the automation's conductor tonight so a job starts a new run when YouTube would not answer.
+    why: >-
+      It moves which run a watched video is marked with and needs its own tests at the conductor's seam; the
+      owner's order tonight is the engine in the workflow, so it is written down as a weak point instead.
+    evidence: >-
+      conductor.ts makeStep stops on any failed run; ISSUES W-180.
+```
