@@ -36,6 +36,7 @@ import os
 import re
 import shutil
 import threading
+import time
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -80,6 +81,11 @@ FETCHED_AT_ONCE = 6
 """How many downloads a run has in flight: for three clips, every section and every small copy at once. YouTube
 hands a stream out little faster than it plays, so a section of 80 s takes about 45 s whatever it weighs; three
 downloads at a time made a three-clip run wait two rounds (84 s on customer zero)."""
+REFETCH_PAUSE_SECONDS = 30.0
+"""How long a run waits, once every download has come back, before it asks again for the sections that failed, one
+at a time. YouTube's video servers refused two sections of ten in dev run 88 (2026-12-15) while the other eight
+arrived through the same address: a refusal of one download, not of the address. A section that ran out of time is not
+asked for again."""
 LIGHT_AT_ONCE = 3
 """How many clips a light stage works side by side: reading a section's words, finding its presenter and
 checking the finished clip each keep about one of the server's six processors busy. The render is not one of
@@ -122,6 +128,8 @@ class Clip:
     file_start: float = 0.0
     """Where its section was asked to start and to end, in the video's seconds."""
     file_end: float = 0.0
+    fetch_tries: int = 0
+    """How many times its section was asked for: 2 when the first download was refused (`REFETCH_PAUSE_SECONDS`)."""
     origin: float | None = None
     """The second of the video its section's file begins at (`clock.origin`); None until the file is read."""
     small: Path | None = None
@@ -324,13 +332,15 @@ class Clips:
 
     def _fetch(self, work: Work, video: str, clips: list[Clip], duration: float, facts: Path, lines: int,
                findings: Findings) -> None:
-        """Every clip's section and its small copy, the sections asked for first. A section that fails drops its
-        clip; a small copy that fails drops nothing, and its clip's presenter is then found on the section itself."""
+        """Every clip's section and its small copy, the sections asked for first. A section whose download was refused
+        is asked for once more, alone, once the others are back (`_fetch_again`); one that fails again drops its clip. A
+        small copy that fails drops nothing, and its clip's presenter is then found on the section itself."""
         with work.stage('fetch', findings):
             for clip in clips:
                 clip.folder.mkdir(parents=True, exist_ok=True)
                 clip.file_start = max(0.0, clip.moment.start - SECTION_LEAD_SECONDS)
                 clip.file_end = min(duration, clip.moment.end + SECTION_TAIL_SECONDS)
+                clip.fetch_tries = 1
             wanted = [(clip, False, clip.folder / 'section.mkv', youtube.section_picture(lines)) for clip in clips]
             wanted += [(clip, True, clip.folder / SMALL / 'section.mkv', youtube.SMALL_PICTURE) for clip in clips]
             with ThreadPoolExecutor(max_workers=FETCHED_AT_ONCE) as pool:
@@ -348,8 +358,25 @@ class Clips:
                         if not small:
                             clip.failure, clip.stage = failure.code, 'fetch'
                     work.at(done / len(asked))
+            self._fetch_again(video, [clip for clip in clips if clip.failure == 'download-failed'], facts, lines)
             if all(clip.failure for clip in clips):
                 raise Failed(clips[-1].failure or 'no-clips')
+
+    def _fetch_again(self, video: str, refused: list[Clip], facts: Path, lines: int) -> None:
+        """The sections whose download was refused, asked for once more after a pause, one at a time: from the same
+        facts, so YouTube's page is not asked for again. A clip whose second try fails keeps that try's word."""
+        if not refused:
+            return
+        time.sleep(REFETCH_PAUSE_SECONDS)
+        for clip in refused:
+            clip.fetch_tries += 1
+            try:
+                youtube.fetch_section(video, clip.file_start, clip.file_end, clip.folder / 'section.mkv', self._proxy,
+                                      facts=facts, picture=youtube.section_picture(lines))
+            except Failed as failure:
+                clip.failure = failure.code
+                continue
+            clip.failure, clip.stage = None, None
 
 
 def _keep_logs(scratch: Path, folder: Path) -> None:
@@ -396,6 +423,7 @@ def _facts_of(clips: list[Clip], quality: str) -> list[dict[str, object]]:
         'quality': quality,
         'moment': [round(clip.moment.start, 3), round(clip.moment.end, 3)],
         'asked': [round(clip.file_start, 3), round(clip.file_end, 3)],
+        'fetch_tries': clip.fetch_tries,
         'begins': clip.origin,
         'picture_from': clip.facts.get('picture_start'),
         'source': [clip.facts.get('width'), clip.facts.get('height'), clip.facts.get('fps')],

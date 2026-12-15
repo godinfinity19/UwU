@@ -87,8 +87,10 @@ class Steps:
 
     def __init__(self, count: int = 3, fail: dict | None = None, checks: dict | None = None, no_poster: tuple = (),
                  lost_clock: tuple = (), no_preview: tuple = (), voice_off: tuple = (), cleaner: Cleaner | None = None,
-                 side_by_side: bool = False) -> None:
+                 side_by_side: bool = False, fail_once: dict | None = None) -> None:
         self.calls: list[str] = []
+        self.fail_once = dict(fail_once or {})
+        """Like `fail`, but each word is said once: the step's next call for that clip goes through."""
         self.side_by_side = side_by_side
         self.together = threading.Barrier(count, timeout=10) if side_by_side else None
         self.met: set[int] = set()
@@ -112,7 +114,7 @@ class Steps:
 
     def _maybe_fail(self, step: str, path: Path) -> None:
         self.calls.append(f'{step}:{clip_number(path)}')
-        word = self.fail.get((step, clip_number(path)))
+        word = self.fail_once.pop((step, clip_number(path)), None) or self.fail.get((step, clip_number(path)))
         if word:
             raise Failed(word)
 
@@ -193,6 +195,7 @@ class Steps:
         # one at a time here, so the order of the calls is the order asked; `side_by_side` keeps the service's own numbers
         in_turn = [] if self.side_by_side else [mock.patch.object(kind, 'FETCHED_AT_ONCE', 1), mock.patch.object(kind, 'LIGHT_AT_ONCE', 1)]
         return in_turn + [
+            mock.patch.object(kind, 'REFETCH_PAUSE_SECONDS', 0.0),
             mock.patch.object(kind.youtube, 'fetch_facts', lambda video, folder, proxy, **_: SimpleNamespace(
                 duration=900.0, heatmap=[], chapters=[(0.0, 900.0, 'فصل')], height=2160, words=WORDS)),
             mock.patch.object(kind.pick, 'pick', lambda *a, **k: moments(self.count)),
@@ -289,6 +292,33 @@ class ClipsKindTest(unittest.TestCase):
         self.assertEqual(failed.exception.code, 'no-presenter')
         self.assertEqual(run.plan.stopped_in(), 'frame')
         self.assertFalse((folder / 'work').exists())
+
+    def test_a_section_refused_once_is_fetched_again_alone_after_the_others_and_its_clip_is_kept(self):
+        # YouTube's video servers refused two sections of ten on 2026-12-15 (dev run 88: ffmpeg's HTTP error, exit
+        # code 8) while the other eight arrived: a refusal of one download, not of the address
+        steps = Steps(count=3, fail_once={('fetch', 2): 'download-failed'})
+        clips, run, folder, work = self.start(steps)
+        slept: list[float] = []
+        with mock.patch.object(kind, 'REFETCH_PAUSE_SECONDS', 12.5), mock.patch.object(kind.time, 'sleep', slept.append):
+            result = clips.do(work)
+        fetched = [call for call in steps.calls if call.split(':')[0] in ('fetch', 'small')]
+        self.assertEqual(fetched, ['fetch:1', 'fetch:2', 'fetch:3', 'small:1', 'small:2', 'small:3', 'fetch:2'])
+        self.assertEqual(slept, [12.5], 'a pause before the second try, once whatever how many are tried again')
+        self.assertEqual(([clip['n'] for clip in result['clips']], result['dropped']), ([1, 2, 3], []))
+        facts = json.loads((folder / 'clips.json').read_text(encoding='utf-8'))
+        self.assertEqual([fact['fetch_tries'] for fact in facts], [1, 2, 1])
+
+    def test_a_section_refused_twice_drops_its_clip_and_one_that_ran_out_of_time_is_not_asked_again(self):
+        steps = Steps(count=3, fail={('fetch', 2): 'download-failed'})
+        clips, run, folder, work = self.start(steps)
+        result = clips.do(work)
+        self.assertEqual(steps.calls.count('fetch:2'), 2)
+        self.assertEqual(result['dropped'], [{'n': 2, 'stage': 'fetch', 'why': 'download-failed'}])
+        steps = Steps(count=3, fail={('fetch', 2): 'yt-dlp-timeout'})
+        clips, run, folder, work = self._again(steps)
+        result = clips.do(work)
+        self.assertEqual(steps.calls.count('fetch:2'), 1, 'half an hour more for a section that took half an hour already is not spent')
+        self.assertEqual(result['dropped'], [{'n': 2, 'stage': 'fetch', 'why': 'yt-dlp-timeout'}])
 
     def test_a_section_that_cannot_be_fetched_drops_its_clip_and_the_run_fails_when_none_can(self):
         clips, run, folder, work = self.start(Steps(fail={('fetch', 2): 'download-failed'}))
@@ -495,7 +525,7 @@ class ClipsKindTest(unittest.TestCase):
         written = (folder / 'clips.json').read_text(encoding='utf-8')
         first, second = json.loads(written)
         self.assertEqual(first, {
-            'n': 1, 'quality': 'max', 'moment': [30.0, 100.0], 'asked': [24.0, 102.0], 'begins': 16.7, 'picture_from': 6.0,
+            'n': 1, 'quality': 'max', 'moment': [30.0, 100.0], 'asked': [24.0, 102.0], 'fetch_tries': 1, 'begins': 16.7, 'picture_from': 6.0,
             'source': [3840, 2160, 30.0], 'seconds': 68.4, 'tightened': 1.6, 'frame': 'stationary', 'framed_on': 'small-copy',
             'voice': 'cleaned', 'hook': None, 'checks': [], 'poster': {'at': 1.0, 'why': 'no-frames'}, 'dropped': None,
         })

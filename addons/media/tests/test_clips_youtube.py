@@ -355,8 +355,18 @@ class FetchSectionTest(FolderTest):
         # before it) and, left alone, restarts the clock there: the file then cannot say where the asked start fell
         args = self.section_args()
         given = [args[index + 1] for index, arg in enumerate(args) if arg == '--downloader-args']
-        self.assertIn('ffmpeg_o:-copyts', given, 'among ffmpeg\'s output options, where yt-dlp puts what follows its inputs')
+        after = [arg.split(':', 1)[1].split() for arg in given if arg.startswith('ffmpeg_o:')]
+        self.assertEqual(len(after), 1, 'yt-dlp keeps the last of two arguments for one place: they are given as one')
+        self.assertIn('-copyts', after[0], 'among ffmpeg\'s output options, where yt-dlp puts what follows its inputs')
         self.assertEqual(len(given), 2, 'the certificate check before the inputs, the clock after them')
+
+    def test_ffmpeg_says_why_a_section_failed(self) -> None:
+        # yt-dlp's --quiet hands ffmpeg `-loglevel quiet`, and a refused section left only "ffmpeg exited with code
+        # 8" in its log (dev run 88): 8 is the low byte of every one of ffmpeg's HTTP errors. A later -loglevel wins.
+        args = self.section_args()
+        given = [args[index + 1] for index, arg in enumerate(args) if arg == '--downloader-args']
+        after = next(arg.split(':', 1)[1].split() for arg in given if arg.startswith('ffmpeg_o:'))
+        self.assertEqual(after[after.index('-loglevel') + 1], 'error')
 
     def test_a_run_may_ask_for_a_shorter_picture_or_for_the_small_copy(self) -> None:
         shorter = 'bv*[height<=1440][dynamic_range=SDR]+ba/bv*[height<=1440]+ba/b'

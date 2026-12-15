@@ -54,10 +54,13 @@ SECTION_FLAGS = ['--merge-output-format', 'mkv', '--no-part', '--no-playlist']
 SMALL_PICTURE = 'bv*[height<=360]/bv*[height<=480]/wv*'
 """A section's small copy: the picture alone at a few hundred lines, a megabyte or two, for finding the presenter
 without decoding the 4K section a second time."""
-KEPT_CLOCK = ['--downloader-args', 'ffmpeg_o:-copyts']
-"""Among ffmpeg's output options, where yt-dlp puts what follows the inputs: the section's file keeps the video's
-timestamps. Without it ffmpeg restarts the clock at the earliest packet it copied, seconds before the asked start,
-and nothing in the file says how many (`clock`)."""
+KEPT_CLOCK = ['--downloader-args', 'ffmpeg_o:-copyts -loglevel error']
+"""Among ffmpeg's output options, where yt-dlp puts what follows the inputs, as one argument (yt-dlp keeps the last of
+two given for one place). `-copyts`: the section's file keeps the video's timestamps. Without it ffmpeg restarts the
+clock at the earliest packet it copied, seconds before the asked start, and nothing in the file says how many
+(`clock`). `-loglevel error` overrides the `-loglevel quiet` yt-dlp hands ffmpeg under --quiet, so a refused section
+says why in its log: dev run 88 (2026-12-15) left only "ffmpeg exited with code 8", the low byte of every one of
+ffmpeg's HTTP errors."""
 FACTS_NAME = 'meta'
 SECTION_FACTS_NAME = f'{FACTS_NAME}.sections.json'
 PAGE_KEYS = ('webpage_url', 'original_url')
