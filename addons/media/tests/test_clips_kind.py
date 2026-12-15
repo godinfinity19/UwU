@@ -23,6 +23,20 @@ LINK = 'https://www.youtube.com/watch?v=abcdefghijk'
 WORDS = [{'t0': i * 0.5, 't1': i * 0.5 + 0.4, 'w': 'كلمة'} for i in range(400)]
 
 
+class KindClock:
+    """`time` as the clips kind alone sees it: its pauses recorded, the rest the real module's. Patching `time.sleep`
+    itself would record every thread's pause in this process, a thread an earlier test left running among them."""
+
+    def __init__(self, slept: list[float]) -> None:
+        self._slept = slept
+
+    def sleep(self, seconds: float) -> None:
+        self._slept.append(seconds)
+
+    def __getattr__(self, name: str):
+        return getattr(time, name)
+
+
 def moments(count: int) -> list[SimpleNamespace]:
     return [SimpleNamespace(start=30.0 + 100 * i, end=100.0 + 100 * i, score=1.0) for i in range(count)]
 
@@ -307,7 +321,12 @@ class ClipsKindTest(unittest.TestCase):
         steps = Steps(count=3, fail_once={('fetch', 2): 'download-failed'})
         clips, run, folder, work = self.start(steps)
         slept: list[float] = []
-        with mock.patch.object(kind, 'REFETCH_PAUSE_SECONDS', 12.5), mock.patch.object(kind.time, 'sleep', slept.append):
+        with mock.patch.object(kind, 'REFETCH_PAUSE_SECONDS', 12.5), mock.patch.object(kind, 'time', KindClock(slept)):
+            # another thread pausing meanwhile is not the run's pause: a thread an earlier test left polling did
+            # exactly this under the whole suite (ME-233)
+            neighbour = threading.Thread(target=time.sleep, args=(0.001,))
+            neighbour.start()
+            neighbour.join()
             result = clips.do(work)
         fetched = [call for call in steps.calls if call.split(':')[0] in ('fetch', 'small')]
         self.assertEqual(fetched, ['fetch:1', 'fetch:2', 'fetch:3', 'small:1', 'small:2', 'small:3', 'fetch:2'])
