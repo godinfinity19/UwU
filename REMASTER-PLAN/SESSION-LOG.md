@@ -15623,3 +15623,47 @@ entries:
       A scratch runner that drops the ffmpeg folder from PATH before unittest starts; memory, batch and egress
       suites passed too.
 ```
+
+## 2026-12-15 · claude/storyx · A merge counted as code, and the memory gate stopped the deploy
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Deploy run 49587981010 on 7b0559c passed the media suite and stopped at memory:strict, ISSUES.md and
+      CHANGELOG.md ten code commits behind, the ten being earlier merges on main.
+    why: >-
+      memory-check counted rev-list from the records' last commit to HEAD over the code paths, merges included. A
+      pull request that touched no code path let git simplify its merge to the first parent and keep every earlier
+      merge whose other parent is an ancestor of the last touch but not the touch itself. ISSUES BUG-56.
+    evidence: >-
+      The same count by hand on 09d8844, d9c1d72 and 7b0559c gave 0, 0 and 10; the failed step's log.
+  - kind: decision
+    what: >-
+      Count authored commits only, git log --no-merges, in scripts/memory-silence.mjs with git run from an argument
+      list.
+    why: >-
+      A merge brings commits that are counted where they were made, so nothing it brings is lost; a conflict
+      resolved inside a merge is the one thing left uncounted, and it is rare here.
+    evidence: >-
+      scripts/memory-silence.test.mjs red on the old count and green after; the check on a worktree of origin/main
+      gave 0 failures. ISSUES CL-185, commit 7aaa48b.
+  - kind: rejected
+    what: >-
+      A records commit on main to make the files look touched after the merges, a higher threshold, or counting
+      first parents.
+    why: >-
+      The first two hide the fault until the next merge that touches no code; counting first parents walks main's
+      merges and would count every one of them.
+    evidence: >-
+      The ten merges listed were main's own first-parent line.
+  - kind: mistake
+    what: >-
+      The deploy was asked for twice in a row without running its own step's suites on the merge commit it would
+      ship, and it fell twice in that step.
+    why: >-
+      The suites were run on the branch, where the records' last commit is the tip, so memory:strict was green
+      there. ISSUES ME-232.
+    evidence: >-
+      Runs 49585829061 and 49587981010; production stayed on 09d8844.
+```
