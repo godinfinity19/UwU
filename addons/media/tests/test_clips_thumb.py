@@ -106,7 +106,6 @@ class LayoutTest(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'ffmpeg is not on this machine')
-@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'needs ffmpeg')
 class DressFaceTest(unittest.TestCase):
     def test_sets_the_words_in_the_other_band_when_the_scene_face_is_under_the_one_asked(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
@@ -122,6 +121,7 @@ class DressFaceTest(unittest.TestCase):
             self.assertTrue(target.is_file())
 
 
+@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'ffmpeg is not on this machine')
 class DressTest(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
