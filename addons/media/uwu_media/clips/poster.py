@@ -217,7 +217,8 @@ def choose(frames: Sequence[Path], length: float, *, model: Path = framing.MODEL
     return Choice(best / FRAMES_PER_SECOND, 'best-face')
 
 
-def take(video: Path, at: float, target: Path, *, log: Path | None = None) -> None:
-    """The poster itself: `video`'s frame at `at` seconds, WIDTH wide, taken from the clip and not its small copy."""
+def take(video: Path, at: float, target: Path, *, width: int = WIDTH, log: Path | None = None) -> None:
+    """The poster itself: `video`'s frame at `at` seconds, WIDTH wide, taken from the clip and not its small copy.
+    A thumbnail's painter is lent the same moment at the clip's full width (ADR-167)."""
     media.run(media.FFMPEG + ['-ss', f'{at:.3f}', '-i', str(video), '-frames:v', '1',
-                              '-vf', f'scale={WIDTH}:-2', '-q:v', '3', str(target)], log=log)
+                              '-vf', f'scale={width}:-2', '-q:v', '3', str(target)], log=log)

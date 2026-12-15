@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { THUMBNAIL_IDEA_CRAFT, THUMBNAIL_PICTURE_CRAFT } from '../briefs/thumbnail-craft';
 import type { EditorAsk, EditorError, EditorModel, EditorResult, PaintAsk, Painted } from '../port';
 import { conceiveThumbnail, THUMBNAIL_WORDS, type ThumbnailConcept } from './concept';
 import { paintThumbnailScene, THUMBNAIL_RULES_VERSION } from './paint';
@@ -86,6 +87,17 @@ describe('conceiving the idea of a clip\'s thumbnail', () => {
     expect(JSON.stringify(s.asks[1]?.parts)).toContain('هياخد خطوة؟');
   });
 
+  it('tells the writer the workflow\'s own notes before the room\'s rules, and never tells the second reader (ADR-167)', async () => {
+    const s = seat([draft('هياخد خطوة؟'), passed]);
+    await conceiveThumbnail(s.model, { clip: { bytes: CLIP }, style: 'story', craft: THUMBNAIL_IDEA_CRAFT });
+    const told = s.asks[0]?.instructions ?? '';
+    expect(told).toContain(THUMBNAIL_IDEA_CRAFT);
+    expect(told.indexOf(THUMBNAIL_IDEA_CRAFT)).toBeLessThan(told.indexOf('THE RULES OF A THUMBNAIL'));
+    expect(s.asks[1]?.instructions).not.toContain('FIND THE PICTURE IN THE CLIP');
+    // the bands the words are set in stay inside the middle square a feed crops to (BUG-55)
+    expect(told).toContain('inside the middle square');
+  });
+
   it('sends words past four back once with why, without asking the reader first, and takes a rewrite that fits', async () => {
     const s = seat([draft('هو هيرجع لو بيحبك فعلا'), { ...IDEA, words: 'هياخد خطوة؟' }, passed]);
     const result = await conceiveThumbnail(s.model, { clip: { bytes: CLIP }, style: 'story' });
@@ -138,7 +150,7 @@ describe('painting the scene of a clip\'s thumbnail', () => {
   it('tells the painter the faces first, then the idea, then the look, and to leave the words\' band calm without a letter', async () => {
     const s = seat([likenessPassed], [SCENE_A]);
     const result = await paintThumbnailScene(s.model, { frame: FRAME, type: 'image/jpeg', concept, style: 'story' });
-    expect(result).toEqual({ ok: true, value: { ok: true, bytes: SCENE_A, type: 'image/jpeg', painter: 'painter-model', reviewer: 'review-model', rules: THUMBNAIL_RULES_VERSION } });
+    expect(result).toEqual({ ok: true, value: { ok: true, bytes: SCENE_A, type: 'image/jpeg', painter: 'painter-model', reviewer: 'review-model', rules: THUMBNAIL_RULES_VERSION, paintings: 1 } });
     const brief = s.paints[0]?.instructions ?? '';
     const faces = brief.indexOf('KEEP EVERY FACE');
     expect(faces).toBeGreaterThanOrEqual(0);
@@ -148,7 +160,9 @@ describe('painting the scene of a clip\'s thumbnail', () => {
     expect(brief).toContain(IDEA.scene);
     expect(brief).toContain(IDEA.prop);
     expect(brief).toContain(THUMBNAIL_STYLES.story.look);
-    expect(brief).toContain('upper quarter');
+    expect(brief).toContain('from about a quarter to about two fifths');
+    expect(brief).toContain('between about half and two thirds');
+    expect(brief).toContain('top fifth and the bottom fifth');
     expect(brief).toContain('Never add any letter');
     // the words are ours to set: the painter is never told them
     expect(brief).not.toContain('هياخد');
@@ -164,13 +178,24 @@ describe('painting the scene of a clip\'s thumbnail', () => {
     await paintThumbnailScene(s.model, { frame: FRAME, type: 'image/jpeg', concept: { ...concept, prop: null, band: 'lower' }, style: 'series' });
     const brief = s.paints[0]?.instructions ?? '';
     expect(brief).toContain("Keep each person's pose");
-    expect(brief).toContain('lower third');
+    expect(brief).toContain('from about three fifths to about three quarters');
+    expect(brief).toContain('between about a quarter and two fifths');
+  });
+
+  it('tells the painter the workflow\'s own notes after the idea and before the look, and never tells the reader (ADR-167)', async () => {
+    const s = seat([likenessPassed], [SCENE_A]);
+    await paintThumbnailScene(s.model, { frame: FRAME, type: 'image/jpeg', concept, style: 'story', craft: THUMBNAIL_PICTURE_CRAFT });
+    const brief = s.paints[0]?.instructions ?? '';
+    expect(brief.indexOf(IDEA.idea)).toBeLessThan(brief.indexOf(THUMBNAIL_PICTURE_CRAFT));
+    expect(brief.indexOf(THUMBNAIL_PICTURE_CRAFT)).toBeLessThan(brief.indexOf('THE LOOK'));
+    expect(brief.indexOf('KEEP EVERY FACE')).toBeLessThan(brief.indexOf(THUMBNAIL_PICTURE_CRAFT));
+    expect(s.asks[0]?.instructions).not.toContain('THE SUBJECT');
   });
 
   it('paints once more told why, and holds a scene sent back twice: the cinematic cover\'s own comparison', async () => {
     const s = seat([{ ...likenessPassed, same: false, why: 'the nose changed' }, { ...likenessPassed, distorted: true, why: 'six fingers' }], [SCENE_A, SCENE_B]);
     const result = await paintThumbnailScene(s.model, { frame: FRAME, type: 'image/jpeg', concept, style: 'story' });
-    expect(result).toEqual({ ok: true, value: { ok: false, held: 'likeness', why: 'six fingers' } });
+    expect(result).toEqual({ ok: true, value: { ok: false, held: 'likeness', why: 'six fingers', paintings: 2 } });
     expect(s.paints[1]?.instructions).toContain('the nose changed');
   });
 });

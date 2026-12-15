@@ -1,40 +1,41 @@
 import 'server-only';
 
-import { z } from 'zod';
-
-import { editorLogLine } from '@/lib/editor/port';
-import { editorFor } from '@/lib/editor/router';
-import { writeStoryHook } from '@/lib/editor/story-hook';
 import { ENGINE_LIMITER, sharedLimiter } from '@/lib/guardrails/edge-limiter';
 import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
+import { refused, SOUND_MAX_BYTES, type GatewayAnswer } from './answer';
+import { answerHook } from './hook';
 import { openPass, type ModelPass } from './pass';
+import { answerIdea, answerScene, FRAME_MAX_BYTES } from './thumbnail';
 
 /**
- * ── The model's gateway for an engine's workflow (ADR-166) ──────────────────
+ * ── The model's gateway for an engine's workflow (ADR-166, ADR-167) ─────────
  *
- * The Long to Shorts workflow asks here for each clip's hook while its run is worked: it sends the run's pass, the
- * craft it writes with, the clip's sound and its numbered caption lines, all of which its own nodes hold or fetched
- * from the media service beside it. Anyone can knock, so every address is counted before a body is read
- * (`withinKnocks`). The gateway is the seat and the room: it opens the pass, checks that its engine
- * connection still stands, keeps every run and every organisation to an allowance, asks the editor's model on the
- * platform's own key (ADR-150) through the hook job every montage shares (`story-hook.ts`), and answers with the
- * line in the media service's own shape (`hook.line_of`), or with a refusal in one word. It keeps nothing: the sound
- * and the lines are held for the one answer, and the log keeps no word of the clip.
+ * The Long to Shorts workflow asks here while its run is worked, a clip at a time, in one of three shapes: a clip's
+ * hook (`hook.ts`), its thumbnail's idea and its thumbnail's scene (`thumbnail.ts`). Each request carries the run's
+ * pass and what its own nodes hold or fetched from the media service beside it. Anyone can knock, so every address is
+ * counted before a body is read (`withinKnocks`). The gateway is the seat and the room: it opens the pass, keeps every
+ * run to an allowance for each shape and every organisation to one for all of them, checks that the pass's engine
+ * connection still stands, and asks the editor's model on the platform's own key (ADR-150), answering in JSON or
+ * refusing in one word. It keeps nothing, and the log keeps no word of a clip.
  */
 
-/** Four minutes of a clip's sound are about a megabyte (`render.HEARD_BITS`); Google takes 20 MB a request inline. */
-export const SOUND_MAX_BYTES = 4 * 1024 * 1024;
-/** What a request may hold beyond its sound: a pass, a craft and a clip's lines. */
-export const BODY_MAX_BYTES = SOUND_MAX_BYTES + 512 * 1024;
-export const CRAFT_MAX = 8000;
-const LINES_TEXT_MAX = 256 * 1024;
-/** Far more caption lines than four minutes hold. */
-const LINES_MAX = 600;
-const LINE_TEXT_MAX = 400;
-/** A run asks once a clip, five clips at most; the rest is room for an owner who runs a step again. */
-const PER_PASS: RateLimitPolicy = { limit: 20, windowMs: 3 * 60 * 60 * 1000 };
+/** What a request may hold beyond its sound or its frame: a pass, a sealed idea, a craft and a clip's lines. */
+export const BODY_MAX_BYTES = Math.max(SOUND_MAX_BYTES, FRAME_MAX_BYTES) + 512 * 1024;
+
+const PASS_WINDOW_MS = 3 * 60 * 60 * 1000;
+/** Every shape's ask, its allowance for one run, and the job that answers it. */
+type Shape = { readonly perPass: RateLimitPolicy; readonly answer: (form: FormData, pass: ModelPass) => Promise<GatewayAnswer> };
+/**
+ * A run asks once a clip in each shape, five clips at most (nine for stories); the rest is room for an owner who runs
+ * a step again. A thumbnail's two asks cost a painting and more, so they are held closer than a hook.
+ */
+const SHAPES: Readonly<Record<string, Shape>> = {
+  hook: { perPass: { limit: 20, windowMs: PASS_WINDOW_MS }, answer: answerHook },
+  idea: { perPass: { limit: 12, windowMs: PASS_WINDOW_MS }, answer: answerIdea },
+  scene: { perPass: { limit: 12, windowMs: PASS_WINDOW_MS }, answer: answerScene },
+};
 const PER_ORG: RateLimitPolicy = { limit: 60, windowMs: 60 * 60 * 1000 };
 /** What one address may ask in a minute, pass or none: a run asks five at once, and a server may run two. */
 const PER_ADDRESS: RateLimitPolicy = { limit: 30, windowMs: 60 * 1000 };
@@ -56,25 +57,6 @@ export function withinKnocks(address: string): Promise<boolean> {
   return withinLimits(`engine-model:address:${address}`, PER_ADDRESS, sharedLimiter(ENGINE_LIMITER));
 }
 
-const linesShape = z.object({
-  n: z.number().int().min(1).max(9),
-  seconds: z.number().positive().max(600),
-  lines: z
-    .array(z.object({ i: z.number().int().min(1), from: z.number().min(0), to: z.number().min(0), text: z.string().max(LINE_TEXT_MAX) }))
-    .min(1)
-    .max(LINES_MAX),
-});
-type ClipLines = z.infer<typeof linesShape>;
-
-export type GatewayAnswer = { readonly status: number; readonly body: Readonly<Record<string, unknown>> };
-
-const refused = (status: number, word: string): GatewayAnswer => ({ status, body: { refused: word } });
-
-/** An Ogg file by its first bytes: every Ogg page opens with `OggS`. */
-function isOgg(bytes: Uint8Array): boolean {
-  return bytes.byteLength >= 28 && String.fromCharCode(...bytes.subarray(0, 4)) === 'OggS';
-}
-
 /** Whether the pass's engine connection still stands in its organisation, and is an n8n engine. */
 async function connectionStands(pass: ModelPass): Promise<boolean> {
   const admin = createSupabaseAdminClient();
@@ -86,48 +68,15 @@ async function connectionStands(pass: ModelPass): Promise<boolean> {
   return data?.engine === 'n8n';
 }
 
-type HookAsk = { readonly sound: Uint8Array; readonly craft: string; readonly lines: ClipLines };
-
-/** The sound, the craft and the lines a request carried, each within its bounds, or the word for the first that is not. */
-async function readHookAsk(form: FormData): Promise<HookAsk | GatewayAnswer> {
-  const sound = form.get('sound');
-  if (!(sound instanceof Blob) || sound.size > SOUND_MAX_BYTES) return refused(400, 'sound');
-  const bytes = new Uint8Array(await sound.arrayBuffer());
-  if (!isOgg(bytes)) return refused(400, 'sound');
-  const craft = form.get('craft') ?? '';
-  if (typeof craft !== 'string' || craft.length > CRAFT_MAX) return refused(400, 'craft');
-  const text = form.get('lines');
-  if (typeof text !== 'string' || text.length > LINES_TEXT_MAX) return refused(400, 'lines');
-  let lines: z.ZodSafeParseResult<ClipLines>;
-  try {
-    lines = linesShape.safeParse(JSON.parse(text));
-  } catch {
-    return refused(400, 'lines');
-  }
-  return lines.success ? { sound: bytes, craft, lines: lines.data } : refused(400, 'lines');
-}
-
-/** One clip's hook, asked for by its run's workflow. */
-export async function answerHookAsk(form: FormData, nowMs: number = Date.now()): Promise<GatewayAnswer> {
+/** One ask of a run's workflow, in the shape it names, under the pass its run was handed. */
+export async function answerModelAsk(form: FormData, nowMs: number = Date.now()): Promise<GatewayAnswer> {
   const pass = openPass(form.get('pass'), nowMs);
   if (!pass) return refused(401, 'pass');
-  if (!(await withinLimits(`engine-model:pass:${pass.id}`, PER_PASS, undefined))) return refused(429, 'allowance');
+  const named = form.get('shape');
+  const shape = typeof named === 'string' && Object.hasOwn(SHAPES, named) ? SHAPES[named] : undefined;
+  if (!shape) return refused(400, 'shape');
+  if (!(await withinLimits(`engine-model:${named}:${pass.id}`, shape.perPass, undefined))) return refused(429, 'allowance');
   if (!(await withinLimits(`engine-model:org:${pass.org}`, PER_ORG, undefined))) return refused(429, 'allowance');
   if (!(await connectionStands(pass))) return refused(403, 'connection');
-  if (form.get('shape') !== 'hook') return refused(400, 'shape');
-  const asked = await readHookAsk(form);
-  if ('status' in asked) return asked;
-
-  const model = await editorFor(pass.org);
-  if (!model) return refused(503, 'seat');
-  const { n, seconds, lines } = asked.lines;
-  const written = await writeStoryHook(model, { clip: { sound: asked.sound }, place: { kind: 'clip' }, lines, craft: asked.craft, seconds });
-  if (!written.ok) {
-    console.error(`[engine-model] clip ${n}: the writer did not answer: ${editorLogLine(written.error)}`);
-    return refused(502, 'model');
-  }
-  const { hook, destination, language, held, peak, usage } = written.value;
-  console.warn(`[engine-model] clip ${n}:
- ${hook === null ? `the plain line (held: ${held ?? 'none'})` : 'a written line'}, ${usage.input} tokens in, ${usage.output} out`);
-  return { status: 200, body: { n, hook: hook ?? '', destination, language, held, peak } };
+  return shape.answer(form, pass);
 }

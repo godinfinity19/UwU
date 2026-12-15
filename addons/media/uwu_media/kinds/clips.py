@@ -42,7 +42,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping
 
-from ..clips import clock, framing, hook, inspect, media, pick, poster, render, timeline, voice, youtube
+from ..clips import clock, edl, framing, hook, inspect, media, pick, poster, render, thumb, timeline, voice, youtube
 from ..progress import Stage
 from ..runs import OUT, WORK, Failed, Findings, Work
 
@@ -151,6 +151,8 @@ class Clip:
     checks: list[str] = field(default_factory=list)
     chosen: poster.Choice | None = None
     """Where its poster was taken, and why there (`poster.choose`); None until its check has passed."""
+    thumb: str | None = None
+    """Its thumbnail's name once the store stage has set one on the scene its workflow handed (ADR-167)."""
 
 
 def _count(given: Mapping[str, object]) -> int:
@@ -317,8 +319,9 @@ class Clips:
                     ready[clip.n].cancel()  # no render will ask for it
             _each(work, 'render', clips, lambda clip, at: _render(clip, at, log, ready[clip.n], work.handed('render')),
                   findings=found)
-            _each(work, 'inspect', clips, lambda clip, at: _inspect(clip, out, log), LIGHT_AT_ONCE, found)
+            _each(work, 'inspect', clips, lambda clip, at: _inspect(clip, out, log, _lending(work)), LIGHT_AT_ONCE, found)
             with work.stage('store'):
+                _dress(work, clips, out, log)
                 return _result(clips, FORMATS[0] if style is None else 'stories')
         finally:
             ended.set()  # a voice still waited for is given up, and no sound is mastered for a run that has ended
@@ -435,8 +438,29 @@ def _facts_of(clips: list[Clip], quality: str) -> list[dict[str, object]]:
         'hook': clip.hook,
         'checks': clip.checks,
         'poster': {'at': clip.chosen.at, 'why': clip.chosen.why} if clip.chosen else None,
+        'thumb': clip.thumb is not None,
         'dropped': {'stage': clip.stage, 'why': clip.failure} if clip.failure else None,
     } for clip in clips]
+
+
+def _dress(work: Work, clips: list[Clip], out: Path, log: Path) -> None:
+    """Set the words the store stage's ask hands (`{"thumbs": [{"n", "words", "band", "lettering"}]}`) on the scenes
+    the workflow handed while the run was worked (ADR-167), and keep each kept clip's thumbnail beside it in `out`.
+    A clip handed no words, or no scene, keeps its poster alone; one whose thumbnail cannot be set loses nothing
+    else, and the run's log says why."""
+    asked = work.handed('store').get('thumbs')
+    for words in (thumb.words_of(item) for item in (asked if isinstance(asked, list) else [])[:thumb.MOST]):
+        clip = next((clip for clip in clips if words and clip.n == words.n and clip.failure is None and clip.file), None)
+        scene = work.handed_file(f'clip-{words.n}-scene') if words else None
+        if words is None or clip is None or scene is None or clip.thumb is not None:
+            continue
+        try:
+            thumb.dress(scene, out / f'clip-{clip.n}-thumb.jpg', words, folder=clip.folder, log=log)
+        except (Failed, ValueError) as why:
+            with open(log, 'a', encoding='utf-8') as lines:
+                lines.write(f'clip {clip.n}: no thumbnail: {why}\n')
+            continue
+        clip.thumb = f'clip-{clip.n}-thumb.jpg'
 
 
 def _lending(work: Work) -> Path | None:
@@ -600,11 +624,11 @@ def _render(clip: Clip, at: Progress, log: Path, sound: Future[Path], handed: Ma
     clip.hook = 'drawn' if drawn is not None else 'unread' if clip.n in unread else None
 
 
-def _inspect(clip: Clip, out: Path, log: Path) -> None:
+def _inspect(clip: Clip, out: Path, log: Path, lent: Path | None = None) -> None:
     """The clip's check, then its poster, taken at the moment its presenter looks best (`poster.py`), chosen on
     the frames the check's own decode left. The picture is looked at in the clip's small copy when its encode
     wrote one. Only a clip that passed, and has its poster, is moved into `out`, the clip itself last: a clip
-    found there is whole."""
+    found there is whole. With `lent`, the same moment is lent to its workflow's painter (`_lend_frame`)."""
     assert clip.file is not None
     preview = _small_copy(clip)
     small = preview if preview.is_file() and preview.stat().st_size > 0 else None
@@ -623,11 +647,29 @@ def _inspect(clip: Clip, out: Path, log: Path) -> None:
     if not still.is_file() or still.stat().st_size == 0:
         raise Failed('no-picture')  # ffmpeg found no frame to make it from, and said nothing went wrong
     os.replace(still, out / still.name)
+    if lent is not None:
+        _lend_frame(clip, lent, log)
     if small is not None:
         os.replace(small, out / small.name)
         clip.preview = small.name
     os.replace(clip.file, out / clip.file.name)
     clip.file = out / clip.file.name
+
+
+def _lend_frame(clip: Clip, lent: Path, log: Path) -> None:
+    """The poster's moment as its workflow's painter is lent it (`clip-<n>-frame.jpg`, ADR-167): the clip's picture
+    at that moment, framed as the clip frames it, made again from its section without the captions and the hook line
+    the clip burns in, for a painter shown a letter may paint it. Made beside the clip and lent whole; a frame that
+    cannot be made costs the clip its thumbnail alone, and the workflow then paints nothing for it."""
+    assert clip.plan is not None and clip.chosen is not None and clip.framing is not None
+    made, at = clip.folder / 'frame.jpg', clip.chosen.at
+    try:
+        render.still(clip.folder / 'src.mkv', made, LAYOUT, clip.framing, edl.to_source_time(at, clip.plan.intervals), at, None,
+                     log=log, hdr=clip.facts.get('hdr') if clip.facts else None)
+    except Failed:
+        return
+    if made.is_file() and made.stat().st_size > 0:
+        os.replace(made, lent / f'clip-{clip.n}-frame.jpg')
 
 
 def _result(clips: list[Clip], made: str) -> dict[str, object]:
@@ -648,6 +690,7 @@ def _result(clips: list[Clip], made: str) -> dict[str, object]:
             'from': round(clip.moment.start, 1),
             'to': round(clip.moment.end, 1),
             'hook': clip.hook == 'drawn',
+            'thumb': clip.thumb,
             'checks': clip.checks,
         } for clip in kept],
         'dropped': [{'n': clip.n, 'stage': clip.stage, 'why': clip.failure} for clip in clips if clip.failure],

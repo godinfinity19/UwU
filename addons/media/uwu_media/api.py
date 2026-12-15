@@ -1,4 +1,4 @@
-"""The service's door: seven addresses, for the engine on the same network and for nobody else.
+"""The service's door: eight addresses, for the engine on the same network and for nobody else.
 
     GET  /healthz                        is the service up (no key: it says nothing but that)
     POST /v1/runs                        start a run; the same run id again answers the run already known
@@ -8,8 +8,11 @@
     GET  /v1/files/<id>/<name>           a file an ended run made: `clip-<n>.mp4` or its poster `clip-<n>.jpg`
     GET  /v1/runs/<id>/lent/<name>       a file a run lends while it is worked: a clip's sound `clip-<n>-sound.ogg`,
                                          its lines `clip-<n>-words.json`, a frame of it `clip-<n>-frame.jpg` (ADR-166)
+    POST /v1/runs/<id>/hand/<name>       a picture a stepped run's workflow hands it while it is worked, the body the
+                                         picture itself: a clip's painted thumbnail scene `clip-<n>-scene` (ADR-167)
 
-What this service answers is JSON, but for the files of the last two addresses, and a body is read only up to its limit. Without the shared key, every GET
+What this service answers is JSON, but for the files of the two GET addresses before the last, and a body is read
+only up to its limit: a picture handed up to HANDED_MAX_BYTES, any other body up to MAX_BODY_BYTES. Without the shared key, every GET
 and POST but GET /healthz is answered 401 {"error":"unauthorized"}, whatever its address: which addresses exist
 is not said either.
 
@@ -34,7 +37,7 @@ from pathlib import Path
 from typing import Callable
 
 from .engine import KEY_HEADER
-from .runs import Refused, Runs
+from .runs import HANDED_MAX_BYTES, Refused, Runs
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_CONNECTIONS = 32
@@ -45,6 +48,7 @@ STEP_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/steps/([a-z][a-z0-9-]{0,
 ABANDON_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/abandon')
 FILE_PATH = re.compile(r'^/v1/files/([A-Za-z0-9_-]{1,64})/([a-z0-9.-]{1,32})$')
 LENT_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})/lent/([a-z0-9.-]{1,32})$')
+HAND_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})/hand/([a-z0-9.-]{1,32})$')
 FILE_TYPES = {'.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.ogg': 'audio/ogg', '.json': 'application/json'}
 CHUNK_BYTES = 1024 * 1024
 REFUSALS = {
@@ -123,17 +127,25 @@ class Handler(BaseHTTPRequestHandler):
         self._answer(401, {'error': 'unauthorized'})
         return False
 
-    def _body(self) -> object | None:
-        """The request's JSON, or None after the refusal has been answered."""
+    def _raw(self, limit: int) -> bytes | None:
+        """The request's body as it came, read only once its length is said and within `limit`; None after the
+        refusal has been answered."""
         length = self.headers.get('content-length', '')
         if not length.isdigit():
             self._answer(411, {'error': 'length-required'})
             return None
-        if int(length) > MAX_BODY_BYTES:
+        if int(length) > limit:
             self._answer(413, {'error': 'too-large'})
             return None
+        return self.rfile.read(int(length))
+
+    def _body(self) -> object | None:
+        """The request's JSON, or None after the refusal has been answered."""
+        raw = self._raw(MAX_BODY_BYTES)
+        if raw is None:
+            return None
         try:
-            return json.loads(self.rfile.read(int(length)).decode('utf-8'))
+            return json.loads(raw.decode('utf-8'))
         except ValueError:
             self._answer(400, {'error': 'bad-request'})
             return None
@@ -176,6 +188,10 @@ class Handler(BaseHTTPRequestHandler):
     def _post(self) -> None:
         if not self._keyed():
             return
+        handing = HAND_PATH.fullmatch(self.path)
+        if handing:
+            self._hand(handing.group(1), handing.group(2))
+            return
         handle = self._post_route()
         if handle is None:
             self._answer(404, {'error': 'not-found'})
@@ -202,6 +218,18 @@ class Handler(BaseHTTPRequestHandler):
         if letting_go:
             return lambda body: (200, {'runId': runs.abandon(letting_go.group(1)).id, 'abandoned': True})
         return None
+
+    def _hand(self, run_id: str, name: str) -> None:
+        """Keep the picture a stepped run's workflow handed it (`Runs.hand`), the body read whole and never as JSON."""
+        picture = self._raw(HANDED_MAX_BYTES)
+        if picture is None:
+            return
+        try:
+            run = self.server.runs.hand(run_id, name, picture)
+        except Refused as refusal:
+            self._answer(REFUSALS.get(refusal.code, 400), {'error': refusal.code})
+            return
+        self._answer(200, {'runId': run.id, 'handed': name})
 
     def _start(self, body: object) -> tuple[int, dict[str, object]]:
         run, new = self.server.runs.accept(body)

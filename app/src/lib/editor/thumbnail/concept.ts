@@ -25,7 +25,7 @@ import { isThumbnailStyle, PALETTES, THUMBNAIL_STYLES, type Palette, type Thumbn
  */
 
 /** A change to what the writer or the second reader is told here: raise it with the change. */
-export const CONCEPT_RULES_VERSION = '2026-12-11.1';
+export const CONCEPT_RULES_VERSION = '2026-12-15.1';
 
 /** At most four words: the owner's thumbnails carry two to four, and MrBeast's fewer. Two lines of a phone's grid. */
 export const THUMBNAIL_WORDS: LineBounds = { max: 32, words: 4 };
@@ -109,32 +109,38 @@ function thumbnailRules(style: ThumbnailStyle, language: HookLanguage | 'any'): 
 - ${languageRule(language)}
 - We set the words on the picture afterwards: never ask for letters, signs or writing inside the scene.
 - No link, no button, no ask to follow, like, share or subscribe; no hashtag, @ name or emoji.
-- band: "top" sets the words across the upper quarter, "lower" in the lower third. This look sets them "${style.band}" unless the picture needs the other.
+- band: "top" sets the words across the upper middle of the picture, from about a quarter of its height down, with the face below them; "lower" sets them across the lower middle, ending about a quarter of its height above the bottom, with the face above them. Both stay inside the middle square a feed crops a vertical picture to. This look sets them "${style.band}" unless the picture needs the other.
 - palette, one of: ${palettes}.
 
 THE LOOK OF THIS THUMBNAIL
 ${style.look}`;
 }
 
-function conceiveInstructions(style: ThumbnailStyle): string {
+/** The workflow's own notes on a thumbnail (`briefs/thumbnail-craft.ts`), told before the room's rules, which they add to and never undo. */
+function craftBlock(craft: string | undefined): string {
+  const notes = craft?.trim();
+  return notes ? `\n\nTHE WORKFLOW'S NOTES\n${notes}` : '';
+}
+
+function conceiveInstructions(style: ThumbnailStyle, craft: string | undefined): string {
   return `${CONSTITUTION}
 
 YOUR TASK NOW
 This clip is a short vertical video cut from a longer video. You design the idea of its thumbnail: the still picture a viewer sees among many others in a feed before choosing to watch. It is painted from a frame of the clip, so the speaker in it is the real person, kept exactly as they are; you choose everything around them.
 1. Hear the clip. Write down what is said, word for word, in the language it is said in. Do not tidy it, do not translate it, do not add to it. Where you cannot make a word out, write [?] in its place.
 2. In one or two sentences, say what the clip is about.
-3. Design one thumbnail idea: the picture, its place, what the speaker holds, its colours, where the words go, and the words.
+3. Design one thumbnail idea: the picture, its place, what the speaker holds, its colours, where the words go, and the words.${craftBlock(craft)}
 
 ${thumbnailRules(style, 'any')}
 
 Answer with JSON only, in the shape you were given.`;
 }
 
-function rewriteInstructions(style: ThumbnailStyle, language: HookLanguage): string {
+function rewriteInstructions(style: ThumbnailStyle, language: HookLanguage, craft: string | undefined): string {
   return `${CONSTITUTION}
 
 YOUR TASK NOW
-The thumbnail idea you designed for this clip was sent back. You are given what is said in the clip, the idea, and why. Design it again, curing what was wrong without breaking any other rule.
+The thumbnail idea you designed for this clip was sent back. You are given what is said in the clip, the idea, and why. Design it again, curing what was wrong without breaking any other rule.${craftBlock(craft)}
 
 ${thumbnailRules(style, language)}
 
@@ -164,7 +170,7 @@ function ideaText(idea: IdeaAnswer, style: ThumbnailStyle): string {
 - The place: ${idea.scene}
 - What the speaker holds: ${idea.prop || 'nothing new'}
 - The colours: ${palette ? PALETTES[palette] : idea.palette}
-- The words, set ${idea.band === 'top' ? 'across the upper quarter' : 'in the lower third'}: ${words}`;
+- The words, set ${idea.band === 'top' ? 'across the upper middle, above the face' : 'across the lower middle, below the face'}: ${words}`;
 }
 
 type Verdict =
@@ -198,16 +204,20 @@ async function judge(model: EditorModel, idea: IdeaAnswer, heard: Heard, style: 
 
 /**
  * The idea of a clip's thumbnail, made fit by the room and read by a second model, or held with why. A writer that
- * cannot answer fails the job; a rewrite that cannot be had leaves the idea held.
+ * cannot answer fails the job; a rewrite that cannot be had leaves the idea held. `craft` is the workflow's own notes
+ * (ADR-167), told to the writer and never to the second reader, who judges by the room's questions alone.
  */
-export async function conceiveThumbnail(model: EditorModel, input: { readonly clip: ClipToRead; readonly style: ThumbnailStyleId }): Promise<EditorResult<ConceivedThumbnail>> {
+export async function conceiveThumbnail(
+  model: EditorModel,
+  input: { readonly clip: ClipToRead; readonly style: ThumbnailStyleId; readonly craft?: string },
+): Promise<EditorResult<ConceivedThumbnail>> {
   if (!isThumbnailStyle(input.style)) return editorFail({ kind: 'malformed', detail: 'a style no page offers' });
   const source = sourceOf(model, input.clip);
   if (!source) return editorFail({ kind: 'malformed', detail: 'nothing to design from: no clip this model can hear, and no words of it' });
   const style: ThumbnailStyle = THUMBNAIL_STYLES[input.style];
 
   const tally = new Tally();
-  const draft = await askFor(model, { role: 'write', instructions: conceiveInstructions(style), parts: [source], schema: draftShape(style), maxOutputTokens: WRITE_TOKENS }, draftAnswer, tally);
+  const draft = await askFor(model, { role: 'write', instructions: conceiveInstructions(style, input.craft), parts: [source], schema: draftShape(style), maxOutputTokens: WRITE_TOKENS }, draftAnswer, tally);
   if (!draft.ok) return draft;
   const { heard, ...first } = draft.value.value;
   let idea: IdeaAnswer = first;
@@ -224,7 +234,7 @@ export async function conceiveThumbnail(model: EditorModel, input: { readonly cl
       model,
       {
         role: 'write',
-        instructions: rewriteInstructions(style, lineLanguageOf(heard.language)),
+        instructions: rewriteInstructions(style, lineLanguageOf(heard.language), input.craft),
         parts: [saidPart(heard), { kind: 'text', text: `THE IDEA THAT WAS SENT BACK:\n${ideaText(idea, style)}\n\nWHY:\n${verdict.fix}` }],
         schema: rewriteShape(style),
         maxOutputTokens: REWRITE_TOKENS,

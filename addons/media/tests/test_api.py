@@ -1,5 +1,6 @@
 """The service's door, over a real socket: the key, the limits, and the three addresses."""
 
+import http.client
 import json
 import tempfile
 import threading
@@ -11,7 +12,7 @@ from pathlib import Path
 from uwu_media.api import MAX_BODY_BYTES, Server
 from uwu_media.engine import KEY_HEADER
 from uwu_media.progress import Stage
-from uwu_media.runs import Run, Runs, Work
+from uwu_media.runs import HANDED_MAX_BYTES, Run, Runs, Work
 
 KEY = 'the-shared-key-between-engine-and-service-0001'
 
@@ -106,6 +107,33 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/v1/runs', raw=b'x' * (MAX_BODY_BYTES + 1))[0], 413)
         self.assertEqual(self.call('POST', '/v1/runs', raw=b'{not json')[0], 400)
         self.assertEqual(self.call('POST', '/v1/runs', {'kind': 'nothing', 'run': {'id': '43', 'workflowId': 'w'}}), (400, {'error': 'unknown-kind'}))
+
+    def test_a_stepped_runs_workflow_hands_it_a_picture_as_the_body_itself(self) -> None:
+        opened = {'kind': 'check', 'run': {'id': '44', 'workflowId': 'wf-9', 'resumeUrl': 'https://n8n.example/webhook-waiting/44?signature=t'},
+                  'stepped': True}
+        self.assertEqual(self.call('POST', '/v1/runs', opened)[0], 202)
+        scene = b'\x89PNG\r\n\x1a\n a painted scene'
+        self.assertEqual(self.call('POST', '/v1/runs/44/hand/clip-1-scene', raw=scene), (200, {'runId': '44', 'handed': 'clip-1-scene'}))
+        self.assertEqual(self.call('POST', '/v1/runs/44/hand/clip-1-scene', raw=b'{"not": "a picture"}'), (400, {'error': 'bad-request'}))
+        self.assertEqual(self.call('POST', '/v1/runs/44/hand/clip-1-poster', raw=scene), (400, {'error': 'bad-request'}))
+        self.assertEqual(self.call('POST', '/v1/runs/45/hand/clip-1-scene', raw=scene), (404, {'error': 'not-found'}))
+        self.assertEqual(self.declared('/v1/runs/44/hand/clip-1-scene', HANDED_MAX_BYTES + 1), 413)
+        self.assertEqual(self.call('POST', '/v1/runs/44/hand/clip-1-scene', raw=scene, key=None), (401, {'error': 'unauthorized'}))
+        self.assertEqual(self.call('POST', '/v1/runs/44/abandon', {})[0], 200)
+        self.assertTrue(self.ended.wait(5))
+
+    def declared(self, path: str, length: int) -> int:
+        """The status a POST that only declares its length is answered with, its body never sent: a body the service
+        never reads would make Windows reset the connection before the answer is read."""
+        connection = http.client.HTTPConnection('127.0.0.1', self.server.server_address[1], timeout=5)
+        try:
+            connection.putrequest('POST', path)
+            connection.putheader(KEY_HEADER, KEY)
+            connection.putheader('content-length', str(length))
+            connection.endheaders()
+            return connection.getresponse().status
+        finally:
+            connection.close()
 
     def fetch(self, path: str, key: str | None = KEY) -> tuple[int, str, bytes]:
         request = urllib.request.Request(self.base + path)

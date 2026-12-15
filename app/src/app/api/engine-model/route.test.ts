@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ADDRESS = '203.0.113.7';
 const gateway = vi.hoisted(() => ({
-  answerHookAsk: vi.fn(),
+  answerModelAsk: vi.fn(),
   withinKnocks: vi.fn(),
   callerAddress: vi.fn(),
 }));
@@ -20,12 +20,12 @@ function asked(headers: Record<string, string>, body: FormData | Error = new For
 }
 
 beforeEach(() => {
-  gateway.answerHookAsk.mockReset();
+  gateway.answerModelAsk.mockReset();
   gateway.withinKnocks.mockReset().mockResolvedValue(true);
   gateway.callerAddress.mockReset().mockReturnValue(ADDRESS);
 });
 
-describe('the model gateway\'s route (ADR-166)', () => {
+describe('the model gateway\'s route (ADR-166, ADR-167)', () => {
   it('refuses a body whose length it is not told, or is told in a form it does not read, before it reads anything', async () => {
     const unread: Record<string, string>[] = [{}, { 'content-length': 'abc' }, { 'content-length': '-1' }, { 'content-length': '1e3' }, { 'content-length': '' }];
     for (const headers of unread) {
@@ -64,17 +64,28 @@ describe('the model gateway\'s route (ADR-166)', () => {
     const answer = await POST(request);
     expect(answer.status).toBe(400);
     expect(await answer.json()).toEqual({ refused: 'unreadable' });
-    expect(gateway.answerHookAsk).not.toHaveBeenCalled();
+    expect(gateway.answerModelAsk).not.toHaveBeenCalled();
   });
 
   it('hands a readable ask to the gateway and answers what it said, never to be cached', async () => {
     const form = new FormData();
     form.set('shape', 'hook');
-    gateway.answerHookAsk.mockResolvedValue({ status: 200, body: { n: 2, hook: 'ساب شغله ليه؟', destination: '', language: 'ar', held: null, peak: null } });
+    gateway.answerModelAsk.mockResolvedValue({ status: 200, body: { n: 2, hook: 'ساب شغله ليه؟', destination: '', language: 'ar', held: null, peak: null } });
     const answer = await POST(asked({ 'content-length': '512' }, form).request);
     expect(answer.status).toBe(200);
     expect(answer.headers.get('cache-control')).toBe('no-store');
     expect(await answer.json()).toEqual({ n: 2, hook: 'ساب شغله ليه؟', destination: '', language: 'ar', held: null, peak: null });
-    expect(gateway.answerHookAsk).toHaveBeenCalledWith(form);
+    expect(gateway.answerModelAsk).toHaveBeenCalledWith(form);
+  });
+
+  it('answers a painted scene as the picture itself, its type said and nothing sniffed, never to be cached', async () => {
+    const scene = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]);
+    gateway.answerModelAsk.mockResolvedValue({ status: 200, picture: { bytes: scene, type: 'image/png' } });
+    const answer = await POST(asked({ 'content-length': '512' }, new FormData()).request);
+    expect(answer.status).toBe(200);
+    expect(Object.fromEntries(answer.headers)).toMatchObject({
+      'cache-control': 'no-store', 'content-type': 'image/png', 'content-length': '9', 'x-content-type-options': 'nosniff',
+    });
+    expect(new Uint8Array(await answer.arrayBuffer())).toEqual(scene);
   });
 });

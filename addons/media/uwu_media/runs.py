@@ -39,12 +39,18 @@ Answer = TypeVar('Answer')
 # Matched whole (`fullmatch`): a pattern's `$` also matches before a final line break, which would let one through.
 RUN_ID = re.compile(r'[A-Za-z0-9_-]{1,64}')
 ERROR_CODE = re.compile(r'[a-z0-9-]{1,40}')
-OUT_FILE = re.compile(r'clip-[1-9](?:\.mp4|\.jpg|-preview\.mp4)')
-"""What a run may hand out: a finished clip, its poster, and the small copy of it a page plays, named by the
-run, never by what it was asked."""
+OUT_FILE = re.compile(r'clip-[1-9](?:\.mp4|\.jpg|-preview\.mp4|-thumb\.jpg)')
+"""What a run may hand out: a finished clip, its poster, the small copy of it a page plays, and its thumbnail
+(ADR-167), named by the run, never by what it was asked."""
 LENT_FILE = re.compile(r'clip-[1-9]-(?:sound\.ogg|words\.json|frame\.jpg)')
 """What a run may lend while it is worked: a clip's sound, its caption lines with their times, and one frame of
 its picture."""
+HANDED_FILE = re.compile(r'clip-[1-9]-scene')
+"""What a run's workflow may hand it while it is worked: a clip's painted thumbnail scene (ADR-167)."""
+HANDED_MAX_BYTES = 8 * 1024 * 1024
+"""A painted scene is a few megabytes at most: Google paints a 9:16 picture at 768x1376 or 1536x2752."""
+HANDED_PICTURES = {b'\xff\xd8\xff': '.jpg', b'\x89PNG\r\n\x1a\n': '.png'}
+"""The pictures a run takes, by their first bytes, and the name each is kept under."""
 MAX_WAITING = 20
 MAX_REMEMBERED = 200
 """How many finished runs the service keeps, in mind and on disk. Asked about, such a run is answered from memory, or
@@ -76,6 +82,9 @@ OUT = 'out'
 LENT = 'lent'
 """The folder of what a run lends while it is worked (`Work.lent`, `lent_file`): a clip's sound for the workflow's
 model to hear, a frame for it to paint from (ADR-166). It goes when the run ends, and a restart removes it."""
+HANDED = 'handed'
+"""The folder of what a run's workflow hands it while it is worked (`Runs.hand`, `Work.handed_file`): a clip's painted
+thumbnail scene (ADR-167). It goes when the run ends, and a restart removes it."""
 
 
 class Refused(Exception):
@@ -183,6 +192,14 @@ class Work:
         """What the workflow handed a stage with its ask (ADR-166): nothing for a stage asked for plainly, for one not
         asked for yet, and for every stage of a run that is not stepped. Read inside the stage, once it is let through."""
         return self._run.handed.get(stage_id, {})
+
+    def handed_file(self, name: str) -> Path | None:
+        """A picture the run's workflow handed it under `name` (`Runs.hand`), as a JPEG or a PNG, or None."""
+        for suffix in HANDED_PICTURES.values():
+            path = self.folder / HANDED / f'{name}{suffix}'
+            if path.is_file():
+                return path
+        return None
 
     def lent(self) -> Path:
         """The folder of what the run lends while it is worked: a file written here under a name the run may lend
@@ -511,7 +528,7 @@ class Runs:
         (folder / ENDED).unlink(missing_ok=True)
         (folder / RESULT).unlink(missing_ok=True)
         (folder / LOG).unlink(missing_ok=True)
-        for left in (OUT, WORK, LENT):
+        for left in (OUT, WORK, LENT, HANDED):
             if (folder / left).exists():
                 shutil.rmtree(folder / left)  # one that cannot be removed refuses the run: nothing is taken over it
         (folder / 'run.json').write_text(json.dumps(_about(run), ensure_ascii=False), encoding='utf-8')
@@ -544,6 +561,32 @@ class Runs:
                 run.resume_step, run.resume_url = step, str(address)
                 self._note(run)
         return run, answer == ASKED
+
+    def hand(self, run_id: str, name: str, data: bytes) -> Run:
+        """Keep a picture a stepped run's workflow hands it while the run is worked: a clip's painted thumbnail scene
+        (ADR-167). Only a JPEG or a PNG by its first bytes, under a name the run takes (`HANDED_FILE`), for a run at
+        work; the same name again replaces what it held. Kept whole or not at all, and gone when the run ends."""
+        if not HANDED_FILE.fullmatch(name):
+            raise Refused('bad-request')
+        suffix = next((kept for first, kept in HANDED_PICTURES.items() if data.startswith(first)), None)
+        if suffix is None or len(data) > HANDED_MAX_BYTES:
+            raise Refused('bad-request')
+        with self._lock:
+            run = self._runs.get(run_id) if RUN_ID.fullmatch(run_id) else None
+            if run is None:
+                raise Refused('not-found')
+            if not run.stepped:
+                raise Refused('not-stepped')
+            if run.steps is None or run.status in FINISHED:
+                raise Refused('ended')
+        folder = self._home / 'runs' / run.id / HANDED
+        folder.mkdir(exist_ok=True)
+        for kept in HANDED_PICTURES.values():
+            (folder / f'{name}{kept}').unlink(missing_ok=True)
+        part = folder / f'{name}{suffix}.part'
+        part.write_bytes(data)
+        os.replace(part, folder / f'{name}{suffix}')
+        return run
 
     def abandon(self, run_id: str) -> Run:
         """Let a stepped run go, at its workflow's word (its workflow failed): it fails at its next gate, or at once
@@ -643,7 +686,7 @@ class Runs:
                 self._runs[run.id] = run
             self._keep_result(run)
             self._say(run)
-            for left in (WORK, LENT):
+            for left in (WORK, LENT, HANDED):
                 shutil.rmtree(self._home / 'runs' / run.id / left, ignore_errors=True)
             self._mark_ended(run.id)
         self._prune()
@@ -727,7 +770,8 @@ class Runs:
             # ended without its end time, or failed without its error.
             run.status, run.error, run.result, run.finished_at = status, error, result, time.time()
             run.given, run.handed = {}, {}  # what was asked for, and handed to its stages, is not kept once the work is over
-            shutil.rmtree(folder / LENT, ignore_errors=True)  # and nothing it lent outlives it
+            for left in (LENT, HANDED):
+                shutil.rmtree(folder / left, ignore_errors=True)  # and nothing it lent, or was handed, outlives it
             if run.steps is not None:
                 run.steps.close()  # a stage asked for from now on is refused as `ended`; one asked again is known
             # On disk before it is said: a restart after the end is said finds the result beside the event saying it.

@@ -749,12 +749,14 @@ describe('askForClip', () => {
 });
 
 describe('clipTypeOf', () => {
-  it('names a clip and its small copy a video and its poster a picture, and nothing else', () => {
+  it('names a clip and its small copy a video and its poster and thumbnail a picture, and nothing else', () => {
     expect(clipTypeOf('clip-1.mp4')).toBe('video/mp4');
     expect(clipTypeOf('clip-9.jpg')).toBe('image/jpeg');
     expect(clipTypeOf('clip-4-preview.mp4')).toBe('video/mp4');
+    expect(clipTypeOf('clip-3-thumb.jpg')).toBe('image/jpeg');
     const refused = ['clip-0.mp4', 'clip-10.jpg', 'clip-1.MP4', 'clip-1.mp4 ', 'clip-1.jpeg', 'poster.jpg', '',
-      'clip-1-preview.jpg', 'clip-0-preview.mp4', 'clip-1-preview', 'clip-1-preview.mp4x', 'clip-1-preview-preview.mp4', 'clip-1.mp4-preview.mp4'];
+      'clip-1-preview.jpg', 'clip-0-preview.mp4', 'clip-1-preview', 'clip-1-preview.mp4x', 'clip-1-preview-preview.mp4', 'clip-1.mp4-preview.mp4',
+      'clip-1-thumb.mp4', 'clip-0-thumb.jpg', 'clip-1-thumb.png', 'clip-1-scene.png', 'clip-1-frame.jpg', 'clip-1-sound.ogg'];
     for (const name of refused) {
       expect(clipTypeOf(name)).toBeNull();
     }
@@ -775,7 +777,7 @@ describe('the doors, as the one workflow document opens them', () => {
   it('belong to the run workflow the install names, as the add-on imports it', () => {
     expect(runDocument.name).toBe(RUN_WORKFLOW_NAME);
     expect(fromRepo('addons/media/install/install.sh')).toMatch(new RegExp(`^WORKFLOW_ID=${RUN_WORKFLOW_ID}\\r?$`, 'm'));
-    expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("OUT_FILE = re.compile(r'clip-[1-9](?:\\.mp4|\\.jpg|-preview\\.mp4)')");
+    expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("OUT_FILE = re.compile(r'clip-[1-9](?:\\.mp4|\\.jpg|-preview\\.mp4|-thumb\\.jpg)')");
   });
 
   it('is named to a person whose start door went quiet as n8n names it, in both languages', () => {

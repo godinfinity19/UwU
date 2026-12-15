@@ -1,19 +1,20 @@
-import { answerHookAsk, BODY_MAX_BYTES, callerAddress, withinKnocks } from '@/lib/engine-model/gateway';
+import { answerModelAsk, BODY_MAX_BYTES, callerAddress, withinKnocks } from '@/lib/engine-model/gateway';
 
 /**
- * The model's gateway, as an engine's workflow reaches it (ADR-166): one clip's hook a request, multipart, opened
- * only with the pass its run was handed (`lib/engine-model/`). Anyone can knock, so nothing is read before the body
- * has said its length (an engine's HTTP node always does), that length fits any ask, and the caller's address is
- * within its knocks. What was asked is answered in JSON, never cached.
+ * The model's gateway, as an engine's workflow reaches it (ADR-166, ADR-167): one clip's hook, thumbnail idea or
+ * thumbnail scene a request, multipart, opened only with the pass its run was handed (`lib/engine-model/`). Anyone
+ * can knock, so nothing is read before the body has said its length (an engine's HTTP node always does), that length
+ * fits any ask, and the caller's address is within its knocks. What was asked is answered in JSON, or a painted scene
+ * as the picture itself, and never cached.
  */
 
 export const dynamic = 'force-dynamic';
 
 /** A length as a request writes it: digits alone, of a size a number holds exactly. */
 const LENGTH = /^\d{1,15}$/;
+const NOT_KEPT = { 'cache-control': 'no-store' } as const;
 
-const answer = (body: Readonly<Record<string, unknown>>, status: number): Response =>
-  Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+const answer = (body: Readonly<Record<string, unknown>>, status: number): Response => Response.json(body, { status, headers: NOT_KEPT });
 
 export async function POST(request: Request): Promise<Response> {
   const declared = request.headers.get('content-length');
@@ -26,6 +27,13 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return answer({ refused: 'unreadable' }, 400);
   }
-  const answered = await answerHookAsk(form);
+  const answered = await answerModelAsk(form);
+  if ('picture' in answered) {
+    const { bytes, type } = answered.picture;
+    return new Response(bytes, {
+      status: answered.status,
+      headers: { ...NOT_KEPT, 'content-type': type, 'content-length': String(bytes.byteLength), 'x-content-type-options': 'nosniff' },
+    });
+  }
   return answer(answered.body, answered.status);
 }

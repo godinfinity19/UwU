@@ -13,6 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from uwu_media.clips.edl import Interval
 from uwu_media.kinds import clips as kind
 from uwu_media.progress import Plan
 from uwu_media.runs import Failed, Run, Work
@@ -110,6 +111,7 @@ class Steps:
         self.sounds: dict[int, Path] = {}
         self.previews: list[Path] = []
         self.hooks: dict[int, str | None] = {}
+        self.stills: dict[int, tuple[str, float, float, object]] = {}
         """The hook line each render was handed, as the subtitle file that draws it; None for a render handed none."""
 
     def _maybe_fail(self, step: str, path: Path) -> None:
@@ -192,6 +194,11 @@ class Steps:
         def verdict(measured):
             return list(self.checks.get(measured['n'], []))
 
+        def still(media, out, layout, framing, source_time, output_time, captions, tight=(), **_):
+            self.stills[clip_number(Path(out))] = (Path(media).name, round(source_time, 3), round(output_time, 3), captions)
+            self._maybe_fail('still', Path(out))
+            Path(out).write_bytes(b'jpg')
+
         # one at a time here, so the order of the calls is the order asked; `side_by_side` keeps the service's own numbers
         in_turn = [] if self.side_by_side else [mock.patch.object(kind, 'FETCHED_AT_ONCE', 1), mock.patch.object(kind, 'LIGHT_AT_ONCE', 1)]
         return in_turn + [
@@ -211,12 +218,13 @@ class Steps:
             mock.patch.object(kind.timeline, 'words_for', words_for),
             mock.patch.object(kind.timeline, 'auto_edit', lambda words, a, b: {}),
             mock.patch.object(kind.timeline, 'plan_timeline', lambda facts, words, silences, edit: SimpleNamespace(
-                start=6.0, end=76.0, intervals=[], ass='[Script Info]', output_length=68.4, tightened_seconds=1.6, events=[
+                start=6.0, end=76.0, intervals=[Interval(6.0, 74.4)], ass='[Script Info]', output_length=68.4, tightened_seconds=1.6, events=[
                     {'start': 0.2, 'end': 2.6, 'ar': 'كلمة كلمة كلمة', 'en': ''},
                     {'start': 2.6, 'end': 5.0, 'ar': '', 'en': 'three plain words'}])),
             mock.patch.object(kind.framing, 'plan', frame),
             mock.patch.object(kind.render, 'master', master),
             mock.patch.object(kind.render, 'render', render),
+            mock.patch.object(kind.render, 'still', still),
             mock.patch.object(kind.inspect, 'measure', measure),
             mock.patch.object(kind.inspect, 'verdict', verdict),
             mock.patch.object(kind.media, 'run', poster),
@@ -527,7 +535,7 @@ class ClipsKindTest(unittest.TestCase):
         self.assertEqual(first, {
             'n': 1, 'quality': 'max', 'moment': [30.0, 100.0], 'asked': [24.0, 102.0], 'fetch_tries': 1, 'begins': 16.7, 'picture_from': 6.0,
             'source': [3840, 2160, 30.0], 'seconds': 68.4, 'tightened': 1.6, 'frame': 'stationary', 'framed_on': 'small-copy',
-            'voice': 'cleaned', 'hook': None, 'checks': [], 'poster': {'at': 1.0, 'why': 'no-frames'}, 'dropped': None,
+            'voice': 'cleaned', 'hook': None, 'checks': [], 'poster': {'at': 1.0, 'why': 'no-frames'}, 'thumb': False, 'dropped': None,
         })
         self.assertEqual((second['n'], second['begins'], second['dropped']), (2, 116.7, {'stage': 'frame', 'why': 'no-presenter'}))
         self.assertNotIn('كلمة', written, 'numbers and plain words only, never the video\'s own text')
@@ -553,6 +561,30 @@ class ClipsKindTest(unittest.TestCase):
         self.assertNotIn('كلمة', json.dumps(woken, ensure_ascii=False), 'never a word of the video, nor a chapter\'s title')
         self.assertNotIn('فصل', json.dumps(woken, ensure_ascii=False))
 
+    def test_the_last_stage_sets_each_clips_words_on_the_scene_its_workflow_handed(self):
+        # a thumbnail is the painted scene with the words the room passed set on it (ADR-167); a clip handed no
+        # scene, or words that cannot be read, keeps its poster alone
+        steps = Steps(count=3)
+        clips, run, folder, work = self.start(steps)
+        run.handed = {'store': {'thumbs': [
+            {'n': 1, 'words': 'هياخد خطوة؟', 'band': 'top', 'lettering': 'gold'},
+            {'n': 2, 'words': 'بلا مشهد', 'band': 'lower', 'lettering': 'brush'},
+            {'n': 3, 'words': 'x', 'band': 'middle', 'lettering': 'gold'},
+            {'n': 1, 'words': 'مرة تانية', 'band': 'top', 'lettering': 'gold'}]}}
+        (folder / 'handed').mkdir()
+        (folder / 'handed' / 'clip-1-scene.png').write_bytes(b'\x89PNG\r\n\x1a\n a scene')
+        (folder / 'handed' / 'clip-3-scene.jpg').write_bytes(b'\xff\xd8\xff a scene')
+        dressed: list[tuple[str, str, str]] = []
+
+        def dress(scene, target, words, **_):
+            dressed.append((Path(scene).name, Path(target).name, words.text))
+            Path(target).write_bytes(b'\xff\xd8\xff a thumbnail')
+
+        with mock.patch.object(kind.thumb, 'dress', dress):
+            result = clips.do(work)
+        self.assertEqual(dressed, [('clip-1-scene.png', 'clip-1-thumb.jpg', 'هياخد خطوة؟')])
+        self.assertEqual([clip['thumb'] for clip in result['clips']], ['clip-1-thumb.jpg', None, None])
+
     def test_a_words_stage_asked_to_lend_leaves_each_clips_sound_and_lines_for_its_workflow_to_read(self):
         # the workflow's model hears a clip before it is rendered (ADR-166): its sound, and its lines with their own
         # times to name a moment by. A sound that cannot be lent costs its clip a hook line and nothing else.
@@ -570,8 +602,12 @@ class ClipsKindTest(unittest.TestCase):
         with mock.patch.object(kind.render, 'heard', lend):
             result = clips.do(work)
         self.assertEqual(sorted(heard), [('src.mkv', f'clip-{n}-sound.ogg') for n in (1, 2, 3)])
+        # and every clip that passed its check lends its painter the poster's moment (ADR-167): made again from its
+        # section at the moment the clip shows then, with no captions and no hook line burned in
         self.assertEqual(sorted(path.name for path in (folder / 'lent').iterdir()),
-                         ['clip-1-sound.ogg', 'clip-1-words.json', 'clip-3-sound.ogg', 'clip-3-words.json'])
+                         ['clip-1-frame.jpg', 'clip-1-sound.ogg', 'clip-1-words.json', 'clip-2-frame.jpg', 'clip-3-frame.jpg',
+                          'clip-3-sound.ogg', 'clip-3-words.json'])
+        self.assertEqual(steps.stills, {n: ('src.mkv', 7.0, 1.0, None) for n in (1, 2, 3)})
         self.assertEqual(json.loads((folder / 'lent' / 'clip-3-words.json').read_text(encoding='utf-8')), {
             'n': 3, 'seconds': 68.4, 'lines': [{'i': 1, 'from': 0.2, 'to': 2.6, 'text': 'كلمة كلمة كلمة'},
                                             {'i': 2, 'from': 2.6, 'to': 5.0, 'text': 'three plain words'}]})

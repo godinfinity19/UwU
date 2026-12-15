@@ -62,9 +62,10 @@ const RUN_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
  * What a run may hand out, and what each is (`runs.py` `OUT_FILE`, `api.py` `FILE_TYPES`): a clip, its poster,
- * and the clip's small copy, the one a page plays (`clip-<n>-preview.mp4`).
+ * the clip's small copy, the one a page plays (`clip-<n>-preview.mp4`), and its thumbnail, when its workflow
+ * made one (`clip-<n>-thumb.jpg`, ADR-167).
  */
-const CLIP_FILE = /^clip-[1-9](?:\.(mp4|jpg)|-preview\.(mp4))$/;
+const CLIP_FILE = /^clip-[1-9](?:\.(mp4|jpg)|-preview\.(mp4)|-thumb\.(jpg))$/;
 const CLIP_TYPES = { mp4: 'video/mp4', jpg: 'image/jpeg' } as const;
 export type ClipType = (typeof CLIP_TYPES)[keyof typeof CLIP_TYPES];
 
@@ -134,7 +135,7 @@ export function isRunId(value: unknown): value is string {
 export function clipTypeOf(name: string): ClipType | null {
   const found = CLIP_FILE.exec(name);
   if (!found) return null;
-  return CLIP_TYPES[(found[1] ?? found[2]) === 'jpg' ? 'jpg' : 'mp4'];
+  return CLIP_TYPES[(found[1] ?? found[2] ?? found[3]) === 'jpg' ? 'jpg' : 'mp4'];
 }
 
 /** The name of a clip's small copy, as the media service keeps it beside the clip (`kinds/clips.py`, `_inspect`). */
