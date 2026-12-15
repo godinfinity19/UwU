@@ -15667,3 +15667,53 @@ entries:
     evidence: >-
       Runs 49585829061 and 49587981010; production stayed on 09d8844.
 ```
+
+## 2026-12-15 · claude/storyx · The deploy step run on main first, and the flaky test it found
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The deploy step's suites run on a worktree of origin/main (4ac5398) before asking for the deploy, memory, batch
+      and egress passed and memory:strict gave 0 failures, and one media test failed without ffmpeg.
+    why: >-
+      ME-232's lesson. The failing test expected the run's one pause and recorded 423 more of a quarter second.
+    evidence: >-
+      test_a_section_refused_once_is_fetched_again_alone_after_the_others_and_its_clip_is_kept failed once in 541.
+  - kind: measurement
+    what: >-
+      A probe that names every test leaving a thread alive named ServeTest, whose cleaner.serve loop never ends; the
+      modules from test_api to test_clips_kind failed one run in three, and the test alone none in 36.
+    why: >-
+      The test patched time.sleep through the kind's time name, which is the shared module, so the leftover loop's
+      pauses were recorded once it woke inside the patch. ISSUES BUG-57.
+    evidence: >-
+      thread_leaks.py and flaky_refetch.py in the session's scratchpad; the module loop red 1 of 3.
+  - kind: decision
+    what: >-
+      Patch only the clips kind's own time name with a stand-in that records its pauses, add a neighbour thread that
+      pauses inside the window, and run the cleaner's serve in its own process, killed when its test ends.
+    why: >-
+      The neighbour makes the old patch fail every time, so the test now guards the fault itself; a process is how
+      the cleaner runs in its container, and the service's code stays as installed on customer zero.
+    evidence: >-
+      The old patch with the neighbour red 3 of 3, the new one green 3 of 3; the module loop green 5 of 5; the whole
+      suite without ffmpeg (541, 55 skipped) and with it (541, 4 skipped). ISSUES CL-186, commit aac241c.
+  - kind: rejected
+    what: >-
+      A stop event added to cleaner.serve so the test could end its thread.
+    why: >-
+      It changes the service's code under a version already installed on customer zero, for a test a process covers
+      as well.
+    evidence: >-
+      addons/media/uwu_media/cleaner.py unchanged.
+  - kind: mistake
+    what: >-
+      The refetch test written earlier this session patched time.sleep for the whole process through another
+      module's name.
+    why: >-
+      kind.time is the shared time module, not a copy, and the test passed alone and with its own module. ISSUES
+      ME-233.
+    evidence: >-
+      tests/test_clips_kind.py before this change.
+```
