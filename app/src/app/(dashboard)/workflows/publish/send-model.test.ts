@@ -79,16 +79,25 @@ describe('one request for each account, so each answers on its own', () => {
   });
 });
 
-describe('a few accounts in one request, sent side by side by the server (proposal 6)', () => {
+describe('how many accounts one request carries', () => {
+  it('is one unless told otherwise: the server uploads one clip at a time (BUG-60)', () => {
+    const sends = inSends({ ...REQUEST, accountIds: [PAGE, INSTAGRAM, PINS, MORE_PINS] }, ACCOUNTS);
+    expect(sends.map((send) => send.accounts.map((account) => account.id))).toEqual([[PAGE], [INSTAGRAM], [PINS], [MORE_PINS]]);
+  });
+});
+
+describe('a few accounts in one request, when a request may carry more (proposal 6)', () => {
+  /** A width the window does not use today (ADR-170): the shape a measured wider one would take. */
+  const WIDE = 3;
   const sendsOf = (request: PublishRequest, fits?: (platforms: ReadonlySet<string>) => boolean) =>
-    inSends(request, ACCOUNTS, fits ? { fits } : {}).map((send) => send.accounts.map((account) => account.id));
+    inSends(request, ACCOUNTS, fits ? { width: WIDE, fits } : { width: WIDE }).map((send) => send.accounts.map((account) => account.id));
 
   it('sends three accounts a request, in the order they were chosen', () => {
     expect(sendsOf({ ...REQUEST, accountIds: [PAGE, INSTAGRAM, PINS, MORE_PINS] })).toEqual([[PAGE, INSTAGRAM, PINS], [MORE_PINS]]);
   });
 
   it('carries each request its own accounts’ platforms and boards, and nobody else’s', () => {
-    const [first, second] = inSends({ ...REQUEST, accountIds: [PAGE, INSTAGRAM, PINS, MORE_PINS] }, ACCOUNTS);
+    const [first, second] = inSends({ ...REQUEST, accountIds: [PAGE, INSTAGRAM, PINS, MORE_PINS] }, ACCOUNTS, { width: WIDE });
     expect(first?.request).toMatchObject({ accountIds: [PAGE, INSTAGRAM, PINS], facebook: { title: 'A Reel' }, instagram: { caption: 'A caption' } });
     expect(first?.request.pinterest?.boards).toEqual({ [PINS]: '549755885175' });
     expect(second?.request).toMatchObject({ accountIds: [MORE_PINS], facebook: null, instagram: null });
@@ -106,7 +115,7 @@ describe('a few accounts in one request, sent side by side by the server (propos
 
   it('sends a story’s accounts in one request with each platform’s own story choices (StoryX)', () => {
     const stories = { facebook: { aiLabel: true }, instagram: { aiLabel: false } };
-    const [send] = inSends({ ...REQUEST, accountIds: [PAGE, INSTAGRAM], facebook: null, instagram: null, pinterest: null, stories }, ACCOUNTS);
+    const [send] = inSends({ ...REQUEST, accountIds: [PAGE, INSTAGRAM], facebook: null, instagram: null, pinterest: null, stories }, ACCOUNTS, { width: WIDE });
     expect(send?.request).toMatchObject({ accountIds: [PAGE, INSTAGRAM], stories });
   });
 });

@@ -15907,3 +15907,256 @@ entries:
     evidence: >-
       npm test, npm run typecheck, npm run lint, scripts/check-dead-classes.mjs on this tree.
 ```
+
+## 2026-12-16 · claude/storyx · ADR-169 in production, and a thumbnail that left no reason
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The UI gate's contrast and dialogs groups passed on a placeholder build before the deploy was asked for:
+      352 and 92 checks, no finding.
+    why: >-
+      Both publish windows and every page that shows a run's status changed, and ME-200 asks for these two groups
+      before any deploy.
+    evidence: >-
+      next build with the two ui.yml placeholders, next start on 3200 (app-ui-gate-3200), UI_CHECK_ONLY=contrast
+      then dialogs.
+  - kind: deviation
+    what: >-
+      The deploy step's suites ran on the merge commit c6bf2a8 without media:test, which ran with ffmpeg present
+      nowhere this time.
+    why: >-
+      lean-ctx refuses any PATH override, so ffmpeg could not be hidden as GitHub's runner hides it; nothing under
+      addons, scripts or .agents changed since f6418c0, whose Deploy run passed media:test on that runner.
+    evidence: >-
+      git diff --name-only f6418c0 c6bf2a8 -- addons scripts .agents printed nothing; memory:test 21, batch:test 12,
+      egress:test 66, memory:strict 0 failures in the scratch worktree.
+  - kind: measurement
+    what: >-
+      Deploy run 49682102465 put c6bf2a8 in production; every gate passed, the UI checks on the Worker found nothing
+      in seven groups, the Worker and its triggers uploaded, and the routes step fell as always.
+    why: >-
+      The owner's order of 2026-12-15 allowed a deploy the task needs, and his next try from the dashboard has to
+      meet the fix.
+    evidence: >-
+      gh run view 49682102465 (pages 704, contrast 352, dialogs 92, motion 6, wide 6, menus 4, sheets 4); the routes
+      call answered No access to the specified resource (INF-19).
+  - kind: measurement
+    what: >-
+      The smoke, run by hand, passed 13 of 13, with GET /api/clips/{run} answering a stranger 200, private no-store,
+      and err.signIn alone.
+    why: >-
+      The Smoke step does not run behind the routes failure, and the new route had never answered on the Worker.
+    evidence: >-
+      curl against both hosts; /api/health answers c6bf2a8 on each.
+  - kind: measurement
+    what: >-
+      Run 1126 kept thumbnails for clips 1, 3, 4 and 5; clip 2's is null in result.json, and no record holds why.
+    why: >-
+      n8n kept no execution for 1126, the ledger has no thumbnail column, events.jsonl names no thumbnail, and the
+      gateway's lines in the Worker's log were not readable; registered as W-193 instead of guessed at.
+    evidence: >-
+      Read-only over SSH on customer zero, the run folder and n8n's SQLite opened with mode=ro; the four thumbnails
+      copied to the owner's Videos folder with equal SHA-256 on both ends.
+  - kind: deviation
+    what: >-
+      A multi-agent review of the shipped fix was asked of the Workflow tool once the session said ultracode was on;
+      the session's permission check refused it, and the review was done inline, with no agent started another way.
+    why: >-
+      The refusal stands, and the owner's own rule since 2026-12-09 allows no agent but one research subagent; a
+      review read line by line by the session itself breaks neither.
+    evidence: >-
+      The Workflow call answered that auto mode's classifier denied it; nothing else was launched.
+  - kind: measurement
+    what: >-
+      Run 1126 spoke 385 times between 19:17:26 and 19:48:00 UTC, never more than 5.3 s apart, so a card that keeps
+      reading every 4 s never shows No word from the server for a while on a run that works.
+    why: >-
+      That line is drawn once 30 s pass with no new report, so the fix had to be checked against the service's own
+      beat, not only against reads that no longer freeze.
+    evidence: >-
+      events.jsonl of run 1126 read over SSH, read-only; zero gaps over 30 s.
+  - kind: measurement
+    what: >-
+      Sentry has held browser events from dashboard.uwumat9.com through the tunnel since 2026-11-23, an
+      UnrecognizedActionError on /workflows/long-to-shorts on 2026-11-30 among them; reportTrouble uses the same SDK.
+    why: >-
+      The owner asked where Sentry was, and the answer had to rest on events that arrived, not on the code alone.
+    evidence: >-
+      search_errors with platform:javascript over 30 days in uwumat9-app.
+  - kind: rejected
+    what: >-
+      A change to the pace of reads: one run open in its window and in the list makes 21 engine calls a minute,
+      under the person's 30; two tabs pass it, which W-78 and W-64 already hold.
+    why: >-
+      A refused read now waits longer each time, so the reads slow themselves, and the owner's test is one tab.
+    evidence: >-
+      CLIPS_POLL_MS 4 s and LIST_POLL_MS 10 s against ENGINE_CALLS 30 a minute in engines/access.ts.
+  - kind: decision
+    what: >-
+      The comment in clips-poll.ts that named a sign-in among the refusals that stop a follow was corrected; the
+      code keeps reading through one on purpose.
+    why: >-
+      A comment that contradicts the code invites the next reader to change the code to match it.
+    evidence: >-
+      LASTING_READ_FAILURES in clips-model.ts and its own comment; clips-poll.test.ts passes 13 of 13.
+  - kind: measurement
+    what: >-
+      The built-in browser's session on dashboard.uwumat9.com was signed out, so the new route was not read as a
+      signed-in person; that check stays with the owner's own try (W-191).
+    why: >-
+      Signing in for the owner is not ours to do.
+    evidence: >-
+      A new tab sent to /workflows/long-to-shorts landed on /login; the tab was closed.
+  - kind: mistake
+    what: >-
+      graphify update ran before the comment fix was committed, so the graph's stamp stayed on 0d8843d and the next
+      update wrote nothing, a comment having no topology; the push gate failed. ME-129 again.
+    why: >-
+      memory-check had just warned about an uncommitted code change, and the graph was refreshed to quiet it instead
+      of committing first; the rule is graphify last, after the last commit.
+    evidence: >-
+      memory:strict reported Graphify behind by 2 commits after 410db73 and f64a1e0; ISSUES ME-129 holds the repeat.
+  - kind: decision
+    what: >-
+      The stamp was moved by a temporary file holding one function, added and then removed, with graphify update after
+      each; the graph was rebuilt from HEAD's own tree, its stamp f64a1e07, 12531 nodes and 30335 edges as before.
+    why: >-
+      No real code fix was due, and a made-up one only to move a stamp would be a commit that lies about its reason;
+      deleting GRAPH_REPORT.md would pass on a warning by hiding the evidence. Here the check passes because the
+      graph truly matches HEAD.
+    evidence: >-
+      git status clean after the removal; graph.json holds no trace of the file; memory:strict answered that memory
+      matches the code. The recipe is now in ISSUES section 3, beside the trap it gets out of.
+  - kind: measurement
+    what: >-
+      The owner's first publish on the ADR-169 deploy, read in Sentry first, then Supabase. Sentry had nothing for
+      its two failures; its only event near it was an UnrecognizedActionError at 01:42:49 UTC from release f6418c0,
+      his page from before the deploy, which he then reloaded.
+    why: >-
+      His standing order is Sentry first on every reported problem, and a failure the page turns into words for a
+      person is not one reportTrouble sends.
+    evidence: >-
+      publications for run c2a8cd7d clip 1 were claimed at 01:46:31.868 (YouTube), .887 (Facebook) and .889
+      (Instagram); YouTube failed at 01:46:41.432 and Instagram at 01:46:43.249, both pub.err.unreachable, Instagram
+      with no container; the Page video was published at 01:49:51.
+  - kind: measurement
+    what: >-
+      Customer zero's server, read-only over SSH, at the publish's minute. The media service served the clip three
+      times and cloudflared logged two of the three streams cancelled from the Worker's side, each at the moment its
+      row failed. n8n kept no execution of the three, as it keeps no successful one.
+    why: >-
+      To tell a Worker that dropped its streams from a server that stopped serving them.
+    evidence: >-
+      GET /v1/files/1126/clip-1.mp4 200 at 01:46:32.35, 32.77 and 33.06; cloudflared "stream 57 canceled by remote"
+      at 01:46:41.427 and "stream 45 canceled by remote" at 01:46:43.237, both on the clip door; clip-1.mp4 is
+      144079417 bytes on disk, the size result.json reports, with its moov ahead of its mdat.
+  - kind: measurement
+    what: >-
+      The history of every publication. 126 before this one since 2026-11-16, 40 sent at once and 86 held, and not
+      one request ever carried two accounts until 01:46:31; two of the 126 ended unreachable, each alone.
+    why: >-
+      The fix had to rest on what had worked, since the Worker's own line could not be read.
+    evidence: >-
+      A read of publications grouped by second, run and clip, and a count of the rows before 2026-12-16 01:46 UTC.
+  - kind: measurement
+    what: >-
+      Cloudflare's limits page read again; it was rewritten on 2026-12-15 and now counts a connection against the
+      six only while it waits for its answer's headers, a seventh waiting in the runtime.
+    why: >-
+      lanes.ts cited the page as read on 2026-12-09, and an upload whose body is a stream waits for its headers until
+      it ends, so the reckoning in its comment could not be trusted either way.
+    evidence: >-
+      developers.cloudflare.com/workers/platform/limits, section Simultaneous open connections, last updated
+      2026-12-15.
+  - kind: rejected
+    what: >-
+      Reading the Worker's own error line before fixing it.
+    why: >-
+      No Cloudflare observability tool is in this session, the dashboard was signed out in the built-in browser, and
+      wrangler's own sign-in token pulled from its config file is a credential not given for this and not known to
+      reach the production account. The fix does not depend on which limit it was.
+    evidence: >-
+      ToolSearch found no Workers observability tool; dash.cloudflare.com opened on its sign-in page. W-194 holds the
+      read for when it can be made.
+  - kind: rejected
+    what: >-
+      Two lanes instead of one.
+    why: >-
+      Four connections and two to spare is the same unmeasured reckoning on paper that failed at three.
+    evidence: >-
+      ADR-170, alternatives.
+  - kind: rejected
+    what: >-
+      Keeping three accounts in a request with the server uploading them in turn.
+    why: >-
+      The window's progress would jump from none to all after minutes, and a request no try answered would send
+      three accounts again instead of one.
+    evidence: >-
+      send-progress.tsx names the accounts of the request in flight; sendUntilAnswered resends a whole request.
+  - kind: decision
+    what: >-
+      A request uploads one clip at a time and the window sends one account a request; one constant,
+      CLIP_UPLOADS_AT_ONCE, read by publishClip and as inSends' default width, while LANE_WIDTH stays three for reads.
+    why: >-
+      One at a time is how all 126 earlier publications went; the server enforces it for any caller, and the window
+      matches it so its progress moves account by account.
+    evidence: >-
+      9aafc52. Both new tests failed first for the right reason (both clips opened before the first upload answered;
+      three accounts in one request), then vitest passed 2649 tests in 244 files with tsc and next lint clean.
+  - kind: decision
+    what: >-
+      BUG-59 closed as CL-190 by the test its own row wrote down, a publish from the window that reaches production
+      after the deploy.
+    why: >-
+      The 01:46 publish reached the server and the window was answered; its 22:44 cause stays unnamed, and
+      publish.send in Sentry names it if it returns.
+    evidence: >-
+      Three rows claimed and the owner's screenshot reading Sent, with something to look at; no publish.send event.
+  - kind: mistake
+    what: >-
+      ADR-157 fanned clip uploads out on three lanes in one Worker request, sized at exactly the six connections a
+      Worker lets wait, and shipped it unmeasured; its first real use lost two of three. ME-236.
+    why: >-
+      The comment counted two connections a clip and none for each lane's own calls, and W-171 had already written
+      that nothing measured it; a speed counted on paper was shipped over a path that had worked 126 times.
+    evidence: >-
+      lanes.ts before 9aafc52, W-171 item 6, and BUG-60 now CL-189.
+  - kind: measurement
+    what: >-
+      Every publication re-read row by row before the deploy. The two earlier Instagram failures as unreachable
+      (2026-11-29 and 2026-12-05) each had a container, so they failed after their file was up, not while it went
+      up as today's did; YouTube had taken a clip alone four times, in 77 to 124 seconds.
+    why: >-
+      The fix rests on one upload at a time having worked, and a resend that fails the same way would cost the owner
+      another try; the earlier failures had to be told apart from today's.
+    evidence: >-
+      publications joined to publishing_accounts in production, read only; CL-189 carries the counts.
+  - kind: measurement
+    what: >-
+      A held Instagram publication, clip 9 of run 6a56853a, has stood at uploading since 2026-12-05 14:50 UTC with no
+      container. It is a live case of W-90 and was added to that row instead of a new one; nothing was written to it.
+    why: >-
+      An id is never filed twice for one defect, and a write to production waits for the owner's word.
+    evidence: >-
+      The same read; W-90 in ISSUES now names the row.
+  - kind: decision
+    what: >-
+      The UI gate's dialogs and contrast groups were run on a local build before asking for the deploy, although the
+      change to the window is its default width and two comments.
+    why: >-
+      ME-200 made it a fixed step for any change to a page; the window's progress now names one account at a time,
+      which the dialogs group presses through.
+    evidence: >-
+      next build with the two placeholders of ui.yml, served by app-ui-gate on 3100; dialogs 92 checked in 408 s
+      and contrast 352 checked in 380 s, no finding in either.
+  - kind: rejected
+    what: >-
+      Writing into the register how Cloudflare once said it cuts a connection when a Worker looks stuck.
+    why: >-
+      The limits page that said it was rewritten on 2026-12-15 and no longer does; a sentence about a platform is
+      written from its own page, and there is no page to cite.
+    evidence: >-
+      W-194 keeps the question open until the Worker's own line is read.
+```

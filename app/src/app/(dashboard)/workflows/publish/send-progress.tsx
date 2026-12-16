@@ -44,7 +44,7 @@ export type Sending = {
   readonly rows: readonly SendRow[];
   /** the first row being sent now; past the last once every account has answered */
   readonly at: number;
-  /** how many rows, from `at`, the request in flight holds: the server sends them side by side */
+  /** how many rows, from `at`, the request in flight holds: the server uploads them one after another */
   readonly flight?: number;
   readonly scheduled: boolean;
 };

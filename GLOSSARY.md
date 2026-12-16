@@ -153,7 +153,7 @@ The model in the editor's seat that writes a clip's words from the clip alone, o
 _Avoid_: AI, assistant, the model's vendor name
 
 **Send**:
-One request the publish window makes: up to three of a clip's accounts, which the server sends side by side.
+One request the publish window makes: one of a clip's accounts, whose clip the server uploads alone (ADR-170).
 _Avoid_: batch, job
 
 **Limit**:

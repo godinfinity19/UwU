@@ -6,7 +6,7 @@ import { fail, isFailure, ok, type ActionResult } from '@/lib/action-result';
 import { listDrafts, settleDraft } from '@/lib/automation/clip-drafts';
 import type { SensitiveTopic } from '@/lib/editor/words';
 import { publishLive } from '@/lib/live/publish';
-import { inLanes, LANE_WIDTH } from '@/lib/net/lanes';
+import { CLIP_UPLOADS_AT_ONCE, inLanes } from '@/lib/net/lanes';
 import { readLocale } from '@/lib/locale-server';
 import type { MessageKey } from '@/lib/messages';
 import { imageTypeOf } from '@/lib/publishing/images';
@@ -74,8 +74,9 @@ async function coversOf(form: FormData | undefined, versions: number): Promise<C
  * One clip of a run, to each account chosen, with each platform's own fields (ADR-117) and one time for all. The
  * covers come as image files in the second argument (`cover`, `cover-1`…), never in the request itself. A request the
  * window opened from a clip's draft names it (`draftId`, ADR-143): once any account takes the clip, the draft is sent.
- * The accounts of one request are sent side by side, in lanes (proposal 6, scatter-gather), and answered in the order
- * they were asked for: each account has its own row and its own platform, so none waits on another.
+ * The accounts of one request are uploaded one after another (`CLIP_UPLOADS_AT_ONCE`, ADR-170: side by side, a Worker
+ * request cut two of three clips ten seconds in, BUG-60) and answered in the order they were asked for, each with its
+ * own row and its own platform, so one that fails never stops the next.
  */
 export async function publishClip(request: unknown, covers?: FormData, draftId?: unknown): Promise<ActionResult<{ outcomes: readonly PublishOutcome[] }>> {
   const s = await session('publishing.post');
@@ -109,7 +110,7 @@ export async function publishClip(request: unknown, covers?: FormData, draftId?:
   // a person pressed "Publish" for this clip: nothing here goes alone
   const delivery: Delivery = { runId, when, alone: false, ...platforms, stories: stories ? platforms.stories : null, covers: images };
   const now = Date.now();
-  const outcomes = await inLanes(accountIds, LANE_WIDTH, async (accountId): Promise<PublishOutcome> => {
+  const outcomes = await inLanes(accountIds, CLIP_UPLOADS_AT_ONCE, async (accountId): Promise<PublishOutcome> => {
     const account = await reachAccount(s.orgId, accountId, now);
     return isFailure(account)
       ? { accountId, status: 'failed', key: account.key }

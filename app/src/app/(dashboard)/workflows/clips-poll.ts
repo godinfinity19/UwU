@@ -69,7 +69,8 @@ export function retryWait(ms: number, streak: number): number {
  *
  * A read that fails is read again after a growing wait (`retryWait`), and at once when the page is seen again, the
  * network returns or the person asks; only a refusal that lasts until someone acts (`isLastingReadFailure`: the
- * run is gone, the person signed out) stops the following, and the page offers to read again (`again`). A read
+ * run is gone, or clips are set up or the engine connected again; never a sign-in, which a passing failure to check
+ * it also says) stops the following, and the page offers to read again (`again`). A read
  * that says nothing for `READ_LIMIT_MS` is given up, its signal aborted and its late answer dropped: one read that
  * hung once held a card still for three hours (ISSUES `BUG-58`). The third failure in a row, and every read given
  * up, is told (`troubled`).
