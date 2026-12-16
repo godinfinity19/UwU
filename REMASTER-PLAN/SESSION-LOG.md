@@ -16009,4 +16009,24 @@ entries:
       Signing in for the owner is not ours to do.
     evidence: >-
       A new tab sent to /workflows/long-to-shorts landed on /login; the tab was closed.
+  - kind: mistake
+    what: >-
+      graphify update ran before the comment fix was committed, so the graph's stamp stayed on 0d8843d and the next
+      update wrote nothing, a comment having no topology; the push gate failed. ME-129 again.
+    why: >-
+      memory-check had just warned about an uncommitted code change, and the graph was refreshed to quiet it instead
+      of committing first; the rule is graphify last, after the last commit.
+    evidence: >-
+      memory:strict reported Graphify behind by 2 commits after 410db73 and f64a1e0; ISSUES ME-129 holds the repeat.
+  - kind: decision
+    what: >-
+      The stamp was moved by a temporary file holding one function, added and then removed, with graphify update after
+      each; the graph was rebuilt from HEAD's own tree, its stamp f64a1e07, 12531 nodes and 30335 edges as before.
+    why: >-
+      No real code fix was due, and a made-up one only to move a stamp would be a commit that lies about its reason;
+      deleting GRAPH_REPORT.md would pass on a warning by hiding the evidence. Here the check passes because the
+      graph truly matches HEAD.
+    evidence: >-
+      git status clean after the removal; graph.json holds no trace of the file; memory:strict answered that memory
+      matches the code. The recipe is now in ISSUES section 3, beside the trap it gets out of.
 ```
