@@ -79,7 +79,8 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
   src/test/                fake-supabase · sql/ (PGlite) · copy-rules.test.ts — one version, one language;
                            no "broker" in any string (ADR-079)
   scripts/                 ui-check (the UI gate, ADR-076; contrast on pixels + a motion pass, ADR-083;
-                           measures a page once it is ready, findings as annotations on GitHub, CL-94) ·
+                           measures a page once it is ready, findings as annotations on GitHub, CL-94;
+                           a page whose look throws is looked at once more, `ui-check-tries.mjs`, W-195) ·
                            og-card/ (the share card's template + `npm run og:card`) · eco-factory/ (the
                            hero, ADR-086: factory/ builds it in Blender from code, render.py renders it
                            headless, encode.mjs publishes the still + loop — `npm run eco:hero`; README)
