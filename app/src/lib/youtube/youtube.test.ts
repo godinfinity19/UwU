@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 const { googleAuthorizeUrl, googleErrorOf, exchangeGoogleCode, renewGoogleToken, YOUTUBE_UPLOAD_SCOPE } = await import('./google');
-const { youtubeInsertBody, uploadStartUrl, isUploadSession, youtubeStateOf, uploadYouTubeVideo, readOwnChannel } = await import('./videos');
+const { youtubeInsertBody, uploadStartUrl, isUploadSession, youtubeStateOf, uploadYouTubeVideo, readOwnChannel, keptOf } = await import('./videos');
+const { REQUEST_BYTES_MAX } = await import('@/lib/publishing/clip-bytes');
+const { byteAt, drained, patternedClip } = await import('@/test/patterned-clip');
 const { listYouTubeCategories } = await import('./categories');
 const { listYouTubeLanguages } = await import('./languages');
 
@@ -211,6 +213,8 @@ describe('uploadYouTubeVideo', () => {
     expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({ status: { privacyStatus: 'unlisted', containsSyntheticMedia: true } });
     expect(calls[1]?.url).toBe(SESSION);
     expect(calls[1]?.init.method).toBe('PUT');
+    // a clip that fits in one request goes in one, naming its whole range
+    expect((calls[1]?.init.headers as Record<string, string>)['content-range']).toBe('bytes 0-4/5');
     for (const call of calls) expect(new URL(call.url).hostname).toBe('www.googleapis.com');
   });
 
@@ -225,6 +229,96 @@ describe('uploadYouTubeVideo', () => {
     fakeFetch([() => json({ error: { code: 403, message: 'The request cannot be completed because you have exceeded your quota.', errors: [{ reason: 'quotaExceeded' }] } }, 403)]);
     const uploaded = await uploadYouTubeVideo({ token: 'access-1', fields: { title: 'T', description: '', tags: [], privacy: 'public', madeForKids: false, syntheticMedia: false, ...PLAIN }, clip: clip([1]) });
     expect(uploaded).toMatchObject({ ok: false, error: { kind: 'limit' } });
+  });
+});
+
+/**
+ * A clip larger than one request may carry goes up in stretches (BUG-61): one request from a Worker carries about
+ * 100 MiB at most, and every YouTube upload of a clip past it was cut 10 to 17 seconds in. Google's resumable protocol
+ * (read 2026-12-17) takes each stretch in whole steps of 256 KiB with its place in `Content-Range`, answers `308` with
+ * the bytes it holds in `Range` until the last, then `201` with the video.
+ */
+describe('uploadYouTubeVideo in stretches', () => {
+  const FIELDS = { title: 'T', description: '', tags: [], privacy: 'public' as const, madeForKids: false, syntheticMedia: false, ...PLAIN };
+  const MAX = REQUEST_BYTES_MAX;
+  const TOTAL = MAX + 5;
+
+  type Read = { url: string; init: RequestInit; bytes: number; first: number | undefined; last: number | undefined };
+
+  /** A fake Google that reads each request's body to its end, as a server does, before it answers. */
+  function readingFetch(answers: readonly (() => Response)[]): Read[] {
+    const reads: Read[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      reads.push({ url: String(url), init, ...(await drained(init.body)) });
+      const answer = answers[reads.length - 1] ?? answers[answers.length - 1];
+      if (!answer) throw new Error('no answer');
+      return answer();
+    });
+    return reads;
+  }
+
+  const session = (): Response => json({}, 200, { location: SESSION });
+  const holds = (last: number): Response => new Response(null, { status: 308, headers: { range: `bytes=0-${last}` } });
+  const rangeOf = (read: Read | undefined): string | undefined => (read?.init.headers as Record<string, string> | undefined)?.['content-range'];
+
+  it('sends each stretch with its place in Content-Range, and reads the video from the last answer', async () => {
+    const reads = readingFetch([session, () => holds(MAX - 1), () => json({ id: 'dQw4w9WgXcQ' }, 201)]);
+    expect(await uploadYouTubeVideo({ token: 'access-1', fields: FIELDS, clip: patternedClip(TOTAL) })).toEqual({ ok: true, value: { videoId: 'dQw4w9WgXcQ' } });
+    const puts = reads.slice(1);
+    expect(puts.map((read) => [read.url, read.init.method, rangeOf(read)])).toEqual([
+      [SESSION, 'PUT', `bytes 0-${MAX - 1}/${TOTAL}`],
+      [SESSION, 'PUT', `bytes ${MAX}-${TOTAL - 1}/${TOTAL}`],
+    ]);
+    expect(puts.map(({ bytes, first, last }) => [bytes, first, last])).toEqual([
+      [MAX, byteAt(0), byteAt(MAX - 1)],
+      [5, byteAt(MAX), byteAt(TOTAL - 1)],
+    ]);
+  });
+
+  it('stops when Google holds less than a stretch it was sent, sending nothing after it', async () => {
+    const reads = readingFetch([session, () => holds(MAX / 2 - 1)]);
+    expect(await uploadYouTubeVideo({ token: 'access-1', fields: FIELDS, clip: patternedClip(TOTAL) })).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+    expect(reads).toHaveLength(2);
+  });
+
+  it('stops when Google names what it holds in a way that is not a range of the clip from its first byte', async () => {
+    readingFetch([session, () => new Response(null, { status: 308, headers: { range: 'bytes=5-9' } })]);
+    expect(await uploadYouTubeVideo({ token: 'access-1', fields: FIELDS, clip: patternedClip(TOTAL) })).toMatchObject({
+      ok: false,
+      error: { kind: 'malformed', detail: expect.stringContaining('no range') },
+    });
+  });
+
+  it('ends at a stretch Google refuses, with its refusal, and lets the clip go', async () => {
+    const cancel = vi.fn();
+    const reads = readingFetch([session, () => json({ error: { code: 400, message: 'Bad video', errors: [{ reason: 'invalidVideo' }] } }, 400)]);
+    const uploaded = await uploadYouTubeVideo({ token: 'access-1', fields: FIELDS, clip: patternedClip(TOTAL, { cancel }) });
+    expect(uploaded).toEqual({ ok: false, error: { kind: 'rejected', status: 400, code: 400, detail: 'Bad video' } });
+    expect(reads).toHaveLength(2);
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('reads a stretch that never reached Google as unreachable, and lets the clip go', async () => {
+    const cancel = vi.fn();
+    const reads = readingFetch([
+      session,
+      () => {
+        throw new TypeError('Network connection lost.');
+      },
+    ]);
+    const uploaded = await uploadYouTubeVideo({ token: 'access-1', fields: FIELDS, clip: patternedClip(TOTAL, { cancel }) });
+    expect(uploaded).toEqual({ ok: false, error: { kind: 'unreachable', detail: 'Network connection lost.' } });
+    expect(reads).toHaveLength(2);
+    expect(cancel).toHaveBeenCalled();
+  });
+});
+
+describe('keptOf', () => {
+  it('reads the bytes Google kept from a 308’s Range, none when it names none, and nothing it cannot read', () => {
+    expect(keptOf('bytes=0-524287')).toBe(524288);
+    expect(keptOf(null)).toBe(0);
+    expect(keptOf('bytes=10-20')).toBeNull();
+    expect(keptOf('bytes=0-')).toBeNull();
   });
 });
 
