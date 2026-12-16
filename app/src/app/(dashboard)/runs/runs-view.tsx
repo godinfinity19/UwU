@@ -37,7 +37,7 @@ import { cn } from '@/lib/cn';
 
 import { syncEngineRuns } from '@/app/(dashboard)/engines/actions';
 import { useWorkflowViewer } from '@/app/(dashboard)/engines/use-workflow-viewer';
-import { clipsInstallIds, failureOf, newerProgress, plainWords, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
+import { clipsInstallIds, failureOf, newerProgress, plainWords, shownStatus, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
 import { useFollowedRuns } from '@/app/(dashboard)/workflows/use-followed-runs';
 
 import type { PublishingFeed } from './publishing-feed';
@@ -294,7 +294,7 @@ function RunRow({
   onSteps: (connection: EngineConnection) => void;
 }) {
   const t = useT();
-  const status = heard?.view?.status ?? run.status;
+  const status = shownStatus(heard?.view?.status, run.status) ?? run.status;
   const progress = newerProgress(heard?.progress ?? null, run.progress);
   const moment = useRunMoment(status, progress);
   const name = run.workflowName ?? t('runs.unnamed');

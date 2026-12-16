@@ -15772,3 +15772,138 @@ entries:
       vitest, tsc, next lint and scripts/check-dead-classes.mjs on this tree; npm run ui:check on a build with the two
       placeholders.
 ```
+
+## 2026-12-16 · claude/storyx · A run's card that stood still, a publish with no answer, and Sentry that heard neither
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The owner's run of 2026-12-15 (workflow_runs c2a8cd7d, n8n execution 1126) started at 19:17:26 and finished at
+      19:48:00 UTC, and the Worker's minute wrote it succeeded at 19:49:00; his screenshot showed its card on Stage 6
+      of 8 at an elapsed 1:14:00, and Supabase's logs hold no sign-in check from his browser from 19:25:20 to 22:39:37.
+    why: >-
+      The middleware asks Supabase who is signed in on every request, so three hours without one means the page
+      stopped asking altogether, not that the engine was slow.
+    evidence: >-
+      Supabase execute_sql on workflow_runs (engine_run_id, started_at, finished_at, synced_at); query_logs on the
+      auth logs filtered to the owner's colo.
+  - kind: measurement
+    what: >-
+      Next 15.5.29 sends a page's server actions one at a time, starts the next only once the one before settles,
+      and gives the action's fetch no signal, so a started action cannot be cancelled.
+    why: >-
+      Read in the installed package rather than taken from a write-up, because the fix depends on it.
+    evidence: >-
+      app/node_modules/next/dist/client/components/app-router-instance.js (the action queue) and
+      router-reducer/reducers/server-action-reducer.js (the fetch without a signal); docs/research/resilient-run-following.md.
+  - kind: decision
+    what: >-
+      Diagnose BUG-58 as a follow that died, either a read that hung in the action queue or a read that failed and
+      stopped the follow for good, and fix both with one design instead of choosing between them.
+    why: >-
+      The logs cannot tell the two apart, and both end in the same symptom; a GET read with its own abort, a time
+      limit and retries removes each cause.
+    evidence: >-
+      clips-poll.ts before the change stopped on any failed read; use-followed-runs.ts never read again after one.
+  - kind: decision
+    what: >-
+      Read a run through GET /api/clips/[run] fetched with an AbortController, 30 seconds a read, a growing wait after
+      a failure capped at a minute, a read at once when the page is shown, the network returns or the person asks.
+    why: >-
+      A route handler is outside the action queue, its fetch can be given up, and its address survives a deploy;
+      Next's own docs point reads to route handlers. ADR-169.
+    evidence: >-
+      app/src/app/api/clips/[run]/route.ts, clips-read.ts, clips-poll.ts, follow-in-browser.ts; 13 follow tests red
+      first, then green.
+  - kind: rejected
+    what: >-
+      A time limit around the server action, router.refresh as the follow, the media service reporting each step
+      itself (UWU_REPORT_URL), and retrying a publish until it is answered.
+    why: >-
+      The first leaves the action in the queue, the second renders the whole dashboard through the same queue, the
+      third is a change on the owner's server that waits for his word and still needs a follow when a socket drops,
+      and the last keeps a person watching a window with no end.
+    evidence: >-
+      ADR-169 alternatives; UWU_REPORT_URL empty on customer zero (docs/research/make-long-to-shorts.md, read on the
+      server 2026-12-13).
+  - kind: decision
+    what: >-
+      Treat err.signIn and clips.err.notFound as passing refusals of a run read, not lasting ones.
+    why: >-
+      session() answers err.signIn when its sign-in check fails on the way, and a run door answers 404 while n8n
+      turns its workflows on again; stopping on them would freeze a card on a blip again.
+    evidence: >-
+      app/src/app/(dashboard)/engines/access.ts (session); clips-access.ts; clips-model.test.ts lists both as passing.
+  - kind: decision
+    what: >-
+      Let an end win in what a followed run shows (shownStatus), an end the engine said first, then one the workspace
+      keeps.
+    why: >-
+      A running heard long ago hid the succeeded the minute had already written at 19:49.
+    evidence: >-
+      started.tsx, clips-details.tsx, runs-view.tsx and history.tsx read shownStatus; clips-model.test.ts.
+  - kind: measurement
+    what: >-
+      The owner's publish of clip 1 to three accounts at about 22:44 UTC left no trace of the publish code in
+      Supabase's logs; a lone GET /auth/v1/settings from his colo at 22:44:24.119 had no sign-in check before it.
+    why: >-
+      publishClip reads engine_connections and writes publications, and neither happened; the settings call is what
+      rendering the sign-in page makes, so it may be the send answered with that page, or another visitor.
+    evidence: >-
+      query_logs 22:39 to 23:05 UTC for non-GET requests, engine_connections, storage, settings and token; the
+      Cloudflare connector was not available, so the Worker's own logs were not read.
+  - kind: decision
+    what: >-
+      Keep BUG-59 open, and ship a resend of an unanswered request twice (1.5 and 4 seconds) with a report to Sentry,
+      rather than close it on a guess.
+    why: >-
+      Its cause is unknown; a resend is safe because claimPublication takes a clip once per account and answers a
+      repeat with the row's status, and the next failure arrives with what was thrown and its counts.
+    evidence: >-
+      app/src/lib/publishing/publications.ts (claimPublication, RECLAIMABLE); send-model.test.ts.
+  - kind: decision
+    what: >-
+      A page from an earlier build is not sent again and its accounts read err.stale.body as a refusal.
+    why: >-
+      Its server action names an id the new build does not have, so nothing was sent, and No answer came would send
+      the person looking for a clip that never left; the dashboard already words this case.
+    evidence: >-
+      lib/stale-build.ts; send-model.ts unansweredAnswer, four tests red first; commit 7eea6f9.
+  - kind: decision
+    what: >-
+      Send what a page handled for a person to Sentry through reportTrouble, three sites with their own level, grouped
+      by site and error name, once per kind every ten minutes, counts only.
+    why: >-
+      ADR-130 sent only uncaught errors, and both failures were caught; the owner linked Sentry so problems are found
+      there first, and a follow that polls every four seconds must not send an event a read.
+    evidence: >-
+      lib/observability/client.ts and its five new tests; Sentry held three events in the seven days before, none of
+      these two.
+  - kind: mistake
+    what: >-
+      Two failures the owner felt were swallowed on the page (the follow's catch, the publish window's catch to null),
+      so Sentry had nothing when he asked where it was.
+    why: >-
+      Code written in earlier sessions caught each failure and showed words in its place without telling the tracker,
+      and ADR-130 had framed the tracker as errors nobody caught. ISSUES ME-235.
+    evidence: >-
+      clips-poll.ts and publish-dialog.tsx before 2229c9e; Sentry search over seven days.
+  - kind: mistake
+    what: >-
+      The first message of the fix's commit said no request reached the Worker, which the evidence did not show.
+    why: >-
+      Only Supabase's logs were read, and they show what reached our code, not the Worker; the message was amended
+      before the push to say what was measured. The lesson is the standing one that a claim is not a measurement
+      (ME-10), so no new row.
+    evidence: >-
+      git commit --amend on the unpushed 34bd500, now 2229c9e.
+  - kind: measurement
+    what: >-
+      The whole app suite passed (2,648 tests in 244 files), with tsc, next lint and the dead-class check.
+    why: >-
+      Every page that shows a run's status and both publish windows changed, so the whole suite runs, not the
+      folders alone.
+    evidence: >-
+      npm test, npm run typecheck, npm run lint, scripts/check-dead-classes.mjs on this tree.
+```

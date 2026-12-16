@@ -9,7 +9,7 @@ import type { ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { CLIPS_STAGES, isClipsProgress } from '@/lib/templates/content-repost/stages';
 import type { RunFormat, StoryStyle } from '@/lib/templates/content-repost/stories';
 import { isolate } from '@/lib/text';
-import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
+import type { RunStatus, WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
 import type { PublicationStatus } from '@/types/db';
 
 import type { ClipsRunView } from './clips-actions';
@@ -60,6 +60,41 @@ export type StartRequest = {
 /** A run that has ended says nothing new: reading it again would show the same clips. */
 export function isEnded(status: string): boolean {
   return status === 'succeeded' || status === 'failed';
+}
+
+/**
+ * The refusals a run's read meets again and again until the person acts: clips set up again, the engine connected
+ * again, a connection that is not one clips are made on (ADR-169). Every other failure passes and is read again
+ * after a growing wait (`followClipsRun`), even two that look final: a sign-in that could not be checked reads as
+ * signed out (`session`), and an engine whose workflows are being turned on again answers 404 at the run's door.
+ */
+const LASTING_READ_FAILURES: ReadonlySet<string> = new Set([
+  'clips.err.notSetUp',
+  'clips.err.reconnect',
+  'clips.err.notN8n',
+  'clips.err.notInstalled',
+  'err.invalid',
+  'err.notFound',
+  'engine.err.unsupported',
+]);
+
+/** Whether a read refused with this key would be refused the same way until the person acts. */
+export function isLastingReadFailure(key: string): boolean {
+  return LASTING_READ_FAILURES.has(key);
+}
+
+/** The statuses a run never leaves. */
+const FINAL_STATUSES: ReadonlySet<RunStatus> = new Set<RunStatus>(['succeeded', 'failed', 'cancelled']);
+
+/**
+ * The status a page shows for a run it follows: what the run's server said, which is fresher than the workspace's
+ * copy, unless the workspace has already seen the run end. A run that ended never starts again, so an end wins from
+ * either side, the server's first: a page whose own reads have stopped still sees its run finish (ISSUES `BUG-58`).
+ */
+export function shownStatus(heard: RunStatus | null | undefined, stored: RunStatus | null | undefined): RunStatus | null {
+  if (heard && FINAL_STATUSES.has(heard)) return heard;
+  if (stored && FINAL_STATUSES.has(stored)) return stored;
+  return heard ?? stored ?? null;
 }
 
 /** The clips install on a connection, unless it was removed. */

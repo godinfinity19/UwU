@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react';
 import { runningNow } from '@/lib/now';
 
 import { hear, UNREAD, type ClipsRead } from './clips-model';
-import { followClipsRun } from './clips-poll';
 import { useClipsSource } from './clips-source';
+import { followInBrowser } from './follow-in-browser';
 
 /** How often a list asks about each of its clips runs that wait or work: slower than an open run's four seconds. */
 const LIST_POLL_MS = 10_000;
@@ -17,7 +17,8 @@ export const MOST_FOLLOWED = 3;
  * The clips runs a list shows while they wait or work, each asked of its server every ten seconds until it ends
  * (`followClipsRun`), three at most. What the server says is kept for the run by `readClips` and told to every
  * open page (ADR-091), and it is also handed back here, so a role that may not keep it (a viewer) still sees the
- * run move. A read that fails changes nothing on the list: its row keeps what the workspace holds.
+ * run move. A read that fails changes nothing on the list, whose row keeps what the workspace holds, and is read
+ * again by itself, sooner when the page is seen again or the network returns (ADR-169).
  */
 export function useFollowedRuns(runIds: readonly string[]): ReadonlyMap<string, ClipsRead> {
   const { read } = useClipsSource();
@@ -27,32 +28,21 @@ export function useFollowedRuns(runIds: readonly string[]): ReadonlyMap<string, 
 
   useEffect(() => {
     const ids = followed.split(' ').filter((id) => id !== '');
-    const follows = ids.map((runId) => {
-      const follow = followClipsRun(
+    const follows = ids.map((runId) =>
+      followInBrowser(
         {
-          read: () => read(runId),
+          read: (signal) => read(runId, signal),
           began: () => undefined,
           heard: (answer) => {
             if (!answer.ok) return;
             const heardAt = new Date(runningNow()).toISOString();
             setHeard((known) => new Map(known).set(runId, hear(known.get(runId) ?? UNREAD, answer, heardAt)));
           },
-          setTimer: (fn, ms) => window.setTimeout(fn, ms),
-          clearTimer: (timer) => window.clearTimeout(timer),
-          isVisible: () => document.visibilityState === 'visible',
         },
         LIST_POLL_MS,
-      );
-      return follow;
-    });
-    const onVisibility = (): void => {
-      if (document.visibilityState === 'visible') follows.forEach((follow) => follow.shown());
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      follows.forEach((follow) => follow.stop());
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
+      ),
+    );
+    return () => follows.forEach((follow) => follow.end());
   }, [followed, read]);
 
   return heard;

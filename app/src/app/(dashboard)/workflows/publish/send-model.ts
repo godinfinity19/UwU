@@ -1,9 +1,10 @@
-import type { ActionResult } from '@/lib/action-result';
+import { fail, type ActionResult, type Failure } from '@/lib/action-result';
 import type { MessageKey, Params } from '@/lib/messages';
 import type { PublishRequest, StoryDelivery } from '@/lib/publishing/options/types';
 import type { PublicationStatus, PublishingPlatform } from '@/types/db';
 
 import { LANE_WIDTH } from '@/lib/net/lanes';
+import { isFromEarlierBuild } from '@/lib/stale-build';
 
 import type { DraftAccount } from './draft';
 import { isMoving } from './publication-words';
@@ -22,7 +23,7 @@ import { isMoving } from './publication-words';
 export type Sent =
   | { readonly kind: 'answered'; readonly status: PublicationStatus; readonly key: MessageKey | null }
   | { readonly kind: 'refused'; readonly key: MessageKey; readonly params?: Params }
-  /** the network, or a deploy in between: nothing was said, and the clip may or may not have gone */
+  /** the network: nothing was said, and the clip may or may not have gone (a deploy in between is a refusal, `unansweredAnswer`) */
   | { readonly kind: 'silent' };
 
 /** What the publish action answered for one request: each account's outcome, or a refusal of the request itself. */
@@ -82,6 +83,60 @@ export function pressGate(): PressGate {
       }
     },
   };
+}
+
+/**
+ * The pauses before a request that got no answer at all is sent again: twice, a moment and then a few seconds later,
+ * which outlasts a network that changed or a laptop waking, and never a person's patience (ADR-169).
+ */
+export const RESEND_WAITS_MS: readonly number[] = [1_500, 4_000];
+
+/** A try that got no answer: how long it took to fail, and what the browser threw. */
+export type FailedTry = { readonly afterMs: number; readonly error: unknown };
+
+/**
+ * A request sent until something answers it (ISSUES `BUG-59`): one that got no answer at all (the network dropped
+ * it, or it never left) is sent again after each pause, since the server takes a clip once per account
+ * (`claimPublication`) and answers a repeat it already took "already there". An answer, a refusal included, is never
+ * sent again. Null when no try was answered; every try that failed is kept, to be told.
+ */
+export async function sendUntilAnswered<T>(
+  send: () => Promise<T>,
+  {
+    waits = RESEND_WAITS_MS,
+    pause,
+    now,
+    mayRetry = () => true,
+  }: {
+    readonly waits?: readonly number[];
+    readonly pause: (ms: number) => Promise<void>;
+    readonly now: () => number;
+    /** false for a failure a second try cannot cure: a page from an earlier build, which waits for a reload */
+    readonly mayRetry?: (error: unknown) => boolean;
+  },
+): Promise<{ readonly answer: T | null; readonly failed: readonly FailedTry[] }> {
+  const failed: FailedTry[] = [];
+  for (let tried = 0; ; tried += 1) {
+    const began = now();
+    try {
+      return { answer: await send(), failed };
+    } catch (error) {
+      failed.push({ afterMs: now() - began, error });
+      const wait = waits[tried];
+      if (wait === undefined || !mayRetry(error)) return { answer: null, failed };
+      await pause(wait);
+    }
+  }
+}
+
+/**
+ * What a request no try answered leaves its accounts, judged by its last try (BUG-59): nothing to go on after the
+ * network (null: each account says to look before sending again), or, when the page is from an earlier build, the
+ * refusal that says so. Such a request never reached code that knows it, so nothing was sent and only a reload cures it.
+ */
+export function unansweredAnswer(failed: readonly FailedTry[]): Failure | null {
+  const last = failed.at(-1);
+  return last !== undefined && isFromEarlierBuild(last.error) ? fail('err.stale.body') : null;
 }
 
 const NOBODY = { facebook: null, instagram: null, youtube: null, tiktok: null, snapchat: null, x: null, pinterest: null, vimeo: null } as const;

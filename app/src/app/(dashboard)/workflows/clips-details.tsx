@@ -13,7 +13,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Segmented } from '@/components/ui/Segmented';
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 
-import { failureOf, newerProgress, plainWords, runSteps } from './clips-model';
+import { failureOf, newerProgress, plainWords, runSteps, shownStatus } from './clips-model';
 import { ClipsDropped, ClipsSteps, RunOutcome } from './clips-run';
 import { ClipsTarget } from './clips-set-up';
 import { RunOrigin, RunState } from './run-origin';
@@ -68,7 +68,7 @@ export function ClipsDetails({
   const panelId = useId();
   const tabsId = useId();
   const { known, reading, again } = useClipsRun(runId, true);
-  const status: RunStatus = known.view?.status ?? run?.status ?? 'queued';
+  const status: RunStatus = shownStatus(known.view?.status, run?.status) ?? 'queued';
   const progress = newerProgress(known.progress, run?.progress ?? null);
   const when = sentWhen(t, run, locale);
   const title = videoName(t, run, locale);

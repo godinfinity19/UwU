@@ -54,6 +54,7 @@ import { PinterestAdvanced, PinterestWords } from './pinterest-panel';
 import { postWords, type PostDrafts } from './post-words';
 import { ReviewStep } from './review';
 import { PreviewColumn } from './preview-column';
+import { sendInBrowser } from './send-in-browser';
 import { inSends, pressGate, sentOf, type Send } from './send-model';
 import { SEND_MARK_ID, SendOverlay, type Sending } from './send-progress';
 import { SnapchatAdvanced, SnapchatWords } from './snapchat-panel';
@@ -317,9 +318,11 @@ export function PublishDialog({
     try {
       let answered = 0;
       for (const send of sends) {
-        // no answer at all (the network, a deploy in between): each of its lines says to look before sending again
         setSending((state) => (state ? { ...state, flight: send.accounts.length } : state));
-        const answer = await publishing.publish(send.request, formOf(send), fromDraft?.id).catch(() => null);
+        // a request that got no answer at all is sent again, twice: the server takes a clip once per account. Still
+        // none: each of its lines says to look before sending again, or to reload after a deploy in between (BUG-59)
+        const form = formOf(send);
+        const answer = await sendInBrowser(() => publishing.publish(send.request, form, fromDraft?.id), send.accounts.length, form);
         answered += send.accounts.length;
         const at = answered;
         const inSend = new Set(send.accounts.map((account) => account.id));

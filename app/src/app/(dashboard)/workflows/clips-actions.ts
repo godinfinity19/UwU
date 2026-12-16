@@ -337,7 +337,8 @@ async function meantAccounts(orgId: string, named: unknown): Promise<string[] | 
 /**
  * Where a run of this template is now, and once it has ended, its clips: asked of the engine, and kept on the
  * run when its status, error or end changed. Any member may look; only a role that may sync runs keeps what
- * the engine said (`runs.sync`, as a sync asks), and a viewer reads it without a write.
+ * the engine said (`runs.sync`, as a sync asks), and a viewer reads it without a write. A page reads it through
+ * the run's route (`app/api/clips/[run]/route.ts`), never as a server action (ADR-169).
  */
 export async function readClips(runId: string): Promise<ActionResult<ClipsRunView>> {
   const s = await readerSession();
