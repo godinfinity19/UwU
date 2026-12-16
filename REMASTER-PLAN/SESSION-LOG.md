@@ -15907,3 +15907,56 @@ entries:
     evidence: >-
       npm test, npm run typecheck, npm run lint, scripts/check-dead-classes.mjs on this tree.
 ```
+
+## 2026-12-16 · claude/storyx · ADR-169 in production, and a thumbnail that left no reason
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The UI gate's contrast and dialogs groups passed on a placeholder build before the deploy was asked for:
+      352 and 92 checks, no finding.
+    why: >-
+      Both publish windows and every page that shows a run's status changed, and ME-200 asks for these two groups
+      before any deploy.
+    evidence: >-
+      next build with the two ui.yml placeholders, next start on 3200 (app-ui-gate-3200), UI_CHECK_ONLY=contrast
+      then dialogs.
+  - kind: deviation
+    what: >-
+      The deploy step's suites ran on the merge commit c6bf2a8 without media:test, which ran with ffmpeg present
+      nowhere this time.
+    why: >-
+      lean-ctx refuses any PATH override, so ffmpeg could not be hidden as GitHub's runner hides it; nothing under
+      addons, scripts or .agents changed since f6418c0, whose Deploy run passed media:test on that runner.
+    evidence: >-
+      git diff --name-only f6418c0 c6bf2a8 -- addons scripts .agents printed nothing; memory:test 21, batch:test 12,
+      egress:test 66, memory:strict 0 failures in the scratch worktree.
+  - kind: measurement
+    what: >-
+      Deploy run 49682102465 put c6bf2a8 in production; every gate passed, the UI checks on the Worker found nothing
+      in seven groups, the Worker and its triggers uploaded, and the routes step fell as always.
+    why: >-
+      The owner's order of 2026-12-15 allowed a deploy the task needs, and his next try from the dashboard has to
+      meet the fix.
+    evidence: >-
+      gh run view 49682102465 (pages 704, contrast 352, dialogs 92, motion 6, wide 6, menus 4, sheets 4); the routes
+      call answered No access to the specified resource (INF-19).
+  - kind: measurement
+    what: >-
+      The smoke, run by hand, passed 13 of 13, with GET /api/clips/{run} answering a stranger 200, private no-store,
+      and err.signIn alone.
+    why: >-
+      The Smoke step does not run behind the routes failure, and the new route had never answered on the Worker.
+    evidence: >-
+      curl against both hosts; /api/health answers c6bf2a8 on each.
+  - kind: measurement
+    what: >-
+      Run 1126 kept thumbnails for clips 1, 3, 4 and 5; clip 2's is null in result.json, and no record holds why.
+    why: >-
+      n8n kept no execution for 1126, the ledger has no thumbnail column, events.jsonl names no thumbnail, and the
+      gateway's lines in the Worker's log were not readable; registered as W-193 instead of guessed at.
+    evidence: >-
+      Read-only over SSH on customer zero, the run folder and n8n's SQLite opened with mode=ro; the four thumbnails
+      copied to the owner's Videos folder with equal SHA-256 on both ends.
+```
