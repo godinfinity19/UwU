@@ -16159,4 +16159,51 @@ entries:
       written from its own page, and there is no page to cite.
     evidence: >-
       W-194 keeps the question open until the Worker's own line is read.
+  - kind: measurement
+    what: >-
+      The first attempt of Deploy run 49704430131 on 27f476c stopped in the UI check after 46 minutes with one line,
+      a contrast photograph of /terms in Arabic at 390 px that outlived Playwright's 30 s; every other group was
+      clean, the Worker was never uploaded and production stayed on c6bf2a8.
+    why: >-
+      The watcher ended red, and the expected red is the routes step after the upload (INF-19); this one came before
+      it, so what production runs had to be read, not assumed.
+    evidence: >-
+      The job's annotations through the REST API (contrast 352 in 846 s with one finding, pages 704 in 1112 s,
+      dialogs 92 in 649 s, all others zero) against run 49682102465 (contrast 799 s, zero); the job's steps show
+      Deploy the Worker and Smoke skipped.
+  - kind: decision
+    what: >-
+      The same commit was run again at once, and the gate was fixed meanwhile for the deploys after it.
+    why: >-
+      The stall says nothing about the publish fix the owner is waiting for, and the fix does not need the gate's
+      change; holding it for a gate change would cost him another hour on top of the one lost.
+    evidence: >-
+      gh run rerun 49704430131 --failed, attempt 2 on 27f476c.
+  - kind: rejected
+    what: >-
+      A longer time for the photograph alone.
+    why: >-
+      It guesses what stalled; a renderer that never comes back still fails, only later, and the navigation and the
+      page's own scripts can stall the same way.
+    evidence: >-
+      The error keeps only its first line, so where the photograph waited is not known.
+  - kind: rejected
+    what: >-
+      Fewer pages at once in the contrast group, or the whole group run again on a failure.
+    why: >-
+      Fewer pages would make the group about twice as long against the job's 75 minutes, and running 352 checks again
+      to cover one look buys nothing a second look at that page does not.
+    evidence: >-
+      PAGE_CONCURRENCY 4 and the job's timeout-minutes 75 in deploy.yml; the run took 54.5 minutes.
+  - kind: decision
+    what: >-
+      In the pages and contrast groups a page whose look throws is opened once more on a page of its own
+      (measuredOnceMore in app/scripts/ui-check-tries.mjs, through lookAt); the first throw is printed as tried again
+      and written as a warning on GitHub, and a page that throws twice is a finding as before.
+    why: >-
+      A stall on a busy runner is not a finding about a page, but it must stay visible, because a page that stalls
+      in every run is a page to look at.
+    evidence: >-
+      40a2ee0. Three tests in deploy:test failed on the missing module first; four mutants each failed one; on a
+      local build after the change contrast 352 checked in 384 s and pages 704 in 559 s, no finding.
 ```
