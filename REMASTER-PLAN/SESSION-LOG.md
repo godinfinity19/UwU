@@ -16123,4 +16123,40 @@ entries:
       that nothing measured it; a speed counted on paper was shipped over a path that had worked 126 times.
     evidence: >-
       lanes.ts before 9aafc52, W-171 item 6, and BUG-60 now CL-189.
+  - kind: measurement
+    what: >-
+      Every publication re-read row by row before the deploy. The two earlier Instagram failures as unreachable
+      (2026-11-29 and 2026-12-05) each had a container, so they failed after their file was up, not while it went
+      up as today's did; YouTube had taken a clip alone four times, in 77 to 124 seconds.
+    why: >-
+      The fix rests on one upload at a time having worked, and a resend that fails the same way would cost the owner
+      another try; the earlier failures had to be told apart from today's.
+    evidence: >-
+      publications joined to publishing_accounts in production, read only; CL-189 carries the counts.
+  - kind: measurement
+    what: >-
+      A held Instagram publication, clip 9 of run 6a56853a, has stood at uploading since 2026-12-05 14:50 UTC with no
+      container. It is a live case of W-90 and was added to that row instead of a new one; nothing was written to it.
+    why: >-
+      An id is never filed twice for one defect, and a write to production waits for the owner's word.
+    evidence: >-
+      The same read; W-90 in ISSUES now names the row.
+  - kind: decision
+    what: >-
+      The UI gate's dialogs and contrast groups were run on a local build before asking for the deploy, although the
+      change to the window is its default width and two comments.
+    why: >-
+      ME-200 made it a fixed step for any change to a page; the window's progress now names one account at a time,
+      which the dialogs group presses through.
+    evidence: >-
+      next build with the two placeholders of ui.yml, served by app-ui-gate on 3100; dialogs 92 checked in 408 s
+      and contrast 352 checked in 380 s, no finding in either.
+  - kind: rejected
+    what: >-
+      Writing into the register how Cloudflare once said it cuts a connection when a Worker looks stuck.
+    why: >-
+      The limits page that said it was rewritten on 2026-12-15 and no longer does; a sentence about a platform is
+      written from its own page, and there is no page to cite.
+    evidence: >-
+      W-194 keeps the question open until the Worker's own line is read.
 ```
