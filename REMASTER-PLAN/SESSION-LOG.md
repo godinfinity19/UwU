@@ -16029,4 +16029,98 @@ entries:
     evidence: >-
       git status clean after the removal; graph.json holds no trace of the file; memory:strict answered that memory
       matches the code. The recipe is now in ISSUES section 3, beside the trap it gets out of.
+  - kind: measurement
+    what: >-
+      The owner's first publish on the ADR-169 deploy, read in Sentry first, then Supabase. Sentry had nothing for
+      its two failures; its only event near it was an UnrecognizedActionError at 01:42:49 UTC from release f6418c0,
+      his page from before the deploy, which he then reloaded.
+    why: >-
+      His standing order is Sentry first on every reported problem, and a failure the page turns into words for a
+      person is not one reportTrouble sends.
+    evidence: >-
+      publications for run c2a8cd7d clip 1 were claimed at 01:46:31.868 (YouTube), .887 (Facebook) and .889
+      (Instagram); YouTube failed at 01:46:41.432 and Instagram at 01:46:43.249, both pub.err.unreachable, Instagram
+      with no container; the Page video was published at 01:49:51.
+  - kind: measurement
+    what: >-
+      Customer zero's server, read-only over SSH, at the publish's minute. The media service served the clip three
+      times and cloudflared logged two of the three streams cancelled from the Worker's side, each at the moment its
+      row failed. n8n kept no execution of the three, as it keeps no successful one.
+    why: >-
+      To tell a Worker that dropped its streams from a server that stopped serving them.
+    evidence: >-
+      GET /v1/files/1126/clip-1.mp4 200 at 01:46:32.35, 32.77 and 33.06; cloudflared "stream 57 canceled by remote"
+      at 01:46:41.427 and "stream 45 canceled by remote" at 01:46:43.237, both on the clip door; clip-1.mp4 is
+      144079417 bytes on disk, the size result.json reports, with its moov ahead of its mdat.
+  - kind: measurement
+    what: >-
+      The history of every publication. 126 before this one since 2026-11-16, 40 sent at once and 86 held, and not
+      one request ever carried two accounts until 01:46:31; two of the 126 ended unreachable, each alone.
+    why: >-
+      The fix had to rest on what had worked, since the Worker's own line could not be read.
+    evidence: >-
+      A read of publications grouped by second, run and clip, and a count of the rows before 2026-12-16 01:46 UTC.
+  - kind: measurement
+    what: >-
+      Cloudflare's limits page read again; it was rewritten on 2026-12-15 and now counts a connection against the
+      six only while it waits for its answer's headers, a seventh waiting in the runtime.
+    why: >-
+      lanes.ts cited the page as read on 2026-12-09, and an upload whose body is a stream waits for its headers until
+      it ends, so the reckoning in its comment could not be trusted either way.
+    evidence: >-
+      developers.cloudflare.com/workers/platform/limits, section Simultaneous open connections, last updated
+      2026-12-15.
+  - kind: rejected
+    what: >-
+      Reading the Worker's own error line before fixing it.
+    why: >-
+      No Cloudflare observability tool is in this session, the dashboard was signed out in the built-in browser, and
+      wrangler's own sign-in token pulled from its config file is a credential not given for this and not known to
+      reach the production account. The fix does not depend on which limit it was.
+    evidence: >-
+      ToolSearch found no Workers observability tool; dash.cloudflare.com opened on its sign-in page. W-194 holds the
+      read for when it can be made.
+  - kind: rejected
+    what: >-
+      Two lanes instead of one.
+    why: >-
+      Four connections and two to spare is the same unmeasured reckoning on paper that failed at three.
+    evidence: >-
+      ADR-170, alternatives.
+  - kind: rejected
+    what: >-
+      Keeping three accounts in a request with the server uploading them in turn.
+    why: >-
+      The window's progress would jump from none to all after minutes, and a request no try answered would send
+      three accounts again instead of one.
+    evidence: >-
+      send-progress.tsx names the accounts of the request in flight; sendUntilAnswered resends a whole request.
+  - kind: decision
+    what: >-
+      A request uploads one clip at a time and the window sends one account a request; one constant,
+      CLIP_UPLOADS_AT_ONCE, read by publishClip and as inSends' default width, while LANE_WIDTH stays three for reads.
+    why: >-
+      One at a time is how all 126 earlier publications went; the server enforces it for any caller, and the window
+      matches it so its progress moves account by account.
+    evidence: >-
+      9aafc52. Both new tests failed first for the right reason (both clips opened before the first upload answered;
+      three accounts in one request), then vitest passed 2649 tests in 244 files with tsc and next lint clean.
+  - kind: decision
+    what: >-
+      BUG-59 closed as CL-190 by the test its own row wrote down, a publish from the window that reaches production
+      after the deploy.
+    why: >-
+      The 01:46 publish reached the server and the window was answered; its 22:44 cause stays unnamed, and
+      publish.send in Sentry names it if it returns.
+    evidence: >-
+      Three rows claimed and the owner's screenshot reading Sent, with something to look at; no publish.send event.
+  - kind: mistake
+    what: >-
+      ADR-157 fanned clip uploads out on three lanes in one Worker request, sized at exactly the six connections a
+      Worker lets wait, and shipped it unmeasured; its first real use lost two of three. ME-236.
+    why: >-
+      The comment counted two connections a clip and none for each lane's own calls, and W-171 had already written
+      that nothing measured it; a speed counted on paper was shipped over a path that had worked 126 times.
+    evidence: >-
+      lanes.ts before 9aafc52, W-171 item 6, and BUG-60 now CL-189.
 ```
