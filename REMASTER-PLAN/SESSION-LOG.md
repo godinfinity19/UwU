@@ -15959,4 +15959,54 @@ entries:
     evidence: >-
       Read-only over SSH on customer zero, the run folder and n8n's SQLite opened with mode=ro; the four thumbnails
       copied to the owner's Videos folder with equal SHA-256 on both ends.
+  - kind: deviation
+    what: >-
+      A multi-agent review of the shipped fix was asked of the Workflow tool once the session said ultracode was on;
+      the session's permission check refused it, and the review was done inline, with no agent started another way.
+    why: >-
+      The refusal stands, and the owner's own rule since 2026-12-09 allows no agent but one research subagent; a
+      review read line by line by the session itself breaks neither.
+    evidence: >-
+      The Workflow call answered that auto mode's classifier denied it; nothing else was launched.
+  - kind: measurement
+    what: >-
+      Run 1126 spoke 385 times between 19:17:26 and 19:48:00 UTC, never more than 5.3 s apart, so a card that keeps
+      reading every 4 s never shows No word from the server for a while on a run that works.
+    why: >-
+      That line is drawn once 30 s pass with no new report, so the fix had to be checked against the service's own
+      beat, not only against reads that no longer freeze.
+    evidence: >-
+      events.jsonl of run 1126 read over SSH, read-only; zero gaps over 30 s.
+  - kind: measurement
+    what: >-
+      Sentry has held browser events from dashboard.uwumat9.com through the tunnel since 2026-11-23, an
+      UnrecognizedActionError on /workflows/long-to-shorts on 2026-11-30 among them; reportTrouble uses the same SDK.
+    why: >-
+      The owner asked where Sentry was, and the answer had to rest on events that arrived, not on the code alone.
+    evidence: >-
+      search_errors with platform:javascript over 30 days in uwumat9-app.
+  - kind: rejected
+    what: >-
+      A change to the pace of reads: one run open in its window and in the list makes 21 engine calls a minute,
+      under the person's 30; two tabs pass it, which W-78 and W-64 already hold.
+    why: >-
+      A refused read now waits longer each time, so the reads slow themselves, and the owner's test is one tab.
+    evidence: >-
+      CLIPS_POLL_MS 4 s and LIST_POLL_MS 10 s against ENGINE_CALLS 30 a minute in engines/access.ts.
+  - kind: decision
+    what: >-
+      The comment in clips-poll.ts that named a sign-in among the refusals that stop a follow was corrected; the
+      code keeps reading through one on purpose.
+    why: >-
+      A comment that contradicts the code invites the next reader to change the code to match it.
+    evidence: >-
+      LASTING_READ_FAILURES in clips-model.ts and its own comment; clips-poll.test.ts passes 13 of 13.
+  - kind: measurement
+    what: >-
+      The built-in browser's session on dashboard.uwumat9.com was signed out, so the new route was not read as a
+      signed-in person; that check stays with the owner's own try (W-191).
+    why: >-
+      Signing in for the owner is not ours to do.
+    evidence: >-
+      A new tab sent to /workflows/long-to-shorts landed on /login; the tab was closed.
 ```
