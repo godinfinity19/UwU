@@ -41,6 +41,10 @@
  *   nothing over a pane has an opacity under 1 or an animation on opacity, and
  *   nothing inside a reveal is left out of its fade (ADR-089).
  *
+ * In the pages and contrast groups a page whose look throws (a navigation or a photograph that outlives its time on
+ * a busy runner) is opened once more on a page of its own (`ui-check-tries.mjs`, W-195). What threw is printed as
+ * "tried again", and a warning on GitHub; a page that throws twice is a finding.
+ *
  * It needs the app served with the preview switched on:
  *   UWU_DESIGN_PREVIEW=1 npx next start -p 3100 &
  *   npm run ui:check
@@ -74,6 +78,8 @@ import { chromium } from 'playwright-core';
 import { PREVIEW_PAGE_IDS } from '../src/app/design-preview/[page]/pages.ts';
 import { MESSAGES } from '../src/lib/messages.ts';
 import { SITE_PAGES } from '../src/lib/site-paths.ts';
+
+import { firstLine, measuredOnceMore } from './ui-check-tries.mjs';
 
 const APP_DIR = fileURLToPath(new URL('..', import.meta.url));
 const BASE = (process.env.UI_CHECK_URL ?? 'http://localhost:3100').replace(/\/+$/, '');
@@ -1349,10 +1355,28 @@ async function pixelContrast(page) {
 
 // ── the checks ──────────────────────────────────────────────────────────────
 
+/**
+ * A page's findings, from a look that is tried once more when it throws (`measuredOnceMore`, W-195): a look that
+ * threw twice is the page's one failure, and the first throw of a page that was tried again goes to `retried`.
+ *
+ * @param {import('playwright-core').BrowserContext} context
+ * @param {string} where the page and its window, as every line about it begins
+ * @param {(page: import('playwright-core').Page) => Promise<string[]>} look
+ * @param {{ failures: string[], retried: string[] }} lines
+ */
+async function lookAt(context, where, look, { failures, retried }) {
+  try {
+    const findings = await measuredOnceMore(() => context.newPage(), look, (why) => retried.push(`${where} ${why}`));
+    for (const finding of findings) failures.push(`${where} ${finding}`);
+  } catch (error) {
+    failures.push(`${where} did not load: ${firstLine(error)}`);
+  }
+}
+
 /** @param {import('playwright-core').Browser} browser */
 async function checkPages(browser) {
-  /** @type {string[]} */
-  const failures = [];
+  /** @type {{ failures: string[], retried: string[] }} */
+  const lines = { failures: [], retried: [] };
   let count = 0;
   for (const locale of LOCALES) {
     for (const width of WIDTHS) {
@@ -1360,33 +1384,32 @@ async function checkPages(browser) {
       const queue = pageUrls(locale);
       const worker = async () => {
         for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
-          const page = await context.newPage();
-          const errors = collectErrors(page);
-          try {
-            await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
-            const unsettled = await revealAll(page);
-            const logged = path === NOT_FOUND_PATH ? errors.filter((e) => !/status of 404/.test(e)) : errors;
-            const findings = [...unsettled, ...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await unequalLogos(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page)), ...logged];
-            for (const finding of findings) failures.push(`${path} [${locale} ${width}] ${finding}`);
-          } catch (error) {
-            failures.push(`${path} [${locale} ${width}] did not load: ${String(error).split('\n')[0]}`);
-          } finally {
-            count += 1;
-            await page.close();
-          }
+          await lookAt(
+            context,
+            `${path} [${locale} ${width}]`,
+            async (page) => {
+              const errors = collectErrors(page);
+              await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+              const unsettled = await revealAll(page);
+              const logged = path === NOT_FOUND_PATH ? errors.filter((e) => !/status of 404/.test(e)) : errors;
+              return [...unsettled, ...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await unequalLogos(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page)), ...logged];
+            },
+            lines,
+          );
+          count += 1;
         }
       };
       await Promise.all(Array.from({ length: PAGE_CONCURRENCY }, worker));
       await context.close();
     }
   }
-  return { name: 'pages', count, failures };
+  return { name: 'pages', count, ...lines };
 }
 
 /** The pages again, at the first and last width: the words measured on their pixels. @param {import('playwright-core').Browser} browser */
 async function checkContrast(browser) {
-  /** @type {string[]} */
-  const failures = [];
+  /** @type {{ failures: string[], retried: string[] }} */
+  const lines = { failures: [], retried: [] };
   let count = 0;
   const widths = [...new Set([WIDTHS[0], WIDTHS[WIDTHS.length - 1]])];
   for (const locale of LOCALES) {
@@ -1395,24 +1418,24 @@ async function checkContrast(browser) {
       const queue = pageUrls(locale);
       const worker = async () => {
         for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
-          const page = await context.newPage();
-          try {
-            await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
-            await revealAll(page);
-            for (const finding of await pixelContrast(page)) failures.push(`${path} [${locale} ${width}] ${finding}`);
-          } catch (error) {
-            failures.push(`${path} [${locale} ${width}] did not load: ${String(error).split('\n')[0]}`);
-          } finally {
-            count += 1;
-            await page.close();
-          }
+          await lookAt(
+            context,
+            `${path} [${locale} ${width}]`,
+            async (page) => {
+              await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+              await revealAll(page);
+              return pixelContrast(page);
+            },
+            lines,
+          );
+          count += 1;
         }
       };
       await Promise.all(Array.from({ length: PAGE_CONCURRENCY }, worker));
       await context.close();
     }
   }
-  return { name: 'contrast', count, failures };
+  return { name: 'contrast', count, ...lines };
 }
 
 /**
@@ -1789,7 +1812,7 @@ function escapeCommand(/** @type {string} */ text, property = false) {
   return property ? escaped.replace(/:/g, '%3A').replace(/,/g, '%2C') : escaped;
 }
 
-/** @param {'error' | 'notice'} level @param {string} title @param {string[]} lines */
+/** @param {'error' | 'warning' | 'notice'} level @param {string} title @param {string[]} lines */
 function annotate(level, title, lines) {
   if (!ON_GITHUB || lines.length === 0) return;
   /** @type {string[]} */
@@ -1846,11 +1869,15 @@ async function main() {
   const lane = async () => {
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
       const started = Date.now();
-      const { name, count, failures } = await next[1](browser);
+      // a group that tries no page twice (`lookAt`) hands back no `retried`
+      const { name, count, failures, retried = [] } = await next[1](browser);
       const seconds = ((Date.now() - started) / 1000).toFixed(0);
-      const line = `${failures.length === 0 ? '✔' : '✘'} ${name}: ${count} checked in ${seconds}s, ${failures.length} finding(s)`;
-      console.log([line, ...failures.map((failure) => `    ${failure}`)].join('\n'));
+      const again = retried.length > 0 ? `, ${retried.length} tried again` : '';
+      const line = `${failures.length === 0 ? '✔' : '✘'} ${name}: ${count} checked in ${seconds}s, ${failures.length} finding(s)${again}`;
+      console.log([line, ...failures.map((failure) => `    ${failure}`), ...retried.map((why) => `    ↻ tried again after: ${why}`)].join('\n'));
       annotate('error', `UI check · ${name}`, failures);
+      // a look that threw once is no finding, and still said: a page that stalls every run is a page to look at
+      annotate('warning', `UI check · ${name} · tried again`, retried);
       summary.push(line);
       failed += failures.length;
     }
