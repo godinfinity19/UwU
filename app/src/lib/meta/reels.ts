@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { release, sized, type ClipBytes } from '@/lib/publishing/clip-bytes';
+import { release, sendResumable, sized, type ClipBytes, type StretchAnswer } from '@/lib/publishing/clip-bytes';
 import { oneLine } from '@/lib/text';
 
 import { GRAPH_ID, GRAPH_VERSION, graphAnswer, graphCall, metaFail, metaOk, type MetaAuth, type MetaError, type MetaResult } from './graph';
@@ -17,11 +17,12 @@ import { GRAPH_ID, GRAPH_VERSION, graphAnswer, graphCall, metaFail, metaOk, type
  *   · an Instagram Reel: a container (`media_type=REELS`, `upload_type=resumable`), the bytes to
  *     `rupload.facebook.com/ig-api-upload`, the container's `status_code` read until `FINISHED`, then
  *     `media_publish`.
- * The bytes come from the engine as a stream and go on as one, never held whole; nothing here hands out a URL.
+ * The bytes come from the engine as a stream and go on as one, never held whole, in one request when they fit in one
+ * and in stretches when they do not (BUG-61); nothing here hands out a URL.
  */
 
 const RUPLOAD_ORIGIN = 'https://rupload.facebook.com';
-/** How long one clip's upload may take in all: tens of megabytes at a slow link, never an hour. */
+/** How long one request of a clip's upload may take: up to 95 MiB at a slow link, never an hour. */
 const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 
 /** An Instagram caption holds 2,200 characters (the Media reference). */
@@ -30,38 +31,70 @@ export const INSTAGRAM_CAPTION_MAX = 2200;
 
 const uploadAnswer = z.object({ success: z.literal(true) });
 
-/** A clip's bytes into Meta's resumable upload, from its first byte, in one request. Exported for its tests. */
-export async function uploadClip(
-  kind: 'video-upload' | 'ig-api-upload',
-  id: string,
-  token: string,
-  clip: ClipBytes,
-): Promise<MetaResult<void>> {
-  if (!GRAPH_ID.test(id)) {
-    await release(clip);
-    return metaFail({ kind: 'malformed', detail: 'Meta gave an upload id that is not one.' });
-  }
+/** Meta's two doors of its resumable upload: a Facebook video's, and an Instagram container's. */
+export type UploadDoor = 'video-upload' | 'ig-api-upload';
+
+/** A count of bytes as Meta writes one: a number, or a number in a string. */
+const byteCount = z.union([z.number().int().nonnegative(), z.string().regex(/^[0-9]{1,15}$/).transform(Number)]);
+/** An Instagram container's upload, as its page reads it back: `bytes_transferred`, with two r's. */
+const containerUpload = z.object({ video_status: z.object({ uploading_phase: z.object({ bytes_transferred: byteCount }) }) });
+/** A Facebook video's upload, as its page reads it back: `bytes_transfered`, with one. */
+const videoUpload = z.object({ status: z.object({ uploading_phase: z.object({ bytes_transfered: byteCount }) }) });
+
+/** How many of a clip's bytes Meta holds, read on the Graph API as each door's page names the count. */
+const KEPT_AT_META: Record<UploadDoor, (id: string, auth: MetaAuth) => Promise<MetaResult<number>>> = {
+  'ig-api-upload': async (id, auth) => {
+    const read = await graphCall({ method: 'GET', path: `/${id}`, params: { fields: 'video_status' }, auth }, containerUpload);
+    return read.ok ? metaOk(read.value.video_status.uploading_phase.bytes_transferred) : read;
+  },
+  'video-upload': async (id, auth) => {
+    const read = await graphCall({ method: 'GET', path: `/${id}`, params: { fields: 'status' }, auth }, videoUpload);
+    return read.ok ? metaOk(read.value.status.uploading_phase.bytes_transfered) : read;
+  },
+};
+
+/** Refusals of a stretch that may be about its length alone (Meta's `PartialRequestError`), after which Meta is asked what it holds. */
+const LENGTH_REFUSALS: ReadonlySet<MetaError['kind']> = new Set(['rejected', 'malformed']);
+
+/**
+ * One stretch into Meta's resumable upload, its first byte named in `offset` and the clip's size in `file_size`. Meta's
+ * pages describe an upload resumed from the bytes Meta holds and do not say how it answers a stretch short of the
+ * file, so after one Meta is asked what it holds, and its refusal stands unless it holds the stretch after all.
+ */
+async function postStretch(door: UploadDoor, id: string, auth: MetaAuth, total: number, stretch: ClipBytes, from: number): Promise<StretchAnswer<void>> {
   let res: Response;
   try {
     const init: RequestInit & { duplex: 'half' } = {
       method: 'POST',
-      headers: {
-        authorization: `OAuth ${token}`,
-        offset: '0',
-        file_size: String(clip.length),
-        'content-type': 'application/octet-stream',
-      },
-      body: sized(clip),
+      headers: { authorization: `OAuth ${auth.token}`, offset: String(from), file_size: String(total), 'content-type': 'application/octet-stream' },
+      body: sized(stretch),
       redirect: 'manual',
       signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
       duplex: 'half',
     };
-    res = await fetch(`${RUPLOAD_ORIGIN}/${kind}/${GRAPH_VERSION}/${id}`, init);
+    res = await fetch(`${RUPLOAD_ORIGIN}/${door}/${GRAPH_VERSION}/${id}`, init);
   } catch (error) {
-    return metaFail({ kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'upload failed' });
+    return { kind: 'failed', error: { kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'upload failed' } };
   }
   const answer = await graphAnswer(res, uploadAnswer);
-  return answer.ok ? metaOk(undefined) : answer;
+  const end = from + stretch.length;
+  if (end === total) return answer.ok ? { kind: 'done', value: undefined } : { kind: 'failed', error: answer.error };
+  if (!answer.ok && !LENGTH_REFUSALS.has(answer.error.kind)) return { kind: 'failed', error: answer.error };
+  const kept = await KEPT_AT_META[door](id, auth);
+  if (!answer.ok && !(kept.ok && kept.value === end)) return { kind: 'failed', error: answer.error };
+  return kept.ok ? { kind: 'kept', kept: kept.value } : { kind: 'failed', error: kept.error };
+}
+
+/**
+ * A clip's bytes into Meta's resumable upload: in one request when they fit in one, as Meta's pages show it, and in
+ * stretches otherwise (`sendResumable`, BUG-61). Exported for its tests.
+ */
+export async function uploadClip(door: UploadDoor, id: string, auth: MetaAuth, clip: ClipBytes): Promise<MetaResult<void>> {
+  if (!GRAPH_ID.test(id)) {
+    await release(clip);
+    return metaFail({ kind: 'malformed', detail: 'Meta gave an upload id that is not one.' });
+  }
+  return sendResumable(clip, (stretch, from) => postStretch(door, id, auth, clip.length, stretch, from));
 }
 
 const startAnswer = z.object({ video_id: z.string().regex(GRAPH_ID) });
@@ -135,7 +168,7 @@ export async function throughPageDoor<T>(
     return start;
   }
   const videoId = start.value.video_id;
-  const sent = await uploadClip('video-upload', videoId, input.auth.token, input.clip);
+  const sent = await uploadClip('video-upload', videoId, input.auth, input.clip);
   if (!sent.ok) return sent;
   const finish = await graphCall({ method: 'POST', path, params: finishParams(videoId), auth: input.auth }, finishAnswer);
   return finish.ok ? metaOk({ videoId, finished: finish.value }) : finish;
@@ -346,12 +379,12 @@ export async function startInstagramContainer(
     return created;
   }
   const containerId = created.value.id;
-  const first = await uploadClip('ig-api-upload', containerId, input.auth.token, input.clip);
+  const first = await uploadClip('ig-api-upload', containerId, input.auth, input.clip);
   if (first.ok) return metaOk({ containerId, refused: [], delivered: true });
   if (first.error.kind !== 'rejected') return metaFail(first.error);
   const again = await input.reopen();
   if (!again) return metaOk({ containerId, refused: [first.error], delivered: false });
-  const second = await uploadClip('ig-api-upload', containerId, input.auth.token, again);
+  const second = await uploadClip('ig-api-upload', containerId, input.auth, again);
   return metaOk({ containerId, refused: second.ok ? [first.error] : [first.error, second.error], delivered: second.ok });
 }
 

@@ -16206,4 +16206,116 @@ entries:
     evidence: >-
       40a2ee0. Three tests in deploy:test failed on the missing module first; four mutants each failed one; on a
       local build after the change contrast 352 checked in 384 s and pages 704 in 559 s, no finding.
+  - kind: measurement
+    what: >-
+      Attempt 2 of Deploy run 49704430131 passed every gate, uploaded the Worker and fell at the routes step at 04:22
+      UTC; production answers 27f476c on both hosts, the smoke run by hand passed 13 of 13, and Sentry shows no new
+      issue since.
+    why: >-
+      A red run is not read as a failed deploy until the step that fell and what production answers are both read.
+    evidence: >-
+      Steps 22 success and 24 failure after "Uploaded uwumat9-app"; UI checks pages 704 in 813 s, contrast 352 in
+      578 s, dialogs 92 in 469 s; /api/health on dashboard.uwumat9.com and uwumat9.com; Sentry search with
+      lastSeen in the last three hours returned only UWUMAT9-APP-4 from 01:42 UTC.
+  - kind: mistake
+    what: >-
+      The deploy was dispatched without running the deploy step's suites on the merge commit first, the lesson of
+      ME-232; only memory:strict ran, on the branch.
+    why: >-
+      The local UI gate of ME-200 was run and taken for the whole of the pre-deploy routine; the step passed in both
+      attempts, so it cost nothing this time.
+    evidence: >-
+      ME-232 now carries the repeat.
+```
+
+## 2026-12-17 · claude/storyx · BUG-61: one request carries at most 95 MiB of a clip (ADR-171)
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Clip 1 of run 1126 sent again from the publish window at 22:07 UTC on 2026-12-16, on 27f476c, to Instagram and
+      YouTube with the morning's words, TikTok off: the window sent one account a request as ADR-170 does, and both
+      failed again as pub.err.unreachable, Instagram at 22:08:11 and YouTube at 22:08:24.
+    why: >-
+      The owner asked me to try the publish myself and see everything work; a fix that was never measured live is
+      measured before anything else is built on it.
+    evidence: >-
+      Supabase rows 42f72757 and 7039931a; cloudflared logged stream canceled by remote at 22:08:11 and 22:08:24 on
+      the clip door; the media service served the clip twice; Sentry had no new issue.
+  - kind: measurement
+    what: >-
+      Every Instagram and YouTube upload that went was of a clip under 100 MB, the largest 97,532,966 bytes to
+      Instagram in one request on 2026-12-05; every clip of run 1126 is 132,809,311 to 167,082,076 bytes; all four
+      tries of its clip 1 failed 10 to 17 seconds in; the same clip reached the Page in 32 MB windows.
+    why: >-
+      The one difference ADR-170 had not checked between the failures and the 126 earlier publications was the size
+      of one request.
+    evidence: >-
+      clip-sizes.sh against result.json on customer zero's server for runs 92, 181, 273, 487, 688, 829, 830 and
+      1126; Supabase publications joined to workflow_runs by engine run id.
+  - kind: mistake
+    what: >-
+      BUG-60 was closed as CL-189 on a cause (three uploads at once) without comparing the sizes of the clips that
+      failed with those that went, and the fix shipped while the clip still did not arrive.
+    why: >-
+      I took the count of uploads for the only difference because it was the one in front of me; the sizes were one
+      read away and were read only after the owner's retry failed. The record said fixed while nothing was measured.
+    evidence: >-
+      ME-237; CL-189 now carries the correction; W-194 carries the measurement.
+  - kind: decision
+    what: >-
+      No request carries more than 95 MiB of a clip; sendResumable sends a clip that fits as one stretch, exactly as
+      before, and a larger one in stretches, each a stream read from the engine as the platform reads it, each sent
+      only once the platform holds every byte before it.
+    why: >-
+      Cloudflare names the destination's resumable upload as the way past its per-request body limit, and one
+      stretch reader serves a clip that fits and one that does not, so the uploads that work today do not change.
+    evidence: >-
+      app/src/lib/publishing/clip-bytes.ts (REQUEST_BYTES_MAX, sendResumable); ADR-171;
+      docs/research/2026-12-17-uploads-in-parts.md.
+  - kind: rejected
+    what: >-
+      Parts of 32 MiB held in memory for every clip, as the Page video and TikTok are sent.
+    why: >-
+      It would send the owner's clips from 54 MB up, which go today in one request, as several, so an undocumented
+      answer from Meta to a short request could stop the Instagram uploads that work; and it holds 32 MiB of a 128 MB
+      isolate.
+    evidence: >-
+      Meta's error table lists PartialRequestError, did not match length of file, with no word on the bytes it keeps.
+  - kind: rejected
+    what: >-
+      Instagram's hosted file (file_url or video_url), which Meta fetches from an address of ours.
+    why: >-
+      ADR-108 keeps clips off public addresses; changing that is the owner's call, and it is kept for the case where
+      Meta refuses stretches.
+    evidence: >-
+      The Instagram resumable upload page shows the file_url header beside the local upload.
+  - kind: decision
+    what: >-
+      Meta's stretches carry offset and file_size, and after each one short of the end Graph is asked what Meta holds
+      (bytes_transferred on an Instagram container, bytes_transfered on a Facebook video); a refusal for the sign-in,
+      a permission or a limit stands without asking, and a refusal of a short stretch stands unless Meta holds it.
+    why: >-
+      Meta's pages describe an interrupted upload resumed from that count and say nothing of a deliberate short one,
+      so the count, not the answer, says whether to go on.
+    evidence: >-
+      The Reels publishing page and the Instagram resumable upload page, read in the built-in browser on 2026-12-17;
+      postStretch and KEPT_AT_META in app/src/lib/meta/reels.ts.
+  - kind: measurement
+    what: >-
+      Twenty new tests failed before the change and passed after it; the whole app suite passed, 2,668 tests in 244
+      files; ten mutations of the guards were each caught, one after its test was made to name the line.
+    why: >-
+      A guard nobody has seen fail is not known to guard.
+    evidence: >-
+      npx vitest run; the mutation loop over clip-bytes.ts, reels.ts and videos.ts; tsc and next lint clean.
+  - kind: mistake
+    what: >-
+      The first red run hung instead of failing: with the new constant missing, the test clip's length was NaN and its
+      stream sent empty pieces for ever.
+    why: >-
+      A test helper that takes a count trusted it; the run had to be cancelled by hand.
+    evidence: >-
+      patternedClip now throws on a length that is not a count; the second red run failed in seconds.
 ```

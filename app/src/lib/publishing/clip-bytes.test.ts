@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { base64Of, ClipEndedEarly, clipForm, partReader, partsFailure, partsOf } from './clip-bytes';
+import { byteAt, drained, patternedClip } from '@/test/patterned-clip';
+
+import { base64Of, ClipEndedEarly, clipForm, partReader, partsFailure, partsOf, REQUEST_BYTES_MAX, sendResumable, type StretchAnswer } from './clip-bytes';
 
 /**
  * A clip read in parts (ADR-118, ADR-119): the parts come out at exactly their sizes however the engine's stream cuts
@@ -95,6 +97,107 @@ describe('base64Of', () => {
   it('encodes past the size one call could take', () => {
     const big = bytes(300_000);
     expect(base64Of(big)).toBe(Buffer.from(big).toString('base64'));
+  });
+});
+
+/**
+ * A clip sent to a resumable upload (BUG-61): one request from a Worker carries about 100 MiB at most, and every
+ * Instagram and YouTube upload of a clip past it was cut 10 to 17 seconds in. A clip that fits goes in one request
+ * as before; a larger one in stretches, each streamed and never held, each sent only once the platform holds every
+ * byte before it.
+ */
+describe('sendResumable', () => {
+  const MAX = REQUEST_BYTES_MAX;
+  type Seen = { readonly from: number; readonly length: number; readonly bytes: number; readonly first?: number; readonly last?: number };
+
+  /** A platform that reads each stretch to its end, holds every byte it read, and answers once it has the clip. */
+  function platform(total: number, seen: Seen[]) {
+    return async (stretch: { body: ReadableStream<Uint8Array>; length: number }, from: number): Promise<StretchAnswer<string>> => {
+      const read = await drained(stretch.body);
+      seen.push({ from, length: stretch.length, ...read });
+      const end = from + stretch.length;
+      return end === total ? { kind: 'done', value: 'video-1' } : { kind: 'kept', kept: end };
+    };
+  }
+
+  it('keeps a request under 100 MB, in whole steps of 256 KiB, and past the largest clip measured going up in one', () => {
+    expect(MAX).toBeLessThan(100_000_000);
+    expect(MAX % (256 * 1024)).toBe(0);
+    // run 181's clip 2 went to Instagram in one request on 2026-12-05: a clip that went in one still does
+    expect(MAX).toBeGreaterThan(97_532_966);
+  });
+
+  it('sends a clip that fits in one request as one stretch, from its first byte', async () => {
+    const seen: Seen[] = [];
+    expect(await sendResumable(patternedClip(10), platform(10, seen))).toEqual({ ok: true, value: 'video-1' });
+    expect(seen).toEqual([{ from: 0, length: 10, bytes: 10, first: byteAt(0), last: byteAt(9) }]);
+  });
+
+  it('sends a larger clip in stretches of the most one request carries, each from where the last ended, every byte in its place', async () => {
+    const total = 2 * MAX + 7;
+    const seen: Seen[] = [];
+    expect(await sendResumable(patternedClip(total), platform(total, seen))).toEqual({ ok: true, value: 'video-1' });
+    expect(seen).toEqual([
+      { from: 0, length: MAX, bytes: MAX, first: byteAt(0), last: byteAt(MAX - 1) },
+      { from: MAX, length: MAX, bytes: MAX, first: byteAt(MAX), last: byteAt(2 * MAX - 1) },
+      { from: 2 * MAX, length: 7, bytes: 7, first: byteAt(2 * MAX), last: byteAt(total - 1) },
+    ]);
+  });
+
+  it('hands back the platform’s refusal, sends nothing after it and lets the engine’s stream go', async () => {
+    const cancel = vi.fn();
+    const refusal = { kind: 'rejected', status: 400, code: null, detail: 'Bad video' } as const;
+    const send = vi.fn(async (): Promise<StretchAnswer<string>> => ({ kind: 'failed', error: refusal }));
+    expect(await sendResumable(patternedClip(MAX + 1, { cancel }), send)).toEqual({ ok: false, error: refusal });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('stops when the platform holds other than every byte it was sent, and lets the engine’s stream go', async () => {
+    const cancel = vi.fn();
+    const sent = await sendResumable(patternedClip(MAX + 1, { cancel }), async (stretch) => {
+      await drained(stretch.body);
+      return { kind: 'kept', kept: 5 };
+    });
+    expect(sent).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('stops when the platform says it is finished before the last byte, or holds every byte without saying so', async () => {
+    const early = await sendResumable(patternedClip(MAX + 1), async (stretch): Promise<StretchAnswer<string>> => {
+      await drained(stretch.body);
+      return { kind: 'done', value: 'video-1' };
+    });
+    expect(early).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+    const silent = await sendResumable(patternedClip(10), async (stretch, from): Promise<StretchAnswer<string>> => {
+      await drained(stretch.body);
+      return { kind: 'kept', kept: from + stretch.length };
+    });
+    expect(silent).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+  });
+
+  it('stops when the platform answers for a stretch it never read', async () => {
+    const send = vi.fn(async (_stretch: unknown, from: number): Promise<StretchAnswer<string>> => ({ kind: 'kept', kept: from + MAX }));
+    expect(await sendResumable(patternedClip(MAX + 1), send)).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads a clip that ends before its declared length as the engine’s fault, whatever the send made of it', async () => {
+    const sent = await sendResumable(patternedClip(20, { endsAt: 12 }), async (stretch): Promise<StretchAnswer<string>> => {
+      try {
+        await drained(stretch.body);
+      } catch {
+        return { kind: 'failed', error: { kind: 'unreachable', detail: 'Network connection lost.' } };
+      }
+      return { kind: 'done', value: 'video-1' };
+    });
+    expect(sent).toEqual({ ok: false, error: { kind: 'malformed', detail: new ClipEndedEarly().message } });
+  });
+
+  it('refuses a clip with no bytes, sending nothing', async () => {
+    const send = vi.fn();
+    expect(await sendResumable(patternedClip(0), send)).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+    expect(send).not.toHaveBeenCalled();
   });
 });
 

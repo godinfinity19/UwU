@@ -3,7 +3,7 @@ import 'server-only';
 import { z } from 'zod';
 
 import { isAccountPictureUrl } from '@/lib/publishing/account-picture-url';
-import { release, sized, type ClipBytes } from '@/lib/publishing/clip-bytes';
+import { release, sendResumable, sized, type ClipBytes, type StretchAnswer } from '@/lib/publishing/clip-bytes';
 import type { YouTubeLicense, YouTubePrivacy } from '@/lib/publishing/options/limits';
 import { platformFail, platformOk, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformAnswer, platformCall } from '@/lib/publishing/platform-http';
@@ -18,7 +18,9 @@ import { CHANNEL_ID, VIDEO_ID } from './ids';
  * The YouTube Data API v3, as its pages read on 2026-11-18:
  *   · the channel a person signed in with: `channels.list` with `mine=true`;
  *   · an upload: `videos.insert` through the resumable protocol, the metadata first (a session opened at Google's
- *     upload host, its address in `Location`), then the clip's bytes in one request at their declared length;
+ *     upload host, its address in `Location`), then the clip's bytes at their declared length, in one request when
+ *     they fit in one and in stretches named in `Content-Range` when they do not (BUG-61; the protocol's chunks,
+ *     read 2026-12-17);
  *     a vertical clip of 3 minutes or less is a Short by itself (there is no flag);
  *   · where a video stands: `videos.list` `part=status` (`uploadStatus`: uploaded, processed, failed, rejected,
  *     deleted);
@@ -34,7 +36,7 @@ const YOUTUBE_API = 'https://www.googleapis.com/youtube/v3';
 const UPLOAD_START = 'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable';
 const UPLOAD_HOST = 'www.googleapis.com';
 const UPLOAD_PATH = '/upload/youtube/v3/videos';
-/** How long one clip's upload may take in all: tens of megabytes at a slow link, never an hour. */
+/** How long one request of a clip's upload may take: up to 95 MiB at a slow link, never an hour. */
 const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 const START_TIMEOUT_MS = 15_000;
 
@@ -193,27 +195,46 @@ export async function uploadYouTubeVideo(input: { readonly token: string; readon
     await release(input.clip);
     return platformFail({ kind: 'malformed', detail: 'Google gave an upload address that is not its own.' });
   }
-  return sendYouTubeBytes(session, input.token, input.clip);
+  return sendResumable(input.clip, (stretch, from) => putStretch(session, input.token, input.clip.length, stretch, from));
 }
 
-/** The clip's bytes into the session, from its first byte, in one request at their declared length. */
-async function sendYouTubeBytes(session: string, token: string, clip: ClipBytes): Promise<PlatformResult<{ readonly videoId: string }>> {
+/** Google's answer to a stretch that is not the clip's last: it holds part of the clip, named in `Range`. */
+const RESUME_INCOMPLETE = 308;
+
+/**
+ * The bytes Google holds, from a `308`'s `Range` (`bytes=0-N` holds N + 1): none when it names none, as its page says
+ * of an upload that has received nothing, and null when it names anything but a range from the clip's first byte.
+ * Exported for its tests.
+ */
+export function keptOf(range: string | null): number | null {
+  if (range === null) return 0;
+  const match = /^bytes=0-([0-9]{1,15})$/.exec(range.trim());
+  return match ? Number(match[1]) + 1 : null;
+}
+
+/** One stretch of the clip into the session, its place named in `Content-Range`: `308` with what Google holds, or the video once it has the clip. */
+async function putStretch(session: string, token: string, total: number, stretch: ClipBytes, from: number): Promise<StretchAnswer<{ readonly videoId: string }>> {
   let res: Response;
   try {
     const init: RequestInit & { duplex: 'half' } = {
       method: 'PUT',
-      headers: { ...bearer(token), accept: 'application/json', 'content-type': 'video/mp4' },
-      body: sized(clip),
+      headers: { ...bearer(token), accept: 'application/json', 'content-type': 'video/mp4', 'content-range': `bytes ${from}-${from + stretch.length - 1}/${total}` },
+      body: sized(stretch),
       redirect: 'manual',
       signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
       duplex: 'half',
     };
     res = await fetch(session, init);
   } catch (error) {
-    return platformFail({ kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'upload failed' });
+    return { kind: 'failed', error: { kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'upload failed' } };
+  }
+  if (res.status === RESUME_INCOMPLETE) {
+    await res.body?.cancel().catch(() => undefined);
+    const kept = keptOf(res.headers.get('range'));
+    return kept === null ? { kind: 'failed', error: { kind: 'malformed', detail: 'Google named the bytes it holds as no range of the clip.' } } : { kind: 'kept', kept };
   }
   const answer = await platformAnswer(res, insertedAnswer, googleErrorOf);
-  return answer.ok ? platformOk({ videoId: answer.value.id }) : answer;
+  return answer.ok ? { kind: 'done', value: { videoId: answer.value.id } } : { kind: 'failed', error: answer.error };
 }
 
 const UPLOAD_STATES = ['uploaded', 'processed', 'failed', 'rejected', 'deleted'] as const;

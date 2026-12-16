@@ -2,12 +2,13 @@
  * ── A clip's bytes on their way from the engine to a platform (ADR-108, ADR-118) ──
  *
  * A clip is streamed from the engine's clip door straight into a platform's upload, never held whole and never
- * through a public address. Each upload declares the clip's length, so the stream is sent at exactly that length.
+ * through a public address. Each upload declares the clip's length, so the stream is sent at exactly that length,
+ * and no request carries more than `REQUEST_BYTES_MAX` of it (BUG-61, ADR-171).
  */
 
 import { oneLine } from '@/lib/text';
 
-import type { PlatformError } from './platform-error';
+import { platformFail, platformOk, type PlatformError, type PlatformResult } from './platform-error';
 
 /** A clip's bytes as the engine streams them, and their length, which the upload must declare. */
 export type ClipBytes = { readonly body: ReadableStream<Uint8Array>; readonly length: number };
@@ -37,6 +38,105 @@ function fixedLength(stream: ReadableStream<Uint8Array>, length: number): Readab
 /** The clip as a body of exactly its length. */
 export function sized(clip: ClipBytes): ReadableStream<Uint8Array> {
   return fixedLength(clip.body, clip.length);
+}
+
+/**
+ * The most one request to a platform carries (BUG-61, ADR-171). Cloudflare cuts a request a Worker sends once its body
+ * passes about 100 MiB (its limits page names 100 MiB for a Durable Object's and a Container's): every Instagram and
+ * YouTube upload of a clip of 133 MB and more was cut 10 to 17 seconds in, every one under 100 MB went. 95 MiB is under
+ * the limit read as 100 MB or as 100 MiB, past the largest clip measured going up in one request (97,532,966 bytes on
+ * 2026-12-05), so a clip that went in one still does, and a whole number of the 256 KiB steps Google takes a stretch in.
+ */
+export const REQUEST_BYTES_MAX = 95 * 1024 * 1024;
+
+/** What a platform answered for a stretch of the clip: it holds the clip's first `kept` bytes, it has the whole clip and answered, or it refused. */
+export type StretchAnswer<T> =
+  | { readonly kind: 'kept'; readonly kept: number }
+  | { readonly kind: 'done'; readonly value: T }
+  | { readonly kind: 'failed'; readonly error: PlatformError };
+
+/** One stretch sent: its bytes as a clip of their own, streamed at their length, and the byte of the whole clip it starts at. */
+export type StretchSender<T> = (stretch: ClipBytes, from: number) => Promise<StretchAnswer<T>>;
+
+/**
+ * The clip read a stretch at a time: `next` is a stream of the clip's next bytes, read from the engine as the platform
+ * reads it and never held, the bytes read past its end kept for the stretch after it.
+ */
+function stretchReader(clip: ClipBytes) {
+  const reader = clip.body.getReader();
+  let over: Uint8Array | null = null;
+  let endedEarly = false;
+  return {
+    next(size: number): { readonly stretch: ClipBytes; readonly unread: () => number } {
+      let left = size;
+      const body = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          let piece = over;
+          over = null;
+          if (!piece) {
+            const read = await reader.read();
+            if (read.done) {
+              endedEarly = true;
+              controller.error(new ClipEndedEarly());
+              return;
+            }
+            piece = read.value;
+          }
+          if (piece.byteLength > left) {
+            over = piece.subarray(left);
+            piece = piece.subarray(0, left);
+          }
+          left -= piece.byteLength;
+          controller.enqueue(piece);
+          if (left === 0) controller.close();
+        },
+      });
+      return { stretch: { body, length: size }, unread: () => left };
+    },
+    endedEarly: () => endedEarly,
+    close: () => reader.cancel().catch(() => undefined),
+  };
+}
+
+/** Why a platform's word that it holds the clip's first `kept` bytes cannot be gone on from, or null when it can. */
+function keptProblem(kept: number, end: number, total: number, unread: number): string | null {
+  if (unread > 0) return `The platform answered before it had read the last ${unread} bytes it was sent.`;
+  if (kept !== end) return `The platform holds ${kept} of the ${end} bytes sent.`;
+  if (end === total) return 'The platform holds the whole clip but did not say it was finished.';
+  return null;
+}
+
+/**
+ * A clip sent to a resumable upload in stretches of at most `REQUEST_BYTES_MAX`, each streamed and never held, each
+ * sent only once the platform holds every byte before it: a clip that fits goes as one stretch, in one request, as it
+ * always went. `send` is handed each stretch and the byte it starts at, and says what the platform answered. A clip
+ * that ends before its declared length is the engine's fault, whatever the send made of it. The engine's stream is
+ * let go of however the upload ends.
+ */
+export async function sendResumable<T>(clip: ClipBytes, send: StretchSender<T>): Promise<PlatformResult<T>> {
+  if (clip.length <= 0) {
+    await release(clip);
+    return platformFail({ kind: 'malformed', detail: 'The clip has no bytes to send.' });
+  }
+  const stretches = stretchReader(clip);
+  try {
+    for (let from = 0; ; ) {
+      const size = Math.min(REQUEST_BYTES_MAX, clip.length - from);
+      const { stretch, unread } = stretches.next(size);
+      const answer = await send(stretch, from);
+      if (stretches.endedEarly()) return platformFail({ kind: 'malformed', detail: new ClipEndedEarly().message });
+      if (answer.kind === 'failed') return platformFail(answer.error);
+      const end = from + size;
+      if (answer.kind === 'done') {
+        return end === clip.length ? platformOk(answer.value) : platformFail({ kind: 'malformed', detail: `The platform said it had the clip at byte ${end} of ${clip.length}.` });
+      }
+      const problem = keptProblem(answer.kept, end, clip.length, unread());
+      if (problem) return platformFail({ kind: 'malformed', detail: problem });
+      from = end;
+    }
+  } finally {
+    await stretches.close();
+  }
 }
 
 /** A form field's name or value as one may be written in a multipart head: no quote, no line break. */
