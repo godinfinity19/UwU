@@ -16206,4 +16206,24 @@ entries:
     evidence: >-
       40a2ee0. Three tests in deploy:test failed on the missing module first; four mutants each failed one; on a
       local build after the change contrast 352 checked in 384 s and pages 704 in 559 s, no finding.
+  - kind: measurement
+    what: >-
+      Attempt 2 of Deploy run 49704430131 passed every gate, uploaded the Worker and fell at the routes step at 04:22
+      UTC; production answers 27f476c on both hosts, the smoke run by hand passed 13 of 13, and Sentry shows no new
+      issue since.
+    why: >-
+      A red run is not read as a failed deploy until the step that fell and what production answers are both read.
+    evidence: >-
+      Steps 22 success and 24 failure after "Uploaded uwumat9-app"; UI checks pages 704 in 813 s, contrast 352 in
+      578 s, dialogs 92 in 469 s; /api/health on dashboard.uwumat9.com and uwumat9.com; Sentry search with
+      lastSeen in the last three hours returned only UWUMAT9-APP-4 from 01:42 UTC.
+  - kind: mistake
+    what: >-
+      The deploy was dispatched without running the deploy step's suites on the merge commit first, the lesson of
+      ME-232; only memory:strict ran, on the branch.
+    why: >-
+      The local UI gate of ME-200 was run and taken for the whole of the pre-deploy routine; the step passed in both
+      attempts, so it cost nothing this time.
+    evidence: >-
+      ME-232 now carries the repeat.
 ```
