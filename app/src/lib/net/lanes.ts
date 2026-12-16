@@ -1,21 +1,29 @@
 /**
- * ── Work fanned out with a ceiling (ADR-155) ─────────────────────────────────
+ * ── Work fanned out with a ceiling (ADR-155, ADR-170) ────────────────────────
  *
- * A Worker lets six connections wait for an answer at a time (Cloudflare's limits page, read 2026-12-09); a seventh
- * `fetch` waits inside the runtime, where its own time limit is already running. So a request that reaches several
- * services at once does it in lanes: `width` pieces of work under way, the next taken the moment a lane is free, and
- * every answer handed back in the order it was asked for.
+ * A Worker lets six connections wait for an answer at a time (Cloudflare's limits page, read 2026-12-09 and again
+ * 2026-12-16); a seventh `fetch` waits inside the runtime, where its own time limit is already running. So a request
+ * that reaches several services at once does it in lanes: `width` pieces of work under way, the next taken the moment
+ * a lane is free, and every answer handed back in the order it was asked for.
  *
  * `work` answers with a result, as every call to a platform here does. One that throws fails the whole call. A width
  * under one is one lane: no piece of work is ever left undone for want of a lane.
  */
 
 /**
- * The width a fan-out here takes: three. A piece of work holds two connections at its most (an account's read asks
- * YouTube two things together; a clip's send streams from the engine while it uploads to the platform), so three
- * lanes fill the six a Worker lets wait.
+ * The width a read fans out at: three. An account's read holds two connections at its most (it asks YouTube two things
+ * together), so three lanes fill the six a Worker lets wait. A clip's upload is not a read: `CLIP_UPLOADS_AT_ONCE`.
  */
 export const LANE_WIDTH = 3;
+
+/**
+ * How many clips one request uploads at a time: one (ADR-170). A clip streams from the engine for as long as it
+ * uploads to its platform. The one time a request uploaded three side by side (2026-12-16: a 144 MB clip to a Page, an
+ * Instagram account and a YouTube channel), the Worker cut two of its three streams from the engine about ten seconds
+ * in, and both of those uploads failed as unreachable while the third went through (BUG-60); every publication before
+ * it had gone alone in its request. The publish window sends a request this many accounts.
+ */
+export const CLIP_UPLOADS_AT_ONCE = 1;
 export async function inLanes<T, R>(items: readonly T[], width: number, work: (item: T, index: number) => Promise<R>): Promise<R[]> {
   const answers: R[] = [];
   // one iterator for every lane: each takes whatever comes next

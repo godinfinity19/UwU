@@ -152,7 +152,7 @@ export function StoryDialog({
       toast('bad', t(built.key, built.params));
       return;
     }
-    // story by story, and inside each, its accounts side by side: a passage's parts leave in their order
+    // story by story, and inside each, account by account: a passage's parts leave in their order
     const jobs = built.requests.flatMap(({ n, request }) => inSends(request, accounts).map((send) => ({ n, send })));
     setSending({
       rows: jobs.flatMap(({ n, send }) => send.accounts.map((account) => ({ account, sent: null, ...(many ? { story: n } : {}) }))),

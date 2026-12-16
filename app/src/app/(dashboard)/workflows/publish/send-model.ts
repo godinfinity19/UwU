@@ -3,18 +3,18 @@ import type { MessageKey, Params } from '@/lib/messages';
 import type { PublishRequest, StoryDelivery } from '@/lib/publishing/options/types';
 import type { PublicationStatus, PublishingPlatform } from '@/types/db';
 
-import { LANE_WIDTH } from '@/lib/net/lanes';
+import { CLIP_UPLOADS_AT_ONCE } from '@/lib/net/lanes';
 import { isFromEarlierBuild } from '@/lib/stale-build';
 
 import type { DraftAccount } from './draft';
 import { isMoving } from './publication-words';
 
 /**
- * ── A clip sent to its accounts, a few at a time (ADR-122, proposal 6) ──
+ * ── A clip sent to its accounts, one at a time (ADR-122, ADR-170) ──
  *
- * The window sends its accounts in requests of up to three, in the order they were chosen, and the server sends a
- * request's accounts side by side; how far the sending is is shown as it is: the share of accounts that have
- * answered, never a guess. Each request carries its accounts' platforms' words and nobody else's. How one account ended is its platform's answer, a
+ * The window sends its accounts one request each, in the order they were chosen, because the server uploads one clip
+ * at a time (BUG-60); how far the sending is is shown as it is: the share of accounts that have answered, never a
+ * guess. Each request carries its accounts' platforms' words and nobody else's. How one account ended is its platform's answer, a
  * refusal of the request itself, or no answer at all; how the whole sending went is read from them. Pure and
  * client-safe.
  */
@@ -172,20 +172,20 @@ function forAccounts(request: PublishRequest, accounts: readonly DraftAccount[])
   return { ...request, ...NOBODY, ...own, ...story, accountIds };
 }
 
-/** One request the window sends, and the accounts it goes to: the server sends them side by side. */
+/** One request the window sends, and the accounts it goes to: the server uploads them one after another. */
 export type Send = { readonly accounts: readonly DraftAccount[]; readonly request: PublishRequest };
 
 /**
- * How the window sends one clip (proposal 6, scatter-gather): its accounts in requests of up to `width` (the server's
- * lanes, `LANE_WIDTH`), in the order they were chosen, each request carrying its accounts' platforms only. A request
- * also takes no account whose platform would make its covers too heavy for one request (`fits`, the window's own
- * count); an account that does not fit even alone still goes, alone, as it always did. An account the window does
- * not know is left out.
+ * How the window sends one clip: its accounts in requests of up to `width`, as many as the server uploads at a time
+ * (`CLIP_UPLOADS_AT_ONCE`: one, ADR-170), in the order they were chosen, each request carrying its accounts' platforms
+ * only. A wider request (proposal 6) also takes no account whose platform would make its covers too heavy for one
+ * request (`fits`, the window's own count); an account that does not fit even alone still goes, alone, as it always
+ * did. An account the window does not know is left out.
  */
 export function inSends(
   request: PublishRequest,
   accounts: readonly DraftAccount[],
-  { width = LANE_WIDTH, fits = () => true }: { readonly width?: number; readonly fits?: (platforms: ReadonlySet<PublishingPlatform>) => boolean } = {},
+  { width = CLIP_UPLOADS_AT_ONCE, fits = () => true }: { readonly width?: number; readonly fits?: (platforms: ReadonlySet<PublishingPlatform>) => boolean } = {},
 ): Send[] {
   const known = request.accountIds.flatMap((accountId) => accounts.find((candidate) => candidate.id === accountId) ?? []);
   const groups: DraftAccount[][] = [];

@@ -438,20 +438,25 @@ describe('publishClip', () => {
     expect(state.engine.askForClip).not.toHaveBeenCalled();
   });
 
-  it('sends the accounts of one request side by side, and answers each in the order they were asked for', async () => {
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
+  it('uploads the accounts of one request one after another, and answers each in the order they were asked for (BUG-60)', async () => {
+    // side by side, one Worker request cut two of three clips' streams from the engine ten seconds in: each goes alone
+    const seen: string[] = [];
+    state.engine.askForClip.mockImplementation(async () => {
+      seen.push('clip opened');
+      return clipStream();
     });
-    // the Page's upload waits until Instagram's has started: one after another, this request would never end
-    state.meta.publishPageReel.mockImplementationOnce(async () => {
-      await held;
-      return { ok: true, value: { videoId: '555' } };
-    });
-    const answer = publishClip(request({ clip: 1, accountIds: [PAGE, INSTAGRAM], caption: '' }));
-    await vi.waitFor(() => expect(state.meta.startInstagramReel).toHaveBeenCalled());
-    release();
-    const res = await answer;
+    const uploading =
+      <T>(platform: string, answer: T) =>
+      async (): Promise<T> => {
+        seen.push(`${platform} started`);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        seen.push(`${platform} answered`);
+        return answer;
+      };
+    state.meta.publishPageReel.mockImplementationOnce(uploading('facebook', { ok: true, value: { videoId: '555' } }));
+    state.meta.startInstagramReel.mockImplementationOnce(uploading('instagram', { ok: true, value: { containerId: '9001', refused: [], delivered: true } }));
+    const res = await publishClip(request({ clip: 1, accountIds: [PAGE, INSTAGRAM], caption: '' }));
+    expect(seen).toEqual(['clip opened', 'facebook started', 'facebook answered', 'clip opened', 'instagram started', 'instagram answered']);
     expect(res.ok && res.value.outcomes.map((outcome) => outcome.accountId)).toEqual([PAGE, INSTAGRAM]);
     expect(res.ok && res.value.outcomes.every((outcome) => outcome.status === 'processing')).toBe(true);
   });
