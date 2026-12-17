@@ -9,7 +9,7 @@ import type { MetaAuth, MetaResult } from '@/lib/meta/graph';
 import { pageVideoProgress, publishPageVideo } from '@/lib/meta/page-videos';
 import { deleteReel, pageReelProgress, publishPageReel, reelPermalink, type ReelState } from '@/lib/meta/reels';
 
-import type { ClipBytes } from '../clip-bytes';
+import type { ClipBytes, Reopen } from '../clip-bytes';
 import { facebookDoor, withHashtags, type FacebookDoor } from '../options/compose';
 import type { FacebookOptions } from '../options/types';
 import { platformLogLine } from '../platform-error';
@@ -36,8 +36,11 @@ const reelOnly = (options: FacebookOptions): boolean => options.draft || options
 const keptDoor = z.object({ door: z.enum(['reel', 'video']) });
 const doorOf = (kept: unknown): FacebookDoor => keptUnder(kept, 'facebook', keptDoor)?.door ?? 'reel';
 
-/** What a Page's door hands back once it has the clip: the video's id at Meta. */
-type ThroughDoor = (auth: MetaAuth, clip: ClipBytes) => Promise<MetaResult<{ videoId: string }>>;
+/**
+ * What a Page's door hands back once it has the clip: the video's id at Meta. `reopen` opens the clip again, for a
+ * Reel's upload that goes on from what Meta holds (BUG-61).
+ */
+type ThroughDoor = (auth: MetaAuth, clip: ClipBytes, reopen: Reopen) => Promise<MetaResult<{ videoId: string }>>;
 
 /**
  * A cover laid on a Page Reel or Page video, through the Video Thumbnails edge both are videos to. Its failure never
@@ -59,7 +62,7 @@ async function throughPage(step: SendStep, held: boolean, cover: Uint8Array | nu
   if (!auth) return settle('failed', 'pub.err.notSetUp');
   const bytes = await openClip(clip);
   if (!bytes) return settle('failed', 'pub.err.clip');
-  const sent = await send(auth, bytes);
+  const sent = await send(auth, bytes, () => openClip(clip));
   if (!sent.ok) return refused(orgId, account, sent.error, settle);
   const note = await applyCover(sent.value.videoId, cover, auth);
   return settle(held ? 'scheduled' : 'processing', note, { external_id: sent.value.videoId });
@@ -68,11 +71,12 @@ async function throughPage(step: SendStep, held: boolean, cover: Uint8Array | nu
 /** A Page Reel now, as a draft, or held by Meta until its time; then its cover. */
 async function sendToPage(step: SendStep, options: FacebookOptions, words: string, at: number | null, cover: Uint8Array | null): Promise<PublishOutcome> {
   const state: ReelState = options.draft ? 'DRAFT' : at !== null ? 'SCHEDULED' : 'PUBLISHED';
-  return throughPage(step, state === 'SCHEDULED', cover, (auth, clip) =>
+  return throughPage(step, state === 'SCHEDULED', cover, (auth, clip, reopen) =>
     publishPageReel({
       pageId: step.account.externalId,
       auth,
       clip,
+      reopen,
       description: words,
       state,
       title: options.title || undefined,
@@ -125,6 +129,7 @@ async function testOnPage(step: SendStep, options: FacebookOptions, words: strin
       pageId: account.externalId,
       auth,
       clip: bytes,
+      reopen: () => openClip(clip),
       description: version.description,
       state: 'DRAFT',
       title: version.title || undefined,

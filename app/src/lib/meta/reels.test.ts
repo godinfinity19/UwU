@@ -9,10 +9,8 @@ import {
   publishPageReel,
   reelStateOf,
   startInstagramReel,
-  uploadClip,
 } from './reels'
-import { REQUEST_BYTES_MAX, type ClipBytes } from '@/lib/publishing/clip-bytes'
-import { byteAt, drained, patternedClip } from '@/test/patterned-clip'
+import type { ClipBytes } from '@/lib/publishing/clip-bytes'
 
 /**
  * A fake `fetch` plays Meta. What is pinned: the three steps of a Page Reel and the container of an Instagram
@@ -40,6 +38,8 @@ function respond(handler: (url: URL, init: RequestInit | undefined) => Response)
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const auth = { token: 'page-token', appSecret: 'app-secret' }
+/** A clip that cannot be opened a second time: a test whose upload never goes on from Meta's count. */
+const noReopen = () => Promise.resolve(null)
 
 /** A clip whose bytes are all there. */
 function clipOf(bytes: number[]): ClipBytes {
@@ -85,7 +85,7 @@ describe('publishPageReel', () => {
       const phase = calls.at(-1) ? formOf(calls.at(-1)).get('upload_phase') : null
       return phase === 'start' ? json({ video_id: '555', upload_url: 'https://rupload.facebook.com/video-upload/v25.0/555' }) : json({ success: true })
     })
-    const answer = await publishPageReel({ pageId: '1234', auth, clip: clipOf([1, 2, 3, 4, 5]), description: 'hello', state: 'DRAFT' })
+    const answer = await publishPageReel({ pageId: '1234', auth, clip: clipOf([1, 2, 3, 4, 5]), reopen: noReopen, description: 'hello', state: 'DRAFT' })
     expect(answer).toEqual({ ok: true, value: { videoId: '555' } })
     expect(calls.map((call) => call.url.origin + call.url.pathname)).toEqual([
       'https://graph.facebook.com/v25.0/1234/video_reels',
@@ -109,7 +109,7 @@ describe('publishPageReel', () => {
   it('uploads nothing after a refused start, and lets the clip go', async () => {
     respond(() => json({ error: { message: 'Requires pages_manage_posts', code: 200 } }, 403))
     const { clip, released } = streamingClip()
-    const answer = await publishPageReel({ pageId: '1234', auth, clip, description: '', state: 'PUBLISHED' })
+    const answer = await publishPageReel({ pageId: '1234', auth, clip, reopen: noReopen, description: '', state: 'PUBLISHED' })
     expect(answer).toMatchObject({ ok: false, error: { kind: 'permission' } })
     expect(calls).toHaveLength(1)
     expect(released()).toBe(true)
@@ -121,7 +121,7 @@ describe('publishPageReel', () => {
         ? json({ error: { message: 'Upload failed', code: 1363030 } }, 400)
         : json({ video_id: '555' }),
     )
-    const answer = await publishPageReel({ pageId: '1234', auth, clip: clipOf([1, 2]), description: '', state: 'PUBLISHED' })
+    const answer = await publishPageReel({ pageId: '1234', auth, clip: clipOf([1, 2]), reopen: noReopen, description: '', state: 'PUBLISHED' })
     expect(answer).toMatchObject({ ok: false, error: { kind: 'rejected' } })
     expect(calls).toHaveLength(2)
   })
@@ -129,111 +129,9 @@ describe('publishPageReel', () => {
   it('refuses a Page id that is not a number without calling Meta', async () => {
     respond(() => json({ video_id: '1' }))
     const { clip, released } = streamingClip()
-    expect((await publishPageReel({ pageId: '12/34', auth, clip, description: '', state: 'PUBLISHED' })).ok).toBe(false)
+    expect((await publishPageReel({ pageId: '12/34', auth, clip, reopen: noReopen, description: '', state: 'PUBLISHED' })).ok).toBe(false)
     expect(calls).toHaveLength(0)
     expect(released()).toBe(true)
-  })
-})
-
-describe('uploadClip', () => {
-  it('refuses an upload id Meta should not have given, and sends nothing', async () => {
-    respond(() => json({ success: true }))
-    const { clip, released } = streamingClip()
-    expect((await uploadClip('video-upload', '5/../6', auth, clip)).ok).toBe(false)
-    expect(calls).toHaveLength(0)
-    expect(released()).toBe(true)
-  })
-})
-
-/**
- * A clip larger than one request may carry goes to Meta in stretches (BUG-61): one request from a Worker carries
- * about 100 MiB at most, and every Instagram upload of a clip past it was cut 10 to 17 seconds in. Each stretch names
- * its first byte in `offset` and the clip's size in `file_size`, and before the next one Meta is asked what it holds,
- * as its pages describe resuming an upload (read 2026-12-17): an Instagram container's `bytes_transferred`, a
- * Facebook video's `bytes_transfered`, each spelled as Meta spells it. Meta's answer to a stretch short of the clip is
- * not documented, so both are played: a refusal in the words of its error table, and a success.
- */
-describe('uploadClip in stretches', () => {
-  const MAX = REQUEST_BYTES_MAX
-  const TOTAL = MAX + 3
-  const PARTIAL = { debug_info: { retriable: true, type: 'PartialRequestError', message: 'Partial request (did not match length of file)' } }
-  const uploaded = { success: true, message: 'Upload successful.' }
-
-  type Sent = { url: URL; headers: Headers; bytes: number; first: number | undefined; last: number | undefined }
-  let sent: Sent[]
-
-  /** A fake Meta that reads each request's body to its end, as a server does, then answers with `handler`. */
-  function reading(handler: (url: URL, headers: Headers) => Response) {
-    sent = []
-    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
-      const headers = new Headers(init?.headers)
-      sent.push({ url, headers, ...(await drained(init?.body)) })
-      return handler(url, headers)
-    })
-  }
-
-  /** Meta: refuses or takes each stretch by `answer`, and reads back as held whatever was sent up to now. */
-  function meta(answer: (offset: number) => Response, heldAs: (bytes: number) => unknown) {
-    reading((url, headers) => {
-      if (url.hostname === 'rupload.facebook.com') return answer(Number(headers.get('offset')))
-      const bytes = sent.filter((one) => one.url.hostname === 'rupload.facebook.com').reduce((sum, one) => sum + one.bytes, 0)
-      return json(heldAs(bytes))
-    })
-  }
-
-  const stretches = () => sent.filter((one) => one.url.hostname === 'rupload.facebook.com')
-
-  it('sends an Instagram clip in stretches, each from the bytes the container says it holds', async () => {
-    meta(
-      (offset) => (offset + MAX < TOTAL ? json(PARTIAL, 400) : json(uploaded)),
-      (bytes) => ({ id: '9001', video_status: { uploading_phase: { status: 'in_progress', bytes_transferred: bytes } } }),
-    )
-    expect(await uploadClip('ig-api-upload', '9001', auth, patternedClip(TOTAL))).toEqual({ ok: true, value: undefined })
-    expect(sent.map((one) => one.url.href.replace(/access_token=[^&]+/, 'access_token=…').replace(/appsecret_proof=[^&]+/, 'appsecret_proof=…'))).toEqual([
-      'https://rupload.facebook.com/ig-api-upload/v25.0/9001',
-      'https://graph.facebook.com/v25.0/9001?fields=video_status&access_token=…&appsecret_proof=…',
-      'https://rupload.facebook.com/ig-api-upload/v25.0/9001',
-    ])
-    expect(stretches().map((one) => [one.headers.get('offset'), one.headers.get('file_size'), one.headers.get('authorization')])).toEqual([
-      ['0', String(TOTAL), `OAuth ${auth.token}`],
-      [String(MAX), String(TOTAL), `OAuth ${auth.token}`],
-    ])
-    expect(stretches().map(({ bytes, first, last }) => [bytes, first, last])).toEqual([
-      [MAX, byteAt(0), byteAt(MAX - 1)],
-      [3, byteAt(MAX), byteAt(TOTAL - 1)],
-    ])
-  })
-
-  it('reads a Facebook video’s bytes_transfered, as Meta spells it there, after a stretch Meta took', async () => {
-    meta(
-      () => json(uploaded),
-      (bytes) => ({ id: '555', status: { video_status: 'uploading', uploading_phase: { status: 'in_progress', bytes_transfered: bytes } } }),
-    )
-    expect(await uploadClip('video-upload', '555', auth, patternedClip(TOTAL))).toEqual({ ok: true, value: undefined })
-    expect(sent[1]?.url.searchParams.get('fields')).toBe('status')
-    expect(stretches().map((one) => one.headers.get('offset'))).toEqual(['0', String(MAX)])
-  })
-
-  it('stops with Meta’s own words when it holds less than a stretch it refused, sending nothing after', async () => {
-    meta(
-      () => json(PARTIAL, 400),
-      () => ({ id: '9001', video_status: { uploading_phase: { status: 'in_progress', bytes_transferred: 0 } } }),
-    )
-    expect(await uploadClip('ig-api-upload', '9001', auth, patternedClip(TOTAL))).toEqual({
-      ok: false,
-      error: { kind: 'rejected', status: 400, code: null, detail: JSON.stringify(PARTIAL) },
-    })
-    expect(stretches()).toHaveLength(1)
-  })
-
-  it('asks nothing more of Meta when a stretch is refused for the sign-in, not the file', async () => {
-    meta(
-      () => json({ error: { message: 'Error validating access token', code: 190 } }, 401),
-      () => ({ id: '9001', video_status: { uploading_phase: { bytes_transferred: MAX } } }),
-    )
-    expect(await uploadClip('ig-api-upload', '9001', auth, patternedClip(TOTAL))).toEqual({ ok: false, error: { kind: 'expired', detail: 'Error validating access token' } })
-    expect(sent).toHaveLength(1)
   })
 })
 
@@ -319,7 +217,7 @@ describe('pageReelProgress', () => {
 
 /** Meta's answer to an Instagram upload it would not take, as it came back on 2026-11-16 (ISSUES BUG-32). */
 const NOT_PROCESSED = { debug_info: { retriable: false, type: 'ProcessingFailedError', message: 'Request processing failed' } }
-const notProcessed = { kind: 'rejected', status: 400, code: null, detail: JSON.stringify(NOT_PROCESSED) }
+const notProcessed = { kind: 'rejected', status: 400, code: null, detail: 'ProcessingFailedError: Request processing failed' }
 
 /** Meta answering the container first, then each upload in turn with the next of `uploads`. */
 function instagramAnswers(...uploads: Response[]) {

@@ -513,6 +513,14 @@ describe('publishClip', () => {
     expect(reopened).toMatchObject({ length: 5 });
   });
 
+  it('opens the clip from the engine again for a Page Reel whose upload goes on from what Meta holds (BUG-61)', async () => {
+    await publishClip(request({clip: 1, accountIds: [PAGE], caption: '' }));
+    expect(state.engine.askForClip).toHaveBeenCalledTimes(1);
+    const reopened = await state.meta.publishPageReel.mock.calls[0]?.[0].reopen();
+    expect(state.engine.askForClip).toHaveBeenCalledTimes(2);
+    expect(reopened).toMatchObject({ length: 5 });
+  });
+
   it('writes a clip that never reached Meta to the server’s log by its kind only', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const address = 'https://rupload.facebook.com/video-upload/v25.0/555?marker=kept-out-of-the-log';

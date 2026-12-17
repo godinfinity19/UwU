@@ -108,7 +108,8 @@ describe('the stamp: a corner is a step of the scale', () => {
     }
   })
 
-  it('holds for every class in the app', () => {
+  // it reads every file of the tree, so its time grows with it: under the whole suite it once took 7.3 s (W-198)
+  it('holds for every class in the app', { timeout: 20_000 }, () => {
     const found = sourceFiles(SRC).flatMap(cornersIn)
     expect(found.map(({ where, name, why }) => `${where}: ${name} — ${why}`)).toEqual([])
   })

@@ -2,10 +2,10 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import type { ClipBytes } from '@/lib/publishing/clip-bytes';
+import type { ClipBytes, Reopen } from '@/lib/publishing/clip-bytes';
 
 import { metaOk, type MetaAuth, type MetaResult } from './graph';
-import { startInstagramContainer, throughPageDoor, type InstagramStart } from './reels';
+import { startInstagramContainer, throughPageDoor, type InstagramStart, type PageDoorClip } from './reels';
 
 /**
  * ── A clip as a story, on a Facebook Page and on Instagram (StoryX) ──────────
@@ -32,10 +32,7 @@ const finishAnswer = z.object({
     .optional(),
 });
 
-export type PageStoryInput = {
-  readonly pageId: string;
-  readonly auth: MetaAuth;
-  readonly clip: ClipBytes;
+export type PageStoryInput = PageDoorClip & {
   /** the story says it was made or edited with AI (`is_ai_generated`) */
   readonly aiLabel?: boolean;
 };
@@ -55,8 +52,8 @@ export type InstagramStoryInput = {
   readonly instagramId: string;
   readonly auth: MetaAuth;
   readonly clip: ClipBytes;
-  /** the same clip opened again, for a second send when Meta refuses the file (BUG-32) */
-  readonly reopen: () => Promise<ClipBytes | null>;
+  /** the same clip opened again: for a second send when Meta refuses the file (BUG-32), and to go on from what Meta holds (BUG-61) */
+  readonly reopen: Reopen;
   readonly aiLabel?: boolean;
 };
 

@@ -31,6 +31,8 @@ function respond(handler: (url: URL) => Response) {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const auth = { token: 'page-token', appSecret: 'app-secret' }
+/** A clip that cannot be opened a second time: every story here fits one request. */
+const noReopen = async () => null
 const formOf = (call: Call | undefined) => new URLSearchParams(typeof call?.body === 'string' ? call.body : '')
 const headersOf = (call: Call | undefined) => new Headers(call?.init?.headers)
 const where = (call: Call) => call.url.origin + call.url.pathname
@@ -75,7 +77,7 @@ describe('publishPageStory', () => {
 
   it('starts, uploads the clip’s exact bytes with its length and the Page’s token, then finishes on video_stories', async () => {
     respond(meta)
-    expect(await publishPageStory({ pageId: '1234', auth, clip: clipOf([1, 2, 3]) })).toEqual({ ok: true, value: { videoId: '555', postId: '9876' } })
+    expect(await publishPageStory({ pageId: '1234', auth, clip: clipOf([1, 2, 3]), reopen: noReopen })).toEqual({ ok: true, value: { videoId: '555', postId: '9876' } })
     expect(calls.map(where)).toEqual([
       `https://graph.facebook.com/${GRAPH_VERSION}/1234/video_stories`,
       `https://rupload.facebook.com/video-upload/${GRAPH_VERSION}/555`,
@@ -90,25 +92,25 @@ describe('publishPageStory', () => {
 
   it('says the story was made with AI only when asked', async () => {
     respond(meta)
-    await publishPageStory({ pageId: '1234', auth, clip: clipOf([1]), aiLabel: true })
+    await publishPageStory({ pageId: '1234', auth, clip: clipOf([1]), reopen: noReopen, aiLabel: true })
     expect(formOf(calls[2]).get('is_ai_generated')).toBe('true')
   })
 
   it('uploads nothing after a refused start and lets the clip go; finishes nothing whose bytes Meta refused', async () => {
     respond(() => json({ error: { message: 'Requires pages_manage_posts', code: 200 } }, 403))
     const { clip, released } = streamingClip()
-    expect(await publishPageStory({ pageId: '1234', auth, clip })).toMatchObject({ ok: false, error: { kind: 'permission' } })
+    expect(await publishPageStory({ pageId: '1234', auth, clip, reopen: noReopen })).toMatchObject({ ok: false, error: { kind: 'permission' } })
     expect([calls.length, released()]).toEqual([1, true])
 
     calls = []
     respond((url) => (url.hostname === 'rupload.facebook.com' ? json({ error: { message: 'Upload failed', code: 1363030 } }, 400) : json({ video_id: '555' })))
-    expect(await publishPageStory({ pageId: '1234', auth, clip: clipOf([1]) })).toMatchObject({ ok: false, error: { kind: 'rejected' } })
+    expect(await publishPageStory({ pageId: '1234', auth, clip: clipOf([1]), reopen: noReopen })).toMatchObject({ ok: false, error: { kind: 'rejected' } })
     expect(calls).toHaveLength(2)
   })
 
   it('sends nothing for a Page id that is not one', async () => {
     respond(meta)
-    expect(await publishPageStory({ pageId: '../me', auth, clip: clipOf([1]) })).toMatchObject({ ok: false, error: { kind: 'malformed' } })
+    expect(await publishPageStory({ pageId: '../me', auth, clip: clipOf([1]), reopen: noReopen })).toMatchObject({ ok: false, error: { kind: 'malformed' } })
     expect(calls).toHaveLength(0)
   })
 })
