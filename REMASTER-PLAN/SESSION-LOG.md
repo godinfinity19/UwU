@@ -16544,3 +16544,113 @@ entries:
     evidence: >-
       ISSUES ME-239; the Worker's line at 02:01:14.697 UTC.
 ```
+
+## 2026-12-17 · claude/storyx · Instagram's fourth failure read whole, Meta keeps no byte of a cut request, and Sentry's message titles (BUG-62)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Dependabot alerts 52 to 54 were closed by moving the lock within its ranges, with npm update vite semver
+      --before 2026-11-12; package.json did not change.
+    why: >-
+      The project adopts no release younger than two weeks (cooldown in dependabot.yml), and a dated update keeps
+      that rule while it moves the lock past the vulnerable versions.
+    evidence: >-
+      f3bed02 and CL-194; GitHub marked the three alerts fixed at 02:58:09 UTC after the merge 5c9447b.
+  - kind: rejected
+    what: >-
+      Keeping the lock the plain npm update vite semver wrote first.
+    why: >-
+      It took vite 8.4.4 and rolldown 1.5.1, published one and two days before, against the two-week rule.
+    evidence: >-
+      The lock restored from its copy in the scratchpad, then the dated update.
+  - kind: measurement
+    what: >-
+      Deploy run 49962819300 on b6ee63f uploaded the Worker and its triggers and fell at the routes step, as every
+      deploy since INF-19; production answers its health route with b6ee63f, and the hand smoke passed.
+    why: >-
+      Every Deploy run reads as a failure because of INF-19, so the Worker's step and the smoke are read by hand
+      before anything is measured on the deploy.
+    evidence: >-
+      gh run view 49962819300; curl of the health route, the apex, its robots.txt and the dashboard's login page.
+  - kind: measurement
+    what: >-
+      Clip 1 of run 1126, sent to Instagram alone from the window at 03:50:14 UTC, stopped 29.3 s in; Meta holds 0 of
+      144,079,417 bytes, uploading phase not_started, after the request cut at 99,614,720, read three times over 18 s.
+    why: >-
+      The third fix's words were built to tell whether Meta keeps a cut request, and they say it does not.
+    evidence: >-
+      The production tail's line at 03:50:44.206 UTC; Sentry issue UWUMAT9-APP-6; the Supabase row 42f72757 failed
+      with pub.err.rejected and no container.
+  - kind: measurement
+    what: >-
+      The refusal reached Sentry from the server with the Worker's line word for word and the tags where, platform
+      and kind, with no user and no address; its title in Sentry's list was the single letter o.
+    why: >-
+      CL-193 stayed unmeasured live until the first refusal after its deploy.
+    evidence: >-
+      UWUMAT9-APP-6, first seen 03:50:44 UTC, read through the Sentry connector.
+  - kind: decision
+    what: >-
+      Both sides send to Sentry with attachStacktrace set to false, so a message is sent and titled by its words.
+    why: >-
+      The SDK under @sentry/nextjs 11.12.0 starts its client with attachStacktrace true, which makes a message an
+      exception with no type, and the tracker titles such an issue after the minified bundle's top frame.
+    evidence: >-
+      The Client constructor in @sentry/core's client.js in node_modules; common() in error-reporting.ts; the test
+      that builds the message with the Worker's own CloudflareClient, red before the option.
+  - kind: rejected
+    what: >-
+      Sending a server's trouble with captureException of a named error, so the title would be the error's name.
+    why: >-
+      It would still carry a stack of minified frames that says nothing; a handled trouble is a message, and one
+      option fixes every message on both sides.
+    evidence: >-
+      app/src/lib/observability/server.ts and error-reporting.ts.
+  - kind: decision
+    what: >-
+      Before bringing the owner a choice, Meta's own pages were read again; both rupload doors take a hosted file
+      through the file_url header, and Facebook's page says a file whose host keeps facebookexternalhit out in its
+      robots.txt is refused, while the dashboard's robots.txt disallows everything today.
+    why: >-
+      A claim about a platform is read on the platform's page first, and ADR-108 had set the hosted file aside for
+      exactly the robots and capability reasons, so the choice must come with them measured.
+    evidence: >-
+      The resumable-uploads and reels-publishing pages on developers.facebook.com, read on 2026-12-17; curl of the
+      dashboard's robots.txt.
+  - kind: decision
+    what: >-
+      Instagram for clips over 95 MiB goes to the owner as a choice between Meta fetching the clip from a short-lived
+      signed address of ours and a smaller copy, the first recommended; nothing is built before his word.
+    why: >-
+      The first reverses ADR-108's decision to keep clips off public addresses, and the second changes the picture
+      his audience sees; ADR-171 named both as his call before either was needed.
+    evidence: >-
+      ADR-171's amendment of the day; ISSUES BUG-61.
+  - kind: rejected
+    what: >-
+      One more deploy to try a whole request shorter than the file, with Meta's words read this time.
+    why: >-
+      The first amendment's measurement already sent such a request and Meta answered without success, and Facebook's
+      page lists PartialRequestError for it; another deploy would most likely repeat the refusal and cost an hour.
+    evidence: >-
+      ADR-171's first amendment; docs/research/2026-12-17-uploads-in-parts.md.
+  - kind: mistake
+    what: >-
+      The third failure's reading, that Meta held the first stretch and the last request was lost, was written as what
+      was left, while the same evidence fitted Meta holding nothing.
+    why: >-
+      One GET of the clip and no reopen happen in both cases, because the code of the day stopped without a reopen in
+      both; the fourth measurement showed Meta held nothing, so the likeliest cause was a count read that failed.
+    evidence: >-
+      ISSUES ME-240 and BUG-61; ADR-171's amendment of the day.
+  - kind: measurement
+    what: >-
+      2690 tests in 246 files passed, and tsc and next lint were clean; the new test failed before the option with
+      the exception and the frame o that Sentry showed, and passed after it.
+    why: >-
+      A guard nobody has seen fail is not known to guard.
+    evidence: >-
+      npx vitest run in app; the red run of error-reporting.test.ts.
+```
