@@ -1,6 +1,7 @@
 import { browserSessionIntegration, browserTracingIntegration, dedupeIntegration, globalHandlersIntegration } from '@sentry/browser'
-import { hasSpansEnabled, shouldPropagateTraceForUrl } from '@sentry/core'
+import { createStackParser, hasSpansEnabled, shouldPropagateTraceForUrl } from '@sentry/core'
 import type { Breadcrumb, ErrorEvent } from '@sentry/nextjs'
+import { CloudflareClient, type CloudflareOptions } from '@sentry/nextjs/cloudflare'
 import { describe, expect, it } from 'vitest'
 
 import { ERROR_TUNNEL_PATH } from '@/lib/site-paths'
@@ -21,6 +22,19 @@ const GLITCHTIP_DSN = 'https://0123456789abcdef0123456789abcdef@errors.example.c
 const TOKEN = 'EAAB-a-meta-token-that-must-never-leave'
 /** Where the Worker sends requests of its own: a platform's API, a customer's engine, the database. */
 const OUTGOING = ['https://graph.facebook.com/v25.0/me', 'https://n8n.example.com/webhook/clips', 'https://project.supabase.co/rest/v1/workflow_runs']
+/** A frame for every line of a stack, as the Worker's minified bundle gives: the frames a made-up stack would carry. */
+const EVERY_LINE = createStackParser([0, () => ({ filename: '/index.js', function: 'o', in_app: true })])
+
+/** What the Worker's own client (the one `withSentry` makes) builds from `captureMessage(line)`, sent nowhere. */
+async function messageFrom(options: CloudflareOptions, line: string) {
+  const client = new CloudflareClient({
+    ...options,
+    stackParser: EVERY_LINE,
+    integrations: [],
+    transport: () => ({ send: async () => ({}), flush: async () => true }),
+  })
+  return client.eventFromMessage(line, 'error', { syntheticException: new Error(line) })
+}
 
 describe('a DSN', () => {
   it('is taken from Sentry and from any server that speaks its protocol', () => {
@@ -81,6 +95,22 @@ describe('the options', () => {
     expect(shouldPropagateTraceForUrl(OUTGOING[0], undefined)).toBe(true)
     // and a rate of 0 is not "off": it switches spans on and samples none of them
     expect(hasSpansEnabled({ tracesSampleRate: 0 })).toBe(true)
+  })
+
+  it('tell the Worker’s message in its own words, with no stack made up for it (BUG-62)', async () => {
+    const options = serverReportingOptions({ dsn: DSN })
+    if (!options) throw new Error('no Worker options for a usable DSN')
+    const line = 'a clip was not sent to instagram: malformed: Meta holds 0 of 144079417 bytes'
+    const told = await messageFrom(options, line)
+    expect(told.message).toBe(line)
+    expect(told.exception).toBeUndefined()
+    // the SDK's own default makes the message an exception with no type, which the tracker filed under the name of
+    // the minified bundle's top frame: the first refusal it heard became the issue «o» (UWUMAT9-APP-6, 2026-12-17)
+    const { attachStacktrace: _ours, ...sdkDefault } = options
+    const madeUp = (await messageFrom(sdkDefault, line)).exception?.values?.[0]
+    expect(madeUp?.value).toBe(line)
+    expect(madeUp?.type).toBeUndefined()
+    expect(madeUp?.stacktrace?.frames?.at(-1)?.function).toBe('o')
   })
 
   it('send no session from the browser for a page that broke nothing, and make no span there', () => {

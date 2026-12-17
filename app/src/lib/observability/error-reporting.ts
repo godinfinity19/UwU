@@ -135,12 +135,15 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
  * What both sides send with, and what they never collect. No sample rate: a rate of 0 is not "off" in the SDK,
  * it switches spans on and samples none. And an empty list of addresses to carry a trace to: with no list the SDK
  * adds `sentry-trace` and `baggage` to every request the Worker sends (a platform's API, a customer's engine).
+ * A message is sent as its words alone: the SDK's default makes up a stack for it, which turns the message into an
+ * exception with no type, and the tracker names such an issue after the minified bundle's top frame («o», BUG-62).
  */
 function common(dsn: string, environment: unknown) {
   return {
     dsn,
     environment: environmentOf(environment),
     dataCollection: NOTHING_PERSONAL,
+    attachStacktrace: false,
     tracePropagationTargets: [],
     maxBreadcrumbs: 50,
     beforeSend: scrubEvent,
