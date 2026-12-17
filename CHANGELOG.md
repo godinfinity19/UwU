@@ -89,6 +89,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **A removal's question says what goes with it (`W-170` → `CL-173`, `96b3f0b`):** the held publications called off here, and that a Reel Meta holds is deleted in Facebook.
 
 ### Security
+- **Dependabot alerts 52 to 54 are closed by moving the lock within its ranges** (`SEC-57` → `CL-194`, `f3bed02`): vite 8.3.5 → 8.3.8 with rolldown 1.2.19 (alert 54, critical: a development server exposed to the network permits remote code execution), semver 7.8.5 → 7.8.6 and 6.3.1 → 6.3.2 under the lint plugins (alerts 53 and 52, a regular expression denial of service in range parsing). Nothing of them is in the Worker's bundle, and no vite server is ever started here. Every version was published before 2026-11-12 (`npm update --before`), five weeks old or more; a plain `npm update` had taken vite to 8.4.4 and rolldown to 1.5.1, a day or two old, and was undone. `package.json` is unchanged; `npm audit` lists glob alone (`SEC-55`). 2689 tests in 246 files, `next lint`, `tsc` and `deploy:test` pass.
 - **The build tools' ten Dependabot alerts (42 to 51) are closed by overrides (`SEC-54` → `CL-175`, `e417688`):** glob 14.0.6, minimatch 11.0.12, terser 5.51.4, cross-spawn 7.1.2 and ws 8.23.2, nothing in the Worker's bundle; `npm ls` lists nothing invalid.
 
 ### Deployed
