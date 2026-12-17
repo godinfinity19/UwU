@@ -16442,3 +16442,105 @@ entries:
     evidence: >-
       ISSUES ME-238; docs/research/2026-12-17-uploads-in-parts.md; the Worker's log line.
 ```
+
+## 2026-12-17 · claude/storyx · Instagram's third failure read, a lost last request asked about at Meta, refusals in Sentry (ADR-171 amended again, W-199)
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      On the deploy of d93a206 clip 1 of run 1126 was sent to Instagram alone from the window at 02:00:38 UTC on
+      2026-12-17 and failed 35.3 s in as pub.err.unreachable; the Worker's line said unreachable and nothing more.
+    why: >-
+      The owner asked me to publish it myself and see everything work, so the second fix was measured live first.
+    evidence: >-
+      A production wrangler tail, the line a clip was not sent to instagram, unreachable, at 02:01:14.697; the
+      Supabase row 42f72757 failed with pub.err.unreachable and no container_id.
+  - kind: measurement
+    what: >-
+      The media service served the clip once, at 02:00:44 UTC, so no stretch was read again, and no line said the
+      engine's stream failed; a read of the same clip through the dashboard's clip route, paused 12 s after 100 MB,
+      came through whole, 144,079,417 bytes in 71 s, with n8n's headers after 9.2 s.
+    why: >-
+      The guess that the engine's stream dies during a pause had to be tested before any code was written for it.
+    evidence: >-
+      docker logs of the media service on customer zero's server; a fetch in the signed-in built-in browser tab.
+  - kind: decision
+    what: >-
+      The request that carries a clip's end is asked about at Meta when the network loses it or cuts its answer off,
+      as after a cut; the whole clip held is done, more goes on from Meta's count, no more stops with what Meta holds
+      and what the request met.
+    why: >-
+      What was left after the measurements was the last request lost after Meta may have taken all of it, or Meta's
+      count unread; the old code failed the first at once without asking, the one path that returned unreachable.
+    evidence: >-
+      postStretch and heldAfter in app/src/lib/meta/rupload.ts; rupload.test.ts, both ways the last request is lost.
+  - kind: decision
+    what: >-
+      Every lost send says which request, from which byte, how many of its bytes the engine handed over and in how
+      many seconds, and a stream that failed under a request is named as the engine's.
+    why: >-
+      The third failure could not tell the engine's side from the platform's; the next one must not need a fourth
+      deploy to be read.
+    evidence: >-
+      whereSent and sendFailure in app/src/lib/publishing/clip-bytes.ts; the failsAt option of patternedClip.
+  - kind: decision
+    what: >-
+      A request that did not reach a platform keeps its words in the log, every address cut at its query by the
+      error tracker's own scrub; this replaces the BUG-32 rule of logging such a request by its kind alone.
+    why: >-
+      The rule's reason was a token in a Graph read's query; cutting the query keeps the token out and the cause in.
+    evidence: >-
+      platformLogLine and stripQueries; graph.test.ts, meta-flow.test.ts and the Facebook callback's test plant a
+      token in a query and check it never reaches the line.
+  - kind: decision
+    what: >-
+      A platform's refusal of a send goes to Sentry from the server too, through reportServerTrouble, grouped by
+      publish.refused, the platform and the kind; an ended sign-in is not told.
+    why: >-
+      The owner asked where Sentry was in all these failures; the server caught them, so the SDK never saw them.
+    evidence: >-
+      app/src/lib/observability/server.ts; refused() in app/src/lib/publishing/channels/shared.ts; its four tests.
+  - kind: decision
+    what: >-
+      No agent or workflow ran in this change, although a system notice said ultracode was on.
+    why: >-
+      The owner's standing rule allows one research subagent a build step and nothing else without his word, and
+      this step's subagent had already read the upload pages; his rule outranks the notice.
+    evidence: >-
+      The memory file subagents-only-when-granted; docs/research/2026-12-17-instagram-upload-past-100mib.md.
+  - kind: rejected
+    what: >-
+      Sending the last request again at once from the same offset.
+    why: >-
+      Meta may already hold all of it, and nothing on Meta's pages says what a second request from an offset Meta
+      has passed would do; asking first costs one Graph read.
+    evidence: >-
+      The second amendment of ADR-171.
+  - kind: rejected
+    what: >-
+      Wiring every server log line to Sentry in this change.
+    why: >-
+      157 calls in 64 files, many of them information only; the owner's question is answered for publishing now and
+      the rest is filed as W-200, one site at a time with its own test.
+    evidence: >-
+      A grep of console.error and console.warn outside the tests on 2026-12-17.
+  - kind: measurement
+    what: >-
+      Ten new or changed tests failed for their reasons before the code; after it, 2689 tests in 246 files passed,
+      seven mutations of the new guards were each caught, and tsc and next lint were clean.
+    why: >-
+      A guard nobody has seen fail is not known to guard.
+    evidence: >-
+      npx vitest run; the mutations were the lost last request failed without asking, the done check removed, the cut
+      answer not asked about, the query kept, the engine's failure not named, the report removed and its try removed.
+  - kind: mistake
+    what: >-
+      The second fix shipped with a blind failure path; a lost last request failed at once as unreachable without
+      asking Meta, and its log line was its kind alone, so the third live failure could not be read.
+    why: >-
+      I knew the BUG-32 rule and still took a live measurement with an instrument that could not say which request
+      failed or why; the diagnosis became a choice between three causes and a fourth deploy.
+    evidence: >-
+      ISSUES ME-239; the Worker's line at 02:01:14.697 UTC.
+```

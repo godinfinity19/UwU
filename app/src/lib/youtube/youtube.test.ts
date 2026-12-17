@@ -307,7 +307,9 @@ describe('uploadYouTubeVideo in stretches', () => {
       },
     ]);
     const uploaded = await uploadYouTubeVideo({ token: 'access-1', fields: FIELDS, clip: patternedClip(TOTAL, { cancel }) });
-    expect(uploaded).toEqual({ ok: false, error: { kind: 'unreachable', detail: 'Network connection lost.' } });
+    // with where the upload stood when the request was lost (`sendResumable`, BUG-61)
+    const where = /^Network connection lost\. \(request 1 from byte 0: \d+ of its \d+ bytes read from the engine in \d+\.\d s\)$/;
+    expect(uploaded).toEqual({ ok: false, error: { kind: 'unreachable', detail: expect.stringMatching(where) } });
     expect(reads).toHaveLength(2);
     expect(cancel).toHaveBeenCalled();
   });

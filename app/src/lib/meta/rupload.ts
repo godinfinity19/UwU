@@ -118,27 +118,43 @@ async function uploadAnswerOf(res: Response): Promise<MetaResult<void>> {
 type Request = { readonly door: UploadDoor; readonly id: string; readonly auth: MetaAuth; readonly total: number; readonly from: number; readonly end: number };
 
 /**
- * What Meta holds after a request that stopped short of the clip (cut once its stretch had left, or refused for its
- * file): read after each wait until it holds the stretch, as Meta's pages describe resuming an upload from the count
- * they show (read 2026-12-17). A request that moved Meta no further stops the upload, in words that say what Meta holds.
+ * How a request stopped short of Meta's answer: `cut` on purpose once its stretch had left, `lost` on the way (the
+ * request that carries the clip's end, BUG-61), or `refused` for its file. `thrown` is what the fetch or the answer's
+ * read failed with, kept for the log: whether a cut request failed with our end or the network's is not known ahead.
  */
-async function heldAfter(request: Request, timing: UploadTiming, refusal: MetaError | null): Promise<StretchAnswer<void>> {
+type Stopped =
+  | { readonly kind: 'cut' | 'lost'; readonly thrown: string }
+  | { readonly kind: 'refused'; readonly refusal: MetaError };
+
+function stoppedWords(stopped: Stopped): string {
+  if (stopped.kind === 'refused') return `Meta answered ${platformLogLine(stopped.refusal)}`;
+  return stopped.kind === 'cut' ? `it was cut once its stretch had left (${stopped.thrown})` : `it was lost on the way (${stopped.thrown})`;
+}
+
+/**
+ * What Meta holds after a request that stopped short of its answer: read after each wait until it holds the stretch,
+ * as Meta's pages describe resuming an upload from the count they show (read 2026-12-17). Meta holding the whole clip
+ * is the upload done, whatever happened to the answer; holding more than before, the next request goes on from there;
+ * moved no further, the upload stops in words that say what Meta holds and what the request met, as the network's
+ * failure when it was lost on the way.
+ */
+async function heldAfter(request: Request, timing: UploadTiming, stopped: Stopped): Promise<StretchAnswer<void>> {
   let held: Held = { bytes: 0, phase: 'unread' };
   for (const wait of timing.readWaitsMs) {
     await pause(wait);
     const read = await HELD_AT_META[request.door](request.id, request.auth);
-    if (!read.ok) return { kind: 'failed', error: read.error };
+    if (!read.ok) return { kind: 'failed', error: { ...read.error, detail: `Meta’s count could not be read after a request from byte ${request.from}: ${read.error.detail}` } };
     held = read.value;
     if (held.bytes >= request.end) break;
   }
+  if (held.bytes >= request.total) return { kind: 'done', value: undefined };
   if (held.bytes > request.from) return { kind: 'kept', kept: held.bytes };
-  const why = refusal ? `Meta answered ${platformLogLine(refusal)}` : 'it was cut once its stretch had left';
   const carried = request.end - request.from;
   return {
     kind: 'failed',
     error: {
-      kind: 'malformed',
-      detail: `Meta holds ${held.bytes} of ${request.total} bytes (uploading phase ${held.phase}) after a request from byte ${request.from} that carried ${carried}; ${why}.`,
+      kind: stopped.kind === 'lost' ? 'unreachable' : 'malformed',
+      detail: `Meta holds ${held.bytes} of ${request.total} bytes (uploading phase ${held.phase}) after a request from byte ${request.from} that carried ${carried}; ${stoppedWords(stopped)}.`,
     },
   };
 }
@@ -148,6 +164,8 @@ async function heldAfter(request: Request, timing: UploadTiming, refusal: MetaEr
  * pages show every request: one that ends short of the file is refused (`PartialRequestError`), and on 2026-12-17 one
  * of 99,614,720 bytes left nothing to go on from (BUG-61). A request that would carry more than one may is cut once its
  * stretch has left, as a network would cut it, and Meta is asked what it holds; the next request goes on from there.
+ * The request that carries the clip's end is asked about the same way when the network loses it or its answer (the
+ * second request of a 144,079,417-byte clip ended so on 2026-12-17): Meta may hold the whole clip by then.
  */
 async function postStretch(door: UploadDoor, id: string, auth: MetaAuth, total: number, stretch: ClipBytes, from: number, timing: UploadTiming): Promise<StretchAnswer<void>> {
   const end = from + stretch.length;
@@ -165,14 +183,14 @@ async function postStretch(door: UploadDoor, id: string, auth: MetaAuth, total: 
     };
     res = await fetch(`${RUPLOAD_ORIGIN}/${door}/${GRAPH_VERSION}/${id}`, init);
   } catch (error) {
-    if (!last) return heldAfter(request, timing, null);
-    return { kind: 'failed', error: { kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'upload failed' } };
+    return heldAfter(request, timing, { kind: last ? 'lost' : 'cut', thrown: error instanceof Error ? oneLine(error.message) : 'upload failed' });
   }
   const answer = await uploadAnswerOf(res);
-  if (last) return answer.ok ? { kind: 'done', value: undefined } : { kind: 'failed', error: answer.error };
-  if (answer.ok) return { kind: 'failed', error: { kind: 'malformed', detail: `Meta said the upload was whole at byte ${end} of ${total}.` } };
-  if (!FILE_REFUSALS.has(answer.error.kind)) return { kind: 'failed', error: answer.error };
-  return heldAfter(request, timing, answer.error);
+  if (answer.ok) return last ? { kind: 'done', value: undefined } : { kind: 'failed', error: { kind: 'malformed', detail: `Meta said the upload was whole at byte ${end} of ${total}.` } };
+  // an answer the network cut off is a request lost on the way: Meta is asked what it holds, as after a throw
+  if (answer.error.kind === 'unreachable') return heldAfter(request, timing, { kind: last ? 'lost' : 'cut', thrown: answer.error.detail });
+  if (last || !FILE_REFUSALS.has(answer.error.kind)) return { kind: 'failed', error: answer.error };
+  return heldAfter(request, timing, { kind: 'refused', refusal: answer.error });
 }
 
 /**

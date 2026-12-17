@@ -76,9 +76,15 @@ describe('platformLogLine — what of a Meta refusal the server’s log keeps (A
     )
   })
 
-  it('never keeps the line of a request that did not reach Meta, which may carry its address', () => {
-    const address = 'https://graph.facebook.com/v25.0/555?fields=status&marker=kept-out-of-the-log'
-    expect(platformLogLine({ kind: 'unreachable', detail: `connection lost: ${address}` })).toBe('unreachable')
+  /**
+   * A request that did not reach Meta keeps its words, which say where it was lost (BUG-61: a bare `unreachable` hid
+   * which request of an upload failed), and never an address's query, where a read carries its token (BUG-32).
+   */
+  it('keeps the words of a request that did not reach Meta, every address in them without its query', () => {
+    const address = 'https://graph.facebook.com/v25.0/555?fields=status&access_token=kept-out-of-the-log'
+    const line = platformLogLine({ kind: 'unreachable', detail: `connection lost: ${address}` })
+    expect(line).toBe('unreachable: connection lost: https://graph.facebook.com/v25.0/555')
+    expect(line).not.toContain('kept-out-of-the-log')
   })
 })
 

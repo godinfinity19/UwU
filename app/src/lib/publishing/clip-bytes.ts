@@ -96,12 +96,22 @@ export function endedAfter(stretch: ClipBytes, declared: number, drainMs: number
 
 /**
  * The clip read a stretch at a time: `next` is a stream of the clip's next bytes, read from the engine as the platform
- * reads it and never held, the bytes read past its end kept for the stretch after it.
+ * reads it and never held, the bytes read past its end kept for the stretch after it. `failure` is what the engine's
+ * stream failed with, once it has: the engine's fault, not the platform's, whatever the request it was under met.
  */
 function stretchReader(clip: ClipBytes) {
   const reader = clip.body.getReader();
   let over: Uint8Array | null = null;
   let endedEarly = false;
+  let failure: string | null = null;
+  const readNext = async (): Promise<ReadableStreamReadResult<Uint8Array>> => {
+    try {
+      return await reader.read();
+    } catch (error) {
+      failure ??= error instanceof Error ? oneLine(error.message) : 'the stream failed';
+      throw error;
+    }
+  };
   return {
     next(size: number): { readonly stretch: ClipBytes; readonly unread: () => number } {
       let left = size;
@@ -110,7 +120,7 @@ function stretchReader(clip: ClipBytes) {
           let piece = over;
           over = null;
           if (!piece) {
-            const read = await reader.read();
+            const read = await readNext();
             if (read.done) {
               endedEarly = true;
               controller.error(new ClipEndedEarly());
@@ -130,11 +140,28 @@ function stretchReader(clip: ClipBytes) {
       return { stretch: { body, length: size }, unread: () => left };
     },
     endedEarly: () => endedEarly,
+    failure: () => failure,
     close: () => reader.cancel().catch(() => undefined),
   };
 }
 
 type StretchReader = ReturnType<typeof stretchReader>;
+
+/** Where a send stood when it failed: which request, from which byte, how much of its stretch the engine had handed over, and for how long it ran. */
+function whereSent(sends: number, from: number, size: number, unread: number, sentAt: number): string {
+  const seconds = ((Date.now() - sentAt) / 1000).toFixed(1);
+  return `request ${sends} from byte ${from}: ${size - unread} of its ${size} bytes read from the engine in ${seconds} s`;
+}
+
+/**
+ * A send's failure in words that say where it happened (BUG-61, a bare `unreachable` hid it): the engine's stream when
+ * it is what failed, whatever the request under it met; otherwise the platform's, a request lost on the way with where
+ * it was lost. A platform's own refusal is its own words, untouched.
+ */
+function sendFailure(error: PlatformError, engineFailure: string | null, at: number, where: string): PlatformError {
+  if (engineFailure !== null) return { kind: 'unreachable', detail: `The clip’s stream from the engine failed at byte ${at}: ${engineFailure} (${where})` };
+  return error.kind === 'unreachable' ? { ...error, detail: `${error.detail} (${where})` } : error;
+}
 
 /** Why a platform's word that it holds the clip's first `kept` bytes cannot be gone on from, or null when it can. */
 function keptProblem(kept: number, end: number, total: number, unread: number): string | null {
@@ -175,7 +202,8 @@ async function readAgainTo(reopen: Reopen, total: number, at: number): Promise<P
  * always went. `send` is handed each stretch and the byte it starts at, and says what the platform answered. When the
  * platform holds part of a stretch (a request that was cut) and the clip can be opened again (`reopen`), it is read
  * again to there and the upload goes on from it, a few sends at most. A clip that ends before its declared length is
- * the engine's fault, whatever the send made of it. The engine's stream is let go of however the upload ends.
+ * the engine's fault, whatever the send made of it, and so is a stream that fails under a request; a request lost on
+ * the way says which it was and how far it got. The engine's stream is let go of however the upload ends.
  */
 export async function sendResumable<T>(clip: ClipBytes, send: StretchSender<T>, reopen?: Reopen): Promise<PlatformResult<T>> {
   if (clip.length <= 0) {
@@ -189,9 +217,12 @@ export async function sendResumable<T>(clip: ClipBytes, send: StretchSender<T>, 
     for (let from = 0, sends = 1; ; sends += 1) {
       const size = Math.min(REQUEST_BYTES_MAX, total - from);
       const { stretch, unread } = stretches.next(size);
+      const sentAt = Date.now();
       const answer = await send(stretch, from);
       if (stretches.endedEarly()) return platformFail({ kind: 'malformed', detail: new ClipEndedEarly().message });
-      if (answer.kind === 'failed') return platformFail(answer.error);
+      const failedWith = (error: PlatformError): PlatformResult<T> =>
+        platformFail(sendFailure(error, stretches.failure(), from + size - unread(), whereSent(sends, from, size, unread(), sentAt)));
+      if (answer.kind === 'failed') return failedWith(answer.error);
       const end = from + size;
       if (answer.kind === 'done') {
         return end === total ? platformOk(answer.value) : platformFail({ kind: 'malformed', detail: `The platform said it had the clip at byte ${end} of ${total}.` });
@@ -202,7 +233,7 @@ export async function sendResumable<T>(clip: ClipBytes, send: StretchSender<T>, 
         continue;
       }
       const movedOn = answer.kept > from && answer.kept < end;
-      if (!reopen || !movedOn || sends >= sendsMax) return platformFail({ kind: 'malformed', detail: problem });
+      if (!reopen || !movedOn || sends >= sendsMax) return failedWith({ kind: 'malformed', detail: problem });
       // the engine's first read is let go before a second is opened, so the engine serves one at a time
       await stretches.close();
       const again = await readAgainTo(reopen, total, answer.kept);
