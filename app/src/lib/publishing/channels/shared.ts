@@ -6,6 +6,7 @@ import type { EngineError } from '@/lib/engines/port';
 import { metaSettings } from '@/lib/env';
 import type { MessageKey } from '@/lib/messages';
 import type { MetaAuth } from '@/lib/meta/graph';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { askForClip, MAX_CLIP_BYTES } from '@/lib/templates/content-repost/engine';
 import { oneLine } from '@/lib/text';
 
@@ -89,14 +90,22 @@ export function heldSettler(row: Pick<Scheduled, 'org_id' | 'id' | 'account_id' 
 /** How a send reached a refusal: after it made something on the platform, the clip is not sent again for it. */
 export type RefusedAt = { readonly afterMade?: boolean };
 
+/** Refusals that are the person's to know (a limit, a permission, the platform's word about the account): the tracker hears them as warnings. */
+const PERSONS_TO_KNOW: ReadonlySet<PlatformError['kind']> = new Set(['limit', 'permission', 'refused']);
+
 /**
- * A platform's refusal of a send: an expired sign-in marks the account, anything else is written to the log. A limit
- * may pass (a held publication waits for it), unless the send had already made something there: sent again, a
- * second one would follow (a Vimeo video without its file stays on the account).
+ * A platform's refusal of a send: an expired sign-in marks the account, anything else is written to the log and told
+ * to the error tracker in the same line (W-199). A limit may pass (a held publication waits for it), unless the send
+ * had already made something there: sent again, a second one would follow (a Vimeo video without its file stays on
+ * the account).
  */
 export async function refused(orgId: string, account: ReachableAccount, error: PlatformError, settle: Settle, { afterMade = false }: RefusedAt = {}): Promise<PublishOutcome> {
   if (error.kind === 'expired') await markExpired(orgId, account.id, error.detail);
-  else console.error(`[publishing] a clip was not sent to ${account.platform}: ${platformLogLine(error)}`);
+  else {
+    const line = `a clip was not sent to ${account.platform}: ${platformLogLine(error)}`;
+    console.error(`[publishing] ${line}`);
+    reportServerTrouble('publish.refused', line, PERSONS_TO_KNOW.has(error.kind) ? 'warning' : 'error', { platform: account.platform, kind: error.kind });
+  }
   const passing = error.kind === 'limit' && !afterMade ? { retryAt: error.retryAt ?? null } : undefined;
   return settle('failed', platformErrorKey(error), undefined, passing);
 }
