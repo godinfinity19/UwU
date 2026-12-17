@@ -124,12 +124,32 @@ describe('uploadClip past one request', () => {
   const urlOf = (input: RequestInfo | URL) => new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
 
   /**
+   * How the first request that carries the clip's end is lost on the way: Meta keeps `keeps` of what arrived, and its
+   * answer never comes (`thrown`) or is cut off (`cutAnswer`). A request sent after it is answered as Meta would.
+   */
+  type LastLost = { keeps: (arrived: number) => number; how: 'thrown' | 'cutAnswer' }
+
+  /** An answer whose body the network cut before it ended. */
+  const cutOffAnswer = () =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"succ'))
+          controller.error(new TypeError('Network connection lost.'))
+        },
+      }),
+      { status: 200 },
+    )
+
+  /**
    * Meta as its pages describe it: a request whose offset is not what it holds is refused, one that ends short of the
    * file is refused and nothing of it kept, one that was cut keeps what arrived (`keeps` of it), and what it holds is
-   * read back on the container (`bytes_transferred`) or the video (`bytes_transfered`).
+   * read back on the container (`bytes_transferred`) or the video (`bytes_transfered`). `lastLost` plays a request
+   * that carried the clip's end and was lost on the way.
    */
-  function meta(door: 'container' | 'video', keeps: (arrived: number) => number = (arrived) => arrived) {
+  function meta(door: 'container' | 'video', keeps: (arrived: number) => number = (arrived) => arrived, lastLost?: LastLost) {
     let held = 0
+    let lost = false
     sent = []
     reads = []
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -147,6 +167,13 @@ describe('uploadClip past one request', () => {
       const offset = Number(headers.get('offset'))
       if (got.cut) {
         if (offset === held) held += keeps(got.bytes)
+        throw new TypeError('Network connection lost.')
+      }
+      const endsTheClip = offset + got.bytes === Number(headers.get('file_size'))
+      if (lastLost && !lost && endsTheClip && offset === held) {
+        lost = true
+        held += lastLost.keeps(got.bytes)
+        if (lastLost.how === 'cutAnswer') return cutOffAnswer()
         throw new TypeError('Network connection lost.')
       }
       if (offset !== held) return json({ debug_info: { retriable: false, type: 'OffsetInvalidError', message: 'Request starting offset is invalid' } }, 400)
@@ -189,9 +216,64 @@ describe('uploadClip past one request', () => {
     const answer = await uploadClip('ig-api-upload', '9001', auth, patternedClip(TOTAL), reopen, instantly)
     expect(answer).toMatchObject({ ok: false, error: { kind: 'malformed' } })
     expect(answer.ok ? '' : answer.error.detail).toBe(
-      `Meta holds 0 of ${TOTAL} bytes (uploading phase in_progress) after a request from byte 0 that carried ${MAX}; it was cut once its stretch had left.`,
+      `Meta holds 0 of ${TOTAL} bytes (uploading phase in_progress) after a request from byte 0 that carried ${MAX}; it was cut once its stretch had left (Network connection lost.).`,
     )
     expect([sent.length, reads.length, reopen.mock.calls.length]).toEqual([1, instantly.readWaitsMs.length, 0])
+  })
+
+  /**
+   * The request that carries the clip's end can be lost on the way too: on 2026-12-17 the second request of a
+   * 144,079,417-byte clip ended in `unreachable` after Meta had been asked nothing (BUG-61). Meta keeps what arrived of
+   * any request, so it is asked what it holds after that one as after a cut.
+   */
+  it('finishes when the request that carries the clip’s end is lost on the way but Meta holds the whole clip', async () => {
+    for (const how of ['thrown', 'cutAnswer'] as const) {
+      meta('container', undefined, { keeps: (arrived) => arrived, how })
+      const reopen = vi.fn(async () => patternedClip(TOTAL))
+      expect(await uploadClip('ig-api-upload', '9001', auth, patternedClip(TOTAL), reopen, instantly)).toEqual({ ok: true, value: undefined })
+      expect([sent.length, reopen.mock.calls.length]).toEqual([2, 0])
+      // once after the cut, and once after the request that was lost
+      expect(reads).toHaveLength(2)
+    }
+  })
+
+  it('reads the clip again and goes on from Meta’s count when the request that carries the clip’s end is lost partway', async () => {
+    meta('container', undefined, { keeps: (arrived) => arrived - 2, how: 'thrown' })
+    const reopen = vi.fn(async () => patternedClip(TOTAL))
+    expect(await uploadClip('ig-api-upload', '9001', auth, patternedClip(TOTAL), reopen, instantly)).toEqual({ ok: true, value: undefined })
+    expect(reopen).toHaveBeenCalledTimes(1)
+    expect(sent.map(({ headers, bytes, first }) => [headers.get('offset'), bytes, first])).toEqual([
+      ['0', MAX, byteAt(0)],
+      [String(MAX), 3, byteAt(MAX)],
+      [String(MAX + 1), 2, byteAt(MAX + 1)],
+    ])
+  })
+
+  it('stops as unreachable, in words that say what Meta holds and what the request met, when Meta holds no more of it', async () => {
+    meta('container', undefined, { keeps: () => 0, how: 'thrown' })
+    const answer = await uploadClip('ig-api-upload', '9001', auth, patternedClip(TOTAL), noReopen, instantly)
+    const met = `Meta holds ${MAX} of ${TOTAL} bytes \\(uploading phase in_progress\\) after a request from byte ${MAX} that carried 3; it was lost on the way \\(Network connection lost\\.\\)\\.`
+    // and where the upload stood, as every request lost on the way says it (`sendResumable`)
+    const where = `\\(request 2 from byte ${MAX}: 3 of its 3 bytes read from the engine in \\d+\\.\\d s\\)`
+    expect(answer).toEqual({ ok: false, error: { kind: 'unreachable', detail: expect.stringMatching(new RegExp(`^${met} ${where}$`)) } })
+  })
+
+  it('says its count could not be read, and after which request, when Meta cannot be asked', async () => {
+    sent = []
+    reads = []
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = urlOf(input)
+      if (url.hostname !== 'rupload.facebook.com') {
+        reads.push(url)
+        return json({ error: { message: 'Service temporarily unavailable' } }, 503)
+      }
+      const got = await received(init?.body)
+      sent.push({ url, headers: new Headers(init?.headers), ...got })
+      throw new TypeError('Network connection lost.')
+    })
+    const answer = await uploadClip('ig-api-upload', '9001', auth, patternedClip(TOTAL), noReopen, instantly)
+    expect(answer).toMatchObject({ ok: false, error: { kind: 'rejected', status: 503 } })
+    expect(answer.ok ? '' : answer.error.detail).toBe('Meta’s count could not be read after a request from byte 0: Service temporarily unavailable')
   })
 
   it('reads a Facebook video’s bytes_transfered, as Meta spells it there', async () => {

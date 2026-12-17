@@ -89,8 +89,8 @@ export function stripQuery(url: string): string {
   return cut === -1 ? url : url.slice(0, cut)
 }
 
-/** Every address written in a line, without its query. */
-const stripQueries = (text: string): string => text.replace(URL_WITH_QUERY, '$1')
+/** Every address written in a line, without its query: what leaves for the tracker, and a platform's line in the server's log (BUG-32). */
+export const stripQueries = (text: string): string => text.replace(URL_WITH_QUERY, '$1')
 
 /** A breadcrumb with where a request or a navigation went, and nothing it carried. */
 export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {

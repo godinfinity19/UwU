@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { byteAt, drained, patternedClip } from '@/test/patterned-clip';
+import { byteAt, drained, ENGINE_LOST, patternedClip } from '@/test/patterned-clip';
 
 import {
   base64Of,
@@ -269,6 +269,45 @@ describe('sendResumable', () => {
       return { kind: 'done', value: 'video-1' };
     });
     expect(sent).toEqual({ ok: false, error: { kind: 'malformed', detail: new ClipEndedEarly().message } });
+  });
+
+  /**
+   * Where a send was lost on the way, in its words (BUG-61): on 2026-12-17 a clip's Instagram upload ended in
+   * `unreachable`, and nothing could say which request, how far into it, or whether the engine or the platform failed.
+   */
+  it('says which request was lost on the way, how far into it, and how long it ran', async () => {
+    const total = MAX + 10;
+    const sent = await sendResumable(patternedClip(total), async (stretch, from): Promise<StretchAnswer<string>> => {
+      await drained(stretch.body);
+      return from === 0 ? { kind: 'kept', kept: MAX } : { kind: 'failed', error: { kind: 'unreachable', detail: 'Network connection lost.' } };
+    });
+    expect(sent).toEqual({
+      ok: false,
+      error: {
+        kind: 'unreachable',
+        detail: expect.stringMatching(new RegExp(`^Network connection lost\\. \\(request 2 from byte ${MAX}: 10 of its 10 bytes read from the engine in \\d+\\.\\d s\\)$`)),
+      },
+    });
+  });
+
+  it('says the engine’s stream failed, and where, when it fails under a request', async () => {
+    const failsAt = 3 * 1024 * 1024;
+    const sent = await sendResumable(patternedClip(MAX + 10, { failsAt }), async (stretch): Promise<StretchAnswer<string>> => {
+      try {
+        await drained(stretch.body);
+      } catch {
+        return { kind: 'failed', error: { kind: 'unreachable', detail: 'Network connection lost.' } };
+      }
+      return { kind: 'kept', kept: MAX };
+    });
+    const where = `request 1 from byte 0: ${failsAt} of its ${MAX} bytes read from the engine in \\d+\\.\\d s`;
+    expect(sent).toEqual({
+      ok: false,
+      error: {
+        kind: 'unreachable',
+        detail: expect.stringMatching(new RegExp(`^The clip’s stream from the engine failed at byte ${failsAt}: ${ENGINE_LOST} \\(${where}\\)$`)),
+      },
+    });
   });
 
   it('refuses a clip with no bytes, sending nothing', async () => {

@@ -1,5 +1,7 @@
 import type { MessageKey } from '@/lib/messages';
 
+import { stripQueries } from '../observability/error-reporting';
+
 /**
  * ── What a platform answered when it would not do what was asked (ADR-108, ADR-118) ──
  *
@@ -41,11 +43,12 @@ export function platformFail<T>(error: PlatformError): PlatformResult<T> {
 
 /**
  * A refusal as the server's log keeps it: the platform's own words, with the status and the code when it gave them.
- * A request that never reached the platform keeps its kind only: its line is the fetch's, which may carry the
- * address, and a read's address may carry its token (BUG-32). Every line that logs a refusal is written by it.
+ * A request that never reached the platform keeps its words, which say where it was lost (a bare kind hid which
+ * request of an upload failed, BUG-61), with every address in them cut at its query, where a read carries its token
+ * (BUG-32). Every line that logs a refusal is written by it.
  */
 export function platformLogLine(error: PlatformError): string {
-  if (error.kind === 'unreachable') return 'unreachable';
+  if (error.kind === 'unreachable') return `unreachable: ${stripQueries(error.detail)}`;
   if (error.kind === 'rejected') {
     const code = error.code === null ? '' : `, code ${error.code}`;
     return `rejected (HTTP ${error.status}${code}): ${error.detail}`;

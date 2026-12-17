@@ -16,10 +16,10 @@ describe('metaFailure', () => {
     expect(logged.mock.calls.flat().join(' ')).toBe('[publishing] checking the chosen Page: Meta answered rejected (HTTP 400, code 100): Unsupported get request');
   });
 
-  it('never writes the line of a call that did not reach Meta, which may carry its address', () => {
+  it('writes the line of a call that did not reach Meta with every address in it cut at its query, where a token travels', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const address = 'https://graph.facebook.com/v25.0/me/accounts?marker=kept-out-of-the-log';
+    const address = 'https://graph.facebook.com/v25.0/me/accounts?access_token=kept-out-of-the-log';
     metaFailure({ kind: 'unreachable', detail: `connection lost: ${address}` }, 'checking the chosen Page');
-    expect(logged.mock.calls.flat().join(' ')).toBe('[publishing] checking the chosen Page: Meta answered unreachable');
+    expect(logged.mock.calls.flat().join(' ')).toBe('[publishing] checking the chosen Page: Meta answered unreachable: connection lost: https://graph.facebook.com/v25.0/me/accounts');
   });
 });
