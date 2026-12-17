@@ -16319,3 +16319,126 @@ entries:
     evidence: >-
       patternedClip now throws on a length that is not a count; the second red run failed in seconds.
 ```
+
+## 2026-12-17 · claude/storyx · Meta's upload past 95 MiB: requests cut on purpose, going on from Meta's count (ADR-171 amended)
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      After the deploy of aaa7587, clip 1 of run 1126 (144,079,417 bytes) reached YouTube from the window in two
+      stretches at 23:58:52 UTC on 2026-12-16, unlisted; its Instagram upload failed twice, at 23:56:41 and
+      00:01:40 UTC, the row failed with pub.err.rejected.
+    why: >-
+      The owner asked me to publish it myself and see everything work; the first fix was measured live before
+      anything else was built on it.
+    evidence: >-
+      Supabase rows 7039931a (published) and 42f72757 (failed); the Worker's log line, a clip was not sent to
+      instagram, malformed, Invalid input, expected true; Sentry had no new issue.
+  - kind: measurement
+    what: >-
+      Meta answered the first Instagram request, 99,614,720 bytes declared as such with offset 0 and file_size
+      144079417, with a 2xx and no success, and Graph's count was not the stretch's end or could not be read.
+    why: >-
+      The old code returned the upload's own error whenever the count was not exactly the stretch's end, so the log
+      line could only have come from that path.
+    evidence: >-
+      postStretch and KEPT_AT_META as they stood at aaa7587 in app/src/lib/meta/reels.ts; zod's message for a missing
+      literal true.
+  - kind: decision
+    what: >-
+      Every request to Meta's resumable upload is declared from its offset to the clip's end; one that would carry
+      more than 95 MiB carries that much, waits 2 s and then its body fails, which cuts the request; Graph is asked
+      what Meta holds after 3, 5 and 10 s and the upload goes on from that count.
+    why: >-
+      Meta's Instagram upload page describes resuming after a network interruption from the container's
+      bytes_transferred and nothing about a request declared shorter than the file, which Meta just refused; a cut
+      request is the one shape with a documented way to go on, and it needs no decision of the owner's.
+    evidence: >-
+      The page Upload Video to Meta Servers, updated Mar 15 2026, read in the built-in browser on 2026-12-17;
+      endedAfter in app/src/lib/publishing/clip-bytes.ts and postStretch in app/src/lib/meta/rupload.ts.
+  - kind: decision
+    what: >-
+      When Meta holds part of a stretch, the clip is opened again from the engine and read to Meta's count, the first
+      engine read let go before the second opens, at most three sends past the stretches.
+    why: >-
+      A cut request may leave Meta short of the stretch by what was still on the way, and the engine's door has no
+      ranges; holding two engine reads at once for no reason costs the engine a connection.
+    evidence: >-
+      readAgainTo and sendResumable in app/src/lib/publishing/clip-bytes.ts; the channel's openClip handed down as
+      reopen in channels/facebook.ts and channels/stories.ts.
+  - kind: decision
+    what: >-
+      Meta's answers to an upload are read in its own words, a debug_info as a refusal whatever its status, a Graph
+      error as one, and any other answer kept on one line in the log.
+    why: >-
+      The failure that started this chapter said Invalid input, expected true instead of Meta's words, so the
+      second diagnosis began without its cause.
+    evidence: >-
+      uploadAnswerOf in app/src/lib/meta/rupload.ts and its tests in rupload.test.ts.
+  - kind: decision
+    what: >-
+      The upload moved out of reels.ts into its own module, lib/meta/rupload.ts, with its tests in rupload.test.ts.
+    why: >-
+      reels.ts had passed 540 lines against the house limit of about 400, and the upload is the one door of every
+      Meta video, Reels and stories, Page and Instagram, so it is a module with callers of its own.
+    evidence: >-
+      wc -l gave 543 before the move and 384 after it; uploadClip is imported by reels.ts alone.
+  - kind: rejected
+    what: >-
+      Keeping the short stretch and reading Meta's count again later.
+    why: >-
+      The measurement says Meta answered a short request without taking it, and no Meta page says it ever would.
+    evidence: >-
+      The Worker's log line at 23:56:41 and 00:01:40 UTC.
+  - kind: rejected
+    what: >-
+      Instagram's video_url or file_url through a short-lived signed address of ours, the path other products use.
+    why: >-
+      ADR-108 keeps clips off public addresses; that is the owner's call, brought to him only if the cut requests
+      fail too, with the privacy policy's sentences read first.
+    evidence: >-
+      The research subagent's report, docs/research/2026-12-17-instagram-upload-past-100mib.md section 4.
+  - kind: rejected
+    what: >-
+      A smaller rendition of the clip for Instagram.
+    why: >-
+      An engine change with a cost to the picture, the owner's call; kept as the second option to bring him.
+    evidence: >-
+      ADR-154's 16 Mbit/s ceiling; every upload under 100 MB went.
+  - kind: measurement
+    what: >-
+      The new tests failed before the change and passed after it; the whole app suite passed after the module split;
+      four mutations of the new guards were each caught.
+    why: >-
+      A guard nobody has seen fail is not known to guard.
+    evidence: >-
+      npx vitest run; the mutations were reopen made null, the body not cut, a count equal to the start taken as
+      progress, and the read loop never stopping early; tsc and next lint clean.
+  - kind: decision
+    what: >-
+      Instagram's file caps, 300 MB a Reel and 100 MB a story, are filed as W-197 and not built in this change.
+    why: >-
+      Today's clips are 130 to 170 MB, under both, and the check belongs to the constraints registry and the window,
+      a change of its own; the encoder's ceiling can pass 300 MB on a clip of 3 minutes 40 seconds.
+    evidence: >-
+      The IG User Media reference, read in the built-in browser on 2026-12-17; app/src/lib/publishing/options/limits.ts
+      has no Instagram file cap.
+  - kind: decision
+    what: >-
+      A whole-tree test that timed out once under the full suite got a budget of 20 s, as production-addresses.test.ts
+      gives its two, filed and closed in the session as W-198 and CL-192.
+    why: >-
+      A test that fails from load, not from code, can stop a Deploy and send someone after a bug that is not there.
+    evidence: >-
+      src/test/stamp.test.ts took 7.3 s once in three whole runs on the owner's PC and 0.7 s alone; commit 69a8562.
+  - kind: mistake
+    what: >-
+      The first fix shipped Meta's short stretch without the measurement my own research note asked for, and Meta
+      refused it on the first live upload.
+    why: >-
+      The note said to measure a clip in two parts before relying on it; I relied on Meta's pages, and a container
+      nobody publishes expires by itself, so the live upload would have been a safe measurement before the ship.
+    evidence: >-
+      ISSUES ME-238; docs/research/2026-12-17-uploads-in-parts.md; the Worker's log line.
+```
