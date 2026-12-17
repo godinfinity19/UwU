@@ -57,7 +57,7 @@ async function sendPageStory({ orgId, account, clip, settle }: SendStep, options
   if (!auth) return settle('failed', 'pub.err.notSetUp');
   const bytes = await openClip(clip);
   if (!bytes) return settle('failed', 'pub.err.clip');
-  const sent = await publishPageStory({ pageId: account.externalId, auth, clip: bytes, aiLabel: options.aiLabel });
+  const sent = await publishPageStory({ pageId: account.externalId, auth, clip: bytes, reopen: () => openClip(clip), aiLabel: options.aiLabel });
   if (!sent.ok) return refused(orgId, account, sent.error, settle);
   return settle('processing', null, { external_id: sent.value.videoId });
 }

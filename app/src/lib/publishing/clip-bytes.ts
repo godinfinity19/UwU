@@ -58,6 +58,42 @@ export type StretchAnswer<T> =
 /** One stretch sent: its bytes as a clip of their own, streamed at their length, and the byte of the whole clip it starts at. */
 export type StretchSender<T> = (stretch: ClipBytes, from: number) => Promise<StretchAnswer<T>>;
 
+/** The clip opened again from its first byte, for a send that goes on from what a platform holds; null when it cannot be. */
+export type Reopen = () => Promise<ClipBytes | null>;
+
+/** How many sends past its stretches one upload may take, each going on from what the platform holds. */
+const RESUMES_MAX = 3;
+
+/** A request ended on purpose once the stretch it carried had left, so the platform is asked what it holds (BUG-61). */
+export class StretchEnded extends Error {
+  constructor() {
+    super('The request was ended once its stretch had left.');
+    this.name = 'StretchEnded';
+  }
+}
+
+/**
+ * A request's body declared as `declared` bytes that carries only `stretch`: once the stretch has left and had
+ * `drainMs` to reach the platform, the body fails, which ends the request as a cut network would. For an upload that
+ * refuses a request ending before the file does and resumes one that was cut (Meta's, BUG-61).
+ */
+export function endedAfter(stretch: ClipBytes, declared: number, drainMs: number): ClipBytes {
+  const reader = stretch.body.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const read = await reader.read();
+      if (!read.done) {
+        controller.enqueue(read.value);
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, drainMs));
+      controller.error(new StretchEnded());
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+  return { body, length: declared };
+}
+
 /**
  * The clip read a stretch at a time: `next` is a stream of the clip's next bytes, read from the engine as the platform
  * reads it and never held, the bytes read past its end kept for the stretch after it.
@@ -98,6 +134,8 @@ function stretchReader(clip: ClipBytes) {
   };
 }
 
+type StretchReader = ReturnType<typeof stretchReader>;
+
 /** Why a platform's word that it holds the clip's first `kept` bytes cannot be gone on from, or null when it can. */
 function keptProblem(kept: number, end: number, total: number, unread: number): string | null {
   if (unread > 0) return `The platform answered before it had read the last ${unread} bytes it was sent.`;
@@ -107,32 +145,70 @@ function keptProblem(kept: number, end: number, total: number, unread: number): 
 }
 
 /**
+ * The clip opened again and read up to byte `at`, the bytes before it dropped on the way (the engine's door has no
+ * ranges): an upload that goes on from what the platform holds. A clip that comes back another length is let go, and
+ * one that ends before `at` is the engine's fault.
+ */
+async function readAgainTo(reopen: Reopen, total: number, at: number): Promise<PlatformResult<StretchReader>> {
+  const again = await reopen();
+  if (!again) return platformFail({ kind: 'unreachable', detail: `The clip could not be opened again at byte ${at} of ${total}.` });
+  if (again.length !== total) {
+    await release(again);
+    return platformFail({ kind: 'malformed', detail: 'The clip changed length between two sends.' });
+  }
+  const stretches = stretchReader(again);
+  const skipped = stretches.next(at).stretch.body.getReader();
+  try {
+    for (;;) {
+      const { done } = await skipped.read();
+      if (done) return platformOk(stretches);
+    }
+  } catch {
+    await stretches.close();
+    return platformFail({ kind: 'malformed', detail: new ClipEndedEarly().message });
+  }
+}
+
+/**
  * A clip sent to a resumable upload in stretches of at most `REQUEST_BYTES_MAX`, each streamed and never held, each
  * sent only once the platform holds every byte before it: a clip that fits goes as one stretch, in one request, as it
- * always went. `send` is handed each stretch and the byte it starts at, and says what the platform answered. A clip
- * that ends before its declared length is the engine's fault, whatever the send made of it. The engine's stream is
- * let go of however the upload ends.
+ * always went. `send` is handed each stretch and the byte it starts at, and says what the platform answered. When the
+ * platform holds part of a stretch (a request that was cut) and the clip can be opened again (`reopen`), it is read
+ * again to there and the upload goes on from it, a few sends at most. A clip that ends before its declared length is
+ * the engine's fault, whatever the send made of it. The engine's stream is let go of however the upload ends.
  */
-export async function sendResumable<T>(clip: ClipBytes, send: StretchSender<T>): Promise<PlatformResult<T>> {
+export async function sendResumable<T>(clip: ClipBytes, send: StretchSender<T>, reopen?: Reopen): Promise<PlatformResult<T>> {
   if (clip.length <= 0) {
     await release(clip);
     return platformFail({ kind: 'malformed', detail: 'The clip has no bytes to send.' });
   }
-  const stretches = stretchReader(clip);
+  const total = clip.length;
+  const sendsMax = Math.ceil(total / REQUEST_BYTES_MAX) + RESUMES_MAX;
+  let stretches = stretchReader(clip);
   try {
-    for (let from = 0; ; ) {
-      const size = Math.min(REQUEST_BYTES_MAX, clip.length - from);
+    for (let from = 0, sends = 1; ; sends += 1) {
+      const size = Math.min(REQUEST_BYTES_MAX, total - from);
       const { stretch, unread } = stretches.next(size);
       const answer = await send(stretch, from);
       if (stretches.endedEarly()) return platformFail({ kind: 'malformed', detail: new ClipEndedEarly().message });
       if (answer.kind === 'failed') return platformFail(answer.error);
       const end = from + size;
       if (answer.kind === 'done') {
-        return end === clip.length ? platformOk(answer.value) : platformFail({ kind: 'malformed', detail: `The platform said it had the clip at byte ${end} of ${clip.length}.` });
+        return end === total ? platformOk(answer.value) : platformFail({ kind: 'malformed', detail: `The platform said it had the clip at byte ${end} of ${total}.` });
       }
-      const problem = keptProblem(answer.kept, end, clip.length, unread());
-      if (problem) return platformFail({ kind: 'malformed', detail: problem });
-      from = end;
+      const problem = keptProblem(answer.kept, end, total, unread());
+      if (problem === null) {
+        from = end;
+        continue;
+      }
+      const movedOn = answer.kept > from && answer.kept < end;
+      if (!reopen || !movedOn || sends >= sendsMax) return platformFail({ kind: 'malformed', detail: problem });
+      // the engine's first read is let go before a second is opened, so the engine serves one at a time
+      await stretches.close();
+      const again = await readAgainTo(reopen, total, answer.kept);
+      if (!again.ok) return platformFail(again.error);
+      stretches = again.value;
+      from = answer.kept;
     }
   } finally {
     await stretches.close();

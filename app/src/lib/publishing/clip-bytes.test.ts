@@ -2,7 +2,20 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { byteAt, drained, patternedClip } from '@/test/patterned-clip';
 
-import { base64Of, ClipEndedEarly, clipForm, partReader, partsFailure, partsOf, REQUEST_BYTES_MAX, sendResumable, type StretchAnswer } from './clip-bytes';
+import {
+  base64Of,
+  ClipEndedEarly,
+  clipForm,
+  endedAfter,
+  partReader,
+  partsFailure,
+  partsOf,
+  REQUEST_BYTES_MAX,
+  sendResumable,
+  StretchEnded,
+  type ClipBytes,
+  type StretchAnswer,
+} from './clip-bytes';
 
 /**
  * A clip read in parts (ADR-118, ADR-119): the parts come out at exactly their sizes however the engine's stream cuts
@@ -182,6 +195,70 @@ describe('sendResumable', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  /**
+   * A platform that holds less than a stretch it was sent (Meta, after a request that was ended or cut, BUG-61): the
+   * clip is read again from the engine up to what the platform holds, those bytes dropped on the way, and the next
+   * stretch goes on from there.
+   */
+  it('reads the clip again and goes on from what the platform holds, when it holds less than a stretch', async () => {
+    const total = MAX + 10;
+    const seen: Seen[] = [];
+    const reopen = vi.fn(async () => patternedClip(total));
+    const lossy = async (stretch: ClipBytes, from: number): Promise<StretchAnswer<string>> => {
+      seen.push({ from, length: stretch.length, ...(await drained(stretch.body)) });
+      const end = from + stretch.length;
+      return end === total ? { kind: 'done', value: 'video-1' } : { kind: 'kept', kept: end - 1000 };
+    };
+    expect(await sendResumable(patternedClip(total), lossy, reopen)).toEqual({ ok: true, value: 'video-1' });
+    expect(reopen).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([
+      { from: 0, length: MAX, bytes: MAX, first: byteAt(0), last: byteAt(MAX - 1) },
+      { from: MAX - 1000, length: 1010, bytes: 1010, first: byteAt(MAX - 1000), last: byteAt(total - 1) },
+    ]);
+  });
+
+  it('stops without reading the clip again when a stretch moved the platform no further', async () => {
+    const reopen = vi.fn(async () => patternedClip(MAX + 10));
+    const stuck = async (stretch: ClipBytes): Promise<StretchAnswer<string>> => {
+      await drained(stretch.body);
+      return { kind: 'kept', kept: 0 };
+    };
+    expect(await sendResumable(patternedClip(MAX + 10), stuck, reopen)).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+    expect(reopen).not.toHaveBeenCalled();
+  });
+
+  it('stops when the clip cannot be opened again, or comes back another length, letting the second go', async () => {
+    const lossy = async (stretch: ClipBytes, from: number): Promise<StretchAnswer<string>> => {
+      await drained(stretch.body);
+      return { kind: 'kept', kept: from + 5 };
+    };
+    expect(await sendResumable(patternedClip(MAX + 10), lossy, async () => null)).toMatchObject({ ok: false, error: { kind: 'unreachable' } });
+    const cancel = vi.fn();
+    const longer = async () => patternedClip(MAX + 11, { cancel });
+    expect(await sendResumable(patternedClip(MAX + 10), lossy, longer)).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('reads a clip read again that ends before the platform’s count as the engine’s fault', async () => {
+    const lossy = async (stretch: ClipBytes, from: number): Promise<StretchAnswer<string>> => {
+      await drained(stretch.body);
+      return { kind: 'kept', kept: from + 5000 };
+    };
+    const short = async () => patternedClip(MAX + 10, { endsAt: 100 });
+    expect(await sendResumable(patternedClip(MAX + 10), lossy, short)).toEqual({ ok: false, error: { kind: 'malformed', detail: new ClipEndedEarly().message } });
+  });
+
+  it('stops after a bounded number of sends when each moves the platform only a little', async () => {
+    const total = MAX + 10;
+    const creeping = vi.fn(async (stretch: ClipBytes, from: number): Promise<StretchAnswer<string>> => {
+      await drained(stretch.body);
+      return { kind: 'kept', kept: from + 1 };
+    });
+    expect(await sendResumable(patternedClip(total), creeping, async () => patternedClip(total))).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+    // its two stretches, and three sends that go on from what the platform holds
+    expect(creeping).toHaveBeenCalledTimes(5);
+  });
+
   it('reads a clip that ends before its declared length as the engine’s fault, whatever the send made of it', async () => {
     const sent = await sendResumable(patternedClip(20, { endsAt: 12 }), async (stretch): Promise<StretchAnswer<string>> => {
       try {
@@ -198,6 +275,35 @@ describe('sendResumable', () => {
     const send = vi.fn();
     expect(await sendResumable(patternedClip(0), send)).toMatchObject({ ok: false, error: { kind: 'malformed' } });
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A request declared to run to the clip's end that carries only a stretch of it (Meta's upload, BUG-61): Meta refuses
+ * a request that ends before the file does, and resumes one that was cut, so the request is cut once its stretch has
+ * left.
+ */
+describe('endedAfter', () => {
+  it('relays its stretch at the length declared, then fails once the stretch has left, so the request carrying it ends', async () => {
+    const ended = endedAfter(patternedClip(10), 25, 0);
+    expect(ended.length).toBe(25);
+    const reader = ended.body.getReader();
+    const relayed: number[] = [];
+    const readAll = async () => {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        relayed.push(...value);
+      }
+    };
+    await expect(readAll()).rejects.toBeInstanceOf(StretchEnded);
+    expect(relayed).toEqual(Array.from({ length: 10 }, (_, place) => byteAt(place)));
+  });
+
+  it('lets the stretch go when the request is let go before the stretch has left', async () => {
+    const cancel = vi.fn();
+    await endedAfter(patternedClip(10, { cancel }), 25, 0).body.cancel();
+    expect(cancel).toHaveBeenCalled();
   });
 });
 
