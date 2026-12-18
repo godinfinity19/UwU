@@ -4,6 +4,7 @@ import { isFailure } from '@/lib/action-result';
 import { getEncryptionKey } from '@/lib/env';
 import { ENGINE_LIMITER, sharedLimiter } from '@/lib/guardrails/edge-limiter';
 import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
+import { partOf, type BytePart } from '@/lib/net/byte-range';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { askForClip } from '@/lib/templates/content-repost/engine';
 import { oneLine } from '@/lib/text';
@@ -21,9 +22,10 @@ import { openRunDoor } from './run-door';
  * The answer at the address `clip-address.ts` makes: no session, since Meta's fetcher has none, so the ticket in its
  * query is the whole of the right to it. A ticket that is not ours, is spent, names another clip, or a publication
  * that has ended or is not of its organisation, is a 404 that says nothing. Otherwise the answer leaves at once with the
- * clip's length, and the clip is read from the engine's clip door as the platform reads the body, never held whole: a
- * fetcher waits for headers far less patiently than for bytes, and the engine takes seconds to start. What a fetch did
- * goes to the server's log: a measurement of a path nobody has watched live yet.
+ * clip's length, or the part a `Range` asks for (Meta's fetcher asks `bytes=0-0` first, to learn the size), and the
+ * clip is read from the engine's clip door as the platform reads the body, never held whole: a fetcher waits for
+ * headers far less patiently than for bytes, and the engine takes seconds to start. What a fetch did goes to the
+ * server's log.
  */
 
 const NO_STORE = 'private, no-store';
@@ -67,13 +69,21 @@ async function openFromEngine(orgId: string, row: Fetchable, file: string): Prom
 }
 
 /**
- * A body that opens the engine's clip door when it is first read, and relays the clip as it is read: the answer's
- * headers have already left by then. Its end, or why it stopped, goes to the server's log with the bytes relayed.
+ * A body that opens the engine's clip door when it is first read, and relays the clip's bytes from `part.start` to
+ * `part.end` as they are read: the answer's headers have already left by then. The engine's door hands out whole files
+ * only, so the bytes before the part are read and passed over, and the engine is let go once the part has left. Its
+ * end, or why it stopped, goes to the server's log with the bytes relayed.
  */
-function engineBody(orgId: string, row: Fetchable, file: string): ReadableStream<Uint8Array> {
+function engineBody(orgId: string, row: Fetchable, file: string, part: BytePart): ReadableStream<Uint8Array> {
   const named = `clip ${row.clip_number} of publication ${row.id}`;
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  // the clip's bytes read from the engine so far, and how many of them were relayed
+  let read = 0;
   let relayed = 0;
+  const ended = (controller: ReadableStreamDefaultController<Uint8Array>): void => {
+    console.warn(`[publishing] ${named} was fetched: ${relayed} bytes from byte ${part.start}`);
+    controller.close();
+  };
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       if (!reader) {
@@ -85,14 +95,21 @@ function engineBody(orgId: string, row: Fetchable, file: string): ReadableStream
         reader = body.getReader();
       }
       try {
-        const { done, value } = await reader.read();
-        if (done) {
-          console.warn(`[publishing] ${named} was fetched whole: ${relayed} bytes`);
-          controller.close();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) return ended(controller);
+          const from = read;
+          read += value.byteLength;
+          if (read <= part.start) continue;
+          const slice = value.subarray(Math.max(0, part.start - from), Math.min(value.byteLength, part.end + 1 - from));
+          relayed += slice.byteLength;
+          controller.enqueue(slice);
+          if (read > part.end) {
+            await reader.cancel().catch(() => undefined);
+            ended(controller);
+          }
           return;
         }
-        relayed += value.byteLength;
-        controller.enqueue(value);
       } catch (error) {
         console.error(`[publishing] the engine’s stream of ${named} failed after ${relayed} bytes of a fetch: ${error instanceof Error ? oneLine(error.message) : 'read failed'}`);
         controller.error(error);
@@ -108,12 +125,16 @@ function engineBody(orgId: string, row: Fetchable, file: string): ReadableStream
 /** Who fetched, as its own header says, on one short line for the log: not a person, a platform's fetcher. */
 const agentOf = (userAgent: string | null): string => (userAgent ? oneLine(userAgent).slice(0, 160) : 'an agent that named none');
 
+/** What a fetch asked for beside the clip: who asked, as its own header says, and the part of the clip (`Range`). */
+export type FetchAsk = { readonly userAgent: string | null; readonly range: string | null };
+
 /**
- * The answer to a fetch of `file` with `ticket`: the clip, at the length its ticket names, to a GET; the same headers
- * and no body to a HEAD, without the engine opened. 404 for anything the ticket does not open, 429 past ten fetches
- * of one publication's clip in ten minutes, 503 when the publication could not be read.
+ * The answer to a fetch of `file` with `ticket`: the clip, at the length its ticket names, to a GET, or the part its
+ * `Range` asks for with 206 and where it lies (Meta asks `bytes=0-0` first, to learn the size); the same headers and no
+ * body to a HEAD, without the engine opened. 404 for anything the ticket does not open, 416 for a part past the clip's
+ * end, 429 past ten fetches of one publication's clip in ten minutes, 503 when the publication could not be read.
  */
-export async function answerClipFetch(method: 'GET' | 'HEAD', file: string, ticket: string | null, userAgent: string | null, now: number = Date.now()): Promise<Response> {
+export async function answerClipFetch(method: 'GET' | 'HEAD', file: string, ticket: string | null, ask: FetchAsk, now: number = Date.now()): Promise<Response> {
   const claims = ticket ? await verifyClipTicket(new Uint8Array(getEncryptionKey()), ticket, now) : null;
   if (!claims) return answer(404);
   if (!(await withinLimits(`clip-fetch:${claims.publicationId}`, FETCHES, sharedLimiter(ENGINE_LIMITER)))) return answer(429);
@@ -121,8 +142,18 @@ export async function answerClipFetch(method: 'GET' | 'HEAD', file: string, tick
   if (row === 'unread') return answer(503);
   if (!row || file !== `clip-${row.clip_number}.mp4`) return answer(404);
 
-  console.warn(`[publishing] clip ${row.clip_number} of publication ${row.id} is fetched (${method}) by ${agentOf(userAgent)}`);
-  const headers = new Headers({ 'Content-Type': 'video/mp4', 'Content-Length': String(claims.bytes), 'Cache-Control': NO_STORE, 'X-Content-Type-Options': 'nosniff' });
-  if (method === 'HEAD') return new Response(null, { status: 200, headers });
-  return new Response(sized({ body: engineBody(claims.orgId, row, file), length: claims.bytes }), { status: 200, headers });
+  const asked = partOf(ask.range, claims.bytes);
+  console.warn(`[publishing] clip ${row.clip_number} of publication ${row.id} is fetched (${method}${ask.range ? ` ${oneLine(ask.range).slice(0, 40)}` : ''}) by ${agentOf(ask.userAgent)}`);
+  const headers = new Headers({ 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': NO_STORE, 'X-Content-Type-Options': 'nosniff' });
+  if (asked === null) {
+    headers.set('Content-Range', `bytes */${claims.bytes}`);
+    return new Response(null, { status: 416, headers });
+  }
+  const part = asked === 'whole' ? { start: 0, end: claims.bytes - 1 } : asked;
+  const length = part.end - part.start + 1;
+  headers.set('Content-Length', String(length));
+  if (asked !== 'whole') headers.set('Content-Range', `bytes ${part.start}-${part.end}/${claims.bytes}`);
+  const status = asked === 'whole' ? 200 : 206;
+  if (method === 'HEAD') return new Response(null, { status, headers });
+  return new Response(sized({ body: engineBody(claims.orgId, row, file, part), length }), { status, headers });
 }

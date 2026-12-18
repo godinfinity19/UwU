@@ -15,8 +15,9 @@ import type { MetaSource } from './rupload';
  *     then `video_stories` with `upload_phase=finish` (and `is_ai_generated` when asked); the video's `status` says
  *     when it is up, as a Reel's does (`reels.ts` `pageReelProgress`). No field shares a story as a Reel: that switch
  *     is in Meta's own apps alone, so the window draws it greyed (`not-in-api`).
- *   · an Instagram story: a container with `media_type=STORIES` for a resumable upload, the bytes to
- *     `rupload.facebook.com/ig-api-upload`, then `media_publish` once its `status_code` is `FINISHED`, as a Reel's.
+ *   · an Instagram story: a container with `media_type=STORIES`, its clip sent as a Reel's is (`containerForm`: the
+ *     bytes to `rupload.facebook.com/ig-api-upload`, or the address in `video_url`), then `media_publish` once its
+ *     `status_code` is `FINISHED`.
  *     Stickers (a link among them), collaborators and alt text are not taken on a story.
  * The clip goes as Meta's upload takes it (`rupload.ts`): its bytes from the engine as a stream, or, for one no request
  * may carry, an address Meta fetches it from (ADR-172). How long a story may run is written once, with every
@@ -58,7 +59,7 @@ export type InstagramStoryInput = {
 
 /** A clip into an Instagram story container; publishing it follows once Meta has processed it, as a Reel's. */
 export async function startInstagramStory(input: InstagramStoryInput): Promise<MetaResult<InstagramStart>> {
-  const params: Record<string, string> = { media_type: 'STORIES', upload_type: 'resumable' };
+  const params: Record<string, string> = { media_type: 'STORIES' };
   if (input.aiLabel) params.is_ai_generated = 'true';
   return startInstagramContainer(input, params);
 }

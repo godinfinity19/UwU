@@ -10,7 +10,8 @@ type Context = { params: Promise<{ file: string }> }
 
 const fetchOf = async (method: 'GET' | 'HEAD', request: Request, { params }: Context): Promise<Response> => {
   const { file } = await params
-  return answerClipFetch(method, file, new URL(request.url).searchParams.get('t'), request.headers.get('user-agent'))
+  const ask = { userAgent: request.headers.get('user-agent'), range: request.headers.get('range') }
+  return answerClipFetch(method, file, new URL(request.url).searchParams.get('t'), ask)
 }
 
 export async function GET(request: Request, context: Context): Promise<Response> {

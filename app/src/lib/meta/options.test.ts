@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { abTestParams, createAbTest, readAbTest } from './ab-tests'
 import { imageTypeOf } from '@/lib/publishing/images'
 import { setReelCover } from './covers'
-import { deleteReel, instagramContainerParams, pageReelFinishParams, reelStateOf, reelTargeting } from './reels'
+import { containerForm, deleteReel, instagramContainerParams, pageReelFinishParams, reelStateOf, reelTargeting } from './reels'
 
 /**
  * What a person chose reaches Meta as Meta names it (ADR-117): the finish call's fields of a Page Reel, an
@@ -75,8 +75,16 @@ describe('a Page Reel’s finish call', () => {
 
 describe('an Instagram container', () => {
   it('shares to the feed unless asked not to', () => {
-    expect(instagramContainerParams('Hi', {})).toEqual({ media_type: 'REELS', upload_type: 'resumable', caption: 'Hi', share_to_feed: 'true' })
+    expect(instagramContainerParams('Hi', {})).toEqual({ media_type: 'REELS', caption: 'Hi', share_to_feed: 'true' })
     expect(instagramContainerParams('Hi', { shareToFeed: false }).share_to_feed).toBe('false')
+  })
+
+  it('opens a resumable upload for the bytes we send, and names a clip Meta fetches itself by its address (ADR-172)', () => {
+    const params = instagramContainerParams('Hi', {})
+    const clip = { body: new ReadableStream<Uint8Array>(), length: 3 }
+    expect(containerForm(params, { kind: 'bytes', clip, reopen: async () => null })).toEqual({ ...params, upload_type: 'resumable' })
+    const url = 'https://dashboard.example.com/api/clip-fetch/clip-1.mp4?t=a-ticket'
+    expect(containerForm(params, { kind: 'address', url })).toEqual({ ...params, video_url: url })
   })
 
   it('carries each choice as Meta names it, lists as JSON', () => {
@@ -90,7 +98,6 @@ describe('an Instagram container', () => {
       }),
     ).toEqual({
       media_type: 'REELS',
-      upload_type: 'resumable',
       caption: 'Hi',
       share_to_feed: 'true',
       collaborators: '["studio"]',
