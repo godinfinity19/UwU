@@ -247,6 +247,22 @@ describe('an Instagram Reel', () => {
     expect(calls[1]?.body).toEqual(new Uint8Array([7, 8, 9]))
   })
 
+  /**
+   * A clip no request of ours may carry (ADR-172). Handed to the resumable upload as `file_url`, Meta fetched it inside
+   * the upload request and refused it with `ProcessingFailedError` (2026-12-18); a container made with `video_url`, the
+   * way Meta's Content Publishing page makes a Reel, is fetched and processed in the background instead, and its status
+   * says when it is ready.
+   */
+  it('opens the container with the clip’s address in video_url for a clip Meta fetches itself, and uploads nothing', async () => {
+    const address = 'https://dashboard.example.com/api/clip-fetch/clip-1.mp4?t=a-ticket'
+    respond(() => json({ id: '9001' }))
+    const answer = await startInstagramReel({ instagramId: '17841', auth, source: { kind: 'address', url: address }, caption: 'caption #tag' })
+    expect(answer).toEqual({ ok: true, value: { containerId: '9001', refused: [], delivered: true } })
+    expect(calls.map((call) => call.url.hostname)).toEqual(['graph.facebook.com'])
+    const container = formOf(calls[0])
+    expect([container.get('media_type'), container.get('video_url'), container.get('upload_type'), container.get('caption')]).toEqual(['REELS', address, null, 'caption #tag'])
+  })
+
   it('sends the clip again to the same container when Meta refuses its file, and keeps the second send', async () => {
     instagramAnswers(json(NOT_PROCESSED, 400), json({ success: true, message: 'Upload successful.' }))
     const reopen = vi.fn(() => Promise.resolve(clipOf([7, 8, 9])))

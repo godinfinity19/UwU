@@ -14,11 +14,10 @@ import { releaseSource, sourceAgain, uploadClip, type MetaSource } from './ruplo
  *   · a Page Reel: `video_reels` with `upload_phase=start`, the clip to `rupload.facebook.com/video-upload`,
  *     then `video_reels` with `upload_phase=finish`; Meta then processes it, and its `status` says when it is up
  *     (its publishing phase done: `publish_status` is only what was asked, BUG-31);
- *   · an Instagram Reel: a container (`media_type=REELS`, `upload_type=resumable`), the clip to
- *     `rupload.facebook.com/ig-api-upload`, the container's `status_code` read until `FINISHED`, then
- *     `media_publish`.
- * The clip goes through Meta's resumable upload (`rupload.ts`): its bytes, or, for a clip no request may carry, an
- * address Meta fetches it from (ADR-172).
+ *   · an Instagram Reel: a container (`media_type=REELS`) with `upload_type=resumable` and the clip's bytes to
+ *     `rupload.facebook.com/ig-api-upload`, or with the clip's address in `video_url` for a clip Meta fetches
+ *     itself (ADR-172); the container's `status_code` read until `FINISHED`, then `media_publish`.
+ * Bytes go through Meta's resumable upload (`rupload.ts`); a Page Reel's address goes there as `file_url`.
  */
 
 /** An Instagram caption holds 2,200 characters (the Media reference). */
@@ -260,7 +259,7 @@ export type InstagramReelInput = InstagramReelFields & {
  * first. Exported for its tests.
  */
 export function instagramContainerParams(caption: string, fields: InstagramReelFields): Record<string, string> {
-  const params: Record<string, string> = { media_type: 'REELS', upload_type: 'resumable', caption };
+  const params: Record<string, string> = { media_type: 'REELS', caption };
   const trial = fields.trial ?? 'off';
   if (trial === 'off') params.share_to_feed = String(fields.shareToFeed ?? true);
   else params.trial_params = JSON.stringify({ graduation_strategy: GRADUATION[trial] });
@@ -285,11 +284,22 @@ export async function startInstagramReel(input: InstagramReelInput): Promise<Met
 }
 
 /**
+ * The container's form for how its clip goes: a resumable upload for bytes we send, or, for a clip Meta fetches itself,
+ * its address in `video_url`, as Meta's Content Publishing page makes a container ("We will cURL your image using the
+ * passed in URL"). Handed to the resumable upload instead, a fetched clip was taken inside the upload request and
+ * refused (`ProcessingFailedError`, 2026-12-18, ADR-172); from `video_url` Meta fetches and processes it in the
+ * background, and the container's status says when it is ready. Exported for its tests.
+ */
+export function containerForm(params: Record<string, string>, source: MetaSource): Record<string, string> {
+  return source.kind === 'address' ? { ...params, video_url: source.url } : { ...params, upload_type: 'resumable' };
+}
+
+/**
  * A clip into a new Instagram container made with `params` (a Reel's, or a story's in `stories.ts`). Publishing it
- * follows once Meta has processed it. When Meta refuses the file itself (a `rejected` upload, such as
- * `ProcessingFailedError`, BUG-32), the clip is sent once more to the same container: developers report Meta's ingest
- * taking the same file on a second send. Any other refusal (an expired token, a permission, a limit, an unreachable
- * Meta) ends it.
+ * follows once Meta has processed it. A clip Meta fetches itself is in the container from its making (`containerForm`).
+ * When Meta refuses the file we send (a `rejected` upload, such as `ProcessingFailedError`, BUG-32), the clip is sent
+ * once more to the same container: developers report Meta's ingest taking the same file on a second send. Any other
+ * refusal (an expired token, a permission, a limit, an unreachable Meta) ends it.
  */
 export async function startInstagramContainer(
   input: { readonly instagramId: string; readonly auth: MetaAuth; readonly source: MetaSource },
@@ -299,12 +309,15 @@ export async function startInstagramContainer(
     await releaseSource(input.source);
     return metaFail({ kind: 'malformed', detail: 'An Instagram id was not one.' });
   }
-  const created = await graphCall({ method: 'POST', path: `/${input.instagramId}/media`, params, auth: input.auth }, containerAnswer);
+  const form = containerForm(params, input.source);
+  const created = await graphCall({ method: 'POST', path: `/${input.instagramId}/media`, params: form, auth: input.auth }, containerAnswer);
   if (!created.ok) {
     await releaseSource(input.source);
     return created;
   }
   const containerId = created.value.id;
+  // Meta fetches a clip from its address in the background: nothing is uploaded, and the container's status decides
+  if (input.source.kind === 'address') return metaOk({ containerId, refused: [], delivered: true });
   const first = await uploadClip('ig-api-upload', containerId, input.auth, input.source);
   if (first.ok) return metaOk({ containerId, refused: [], delivered: true });
   if (first.error.kind !== 'rejected') return metaFail(first.error);

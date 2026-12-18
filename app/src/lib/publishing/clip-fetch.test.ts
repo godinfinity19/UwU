@@ -42,8 +42,9 @@ const { mintClipTicket } = await import('./clip-ticket');
 const ticketFor = (subject: { orgId?: string; publicationId?: string; bytes?: number } = {}, at = NOW) =>
   mintClipTicket(new Uint8Array(KEY), { orgId: ORG, publicationId: PUBLICATION, bytes: BYTES, ...subject }, at);
 
-/** A fetch as Meta's fetcher sends one, at `NOW`. */
-const fetchOf = async (file: string, ticket: string | null, method: 'GET' | 'HEAD' = 'GET') => answerClipFetch(method, file, ticket, META_AGENT, NOW);
+/** A fetch as Meta's fetcher sends one, at `NOW`, for the whole clip or the part `range` names. */
+const fetchOf = async (file: string, ticket: string | null, method: 'GET' | 'HEAD' = 'GET', range: string | null = null) =>
+  answerClipFetch(method, file, ticket, { userAgent: META_AGENT, range }, NOW);
 
 beforeEach(() => {
   _clearRateLimits();
@@ -62,7 +63,12 @@ describe('a clip fetched from its address', () => {
   it('is handed over at the length its ticket names, read from the run’s engine for that publication’s clip', async () => {
     const res = await fetchOf('clip-1.mp4', await ticketFor());
     expect(res.status).toBe(200);
-    expect([res.headers.get('content-type'), res.headers.get('content-length'), res.headers.get('cache-control')]).toEqual(['video/mp4', String(BYTES), 'private, no-store']);
+    expect([res.headers.get('content-type'), res.headers.get('content-length'), res.headers.get('accept-ranges'), res.headers.get('cache-control')]).toEqual([
+      'video/mp4',
+      String(BYTES),
+      'bytes',
+      'private, no-store',
+    ]);
     const body = new Uint8Array(await res.arrayBuffer());
     expect([body.byteLength, body[0], body[BYTES - 1]]).toEqual([BYTES, byteAt(0), byteAt(BYTES - 1)]);
     expect(state.openRunDoor).toHaveBeenCalledWith(ORG, RUN);
@@ -85,7 +91,36 @@ describe('a clip fetched from its address', () => {
 
   it('answers a HEAD with the same headers and no body, without asking the engine', async () => {
     const res = await fetchOf('clip-1.mp4', await ticketFor(), 'HEAD');
-    expect([res.status, res.headers.get('content-length'), res.body]).toEqual([200, String(BYTES), null]);
+    expect([res.status, res.headers.get('content-length'), res.headers.get('accept-ranges'), res.body]).toEqual([200, String(BYTES), 'bytes', null]);
+    expect(state.askForClip).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Meta's fetcher asks `Range: bytes=0-0` first, to learn the clip's size from a 206 (read in the Worker's log on
+   * 2026-12-18): answered with the whole clip, each ask cost 144 MB and about 45 s, and Meta refused the upload.
+   */
+  it('answers the part a Range asks for with 206 and where it lies, and lets the engine go once the part has left', async () => {
+    // a clip of three pieces of 1 MiB, so the engine still has more to give when the probe's one byte has left
+    const big = 3 * 1024 * 1024;
+    let released = false;
+    state.askForClip.mockImplementationOnce(async () => ({ ok: true, value: { body: patternedClip(big, { cancel: () => (released = true) }).body, length: null } }));
+    const probe = await fetchOf('clip-1.mp4', await ticketFor({ bytes: big }), 'GET', 'bytes=0-0');
+    expect([probe.status, probe.headers.get('content-range'), probe.headers.get('content-length')]).toEqual([206, `bytes 0-0/${big}`, '1']);
+    expect([...new Uint8Array(await probe.arrayBuffer())]).toEqual([byteAt(0)]);
+    expect(released).toBe(true);
+
+    const middle = await fetchOf('clip-1.mp4', await ticketFor(), 'GET', 'bytes=1000-1999');
+    expect([middle.status, middle.headers.get('content-range')]).toEqual([206, `bytes 1000-1999/${BYTES}`]);
+    const relayed = new Uint8Array(await middle.arrayBuffer());
+    expect([relayed.byteLength, relayed[0], relayed[999]]).toEqual([1000, byteAt(1000), byteAt(1999)]);
+
+    const tail = await fetchOf('clip-1.mp4', await ticketFor(), 'GET', `bytes=${BYTES - 10}-`);
+    expect([tail.status, tail.headers.get('content-range'), (await tail.arrayBuffer()).byteLength]).toEqual([206, `bytes ${BYTES - 10}-${BYTES - 1}/${BYTES}`, 10]);
+  });
+
+  it('answers 416 with the clip’s size for a part past its end', async () => {
+    const res = await fetchOf('clip-1.mp4', await ticketFor(), 'GET', `bytes=${BYTES}-`);
+    expect([res.status, res.headers.get('content-range')]).toEqual([416, `bytes */${BYTES}`]);
     expect(state.askForClip).not.toHaveBeenCalled();
   });
 

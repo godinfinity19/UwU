@@ -1,4 +1,5 @@
 import { isFailure, type Failure } from '@/lib/action-result'
+import { partOf, type BytePart } from '@/lib/net/byte-range'
 import { askForClip, clipTypeOf, type ClipFile } from '@/lib/templates/content-repost/engine'
 
 import { session } from '@/app/(dashboard)/engines/access'
@@ -33,30 +34,6 @@ function refusedWith(failure: Failure): number {
   if (failure.key === 'eng.err.tooMany') return 429
   if (failure.key === 'err.unexpected') return 503
   return failure.key.startsWith('url.refused.') ? 502 : 404
-}
-
-/** A part of a file, both ends counted. */
-type Part = { readonly start: number; readonly end: number }
-
-/**
- * The part of a file of `length` bytes a `Range` header asks for. `whole` when there is no header, when it
- * names several parts, or when it cannot be read: such a header is ignored (RFC 9110, 14.2). Null when the
- * part lies past the file's end, which is answered 416.
- */
-function partOf(header: string | null, length: number): Part | 'whole' | null {
-  const found = /^bytes=(\d{0,15})-(\d{0,15})$/.exec(header?.trim() ?? '')
-  const first = found?.[1] ?? ''
-  const last = found?.[2] ?? ''
-  if (!found || (first === '' && last === '')) return 'whole'
-  if (first === '') {
-    // the file's last so many bytes
-    const count = Number(last)
-    return count === 0 || length === 0 ? null : { start: Math.max(0, length - count), end: length - 1 }
-  }
-  const start = Number(first)
-  if (last !== '' && Number(last) < start) return 'whole'
-  if (start >= length) return null
-  return { start, end: last === '' ? length - 1 : Math.min(Number(last), length - 1) }
 }
 
 /** The whole of a file of `length` bytes, read no further than that; null when it is not that length. */
@@ -141,7 +118,7 @@ function pastTheEnd(length: number, headers: Headers): Response {
 }
 
 /** A small copy held whole, answered whole or in the one part asked for, so a player can ask for any part of it. */
-function answerHeld(bytes: Uint8Array, part: Part | 'whole' | null, headers: Headers): Response {
+function answerHeld(bytes: Uint8Array, part: BytePart | 'whole' | null, headers: Headers): Response {
   headers.set('Accept-Ranges', 'bytes')
   if (part === 'whole') {
     headers.set('Content-Length', String(bytes.byteLength))
