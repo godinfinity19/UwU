@@ -16756,3 +16756,85 @@ entries:
     evidence: >-
       npx vitest run; the mutation script in the session's scratchpad; clip-ticket.test.ts.
 ```
+
+## 2026-12-18 · claude/storyx · Meta's fetches of clip 1 read live; a part answered 206, and Instagram's container made with video_url (ADR-172 amended)
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Deploy run 50202042526 uploaded the Worker of 24d4150 and fell at the routes step as every deploy since INF-19;
+      the health route answers 24d4150, the dashboard's robots.txt carries the facebookexternalhit group, and the clip
+      address answers 404 without a ticket or with a forged one.
+    why: >-
+      Every Deploy run reads as a failure because of INF-19, so the deploy is read by hand before anything is measured
+      on it.
+    evidence: >-
+      gh run view 50202042526; curl of the health route, both robots files and the clip address.
+  - kind: measurement
+    what: >-
+      Clip 1 sent to Instagram alone at 02:14:52 UTC; Meta read robots.txt as facebookexternalhit from a Meta address,
+      then fetched the clip four times as meta-externalagent, each pair a Range bytes=0-0 probe and a whole GET; the
+      route answered every probe with the whole 144 MB in about 45 s; the first upload answered ProcessingFailedError,
+      the second was cut at our end with HTTP 524, and the container stayed IN_PROGRESS.
+    why: >-
+      The fetch route logged every fetch on purpose, and the tail kept the request headers, so the fetcher's own
+      behaviour could be read instead of guessed.
+    evidence: >-
+      The production tail of 2026-12-18, the lines is fetched and was fetched whole, the request headers range and
+      user-agent; Supabase row 42f72757 processing on container 18327477313303797.
+  - kind: decision
+    what: >-
+      The address answers a part asked for with 206 and Content-Range, relaying only that part from the engine's stream
+      and letting the engine go after it, and 416 past the end; partOf moved to a shared module the clips route uses.
+    why: >-
+      Meta's fetcher learns the size from a 206 to bytes=0-0; answered with the whole file each probe cost 144 MB and
+      45 s inside the upload request.
+    evidence: >-
+      app/src/lib/net/byte-range.ts; clip-fetch.ts and its tests for a probe, a middle part, a tail and a part past the
+      end.
+  - kind: decision
+    what: >-
+      An Instagram container for a clip Meta fetches itself is made with the address in video_url, and nothing is
+      uploaded; the container's status decides, as for every Reel. A Facebook Reel keeps rupload's file_url.
+    why: >-
+      Meta's Content Publishing page makes a container from video_url, cURLed from a public server; another product
+      found long Reels refused with the same error on the resumable upload because Meta processes inside that one
+      request for about 35 s, and a container from video_url published them; our Worker also cannot hold a request
+      open much past 100 s.
+    evidence: >-
+      developers.facebook.com Content Publishing read on 2026-12-18; github.com WorldInnovationsDepartment sendcast
+      issue 28; containerForm in app/src/lib/meta/reels.ts and its tests.
+  - kind: rejected
+    what: >-
+      Keeping the resumable upload's file_url for Instagram and only answering ranges.
+    why: >-
+      A probe plus a whole fetch of 144 MB from the engine takes longer than the window the report measured, so the
+      upload request would still end before Meta has the clip.
+    evidence: >-
+      The fetch times in the tail, about 40 s for each whole fetch.
+  - kind: rejected
+    what: >-
+      Marking the stuck publication failed in production myself so clip 1 can be sent again at once.
+    why: >-
+      Writing to the production database needs the owner's word; Meta ends a container within a day by itself.
+    evidence: >-
+      The memory note on the Supabase connector's scope; the row 42f72757.
+  - kind: mistake
+    what: >-
+      The clip address shipped without answering Range, while the clips route beside it already said a player asks
+      for a video in parts and held the parser for it.
+    why: >-
+      I built the new route from Meta's pages and the ticket's needs and did not read what the neighbouring route had
+      already learned; Meta's fetcher probed bytes=0-0 and received 144 MB four times.
+    evidence: >-
+      ISSUES ME-241; the tail of 2026-12-18.
+  - kind: measurement
+    what: >-
+      2715 tests in 249 files passed; tsc, the Worker's typecheck and next lint were clean; four more mutations (the
+      range honoured, the engine let go, video_url for an address, no upload after it) were each caught.
+    why: >-
+      A guard nobody has seen fail is not known to guard.
+    evidence: >-
+      npx vitest run; the mutation script in the session's scratchpad.
+```
