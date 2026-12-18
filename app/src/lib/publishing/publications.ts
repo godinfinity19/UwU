@@ -177,7 +177,7 @@ export async function publicationsInFlight(orgId: string, runId: string, nowMs: 
 }
 
 /** A publication that has not ended: it waits for its time, is on its way, or its platform still works on it. */
-const UNENDED: readonly PublicationStatus[] = ['scheduled', 'uploading', 'processing', 'testing'];
+export const UNENDED: readonly PublicationStatus[] = ['scheduled', 'uploading', 'processing', 'testing'];
 /** Rows asked for in one read. Supabase's API answers with at most its "Max rows" (1000 unless changed), so a page shorter than this proves nothing. */
 const ROWS_PER_READ = 1000;
 /** Runs named in one read: a hundred ids keep its address a few kilobytes long. */

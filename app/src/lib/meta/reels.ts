@@ -2,23 +2,23 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { release, type ClipBytes, type Reopen } from '@/lib/publishing/clip-bytes';
 import { oneLine } from '@/lib/text';
 
 import { GRAPH_ID, graphCall, metaFail, metaOk, type MetaAuth, type MetaError, type MetaResult } from './graph';
-import { uploadClip } from './rupload';
+import { releaseSource, sourceAgain, uploadClip, type MetaSource } from './rupload';
 
 /**
  * ── A clip as a Reel, on a Facebook Page and on Instagram ────────────────────
  *
  * As Meta's own pages describe it on 2026-11-13 (ADR-108):
- *   · a Page Reel: `video_reels` with `upload_phase=start`, the bytes to `rupload.facebook.com/video-upload`,
+ *   · a Page Reel: `video_reels` with `upload_phase=start`, the clip to `rupload.facebook.com/video-upload`,
  *     then `video_reels` with `upload_phase=finish`; Meta then processes it, and its `status` says when it is up
  *     (its publishing phase done: `publish_status` is only what was asked, BUG-31);
- *   · an Instagram Reel: a container (`media_type=REELS`, `upload_type=resumable`), the bytes to
+ *   · an Instagram Reel: a container (`media_type=REELS`, `upload_type=resumable`), the clip to
  *     `rupload.facebook.com/ig-api-upload`, the container's `status_code` read until `FINISHED`, then
  *     `media_publish`.
- * The bytes go through Meta's resumable upload (`rupload.ts`); nothing here hands out a URL.
+ * The clip goes through Meta's resumable upload (`rupload.ts`): its bytes, or, for a clip no request may carry, an
+ * address Meta fetches it from (ADR-172).
  */
 
 /** An Instagram caption holds 2,200 characters (the Media reference). */
@@ -33,8 +33,8 @@ export type ReelState = 'PUBLISHED' | 'DRAFT' | 'SCHEDULED';
 /** Who a Reel is kept to: the countries it is shown in (none for every country) and the youngest age it is shown to. */
 export type ReelAudience = { readonly countries: readonly string[]; readonly minAge: number | null };
 
-/** A clip for one of a Page's video doors, and the same clip opened again, for an upload that goes on from what Meta holds. */
-export type PageDoorClip = { readonly pageId: string; readonly auth: MetaAuth; readonly clip: ClipBytes; readonly reopen: Reopen };
+/** A clip for one of a Page's video doors, as Meta's upload takes it: its bytes, or an address Meta fetches it from. */
+export type PageDoorClip = { readonly pageId: string; readonly auth: MetaAuth; readonly source: MetaSource };
 
 export type PageReelInput = PageDoorClip & {
   readonly description: string;
@@ -76,7 +76,7 @@ export function pageReelFinishParams(videoId: string, input: Omit<PageReelInput,
 
 /**
  * A clip through one of a Page's three-step video doors, `video_reels` or `video_stories` (`stories.ts`): start, the
- * bytes to `rupload.facebook.com/video-upload`, then finish with `finishParams`. A clip that will not be sent is let go.
+ * clip to `rupload.facebook.com/video-upload`, then finish with `finishParams`. A clip that will not be sent is let go.
  */
 export async function throughPageDoor<T>(
   input: PageDoorClip,
@@ -85,17 +85,17 @@ export async function throughPageDoor<T>(
   finishAnswer: z.ZodType<T>,
 ): Promise<MetaResult<{ videoId: string; finished: T }>> {
   if (!GRAPH_ID.test(input.pageId)) {
-    await release(input.clip);
+    await releaseSource(input.source);
     return metaFail({ kind: 'malformed', detail: 'A Page id was not one.' });
   }
   const path = `/${input.pageId}/${edge}`;
   const start = await graphCall({ method: 'POST', path, params: { upload_phase: 'start' }, auth: input.auth }, startAnswer);
   if (!start.ok) {
-    await release(input.clip);
+    await releaseSource(input.source);
     return start;
   }
   const videoId = start.value.video_id;
-  const sent = await uploadClip('video-upload', videoId, input.auth, input.clip, input.reopen);
+  const sent = await uploadClip('video-upload', videoId, input.auth, input.source);
   if (!sent.ok) return sent;
   const finish = await graphCall({ method: 'POST', path, params: finishParams(videoId), auth: input.auth }, finishAnswer);
   return finish.ok ? metaOk({ videoId, finished: finish.value }) : finish;
@@ -249,9 +249,8 @@ export type InstagramReelFields = {
 export type InstagramReelInput = InstagramReelFields & {
   readonly instagramId: string;
   readonly auth: MetaAuth;
-  readonly clip: ClipBytes;
-  /** The same clip opened again: for a second send when Meta refuses the file (ISSUES BUG-32), and to go on from what Meta holds (BUG-61). */
-  readonly reopen: Reopen;
+  /** The clip as Meta's upload takes it; sent once more when Meta refuses the file (ISSUES BUG-32). */
+  readonly source: MetaSource;
   readonly caption: string;
 };
 
@@ -293,25 +292,25 @@ export async function startInstagramReel(input: InstagramReelInput): Promise<Met
  * Meta) ends it.
  */
 export async function startInstagramContainer(
-  input: { readonly instagramId: string; readonly auth: MetaAuth; readonly clip: ClipBytes; readonly reopen: Reopen },
+  input: { readonly instagramId: string; readonly auth: MetaAuth; readonly source: MetaSource },
   params: Record<string, string>,
 ): Promise<MetaResult<InstagramStart>> {
   if (!GRAPH_ID.test(input.instagramId)) {
-    await release(input.clip);
+    await releaseSource(input.source);
     return metaFail({ kind: 'malformed', detail: 'An Instagram id was not one.' });
   }
   const created = await graphCall({ method: 'POST', path: `/${input.instagramId}/media`, params, auth: input.auth }, containerAnswer);
   if (!created.ok) {
-    await release(input.clip);
+    await releaseSource(input.source);
     return created;
   }
   const containerId = created.value.id;
-  const first = await uploadClip('ig-api-upload', containerId, input.auth, input.clip, input.reopen);
+  const first = await uploadClip('ig-api-upload', containerId, input.auth, input.source);
   if (first.ok) return metaOk({ containerId, refused: [], delivered: true });
   if (first.error.kind !== 'rejected') return metaFail(first.error);
-  const again = await input.reopen();
+  const again = await sourceAgain(input.source);
   if (!again) return metaOk({ containerId, refused: [first.error], delivered: false });
-  const second = await uploadClip('ig-api-upload', containerId, input.auth, again, input.reopen);
+  const second = await uploadClip('ig-api-upload', containerId, input.auth, again);
   return metaOk({ containerId, refused: second.ok ? [first.error] : [first.error, second.error], delivered: second.ok });
 }
 

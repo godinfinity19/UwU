@@ -2,10 +2,9 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import type { ClipBytes, Reopen } from '@/lib/publishing/clip-bytes';
-
 import { metaOk, type MetaAuth, type MetaResult } from './graph';
 import { startInstagramContainer, throughPageDoor, type InstagramStart, type PageDoorClip } from './reels';
+import type { MetaSource } from './rupload';
 
 /**
  * ── A clip as a story, on a Facebook Page and on Instagram (StoryX) ──────────
@@ -19,8 +18,9 @@ import { startInstagramContainer, throughPageDoor, type InstagramStart, type Pag
  *   · an Instagram story: a container with `media_type=STORIES` for a resumable upload, the bytes to
  *     `rupload.facebook.com/ig-api-upload`, then `media_publish` once its `status_code` is `FINISHED`, as a Reel's.
  *     Stickers (a link among them), collaborators and alt text are not taken on a story.
- * The bytes come from the engine as a stream and go on as one; nothing here hands out a URL. How long a story may run
- * is written once, with every platform's limits (`publishing/options/limits.ts` `STORY`).
+ * The clip goes as Meta's upload takes it (`rupload.ts`): its bytes from the engine as a stream, or, for one no request
+ * may carry, an address Meta fetches it from (ADR-172). How long a story may run is written once, with every
+ * platform's limits (`publishing/options/limits.ts` `STORY`).
  */
 
 const finishAnswer = z.object({
@@ -51,9 +51,8 @@ export async function publishPageStory(input: PageStoryInput): Promise<MetaResul
 export type InstagramStoryInput = {
   readonly instagramId: string;
   readonly auth: MetaAuth;
-  readonly clip: ClipBytes;
-  /** the same clip opened again: for a second send when Meta refuses the file (BUG-32), and to go on from what Meta holds (BUG-61) */
-  readonly reopen: Reopen;
+  /** the clip as Meta's upload takes it; sent once more when Meta refuses the file (BUG-32) */
+  readonly source: MetaSource;
   readonly aiLabel?: boolean;
 };
 

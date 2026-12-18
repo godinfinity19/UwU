@@ -8,7 +8,7 @@ import type { StoryDelivery, StoryOptions } from '../options/types';
 
 import { facebookChannel } from './facebook';
 import { instagramChannel, logRefusals } from './instagram';
-import { keptUnder, metaAuthFor, openClip, refused } from './shared';
+import { keptUnder, metaAuthFor, metaSourceFor, refused } from './shared';
 import type { Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
@@ -52,23 +52,25 @@ function storyChannel(
 }
 
 /** A Page story: its video, once up, is asked about as a Page Reel's. */
-async function sendPageStory({ orgId, account, clip, settle }: SendStep, options: StoryOptions): Promise<PublishOutcome> {
+async function sendPageStory(step: SendStep, options: StoryOptions): Promise<PublishOutcome> {
+  const { orgId, account, settle } = step;
   const auth = metaAuthFor(account);
   if (!auth) return settle('failed', 'pub.err.notSetUp');
-  const bytes = await openClip(clip);
-  if (!bytes) return settle('failed', 'pub.err.clip');
-  const sent = await publishPageStory({ pageId: account.externalId, auth, clip: bytes, reopen: () => openClip(clip), aiLabel: options.aiLabel });
+  const source = await metaSourceFor(step);
+  if (!source) return settle('failed', 'pub.err.clip');
+  const sent = await publishPageStory({ pageId: account.externalId, auth, source, aiLabel: options.aiLabel });
   if (!sent.ok) return refused(orgId, account, sent.error, settle);
   return settle('processing', null, { external_id: sent.value.videoId });
 }
 
 /** An Instagram story's container, made and sent; publishing it follows once Meta has processed it. */
-async function sendInstagramStory({ orgId, account, clip, settle }: SendStep, options: StoryOptions): Promise<PublishOutcome> {
+async function sendInstagramStory(step: SendStep, options: StoryOptions): Promise<PublishOutcome> {
+  const { orgId, account, settle } = step;
   const auth = metaAuthFor(account);
   if (!auth) return settle('failed', 'pub.err.notSetUp');
-  const bytes = await openClip(clip);
-  if (!bytes) return settle('failed', 'pub.err.clip');
-  const sent = await startInstagramStory({ instagramId: account.externalId, auth, clip: bytes, reopen: () => openClip(clip), aiLabel: options.aiLabel });
+  const source = await metaSourceFor(step);
+  if (!source) return settle('failed', 'pub.err.clip');
+  const sent = await startInstagramStory({ instagramId: account.externalId, auth, source, aiLabel: options.aiLabel });
   if (!sent.ok) return refused(orgId, account, sent.error, settle);
   logRefusals(sent.value);
   return settle('processing', null, { container_id: sent.value.containerId });

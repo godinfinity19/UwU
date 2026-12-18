@@ -1,4 +1,4 @@
-import { toBase64Url } from './base64url'
+import { toBase64Url } from '../crypto/base64url'
 import { sameText } from './compare'
 
 /**

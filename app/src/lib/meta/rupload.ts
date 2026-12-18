@@ -3,8 +3,7 @@ import 'server-only';
 import { z } from 'zod';
 
 import { readCappedText } from '@/lib/net/capped-body';
-import { endedAfter, release, sendResumable, sized, type ClipBytes, type Reopen, type StretchAnswer } from '@/lib/publishing/clip-bytes';
-import { platformLogLine } from '@/lib/publishing/platform-error';
+import { release, REQUEST_BYTES_MAX, sendResumable, sized, type ClipBytes, type Reopen, type StretchAnswer } from '@/lib/publishing/clip-bytes';
 import { oneLine } from '@/lib/text';
 
 import {
@@ -16,32 +15,48 @@ import {
   metaFail,
   metaOk,
   type MetaAuth,
-  type MetaError,
   type MetaResult,
 } from './graph';
 
 /**
- * ── A clip's bytes into Meta's resumable upload (`rupload.facebook.com`) ─────
+ * ── A clip into Meta's resumable upload (`rupload.facebook.com`) ─────────────
  *
  * The one door every Meta video goes through (`reels.ts`, `stories.ts`): a Facebook video's (`video-upload`) and an
- * Instagram container's (`ig-api-upload`). The bytes come from the engine as a stream and go on as one, never held
- * whole: in one request when they fit in one; past that, in requests cut once their stretch has left, each going on
- * from what Meta holds (BUG-61). Nothing here hands out a URL.
+ * Instagram container's (`ig-api-upload`). A clip one request can carry goes as its bytes, streamed from the engine in
+ * that request and never held whole. A larger one goes as an address of ours Meta fetches it from itself (ADR-172): no
+ * request of ours may carry more than 95 MiB, and Meta keeps no byte of a request the Worker cuts (BUG-61).
  */
 
 const RUPLOAD_ORIGIN = 'https://rupload.facebook.com';
-/** How long one request of a clip's upload may take: up to 95 MiB at a slow link, never an hour. */
+/** How long one request of an upload may take: up to 95 MiB at a slow link, or Meta fetching a clip, never an hour. */
 const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 
 /** Meta's two doors of its resumable upload: a Facebook video's, and an Instagram container's. */
 export type UploadDoor = 'video-upload' | 'ig-api-upload';
 
 /**
- * How an upload past one request waits on Meta: `drainMs` for a stretch's last bytes to reach Meta before its request
- * is cut, then a read of what Meta holds after each of `readWaitsMs`, until it holds the stretch.
+ * What a Meta upload sends (ADR-172): a clip's bytes from the engine, with the same clip opened again for a second send
+ * or to go on from what Meta holds; or an address Meta fetches the clip from itself (`clip-fetch.ts`).
  */
-export type UploadTiming = { readonly drainMs: number; readonly readWaitsMs: readonly number[] };
-const UPLOAD_TIMING: UploadTiming = { drainMs: 2_000, readWaitsMs: [3_000, 5_000, 10_000] };
+export type MetaSource =
+  | { readonly kind: 'bytes'; readonly clip: ClipBytes; readonly reopen: Reopen }
+  | { readonly kind: 'address'; readonly url: string };
+
+/** A source let go of without being sent: a clip's stream is cancelled; an address holds nothing open. */
+export async function releaseSource(source: MetaSource): Promise<void> {
+  if (source.kind === 'bytes') await release(source.clip);
+}
+
+/** The same source for a second send: the clip opened again from the engine, or the same address; null when it cannot be. */
+export async function sourceAgain(source: MetaSource): Promise<MetaSource | null> {
+  if (source.kind === 'address') return source;
+  const clip = await source.reopen();
+  return clip ? { kind: 'bytes', clip, reopen: source.reopen } : null;
+}
+
+/** How long a lost request waits on Meta: a read of what it holds after each of `readWaitsMs`, until it holds the clip. */
+export type UploadTiming = { readonly readWaitsMs: readonly number[] };
+const UPLOAD_TIMING: UploadTiming = { readWaitsMs: [3_000, 5_000, 10_000] };
 
 /** The upload's own success, as its pages write it: `{"success":true,"message":"Upload successful."}`. */
 const uploaded = z.object({ success: z.literal(true) });
@@ -77,9 +92,6 @@ const HELD_AT_META: Record<UploadDoor, (id: string, auth: MetaAuth) => Promise<M
   },
 };
 
-/** Refusals of a request after which Meta is asked what it holds: of its file (`debug_info`), or in a shape not read. */
-const FILE_REFUSALS: ReadonlySet<MetaError['kind']> = new Set(['rejected', 'malformed']);
-
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 function jsonOf(text: string): unknown {
@@ -114,95 +126,100 @@ async function uploadAnswerOf(res: Response): Promise<MetaResult<void>> {
   return metaFail({ kind: 'malformed', detail: `Meta answered the upload with neither a success nor a refusal: ${oneLine(read.text)}` });
 }
 
-/** One request of an upload: where it went, and the stretch of the clip it ran over. */
-type Request = { readonly door: UploadDoor; readonly id: string; readonly auth: MetaAuth; readonly total: number; readonly from: number; readonly end: number };
+/** One request of an upload: where it went, and the part of the clip it carried, from its `offset` to the clip's end. */
+type Request = { readonly door: UploadDoor; readonly id: string; readonly auth: MetaAuth; readonly total: number; readonly from: number };
 
 /**
- * How a request stopped short of Meta's answer: `cut` on purpose once its stretch had left, `lost` on the way (the
- * request that carries the clip's end, BUG-61), or `refused` for its file. `thrown` is what the fetch or the answer's
- * read failed with, kept for the log: whether a cut request failed with our end or the network's is not known ahead.
+ * What Meta holds after a request that was lost on the way, or whose answer the network cut off: read after each wait
+ * until it holds the clip, as Meta's pages describe resuming an upload from the count they show (read 2026-12-17).
+ * Meta holding the whole clip is the upload done, whatever happened to the answer; holding more than before, the next
+ * request goes on from there; moved no further, the upload stops in words that say what Meta holds and what the request
+ * met, as the network's failure.
  */
-type Stopped =
-  | { readonly kind: 'cut' | 'lost'; readonly thrown: string }
-  | { readonly kind: 'refused'; readonly refusal: MetaError };
-
-function stoppedWords(stopped: Stopped): string {
-  if (stopped.kind === 'refused') return `Meta answered ${platformLogLine(stopped.refusal)}`;
-  return stopped.kind === 'cut' ? `it was cut once its stretch had left (${stopped.thrown})` : `it was lost on the way (${stopped.thrown})`;
-}
-
-/**
- * What Meta holds after a request that stopped short of its answer: read after each wait until it holds the stretch,
- * as Meta's pages describe resuming an upload from the count they show (read 2026-12-17). Meta holding the whole clip
- * is the upload done, whatever happened to the answer; holding more than before, the next request goes on from there;
- * moved no further, the upload stops in words that say what Meta holds and what the request met, as the network's
- * failure when it was lost on the way.
- */
-async function heldAfter(request: Request, timing: UploadTiming, stopped: Stopped): Promise<StretchAnswer<void>> {
+async function heldAfter(request: Request, timing: UploadTiming, thrown: string): Promise<StretchAnswer<void>> {
   let held: Held = { bytes: 0, phase: 'unread' };
   for (const wait of timing.readWaitsMs) {
     await pause(wait);
     const read = await HELD_AT_META[request.door](request.id, request.auth);
     if (!read.ok) return { kind: 'failed', error: { ...read.error, detail: `Meta’s count could not be read after a request from byte ${request.from}: ${read.error.detail}` } };
     held = read.value;
-    if (held.bytes >= request.end) break;
+    if (held.bytes >= request.total) return { kind: 'done', value: undefined };
   }
-  if (held.bytes >= request.total) return { kind: 'done', value: undefined };
   if (held.bytes > request.from) return { kind: 'kept', kept: held.bytes };
-  const carried = request.end - request.from;
+  const carried = request.total - request.from;
   return {
     kind: 'failed',
     error: {
-      kind: stopped.kind === 'lost' ? 'unreachable' : 'malformed',
-      detail: `Meta holds ${held.bytes} of ${request.total} bytes (uploading phase ${held.phase}) after a request from byte ${request.from} that carried ${carried}; ${stoppedWords(stopped)}.`,
+      kind: 'unreachable',
+      detail: `Meta holds ${held.bytes} of ${request.total} bytes (uploading phase ${held.phase}) after a request from byte ${request.from} that carried ${carried}; it was lost on the way (${thrown}).`,
     },
   };
 }
 
 /**
  * One request into Meta's resumable upload, from its first byte (`offset`) to the clip's end (`file_size`), as Meta's
- * pages show every request: one that ends short of the file is refused (`PartialRequestError`), and on 2026-12-17 one
- * of 99,614,720 bytes left nothing to go on from (BUG-61). A request that would carry more than one may is cut once its
- * stretch has left, as a network would cut it, and Meta is asked what it holds; the next request goes on from there.
- * The request that carries the clip's end is asked about the same way when the network loses it or its answer (the
- * second request of a 144,079,417-byte clip ended so on 2026-12-17): Meta may hold the whole clip by then.
+ * pages show every request: one that ends short of the file is refused (`PartialRequestError`). When the network loses
+ * it, or cuts its answer off, Meta is asked what it holds: it may hold the whole clip by then.
  */
-async function postStretch(door: UploadDoor, id: string, auth: MetaAuth, total: number, stretch: ClipBytes, from: number, timing: UploadTiming): Promise<StretchAnswer<void>> {
-  const end = from + stretch.length;
-  const last = end === total;
-  const request: Request = { door, id, auth, total, from, end };
+async function postBytes(door: UploadDoor, id: string, auth: MetaAuth, total: number, part: ClipBytes, from: number, timing: UploadTiming): Promise<StretchAnswer<void>> {
+  const request: Request = { door, id, auth, total, from };
   let res: Response;
   try {
     const init: RequestInit & { duplex: 'half' } = {
       method: 'POST',
       headers: { authorization: `OAuth ${auth.token}`, offset: String(from), file_size: String(total), 'content-type': 'application/octet-stream' },
-      body: sized(last ? stretch : endedAfter(stretch, total - from, timing.drainMs)),
+      body: sized(part),
       redirect: 'manual',
       signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
       duplex: 'half',
     };
     res = await fetch(`${RUPLOAD_ORIGIN}/${door}/${GRAPH_VERSION}/${id}`, init);
   } catch (error) {
-    return heldAfter(request, timing, { kind: last ? 'lost' : 'cut', thrown: error instanceof Error ? oneLine(error.message) : 'upload failed' });
+    return heldAfter(request, timing, error instanceof Error ? oneLine(error.message) : 'upload failed');
   }
   const answer = await uploadAnswerOf(res);
-  if (answer.ok) return last ? { kind: 'done', value: undefined } : { kind: 'failed', error: { kind: 'malformed', detail: `Meta said the upload was whole at byte ${end} of ${total}.` } };
+  if (answer.ok) return { kind: 'done', value: undefined };
   // an answer the network cut off is a request lost on the way: Meta is asked what it holds, as after a throw
-  if (answer.error.kind === 'unreachable') return heldAfter(request, timing, { kind: last ? 'lost' : 'cut', thrown: answer.error.detail });
-  if (last || !FILE_REFUSALS.has(answer.error.kind)) return { kind: 'failed', error: answer.error };
-  return heldAfter(request, timing, { kind: 'refused', refusal: answer.error });
+  if (answer.error.kind === 'unreachable') return heldAfter(request, timing, answer.error.detail);
+  return { kind: 'failed', error: answer.error };
 }
 
 /**
- * A clip's bytes into Meta's resumable upload: in one request when they fit in one, as Meta's pages show it, and
- * otherwise in requests cut once their stretch has left, each going on from what Meta holds, the clip read again
- * (`reopen`) when Meta holds less than a request carried (`sendResumable`, BUG-61). A clip that will not be sent is
- * let go.
+ * A clip Meta fetches itself (ADR-172): the address in `file_url` and no body, as both doors' pages show a hosted file
+ * ("Upload a public hosted video" on Instagram's, "Upload a Hosted File" on Facebook Reels', read 2026-12-17). Meta
+ * answers it as it answers bytes.
  */
-export async function uploadClip(door: UploadDoor, id: string, auth: MetaAuth, clip: ClipBytes, reopen: Reopen, timing: UploadTiming = UPLOAD_TIMING): Promise<MetaResult<void>> {
+async function postAddress(door: UploadDoor, id: string, auth: MetaAuth, url: string): Promise<MetaResult<void>> {
+  let res: Response;
+  try {
+    res = await fetch(`${RUPLOAD_ORIGIN}/${door}/${GRAPH_VERSION}/${id}`, {
+      method: 'POST',
+      headers: { authorization: `OAuth ${auth.token}`, file_url: url },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+    });
+  } catch (error) {
+    return metaFail({ kind: 'unreachable', detail: `Meta could not be asked to fetch the clip: ${error instanceof Error ? oneLine(error.message) : 'request failed'}` });
+  }
+  return uploadAnswerOf(res);
+}
+
+/**
+ * A clip into Meta's resumable upload: an address Meta fetches it from, or its bytes in one request, which is asked
+ * about at Meta when it is lost and goes on from what Meta holds, the clip read again (`sendResumable`). Bytes past
+ * what one request may carry are refused before any leaves: such a clip goes as an address (`metaSourceFor`). A clip
+ * that will not be sent is let go.
+ */
+export async function uploadClip(door: UploadDoor, id: string, auth: MetaAuth, source: MetaSource, timing: UploadTiming = UPLOAD_TIMING): Promise<MetaResult<void>> {
   if (!GRAPH_ID.test(id)) {
-    await release(clip);
+    await releaseSource(source);
     return metaFail({ kind: 'malformed', detail: 'Meta gave an upload id that is not one.' });
   }
-  return sendResumable(clip, (stretch, from) => postStretch(door, id, auth, clip.length, stretch, from, timing), reopen);
+  if (source.kind === 'address') return postAddress(door, id, auth, source.url);
+  const { clip, reopen } = source;
+  if (clip.length > REQUEST_BYTES_MAX) {
+    await release(clip);
+    return metaFail({ kind: 'malformed', detail: `A clip of ${clip.length} bytes goes to Meta as an address: no request may carry more than ${REQUEST_BYTES_MAX}.` });
+  }
+  return sendResumable(clip, (part, from) => postBytes(door, id, auth, clip.length, part, from, timing), reopen);
 }

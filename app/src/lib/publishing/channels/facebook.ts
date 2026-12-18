@@ -9,13 +9,12 @@ import type { MetaAuth, MetaResult } from '@/lib/meta/graph';
 import { pageVideoProgress, publishPageVideo } from '@/lib/meta/page-videos';
 import { deleteReel, pageReelProgress, publishPageReel, reelPermalink, type ReelState } from '@/lib/meta/reels';
 
-import type { ClipBytes, Reopen } from '../clip-bytes';
 import { facebookDoor, withHashtags, type FacebookDoor } from '../options/compose';
 import type { FacebookOptions } from '../options/types';
 import { platformLogLine } from '../platform-error';
 import { settlePublication } from '../publications';
 
-import { iso, keptUnder, metaAuthFor, notTakenDown, openClip, refused, unread } from './shared';
+import { iso, keptUnder, metaAuthFor, metaSourceFor, notTakenDown, openClip, refused, unread } from './shared';
 import type { AdvanceStep, Covers, Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
@@ -37,10 +36,13 @@ const keptDoor = z.object({ door: z.enum(['reel', 'video']) });
 const doorOf = (kept: unknown): FacebookDoor => keptUnder(kept, 'facebook', keptDoor)?.door ?? 'reel';
 
 /**
- * What a Page's door hands back once it has the clip: the video's id at Meta. `reopen` opens the clip again, for a
- * Reel's upload that goes on from what Meta holds (BUG-61).
+ * A Page's door: the clip as the door takes it (`open`: a Reel's as Meta's upload takes it, a Page video's as its
+ * bytes), and what the door hands back once it has the clip: the video's id at Meta.
  */
-type ThroughDoor = (auth: MetaAuth, clip: ClipBytes, reopen: Reopen) => Promise<MetaResult<{ videoId: string }>>;
+type ThroughDoor<S> = {
+  readonly open: (step: SendStep) => Promise<S | null>;
+  readonly send: (auth: MetaAuth, source: S) => Promise<MetaResult<{ videoId: string }>>;
+};
 
 /**
  * A cover laid on a Page Reel or Page video, through the Video Thumbnails edge both are videos to. Its failure never
@@ -56,13 +58,13 @@ async function applyCover(videoId: string, image: Uint8Array | null, auth: MetaA
 }
 
 /** The clip through one of the Page's doors, then its cover; `held` when Meta keeps it until its time. */
-async function throughPage(step: SendStep, held: boolean, cover: Uint8Array | null, send: ThroughDoor): Promise<PublishOutcome> {
-  const { orgId, account, clip, settle } = step;
+async function throughPage<S>(step: SendStep, held: boolean, cover: Uint8Array | null, door: ThroughDoor<S>): Promise<PublishOutcome> {
+  const { orgId, account, settle } = step;
   const auth = metaAuthFor(account);
   if (!auth) return settle('failed', 'pub.err.notSetUp');
-  const bytes = await openClip(clip);
-  if (!bytes) return settle('failed', 'pub.err.clip');
-  const sent = await send(auth, bytes, () => openClip(clip));
+  const source = await door.open(step);
+  if (!source) return settle('failed', 'pub.err.clip');
+  const sent = await door.send(auth, source);
   if (!sent.ok) return refused(orgId, account, sent.error, settle);
   const note = await applyCover(sent.value.videoId, cover, auth);
   return settle(held ? 'scheduled' : 'processing', note, { external_id: sent.value.videoId });
@@ -71,35 +73,39 @@ async function throughPage(step: SendStep, held: boolean, cover: Uint8Array | nu
 /** A Page Reel now, as a draft, or held by Meta until its time; then its cover. */
 async function sendToPage(step: SendStep, options: FacebookOptions, words: string, at: number | null, cover: Uint8Array | null): Promise<PublishOutcome> {
   const state: ReelState = options.draft ? 'DRAFT' : at !== null ? 'SCHEDULED' : 'PUBLISHED';
-  return throughPage(step, state === 'SCHEDULED', cover, (auth, clip, reopen) =>
-    publishPageReel({
-      pageId: step.account.externalId,
-      auth,
-      clip,
-      reopen,
-      description: words,
-      state,
-      title: options.title || undefined,
-      scheduledAt: at ?? undefined,
-      audience: { countries: options.countries, minAge: options.minAge },
-      aiLabel: options.aiLabel,
-    }),
-  );
+  return throughPage(step, state === 'SCHEDULED', cover, {
+    open: metaSourceFor,
+    send: (auth, source) =>
+      publishPageReel({
+        pageId: step.account.externalId,
+        auth,
+        source,
+        description: words,
+        state,
+        title: options.title || undefined,
+        scheduledAt: at ?? undefined,
+        audience: { countries: options.countries, minAge: options.minAge },
+        aiLabel: options.aiLabel,
+      }),
+  });
 }
 
 /** A clip a Reel refuses, as a video on the Page now or held by Meta until its time; then its cover (PRD-37). */
 async function sendPageVideo(step: SendStep, options: FacebookOptions, words: string, at: number | null, cover: Uint8Array | null): Promise<PublishOutcome> {
-  return throughPage(step, at !== null, cover, (auth, clip) =>
-    publishPageVideo({
-      pageId: step.account.externalId,
-      auth,
-      clip,
-      description: words,
-      title: options.title || undefined,
-      scheduledAt: at ?? undefined,
-      audience: { countries: options.countries, minAge: options.minAge },
-    }),
-  );
+  return throughPage(step, at !== null, cover, {
+    // a Page video goes in windows of its own size (`page-videos.ts`), so it takes the clip's bytes whatever its size
+    open: ({ clip }) => openClip(clip),
+    send: (auth, clip) =>
+      publishPageVideo({
+        pageId: step.account.externalId,
+        auth,
+        clip,
+        description: words,
+        title: options.title || undefined,
+        scheduledAt: at ?? undefined,
+        audience: { countries: options.countries, minAge: options.minAge },
+      }),
+  });
 }
 
 /**
@@ -108,6 +114,7 @@ async function sendPageVideo(step: SendStep, options: FacebookOptions, words: st
  */
 async function testOnPage(step: SendStep, options: FacebookOptions, words: string, at: number | null, covers: Covers): Promise<PublishOutcome> {
   const { orgId, account, clip, settle } = step;
+  // every version is a Reel of the same clip: its bytes, or one address Meta fetches it from for each (ADR-172)
   const test = options.abTest;
   if (!test) return settle('failed', 'pub.err.noOptions');
   const auth = metaAuthFor(account);
@@ -123,13 +130,12 @@ async function testOnPage(step: SendStep, options: FacebookOptions, words: strin
   const ids: string[] = [];
   let note: MessageKey | null = null;
   for (const version of versions) {
-    const bytes = await openClip(clip);
-    if (!bytes) return settle('failed', 'pub.err.clip');
+    const source = await metaSourceFor(step);
+    if (!source) return settle('failed', 'pub.err.clip');
     const sent = await publishPageReel({
       pageId: account.externalId,
       auth,
-      clip: bytes,
-      reopen: () => openClip(clip),
+      source,
       description: version.description,
       state: 'DRAFT',
       title: version.title || undefined,
