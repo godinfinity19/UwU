@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { SITE_PAGES } from '@/lib/site-paths'
+import { CLIP_FETCH_PATH, SITE_PAGES } from '@/lib/site-paths'
 
 import { SITE_ORIGIN, SITE_PATHS, isUnindexed, robotsFor, siteUrl, sitemapEntries } from './crawlers'
+
+/** `robots.txt` on a host that is not the site: Meta's fetcher may reach a clip's address there, nothing else may reach anything. */
+const CLOSED = `User-Agent: facebookexternalhit\nAllow: ${CLIP_FETCH_PATH}/\nDisallow: /\n\nUser-Agent: *\nDisallow: /\n\n`
 
 /** The file Next writes from `robotsFor` — the same serializer the route uses. */
 async function robotsText(host: string): Promise<string> {
@@ -37,13 +40,25 @@ describe('robots.txt', () => {
 
   it('closes the dashboard host and names no sitemap there', async () => {
     const text = await robotsText('dashboard.uwumat9.com')
-    expect(text).toBe('User-Agent: *\nDisallow: /\n\n')
+    expect(text).toBe(CLOSED)
   })
 
   it('closes every host that is not the site: a development deployment, a look-alike, a local run', async () => {
     for (const host of NOT_THE_SITE) {
-      expect(await robotsText(host), host).toBe('User-Agent: *\nDisallow: /\n\n')
+      expect(await robotsText(host), host).toBe(CLOSED)
     }
+  })
+
+  /**
+   * Meta's pages (read 2026-12-17): the API refuses a hosted file whose site keeps `facebookexternalhit/1.1` out in its
+   * robots.txt. Its group names the clip addresses alone, and the longest path wins (RFC 9309), so Meta's fetcher may
+   * reach a clip it was handed and nothing else, and every other crawler still nothing.
+   */
+  it('lets Meta’s fetcher reach the addresses it fetches a clip from on a host that is not the site, and nothing else', async () => {
+    const text = await robotsText('dashboard.uwumat9.com')
+    expect(text).toContain(`User-Agent: facebookexternalhit\nAllow: ${CLIP_FETCH_PATH}/\nDisallow: /\n`)
+    expect(text).toContain('User-Agent: *\nDisallow: /\n')
+    expect(text.match(/^Allow:/gm)).toHaveLength(1)
   })
 
   it('maps the site under www too, whatever the case of the host', async () => {

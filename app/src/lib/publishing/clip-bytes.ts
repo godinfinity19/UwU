@@ -64,36 +64,6 @@ export type Reopen = () => Promise<ClipBytes | null>;
 /** How many sends past its stretches one upload may take, each going on from what the platform holds. */
 const RESUMES_MAX = 3;
 
-/** A request ended on purpose once the stretch it carried had left, so the platform is asked what it holds (BUG-61). */
-export class StretchEnded extends Error {
-  constructor() {
-    super('The request was ended once its stretch had left.');
-    this.name = 'StretchEnded';
-  }
-}
-
-/**
- * A request's body declared as `declared` bytes that carries only `stretch`: once the stretch has left and had
- * `drainMs` to reach the platform, the body fails, which ends the request as a cut network would. For an upload that
- * refuses a request ending before the file does and resumes one that was cut (Meta's, BUG-61).
- */
-export function endedAfter(stretch: ClipBytes, declared: number, drainMs: number): ClipBytes {
-  const reader = stretch.body.getReader();
-  const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const read = await reader.read();
-      if (!read.done) {
-        controller.enqueue(read.value);
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, drainMs));
-      controller.error(new StretchEnded());
-    },
-    cancel: (reason) => reader.cancel(reason),
-  });
-  return { body, length: declared };
-}
-
 /**
  * The clip read a stretch at a time: `next` is a stream of the clip's next bytes, read from the engine as the platform
  * reads it and never held, the bytes read past its end kept for the stretch after it. `failure` is what the engine's

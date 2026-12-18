@@ -10,13 +10,17 @@ import {
   reelStateOf,
   startInstagramReel,
 } from './reels'
-import type { ClipBytes } from '@/lib/publishing/clip-bytes'
+import type { MetaSource } from './rupload'
+import type { ClipBytes, Reopen } from '@/lib/publishing/clip-bytes'
 
 /**
  * A fake `fetch` plays Meta. What is pinned: the three steps of a Page Reel and the container of an Instagram
  * Reel in Meta's documented order, the clip's exact bytes sent once with its declared length and the Page's
  * token, nothing sent after a refusal, and a clip that will not be sent let go so the engine's read of it ends.
  */
+
+/** A clip's bytes as Meta's upload takes them (ADR-172), and the same clip opened again. */
+const bytes = (clip: ClipBytes, reopen: Reopen): MetaSource => ({ kind: 'bytes', clip, reopen })
 
 type Call = { url: URL; init: RequestInit | undefined; body: string | Uint8Array | null }
 let calls: Call[]
@@ -85,7 +89,7 @@ describe('publishPageReel', () => {
       const phase = calls.at(-1) ? formOf(calls.at(-1)).get('upload_phase') : null
       return phase === 'start' ? json({ video_id: '555', upload_url: 'https://rupload.facebook.com/video-upload/v25.0/555' }) : json({ success: true })
     })
-    const answer = await publishPageReel({ pageId: '1234', auth, clip: clipOf([1, 2, 3, 4, 5]), reopen: noReopen, description: 'hello', state: 'DRAFT' })
+    const answer = await publishPageReel({ pageId: '1234', auth, source: bytes(clipOf([1, 2, 3, 4, 5]), noReopen), description: 'hello', state: 'DRAFT' })
     expect(answer).toEqual({ ok: true, value: { videoId: '555' } })
     expect(calls.map((call) => call.url.origin + call.url.pathname)).toEqual([
       'https://graph.facebook.com/v25.0/1234/video_reels',
@@ -109,7 +113,7 @@ describe('publishPageReel', () => {
   it('uploads nothing after a refused start, and lets the clip go', async () => {
     respond(() => json({ error: { message: 'Requires pages_manage_posts', code: 200 } }, 403))
     const { clip, released } = streamingClip()
-    const answer = await publishPageReel({ pageId: '1234', auth, clip, reopen: noReopen, description: '', state: 'PUBLISHED' })
+    const answer = await publishPageReel({ pageId: '1234', auth, source: bytes(clip, noReopen), description: '', state: 'PUBLISHED' })
     expect(answer).toMatchObject({ ok: false, error: { kind: 'permission' } })
     expect(calls).toHaveLength(1)
     expect(released()).toBe(true)
@@ -121,7 +125,7 @@ describe('publishPageReel', () => {
         ? json({ error: { message: 'Upload failed', code: 1363030 } }, 400)
         : json({ video_id: '555' }),
     )
-    const answer = await publishPageReel({ pageId: '1234', auth, clip: clipOf([1, 2]), reopen: noReopen, description: '', state: 'PUBLISHED' })
+    const answer = await publishPageReel({ pageId: '1234', auth, source: bytes(clipOf([1, 2]), noReopen), description: '', state: 'PUBLISHED' })
     expect(answer).toMatchObject({ ok: false, error: { kind: 'rejected' } })
     expect(calls).toHaveLength(2)
   })
@@ -129,7 +133,7 @@ describe('publishPageReel', () => {
   it('refuses a Page id that is not a number without calling Meta', async () => {
     respond(() => json({ video_id: '1' }))
     const { clip, released } = streamingClip()
-    expect((await publishPageReel({ pageId: '12/34', auth, clip, reopen: noReopen, description: '', state: 'PUBLISHED' })).ok).toBe(false)
+    expect((await publishPageReel({ pageId: '12/34', auth, source: bytes(clip, noReopen), description: '', state: 'PUBLISHED' })).ok).toBe(false)
     expect(calls).toHaveLength(0)
     expect(released()).toBe(true)
   })
@@ -229,7 +233,7 @@ describe('an Instagram Reel', () => {
 
   it('opens a resumable Reels container shown in the feed too, then uploads the clip to it', async () => {
     respond((url) => (url.hostname === 'rupload.facebook.com' ? json({ success: true, message: 'Upload successful.' }) : json({ id: '9001' })))
-    const answer = await startInstagramReel({ instagramId: '17841', auth, clip: clipOf([7, 8, 9]), reopen: unused, caption: 'caption #tag' })
+    const answer = await startInstagramReel({ instagramId: '17841', auth, source: bytes(clipOf([7, 8, 9]), unused), caption: 'caption #tag' })
     expect(answer).toEqual({ ok: true, value: { containerId: '9001', refused: [], delivered: true } })
     const container = formOf(calls[0])
     expect(calls[0]?.url.pathname).toBe('/v25.0/17841/media')
@@ -246,7 +250,7 @@ describe('an Instagram Reel', () => {
   it('sends the clip again to the same container when Meta refuses its file, and keeps the second send', async () => {
     instagramAnswers(json(NOT_PROCESSED, 400), json({ success: true, message: 'Upload successful.' }))
     const reopen = vi.fn(() => Promise.resolve(clipOf([7, 8, 9])))
-    const answer = await startInstagramReel({ instagramId: '17841', auth, clip: clipOf([7, 8, 9]), reopen, caption: '' })
+    const answer = await startInstagramReel({ instagramId: '17841', auth, source: bytes(clipOf([7, 8, 9]), reopen), caption: '' })
     expect(answer).toEqual({ ok: true, value: { containerId: '9001', refused: [notProcessed], delivered: true } })
     expect(reopen).toHaveBeenCalledTimes(1)
     expect(calls.map((call) => call.url.href)).toEqual([
@@ -259,14 +263,14 @@ describe('an Instagram Reel', () => {
 
   it('keeps the container when Meta refuses its file twice, so the container’s own status decides', async () => {
     instagramAnswers(json(NOT_PROCESSED, 400), json(NOT_PROCESSED, 400))
-    const answer = await startInstagramReel({ instagramId: '17841', auth, clip: clipOf([1]), reopen: () => Promise.resolve(clipOf([1])), caption: '' })
+    const answer = await startInstagramReel({ instagramId: '17841', auth, source: bytes(clipOf([1]), () => Promise.resolve(clipOf([1]))), caption: '' })
     expect(answer).toEqual({ ok: true, value: { containerId: '9001', refused: [notProcessed, notProcessed], delivered: false } })
     expect(calls).toHaveLength(3)
   })
 
   it('keeps the container with Meta’s refusal when the clip cannot be opened again', async () => {
     instagramAnswers(json(NOT_PROCESSED, 400))
-    const answer = await startInstagramReel({ instagramId: '17841', auth, clip: clipOf([1]), reopen: unused, caption: '' })
+    const answer = await startInstagramReel({ instagramId: '17841', auth, source: bytes(clipOf([1]), unused), caption: '' })
     expect(answer).toEqual({ ok: true, value: { containerId: '9001', refused: [notProcessed], delivered: false } })
     expect(calls).toHaveLength(2)
   })
@@ -274,7 +278,7 @@ describe('an Instagram Reel', () => {
   it('sends once only when Meta refuses for a reason that is not the file', async () => {
     instagramAnswers(json({ error: { message: 'Error validating access token', code: 190 } }, 401))
     const reopen = vi.fn(() => Promise.resolve(clipOf([1])))
-    const answer = await startInstagramReel({ instagramId: '17841', auth, clip: clipOf([1]), reopen, caption: '' })
+    const answer = await startInstagramReel({ instagramId: '17841', auth, source: bytes(clipOf([1]), reopen), caption: '' })
     expect(answer).toEqual({ ok: false, error: { kind: 'expired', detail: 'Error validating access token' } })
     expect(reopen).not.toHaveBeenCalled()
     expect(calls).toHaveLength(2)

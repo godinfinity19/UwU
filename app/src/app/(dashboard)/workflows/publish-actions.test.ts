@@ -43,9 +43,12 @@ const state = vi.hoisted(() => ({
   tests: { createAbTest: vi.fn(), readAbTest: vi.fn() },
   stories: { publishPageStory: vi.fn(), startInstagramStory: vi.fn() },
   pinterest: { listPinterestBoards: vi.fn() },
+  /** the address Meta fetches a clip no request may carry from (ADR-172) */
+  clipAddress: vi.fn(async (subject: { n: number }) => `https://dashboard.example.com/api/clip-fetch/clip-${subject.n}.mp4?t=a-ticket`),
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined }));
+vi.mock('@/lib/publishing/clip-address', () => ({ clipAddress: state.clipAddress }));
 vi.mock('@/lib/live/publish', () => ({ publishLive: async (...told: unknown[]) => state.live(...told) }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
@@ -337,7 +340,7 @@ describe('publishClip', () => {
     expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'processing', key: null }] } });
     const sent = state.meta.publishPageReel.mock.calls[0]?.[0];
     expect(sent).toMatchObject({ pageId: '1234', auth: { token: 'page-token', appSecret: 'app-secret' }, description: 'hello', state: 'PUBLISHED' });
-    expect(sent.clip.length).toBe(5);
+    expect(sent.source).toMatchObject({ kind: 'bytes', clip: { length: 5 } });
     expect(rowsOf('publications')).toEqual([expect.objectContaining({ account_id: PAGE, clip_number: 1, status: 'processing', external_id: '555', caption: 'hello' })]);
     expectEveryQueryScoped();
   });
@@ -347,7 +350,7 @@ describe('publishClip', () => {
     state.engine.askForClip.mockImplementation(async () => ({ ok: true, value: { body: clipStream().value.body, length: null } }));
     const res = await publishClip(request({clip: 1, accountIds: [PAGE], caption: 'hello' }));
     expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'processing', key: null }] } });
-    expect(state.meta.publishPageReel.mock.calls[0]?.[0].clip.length).toBe(5);
+    expect(state.meta.publishPageReel.mock.calls[0]?.[0].source.clip.length).toBe(5);
   });
 
   it('keeps the length the engine declared over the size the run reported', async () => {
@@ -356,7 +359,7 @@ describe('publishClip', () => {
       value: { status: 'succeeded', finishedAt: '2026-11-13T10:15:00.000Z', error: null, progress: null, clips: [{ n: 1, seconds: 61.5, bytes: 999, checks: [] }], dropped: [] },
     });
     await publishClip(request({clip: 1, accountIds: [PAGE], caption: 'hello' }));
-    expect(state.meta.publishPageReel.mock.calls[0]?.[0].clip.length).toBe(5);
+    expect(state.meta.publishPageReel.mock.calls[0]?.[0].source.clip.length).toBe(5);
   });
 
   it('sends nothing when neither the engine nor the run says how long the clip is, and says why in the server’s log', async () => {
@@ -508,7 +511,7 @@ describe('publishClip', () => {
   it('opens the clip from the engine again when Instagram is sent it a second time', async () => {
     await publishClip(request({clip: 1, accountIds: [INSTAGRAM], caption: '' }));
     expect(state.engine.askForClip).toHaveBeenCalledTimes(1);
-    const reopened = await state.meta.startInstagramReel.mock.calls[0]?.[0].reopen();
+    const reopened = await state.meta.startInstagramReel.mock.calls[0]?.[0].source.reopen();
     expect(state.engine.askForClip).toHaveBeenCalledTimes(2);
     expect(reopened).toMatchObject({ length: 5 });
   });
@@ -516,9 +519,27 @@ describe('publishClip', () => {
   it('opens the clip from the engine again for a Page Reel whose upload goes on from what Meta holds (BUG-61)', async () => {
     await publishClip(request({clip: 1, accountIds: [PAGE], caption: '' }));
     expect(state.engine.askForClip).toHaveBeenCalledTimes(1);
-    const reopened = await state.meta.publishPageReel.mock.calls[0]?.[0].reopen();
+    const reopened = await state.meta.publishPageReel.mock.calls[0]?.[0].source.reopen();
     expect(state.engine.askForClip).toHaveBeenCalledTimes(2);
     expect(reopened).toMatchObject({ length: 5 });
+  });
+
+  /**
+   * Clip 1 of run 1126 (144,079,417 bytes) failed on Instagram four times (BUG-61): no request of ours may carry more
+   * than 95 MiB, and Meta keeps no byte of one the Worker cuts. A clip past that goes as an address Meta fetches it
+   * from (ADR-172), and the engine is not opened for the send.
+   */
+  it('hands Instagram a clip no request may carry as an address of this publication’s clip, without opening the engine', async () => {
+    state.engine.askAboutRun.mockResolvedValue({
+      ok: true,
+      value: { status: 'succeeded', finishedAt: '2026-12-16T10:15:00.000Z', error: null, progress: null, clips: [{ n: 1, seconds: 180, bytes: 144_079_417, checks: [] }], dropped: [] },
+    });
+    const res = await publishClip(request({ clip: 1, accountIds: [INSTAGRAM], caption: '' }));
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'processing', key: null }] } });
+    const [publication] = rowsOf('publications');
+    expect(state.clipAddress).toHaveBeenCalledWith({ orgId: ORG, publicationId: publication?.id, n: 1, bytes: 144_079_417 });
+    expect(state.meta.startInstagramReel.mock.calls[0]?.[0].source).toEqual({ kind: 'address', url: 'https://dashboard.example.com/api/clip-fetch/clip-1.mp4?t=a-ticket' });
+    expect(state.engine.askForClip).not.toHaveBeenCalled();
   });
 
   it('writes a clip that never reached Meta to the server’s log by its kind only', async () => {

@@ -6,18 +6,20 @@ import type { EngineError } from '@/lib/engines/port';
 import { metaSettings } from '@/lib/env';
 import type { MessageKey } from '@/lib/messages';
 import type { MetaAuth } from '@/lib/meta/graph';
+import type { MetaSource } from '@/lib/meta/rupload';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { askForClip, MAX_CLIP_BYTES } from '@/lib/templates/content-repost/engine';
 import { oneLine } from '@/lib/text';
 
 import { markExpired, type ReachableAccount } from '../accounts';
-import type { ClipBytes } from '../clip-bytes';
+import { clipAddress } from '../clip-address';
+import { REQUEST_BYTES_MAX, type ClipBytes } from '../clip-bytes';
 import { dropKeptCover } from '../kept-covers';
 import { platformErrorKey, platformLogLine, type PlatformError } from '../platform-error';
 import { waitUntil } from '../policy';
 import { sendBackToWait, settlePublication, WAITED_FOR_LIMIT, type Scheduled } from '../publications';
 
-import type { Clip, CoverToKeep, PublishOutcome, Settle } from './types';
+import type { Clip, CoverToKeep, PublishOutcome, SendStep, Settle } from './types';
 
 /**
  * ── What every channel does the same way ─────────────────────────────────────
@@ -57,6 +59,23 @@ export async function openClip(clip: Clip): Promise<ClipBytes | null> {
     return null;
   }
   return { body: file.value.body, length };
+}
+
+/**
+ * A clip as Meta's upload takes it (ADR-172). One a request can carry goes as its bytes, opened from the engine, and
+ * opened again for a second send. A larger one goes as an address Meta fetches it from itself, the engine not opened
+ * here: no request of ours may carry more than 95 MiB, and Meta keeps no byte of one the Worker cuts (BUG-61). Its
+ * size is the one the run reported; a clip whose run reported none goes as bytes, at the length the engine gives. Null
+ * when the clip cannot be opened or no address can be made; the server's log says why.
+ */
+export async function metaSourceFor({ orgId, clip, publicationId }: Pick<SendStep, 'orgId' | 'clip' | 'publicationId'>): Promise<MetaSource | null> {
+  const size = declarable(clip.reportedBytes);
+  if (size !== null && size > REQUEST_BYTES_MAX) {
+    const url = await clipAddress({ orgId, publicationId, n: clip.n, bytes: size });
+    return url ? { kind: 'address', url } : null;
+  }
+  const bytes = await openClip(clip);
+  return bytes ? { kind: 'bytes', clip: bytes, reopen: () => openClip(clip) } : null;
 }
 
 /** A claimed publication's settling, and the outcome a page reads for it. */

@@ -6,13 +6,11 @@ import {
   base64Of,
   ClipEndedEarly,
   clipForm,
-  endedAfter,
   partReader,
   partsFailure,
   partsOf,
   REQUEST_BYTES_MAX,
   sendResumable,
-  StretchEnded,
   type ClipBytes,
   type StretchAnswer,
 } from './clip-bytes';
@@ -314,35 +312,6 @@ describe('sendResumable', () => {
     const send = vi.fn();
     expect(await sendResumable(patternedClip(0), send)).toMatchObject({ ok: false, error: { kind: 'malformed' } });
     expect(send).not.toHaveBeenCalled();
-  });
-});
-
-/**
- * A request declared to run to the clip's end that carries only a stretch of it (Meta's upload, BUG-61): Meta refuses
- * a request that ends before the file does, and resumes one that was cut, so the request is cut once its stretch has
- * left.
- */
-describe('endedAfter', () => {
-  it('relays its stretch at the length declared, then fails once the stretch has left, so the request carrying it ends', async () => {
-    const ended = endedAfter(patternedClip(10), 25, 0);
-    expect(ended.length).toBe(25);
-    const reader = ended.body.getReader();
-    const relayed: number[] = [];
-    const readAll = async () => {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) return;
-        relayed.push(...value);
-      }
-    };
-    await expect(readAll()).rejects.toBeInstanceOf(StretchEnded);
-    expect(relayed).toEqual(Array.from({ length: 10 }, (_, place) => byteAt(place)));
-  });
-
-  it('lets the stretch go when the request is let go before the stretch has left', async () => {
-    const cancel = vi.fn();
-    await endedAfter(patternedClip(10, { cancel }), 25, 0).body.cancel();
-    expect(cancel).toHaveBeenCalled();
   });
 });
 

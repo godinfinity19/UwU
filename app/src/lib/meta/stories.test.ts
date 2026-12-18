@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { ClipBytes } from '@/lib/publishing/clip-bytes'
+import type { ClipBytes, Reopen } from '@/lib/publishing/clip-bytes'
 
 import { GRAPH_VERSION } from './graph'
+import type { MetaSource } from './rupload'
 import { publishPageStory, startInstagramStory } from './stories'
 
 /**
@@ -10,6 +11,9 @@ import { publishPageStory, startInstagramStory } from './stories'
  * story's container in Meta's documented order, the clip's exact bytes sent once with its length and the token, an
  * AI label only when asked, nothing sent after a refusal, and a clip that will not be sent let go.
  */
+
+/** A clip's bytes as Meta's upload takes them (ADR-172), and the same clip opened again. */
+const bytes = (clip: ClipBytes, reopen: Reopen): MetaSource => ({ kind: 'bytes', clip, reopen })
 
 type Call = { url: URL; body: string | Uint8Array | null; init: RequestInit | undefined }
 let calls: Call[]
@@ -77,7 +81,7 @@ describe('publishPageStory', () => {
 
   it('starts, uploads the clip’s exact bytes with its length and the Page’s token, then finishes on video_stories', async () => {
     respond(meta)
-    expect(await publishPageStory({ pageId: '1234', auth, clip: clipOf([1, 2, 3]), reopen: noReopen })).toEqual({ ok: true, value: { videoId: '555', postId: '9876' } })
+    expect(await publishPageStory({ pageId: '1234', auth, source: bytes(clipOf([1, 2, 3]), noReopen) })).toEqual({ ok: true, value: { videoId: '555', postId: '9876' } })
     expect(calls.map(where)).toEqual([
       `https://graph.facebook.com/${GRAPH_VERSION}/1234/video_stories`,
       `https://rupload.facebook.com/video-upload/${GRAPH_VERSION}/555`,
@@ -92,25 +96,25 @@ describe('publishPageStory', () => {
 
   it('says the story was made with AI only when asked', async () => {
     respond(meta)
-    await publishPageStory({ pageId: '1234', auth, clip: clipOf([1]), reopen: noReopen, aiLabel: true })
+    await publishPageStory({ pageId: '1234', auth, source: bytes(clipOf([1]), noReopen), aiLabel: true })
     expect(formOf(calls[2]).get('is_ai_generated')).toBe('true')
   })
 
   it('uploads nothing after a refused start and lets the clip go; finishes nothing whose bytes Meta refused', async () => {
     respond(() => json({ error: { message: 'Requires pages_manage_posts', code: 200 } }, 403))
     const { clip, released } = streamingClip()
-    expect(await publishPageStory({ pageId: '1234', auth, clip, reopen: noReopen })).toMatchObject({ ok: false, error: { kind: 'permission' } })
+    expect(await publishPageStory({ pageId: '1234', auth, source: bytes(clip, noReopen) })).toMatchObject({ ok: false, error: { kind: 'permission' } })
     expect([calls.length, released()]).toEqual([1, true])
 
     calls = []
     respond((url) => (url.hostname === 'rupload.facebook.com' ? json({ error: { message: 'Upload failed', code: 1363030 } }, 400) : json({ video_id: '555' })))
-    expect(await publishPageStory({ pageId: '1234', auth, clip: clipOf([1]), reopen: noReopen })).toMatchObject({ ok: false, error: { kind: 'rejected' } })
+    expect(await publishPageStory({ pageId: '1234', auth, source: bytes(clipOf([1]), noReopen) })).toMatchObject({ ok: false, error: { kind: 'rejected' } })
     expect(calls).toHaveLength(2)
   })
 
   it('sends nothing for a Page id that is not one', async () => {
     respond(meta)
-    expect(await publishPageStory({ pageId: '../me', auth, clip: clipOf([1]), reopen: noReopen })).toMatchObject({ ok: false, error: { kind: 'malformed' } })
+    expect(await publishPageStory({ pageId: '../me', auth, source: bytes(clipOf([1]), noReopen) })).toMatchObject({ ok: false, error: { kind: 'malformed' } })
     expect(calls).toHaveLength(0)
   })
 })
@@ -118,7 +122,7 @@ describe('publishPageStory', () => {
 describe('startInstagramStory', () => {
   it('makes a STORIES container for a resumable upload, then sends the clip to it', async () => {
     respond((url) => (url.hostname === 'rupload.facebook.com' ? json({ success: true }) : json({ id: '777' })))
-    const answer = await startInstagramStory({ instagramId: '1789', auth, clip: clipOf([4, 5]), reopen: async () => null })
+    const answer = await startInstagramStory({ instagramId: '1789', auth, source: bytes(clipOf([4, 5]), async () => null) })
     expect(answer).toEqual({ ok: true, value: { containerId: '777', refused: [], delivered: true } })
     expect(calls.map(where)).toEqual([
       `https://graph.facebook.com/${GRAPH_VERSION}/1789/media`,
@@ -132,7 +136,7 @@ describe('startInstagramStory', () => {
 
   it('says the story was made with AI only when asked', async () => {
     respond((url) => (url.hostname === 'rupload.facebook.com' ? json({ success: true }) : json({ id: '777' })))
-    await startInstagramStory({ instagramId: '1789', auth, clip: clipOf([4]), reopen: async () => null, aiLabel: true })
+    await startInstagramStory({ instagramId: '1789', auth, source: bytes(clipOf([4]), async () => null), aiLabel: true })
     expect(formOf(calls[0]).get('is_ai_generated')).toBe('true')
   })
 })

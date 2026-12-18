@@ -11,7 +11,7 @@ import type { InstagramOptions } from '../options/types';
 import { platformErrorKey, platformLogLine } from '../platform-error';
 import { settlePublication } from '../publications';
 
-import { ended, iso, keptUnder, metaAuthFor, ONCE_A_MINUTE_MS, openClip, optionalCover, refused, restedFor, unread } from './shared';
+import { ended, iso, keptUnder, metaAuthFor, metaSourceFor, ONCE_A_MINUTE_MS, optionalCover, refused, restedFor, unread } from './shared';
 import type { AdvanceStep, Delivery, Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
@@ -35,18 +35,19 @@ export function logRefusals({ containerId, refused: refusals, delivered }: Insta
 }
 
 /** An Instagram Reel's container, made and sent; publishing it follows once Meta has processed it. */
-async function sendToInstagram({ orgId, account, clip, publicationId, settle }: SendStep, options: InstagramOptions, words: string): Promise<PublishOutcome> {
+async function sendToInstagram(step: SendStep, options: InstagramOptions, words: string): Promise<PublishOutcome> {
+  const { orgId, account, publicationId, settle } = step;
   const auth = metaAuthFor(account);
   if (!auth) return ended(orgId, publicationId, settle('failed', 'pub.err.notSetUp'));
-  const bytes = await openClip(clip);
-  if (!bytes) return ended(orgId, publicationId, settle('failed', 'pub.err.clip'));
+  // the clip's bytes, or for a clip no request may carry, an address Meta fetches it from (ADR-172)
+  const source = await metaSourceFor(step);
+  if (!source) return ended(orgId, publicationId, settle('failed', 'pub.err.clip'));
   // a picture chosen or painted for the cover waits under the publication: Meta fetches it from a short address
   const coverUrl = await keptCoverAddress(orgId, publicationId);
   const sent = await startInstagramReel({
     instagramId: account.externalId,
     auth,
-    clip: bytes,
-    reopen: () => openClip(clip),
+    source,
     caption: words,
     shareToFeed: options.shareToFeed,
     collaborators: options.collaborators,

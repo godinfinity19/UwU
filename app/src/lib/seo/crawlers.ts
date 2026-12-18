@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next'
 
-import { SITE_PAGES } from '@/lib/site-paths'
+import { CLIP_FETCH_PATH, SITE_PAGES } from '@/lib/site-paths'
 
 /**
  * What search engines and AI crawlers are told — `robots.txt`, the sitemap, and
@@ -68,10 +68,25 @@ function isSiteHost(host: string): boolean {
   return name === SITE_HOST || name === `www.${SITE_HOST}`
 }
 
-/** `robots.txt` for the host that was asked: the site maps its pages; every other host says there is nothing to crawl. */
+/**
+ * Meta's fetcher, as Meta's pages name the agent a hosted file must let in: the API refuses a file whose site keeps
+ * `facebookexternalhit/1.1` out in its robots.txt (Facebook Reels publishing, read 2026-12-17).
+ */
+const META_FETCHER = 'facebookexternalhit'
+
+/**
+ * `robots.txt` for the host that was asked: the site maps its pages; every other host says there is nothing to crawl,
+ * but for the addresses Meta's fetcher is handed to fetch a clip from (ADR-172). Its own group names that path alone,
+ * and the longest matching path wins (RFC 9309 §2.2.2), so it may reach a clip's address and nothing else.
+ */
 export function robotsFor(host: string): MetadataRoute.Robots {
   if (!isSiteHost(host)) {
-    return { rules: { userAgent: '*', disallow: '/' } }
+    return {
+      rules: [
+        { userAgent: META_FETCHER, allow: `${CLIP_FETCH_PATH}/`, disallow: '/' },
+        { userAgent: '*', disallow: '/' },
+      ],
+    }
   }
   return {
     rules: { userAgent: '*', allow: '/', disallow: [...NOT_PAGES] },

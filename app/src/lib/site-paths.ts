@@ -15,6 +15,12 @@
 /** Where a page posts its error reports (ADR-130): its own host, so the page talks to no other (CSP `connect-src 'self'`). */
 export const ERROR_TUNNEL_PATH = '/api/monitoring'
 
+/**
+ * Where a platform fetches a clip it was handed the address of, on the dashboard's host (ADR-172): Meta, for a clip no
+ * request of ours may carry. The one path a crawler is let reach there (`robotsFor`, `lib/seo/crawlers.ts`).
+ */
+export const CLIP_FETCH_PATH = '/api/clip-fetch'
+
 /** One folder each under `app/(site)/`; the landing (`/`) is that folder's own page. */
 export const SITE_PAGES = [
   '/about',
