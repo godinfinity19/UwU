@@ -16654,3 +16654,105 @@ entries:
     evidence: >-
       npx vitest run in app; the red run of error-reporting.test.ts.
 ```
+
+## 2026-12-18 · claude/storyx · Meta fetches a clip no request may carry from a short-lived address of ours (ADR-172)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The owner's question why a clip stops at 95 MB was read as his answer to the choice ADR-171 left him; a clip of
+      this size is ordinary and goes whole, so the smaller copy is out and the address Meta fetches is built.
+    why: >-
+      He wrote that he uploads more than this to Instagram and posts Reels of up to 30 minutes; the smaller copy is
+      exactly a clip made to fit 95 MB, and the address keeps the clip whole.
+    evidence: >-
+      His message of 2026-12-18; ADR-172's status line quotes it.
+  - kind: measurement
+    what: >-
+      Cloudflare's limits page, last updated 2026-12-17, writes the 100 MiB cap for a Durable Object's and a Container's
+      outbound bodies and says Cloudflare enforces no response body size limit, and that an HTTP-triggered Worker has
+      no duration limit while its client stays connected.
+    why: >-
+      The address only helps if a response is not capped the way a request was; that had to be read on the platform's
+      own page before anything was built on it.
+    evidence: >-
+      developers.cloudflare.com/workers/platform/limits read in the built-in browser on 2026-12-18.
+  - kind: measurement
+    what: >-
+      Meta's IG User Media reference gives a Reel through the API at most 15 minutes, 300 MB and 25 Mbps; the owner's
+      30-minute Reels are Instagram's app, which no app's API reaches.
+    why: >-
+      The owner's point about 30 minutes needed the API's own limits beside it, so the answer does not promise what
+      Meta's API refuses.
+    evidence: >-
+      developers.facebook.com, IG User Media reference, Reel Specifications, read on 2026-12-18.
+  - kind: decision
+    what: >-
+      The ticket in the address names one publication of one organisation and its clip's size, lives half an hour, and
+      is signed under a key of its own derived from the vault key; it rides in the query, and the fetch route opens
+      nothing it does not name, and nothing of a publication that has ended.
+    why: >-
+      ADR-108 had set a hosted URL aside because a URL that hands out a clip is a capability; a short life, one clip
+      and a publication still under way keep that capability small, and the query keeps it out of the Worker's logs.
+    evidence: >-
+      app/src/lib/publishing/clip-ticket.ts, clip-address.ts and clip-fetch.ts, with their tests.
+  - kind: decision
+    what: >-
+      The live socket's ticket and the clip ticket share one signed-ticket module; the live ticket's API and tests did
+      not change, and base64url moved beside the new module.
+    why: >-
+      Two kinds of the same HMAC ticket written twice would be two places to get the crypto wrong; the live ticket's
+      121 tests passed through the new core before the clip ticket was written.
+    evidence: >-
+      app/src/lib/crypto/signed-ticket.ts; npx vitest run src/lib/live src/app/api/live.
+  - kind: decision
+    what: >-
+      The fetch answers at once with the ticket's size and reads the engine as the body is read, never holding the clip.
+    why: >-
+      The engine's clip door took 9.2 s to send its headers in an earlier measurement, and a fetcher waits on headers
+      less patiently than on bytes.
+    evidence: >-
+      The test that holds the engine's answer back and still gets the headers; BUG-61's row for the 9.2 s.
+  - kind: decision
+    what: >-
+      robots.txt on every host that is not the site gives facebookexternalhit a group of its own that allows the clip
+      addresses alone; every other agent still reaches nothing there.
+    why: >-
+      Facebook's Reels page says the API refuses a hosted file whose site keeps facebookexternalhit out, and the
+      dashboard's robots.txt disallowed everything.
+    evidence: >-
+      app/src/lib/seo/crawlers.ts and its tests; the Reels publishing page read on 2026-12-17.
+  - kind: decision
+    what: >-
+      The requests cut on purpose are deleted from Meta's upload, and bytes past 95 MiB are refused before any leaves.
+    why: >-
+      Meta kept no byte of a cut request; code kept for a path that cannot work is a trap for the next reader.
+    evidence: >-
+      endedAfter and StretchEnded removed from clip-bytes.ts; the guard and its test in rupload.ts.
+  - kind: rejected
+    what: >-
+      Meta fetching the clip straight from the engine's own clip door.
+    why: >-
+      It hands Meta the engine's address and a run key's token, puts the engine's own robots and bot rules in the way,
+      and n8n 2.x sends no Content-Length.
+    evidence: >-
+      ADR-172's alternatives.
+  - kind: rejected
+    what: >-
+      Sending every Meta clip as an address, small ones too.
+    why: >-
+      Forty-five clips under 100 MB already reached Meta as bytes; changing what works for nothing would put the robots
+      and bot rule risk on every publish.
+    evidence: >-
+      BUG-61's row for the clips that went in one request.
+  - kind: measurement
+    what: >-
+      2711 tests in 249 files passed, tsc, the Worker's typecheck and next lint were clean, and eleven mutations of the
+      new guards were each caught; the first run left the ticket's own key uncaught, and the test was strengthened.
+    why: >-
+      A guard nobody has seen fail is not known to guard, and one mutation showed a test that passed for another
+      reason (the claims' shape) than the one it named (the key).
+    evidence: >-
+      npx vitest run; the mutation script in the session's scratchpad; clip-ticket.test.ts.
+```
