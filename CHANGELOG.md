@@ -11,6 +11,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **Rust Agent checks a release with real Ed25519 and SHA-256 (ADR-186).** `Ed25519Verifier` verifies the release
+  signer's signature strictly and refuses a public key that is not a point or is weak; `Sha256Hasher` digests the
+  artifact as it streams. Both come from reviewed crates (`ed25519-dalek` 2.1.1, `sha2` 0.10.9, `std` only) at the
+  newest versions whose Rust version fits the workspace's 1.80. 9 tests on RFC 8032 and FIPS 180-2 vectors, each
+  checked against OpenSSL first, including a small-order signature OpenSSL itself accepts.
 - **A package's allowance and ceiling, and which workflow may be installed next (ADR-185).** Tiers rank the
   company's workflows (basic, medium, high; a medium workflow holds what three basic ones do). A grant may carry an
   allowance, a ceiling tier and units, counted in its fingerprint and refused when it is not whole. `admit` takes a

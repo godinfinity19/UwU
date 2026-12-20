@@ -2821,3 +2821,46 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     standalone product outside a package's ceiling, a smaller package while workflows above its ceiling run), the
     tables, the paid adapter, the sale that writes a grant's terms, and a page.
   - Rollback: `git revert`; nothing calls it yet.
+
+## ADR-186: The owner's six crates come in with their first use; Rust Agent's signature and digest first
+- Date: 2026-12-20
+- Status: accepted. The owner approved the six crates at once on 2026-12-20 ("موافق تماما على Crates Rust الستة مرة
+  دفعة واحدة"): `tokio`, `serde` with `serde_json`, an HTTP client (`ureq` or `reqwest`), `tokio-postgres`,
+  `ed25519-dalek` and `sha2`. Built on `claude/new-vision-rust`.
+- Context: ADR-183 left Rust Agent's signature and digest as ports with test stand-ins, because crypto written by hand
+  is the sharp edge to avoid and every crate needed the owner's word (`W-221`). The workspace declares Rust 1.80, and
+  cargo's default resolver picks the newest version of a crate whatever Rust it needs.
+- Decision:
+  - **A crate enters with the code that uses it, never before.** Approval is not a reason to build an unused crate into
+    a host's binary. `serde`, `serde_json` and the HTTP client wait for the provider's HTTP adapter.
+  - **The resolver respects the declared Rust version** (`runtime/.cargo/config.toml`,
+    `incompatible-rust-versions = "fallback"`): it took `sha2` 0.10.9, not 0.11 (Rust 1.88), and `ed25519-dalek`
+    2.1.1, not 2.2.0 (1.81) or 3.0.0. Raising the workspace's 1.80 is its own decision, made when a fix needs it.
+  - **Nothing beyond `std`**: both crates with `default-features = false` and `std`, so neither `zeroize` (it wipes
+    secret keys, which the agent never holds) nor `fast` (precomputed tables, a larger binary for a speed one
+    verification per release does not need) comes in. The crate still defines a signing key, since signing is not a
+    feature in 2.x; only the tests use it. 21 crates in all; licences MIT, Apache-2.0, BSD-3-Clause and Unicode-3.0;
+    the newest declared Rust version among them is 1.71.
+  - **`Ed25519Verifier`** is built from the signer's 32-byte public key and refuses one that is not a curve point or
+    is weak (`KeyRejected`). It verifies strictly (canonical `S`, no small-order `R`), and a signature of any length
+    but 64 holds for nothing. **`Sha256Hasher`** streams the artifact through `io::copy`, so an interrupted read is
+    retried and a failed one is `ArtifactUnreadable`.
+- Alternatives considered:
+  - **Plain `verify`, as OpenSSL does:** a signature whose `R` is the identity point, made from RFC 8032's first key
+    as `S = k·a mod L`, passes it; OpenSSL 3.0.13 accepted it on 2026-12-20. A release would then have more than one
+    valid signature.
+  - **`ring` or `aws-lc-rs`:** C and assembly under a Rust surface, a larger build, and not the crates the owner
+    approved.
+  - **The default features (`fast`, `std`, `zeroize`):** tables and key wiping for a binary that holds no secret and
+    verifies once per release.
+  - **Raising the MSRV to take the newest lines:** nothing in them is needed today, and the hosts' build pins its own
+    toolchain.
+- Consequences:
+  - 9 tests in `runtime/agent/tests/crypto.rs`: RFC 8032 §7.1 tests 1 to 3, a changed message, key or length, `S`
+    raised by the group order, the small-order `R`, a weak and a non-point key, the FIPS 180-2 examples, a million
+    bytes streamed, an interrupted and a broken read, and a release signed with test 1's key verified end to end. Every
+    vector was checked against OpenSSL through Python's `cryptography` 50.0.1 before it was written. Four guards were
+    removed one at a time and each turned a test red, strict verification only after the small-order test was added.
+  - Still open in `W-221`: how the agent learns the signer's public key at enrollment, the signing service itself (the
+    key never on a host or in an untrusted build), a host executor and a release sequence number.
+  - Rollback: `git revert`; nothing outside the tests calls the adapters yet.

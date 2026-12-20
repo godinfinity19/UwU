@@ -1,0 +1,4 @@
+# Pick each dependency at the newest version whose declared rust-version fits the workspace (1.80), so the MSRV the
+# manifests claim holds for the lockfile too (cargo 1.84 and later read this; older ones ignore it).
+[resolver]
+incompatible-rust-versions = "fallback"

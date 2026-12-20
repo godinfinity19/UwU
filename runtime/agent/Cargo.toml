@@ -10,6 +10,9 @@ publish.workspace = true
 [lints]
 workspace = true
 
-# No dependencies until the owner approves each one (project instructions §13): the signature and the digest are
-# ports, and their real adapters wait on a reviewed crate.
+# Each crate is the owner's word (2026-12-20, ADR-186), with `std` and nothing else: no key wiping and no precomputed
+# tables, since the agent holds no secret and verifies once per release. Their versions are the newest whose declared
+# Rust version fits the workspace's (`.cargo/config.toml`).
 [dependencies]
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+sha2 = { version = "0.10", default-features = false, features = ["std"] }

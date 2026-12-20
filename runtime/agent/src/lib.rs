@@ -6,13 +6,16 @@
 //! named components, never a command, a path or an address (`Action`), a step at a time from what the journal on the
 //! host's disk says was done (`next_step`, `FileJournal`), so a reboot in the middle resumes where it stopped.
 //!
-//! The signature and the digest are ports (`Verifier`, `Hasher`); their real adapters wait on reviewed crates.
+//! The signature and the digest are ports (`Verifier`, `Hasher`); their adapters are Ed25519 and SHA-256 from reviewed
+//! crates (`Ed25519Verifier`, `Sha256Hasher`, ADR-186).
 
+mod crypto;
 mod file_journal;
 mod install;
 mod release;
 mod verify;
 
+pub use crypto::{Ed25519Verifier, KeyRejected, Sha256Hasher};
 pub use file_journal::{FileJournal, JournalError};
 pub use install::{next_step, Entry, Next};
 pub use release::{
