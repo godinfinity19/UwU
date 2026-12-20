@@ -11,6 +11,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **YT-10, drafts: the Google package (`PRD-60`; nothing sent, nothing installed).**
+  `docs/plans/2026-12-20-youtube-google-package.md`: the order of the owner's steps before sending, the reviewer's test
+  kit, the late-status message, the screencast script, the reply draft, and a proposed addition to the privacy page
+  with its current sentence quoted.
 - **YT-9, the workflow: the owner's file lane inside Long-To-Shorts-Workflow, and media service 0.14.0 (ADR-173
   amended, `W-211`, `W-215`; on `claude/youtube-official-source`, not deployed, not installed).** 29 nodes: the Switch
   after the ledger, the wait for the whole file, the `receive` and `hear` stages with their stops, the hearing loop

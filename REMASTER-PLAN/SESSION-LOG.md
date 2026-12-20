@@ -17369,3 +17369,24 @@ entries:
     evidence: >-
       graphify-out/GRAPH_REPORT.md "Built from commit"; memory-check before and after.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · YT-10, the Google package drafted
+
+```yaml
+entries:
+  - kind: deviation
+    what: >-
+      YT-10 is drafts only: the reviewer stack update (INF-40), the recording and the reply are not done.
+    why: >-
+      Each needs the owner: server access and a backup for the install, and the plan's rule that the reply goes only
+      once Phase 1 is live on production and on the reviewer's stack.
+    evidence: >-
+      docs/plans/2026-12-20-youtube-google-package.md.
+  - kind: decision
+    what: >-
+      The reply's numbers 1, 2a and 2b are left for the owner to map to Google's questions.
+    why: >-
+      The email of 2026-12-17 is not in the repository; inventing its questions would put words in Google's mouth.
+    evidence: >-
+      The package's section 5.
+```
