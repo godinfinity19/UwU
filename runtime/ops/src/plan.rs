@@ -3,6 +3,8 @@
 //! Pure: it reads its inputs and sends nothing. Who sends a `Send` is the journal's call (`reconcile`), so two
 //! controllers that plan the same step derive the same intent and one of them sends it.
 
+use std::ops::ControlFlow;
+
 use crate::journal::ATTEMPTS;
 use crate::state::{CommandKind, Desired, DesiredState, Generation, Intent, Observed, Outcome, Pending, ServerStatus};
 
@@ -62,22 +64,39 @@ pub fn plan(
     if desired.generation != current {
         return Decision::StaleGeneration { current };
     }
-    let kind = match (desired.state, observed) {
-        (_, Observed::Server(ServerStatus::NeedsAction)) => {
-            return Decision::NeedsReview(ReviewReason::ProviderNeedsAction)
-        }
-        (_, Observed::Server(ServerStatus::Failed)) => return Decision::NeedsReview(ReviewReason::ProviderFailed),
-        (DesiredState::Running, Observed::Server(ServerStatus::Running)) => return Decision::Converged,
+    match command_for(desired.state, observed, pending, policy, now_ms) {
+        ControlFlow::Continue(kind) => next_attempt(desired, kind, pending, policy, now_ms),
+        ControlFlow::Break(decision) => decision,
+    }
+}
+
+/// The command the server as observed calls for, or what to do when it calls for none.
+fn command_for(
+    state: DesiredState,
+    observed: Observed,
+    pending: &[Pending],
+    policy: &Policy,
+    now_ms: u64,
+) -> ControlFlow<Decision, CommandKind> {
+    let decided = match (state, observed) {
+        (_, Observed::Server(ServerStatus::NeedsAction)) => Decision::NeedsReview(ReviewReason::ProviderNeedsAction),
+        (_, Observed::Server(ServerStatus::Failed)) => Decision::NeedsReview(ReviewReason::ProviderFailed),
+        (DesiredState::Running, Observed::Server(ServerStatus::Running)) => Decision::Converged,
         (DesiredState::Running, Observed::Server(ServerStatus::Stopped)) => {
-            return Decision::NeedsReview(ReviewReason::ServerStopped)
+            Decision::NeedsReview(ReviewReason::ServerStopped)
         }
-        (DesiredState::Running, Observed::Server(_)) => return wait(now_ms, policy.first_wait_ms),
-        (DesiredState::Running, Observed::NoServer) => CommandKind::Create,
-        (DesiredState::Ended, Observed::NoServer) => return ended_without_a_server(pending, policy, now_ms),
-        (DesiredState::Ended, Observed::Server(_)) => CommandKind::Cancel,
+        (DesiredState::Running, Observed::Server(_)) => wait(now_ms, policy.first_wait_ms),
+        (DesiredState::Running, Observed::NoServer) => return ControlFlow::Continue(CommandKind::Create),
+        (DesiredState::Ended, Observed::NoServer) => ended_without_a_server(pending, policy, now_ms),
+        (DesiredState::Ended, Observed::Server(_)) => return ControlFlow::Continue(CommandKind::Cancel),
     };
-    // what a provider may have done stands whatever authority sent it, so a server is ordered once and ended once;
-    // refusals count per generation, so a new authority starts its attempts again
+    ControlFlow::Break(decided)
+}
+
+/// Whether to send `kind` now, from what became of it before. What a provider may have done stands whatever authority
+/// sent it, so a server is ordered once and ended once; refusals count per generation, so a new authority starts its
+/// attempts again.
+fn next_attempt(desired: &Desired, kind: CommandKind, pending: &[Pending], policy: &Policy, now_ms: u64) -> Decision {
     let Some(last) = pending
         .iter()
         .filter(|p| p.kind == kind && (p.last != Outcome::Refused || p.generation == desired.generation))
