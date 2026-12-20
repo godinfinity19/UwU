@@ -13,6 +13,10 @@ stands, what is open, how to run and check everything, and the rules that are ea
 master prompt `docs/handover/2026-12-20-MASTER-PROMPT.ar.md`; the access the owner gives it is
 `docs/handover/2026-12-20-owner-access-setup.ar.md`.
 
+**The V6 plan, Rust first, is `NewVisionRust/`** (on `main` since 779dd64): read its `README.md` and
+`MASTER-PLAN.md` in full once. Its R01 to R18, held against the code, with what is kept, changed or put
+off, are in `docs/research/2026-12-20-v6-review.ar.md`; the build order is in `ROADMAP.md`.
+
 **Matt Pocock's skills are mandatory before every step (the owner's strict order, ADR-174).** They are
 in this repository under `.claude/skills/`; load the ones that match before you plan, and name them in
 your report. The n8n workflow is changed through its file and `install.sh`, with the n8n skills
