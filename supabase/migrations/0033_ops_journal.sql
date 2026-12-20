@@ -13,10 +13,14 @@
 --     database's clock; a holder that lost its lease writes nothing, and the next one reclaims the intent as unknown;
 --   · every write to a server's journal locks its allocation row first, so two controllers on one server take turns
 --     and a settle, a reservation and an advance never interleave.
--- A server with a journal cannot be deleted, and the server's own role holds no DELETE here: an order never drops
--- out of the books. The organization behind it cannot be deleted either until its servers are settled by hand.
+-- A server with a journal cannot be deleted, and no role but the tables' owner writes them directly: an order never
+-- drops out of the books. The organization behind it cannot be deleted either until its servers are settled by hand.
 --
--- The outcome is written by the functions below; the server's role reads the tables directly.
+-- Who holds it (W-223): Rust Ops writes as its own role, `uwu_ops`, and only through the functions below, which run as
+-- their owner (SECURITY DEFINER, empty search_path) and check the claim and the lease before they write. `uwu_ops`
+-- reads both tables and holds nothing else; it cannot sign in until the owner gives it a login. The server's role
+-- reads the journal and calls none of the functions: its key is every Worker's, and a claim version it can read is a
+-- claim it could settle. No key a page or the anonymous visitor holds reaches either table.
 --
 -- Expand only: nothing reads or writes these until Rust Ops runs, and it runs nowhere yet.
 -- Undo:
@@ -24,6 +28,7 @@
 --     public.ops_reserve(uuid, bigint, text, integer, text, integer), public.ops_advance(uuid, bigint),
 --     public.ops_adopt(uuid);
 --   drop table public.ops_intents; drop table public.ops_allocations; drop function public.ops_generation_only_grows();
+--   drop role uwu_ops;
 -- ============================================================================
 
 begin;
@@ -96,21 +101,38 @@ create unique index if not exists ops_intents_accepted_once on public.ops_intent
 comment on table public.ops_intents is
   'A provider command Rust Ops reserved before sending it: one per server, generation, command and attempt, its outcome written by the holder of its claim.';
 
--- ── the server's only ───────────────────────────────────────────────────────────
+-- ── Rust Ops' own role: the doors and the reading, and no sign-in until the owner gives it one ──────────────
+
+do $$
+begin
+  if not exists (select 1 from pg_catalog.pg_roles where rolname = 'uwu_ops') then
+    create role uwu_ops nologin;
+  end if;
+end
+$$;
+
+-- ── read by the server and by Rust Ops, written by no one but the functions ────
 
 alter table public.ops_allocations enable row level security;
 alter table public.ops_intents enable row level security;
 
-revoke all on public.ops_allocations, public.ops_intents from anon, authenticated;
-revoke delete, truncate on public.ops_allocations, public.ops_intents from service_role;
-grant select, insert, update on public.ops_allocations, public.ops_intents to service_role;
+revoke all on public.ops_allocations, public.ops_intents from anon, authenticated, service_role, uwu_ops;
+grant select on public.ops_allocations, public.ops_intents to service_role, uwu_ops;
 
--- ── the doors: each locks the server's allocation row before it writes ─────────
+-- `uwu_ops` does not bypass row-level security, and a grant with no policy would read as an empty journal: nothing
+-- in flight. Rust Ops manages every organization's servers, so it reads every row.
+drop policy if exists ops_allocations_read_by_ops on public.ops_allocations;
+create policy ops_allocations_read_by_ops on public.ops_allocations for select to uwu_ops using (true);
+drop policy if exists ops_intents_read_by_ops on public.ops_intents;
+create policy ops_intents_read_by_ops on public.ops_intents for select to uwu_ops using (true);
+
+-- ── the doors: each runs as the tables' owner and locks the server's allocation row before it writes ─────────
 
 -- A server enters the journal at generation 1, under its own organization. The generation it holds is returned;
 -- null when no such server exists.
 create or replace function public.ops_adopt(p_server uuid) returns bigint
 language plpgsql
+security definer
 set search_path = ''
 as $$
 declare
@@ -127,6 +149,7 @@ $$;
 -- The next generation, only from the one the caller saw (compare-and-set); null when it moved since.
 create or replace function public.ops_advance(p_server uuid, p_seen bigint) returns bigint
 language sql
+security definer
 set search_path = ''
 as $$
   update public.ops_allocations a set generation = a.generation + 1
@@ -144,6 +167,7 @@ create or replace function public.ops_reserve(
   p_server uuid, p_generation bigint, p_kind text, p_attempt integer, p_holder text, p_lease_seconds integer
 ) returns table (verdict text, intent_id bigint, claim_version bigint)
 language plpgsql
+security definer
 set search_path = ''
 as $$
 declare
@@ -195,6 +219,7 @@ $$;
 create or replace function public.ops_settle(p_intent bigint, p_claim bigint, p_outcome text, p_provider_ref text)
 returns boolean
 language plpgsql
+security definer
 set search_path = ''
 as $$
 declare
@@ -228,6 +253,7 @@ $$;
 create or replace function public.ops_reclaim(p_intent bigint, p_holder text, p_lease_seconds integer)
 returns bigint
 language plpgsql
+security definer
 set search_path = ''
 as $$
 declare
@@ -260,7 +286,7 @@ revoke execute on function
   public.ops_settle(bigint, bigint, text, text),
   public.ops_reclaim(bigint, text, integer),
   public.ops_generation_only_grows()
-from public, anon, authenticated;
+from public, anon, authenticated, service_role;
 
 grant execute on function
   public.ops_adopt(uuid),
@@ -268,7 +294,7 @@ grant execute on function
   public.ops_reserve(uuid, bigint, text, integer, text, integer),
   public.ops_settle(bigint, bigint, text, text),
   public.ops_reclaim(bigint, text, integer)
-to service_role;
+to uwu_ops;
 
 commit;
 
@@ -278,11 +304,15 @@ commit;
 --    select table_name, grantee, string_agg(privilege_type, ', ' order by privilege_type)
 --      from information_schema.role_table_grants
 --     where table_schema = 'public' and table_name in ('ops_allocations', 'ops_intents') group by 1, 2;
---    -- expect: service_role with INSERT, SELECT, UPDATE on each, and nothing for anon or authenticated
+--    -- expect: service_role and uwu_ops with SELECT alone on each, and nothing for anon or authenticated
 --
---    select p.proname, has_function_privilege('anon', p.oid, 'execute') as anon,
+--    select p.proname, p.prosecdef as definer, has_function_privilege('anon', p.oid, 'execute') as anon,
 --           has_function_privilege('authenticated', p.oid, 'execute') as signed_in,
---           has_function_privilege('service_role', p.oid, 'execute') as server
+--           has_function_privilege('service_role', p.oid, 'execute') as server,
+--           has_function_privilege('uwu_ops', p.oid, 'execute') as ops
 --      from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'ops\_%';
---    -- expect: anon and signed_in false everywhere; server true but for ops_generation_only_grows
+--    -- expect: anon, signed_in and server false everywhere; definer and ops true but for ops_generation_only_grows
+--
+--    select rolname, rolcanlogin, rolbypassrls from pg_roles where rolname = 'uwu_ops';
+--    -- expect: one row, false, false
 -- ════════════════════════════════════════════════════════════════════════════

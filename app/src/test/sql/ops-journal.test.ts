@@ -21,6 +21,18 @@ let orgId: string
 
 const serve = <T>(fn: () => Promise<T>): Promise<T> => asServiceRole(db, fn)
 
+/** Run `fn` as Rust Ops' own role, the one that writes the journal, and only through its doors (W-223). */
+async function asOps<T>(on: PGlite, fn: () => Promise<T>): Promise<T> {
+  await on.exec('set role uwu_ops')
+  try {
+    return await fn()
+  } finally {
+    await on.exec('reset role')
+  }
+}
+
+const ops = <T>(fn: () => Promise<T>): Promise<T> => asOps(db, fn)
+
 async function newServer(): Promise<string> {
   const res = await serve(() =>
     db.query<{ id: string }>(`insert into public.managed_servers (org_id, provider) values ($1, 'ovh') returning id`, [orgId]),
@@ -31,12 +43,12 @@ async function newServer(): Promise<string> {
 }
 
 async function adopt(server: string): Promise<number | null> {
-  const res = await serve(() => db.query<{ g: number | null }>(`select public.ops_adopt($1) as g`, [server]))
+  const res = await ops(() => db.query<{ g: number | null }>(`select public.ops_adopt($1) as g`, [server]))
   return res.rows[0]?.g ?? null
 }
 
 async function reserve(server: string, generation: number, kind: string, attemptNo = 1, holder = 'ops-a', leaseSeconds = 120): Promise<Verdict> {
-  const res = await serve(() =>
+  const res = await ops(() =>
     db.query<Verdict>(`select * from public.ops_reserve($1, $2, $3, $4, $5, $6)`, [server, generation, kind, attemptNo, holder, leaseSeconds]),
   )
   const row = res.rows[0]
@@ -51,19 +63,19 @@ function idOf(v: Verdict): number {
 }
 
 async function settle(intent: number, claim: number, outcome: string, ref: string | null = null): Promise<boolean> {
-  const res = await serve(() =>
+  const res = await ops(() =>
     db.query<{ ok: boolean }>(`select public.ops_settle($1, $2, $3, $4) as ok`, [intent, claim, outcome, ref]),
   )
   return res.rows[0]?.ok ?? false
 }
 
 async function reclaim(intent: number, holder: string): Promise<number | null> {
-  const res = await serve(() => db.query<{ v: number | null }>(`select public.ops_reclaim($1, $2, 120) as v`, [intent, holder]))
+  const res = await ops(() => db.query<{ v: number | null }>(`select public.ops_reclaim($1, $2, 120) as v`, [intent, holder]))
   return res.rows[0]?.v ?? null
 }
 
-const expireLease = (intent: number) =>
-  serve(() => db.query(`update public.ops_intents set leased_until = now() - interval '1 second' where id = $1`, [intent]))
+/** The test moves time by hand, as the table's owner: the server itself may not write the journal (W-223). */
+const expireLease = (intent: number) => db.query(`update public.ops_intents set leased_until = now() - interval '1 second' where id = $1`, [intent])
 
 const intentsOf = async (server: string) =>
   (await serve(() => db.query(`select kind, attempt, outcome from public.ops_intents where server_id = $1 order by id`, [server]))).rows
@@ -98,16 +110,16 @@ describe('an allocation and its generation', () => {
     const server = await newServer()
     await adopt(server)
     const advance = (seen: number) =>
-      serve(() => db.query<{ g: number | null }>(`select public.ops_advance($1, $2) as g`, [server, seen]))
+      ops(() => db.query<{ g: number | null }>(`select public.ops_advance($1, $2) as g`, [server, seen]))
     expect((await advance(1)).rows[0]?.g).toBe(2)
     expect((await advance(1)).rows[0]?.g).toBeNull()
   })
 
-  it('never goes back, even by a direct write', async () => {
+  it('never goes back, even by its owner’s direct write', async () => {
     const server = await newServer()
     await adopt(server)
-    await serve(() => db.query(`select public.ops_advance($1, 1)`, [server]))
-    const back = await serve(() => attempt(db, `update public.ops_allocations set generation = 1 where server_id = $1`, [server]))
+    await ops(() => db.query(`select public.ops_advance($1, 1)`, [server]))
+    const back = await attempt(db, `update public.ops_allocations set generation = 1 where server_id = $1`, [server])
     expect(back).toMatchObject({ ok: false, code: '23514' })
   })
 })
@@ -133,7 +145,7 @@ describe('reserving an intent', () => {
   it('reserves nothing under a stale generation, or for a server never adopted', async () => {
     const server = await newServer()
     await adopt(server)
-    await serve(() => db.query(`select public.ops_advance($1, 1)`, [server]))
+    await ops(() => db.query(`select public.ops_advance($1, 1)`, [server]))
     expect(await reserve(server, 1, 'create')).toMatchObject({ verdict: 'stale', intent_id: null })
     expect(await reserve(await newServer(), 1, 'create')).toMatchObject({ verdict: 'unadopted', intent_id: null })
     expect(await intentsOf(server)).toEqual([])
@@ -163,21 +175,20 @@ describe('reserving an intent', () => {
     await adopt(server)
     const order = await reserve(server, 1, 'create')
     expect(await settle(idOf(order), 1, 'accepted', 'ovh-order-124')).toBe(true)
-    const moveFrom = (seen: number) => serve(() => db.query(`select public.ops_advance($1, $2)`, [server, seen]))
+    const moveFrom = (seen: number) => ops(() => db.query(`select public.ops_advance($1, $2)`, [server, seen]))
     await moveFrom(1)
     expect(await reserve(server, 2, 'create')).toMatchObject({ verdict: 'done' })
     const end = await reserve(server, 2, 'cancel')
     expect(await settle(idOf(end), 1, 'accepted')).toBe(true)
     await moveFrom(2)
     expect(await reserve(server, 3, 'cancel')).toMatchObject({ verdict: 'done' })
-    const forced = await serve(() =>
-      attempt(
-        db,
-        `insert into public.ops_intents
-           (org_id, server_id, generation, kind, attempt, outcome, provider_ref, holder, leased_until, settled_at)
-         values ($1, $2, 3, 'create', 1, 'accepted', 'ovh-order-125', 'ops-a', now(), now())`,
-        [orgId, server],
-      ),
+    // the index holds even against the table's owner, who is the only one who may write a row by hand
+    const forced = await attempt(
+      db,
+      `insert into public.ops_intents
+         (org_id, server_id, generation, kind, attempt, outcome, provider_ref, holder, leased_until, settled_at)
+       values ($1, $2, 3, 'create', 1, 'accepted', 'ovh-order-125', 'ops-a', now(), now())`,
+      [orgId, server],
     )
     expect(forced).toMatchObject({ ok: false, code: '23505' })
   })
@@ -186,7 +197,7 @@ describe('reserving an intent', () => {
     const server = await newServer()
     await adopt(server)
     const call = (attemptNo: number, lease: number) =>
-      serve(() => attempt(db, `select * from public.ops_reserve($1, 1, 'create', $2, 'ops-a', $3)`, [server, attemptNo, lease]))
+      ops(() => attempt(db, `select * from public.ops_reserve($1, 1, 'create', $2, 'ops-a', $3)`, [server, attemptNo, lease]))
     expect(await call(1, 0)).toMatchObject({ ok: false, code: '22023' })
     expect(await call(1, 901)).toMatchObject({ ok: false, code: '22023' })
     expect(await call(21, 120)).toMatchObject({ ok: false, code: '23514' })
@@ -207,7 +218,7 @@ describe('settling an outcome', () => {
     const server = await newServer()
     await adopt(server)
     const { intent_id } = await reserve(server, 1, 'create')
-    const res = await serve(() => attempt(db, `select public.ops_settle($1, 1, 'accepted', null)`, [intent_id]))
+    const res = await ops(() => attempt(db, `select public.ops_settle($1, 1, 'accepted', null)`, [intent_id]))
     expect(res).toMatchObject({ ok: false, code: '23514' })
   })
 
@@ -235,7 +246,7 @@ describe('settling an outcome', () => {
 })
 
 describe('who holds the journal', () => {
-  it('is the server alone: a person and the anonymous key read nothing and call nothing', async () => {
+  it('is ours alone: a person and the anonymous key read nothing and call nothing', async () => {
     for (const run of [<T>(fn: () => Promise<T>) => asUser(db, user, fn), <T>(fn: () => Promise<T>) => asAnon(db, fn)]) {
       expect(await run(() => attempt(db, `select * from public.ops_intents`))).toMatchObject({ ok: false, code: '42501' })
       expect(await run(() => attempt(db, `select * from public.ops_allocations`))).toMatchObject({ ok: false, code: '42501' })
@@ -250,6 +261,73 @@ describe('who holds the journal', () => {
     expect(doors.rows.filter((d) => d.anon || d.signed_in)).toEqual([])
   })
 
+  it('lets the server read the journal and nothing more: no direct write, and no door either (W-223)', async () => {
+    const server = await newServer()
+    await adopt(server)
+    const id = idOf(await reserve(server, 1, 'create'))
+    const asServer = (sql: string, params: unknown[] = []) => serve(() => attempt(db, sql, params))
+    expect(await asServer(`select count(*) from public.ops_intents where server_id = $1`, [server])).toMatchObject({ ok: true })
+    // the claim version is readable, so a door the server's key could call would let it settle what it did not send
+    expect(await asServer(`select public.ops_settle($1, 1, 'refused', null)`, [id])).toMatchObject({ ok: false, code: '42501' })
+    expect(await asServer(`select public.ops_adopt($1)`, [await newServer()])).toMatchObject({ ok: false, code: '42501' })
+    expect(await asServer(`update public.ops_intents set outcome = 'accepted', provider_ref = 'forged' where id = $1`, [id])).toMatchObject({
+      ok: false,
+      code: '42501',
+    })
+    expect(await asServer(`update public.ops_allocations set generation = generation + 1 where server_id = $1`, [server])).toMatchObject({
+      ok: false,
+      code: '42501',
+    })
+    expect(
+      await asServer(
+        `insert into public.ops_intents (org_id, server_id, generation, kind, attempt, holder, leased_until)
+         values ($1, $2, 1, 'create', 2, 'forger', now() + interval '1 minute')`,
+        [orgId, server],
+      ),
+    ).toMatchObject({ ok: false, code: '42501' })
+    expect(await asServer(`insert into public.ops_allocations (server_id, org_id) values ($1, $2)`, [server, orgId])).toMatchObject({
+      ok: false,
+      code: '42501',
+    })
+    expect(await intentsOf(server)).toEqual([{ kind: 'create', attempt: 1, outcome: 'reserved' }])
+  })
+
+  it('gives Rust Ops’ own role the doors and the reading, and nothing else, with no sign-in until the owner sets one', async () => {
+    const role = await db.query<{ can_login: boolean; bypasses: boolean }>(
+      `select rolcanlogin as can_login, rolbypassrls as bypasses from pg_roles where rolname = 'uwu_ops'`,
+    )
+    expect(role.rows).toEqual([{ can_login: false, bypasses: false }])
+    // a grant row-level security then hides every row of would read as an empty journal: nothing in flight
+    const server = await newServer()
+    await adopt(server)
+    await reserve(server, 1, 'create')
+    const seen = await ops(() =>
+      db.query<{ intents: number; allocations: number }>(
+        `select (select count(*)::int from public.ops_intents where server_id = $1) as intents,
+                (select count(*)::int from public.ops_allocations where server_id = $1) as allocations`,
+        [server],
+      ),
+    )
+    expect(seen.rows).toEqual([{ intents: 1, allocations: 1 }])
+    const tables = await db.query<{ name: string; reads: boolean; writes: boolean }>(
+      `select c.relname as name, has_table_privilege('uwu_ops', c.oid, 'SELECT') as reads,
+              has_table_privilege('uwu_ops', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE') as writes
+         from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+          and (has_table_privilege('uwu_ops', c.oid, 'SELECT') or has_table_privilege('uwu_ops', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE'))
+        order by 1`,
+    )
+    expect(tables.rows).toEqual([
+      { name: 'ops_allocations', reads: true, writes: false },
+      { name: 'ops_intents', reads: true, writes: false },
+    ])
+    const doors = await db.query<{ name: string }>(
+      `select p.proname as name from pg_proc p
+        where p.pronamespace = 'public'::regnamespace and has_function_privilege('uwu_ops', p.oid, 'execute')
+          and p.proname like 'ops\\_%' order by 1`,
+    )
+    expect(doors.rows.map((d) => d.name)).toEqual(['ops_adopt', 'ops_advance', 'ops_reclaim', 'ops_reserve', 'ops_settle'])
+  })
+
   it('keeps a server with a journal from being deleted, so an order cannot drop out of the books', async () => {
     const server = await newServer()
     await adopt(server)
@@ -260,18 +338,23 @@ describe('who holds the journal', () => {
     expect(erased).toMatchObject({ ok: false, code: '42501' })
   })
 
-  it('works for the server under the default Supabase announced for new tables', async () => {
+  it('works for Rust Ops’ role, and reads for the server, under the default Supabase announced for new tables', async () => {
     const announced = await freshDatabase({ defaults: 'announced' })
     const owner = await createUser(announced, 'ops2@example.com')
     const org = await announced.query<{ org_id: string }>(`select org_id from public.memberships where user_id = $1`, [owner.id])
-    const verdict = await asServiceRole(announced, async () => {
-      const s = await announced.query<{ id: string }>(`insert into public.managed_servers (org_id, provider) values ($1, 'ovh') returning id`, [
-        org.rows[0]?.org_id,
-      ])
-      await announced.query(`select public.ops_adopt($1)`, [s.rows[0]?.id])
-      return announced.query<Verdict>(`select * from public.ops_reserve($1, 1, 'create', 1, 'ops-a', 60)`, [s.rows[0]?.id])
+    const made = await asServiceRole(announced, () =>
+      announced.query<{ id: string }>(`insert into public.managed_servers (org_id, provider) values ($1, 'ovh') returning id`, [org.rows[0]?.org_id]),
+    )
+    const server = made.rows[0]?.id
+    const verdict = await asOps(announced, async () => {
+      await announced.query(`select public.ops_adopt($1)`, [server])
+      return announced.query<Verdict>(`select * from public.ops_reserve($1, 1, 'create', 1, 'ops-a', 60)`, [server])
     })
     expect(verdict.rows[0]?.verdict).toBe('reserved')
+    const read = await asServiceRole(announced, () =>
+      announced.query<{ n: number }>(`select count(*)::int as n from public.ops_intents where server_id = $1`, [server]),
+    )
+    expect(read.rows).toEqual([{ n: 1 }])
     await announced.close()
   }, 60_000)
 

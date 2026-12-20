@@ -3,8 +3,9 @@
 #
 # PGlite, which runs src/test/sql, has one session, so two transactions never interleave there. This boots a
 # throwaway Postgres cluster under /tmp, applies the harness's Supabase baseline and every migration, and runs three
-# races whose answers depend on the journal's locks. Each was seen to fail with the allocation locks taken out
-# (W-218): B then reserved under a dead generation and C reserved a second order after an accepted one.
+# races whose answers depend on the journal's locks, every door called as Rust Ops' own role (W-223). Each was seen
+# to fail with the allocation locks taken out (W-218): B then reserved under a dead generation and C reserved a second
+# order after an accepted one.
 #
 #   bash scripts/sql-race/ops-journal.sh      # needs Postgres 14 or later (initdb, pg_ctl, psql); as root, the `postgres` user
 set -euo pipefail
@@ -30,12 +31,13 @@ node -e "const s=require('fs').readFileSync(process.argv[1],'utf8');process.stdo
 for f in "$ROOT"/supabase/migrations/0*.sql; do "${P[@]}" -f "$f" >/dev/null 2>&1 || { echo "migration $(basename "$f") failed"; exit 1; }; done
 
 S="set role service_role;"
+O="set role uwu_ops;"
 "${P[@]}" -c "insert into auth.users (id, email) values (gen_random_uuid(), 'race@example.com')" >/dev/null
 server() {
   local id
   id=$("${P[@]}" -c "$S insert into public.managed_servers (org_id, provider)
     select id, 'ovh' from public.organizations order by created_at limit 1 returning id" | head -1)
-  "${P[@]}" -c "$S select public.ops_adopt('$id')" >/dev/null
+  "${P[@]}" -c "$O select public.ops_adopt('$id')" >/dev/null
   echo "$id"
 }
 failed=0
@@ -43,23 +45,23 @@ expect() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: expect
 
 # A: twenty controllers reserve the same intent at once; one sends it.
 s=$(server)
-for i in $(seq 1 20); do "${P[@]}" -c "$S select verdict from public.ops_reserve('$s', 1, 'create', 1, 'ops-$i', 60)" >"$WORK/a.$i" & done
+for i in $(seq 1 20); do "${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 1, 'ops-$i', 60)" >"$WORK/a.$i" & done
 wait
 expect "A twenty at once, one reserved" "$(cat "$WORK"/a.* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -)" "1 reserved,19 taken"
 
 # B: an advance holds its transaction open; a reservation under the old generation arrives meanwhile.
 s=$(server)
-"${P[@]}" -c "$S begin; select public.ops_advance('$s', 1); select pg_sleep(1.5); commit;" >/dev/null &
+"${P[@]}" -c "$O begin; select public.ops_advance('$s', 1); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
-expect "B reserve during an advance" "$("${P[@]}" -c "$S select verdict from public.ops_reserve('$s', 1, 'create', 1, 'ops-b', 60)")" "stale"
+expect "B reserve during an advance" "$("${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 1, 'ops-b', 60)")" "stale"
 wait
 
 # C: a settle 'accepted' holds its transaction open; the next attempt is reserved meanwhile.
 s=$(server)
-id=$("${P[@]}" -c "$S select intent_id from public.ops_reserve('$s', 1, 'create', 1, 'ops-a', 60)")
-"${P[@]}" -c "$S begin; select public.ops_settle($id, 1, 'accepted', 'ovh-order-1'); select pg_sleep(1.5); commit;" >/dev/null &
+id=$("${P[@]}" -c "$O select intent_id from public.ops_reserve('$s', 1, 'create', 1, 'ops-a', 60)")
+"${P[@]}" -c "$O begin; select public.ops_settle($id, 1, 'accepted', 'ovh-order-1'); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
-expect "C attempt 2 during an accepted settle" "$("${P[@]}" -c "$S select verdict from public.ops_reserve('$s', 1, 'create', 2, 'ops-b', 60)")" "done"
+expect "C attempt 2 during an accepted settle" "$("${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 2, 'ops-b', 60)")" "done"
 wait
 
 exit "$failed"

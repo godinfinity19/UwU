@@ -13,6 +13,12 @@ import { freshDatabase } from './harness'
 /** Journals of orders and their authority (0033, ADR-180): even the server may not erase them. */
 const KEPT_FOR_GOOD = ['ops_allocations', 'ops_intents'] as const
 
+/**
+ * Journals the server only reads: Rust Ops' own role writes them, and only through their functions, which check a
+ * claim and a lease before they write (0033, W-223); a direct write would pass every guard the functions hold.
+ */
+const WRITTEN_THROUGH_DOORS = ['ops_allocations', 'ops_intents'] as const
+
 const PUBLIC_TABLES = `select c.oid, c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')`
 
 async function tablesWhere(condition: string, defaults: 'today' | 'announced'): Promise<string[]> {
@@ -31,11 +37,20 @@ describe('every public table is the server’s to write and no client’s, which
     expect(await tablesWhere(clientWrites, 'today')).toEqual([])
   }, 60_000)
 
-  it('the server reads and writes every public table under the default Supabase announced', async () => {
+  it('the server reads and writes every public table under the default Supabase announced, but only reads the journals', async () => {
     const serverShort = `not (has_table_privilege('service_role', t.oid, 'SELECT') and has_table_privilege('service_role', t.oid, 'INSERT')
       and has_table_privilege('service_role', t.oid, 'UPDATE'))`
-    expect(await tablesWhere(serverShort, 'announced')).toEqual([])
+    expect(await tablesWhere(serverShort, 'announced')).toEqual([...WRITTEN_THROUGH_DOORS].sort())
   }, 60_000)
+
+  it('the server only reads the journals Rust Ops writes through their doors, whichever default', async () => {
+    for (const defaults of ['today', 'announced'] as const) {
+      const readOnly = `has_table_privilege('service_role', t.oid, 'SELECT')
+        and not has_table_privilege('service_role', t.oid, 'INSERT,UPDATE,DELETE,TRUNCATE')
+        and not has_any_column_privilege('service_role', t.oid, 'INSERT,UPDATE')`
+      expect(await tablesWhere(readOnly, defaults), defaults).toEqual([...WRITTEN_THROUGH_DOORS].sort())
+    }
+  }, 120_000)
 
   it('the server deletes from every public table but the journals it keeps for good, whichever default', async () => {
     for (const defaults of ['today', 'announced'] as const) {

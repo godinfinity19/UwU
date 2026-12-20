@@ -2551,6 +2551,18 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - An organization with an adopted server cannot be deleted until its journal is settled by hand: deliberate, since a
     server we pay for must not leave our books with it.
   - Rollback: the migration's undo note drops the functions and the tables; nothing else reads them.
+- Amended (2026-12-20, W-223, before any production run): the five functions run as their owner (`security
+  definer`, the search path still empty) and are Rust Ops' alone. A role of its own, `uwu_ops`, created without a
+  sign-in and without bypassing row-level security, holds `EXECUTE` on them and `SELECT` on both tables, read through
+  a policy of its own (a grant with no policy would read as an empty journal: nothing in flight). The server's role
+  keeps `SELECT` alone: no `INSERT` or `UPDATE`, which let it move a generation or settle an outcome past every check
+  the functions make (reproduced on the migration as first written: the server's key moved a generation by a direct
+  update), and no `EXECUTE`, since a claim version it can read is a claim it could settle. Rust Ops signs in once the
+  owner gives it a login (a login role that is a member of `uwu_ops`); the undo note drops the role too. Rejected:
+  keeping the server's grants and a Semgrep rule over the Rust adapter (it guards our code, not every key that reaches
+  the database); reads through functions as well (the `Journal` port's `read` is a plain select, and the policy is one
+  line). Each new guard was removed once and a test turned red (nine in the SQL harness), and the race script calls
+  every function as `uwu_ops`.
 
 ## ADR-181: Rust Ops reconciles one server per call behind two ports, and a seeded simulation holds it to one order
 - Date: 2026-12-20
