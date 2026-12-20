@@ -36,8 +36,11 @@ const PENDING_READ = 500;
 export const DUE_PER_MINUTE = 25;
 /** The most videos one automation is given jobs for in one minute. */
 const NEW_JOBS_PER_AUTOMATION = 10;
-/** The most enabled automations one minute reads. */
-const AUTOMATIONS_READ = 200;
+/**
+ * The most turned-on automations one minute reads: in id order after the last one served, starting over after the
+ * last (W-216), so each of N automations is served at least every ceil(N / 200) minutes.
+ */
+export const AUTOMATIONS_READ = 200;
 
 export type DueJob = { readonly org: string; readonly id: string };
 export type AutomationPlan = {
@@ -47,6 +50,9 @@ export type AutomationPlan = {
   readonly queued: number;
   readonly due: readonly DueJob[];
 };
+
+/** The one row of `automation_watch` (migration 0032). */
+const WATCH_ROW = 1;
 
 type Enabled = Pick<AutomationRow, 'id' | 'org_id' | 'source_id' | 'enabled_at'>;
 
@@ -58,17 +64,53 @@ export async function planAutomation(nowMs: number): Promise<AutomationPlan | Fa
   const rechecked = await recheckSources(automations, nowMs);
   let queued = 0;
   for (const automation of automations) queued += await queueNewVideos(automation);
+  await rememberLastServed(automations);
   const due = await dueJobs(nowMs);
   if (isFailure(due)) return due;
   return { looked, rechecked, queued, due };
 }
 
+/** This minute's turned-on automations: those after the last one served, then from the first to fill the minute. */
 async function enabledAutomations(): Promise<Enabled[] | Failure> {
+  const lastServed = await readLastServed();
+  const after = await readEnabled({ after: lastServed, limit: AUTOMATIONS_READ });
+  if (isFailure(after) || after.length === AUTOMATIONS_READ || lastServed === null) return after;
+  const fromFirst = await readEnabled({ upTo: lastServed, limit: AUTOMATIONS_READ - after.length });
+  if (isFailure(fromFirst)) return fromFirst;
+  return [...after, ...fromFirst];
+}
+
+async function readEnabled(range: { after?: string | null; upTo?: string; limit: number }): Promise<Enabled[] | Failure> {
   const admin = createSupabaseAdminClient();
-  // nosemgrep: no-admin-client-query-without-org-filter — the watch serves every organisation; each automation is then worked within its own organisation
-  const { data, error } = await admin.from('automations').select('id, org_id, source_id, enabled_at').eq('enabled', true).limit(AUTOMATIONS_READ);
+  // nosemgrep: no-admin-client-query-without-org-filter — the watch serves every organisation; each automation is then worked within its own
+  let query = admin.from('automations').select('id, org_id, source_id, enabled_at').eq('enabled', true);
+  if (range.after) query = query.gt('id', range.after);
+  if (range.upTo) query = query.lte('id', range.upTo);
+  const { data, error } = await query.order('id', { ascending: true }).limit(range.limit);
   if (error) return readFailed('the automation', 'automations', error);
   return (data ?? []) as Enabled[];
+}
+
+/** The id of the last automation a minute served, or null to start from the first; a failed read starts there too. */
+async function readLastServed(): Promise<string | null> {
+  const admin = createSupabaseAdminClient();
+  // nosemgrep: no-admin-client-query-without-org-filter — one row for every organisation: where the minute stopped
+  const { data, error } = await admin.from('automation_watch').select('last_id').eq('id', WATCH_ROW).maybeSingle();
+  if (error) console.error(`[automation] where the watch stopped could not be read, so it starts from the first: ${error.code ?? ''} ${error.message}`);
+  return (data as { last_id: string } | null)?.last_id ?? null;
+}
+
+/**
+ * Keep the last automation this minute served, once its work is done: a minute stopped halfway serves the same ones
+ * again, which makes no job twice. The last served is the last of the minute's list, whether or not it started over.
+ */
+async function rememberLastServed(automations: readonly Enabled[]): Promise<void> {
+  const last = automations.at(-1);
+  if (last === undefined) return;
+  const admin = createSupabaseAdminClient();
+  // nosemgrep: no-admin-client-query-without-org-filter — one row for every organisation: where the minute stopped
+  const { error } = await admin.from('automation_watch').upsert({ id: WATCH_ROW, last_id: last.id, moved_at: new Date().toISOString() }, { onConflict: 'id' });
+  if (error) console.error(`[automation] where the watch stopped could not be kept, so the next minute reads the same automations: ${error.code ?? ''} ${error.message}`);
 }
 
 /** Look at the first page of the sources whose look is older than six hours, the oldest first; how many were looked at. */

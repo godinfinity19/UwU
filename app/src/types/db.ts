@@ -298,6 +298,13 @@ export type AutomationStep = 'start' | 'make' | 'write' | 'burn' | 'schedule' | 
  * listed video) or by a person's pasted link (it carries its install, its run and its own plan); its step, its runs,
  * its attempts, and when it moves next.
  */
+/** Where the automation watch stopped reading (migration 0032, W-216): one row. */
+export type AutomationWatchRow = {
+  id: number
+  last_id: string
+  moved_at: string
+}
+
 export type AutomationJobRow = {
   id: string
   org_id: string
@@ -368,6 +375,7 @@ export type Database = {
       channel_videos: Table<ChannelVideoRow>
       automations: Table<AutomationRow>
       automation_jobs: Table<AutomationJobRow>
+      automation_watch: Table<AutomationWatchRow>
       clip_drafts: Table<ClipDraftRow>
     }
     Views: Record<string, never>

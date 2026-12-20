@@ -2421,3 +2421,20 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   text himself; until then this ADR is what holds.
 - Consequences: research that a subagent ran in parallel now runs in the thread, so a long task takes longer in wall
   time and keeps its evidence in one context.
+
+## ADR-177: The automation watch reads in id order after the last one served, kept in a one-row table
+- Date: 2026-12-20
+- Status: accepted (V5 PR B; `W-216`).
+- Context: the Worker's minute read the first 200 turned-on automations in no order, so the 201st could wait forever.
+  The isolates share no memory, so where a minute stopped must live outside them.
+- Decision: read `enabled` automations ordered by `id` after the last one served, and from the first to fill the
+  minute (keyset with wraparound); keep the last served id in `automation_watch` (migration 0032, one row, the
+  server's only), written after the minute's jobs are made, so a minute stopped halfway serves the same ones again.
+  Each of N automations is served at least every ceil(N / 200) minutes.
+- Alternatives considered:
+  - **A `watched_at` column on `automations`, least recently served first** (every write there moves `updated_at`,
+    the automation's version for its timeline, so the minute's bookkeeping would race a person's change).
+  - **Offset paging by the minute's number** (a list that changes between minutes skips or repeats rows).
+  - **A pivot drawn from the minute** (no bound on how long one automation waits).
+- Consequences: migration 0032 must be applied before the deploy that reads it (the owner's word); until then the
+  code starts from the first each minute and logs the failed read.

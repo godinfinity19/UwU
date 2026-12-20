@@ -17480,3 +17480,39 @@ entries:
     evidence: >-
       ADR-176.
 ```
+
+## 2026-12-20 · claude/v5-foundations · V5 PR A, B and C
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      graphify 0.9.31 reads .rs; the graph freshness filter did not. A probe repository indexed a Rust function and
+      then its renamed copy.
+    why: >-
+      V5 puts new programs in Rust; a Rust-only commit would have passed on a stale graph.
+    evidence: >-
+      scripts/graph-stamp.test.mjs red, then green with rs in GRAPHED.
+  - kind: decision
+    what: >-
+      The automation watch reads in id order after the last one served, kept in a one-row table (migration 0032).
+    why: >-
+      The 201st automation could wait forever; a column on automations would move its updated_at, which is its
+      timeline's version.
+    evidence: >-
+      ADR-177; four tests in watch.test.ts, red before; the wraparound broken on purpose turns one red.
+  - kind: decision
+    what: >-
+      moveJob writes only while the job carries the hold its claim wrote.
+    why: >-
+      A delivery that outlived CLAIM_MS could write an old step over the delivery that took the job after it (BUG-63).
+    evidence: >-
+      conductor.test.ts, red before; removing the condition turns it red again.
+  - kind: mistake
+    what: >-
+      After the privacy edit I ran the site tests only; the whole suite had copy-rules red on Workers AI in Arabic.
+    why: >-
+      Copy rules read every file, so a copy change needs the whole suite.
+    evidence: >-
+      ISSUES ME-248.
+```

@@ -17,6 +17,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
 
 ### Fixed
+- **Every turned-on automation is served, however many (`W-216`, ADR-177; on `claude/v5-foundations`).** The minute
+  reads in id order after the last one served and starts over after the last (migration `0032_automation_watch.sql`,
+  not applied).
+- **A delivery that outlived its hold no longer writes over the job (`BUG-63`).** `moveJob` writes only while the job
+  carries the hold its own claim wrote.
 - **A Rust-only change now leaves the graph stale, as it does (`scripts/graph-stamp.mjs`, V5 PR A).** `graphify update` reads `.rs`
   (probed on graphify 0.9.31: a function, then its renamed copy); the gate's filter did not, so a commit of only Rust
   would have passed on an old graph.

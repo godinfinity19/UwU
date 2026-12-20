@@ -17,7 +17,7 @@ const db: { current: FakeDatabase } = { current: fakeDatabase() };
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(db.current, 'admin') }));
 vi.mock('./sources', async (importOriginal) => ({ ...(await importOriginal<typeof import('./sources')>()), listSource: state.list, recheckPending: state.recheck }));
 
-const { planAutomation, DUE_PER_MINUTE, LOOKS_PER_MINUTE } = await import('./watch');
+const { planAutomation, AUTOMATIONS_READ, DUE_PER_MINUTE, LOOKS_PER_MINUTE } = await import('./watch');
 
 /**
  * Full automation's watch at its seam (PRD-31, ADR-139): each minute, the sources of turned-on automations are looked
@@ -171,5 +171,64 @@ describe('planAutomation', () => {
     const plan = await planAutomation(NOW);
     expect(state.recheck).not.toHaveBeenCalled();
     expect(plan).toMatchObject({ rechecked: 0 });
+  });
+
+  describe('serves every turned-on automation, however many (W-216)', () => {
+    const automationId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const sourceId = (n: number) => `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
+    const many = (count: number) => {
+      db.current.tables.automations = Array.from({ length: count }, (_, i) => ({
+        id: automationId(i + 1),
+        org_id: i % 3 === 0 ? OTHER_ORG : ORG,
+        source_id: sourceId(i + 1),
+        enabled: true,
+        enabled_at: '2026-11-28T00:00:00.000Z',
+      }));
+      db.current.tables.source_channels = Array.from({ length: count }, (_, i) => ({ id: sourceId(i + 1), org_id: i % 3 === 0 ? OTHER_ORG : ORG, first_page_at: new Date(NOW - HOUR).toISOString() }));
+      db.current.tables.channel_videos = Array.from({ length: count }, (_, i) =>
+        video(`v${String(i + 1).padStart(10, '0')}`, '2026-11-28T10:00:00.000Z', { org_id: i % 3 === 0 ? OTHER_ORG : ORG, source_id: sourceId(i + 1) }),
+      );
+    };
+    const minutesUntilAllServed = async (count: number, limit: number): Promise<number> => {
+      for (let minute = 1; minute <= limit; minute += 1) {
+        await planAutomation(NOW + minute * 60_000);
+        if ((db.current.tables.automation_jobs ?? []).length === count) return minute;
+      }
+      return Number.POSITIVE_INFINITY;
+    };
+
+    it('gives the 201st automation its job by the second minute', async () => {
+      many(AUTOMATIONS_READ + 1);
+      expect(await minutesUntilAllServed(AUTOMATIONS_READ + 1, 3)).toBe(2);
+    });
+
+    it('starts over after the last: a new video of the first automation gets its job within the next round', async () => {
+      many(AUTOMATIONS_READ + 1);
+      await minutesUntilAllServed(AUTOMATIONS_READ + 1, 3);
+      db.current.tables.channel_videos?.push(video('fresh000001', '2026-11-28T11:00:00.000Z', { org_id: OTHER_ORG, source_id: sourceId(1) }));
+      await planAutomation(NOW + 3 * 60_000);
+      await planAutomation(NOW + 4 * 60_000);
+      expect(jobsFor()).toContain('fresh000001');
+    });
+
+    it('serves 1,001 automations within the minutes their count asks, and starts over after the last', async () => {
+      many(1001);
+      expect(await minutesUntilAllServed(1001, 10)).toBe(Math.ceil(1001 / AUTOMATIONS_READ));
+      const before = db.current.tables.automation_jobs?.length;
+      await planAutomation(NOW + 7 * 60_000);
+      expect(db.current.tables.automation_jobs?.length).toBe(before);
+    });
+
+    it('still serves every automation when one is added or removed at the cursor between two minutes', async () => {
+      many(AUTOMATIONS_READ + 50);
+      await planAutomation(NOW + 60_000);
+      const served = new Set((db.current.tables.automation_jobs ?? []).map((row) => row.automation_id));
+      const last = [...served].sort().at(-1);
+      db.current.tables.automations = (db.current.tables.automations ?? []).filter((row) => row.id !== last);
+      db.current.tables.automations.push({ id: automationId(999_999), org_id: ORG, source_id: sourceId(2), enabled: true, enabled_at: '2026-11-28T00:00:00.000Z' });
+      await planAutomation(NOW + 120_000);
+      const after = new Set((db.current.tables.automation_jobs ?? []).map((row) => row.automation_id));
+      expect(db.current.tables.automations.map((row) => String(row.id)).filter((id) => !after.has(id))).toEqual([]);
+    });
   });
 });
