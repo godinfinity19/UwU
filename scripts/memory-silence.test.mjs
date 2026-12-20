@@ -1,28 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
 
 import { codeCommitsSince } from './memory-silence.mjs'
+import { throwawayRepo } from './throwaway-repo.mjs'
 
-/** A throwaway repository on `main`, git run in it with a fixed author and no line-ending rewrite. */
-function repo() {
-  const dir = mkdtempSync(join(tmpdir(), 'memory-silence-'))
-  const git = (...args) =>
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'core.autocrlf=false', ...args], { cwd: dir, encoding: 'utf8' }).trim()
-  const commit = (message, files) => {
-    for (const [path, text] of Object.entries(files)) {
-      mkdirSync(dirname(join(dir, path)), { recursive: true })
-      writeFileSync(join(dir, path), text)
-    }
-    git('add', '-A')
-    git('commit', '-q', '-m', message)
-  }
-  git('init', '-q', '-b', 'main')
-  return { git, commit, run: (args) => git(...args), done: () => rmSync(dir, { recursive: true, force: true }) }
-}
+const repo = () => throwawayRepo('memory-silence')
 
 test('a merge of a pull request that touched no code counts nothing: the commits it brought are counted where they were made (CL-185)', () => {
   const r = repo()
