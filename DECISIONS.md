@@ -2324,6 +2324,11 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     row says. A model's picks can only be judged against this picker on real runs, which need the lane of YT-9 and
     the review's deadline of 2026-12-23 leaves no room for a shape, its prompt and its nodes that cannot be compared.
     The plan names this picker as the fallback, so the lane is complete without the seat.
+- Amended 2026-12-20 (YT-8): **a section of the owner's file is cut like a fetched one.** Without encoding, the
+  file's timestamps kept, the first picture and the first sound only (`clips/local.py`), so `clock.origin`,
+  `normalise` and every stage after read it unchanged. The plan's "±1 frame of the plan's length" is not what a stream
+  copy gives, since it starts at a keyframe; what the stages need is the clock, which a test holds. A source whose
+  keyframes lie over 30 s apart stops at `no-clock` (`W-213`).
 
 ---
 

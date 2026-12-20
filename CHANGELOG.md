@@ -11,6 +11,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **YT-8: a clip's section cut from the owner's file on the server (ADR-173 amended, `W-213`; on
+  `claude/youtube-official-source`, not deployed).** `uwu_media/clips/local.py`: `cut_section` copies the first picture
+  and the first sound from the asked stretch without encoding, with the file's own timestamps kept, so `clock.origin`
+  reads where it begins as it does for a fetched section; `cut_small` encodes the picture alone at 360 lines at most, on
+  the same clock. The heard words fall into a section through the same `words_in_section` as captions.
 - **YT-7: the moments of a video on its owner's file chosen from its heard words (ADR-173 amended, `W-212`; on
   `claude/youtube-official-source`, not deployed).** No code changed: the picker the clips kind uses when YouTube has
   no replay curve (density of speech, spread over the video) makes the asked number of clips and stories from words

@@ -17281,3 +17281,28 @@ entries:
     evidence: >-
       ADR-173 amended (YT-7); ISSUES W-212.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · YT-8, sections cut on the server
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      A stream copy with -copyts from a file with a keyframe every ten seconds, asked from 24 s to 39 s, began at
+      19.904 s and ended at 39.16 s on the video's clock; clock.origin read 19.904 and normalise started it at zero.
+    why: >-
+      Every stage after the fetch reads a section's place in the video from its first timestamp, so a local cut must
+      keep the clock as yt-dlp's ffmpeg does.
+    evidence: >-
+      ffmpeg 6.1.1 in the session, /tmp/cutexp; tests/test_clips_local.py, 6 tests; taking out -copyts, the stream maps,
+      the scale or the suffix check each turned a test red (the scale only once the test file was taller than 360 lines).
+  - kind: deviation
+    what: >-
+      The section is not "identical in length to the plan ±1 frame" as the plan's YT-8 row says; it starts at the
+      keyframe at or before the asked start.
+    why: >-
+      A copy cannot start between keyframes, and encoding every section would cost the render's time again. The stages
+      after need the clock, not the length.
+    evidence: >-
+      ADR-173 amended (YT-8); ISSUES W-213.
+```
