@@ -17,6 +17,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
 
 ### Fixed
+- **A Rust-only change now leaves the graph stale, as it does (`scripts/graph-stamp.mjs`, V5 PR A).** `graphify update` reads `.rs`
+  (probed on graphify 0.9.31: a function, then its renamed copy); the gate's filter did not, so a commit of only Rust
+  would have passed on an old graph.
 - **The contract test's stand-in takes a step's `given` (`CL-196`, `ba58ce2`).** The ADR-164 contract test ran 42
   checks green on customer zero's server after it; media 0.14.0 and the workflow were then installed on the
   reviewer's engine and on customer zero, each after a checked backup of its n8n database (`CL-197`).

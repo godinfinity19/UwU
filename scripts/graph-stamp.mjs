@@ -9,7 +9,7 @@
  */
 
 /** The files `graphify update .` reads, by extension. */
-export const GRAPHED = /\.(tsx?|jsx?|mjs|cjs|py|sql|sh|json)$/i
+export const GRAPHED = /\.(tsx?|jsx?|mjs|cjs|py|rs|sql|sh|json)$/i
 
 /**
  * The changed files that `graphify update .` reads, in their given order.

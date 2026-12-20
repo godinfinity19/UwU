@@ -29,3 +29,9 @@ test('keeps the code files of a mixed change, in their order', () => {
     'app/src/app/_site/sections/Partners.tsx',
   ])
 })
+
+test('a Rust-only change leaves the graph behind: `graphify update` reads `.rs` (V5, the Rust programs)', () => {
+  // graphify 0.9.31 indexed a Rust function, then its renamed copy, in a probe repository (2026-12-20)
+  assert.deepEqual(graphedFiles(['ops/src/main.rs']), ['ops/src/main.rs'])
+  assert.deepEqual(graphedFiles(['ops/Cargo.toml', 'ops/README.md']), [])
+})
