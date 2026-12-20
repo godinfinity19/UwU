@@ -1,0 +1,451 @@
+//! The journal on Postgres (ADR-188): one read and migration `0033`'s five doors, called as Rust Ops' own role,
+//! `uwu_ops`, which may do nothing else.
+//!
+//! The port stays synchronous, since the controller takes one step at a time: the journal owns a runtime for its one
+//! connection and blocks on each call, so it answers a caller on an async runtime's thread with a refusal instead.
+//!
+//! A call is bounded (`CALL_LIMIT`), its statement and its wait for a row lock more tightly (`SESSION_LIMITS`), and it
+//! is never repeated here: a fault is the caller's to retry after reading the journal again, since a write whose
+//! answer was lost may have happened. A connection the database ended, or one left behind by a call that ran out of
+//! time, is made again by the next call.
+//!
+//! The settings name the database and the role; they reach it over a network only with `sslmode=require`, and a
+//! Unix socket is the one way without TLS. Whether the server is the one named is the TLS connector's to verify: the
+//! connector given for production verifies its certificate (W-219).
+
+use std::fmt;
+use std::future::Future;
+use std::time::Duration;
+
+use tokio::runtime::{Builder, Handle, Runtime};
+use tokio::task::JoinHandle;
+use tokio::time::timeout;
+use tokio_postgres::config::{Host, SslMode};
+use tokio_postgres::error::{Severity, SqlState};
+use tokio_postgres::tls::MakeTlsConnect;
+use tokio_postgres::types::{FromSql, ToSql, Type};
+use tokio_postgres::{Client, Config, Error, Row, Socket};
+
+use crate::journal::{
+    check_holder, check_lease, check_outcome, check_reservation, snapshot, Attempt, AttemptState, Holder, Journal,
+    JournalFault, Reservation, Settle, Snapshot, Ticket,
+};
+use crate::state::{AllocationId, CommandKind, Generation, Intent};
+
+/// The longest one call may take, its connection included when it makes one.
+const CALL_LIMIT: Duration = Duration::from_secs(15);
+
+/// Set on every connection. A door runs in milliseconds, and one that waits on a lock another session holds gives up
+/// instead of holding the controller. They are session settings, so the connection is direct or session-pooled, never
+/// transaction-pooled.
+const SESSION_LIMITS: &str = "set statement_timeout = '5s'; set lock_timeout = '2s'";
+
+/// How the journal's connections are named in `pg_stat_activity`, unless the settings name them.
+const APPLICATION: &str = "uwu-ops";
+
+/// One statement, so one snapshot: the allocation's generation with its attempt in flight, each command's accepted
+/// attempt and every attempt under the current generation (what `snapshot` needs, and no more). Times are the
+/// database's clock in milliseconds: a lease's end rounded up, an attempt's date down.
+const READ: &str = "select a.generation,
+        i.id, i.generation, i.kind, i.attempt, i.outcome, i.holder, i.claim_version,
+        ceil(extract(epoch from i.leased_until) * 1000)::bigint,
+        floor(extract(epoch from coalesce(i.settled_at, i.reserved_at)) * 1000)::bigint
+   from public.ops_allocations a
+   left join public.ops_intents i
+     on i.server_id = a.server_id
+    and (i.outcome in ('reserved', 'unknown', 'accepted') or i.generation = a.generation)
+  where a.server_id = $1::text::uuid";
+const ADOPT: &str = "select public.ops_adopt($1::text::uuid)";
+const ADVANCE: &str = "select public.ops_advance($1::text::uuid, $2)";
+const RESERVE: &str =
+    "select verdict, intent_id, claim_version from public.ops_reserve($1::text::uuid, $2, $3, $4, $5, $6)";
+const SETTLE: &str = "select public.ops_settle($1, $2, $3, $4)";
+const RECLAIM: &str = "select public.ops_reclaim($1, $2, $3)";
+
+/// What the journal's own rules refuse, by the database's code: a caller's bug, never a race. Every other failure (a
+/// connection lost, a lock not granted in time, a statement cancelled) is the journal being unavailable.
+const REFUSALS: [(SqlState, &str); 4] = [
+    (
+        SqlState::CHECK_VIOLATION,
+        "the journal refused a value outside its rules",
+    ),
+    (
+        SqlState::INVALID_TEXT_REPRESENTATION,
+        "an allocation is named by its server's id, a uuid",
+    ),
+    (SqlState::INVALID_PARAMETER_VALUE, "the journal refused a parameter"),
+    (
+        SqlState::INSUFFICIENT_PRIVILEGE,
+        "the journal's role may not use its doors",
+    ),
+];
+
+/// The journal on Postgres. `T` makes the TLS connections; `tokio_postgres::NoTls` reaches only a Unix socket.
+pub struct PostgresJournal<T> {
+    runtime: Runtime,
+    link: Link<T>,
+}
+
+/// What a connection is made from, and the connection while it is open.
+struct Link<T> {
+    config: Config,
+    tls: T,
+    session: Option<Session>,
+}
+
+/// One connection, and the task that carries its messages.
+struct Session {
+    client: Client,
+    connection: JoinHandle<Result<(), Error>>,
+}
+
+impl<T> PostgresJournal<T>
+where
+    T: MakeTlsConnect<Socket> + Clone,
+    T::Stream: Send + 'static,
+{
+    /// Connects with libpq's settings, `host=… dbname=… user=uwu_ops password=… sslmode=require`. Refused when they do
+    /// not parse or would reach the database over a network without TLS; unavailable when the first connection fails,
+    /// so a controller that cannot reach its journal stops at its start.
+    pub fn connect(settings: &str, tls: T) -> Result<Self, JournalFault> {
+        outside_a_runtime()?;
+        let mut config: Config = settings
+            .parse()
+            .map_err(|_| JournalFault::Refused("the journal's settings do not parse"))?;
+        if !reaches_only_a_socket(&config) && config.get_ssl_mode() != SslMode::Require {
+            return Err(JournalFault::Refused(
+                "the journal is reached over a network only with sslmode=require",
+            ));
+        }
+        if config.get_application_name().is_none() {
+            config.application_name(APPLICATION);
+        }
+        let runtime = Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|_| JournalFault::Unavailable)?;
+        let mut journal = PostgresJournal {
+            runtime,
+            link: Link {
+                config,
+                tls,
+                session: None,
+            },
+        };
+        let PostgresJournal { runtime, link } = &mut journal;
+        within(runtime, async { link.client().await.map(|_| ()) }).unwrap_or_else(|| link.forget())?;
+        Ok(journal)
+    }
+
+    /// `ops_adopt`: the server enters the journal at generation 1; its generation as it stands, none when no server has
+    /// this id.
+    pub fn adopt(&mut self, allocation: &AllocationId) -> Result<Option<Generation>, JournalFault> {
+        let rows = self.call(ADOPT, &[(&allocation.0, Type::TEXT)])?;
+        generation_in(&rows)
+    }
+
+    /// `ops_advance`: the next generation, only from the one the caller saw; none when it moved since.
+    pub fn advance(&mut self, allocation: &AllocationId, seen: Generation) -> Result<Option<Generation>, JournalFault> {
+        let seen = signed(seen.0)?;
+        let rows = self.call(ADVANCE, &[(&allocation.0, Type::TEXT), (&seen, Type::INT8)])?;
+        generation_in(&rows)
+    }
+
+    /// One statement under the call's limit, on the open connection or a new one.
+    fn call(&mut self, sql: &str, params: &[(&(dyn ToSql + Sync), Type)]) -> Result<Vec<Row>, JournalFault> {
+        outside_a_runtime()?;
+        let PostgresJournal { runtime, link } = self;
+        within(runtime, link.query(sql, params)).unwrap_or_else(|| link.forget())
+    }
+}
+
+/// Runs a call on the journal's runtime under the call's limit; none when it ran out of time. The limit's timer is made
+/// inside the runtime, whose clock it needs.
+fn within<R>(
+    runtime: &Runtime,
+    call: impl Future<Output = Result<R, JournalFault>>,
+) -> Option<Result<R, JournalFault>> {
+    runtime.block_on(async { timeout(CALL_LIMIT, call).await.ok() })
+}
+
+impl<T> Link<T>
+where
+    T: MakeTlsConnect<Socket> + Clone,
+    T::Stream: Send + 'static,
+{
+    /// The open connection's client, the connection made when there is none open.
+    async fn client(&mut self) -> Result<&Client, JournalFault> {
+        let session = match self.session.take() {
+            Some(session) if !session.client.is_closed() => session,
+            _ => Session::open(&self.config, self.tls.clone()).await?,
+        };
+        Ok(&self.session.insert(session).client)
+    }
+
+    async fn query(&mut self, sql: &str, params: &[(&(dyn ToSql + Sync), Type)]) -> Result<Vec<Row>, JournalFault> {
+        let client = self.client().await?;
+        let answer = client.query_typed(sql, params).await;
+        answer.map_err(|error| {
+            // The client learns its connection is closed only once the connection's task runs again, so a call that
+            // failed this way would leave the next one a dead connection.
+            if ends_the_session(&error) {
+                self.session = None;
+            }
+            fault(&error)
+        })
+    }
+
+    /// A call that ran out of time may have left its statement running, so its connection is not used again.
+    fn forget<R>(&mut self) -> Result<R, JournalFault> {
+        self.session = None;
+        Err(JournalFault::Unavailable)
+    }
+}
+
+impl Session {
+    async fn open<T>(config: &Config, tls: T) -> Result<Session, JournalFault>
+    where
+        T: MakeTlsConnect<Socket>,
+        T::Stream: Send + 'static,
+    {
+        let (client, connection) = config.connect(tls).await.map_err(|error| fault(&error))?;
+        let session = Session {
+            client,
+            connection: tokio::spawn(connection),
+        };
+        session
+            .client
+            .batch_execute(SESSION_LIMITS)
+            .await
+            .map_err(|error| fault(&error))?;
+        Ok(session)
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.connection.abort();
+    }
+}
+
+impl<T> fmt::Debug for PostgresJournal<T> {
+    /// The settings hold the role's password, so they are never printed.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PostgresJournal")
+            .field("connected", &self.link.session.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl<T> Journal for PostgresJournal<T>
+where
+    T: MakeTlsConnect<Socket> + Clone,
+    T::Stream: Send + 'static,
+{
+    fn read(&mut self, allocation: &AllocationId) -> Result<Option<Snapshot>, JournalFault> {
+        let rows = self.call(READ, &[(&allocation.0, Type::TEXT)])?;
+        let Some(first) = rows.first() else {
+            return Ok(None);
+        };
+        let generation = Generation(unsigned(column(first, 0)?)?);
+        let attempts = rows
+            .iter()
+            .filter_map(|row| attempt_in(allocation, row).transpose())
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Some(snapshot(generation, &attempts)))
+    }
+
+    fn reserve(&mut self, intent: &Intent, holder: &Holder, lease_ms: u64) -> Result<Reservation, JournalFault> {
+        check_reservation(intent, holder, lease_ms)?;
+        let generation = signed(intent.generation.0)?;
+        let attempt = i32::try_from(intent.attempt).map_err(|_| JournalFault::Refused("an attempt is 1 to 20"))?;
+        let lease = lease_seconds(lease_ms)?;
+        let rows = self.call(
+            RESERVE,
+            &[
+                (&intent.allocation.0, Type::TEXT),
+                (&generation, Type::INT8),
+                (&intent.kind.as_str(), Type::TEXT),
+                (&attempt, Type::INT4),
+                (&holder.0, Type::TEXT),
+                (&lease, Type::INT4),
+            ],
+        )?;
+        let row = rows.first().ok_or(JournalFault::Unavailable)?;
+        match column::<&str>(row, 0)? {
+            "reserved" => Ok(Reservation::Reserved(Ticket {
+                intent_id: unsigned(column(row, 1)?)?,
+                claim: unsigned(column(row, 2)?)?,
+            })),
+            "taken" => Ok(Reservation::Taken),
+            "busy" => Ok(Reservation::Busy),
+            "done" => Ok(Reservation::Done),
+            "stale" => Ok(Reservation::Stale),
+            "unadopted" => Ok(Reservation::Unadopted),
+            _ => Err(JournalFault::Unavailable),
+        }
+    }
+
+    fn settle(&mut self, ticket: Ticket, outcome: Settle) -> Result<bool, JournalFault> {
+        check_outcome(&outcome)?;
+        let intent_id = signed(ticket.intent_id)?;
+        let claim = signed(ticket.claim)?;
+        let reference = match &outcome {
+            Settle::Accepted(Some(reference)) => Some(reference.0.as_str()),
+            _ => None,
+        };
+        let rows = self.call(
+            SETTLE,
+            &[
+                (&intent_id, Type::INT8),
+                (&claim, Type::INT8),
+                (&word_of(outcome.state()), Type::TEXT),
+                (&reference, Type::TEXT),
+            ],
+        )?;
+        column(rows.first().ok_or(JournalFault::Unavailable)?, 0)
+    }
+
+    fn reclaim(&mut self, intent_id: u64, holder: &Holder, lease_ms: u64) -> Result<Option<Ticket>, JournalFault> {
+        check_lease(lease_ms)?;
+        check_holder(holder)?;
+        let id = signed(intent_id)?;
+        let lease = lease_seconds(lease_ms)?;
+        let rows = self.call(
+            RECLAIM,
+            &[(&id, Type::INT8), (&holder.0, Type::TEXT), (&lease, Type::INT4)],
+        )?;
+        let claim: Option<i64> = column(rows.first().ok_or(JournalFault::Unavailable)?, 0)?;
+        claim
+            .map(|claim| {
+                Ok(Ticket {
+                    intent_id,
+                    claim: unsigned(claim)?,
+                })
+            })
+            .transpose()
+    }
+}
+
+/// `block_on` panics on a thread that is running an async runtime; the journal answers instead.
+fn outside_a_runtime() -> Result<(), JournalFault> {
+    match Handle::try_current() {
+        Ok(_) => Err(JournalFault::Refused(
+            "the Postgres journal blocks: call it outside an async runtime",
+        )),
+        Err(_) => Ok(()),
+    }
+}
+
+/// True when every way the settings name reaches the database through a Unix socket, the one way without TLS.
+fn reaches_only_a_socket(config: &Config) -> bool {
+    !config.get_hosts().is_empty() && config.get_hostaddrs().is_empty() && config.get_hosts().iter().all(is_socket)
+}
+
+#[cfg(unix)]
+fn is_socket(host: &Host) -> bool {
+    matches!(host, Host::Unix(_))
+}
+
+#[cfg(not(unix))]
+fn is_socket(_: &Host) -> bool {
+    false
+}
+
+/// True when the failure is not the database's answer to the statement, or is one that ended the session (a backend
+/// terminated, the server shutting down).
+fn ends_the_session(error: &Error) -> bool {
+    error
+        .as_db_error()
+        .is_none_or(|db| matches!(db.parsed_severity(), Some(Severity::Fatal | Severity::Panic)))
+}
+
+fn fault(error: &Error) -> JournalFault {
+    let Some(db) = error.as_db_error() else {
+        return JournalFault::Unavailable;
+    };
+    if db.constraint() == Some("ops_intents_order_found") {
+        return JournalFault::Refused("an accepted order carries the provider's id");
+    }
+    REFUSALS
+        .iter()
+        .find(|(code, _)| code == db.code())
+        .map_or(JournalFault::Unavailable, |&(_, why)| JournalFault::Refused(why))
+}
+
+/// The attempt a row carries; none when the allocation has none.
+fn attempt_in(allocation: &AllocationId, row: &Row) -> Result<Option<Attempt>, JournalFault> {
+    let Some(id) = column::<Option<i64>>(row, 1)? else {
+        return Ok(None);
+    };
+    let attempt = column::<i16>(row, 4)?;
+    Ok(Some(Attempt {
+        id: unsigned(id)?,
+        intent: Intent {
+            allocation: allocation.clone(),
+            generation: Generation(unsigned(column(row, 2)?)?),
+            kind: kind_of(column(row, 3)?)?,
+            attempt: u32::try_from(attempt).map_err(|_| JournalFault::Unavailable)?,
+        },
+        state: state_of(column(row, 5)?)?,
+        holder: Holder(column(row, 6)?),
+        claim: unsigned(column(row, 7)?)?,
+        leased_until_ms: unsigned(column(row, 8)?)?,
+        dated_ms: unsigned(column(row, 9)?)?,
+    }))
+}
+
+fn generation_in(rows: &[Row]) -> Result<Option<Generation>, JournalFault> {
+    let row = rows.first().ok_or(JournalFault::Unavailable)?;
+    column::<Option<i64>>(row, 0)?
+        .map(|generation| unsigned(generation).map(Generation))
+        .transpose()
+}
+
+/// A value read that is not what the journal's own columns hold means the journal is not the one this code knows.
+fn column<'a, V: FromSql<'a>>(row: &'a Row, index: usize) -> Result<V, JournalFault> {
+    row.try_get(index).map_err(|_| JournalFault::Unavailable)
+}
+
+fn kind_of(word: &str) -> Result<CommandKind, JournalFault> {
+    [CommandKind::Create, CommandKind::Cancel]
+        .into_iter()
+        .find(|kind| kind.as_str() == word)
+        .ok_or(JournalFault::Unavailable)
+}
+
+fn state_of(word: &str) -> Result<AttemptState, JournalFault> {
+    [
+        AttemptState::Reserved,
+        AttemptState::Unknown,
+        AttemptState::Accepted,
+        AttemptState::Refused,
+    ]
+    .into_iter()
+    .find(|state| word_of(*state) == word)
+    .ok_or(JournalFault::Unavailable)
+}
+
+/// `ops_intents.outcome`'s words.
+fn word_of(state: AttemptState) -> &'static str {
+    match state {
+        AttemptState::Reserved => "reserved",
+        AttemptState::Unknown => "unknown",
+        AttemptState::Accepted => "accepted",
+        AttemptState::Refused => "refused",
+    }
+}
+
+/// A lease in whole seconds, rounded up: never shorter than asked.
+fn lease_seconds(lease_ms: u64) -> Result<i32, JournalFault> {
+    i32::try_from(lease_ms.div_ceil(1000)).map_err(|_| JournalFault::Refused("a lease is 1 second to 15 minutes"))
+}
+
+/// Postgres holds every number of the journal as a signed 64-bit integer.
+fn signed(value: u64) -> Result<i64, JournalFault> {
+    i64::try_from(value).map_err(|_| JournalFault::Refused("the journal's numbers are under 2^63"))
+}
+
+fn unsigned(value: i64) -> Result<u64, JournalFault> {
+    u64::try_from(value).map_err(|_| JournalFault::Unavailable)
+}

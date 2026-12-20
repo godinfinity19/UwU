@@ -92,7 +92,7 @@ impl Link {
         if self.rng.borrow_mut().chance(250) {
             let current = self
                 .journal
-                .borrow()
+                .borrow_mut()
                 .read(allocation)
                 .ok()
                 .flatten()
@@ -118,8 +118,8 @@ impl Link {
 }
 
 impl Journal for Link {
-    fn read(&self, allocation: &AllocationId) -> Result<Option<Snapshot>, JournalFault> {
-        self.journal.borrow().read(allocation)
+    fn read(&mut self, allocation: &AllocationId) -> Result<Option<Snapshot>, JournalFault> {
+        self.journal.borrow_mut().read(allocation)
     }
 
     fn reserve(&mut self, intent: &Intent, holder: &Holder, lease_ms: u64) -> Result<Reservation, JournalFault> {

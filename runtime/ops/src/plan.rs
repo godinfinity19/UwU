@@ -3,6 +3,7 @@
 //! Pure: it reads its inputs and sends nothing. Who sends a `Send` is the journal's call (`reconcile`), so two
 //! controllers that plan the same step derive the same intent and one of them sends it.
 
+use crate::journal::ATTEMPTS;
 use crate::state::{CommandKind, Desired, DesiredState, Generation, Intent, Observed, Outcome, Pending, ServerStatus};
 
 /// How often a refused command is tried, and how long the planner waits between tries and for an order to show.
@@ -95,7 +96,8 @@ pub fn plan(
             }
         }
         Outcome::Accepted => Decision::Converged,
-        Outcome::Refused if last.attempts >= policy.max_attempts => {
+        // the journal holds no attempt past its last, whatever the policy allows
+        Outcome::Refused if last.attempts >= policy.max_attempts.min(*ATTEMPTS.end()) => {
             Decision::NeedsReview(ReviewReason::AttemptsSpent(kind))
         }
         Outcome::Refused => {

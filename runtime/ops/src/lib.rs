@@ -5,9 +5,10 @@
 //! provider is asked, a lost answer is settled by a correlated lookup or goes to a person and is never resent, and a
 //! command from an older generation of the server is refused, so a controller that lost authority cannot act.
 //!
-//! `plan` decides and calls nothing; `reconcile` is one step through two ports, the `Journal` (Postgres, migration
-//! `0033`, ADR-180) and the `Provider` (`lib/hosting/port.ts` today). `MemoryJournal` and `FakeProvider` are the dry
-//! run's adapters, and the ones the deterministic simulation drives.
+//! `plan` decides and calls nothing; `reconcile` is one step through two ports, the `Journal` (migration `0033`,
+//! ADR-180) and the `Provider` (`lib/hosting/port.ts` today). `PostgresJournal`, behind the `postgres` feature, is the
+//! journal itself (ADR-188); `MemoryJournal` and `FakeProvider` are the dry run's adapters, and the ones the
+//! deterministic simulation drives.
 //!
 //! `apply` is who holds a server, the company or its customer, as one state machine (`authority`).
 
@@ -16,15 +17,21 @@ mod fake;
 mod journal;
 mod memory;
 mod plan;
+#[cfg(feature = "postgres")]
+mod postgres;
 mod provider;
 mod reconcile;
 mod state;
 
 pub use authority::{apply, Authority, Cursor, Event, Export, HostSignal, Refusal, Stage};
 pub use fake::{FakeProvider, Faults, SplitMix64};
-pub use journal::{Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, Snapshot, Ticket, LEASE_MS};
+pub use journal::{
+    Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, Snapshot, Ticket, ATTEMPTS, LEASE_MS,
+};
 pub use memory::{ManualClock, MemoryJournal};
 pub use plan::{plan, Decision, Policy, ReviewReason};
+#[cfg(feature = "postgres")]
+pub use postgres::PostgresJournal;
 pub use provider::{Answer, Lookup, Provider, ProviderRef, Unreachable};
 pub use reconcile::{reconcile, Controller, Step, Written};
 pub use state::{

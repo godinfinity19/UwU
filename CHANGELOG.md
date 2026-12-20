@@ -11,6 +11,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **Rust Ops' journal runs on Postgres (ADR-188).** `PostgresJournal`, behind the cargo feature `postgres`, calls
+  migration `0033`'s doors as `uwu_ops` over one connection: every call bounded (15 seconds, a statement 5, a lock
+  wait 2), never repeated inside the adapter, a connection the database ended made again on the next call, and
+  settings that would reach the database over a network without `sslmode=require` refused. The memory journal now
+  keeps the same rules (an attempt 1 to 20, a holder 1 to 120 characters, a provider's id 1 to 200, an unknown attempt
+  dated by its reservation): one contract of 17 rules runs on both, and `npm run runtime:test:postgres` runs it with
+  the SQL races on a throwaway PostgreSQL. The planner stops at the journal's twentieth attempt, and the race cluster
+  is UTF-8, as Supabase's databases are (`ME-256`).
 - **Rust Agent checks a release with real Ed25519 and SHA-256 (ADR-186).** `Ed25519Verifier` verifies the release
   signer's signature strictly and refuses a public key that is not a point or is weak; `Sha256Hasher` digests the
   artifact as it streams. Both come from reviewed crates (`ed25519-dalek` 2.1.1, `sha2` 0.10.9, `std` only) at the

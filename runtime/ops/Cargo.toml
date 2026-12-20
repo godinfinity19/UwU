@@ -10,5 +10,13 @@ publish.workspace = true
 [lints]
 workspace = true
 
-# No dependencies until the owner approves each one (project instructions §13).
+# The Postgres journal (ADR-188) is a feature, off by default: the planner, the simulation and the dry run build
+# without an async runtime, and only a build that talks to the database carries one.
+[features]
+postgres = ["dep:tokio", "dep:tokio-postgres"]
+
+# Each crate is the owner's word (2026-12-20, ADR-186), on a line RustSec lists no advisory against and at least two
+# weeks old (ADR-187). tokio runs inside the Postgres journal only, on one thread; the controller stays synchronous.
 [dependencies]
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time"], optional = true }
+tokio-postgres = { version = "0.7", default-features = false, features = ["runtime"], optional = true }

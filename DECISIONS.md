@@ -2619,6 +2619,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     went to a person, none ordered twice.
   - Rollback: `git revert` of this ADR's commit; nothing runs this code yet. 0033 is not applied anywhere, so its
     amendment rides in the same file.
+- Amended 2026-12-20 (ADR-188): `Journal::read` takes `&mut self` like the writes, the journal's rules are one contract
+  both adapters pass (`tests/contract`), and the planner stops at the journal's twentieth attempt.
 
 ## ADR-182: Who holds a server is one pure state machine in Rust Ops, checked stage by event
 - Date: 2026-12-20
@@ -2905,3 +2907,72 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     verification still turns the small-order test red when the plain check replaces it. Clippy at 1.87 asked for
     `is_none_or` in three places (`ops/src/fake.rs`, `agent/src/release.rs`).
   - Rollback: `git revert`; the code compiles on both lines.
+
+## ADR-188: Rust Ops' journal on Postgres: one contract for both journals, a synchronous adapter with bounded calls
+- Date: 2026-12-20
+- Status: accepted. Amends ADR-181's port (`read` takes `&mut self`). Built on `claude/new-vision-rust`.
+- Context: `Journal` (ADR-181) had only `MemoryJournal`, and migration `0033` (ADR-180, `CL-198`) holds the rules in
+  Postgres behind five doors only `uwu_ops` may call. Held side by side, the two disagreed on five rules nobody had
+  tested in both: an attempt is 1 to 20, a holder 1 to 120 characters and a provider's id 1 to 200, and Postgres dates
+  an unknown attempt by its reservation where the memory journal moved the date at each settle. And a policy allowing
+  more than 20 attempts would have planned attempts the journal refuses. The owner approved `tokio` and
+  `tokio-postgres` among the six crates (ADR-186), on the lines ADR-187 holds.
+- Decision:
+  - **One contract, both journals.** `tests/contract` holds 17 rules over a `Bench`, and `journal_contract!` runs them
+    on the memory journal (`tests/journal.rs`) and on Postgres (`tests/postgres_journal.rs`). What `0033` refuses before
+    it reads a row is written once (`check_reservation`, `check_outcome`, `journal.rs`) and so is what `read` answers
+    from the rows (`snapshot`). The planner stops at the journal's last attempt, whatever its policy (`ATTEMPTS`).
+  - **`PostgresJournal<T>`, behind the cargo feature `postgres`, off by default.** The port stays synchronous: the
+    adapter owns a current-thread runtime and one connection and blocks on each call, and a call from a thread already
+    running a runtime is refused instead of panicking. `connect` makes the first connection, so a controller that
+    cannot reach its journal stops at its start.
+  - **Every call is bounded:** 15 seconds, a new connection included (`CALL_LIMIT`), and on each session
+    `statement_timeout` 5 seconds and `lock_timeout` 2 seconds, so a row lock another session holds is answered
+    `Unavailable` in about two seconds. Session settings need a direct or session-pooled connection, never a
+    transaction pooler.
+  - **Nothing is repeated inside the adapter.** A write whose answer was lost may have happened, so the fault goes to
+    the step, which reads the journal again. A connection the database ended (a fatal error, a closed socket) or one a
+    call left on its limit is dropped, and the next call makes another.
+  - **Off a Unix socket, `sslmode=require`.** Settings that reach the database over a network without it are refused
+    (`hostaddr` is a network); the TLS connector is the caller's (`T: MakeTlsConnect`) and it verifies the server.
+    Production's connector is a crate beyond the six, so the owner's word (`W-219`).
+  - **A fault by the database's code:** a check, a value that is not a uuid, a parameter and a missing privilege are
+    `Refused` (the order without the provider's id in the memory journal's words); every other failure is
+    `Unavailable`, and so is a value read that the journal's columns could not hold.
+  - **One round trip a call:** `query_typed` with every parameter's type, so nothing is prepared; the server's id goes
+    as text cast in SQL; a lease goes in whole seconds rounded up, never shorter than asked; `read` is one statement,
+    one snapshot, bounded by the journal's own rules (the attempt in flight, each command's accepted attempt, the
+    current generation's attempts). `adopt` and `advance` are the adapter's own, not the port's.
+  - **`read` takes `&mut self`** like the writes: an adapter may make its connection again on any call.
+  - **`npm run runtime:test:postgres`** (`scripts/sql-race/ops-journal.sh`) runs the three SQL races, then the Rust
+    contract signed in as `uwu_ops`, on a throwaway UTF-8 cluster; the role gets a login only there.
+    `npm run runtime:test` lints with every feature.
+- Alternatives considered:
+  - **An async port:** the step, the simulation and their tests would turn async for one adapter, and the controller
+    has nothing to run beside a step.
+  - **The `postgres` crate (tokio-postgres with its own runtime):** a crate beyond the six, and no bound on a call.
+  - **A pool (`deadpool`, `bb8`):** one controller holds one connection.
+  - **Retrying inside the adapter:** a reservation whose answer was lost comes back `taken` to its own holder.
+  - **The limits in the startup packet (`options=-c …`):** one round trip less per connection, but it replaces any
+    `options` the owner's settings carry; a `SET` adds to them.
+  - **Connecting at the first call:** a wrong password would show only as a step's `JournalDown`.
+  - **`RefCell` to keep `read(&self)`:** hides a mutation every caller already holds `&mut` for.
+- Consequences:
+  - 27 tests on PostgreSQL 16: the 17 rules, and settings without TLS refused (five ways), unparseable settings,
+    TLS let through to the network, a database that never answers given up on, a call from inside a runtime, a server
+    no one holds and a name that is not a uuid, a role without the doors, a dropped connection made again, a held lock
+    answered within four seconds, and eight controllers at once (one reserved, seven taken). Thirteen guards were
+    broken one at a time and each turned its test red.
+  - Found while building, before any commit: `Client::is_closed()` turns true only once the connection's task runs
+    again, so after a fatal `57P01` the next call took the dead connection; and `tokio::time::timeout` makes its timer
+    when called, so as `block_on`'s argument it panicked outside the runtime (ISSUES §3). The race script's cluster was
+    SQL_ASCII, where a length check counts bytes (`ME-256`); it is UTF-8.
+  - Untested: `statement_timeout`, a connection dropped after a call's limit, and the refusals the adapter makes before
+    the database could (the generic check, a parameter).
+  - The feature builds 57 crates on Linux; the default build and the agent are unchanged. The lock (92 crates) holds
+    no RustSec advisory and nothing under two weeks old (ADR-187).
+  - At the thousandth customer a controller holds one connection and locks one allocation per call; servers are
+    shared between controllers, and the journal's reservation and claim fence any two that reach the same one.
+  - Still open in `W-219`: production's TLS connector with Supabase's root certificate, a login for `uwu_ops` in
+    production (the owner's step), a fault's detail reaching a log, and the provider's adapters.
+  - Rollback: `git revert`; the feature is off by default and nothing outside the tests calls the adapter.

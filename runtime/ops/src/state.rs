@@ -53,12 +53,19 @@ pub enum CommandKind {
     Cancel,
 }
 
-impl fmt::Display for CommandKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
+impl CommandKind {
+    /// The word the journal (`ops_intents.kind`) and the logs use.
+    pub fn as_str(self) -> &'static str {
+        match self {
             CommandKind::Create => "create",
             CommandKind::Cancel => "cancel",
-        })
+        }
+    }
+}
+
+impl fmt::Display for CommandKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 

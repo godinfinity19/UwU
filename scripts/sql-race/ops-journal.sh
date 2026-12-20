@@ -7,7 +7,11 @@
 # to fail with the allocation locks taken out (W-218): B then reserved under a dead generation and C reserved a second
 # order after an accepted one.
 #
-#   bash scripts/sql-race/ops-journal.sh      # needs Postgres 14 or later (initdb, pg_ctl, psql); as root, the `postgres` user
+# Then Rust Ops' own adapter (ADR-188) runs the journal's contract on the same cluster, signed in as `uwu_ops`, with
+# what only a real database shows: a connection that drops, a lock another session holds, eight controllers at once.
+#
+#   npm run runtime:test:postgres             # needs Postgres 14 or later (initdb, pg_ctl, psql) and cargo; as root, the
+#                                             # `postgres` user
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -20,7 +24,8 @@ if [ "$(id -u)" = 0 ]; then chown postgres "$WORK"; AS=(runuser -u postgres --);
 stop() { "${AS[@]}" "$BIN/pg_ctl" -D "$WORK/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap stop EXIT
 
-"${AS[@]}" "$BIN/initdb" -D "$WORK/data" -A trust -U postgres >/dev/null
+# UTF-8 as Supabase's databases are: under the default SQL_ASCII a length check counts bytes, not letters.
+"${AS[@]}" "$BIN/initdb" -D "$WORK/data" -A trust -U postgres -E UTF8 --no-locale >/dev/null
 "${AS[@]}" "$BIN/pg_ctl" -D "$WORK/data" -w -o "-k $WORK -c listen_addresses=''" -l "$WORK/pg.log" start >/dev/null
 
 P=(psql -h "$WORK" -U postgres -X -q -At -v ON_ERROR_STOP=1)
@@ -63,5 +68,11 @@ id=$("${P[@]}" -c "$O select intent_id from public.ops_reserve('$s', 1, 'create'
 sleep 0.4
 expect "C attempt 2 during an accepted settle" "$("${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 2, 'ops-b', 60)")" "done"
 wait
+
+# D: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
+"${P[@]}" -c "alter role uwu_ops login" >/dev/null
+UWU_OPS_TEST_DATABASE="host=$WORK dbname=race" \
+  cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features postgres --test postgres_journal \
+  || failed=1
 
 exit "$failed"

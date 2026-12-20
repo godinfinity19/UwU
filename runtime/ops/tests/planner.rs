@@ -339,3 +339,27 @@ fn hands_an_ended_allocation_whose_order_was_lost_to_a_person() {
         Decision::NeedsReview(ReviewReason::UnknownOutcome(CommandKind::Create))
     );
 }
+
+#[test]
+fn stops_at_the_journals_last_attempt_whatever_the_policy_allows() {
+    let generous = Policy {
+        max_attempts: 50,
+        ..POLICY
+    };
+    let twentieth = Pending {
+        last_at_ms: 0,
+        ..pending(CommandKind::Create, 20, Outcome::Refused)
+    };
+    let decision = plan(
+        &desired(DesiredState::Running),
+        Generation(4),
+        Observed::NoServer,
+        &[twentieth],
+        &generous,
+        NOW,
+    );
+    assert_eq!(
+        decision,
+        Decision::NeedsReview(ReviewReason::AttemptsSpent(CommandKind::Create))
+    );
+}
