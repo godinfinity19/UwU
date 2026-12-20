@@ -11,6 +11,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **YT-9, the workflow: the owner's file lane inside Long-To-Shorts-Workflow, and media service 0.14.0 (ADR-173
+  amended, `W-211`, `W-215`; on `claude/youtube-official-source`, not deployed, not installed).** 29 nodes: the Switch
+  after the ledger, the wait for the whole file, the `receive` and `hear` stages with their stops, the hearing loop
+  through the model's gateway, and the two doors that take the file in stretches and say how much came in. The
+  contract test walks the lane (40 tests). The intake's wait is now named `file`.
 - **YT-9, the media side: the owner-file lane assembled in the media service, and automation paused on YouTube
   (ADR-173 amended, `PRD-59`, `W-214`; on `claude/youtube-official-source`, not deployed).** A clips run whose
   `source` is `owner-file` plans `receive, hear, pick, fetch, …` (`kinds/owner_file.py`): the file is matched, its

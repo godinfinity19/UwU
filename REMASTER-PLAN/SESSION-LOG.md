@@ -17338,3 +17338,34 @@ entries:
     evidence: >-
       clips-model.test.ts sources list; red without the PLAIN_WORDS entry once the file was added.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · YT-9 workflow, the lane in the one workflow
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The wait for the owner's file is held to two hours, and the stages receive and hear to fifteen minutes and an hour.
+    why: >-
+      The gateway's pass is minted at the start and lives three hours (PASS_LIFETIME_MS); a file that takes longer than
+      two leaves the hearing without a pass, so it stops at the file with its own words rather than at no-transcript.
+    evidence: >-
+      ISSUES W-211 (YT-9 note); n8n-workflow.test.ts asks for resumeAmount 2 hours.
+  - kind: decision
+    what: >-
+      One back link on the canvas, from Gather the words to Choose the moments; the owner's lane sits in a row above the
+      link's stages.
+    why: >-
+      Between the ledger and the moments there are 1,540 units of width, and the lane has 17 nodes; the canvas test
+      already allows one back link a lane (the hooks).
+    evidence: >-
+      n8n-workflow.test.ts, the canvas test's back links.
+  - kind: measurement
+    what: >-
+      graphify update run before the commit leaves the report stamped with the commit before it, and run again after
+      the commit it finds no change and does not write the stamp; memory-check then fails as one commit behind.
+    why: >-
+      Found at YT-9's media commit; graphify cluster-only rewrote the report with the new stamp.
+    evidence: >-
+      graphify-out/GRAPH_REPORT.md "Built from commit"; memory-check before and after.
+```

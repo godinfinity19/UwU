@@ -2284,7 +2284,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     The measurement the plan asks for (a 2 GB file on the dev stack, n8n's memory) is still owed (`W-207`).
   - **The media service keeps an intake of its own (`uwu_media/intake.py`), apart from the run queue.** A run that
     waits for its file holds the single turn at its waiting step; the stretches come in beside it, and the whole file
-    wakes that step once (suffix `receive`). Idempotent by (run, offset): a stretch sent twice is taken once, and other
+    wakes that step once (suffix `receive`, renamed `file` in YT-9 so it is not taken for the stage). Idempotent by (run, offset): a stretch sent twice is taken once, and other
     bytes at a held offset are a conflict. The room is checked before a byte is kept: the file's size plus 1 GiB.
   - **The run's route answers for the person, the door answers for the run.** `api/clips/[run]/source` takes a
     stretch only for a run of the person's organization that holds its owner record and has not ended, at most 120 a
@@ -2342,6 +2342,15 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   calling the gateway itself (it is never told the pass, ADR-166). The pages know the lane by its first stage
   (`OWNER_FILE_STAGES`). Full automation on a YouTube channel stops with `auto.why.ownerFile` while
   `YOUTUBE_TAKES` is `owner-file` (`PRD-59`, decision A).
+
+- Amended 2026-12-20 (YT-9, the workflow): **the one workflow takes the owner's file in and conducts its lane.** After
+  the ledger, a Switch (`Where does the video come from?`) reads the request's `input.source`: `link` goes on to read the
+  video as before, `owner-file` waits for the whole file (`File sent`, woken by the media service at `file`, at most two
+  hours so the run's three-hour pass still covers the hearing, W-211), asks `receive` and `hear`, then splits the chunks
+  the service named and, for each, borrows its sound, asks the gateway's `words` shape with the run's pass, and hands
+  back what came as `heard-<n>`; a chunk that could not be heard is handed as what came back, and the pick stops as
+  `no-transcript`. Two more doors of the same workflow take the file in stretches and say how much came in, each
+  answered as the media service answers. Media service 0.14.0.
 
 ## ADR-174: Matt Pocock's skills live in the repository, so every agent on any account has them
 - Date: 2026-12-20

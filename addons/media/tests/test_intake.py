@@ -160,7 +160,7 @@ class WaitTest(IntakeTest):
         self.send(0, FILE[:4096])
         self.assertEqual(self.woken.calls, [])
         self.send(4096, FILE[4096:])
-        self.assertEqual(self.woken.calls, [(WAIT, {'runId': RUN, 'step': 'receive', 'outcome': 'done', 'ended': False,
+        self.assertEqual(self.woken.calls, [(WAIT, {'runId': RUN, 'step': 'file', 'outcome': 'done', 'ended': False,
                                                     'findings': {'bytes': len(FILE)}})])
         self.send(4096, FILE[4096:])
         self.assertEqual(len(self.woken.calls), 1)

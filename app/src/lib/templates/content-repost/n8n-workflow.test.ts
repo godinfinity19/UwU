@@ -45,12 +45,12 @@ const ALLOWED = ['webhook', 'httpRequest', 'respondToWebhook', 'wait', 'if', 'sw
 /** The engine's own settings (ADR-165): the one node that sets values, and the stage its tries are for. */
 const RECIPE = 'Recipe';
 const ASKED_AGAIN = { stage: 'fetch-info', pause: 'Wait before asking again' };
-const DOORS = ['uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip'];
+const DOORS = ['uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip', 'uwu/content-repost/source', 'uwu/content-repost/source/state'];
 const ENDED = 'How did the run end?';
 const LEDGER_OPENED = 'Open the ledger';
 const LINE_WRITERS = ["Write the run's line", "Write the failed run's line"];
 /** The calls that only ask: none of them may fail the execution, or every poll of the dashboard could. */
-const QUESTIONS = ['Read the run', 'Read the clip', 'Read the finished run', 'Read the failed run'];
+const QUESTIONS = ['Read the run', 'Read the clip', 'Read the finished run', 'Read the failed run', 'Pass the stretch', 'Read what came in'];
 /** The hook lane's first node (ADR-166): it decides whether the lane runs. */
 const HOOK_GATE = 'Hooks asked for?';
 /** The hook lane, between the words and the presenter, in its order. */
@@ -61,7 +61,12 @@ const THUMB_GATE = 'Thumbnails asked for?';
 const THUMB_LANE = [THUMB_GATE, 'Thumbnail craft', 'Clips to dress', 'Clips that passed', 'Sound for the idea', 'Design the idea', 'Ideas to paint',
   'Lend the frame', 'Paint the scene', 'Hand the scene', 'The words to set', 'Gather the thumbnails'];
 /** The calls that leave the engine's network: to the model's gateway, with the pass its run was handed. */
-const MODEL_CALLS = ['Write the hook', 'Design the idea', 'Paint the scene'];
+const MODEL_CALLS = ['Write the hook', 'Design the idea', 'Paint the scene', 'Hear the chunk'];
+/** Where a clips run goes after the ledger: its owner's file, or the link (ADR-173). */
+const SOURCE_SWITCH = 'Where does the video come from?';
+/** The owner's file lane before the moments are chosen, in its order: the file, its check, its sound, each chunk heard. */
+const FILE_WAIT = { ask: 'Wait for the file', wait: 'File sent', goOn: 'Is the file whole?', stopped: 'Stopped at the file' };
+const HEAR_LANE = ['Chunks to hear', 'Lend the chunk', 'Hear the chunk', 'Hand the words', 'Gather the words'];
 /** Whether a run lends what the model hears and sees: the recipe asks for hooks or thumbnails, and the request carried the pass. */
 const LENDS = "($('Recipe').first().json.recipe.hooks === true || $('Recipe').first().json.recipe.thumbnails === true) && typeof $('Run requested').first().json.body.model?.pass === 'string'";
 /** The model's gateway as the app holds it: what it reads of a request is read in these four. */
@@ -77,6 +82,8 @@ function serviceStages(): string[] {
 function conducted(): { stage: string; ask: Node; wait: Node; goOn: Node | null }[] {
   const stages: { stage: string; ask: Node; wait: Node; goOn: Node | null }[] = [];
   let at = next(LEDGER_OPENED);
+  // a run on its owner's file takes its own lane to the moments (its own tests walk it)
+  if (at === SOURCE_SWITCH) at = next(SOURCE_SWITCH, 0);
   while (at && at !== ENDED) {
     const ask = byName(at);
     const wait = byName(next(ask.name) ?? '');
@@ -366,8 +373,8 @@ describe('the Long to Shorts workflow for n8n', () => {
     expect(String(param(noClip, 'responseBody'))).toContain("$json.error ? 'unavailable' : 'not-found'");
     // a run's own steps fail the execution, so it is kept to read and the run is let go
     const stepsAndStart = working.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && !QUESTIONS.includes(n.name) && !HOOK_LANE.includes(n.name)
-      && !THUMB_LANE.includes(n.name));
-    expect(stepsAndStart.length).toBe(10);
+      && !THUMB_LANE.includes(n.name) && !HEAR_LANE.includes(n.name));
+    expect(stepsAndStart.length).toBe(13);
     expect(stepsAndStart.filter((n) => 'onError' in n)).toEqual([]);
   });
 
@@ -558,6 +565,91 @@ describe('the thumbnail lane, where the model designs and paints each clip\'s th
   });
 });
 
+describe('the owner’s file lane, where a YouTube video comes from its owner (ADR-173)', () => {
+  const ownerStages = (): string[] => {
+    const line = /^STAGES = \(([^)]*)\)$/m.exec(fromRepo('addons/media/uwu_media/kinds/owner_file.py'))?.[1] ?? '';
+    return [...line.matchAll(/'([a-z-]+)'/g)].map((match) => match[1] ?? '');
+  };
+  const suffixOf = (name: string): string => String((param(byName(name), 'options') as { webhookSuffix?: string }).webhookSuffix);
+
+  it('sends a run whose request names the owner’s file to its lane, and every other to read the video', () => {
+    expect(next(LEDGER_OPENED)).toBe(SOURCE_SWITCH);
+    expect(next(SOURCE_SWITCH, 0)).toBe('Read the video');
+    expect(next(SOURCE_SWITCH, 1)).toBe(FILE_WAIT.ask);
+    const rules = (param(byName(SOURCE_SWITCH), 'rules') as { values: { conditions: { conditions: { leftValue: string; rightValue: string }[] } }[] }).values;
+    expect(rules.map((rule) => rule.conditions.conditions[0])).toMatchObject([
+      { leftValue: "={{ $('Run requested').first().json.body.input?.source ?? 'link' }}", rightValue: 'link' },
+      { leftValue: "={{ $('Run requested').first().json.body.input?.source ?? 'link' }}", rightValue: 'owner-file' },
+    ]);
+    expect(fromRepo('addons/media/uwu_media/kinds/owner_file.py')).toContain("OWNER_FILE = 'owner-file'");
+  });
+
+  it('waits for the whole file at the wait the service wakes, then asks for each of the lane’s own stages in turn', () => {
+    expect(byName(FILE_WAIT.ask).parameters).toMatchObject({ method: 'POST', url: '=http://uwu-media:8080/v1/intake/{{ $execution.id }}/wait' });
+    expect(String(param(byName(FILE_WAIT.ask), 'jsonBody'))).toContain('resumeUrl: $execution.resumeUrl');
+    expect(next(FILE_WAIT.ask)).toBe(FILE_WAIT.wait);
+    expect(suffixOf(FILE_WAIT.wait)).toBe(/^STEP = '([a-z-]+)'/m.exec(fromRepo('addons/media/uwu_media/intake.py'))?.[1]);
+    // the run's pass lives three hours from its start (W-211): the file has two of them, and the hearing the third
+    expect(byName(FILE_WAIT.wait).parameters).toMatchObject({ resumeAmount: 2, resumeUnit: 'hours' });
+    expect(next(FILE_WAIT.wait)).toBe(FILE_WAIT.goOn);
+    expect(next(FILE_WAIT.goOn, 1)).toBe(FILE_WAIT.stopped);
+    let at = next(FILE_WAIT.goOn, 0);
+    const [receive, hear] = ownerStages();
+    for (const stage of [receive, hear]) {
+      const ask = byName(at ?? '');
+      expect(ask.parameters).toMatchObject({ method: 'POST', url: `=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/${stage}` });
+      const wait = next(ask.name) ?? '';
+      expect(suffixOf(wait)).toBe(stage);
+      const goOn = next(wait) ?? '';
+      expect(conditionsOf(goOn)).toMatchObject([{ leftValue: "={{ $json.body?.outcome ?? 'no-answer' }}", rightValue: 'done' }]);
+      const stopped = byName(next(goOn, 1) ?? '');
+      expect(stopped.type).toBe('n8n-nodes-base.stopAndError');
+      at = next(goOn, 0);
+    }
+    expect(at).toBe(HEAR_LANE[0]);
+    expect(ownerStages().slice(2)).toEqual(serviceStages().slice(1));
+  });
+
+  it('hears every chunk the service lent through the model’s gateway, hands back what each was heard as, and goes on to the moments', () => {
+    for (const [i, name] of HEAR_LANE.entries()) {
+      if (i > 0) expect(next(HEAR_LANE[i - 1] ?? '')).toBe(name);
+    }
+    expect(next(HEAR_LANE.at(-1) ?? '')).toBe('Choose the moments');
+    expect(param(byName('Chunks to hear'), 'fieldToSplitOut')).toBe('body.findings.chunks');
+    expect(fromRepo('addons/media/uwu_media/kinds/owner_file.py')).toContain("{'chunks': [{'n': chunk.n} for chunk in self._chunks]}");
+    expect(param(byName('Lend the chunk'), 'url')).toBe('=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/hear-{{ $json.n }}.mp3');
+    const heard = byName('Hear the chunk');
+    expect(heard.parameters).toMatchObject({ method: 'POST', url: "={{ $('Run requested').first().json.body.model.url }}", contentType: 'multipart-form-data' });
+    expect((heard as { onError?: string }).onError).toBe('continueRegularOutput');
+    const sent = (param(heard, 'bodyParameters') as { parameters: { name: string; value?: string }[] }).parameters;
+    expect(sent.map((field) => field.name)).toEqual(['pass', 'shape', 'n', 'sound']);
+    expect(sent[1]?.value).toBe('words');
+    const words = fromRepo('app/src/lib/engine-model/words.ts');
+    for (const field of ["form.get('n')", "form.get('sound')"]) expect(words).toContain(field);
+    expect(fromRepo('app/src/lib/engine-model/gateway.ts')).toContain('words:');
+    expect(byName('Hand the words').parameters).toMatchObject({ method: 'POST',
+      url: "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/hand/heard-{{ $('Chunks to hear').item.json.n }}" });
+    expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("HANDED_WORDS = re.compile(r'heard-[1-9]\\d{0,2}')");
+    // a chunk that could not be heard is handed as what came back; the pick then stops as no-transcript, with its message
+    expect(fromRepo('addons/media/uwu_media/clips/hear.py')).toContain("raise Failed('no-transcript')");
+  });
+
+  it('passes each stretch of the file to the service and says how much came in, as the service answers', () => {
+    expect(byName('File stretch sent').parameters).toMatchObject({ options: { binaryPropertyName: 'stretch' } });
+    expect(next('File stretch sent')).toBe('Pass the stretch');
+    expect(byName('Pass the stretch').parameters).toMatchObject({ method: 'POST', contentType: 'binaryData', inputDataFieldName: 'stretch' });
+    expect(String(param(byName('Pass the stretch'), 'url'))).toBe(
+      "=http://uwu-media:8080/v1/intake/{{ encodeURIComponent(String($json.query.runId ?? '')) }}?offset={{ encodeURIComponent(String($json.query.offset ?? '')) }}&total={{ encodeURIComponent(String($json.query.total ?? '')) }}");
+    expect(next('Pass the stretch')).toBe('Answer with the stretch');
+    expect(next('File asked about')).toBe('Read what came in');
+    expect(String(param(byName('Read what came in'), 'url'))).toBe("=http://uwu-media:8080/v1/intake/{{ encodeURIComponent(String($json.body.runId ?? '')) }}");
+    expect(next('Read what came in')).toBe('Answer with what came in');
+    for (const answer of ['Answer with the stretch', 'Answer with what came in']) {
+      expect(param(byName(answer), 'options')).toEqual({ responseCode: '={{ $json.statusCode ?? 503 }}' });
+    }
+  });
+});
+
 describe('the ledger of runs, a data table inside n8n', () => {
   type Column = { name: string; type: string };
   const ledger = (): { opened: Node; columns: Column[] } => {
@@ -568,7 +660,8 @@ describe('the ledger of runs, a data table inside n8n', () => {
   it('is opened before a clips run’s first stage, made once and never changed', () => {
     const { opened, columns } = ledger();
     expect(opened.parameters).toMatchObject({ resource: 'table', operation: 'create', options: { createIfNotExists: true } });
-    expect(next(LEDGER_OPENED)).toBe(conducted()[0]?.ask.name);
+    expect(next(SOURCE_SWITCH, 0)).toBe(conducted()[0]?.ask.name);
+    expect(next(LEDGER_OPENED)).toBe(SOURCE_SWITCH);
     // n8n 2.47.3 lower-cases a table's name before it looks the table up by it, and a column's name is a word
     const name = String(param(opened, 'tableName'));
     expect(name).toBe(name.toLowerCase());
@@ -642,7 +735,7 @@ describe('the canvas the owner reads in n8n (BUG-54)', () => {
     const links = Object.entries(document.connections).flatMap(([from, out]) => out.main.flat().map((link) => [from, link.node] as const));
     const back = links.filter(([from, to]) => at(byName(to))[0] <= at(byName(from))[0]);
     // and the one that goes back to ask YouTube again (ADR-165)
-    expect(back).toEqual([[ASKED_AGAIN.pause, 'Read the video'], ['Go on after the words?', HOOK_GATE]]);
+    expect(back).toEqual([[ASKED_AGAIN.pause, 'Read the video'], ['Go on after the words?', HOOK_GATE], ['Gather the words', 'Choose the moments']]);
   });
 });
 

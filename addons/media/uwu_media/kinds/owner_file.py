@@ -65,8 +65,9 @@ class OwnerFile:
             self._file, self._duration, self._height = file, float(facts['duration']), int(facts['height'])
 
     def lend_chunks(self) -> None:
-        """Cut the file's sound into the chunks the run lends for its workflow to hear."""
-        with self._work.stage('hear', lambda: {'chunks': len(self._chunks)}):
+        """Cut the file's sound into the chunks the run lends for its workflow to hear; the stage says each chunk's number,
+        which its workflow splits into one ask a chunk."""
+        with self._work.stage('hear', lambda: {'chunks': [{'n': chunk.n} for chunk in self._chunks]}):
             assert self._file is not None
             self._chunks = hear.chunks_of(self._duration)
             hear.cut(self._file, self._work.lent(), self._chunks, log=self._log)

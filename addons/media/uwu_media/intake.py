@@ -8,7 +8,7 @@ kept: one cut short keeps nothing, and the same stretch is sent again.
 
 The file is kept apart from the runs, in `intake/<run id>/`, because a run holds the one turn runs are worked in
 (`runs.py`) and an upload of an hour must never hold it. The run's workflow waits for the whole file (`wait`), and
-is woken at the wait named `receive` once the last byte is in; its stages then read the file (`file`) and let it
+is woken at the wait named `file` once the last byte is in; its stages then read the file (`file`) and let it
 go when the run ends (`let_go`). What is never finished is removed after `UNFINISHED_SECONDS`. Standard library only.
 
     intake/<run id>/about.json    the declared size, the bytes received, the wait to wake, whether it was woken
@@ -44,7 +44,7 @@ ROOM_MARGIN_BYTES = 1 << 30
 UNFINISHED_SECONDS = 2 * 24 * 3600.0
 """How long an upload may stay unfinished before its bytes are removed: a weekend, then the room goes back."""
 READ_BYTES = 1024 * 1024
-STEP = 'receive'
+STEP = 'file'
 """The name of the wait the run's workflow waits at for the whole file (the engine's waiting suffix)."""
 ABOUT, PART, WHOLE = 'about.json', 'file.part', 'file'
 

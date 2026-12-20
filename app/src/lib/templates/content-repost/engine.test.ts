@@ -790,8 +790,12 @@ describe('the doors, as the one workflow document opens them', () => {
   const fromRepo = (path: string): string => readFileSync(fileURLToPath(new URL(`../../../../../${path}`, import.meta.url)), 'utf8');
   const doors = runDocument.nodes.filter((n) => n.type === 'n8n-nodes-base.webhook');
 
-  it('are the three paths the calls knock on, each opened only with the run key credential', () => {
-    expect(doors.map((n) => (n.parameters as { path?: string }).path)).toEqual(['uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip']);
+  it('are the paths the calls knock on, each opened only with the run key credential', () => {
+    expect(doors.map((n) => (n.parameters as { path?: string }).path)).toEqual(['uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip',
+      'uwu/content-repost/source', 'uwu/content-repost/source/state']);
+    // the owner's file comes through the last two (`source-door.ts`)
+    const sourceDoor = fromRepo('app/src/lib/templates/content-repost/source-door.ts');
+    for (const path of ["'/webhook/uwu/content-repost/source'", "'/webhook/uwu/content-repost/source/state'"]) expect(sourceDoor).toContain(path);
     for (const node of doors) {
       expect((node as { credentials?: unknown }).credentials).toEqual({ jwtAuth: { id: RUN_KEY_CREDENTIAL_ID, name: 'UwU run key' } });
     }
