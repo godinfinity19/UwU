@@ -2316,6 +2316,14 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     A word is kept from the chunk whose own ten minutes it began in, so a word said across a cut is heard whole once.
   - **The workflow carries the chunks,** as it carries a clip's sound for its hook: the media service never holds the
     pass (ADR-166). Lending the chunks, waiting for their words and stitching them is wired with the lane in YT-9.
+- Amended 2026-12-20 (YT-7): **Phase 1 chooses moments without a model.**
+  - **The picker the clips kind already uses without a replay curve** (`pick.py`: the densest speech, spread over the
+    video, from a pause to a pause) chooses the moments of a video on its owner's file, from its heard words. Two tests
+    show it makes the asked number of clips and of stories from words as a recogniser gives them.
+  - **The model seat for moments, and chapters, come after Phase 1 runs** (`W-212`), not in this slice as the plan's
+    row says. A model's picks can only be judged against this picker on real runs, which need the lane of YT-9 and
+    the review's deadline of 2026-12-23 leaves no room for a shape, its prompt and its nodes that cannot be compared.
+    The plan names this picker as the fallback, so the lane is complete without the seat.
 
 ---
 

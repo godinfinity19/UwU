@@ -11,6 +11,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **YT-7: the moments of a video on its owner's file chosen from its heard words (ADR-173 amended, `W-212`; on
+  `claude/youtube-official-source`, not deployed).** No code changed: the picker the clips kind uses when YouTube has
+  no replay curve (density of speech, spread over the video) makes the asked number of clips and stories from words
+  stitched out of chunks, rough as a recogniser gives them (words that last no time, overlap a little, or carry
+  punctuation). Two tests hold it (`tests/test_clips_pick.py` `FromHeardWordsTest`). The model seat for moments waits
+  until Phase 1 runs.
 - **YT-6: a video on its owner's file heard in chunks (ADR-173 amended, `W-210`, `W-211`; on
   `claude/youtube-official-source`, not deployed).**
   - **The media service (`uwu_media/clips/hear.py`):** the sound cut every ten minutes, each chunk two seconds into its

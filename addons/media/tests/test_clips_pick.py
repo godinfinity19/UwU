@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import copy
 import math
+import random
 import time
 import unittest
 from typing import Callable
 
-from uwu_media.clips.pick import Moment, pick
+from uwu_media.clips import hear
+from uwu_media.clips.pick import Moment, pick, pick_highlights, pick_passage
 from uwu_media.runs import Failed
 
 PHRASE, PAUSE = 5.0, 1.0  # seconds of speech, then of silence: from zero, a phrase starts every six seconds
@@ -159,3 +161,41 @@ class ContractTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FromHeardWordsTest(unittest.TestCase):
+    """A video on its owner's file has no curve and no captions: its words are heard a chunk at a time and stitched
+    (`clips/hear.py`, ADR-173). The words a recogniser gives are rougher than captions: a word may last no time, may
+    begin a little before the last one ended, and carries its punctuation. The asked number of moments is still made."""
+
+    DURATION = 2400.0
+
+    def heard(self) -> list[dict]:
+        """Forty minutes of speech as a recogniser hears it, cut into ten-minute chunks and stitched back."""
+        chance, words, at = random.Random(7), [], 1.0
+        while at < self.DURATION - 5:
+            for _ in range(chance.randint(5, 16)):
+                length = chance.choice([0.0, 0.18, 0.3, 0.42, 0.55])
+                words.append({'t0': round(at, 3), 't1': round(at + length, 3), 'w': chance.choice(['كلمة', 'word,', 'تانية.'])})
+                at += length + chance.choice([-0.04, 0.02, 0.08, 0.15])
+            at += chance.uniform(0.5, 1.6)
+        chunks = hear.chunks_of(self.DURATION)
+        answers = {chunk.n: {'words': [{'w': w['w'], 't0': round(w['t0'] - chunk.start, 3), 't1': round(w['t1'] - chunk.start, 3)}
+                                       for w in words if chunk.start <= w['t0'] and w['t1'] <= chunk.end]} for chunk in chunks}
+        return hear.stitch(chunks, answers)
+
+    def test_the_asked_number_of_clips_is_made_from_heard_words_with_no_curve(self) -> None:
+        words = self.heard()
+        for count in (1, 3, 5):
+            picks = pick(words, [], self.DURATION, count=count)
+            self.assertEqual(len(picks), count)
+            for moment in picks:
+                self.assertGreaterEqual(moment.end - moment.start, 60.0 - 1e-6)
+                self.assertLessEqual(moment.end - moment.start, 90.0 + 1e-6)
+            for earlier, later in zip(picks, picks[1:]):
+                self.assertGreaterEqual(later.start - earlier.end, 20.0 - 1e-6)
+
+    def test_the_asked_number_of_stories_is_made_from_heard_words_in_either_style(self) -> None:
+        words = self.heard()
+        self.assertEqual(len(pick_highlights(words, [], self.DURATION, count=8)), 8)
+        self.assertEqual(len(pick_passage(words, [], self.DURATION, count=8)), 8)

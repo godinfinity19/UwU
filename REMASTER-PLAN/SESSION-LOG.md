@@ -17257,3 +17257,27 @@ entries:
     evidence: >-
       npx vitest run src/lib/transcription with each mutation.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · YT-7, moments from heard words
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The picker without a replay curve makes exactly the asked number of moments from heard words: 1, 3 and 5 clips,
+      and 8 stories in each style, on forty minutes of speech cut into four chunks and stitched back.
+    why: >-
+      The plan's YT-7 acceptance is "the same run picks at least the asked number of moments without a heatmap". The
+      words were made rough on purpose: words that last no time, overlap the one before by 40 ms, or carry punctuation.
+    evidence: >-
+      tests/test_clips_pick.py FromHeardWordsTest, 2 tests, green on first run: a test of behaviour that already held,
+      not a red-green step.
+  - kind: deviation
+    what: >-
+      The model seat for moments and the use of chapters are not built in YT-7; Phase 1 picks without a model.
+    why: >-
+      A model's picks can only be judged against the picker on real runs, which need YT-9's lane. The picker is the
+      plan's own fallback, so the lane is complete without the seat, and the deadline is 2026-12-23.
+    evidence: >-
+      ADR-173 amended (YT-7); ISSUES W-212.
+```
