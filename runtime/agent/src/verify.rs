@@ -9,8 +9,8 @@ use crate::release::{Digest, Generation, Manifest, ServerId, Signature, Version}
 /// replayed much later.
 const VALIDITY_MAX_MS: u64 = 24 * 60 * 60 * 1000;
 
-/// Checks the release signer's signature. Its real adapter waits on a reviewed crate; the signing key never reaches a
-/// host or an untrusted build.
+/// Checks the release signer's signature: `Ed25519Verifier` (ADR-186). The signing key never reaches a host or an
+/// untrusted build.
 pub trait Verifier {
     fn holds(&self, message: &[u8], signature: &Signature) -> bool;
 }
