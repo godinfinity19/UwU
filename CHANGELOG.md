@@ -41,7 +41,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   kept for good. Written only through those functions, which run as their owner, by Rust Ops' own role `uwu_ops`
   (no sign-in until the owner gives it one); the server's key reads both tables and calls none of the functions, and
   no other key reaches them (W-223). 21 SQL tests and a race script on a real Postgres
-  (`scripts/sql-race/ops-journal.sh`).
+  (`scripts/sql-race/ops-journal.sh`). The owner's check, `supabase/checks/after-0033.sql`, answers one row of seven
+  columns, all `true` once 0033 has run and all `false` before it (read so on production, read-only, 2026-12-20); its
+  four tests break the journal five ways.
 - **The four design skills are in the repository, and every commit names the skills its work loaded (ADR-179).**
   `emil-design-eng`, `frontend-design`, `frontend-ui-engineering`, `impeccable` (without its binary launcher), pinned in
   `.claude/skills/README.md`; when each skill is used, in the order of a task, in `CLAUDE.md` §15; a `Skills:` trailer

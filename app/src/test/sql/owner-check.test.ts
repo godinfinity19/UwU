@@ -176,3 +176,44 @@ describe('the owner’s check after 0021, a run’s request (ADR-114), run befor
     expect(opened['no client writes the runs']).toBe(false)
   }, 60_000)
 })
+
+describe('the owner’s check after 0033, Rust Ops’ journal (ADR-180, W-223), the one the agent re-runs read-only', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0033.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+
+  it('reads true in every column once 0033 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.values(verdict)).toHaveLength(7)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0033 has run', async () => {
+    const verdict = await verdictOf(async () => undefined, '0032_automation_watch.sql')
+    expect(Object.values(verdict)).toHaveLength(7)
+    expect(Object.values(verdict).every((value) => value === false)).toBe(true)
+  }, 60_000)
+
+  it('names a door that runs as its caller, or that the server’s key may call', async () => {
+    const invoker = await verdictOf((db) => db.exec('alter function public.ops_settle(bigint, bigint, text, text) security invoker'))
+    expect(invoker['0033 doors run as their owner']).toBe(false)
+    const opened = await verdictOf((db) => db.exec('grant execute on function public.ops_reclaim(bigint, text, integer) to service_role'))
+    expect(opened['only Rust Ops calls the doors']).toBe(false)
+  }, 120_000)
+
+  it('names a server that may write the journal, and a Rust Ops role that may sign in or reads nothing', async () => {
+    const writer = await verdictOf((db) => db.exec('grant update on public.ops_intents to service_role'))
+    expect(writer['the server reads the journal and writes nothing']).toBe(false)
+    const eraser = await verdictOf((db) => db.exec('grant delete on public.ops_allocations to service_role'))
+    expect(eraser['the server reads the journal and writes nothing']).toBe(false)
+    const signs = await verdictOf((db) => db.exec('alter role uwu_ops login'))
+    expect(signs['Rust Ops’ role, without a sign-in']).toBe(false)
+    const blind = await verdictOf((db) => db.exec('drop policy ops_intents_read_by_ops on public.ops_intents'))
+    expect(blind['Rust Ops reads every row and writes none directly']).toBe(false)
+  }, 240_000)
+})
