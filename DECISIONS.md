@@ -2244,6 +2244,19 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     lets yt-dlp reach YouTube again would make the sentence to Google untrue the moment it is turned.
   - **Not built: the plan's deny rule in the egress meter relay.** That relay is the acceptance test's TCP meter and is
     not on the production path, and a name in `extra_hosts` does not stop a request resolved by the proxy (`W-204`).
+- Amended 2026-12-20 (YT-2): **the shape of the ownership check.**
+  - **Three modules at three layers.** A pure verdict (`lib/youtube/ownership.ts`), the Data API adapter
+    (`lib/youtube/owned-video.ts`), and the check behind its port (`lib/templates/content-repost/ownership.ts`,
+    `OwnershipReads`), which the start calls. A test hands the port its own reads; another platform's check would too.
+  - **The parts read are `snippet,status,fileDetails`.** The plan named `contentDetails` too, but nothing reads it, so it
+    is not asked for, and the reply to Google names exactly these.
+  - **Absent file details read `owner-unconfirmed`, not "not the owner".** The video is read with the chosen channel's own
+    sign-in, and YouTube returns file details in full only once its processing reports them available (the videos
+    resource, read 2026-12-20); the refusal is the same, and the words tell the owner to try again later.
+  - **The person names the channel (an account id), and the start asks YouTube with that account's token.** Looking
+    for the video among every connected channel would read the video with tokens that do not own it.
+  - **Until the migration of the plan's section 5.8, the owner record lives in `workflow_runs.request.owner`,** an
+    optional field of request v1, so every request kept before reads as it did.
 
 ---
 

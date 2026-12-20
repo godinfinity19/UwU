@@ -366,6 +366,9 @@ const en = {
   'clips.err.engine': 'The engine could not do that just now. Try again in a moment.',
   'clips.err.notFound': 'That run could not be found.',
   'clips.err.rights': 'Tick the box that says the video is yours to reuse, then start again.',
+  'clips.err.connectChannel': 'Connect your YouTube channel under Publishing first, then choose it here.',
+  'clips.err.notOnChannel': 'This video is not on the channel you chose. Pick a video of that channel, or choose the channel it is on.',
+  'clips.err.ownerUnconfirmed': 'YouTube has not confirmed this video’s file to its owner yet. Try again once YouTube has finished processing it.',
   'clips.err.alreadyRunning': 'Clips of this video are already being made on this engine. Follow that run on the Processing page, and start again once it ends.',
 
   /* ── clips: the panel that makes them, on the Workflows page ───────────── */
@@ -2278,6 +2281,9 @@ const ar = {
   'clips.err.engine': 'تعذّر على المحرّك فعل ذلك الآن. حاول مرة أخرى بعد قليل.',
   'clips.err.notFound': 'تعذّر العثور على هذا التشغيل.',
   'clips.err.rights': 'ضع علامة على أن الفيديو لك أو أن لك حقّ إعادة استخدامه، ثم ابدأ مرة أخرى.',
+  'clips.err.connectChannel': 'اربط قناتك على YouTube من «النشر» أولًا، ثم اخترها هنا.',
+  'clips.err.notOnChannel': 'هذا الفيديو ليس على القناة التي اخترتها. اختر فيديو من تلك القناة، أو اختر القناة التي عليها.',
+  'clips.err.ownerUnconfirmed': 'لم يؤكّد YouTube بيانات ملف هذا الفيديو لصاحبه بعد. حاول مرة أخرى بعد أن ينتهي YouTube من معالجته.',
   'clips.err.alreadyRunning': 'تُصنع مقاطع من هذا الفيديو على هذا المحرّك بالفعل. تابع ذلك التشغيل من صفحة المعالجة، وابدأ من جديد بعد أن ينتهي.',
 
   'clips.setUp.needed': 'صناعة المقاطع غير مُعدّة على هذا المحرّك بعد.',

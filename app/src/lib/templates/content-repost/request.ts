@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+import { CHANNEL_ID } from '@/lib/youtube/ids';
+import type { OwnerRecord } from '@/lib/youtube/ownership';
+
 import { CLIPS_COUNT_MAX, CLIPS_COUNT_MIN, CLIPS_LENGTHS } from './options';
 import { CLIPS_QUALITIES, type ClipsQuality } from './quality';
 import { RUN_FORMATS, STORY_COUNT_MAX, STORY_STYLES, type RunFormat, type StoryStyle } from './stories';
@@ -28,8 +31,20 @@ export const RUN_REQUEST_VERSION = 1;
 export const MAX_REQUEST_DESTINATIONS = 20;
 const MAX_TITLE_CHARS = 200;
 const MAX_CHANNEL_CHARS = 100;
+const MAX_FILE_NAME_CHARS = 1024;
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+
+/** The owner record a YouTube run keeps (ADR-173, `youtube/ownership.ts`): what the owner's file is matched against. */
+const ownerRecordSchema = z.object({
+  videoId: z.string().regex(VIDEO_ID),
+  channelId: z.string().regex(CHANNEL_ID),
+  fileName: z.string().max(MAX_FILE_NAME_CHARS),
+  fileSizeBytes: z.number().int().nonnegative().nullable(),
+  durationMs: z.number().int().nonnegative().nullable(),
+  publishedAt: z.iso.datetime({ offset: true }),
+  privacyStatus: z.enum(['public', 'unlisted', 'private', 'other']),
+}) satisfies z.ZodType<OwnerRecord>;
 
 export const runRequestSchema = z.object({
   v: z.literal(RUN_REQUEST_VERSION),
@@ -45,6 +60,8 @@ export const runRequestSchema = z.object({
   // how long a clips run's clips were asked to last at least (`options.ts`); none for the service's own clips
   seconds: z.number().int().min(Math.min(...CLIPS_LENGTHS)).max(Math.max(...CLIPS_LENGTHS)).optional(),
   destinations: z.array(z.guid()).max(MAX_REQUEST_DESTINATIONS),
+  // a run whose video YouTube said the chosen channel owns (ADR-173); none for a run started on the person's word
+  owner: ownerRecordSchema.optional(),
 }).superRefine((request, ctx) => {
   const stories = request.format === 'stories';
   if (request.count > (stories ? STORY_COUNT_MAX : CLIPS_COUNT_MAX)) ctx.addIssue({ code: 'custom', path: ['count'], message: 'count' });
@@ -85,6 +102,7 @@ export function buildRunRequest(input: {
   readonly format?: RunFormat;
   readonly style?: StoryStyle;
   readonly seconds?: number;
+  readonly owner?: OwnerRecord;
 }): RunRequest {
   const stories = input.format === 'stories';
   return {
@@ -98,5 +116,6 @@ export function buildRunRequest(input: {
     count: input.count,
     ...(!stories && input.seconds !== undefined ? { seconds: input.seconds } : {}),
     destinations: [...input.destinations],
+    ...(input.owner ? { owner: input.owner } : {}),
   };
 }

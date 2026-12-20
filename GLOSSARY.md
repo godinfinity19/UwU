@@ -56,6 +56,14 @@ _Avoid_: step (that is a node in a workflow's shape), phase
 What is known of a run's stages at its last report: which are done, which is running and how far, and how long each is expected to take.
 _Avoid_: percentage, status
 
+**Owner record**:
+What YouTube said of a video its owner's own sign-in read (ADR-173): its channel, its original file's name, size and length, when it went up and who may watch. A YouTube run starts only with one, and the file its owner brings is matched to it.
+_Avoid_: rights, proof, the checkbox
+
+**File door**:
+One way a source video's file reaches a run: an upload, a connected cloud folder, Takeout, or Data Portability (ADR-173). A YouTube link never is one: it only names which video.
+_Avoid_: door alone (the code's `Door` is an engine's webhook), source (the platform the video is on), import
+
 **Capability slot**:
 A permission a template needs, such as mail, storage, a social account or an accounting system, which any of several interchangeable providers can fill.
 _Avoid_: integration, scope

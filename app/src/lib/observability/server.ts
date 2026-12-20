@@ -10,7 +10,7 @@ import { captureMessage } from '@sentry/nextjs'
  */
 
 /** Where the server handled a failure a person still felt, each told as its own issue. */
-export type ServerTroubleSite = 'publish.refused'
+export type ServerTroubleSite = 'publish.refused' | 'youtube.ownership'
 
 /** Short words of our own that group a trouble (a platform, a kind): never a person's words, a name or an id. */
 export type ServerTroubleTags = Readonly<Record<string, string>>

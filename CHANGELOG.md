@@ -11,6 +11,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **YT-2: the ownership check a YouTube run starts with (ADR-173 amended, `PRD-58`; on `claude/youtube-official-source`,
+  not deployed, and no screen sends it yet).**
+  - **The verdict:** `lib/youtube/ownership.ts` `judgeOwnership`, pure: no channel, a video not on the chosen channel,
+    owner-only file details YouTube did not return (or that hold neither a size nor a length), and a broadcast are
+    each refused; anything else gives the owner record (`OwnerRecord`: video, channel, file name, size, length, when it
+    went up, who may watch).
+  - **The adapter:** `lib/youtube/owned-video.ts` `readOwnedVideo`, one `videos.list` with `snippet,status,fileDetails`
+    at 1 unit, the token in a header, YouTube's string sizes read as whole numbers or none.
+  - **The check:** `lib/templates/content-repost/ownership.ts` `checkOwnership` behind its port (`OwnershipReads`):
+    the account is reached in the caller's organization and the video read with that channel's own sign-in. YouTube
+    refusing the read reaches Sentry (`youtube.ownership`).
+  - **The start:** `startClips` takes `channel` (the organization's YouTube account the video is on). With it, YouTube
+    decides and the person's word is not asked; the owner record is kept in `workflow_runs.request.owner`. Without it,
+    the start still needs the word, as before, until YT-3 changes the screen.
+  - **Words:** `clips.err.connectChannel`, `clips.err.notOnChannel`, `clips.err.ownerUnconfirmed` in English and Arabic.
+  - **Tests:** 8 for the verdict, 6 for the adapter, 5 for the check through its port, 4 at the start's boundary with
+    the in-memory Supabase (the owner record carries `org_id`, another organization's channel is not found and YouTube
+    is not asked). Two mutations (the channel match removed, the check skipped) each turned tests red.
 - **YT-1: three locks keep yt-dlp off YouTube, with nothing deleted (ADR-173 amended, `PRD-58`; on
   `claude/youtube-official-source`, not deployed).**
   - **The door:** `addons/media/uwu_media/clips/guard.py` `refuse_youtube`, asked by `youtube.run_ytdlp` before it

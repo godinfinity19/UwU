@@ -16997,3 +16997,58 @@ entries:
     evidence: >-
       npm run media:test after the change.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · YT-2, the ownership check from YouTube's own fileDetails
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      YT-1 was committed without the app suite, on the belief that a change in addons/media cannot touch app tests.
+    why: >-
+      clips-model.test.ts reads the media service's failure words from its Python source, so the new word
+      youtube-official-only had no dashboard sentence and the test went red. It was found by the YT-2 run and fixed in a
+      commit of its own.
+    evidence: >-
+      npm test after YT-2, 1 failed of 2738; ISSUES ME-243; commit e345686.
+  - kind: decision
+    what: >-
+      The ownership check is three modules, a pure verdict, the Data API adapter and a check behind a port, and the start
+      calls the check.
+    why: >-
+      The verdict is where the rules are, so it is tested without a network or a database. The port lets the start's
+      boundary test run on the in-memory Supabase with the adapter faked, and lets another platform's check fill it.
+    evidence: >-
+      lib/youtube/ownership.ts; lib/youtube/owned-video.ts; lib/templates/content-repost/ownership.ts.
+  - kind: rejected
+    what: >-
+      Asking videos.list for contentDetails as the plan listed.
+    why: >-
+      Nothing reads it. The reply to Google names the parts the check uses, and an unused part is a claim the code does
+      not need.
+    evidence: >-
+      owned-video.test.ts asserts the parts are fileDetails, snippet and status.
+  - kind: rejected
+    what: >-
+      Finding the video's channel by trying every connected YouTube account.
+    why: >-
+      Each try reads a video with a token that may not own it. The person names the channel, and the account is reached in
+      the caller's organization only.
+    evidence: >-
+      clips-actions.test.ts, another organization's channel is not found and YouTube is not asked.
+  - kind: decision
+    what: >-
+      Absent fileDetails is refused as owner-unconfirmed, with words that say to try again after processing.
+    why: >-
+      The video is read with the chosen channel's own sign-in, and the videos resource says full file details come only
+      once processing reports them available. The refusal is the plan's; only its words differ.
+    evidence: >-
+      developers.google.com/youtube/v3/docs/videos, read 2026-12-20.
+  - kind: measurement
+    what: >-
+      Two mutations each turned tests red, the channel match removed (2 failed) and the check skipped in the start (3 failed).
+    why: >-
+      A guard whose tests cannot fail proves nothing.
+    evidence: >-
+      npx vitest run on ownership.test.ts and clips-actions.test.ts with each mutation, then restored.
+```
