@@ -2607,3 +2607,48 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     went to a person, none ordered twice.
   - Rollback: `git revert` of this ADR's commit; nothing runs this code yet. 0033 is not applied anywhere, so its
     amendment rides in the same file.
+
+## ADR-182: Who holds a server is one pure state machine in Rust Ops, checked stage by event
+- Date: 2026-12-20
+- Status: accepted (V6 slice 3, `NewVisionRust/MASTER-PLAN.md` §6 "Take Full Control" and "Restore Managed Mode").
+  Built on `claude/new-vision-rust`; no table, page or action uses it yet (`W-220`).
+- Context: the plan draws two paths, managed to self-managed through a handover and back through a rebuild, with a
+  point past which nothing is undone, and rules that are easy to break one at a time: cancel only before the
+  irreversible point, never the old generation back, a reboot or a logout never hands the server back to the company,
+  no fall-through from a review to managed or to the customer's Root. Written as scattered checks in actions, each rule
+  would hold only where someone remembered it.
+- Decision:
+  - **`runtime/ops/src/authority.rs`**, pure: `apply(authority, expected_revision, event)` answers the next
+    `Authority` (stage, generation, revision) or a typed `Refusal`. Stages and arrows are the plan's diagram; every
+    other pair is refused (`OutOfOrder`). The work itself (freezing intake, revoking access, reinstalling) happens in
+    the steps that report it as an event (`IntakeFrozen`, `Drained`, `AccessRevoked`, `ReinstallVerified`, …).
+  - **Compare-and-set on a revision**: an event is applied only against the revision its sender read
+    (`StaleRevision`), the plan's "expected revision".
+  - **The generation grows four times and never falls**: when intake freezes (every old worker fenced at once), when
+    the company's access is revoked (the irreversible point), when a handover is cancelled (fresh authority, never the
+    old one back), and when a restored server is resumed. It is the same fencing token as `ops_allocations` (ADR-180).
+  - **Cancel** is allowed from the request, the drain, the seal and a review of the drain, and refused by name past
+    the irreversible point (`PastIrreversiblePoint`); a restore can be cancelled until its reinstall is sent.
+  - **A drain with an unknown effect goes to a person** (`NeedsReview(Draining)`), and one without an export or the
+    owner's waiver is refused (`ExportUnsettled`), so nothing seals blind (V6 review R08).
+  - **A host's own signals change nothing**: reboot, SSH logout, a deleted agent, an outage of ours.
+  - **A review resumes at its cursor**, never jumps to managed or to self-managed.
+- Alternatives considered:
+  - **A typestate machine (one type per stage)**: compile-time transitions, but the state comes from a database row
+    and an event from a request, so every call would still match on a runtime value first; the table test reaches the
+    same proof over every pair.
+  - **TLA+ or a model checker**: a second language and toolchain; with 14 stages and 20 events the exhaustive table
+    and a reachability search check every pair and every path in milliseconds.
+  - **The rules inside the TypeScript actions that will start a handover**: each action would carry its own copy of
+    the diagram; here there is one, and the actions call it through Rust Ops when they exist.
+- Consequences:
+  - 10 tests: every stage against every event (280 pairs, the diagram written out by hand apart from the code), a stale
+    revision refused for every pair, the host's signals inert in every stage, cancel refused by name past the point,
+    Root reachable only after the access is revoked, managed reachable from self-managed only through a verified
+    rebuild and an explicit resume, the generation along the longest loop, two owners who read one revision, and a
+    second reinstall while the first is unknown (the scenarios `uwu-ops-handoff` asks for). Nine guards removed one at
+    a time, each red.
+  - Who may send which event (the owner's fresh authentication, `can()`) is the application's check, not the
+    machine's; the machine only refuses what no one may do.
+  - Rollback: `git revert`; nothing calls it yet.
+

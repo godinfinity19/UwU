@@ -11,6 +11,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **Who holds a server, as one state machine (ADR-182).** `apply` moves a server's authority from managed through a
+  handover to self-managed and back through a verified rebuild, only along the plan's diagram: compare-and-set on a
+  revision, a generation that only grows, cancel refused past the irreversible point, a drain with an unknown effect
+  sent to a person, and a reboot or a logout that changes nothing. 10 tests over every stage and event.
 - **Rust Ops' reconciler and a deterministic simulation of it (ADR-181).** `reconcile` takes one server one step behind
   two ports (`Journal`, `Provider`): it settles an open intent from a lookup first, never resends an unknown answer,
   and reserves before it sends. `MemoryJournal` keeps 0033's rules, `FakeProvider` a real provider's faults, and 400

@@ -1,0 +1,193 @@
+//! Who holds a server: the company (managed) or its customer (self-managed), and the stages between
+//! (`NewVisionRust/MASTER-PLAN.md` §6, "Take Full Control" and "Restore Managed Mode").
+//!
+//! Pure: each step that does the work (freezing intake, revoking access, reinstalling) reports what it achieved as an
+//! event, and `apply` answers the next authority or why not. A transition the plan's diagram does not draw is refused.
+//! The generation, the fencing token `ops_intents` checks, only grows: when intake freezes, when the company's access is
+//! revoked, when a handover is cancelled, and when a restored server is resumed. Nothing a host does on its own (a
+//! reboot, a logout, a deleted agent, an outage of ours) moves the authority.
+
+use crate::state::Generation;
+
+/// A stage of the server's authority.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Stage {
+    Managed,
+    /// The owner asked to take full control; nothing has changed on the server yet.
+    HandoverRequested,
+    /// New work is frozen on every installation of the server; work in flight is settled.
+    Draining,
+    /// Nothing in flight, and the record of the managed server is kept outside it.
+    Sealed,
+    /// Past the irreversible point: the company's access is revoked, the customer's host is being prepared.
+    CustomerSetup,
+    SelfManaged,
+    /// The owner approved a restore and what happens to the customer's files.
+    RestoreApproved,
+    /// The provider reinstalls the host; a timeout here means unknown, settled by a lookup, never a second reinstall.
+    Rebuilding,
+    /// A fresh boot, the old access denied, a new agent and the approved releases restored.
+    Verifying,
+    /// Restored and paused until the owner resumes it.
+    ReadyPaused,
+    /// A person looks; they resume at the cursor, never jump to managed or to the customer's control.
+    NeedsReview(Cursor),
+}
+
+/// Where a reviewed server goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Cursor {
+    Draining,
+    CustomerSetup,
+    Rebuilding,
+    Verifying,
+}
+
+impl Cursor {
+    pub fn stage(self) -> Stage {
+        match self {
+            Cursor::Draining => Stage::Draining,
+            Cursor::CustomerSetup => Stage::CustomerSetup,
+            Cursor::Rebuilding => Stage::Rebuilding,
+            Cursor::Verifying => Stage::Verifying,
+        }
+    }
+}
+
+/// The export of the managed server's approved state, before the company lets go of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Export {
+    /// Built and its download verified.
+    Verified,
+    /// The owner explicitly declined it.
+    Waived,
+    Missing,
+}
+
+/// What a host does on its own: none of it moves the authority.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostSignal {
+    Reboot,
+    SshLogout,
+    AgentGone,
+    ControlPlaneDown,
+}
+
+/// A request of the owner's, or the fact a step reports once it is done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    RequestHandover,
+    IntakeFrozen,
+    /// Work in flight settled: how many effects stayed unknown, and the export.
+    Drained {
+        unknown_effects: u32,
+        export: Export,
+    },
+    /// The company's credentials, tunnels and sessions revoked, and their denial verified.
+    AccessRevoked,
+    /// The customer's host fingerprint and login identity verified.
+    CustomerHostVerified,
+    SetupFailed,
+    Cancel,
+    ApproveRestore,
+    ReinstallSubmitted,
+    /// The provider read back a fresh host and the old access is denied.
+    ReinstallVerified,
+    RebuildFailed,
+    Restored,
+    RestoreFailed,
+    Resume,
+    ResumeFromReview,
+    Host(HostSignal),
+}
+
+/// One server's authority as the canonical database keeps it. `revision` grows with every transition, and an event is
+/// applied only against the revision its sender read (compare-and-set).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Authority {
+    pub stage: Stage,
+    pub generation: Generation,
+    pub revision: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The authority moved since the sender read it.
+    StaleRevision { current: u64 },
+    /// A cancel after the company's access was revoked or a reinstall was sent: move forward or ask a person.
+    PastIrreversiblePoint,
+    /// A drain that would seal without an export or the owner's waiver.
+    ExportUnsettled,
+    /// The plan draws no such transition from this stage.
+    OutOfOrder,
+}
+
+/// The next authority after `event`, or why not.
+pub fn apply(current: &Authority, expected_revision: u64, event: Event) -> Result<Authority, Refusal> {
+    if expected_revision != current.revision {
+        return Err(Refusal::StaleRevision {
+            current: current.revision,
+        });
+    }
+    if let Event::Host(_) = event {
+        return Ok(*current);
+    }
+    let (stage, grows) = match event {
+        Event::Cancel => cancel(current.stage)?,
+        _ => advance(current.stage, event)?,
+    };
+    Ok(Authority {
+        stage,
+        generation: Generation(current.generation.0 + grows),
+        revision: current.revision + 1,
+    })
+}
+
+/// The plan's arrows forward, and by how much each grows the generation.
+fn advance(stage: Stage, event: Event) -> Result<(Stage, u64), Refusal> {
+    let next = match (stage, event) {
+        (Stage::Managed, Event::RequestHandover) => (Stage::HandoverRequested, 0),
+        (Stage::HandoverRequested, Event::IntakeFrozen) => (Stage::Draining, 1),
+        (Stage::Draining, Event::Drained { unknown_effects, .. }) if unknown_effects > 0 => {
+            (Stage::NeedsReview(Cursor::Draining), 0)
+        }
+        (
+            Stage::Draining,
+            Event::Drained {
+                export: Export::Missing,
+                ..
+            },
+        ) => return Err(Refusal::ExportUnsettled),
+        (Stage::Draining, Event::Drained { .. }) => (Stage::Sealed, 0),
+        (Stage::Sealed, Event::AccessRevoked) => (Stage::CustomerSetup, 1),
+        (Stage::CustomerSetup, Event::CustomerHostVerified) => (Stage::SelfManaged, 0),
+        (Stage::CustomerSetup, Event::SetupFailed) => (Stage::NeedsReview(Cursor::CustomerSetup), 0),
+        (Stage::SelfManaged, Event::ApproveRestore) => (Stage::RestoreApproved, 0),
+        (Stage::RestoreApproved, Event::ReinstallSubmitted) => (Stage::Rebuilding, 0),
+        (Stage::Rebuilding, Event::ReinstallVerified) => (Stage::Verifying, 0),
+        (Stage::Rebuilding, Event::RebuildFailed) => (Stage::NeedsReview(Cursor::Rebuilding), 0),
+        (Stage::Verifying, Event::Restored) => (Stage::ReadyPaused, 0),
+        (Stage::Verifying, Event::RestoreFailed) => (Stage::NeedsReview(Cursor::Verifying), 0),
+        (Stage::ReadyPaused, Event::Resume) => (Stage::Managed, 1),
+        (Stage::NeedsReview(cursor), Event::ResumeFromReview) => (cursor.stage(), 0),
+        _ => return Err(Refusal::OutOfOrder),
+    };
+    Ok(next)
+}
+
+/// Before the irreversible point a cancel issues fresh authority, never the old one back; after it, none.
+fn cancel(stage: Stage) -> Result<(Stage, u64), Refusal> {
+    match stage {
+        Stage::HandoverRequested | Stage::Draining | Stage::Sealed | Stage::NeedsReview(Cursor::Draining) => {
+            Ok((Stage::Managed, 1))
+        }
+        Stage::RestoreApproved => Ok((Stage::SelfManaged, 0)),
+        Stage::Managed => Err(Refusal::OutOfOrder),
+        Stage::CustomerSetup
+        | Stage::SelfManaged
+        | Stage::Rebuilding
+        | Stage::Verifying
+        | Stage::ReadyPaused
+        | Stage::NeedsReview(_) => Err(Refusal::PastIrreversiblePoint),
+    }
+}

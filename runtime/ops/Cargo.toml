@@ -1,7 +1,7 @@
 [package]
 name = "uwu-ops"
 version = "0.1.0"
-description = "Rust Ops: plans one provider command at a time from desired and observed server state (ADR-178)."
+description = "Rust Ops: reconciles each server with its provider once per intent, and keeps who holds it (ADR-178, ADR-181, ADR-182)."
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

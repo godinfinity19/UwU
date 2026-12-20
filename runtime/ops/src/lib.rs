@@ -1,4 +1,4 @@
-//! Rust Ops: the company's infrastructure controller (V5, ADR-178; V6 slice 2).
+//! Rust Ops: the company's infrastructure controller (V5, ADR-178; V6 slices 2 and 3, ADR-181 and ADR-182).
 //!
 //! It compares what an allocation should be with what the provider says it is, and takes the one next step. A step
 //! that costs money or cannot be taken back is sent once per intent: the intent is reserved in the journal before the
@@ -8,7 +8,10 @@
 //! `plan` decides and calls nothing; `reconcile` is one step through two ports, the `Journal` (Postgres, migration
 //! `0033`, ADR-180) and the `Provider` (`lib/hosting/port.ts` today). `MemoryJournal` and `FakeProvider` are the dry
 //! run's adapters, and the ones the deterministic simulation drives.
+//!
+//! `apply` is who holds a server, the company or its customer, as one state machine (`authority`).
 
+mod authority;
 mod fake;
 mod journal;
 mod memory;
@@ -17,6 +20,7 @@ mod provider;
 mod reconcile;
 mod state;
 
+pub use authority::{apply, Authority, Cursor, Event, Export, HostSignal, Refusal, Stage};
 pub use fake::{FakeProvider, Faults, SplitMix64};
 pub use journal::{Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, Snapshot, Ticket, LEASE_MS};
 pub use memory::{ManualClock, MemoryJournal};
