@@ -17426,3 +17426,19 @@ entries:
     evidence: >-
       ISSUES ME-247.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · the contract test on customer zero's server
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The ADR-164 contract test went red (28 checks) because its stand-in lagged the service: StandInRuns.ask_step
+      took no `given`, so every step ask answered 500 at fetch-info. The new source switch was not at fault.
+    why: >-
+      Nothing tied the stand-in's signature to the service's; it is only run on a server, never in CI.
+    evidence: >-
+      The failed execution's error read from the throwaway engine's database, and the stand-in's traceback;
+      test_contract_stand_in.py red before the fix, green after; the rerun on customer zero: every check passed (42).
+      CL-196.
+```

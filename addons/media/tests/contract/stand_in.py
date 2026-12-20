@@ -101,11 +101,12 @@ class StandInHooks:
 class StandInRuns(Runs):
     """The service's runs, refusing the ask for a stage a run was told to refuse, as a stage it no longer takes."""
 
-    def ask_step(self, run_id: str, step: str, address: object, attempt: object = 1, last: object = True) -> tuple[Run, bool]:
+    def ask_step(self, run_id: str, step: str, address: object, attempt: object = 1, last: object = True,
+                 given: object = None) -> tuple[Run, bool]:
         known = self._runs.get(run_id)
         if known is not None and known.given.get('refuse_step') == step:
             raise Refused('injected')
-        return super().ask_step(run_id, step, address, attempt, last)
+        return super().ask_step(run_id, step, address, attempt, last, given)
 
 
 def main() -> int:
