@@ -9,6 +9,13 @@ const SERVER_ID_LEN: usize = 36;
 const SERVER_ID_HYPHENS: [usize; 4] = [8, 13, 18, 23];
 /// SHA-256, and no other: a manifest never chooses its own digest.
 const DIGEST_HEX_LEN: usize = 64;
+/// The first line of a manifest: its format and that format's version.
+const HEADER: &str = "uwu-release 1";
+/// An optional field left out.
+const NONE: &str = "-";
+/// The longest manifest the agent reads. Its fields at their longest take 410 bytes and an action at most 22, so this
+/// holds 167 actions, where installing and restarting all three components takes 6.
+pub(crate) const MANIFEST_MAX: usize = 4096;
 
 /// A text that is not in the field's alphabet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,6 +105,12 @@ pub enum Component {
 }
 
 impl Component {
+    const ALL: [Component; 3] = [Component::Engine, Component::Media, Component::VaultRuntime];
+
+    fn named(name: &str) -> Result<Component, Malformed> {
+        Component::ALL.into_iter().find(|c| c.name() == name).ok_or(Malformed)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Component::Engine => "engine",
@@ -148,12 +161,13 @@ pub struct Manifest {
 }
 
 impl Manifest {
-    /// The bytes the signature covers: one field a line, every field in its own alphabet.
+    /// The bytes the signature covers, and the bytes a manifest travels as (`open` reads them back): one field a line,
+    /// every field in its own alphabet.
     pub fn canonical_bytes(&self) -> Vec<u8> {
-        let below = self.agent.below.map_or_else(|| "-".to_owned(), |v| v.to_string());
-        let rollback = self.rollback.as_ref().map_or("-", ReleaseId::as_str);
+        let below = self.agent.below.map_or_else(|| NONE.to_owned(), |v| v.to_string());
+        let rollback = self.rollback.as_ref().map_or(NONE, ReleaseId::as_str);
         let mut text = format!(
-            "uwu-release 1\nrelease {}\ntarget {}\ngeneration {}\nexpires {}\ndigest {}\nagent {} {}\nrollback {}\n",
+            "{HEADER}\nrelease {}\ntarget {}\ngeneration {}\nexpires {}\ndigest {}\nagent {} {}\nrollback {}\n",
             self.release.as_str(),
             self.target.as_str(),
             self.generation.0,
@@ -171,5 +185,81 @@ impl Manifest {
             text.push_str(&format!("{verb} {}\n", component.name()));
         }
         text.into_bytes()
+    }
+
+    /// The manifest these bytes spell, when they are exactly what `canonical_bytes` writes for it: the one spelling read,
+    /// so a signature holds for one manifest and one meaning.
+    pub(crate) fn from_canonical(bytes: &[u8]) -> Result<Manifest, Malformed> {
+        let text = std::str::from_utf8(bytes).map_err(|_| Malformed)?;
+        // The header is not read: it is held, with every other byte, by the comparison at the end.
+        let mut lines = text.strip_suffix('\n').ok_or(Malformed)?.split('\n').skip(1);
+        let mut field = |name: &str| {
+            let line = lines.next().ok_or(Malformed)?;
+            line.strip_prefix(name)
+                .and_then(|rest| rest.strip_prefix(' '))
+                .ok_or(Malformed)
+        };
+        let release = ReleaseId::parse(field("release")?)?;
+        let target = ServerId::parse(field("target")?)?;
+        let generation = Generation(number(field("generation")?)?);
+        let expires_at_ms = number(field("expires")?)?;
+        let digest = Digest::from_hex(field("digest")?)?;
+        let agent = compat(field("agent")?)?;
+        let rollback = optional(field("rollback")?, ReleaseId::parse)?;
+        let actions = lines.map(action).collect::<Result<Vec<_>, _>>()?;
+        let manifest = Manifest {
+            release,
+            target,
+            generation,
+            expires_at_ms,
+            digest,
+            agent,
+            rollback,
+            actions,
+        };
+        // Numbers read leniently (`+3`, `03`), so the one spelling is held here: what was read must be written back
+        // byte for byte, and two byte strings never mean the same manifest.
+        if manifest.canonical_bytes() == bytes {
+            Ok(manifest)
+        } else {
+            Err(Malformed)
+        }
+    }
+}
+
+fn number(text: &str) -> Result<u64, Malformed> {
+    text.parse().map_err(|_| Malformed)
+}
+
+fn version(text: &str) -> Result<Version, Malformed> {
+    let mut parts = text.split('.').map(|part| part.parse::<u32>().map_err(|_| Malformed));
+    match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some(major), Some(minor), Some(patch), None) => Ok(Version(major?, minor?, patch?)),
+        _ => Err(Malformed),
+    }
+}
+
+fn compat(text: &str) -> Result<Compat, Malformed> {
+    let (from, below) = text.split_once(' ').ok_or(Malformed)?;
+    Ok(Compat {
+        from: version(from)?,
+        below: optional(below, version)?,
+    })
+}
+
+/// `-` is "none": no field's alphabet holds it alone.
+fn optional<T>(text: &str, parse: impl Fn(&str) -> Result<T, Malformed>) -> Result<Option<T>, Malformed> {
+    if text == NONE {
+        Ok(None)
+    } else {
+        parse(text).map(Some)
+    }
+}
+
+fn action(line: &str) -> Result<Action, Malformed> {
+    match line.split_once(' ').ok_or(Malformed)? {
+        ("install", name) => Component::named(name).map(Action::Install),
+        ("restart", name) => Component::named(name).map(Action::Restart),
+        _ => Err(Malformed),
     }
 }

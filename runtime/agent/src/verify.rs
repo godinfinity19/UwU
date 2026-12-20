@@ -3,7 +3,7 @@
 
 use std::io::Read;
 
-use crate::release::{Digest, Generation, Manifest, ServerId, Signature, Version};
+use crate::release::{Digest, Generation, Manifest, ServerId, Signature, Version, MANIFEST_MAX};
 
 /// A release is issued for the deploy at hand: one signed to stay valid longer is refused, so an old signature cannot be
 /// replayed much later.
@@ -59,6 +59,21 @@ pub enum Refusal {
     DigestMismatch,
     /// The artifact could not be read to its end.
     ArtifactUnreadable,
+    /// Not a manifest in the one spelling this agent reads, or longer than any manifest.
+    Malformed,
+}
+
+/// The manifest in the bytes a release arrived with. The signature is checked over those very bytes before any of them
+/// is read (authenticate, then parse), so the reader only ever sees what the signer wrote; and bytes longer than any
+/// manifest are refused before a signature is checked over them.
+pub fn open<V: Verifier>(bytes: &[u8], signature: &Signature, verifier: &V) -> Result<Manifest, Refusal> {
+    if bytes.len() > MANIFEST_MAX {
+        return Err(Refusal::Malformed);
+    }
+    if !verifier.holds(bytes, signature) {
+        return Err(Refusal::Unsigned);
+    }
+    Manifest::from_canonical(bytes).map_err(|_| Refusal::Malformed)
 }
 
 /// May this release be begun now.

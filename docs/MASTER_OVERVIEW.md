@@ -93,7 +93,7 @@ runtime/                   Rust (ADR-178), one workspace, `npm run runtime:test`
                            servers we hold (the planner, `reconcile` behind the `Journal` and `Provider` ports, who holds
                            a server, ADR-181/182; the journal on Postgres behind the feature `postgres`, ADR-188, with
                            its contract and the SQL races in `npm run runtime:test:postgres`); agent/ is Rust Agent on a
-                           customer's server (signed releases, allowlisted steps, ADR-183/186). Neither runs anywhere yet
+                           customer's server (signed releases opened from their signed bytes, allowlisted steps, ADR-183/186). Neither runs anywhere yet
 .agents/skills/            anthropic-batch/ — retired by ADR-160 (no batch API is used); its files leave at the owner's word
                            claude-api-design/ — the house skill for code that calls the Claude API (ADR-092)
 GLOSSARY.md · docs/agents/ the project's terms; how Matt Pocock's engineering skills use this repo (ADR-085)

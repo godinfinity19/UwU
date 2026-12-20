@@ -2716,6 +2716,17 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - `npm run runtime:test` checks formatting with `--all`: with two crates in the workspace, `cargo fmt
     --manifest-path` alone found no target and stopped.
   - Rollback: `git revert`; nothing runs the agent yet.
+- Amended 2026-12-20 (night): **a manifest travels as its canonical bytes, and `open` reads them back** (`W-221`
+  (b), the decoder half). `open(bytes, signature, verifier)` refuses bytes longer than any manifest (4 KiB) before
+  checking a signature, checks the signature over the very bytes received before reading any of them (authenticate
+  before parsing: the Cryptographic Doom Principle, so only the signer can reach the reader), then reads them in the
+  one spelling `canonical_bytes` writes: what was read is written back and compared byte for byte, so `+3`, `03` or a
+  CRLF is refused and one signed text means one manifest. This replaces the alternative above of a JSON decoder
+  mapping into the parsed types: JSON parsed before the signature is checked is exactly the input this order keeps
+  from any parser. serde enters with the gateway's envelope (`runtime/protocol`), which will carry these bytes and
+  the signature as two opaque fields. 6 tests, two of them over 2,000 drawn manifests and 20,000 respellings; five
+  guards broken one at a time each turned a test red, and a sixth, the header check, stayed green because the
+  comparison already holds the header, so it was removed.
 
 
 ## ADR-184: Rights are a fold over grant events, and a grant never touches a server

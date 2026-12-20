@@ -22,6 +22,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   and the controller moves its times onto its own, so a controller whose clock is off the database's neither skips a
   refusal's wait, holds back a lease that ended, nor retires an allocation whose order may still show; the simulation
   gives each controller a clock from two seconds to three hours off.
+- **Rust Agent opens a release from the bytes its signer signed (ADR-183, amended).** `open` refuses bytes longer
+  than any manifest before checking a signature, checks the signature over the bytes received before reading any of
+  them, and reads only the one spelling `canonical_bytes` writes, written back and compared, so `+3`, `03` or a CRLF
+  in a signed text is refused and one signed text means one manifest. No new crate. 6 tests, two of them over 2,000
+  drawn manifests and 20,000 respellings.
 - **Rust Agent checks a release with real Ed25519 and SHA-256 (ADR-186).** `Ed25519Verifier` verifies the release
   signer's signature strictly and refuses a public key that is not a point or is weak; `Sha256Hasher` digests the
   artifact as it streams. Both come from reviewed crates (`ed25519-dalek` 2.1.1, `sha2` 0.10.9, `std` only) at the
