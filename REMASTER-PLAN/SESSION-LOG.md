@@ -17214,3 +17214,46 @@ entries:
     evidence: >-
       ISSUES W-209.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · YT-6, the owner's file heard in chunks
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      D2 settled provisionally from the model's schema: Whisper large v3 turbo on Workers AI, through the Worker's AI
+      binding.
+    why: >-
+      Its schema gives each word's start and end, at $0.000513 an audio minute, with no key to hold. The samples the plan
+      asks for need a Cloudflare account this session does not have.
+    evidence: >-
+      docs/research/2026-12-20-workers-ai-whisper.md (the model page and the schema file in cloudflare-docs, both read
+      2026-12-20); ISSUES W-210.
+  - kind: deviation
+    what: >-
+      The transcription gateway is a fourth shape of the model's gateway (words), opened with the run's pass, not a new
+      door with a run token as the plan's YT-6 row says.
+    why: >-
+      The gateway already opens a run's pass, counts its asks and keeps the model's key in the Worker; a second door
+      would be a parallel system for the same job.
+    evidence: >-
+      lib/engine-model/gateway.ts SHAPES; gateway.test.ts shows 80 chunks pass under their own pools and a hook still
+      answers after them.
+  - kind: decision
+    what: >-
+      Chunks of ten minutes reach two seconds into each neighbour, and a word is kept from the chunk whose own ten
+      minutes it began in.
+    why: >-
+      A word said across a cut is then heard whole in one chunk and kept once; a fixed cut is cheaper than finding a
+      pause near every ten-minute mark.
+    evidence: >-
+      test_clips_hear.py, 10 tests; with each guard taken out (the overlap, the keep span, a chunk not heard, an end
+      before a start, the word count, a boolean as a time, a length that is not finite) a test turned red.
+  - kind: mistake
+    what: >-
+      The recogniser adapter (workers-ai.ts) was written right after its test, before the test was run red.
+    why: >-
+      The tdd skill asks for red first. Its three guards were then taken out one at a time, and each turned a test red.
+    evidence: >-
+      npx vitest run src/lib/transcription with each mutation.
+```

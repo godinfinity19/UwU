@@ -11,6 +11,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **YT-6: a video on its owner's file heard in chunks (ADR-173 amended, `W-210`, `W-211`; on
+  `claude/youtube-official-source`, not deployed).**
+  - **The media service (`uwu_media/clips/hear.py`):** the sound cut every ten minutes, each chunk two seconds into its
+    neighbours, one channel at 16 kHz as MP3 (`cut`); each chunk's words moved onto the video's clock and kept once,
+    from the chunk whose own ten minutes the word began in (`stitch`), as {t0, t1, w} like captions. A chunk not heard,
+    or answered with what is not words, stops the run at `no-transcript`.
+  - **The model's gateway, a fourth shape (`words`):** one MP3 chunk within the sound bound, heard by Whisper large v3
+    turbo on the Worker's Workers AI binding (`lib/transcription/workers-ai.ts`, new `AI` binding in both wrangler
+    files), answered in the media service's shape. Its own allowances: 80 chunks a pass, and a pool of 240 an hour per
+    organisation apart from the clips' 60. Each chunk's length and cost go to the log under the run's pass; a
+    recogniser that does not answer goes to the error tracker (`engine-model.words`).
+  - **Words:** `clips.why.no-transcript`, in English and Arabic.
 - **YT-5: the owner's file held to what YouTube said of it (ADR-173 amended, `W-209`; on
   `claude/youtube-official-source`, not deployed).**
   - **The media service (`uwu_media/clips/verify.py`):** the very size is the original file (`original`); otherwise a

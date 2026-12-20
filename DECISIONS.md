@@ -2303,6 +2303,19 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - **The stage and the workflow's nodes come with the lane in YT-9,** not in this slice as the plan's row says:
     `verify` runs only after `receive`, and neither is reachable until the Switch exists. The core is tested on its
     own and on files ffmpeg makes.
+- Amended 2026-12-20 (YT-6): **how a video on its owner's file is heard (plan decision `D2`, provisional).**
+  - **Whisper large v3 turbo on Workers AI**, through the Worker's own `AI` binding, at $0.000513 an audio minute. Its
+    schema gives each word's start and end; a general model through the seat gives no contract on word times. The two
+    samples the plan asks for are owed (`W-210`; `docs/research/2026-12-20-workers-ai-whisper.md`).
+  - **A fourth shape of the model's gateway (`words`), not a new door with a run token as the plan's row says.** The
+    gateway already opens a run's pass, counts its asks and keeps the model's key in the Worker (ADR-166); a second door
+    would be a parallel system for the same job. The chunk's words have their own allowances, 80 a pass and a pool of
+    240 an hour per organisation, so a long video does not stop a clip's hook for an hour. The pass's three hours can
+    run out before a slow upload ends (`W-211`), decided with the lane in YT-9.
+  - **Chunks of ten minutes, two seconds into each neighbour, as MP3,** the format Cloudflare's own example sends.
+    A word is kept from the chunk whose own ten minutes it began in, so a word said across a cut is heard whole once.
+  - **The workflow carries the chunks,** as it carries a clip's sound for its hook: the media service never holds the
+    pass (ADR-166). Lending the chunks, waiting for their words and stitching them is wired with the lane in YT-9.
 
 ---
 

@@ -346,6 +346,8 @@ const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   // the owner's file held to what YouTube said of it (`clips/verify.py`): neither its size nor its length
   ['file-does-not-match', 'clips.why.file-does-not-match'],
   ['bad-owner-record', 'clips.why.bad-owner-record'],
+  // a chunk of the owner's file the recogniser did not hear, or heard as no words (`clips/hear.py`)
+  ['no-transcript', 'clips.why.no-transcript'],
   ['download-failed', 'clips.why.download-failed'],
   ['yt-dlp-timeout', 'clips.why.download-slow'],
   ['yt-dlp-missing', 'clips.why.tool-missing'],

@@ -167,4 +167,21 @@ describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
     expect(await answerModelAsk(form({ pass: sealed }), NOW)).toEqual({ status: 429, body: { refused: 'allowance' } });
     expect((await answerModelAsk(form(), NOW)).status).toBe(503);
   });
+
+  it('hears a long video’s chunks under allowances of their own, which leave the hooks theirs (ADR-173)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const chunk = (sealed: string): FormData => {
+      const data = new FormData();
+      data.set('pass', sealed);
+      data.set('shape', 'words');
+      data.set('n', '1');
+      data.set('sound', new Blob([new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0])], { type: 'audio/mpeg' }), 'hear-1.mp3');
+      return data;
+    };
+    const sealed = sealPass(ORG, CONN, NOW);
+    // off the Worker there is no recogniser: every chunk passes its allowances and is answered `listener`
+    for (let ask = 0; ask < 80; ask += 1) expect(await answerModelAsk(chunk(sealed), NOW)).toEqual({ status: 503, body: { refused: 'listener' } });
+    expect(await answerModelAsk(chunk(sealed), NOW)).toEqual({ status: 429, body: { refused: 'allowance' } });
+    expect((await answerModelAsk(form(), NOW)).status).toBe(200);
+  });
 });
