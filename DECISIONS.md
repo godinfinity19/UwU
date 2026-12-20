@@ -2292,6 +2292,17 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     would hold `paced` for over eight minutes and stop every other engine call of the person meanwhile); the engine door takes it with a one-minute run token (`source`).
   - **The page sends from where the run stopped, never from the start,** and only while the setup window is open
     (`W-208`); the run card's way to add the file comes with YT-9.
+- Amended 2026-12-20 (YT-5): **the file held to the owner record.**
+  - **The run is sent two numbers, not the record.** `askToStart` adds `source: 'owner-file'` and
+    `owner: { fileSizeBytes, durationMs }` to the input; the file name, the channel and the rest stay in the control
+    plane, since the media service needs only what it compares.
+  - **The size first, then the length.** The very size is `original` and reads nothing; otherwise a length within
+    1000 ms of YouTube's is `duration`; a file whose length cannot be read, or a record with no length, matches only
+    by its very size. YouTube may give either number without the other (`judgeOwnership` refuses neither), so both
+    are nullable and the record needs one.
+  - **The stage and the workflow's nodes come with the lane in YT-9,** not in this slice as the plan's row says:
+    `verify` runs only after `receive`, and neither is reachable until the Switch exists. The core is tested on its
+    own and on files ffmpeg makes.
 
 ---
 

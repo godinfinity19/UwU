@@ -11,6 +11,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **YT-5: the owner's file held to what YouTube said of it (ADR-173 amended, `W-209`; on
+  `claude/youtube-official-source`, not deployed).**
+  - **The media service (`uwu_media/clips/verify.py`):** the very size is the original file (`original`); otherwise a
+    length within a second of YouTube's is a copy of the same video (`duration`); anything else stops the run at
+    `file-does-not-match`, with both sets of numbers in the run's log only. The size is compared first, so the owner's
+    very file is never read by a tool. A run asked without a true record stops at `bad-owner-record`.
+  - **The start:** a run on its owner's file is told so (`source: 'owner-file'`) with the two numbers its file is held
+    to, `fileSizeBytes` and `durationMs`, and nothing else of the record (`askToStart`'s `StartHandoff`).
+  - **Words:** `clips.why.file-does-not-match` and `clips.why.bad-owner-record`, in English and Arabic.
 - **YT-4: the upload door, the owner's file sent to the run in stretches that resume (ADR-173 amended, `W-207`, `W-208`;
   on `claude/youtube-official-source`, not deployed, and the engine's two doors come with YT-9).**
   - **The media service (`uwu_media/intake.py`, three new addresses in `api.py`):** a run's file arrives in stretches of

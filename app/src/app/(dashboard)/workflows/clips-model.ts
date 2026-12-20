@@ -343,6 +343,9 @@ const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   ['no-egress', 'clips.why.no-egress'],
   // a YouTube video asked of the link path (ADR-173): its file comes from its owner, never through yt-dlp
   ['youtube-official-only', 'clips.why.youtube-official-only'],
+  // the owner's file held to what YouTube said of it (`clips/verify.py`): neither its size nor its length
+  ['file-does-not-match', 'clips.why.file-does-not-match'],
+  ['bad-owner-record', 'clips.why.bad-owner-record'],
   ['download-failed', 'clips.why.download-failed'],
   ['yt-dlp-timeout', 'clips.why.download-slow'],
   ['yt-dlp-missing', 'clips.why.tool-missing'],

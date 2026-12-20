@@ -247,7 +247,7 @@ export async function startClips(installId: string, link: string, choices: Start
   // (ADR-166); a stories run's lines are burned after it, as before
   const model = told.format === 'stories' ? undefined : modelHandoff(s.orgId, install.connection_id);
   // the video's public title is asked for beside the start: a listing that is slow or gone costs the run only its name
-  const [started, facts] = await Promise.all([askToStart(opened.door, videoId, told, model), lookUpVideo(videoId)]);
+  const [started, facts] = await Promise.all([askToStart(opened.door, videoId, told, { model, owner }), lookUpVideo(videoId)]);
   if (!started.ok) return doorFailure(started.error, 'start');
 
   const kept = await keepRun(s, install, started.value.runId, buildRunRequest({ videoId, facts, destinations, owner, ...told }));

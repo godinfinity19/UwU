@@ -504,7 +504,7 @@ describe('startClips', () => {
     const res = await startClips(INSTALL, `  https://youtu.be/${VIDEO}?si=share-tracker-123&t=3 `, MINE);
 
     // told nothing else: the sharpest picture and three clips, as before the choices existed, and no model while the seat is empty
-    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, undefined);
+    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, { model: undefined, owner: undefined });
     // the run is kept once; the source lists' mark and the pipeline's job have their own tests
     const [insert, ...more] = writes().filter((q) => q.table !== 'channel_videos' && q.table !== 'automation_jobs');
     expect(more).toEqual([]);
@@ -544,7 +544,7 @@ describe('startClips', () => {
     state.handoff.mockReturnValueOnce(handoff);
     expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
     expect(state.handoff).toHaveBeenCalledWith(ORG, CONN);
-    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, handoff);
+    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, { model: handoff, owner: undefined });
     // the pipeline's job burns no second line over the one the render drew
     const job = writes().find((q) => q.table === 'automation_jobs');
     expect(job?.values).toMatchObject({ settings: { format: 'clips', clips: { hooks: false } } });
@@ -557,7 +557,7 @@ describe('startClips', () => {
     expect(writes().find((q) => q.table === 'automation_jobs')?.values).toMatchObject({ settings: { format: 'stories', stories: { hooks: true } } });
     state.db.tables.workflow_runs = [];
     expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
-    expect(state.engine.askToStart).toHaveBeenLastCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, undefined);
+    expect(state.engine.askToStart).toHaveBeenLastCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, { model: undefined, owner: undefined });
   });
 
   describe('with the channel the video is on (ADR-173)', () => {
@@ -609,6 +609,8 @@ describe('startClips', () => {
         publishedAt: '2026-12-01T10:00:00.000Z',
         privacyStatus: 'public',
       });
+      // the run is handed the same record, which its file is held to
+      expect(state.engine.askToStart.mock.calls[0]?.[3]).toMatchObject({ owner: ((insert?.values as Row).request as Row).owner });
       expectEveryQueryScoped();
     });
 

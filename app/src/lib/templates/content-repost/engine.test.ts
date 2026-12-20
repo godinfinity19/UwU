@@ -270,12 +270,35 @@ describe('askToStart', () => {
   it('hands a run the model\'s gateway and its pass beside its input, never inside what the media service reads (ADR-166)', async () => {
     respond(() => json({ runId: '42' }, 202));
     const model = { url: 'https://dashboard.example.com/api/engine-model', pass: 'v2.k.iv.tag.data' };
-    await askToStart(door, VIDEO, MAX, model);
+    await askToStart(door, VIDEO, MAX, { model });
     expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max', count: 3 }, model });
     expectNoKey(calls[0]);
     // a run handed no model is told exactly what it was told before
-    await askToStart(door, VIDEO, MAX, undefined);
+    await askToStart(door, VIDEO, MAX, {});
     expect(Object.keys(bodyOf(calls[1]) as object)).toEqual(['kind', 'input']);
+  });
+
+  it('tells a run that waits for its owner’s file so, with only the two numbers its file is held to (ADR-173)', async () => {
+    respond(() => json({ runId: '42' }, 202));
+    const owner = {
+      videoId: VIDEO,
+      channelId: 'UC' + 'a'.repeat(22),
+      fileName: 'episode-12.mp4',
+      fileSizeBytes: 1_234_567,
+      durationMs: null,
+      publishedAt: '2026-12-01T10:00:00.000Z',
+      privacyStatus: 'public',
+    } as const;
+    await askToStart(door, VIDEO, MAX, { owner });
+    expect(bodyOf(calls[0])).toEqual({
+      kind: 'clips',
+      input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max', count: 3, source: 'owner-file', owner: { fileSizeBytes: 1_234_567, durationMs: null } },
+    });
+    // the words the media service reads the record by (`clips/verify.py`)
+    const verify = readFileSync(fileURLToPath(new URL('../../../../../addons/media/uwu_media/clips/verify.py', import.meta.url)), 'utf8');
+    expect(verify).toContain("given.get('owner')");
+    expect(verify).toContain("'fileSizeBytes'");
+    expect(verify).toContain("'durationMs'");
   });
 
   it('reads the engine’s execution id as text, and refuses one the media service would not take', async () => {

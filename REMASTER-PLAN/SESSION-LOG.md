@@ -17171,3 +17171,46 @@ entries:
     evidence: >-
       ISSUES ME-245; EADDRINUSE in the new server's log and 400s on /_next/static in the probe.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · YT-5, the owner's file held to the record
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The run is told source owner-file and only the two numbers its file is held to (fileSizeBytes, durationMs),
+      through a handoff object that also carries the model's gateway.
+    why: >-
+      The media service compares numbers and needs nothing else; the file name and channel stay in the control plane.
+      A fifth positional argument would have joined two optional ones.
+    evidence: >-
+      engine.test.ts reads the names from clips/verify.py; clips-actions.test.ts holds the record handed to the run equal
+      to the one kept.
+  - kind: decision
+    what: >-
+      Both numbers of the record may be null, and the record needs one; a file whose length cannot be read matches
+      only by its very size.
+    why: >-
+      judgeOwnership refuses file details only when they hold neither a size nor a length, so a record with one of them
+      reaches the run.
+    evidence: >-
+      test_clips_verify.py, 13 tests; each guard taken out turned a test red (size first, the 1000 ms bound, the log
+      line, a missing key, a boolean as a number, a record of neither, a null length).
+  - kind: deviation
+    what: >-
+      The verify stage and the workflow's nodes for it are not wired in this slice, as the plan's YT-5 row says; they
+      come with the lane in YT-9.
+    why: >-
+      verify runs after receive, and neither is reachable until the Switch exists. Wiring one stage alone would add a
+      stage to the link lane's plan.
+    evidence: >-
+      ADR-173 amended (YT-5).
+  - kind: measurement
+    what: >-
+      Phase 1 must deploy in one order: the media service and the workflow first, the dashboard last.
+    why: >-
+      The installed workflow ignores source and sends the run down the link lane: with the old media service the
+      video would be fetched by yt-dlp, against ADR-173.
+    evidence: >-
+      ISSUES W-209.
+```
