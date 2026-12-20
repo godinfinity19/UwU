@@ -341,6 +341,8 @@ const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   ['too-short', 'clips.why.too-short'],
   ['no-captions', 'clips.why.no-captions'],
   ['no-egress', 'clips.why.no-egress'],
+  // a YouTube video asked of the link path (ADR-173): its file comes from its owner, never through yt-dlp
+  ['youtube-official-only', 'clips.why.youtube-official-only'],
   ['download-failed', 'clips.why.download-failed'],
   ['yt-dlp-timeout', 'clips.why.download-slow'],
   ['yt-dlp-missing', 'clips.why.tool-missing'],

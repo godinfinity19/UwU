@@ -27,6 +27,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   - **Tests:** `addons/media/tests/test_clips_guard.py` (10), one more in `scripts/egress/test/ytdlp.test.mjs`, and
     four assertions in `test_clips_youtube.py` that now name the guard. Each lock was taken out once and its test went
     red. With yt-dlp 2026.10.26 installed, the real extractor test passes; without the exclusion it fails.
+  - **The dashboard's words for the refusal** (`clips.why.youtube-official-only`, English and Arabic, in
+    `clips-model.ts` `PLAIN_WORDS`): the first YT-1 commit left `clips-model.test.ts` red, since that test reads the
+    media service's failure words from its source (`ME-243`).
 - **The plan and the handover for YouTube as an official source (ADR-173, `PRD-58`; docs only, nothing built or deployed).**
   - **The plan:** `docs/plans/2026-12-20-youtube-official-source.md`.
     - Data Portability with WebSub for the 29 countries, and the owner's file elsewhere (upload, OneDrive, Dropbox,
