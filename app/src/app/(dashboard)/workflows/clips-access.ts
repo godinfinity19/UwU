@@ -13,7 +13,7 @@ import { deriveRunKey } from '@/lib/templates/content-repost/run-key';
 import { oneLine } from '@/lib/text';
 import type { WorkflowRunRow } from '@/types/db';
 
-import { engineFailure, reachConnection, session, type Reached, type Session } from '../engines/access';
+import { engineFailure, reachConnection, session, type Pace, type Reached, type Session } from '../engines/access';
 
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
 
@@ -126,8 +126,8 @@ export async function findRunRequest(s: Session, runId: unknown): Promise<RunReq
  * runs this template, and only a connection with a webhook secret has a run key: one made before connections
  * had one is connected again, since setting it up again would never help.
  */
-export async function openDoor(s: Session, connectionId: unknown): Promise<Opened | Failure> {
-  const reached = await reachConnection(s, connectionId);
+export async function openDoor(s: Session, connectionId: unknown, pace?: Pace): Promise<Opened | Failure> {
+  const reached = await reachConnection(s, connectionId, pace);
   if (isFailure(reached)) return reached;
   const { row } = reached;
   if (row.engine !== 'n8n') return fail('clips.err.notN8n');

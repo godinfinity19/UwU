@@ -22,8 +22,8 @@ export type DoorEntry = {
 };
 
 export const DOOR_REGISTRY = {
-  // built with the resumable upload (YT-4)
-  upload: { id: 'upload', state: 'soon', nameKey: 'runsetup.door.upload', bodyKey: 'runsetup.door.upload.body' },
+  // the resumable upload into the run (YT-4): `api/clips/[run]/source`, then the media service's intake
+  upload: { id: 'upload', state: 'built', nameKey: 'runsetup.door.upload', bodyKey: 'runsetup.door.upload.body' },
   'cloud-folder': { id: 'cloud-folder', state: 'soon', nameKey: 'runsetup.door.cloud', bodyKey: 'runsetup.door.cloud.body' },
   takeout: { id: 'takeout', state: 'soon', nameKey: 'runsetup.door.takeout', bodyKey: 'runsetup.door.takeout.body' },
 } as const satisfies Record<DoorId, DoorEntry>;

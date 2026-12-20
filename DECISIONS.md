@@ -2275,6 +2275,23 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     YouTube could not be asked with it.
   - **The link lane's download words stay** (`W-206`): old runs in the history carry those codes. The file-door words
     come with their codes in YT-4 and YT-5.
+- Amended 2026-12-20 (YT-4): **how the owner's file reaches the run (plan decision `D1`, provisional until measured).**
+  - **Stretches of 8 MiB through the one workflow's webhook, not a tunnel route to the media service.** 8 MiB is under
+    n8n's default `N8N_PAYLOAD_SIZE_MAX` of 16 MiB (docs.n8n.io, endpoints page, read 2026-12-20), so the engine's
+    environment does not change, and the Worker holds one stretch at a time in its 128 MB (Cloudflare Workers limits
+    page, read 2026-12-20). The plan's default was up to 32 MiB; that needs the engine's limit raised on the server, which
+    is the owner's word. A tunnel route was not taken: it opens a door the plan allows only with its own ADR.
+    The measurement the plan asks for (a 2 GB file on the dev stack, n8n's memory) is still owed (`W-207`).
+  - **The media service keeps an intake of its own (`uwu_media/intake.py`), apart from the run queue.** A run that
+    waits for its file holds the single turn at its waiting step; the stretches come in beside it, and the whole file
+    wakes that step once (suffix `receive`). Idempotent by (run, offset): a stretch sent twice is taken once, and other
+    bytes at a held offset are a conflict. The room is checked before a byte is kept: the file's size plus 1 GiB.
+  - **The run's route answers for the person, the door answers for the run.** `api/clips/[run]/source` takes a
+    stretch only for a run of the person's organization that holds its owner record and has not ended, at most 120 a
+    minute per person (`UPLOAD_RATE_LIMITER`, apart from the 30 engine calls of `paced`: a 2 GB file is 256 stretches, which
+    would hold `paced` for over eight minutes and stop every other engine call of the person meanwhile); the engine door takes it with a one-minute run token (`source`).
+  - **The page sends from where the run stopped, never from the start,** and only while the setup window is open
+    (`W-208`); the run card's way to add the file comes with YT-9.
 
 ---
 

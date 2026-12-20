@@ -198,10 +198,10 @@ const runView = z
     }),
   );
 
-const NOT_HTTP: EngineError = { kind: 'malformed', detail: 'The engine address is not an http(s) origin.' };
+export const NOT_HTTP: EngineError = { kind: 'malformed', detail: 'The engine address is not an http(s) origin.' };
 
 /** `path` on the engine's own address, kept with the path n8n may be served under (as the adapter builds its API URLs). */
-function engineUrl(baseUrl: string, path: string): string | null {
+export function engineUrl(baseUrl: string, path: string): string | null {
   let origin: URL;
   try {
     origin = new URL(baseUrl);
@@ -212,7 +212,7 @@ function engineUrl(baseUrl: string, path: string): string | null {
   return `${origin.href.replace(/\/+$/, '')}${path}`;
 }
 
-async function bearer(door: Door, purpose: string): Promise<Record<string, string>> {
+export async function bearer(door: Door, purpose: string): Promise<Record<string, string>> {
   return { authorization: `Bearer ${await mintRunToken(door.runKey, purpose)}` };
 }
 

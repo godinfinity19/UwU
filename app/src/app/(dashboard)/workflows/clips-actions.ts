@@ -203,8 +203,10 @@ export type StartChoices = {
 };
 
 /**
- * Start a clips run of one YouTube video on an install of this organization. The person says first that the
- * video is theirs to reuse (ADR-114 #7): their word is asked of every start and kept nowhere. The engine is
+ * Start a clips run of one YouTube video on an install of this organization. While YouTube takes the owner's file
+ * (`YOUTUBE_TAKES`, ADR-173), the run is started only on a video YouTube says the chosen channel owns, and what it
+ * said is kept with the run (`owner`) for its file to be checked against; on the link instead, the person says
+ * first that the video is theirs to reuse (ADR-114 #7), a word asked of every start and kept nowhere. The engine is
  * sent the video's own address, built from its id, never the pasted text, and nothing at all when it no
  * longer holds the run workflow. The run is kept in the workspace under the engine's id for it, so its
  * reports and a sync land on the same row, with what it was asked to do (`request.ts`): the video's id, its

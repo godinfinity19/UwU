@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { clock, lengthInWords, since } from './format'
+import { clock, fileSize, lengthInWords, since } from './format'
 import { setNow } from './now'
 
 /**
@@ -23,6 +23,15 @@ describe('figures in Arabic use Western digits like every other figure', () => {
 
   it('in a length said in words', () => {
     expect(lengthInWords(85.4, 'ar')).toBe('دقيقة و25 ثانية')
+  })
+})
+
+describe('a file’s size', () => {
+  it('is in megabytes under a gigabyte and in gigabytes past it, Western digits in Arabic too', () => {
+    expect(fileSize(734_003_200, 'en')).toBe('734 MB')
+    expect(fileSize(2_147_483_648, 'en')).toBe('2.1 GB')
+    expect(fileSize(2_147_483_648, 'ar')).not.toMatch(/[٠-٩]/)
+    expect(fileSize(2_147_483_648, 'ar')).toMatch(/2[.,٫]1/)
   })
 })
 

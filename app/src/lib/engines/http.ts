@@ -47,6 +47,10 @@ export type EngineRequest = {
    * OAuth token endpoint takes (the hosting provider's, `lib/contabo/adapter.ts`)
    */
   readonly form?: Readonly<Record<string, string>>;
+  /** sent as `application/octet-stream` instead of `body`: a stretch of a run's file (`content-repost/source-door.ts`) */
+  readonly bytes?: Uint8Array;
+  /** how long the engine has to answer, when it is not `REQUEST_TIMEOUT_MS`: bytes take longer than a question */
+  readonly timeoutMs?: number;
 };
 
 /** The body as text, read no further than `MAX_BODY_BYTES` (`lib/net/capped-body.ts`). */
@@ -84,8 +88,9 @@ export function errorDetail(text: string): string {
   return oneLine(text);
 }
 
-/** The request's body as text with its media type — a form when it has one, else JSON, else nothing. */
-function encodePayload(req: EngineRequest): { text: string; type: string } | null {
+/** The request's body with its media type — bytes or a form when it has one, else JSON, else nothing. */
+function encodePayload(req: EngineRequest): { text: string | Uint8Array; type: string } | null {
+  if (req.bytes) return { text: req.bytes, type: 'application/octet-stream' };
   if (req.form) return { text: new URLSearchParams(req.form).toString(), type: 'application/x-www-form-urlencoded' };
   if (req.body !== undefined) return { text: JSON.stringify(req.body), type: 'application/json' };
   return null;
@@ -118,7 +123,7 @@ export async function requestEngine<T>(
         ...(payload ? { 'content-type': payload.type } : {}),
       },
       body: payload?.text,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(req.timeoutMs ?? REQUEST_TIMEOUT_MS),
       redirect: 'manual',
     });
   } catch (error) {

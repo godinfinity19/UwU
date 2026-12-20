@@ -11,6 +11,7 @@ from pathlib import Path
 
 from uwu_media.api import MAX_BODY_BYTES, Server
 from uwu_media.engine import KEY_HEADER
+from uwu_media.intake import STRETCH_MAX_BYTES, Intake
 from uwu_media.progress import Stage
 from uwu_media.runs import HANDED_MAX_BYTES, Run, Runs, Work
 
@@ -55,7 +56,10 @@ class ApiTest(unittest.TestCase):
         self.ended = threading.Event()
         runs = Runs(Path(folder.name), {'check': Quick(), 'clips': Maker()}, lambda run: None, lambda run: self.ended.set())
         runs.start()
-        self.server = Server(('127.0.0.1', 0), KEY, runs)
+        self.woken: list[tuple[str, dict]] = []
+        self.intake = Intake(Path(folder.name), lambda address, body: self.woken.append((address, body)), room=lambda _p: 1 << 40,
+                             wake_later=lambda work: work())
+        self.server = Server(('127.0.0.1', 0), KEY, runs, intake=self.intake)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -167,6 +171,29 @@ class ApiTest(unittest.TestCase):
     def test_any_other_address_is_not_found(self) -> None:
         for method, path in (('GET', '/'), ('GET', '/v1/runs'), ('GET', '/v1/runs/../../etc'), ('POST', '/v1/runs/41'), ('GET', '/v1/secrets')):
             self.assertEqual(self.call(method, path, body={} if method == 'POST' else None)[0], 404, f'{method} {path}')
+
+
+    def test_an_owner_file_comes_in_stretches_and_says_how_much_is_in(self) -> None:
+        data = bytes(range(256)) * 16
+        self.assertEqual(self.call('GET', '/v1/intake/1385'), (404, {'error': 'not-found'}))
+        self.assertEqual(self.call('POST', '/v1/intake/1385/wait', {'resumeUrl': 'https://e.example/webhook-waiting/1385'})[0], 200)
+        self.assertEqual(self.call('POST', f'/v1/intake/1385?offset=0&total={len(data)}', raw=data[:2048]),
+                         (200, {'received': 2048, 'total': len(data), 'complete': False}))
+        self.assertEqual(self.call('POST', f'/v1/intake/1385?offset=0&total={len(data)}', raw=data[:2048])[1]['received'], 2048)
+        self.assertEqual(self.call('GET', '/v1/intake/1385'), (200, {'received': 2048, 'total': len(data), 'complete': False}))
+        self.assertEqual(self.call('POST', f'/v1/intake/1385?offset=2048&total={len(data)}', raw=data[2048:])[1]['complete'], True)
+        self.assertEqual(self.intake.file('1385').read_bytes(), data)
+        self.assertEqual(len(self.woken), 1)
+
+    def test_an_owner_file_stretch_that_cannot_be_taken_is_answered_by_its_reason(self) -> None:
+        self.call('POST', '/v1/intake/1385?offset=0&total=100', raw=b'x' * 10)
+        self.assertEqual(self.call('POST', '/v1/intake/1385?offset=50&total=100', raw=b'x' * 10), (409, {'error': 'out-of-order'}))
+        self.assertEqual(self.call('POST', '/v1/intake/1385?offset=10&total=99', raw=b'x' * 10), (409, {'error': 'conflict'}))
+        for query in ('', '?offset=0', '?offset=x&total=100', '?offset=0&total=100&offset=10', '?offset=-1&total=100'):
+            self.assertEqual(self.call('POST', f'/v1/intake/1386{query}', raw=b'x'), (400, {'error': 'bad-request'}), query)
+        self.assertEqual(self.declared('/v1/intake/1386?offset=0&total=999999999', STRETCH_MAX_BYTES + 1), 413)
+        self.assertEqual(self.call('POST', '/v1/intake/1386?offset=0&total=100', raw=b'x' * 10, key=None), (401, {'error': 'unauthorized'}))
+        self.assertEqual(self.call('POST', '/v1/intake/1386/wait', {'resumeUrl': 'https://elsewhere.example/x'}), (400, {'error': 'bad-request'}))
 
 
 if __name__ == '__main__':

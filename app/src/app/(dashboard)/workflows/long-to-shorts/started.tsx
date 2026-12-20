@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useId, useMemo, useRef } from 'react';
 
 import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
@@ -9,6 +9,7 @@ import { useLocale, useT } from '@/lib/prefs';
 import { elapsedSeconds } from '@/lib/runs/processing';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { RunStatus, WorkflowRun } from '@/lib/workspace/types';
+import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
 import { useReduce } from '@/components/motion/reduce';
 import { RUN_TONE } from '@/components/runs/run-tone';
 import { RunTrack, useRunMoment } from '@/components/runs/RunTrack';
@@ -19,6 +20,7 @@ import { videoName } from '../clips-details';
 import { clipsInstallIds, clipsLibrary, newerProgress, shownStatus } from '../clips-model';
 import { useFollowedRuns } from '../use-followed-runs';
 import { queueAhead } from './setup-model';
+import { SourcePanel } from './source-panel';
 
 /**
  * ── A run just started (ADR-114 #11) ─────────────────────────────────────────
@@ -28,7 +30,7 @@ import { queueAhead } from './setup-model';
  * followed from here while the window is open (`useFollowedRuns`). The run is
  * told apart from the workspace's copy of it, which arrives a moment later: a
  * run the workspace does not hold yet is the newest, and waits behind every
- * other.
+ * other. A run that waits for its owner's file (ADR-173) asks for it here, the first thing under the heading.
  */
 
 /** The most videos the queue lists: the ones nearest to this one. */
@@ -36,11 +38,15 @@ const QUEUE_SHOWN = 4;
 
 const isWorking = (status: RunStatus): boolean => status === 'queued' || status === 'running';
 
+/** Every run the window starts is a YouTube run; it waits for its owner's file while YouTube takes one. */
+const isFileAsked = YOUTUBE_TAKES === 'owner-file';
+
 export function Started({ runId, count }: { runId: string; count: number }) {
   const t = useT();
   const locale = useLocale();
   const { view } = useWorkspace();
   const heading = useRef<HTMLHeadingElement | null>(null);
+  const fileHeading = useId();
   const followed = useMemo(() => [runId], [runId]);
   const heard = useFollowedRuns(followed).get(runId);
   const installIds = useMemo(() => clipsInstallIds(view.data.installs), [view.data.installs]);
@@ -66,10 +72,18 @@ export function Started({ runId, count }: { runId: string; count: number }) {
         <h3 ref={heading} tabIndex={-1} className="text-tile font-semibold text-ink-900 outline-none">
           {t('runsetup.started.title')}
         </h3>
-        <p className="mx-auto mt-1.5 max-w-prose text-body text-ink-700">{t('runsetup.started.body')}</p>
+        <p className="mx-auto mt-1.5 max-w-prose text-body text-ink-700">{t(isFileAsked ? 'runsetup.started.body.file' : 'runsetup.started.body')}</p>
       </div>
 
       <div className="w-full max-w-xl text-start">
+        {isFileAsked ? (
+          <section aria-labelledby={fileHeading} className="glass-tile mb-3 rounded-in p-4">
+            <h4 id={fileHeading} className="mb-2 text-body font-semibold text-ink-900">
+              {t('runsetup.review.file')}
+            </h4>
+            <SourcePanel runId={runId} />
+          </section>
+        ) : null}
         <div className="glass-tile rounded-in p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p dir="auto" className="align-page min-w-0 flex-1 truncate text-body font-semibold text-ink-900">

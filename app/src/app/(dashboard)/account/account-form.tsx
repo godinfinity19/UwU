@@ -17,10 +17,10 @@ import { inputClass } from '@/components/ui/Modal';
  *
  * ## Why the image is a URL field and not an upload
  *
- * There is no upload path in this product: no `<input type="file">` anywhere in
- * `app/src`, no Supabase Storage policy on `storage.objects`, and the only
- * bucket that exists (`clips`) is private and keyed by job id. Shipping a file
- * picker would mean shipping a control that cannot store anything.
+ * There is nowhere to keep a picture in this product: no Supabase Storage
+ * policy on `storage.objects`, and the only bucket that exists (`clips`) is
+ * private and keyed by job id. Shipping a file picker would mean shipping a
+ * control that cannot store anything.
  *
  * A URL field is the honest version of the same feature — it works today, it
  * costs nothing, and it does not pretend. When avatar storage is built this

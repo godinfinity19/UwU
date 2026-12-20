@@ -17101,3 +17101,73 @@ entries:
     evidence: >-
       git diff --stat on setup-steps.tsx went from 234+/111- to 87+/60-.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · YT-4, the upload door
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      D1 settled provisionally: the owner's file goes in stretches of 8 MiB through the one workflow's webhook, not
+      through a tunnel route to the media service, and not at the plan's 32 MiB.
+    why: >-
+      8 MiB fits n8n's default N8N_PAYLOAD_SIZE_MAX of 16 MiB, so the engine's environment does not change on the
+      server, and the Worker holds one stretch at a time. 32 MiB would need that limit raised, which is the owner's word.
+      A tunnel route opens a new door, which the plan allows only with its own ADR.
+    evidence: >-
+      docs.n8n.io endpoints page and the Cloudflare Workers limits page, both read 2026-12-20; ADR-173 amended (YT-4);
+      source-file.test.ts holds the TypeScript and Python sizes equal.
+  - kind: decision
+    what: >-
+      The media service keeps an intake of its own (intake.py) beside the run queue, and the whole file wakes the run's
+      waiting step once.
+    why: >-
+      A run that waits for its file holds the single turn, so the stretches cannot be queued behind it. The intake is
+      idempotent by (run, offset), so a stretch sent twice after a lost answer is taken once.
+    evidence: >-
+      test_intake.py, 19 tests; with each guard taken out (duplicate, order, size, room, lock, wake-once) a test turned
+      red, then the guard was put back.
+  - kind: decision
+    what: >-
+      Uploads have their own limit, 120 stretches a minute per person (UPLOAD_RATE_LIMITER), apart from paced's 30
+      engine calls.
+    why: >-
+      A 2 GB file is 256 stretches; under paced it would take over eight minutes of waiting alone and block every other
+      engine call of the person meanwhile. 120 a minute is about 16 MB/s, above most home uplinks.
+    evidence: >-
+      engines/access.ts UPLOAD_STRETCHES; both wrangler files; route.test.ts.
+  - kind: measurement
+    what: >-
+      Not measured: a 2 GB file on the dev stack and n8n's memory while it passes, which the plan's YT-4 row asks for.
+    why: >-
+      There is no dev stack, no engine key and no server access from this session. The n8n doors themselves are built
+      in YT-9.
+    evidence: >-
+      ISSUES W-207.
+  - kind: deviation
+    what: >-
+      The upload lives inside the setup window's started screen only; closing the window stops it, and nothing else in
+      the screens can pick the file again until YT-9.
+    why: >-
+      The run card's way to add the file belongs with the workflow's assembly in YT-9, where the run's waiting state
+      first exists. Nothing is deployed before then.
+    evidence: >-
+      ISSUES W-208; the started screen checked by a browser script at 1440, 1024, 768 and 390 in English and Arabic,
+      idle, sending, stopped and done, with axe finding nothing in each.
+  - kind: decision
+    what: >-
+      Full automation on a YouTube channel stops with a message until Phase 2 (PRD-59, option A).
+    why: >-
+      Chosen by Hisham on the decision card at 05:10 UTC. It is built in YT-9 with the workflow, before any install.
+    evidence: >-
+      ISSUES PRD-59.
+  - kind: mistake
+    what: >-
+      ui:check failed with a fill timeout because a next start server from YT-3 still held port 3100, the same trap as
+      ME-24.
+    why: >-
+      The new server never started and the old one answered with chunks of a build that was gone. The old server was
+      stopped by its process id and the check run again.
+    evidence: >-
+      ISSUES ME-245; EADDRINUSE in the new server's log and 400s on /_next/static in the probe.
+```

@@ -11,6 +11,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **YT-4: the upload door, the owner's file sent to the run in stretches that resume (ADR-173 amended, `W-207`, `W-208`;
+  on `claude/youtube-official-source`, not deployed, and the engine's two doors come with YT-9).**
+  - **The media service (`uwu_media/intake.py`, three new addresses in `api.py`):** a run's file arrives in stretches of
+    up to 8 MiB, each at its offset; a stretch sent twice is taken once (the same bytes answer what is held, other bytes
+    are refused as `conflict`), a stretch out of order or past the size is refused, and a file with no room on the disk
+    (its size plus 1 GiB) is refused as `no-room` (507) before a byte is kept. The whole file wakes the run's waiting
+    step once (`receive`). What came in survives a restart (`recover`), and a file left unfinished for two days is
+    removed.
+  - **The run's route (`api/clips/[run]/source`):** `workflows.manage`, only on a run that holds its owner record and
+    has not ended, at most 120 stretches a minute per person (`UPLOAD_RATE_LIMITER`, new in both wrangler files), the
+    stretch read to its exact length and no further, then sent to the engine door with a one-minute token (`source`).
+    A stretch that did not go in is told to the error tracker (`source.stretch`), but for a conflict, which the page
+    resolves by asking where the run stands.
+  - **The page:** the started screen asks for the video's file, says how much is in, stops at the person's word, and
+    goes on from where the run stopped when the same file is picked again (`source-upload.ts`: up to 8 tries a stretch,
+    waiting 1 s doubling to 60 s with jitter, Retry-After respected). The upload door is now built, so its Soon badge is
+    gone.
+  - **Words:** `source.*` and `runsetup.started.body.file`, in English and Arabic; `fileSize` in `lib/format.ts`.
 - **YT-3: the setup window takes a YouTube video from its owner's file (ADR-173 amended, `PRD-58`; on
   `claude/youtube-official-source`, not deployed).**
   - **The source step:** the channel the video is on, picked from the organization's connected YouTube channels (the

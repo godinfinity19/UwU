@@ -88,6 +88,14 @@ export function group(n: number, locale: Locale = DEFAULT_LOCALE): string {
   return numberFmt(locale).format(Math.round(n));
 }
 
+const megabytesFmt = memo((l) => new Intl.NumberFormat(tagOf(l), { style: 'unit', unit: 'megabyte', maximumFractionDigits: 0, numberingSystem: NUMERALS }));
+const gigabytesFmt = memo((l) => new Intl.NumberFormat(tagOf(l), { style: 'unit', unit: 'gigabyte', maximumFractionDigits: 1, numberingSystem: NUMERALS }));
+
+/** A file's size as a person's computer says it: 734_003_200 → "734 MB", 2_147_483_648 → "2.1 GB" (powers of ten). */
+export function fileSize(bytes: number, locale: Locale = DEFAULT_LOCALE): string {
+  return bytes < 1e9 ? megabytesFmt(locale).format(bytes / 1e6) : gigabytesFmt(locale).format(bytes / 1e9);
+}
+
 /**
  * A signed number is isolated at the source, because the sign is the one thing
  * that reliably breaks when it is not.
