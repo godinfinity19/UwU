@@ -2469,3 +2469,37 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     until then (`W-217`).
   - Nothing calls the planner yet. The next Rust slices are the journal on Postgres, the adapter behind a typed
     command, and Rust Agent's enrollment, each after the owner's answers in `docs/plans/2026-12-20-v5-rust.md`.
+
+## ADR-179: The four design skills live in the repository, and every commit names the skills its work loaded
+- Date: 2026-12-20
+- Status: accepted. The owner's order of 2026-12-20: «تأكد ان البناء و الشغل يبداء بعد ما الطلب بتاع المهارات و المهارات
+  المطلوبة كلها تتثبت و يتم استخدامها … مع ذكر متى يتم استخدام المهارات و في اي وقت ك نوع من انواع تزويد و اضافة و تعلية
+  نسبة الصرامة و التأكد من استخدام المهارات في اماكنها الخصصة كل مرة في البناء».
+- Context: ADR-174 and ADR-175 put 61 skills in `.claude/skills/` and routed them by the kind of work, but two gaps
+  stayed. `CLAUDE.md` §15 told UI work to load four design skills that lived only on the owner's machine (ADR-124),
+  so a cloud thread could not; and nothing but a report written afterwards said whether a skill was used, which is
+  the failure ME-5 names ("written in CLAUDE.md and that was not enough").
+- Decision:
+  - **`emil-design-eng`, `frontend-design`, `frontend-ui-engineering`, `impeccable`** copied verbatim from pinned
+    commits into `.claude/skills/`, with their licences (`.claude/skills/README.md`, the lock record).
+    `impeccable/scripts/` is left out: its launcher downloads a platform binary with `curl`; the skill's own
+    "Launcher unavailable" path reads `DESIGN.md` and the project's design contract instead.
+  - **When each skill is used** is written once, in the order of a task, in `CLAUDE.md` §15, beside the routing by
+    kind of work.
+  - **Every commit names its skills in a trailer line, `Skills: …`.** `scripts/skill-gate.mjs` (pure, 9 tests) is run
+    by `memory-check` before each push on the branch's commits since `origin/main`, authored after the rule began:
+    no trailer, a name that is not a folder of `.claude/skills/`, or a change whose kind needs a skill it does not
+    name (`SKILL_RULES`: `tdd` for `feat`/`fix`/`perf`, `diagnosing-bugs` for `fix`, a module skill for `refactor`,
+    and by path Rust, migrations, the n8n workflow, the media service, GitHub workflows, pages) fails the push.
+- Alternatives considered:
+  - **A `commit-msg` hook with commitlint** (immediate, but a second hook to install and a second place for the same
+    rule; the pre-push gate already reads the branch and fails closed).
+  - **Have the report list the skills only** (today's rule; it is written after the fact and nothing checks it).
+  - **Infer the skills from the diff with no trailer** (a machine guess about what a person loaded proves nothing; the
+    trailer makes the author state it at the moment of the commit, and the rules catch the omissions that matter).
+- Consequences:
+  - A commit's trailer is the author's word, not a proof that the skill was read; naming one that was not loaded is a
+    mistake for `ISSUES.md` §5. The rules are a floor: the routing in §15 still asks for every matching skill.
+  - Commits authored before 2026-12-20 08:30 UTC are not judged; on `main` the range is empty, so the Deploy's
+    memory step is unchanged.
+  - Rollback: `git revert` of this ADR's commit; nothing outside `scripts/`, `.claude/skills/` and the docs changes.

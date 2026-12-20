@@ -11,6 +11,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **The four design skills are in the repository, and every commit names the skills its work loaded (ADR-179).**
+  `emil-design-eng`, `frontend-design`, `frontend-ui-engineering`, `impeccable` (without its binary launcher), pinned in
+  `.claude/skills/README.md`; when each skill is used, in the order of a task, in `CLAUDE.md` §15; a `Skills:` trailer
+  checked by `scripts/skill-gate.mjs` from `memory-check` before each push (9 tests in `npm run memory:test`).
 - **Rust enters the repository: `runtime/`, and its first crate, Rust Ops' planner (ADR-178).** One next provider
   command from desired and observed state; once per intent, a lost answer to review, an older generation refused,
   doubling waits capped. 9 tests, no crate dependencies, `npm run runtime:test`. The plan and the owner's questions:

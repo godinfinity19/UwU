@@ -13,7 +13,7 @@
  *
  *     Do the memory files still describe the code that exists right now?
  *
- * It checks six kinds of lie:
+ * It checks seven kinds of lie:
  *   1. SILENCE    — code moved, the memory files did not.
  *   2. BAD MATH   — the header claims counts that do not match the rows below it.
  *   3. STALE MAP  — the Graphify graph was built from code that has changed since
@@ -22,6 +22,8 @@
  *   5. DIRTY TREE — code edited with no memory file touched (advisory).
  *   6. UNREADABLE — a session block the outside journal could not parse
  *                   (scripts/session-log-lint.mjs, ISSUES W-26).
+ *   7. UNSKILLED  — a commit on the branch that does not name the skills its kind of
+ *                   change needs (scripts/skill-gate.mjs, ADR-179).
  *
  * USAGE
  *   node scripts/memory-check.mjs            report only, always exit 0
@@ -31,13 +33,14 @@
  */
 
 import { execFileSync, execSync } from 'node:child_process'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { graphedFiles } from './graph-stamp.mjs'
 import { codeCommitsSince } from './memory-silence.mjs'
 import { lintSessionLog } from './session-log-lint.mjs'
+import { skillProblems } from './skill-gate.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const STRICT = process.argv.includes('--strict')
@@ -241,6 +244,39 @@ function checkSessionLog() {
 }
 
 // ─────────────────────────────────────────────────────────────
+// 7. UNSKILLED — a commit that does not say which skills its work loaded (ADR-179)
+// ─────────────────────────────────────────────────────────────
+function checkSkills() {
+  if (!gitArgs(['rev-parse', '--verify', '--quiet', 'origin/main'])) {
+    return add('WARN', 'Skills — origin/main غير معروف', 'مفيش أساس أقارن بيه كوميتات الفرع.', 'git fetch origin main')
+  }
+  // one record a commit: hash, author date, message, then the paths it touched, one a line
+  const format = '--format=%x1e%h%x1f%aI%x1f%B%x1f'
+  const log = gitArgs(['log', '--no-merges', '--name-only', format, 'origin/main..HEAD'])
+  const commits = log
+    .split('\x1e')
+    .filter(Boolean)
+    .map((record) => {
+      const [hash, date, message, paths] = record.split('\x1f')
+      return { hash, date, message: message.trim(), files: paths.split('\n').filter(Boolean) }
+    })
+  const known = new Set(
+    readdirSync(resolve(ROOT, '.claude/skills'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
+      .map((entry) => entry.name),
+  )
+  const problems = skillProblems(commits, known)
+  if (!problems.length) return
+  const lines = problems.slice(0, 8).map((p) => `${p.hash} ${p.subject.slice(0, 50)}\n       ${p.problem}`)
+  add(
+    'FAIL',
+    `Skills — ${problems.length} مشكلة في سطر المهارات`,
+    `${lines.join('\n')}${problems.length > 8 ? `\n… و${problems.length - 8} غيرها` : ''}`,
+    'زوّد السطر `Skills: …` في الكوميت اللي لسه مااتدفعش (git commit --amend أو rebase)، بالمهارات اللي اتحمّلت فعلًا (CLAUDE.md §15).',
+  )
+}
+
+// ─────────────────────────────────────────────────────────────
 // run
 // ─────────────────────────────────────────────────────────────
 const counts = checkIssueCounts()
@@ -250,6 +286,7 @@ checkGraph()
 checkDate()
 checkWorkingTree()
 checkSessionLog()
+checkSkills()
 
 const fails = findings.filter((f) => f.level === 'FAIL')
 const warns = findings.filter((f) => f.level === 'WARN')
