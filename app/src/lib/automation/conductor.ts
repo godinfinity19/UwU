@@ -74,7 +74,8 @@ export async function advanceJob(orgId: string, jobId: string, nowMs: number): P
   if (loaded === null || isFailure(loaded)) return loaded;
   const { job } = loaded;
   if (job.step === 'done' || job.step === 'failed' || Date.parse(job.next_at) > nowMs) return null;
-  if (!(await claim(orgId, job, nowMs))) return null;
+  const hold = await claim(orgId, job, nowMs);
+  if (hold === null) return null;
 
   let values: Values;
   try {
@@ -83,7 +84,7 @@ export async function advanceJob(orgId: string, jobId: string, nowMs: number): P
     console.error(`[automation] job ${job.id} failed at ${job.step}:`, error instanceof Error ? error.message : 'unknown');
     values = retryOrStop(job, nowMs, 'auto.why.unexpected', true);
   }
-  await moveJob(orgId, job.id, values);
+  await moveJob(orgId, job.id, hold, values);
   return values.step ?? job.step;
 }
 
@@ -144,29 +145,44 @@ function planOf(automation: AutomationRow): JobPlan | null {
   return clips ? { v: 1, format: 'clips', clips } : null;
 }
 
-/** Take the job for this delivery: nobody holds it, and its row is still the one read. */
-async function claim(orgId: string, job: AutomationJobRow, nowMs: number): Promise<boolean> {
-  if (job.claimed_until !== null && Date.parse(job.claimed_until) > nowMs) return false;
+/**
+ * Take the job for this delivery: nobody holds it, and its row is still the one read. The hold it wrote, which only
+ * this delivery knows, or null when the job is not ours.
+ */
+async function claim(orgId: string, job: AutomationJobRow, nowMs: number): Promise<string | null> {
+  if (job.claimed_until !== null && Date.parse(job.claimed_until) > nowMs) return null;
+  const hold = new Date(nowMs + CLAIM_MS).toISOString();
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from('automation_jobs')
-    .update({ claimed_until: new Date(nowMs + CLAIM_MS).toISOString() })
+    .update({ claimed_until: hold })
     .eq('org_id', orgId)
     .eq('id', job.id)
     .eq('updated_at', job.updated_at)
     .select('id');
   if (error) {
     console.error(`[automation] job ${job.id} could not be taken: ${error.code ?? ''} ${error.message}`);
-    return false;
+    return null;
   }
-  return (data ?? []).length === 1;
+  return (data ?? []).length === 1 ? hold : null;
 }
 
-async function moveJob(orgId: string, jobId: string, values: Values): Promise<void> {
+/**
+ * Move the job on, only while it still carries this delivery's hold (BUG-63): a delivery that outlived CLAIM_MS may
+ * have lost the job to another, and its step must not write over the newer one's.
+ */
+async function moveJob(orgId: string, jobId: string, hold: string, values: Values): Promise<void> {
   const admin = createSupabaseAdminClient();
-  const { error } = await admin.from('automation_jobs').update({ ...values, claimed_until: null }).eq('org_id', orgId).eq('id', jobId);
+  const { data, error } = await admin
+    .from('automation_jobs')
+    .update({ ...values, claimed_until: null })
+    .eq('org_id', orgId)
+    .eq('id', jobId)
+    .eq('claimed_until', hold)
+    .select('id');
   // the hold ends by itself (CLAIM_MS) and the next minute moves the job from where it was
   if (error) console.error(`[automation] job ${jobId} could not be moved on: ${error.code ?? ''} ${error.message}`);
+  else if ((data ?? []).length === 0) console.warn(`[automation] job ${jobId} was taken by another delivery while this one worked; its step is not written`);
 }
 
 const at = (ms: number): string => new Date(ms).toISOString();

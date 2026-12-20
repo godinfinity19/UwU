@@ -170,6 +170,19 @@ describe('advanceJob: holding a job', () => {
   });
 });
 
+describe('advanceJob: a delivery that outlived its hold (BUG-63)', () => {
+  it('writes nothing over the job once another delivery took it after the hold ended', async () => {
+    const later = new Date(NOW + CLAIM_MS + MINUTE).toISOString();
+    state.start.mockImplementation(async () => {
+      // the step outlives CLAIM_MS: a second delivery claims the job and moves it on before this one finishes
+      Object.assign(theJob(), { step: 'write', claimed_until: later, attempts: 0, updated_at: later });
+      return { ok: true, value: { runId: '42' } };
+    });
+    await advanceJob(ORG, JOB, NOW);
+    expect(theJob()).toMatchObject({ step: 'write', claimed_until: later });
+  });
+});
+
 describe('advanceJob: start', () => {
   it('starts the stories run with the automation’s choices, keeps it with its request, marks the video worked on, and waits', async () => {
     expect(await advanceJob(ORG, JOB, NOW)).toBe('make');
