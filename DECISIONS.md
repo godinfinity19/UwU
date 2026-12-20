@@ -2503,6 +2503,11 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Commits authored before 2026-12-20 08:30 UTC are not judged; on `main` the range is empty, so the Deploy's
     memory step is unchanged.
   - Rollback: `git revert` of this ADR's commit; nothing outside `scripts/`, `.claude/skills/` and the docs changes.
+- Amended 2026-12-20 (night, `W-226` → `CL-200`): the gate fails when it cannot read the branch, as the hook's
+  fail-closed rule asks. It warned on a clone without `origin/main`, with a fix (`git fetch origin main`) that
+  records nothing in a single-branch clone, and a `git log` that failed read as a branch with no commits. The
+  branch is now read in `skill-gate.mjs` through a git runner memory-check hands in (`readBranch`, so the module
+  is no longer pure) and judged there (`judgeBranch`); memory-check reads git with a 64 MiB buffer. 17 tests.
 
 ## ADR-180: Rust Ops' journal lives in Postgres, and the database itself refuses a second order
 - Date: 2026-12-20

@@ -7,7 +7,7 @@
  * what the gate buys is that the word is written at the moment of the commit and checked against the change, so a
  * step taken without its skill is visible in the history instead of in a report written afterwards.
  *
- * Pure: memory-check reads the commits and the skill folders and hands them in.
+ * No I/O of its own: memory-check hands in a git runner and the skill folders.
  */
 
 /** Commits authored before this were made before the rule; the last one of PR 130 is 08:13:48Z. */
@@ -64,6 +64,92 @@ export const SKILL_RULES = [
     anyOf: ['vercel-react-best-practices', 'frontend-ui-engineering', 'impeccable', 'emil-design-eng'],
   },
 ]
+
+/** The problems a failure prints; the rest are counted. */
+const PROBLEMS_SHOWN = 8
+
+/** One record a commit: hash, author date, whole message, then the paths it touched, one a line. */
+const LOG_FORMAT = '--format=%x1e%h%x1f%aI%x1f%B%x1f'
+
+/**
+ * Gives a clone `origin/main` whatever its refspec maps. `git fetch origin main` does not: in a single-branch clone it
+ * fetches main and records it nowhere (read 2026-12-20, git 2.43).
+ */
+export const FETCH_MAIN = 'git fetch origin +refs/heads/main:refs/remotes/origin/main'
+
+/**
+ * The branch's authored commits since main, as `skillProblems` reads them; or, when git cannot say, why and the fix.
+ *
+ * A gate that read nothing has checked nothing, so a base it cannot find or a log git cannot hand over is a failure,
+ * never a branch without commits (W-226).
+ *
+ * @param {(args: string[]) => string} run runs git with an argument list and answers its output; throws when git fails
+ * @returns {{ commits: { hash: string, date: string, message: string, files: string[] }[] } | { unread: string, fix: string }}
+ */
+export function readBranch(run) {
+  if ('error' in attempt(run, ['rev-parse', '--verify', '--quiet', 'origin/main'])) {
+    return {
+      unread: 'origin/main is not known in this clone, so the branch has no base to be read from',
+      fix: FETCH_MAIN,
+    }
+  }
+  const log = attempt(run, ['log', '--no-merges', '--name-only', LOG_FORMAT, 'origin/main..HEAD'])
+  if ('error' in log) {
+    return { unread: `git log failed: ${reasonOf(log.error)}`, fix: 'git log --oneline origin/main..HEAD' }
+  }
+  return { commits: log.out.split('\x1e').filter(Boolean).map(commitOf) }
+}
+
+/**
+ * The gate's verdict on a branch as `readBranch` read it: null when every commit names the skills its change
+ * needs, else the one failure memory-check prints.
+ *
+ * @returns {{ level: 'FAIL', title: string, detail: string, fix: string } | null}
+ */
+export function judgeBranch(branch, known) {
+  if ('unread' in branch) {
+    return {
+      level: 'FAIL',
+      title: 'Skills — كوميتات الفرع ماتقرتش',
+      detail: `${branch.unread}.\n       بوابة ماقريتش حاجة مافحصتش حاجة، فبتقف بدل ما تعدّي (W-226).`,
+      fix: branch.fix,
+    }
+  }
+  const problems = skillProblems(branch.commits, known)
+  if (problems.length === 0) return null
+  const shown = problems
+    .slice(0, PROBLEMS_SHOWN)
+    .map((p) => `${p.hash} ${p.subject.slice(0, 50)}\n       ${p.problem}`)
+  const more = problems.length > PROBLEMS_SHOWN ? `\n… و${problems.length - PROBLEMS_SHOWN} غيرها` : ''
+  return {
+    level: 'FAIL',
+    title: `Skills — ${problems.length} مشكلة في سطر المهارات`,
+    detail: `${shown.join('\n')}${more}`,
+    fix: 'زوّد السطر `Skills: …` في الكوميت اللي لسه مااتدفعش (git commit --amend أو rebase)، بالمهارات اللي اتحمّلت فعلًا (CLAUDE.md §15).',
+  }
+}
+
+/** What git answered, or what it threw: the parse stays outside, so a parse error is never worded as git's. */
+function attempt(run, args) {
+  try {
+    return { out: run(args) }
+  } catch (error) {
+    return { error }
+  }
+}
+
+/** Git's own first line when it wrote one, else what stopped the runner. */
+function reasonOf(error) {
+  const said = String(error?.stderr ?? '').trim().split('\n')[0]
+  if (said) return said
+  if (error?.code === 'ENOBUFS') return 'ENOBUFS (the log outgrew the buffer git is read with)'
+  return String(error?.code ?? error?.message ?? error).split('\n')[0]
+}
+
+function commitOf(record) {
+  const [hash, date, message, paths] = record.split('\x1f')
+  return { hash, date, message: message.trim(), files: paths.split('\n').filter(Boolean) }
+}
 
 /** The skill names a commit message's `Skills:` trailer lines carry, in order. The subject line is never a trailer. */
 export function skillsNamedIn(message) {

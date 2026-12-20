@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { SKILL_GATE_SINCE, skillProblems, skillsNamedIn } from './skill-gate.mjs'
+import { SKILL_GATE_SINCE, readBranch, judgeBranch, skillProblems, skillsNamedIn } from './skill-gate.mjs'
+import { throwawayRepo } from './throwaway-repo.mjs'
 
 const KNOWN = new Set(['tdd', 'diagnosing-bugs', 'codebase-design', 'rust-best-practices', 'uwu-project-memory'])
 const AFTER = '2026-12-21T10:00:00Z'
@@ -61,4 +62,96 @@ test('the trailer is read on its own line, any case, names split by commas or sp
     'rust-best-practices',
   ])
   assert.deepEqual(skillsNamedIn('feat: Skills: tdd in the subject is not a trailer'), [])
+})
+
+/** A repository whose `origin/main` is its first commit, as a clone of the real one knows it. */
+function branchOffMain() {
+  const r = throwawayRepo('skill-gate')
+  r.commit('base', { 'README.md': 'a' })
+  r.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  return r
+}
+
+test('the branch is read as its commits after main, each with its hash, date, whole message and paths', () => {
+  const r = branchOffMain()
+  try {
+    r.commit('feat(ops): plan a step\n\nSkills: tdd', { 'runtime/ops/src/plan.rs': '1', 'app/a.ts': '1' })
+    const read = readBranch(r.run).commits.map(({ hash, date, message, files }) => ({
+      hash: /^[0-9a-f]{7,}$/.test(hash),
+      dated: Number.isFinite(Date.parse(date)),
+      message,
+      files,
+    }))
+    assert.deepEqual(read, [
+      {
+        hash: true,
+        dated: true,
+        message: 'feat(ops): plan a step\n\nSkills: tdd',
+        files: ['app/a.ts', 'runtime/ops/src/plan.rs'],
+      },
+    ])
+  } finally {
+    r.done()
+  }
+})
+
+test('a clone that does not know origin/main is not read as a branch with no commits (W-226)', () => {
+  const r = branchOffMain()
+  r.git('checkout', '-q', '-b', 'feature')
+  r.commit('feat(x): a change with no trailer', { 'app/a.ts': '1' })
+  const clone = r.cloneOnly('feature')
+  try {
+    assert.match(readBranch(clone.run).unread ?? 'read as a branch', /origin\/main is not known/)
+  } finally {
+    clone.done()
+    r.done()
+  }
+})
+
+test('the fetch the gate names gives a single-branch clone its main, and the branch is read after it (W-226)', () => {
+  const r = branchOffMain()
+  r.git('checkout', '-q', '-b', 'feature')
+  r.commit('feat(x): a change with no trailer', { 'app/a.ts': '1' })
+  const clone = r.cloneOnly('feature')
+  try {
+    const [command, ...args] = (readBranch(clone.run).fix ?? 'no fix named').split(' ')
+    assert.equal(command, 'git')
+    clone.run(args)
+    assert.equal(readBranch(clone.run).commits?.length, 1)
+  } finally {
+    clone.done()
+    r.done()
+  }
+})
+
+/** A runner that knows main and fails on `git log` the way `failure` says. */
+const failingLog = (failure) => (args) => {
+  if (args[0] === 'log') throw Object.assign(new Error(`Command failed: git ${args.join(' ')}`), failure)
+  return '0123abc'
+}
+
+test('a log too long for the runner to hand over is a failure that says so, never an empty branch (W-226)', () => {
+  const branch = readBranch(failingLog({ code: 'ENOBUFS', stderr: '' }))
+  assert.match(branch.unread ?? 'read as a branch', /git log failed: ENOBUFS/)
+})
+
+test('a log git itself refused is a failure in the words git used (W-226)', () => {
+  const branch = readBranch(failingLog({ status: 128, stderr: 'fatal: bad object HEAD\n' }))
+  assert.match(branch.unread ?? 'read as a branch', /git log failed: fatal: bad object HEAD$/)
+})
+
+test('a branch the gate could not read fails it, with the reason and the fix: a gate that read nothing checked nothing (W-226)', () => {
+  const finding = judgeBranch({ unread: 'origin/main is not known in this clone', fix: 'git fetch' }, KNOWN)
+  assert.deepEqual({ level: finding?.level, fix: finding?.fix }, { level: 'FAIL', fix: 'git fetch' })
+  assert.match(finding.detail, /origin\/main is not known in this clone/)
+})
+
+test('a commit that does not name its skills fails the gate, by its hash and what it lacks', () => {
+  const finding = judgeBranch({ commits: [commit('feat(ops): plan a step')] }, KNOWN)
+  assert.equal(finding?.level, 'FAIL')
+  assert.match(finding.detail, /^abc1234 feat\(ops\): plan a step\n\s+no `Skills:` trailer/)
+})
+
+test('a branch whose commits all name their skills passes the gate', () => {
+  assert.equal(judgeBranch({ commits: [commit('feat(ops): plan a step\n\nSkills: tdd')] }, KNOWN), null)
 })

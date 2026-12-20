@@ -87,6 +87,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   database of 2026-12-20.
 
 ### Fixed
+- **The skill gate stops when it cannot read the branch (`W-226` → `CL-200`, ADR-179; on `claude/new-vision-rust`).**
+  A clone without `origin/main` was a warning, and a `git log` that failed read as a branch with no commits, so a
+  commit without its `Skills:` line went through either way. Both fail the gate now, in git's own words; the fix it
+  prints, `git fetch origin +refs/heads/main:refs/remotes/origin/main`, is the one that works in a single-branch
+  clone (`git fetch origin main` records nothing there); and memory-check reads git with a 64 MiB buffer instead of
+  Node's 1 MiB. The reading and the verdict moved into `scripts/skill-gate.mjs` (`readBranch`, `judgeBranch`), where
+  a test reaches them.
 - **Every turned-on automation is served, however many (`W-216`, ADR-177; on `claude/v5-foundations`).** The minute
   reads in id order after the last one served and starts over after the last (migration `0032_automation_watch.sql`,
   not applied).

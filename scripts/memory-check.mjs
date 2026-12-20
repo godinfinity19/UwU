@@ -40,7 +40,7 @@ import { fileURLToPath } from 'node:url'
 import { graphedFiles } from './graph-stamp.mjs'
 import { codeCommitsSince } from './memory-silence.mjs'
 import { lintSessionLog } from './session-log-lint.mjs'
-import { skillProblems } from './skill-gate.mjs'
+import { readBranch, judgeBranch } from './skill-gate.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const STRICT = process.argv.includes('--strict')
@@ -58,10 +58,24 @@ const git = (cmd) => {
     return ''
   }
 }
-/** git with an argument list, no shell between: a format with a space stays one argument. */
+/**
+ * Node stops reading a child's output at 1 MiB unless told otherwise, and the skill gate's log carries whole messages
+ * and file lists: 73 KB for the 49 commits of claude/new-vision-rust on 2026-12-20, 679 KB for its last 200.
+ * A log past this fails the gate in its own words rather than reading as a branch with nothing on it (W-226).
+ */
+const GIT_OUTPUT_MAX = 64 * 1024 * 1024
+/** git with an argument list, no shell between (a format with a space stays one argument); throws when git fails. */
+const gitOrThrow = (args) =>
+  execFileSync('git', args, {
+    cwd: ROOT,
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+    maxBuffer: GIT_OUTPUT_MAX,
+  }).trim()
+/** The same, answering '' when git failed: for the checks that read no answer as nothing to report. */
 const gitArgs = (args) => {
   try {
-    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim()
+    return gitOrThrow(args)
   } catch {
     return ''
   }
@@ -247,33 +261,13 @@ function checkSessionLog() {
 // 7. UNSKILLED — a commit that does not say which skills its work loaded (ADR-179)
 // ─────────────────────────────────────────────────────────────
 function checkSkills() {
-  if (!gitArgs(['rev-parse', '--verify', '--quiet', 'origin/main'])) {
-    return add('WARN', 'Skills — origin/main غير معروف', 'مفيش أساس أقارن بيه كوميتات الفرع.', 'git fetch origin main')
-  }
-  // one record a commit: hash, author date, message, then the paths it touched, one a line
-  const format = '--format=%x1e%h%x1f%aI%x1f%B%x1f'
-  const log = gitArgs(['log', '--no-merges', '--name-only', format, 'origin/main..HEAD'])
-  const commits = log
-    .split('\x1e')
-    .filter(Boolean)
-    .map((record) => {
-      const [hash, date, message, paths] = record.split('\x1f')
-      return { hash, date, message: message.trim(), files: paths.split('\n').filter(Boolean) }
-    })
   const known = new Set(
     readdirSync(resolve(ROOT, '.claude/skills'), { withFileTypes: true })
       .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
       .map((entry) => entry.name),
   )
-  const problems = skillProblems(commits, known)
-  if (!problems.length) return
-  const lines = problems.slice(0, 8).map((p) => `${p.hash} ${p.subject.slice(0, 50)}\n       ${p.problem}`)
-  add(
-    'FAIL',
-    `Skills — ${problems.length} مشكلة في سطر المهارات`,
-    `${lines.join('\n')}${problems.length > 8 ? `\n… و${problems.length - 8} غيرها` : ''}`,
-    'زوّد السطر `Skills: …` في الكوميت اللي لسه مااتدفعش (git commit --amend أو rebase)، بالمهارات اللي اتحمّلت فعلًا (CLAUDE.md §15).',
-  )
+  const finding = judgeBranch(readBranch(gitOrThrow), known)
+  if (finding) add(finding.level, finding.title, finding.detail, finding.fix)
 }
 
 // ─────────────────────────────────────────────────────────────
