@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "project": "UwUMat9",
+  "version": "6.0",
+  "status": "ready",
+  "ready": true,
+  "entrypoint": "NewVisionRust/README.md",
+  "plan": "NewVisionRust/MASTER-PLAN.md",
+  "action": "review_then_implement_compatible_slices",
+  "review_items": 18,
+  "diagram_pages": 20,
+  "review_baseline": "c454d743bbbbe366d75e7d9fe4ce8d35810ed6bd",
+  "scope": "Owner-confirmed testing, zero customers or paid orders. Preserve active branch decisions, report and isolate material conflicts. No deployment or paid operation authorized by this file.",
+  "integrity": "Paths are relative to NewVisionRust at the handoff commit. Manifest excludes itself. This marker indicates package completeness only.",
+  "files": [
+    {
+      "path": "ATLAS.ar.html",
+      "bytes": 76861,
+      "sha256": "60a3a16a0ed5780640cd8c6a40f8141acb303bba9d5b5ae242dbb371e9563cfc"
+    },
+    {
+      "path": "ATLAS.ar.pdf",
+      "bytes": 2262617,
+      "sha256": "52fe5c79266620cc1c3b530ffe64af92982c1510c2cad035b1136d0de099f23e"
+    },
+    {
+      "path": "AUTHORITY.png",
+      "bytes": 168404,
+      "sha256": "cb676832135b0e0b9420f07eee5597e74fd80b360889804ab4ca45dd40caf733"
+    },
+    {
+      "path": "DASHBOARD.png",
+      "bytes": 171182,
+      "sha256": "f6a41b7aa7270dcd77b0a586a1e52aa8b2dad8d4d509d9ce4b3e8be16fa4bbff"
+    },
+    {
+      "path": "ENGINEERING.md",
+      "bytes": 14329,
+      "sha256": "3cf8763eeaed581b46dc5aa22117331cef45bdaf63120cfe93e75d49f74d6ad7"
+    },
+    {
+      "path": "MASTER-PLAN.md",
+      "bytes": 73511,
+      "sha256": "13acfffe69b475d3ab63d4e25fbb371db13b88a7a9ab19f417376baf5270b04d"
+    },
+    {
+      "path": "OVERVIEW.png",
+      "bytes": 174363,
+      "sha256": "c613a2a8cad68819c372b9bd9bc87d1d192d45aa6c6daa8246990f9a3d060ffb"
+    },
+    {
+      "path": "README.md",
+      "bytes": 7218,
+      "sha256": "3ed8e1d054d936c9151a51f6f65c8cfd89b7afc28c2ef0e7578c8742f43cfdd2"
+    },
+    {
+      "path": "RELEASES.png",
+      "bytes": 172683,
+      "sha256": "282d40883cd1f7655bdd3fa149603596c2cbb767cf0375ba7f585918eb771808"
+    },
+    {
+      "path": "REVIEW.md",
+      "bytes": 4398,
+      "sha256": "684f9cf5aa0f50298b165907a529e8b03faa1c705eb0eb2959c1904543f9abbd"
+    }
+  ]
+}
