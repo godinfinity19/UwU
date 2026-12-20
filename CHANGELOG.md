@@ -26,8 +26,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   sound lent in chunks (`hear-<n>.mp3`, served as `audio/mpeg`), the heard words taken back through the hand door as
   `heard-<n>` JSON and stitched in the pick, and the sections cut from the file; the file is let go however the run
   ends. A missing file fails as `no-file`, with its message. The pages name the new stages and count a run that starts
-  at `receive` as clips. An automation job on a YouTube channel stops with `auto.why.ownerFile` before the engine is
-  asked anything.
+  at `receive` as clips. An automation job stops with `auto.why.ownerFile` before the engine is asked anything; every
+  automation watches a YouTube account, so no platform check is needed (review of 2026-12-20, `04c2c9f`).
 - **YT-8: a clip's section cut from the owner's file on the server (ADR-173 amended, `W-213`; on
   `claude/youtube-official-source`, not deployed).** `uwu_media/clips/local.py`: `cut_section` copies the first picture
   and the first sound from the asked stretch without encoding, with the file's own timestamps kept, so `clock.origin`
