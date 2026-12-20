@@ -1,5 +1,25 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
+> ## Update, 2026-12-20 — read this before anything below
+>
+> **The work is handed to a new agent, possibly on a teammate's Claude account.**
+>
+> **Production and servers** (probes of 2026-12-18):
+> - production runs `6c4e7e3`;
+> - customer zero's media service is 0.13.0, and the reviewer's stack is 0.9.0 (`INF-40`).
+>
+> **What to do:**
+> - **The work:** `docs/plans/2026-12-20-youtube-official-source.md`. YouTube becomes an official source inside the
+>   one Long to Shorts workflow (ADR-173, `PRD-58`). Google's compliance review wants an answer by about 2026-12-28.
+> - **Start:** `docs/handover/2026-12-20-MASTER-PROMPT.ar.md`.
+> - **Access:** `docs/handover/2026-12-20-owner-access-setup.ar.md`, in Arabic, for the owner.
+>
+> **What you have and what you must not do:**
+> - Matt Pocock's skills are in `.claude/skills/` (ADR-174).
+> - The V5 architecture package is an input to classify after Phase 1, not orders:
+>   `REMASTER-PLAN/inputs/2026-12-20-implementation-v5/`.
+> - **Nothing is deleted.** yt-dlp stays for other platforms, behind a guard that keeps it off YouTube.
+
 > **Rewritten on 2026-11-06** by the Claude Code session on the owner's Windows machine (worktree
 > `claude/akhbar-360b68`), from the registers, the record of the 2026-11-05/06 session and live probes.
 > Present-tense facts come from the registers, the record of that session and probes on 2026-11-05 and

@@ -11,6 +11,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **The plan and the handover for YouTube as an official source (ADR-173, `PRD-58`; docs only, nothing built or deployed).**
+  - **The plan:** `docs/plans/2026-12-20-youtube-official-source.md`.
+    - Data Portability with WebSub for the 29 countries, and the owner's file elsewhere (upload, OneDrive, Dropbox,
+      Takeout with a reminder every two weeks).
+    - Ownership through `fileDetails` and the channel id, always on, with the rights checkbox gone.
+    - A new lane inside the one workflow next to today's stages, and three locks that keep yt-dlp off YouTube with
+      nothing deleted.
+    - 18 slices with their tests, the Google reply and screencast package, and the dashboard speed work.
+  - **The master prompt for the next agent:** `docs/handover/2026-12-20-MASTER-PROMPT.ar.md`.
+  - **The owner's step-by-step access guide:** `docs/handover/2026-12-20-owner-access-setup.ar.md`. It covers
+    GitHub, cloud environment, n8n keys, SSH through the Cloudflare tunnel with an Access service token, Supabase
+    read-only MCP, Sentry, Worker secrets, and the Microsoft and Dropbox apps.
+  - **The V5 architecture package as an input to classify:** `REMASTER-PLAN/inputs/2026-12-20-implementation-v5/`,
+    15 files from the owner's ChatGPT work.
+- **Matt Pocock's 17 engineering skills in the repository (ADR-174):** `.claude/skills/`, copied from marketplace
+  commit `80b33a4` with their MIT licence. `CLAUDE.md` §15, `AGENTS.md` and `REMASTER-PLAN/HANDOFF.md` make them
+  mandatory before every step.
 - **A clip longer than a Reel goes to a Facebook Page as a Page video** (`PRD-37` → `CL-187`, ADR-168): a clip of 3 to 90 seconds is still a Reel, and one up to 40 minutes now goes up in windows on the Page's `/videos` edge instead of Facebook being locked in the publish window. A Page video takes no draft, version test or AI label: the panel draws those switches off and says why, and the server refuses a long clip sent with one. Built from Meta's pages, not measured live (`W-190`).
 - **Long to Shorts designs, paints and letters each clip's thumbnail inside its own n8n workflow (ADR-167, media 0.13.0; on customer zero's engine since 2026-12-15, 17:08 CET; not deployed).**
   - **The workflow** (`app/src/lib/templates/content-repost/n8n-workflow.json`, 83 working nodes and 16 notes): a thumbnail lane of twelve nodes between the checks and keeping the clips, "Thumbnails asked for?" → "Thumbnail craft" → "Clips to dress" → "Clips that passed" → "Sound for the idea" → "Design the idea" → "Ideas to paint" → "Lend the frame" → "Paint the scene" → "Hand the scene" → "The words to set" → "Gather the thumbnails", under a note that says what it does; every call goes on after its error, so a clip without a thumbnail keeps its poster and no run stops for one. The Recipe gains `thumbnails`.

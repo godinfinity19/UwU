@@ -1,0 +1,373 @@
+{
+  "schemaVersion": 1,
+  "reviewedAt": "2026-12-20",
+  "baseline": {
+    "repo": "godinfinity19/UwU",
+    "commit": "6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2"
+  },
+  "scope": "Candidate sources for human review. Source paths and manifest names checked. No approval or installation implied.",
+  "existingHouseSkills": {
+    "ui": [
+      "emil-design-eng",
+      "frontend-ui-engineering",
+      "frontend-design",
+      "impeccable"
+    ],
+    "claude-api": [
+      "claude-api-design"
+    ]
+  },
+  "routes": {
+    "always": [
+      "uwu-project-memory",
+      "graphify"
+    ],
+    "design": [
+      "grilling",
+      "grill-with-docs",
+      "domain-modeling",
+      "codebase-design",
+      "improve-codebase-architecture"
+    ],
+    "feature": [
+      "tdd",
+      "codebase-design"
+    ],
+    "fix": [
+      "tdd",
+      "diagnosing-bugs"
+    ],
+    "review": [
+      "code-review"
+    ],
+    "api": [
+      "uwu-api-contracts"
+    ],
+    "data": [
+      "uwu-data-jobs",
+      "supabase-postgres-best-practices"
+    ],
+    "supabase": [
+      "supabase",
+      "supabase-postgres-best-practices",
+      "uwu-data-jobs"
+    ],
+    "redis": [
+      "redis-core",
+      "redis-connections",
+      "redis-security",
+      "redis-observability",
+      "uwu-data-jobs"
+    ],
+    "rust": [
+      "rust-best-practices"
+    ],
+    "ops": [
+      "uwu-ops-handoff",
+      "uwu-build-linux",
+      "rust-best-practices"
+    ],
+    "pipeline": [
+      "github-actions-efficiency",
+      "create-github-action-workflow-specification",
+      "uwu-build-linux"
+    ],
+    "ui": [
+      "vercel-react-best-practices",
+      "vercel-composition-patterns",
+      "webapp-testing"
+    ],
+    "product": [
+      "uwu-product-runtime"
+    ],
+    "n8n": [
+      "uwu-product-runtime",
+      "n8n-workflow-patterns",
+      "n8n-validation-expert",
+      "n8n-error-handling",
+      "n8n-binary-and-data"
+    ],
+    "recall": [
+      "mem-search"
+    ],
+    "discovery": [
+      "find-skills"
+    ],
+    "requested": [
+      "handoff",
+      "to-spec",
+      "to-tickets"
+    ],
+    "claude-api": [
+      "uwu-api-contracts"
+    ]
+  },
+  "local": [
+    {
+      "id": "uwu-project-memory",
+      "path": "skills/uwu-project-memory/SKILL.md"
+    },
+    {
+      "id": "uwu-api-contracts",
+      "path": "skills/uwu-api-contracts/SKILL.md"
+    },
+    {
+      "id": "uwu-data-jobs",
+      "path": "skills/uwu-data-jobs/SKILL.md"
+    },
+    {
+      "id": "uwu-ops-handoff",
+      "path": "skills/uwu-ops-handoff/SKILL.md"
+    },
+    {
+      "id": "uwu-product-runtime",
+      "path": "skills/uwu-product-runtime/SKILL.md"
+    },
+    {
+      "id": "uwu-build-linux",
+      "path": "skills/uwu-build-linux/SKILL.md"
+    }
+  ],
+  "external": [
+    {
+      "id": "grilling",
+      "repo": "mattpocock/skills",
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "path": "skills/productivity/grilling/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/productivity/grilling/SKILL.md"
+    },
+    {
+      "id": "grill-with-docs",
+      "repo": "mattpocock/skills",
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "path": "skills/engineering/grill-with-docs/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/grill-with-docs/SKILL.md"
+    },
+    {
+      "id": "tdd",
+      "repo": "mattpocock/skills",
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "path": "skills/engineering/tdd/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/tdd/SKILL.md"
+    },
+    {
+      "id": "diagnosing-bugs",
+      "repo": "mattpocock/skills",
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "path": "skills/engineering/diagnosing-bugs/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/diagnosing-bugs/SKILL.md"
+    },
+    {
+      "id": "codebase-design",
+      "repo": "mattpocock/skills",
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "path": "skills/engineering/codebase-design/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/codebase-design/SKILL.md"
+    },
+    {
+      "id": "improve-codebase-architecture",
+      "repo": "mattpocock/skills",
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "path": "skills/engineering/improve-codebase-architecture/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/improve-codebase-architecture/SKILL.md"
+    },
+    {
+      "id": "domain-modeling",
+      "repo": "mattpocock/skills",
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "path": "skills/engineering/domain-modeling/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/domain-modeling/SKILL.md"
+    },
+    {
+      "id": "code-review",
+      "repo": "mattpocock/skills",
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "path": "skills/engineering/code-review/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/code-review/SKILL.md"
+    },
+    {
+      "id": "handoff",
+      "repo": "mattpocock/skills",
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "path": "skills/productivity/handoff/SKILL.md",
+      "mode": "owner-invoked",
+      "link": "https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/productivity/handoff/SKILL.md"
+    },
+    {
+      "id": "to-spec",
+      "repo": "mattpocock/skills",
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "path": "skills/engineering/to-spec/SKILL.md",
+      "mode": "owner-invoked",
+      "link": "https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/to-spec/SKILL.md"
+    },
+    {
+      "id": "to-tickets",
+      "repo": "mattpocock/skills",
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "path": "skills/engineering/to-tickets/SKILL.md",
+      "mode": "owner-invoked",
+      "link": "https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/to-tickets/SKILL.md"
+    },
+    {
+      "id": "redis-core",
+      "repo": "redis/agent-skills",
+      "commit": "74708dab4b3f81a9845803c3f642a4f7d443af69",
+      "path": "skills/redis-core/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/redis/agent-skills/blob/74708dab4b3f81a9845803c3f642a4f7d443af69/skills/redis-core/SKILL.md"
+    },
+    {
+      "id": "redis-connections",
+      "repo": "redis/agent-skills",
+      "commit": "74708dab4b3f81a9845803c3f642a4f7d443af69",
+      "path": "skills/redis-connections/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/redis/agent-skills/blob/74708dab4b3f81a9845803c3f642a4f7d443af69/skills/redis-connections/SKILL.md"
+    },
+    {
+      "id": "redis-security",
+      "repo": "redis/agent-skills",
+      "commit": "74708dab4b3f81a9845803c3f642a4f7d443af69",
+      "path": "skills/redis-security/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/redis/agent-skills/blob/74708dab4b3f81a9845803c3f642a4f7d443af69/skills/redis-security/SKILL.md"
+    },
+    {
+      "id": "redis-observability",
+      "repo": "redis/agent-skills",
+      "commit": "74708dab4b3f81a9845803c3f642a4f7d443af69",
+      "path": "skills/redis-observability/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/redis/agent-skills/blob/74708dab4b3f81a9845803c3f642a4f7d443af69/skills/redis-observability/SKILL.md"
+    },
+    {
+      "id": "supabase-postgres-best-practices",
+      "repo": "supabase/agent-skills",
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "path": "skills/supabase-postgres-best-practices/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/supabase/agent-skills/blob/c9be0e931b7930f7d02126d04774d904c381e7d7/skills/supabase-postgres-best-practices/SKILL.md"
+    },
+    {
+      "id": "supabase",
+      "repo": "supabase/agent-skills",
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "path": "skills/supabase/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/supabase/agent-skills/blob/c9be0e931b7930f7d02126d04774d904c381e7d7/skills/supabase/SKILL.md"
+    },
+    {
+      "id": "rust-best-practices",
+      "repo": "apollographql/skills",
+      "commit": "7bb6475737811c4e20d6cee177d582b091ad44e0",
+      "path": "skills/rust-best-practices/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/apollographql/skills/blob/7bb6475737811c4e20d6cee177d582b091ad44e0/skills/rust-best-practices/SKILL.md"
+    },
+    {
+      "id": "github-actions-efficiency",
+      "repo": "github/awesome-copilot",
+      "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+      "path": "skills/github-actions-efficiency/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/github/awesome-copilot/blob/ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b/skills/github-actions-efficiency/SKILL.md"
+    },
+    {
+      "id": "create-github-action-workflow-specification",
+      "repo": "github/awesome-copilot",
+      "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+      "path": "skills/create-github-action-workflow-specification/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/github/awesome-copilot/blob/ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b/skills/create-github-action-workflow-specification/SKILL.md"
+    },
+    {
+      "id": "webapp-testing",
+      "repo": "anthropics/skills",
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "path": "skills/webapp-testing/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/anthropics/skills/blob/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/webapp-testing/SKILL.md"
+    },
+    {
+      "id": "vercel-react-best-practices",
+      "repo": "vercel-labs/agent-skills",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "path": "skills/react-best-practices/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/vercel-labs/agent-skills/blob/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/react-best-practices/SKILL.md"
+    },
+    {
+      "id": "vercel-composition-patterns",
+      "repo": "vercel-labs/agent-skills",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "path": "skills/composition-patterns/SKILL.md",
+      "mode": "review",
+      "link": "https://github.com/vercel-labs/agent-skills/blob/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/composition-patterns/SKILL.md"
+    },
+    {
+      "id": "n8n-workflow-patterns",
+      "repo": "czlonkowski/n8n-skills",
+      "commit": "f370a6c7085e52ed9749c53820ff495584ecfbf2",
+      "path": "skills/n8n-workflow-patterns/SKILL.md",
+      "mode": "community-review",
+      "link": "https://github.com/czlonkowski/n8n-skills/blob/f370a6c7085e52ed9749c53820ff495584ecfbf2/skills/n8n-workflow-patterns/SKILL.md"
+    },
+    {
+      "id": "n8n-validation-expert",
+      "repo": "czlonkowski/n8n-skills",
+      "commit": "f370a6c7085e52ed9749c53820ff495584ecfbf2",
+      "path": "skills/n8n-validation-expert/SKILL.md",
+      "mode": "community-review",
+      "link": "https://github.com/czlonkowski/n8n-skills/blob/f370a6c7085e52ed9749c53820ff495584ecfbf2/skills/n8n-validation-expert/SKILL.md"
+    },
+    {
+      "id": "n8n-error-handling",
+      "repo": "czlonkowski/n8n-skills",
+      "commit": "f370a6c7085e52ed9749c53820ff495584ecfbf2",
+      "path": "skills/n8n-error-handling/SKILL.md",
+      "mode": "community-review",
+      "link": "https://github.com/czlonkowski/n8n-skills/blob/f370a6c7085e52ed9749c53820ff495584ecfbf2/skills/n8n-error-handling/SKILL.md"
+    },
+    {
+      "id": "n8n-binary-and-data",
+      "repo": "czlonkowski/n8n-skills",
+      "commit": "f370a6c7085e52ed9749c53820ff495584ecfbf2",
+      "path": "skills/n8n-binary-and-data/SKILL.md",
+      "mode": "community-review",
+      "link": "https://github.com/czlonkowski/n8n-skills/blob/f370a6c7085e52ed9749c53820ff495584ecfbf2/skills/n8n-binary-and-data/SKILL.md"
+    },
+    {
+      "id": "graphify",
+      "repo": "Graphify-Labs/graphify",
+      "commit": "05849b4d4fca94a4cba8b70501346720246106ed",
+      "path": "skills/graphify/SKILL.md",
+      "mode": "graphify-tool",
+      "link": "https://github.com/Graphify-Labs/graphify/blob/05849b4d4fca94a4cba8b70501346720246106ed/skills/graphify/SKILL.md"
+    },
+    {
+      "id": "mem-search",
+      "repo": "thedotmack/claude-mem",
+      "commit": "da35066b419c84d7519e4f3b8218e1d189e4806e",
+      "path": "plugin/skills/mem-search/SKILL.md",
+      "mode": "claude-mem-plugin",
+      "link": "https://github.com/thedotmack/claude-mem/blob/da35066b419c84d7519e4f3b8218e1d189e4806e/plugin/skills/mem-search/SKILL.md"
+    },
+    {
+      "id": "find-skills",
+      "repo": "vercel-labs/skills",
+      "commit": "97dc068369c333513f644050f39315cb745d73d4",
+      "path": "skills/find-skills/SKILL.md",
+      "mode": "discovery",
+      "link": "https://github.com/vercel-labs/skills/blob/97dc068369c333513f644050f39315cb745d73d4/skills/find-skills/SKILL.md"
+    }
+  ]
+}
