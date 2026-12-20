@@ -8,6 +8,16 @@ ROADMAP.md → DECISIONS.md).
 **A new environment or a new model starts at `REMASTER-PLAN/HANDOFF.md`** — where the work
 stands, what is open, how to run and check everything, and the rules that are easy to miss.
 
+**Since 2026-12-20 the work in hand is `docs/plans/2026-12-20-youtube-official-source.md`** (ADR-173,
+`PRD-58`, Google's review deadline about 2026-12-28). An agent on a teammate's account starts from the
+master prompt `docs/handover/2026-12-20-MASTER-PROMPT.ar.md`; the access the owner gives it is
+`docs/handover/2026-12-20-owner-access-setup.ar.md`.
+
+**Matt Pocock's skills are mandatory before every step (the owner's strict order, ADR-174).** They are
+in this repository under `.claude/skills/`; load the ones that match before you plan, and name them in
+your report. The n8n workflow is changed through its file and `install.sh`, with the n8n skills
+(`czlonkowski/n8n-skills`) loaded, never by hand in the live engine.
+
 **The owner's standing brief is `docs/PROJECT_BRIEF.md`** — how he wants the work thought about
 (accuracy, research, architecture, code, UX, security, AI), the company in brief, and what he has
 said but not yet decided. The research behind the server and licence decisions is in

@@ -1,0 +1,87 @@
+# Evidence and decision register
+
+**Checked 20 December 2026.** The connected GitHub source for [godinfinity19/UwU](https://github.com/godinfinity19/UwU/commit/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2) compared as identical to `main` at `6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2` at review time. The active developer's branch, uncommitted work, installed tools, cloud account, contract and production runtime may differ. The evidence is a targeted source review and local tooling checks. No claim of full runtime validation.
+
+<a id="repo"></a>
+## Repository facts and implications
+
+| Verified evidence | Implementation consequence |
+|---|---|
+| [AGENTS.md](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/AGENTS.md#L3-L19), [boot and memory rules](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/CLAUDE.md#L15-L71), [skills and cost rules](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/CLAUDE.md#L158-L179) | Reconcile with the existing governance. One branch owner writes memory. Preserve English code/project records and simple Egyptian Arabic reports |
+| [ADR-092](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/DECISIONS.md#L1021-L1029) defines a private skill channel. [Current §15](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/CLAUDE.md#L172-L179) includes a later no-Batch rule | Check actual installation and superseding decisions. Do not revive older batch guidance or modify the global marketplace |
+| [Graph stamp](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/scripts/graph-stamp.mjs#L9-L17) tests extensions. [Graph gate](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/scripts/memory-check.mjs#L150-L179) compares the report against committed paths. [Pre-push](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/scripts/hooks/pre-push#L37-L51) invokes strict checks | Add a failing Rust-only regression first. Uncommitted paths need independent inspection. A green commit stamp alone proves neither worktree freshness nor graph use |
+| [ADR-080](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/DECISIONS.md#L831-L841) states the two modes and rejects inherited managed access. [PRD-11](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/ISSUES.md#L104) tracks licensing | Block silent takeover of the existing company instance. Ask explicitly about the handoff contract and export rights |
+| [ADR-081](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/DECISIONS.md#L845-L850), [HostingProvider](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/hosting/port.ts#L65-L73), [Contabo adapter](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/contabo/adapter.ts#L177-L204) | Preserve the existing provider seam. The visible contract offers probe, create, get and cancel. Add a reviewed lifecycle capability for reinstall and status reconciliation. Cancellation does not mean reset |
+| [Contabo SKU assumptions](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/contabo/products.ts#L1-L13) and [W-31](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/ISSUES.md#L325) | Product IDs and actual provider storage require verification. Do not hardcode a checkout price or automatically submit a paid live test |
+| [ADR-095](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/DECISIONS.md#L1049-L1057), [Worker entry point](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/worker/index.ts#L64-L102), [Room](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/worker/room.ts#L7-L27), [Automation queue adapter](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/live/automation-dispatch.ts#L47-L65) | OVH migration must cover sockets, per-org rooms, internal route denial, scheduling and shared queue behavior alongside the web build |
+| [ADR-102](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/DECISIONS.md#L1221-L1230) and [SQL harness](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/test/sql/migrations.test.ts) | Exercise schema changes in the existing harness. Avoid assumptions about a development database and separate live schema authorization from the release |
+| [Billing UI](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/app/%28dashboard%29/billing/billing-view.tsx#L12-L18) and [registry](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/engines/registry.ts#L91-L105) label commercial and managed/AI surfaces as unavailable or upcoming | Test a verified synthetic purchase first. A prepared adapter does not prove a production checkout or a working builder |
+| [Catalog state](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/templates/catalog.ts#L46-L56), [workflow page mapping](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/templates/pages.ts#L14-L17), [Long to Shorts engine](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/templates/content-repost/engine.ts#L40-L48) | `content-repost` has a real specialized route and runtime artifacts alongside an upcoming catalog entry. Reconcile definitions of built, purchasable and entitled before making it sellable |
+| [Engine port](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/engines/port.ts#L177-L189), [workflow actions](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/app/%28dashboard%29/engines/workflow-actions.ts#L51-L101), [connection DTO](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/workspace/map.ts#L100-L112) | Existing connected-engine paths include viewing graphs and addresses. New managed resources require separate policy and safe projections. This is a design risk, not a finding that customer data has leaked |
+| [Workspace reads](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/workspace/load.ts#L73-L124) and [limits](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/workspace/load.ts#L28) | Replace broad hot-path reads with measured route-specific projections. Avoid transferring up to 50 connections, 200 installs, 200 runs and 20 servers when one status is needed |
+| [Watch planner](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/automation/watch.ts#L29-L71), [job window](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/automation/watch.ts#L153-L180), [due query](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/automation/watch.ts#L186-L197), [existing fixtures](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/automation/watch.test.ts#L57-L84) | The first 200 enabled rows have no explicit traversal cursor. Ten candidates are read before later selection, and 25 due jobs are read without excluding active leases in this query. Demonstrate starvation or delay in tests before changing semantics |
+| [Claim and update](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/automation/conductor.ts#L146-L168), [job schema](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/supabase/migrations/0028_automation_sources.sql#L181-L201) | Current claim compares `updated_at`. The shown update filters organization and ID only. Prove whether a stale worker can overwrite a later result. Reuse existing job uniqueness and due indexes |
+| [Run ingest](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/live/run-ingest.ts#L17-L31) | Reuse version-aware, org-bound progress and deduplication patterns |
+| [Publication ownership](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/publishing/scheduler.ts#L9-L25), [range relay](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/publishing/clip-fetch.ts#L72-L84), [local installation](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/addons/media/README.md#L224-L248) | Distinguish provider-held from platform-held schedules. Measure skipped bytes. Existing local and dashboard run keys have different activation paths. Prove an independent portable edition |
+| [Connection check](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/engine-model/gateway.ts#L60-L79), [current pass](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/engine-model/pass.ts#L10-L19), [credentials vault](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/src/lib/secrets/vault.ts#L4-L12) | A self-managed Vault Function cannot depend on retaining a managed connection. The current pass is time limited, so also test immediate revocation. The secrets module is a distinct responsibility |
+| [ADR-166 and ADR-167](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/DECISIONS.md#L2039-L2055) | Retain existing workflow craft until a change is authorized. Select a new capability to validate the extension point |
+| [Root scripts](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/package.json#L16-L33), [app scripts](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/app/package.json#L11-L26), [manual CI decision](https://github.com/godinfinity19/UwU/blob/6c4e7e35851f4f6ec0cb0c04d862b1f7da1a36e2/DECISIONS.md#L1584-L1590) | Use actual scripts, the current manual CI and release workflow. A generic CI or marketplace template cannot silently replace them |
+
+## Graph findings
+
+Graphify 0.9.31 ran in a disposable local directory with these 23 selected TypeScript files from the pinned GitHub revision. The scratch directory was removed after use. No project-wide graph was rewritten. The deterministic extraction returned **402 nodes, 559 links, 17 communities and zero hyperedges**.
+
+- `automation conductor watch` with a 375-token cap located `watch.ts`, `conductor.ts`, `sources.ts`, `automation-dispatch.ts` and `app/worker/index.ts`. Only 12 of 110 nodes fit the response. This guided inspection of dispatch and the shared queue. No claim of a file found exclusively by graph traversal.
+- `createServer` returned an **EXTRACTED** method edge to `HostingProvider.createServer` and a containment edge for the hosting port. The actual source confirmed the missing reinstall operation on this port.
+- `engineModel` returned no matching node in that projection. Direct gateway and pass files established the applicable contract. No inferred relationship is treated as fact. No app changes were made in this review, so a post-change project coupling comparison remains for the receiving agent.
+- In a separate temporary fixture, two consecutive local updates picked up a renamed Rust function. The current repository's graph-stamp filter lacks `.rs`. Isolating its actual pure function from the pinned source and passing `['agent/src/main.rs']` produced `[]`. With a mixed list it retained `test.ts` and `test.sql`. This justifies testing the gate before shipping Rust. Presence of a graph node alone does not prove semantic documentation coverage.
+
+<details>
+<summary>Reviewed graph input paths</summary>
+
+- `app/src/lib/automation/watch.ts`
+- `app/src/lib/automation/conductor.ts`
+- `app/src/lib/automation/sources.ts`
+- `app/src/lib/publishing/publisher.ts`
+- `app/src/lib/publishing/scheduler.ts`
+- `app/worker/index.ts`
+- `app/src/lib/live/automation-dispatch.ts`
+- `app/src/lib/hosting/port.ts`
+- `app/src/lib/contabo/adapter.ts`
+- `app/src/lib/contabo/products.ts`
+- `app/src/lib/engine-model/gateway.ts`
+- `app/src/lib/engine-model/pass.ts`
+- `app/src/lib/workspace/load.ts`
+- `app/src/lib/publishing/clip-fetch.ts`
+- `app/src/lib/engines/port.ts`
+- `app/src/lib/engines/registry.ts`
+- `app/src/lib/templates/content-repost/engine.ts`
+- `app/src/lib/live/run-ingest.ts`
+- `app/src/lib/workspace/map.ts`
+- `app/src/app/(dashboard)/engines/workflow-actions.ts`
+- `app/src/lib/templates/catalog.ts`
+- `app/src/lib/templates/pages.ts`
+- `app/src/lib/secrets/vault.ts`
+
+</details>
+
+## Redis decision
+
+The likely Rust project is [redixhq/redix](https://github.com/redixhq/redix). The [Elixir client with the same name](https://github.com/whatyouhide/redix) and [Rust radix-tree wrapper](https://docs.rs/crate/redix/1.4.0) are different projects. The owner did not supply a URL. Recheck if the intended implementation differs.
+
+| Criterion | Official Redis | Redix under review |
+|---|---|---|
+| Source and maturity | Use an explicit supported patch release and tested client versions. [Redis repository](https://github.com/redis/redis) | GitHub metadata showed repository creation on 16 December 2026 and [v1.0.0 released on 17 December](https://github.com/redixhq/redix/releases/tag/v1.0.0). Limited public operating history at review time |
+| License | Redis 8 offers RSALv2, SSPLv1 or AGPLv3. Record the license selected for the actual distribution and use. [Redis licensing](https://redis.io/legal/licenses/) | [MIT at the reviewed commit](https://github.com/redixhq/redix/blob/f8724a7f0f0226b62d36a972f6e8a6e70ed5b5b9/LICENSE). Separately review dependencies |
+| Disposable cache under memory pressure | Explicit configurable memory and [eviction policies](https://redis.io/docs/latest/develop/reference/eviction/). Bounded private usage and [ACLs](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/) | The reviewed [configuration](https://github.com/redixhq/redix/blob/f8724a7f0f0226b62d36a972f6e8a6e70ed5b5b9/docs/start/02-configuration.md#fixed-limits) documents fixed `noeviction`, 256 clients per listener and 300-second idle timeout. Test full-memory behavior. Client pool connections do not equal customer count |
+| Throughput | Establish current Redis performance on actual OVH hardware and production-shaped payloads | The [author's benchmark](https://github.com/redixhq/redix/blob/f8724a7f0f0226b62d36a972f6e8a6e70ed5b5b9/docs/deep-dives/14-benchmarks.md) compares Redis 7.4.7 to Redix 1.0.0 on loopback, 16 cores, 16 clients, pipeline 16, 64-byte values and 16 Redix shards. Median GET ratio 2.66×, SET 2.14×, mixed 2.65×. These are project-published throughput results, not observed application speedups |
+| Decision | First internal cache, bounded and replaceable | Optional isolated trial only. No durable authority or automatic production substitution |
+
+**Benchmark acceptance.** Compare disabled, Redis and Redix with equal CPU, memory, pooling, TLS, persistence and warmup. Test actual command subset, TTL, payload distribution, cache miss dogpile, skew, concurrency, reconnect, OOM and slow downstream. Include depth 1 as well as realistic pipelining. Check client replies and app behavior before comparing p95/p99 latency, CPU, RSS, errors, primary load and cost per successful request. A change requires meaningful repeatable application benefit, no correctness regression, explicit resource bounds, security review and tested rollback. Do not infer the winner from the implementation language.
+
+## External gates
+
+- [n8n's current help article](https://support.n8n.io/article/can-i-use-your-license-for-my-use-case) and [license examples](https://docs.n8n.io/n8n-community-license/community-license/license-faq) distinguish fixed automations from external users creating or configuring their own workflows through a product or AI. Hiding the editor alone does not resolve that distinction. Confirm the exact business arrangement, third-party reseller role, transfer rights and required license before activating affected paths. This plan records an engineering gate, not legal clearance.
+- [Contabo's API](https://api.contabo.com/) and [reinstall notice](https://help.contabo.com/en/support/solutions/articles/103000271913-how-do-i-reinstall-my-contabo-server-) require planning for permanent data loss. No proof of live account eligibility, recovery duration, stable address or production contract was obtained.
+- OVH preference and stated customer-server constraints come from the owner. No region, SKU, availability, invoice, provider performance guarantee or monthly savings was verified. The ranges in the delivery plan are engineering estimates.
+- Skill names and source paths were checked at the commits in [the registry](skills-registry.json). This verifies pointers and names. It does not audit every script or authorize installing a third-party plugin.

@@ -2151,3 +2151,108 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   2. **An Instagram container made for a clip Meta fetches itself carries its address in `video_url`** (`containerForm` in `lib/meta/reels.ts`), and nothing is uploaded: Meta fetches and processes it in the background, and the container's status decides, as for every Reel. Bytes we send still open a resumable upload. A Facebook Reel's address still goes to rupload as `file_url`.
   - Alternatives considered: **keeping `file_url` on Instagram's resumable upload, with ranges answered** (Meta processes inside one request: about 35 s by the report, more than a 144 MB fetch from the engine takes, and our Worker cannot hold a request open much past 100 s); **answering a probe from the ticket's size without opening the engine** (a probe asks for the byte, not only its range; an answer without it is a malformed 206).
   - Consequences: a probe costs one engine read of its byte, not 144 MB. The publication of 2026-12-18 02:14 stays `processing` on container `18327477313303797` until Meta ends it (`EXPIRED` within a day) or the owner lets the row be marked failed, after which clip 1 can be sent again. Unmeasured live until then (`W-201`).
+
+---
+
+## ADR-173: YouTube is an official source inside the one Long to Shorts workflow: Data Portability for the 29 countries, the owner's file everywhere else, ownership checked by YouTube itself, and yt-dlp kept away from YouTube without deleting it
+- Date: 2026-12-20 (decided 2026-12-18; restated by the owner on 2026-12-20)
+- Status: accepted. These are the owner's decisions, built from Google's YouTube API Services compliance email.
+  - Of 2026-12-18: «هنبنيه بجد», his plan of that evening, and «الوورك فلو مع يوتيوب يكون بيمشي بالطريقة الرسمية دي .. بجانب الطريقة الحالية الموجودة».
+  - Of 2026-12-20: «مش هنمسح اي حاجة».
+  - **Not built.** The plan is `docs/plans/2026-12-20-youtube-official-source.md`, and the work is `PRD-58`.
+- Context:
+  - **Google's email.** "YouTube API Quota" wrote to support@ on 2026-12-17 at 11:17, asking within seven business
+    days (about 2026-12-28) for two things:
+    - an English screencast of what follows a pasted YouTube link in "One video, by its link" and "Source: YouTube",
+      with the endpoints at each stage;
+    - a technical account of how the audiovisual content is retrieved, and what checks ownership beyond the
+      checkbox `runsetup.source.rights`.
+  - **Today's only YouTube source fetches with yt-dlp** through the bought ISP address (ADR-097).
+  - **The Developer Policies** (last updated 2026-11-06, read 2026-12-18):
+    - §III.E forbids downloading or storing YouTube audiovisual content "without YouTube's prior written approval";
+    - §III.I forbids technology other than the API Services;
+    - they require exactly one API Project per API Client.
+  - **The fetch also fails on its own** (`INF-39`; run 1385 on 2026-12-18 ended `youtube-asked-sign-in`).
+  - **Facts read 2026-12-18:**
+    - `fileDetails` is owner-only and readable with `youtube.readonly`;
+    - Data Portability covers the EU-27, Switzerland and the UK, allows one initiate per 24 h, and exports the
+      whole public catalogue;
+    - Takeout delivers to Drive, Dropbox, OneDrive or Box, not iCloud, as split zip or tgz;
+    - `drive.readonly` is restricted, with an annual CASA;
+    - Studio's download is 720p or 360p only.
+- Decision:
+  1. **The 29 countries** get full automation:
+     - YouTube's push notification (WebSub) marks a new upload;
+     - a Data Portability export of `youtube.public_videos` starts within the 24 h budget;
+     - the CSV's Video ID picks the new video.
+  2. **Every other country** brings the file, never by link:
+     - a resumable upload;
+     - a OneDrive or Dropbox folder watched by the provider's notifications;
+     - Google Drive by its Picker, after the review closes;
+     - Takeout, which is optional: suggested once to a person outside the 29, unpacked on the customer's server, and
+       followed by a **reminder every two weeks**.
+     - **No iCloud** (no Takeout destination, no public API). **No automatic Drive watch** until a CASA is
+       affordable.
+  3. **Both groups:** the YouTube channel connection is mandatory, and an ownership match is always on:
+     - `videos.list` `fileDetails` and the channel id when the run is asked;
+     - then the received file against `fileSize` exactly, or `durationMs` within 1 s.
+
+     The checkbox `runsetup.source.rights` leaves the YouTube source only. Other platforms keep it until they have a
+     technical check.
+  4. **Nothing is deleted.** The work is added inside the one workflow (ADR-115, ADR-163):
+     - a Switch "Where does the video come from?" sends `youtube-official` to a new lane and `link` to today's
+       stages, unchanged;
+     - yt-dlp, ffmpeg and `addons/media/uwu_media/clips/youtube.py` stay for other platforms;
+     - three locks keep YouTube away from yt-dlp: a host check, its own extractor exclusion and a network block,
+       each with a test;
+     - `youtube.py` comes back to YouTube only under written approval from YouTube that names the method.
+  5. **One Google project** (`uwu-technologies`). New scopes are added only after the review closes, and the consent
+     screen is not touched before then.
+  6. **The reply describes only what is live**, in the present tense. It never says "we do not use yt-dlp"; the true
+     sentence is that YouTube content is not downloaded and the owner provides the file.
+  7. **After all of it is live, a professional letter asks YouTube for written approval** of owner-verified
+     retrieval.
+- Alternatives considered:
+  - **Deny downloading to Google** (asked first by the owner, declined: a true answer must be a compliant one).
+  - **Show the reviewers a copy without yt-dlp, then switch it back** (proposed by the owner on 2026-12-18 and
+    declined: §III.H audits any time and §III.I forbids deception; the owner then chose to build it for real).
+  - **A separate Google project for Data Portability** (my advice, wrong: the policies require one project, `ME-242`).
+  - **Automating Studio's download button** (an undocumented endpoint, §III.D, and 720p at most).
+  - **A desktop agent that sends the exported file** (a proposal kept for later; the owner chose the cloud doors).
+  - **An event-driven reminder instead of every two weeks** (the owner refused it: a fortnight lets a batch build up
+    while the first library is still being published).
+  - **Deleting yt-dlp** (the owner refused it: other platforms will use it).
+- Consequences:
+  - Until Phase 3, creators in the 29 countries also bring the file.
+  - The YouTube heatmap is no longer available to the YouTube lane, so moments come from the transcript, chapters
+    and the model seat. The official retention curve waits for the owner's word.
+  - Transcription costs about $0.0005 per audio minute on Workers AI.
+  - A library pull queues one run per video, one at a time per server.
+  - Google's answer may still be a refusal of quota. The product stays compliant either way.
+
+---
+
+## ADR-174: Matt Pocock's skills live in the repository, so every agent on any account has them
+- Date: 2026-12-20
+- Status: accepted. Done on the owner's order: «ممنوع تنسى انك تستخدم مهارات Matt-Pockock دائما في العمل و قبل كل شيء وهذا أمر صارم.. ضعه في ملفات .md». He also wants the next agent, on a teammate's Claude account, to have everything it needs.
+- Context:
+  - The skills came only through Claude Desktop plugins: the private marketplace
+    `godinfinity19/uwumat9-claude-plugins` (`engineering-principles`, MIT) and installs on the owner's machine.
+  - A teammate's account, or a cloud session on `claude.ai/code`, has neither the plugins nor read access to the
+    private marketplace.
+  - Claude Code discovers project skills under `.claude/skills/` on any machine.
+- Decision:
+  - **The 17 skills** of `engineering-principles` are copied into `.claude/skills/` from marketplace commit `80b33a4`,
+    with their MIT licence (`LICENSE-mattpocock-skills`). They are grilling, grill-with-docs, grill-me, tdd,
+    diagnosing-bugs, codebase-design, improve-codebase-architecture, domain-modeling, code-review, prototype,
+    writing-for-agents, to-spec, to-tickets, triage, wayfinder, implement and handoff.
+  - **`CLAUDE.md` §15 and `AGENTS.md`** make loading the matching ones mandatory before every step.
+  - **The house skills** stay in `.agents/skills/` (ADR-092).
+- Alternatives considered:
+  - **Declaring the private marketplace in `.claude/settings.json`** (a teammate without read access to the private
+    repository gets nothing, and cloud sessions would need GitHub access to it).
+  - **Asking each teammate to install the pack** (one more step that stops work).
+- Consequences:
+  - On the owner's machine the same skills now appear twice: as the plugin and as project skills. That costs a few
+    lines in the skill listing.
+  - An update of the pack is copied deliberately, with its marketplace commit, and never auto-updated.

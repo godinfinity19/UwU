@@ -16838,3 +16838,74 @@ entries:
     evidence: >-
       npx vitest run; the mutation script in the session's scratchpad.
 ```
+## 2026-12-20 · docs/youtube-official-plan · YouTube as an official source, planned and handed over
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The YouTube source becomes official inside the one Long to Shorts workflow. The 29 countries get Data
+      Portability driven by WebSub; everyone else brings the file; ownership comes from fileDetails and the channel id.
+    why: >-
+      Google's compliance email of 2026-12-17 asks how a pasted link's content is retrieved. Developer Policies
+      III.E forbid downloading without written approval, so a truthful answer has to describe a compliant system.
+    evidence: >-
+      Developer Policies read 2026-12-18; DECISIONS ADR-173; docs/plans/2026-12-20-youtube-official-source.md.
+  - kind: rejected
+    what: >-
+      Showing the reviewers a copy of the workflow without yt-dlp and switching it back after approval.
+    why: >-
+      The policies allow audits at any time (III.H) and forbid deceiving (III.I). A hidden switch-back turns a
+      fixable finding into bad faith on the only project the app may have. The owner then chose to build it for real.
+    evidence: >-
+      The conversation of 2026-12-18; ADR-173 alternatives.
+  - kind: mistake
+    what: >-
+      I advised a separate Google Cloud project for Data Portability.
+    why: >-
+      I gave platform-shape advice before reading the platform's own policy. The policies require exactly one API
+      Project per API Client, and the owner's question exposed it.
+    evidence: >-
+      ISSUES ME-242; Developer Policies read 2026-12-18.
+  - kind: decision
+    what: >-
+      Nothing is deleted. yt-dlp, ffmpeg and youtube.py stay for other platforms, and three locks keep YouTube away
+      from yt-dlp.
+    why: >-
+      The owner refused deletion because other platforms will use the tools. A guard proven by a test makes the
+      sentence to Google true without removing anything.
+    evidence: >-
+      The plan section 5.7; the graph shows kinds/clips.py as youtube.py's only importer.
+  - kind: rejected
+    what: >-
+      An event-driven Takeout reminder.
+    why: >-
+      The owner wants a fortnight so a batch builds up while the first library of about 500 clips is still being
+      published.
+    evidence: >-
+      His message of 2026-12-18; memory note youtube-official-source-path.
+  - kind: rejected
+    what: >-
+      Rewriting the dashboard and backend in Rust.
+    why: >-
+      Nearly all the time is spent outside our code. Python's own stages take about 0 s of 950 s, and render (ffmpeg)
+      is 65%. The dashboard's slowness comes from the clip route's chain per Range request, the glass over a moving
+      sky, and cold starts. The CPU savings come to about $7 a month at 1,000 customers.
+    evidence: >-
+      Run 1327 stage seconds; curl timings from the server; the Workers pricing page read 2026-12-18; W-202; W-203.
+  - kind: decision
+    what: >-
+      Matt Pocock's skills are copied into .claude/skills/ in the repository.
+    why: >-
+      A teammate's account or a cloud session has neither the owner's plugins nor read access to the private
+      marketplace, and the owner made the skills mandatory.
+    evidence: >-
+      ADR-174; marketplace commit 80b33a4.
+  - kind: measurement
+    what: >-
+      memory-check passed after the new rows. Open went from 72 to 76 and weak logic from 159 to 161.
+    why: >-
+      The header must match the rows, or the push gate fails.
+    evidence: >-
+      node scripts/memory-check.mjs on docs/youtube-official-plan.
+```
