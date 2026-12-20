@@ -3,10 +3,10 @@
 //! Pure: it reads its inputs and the journal's answer to one reservation, and sends nothing. The caller sends an
 //! `Issue` through the provider adapter and records how it ended as the allocation's `Pending`.
 
+use crate::journal::Journal;
 use crate::state::{
     CommandKind, Desired, DesiredState, Generation, IntentKey, Observed, Outcome, Pending, ServerStatus,
 };
-use crate::Journal;
 
 /// How often a refused command is tried, and how long the planner waits between tries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
