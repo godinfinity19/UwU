@@ -44,7 +44,7 @@ interface without touching the core.
 - **Phase 2:** WebSub, OneDrive and Dropbox, Takeout, dashboard speed (`W-202`, `W-203`).
 - **Phase 3, after the review closes:** Data Portability, the Drive Picker.
 - **Production state:** `/api/health` answered `6c4e7e3` on both hosts on 2026-12-18.
-- **V6, Rust first (`NewVisionRust/`, branch `claude/new-vision-rust`, 2026-12-20):** reviewed against the code in `docs/research/2026-12-20-v6-review.ar.md`. Build order: (1) the `ops_intents` journal on Postgres, (2) the Rust Ops reconciler with a fake provider and a deterministic simulation, (3) the authority state machine, (4) the Rust Agent core, (5) the rights fold in TypeScript. No crate, production migration or real server without the owner's word.
+- **V6, Rust first (`NewVisionRust/`, branch `claude/new-vision-rust`, 2026-12-20):** reviewed against the code in `docs/research/2026-12-20-v6-review.ar.md`. Build order: (1) the `ops_intents` journal on Postgres, (2) the Rust Ops reconciler with a fake provider and a deterministic simulation, (3) the authority state machine, (4) the Rust Agent core, (5) the rights fold in TypeScript. No crate, production migration or real server without the owner's word. **(1) built (ADR-180):** migration `0033_ops_journal.sql`, 18 SQL tests and a race script on a real Postgres (`W-218`); the owner applies 0033 only when Rust Ops is about to run.
 - **The Meta work below** (clip 1 to Instagram) waits behind this.
 
 ### Task log (ADR-176)

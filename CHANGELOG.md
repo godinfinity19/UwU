@@ -11,6 +11,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **Rust Ops' journal in Postgres: the database itself refuses a second order (ADR-180, migration 0033).**
+  `ops_allocations` (a server's generation, which only grows) and `ops_intents` (one per server, generation, command
+  and attempt; one in flight per server; outcomes written by the claim's holder before its lease ends), five
+  functions that lock the allocation row first, server-only and kept for good. 18 SQL tests and a race script on a
+  real Postgres (`scripts/sql-race/ops-journal.sh`).
 - **The four design skills are in the repository, and every commit names the skills its work loaded (ADR-179).**
   `emil-design-eng`, `frontend-design`, `frontend-ui-engineering`, `impeccable` (without its binary launcher), pinned in
   `.claude/skills/README.md`; when each skill is used, in the order of a task, in `CLAUDE.md` §15; a `Skills:` trailer

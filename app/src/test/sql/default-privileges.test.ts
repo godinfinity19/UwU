@@ -10,6 +10,9 @@ import { freshDatabase } from './harness'
  * both, and the migration says so itself: the server reads and writes it, no client role writes it.
  */
 
+/** Journals of orders and their authority (0033, ADR-180): even the server may not erase them. */
+const KEPT_FOR_GOOD = ['ops_allocations', 'ops_intents'] as const
+
 const PUBLIC_TABLES = `select c.oid, c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')`
 
 async function tablesWhere(condition: string, defaults: 'today' | 'announced'): Promise<string[]> {
@@ -30,7 +33,14 @@ describe('every public table is the server’s to write and no client’s, which
 
   it('the server reads and writes every public table under the default Supabase announced', async () => {
     const serverShort = `not (has_table_privilege('service_role', t.oid, 'SELECT') and has_table_privilege('service_role', t.oid, 'INSERT')
-      and has_table_privilege('service_role', t.oid, 'UPDATE') and has_table_privilege('service_role', t.oid, 'DELETE'))`
+      and has_table_privilege('service_role', t.oid, 'UPDATE'))`
     expect(await tablesWhere(serverShort, 'announced')).toEqual([])
   }, 60_000)
+
+  it('the server deletes from every public table but the journals it keeps for good, whichever default', async () => {
+    for (const defaults of ['today', 'announced'] as const) {
+      const withoutDelete = `not has_table_privilege('service_role', t.oid, 'DELETE')`
+      expect(await tablesWhere(withoutDelete, defaults), defaults).toEqual([...KEPT_FOR_GOOD].sort())
+    }
+  }, 120_000)
 })

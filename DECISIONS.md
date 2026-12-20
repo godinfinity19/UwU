@@ -2503,3 +2503,50 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Commits authored before 2026-12-20 08:30 UTC are not judged; on `main` the range is empty, so the Deploy's
     memory step is unchanged.
   - Rollback: `git revert` of this ADR's commit; nothing outside `scripts/`, `.claude/skills/` and the docs changes.
+
+## ADR-180: Rust Ops' journal lives in Postgres, and the database itself refuses a second order
+- Date: 2026-12-20
+- Status: accepted (V6 slice 1, `NewVisionRust/MASTER-PLAN.md` "Three independent guards"; V5 plan R2). Built on
+  `claude/new-vision-rust`; the production migration waits for the owner and is not needed until Rust Ops runs.
+- Context: ordering or cancelling a server costs money or cannot be taken back. ADR-178's planner reserves an intent
+  through a `Journal` port before it sends anything, and refuses a desired state from an older generation, but a port
+  is only as good as its store: two controllers, a slow one that lost its turn, or a planner bug could still send a
+  second order. `managed_servers` (0016) is already the server's own since 0018, so it is the allocation, but it holds
+  no generation.
+- Decision: migration `0033_ops_journal.sql`, two tables and five functions, every rule held by Postgres:
+  - **`ops_allocations`**: one row per server Rust Ops manages, its organization copied from the server, and its
+    **generation**, which a trigger lets only grow (the fencing token); `ops_advance` moves it only from the
+    generation the caller saw (compare-and-set).
+  - **`ops_intents`**: one row per (server, generation, command, attempt) (`ops_intents_once`); **one command in flight
+    per server**, of any kind or generation, until its outcome is known (a partial unique index over `reserved` and
+    `unknown`), so an unknown answer blocks every next command until a lookup or a person settles it; an accepted
+    order carries the provider's id (`ops_intents_order_found`).
+  - **`ops_reserve`** answers one typed row, never an error for an expected refusal: `reserved` with the intent and its
+    claim version, or `taken`, `busy`, `done` (an earlier attempt was accepted), `stale`, `unadopted`.
+  - **`ops_settle`** writes an outcome only with the holder's claim version, before its lease ends by the database's
+    clock, once; **`ops_reclaim`** takes over a lapsed intent, grows its claim version and marks a `reserved` one
+    `unknown`, since its command may have reached the provider.
+  - **Every journal write locks the server's allocation row first** (`for no key update`), so writes on one server
+    take turns in one order (no deadlock) and a settle, a reservation and an advance never interleave.
+  - Server-only (RLS on, no grant to the API roles, no `EXECUTE` for them), and **kept for good**: the server's own
+    role has no `DELETE` or `TRUNCATE` on either table, and a server or organization with a journal cannot be deleted
+    (`on delete restrict`). `default-privileges.test.ts` names the two in `KEPT_FOR_GOOD`.
+- Alternatives considered:
+  - **The SQL in the Rust adapter, plain tables only** (no functions): the guards could be tested only once Rust has a
+    Postgres client, a crate that waits for the owner; here they are tested today and every caller shares them.
+  - **A global lease table or advisory locks** for one writer: advisory locks do not survive Supabase's transaction
+    pooler, and per-intent claims plus the uniqueness rules already decide every race; a second fence is a second
+    thing to get wrong.
+  - **`FOR SHARE` on the allocation in `ops_reserve` only**: it fences an advance but not a settle, and a reservation
+    of attempt 2 that waits on a settle of attempt 1 to `accepted` then inserts a second order (seen on Postgres 16).
+  - **The generation as a column on `managed_servers`**: members read that table, and the fence is Rust Ops' own;
+    a table of its own keeps it the server's and touches nothing existing.
+- Consequences:
+  - The planner can be wrong and the database still refuses: a second order under any interleaving we could build,
+    checked on Postgres 16 with twenty sessions and two held transactions (`scripts/sql-race/ops-journal.sh`, by hand,
+    `W-218`); each guard was removed once and its test turned red (nine in the SQL harness, two in the race script).
+  - A lease must outlast the provider call's own time limit (1 second to 15 minutes); a holder that loses it writes
+    nothing and must log what the provider said, and the next holder finds the server by a correlated lookup.
+  - An organization with an adopted server cannot be deleted until its journal is settled by hand: deliberate, since a
+    server we pay for must not leave our books with it.
+  - Rollback: the migration's undo note drops the functions and the tables; nothing else reads them.
