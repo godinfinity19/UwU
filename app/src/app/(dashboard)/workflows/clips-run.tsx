@@ -565,6 +565,8 @@ const STEP_LOOK: Record<StageState, { readonly icon: IconName; readonly words: M
  */
 const STAGE_ICON = new Map<string, IconName>([
   ['fetch-info', 'search'],
+  ['receive', 'upload'],
+  ['hear', 'volume'],
   ['pick', 'sparkles'],
   ['fetch', 'download'],
   ['words', 'captions'],

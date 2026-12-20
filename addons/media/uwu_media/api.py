@@ -7,15 +7,17 @@
     POST /v1/runs/<id>/abandon           let a stepped run go: its workflow failed
     GET  /v1/files/<id>/<name>           a file an ended run made: `clip-<n>.mp4` or its poster `clip-<n>.jpg`
     GET  /v1/runs/<id>/lent/<name>       a file a run lends while it is worked: a clip's sound `clip-<n>-sound.ogg`,
-                                         its lines `clip-<n>-words.json`, a frame of it `clip-<n>-frame.jpg` (ADR-166)
-    POST /v1/runs/<id>/hand/<name>       a picture a stepped run's workflow hands it while it is worked, the body the
-                                         picture itself: a clip's painted thumbnail scene `clip-<n>-scene` (ADR-167)
+                                         its lines `clip-<n>-words.json`, a frame of it `clip-<n>-frame.jpg` (ADR-166),
+                                         a chunk of an owner's file to hear `hear-<n>.mp3` (ADR-173)
+    POST /v1/runs/<id>/hand/<name>       what a stepped run's workflow hands it while it is worked, the body the file
+                                         itself: a clip's painted thumbnail scene `clip-<n>-scene` (ADR-167), or what
+                                         a chunk was heard as, `heard-<n>`, a JSON object (ADR-173)
     POST /v1/intake/<id>?offset=&total=  one stretch of a run's owner file, the body the bytes themselves (ADR-173)
     GET  /v1/intake/<id>                 how much of it has come in: where an upload that was cut goes on
     POST /v1/intake/<id>/wait            the wait its workflow waits at, woken once the file is whole
 
 What this service answers is JSON, but for the files of the two GET addresses before the last, and a body is read
-only up to its limit: a picture handed up to HANDED_MAX_BYTES, any other body up to MAX_BODY_BYTES. Without the shared key, every GET
+only up to its limit: a file handed up to HANDED_MAX_BYTES, any other body up to MAX_BODY_BYTES. Without the shared key, every GET
 and POST but GET /healthz is answered 401 {"error":"unauthorized"}, whatever its address: which addresses exist
 is not said either.
 
@@ -57,7 +59,7 @@ HAND_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})/hand/([a-z0-9.-]{1,32})
 INTAKE_PATH = re.compile(r'/v1/intake/([A-Za-z0-9_-]{1,64})')
 INTAKE_WAIT_PATH = re.compile(r'/v1/intake/([A-Za-z0-9_-]{1,64})/wait')
 WHOLE_NUMBER = re.compile(r'[0-9]{1,15}')
-FILE_TYPES = {'.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.ogg': 'audio/ogg', '.json': 'application/json'}
+FILE_TYPES = {'.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.json': 'application/json'}
 CHUNK_BYTES = 1024 * 1024
 REFUSALS = {
     'bad-request': 400, 'unknown-kind': 400, 'unknown-step': 400, 'not-found': 404,
@@ -242,12 +244,12 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def _hand(self, run_id: str, name: str) -> None:
-        """Keep the picture a stepped run's workflow handed it (`Runs.hand`), the body read whole and never as JSON."""
-        picture = self._raw(HANDED_MAX_BYTES)
-        if picture is None:
+        """Keep what a stepped run's workflow handed it (`Runs.hand`), the body read whole: its shape is the run's to read."""
+        handed = self._raw(HANDED_MAX_BYTES)
+        if handed is None:
             return
         try:
-            run = self.server.runs.hand(run_id, name, picture)
+            run = self.server.runs.hand(run_id, name, handed)
         except Refused as refusal:
             self._answer(REFUSALS.get(refusal.code, 400), {'error': refusal.code})
             return

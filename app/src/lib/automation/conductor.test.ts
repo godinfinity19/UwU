@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   files: vi.fn(),
   live: vi.fn(),
   accounts: {} as Record<string, unknown>,
+  takes: 'link' as 'link' | 'owner-file',
 }));
 const db: { current: FakeDatabase } = { current: fakeDatabase() };
 
@@ -44,6 +45,12 @@ vi.mock('@/lib/publishing/publisher', () => ({ publishTo: state.publish }));
 vi.mock('@/lib/publishing/accounts', () => ({ reachAccount: async (_org: string, id: string) => state.accounts[id] ?? { ok: false, key: 'err.notFound' } }));
 vi.mock('@/lib/live/publish', () => ({ publishLive: state.live }));
 vi.mock('./hooks', () => ({ writeLinesFor: state.lines }));
+vi.mock('@/lib/templates/content-repost/sources', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/templates/content-repost/sources')>()),
+  get YOUTUBE_TAKES() {
+    return state.takes;
+  },
+}));
 
 const { advanceJob, CLAIM_MS, RETRY_AFTER_MS, WAIT_BURN_MS, WAIT_RUN_MS } = await import('./conductor');
 const { SLOT_LEAD_MS } = await import('./settings');
@@ -103,6 +110,7 @@ const view = (overrides: Row = {}) => ({
 const theJob = () => db.current.tables.automation_jobs?.[0] ?? {};
 
 beforeEach(() => {
+  state.takes = 'link';
   db.current = fakeDatabase();
   db.current.unique = { workflow_runs: ['org_id', 'connection_id', 'engine_run_id'] };
   db.current.tables.automation_jobs = [job()];
@@ -195,6 +203,14 @@ describe('advanceJob: start', () => {
       expect(theJob()).toMatchObject({ step: 'failed', last_error: key });
     }
     expect(state.start).not.toHaveBeenCalled();
+  });
+
+  it('stops with its reason while a YouTube video is made from its owner’s file, which no one is there to send (PRD-59)', async () => {
+    state.takes = 'owner-file';
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('failed');
+    expect(theJob()).toMatchObject({ step: 'failed', last_error: 'auto.why.ownerFile' });
+    expect(state.start).not.toHaveBeenCalled();
+    expect(db.current.tables.workflow_runs ?? []).toEqual([]);
   });
 
   it('tries a passing failure again after 10 minutes, then an hour on, and stops it the third time', async () => {

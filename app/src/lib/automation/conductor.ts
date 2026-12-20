@@ -12,6 +12,7 @@ import { filesRunOf, openConnectionDoor } from '@/lib/publishing/run-door';
 import { keepRunFor } from '@/lib/runs/keep-run';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { askAboutRun, askToBurn, askToStart, type Door, type RunView } from '@/lib/templates/content-repost/engine';
+import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
 import { buildHooksRequest } from '@/lib/templates/content-repost/hooks';
 import { buildRunRequest } from '@/lib/templates/content-repost/request';
 import { STORY_PLATFORMS } from '@/lib/templates/content-repost/stories';
@@ -241,6 +242,9 @@ async function startStep({ job, automation, video, install, plan }: Loaded, nowM
   if (!automation.enabled) return stop('auto.why.off');
   // a person started it by hand meanwhile: it is not made twice
   if (video.run_id !== null) return { step: 'done', last_error: 'auto.why.byHand' };
+  // A YouTube video is made from its owner's file, which an automatic run has no one to send (PRD-59, decided 2026-12-20):
+  // it stops here, with its reason, until the channel's files come by themselves (ADR-173's second phase).
+  if (YOUTUBE_TAKES === 'owner-file') return stop('auto.why.ownerFile');
   if (video.eligibility !== 'eligible') return stop('auto.why.notEligible');
   if (!plan) return stop('auto.why.settings');
   const door = await doorOf(job.org_id, install);

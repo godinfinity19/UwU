@@ -8,12 +8,13 @@ from ..runs import Kind
 from . import check
 from .clips import Clips
 from .hooks import Hooks
+from .owner_file import Files
 
 
-def kinds(egress_proxy: str | None = None) -> Mapping[str, Kind]:
-    """Every kind, made with what it needs: a clips run reaches YouTube only through this server's egress address;
-    a hooks run reaches nothing outside this server."""
-    return {'check': check, 'clips': Clips(egress_proxy or ''), 'hooks': Hooks()}
+def kinds(egress_proxy: str | None = None, files: Files | None = None) -> Mapping[str, Kind]:
+    """Every kind, made with what it needs: a clips run reaches YouTube only through this server's egress address,
+    and reads an owner's own file from where `files` keeps it; a hooks run reaches nothing outside this server."""
+    return {'check': check, 'clips': Clips(egress_proxy or '', files=files), 'hooks': Hooks()}
 
 
 KINDS: Mapping[str, Kind] = kinds()

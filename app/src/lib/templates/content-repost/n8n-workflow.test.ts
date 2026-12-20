@@ -421,7 +421,7 @@ describe('the hook lane, where the model writes each clip\'s hook (ADR-166)', ()
     const kind = fromRepo('addons/media/uwu_media/kinds/clips.py');
     expect(kind).toContain("work.handed('words').get('lend') is True");
     expect(kind).toContain("work.handed('render')");
-    expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("LENT_FILE = re.compile(r'clip-[1-9]-(?:sound\\.ogg|words\\.json|frame\\.jpg)')");
+    expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("LENT_FILE = re.compile(r'clip-[1-9]-(?:sound\\.ogg|words\\.json|frame\\.jpg)|hear-[1-9]\\d{0,2}\\.mp3')");
   });
 
   it('carries the craft word for word as the room keeps it, and hands the gateway each standing clip\'s sound and lines', () => {

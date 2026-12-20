@@ -348,6 +348,7 @@ const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   ['bad-owner-record', 'clips.why.bad-owner-record'],
   // a chunk of the owner's file the recogniser did not hear, or heard as no words (`clips/hear.py`)
   ['no-transcript', 'clips.why.no-transcript'],
+  ['no-file', 'clips.why.no-file'],
   ['download-failed', 'clips.why.download-failed'],
   ['yt-dlp-timeout', 'clips.why.download-slow'],
   ['yt-dlp-missing', 'clips.why.tool-missing'],

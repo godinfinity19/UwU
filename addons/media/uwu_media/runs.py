@@ -42,15 +42,18 @@ ERROR_CODE = re.compile(r'[a-z0-9-]{1,40}')
 OUT_FILE = re.compile(r'clip-[1-9](?:\.mp4|\.jpg|-preview\.mp4|-thumb\.jpg)')
 """What a run may hand out: a finished clip, its poster, the small copy of it a page plays, and its thumbnail
 (ADR-167), named by the run, never by what it was asked."""
-LENT_FILE = re.compile(r'clip-[1-9]-(?:sound\.ogg|words\.json|frame\.jpg)')
-"""What a run may lend while it is worked: a clip's sound, its caption lines with their times, and one frame of
-its picture."""
+LENT_FILE = re.compile(r'clip-[1-9]-(?:sound\.ogg|words\.json|frame\.jpg)|hear-[1-9]\d{0,2}\.mp3')
+"""What a run may lend while it is worked: a clip's sound, its caption lines with their times, one frame of its
+picture, and a chunk of an owner's file to be heard (`clips/hear.py`, ADR-173)."""
 HANDED_FILE = re.compile(r'clip-[1-9]-scene')
 """What a run's workflow may hand it while it is worked: a clip's painted thumbnail scene (ADR-167)."""
+HANDED_WORDS = re.compile(r'heard-[1-9]\d{0,2}')
+"""What a chunk of an owner's file was heard as (ADR-173), a JSON object kept as `<name>.json`."""
 HANDED_MAX_BYTES = 8 * 1024 * 1024
 """A painted scene is a few megabytes at most: Google paints a 9:16 picture at 768x1376 or 1536x2752."""
 HANDED_PICTURES = {b'\xff\xd8\xff': '.jpg', b'\x89PNG\r\n\x1a\n': '.png'}
 """The pictures a run takes, by their first bytes, and the name each is kept under."""
+HANDED_SUFFIXES = (*HANDED_PICTURES.values(), '.json')
 MAX_WAITING = 20
 MAX_REMEMBERED = 200
 """How many finished runs the service keeps, in mind and on disk. Asked about, such a run is answered from memory, or
@@ -85,6 +88,20 @@ model to hear, a frame for it to paint from (ADR-166). It goes when the run ends
 HANDED = 'handed'
 """The folder of what a run's workflow hands it while it is worked (`Runs.hand`, `Work.handed_file`): a clip's painted
 thumbnail scene (ADR-167). It goes when the run ends, and a restart removes it."""
+
+
+def _handed_suffix(name: str, data: bytes) -> str | None:
+    """What a handed file is kept as: a scene as the picture its first bytes say, words as JSON when they are a JSON
+    object; None for anything else, a name the run does not take included. Only the shape is read here: what the
+    words say is read by the stage that takes them (`hear.stitch`)."""
+    if HANDED_FILE.fullmatch(name):
+        return next((kept for first, kept in HANDED_PICTURES.items() if data.startswith(first)), None)
+    if not HANDED_WORDS.fullmatch(name) or len(data) > HANDED_MAX_BYTES:
+        return None
+    try:
+        return '.json' if isinstance(json.loads(data), dict) else None
+    except ValueError:
+        return None
 
 
 class Refused(Exception):
@@ -194,8 +211,8 @@ class Work:
         return self._run.handed.get(stage_id, {})
 
     def handed_file(self, name: str) -> Path | None:
-        """A picture the run's workflow handed it under `name` (`Runs.hand`), as a JPEG or a PNG, or None."""
-        for suffix in HANDED_PICTURES.values():
+        """What the run's workflow handed it under `name` (`Runs.hand`): a JPEG or a PNG, the JSON of heard words, or None."""
+        for suffix in HANDED_SUFFIXES:
             path = self.folder / HANDED / f'{name}{suffix}'
             if path.is_file():
                 return path
@@ -563,12 +580,10 @@ class Runs:
         return run, answer == ASKED
 
     def hand(self, run_id: str, name: str, data: bytes) -> Run:
-        """Keep a picture a stepped run's workflow hands it while the run is worked: a clip's painted thumbnail scene
-        (ADR-167). Only a JPEG or a PNG by its first bytes, under a name the run takes (`HANDED_FILE`), for a run at
-        work; the same name again replaces what it held. Kept whole or not at all, and gone when the run ends."""
-        if not HANDED_FILE.fullmatch(name):
-            raise Refused('bad-request')
-        suffix = next((kept for first, kept in HANDED_PICTURES.items() if data.startswith(first)), None)
+        """Keep what a stepped run's workflow hands it while the run is worked: a clip's painted thumbnail scene
+        (ADR-167), only a JPEG or a PNG by its first bytes, or what a chunk was heard as (ADR-173), only a JSON object;
+        under a name the run takes (`_handed_suffix`), for a run at work; the same name again replaces what it held. Kept whole or not at all, and gone when the run ends."""
+        suffix = _handed_suffix(name, data)
         if suffix is None or len(data) > HANDED_MAX_BYTES:
             raise Refused('bad-request')
         with self._lock:
@@ -581,7 +596,7 @@ class Runs:
                 raise Refused('ended')
         folder = self._home / 'runs' / run.id / HANDED
         folder.mkdir(exist_ok=True)
-        for kept in HANDED_PICTURES.values():
+        for kept in HANDED_SUFFIXES:
             (folder / f'{name}{kept}').unlink(missing_ok=True)
         part = folder / f'{name}{suffix}.part'
         part.write_bytes(data)

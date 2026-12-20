@@ -2332,6 +2332,17 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 
 ---
 
+- Amended 2026-12-20 (YT-9, the media side): **a run on its owner's file has a lane of its own before the pick.**
+  `kinds/owner_file.py` (a Strategy beside the link's `fetch-info`): `receive` matches the intake's file to the owner
+  record, `hear` lends its sound as `hear-<n>.mp3`, the workflow hears each chunk through the gateway and hands back
+  `heard-<n>` as JSON (the stage ask's body is held to 64 KiB, and a chunk's words run to about 60 KB, so they come
+  through the hand door, 8 MiB), and `pick` stitches them; the sections are cut from the file, and the file is let go
+  as the run ends. Considered and not taken: the words stitched on the control plane and sent once (a body of an
+  hour's words is over the ask's limit, and the control plane would hold the video's words), and the media service
+  calling the gateway itself (it is never told the pass, ADR-166). The pages know the lane by its first stage
+  (`OWNER_FILE_STAGES`). Full automation on a YouTube channel stops with `auto.why.ownerFile` while
+  `YOUTUBE_TAKES` is `owner-file` (`PRD-59`, decision A).
+
 ## ADR-174: Matt Pocock's skills live in the repository, so every agent on any account has them
 - Date: 2026-12-20
 - Status: accepted. Done on the owner's order: «ممنوع تنسى انك تستخدم مهارات Matt-Pockock دائما في العمل و قبل كل شيء وهذا أمر صارم.. ضعه في ملفات .md». He also wants the next agent, on a teammate's Claude account, to have everything it needs.

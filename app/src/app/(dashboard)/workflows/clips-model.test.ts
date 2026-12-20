@@ -456,7 +456,7 @@ const read = (path: string): string => readFileSync(join(MEDIA, path), 'utf8');
 /** Every plain word a clips run can end with or carry: each `Failed('…')` of its sources, the checks, and the words `runs.py` adds. */
 function mediaWords(): string[] {
   // runs.py: a stepped run let go at its gate (ADR-163)
-  const sources = [...readdirSync(join(MEDIA, 'clips')).filter((name) => name.endsWith('.py')).map((name) => `clips/${name}`), 'kinds/clips.py', 'kinds/hooks.py', 'ffmpeg.py', 'runs.py'];
+  const sources = [...readdirSync(join(MEDIA, 'clips')).filter((name) => name.endsWith('.py')).map((name) => `clips/${name}`), 'kinds/clips.py', 'kinds/owner_file.py', 'kinds/hooks.py', 'ffmpeg.py', 'runs.py'];
   const failed = sources.flatMap((path) => [...read(path).matchAll(/Failed\('([a-z0-9-]+)'\)/g)].map((match) => match[1] ?? ''));
   const verdict = read('clips/inspect.py').split('def verdict')[1]?.split('return [word')[0] ?? '';
   const checks = [...verdict.matchAll(/\('([a-z][a-z-]*)', /g)].map((match) => match[1] ?? '');

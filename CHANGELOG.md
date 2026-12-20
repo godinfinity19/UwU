@@ -11,6 +11,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **YT-9, the media side: the owner-file lane assembled in the media service, and automation paused on YouTube
+  (ADR-173 amended, `PRD-59`, `W-214`; on `claude/youtube-official-source`, not deployed).** A clips run whose
+  `source` is `owner-file` plans `receive, hear, pick, fetch, …` (`kinds/owner_file.py`): the file is matched, its
+  sound lent in chunks (`hear-<n>.mp3`, served as `audio/mpeg`), the heard words taken back through the hand door as
+  `heard-<n>` JSON and stitched in the pick, and the sections cut from the file; the file is let go however the run
+  ends. A missing file fails as `no-file`, with its message. The pages name the new stages and count a run that starts
+  at `receive` as clips. An automation job on a YouTube channel stops with `auto.why.ownerFile` before the engine is
+  asked anything.
 - **YT-8: a clip's section cut from the owner's file on the server (ADR-173 amended, `W-213`; on
   `claude/youtube-official-source`, not deployed).** `uwu_media/clips/local.py`: `cut_section` copies the first picture
   and the first sound from the asked stretch without encoding, with the file's own timestamps kept, so `clock.origin`

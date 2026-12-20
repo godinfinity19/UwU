@@ -21,6 +21,9 @@ const STAGE_NAMES: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   ['decode', 'stage.decode'],
   ['save', 'stage.save'],
   ['fetch-info', 'stage.fetch-info'],
+  // a run on its owner's own file (ADR-173)
+  ['receive', 'stage.receive'],
+  ['hear', 'stage.hear'],
   ['pick', 'stage.pick'],
   ['fetch', 'stage.fetch'],
   ['words', 'stage.words'],

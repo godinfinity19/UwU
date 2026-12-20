@@ -17306,3 +17306,35 @@ entries:
     evidence: >-
       ADR-173 amended (YT-8); ISSUES W-213.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · YT-9 media side, the owner-file lane
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The heard words come back to the run through the hand door as heard-<n> JSON objects, one per chunk, and are
+      stitched inside the pick stage.
+    why: >-
+      A stage ask's body is held to 64 KiB (api.MAX_BODY_BYTES), and ten minutes of speech is about 1,500 to 1,800 words,
+      near 60 KB as JSON; the hand door already takes 8 MiB and keeps a file per name, so a chunk sent again replaces
+      itself. The media service is never told the gateway's pass (ADR-166), so the workflow carries the asks.
+    evidence: >-
+      ADR-173 amended (YT-9); tests/test_steps.py, tests/test_clips_owner.py (7 tests).
+  - kind: rejected
+    what: >-
+      Stitching on the control plane and sending one body of words; and the media service asking the gateway itself.
+    why: >-
+      The first passes the ask's limit for any video over about ten minutes and keeps the video's words on the control
+      plane; the second needs the pass on the customer's server.
+    evidence: >-
+      ADR-173 amended (YT-9).
+  - kind: measurement
+    what: >-
+      The guard that holds every Failed word to a message read a fixed list of media files, so the new module's
+      no-file passed it without a message until the list named kinds/owner_file.py.
+    why: >-
+      Found by taking the message out on purpose: the guard stayed green.
+    evidence: >-
+      clips-model.test.ts sources list; red without the PLAIN_WORDS entry once the file was added.
+```
