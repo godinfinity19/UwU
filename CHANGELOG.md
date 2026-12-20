@@ -11,6 +11,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **Rust enters the repository: `runtime/`, and its first crate, Rust Ops' planner (ADR-178).** One next provider
+  command from desired and observed state; once per intent, a lost answer to review, an older generation refused,
+  doubling waits capped. 9 tests, no crate dependencies, `npm run runtime:test`. The plan and the owner's questions:
+  `docs/plans/2026-12-20-v5-rust.md`.
 - **44 upstream skills and the six V5 house skills, routed by the kind of work (ADR-175).** Copied verbatim from
   pinned commits into `.claude/skills/` (the lock record is its `README.md`); the house skills in `.agents/skills/`,
   linked. `CLAUDE.md` §15 routes them; `AGENTS.md` points there.

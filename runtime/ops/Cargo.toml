@@ -1,0 +1,14 @@
+[package]
+name = "uwu-ops"
+version = "0.1.0"
+description = "Rust Ops: plans one provider command at a time from desired and observed server state (ADR-178)."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# No dependencies until the owner approves each one (project instructions §13).
+[dependencies]

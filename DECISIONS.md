@@ -2438,3 +2438,34 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - **A pivot drawn from the minute** (no bound on how long one automation waits).
 - Consequences: migration 0032 must be applied before the deploy that reads it (the owner's word); until then the
   code starts from the first each minute and logs the failed read.
+
+## ADR-178: Rust enters the repository as `runtime/`, a Cargo workspace for Rust Ops and Rust Agent
+- Date: 2026-12-20
+- Status: accepted for the planner core. The owner's word of 2026-12-18 (no rewrite of the product in Rust; Rust
+  for new standalone programs that gain from it) and of 2026-12-20: «ركز على المناطق الي امفروض تتبني ب لغة Rust و
+  اعملها بكل احترافية». The V5 plan names two such programs: Rust Ops (the company's infrastructure controller) and
+  Rust Agent (a small program on each managed server).
+- Context: the project instructions require an ADR for any new language. The product stays TypeScript; the media
+  service stays Python.
+- Decision:
+  - **`runtime/` is one Cargo workspace** (`runtime/Cargo.toml`); its first crate is `runtime/ops` (`uwu-ops`), the
+    planner: one next provider command from desired state, observed state and the command in flight. It sends
+    nothing; the provider adapter and the durable journal are ports the caller supplies.
+  - **Its rules, each held by a test:** a billable or irreversible command is issued once per intent (its key is
+    reserved in the journal before it is sent, so two controllers never both send it); a command whose answer was lost
+    is never sent again blind (`NeedsReview`); a desired state written under an older server generation is refused;
+    a refused command is tried again with a doubling wait and stops after the policy's attempts; a provider holding
+    the account or failing hands the server to a person.
+  - **No crate dependencies** until the owner approves each one (`serde`, `tokio` and an HTTP client will be asked
+    for with the adapter slice). `unsafe` is forbidden and `unwrap`/`expect` denied by the workspace's lints.
+  - **`npm run runtime:test`** runs the tests, clippy with warnings as errors, and rustfmt.
+- Alternatives considered:
+  - **Write the controller in TypeScript inside the Worker** (the Worker has no long-lived process and shares the
+    product's failure domain; V5 puts company infrastructure outside both n8n and the product).
+  - **A separate repository** (one more place to keep rules and memory; the V5 plan keeps independent artifacts in
+    one repository).
+- Consequences:
+  - CI does not run `cargo` yet: a GitHub Action needs the owner's word for the run, so `runtime:test` is by hand
+    until then (`W-217`).
+  - Nothing calls the planner yet. The next Rust slices are the journal on Postgres, the adapter behind a typed
+    command, and Rust Agent's enrollment, each after the owner's answers in `docs/plans/2026-12-20-v5-rust.md`.

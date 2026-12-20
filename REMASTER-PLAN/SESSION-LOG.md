@@ -17516,3 +17516,25 @@ entries:
     evidence: >-
       ISSUES ME-248.
 ```
+
+## 2026-12-20 · claude/v5-foundations · Rust Ops, the planner core
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Rust enters as runtime/, a Cargo workspace; the first crate is uwu-ops, a pure planner with no dependencies.
+    why: >-
+      The owner asked to focus on the parts V5 builds in Rust; the planner's rules (once per intent, no blind retry,
+      generation fence) can be built and proven without a crate, a server or a provider call.
+    evidence: >-
+      ADR-178; runtime/ops/tests/planner.rs, 9 tests, red against a stub first; turning the lost-answer branch into a
+      retry turns one red.
+  - kind: rejected
+    what: >-
+      Starting the runner, the Postgres journal and the agent in the same slice.
+    why: >-
+      Each needs crates or a migration, which need the owner's word; the questions are collected in one list.
+    evidence: >-
+      docs/plans/2026-12-20-v5-rust.md.
+```
