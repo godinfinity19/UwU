@@ -17390,3 +17390,18 @@ entries:
     evidence: >-
       The package's section 5.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · P1, the V5 package classified
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The V5 package is classified row by row (exists, improvement, new, conflicts, needs-verification); nothing in it
+      is adopted, and seven questions go to the owner with a recommendation each.
+    why: >-
+      The project instructions treat an outside package as input; the master prompt put it after Phase 1.
+    evidence: >-
+      docs/research/2026-12-20-v5-classification.md (61 rows); a Sonnet research subagent read the package, and the
+      three repo defects it named were checked in the code (two recorded as BUG-63 and W-216).
+```
