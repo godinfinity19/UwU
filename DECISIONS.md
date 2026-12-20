@@ -2376,3 +2376,48 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - On the owner's machine the same skills now appear twice: as the plugin and as project skills. That costs a few
     lines in the skill listing.
   - An update of the pack is copied deliberately, with its marketplace commit, and never auto-updated.
+
+## ADR-175: A pinned catalogue of upstream skills, routed by the kind of work
+- Date: 2026-12-20
+- Status: accepted. The owner's order of that day: «Search For Best Skills/Plugins/ For Best Practice in (Code-Infrastructure/Multi-Tenancy Architecture/Code-Architecture/Event-Driven Architecture - EDA/CQRS/Hexagonal Architecture/Data & Resilience Patterns/Distributed Systems Theory/Security & Operations/Control Plane vs. Data Plane/Managed Infrastructure Patterns/Build Code & CI/CD Pipelines/ و تضيفها في الذاكرة و وسط المهارات الي بيتم استخدامها إجباري وقت التفكير و قبل اي بناء ... و الإسكيلز الي تم إرسالها ليك برضو دي تثبتها ... معندكش سقف محدد نهائيا».
+- Context:
+  - ADR-174 put Matt Pocock's 17 skills in `.claude/skills/`. The areas above had no skill.
+  - The V5 package (2026-12-20) carried a registry of 30 upstream skills pinned to commits, and six house skills.
+  - Search on GitHub found many SKILL.md files for these areas, most in small repositories of unknown provenance.
+- Decision:
+  - **Sources are publisher-owned or widely used, MIT, Apache or CC-BY-SA, pinned to a commit:** Redis, Supabase,
+    Apollo GraphQL, GitHub, Anthropic, Vercel, czlonkowski (n8n), wshobson/agents (architecture, EDA, CQRS, sagas,
+    resilience, CI/CD, SRE and threat modelling) and Trail of Bits (security review and testing).
+  - **44 skills** are copied verbatim into `.claude/skills/`, with each source's licence beside them. The lock record
+    (skill, source, commit, licence, known conflicts, refused and deferred) is `.claude/skills/README.md`.
+  - **The six V5 house skills** live in `.agents/skills/` (ADR-092), linked into `.claude/skills/`.
+  - **The routing is `CLAUDE.md` §15:** loading every skill that matches the work is mandatory before planning and
+    before building. House rules win where a skill disagrees; the known disagreements are listed in the lock record.
+  - **Multi-tenancy and control plane versus data plane** have no upstream skill worth trusting; they route to the
+    house skills (`uwu-data-jobs`, `uwu-api-contracts`, `uwu-ops-handoff`) and to `microservices-patterns`.
+- Alternatives considered:
+  - **Install from the small repositories the search found** (unknown authors, no review history; a skill is
+    instructions the agent follows, so provenance matters more than a name).
+  - **Install through a plugin marketplace on each machine** (cloud sessions and teammates would not have them; the
+    reason for ADR-174).
+- Consequences:
+  - The skill listing grows by about 50 lines in every session; each skill's body loads only when used.
+  - Refused: `rust-review` (needs plugin subagents) and `supply-chain-risk-auditor` (network collectors). Deferred:
+    `mem-search` (Claude-Mem's worker reads transcripts: a privacy and cost decision for the owner).
+  - Nothing updates by itself: a newer commit is copied after reading its diff.
+
+## ADR-176: One thread per task, no subagents, each task stamped when it opens and closes
+- Date: 2026-12-20
+- Status: accepted. The owner's order of that day: «دائما تعمل بدون صب إيجنتس هو 1 Threads يكمل المهام بتاعته و كل حاجة و لما يخلص يتقفل و يتفتح واحد غيره يستلم مهمة اخرى و يكمل و هكذا .. و كل مهمة تكون متسجلة بوقت فتحها و تكملتها و تاريخا و الساعة على شكل (7:00) مثلا و التاريخ على شكل ( يوم xx شهر x) إذا كان هذا القرار يتعارض مع قرار اخر بخصوص الصب إيجنتس و الثريدس في ذاكرتك قم بتعديله».
+- Context: the project instructions allowed one research subagent before a build step and up to two Sonnet 5.5
+  subagents in parallel. The V5 classification (P1) used one.
+- Decision:
+  - **No subagents and no workflows,** research included. A thread does its own research and work.
+  - **One thread holds one task** to its end, then closes; the next task opens in a new thread that receives the
+    handoff. This keeps ADR-047: one writer at a time.
+  - **Every task is stamped** in the task log of `ROADMAP.md` (Current focus) when it opens and when it closes, in
+    Cairo time, as the owner writes them: the hour `(7:00)` and the date `(يوم 20 شهر 12)`.
+- Supersedes: the subagent allowances in the project instructions (§٤.5 and §١٥). The owner changes the instructions
+  text himself; until then this ADR is what holds.
+- Consequences: research that a subagent ran in parallel now runs in the thread, so a long task takes longer in wall
+  time and keeps its evidence in one context.

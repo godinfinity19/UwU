@@ -17442,3 +17442,41 @@ entries:
       test_contract_stand_in.py red before the fix, green after; the rerun on customer zero: every check passed (42).
       CL-196.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · the install, the skills and the one-thread rule
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Media 0.14.0 and the 128-node workflow were installed with install.sh on the reviewer's engine and on customer
+      zero, after a backup of each n8n database checked with integrity_check, with no run in progress.
+    why: >-
+      The owner approved the install; the reviewer must try what Google will be shown (INF-40).
+    evidence: >-
+      Both services healthy on uwu-media 0.14.0; the three doors answer 401 without a key; CL-197.
+  - kind: decision
+    what: >-
+      44 upstream skills from publisher-owned or widely used repositories, pinned, and the six V5 house skills,
+      routed by the kind of work in CLAUDE.md section 15.
+    why: >-
+      The owner ordered the best skills for twelve areas with no cap; the search found many small repositories of
+      unknown authors, and a skill is instructions the agent follows, so provenance decided.
+    evidence: >-
+      ADR-175 and the lock record in .claude/skills/README.md.
+  - kind: rejected
+    what: >-
+      rust-review and supply-chain-risk-auditor from Trail of Bits; mem-search (Claude-Mem) deferred.
+    why: >-
+      The first needs plugin subagents, the second runs network collectors, and Claude-Mem's worker reads
+      transcripts, which is a privacy and cost decision for the owner.
+    evidence: >-
+      .claude/skills/README.md.
+  - kind: decision
+    what: >-
+      No subagents; one thread per task, stamped open and closed in ROADMAP.md, Cairo time.
+    why: >-
+      The owner's order of the same day; it replaces the subagent allowances of the project instructions.
+    evidence: >-
+      ADR-176.
+```

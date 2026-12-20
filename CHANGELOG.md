@@ -10,6 +10,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Added
+- **44 upstream skills and the six V5 house skills, routed by the kind of work (ADR-175).** Copied verbatim from
+  pinned commits into `.claude/skills/` (the lock record is its `README.md`); the house skills in `.agents/skills/`,
+  linked. `CLAUDE.md` §15 routes them; `AGENTS.md` points there.
+- **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
+
+### Fixed
+- **The contract test's stand-in takes a step's `given` (`CL-196`, `ba58ce2`).** The ADR-164 contract test ran 42
+  checks green on customer zero's server after it; media 0.14.0 and the workflow were then installed on the
+  reviewer's engine and on customer zero, each after a checked backup of its n8n database (`CL-197`).
+
 ### Changed
 - **Privacy policy, both languages, at the owner's word of 2026-12-20 (`PRD-60`; on `claude/youtube-official-source`,
   not deployed).** What passes through our server now names the owner's YouTube file and its sound sent to Cloudflare
