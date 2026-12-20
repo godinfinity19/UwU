@@ -87,7 +87,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   database of 2026-12-20.
 
 ### Fixed
-- **The skill gate stops when it cannot read the branch (`W-226` → `CL-200`, ADR-179; on `claude/new-vision-rust`).**
+- **The skill gate stops when it cannot read the branch (`W-226` → `CL-200`, `345c282`, ADR-179; on `claude/new-vision-rust`).**
   A clone without `origin/main` was a warning, and a `git log` that failed read as a branch with no commits, so a
   commit without its `Skills:` line went through either way. Both fail the gate now, in git's own words; the fix it
   prints, `git fetch origin +refs/heads/main:refs/remotes/origin/main`, is the one that works in a single-branch
