@@ -57,7 +57,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | V5 first slices: Rust in the graph gate, the 201st automation, the job's hold, Rust Ops' planner (PR #130) | (9:58) (يوم 20 شهر 12) | (10:14) (يوم 20 شهر 12) |
 | V5 next: the journal on Postgres and the runner (R2, R3), after the owner's answers | | waits |
 | NewVisionRust: watch for the plan, the skills gate (ADR-179), then the plan's build with Rust first (branch `claude/new-vision-rust`, stacked on PR #130) | (10:17) (يوم 20 شهر 12) | (11:30) (يوم 20 شهر 12) |
-| V6 next, after the owner's four answers: W-223 closed (CL-198), 0033 handed to the owner for production (د-٦٤), every branch read oldest to newest, the n8n Embed price, the rights model (ADR-185), the six crates (ADR-186, ADR-187), the journal on Postgres (ADR-188) | (21:15) (يوم 20 شهر 12) | open |
+| V6 next, after the owner's four answers: W-223 closed (CL-198), 0033 handed to the owner for production (د-٦٤), every branch read oldest to newest, the n8n Embed price, the rights model (ADR-185), the six crates (ADR-186, ADR-187), the journal on Postgres (ADR-188) and its two clocks, the branch reviewed inline | (21:15) (يوم 20 شهر 12) | open: 0033 in production and the owner's answers wait on him; the build stopped at (23:40) (يوم 20 شهر 12) |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 
@@ -687,6 +687,21 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-20 — V6, Rust first, on `claude/new-vision-rust` (ADR-180…ADR-188; `CL-198`, `CL-199`; `W-219`…`W-226`; `ME-250`…`ME-258`; not merged).**
+  - **Rust Ops:** the `ops_intents` journal with five doors under its own role (`0033`, approved for production and
+    waiting on the owner's run), a controller that reconciles one server per call and holds a seeded simulation to
+    one order, the authority machine of the managed and self-managed modes, and the journal on Postgres held to one
+    contract with the memory journal. A controller judges the journal's times on its own clock.
+  - **Rust Agent:** applies only a release verified with Ed25519 and SHA-256, by allowlisted steps, from a journal that
+    outlives a reboot.
+  - **Rights:** a fold over grant events, and a package as an allowance under a ceiling tier beside products sold
+    alone; the numbers wait on the owner (`W-222`).
+  - **The lock:** 92 crates on Rust 1.87, none with a RustSec advisory and none under two weeks old.
+  - **Measured:** the app's tests (265 files, 2,867 tests, the SQL harness among them), typecheck and lint clean;
+    `runtime:test` green; `runtime:test:postgres` 28 tests and three races on PostgreSQL 16; `memory:strict` clean;
+    gitleaks clean on every commit.
+  - **Reviewed inline** (`docs/research/2026-12-20-v6-branch-review.md`), by its author: a second reader is owed
+    before a merge.
 - **2026-12-20 — The YouTube official-source plan and the handover to a new agent (ADR-173, ADR-174, `PRD-58`, `INF-40`…`INF-42`, `W-202`, `W-203`, `ME-242`; docs only).**
   - **The plan, the master prompt and the owner's access guide** are written. They follow the owner's decisions of
     2026-12-18 and 2026-12-20, my corrections (no iCloud, no automatic Drive watch, Takeout archives, the country

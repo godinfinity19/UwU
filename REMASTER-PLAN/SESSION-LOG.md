@@ -17642,3 +17642,186 @@ entries:
       npm test 263 files, 2841 tests; typecheck and lint clean; runtime:test green after slice 4; SQL harness 131
       tests; memory:strict clean; gitleaks clean on every commit.
 ```
+
+## 2026-12-20 · claude/new-vision-rust · V6 after the owner's answers, the journal on Postgres and an inline review
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Closed W-223 by having Rust Ops' journal written only through its five doors, by its own role, and the server
+      only read it.
+    why: >-
+      A direct write by the service role passed every guard the doors hold (the claim, the lease, the order's id), so
+      the doors were advice, not rules.
+    evidence: >-
+      53642ec1; CL-198; ops-journal.test.ts and default-privileges.test.ts; the SQL races.
+  - kind: decision
+    what: >-
+      Handed migration 0033 to the owner for production with a read-only check and a snapshot of the catalog before it.
+    why: >-
+      A production migration is the owner's word and his hand (the access guide gives agents a read-only Supabase), and
+      a before and after comparison is the only proof it landed as tested.
+    evidence: >-
+      f897e01f; 5e9bab4f; supabase/checks/after-0033.sql; OWNER_TASKS د-٦٤.
+  - kind: mistake
+    what: >-
+      Wrote the backup commands for production from Supabase's backup page, with --db-url, without running --help on
+      the CLI version the owner would run.
+    why: >-
+      The page still shows an option CLI 3.x removed; the supabase skill, loaded late, says to read --help first.
+    evidence: >-
+      ME-251; caught before the file reached the owner.
+  - kind: mistake
+    what: >-
+      Deferred two review items on an n8n licence question the owner had settled in ADR-080, and had not read the other
+      branches oldest to newest.
+    why: >-
+      I read ADR-080's title and not the branches that carry its history; the owner caught it.
+    evidence: >-
+      ME-252; 421b0a51 and docs/research/2026-12-20-branches-read.ar.md.
+  - kind: mistake
+    what: >-
+      Named domain-modeling in a commit's Skills line for work that had not loaded it.
+    why: >-
+      The line was written from the session's list, not the task's; amended 13 seconds later, before the push.
+    evidence: >-
+      ME-257; 3192202d amended to 421b0a51.
+  - kind: decision
+    what: >-
+      A package is an allowance of units under a ceiling tier (basic 1, medium 3, high 9), beside products sold alone.
+    why: >-
+      The owner's answer (option C, as Higgsfield sells): a cheap package must not open a high tier as a gift, and a
+      large package may trade quality for quantity.
+    evidence: >-
+      55d4f180; ADR-185; 37 tests in lib/entitlements; the numbers wait on the owner (W-222).
+  - kind: rejected
+    what: >-
+      Counting workflows per package whatever their weight.
+    why: >-
+      The owner named the case it gets wrong, a very large workflow and an email watcher in one class.
+    evidence: >-
+      ADR-185 alternatives.
+  - kind: decision
+    what: >-
+      Ed25519 with ed25519-dalek and SHA-256 with sha2 for the agent's release check, strict verification and weak keys
+      refused.
+    why: >-
+      They are two of the six crates the owner approved at once, and the ports were waiting on them.
+    evidence: >-
+      939229da; ADR-186; RFC 8032 and FIPS 180-2 vectors checked against OpenSSL first.
+  - kind: mistake
+    what: >-
+      Wrote the crypto adapters before their tests.
+    why: >-
+      The same slip as ME-249; caught before anything ran or was committed, the file removed and the tests written red.
+    evidence: >-
+      ME-253.
+  - kind: mistake
+    what: >-
+      Claimed that turning off ed25519-dalek's default features removed signing and randomness, without opening the
+      crate's manifest.
+    why: >-
+      Signing is not a feature in 2.x; caught in the review before the commit.
+    evidence: >-
+      ME-254.
+  - kind: mistake
+    what: >-
+      Let the resolver pick the newest crates for Rust 1.80 without matching them against RustSec.
+    why: >-
+      The lock then held curve25519-dalek 4.1.3 with a published advisory, and the Postgres crates would have brought
+      three more.
+    evidence: >-
+      ME-255; SEC-58 closed as CL-199 by ADR-187.
+  - kind: decision
+    what: >-
+      Held the Rust lock on Rust 1.87 with the resolver's fallback, the patched lines, and no crate under two weeks old.
+    why: >-
+      The house rule adopts releases at least two weeks old, and an advisory in the lock is a known hole shipped.
+    evidence: >-
+      24597ddb; ADR-187; 92 crates, zero advisories, zero young, matched by hand.
+  - kind: rejected
+    what: >-
+      Installing cargo-deny or cargo-audit to match the lock.
+    why: >-
+      A new tool needs the owner's word; the match was made by hand from a clone of the advisory database.
+    evidence: >-
+      W-224.
+  - kind: decision
+    what: >-
+      The journal on Postgres keeps a synchronous port over its own current-thread runtime and one connection, every
+      call bounded, never retried inside, TLS required off a Unix socket.
+    why: >-
+      The controller takes one step at a time, and a write whose answer was lost may have happened, so only the caller
+      may try again after reading the journal.
+    evidence: >-
+      faf7db16; ADR-188; one contract of 18 rules on both journals; 28 tests on PostgreSQL 16.
+  - kind: rejected
+    what: >-
+      An async Journal port, a connection pool, or retries inside the adapter.
+    why: >-
+      Nothing steps two allocations at once yet, a pool adds state without a caller, and a retried write could order a
+      second server.
+    evidence: >-
+      ADR-188 alternatives.
+  - kind: measurement
+    what: >-
+      The first Postgres run failed 22 of 24 tests with no reactor running, and a dropped connection was reused once.
+    why: >-
+      tokio's timeout makes its timer when called, outside block_on, and tokio-postgres learns a connection closed only
+      when its task runs again; both are traps in ISSUES section 3.
+    evidence: >-
+      within() and ends_the_session() in runtime/ops/src/postgres.rs.
+  - kind: mistake
+    what: >-
+      The race cluster I built for 0033 was SQL_ASCII, unlike Supabase.
+    why: >-
+      initdb took the machine's C locale; two length rules failed only there.
+    evidence: >-
+      ME-256; the script now runs initdb with UTF8.
+  - kind: decision
+    what: >-
+      A snapshot carries the journal's clock as it read, and reconcile moves its times onto the controller's clock.
+    why: >-
+      The database stamps leases and attempts, the controller judged them by its own clock; one ahead retired an ended
+      allocation before its order could show, leaving a server ordered with no one to cancel it.
+    evidence: >-
+      25974a78; three reconcile tests and a contract rule red without the move; seed 302 in the skewed simulation.
+  - kind: rejected
+    what: >-
+      The journal's clock as the only clock, trusting NTP, or typing every time by its clock now.
+    why: >-
+      The runner cannot read the journal's clock, a broken clock is the case guarded, and typed clocks touch the planner,
+      the contract and the simulation; registered as W-225.
+    evidence: >-
+      ADR-188 amendment; W-225.
+  - kind: deviation
+    what: >-
+      Ran code-review and differential-review inline instead of with their sub-agents.
+    why: >-
+      ADR-176 and the owner's order forbid sub-agents; the review says its reader is its author.
+    evidence: >-
+      docs/research/2026-12-20-v6-branch-review.md; fixes 6ecb0fb9 and 6de7890b; W-225, W-226 and W-221 (و).
+  - kind: rejected
+    what: >-
+      Splitting postgres.rs at 454 lines.
+    why: >-
+      It is one adapter at one seam with one responsibility; splitting would scatter it, and the rule says about 400.
+    evidence: >-
+      Review S3.
+  - kind: mistake
+    what: >-
+      Built the red tests for W-223 before loading diagnosing-bugs.
+    why: >-
+      The red loop is the skill's first phase, so that phase ran without it; the hypotheses came after it was loaded.
+    evidence: >-
+      ME-258; 53642ec1.
+  - kind: measurement
+    what: >-
+      Gates on the build's last code commit.
+    why: >-
+      Nothing is called working without its run.
+    evidence: >-
+      npm test 265 files and 2,867 tests (SQL harness included); typecheck and lint clean; runtime:test green after the
+      planner split; runtime:test:postgres 28 tests and three races; memory:strict clean; gitleaks clean on every commit.
+```
