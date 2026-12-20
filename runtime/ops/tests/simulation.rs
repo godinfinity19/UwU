@@ -1,8 +1,9 @@
 //! Deterministic simulation testing (as FoundationDB and TigerBeetle test, with std alone): three controllers on four
 //! servers, a provider that loses answers before and after acting, refuses, cannot be reached, stalls past a lease,
 //! shows an order late and holds the account, controllers that die between sending and writing, rivals that take a
-//! whole step between a controller's read and its write, desired states that end and generations that move, all drawn
-//! from one seed and then a calm stretch. A failing seed replays exactly.
+//! whole step between a controller's read and its write, desired states that end and generations that move, and
+//! controllers whose clocks run seconds to hours ahead of or behind the journal's, all drawn from one seed and then a
+//! calm stretch. A failing seed replays exactly.
 //!
 //! Safety, after every step: no allocation ever has a second server ordered. Liveness, after the calm: every
 //! allocation is where it should be, or waits on a person for a reason the controller names.
@@ -46,6 +47,8 @@ const CHAOS: Faults = Faults {
 const DEATHS: u32 = 30;
 /// A rival steps in before a write, in a thousand writes; one in four of them moves the authority instead.
 const RACES: u32 = 150;
+/// How far a controller's clock may be from the journal's: none, a little, a quarter hour, longer than the calm.
+const SKEWS_MS: [i64; 7] = [0, 2_000, -2_000, 900_000, -900_000, 10_800_000, -10_800_000];
 
 type Shared<T> = Rc<RefCell<T>>;
 
@@ -68,6 +71,7 @@ struct Rival {
     desired: Desired,
     provider: Shared<FakeProvider>,
     clock: ManualClock,
+    skew_ms: i64,
 }
 
 /// The journal as one controller's connection sees it: its last write may never arrive, and a rival may get in first.
@@ -110,7 +114,7 @@ impl Link {
             log: Vec::new(),
         };
         let mut provider = Wire(Rc::clone(&rival.provider));
-        let now = rival.clock.now_ms();
+        let now = own_time(&rival.clock, rival.skew_ms);
         let step = reconcile(&rival.desired, &mut journal, &mut provider, &rival.controller, now);
         self.log
             .push(format!("  raced by {}: {step:?}", rival.controller.holder.0));
@@ -165,6 +169,8 @@ struct World {
     races: u32,
     rng: SplitMix64,
     controllers: Vec<Controller>,
+    /// Each controller's clock less the journal's; a controller that dies comes back on the same machine.
+    skews_ms: Vec<i64>,
     lives: u32,
     desired: Vec<Desired>,
     /// Ended and converged: a runner stops stepping it, so nothing may still be coming for it.
@@ -174,6 +180,11 @@ struct World {
 
 fn allocation(index: usize) -> AllocationId {
     AllocationId(format!("server-{index}"))
+}
+
+/// What a controller's own clock reads.
+fn own_time(clock: &ManualClock, skew_ms: i64) -> u64 {
+    clock.now_ms().saturating_add_signed(skew_ms)
 }
 
 fn controller(name: String) -> Controller {
@@ -187,6 +198,11 @@ fn controller(name: String) -> Controller {
 impl World {
     fn new(seed: u64) -> Self {
         let clock = ManualClock::starting_at(1_797_750_000_000);
+        // drawn apart from `rng` and `wire_rng`, so the faults each seed met before clocks differed stay the same
+        let mut clocks = SplitMix64::new(seed ^ 0xC10C);
+        let skews_ms = (0..CONTROLLERS)
+            .map(|_| SKEWS_MS[clocks.below(SKEWS_MS.len() as u64) as usize])
+            .collect();
         let mut journal = MemoryJournal::new(clock.clone());
         let desired = (0..ALLOCATIONS)
             .map(|i| Desired {
@@ -209,6 +225,7 @@ impl World {
             clock,
             rng: SplitMix64::new(seed),
             controllers: (0..CONTROLLERS).map(|i| controller(format!("ops-{i}"))).collect(),
+            skews_ms,
             lives: 0,
             desired,
             retired: vec![false; ALLOCATIONS],
@@ -259,11 +276,13 @@ impl World {
                 desired: self.desired[a].clone(),
                 provider: Rc::clone(&self.provider),
                 clock: self.clock.clone(),
+                skew_ms: self.skews_ms[rival],
             }),
             log: Vec::new(),
         };
         let mut provider = Wire(Rc::clone(&self.provider));
-        let step = reconcile(&self.desired[a], &mut journal, &mut provider, &self.controllers[c], now);
+        let own = own_time(&self.clock, self.skews_ms[c]);
+        let step = reconcile(&self.desired[a], &mut journal, &mut provider, &self.controllers[c], own);
         seen.races += u32::from(journal.rival.is_none());
         self.trace.append(&mut journal.log);
         self.trace.push(format!("{now} c{c} a{a} {step:?}"));

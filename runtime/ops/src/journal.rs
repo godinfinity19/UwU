@@ -97,6 +97,33 @@ pub struct Snapshot {
     /// Each command's accepted attempt, of any generation, or else its last attempt under the current one; an open
     /// one reads as `Unknown`.
     pub last: Vec<Pending>,
+    /// The clock every time above is on, as it read when the snapshot was taken: the journal's own, from `read`.
+    pub as_of_ms: u64,
+}
+
+impl Snapshot {
+    /// The same snapshot on a clock that reads `now_ms` while this one's read `as_of_ms`. Two machines' clocks differ
+    /// and a lease or a wait is judged on one of them; the offset is measured at the read, so it is off by no more
+    /// than the read's own time (Cristian's algorithm without halving the round trip). A time field added above is
+    /// moved here too.
+    pub(crate) fn on_clock(mut self, now_ms: u64) -> Snapshot {
+        let (from, to) = (self.as_of_ms, now_ms);
+        let moved = |at_ms: u64| {
+            if to >= from {
+                at_ms.saturating_add(to - from)
+            } else {
+                at_ms.saturating_sub(from - to)
+            }
+        };
+        if let Some(open) = &mut self.open {
+            open.leased_until_ms = moved(open.leased_until_ms);
+        }
+        for pending in &mut self.last {
+            pending.last_at_ms = moved(pending.last_at_ms);
+        }
+        self.as_of_ms = now_ms;
+        self
+    }
 }
 
 /// The journal's clock is its own (the database's in Postgres), never the caller's.
@@ -177,7 +204,11 @@ pub(crate) struct Attempt {
 
 /// What `read` answers for an allocation from its attempts: the one in flight, and each command's accepted attempt of
 /// any generation or else its last under the current one.
-pub(crate) fn snapshot<'a>(generation: Generation, attempts: impl IntoIterator<Item = &'a Attempt>) -> Snapshot {
+pub(crate) fn snapshot<'a>(
+    generation: Generation,
+    as_of_ms: u64,
+    attempts: impl IntoIterator<Item = &'a Attempt>,
+) -> Snapshot {
     let attempts: Vec<&Attempt> = attempts.into_iter().collect();
     let open = attempts.iter().find(|a| a.state.is_open()).map(|a| OpenIntent {
         id: a.id,
@@ -191,7 +222,12 @@ pub(crate) fn snapshot<'a>(generation: Generation, attempts: impl IntoIterator<I
         .into_iter()
         .filter_map(|kind| last_of(&attempts, generation, kind))
         .collect();
-    Snapshot { generation, open, last }
+    Snapshot {
+        generation,
+        open,
+        last,
+        as_of_ms,
+    }
 }
 
 fn last_of(attempts: &[&Attempt], current: Generation, kind: CommandKind) -> Option<Pending> {

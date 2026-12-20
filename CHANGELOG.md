@@ -16,9 +16,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   wait 2), never repeated inside the adapter, a connection the database ended made again on the next call, and
   settings that would reach the database over a network without `sslmode=require` refused. The memory journal now
   keeps the same rules (an attempt 1 to 20, a holder 1 to 120 characters, a provider's id 1 to 200, an unknown attempt
-  dated by its reservation): one contract of 17 rules runs on both, and `npm run runtime:test:postgres` runs it with
+  dated by its reservation): one contract of 18 rules runs on both, and `npm run runtime:test:postgres` runs it with
   the SQL races on a throwaway PostgreSQL. The planner stops at the journal's twentieth attempt, and the race cluster
-  is UTF-8, as Supabase's databases are (`ME-256`).
+  is UTF-8, as Supabase's databases are (`ME-256`). A snapshot carries the journal's clock as it read (`as_of_ms`)
+  and the controller moves its times onto its own, so a controller whose clock is off the database's neither skips a
+  refusal's wait, holds back a lease that ended, nor retires an allocation whose order may still show; the simulation
+  gives each controller a clock from two seconds to three hours off.
 - **Rust Agent checks a release with real Ed25519 and SHA-256 (ADR-186).** `Ed25519Verifier` verifies the release
   signer's signature strictly and refuses a public key that is not a point or is weak; `Sha256Hasher` digests the
   artifact as it streams. Both come from reviewed crates (`ed25519-dalek` 2.1.1, `sha2` 0.10.9, `std` only) at the

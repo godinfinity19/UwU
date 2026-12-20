@@ -49,7 +49,8 @@ const APPLICATION: &str = "uwu-ops";
 const READ: &str = "select a.generation,
         i.id, i.generation, i.kind, i.attempt, i.outcome, i.holder, i.claim_version,
         ceil(extract(epoch from i.leased_until) * 1000)::bigint,
-        floor(extract(epoch from coalesce(i.settled_at, i.reserved_at)) * 1000)::bigint
+        floor(extract(epoch from coalesce(i.settled_at, i.reserved_at)) * 1000)::bigint,
+        floor(extract(epoch from now()) * 1000)::bigint
    from public.ops_allocations a
    left join public.ops_intents i
      on i.server_id = a.server_id
@@ -248,11 +249,13 @@ where
             return Ok(None);
         };
         let generation = Generation(unsigned(column(first, 0)?)?);
+        // `now()`, the clock the doors judge leases by
+        let as_of_ms = unsigned(column(first, 10)?)?;
         let attempts = rows
             .iter()
             .filter_map(|row| attempt_in(allocation, row).transpose())
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(Some(snapshot(generation, &attempts)))
+        Ok(Some(snapshot(generation, as_of_ms, &attempts)))
     }
 
     fn reserve(&mut self, intent: &Intent, holder: &Holder, lease_ms: u64) -> Result<Reservation, JournalFault> {

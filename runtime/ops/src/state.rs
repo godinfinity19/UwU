@@ -110,6 +110,6 @@ pub struct Pending {
     pub generation: Generation,
     pub attempts: u32,
     pub last: Outcome,
-    /// Milliseconds since the epoch, the database's clock, when the last attempt ended.
+    /// Milliseconds since the epoch on the snapshot's clock (`Snapshot::as_of_ms`), when the last attempt ended.
     pub last_at_ms: u64,
 }

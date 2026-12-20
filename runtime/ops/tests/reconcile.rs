@@ -35,18 +35,18 @@ impl Rig {
     }
 
     fn step(&mut self, who: &Controller, state: DesiredState) -> Step {
+        let now = self.clock.now_ms();
+        self.step_at(who, state, now)
+    }
+
+    /// A step by a controller whose own clock reads `now_ms` while the journal's reads `clock`.
+    fn step_at(&mut self, who: &Controller, state: DesiredState, now_ms: u64) -> Step {
         let desired = Desired {
             allocation: server(),
             generation: Generation(1),
             state,
         };
-        reconcile(
-            &desired,
-            &mut self.journal,
-            &mut self.provider,
-            who,
-            self.clock.now_ms(),
-        )
+        reconcile(&desired, &mut self.journal, &mut self.provider, who, now_ms)
     }
 }
 
@@ -165,6 +165,60 @@ fn takes_over_a_command_whose_holder_outlived_its_lease() {
     let next = rig.step(&controller("ops-b"), DesiredState::Running);
     assert_eq!(next, Step::Settled { intent: create(1) });
     assert_eq!(rig.provider.orders(&server()), 1);
+}
+
+const HOUR: u64 = 3_600_000;
+
+#[test]
+fn takes_over_once_the_journal_says_the_lease_ended_though_this_clock_runs_behind() {
+    let mut rig = Rig::new(Faults {
+        lost_after: ALWAYS,
+        ..Faults::default()
+    });
+    rig.step(&controller("ops-a"), DesiredState::Running);
+    rig.provider.set_faults(Faults::default());
+    rig.clock.advance(controller("ops-a").lease_ms);
+    let behind = rig.clock.now_ms() - HOUR;
+    let next = rig.step_at(&controller("ops-b"), DesiredState::Running, behind);
+    assert_eq!(next, Step::Settled { intent: create(1) });
+}
+
+#[test]
+fn waits_out_a_refusal_on_the_journals_time_though_this_clock_runs_ahead() {
+    let mut rig = Rig::new(Faults {
+        refused: ALWAYS,
+        ..Faults::default()
+    });
+    let a = controller("ops-a");
+    rig.step(&a, DesiredState::Running);
+    rig.provider.set_faults(Faults::default());
+    let ahead = rig.clock.now_ms() + HOUR;
+    let next = rig.step_at(&a, DesiredState::Running, ahead);
+    assert_eq!(
+        next,
+        Step::Planned(Decision::WaitUntil {
+            at_ms: ahead + POLICY.first_wait_ms
+        })
+    );
+}
+
+#[test]
+fn keeps_an_ended_allocation_open_while_its_order_may_still_show_though_this_clock_runs_ahead() {
+    let mut rig = Rig::new(Faults {
+        late: ALWAYS,
+        late_ms: 600_000,
+        ..Faults::default()
+    });
+    let a = controller("ops-a");
+    rig.step(&a, DesiredState::Running);
+    let ahead = rig.clock.now_ms() + 2 * HOUR;
+    let next = rig.step_at(&a, DesiredState::Ended, ahead);
+    assert_eq!(
+        next,
+        Step::Planned(Decision::WaitUntil {
+            at_ms: ahead + POLICY.first_wait_ms
+        })
+    );
 }
 
 #[test]

@@ -44,6 +44,7 @@ macro_rules! journal_contract {
             refuses_a_provider_id_of_no_characters_or_more_than_200,
             dates_an_open_attempt_by_its_reservation,
             dates_a_settled_attempt_by_its_settle,
+            dates_a_read_by_its_own_clock,
         );
     };
     (@each $bench:expr; $($rule:ident),+ $(,)?) => {
@@ -258,4 +259,15 @@ pub fn dates_a_settled_attempt_by_its_settle<B: Bench>(mut bench: B) {
     let dated = last(&mut bench).map(|p| p.last_at_ms).unwrap_or(0);
     let age = bench.now_ms().saturating_sub(dated);
     assert!(age < 2_000, "a refused attempt dated {age} ms ago, not by its settle");
+}
+
+pub fn dates_a_read_by_its_own_clock<B: Bench>(mut bench: B) {
+    let server = bench.server();
+    let before = bench.now_ms();
+    let as_of = bench.journal().read(&server).ok().flatten().map(|s| s.as_of_ms);
+    let after = bench.now_ms();
+    assert!(
+        as_of.is_some_and(|at| before <= at && at <= after),
+        "{before} <= {as_of:?} <= {after}"
+    );
 }

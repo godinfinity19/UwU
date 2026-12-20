@@ -2976,3 +2976,17 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Still open in `W-219`: production's TLS connector with Supabase's root certificate, a login for `uwu_ops` in
     production (the owner's step), a fault's detail reaching a log, and the provider's adapters.
   - Rollback: `git revert`; the feature is off by default and nothing outside the tests calls the adapter.
+- **Amended 2026-12-20 (the same evening): the journal's times are moved onto the controller's clock at the read.**
+  The Postgres journal stamps leases and attempts with the database's `now()`, and the controller judged them against
+  its own `now_ms`; the memory journal shares the controller's clock, so no test could see two. A controller behind the
+  database held back a lease that had ended; one ahead skipped a refusal's wait, and worse, retired an ended allocation
+  whose order had not had its time to show, so a server that showed later stayed ordered with no one to cancel it.
+  `Snapshot` now carries `as_of_ms`, the journal's clock as it read (`now()`, the clock the doors judge by), and
+  `reconcile` moves every time in it by the offset that read measured (`Snapshot::on_clock`, Cristian's algorithm
+  without halving the round trip: off by no more than the read's own time), so every time it takes or answers is on
+  the controller's clock. Rejected: the journal's clock as the only clock (every instant `reconcile` answers would be
+  on a clock its runner cannot read), and trusting NTP (a broken clock is the case this guards). Held by three
+  `reconcile` tests and a contract rule (`dates_a_read_by_its_own_clock`, both journals), each red without the move;
+  the simulation now gives each controller a clock from two seconds to three hours off the journal's, and without the
+  move seed 302 retires an allocation with a server still coming. The doors still judge every lease on the database's
+  clock, so the move changes when a controller asks, never what it may write.

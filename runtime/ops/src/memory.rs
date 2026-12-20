@@ -77,7 +77,7 @@ impl Journal for MemoryJournal {
             return Ok(None);
         };
         let mine = self.attempts.iter().filter(|a| a.intent.allocation == *allocation);
-        Ok(Some(snapshot(generation, mine)))
+        Ok(Some(snapshot(generation, self.clock.now_ms(), mine)))
     }
 
     fn reserve(&mut self, intent: &Intent, holder: &Holder, lease_ms: u64) -> Result<Reservation, JournalFault> {

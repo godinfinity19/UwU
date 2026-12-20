@@ -1,6 +1,8 @@
 //! One step of the controller for one allocation: read the journal, ask the provider, settle what an earlier step left
 //! open, plan, and send at most one command, reserved first. The deep module of this crate: everything a runner does
 //! for an allocation is this call, and nothing in it is sent twice whatever a provider or another controller does.
+//! Every time it takes or answers is on the controller's own clock, `now_ms`: the journal's are moved onto it at the
+//! read, so a clock that runs ahead or behind the database's neither skips a wait nor holds back a lease that ended.
 
 use crate::journal::{Holder, Journal, OpenIntent, Reservation, Settle, Ticket};
 use crate::plan::{plan, Decision, Policy, ReviewReason};
@@ -57,7 +59,7 @@ pub fn reconcile<J: Journal, P: Provider>(
     now_ms: u64,
 ) -> Step {
     let snapshot = match journal.read(&desired.allocation) {
-        Ok(Some(snapshot)) => snapshot,
+        Ok(Some(snapshot)) => snapshot.on_clock(now_ms),
         Ok(None) => return Step::Unadopted,
         Err(_) => return Step::JournalDown,
     };
