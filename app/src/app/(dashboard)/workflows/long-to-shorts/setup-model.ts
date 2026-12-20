@@ -1,6 +1,7 @@
 import { MAX_LINK_LENGTH, youtubeVideoId } from '@/lib/templates/content-repost/link';
 import { DEFAULT_CLIPS_COUNT, DEFAULT_CLIPS_SECONDS, isClipsCount, isClipsSeconds, secondsToAsk } from '@/lib/templates/content-repost/options';
 import { DEFAULT_CLIPS_QUALITY, isClipsQuality, type ClipsQuality } from '@/lib/templates/content-repost/quality';
+import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
 import {
   DEFAULT_STORY_COUNT,
   DEFAULT_STORY_STYLE,
@@ -20,8 +21,9 @@ import type { StartRequest } from '../clips-model';
  * The board's five steps and what the person has chosen so far (the draft):
  * which step may be left, which the rail may reach, how each stands beside the
  * open one, and what a start sends. A run starts only when no step is blocked;
- * today that is the source alone, which wants a video's link and the person's
- * word that the video is theirs to reuse.
+ * today that is the source alone, which wants a video's link and the channel it
+ * is on, whose owner's file the run takes (ADR-173); on the link path
+ * (`YOUTUBE_TAKES`), the person's word that the video is theirs to reuse.
  *
  * The draft is kept for the tab while the person signs in at a platform and
  * comes back (`writeDraft`, `readDraft`): it holds a link and choices, never a
@@ -38,7 +40,9 @@ export const FIRST_STEP: SetupStepId = 'source';
 
 export type SetupDraft = {
   readonly link: string;
-  /** the person's word that the video is theirs to reuse; given again for each start */
+  /** the organization's YouTube account the video is on, by id; '' for none chosen (ADR-173) */
+  readonly channel: string;
+  /** the person's word that the video is theirs to reuse, on the link path only; given again for each start */
   readonly rights: boolean;
   /** what the run makes: clips, or stories (StoryX, ADR-141), as the tab the window was opened from */
   readonly format: RunFormat;
@@ -55,6 +59,7 @@ export type SetupDraft = {
 
 export const EMPTY_DRAFT: SetupDraft = {
   link: '',
+  channel: '',
   rights: false,
   format: 'clips',
   style: DEFAULT_STORY_STYLE,
@@ -80,8 +85,11 @@ export function takesFormat(format: RunFormat, platform: string | undefined): bo
   return format === 'clips' || (platform !== undefined && (STORY_PLATFORMS as readonly string[]).includes(platform));
 }
 
-/** What holds the person at a step: the link is not a video's, or they have not said the video is theirs. */
-export type StepProblem = 'link' | 'rights';
+/**
+ * What holds the person at a step: the link is not a video's, no channel is chosen for it, or, on the link path,
+ * they have not said the video is theirs.
+ */
+export type StepProblem = 'link' | 'channel' | 'rights';
 
 const indexOf = (step: SetupStepId): number => SETUP_STEPS.indexOf(step);
 
@@ -97,7 +105,8 @@ export function stepBefore(step: SetupStepId): SetupStepId | null {
 export function stepProblem(step: SetupStepId, draft: SetupDraft): StepProblem | null {
   if (step !== 'source') return null;
   if (youtubeVideoId(draft.link) === null) return 'link';
-  return draft.rights ? null : 'rights';
+  if (YOUTUBE_TAKES === 'link') return draft.rights ? null : 'rights';
+  return draft.channel === '' ? 'channel' : null;
 }
 
 /** The first step that stops a start, or null when a run may start. */
@@ -122,12 +131,14 @@ export function standingOf(step: SetupStepId, current: SetupStepId, draft: Setup
 }
 
 /**
- * What a start sends, from a draft nothing holds back: the link as pasted, the choices, and each destination once;
- * a stories run its format and style too, a clips run neither, but its clips' length when it is not the service's own.
+ * What a start sends, from a draft nothing holds back: the link as pasted, the choices, each destination once, and
+ * the channel YouTube is asked about (or, on the link path, the person's word); a stories run its format and style
+ * too, a clips run neither, but its clips' length when it is not the service's own.
  */
 export function startRequestOf(draft: SetupDraft): StartRequest | null {
   if (blockedStep(draft) !== null) return null;
-  const request: StartRequest = { link: draft.link, quality: draft.quality, count: draft.count, destinations: [...new Set(draft.destinations)], rights: true };
+  const chosen = { link: draft.link, quality: draft.quality, count: draft.count, destinations: [...new Set(draft.destinations)] };
+  const request: StartRequest = YOUTUBE_TAKES === 'link' ? { ...chosen, rights: true } : { ...chosen, channel: draft.channel };
   if (draft.format === 'stories') return { ...request, format: 'stories', style: draft.style };
   const seconds = secondsToAsk(draft.seconds);
   return seconds === undefined ? request : { ...request, seconds };
@@ -139,6 +150,7 @@ export function startRequestOf(draft: SetupDraft): StartRequest | null {
 export function writeDraft(draft: SetupDraft): string {
   return JSON.stringify({
     link: draft.link,
+    channel: draft.channel,
     format: draft.format,
     style: draft.style,
     quality: draft.quality,
@@ -150,8 +162,8 @@ export function writeDraft(draft: SetupDraft): string {
 
 /**
  * A draft read back, or null for what is not one. Nothing is trusted: a link longer than a run takes is no
- * link, a choice it does not know is the default, and a destination that is not one of the organization's
- * accounts today is dropped.
+ * link, a choice it does not know is the default, and a destination or a channel that is not one of the
+ * organization's accounts today is dropped.
  */
 export function readDraft(stored: string | null, knownAccounts: ReadonlySet<string>): SetupDraft | null {
   if (!stored) return null;
@@ -163,6 +175,7 @@ export function readDraft(stored: string | null, knownAccounts: ReadonlySet<stri
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const link: unknown = Reflect.get(value, 'link');
+  const channel: unknown = Reflect.get(value, 'channel');
   const style: unknown = Reflect.get(value, 'style');
   const quality: unknown = Reflect.get(value, 'quality');
   const count: unknown = Reflect.get(value, 'count');
@@ -171,6 +184,7 @@ export function readDraft(stored: string | null, knownAccounts: ReadonlySet<stri
   const format: RunFormat = Reflect.get(value, 'format') === 'stories' ? 'stories' : 'clips';
   return {
     link: typeof link === 'string' && Array.from(link).length <= MAX_LINK_LENGTH ? link : '',
+    channel: typeof channel === 'string' && knownAccounts.has(channel) ? channel : '',
     rights: false,
     format,
     style: isStoryStyle(style) ? style : DEFAULT_STORY_STYLE,
@@ -194,6 +208,17 @@ export function openingDestinations(
   const connected = accounts.filter((account) => account.status === 'connected' && takesFormat(format, account.platform)).map((account) => account.id);
   const kept = readDraft(stored, new Set(connected));
   return kept ? [...kept.destinations] : connected;
+}
+
+/**
+ * The channel chosen when the window opens (ADR-173): the one kept from before while it is still connected, or the
+ * organization's only connected YouTube channel; none where the person has to choose, or has none to choose.
+ */
+export function openingChannel(stored: string | null, accounts: readonly { readonly id: string; readonly status: string; readonly platform?: string }[]): string {
+  const channels = accounts.filter((account) => account.status === 'connected' && account.platform === 'youtube').map((account) => account.id);
+  const kept = readDraft(stored, new Set(channels))?.channel ?? '';
+  if (kept !== '') return kept;
+  return channels.length === 1 ? (channels[0] ?? '') : '';
 }
 
 /* ── the queue ─────────────────────────────────────────────────────────────── */

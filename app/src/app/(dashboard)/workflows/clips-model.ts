@@ -42,8 +42,9 @@ export type DroppedClip = ClipsRunView['dropped'][number];
 
 /**
  * What a start sends (`startClips`, through `ClipsSource.start`): the link as pasted, which the server reads
- * again; the picture and the count; each account the clips are meant for, once; and the person's word that the
- * video is theirs to reuse, which only a true can carry. A stories run (StoryX) also names its format and style.
+ * again; the picture and the count; each account the clips are meant for, once; and the channel the video is on,
+ * which YouTube is asked about (ADR-173), or, on the link path, the person's word that the video is theirs to
+ * reuse, which only a true can carry. A stories run (StoryX) also names its format and style.
  */
 export type StartRequest = {
   readonly link: string;
@@ -52,10 +53,9 @@ export type StartRequest = {
   /** how long a clips run's clips last at least, when it is not the service's own (`options.ts`) */
   readonly seconds?: number;
   readonly destinations: string[];
-  readonly rights: true;
   readonly format?: 'stories';
   readonly style?: StoryStyle;
-};
+} & ({ readonly channel: string } | { readonly rights: true });
 
 /** A run that has ended says nothing new: reading it again would show the same clips. */
 export function isEnded(status: string): boolean {

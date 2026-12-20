@@ -32,6 +32,7 @@ import { DEFAULT_CLIPS_QUALITY, isClipsQuality, type ClipsQuality } from '@/lib/
 import { DEFAULT_STORY_COUNT, DEFAULT_STORY_STYLE, isStoryCount, isStoryStyle, type RunFormat } from '@/lib/templates/content-repost/stories';
 import { buildRunRequest, formatOf, MAX_REQUEST_DESTINATIONS, readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
 import { checkOwnership } from '@/lib/templates/content-repost/ownership';
+import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
 import { lookUpVideo } from '@/lib/templates/content-repost/video-facts';
 import { oneLine } from '@/lib/text';
@@ -264,11 +265,15 @@ export async function startClips(installId: string, link: string, choices: Start
 }
 
 /**
- * The channel a start names (ADR-173), as an account id; null for a start on the person's word, which still needs that
- * word; and a failure for a channel that is not an account id, or for neither.
+ * The channel a start names (ADR-173), as an account id; null for a start on the person's word, which only the link
+ * path takes (`YOUTUBE_TAKES`); and a failure for a channel that is not an account id, or for no channel where one
+ * is needed.
  */
 function channelNamed(asked: StartChoices): string | null | Failure {
-  if (asked.channel === undefined) return asked.rights === true ? null : fail('clips.err.rights');
+  if (asked.channel === undefined) {
+    if (YOUTUBE_TAKES === 'owner-file') return fail('clips.err.connectChannel');
+    return asked.rights === true ? null : fail('clips.err.rights');
+  }
   const id = z.guid().safeParse(asked.channel);
   return id.success ? id.data : fail('clips.err.connectChannel');
 }

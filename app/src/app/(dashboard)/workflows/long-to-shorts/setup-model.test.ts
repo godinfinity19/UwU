@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MAX_LINK_LENGTH } from '@/lib/templates/content-repost/link';
+import type { SourceTakes } from '@/lib/templates/content-repost/sources';
 import type { WorkflowRun } from '@/lib/workspace/types';
 
 import {
@@ -9,6 +10,7 @@ import {
   EMPTY_DRAFT,
   FIRST_STEP,
   openedAs,
+  openingChannel,
   openingDestinations,
   queueAhead,
   readDraft,
@@ -23,8 +25,20 @@ import {
   type SetupDraft,
 } from './setup-model';
 
+// how a YouTube run gets its video (`sources.ts`): the tests below were written for the link, and the owner's file
+// has a block of its own
+const taking = vi.hoisted(() => ({ value: 'link' as SourceTakes }));
+vi.mock('@/lib/templates/content-repost/sources', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  get YOUTUBE_TAKES() {
+    return taking.value;
+  },
+}));
+
 const VIDEO = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 const PAGE = 'a0000000-0000-4000-8000-000000000001';
+const CHANNEL = 'a0000000-0000-4000-8000-000000000003';
+const SECOND_CHANNEL = 'a0000000-0000-4000-8000-000000000004';
 const INSTAGRAM = 'a0000000-0000-4000-8000-000000000002';
 
 const draft = (rest: Partial<SetupDraft> = {}): SetupDraft => ({ ...EMPTY_DRAFT, ...rest });
@@ -246,5 +260,54 @@ describe('a run’s place in the queue', () => {
   it('counts every run that waits or works for a run the list does not hold yet: it was started a moment ago', () => {
     expect(aheadOf(runs, '44444444-4444-4444-8444-000000000099')).toBe(3);
     expect(aheadOf([], '44444444-4444-4444-8444-000000000099')).toBe(0);
+  });
+});
+
+describe('a YouTube video taken from its owner’s file (ADR-173)', () => {
+  beforeEach(() => {
+    taking.value = 'owner-file';
+  });
+  afterEach(() => {
+    taking.value = 'link';
+  });
+
+  const mine = draft({ link: VIDEO, channel: CHANNEL });
+
+  it('holds the person at the source until the link is a video’s and a channel is chosen, and never asks their word', () => {
+    expect(stepProblem('source', draft())).toBe('link');
+    expect(stepProblem('source', draft({ link: VIDEO, rights: true }))).toBe('channel');
+    expect(stepProblem('source', mine)).toBeNull();
+    expect(blockedStep(mine)).toBeNull();
+  });
+
+  it('sends the channel with the choices, and no word the server would take instead of YouTube’s answer', () => {
+    const request = startRequestOf({ ...mine, destinations: [PAGE] });
+    expect(request).toEqual({ link: VIDEO, quality: 'max', count: 3, destinations: [PAGE], channel: CHANNEL });
+    expect(request).not.toHaveProperty('rights');
+    expect(startRequestOf(draft({ link: VIDEO, rights: true }))).toBeNull();
+  });
+
+  it('keeps the chosen channel for the tab, and reads back only a channel the organization still has', () => {
+    const text = writeDraft(mine);
+    expect(readDraft(text, new Set([CHANNEL]))?.channel).toBe(CHANNEL);
+    expect(readDraft(text, new Set())?.channel).toBe('');
+  });
+
+  describe('the channel chosen when the window opens', () => {
+    const youtube = (id: string, status = 'connected') => ({ id, status, platform: 'youtube' });
+
+    it('is the one kept from before, while it is still connected', () => {
+      expect(openingChannel(writeDraft(mine), [youtube(SECOND_CHANNEL), youtube(CHANNEL)])).toBe(CHANNEL);
+    });
+
+    it('is the organization’s only connected channel, for a person who has not chosen yet', () => {
+      expect(openingChannel(null, [youtube(CHANNEL), { id: PAGE, status: 'connected', platform: 'facebook' }])).toBe(CHANNEL);
+    });
+
+    it('is none where the person has to choose: several channels, or none connected', () => {
+      expect(openingChannel(null, [youtube(CHANNEL), youtube(SECOND_CHANNEL)])).toBe('');
+      expect(openingChannel(null, [youtube(CHANNEL, 'needs_reauth')])).toBe('');
+      expect(openingChannel(writeDraft(mine), [youtube(CHANNEL, 'needs_reauth')])).toBe('');
+    });
   });
 });

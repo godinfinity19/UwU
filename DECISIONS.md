@@ -2257,6 +2257,24 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     for the video among every connected channel would read the video with tokens that do not own it.
   - **Until the migration of the plan's section 5.8, the owner record lives in `workflow_runs.request.owner`,** an
     optional field of request v1, so every request kept before reads as it did.
+- Amended 2026-12-20 (YT-3): **the screens, and the switch the slice turns back with.**
+  - **One switch for the screens and the start: `YOUTUBE_TAKES` in `lib/templates/content-repost/sources.ts`,**
+    `owner-file` from this slice on. On `owner-file` the setup window asks for the channel (a connected YouTube account),
+    the link field asks which video on it, the doors are drawn, and the rights checkbox is gone; `startClips` refuses a
+    start without a channel before any query, so a request that brings only the old word cannot pass by the check.
+    `link` is the way back: the old screens and the person's word, and it works only with media service 0.13.0 installed
+    again, so it needs the owner's word like any install.
+  - **The doors are a registry of their own (`content-repost/doors.ts`), with the Soon badge asking it (ADR-058).**
+    Upload is the Phase 1 door and flips to built with YT-4; a cloud folder and Takeout stay Soon until Phase 2. A door
+    is not a source: the sources registry says where a long video can come from, a door says how a YouTube video's own
+    file reaches its run.
+  - **No door is a choice in the draft yet.** With one door built, the tile is marked chosen as the built source is;
+    the draft gains a door when a second one is built.
+  - **The channel picked when the window opens** is the one kept from before while still connected, or the only
+    connected YouTube channel; with several, the person picks. A channel that needs a new sign-in is not offered, since
+    YouTube could not be asked with it.
+  - **The link lane's download words stay** (`W-206`): old runs in the history carry those codes. The file-door words
+    come with their codes in YT-4 and YT-5.
 
 ---
 

@@ -20,6 +20,7 @@ import {
   EMPTY_DRAFT,
   FIRST_STEP,
   openedAs,
+  openingChannel,
   openingDestinations,
   readDraft,
   SETUP_STEPS,
@@ -35,7 +36,7 @@ import {
 import type { AccountsState } from './setup-parts';
 import { PublishingStep } from './setup-publishing-step';
 import { ReviewStep } from './setup-review-step';
-import { ModeStep, ProcessingStep, SourceStep } from './setup-steps';
+import { ModeStep, ProcessingStep, SourceStep, type SourceFields } from './setup-steps';
 import { Started } from './started';
 
 /**
@@ -126,7 +127,9 @@ export function SetupWindow({
   const [pending, start] = useTransition();
   const heading = useRef<HTMLHeadingElement | null>(null);
   const linkField = useRef<HTMLInputElement | null>(null);
+  const channelField = useRef<HTMLInputElement | null>(null);
   const rightsField = useRef<HTMLInputElement | null>(null);
+  const fields: SourceFields = { link: linkField, channel: channelField, rights: rightsField };
   const choseDestinations = useRef(false);
   const moved = useRef(false);
 
@@ -140,7 +143,12 @@ export function SetupWindow({
         return;
       }
       setAccounts({ state: 'read', accounts: res.value.accounts });
-      if (!choseDestinations.current) setDraft((now) => ({ ...now, destinations: openingDestinations(atOpen, res.value.accounts, format) }));
+      const channel = openingChannel(atOpen, res.value.accounts);
+      setDraft((now) => ({
+        ...now,
+        channel: now.channel === '' ? channel : now.channel,
+        destinations: choseDestinations.current ? now.destinations : openingDestinations(atOpen, res.value.accounts, format),
+      }));
     });
     return () => {
       wanted = false;
@@ -173,7 +181,7 @@ export function SetupWindow({
     setTried(true);
     if (step !== target) open(target);
     const problem = stepProblem(target, draft);
-    requestAnimationFrame(() => (problem === 'rights' ? rightsField : linkField).current?.focus());
+    requestAnimationFrame(() => (problem ? fields[problem] : linkField).current?.focus());
   };
 
   const go = (target: SetupStepId) => {
@@ -320,7 +328,7 @@ export function SetupWindow({
             <div className="mt-4">
               {step === 'mode' ? <ModeStep /> : null}
               {step === 'source' ? (
-                <SourceStep draft={draft} onChange={change} problem={tried ? stepProblem('source', draft) : null} linkField={linkField} rightsField={rightsField} />
+                <SourceStep draft={draft} onChange={change} problem={tried ? stepProblem('source', draft) : null} accounts={accounts} fields={fields} />
               ) : null}
               {step === 'processing' ? <ProcessingStep draft={draft} onChange={change} /> : null}
               {step === 'publishing' ? <PublishingStep draft={draft} onChange={change} accounts={accounts} /> : null}

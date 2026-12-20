@@ -73,6 +73,8 @@ const NAMES = new Set([
   // the Creative Commons licences a Vimeo video may carry (ADR-136): standards, named by the codes every licence carries
   'CC', 'BY', 'BY-SA', 'BY-ND', 'BY-NC', 'BY-NC-SA', 'BY-NC-ND', 'CC0',
   'Enter', 'Esc',
+  // the places a YouTube video's own file can come from, named as their makers name them (ADR-173, `content-repost/doors.ts`)
+  'OneDrive', 'Dropbox', 'Takeout',
 ])
 
 /**

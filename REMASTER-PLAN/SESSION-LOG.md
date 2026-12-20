@@ -17052,3 +17052,52 @@ entries:
     evidence: >-
       npx vitest run on ownership.test.ts and clips-actions.test.ts with each mutation, then restored.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · YT-3, the setup window takes the owner's file
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      One switch, YOUTUBE_TAKES in content-repost/sources.ts, set to owner-file, read by the setup model, the source
+      step, the review step and startClips.
+    why: >-
+      The plan asks every slice to turn off by a source flag. The screens and the server must agree, or a start without
+      a channel would pass the server while the screens ask for one. The link value brings back the old screens only
+      with media service 0.13.0 installed again.
+    evidence: >-
+      setup-model.test.ts and clips-actions.test.ts run both values through a mocked getter.
+  - kind: decision
+    what: >-
+      The doors are a registry of their own (doors.ts) with a Soon badge that asks it, and the draft holds no door yet.
+    why: >-
+      ADR-058 keeps what is not built drawn and locked. With one door built there is nothing to choose, so a door in the
+      draft would be state with one value.
+    evidence: >-
+      doors.test.ts; DoorSoonBadge in components/ui/SoonBadge.tsx.
+  - kind: rejected
+    what: >-
+      Rewording the link lane's download failures (download-failed, download-slow, youtube-not-answering, no-egress).
+    why: >-
+      Old runs in the history carry those codes, and new YouTube runs never reach the lane that makes them. Rewording
+      would describe the past wrongly. The file-door words come with their codes.
+    evidence: >-
+      ISSUES W-206.
+  - kind: measurement
+    what: >-
+      Full automation on a YouTube channel starts its runs from the link, so it will stop at youtube-official-only once
+      the YT-1 locks are installed, and Phase 1 has no automatic door.
+    why: >-
+      The conductor starts runs the same way a pasted link does. This needs the owner's choice before YT-9 installs.
+    evidence: >-
+      lib/automation/conductor.ts; ISSUES PRD-59.
+  - kind: mistake
+    what: >-
+      Prettier was run on setup-steps.tsx and rewrote it without semicolons at width 100, the root .prettierrc's style,
+      which the app code does not follow.
+    why: >-
+      Caught before the commit: the file was restored from git and the change applied again by hand, so the diff holds
+      only the change.
+    evidence: >-
+      git diff --stat on setup-steps.tsx went from 234+/111- to 87+/60-.
+```

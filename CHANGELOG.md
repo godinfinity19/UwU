@@ -11,6 +11,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **YT-3: the setup window takes a YouTube video from its owner's file (ADR-173 amended, `PRD-58`; on
+  `claude/youtube-official-source`, not deployed).**
+  - **The source step:** the channel the video is on, picked from the organization's connected YouTube channels (the
+    only one is picked for the person); the link field now asks which video on it; the ways the file can arrive (from
+    the computer, a cloud folder and Google Takeout, each Soon until built); and no rights checkbox. The review names the
+    channel and the file's way in.
+  - **The start:** sends the channel; the server refuses a start without one before any query (`clips.err.connectChannel`).
+  - **The switch:** `YOUTUBE_TAKES` in `content-repost/sources.ts` (`owner-file`, or `link` for the old screens).
+  - **Words:** `runsetup.channel.*`, `runsetup.which.*`, `runsetup.door.*`, `runsetup.problem.channel` and
+    `runsetup.review.channel`/`file`, in English and Arabic. The 1080 quality hint no longer speaks of a download.
 - **YT-2: the ownership check a YouTube run starts with (ADR-173 amended, `PRD-58`; on `claude/youtube-official-source`,
   not deployed, and no screen sends it yet).**
   - **The verdict:** `lib/youtube/ownership.ts` `judgeOwnership`, pure: no channel, a video not on the chosen channel,

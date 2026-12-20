@@ -48,6 +48,8 @@ const state = vi.hoisted(() => ({
   handoff: vi.fn(),
   /** one video as its owner's sign-in reads it (`youtube/owned-video.ts`, ADR-173) */
   ownedVideo: vi.fn(),
+  /** how a YouTube run gets its video (`sources.ts`): most tests here were written for the link and the person's word */
+  takes: 'link' as 'owner-file' | 'link',
 }));
 
 vi.mock('next/cache', () => ({
@@ -82,6 +84,12 @@ vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
 vi.mock('@/lib/templates/content-repost/video-facts', () => ({ lookUpVideo: state.lookUp }));
 vi.mock('@/lib/engine-model/pass', () => ({ modelHandoff: state.handoff }));
 vi.mock('@/lib/youtube/owned-video', () => ({ readOwnedVideo: state.ownedVideo }));
+vi.mock('@/lib/templates/content-repost/sources', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  get YOUTUBE_TAKES() {
+    return state.takes;
+  },
+}));
 vi.mock('@/lib/locale-server', () => ({ readLocale: async () => 'en' }));
 
 const { checkClipsReady, readClips, setUpClips, startClips } = await import('./clips-actions');
@@ -622,6 +630,26 @@ describe('startClips', () => {
         expect(await startClips(INSTALL, LINK, { channel } as never)).toEqual({ ok: false, key: 'clips.err.connectChannel' });
       }
       expect(state.db.queries).toHaveLength(0);
+    });
+
+    describe('once a YouTube run takes its owner’s file', () => {
+      beforeEach(() => {
+        state.takes = 'owner-file';
+      });
+      afterEach(() => {
+        state.takes = 'link';
+      });
+
+      it('takes no word in place of YouTube’s answer: a start without a channel is refused before any query', async () => {
+        expect(await startClips(INSTALL, LINK, { rights: true })).toEqual({ ok: false, key: 'clips.err.connectChannel' });
+        expect(state.db.queries).toHaveLength(0);
+        expect(state.engine.askToStart).not.toHaveBeenCalled();
+      });
+
+      it('starts a run on a video YouTube says the chosen channel owns', async () => {
+        expect(await startClips(INSTALL, LINK, ON_CHANNEL)).toEqual({ ok: true, value: { runId: expect.any(String) } });
+        expect(state.ownedVideo).toHaveBeenCalledTimes(1);
+      });
     });
   });
 
