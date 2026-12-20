@@ -63,24 +63,44 @@ Each step names what is on screen. The reply cites the timestamps.
 
 ## 5. Reply draft (plan section 8.3)
 
-The numbers follow the questions in Google's email of 2026-12-17. The owner maps them before sending.
+Numbered as Google's email of 2026-12-17 asks (the owner sent the screenshot on 2026-12-20): **1** the screencast, with
+its three points; **2** the technical clarification, with its two points. Timestamps are filled in after the recording.
 
 > Hello,
 >
-> "One video, by its link" now needs a connected YouTube channel and a video file provided by that channel's owner.
+> Thank you for the detailed review. Since your message, "One video, by its link" and "Set up this video, Source:
+> YouTube" work differently: a YouTube video is now made into clips only from its own file, added by the owner of the
+> connected channel it belongs to. The self-attested checkbox is gone, and the step "Where is the video?" now asks
+> which connected channel the video is on.
 >
-> **1.** UwUMat9 does not retrieve YouTube audiovisual content. The video file comes from the channel's owner, who
-> uploads it from the dashboard [timestamp, step 3]. No third-party tool retrieves YouTube content.
+> **1. The screencast** ([LINK], in English) shows the whole flow on our production service:
 >
-> **2a.** Before a run starts, we call `videos.list` with `snippet`, `contentDetails`, `status` and `fileDetails` on
-> the owner's own OAuth connection. The run starts only when the video belongs to the connected channel
-> [timestamp, step 2]. A video from another channel is refused [timestamp, step 6]. The owner's file must match the
-> size or the length that `fileDetails` reports, or the run stops [timestamps, steps 3 and 7].
+> - **How the video is processed.** The user picks their connected channel and pastes the link of one of its videos
+>   [mm:ss]. They then add that video's file from their computer [mm:ss]. The file goes to the user's own automation
+>   server, where it is matched to the video, its speech is transcribed, the strongest moments are chosen and the
+>   clips are cut and rendered [mm:ss].
+> - **The endpoints at each stage.** Before anything starts, `videos.list` with `snippet`, `contentDetails`, `status`
+>   and `fileDetails`, on the user's own OAuth token, checks that the video belongs to the connected channel and
+>   gives the file's size and duration [mm:ss]. While the clips are made, no YouTube endpoint is called: the speech is
+>   transcribed by Cloudflare Workers AI, and cutting and rendering run on the user's server with ffmpeg [mm:ss].
+>   When the user asks for written hooks or thumbnails, Google Gemini writes them from each clip [mm:ss].
+>   To publish, `videos.insert` uploads the clip and `thumbnails.set` sets its cover [mm:ss]. `channels.list`,
+>   `videoCategories.list` and `i18nLanguages.list` fill in the publishing form, as declared on 2026-12-13.
+> - **How the clips are displayed and published.** The clips appear in the run's gallery, where the user plays
+>   them, chooses a destination and publishes [mm:ss]. The published Short is shown in YouTube Studio [mm:ss].
 >
-> **2b.** The finished clips are published back to the same channel with `videos.insert` [timestamp, step 5]. The
-> rest of the API surface we use is the one declared on 2026-12-13.
+> **2. Retrieval and ownership**
 >
-> The screencast: [LINK].
+> - **How the audiovisual content is retrieved.** It is not retrieved from YouTube. The video is neither downloaded
+>   nor streamed from YouTube: the file is provided by the channel's owner, who uploads it from their own computer
+>   [mm:ss].
+> - **The safeguards beyond the checkbox.** Three checks run, and the checkbox no longer exists for YouTube:
+>   1. The user must connect the YouTube channel through Google OAuth and choose it [mm:ss].
+>   2. `videos.list` must return the video with `snippet.channelId` equal to the connected channel, and must return
+>      `fileDetails`, which YouTube gives only to the video's owner. A link from any other channel is refused before
+>      a run starts [mm:ss].
+>   3. The file the user adds must match `fileDetails`: the exact size in bytes, or, for a copy downloaded from
+>      YouTube Studio, the duration to within one second. Any other file stops the run [mm:ss].
 >
 > Best regards,
 > UwU Technologies LLC
@@ -91,29 +111,23 @@ Checks before sending:
 - Present tense only.
 - Data Portability is not mentioned, because it is not live.
 - The sentence "we do not use yt-dlp" is not used.
+- Every endpoint named is one the code calls (checked 2026-12-20: `videos`, `upload/videos`, `upload/thumbnails/set`,
+  `channels`, `videoCategories`, `i18nLanguages`, `playlistItems`). `playlistItems` serves the automation, which is
+  paused on YouTube (`PRD-59`), so the reply does not name it.
 
-## 6. Privacy page: a proposal, not an edit
+## 6. Privacy page: done at the owner's word (2026-12-20)
 
-The privacy page says (`app/(site)/privacy/page.tsx`, line 62, English only; the page has no Arabic version):
+The owner approved the wording on 2026-12-20. The page has an English and an Arabic version, and both were changed;
+an earlier draft of this section said the page was English only, which was wrong. The change, in
+`app/(site)/privacy/page.tsx`:
 
-> We do **not** request or store the data your workflows process. When we read your runs, we ask your engine for
-> their status and timing only — never for the execution data (the orders, messages and records that passed through
-> a run), so it never leaves your engine. The one exception is a clip, and only when you ask: it passes through our
-> server from your engine to your own browser when you play or download it, to the platform you chose when you
-> press **Publish** …
+- "Last updated" moves to December 20, 2026.
+- What leaves the engine: "The one exception is a clip" becomes "Two things do pass through our server, and only
+  because you asked." The second is the owner's YouTube file, sent in pieces and not kept; its sound goes to
+  Cloudflare Workers AI ten minutes at a time, and only the words and their times come back. The engine deletes the
+  file when the run ends, or two days after an upload that was never finished.
+- Publishing accounts, YouTube: the video's details read before clips are made (the uploaded file's size and length),
+  why, and that they are kept with the run.
+- Providers: Cloudflare is named for Workers AI transcription too.
 
-Once Phase 1 is live, that sentence is no longer complete. Two flows are new:
-
-- The owner's video file passes through our server, from their browser to their own engine.
-- The video's sound is sent to our transcription provider (Cloudflare Workers AI) in ten-minute pieces, through our
-  server, so its words can be heard.
-
-Proposed addition after "The one exception is a clip, …" (owner's word needed before any edit):
-
-> When you add a YouTube video's own file, it passes through our server from your browser to your engine, in pieces,
-> and is not kept on our server. Its sound then passes through our server, in pieces of ten minutes, to our
-> transcription provider, Cloudflare Workers AI, so the moments can be chosen from what is said. The file is
-> removed from your engine's media service when the run ends.
-
-The same paragraph also names what we read from YouTube for the ownership check (`fileDetails`). It goes in the list
-at line 56 under "Publishing accounts".
+It ships with Phase 1, in the same deploy (`PRD-60`).

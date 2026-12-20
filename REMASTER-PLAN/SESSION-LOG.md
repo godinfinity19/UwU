@@ -17405,3 +17405,24 @@ entries:
       docs/research/2026-12-20-v5-classification.md (61 rows); a Sonnet research subagent read the package, and the
       three repo defects it named were checked in the code (two recorded as BUG-63 and W-216).
 ```
+
+## 2026-12-20 · claude/youtube-official-source · the privacy page and the reply's numbering
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The privacy page says two things pass through our server at the user's request: a clip, and the owner's YouTube
+      file with its sound sent to Cloudflare Workers AI; it names the fileDetails read for the ownership check.
+    why: >-
+      Once Phase 1 ships, "the one exception is a clip" is no longer true; the owner approved the wording the same day.
+    evidence: >-
+      app/(site)/privacy/page.tsx, both languages; legal-pages tests green.
+  - kind: mistake
+    what: >-
+      The Google package said the privacy page was English only; it has an Arabic version.
+    why: >-
+      I read the English line by grep and inferred the rest.
+    evidence: >-
+      ISSUES ME-247.
+```

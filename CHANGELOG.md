@@ -10,6 +10,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Changed
+- **Privacy policy, both languages, at the owner's word of 2026-12-20 (`PRD-60`; on `claude/youtube-official-source`,
+  not deployed).** What passes through our server now names the owner's YouTube file and its sound sent to Cloudflare
+  Workers AI, with what is kept and when it is deleted; the YouTube channel item names the video details read for the
+  ownership check; Cloudflare is named for transcription. The Google reply draft follows the email's numbering.
+
 ### Added
 - **YT-10, drafts: the Google package (`PRD-60`; nothing sent, nothing installed).**
   `docs/plans/2026-12-20-youtube-google-package.md`: the order of the owner's steps before sending, the reviewer's test
