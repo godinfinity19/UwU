@@ -144,6 +144,16 @@
 ومع كل إصلاح ظاهر قول الإنتاج شغال على أنهي commit (/api/health)، وإيه اللي ناقص علشان الإصلاح يتنشر.
 
 ━━━━━━━━ ٨. ابدأ دلوقتي ━━━━━━━━
+٠. الوصول للريبو بيحصل بمفتاح GitHub يدوي، مش بأي Connector. المفتاح في متغير البيئة GH_TOKEN، وهو Fine-grained على godinfinity19/UwU بس (Contents وPull requests قراية وكتابة، وActions قراية بس).
+   - متستخدمش أي GitHub Connector ولا MCP متوصّل بالحساب ده، لأنه تبع مشروع تاني.
+   - نفّذ الأوامر دي، ومتكتبش المفتاح في أي عنوان ولا لوج:
+     git config --global credential.helper '!f() { echo username=x-access-token; echo "password=${GH_TOKEN}"; }; f'
+     git config --global user.name "UwU Agent"
+     git config --global user.email "agent@users.noreply.github.com"
+     git clone https://github.com/godinfinity19/UwU.git && cd UwU && gh auth status
+   - لو UWU_AGENT_SSH_KEY موجود: اكتبه في ~/.ssh/uwu_agent بصلاحية 600، واعمل ~/.ssh/config زي البند ٤-ج في docs/handover/2026-12-20-owner-access-setup.ar.md.
+   - لو مهارات .claude/skills/ مااتحمّلتش لوحدها (لأن الريبو اتعمله clone بالإيد)، اقرا SKILL.md بتاعة المهارة المطابقة بنفسك قبل كل خطوة.
+   - مفتاحك مش بيقدر يشغّل GitHub Actions ولا يعدّل .github/workflows. ده مقصود: النشر بكلمة المالك، وهو اللي بيشغّله.
 ١. git fetch، وبعدين اعمل فرع جديد من origin/main اسمه claude/youtube-official-source.
 ٢. نفّذ YT-0: اقرا حسب البند ١، وشغّل graphify update .، وشغّل كل الاختبارات وسجّل أرقامها، وشغّل node scripts/memory-check.mjs.
 ٣. اتأكد من الصلاحيات اللي في دليل الصلاحيات، وقول للمالك في رسالة واحدة: إيه اللي جاهز، وإيه اللي ناقص، وأثر كل ناقص.
@@ -154,7 +164,7 @@
 
 ## اللي محتاج يكون جاهز قبل ما تلصق البرومبت
 
-1. زميلك عنده Write على الريبو، وربط GitHub لو هيشتغل في الكلاود (البند ١ في دليل الصلاحيات).
+1. مفتاح GitHub Fine-grained على `UwU` بس، متحط في `GH_TOKEN` في بيئة الوكيل (البند ١ في دليل الصلاحيات)، من غير أي Connector.
 2. مفتاح n8n API للعميل صفر والمراجع (البند ٣).
 3. الدخول على السيرفر بأي طريق من الاتنين (البند ٤).
 4. Supabase للقراية، و Sentry (البندين ٥ و ٦).
