@@ -109,7 +109,7 @@ impl FakeProvider {
         let now = self.clock.now_ms();
         self.servers
             .iter()
-            .filter(|s| s.allocation == *allocation && s.ends_at_ms.map_or(true, |end| end > now))
+            .filter(|s| s.allocation == *allocation && s.ends_at_ms.is_none_or(|end| end > now))
             .count()
     }
 
@@ -152,9 +152,10 @@ impl Provider for FakeProvider {
             return Err(Unreachable);
         }
         let now = self.clock.now_ms();
-        let found = self.servers.iter().find(|s| {
-            s.allocation == *allocation && s.seen_from_ms <= now && s.ends_at_ms.map_or(true, |end| end > now)
-        });
+        let found = self
+            .servers
+            .iter()
+            .find(|s| s.allocation == *allocation && s.seen_from_ms <= now && s.ends_at_ms.is_none_or(|end| end > now));
         Ok(match found {
             None => Lookup::Nothing,
             Some(server) => Lookup::Server {

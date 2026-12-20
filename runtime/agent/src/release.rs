@@ -85,7 +85,7 @@ pub struct Compat {
 
 impl Compat {
     pub fn admits(&self, agent: Version) -> bool {
-        agent >= self.from && self.below.map_or(true, |below| agent < below)
+        agent >= self.from && self.below.is_none_or(|below| agent < below)
     }
 }
 

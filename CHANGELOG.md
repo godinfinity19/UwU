@@ -68,6 +68,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   linked. `CLAUDE.md` §15 routes them; `AGENTS.md` points there.
 - **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
 
+### Security
+- **The Rust lock holds no crate with a published advisory or under two weeks old (`SEC-58` → `CL-199`, ADR-187).**
+  The workspace declares Rust 1.87; Rust Agent is on `ed25519-dalek` 3.0.0 (`curve25519-dalek` 5.1.0, past
+  RUSTSEC-2026-0620) and `sha2` 0.11.0 with no feature, its code and nine tests unchanged; `block-buffer`, `cpufeatures`,
+  `hybrid-array` and `libc` are pinned below their releases of the last 14 days. 22 crates, none matched by the RustSec
+  database of 2026-12-20.
+
 ### Fixed
 - **Every turned-on automation is served, however many (`W-216`, ADR-177; on `claude/v5-foundations`).** The minute
   reads in id order after the last one served and starts over after the last (migration `0032_automation_watch.sql`,

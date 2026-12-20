@@ -2864,3 +2864,44 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Still open in `W-221`: how the agent learns the signer's public key at enrollment, the signing service itself (the
     key never on a host or in an untrusted build), a host executor and a release sequence number.
   - Rollback: `git revert`; nothing outside the tests calls the adapters yet.
+- Amended 2026-12-20 (ADR-187): the workspace declares Rust 1.87, and the two crates are on lines RustSec lists no
+  advisory against, `ed25519-dalek` 3.0.0 (`curve25519-dalek` 5.1.0) and `sha2` 0.11.0, with no feature (3.0 has no
+  `std`). The versions above are what was first committed; the code and its nine tests did not change.
+
+## ADR-187: The Rust lock holds no crate with a published advisory or under two weeks old; Rust 1.87
+- Date: 2026-12-20
+- Status: accepted. Amends ADR-186's versions. Built on `claude/new-vision-rust`.
+- Context: ADR-186 let the resolver hold each crate to the newest version whose declared Rust version fits the
+  workspace's 1.80, and nothing matched what it chose against RustSec. Before the Postgres journal the advisory
+  database (cloned 2026-12-20) was matched against the lock, and against what the fallback would take for the
+  journal. The committed lock held `curve25519-dalek` 4.1.3 (RUSTSEC-2026-0620: its AVX-512 backend multiplies wrongly;
+  on 4.1.3 that backend runs only from a nightly build on a CPU with AVX-512 IFMA, and the worst case for a verifier
+  is a valid signature refused). The journal would have taken `tokio-postgres` 0.7.13 and `postgres-protocol` 0.6.8
+  (RUSTSEC-2026-0178, -0179 and -0180: a malicious database, or anyone between Rust Ops and it, panics the client or
+  pins it on an unbounded SCRAM iteration count). Their fixes need Rust 1.85, and `ctutils`, which `digest` pulls in
+  once HMAC is built, needs 1.87 for its own (RUSTSEC-2026-0385, masks that were not constant-time). The 1.80 had no
+  recorded reason (ADR-178 set it), and nothing builds the workspace but `npm run runtime:test` on this toolchain
+  (1.97): no workflow runs cargo, and no host builds Rust.
+- Decision:
+  - **The workspace declares Rust 1.87**, the lowest version at which the lock, the journal's crates included, holds
+    no crate RustSec lists an advisory against. The resolver still holds every crate to it (`.cargo/config.toml`).
+  - **Rust Agent is on `ed25519-dalek` 3.0.0 (`curve25519-dalek` 5.1.0) and `sha2` 0.11.0, with no feature:** 3.0 has
+    no `std` feature, and its defaults are the precomputed tables and key wiping ADR-186 left out. One `sha2` line
+    serves the agent and the curve.
+  - **No crate younger than two weeks**, the project's rule since `SEC-32` (`.github/dependabot.yml`): `block-buffer`,
+    `cpufeatures`, `hybrid-array` and `libc` had releases from the last 14 days and are pinned to the newest older one
+    (0.12.1, 0.3.1, 0.4.15, 0.2.191). A security fix is the exception, as it is there.
+  - **A change to the lock is matched against RustSec and the release dates before it is committed**, by hand until a
+    gate does it (`W-224`).
+- Alternatives considered:
+  - **Keeping 1.80 and the versions it holds back:** the curve's advisory needs a nightly build, but the Postgres
+    client's are open to whoever sits between Rust Ops and the database until the connection has TLS.
+  - **Rust 1.85:** leaves `ctutils` 0.4.2 in the journal's build.
+  - **The newest versions with no fallback:** `sha2` 0.11.3 and others need 1.88, and nothing in them is needed.
+  - **Installing `cargo-audit` or `cargo-deny` now:** a new tool is the owner's word; it is proposed in `W-224`.
+- Consequences:
+  - The lock holds 22 crates, licensed MIT, Apache-2.0, BSD-1-Clause, BSD-3-Clause and Unicode-3.0, none with an
+    advisory and none under two weeks old. The agent's code did not change and its nine tests pass; strict
+    verification still turns the small-order test red when the plain check replaces it. Clippy at 1.87 asked for
+    `is_none_or` in three places (`ops/src/fake.rs`, `agent/src/release.rs`).
+  - Rollback: `git revert`; the code compiles on both lines.
