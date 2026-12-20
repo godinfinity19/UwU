@@ -11,6 +11,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **Rust Agent's core, `runtime/agent` (ADR-183).** A release is begun only when its signature holds over its
+  canonical bytes, it names this server and generation, it has not expired, this agent can run it and its artifact
+  streams to its digest; it is applied by allowlisted actions on named components a step at a time from a journal on
+  the host's disk, so a reboot resumes where it stopped, an unhealthy release rolls back once, and a torn last line is
+  cut off. Only a verified release can be applied, the digest is SHA-256 alone, and a release valid for more than a
+  day is refused. 25 tests; the signature and digest are ports until their crates are approved.
 - **Who holds a server, as one state machine (ADR-182).** `apply` moves a server's authority from managed through a
   handover to self-managed and back through a verified rebuild, only along the plan's diagram: compare-and-set on a
   revision, a generation that only grows, cancel refused past the irreversible point, a drain with an unknown effect

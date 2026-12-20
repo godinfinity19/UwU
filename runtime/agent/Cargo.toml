@@ -1,0 +1,15 @@
+[package]
+name = "uwu-agent"
+version = "0.1.0"
+description = "Rust Agent: applies a signed release to one managed server, only allowlisted actions, and resumes after a reboot (ADR-183)."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# No dependencies until the owner approves each one (project instructions §13): the signature and the digest are
+# ports, and their real adapters wait on a reviewed crate.
+[dependencies]

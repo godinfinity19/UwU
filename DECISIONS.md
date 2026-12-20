@@ -2652,3 +2652,49 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     machine's; the machine only refuses what no one may do.
   - Rollback: `git revert`; nothing calls it yet.
 
+## ADR-183: Rust Agent is its own crate: a signed release, allowlisted actions, a journal that outlives a reboot
+- Date: 2026-12-20
+- Status: accepted (V6 slice 4, `NewVisionRust/MASTER-PLAN.md` §4 `applyRelease` and §8). Built on
+  `claude/new-vision-rust` as `runtime/agent` (`uwu-agent`); it runs on no server yet (`W-221`).
+- Context: a managed server takes the company's releases. Whatever applies them runs as a privileged process on a
+  customer's machine, so it must refuse anything that is not a whole release signed for this server and this
+  generation, must not be able to run anything outside a closed list, and must not be left half applied by a reboot.
+- Decision:
+  - **A crate of its own** in the `runtime/` workspace, no dependency on Rust Ops (two programs, two hosts); its
+    `Generation` is the same fencing token by value. A shared `runtime/protocol` waits until a wire format exists.
+  - **`verify`**: the signature over `Manifest::canonical_bytes` first, so nothing a forged manifest says is believed;
+    then the target server, the expiry, the generation (older is a lost authority, newer one this host was not
+    enrolled for), the agent's version range, and the artifact's digest as it streams. `verify_to_resume` is the same
+    without the expiry: a release begun in time is finished after a reboot, and stops if the authority moved.
+  - **Misuse-resistant by shape** (`sharp-edges`): `verify` returns a `Verified` proof and `next_step` takes nothing
+    else, so an unverified manifest cannot be applied; the digest is SHA-256 and nothing else, so a manifest never
+    chooses a weaker one; a release signed to stay valid for more than a day is refused (`ValidTooLong`), so an old
+    signature cannot be replayed much later.
+  - **Every field is parsed into its own alphabet** (`ReleaseId`, `ServerId`, `Digest`; parse, don't validate), so the
+    signed bytes read one way only and a release id is never a path, a flag or two words.
+  - **Allowlisted actions on named components** (`Install` or `Restart` of the engine, the media service or the vault
+    runtime): there is no command, path or address to send, and each action is idempotent.
+  - **`next_step`** decides from the journal alone: begin, run step k, check health, applied, roll back once to the
+    manifest's last compatible release, wait for a half-applied other release (`Busy`), or a person (a skipped step, a
+    spent rollback). A release is applied only once healthy; nothing loops on its own.
+  - **`FileJournal`** on the host's disk: one line an entry, synced before the agent goes on; a last line a crash cut
+    short is cut off on open; any other unreadable line stops the agent instead of being skipped.
+  - **The signature and the digest are ports** (`Verifier`, `Hasher`): their real adapters need reviewed crates (an
+    Ed25519 verifier, SHA-256), each the owner's word.
+- Alternatives considered:
+  - **Shell commands in the manifest** (what a deploy script does): a signed command is still any command; a closed
+    enum leaves nothing to inject.
+  - **Hand-written SHA-256 or Ed25519 in std**: crypto written from scratch is the sharp edge to avoid; ports now, a
+    reviewed crate later.
+  - **JSON manifests with serde now**: a crate the owner has not approved; the canonical line format is what is
+    signed either way, and a wire decoder maps into these same parsed types.
+  - **An embedded database for the journal (sled, SQLite)**: a crate for an append-only list of a few lines per
+    release; a synced text file with a torn-tail rule is enough and readable by a person on the host.
+- Consequences:
+  - 25 tests (verify 13, install 8, journal 4); seventeen guards removed one at a time, sixteen turned a test red. The
+    one that stays green is the `sync_data` after a write: no test here can cut the power, so that line is held by
+    review (`W-221`).
+  - `npm run runtime:test` checks formatting with `--all`: with two crates in the workspace, `cargo fmt
+    --manifest-path` alone found no target and stopped.
+  - Rollback: `git revert`; nothing runs the agent yet.
+
