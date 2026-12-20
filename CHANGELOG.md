@@ -11,6 +11,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **A package that changes at the end of its paid period, and which installed workflows run (ADR-185, amended with
+  the owner's answers).** A grant event `changed` sets a grant's products and allowance from a moment; `termsAt` reads
+  the last change recorded whose moment has come, and `admit` and `rightsFor` read it. `standings` (replacing `holds`)
+  says for every install whether it runs or why it is paused; when a package holds fewer units than its workflows, the
+  oldest keep their places, ties by id. An install records its id, tier and installed time, and `admit` answers the
+  tier. The tiers hold the owner's 1, 3 and 9 units. 53 tests in `lib/entitlements`, and 29 guards broken one at a
+  time, each turning a test red.
 - **Rust Ops' journal runs on Postgres (ADR-188).** `PostgresJournal`, behind the cargo feature `postgres`, calls
   migration `0033`'s doors as `uwu_ops` over one connection: every call bounded (15 seconds, a statement 5, a lock
   wait 2), never repeated inside the adapter, a connection the database ended made again on the next call, and

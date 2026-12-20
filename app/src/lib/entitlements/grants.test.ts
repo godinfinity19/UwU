@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { foldGrants, rightsFor, type GrantEvent } from './grants';
+import { foldGrants, rightsFor, termsAt, type GrantEvent, type Ledger } from './grants';
 
 /**
  * Who may use which product (V6 slice 5, ADR-184; V6 review R04, R07; `NewVisionRust/MASTER-PLAN.md` §5 step 2): a
@@ -156,5 +156,97 @@ describe('the rights a set of grants gives', () => {
     const ledger = foldGrants([foreignEarly, bundle]);
     expect(rightsFor(ledger, ORG, 'content-repost', NOW).has).toBe(true);
     expect(ledger.conflicts).toEqual([{ key: 'evt-foreign-early', why: 'foreign-grant' }]);
+  });
+});
+
+describe('a change of a grant’s terms', () => {
+  const PERIOD_END = NOW + DAY;
+  const plan: GrantEvent = { ...bundle, products: [], allowance: { ceiling: 'high', units: 9 } };
+  const smaller: GrantEvent = {
+    kind: 'changed',
+    key: 'evt-smaller',
+    org: ORG,
+    grant: 'g-bundle',
+    from: PERIOD_END,
+    products: [],
+    allowance: { ceiling: 'basic', units: 3 },
+  };
+  const allowanceAt = (ledger: Ledger, now: number) => {
+    const grant = ledger.grants.get('g-bundle');
+    return grant === undefined ? undefined : termsAt(grant, now).allowance;
+  };
+
+  it('gives the new terms from the moment they take effect, and the old ones before it', () => {
+    const narrower: GrantEvent = { ...smaller, products: ['content-repost'], allowance: null };
+    const ledger = foldGrants([bundle, narrower]);
+    expect(rightsFor(ledger, ORG, 'daily-report', PERIOD_END - 1).has).toBe(true);
+    expect(rightsFor(ledger, ORG, 'daily-report', PERIOD_END).has).toBe(false);
+    expect(rightsFor(ledger, ORG, 'content-repost', PERIOD_END).has).toBe(true);
+  });
+
+  it('counts a repeated change once, and the same key with another moment or other terms as a conflict', () => {
+    expect(foldGrants([plan, smaller, { ...smaller }]).repeats).toBe(1);
+    expect(foldGrants([plan, smaller, { ...smaller, from: PERIOD_END + 1 }]).conflicts).toEqual([{ key: 'evt-smaller', why: 'key-reused' }]);
+    expect(foldGrants([plan, smaller, { ...smaller, allowance: { ceiling: 'basic', units: 4 } }]).conflicts).toEqual([
+      { key: 'evt-smaller', why: 'key-reused' },
+    ]);
+  });
+
+  it('gives each change from its own moment, and lets a choice recorded later win from its moment on', () => {
+    const nextMonth: GrantEvent = { ...smaller, key: 'evt-next-month', from: PERIOD_END + 30 * DAY, allowance: { ceiling: 'medium', units: 6 } };
+    const keptLarge: GrantEvent = { ...smaller, key: 'evt-kept', allowance: { ceiling: 'high', units: 9 } };
+    const ledger = foldGrants([plan, smaller, nextMonth]);
+    expect(allowanceAt(ledger, PERIOD_END)).toEqual({ ceiling: 'basic', units: 3 });
+    expect(allowanceAt(ledger, PERIOD_END + 30 * DAY)).toEqual({ ceiling: 'medium', units: 6 });
+
+    const changedMind = foldGrants([plan, smaller, nextMonth, keptLarge]);
+    expect(allowanceAt(changedMind, PERIOD_END)).toEqual({ ceiling: 'high', units: 9 });
+    expect(allowanceAt(changedMind, PERIOD_END + 30 * DAY)).toEqual({ ceiling: 'high', units: 9 });
+  });
+
+  it('holds a change that arrives before its grant, and applies it once the grant is recorded', () => {
+    const early = foldGrants([smaller]);
+    expect(early.receipts.get('evt-smaller')?.outcome).toBe('held');
+    expect(early.waiting.get('g-bundle')).toHaveLength(1);
+
+    const ledger = foldGrants([smaller, plan]);
+    expect(allowanceAt(ledger, PERIOD_END - 1)).toEqual({ ceiling: 'high', units: 9 });
+    expect(allowanceAt(ledger, PERIOD_END)).toEqual({ ceiling: 'basic', units: 3 });
+    expect(ledger.waiting.size).toBe(0);
+    expect(ledger.conflicts).toEqual([]);
+  });
+
+  it('lets no organisation change another organisation’s grant, before or after it is recorded', () => {
+    const foreign: GrantEvent = { ...smaller, key: 'evt-foreign', org: OTHER_ORG };
+    for (const events of [[plan, foreign], [foreign, plan]]) {
+      const ledger = foldGrants(events);
+      expect(allowanceAt(ledger, PERIOD_END)).toEqual({ ceiling: 'high', units: 9 });
+      expect(ledger.conflicts).toEqual([{ key: 'evt-foreign', why: 'foreign-grant' }]);
+    }
+  });
+
+  it('changes nothing once a grant is revoked, whether the change arrives before or after its grant', () => {
+    const refund: GrantEvent = { ...revokeBundle };
+    for (const events of [[plan, refund, smaller], [refund, smaller, plan]]) {
+      const ledger = foldGrants(events);
+      expect(allowanceAt(ledger, PERIOD_END)).toEqual({ ceiling: 'high', units: 9 });
+      expect(ledger.conflicts).toEqual([{ key: 'evt-smaller', why: 'already-revoked' }]);
+    }
+  });
+
+  it('refuses a change at a moment that is not whole milliseconds, or with an allowance that is not whole', () => {
+    const bad: GrantEvent[] = [
+      { ...smaller, from: Number.NaN },
+      { ...smaller, from: -1 },
+      { ...smaller, from: PERIOD_END + 0.5 },
+      { ...smaller, allowance: { ceiling: 'basic', units: -1 } },
+      { ...smaller, allowance: { ceiling: 'premium' as 'high', units: 3 } },
+    ];
+    for (const change of bad) {
+      const ledger = foldGrants([plan, change]);
+      expect(ledger.receipts.get('evt-smaller')?.outcome).toBe('refused');
+      expect(ledger.conflicts).toEqual([{ key: 'evt-smaller', why: 'malformed' }]);
+      expect(allowanceAt(ledger, PERIOD_END)).toEqual({ ceiling: 'high', units: 9 });
+    }
   });
 });

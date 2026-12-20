@@ -2838,6 +2838,50 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Still waiting: the owner's numbers and four questions (units held or spent by each run, the units of each tier, a
     standalone product outside a package's ceiling, a smaller package while workflows above its ceiling run), the
     tables, the paid adapter, the sale that writes a grant's terms, and a page.
+- Amended 2026-12-20 (late night, the owner's answers to the night report's questions 1 to 4, "موافق على التوصيات"):
+  **the numbers and the four rules are his now.**
+  - **A workflow holds its units for as long as it stays installed, however often it runs** (question 1); the
+    pressure on a server is the room check's business (`fitsCapacity`).
+  - **1, 3 and 9 units** for the basic, medium and high tiers (question 2), as a start, to be set again once each
+    workflow's load on a server is measured; an install keeps the units it was admitted with, so a new number never
+    stops one already running. A test now pins the three numbers.
+  - **A product sold alone installs above any package's ceiling and holds none of its units** (question 3), as `admit`
+    already did; it still needs room on a server or a server of its own.
+  - **A smaller package runs what it no longer holds to the end of the period paid for, then pauses it with its
+    settings and its units kept, until the organisation moves to a package that holds it or chooses** (question 4).
+    Built as three pieces:
+    - **A grant's terms can change** (`changed`: the products and the allowance from a moment, `from`, usually the end
+      of the paid period from the provider; a larger package at once is the same event with `from` at its moment).
+      The grant keeps its terms in the order they were recorded and `termsAt(grant, now)` reads the last change
+      recorded whose moment has come, so a customer who changes their mind before the period ends leaves only their
+      last choice. A change is fingerprinted like any event, held when it arrives before its grant and applied in
+      order once the grant is recorded, refused when it is another organisation's, when its grant is revoked, or when
+      its moment or allowance is not whole. `admit` and `rightsFor` read the terms in effect.
+    - **`standings` replaces `holds`** (`standing.ts`): every install of the organisation at `now`, running or paused
+      with why (`no-grant`, `revoked`, `ended`, `not-given`, `above-ceiling`, `allowance`, `malformed`). When a
+      package holds fewer units than its workflows, **the oldest keep their places**: in the order they were installed,
+      ties by id, each runs if its tier is within the ceiling and its units fit beside those running before it, so a
+      small one still runs after a larger one that no longer fits.
+    - **`Install` records what it was admitted with**: its id, the tier (`null` for a product its grant names) and the
+      units, and when it was installed; `admit` answers the tier with the grant and the units.
+  - **How the customer chooses:** by removing workflows; a paused one keeps its units, so nothing new is admitted
+    while what is installed holds more than the package gives. The page asks before the period ends (not built).
+- Alternatives considered for question 4, and why not:
+  - **A downgrade as a new grant for the next period:** a provider keeps one subscription id across a plan change, and
+    every install would have to move to the new grant at each renewal.
+  - **A paused workflow gives its units back:** the customer could fill the smaller package with new workflows, and a
+    later upgrade would then pause the newer ones in favour of the older paused ones; and question 1 says a workflow
+    holds its units while it stays installed.
+  - **The workflows that ran before the change keep their places, as stored state:** fair to what was running, but it
+    needs a stored state and a job at each period's end; `standings` stays a pure answer from the grants and the
+    installs, and the oldest-first rule says the same thing in the common case.
+  - **A later change drops the changes scheduled at or after its moment:** the same answer as reading the last change
+    recorded whose moment has come (shown when a mutant that kept them survived), with more code.
+- Consequences of the amendment: 53 tests in `lib/entitlements` (admission 17, grants 22, standing 6, tiers 4,
+  capacity 4; the three `holds` tests became `standing` tests); 29 guards were broken one at a time and each turned
+  a test red, four of them only after a test was added (a change that stops naming a product, a package that stops
+  being one, each package's room apart, the change that `admit` reads). The paid adapter must record a provider's
+  events in the order the provider made them, or a later choice could lose to an earlier one (`W-222`).
   - Rollback: `git revert`; nothing calls it yet.
 
 ## ADR-186: The owner's six crates come in with their first use; Rust Agent's signature and digest first

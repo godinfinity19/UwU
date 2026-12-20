@@ -18,8 +18,9 @@ export type RevokeReason = 'refund' | 'chargeback' | 'withdrawn';
 
 /**
  * What a package lets an organisation choose (ADR-185): any workflow up to the `ceiling` tier, while the units its
- * installed workflows hold stay within `units`. The terms are written into the grant when it is sold, so a later
- * change to a package's terms never changes a grant already given.
+ * installed workflows hold stay within `units`. The terms are written into the grant when it is sold, so the company
+ * changing what a package offers never changes a grant already given; only the organisation's own change of package
+ * does, from the moment the change takes effect (`changed`).
  */
 export type Allowance = { readonly ceiling: TierId; readonly units: number };
 
@@ -37,15 +38,39 @@ export type GrantEvent =
       /** epoch milliseconds, exclusive; `null` while the grant has no end */
       readonly endsAt: number | null;
     }
+  | {
+      /** the grant's terms from `from` on: a smaller package at the end of the period paid for, or a larger one now */
+      readonly kind: 'changed';
+      readonly key: string;
+      readonly org: string;
+      readonly grant: string;
+      /** epoch milliseconds the terms take effect */
+      readonly from: number;
+      readonly products: readonly TemplateId[];
+      readonly allowance: Allowance | null;
+    }
   | { readonly kind: 'revoked'; readonly key: string; readonly org: string; readonly grant: string; readonly reason: RevokeReason };
 
+type Granted = Extract<GrantEvent, { kind: 'granted' }>;
+type Changed = Extract<GrantEvent, { kind: 'changed' }>;
+
 export type Revocation = { readonly reason: RevokeReason; readonly key: string };
+
+/** What a grant gives from a moment on; `from` is `null` for the terms it was granted with. */
+export type Terms = {
+  readonly from: number | null;
+  readonly products: readonly TemplateId[];
+  readonly allowance: Allowance | null;
+};
+
+/** Terms a change set, which always take effect at a moment. */
+type Change = Terms & { readonly from: number };
 
 export type Grant = {
   readonly id: string;
   readonly org: string;
-  readonly products: readonly TemplateId[];
-  readonly allowance: Allowance | null;
+  /** the terms it was granted with, then every change in the order it was recorded */
+  readonly terms: readonly [Terms, ...Terms[]];
   readonly source: GrantSource;
   readonly endsAt: number | null;
   readonly grantedBy: string;
@@ -61,13 +86,15 @@ export type Conflict = {
   readonly why: 'key-reused' | 'foreign-grant' | 'grant-exists' | 'already-revoked' | 'malformed';
 };
 
-/** A revoke that arrived before its grant, waiting to be applied when the grant is recorded. */
-export type HeldRevoke = { readonly org: string; readonly revocation: Revocation };
+/** A revoke or a change that arrived before its grant, waiting to be applied, in order, when the grant is recorded. */
+export type Held =
+  | { readonly kind: 'revoked'; readonly org: string; readonly revocation: Revocation }
+  | { readonly kind: 'changed'; readonly org: string; readonly key: string; readonly terms: Change };
 
 export type Ledger = {
   readonly grants: ReadonlyMap<string, Grant>;
   readonly receipts: ReadonlyMap<string, Receipt>;
-  readonly waiting: ReadonlyMap<string, readonly HeldRevoke[]>;
+  readonly waiting: ReadonlyMap<string, readonly Held[]>;
   /** identical deliveries of an event already recorded */
   readonly repeats: number;
   readonly conflicts: readonly Conflict[];
@@ -78,31 +105,55 @@ export type Rights = { readonly has: boolean; readonly through: readonly string[
 type Fold = {
   grants: Map<string, Grant>;
   receipts: Map<string, Receipt>;
-  waiting: Map<string, HeldRevoke[]>;
+  waiting: Map<string, Held[]>;
   repeats: number;
   conflicts: Conflict[];
 };
 
-function productsOf(event: Extract<GrantEvent, { kind: 'granted' }>): TemplateId[] {
+function productsOf(event: Granted | Changed): TemplateId[] {
   return [...new Set(event.products)].sort();
+}
+
+function termsOf(event: Granted | Changed): Terms {
+  return { from: event.kind === 'changed' ? event.from : null, products: productsOf(event), allowance: event.allowance };
 }
 
 function fingerprintOf(event: GrantEvent): string {
   if (event.kind === 'revoked') return JSON.stringify([event.kind, event.org, event.grant, event.reason]);
   const terms = event.allowance === null ? null : [event.allowance.ceiling, event.allowance.units];
-  return JSON.stringify([event.kind, event.org, event.grant, productsOf(event), terms, event.source, event.endsAt]);
+  const head = [event.kind, event.org, event.grant, productsOf(event), terms];
+  return JSON.stringify(event.kind === 'changed' ? [...head, event.from] : [...head, event.source, event.endsAt]);
 }
 
-/** Splits the revokes that arrived before their grant: the first from the grant's own organisation applies. */
-function claimHeld(fold: Fold, grant: string, org: string): Revocation | null {
-  let revocation: Revocation | null = null;
-  for (const held of fold.waiting.get(grant) ?? []) {
-    if (held.org !== org) fold.conflicts.push({ key: held.revocation.key, why: 'foreign-grant' });
-    else if (revocation !== null) fold.conflicts.push({ key: held.revocation.key, why: 'already-revoked' });
-    else revocation = held.revocation;
+function withTerms(grant: Grant, change: Change): Grant {
+  return { ...grant, terms: [...grant.terms, change] };
+}
+
+/**
+ * The terms `grant` gives at `now`: those of the last change recorded whose moment has come, or the terms it was
+ * granted with. A change recorded later wins from its own moment on, so a customer who changes their mind before the
+ * period ends, or takes a larger package at once, leaves only their last choice.
+ */
+export function termsAt(grant: Grant, now: number): Terms {
+  let inEffect = grant.terms[0];
+  for (const terms of grant.terms) if (terms.from === null || terms.from <= now) inEffect = terms;
+  return inEffect;
+}
+
+/**
+ * Applies, in the order they arrived, the revokes and changes that came before their grant: only its own
+ * organisation's count, the first revoke wins, and nothing changes a grant after it is revoked.
+ */
+function applyHeld(fold: Fold, grant: Grant): Grant {
+  let applied = grant;
+  for (const held of fold.waiting.get(grant.id) ?? []) {
+    const key = held.kind === 'revoked' ? held.revocation.key : held.key;
+    if (held.org !== grant.org) fold.conflicts.push({ key, why: 'foreign-grant' });
+    else if (applied.revoked !== null) fold.conflicts.push({ key, why: 'already-revoked' });
+    else applied = held.kind === 'revoked' ? { ...applied, revoked: held.revocation } : withTerms(applied, held.terms);
   }
-  fold.waiting.delete(grant);
-  return revocation;
+  fold.waiting.delete(grant.id);
+  return applied;
 }
 
 /** Whole units under a known tier: a package that is anything else gives nothing rather than unlimited room. */
@@ -110,7 +161,7 @@ function isWholeAllowance(allowance: Allowance): boolean {
   return Number.isSafeInteger(allowance.units) && allowance.units >= 0 && rankOf(allowance.ceiling) >= 0;
 }
 
-function applyGranted(fold: Fold, event: Extract<GrantEvent, { kind: 'granted' }>): Receipt['outcome'] {
+function applyGranted(fold: Fold, event: Granted): Receipt['outcome'] {
   if (event.allowance !== null && !isWholeAllowance(event.allowance)) {
     fold.conflicts.push({ key: event.key, why: 'malformed' });
     return 'refused';
@@ -120,32 +171,57 @@ function applyGranted(fold: Fold, event: Extract<GrantEvent, { kind: 'granted' }
     fold.conflicts.push({ key: event.key, why: existing.org === event.org ? 'grant-exists' : 'foreign-grant' });
     return 'refused';
   }
-  fold.grants.set(event.grant, {
+  const granted: Grant = {
     id: event.grant,
     org: event.org,
-    products: productsOf(event),
-    allowance: event.allowance,
+    terms: [termsOf(event)],
     source: event.source,
     endsAt: event.endsAt,
     grantedBy: event.key,
-    revoked: claimHeld(fold, event.grant, event.org),
-  });
+    revoked: null,
+  };
+  fold.grants.set(event.grant, applyHeld(fold, granted));
+  return 'applied';
+}
+
+function hold(fold: Fold, grant: string, held: Held): Receipt['outcome'] {
+  fold.waiting.set(grant, [...(fold.waiting.get(grant) ?? []), held]);
+  return 'held';
+}
+
+function applyChanged(fold: Fold, event: Changed): Receipt['outcome'] {
+  const isWhole = event.allowance === null || isWholeAllowance(event.allowance);
+  if (!Number.isSafeInteger(event.from) || event.from < 0 || !isWhole) {
+    fold.conflicts.push({ key: event.key, why: 'malformed' });
+    return 'refused';
+  }
+  const terms: Change = { ...termsOf(event), from: event.from };
+  const existing = fold.grants.get(event.grant);
+  if (existing === undefined) return hold(fold, event.grant, { kind: 'changed', org: event.org, key: event.key, terms });
+  if (existing.org !== event.org || existing.revoked !== null) {
+    fold.conflicts.push({ key: event.key, why: existing.org !== event.org ? 'foreign-grant' : 'already-revoked' });
+    return 'refused';
+  }
+  fold.grants.set(event.grant, withTerms(existing, terms));
   return 'applied';
 }
 
 function applyRevoked(fold: Fold, event: Extract<GrantEvent, { kind: 'revoked' }>): Receipt['outcome'] {
   const revocation: Revocation = { reason: event.reason, key: event.key };
   const existing = fold.grants.get(event.grant);
-  if (existing === undefined) {
-    fold.waiting.set(event.grant, [...(fold.waiting.get(event.grant) ?? []), { org: event.org, revocation }]);
-    return 'held';
-  }
+  if (existing === undefined) return hold(fold, event.grant, { kind: 'revoked', org: event.org, revocation });
   if (existing.org !== event.org || existing.revoked !== null) {
     fold.conflicts.push({ key: event.key, why: existing.org !== event.org ? 'foreign-grant' : 'already-revoked' });
     return 'refused';
   }
   fold.grants.set(event.grant, { ...existing, revoked: revocation });
   return 'applied';
+}
+
+function applyEvent(fold: Fold, event: GrantEvent): Receipt['outcome'] {
+  if (event.kind === 'granted') return applyGranted(fold, event);
+  if (event.kind === 'changed') return applyChanged(fold, event);
+  return applyRevoked(fold, event);
 }
 
 /**
@@ -162,7 +238,7 @@ export function foldGrants(events: readonly GrantEvent[]): Ledger {
       else fold.conflicts.push({ key: event.key, why: 'key-reused' });
       continue;
     }
-    const outcome = event.kind === 'granted' ? applyGranted(fold, event) : applyRevoked(fold, event);
+    const outcome = applyEvent(fold, event);
     fold.receipts.set(event.key, { outcome, fingerprint });
   }
   return fold;
@@ -172,7 +248,7 @@ export function foldGrants(events: readonly GrantEvent[]): Ledger {
 export function rightsFor(ledger: Ledger, org: string, product: TemplateId, now: number): Rights {
   const through = [...ledger.grants.values()]
     .filter((grant) => grant.org === org && grant.revoked === null && (grant.endsAt === null || now < grant.endsAt))
-    .filter((grant) => grant.products.includes(product))
+    .filter((grant) => termsAt(grant, now).products.includes(product))
     .map((grant) => grant.id);
   return { has: through.length > 0, through };
 }

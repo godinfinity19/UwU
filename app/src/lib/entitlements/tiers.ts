@@ -7,9 +7,10 @@ export const TIER_ORDER = ['basic', 'medium', 'high'] as const;
 export type TierId = (typeof TIER_ORDER)[number];
 
 /**
- * What a workflow of each tier holds of a package's allowance while it stays installed. A medium workflow holds what
- * three basic ones do, from the owner's own example (two medium workflows or six basic ones for one price); the
- * high tier's number is a proposal until the owner sets it (`W-222`).
+ * What a workflow of each tier holds of a package's allowance while it stays installed, however often it runs. A
+ * medium workflow holds what three basic ones do, from the owner's own example (two medium workflows or six basic ones
+ * for one price). The owner set 1, 3 and 9 on 2026-12-20 as a start, to be set again once each workflow's load on a
+ * server is measured; an install keeps the units it was admitted with, so a new number never stops one already running.
  */
 export const TIER_UNITS: Readonly<Record<TierId, number>> = { basic: 1, medium: 3, high: 9 };
 

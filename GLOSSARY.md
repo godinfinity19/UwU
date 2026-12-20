@@ -215,8 +215,16 @@ The highest tier a package opens; a workflow above it needs a larger package or 
 _Avoid_: max tier, level
 
 **Allowance**:
-A package's number of units; an installed workflow holds its tier's units for as long as it stays installed and gives them back when it is removed.
+A package's number of units; an installed workflow holds its tier's units for as long as it stays installed, running or paused, and gives them back when it is removed.
 _Avoid_: credits (credits are spent by each run), quota, balance
+
+**Change of terms**:
+A grant's products and allowance from a moment on: a smaller package from the end of the period already paid for, or a larger one at once; the last change recorded wins from its own moment.
+_Avoid_: migration, plan switch
+
+**Paused install**:
+An install its grant does not let run at this moment: it stays installed with its settings and keeps its units, and runs again when the organization moves to a package that holds it or removes others to make room.
+_Avoid_: suspended, disabled, uninstalled
 
 **Revoke**:
 What a refund, a chargeback or the company's withdrawal does to one grant: it stops giving rights and stays on record with its reason; it never touches a server and never another organization's grant.
