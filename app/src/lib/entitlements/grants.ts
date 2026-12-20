@@ -48,7 +48,8 @@ export type Conflict = {
   readonly why: 'key-reused' | 'foreign-grant' | 'grant-exists' | 'already-revoked';
 };
 
-type HeldRevoke = { readonly org: string; readonly revocation: Revocation };
+/** A revoke that arrived before its grant, waiting to be applied when the grant is recorded. */
+export type HeldRevoke = { readonly org: string; readonly revocation: Revocation };
 
 export type Ledger = {
   readonly grants: ReadonlyMap<string, Grant>;

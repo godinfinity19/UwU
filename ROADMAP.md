@@ -56,7 +56,8 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | Skills catalogue and the one-thread rule (ADR-175, ADR-176) | (9:52) (يوم 20 شهر 12) | (9:58) (يوم 20 شهر 12) |
 | V5 first slices: Rust in the graph gate, the 201st automation, the job's hold, Rust Ops' planner (PR #130) | (9:58) (يوم 20 شهر 12) | (10:14) (يوم 20 شهر 12) |
 | V5 next: the journal on Postgres and the runner (R2, R3), after the owner's answers | | waits |
-| NewVisionRust: watch for the plan, the skills gate (ADR-179), then the plan's build with Rust first (branch `claude/new-vision-rust`, stacked on PR #130) | (10:17) (يوم 20 شهر 12) | open |
+| NewVisionRust: watch for the plan, the skills gate (ADR-179), then the plan's build with Rust first (branch `claude/new-vision-rust`, stacked on PR #130) | (10:17) (يوم 20 شهر 12) | (11:30) (يوم 20 شهر 12) |
+| V6 next: crates for the real adapters, the rights tables, the agent's executor, after the owner's four answers | | waits |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 

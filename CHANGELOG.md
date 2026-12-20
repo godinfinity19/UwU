@@ -16,7 +16,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   another organisation holds is refused, a revoked grant never reopens, and a revoke that overtakes its grant is held
   so the grant is born revoked. `rightsFor` answers through which grants an organisation may use a product, so
   revoking a bundle keeps a direct grant of the same product. `fitsCapacity` fits a release's profile beside what is
-  installed in whole units and names every resource that would run out. Pure code with 18 tests; no table, adapter or
+  installed in whole units and names every resource that would run out. The ledger also lists the revokes still
+  waiting for their grant. Pure code with 18 tests; no table, adapter or
   page calls it until the owner settles the model.
 - **Rust Agent's core, `runtime/agent` (ADR-183).** A release is begun only when its signature holds over its
   canonical bytes, it names this server and generation, it has not expired, this agent can run it and its artifact

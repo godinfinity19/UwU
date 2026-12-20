@@ -17538,3 +17538,107 @@ entries:
     evidence: >-
       docs/plans/2026-12-20-v5-rust.md.
 ```
+
+## 2026-12-20 · claude/new-vision-rust · V6 slices 1 to 5, Rust first
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Every commit names the skills it loaded in a Skills trailer, checked by memory-check against the change's kind.
+    why: >-
+      The owner ordered skills used at every step; a trailer written at commit time and checked against the files is
+      evidence a report written afterwards cannot be.
+    evidence: >-
+      ADR-179; scripts/skill-gate.mjs and its tests; the pre-push gate refused nothing on this branch.
+  - kind: decision
+    what: >-
+      Reviewed the V6 plan against the code before building, eighteen verdicts, four owner questions in one list.
+    why: >-
+      The plan came from another model; a claim about this code is a claim until the tree is read.
+    evidence: >-
+      docs/research/2026-12-20-v6-review.ar.md.
+  - kind: decision
+    what: >-
+      Rust Ops' intents live in Postgres (migration 0033) and the database itself refuses a second order of a server.
+    why: >-
+      Ordering a server costs money and cannot be taken back; a planner bug must hit a constraint, not a provider.
+    evidence: >-
+      ADR-180; 19 SQL tests on PGlite; scripts/sql-race/ops-journal.sh on PostgreSQL 16, three races, each broken on
+      purpose once.
+  - kind: decision
+    what: >-
+      The reconciler is proven by a seeded deterministic simulation with rivals, deaths, lost answers and late orders.
+    why: >-
+      Example tests passed while three mutants survived; only interleavings reach the second-order cases.
+    evidence: >-
+      ADR-181; runtime/ops/tests/simulation.rs, 400 seeds; seed 55 found a double order, seed 129 a convergence
+      before a late order showed.
+  - kind: mistake
+    what: >-
+      Wrote the slice 2 journal and reconciler code before their tests.
+    why: >-
+      Hurry to reach the simulation; the order of tdd was skipped and caught at review.
+    evidence: >-
+      ISSUES ME-249.
+  - kind: mistake
+    what: >-
+      Built the once-only order rule per generation and tested it on a fake provider that showed orders at once.
+    why: >-
+      An order a new authority cannot see yet is still an order; a kind fake hid it until the simulation added late
+      orders.
+    evidence: >-
+      ISSUES ME-250; ops_intents_accepted_once and the any-generation done check, test-first.
+  - kind: decision
+    what: >-
+      Who holds a server is one state machine, every stage checked against every event.
+    why: >-
+      A handover and a restore cross an irreversible point; 280 pairs leave no transition to chance.
+    evidence: >-
+      ADR-182; runtime/ops/tests/authority.rs, 10 tests; nine mutations, all red.
+  - kind: decision
+    what: >-
+      Rust Agent applies only a Verified release by allowlisted actions from a synced journal with a torn-tail rule.
+    why: >-
+      It runs privileged on a customer's machine; a signed shell command is still any command.
+    evidence: >-
+      ADR-183; 25 tests; sixteen of seventeen mutations red, the fsync line held by review (W-221).
+  - kind: rejected
+    what: >-
+      Hand-written Ed25519 or SHA-256, serde, tokio or a Postgres client in this branch.
+    why: >-
+      Each is a crate or hand-rolled crypto; crates need the owner's word, so the signature and digest are ports.
+    evidence: >-
+      ADR-183 alternatives; owner question 1 in the V6 review.
+  - kind: decision
+    what: >-
+      Rights are a fold over grant events in TypeScript, a revoke that overtakes its grant is held, and a grant never
+      touches a server.
+    why: >-
+      Delivery is at least once with no order; a refund before its purchase must not leave the purchase granting, and
+      the dashboard reads rights beside can().
+    evidence: >-
+      ADR-184; 18 tests; twenty mutations red, one only after a test for two early revokes was added.
+  - kind: rejected
+    what: >-
+      Tables, a payment source or a page for rights in this slice.
+    why: >-
+      The commercial model is the owner's question 2; the pure fold holds whatever he decides.
+    evidence: >-
+      W-222.
+  - kind: deviation
+    what: >-
+      Reviewed the whole diff inline instead of with the code-review skill's two sub-agents.
+    why: >-
+      ADR-176 and the coordinator forbid sub-agents; house rules win where a skill disagrees.
+    evidence: >-
+      The review found W-223, the service role's direct write past the 0033 doors.
+  - kind: measurement
+    what: >-
+      Gates on the last commit of the build.
+    why: >-
+      Nothing is called working without its run.
+    evidence: >-
+      npm test 263 files, 2841 tests; typecheck and lint clean; runtime:test green after slice 4; SQL harness 131
+      tests; memory:strict clean; gitleaks clean on every commit.
+```
