@@ -2698,3 +2698,50 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     --manifest-path` alone found no target and stopped.
   - Rollback: `git revert`; nothing runs the agent yet.
 
+
+## ADR-184: Rights are a fold over grant events, and a grant never touches a server
+- Date: 2026-12-20
+- Status: accepted (V6 slice 5, `NewVisionRust/MASTER-PLAN.md` §5 `recordGrant` and `rightsFor`, V6 review R04
+  and R07). Built on `claude/new-vision-rust` as `app/src/lib/entitlements/` with no table, adapter or caller: the
+  commercial model is the owner's question 2 in `docs/research/2026-12-20-v6-review.ar.md` (`W-222`).
+- Context: a product may be sold alone, inside a bundle, or both at once, and a refund, a chargeback or a replayed
+  provider event must neither leave a right standing nor order a second server. Whatever the owner decides about
+  prices, the same history of grant events has to give the same rights every time it is read.
+- Decision:
+  - **A right is derived, never stored**: `foldGrants` reads the grant events in the order they were recorded and
+    `rightsFor(org, product, now)` answers through which grants an organisation may use a product. A right holds while
+    any unrevoked grant covering the product has not reached its end (the end is exclusive); revoking a bundle leaves
+    a direct grant of the same product standing.
+  - **Every event has a key and a fingerprint** over its contents (the products as a set): the same key with the same
+    contents is a repeat and changes nothing; the same key with other contents is a conflict and changes nothing.
+  - **A grant id is one namespace across organisations**, as a provider's subscription id is: an event naming a grant
+    another organisation holds is refused and recorded (`foreign-grant`), so a misrouted event shows instead of
+    granting or revoking anyone. A grant id is used once: a second grant under it is refused (`grant-exists`), so a
+    refunded grant is never reopened, whether its first event is replayed or a new key carries it.
+  - **A revoke that arrives before its grant is held, and the grant is born revoked** (remove wins): delivery is at
+    least once with no order, and a refund that overtook its purchase must not leave the purchase granting. A held
+    revoke from another organisation never blocks the grant and is recorded when the grant arrives.
+  - **Revoked grants stay with their reason and the key of the event that revoked them**, so a refund leaves a record.
+  - **Room on a server is a separate pure check** (`fitsCapacity`): a release's profile fits beside what is installed
+    only while every resource has room, in whole units (thousandths of a core, mebibytes, stages at once) so a sum is
+    exact; a shortage names every resource that would run out, and a profile that is not whole and non-negative fits
+    nowhere. Nothing about a grant orders, resizes or charges for a server.
+  - **The only source is `test`.** A paid source, the tables, the adapter and its zod parse at the boundary wait for
+    the owner's decision on the model.
+- Alternatives considered:
+  - **A table of current rights updated in place**: one row per organisation and product loses which grant gave the
+    right, so revoking a bundle cannot know a direct grant still holds, and a replayed purchase after a refund grants
+    again.
+  - **Refusing a revoke for a grant not seen yet**: simpler, and a refund delivered before its purchase would leave
+    the purchase granting forever.
+  - **Grant ids scoped per organisation**: a misrouted event would quietly create a second grant instead of showing.
+  - **The fold in Rust beside Rust Ops**: rights are read by the dashboard next to `can()`, in TypeScript; nothing in
+    Rust reads them, and a second language for one question would be two answers to keep equal.
+  - **CPU as a fraction of a core**: a sum of fractions in floating point is not exact, and a fit decided by rounding
+    is room that is not there.
+- Consequences:
+  - 18 tests (grants 14, capacity 4); twenty guards removed one at a time, each turned a test red, one of them only
+    after a test for two early revokes of the same grant was added.
+  - `foldGrants` reads the whole history it is given: when grants have a table, it reads one organisation's events,
+    bounded, or the fold moves into SQL with the same tests (`W-222`).
+  - Rollback: `git revert`; nothing calls it yet.

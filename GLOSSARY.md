@@ -88,6 +88,14 @@ The customer installs the engine on a fresh server the company provides, and can
 The company that servers are rented from; Contabo first.
 _Avoid_: provider (that word belongs to capability slots)
 
+**Allocation**:
+One server slot an organization holds, ordered once and ended once; products are installed onto it and share it while it has room.
+_Avoid_: subscription, plan (a server is not a product)
+
+**Room**:
+What is left of an allocation's processor, memory, scratch space and simultaneous stages after the products installed on it; a product fits only where every one of them has room.
+_Avoid_: quota, capacity plan
+
 **Add-on**:
 A heavy tool, such as video processing or a headless browser, installed on a customer's server only when one of its workflows needs it.
 _Avoid_: plugin, extension
@@ -175,6 +183,24 @@ _Avoid_: retry, back-off
 **Poster**:
 The one picture a clip shows before it plays, taken at the moment its presenter looks best; a cover is what a platform is given, and a poster is not one.
 _Avoid_: thumbnail, cover
+
+### Rights
+
+**Grant**:
+The record that gives an organization the use of one product or a bundle of them, with where it came from and when it ends; it is kept after it ends or is revoked, so its history stays.
+_Avoid_: licence, purchase, subscription
+
+**Right**:
+An organization's use of one product at one moment, held through every grant that covers it, unrevoked and not yet ended; losing one grant keeps the right while another still holds it.
+_Avoid_: access, permission (permissions belong to roles)
+
+**Bundle**:
+A grant that covers several products at once; revoking it leaves the products another grant covers.
+_Avoid_: package, tier
+
+**Revoke**:
+What a refund, a chargeback or the company's withdrawal does to one grant: it stops giving rights and stays on record with its reason; it never touches a server and never another organization's grant.
+_Avoid_: delete, cancel (a cancelled grant still runs to its end)
 
 ### States
 
