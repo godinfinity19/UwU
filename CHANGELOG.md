@@ -11,6 +11,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **A package's allowance and ceiling, and which workflow may be installed next (ADR-185).** Tiers rank the
+  company's workflows (basic, medium, high; a medium workflow holds what three basic ones do). A grant may carry an
+  allowance, a ceiling tier and units, counted in its fingerprint and refused when it is not whole. `admit` takes a
+  grant that names the product first, then the package with the lowest ceiling that opens its tier and still holds its
+  units, and says why it refuses; `holds` says whether an installed workflow keeps its right. Pure code, 37 tests in
+  `lib/entitlements`; no table, adapter or page calls it, and the numbers wait on the owner.
 - **Rights as a fold over grant events, and room on a server as its own check (ADR-184).** `foldGrants` reads grant
   events in order: a repeated event changes nothing, a key reused for other contents is a conflict, a grant id
   another organisation holds is refused, a revoked grant never reopens, and a revoke that overtakes its grant is held

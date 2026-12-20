@@ -1,5 +1,7 @@
 import type { TemplateId } from '@/lib/templates/catalog';
 
+import { rankOf, type TierId } from './tiers';
+
 /**
  * Who may use which product (V6 slice 5, ADR-184): a fold over grant events in the order they were recorded, pure, so
  * the same history always gives the same rights. It decides rights only. Nothing here orders, resizes or cancels a
@@ -14,13 +16,23 @@ import type { TemplateId } from '@/lib/templates/catalog';
 export type GrantSource = 'test';
 export type RevokeReason = 'refund' | 'chargeback' | 'withdrawn';
 
+/**
+ * What a package lets an organisation choose (ADR-185): any workflow up to the `ceiling` tier, while the units its
+ * installed workflows hold stay within `units`. The terms are written into the grant when it is sold, so a later
+ * change to a package's terms never changes a grant already given.
+ */
+export type Allowance = { readonly ceiling: TierId; readonly units: number };
+
 export type GrantEvent =
   | {
       readonly kind: 'granted';
       readonly key: string;
       readonly org: string;
       readonly grant: string;
+      /** products given by name: one bought alone, a bundle, or those a package gives outright */
       readonly products: readonly TemplateId[];
+      /** a package's choice, or `null` for a grant that gives only the products it names */
+      readonly allowance: Allowance | null;
       readonly source: GrantSource;
       /** epoch milliseconds, exclusive; `null` while the grant has no end */
       readonly endsAt: number | null;
@@ -33,6 +45,7 @@ export type Grant = {
   readonly id: string;
   readonly org: string;
   readonly products: readonly TemplateId[];
+  readonly allowance: Allowance | null;
   readonly source: GrantSource;
   readonly endsAt: number | null;
   readonly grantedBy: string;
@@ -45,7 +58,7 @@ export type Receipt = { readonly outcome: 'applied' | 'held' | 'refused'; readon
 
 export type Conflict = {
   readonly key: string;
-  readonly why: 'key-reused' | 'foreign-grant' | 'grant-exists' | 'already-revoked';
+  readonly why: 'key-reused' | 'foreign-grant' | 'grant-exists' | 'already-revoked' | 'malformed';
 };
 
 /** A revoke that arrived before its grant, waiting to be applied when the grant is recorded. */
@@ -75,9 +88,9 @@ function productsOf(event: Extract<GrantEvent, { kind: 'granted' }>): TemplateId
 }
 
 function fingerprintOf(event: GrantEvent): string {
-  return event.kind === 'granted'
-    ? JSON.stringify([event.kind, event.org, event.grant, productsOf(event), event.source, event.endsAt])
-    : JSON.stringify([event.kind, event.org, event.grant, event.reason]);
+  if (event.kind === 'revoked') return JSON.stringify([event.kind, event.org, event.grant, event.reason]);
+  const terms = event.allowance === null ? null : [event.allowance.ceiling, event.allowance.units];
+  return JSON.stringify([event.kind, event.org, event.grant, productsOf(event), terms, event.source, event.endsAt]);
 }
 
 /** Splits the revokes that arrived before their grant: the first from the grant's own organisation applies. */
@@ -92,7 +105,16 @@ function claimHeld(fold: Fold, grant: string, org: string): Revocation | null {
   return revocation;
 }
 
+/** Whole units under a known tier: a package that is anything else gives nothing rather than unlimited room. */
+function isWholeAllowance(allowance: Allowance): boolean {
+  return Number.isSafeInteger(allowance.units) && allowance.units >= 0 && rankOf(allowance.ceiling) >= 0;
+}
+
 function applyGranted(fold: Fold, event: Extract<GrantEvent, { kind: 'granted' }>): Receipt['outcome'] {
+  if (event.allowance !== null && !isWholeAllowance(event.allowance)) {
+    fold.conflicts.push({ key: event.key, why: 'malformed' });
+    return 'refused';
+  }
   const existing = fold.grants.get(event.grant);
   if (existing !== undefined) {
     fold.conflicts.push({ key: event.key, why: existing.org === event.org ? 'grant-exists' : 'foreign-grant' });
@@ -102,6 +124,7 @@ function applyGranted(fold: Fold, event: Extract<GrantEvent, { kind: 'granted' }
     id: event.grant,
     org: event.org,
     products: productsOf(event),
+    allowance: event.allowance,
     source: event.source,
     endsAt: event.endsAt,
     grantedBy: event.key,

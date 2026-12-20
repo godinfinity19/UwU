@@ -2757,3 +2757,67 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - `foldGrants` reads the whole history it is given: when grants have a table, it reads one organisation's events,
     bounded, or the fold moves into SQL with the same tests (`W-222`).
   - Rollback: `git revert`; nothing calls it yet.
+
+## ADR-185: A package is an allowance of units under a ceiling tier, written into its grant, beside products sold alone
+- Date: 2026-12-20
+- Status: accepted for the model, the owner's answer of 2026-12-20 to question 2 of
+  `docs/research/2026-12-20-v6-review.ar.md` ("the hybrid (C) … a separate product and a package together, exactly in
+  Higgsfield's style"); the numbers are proposals until he sets them (`W-222`). Built on `claude/new-vision-rust` as
+  `app/src/lib/entitlements/tiers.ts` and `admission.ts` over ADR-184, with no table, adapter or caller.
+- Context: the owner's words, 2026-12-20: the company ranks its workflows and prices the ranks; a small package never
+  opens a workflow of a higher tier (his example: a "buy one, get one free" where the free pair is taken from the dearer
+  shelf); a customer with a large package may prefer six small workflows to two medium ones; and a product may also be
+  sold alone. ADR-103 already gave every workflow a minimum plan, ADR-040 made a plan an allowance with one number
+  enforced, and ADR-184 made rights a fold over grant events with room on a server as its own check. Higgsfield, which
+  he named, sells monthly plans with a credit allowance, opens more models on higher plans and prices each model in its
+  own number of credits (its pricing pages, read through search on 2026-12-20).
+- Decision:
+  - **Tiers are the company's ranking, lowest first** (`TIER_ORDER`: basic, medium, high), and a workflow holds its
+    tier's whole units for as long as it stays installed (`TIER_UNITS`): a medium workflow holds what three basic ones
+    do, from the owner's own example; the high tier's 9 is a proposal. A higher tier always holds more than a lower one,
+    and a test keeps it so.
+  - **A package is a grant with an allowance**: a ceiling tier and a number of units (`Allowance`), written into the
+    grant event when it is sold and counted in its fingerprint, so a later change to a package's terms never changes a
+    grant already given, and the same key sent with other terms is a conflict. The fold refuses an allowance that is
+    not whole units under a known tier (`malformed`): an infinite one would be unlimited room.
+  - **A grant names products, carries an allowance, or both**: a standalone product names one, a bundle several, a
+    package carries an allowance, and a package may also give some products outright, as Higgsfield's plans give some
+    models without credits. The field is required, and `null` says the grant names products only.
+  - **`admit` decides one more install.** A grant that names the product comes first: it gives one install of each
+    product it names, spends nothing and ignores every package's ceiling. Then the package with the lowest ceiling that
+    opens the product's tier and still holds its units, ties in grant order, so a higher ceiling keeps its units for
+    what only it opens. A product the company has not ranked is never taken by a package. A refusal says why:
+    `no-right`, `installed`, `unranked`, `above-ceiling`, `allowance`, or `malformed` when an install under the package
+    carries units that are not whole, so a corrupted record never makes room.
+  - **An install keeps what it was admitted with** (`Install`: the product, the grant it draws on, the units it holds),
+    so a later re-ranking never stops a workflow already running, and removing it gives its units back. **`holds`** says
+    whether it keeps its right: its grant is the organisation's, unrevoked, not ended, and names it or is a package. A
+    refunded package stops its workflows and leaves a standalone product running; installing one again under another
+    grant is a new admission.
+  - **Room stays a separate check** (`fitsCapacity`, ADR-184): a package's server is an allocation its sale orders,
+    never the grant; units are the commercial share and room the physical one, and an install needs both.
+- Alternatives considered:
+  - **Credits spent by each run, as Higgsfield does:** a workflow on a customer's own server costs us the server, not
+    the run, so metering runs would charge for what costs nothing and need a meter in every engine. The part of our cost
+    that grows with runs is the writer's model calls on our key (ADR-150), which can have its own allowance if it ever
+    needs one. Kept as the owner's first question.
+  - **A fixed list of workflows per package, or a count per tier:** neither lets a customer trade one medium workflow
+    for three basic ones, which is the owner's own example.
+  - **Package terms read by id from a registry of packages:** one edit would change every customer's package at once,
+    mid-month. The grant keeps what was sold.
+  - **Units alone, with no ceiling:** a package with many units would open a high workflow, the case the owner refused.
+  - **Packages in grant order:** a basic workflow could spend a high package's units while a basic package sat empty,
+    and the high workflow that only that package opens would then be refused.
+  - **The allowance as an optional field:** an event builder that forgot it would give a package nothing, silently.
+  - **Ranks in the template catalogue now:** no template is built or sold, so every rank would be `null`. The ranking
+    is passed in (`tiers`) and moves into the catalogue's entry with the first template sold.
+- Consequences:
+  - 37 tests in `lib/entitlements` (admission 15, grants 15, tiers 3, capacity 4). 28 guards were removed one at a time
+    and each turned a test red, three of them only after a test was added: a package counts only the installs under it, a
+    bundle gives one install of each product, and a named product's refusal outranks a package's.
+  - Two admissions that read the same installs can both take the last units. Whoever records an install does it as a
+    compare-and-set on the organisation's installs, or in a serializable transaction, tested by two at once (`W-222`).
+  - Still waiting: the owner's numbers and four questions (units held or spent by each run, the units of each tier, a
+    standalone product outside a package's ceiling, a smaller package while workflows above its ceiling run), the
+    tables, the paid adapter, the sale that writes a grant's terms, and a page.
+  - Rollback: `git revert`; nothing calls it yet.

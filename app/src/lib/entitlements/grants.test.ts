@@ -21,6 +21,7 @@ const bundle: GrantEvent = {
   org: ORG,
   grant: 'g-bundle',
   products: ['content-repost', 'daily-report'],
+  allowance: null,
   source: 'test',
   endsAt: null,
 };
@@ -31,6 +32,7 @@ const direct: GrantEvent = {
   org: ORG,
   grant: 'g-direct',
   products: ['content-repost'],
+  allowance: null,
   source: 'test',
   endsAt: null,
 };
@@ -64,6 +66,18 @@ describe('the rights a set of grants gives', () => {
     const ledger = foldGrants([bundle, reordered]);
     expect(ledger.repeats).toBe(1);
     expect(ledger.conflicts).toEqual([]);
+  });
+
+  it('counts a package’s terms as part of its event, so other terms under the same key are a conflict', () => {
+    const terms: GrantEvent = { ...bundle, products: [], allowance: { ceiling: 'medium', units: 6 } };
+    expect(foldGrants([terms, { ...terms }]).repeats).toBe(1);
+    expect(foldGrants([terms, { ...terms, allowance: { ceiling: 'medium', units: 9 } }]).conflicts).toEqual([
+      { key: 'evt-bundle-1', why: 'key-reused' },
+    ]);
+    expect(foldGrants([terms, { ...terms, allowance: { ceiling: 'high', units: 6 } }]).conflicts).toEqual([
+      { key: 'evt-bundle-1', why: 'key-reused' },
+    ]);
+    expect(foldGrants([terms, { ...terms, allowance: null }]).conflicts).toEqual([{ key: 'evt-bundle-1', why: 'key-reused' }]);
   });
 
   it('refuses an event whose key was used for other contents, and says so', () => {

@@ -41,7 +41,7 @@ A workflow from the catalogue that a customer can install.
 _Avoid_: recipe, blueprint, scenario
 
 **Install**:
-One template placed on one connection for an organization.
+One template placed on one connection or allocation for an organization; one that was sold is held under the grant that admitted it.
 _Avoid_: deployment, instance
 
 **Run**:
@@ -187,16 +187,36 @@ _Avoid_: thumbnail, cover
 ### Rights
 
 **Grant**:
-The record that gives an organization the use of one product or a bundle of them, with where it came from and when it ends; it is kept after it ends or is revoked, so its history stays.
+The record that gives an organization the products it names, a package's choice of them, or both, with where it came from and when it ends; it is kept after it ends or is revoked, so its history stays.
 _Avoid_: licence, purchase, subscription
 
 **Right**:
-An organization's use of one product at one moment, held through every grant that covers it, unrevoked and not yet ended; losing one grant keeps the right while another still holds it.
+An organization's use of one product at one moment, held through a grant that names it or the package it was installed under, unrevoked and not yet ended; a product two grants name keeps its right when one of them goes.
 _Avoid_: access, permission (permissions belong to roles)
 
+**Standalone product**:
+A product sold alone: a grant that names it, installed once, outside any package's ceiling and allowance.
+_Avoid_: add-on (an add-on is a server tool), one-off
+
 **Bundle**:
-A grant that covers several products at once; revoking it leaves the products another grant covers.
-_Avoid_: package, tier
+A grant that names several products at once; revoking it leaves the products another grant covers.
+_Avoid_: package (a package lets the organization choose), tier
+
+**Tier**:
+The rank the company gives a workflow by how deep and heavy it is, basic, medium or high; it sets how many units the workflow holds from a package.
+_Avoid_: level, class, plan
+
+**Package**:
+A grant that lets an organization choose its own workflows: any the company has ranked up to its ceiling, as many as its allowance holds; it may also name products it gives outright.
+_Avoid_: plan, subscription, bundle (a bundle names its products)
+
+**Ceiling**:
+The highest tier a package opens; a workflow above it needs a larger package or a grant that names it.
+_Avoid_: max tier, level
+
+**Allowance**:
+A package's number of units; an installed workflow holds its tier's units for as long as it stays installed and gives them back when it is removed.
+_Avoid_: credits (credits are spent by each run), quota, balance
 
 **Revoke**:
 What a refund, a chargeback or the company's withdrawal does to one grant: it stops giving rights and stays on record with its reason; it never touches a server and never another organization's grant.
