@@ -2229,6 +2229,21 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Transcription costs about $0.0005 per audio minute on Workers AI.
   - A library pull queues one run per video, one at a time per server.
   - Google's answer may still be a refusal of quota. The product stays compliant either way.
+- Amended 2026-12-20 (YT-1, `claude/youtube-official-source`): **the shape of the three locks.**
+  - **The door is `youtube.run_ytdlp`, the only place the media service starts yt-dlp.** It asks
+    `clips/guard.py` `refuse_youtube` first. A check in `fetch_facts` alone would have left any later caller of the
+    door unguarded; a check inside the door covers every call, today's and another platform's.
+  - **The refusal is the plain word `youtube-official-only`.** The plan wrote `refused:youtube-official-only`, but
+    `runs.ERROR_CODE` allows no colon and would have turned it into `unexpected`.
+  - **Facts handed with `--load-info-json` are read too.** They carry no page address, yet their formats point at
+    `googlevideo.com` and name the `Youtube` extractor; facts that cannot be read are refused.
+  - **One list of hosts, `uwu_media/clips/youtube-hosts.json`,** read by the guard, the egress tool's runner and the
+    test that checks `compose.yaml`. The egress acceptance tool was a second way to start yt-dlp against YouTube;
+    its runner now refuses the same addresses, and nothing of it is deleted.
+  - **No switch reopens YouTube.** Rolling YT-1 back is the previous image (`uwu-media:0.13.0`); a runtime flag that
+    lets yt-dlp reach YouTube again would make the sentence to Google untrue the moment it is turned.
+  - **Not built: the plan's deny rule in the egress meter relay.** That relay is the acceptance test's TCP meter and is
+    not on the production path, and a name in `extra_hosts` does not stop a request resolved by the proxy (`W-204`).
 
 ---
 

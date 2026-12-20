@@ -16909,3 +16909,91 @@ entries:
     evidence: >-
       node scripts/memory-check.mjs on docs/youtube-official-plan.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · YT-0 baseline and YT-1, three locks keep yt-dlp off YouTube
+
+```yaml
+entries:
+  - kind: deviation
+    what: >-
+      The branch was started from the project's zip snapshot (docs/youtube-official-plan, 2026-12-20 01:16) instead of
+      origin/main.
+    why: >-
+      The teammate's GitHub account could not reach godinfinity19/UwU (add_repo and check_repo_access both refused), and
+      the work has a deadline. The slices are moved onto origin/main once access comes.
+    evidence: >-
+      check_repo_access answered not_found_or_no_access for godinfinity19/uwu; the snapshot's last SESSION-LOG heading
+      names docs/youtube-official-plan.
+  - kind: measurement
+    what: >-
+      Baseline on the snapshot. App 2715 of 2715 tests in 249 files. Media 540 of 541 with 9 skipped. memory-check clean.
+      egress 66 of 66.
+    why: >-
+      A slice's red and green mean nothing without the numbers it started from.
+    evidence: >-
+      npm test; npm run media:test; node scripts/memory-check.mjs; npm run egress:test.
+  - kind: measurement
+    what: >-
+      The one media failure is NormaliseTest, a file start of -0.021 s against a tolerance of 0.01 s.
+    why: >-
+      0.021 s is 1024 samples at 48 kHz, which looks like AAC priming and not a code fault. It was not run inside the image,
+      so whether main fails it too is unknown. Registered as W-205 and left alone.
+    evidence: >-
+      tests/test_clips_media.py line 110; ffmpeg 6.1.1-3ubuntu5, Python 3.13.18.
+  - kind: decision
+    what: >-
+      Lock 1 sits inside youtube.run_ytdlp, the one place the media service starts yt-dlp, and asks clips/guard.py
+      refuse_youtube before the process starts.
+    why: >-
+      A check in fetch_facts alone leaves any later caller of the door open. Inside the door it covers every call, and
+      the tests that fake the runner still exercise youtube.py's parsing, so the module stays in the tree as ADR-173 asks.
+    evidence: >-
+      tests/test_clips_guard.py DoorTest; with refuse_youtube patched out, both door tests fail.
+  - kind: decision
+    what: >-
+      The refusal word is youtube-official-only, not refused:youtube-official-only as the plan wrote.
+    why: >-
+      runs.ERROR_CODE allows only lowercase letters, digits and dashes, so the plan's word would have become unexpected.
+    evidence: >-
+      addons/media/uwu_media/runs.py ERROR_CODE.
+  - kind: decision
+    what: >-
+      Lock 2 is --use-extractors default,-.*youtube.* on every call.
+    why: >-
+      yt-dlp 2026.10.26 matches extractor names whole, as case-insensitive regexes, so the one pattern removes youtube,
+      youtube:tab, YoutubeYtBe, YoutubeLivestreamEmbed and web.archive:youtube. An embed found on another platform's page
+      then gets No suitable extractor.
+    evidence: >-
+      yt_dlp/utils/_utils.py orderedSet_from_options; the real-yt-dlp test passes with the flag and fails without it.
+  - kind: rejected
+    what: >-
+      The plan's deny rule in the egress meter relay.
+    why: >-
+      That relay is the acceptance test's raw TCP meter and is not on the production path. A name in extra_hosts does not
+      stop a request whose name the proxy resolves either. The real limit is written down as W-204 with a proposal, not
+      built without the owner's word for a server change.
+    evidence: >-
+      scripts/egress/lib/relay.mjs; REMASTER-PLAN/HANDOFF.md 2026-11-11.
+  - kind: decision
+    what: >-
+      The egress acceptance tool's runner refuses the same YouTube addresses, from the same host list.
+    why: >-
+      It was a second way in the repository to start yt-dlp against YouTube. Nothing of it is deleted. The copy on the
+      server is older and is INF-43.
+    evidence: >-
+      scripts/egress/lib/ytdlp.mjs runYtDlp; scripts/egress/test/ytdlp.test.mjs, 67 of 67.
+  - kind: decision
+    what: >-
+      No runtime switch reopens YouTube. Rolling YT-1 back means the previous image.
+    why: >-
+      A flag that lets yt-dlp reach YouTube again would make the sentence to Google untrue the moment someone turned it.
+    evidence: >-
+      ADR-173 amendment of 2026-12-20.
+  - kind: measurement
+    what: >-
+      After YT-1 the media suite is 550 of 551 with 10 skipped, the one failure still W-205.
+    why: >-
+      The guard must not move anything else.
+    evidence: >-
+      npm run media:test after the change.
+```

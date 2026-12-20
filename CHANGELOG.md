@@ -11,6 +11,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **YT-1: three locks keep yt-dlp off YouTube, with nothing deleted (ADR-173 amended, `PRD-58`; on
+  `claude/youtube-official-source`, not deployed).**
+  - **The door:** `addons/media/uwu_media/clips/guard.py` `refuse_youtube`, asked by `youtube.run_ytdlp` before it
+    starts yt-dlp. An address on YouTube's hosts (any case, with or without its scheme), yt-dlp's YouTube searches,
+    and facts given with `--load-info-json` that came from YouTube or cannot be read are refused as
+    `youtube-official-only`. The link path (`fetch_facts`, `fetch_section`) now ends there for a YouTube video.
+  - **yt-dlp's own extractors:** every call carries `--use-extractors default,-.*youtube.*` (read in yt-dlp
+    2026.10.26), so a page that embeds a YouTube video cannot hand it on.
+  - **The network:** the media service resolves YouTube's ten entry hosts to `0.0.0.0` (`compose.yaml`,
+    `extra_hosts`). Its limit is `W-204`.
+  - **One list:** `uwu_media/clips/youtube-hosts.json`, read by the guard, by the egress tool's runner
+    (`scripts/egress/lib/ytdlp.mjs`, which no longer starts a run that reaches YouTube) and by the test that checks
+    `compose.yaml`.
+  - **Tests:** `addons/media/tests/test_clips_guard.py` (10), one more in `scripts/egress/test/ytdlp.test.mjs`, and
+    four assertions in `test_clips_youtube.py` that now name the guard. Each lock was taken out once and its test went
+    red. With yt-dlp 2026.10.26 installed, the real extractor test passes; without the exclusion it fails.
 - **The plan and the handover for YouTube as an official source (ADR-173, `PRD-58`; docs only, nothing built or deployed).**
   - **The plan:** `docs/plans/2026-12-20-youtube-official-source.md`.
     - Data Portability with WebSub for the 29 countries, and the owner's file elsewhere (upload, OneDrive, Dropbox,

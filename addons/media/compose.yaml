@@ -43,6 +43,21 @@ services:
     networks:
       engine:
         aliases: [uwu-media]
+    # YouTube is an official source (ADR-173): its video comes from the channel's owner, never through yt-dlp. Its
+    # entry hosts resolve to nowhere here, the third of the guard's locks (uwu_media/clips/guard.py). The list is
+    # uwu_media/clips/youtube-hosts.json, and a test keeps this one equal to it. A name only: a request sent through
+    # the bought address is resolved by that address, so the first two locks are what stop such a call.
+    extra_hosts:
+      - 'youtube.com:0.0.0.0'
+      - 'www.youtube.com:0.0.0.0'
+      - 'm.youtube.com:0.0.0.0'
+      - 'music.youtube.com:0.0.0.0'
+      - 'youtu.be:0.0.0.0'
+      - 'www.youtu.be:0.0.0.0'
+      - 'youtube-nocookie.com:0.0.0.0'
+      - 'www.youtube-nocookie.com:0.0.0.0'
+      - 'youtubei.googleapis.com:0.0.0.0'
+      - 'redirector.googlevideo.com:0.0.0.0'
 
   # The voice cleaner (uwu_media/cleaner.py): the same image started as another program. It runs upstream's
   # deep-filter, one file published without a checksum and not maintained since 2023, so it is given nothing
