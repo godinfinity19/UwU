@@ -1,19 +1,28 @@
-//! Rust Ops: the company's infrastructure controller (V5, ADR-178).
+//! Rust Ops: the company's infrastructure controller (V5, ADR-178; V6 slice 2).
 //!
-//! It compares what an allocation should be with what the provider says it is, and decides the one next step. A step
-//! that costs money or cannot be taken back is issued once per intent: its key is reserved in the journal before the
-//! provider is asked, and a lost answer is never retried blind (`NeedsReview`). A command from an older generation of
-//! the server is refused, so a controller that lost authority cannot act.
+//! It compares what an allocation should be with what the provider says it is, and takes the one next step. A step
+//! that costs money or cannot be taken back is sent once per intent: the intent is reserved in the journal before the
+//! provider is asked, a lost answer is settled by a correlated lookup or goes to a person and is never resent, and a
+//! command from an older generation of the server is refused, so a controller that lost authority cannot act.
 //!
-//! This crate decides; it calls nothing. The provider adapter (today `lib/contabo/adapter.ts`, ADR-081) and the
-//! durable journal (a Postgres table) are ports the caller supplies.
+//! `plan` decides and calls nothing; `reconcile` is one step through two ports, the `Journal` (Postgres, migration
+//! `0033`, ADR-180) and the `Provider` (`lib/hosting/port.ts` today). `MemoryJournal` and `FakeProvider` are the dry
+//! run's adapters, and the ones the deterministic simulation drives.
 
+mod fake;
 mod journal;
+mod memory;
 mod plan;
+mod provider;
+mod reconcile;
 mod state;
 
-pub use journal::Journal;
+pub use fake::{FakeProvider, Faults, SplitMix64};
+pub use journal::{Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, Snapshot, Ticket, LEASE_MS};
+pub use memory::{ManualClock, MemoryJournal};
 pub use plan::{plan, Decision, Policy, ReviewReason};
+pub use provider::{Answer, Lookup, Provider, ProviderRef, Unreachable};
+pub use reconcile::{reconcile, Controller, Step, Written};
 pub use state::{
-    AllocationId, CommandKind, Desired, DesiredState, Generation, IntentKey, Observed, Outcome, Pending, ServerStatus,
+    AllocationId, CommandKind, Desired, DesiredState, Generation, Intent, Observed, Outcome, Pending, ServerStatus,
 };

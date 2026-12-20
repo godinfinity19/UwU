@@ -11,10 +11,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **Rust Ops' reconciler and a deterministic simulation of it (ADR-181).** `reconcile` takes one server one step behind
+  two ports (`Journal`, `Provider`): it settles an open intent from a lookup first, never resends an unknown answer,
+  and reserves before it sends. `MemoryJournal` keeps 0033's rules, `FakeProvider` a real provider's faults, and 400
+  seeded worlds of three controllers and four servers (lost answers, refusals, stalls past a lease, late orders, deaths
+  between send and write, rivals mid-step, moving authority) end with no server ordered twice. 43 Rust tests.
 - **Rust Ops' journal in Postgres: the database itself refuses a second order (ADR-180, migration 0033).**
   `ops_allocations` (a server's generation, which only grows) and `ops_intents` (one per server, generation, command
-  and attempt; one in flight per server; outcomes written by the claim's holder before its lease ends), five
-  functions that lock the allocation row first, server-only and kept for good. 18 SQL tests and a race script on a
+  and attempt; one in flight per server; an order or a cancel accepted once per server, whatever generation;
+  outcomes written by the claim's holder before its lease ends), five functions that lock the allocation row first,
+  server-only and kept for good. 19 SQL tests and a race script on a
   real Postgres (`scripts/sql-race/ops-journal.sh`).
 - **The four design skills are in the repository, and every commit names the skills its work loaded (ADR-179).**
   `emil-design-eng`, `frontend-design`, `frontend-ui-engineering`, `impeccable` (without its binary launcher), pinned in

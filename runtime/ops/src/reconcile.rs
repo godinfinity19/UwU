@@ -1,0 +1,171 @@
+//! One step of the controller for one allocation: read the journal, ask the provider, settle what an earlier step left
+//! open, plan, and send at most one command, reserved first. The deep module of this crate: everything a runner does
+//! for an allocation is this call, and nothing in it is sent twice whatever a provider or another controller does.
+
+use crate::journal::{Holder, Journal, OpenIntent, Reservation, Settle, Ticket};
+use crate::plan::{plan, Decision, Policy, ReviewReason};
+use crate::provider::{Answer, Lookup, Provider};
+use crate::state::{CommandKind, Desired, Intent, Observed};
+
+/// Who this controller is and how it waits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Controller {
+    pub holder: Holder,
+    pub policy: Policy,
+    /// Longer than the provider call's own time limit, within `LEASE_MS`.
+    pub lease_ms: u64,
+}
+
+/// Whether the outcome of a sent command was written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Written {
+    Yes,
+    /// The claim moved or the lease ended first: the next holder reclaims the intent and settles it by a lookup.
+    Fenced,
+    /// The journal could not be reached; the same as fenced for whoever comes next.
+    JournalDown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// The allocation is not in the journal: nothing is done for it.
+    Unadopted,
+    /// The journal could not be read or written; nothing was sent.
+    JournalDown,
+    /// The provider could not be asked; nothing was sent.
+    ProviderDown { retry_at_ms: u64 },
+    /// Another controller holds the command in flight until then.
+    Occupied { until_ms: u64 },
+    /// A command an earlier step left open was found at the provider and written as accepted.
+    Settled { intent: Intent },
+    /// Nothing to send: converged, a wait, a review or a stale desired state.
+    Planned(Decision),
+    /// The journal gave the attempt to no one here.
+    Held { intent: Intent, reservation: Reservation },
+    Sent {
+        intent: Intent,
+        answer: Answer,
+        written: Written,
+    },
+}
+
+pub fn reconcile<J: Journal, P: Provider>(
+    desired: &Desired,
+    journal: &mut J,
+    provider: &mut P,
+    me: &Controller,
+    now_ms: u64,
+) -> Step {
+    let snapshot = match journal.read(&desired.allocation) {
+        Ok(Some(snapshot)) => snapshot,
+        Ok(None) => return Step::Unadopted,
+        Err(_) => return Step::JournalDown,
+    };
+    let lookup = match provider.lookup(&desired.allocation) {
+        Ok(found) => found,
+        Err(_) => {
+            return Step::ProviderDown {
+                retry_at_ms: now_ms.saturating_add(me.policy.first_wait_ms),
+            }
+        }
+    };
+    if let Some(open) = &snapshot.open {
+        return resolve_open(open, &lookup, journal, me, now_ms);
+    }
+    let observed = match lookup {
+        Lookup::Nothing => Observed::NoServer,
+        Lookup::Server { status, .. } => Observed::Server(status),
+    };
+    match plan(
+        desired,
+        snapshot.generation,
+        observed,
+        &snapshot.last,
+        &me.policy,
+        now_ms,
+    ) {
+        Decision::Send(intent) => send(intent, journal, provider, me),
+        other => Step::Planned(other),
+    }
+}
+
+/// A command is in flight or its answer was lost. Nothing new is planned until it is settled, from what the provider
+/// holds now, by the controller that holds it (taking it over once its lease ended). An unknown answer no lookup can
+/// settle goes to a person, and any controller may say so without writing; it is never sent again.
+fn resolve_open<J: Journal>(open: &OpenIntent, lookup: &Lookup, journal: &mut J, me: &Controller, now_ms: u64) -> Step {
+    let review = Step::Planned(Decision::NeedsReview(ReviewReason::UnknownOutcome(open.intent.kind)));
+    let found = match (open.intent.kind, lookup) {
+        (CommandKind::Create, Lookup::Server { reference, .. }) => Some(Settle::Accepted(Some(reference.clone()))),
+        (CommandKind::Cancel, Lookup::Nothing) => Some(Settle::Accepted(None)),
+        _ => None,
+    };
+    if found.is_none() && open.unknown {
+        return review;
+    }
+    let ticket = match take(open, journal, me, now_ms) {
+        Ok(ticket) => ticket,
+        Err(step) => return step,
+    };
+    let Some(outcome) = found else {
+        // its holder vanished before writing: say what is known
+        return match journal.settle(ticket, Settle::Unknown) {
+            Err(_) => Step::JournalDown,
+            Ok(_) => review,
+        };
+    };
+    match journal.settle(ticket, outcome) {
+        Ok(true) => Step::Settled {
+            intent: open.intent.clone(),
+        },
+        Ok(false) => Step::Occupied {
+            until_ms: open.leased_until_ms,
+        },
+        Err(_) => Step::JournalDown,
+    }
+}
+
+/// The right to write an open intent: this controller's own claim while its lease runs, a reclaimed one once it ended.
+fn take<J: Journal>(open: &OpenIntent, journal: &mut J, me: &Controller, now_ms: u64) -> Result<Ticket, Step> {
+    let occupied = Step::Occupied {
+        until_ms: open.leased_until_ms,
+    };
+    if open.leased_until_ms > now_ms {
+        return if open.holder == me.holder {
+            Ok(Ticket {
+                intent_id: open.id,
+                claim: open.claim,
+            })
+        } else {
+            Err(occupied)
+        };
+    }
+    match journal.reclaim(open.id, &me.holder, me.lease_ms) {
+        Ok(Some(ticket)) => Ok(ticket),
+        Ok(None) => Err(occupied),
+        Err(_) => Err(Step::JournalDown),
+    }
+}
+
+fn send<J: Journal, P: Provider>(intent: Intent, journal: &mut J, provider: &mut P, me: &Controller) -> Step {
+    let ticket = match journal.reserve(&intent, &me.holder, me.lease_ms) {
+        Ok(Reservation::Reserved(ticket)) => ticket,
+        Ok(reservation) => return Step::Held { intent, reservation },
+        Err(_) => return Step::JournalDown,
+    };
+    let answer = provider.send(&intent);
+    let outcome = match &answer {
+        Answer::Accepted(reference) => Settle::Accepted(Some(reference.clone())),
+        Answer::Refused => Settle::Refused,
+        Answer::Lost => Settle::Unknown,
+    };
+    let written = match journal.settle(ticket, outcome) {
+        Ok(true) => Written::Yes,
+        Ok(false) => Written::Fenced,
+        Err(_) => Written::JournalDown,
+    };
+    Step::Sent {
+        intent,
+        answer,
+        written,
+    }
+}

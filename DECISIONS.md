@@ -2522,7 +2522,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     `unknown`), so an unknown answer blocks every next command until a lookup or a person settles it; an accepted
     order carries the provider's id (`ops_intents_order_found`).
   - **`ops_reserve`** answers one typed row, never an error for an expected refusal: `reserved` with the intent and its
-    claim version, or `taken`, `busy`, `done` (an earlier attempt was accepted), `stale`, `unadopted`.
+    claim version, or `taken`, `busy`, `done` (the command was accepted before, under any generation: amended by
+    ADR-181, and held by the partial unique index `ops_intents_accepted_once`), `stale`, `unadopted`.
   - **`ops_settle`** writes an outcome only with the holder's claim version, before its lease ends by the database's
     clock, once; **`ops_reclaim`** takes over a lapsed intent, grows its claim version and marks a `reserved` one
     `unknown`, since its command may have reached the provider.
@@ -2550,3 +2551,59 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - An organization with an adopted server cannot be deleted until its journal is settled by hand: deliberate, since a
     server we pay for must not leave our books with it.
   - Rollback: the migration's undo note drops the functions and the tables; nothing else reads them.
+
+## ADR-181: Rust Ops reconciles one server per call behind two ports, and a seeded simulation holds it to one order
+- Date: 2026-12-20
+- Status: accepted (V6 slice 2; V5 plan R3, the runner's core). Built on `claude/new-vision-rust`; no adapter reaches a
+  real provider or Postgres yet (`W-219`).
+- Context: ADR-178's planner says what to do and ADR-180's journal refuses a second reservation. Nothing yet decided who
+  sends, what becomes of an answer that never came back, or of a controller that dies between sending and writing:
+  the places a second order or a stuck server come from, and the hardest to see in example tests.
+- Decision:
+  - **One deep call per server**, `reconcile(desired, journal, provider, controller, now)`: read the journal, ask the
+    provider what it holds, settle the open intent first, otherwise plan, reserve, send and write the answer. It
+    returns a typed `Step` (`Unadopted`, `JournalDown`, `ProviderDown`, `Occupied`, `Settled`, `Planned`, `Held`,
+    `Sent`) and never panics; a runner is a loop over it.
+  - **Two ports** (Ports and Adapters): `Journal` (read, reserve, settle, reclaim) and `Provider` (lookup, send).
+    `MemoryJournal` keeps 0033's rules (the reference a Postgres adapter is held to, `tests/journal.rs`), and
+    `FakeProvider` runs nowhere with a real provider's faults. The planner stays pure (functional core, imperative
+    shell): it returns `Send(intent)` and `reconcile` reserves it.
+  - **An unknown answer never goes back to the provider.** A lookup settles it (an order found, a cancelled server
+    gone), by its holder while the lease runs or by whoever reclaims it after; otherwise it waits on a person
+    (`UnknownOutcome`), and any controller may say so without writing.
+  - **A server is ordered once and ended once, whatever authority asks** (amends ADR-180): `ops_reserve` answers
+    `done` for a command accepted under any generation, the partial unique index `ops_intents_accepted_once` holds it
+    in the table, the journal's snapshot carries an accepted command of any generation, and the planner lets an
+    accepted or unknown command of any generation stand. Refusals still count per generation, so a new authority
+    starts its attempts again. An accepted order the provider still does not show after `order_shows_within_ms` goes to
+    a person (`OrderNotSeen`) instead of a wait with no end, and an ended allocation with no server is not converged
+    while an order it took may still show (a runner stops stepping a converged allocation).
+  - **Deterministic simulation testing** (`tests/simulation.rs`, std only, seeded by SplitMix64): 400 seeds of 300 chaos
+    steps and a two-hour calm, three controllers on four servers. Faults: answers lost before and after the provider
+    acted, refusals, an unreachable provider, a call that outlives its lease, an order shown late, an account on
+    hold, a controller that dies between sending and writing, a rival that takes a whole step between a controller's
+    read and its write, an authority that moves mid-step, a contract that ends, a stale writer. After every step no
+    server has a second order; after the calm every server is where it should be or with a person for a named reason;
+    each fault must be met at least twenty times or the run fails; a failing seed replays exactly.
+- Alternatives considered:
+  - **proptest or quickcheck**: a new crate and the owner's word; 20 lines of SplitMix64 replay a failure from its seed
+    alone, on any machine.
+  - **An async runtime with a simulator (turmoil, madsim)**: needs tokio, which waits on the owner; `reconcile` is
+    synchronous, and a rival let in inside a journal call reaches the races that matter between two calls. A race
+    inside one call is Postgres' to refuse (`scripts/sql-race/ops-journal.sh`).
+  - **Resend an unknown answer with an idempotency key**: no adapter exists yet to prove that its provider honours one;
+    a lookup is evidence every provider can give. An adapter that proves a key may settle by it later.
+- Consequences:
+  - The simulation found the hole ADR-180 left (seed 55: the provider took an order and did not show it yet, the
+    authority moved to generation 2, the next controller saw no server and ordered again; `ME-250`). Closed in the
+    planner, the memory journal and 0033, each red on its own first; with both Rust layers removed the simulation is
+    red again, with either one it is green (defence in depth). Once the simulation retired an ended, converged
+    allocation the way a runner would, it found the second (seed 129): an allocation ended minutes after its order was
+    taken read as converged while the late server was still coming, a server we would pay for and never cancel.
+  - Sixteen Rust guards and the new index were removed one at a time and each turned a test red; on its own, the
+    simulation catches those no other layer covers (an answer lost read as refused, a write without a lease, an
+    unknown reclaimed forever).
+  - Whole run: 400 seeds, at most 313,600 steps and 663 rivals in 0.5 s; 1,520 of 1,600 servers converged and 80
+    went to a person, none ordered twice.
+  - Rollback: `git revert` of this ADR's commit; nothing runs this code yet. 0033 is not applied anywhere, so its
+    amendment rides in the same file.

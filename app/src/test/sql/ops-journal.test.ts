@@ -158,6 +158,30 @@ describe('reserving an intent', () => {
     expect(await reserve(server, 1, 'create', 3)).toMatchObject({ verdict: 'done' })
   })
 
+  it('orders a server once and ends it once, whatever generation asks again', async () => {
+    const server = await newServer()
+    await adopt(server)
+    const order = await reserve(server, 1, 'create')
+    expect(await settle(idOf(order), 1, 'accepted', 'ovh-order-124')).toBe(true)
+    const moveFrom = (seen: number) => serve(() => db.query(`select public.ops_advance($1, $2)`, [server, seen]))
+    await moveFrom(1)
+    expect(await reserve(server, 2, 'create')).toMatchObject({ verdict: 'done' })
+    const end = await reserve(server, 2, 'cancel')
+    expect(await settle(idOf(end), 1, 'accepted')).toBe(true)
+    await moveFrom(2)
+    expect(await reserve(server, 3, 'cancel')).toMatchObject({ verdict: 'done' })
+    const forced = await serve(() =>
+      attempt(
+        db,
+        `insert into public.ops_intents
+           (org_id, server_id, generation, kind, attempt, outcome, provider_ref, holder, leased_until, settled_at)
+         values ($1, $2, 3, 'create', 1, 'accepted', 'ovh-order-125', 'ops-a', now(), now())`,
+        [orgId, server],
+      ),
+    )
+    expect(forced).toMatchObject({ ok: false, code: '23505' })
+  })
+
   it('refuses a lease outside one second to fifteen minutes, and an attempt past the ceiling', async () => {
     const server = await newServer()
     await adopt(server)

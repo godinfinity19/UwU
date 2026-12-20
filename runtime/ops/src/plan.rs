@@ -1,19 +1,18 @@
 //! The planner: one next step from desired state, observed state and the command in flight.
 //!
-//! Pure: it reads its inputs and the journal's answer to one reservation, and sends nothing. The caller sends an
-//! `Issue` through the provider adapter and records how it ended as the allocation's `Pending`.
+//! Pure: it reads its inputs and sends nothing. Who sends a `Send` is the journal's call (`reconcile`), so two
+//! controllers that plan the same step derive the same intent and one of them sends it.
 
-use crate::journal::Journal;
-use crate::state::{
-    CommandKind, Desired, DesiredState, Generation, IntentKey, Observed, Outcome, Pending, ServerStatus,
-};
+use crate::state::{CommandKind, Desired, DesiredState, Generation, Intent, Observed, Outcome, Pending, ServerStatus};
 
-/// How often a refused command is tried, and how long the planner waits between tries.
+/// How often a refused command is tried, and how long the planner waits between tries and for an order to show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Policy {
     pub max_attempts: u32,
     pub first_wait_ms: u64,
     pub longest_wait_ms: u64,
+    /// How long an accepted order may stay out of the provider's lookup before a person looks.
+    pub order_shows_within_ms: u64,
 }
 
 /// Why a person must look before anything else is sent.
@@ -23,6 +22,8 @@ pub enum ReviewReason {
     UnknownOutcome(CommandKind),
     /// The provider refused every attempt the policy allows.
     AttemptsSpent(CommandKind),
+    /// The provider took the order and its lookup still shows no server.
+    OrderNotSeen,
     /// The provider waits on the account: a payment or an identity check.
     ProviderNeedsAction,
     ProviderFailed,
@@ -34,11 +35,8 @@ pub enum ReviewReason {
 pub enum Decision {
     /// Nothing to send: the provider reports what is wanted, or the command that gets there was accepted.
     Converged,
-    /// Send this command now; its key is reserved for this controller.
-    Issue {
-        kind: CommandKind,
-        key: IntentKey,
-    },
+    /// Reserve this attempt in the journal and, if this controller gets it, send it.
+    Send(Intent),
     /// Plan again at this time.
     WaitUntil {
         at_ms: u64,
@@ -50,15 +48,15 @@ pub enum Decision {
     },
 }
 
-/// The one next step for an allocation. `current` is the server's generation as the canonical database holds it now.
+/// The one next step for an allocation. `current` is the server's generation as the canonical database holds it now;
+/// `pending` what the journal holds of each command for the allocation (`Snapshot::last`).
 pub fn plan(
     desired: &Desired,
     current: Generation,
     observed: Observed,
-    pending: Option<&Pending>,
+    pending: &[Pending],
     policy: &Policy,
     now_ms: u64,
-    journal: &mut dyn Journal,
 ) -> Decision {
     if desired.generation != current {
         return Decision::StaleGeneration { current };
@@ -74,17 +72,28 @@ pub fn plan(
         }
         (DesiredState::Running, Observed::Server(_)) => return wait(now_ms, policy.first_wait_ms),
         (DesiredState::Running, Observed::NoServer) => CommandKind::Create,
-        (DesiredState::Ended, Observed::NoServer) => return Decision::Converged,
+        (DesiredState::Ended, Observed::NoServer) => return ended_without_a_server(pending, policy, now_ms),
         (DesiredState::Ended, Observed::Server(_)) => CommandKind::Cancel,
     };
-    let in_flight = pending.filter(|p| p.kind == kind && p.generation == desired.generation);
-    let Some(last) = in_flight else {
-        return issue(desired, kind, 1, policy, now_ms, journal);
+    // what a provider may have done stands whatever authority sent it, so a server is ordered once and ended once;
+    // refusals count per generation, so a new authority starts its attempts again
+    let Some(last) = pending
+        .iter()
+        .filter(|p| p.kind == kind && (p.last != Outcome::Refused || p.generation == desired.generation))
+        .min_by_key(|p| p.last == Outcome::Refused)
+    else {
+        return send(desired, kind, 1);
     };
     match last.last {
         Outcome::Unknown => Decision::NeedsReview(ReviewReason::UnknownOutcome(kind)),
         // a created server shows at the provider in its own time; a cancelled one runs to the end of its contract
-        Outcome::Accepted if kind == CommandKind::Create => wait(now_ms, policy.first_wait_ms),
+        Outcome::Accepted if kind == CommandKind::Create => {
+            if now_ms.saturating_sub(last.last_at_ms) >= policy.order_shows_within_ms {
+                Decision::NeedsReview(ReviewReason::OrderNotSeen)
+            } else {
+                wait(now_ms, policy.first_wait_ms)
+            }
+        }
         Outcome::Accepted => Decision::Converged,
         Outcome::Refused if last.attempts >= policy.max_attempts => {
             Decision::NeedsReview(ReviewReason::AttemptsSpent(kind))
@@ -94,33 +103,39 @@ pub fn plan(
             if now_ms < next_at {
                 Decision::WaitUntil { at_ms: next_at }
             } else {
-                issue(desired, kind, last.attempts + 1, policy, now_ms, journal)
+                send(desired, kind, last.attempts + 1)
             }
         }
     }
 }
 
-/// Reserve the attempt's key and issue it, or wait when another controller holds it.
-fn issue(
-    desired: &Desired,
-    kind: CommandKind,
-    attempt: u32,
-    policy: &Policy,
-    now_ms: u64,
-    journal: &mut dyn Journal,
-) -> Decision {
-    let base = IntentKey::of(&desired.allocation, desired.generation, kind);
-    // a refused attempt changed nothing, so the next one is a new intent of its own
-    let key = if attempt == 1 {
-        base
-    } else {
-        IntentKey(format!("{}#{attempt}", base.0))
-    };
-    if journal.reserve(&key) {
-        Decision::Issue { kind, key }
-    } else {
-        wait(now_ms, policy.first_wait_ms)
+/// Nothing at the provider for an ended allocation. An order it took may not show yet, and a runner stops stepping an
+/// allocation once it is converged, so it stays open until such an order had its time to show or was cancelled.
+fn ended_without_a_server(pending: &[Pending], policy: &Policy, now_ms: u64) -> Decision {
+    let cancelled = pending
+        .iter()
+        .any(|p| p.kind == CommandKind::Cancel && p.last == Outcome::Accepted);
+    let order = pending
+        .iter()
+        .find(|p| p.kind == CommandKind::Create && p.last != Outcome::Refused);
+    match order {
+        Some(order) if !cancelled && order.last == Outcome::Unknown => {
+            Decision::NeedsReview(ReviewReason::UnknownOutcome(CommandKind::Create))
+        }
+        Some(order) if !cancelled && now_ms.saturating_sub(order.last_at_ms) < policy.order_shows_within_ms => {
+            wait(now_ms, policy.first_wait_ms)
+        }
+        _ => Decision::Converged,
     }
+}
+
+fn send(desired: &Desired, kind: CommandKind, attempt: u32) -> Decision {
+    Decision::Send(Intent {
+        allocation: desired.allocation.clone(),
+        generation: desired.generation,
+        kind,
+        attempt,
+    })
 }
 
 /// The wait after `attempts` refusals: doubling from the first wait, never past the longest. The runner adds jitter.

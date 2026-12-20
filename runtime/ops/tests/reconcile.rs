@@ -1,0 +1,235 @@
+//! One controller step at its public seam, on the dry run's adapters: the provider may lose an answer, refuse, be
+//! unreachable or outlive a lease, and another controller may hold the command; nothing is sent twice.
+
+use uwu_ops::{
+    reconcile, AllocationId, Answer, CommandKind, Controller, Decision, Desired, DesiredState, FakeProvider, Faults,
+    Generation, Holder, Intent, ManualClock, MemoryJournal, Policy, ReviewReason, Step, Written,
+};
+
+const START: u64 = 1_797_750_000_000;
+const SETTLE_MS: u64 = 180_000;
+const POLICY: Policy = Policy {
+    max_attempts: 3,
+    first_wait_ms: 60_000,
+    longest_wait_ms: 3_600_000,
+    order_shows_within_ms: 3_600_000,
+};
+
+struct Rig {
+    clock: ManualClock,
+    journal: MemoryJournal,
+    provider: FakeProvider,
+}
+
+impl Rig {
+    fn new(faults: Faults) -> Self {
+        let clock = ManualClock::starting_at(START);
+        let mut journal = MemoryJournal::new(clock.clone());
+        journal.adopt(&server());
+        let provider = FakeProvider::new(clock.clone(), 7, faults, SETTLE_MS);
+        Rig {
+            clock,
+            journal,
+            provider,
+        }
+    }
+
+    fn step(&mut self, who: &Controller, state: DesiredState) -> Step {
+        let desired = Desired {
+            allocation: server(),
+            generation: Generation(1),
+            state,
+        };
+        reconcile(
+            &desired,
+            &mut self.journal,
+            &mut self.provider,
+            who,
+            self.clock.now_ms(),
+        )
+    }
+}
+
+fn server() -> AllocationId {
+    AllocationId("server-1".into())
+}
+
+fn controller(name: &str) -> Controller {
+    Controller {
+        holder: Holder(name.into()),
+        policy: POLICY,
+        lease_ms: 120_000,
+    }
+}
+
+fn create(attempt: u32) -> Intent {
+    Intent {
+        allocation: server(),
+        generation: Generation(1),
+        kind: CommandKind::Create,
+        attempt,
+    }
+}
+
+const ALWAYS: u32 = 1_000;
+
+#[test]
+fn orders_a_server_and_converges_once_it_runs() {
+    let mut rig = Rig::new(Faults::default());
+    let a = controller("ops-a");
+    assert!(matches!(
+        rig.step(&a, DesiredState::Running),
+        Step::Sent {
+            written: Written::Yes,
+            ..
+        }
+    ));
+    rig.clock.advance(SETTLE_MS);
+    assert_eq!(rig.step(&a, DesiredState::Running), Step::Planned(Decision::Converged));
+    assert_eq!(rig.provider.orders(&server()), 1);
+}
+
+#[test]
+fn lets_one_of_two_controllers_send_the_same_order() {
+    let mut rig = Rig::new(Faults::default());
+    rig.step(&controller("ops-a"), DesiredState::Running);
+    let second = rig.step(&controller("ops-b"), DesiredState::Running);
+    assert!(matches!(second, Step::Planned(Decision::WaitUntil { .. })));
+    assert_eq!(rig.provider.orders(&server()), 1);
+}
+
+#[test]
+fn finds_an_order_whose_answer_was_lost_instead_of_ordering_again() {
+    let mut rig = Rig::new(Faults {
+        lost_after: ALWAYS,
+        ..Faults::default()
+    });
+    let a = controller("ops-a");
+    let first = rig.step(&a, DesiredState::Running);
+    assert!(matches!(
+        first,
+        Step::Sent {
+            answer: Answer::Lost,
+            ..
+        }
+    ));
+    rig.provider.set_faults(Faults::default());
+    assert_eq!(rig.step(&a, DesiredState::Running), Step::Settled { intent: create(1) });
+    assert_eq!(rig.provider.orders(&server()), 1);
+}
+
+#[test]
+fn hands_a_lost_order_the_provider_never_saw_to_a_person() {
+    let mut rig = Rig::new(Faults {
+        lost_before: ALWAYS,
+        ..Faults::default()
+    });
+    let a = controller("ops-a");
+    rig.step(&a, DesiredState::Running);
+    rig.provider.set_faults(Faults::default());
+    let next = rig.step(&a, DesiredState::Running);
+    assert_eq!(
+        next,
+        Step::Planned(Decision::NeedsReview(ReviewReason::UnknownOutcome(CommandKind::Create)))
+    );
+    assert_eq!(rig.provider.orders(&server()), 0);
+}
+
+#[test]
+fn waits_while_another_controller_holds_the_command_in_flight() {
+    let mut rig = Rig::new(Faults {
+        lost_after: ALWAYS,
+        ..Faults::default()
+    });
+    rig.step(&controller("ops-a"), DesiredState::Running);
+    let other = rig.step(&controller("ops-b"), DesiredState::Running);
+    assert!(matches!(other, Step::Occupied { .. }));
+}
+
+#[test]
+fn takes_over_a_command_whose_holder_outlived_its_lease() {
+    let mut rig = Rig::new(Faults {
+        slow: ALWAYS,
+        slow_ms: 200_000,
+        ..Faults::default()
+    });
+    let slow = rig.step(&controller("ops-a"), DesiredState::Running);
+    assert!(matches!(
+        slow,
+        Step::Sent {
+            written: Written::Fenced,
+            ..
+        }
+    ));
+    rig.provider.set_faults(Faults::default());
+    let next = rig.step(&controller("ops-b"), DesiredState::Running);
+    assert_eq!(next, Step::Settled { intent: create(1) });
+    assert_eq!(rig.provider.orders(&server()), 1);
+}
+
+#[test]
+fn tries_a_refused_order_again_as_a_new_attempt_after_the_wait() {
+    let mut rig = Rig::new(Faults {
+        refused: ALWAYS,
+        ..Faults::default()
+    });
+    let a = controller("ops-a");
+    rig.step(&a, DesiredState::Running);
+    rig.provider.set_faults(Faults::default());
+    assert!(matches!(
+        rig.step(&a, DesiredState::Running),
+        Step::Planned(Decision::WaitUntil { .. })
+    ));
+    rig.clock.advance(POLICY.first_wait_ms);
+    let again = rig.step(&a, DesiredState::Running);
+    assert!(matches!(again, Step::Sent { intent, .. } if intent == create(2)));
+}
+
+#[test]
+fn sends_nothing_while_the_provider_cannot_be_asked() {
+    let mut rig = Rig::new(Faults {
+        unreachable: ALWAYS,
+        ..Faults::default()
+    });
+    let step = rig.step(&controller("ops-a"), DesiredState::Running);
+    assert!(matches!(step, Step::ProviderDown { .. }));
+    assert_eq!(rig.provider.orders(&server()), 0);
+}
+
+#[test]
+fn refuses_to_act_for_a_generation_that_moved() {
+    let mut rig = Rig::new(Faults::default());
+    rig.journal.advance(&server(), Generation(1));
+    let step = rig.step(&controller("ops-a"), DesiredState::Running);
+    assert_eq!(
+        step,
+        Step::Planned(Decision::StaleGeneration { current: Generation(2) })
+    );
+}
+
+#[test]
+fn ends_a_server_once_and_converges_when_it_is_gone() {
+    let mut rig = Rig::new(Faults::default());
+    let a = controller("ops-a");
+    rig.step(&a, DesiredState::Running);
+    rig.clock.advance(SETTLE_MS);
+    let cancel = rig.step(&a, DesiredState::Ended);
+    assert!(matches!(cancel, Step::Sent { intent, .. } if intent.kind == CommandKind::Cancel));
+    assert_eq!(rig.step(&a, DesiredState::Ended), Step::Planned(Decision::Converged));
+    rig.clock.advance(SETTLE_MS);
+    assert_eq!(rig.step(&a, DesiredState::Ended), Step::Planned(Decision::Converged));
+    assert_eq!(rig.provider.live(&server()), 0);
+}
+
+#[test]
+fn never_orders_again_in_a_generation_whose_order_was_accepted() {
+    let mut rig = Rig::new(Faults::default());
+    let a = controller("ops-a");
+    rig.step(&a, DesiredState::Running);
+    rig.clock.advance(SETTLE_MS);
+    rig.step(&a, DesiredState::Ended);
+    rig.clock.advance(SETTLE_MS);
+    let after = rig.step(&a, DesiredState::Running);
+    assert!(matches!(after, Step::Planned(Decision::WaitUntil { .. })));
+    assert_eq!(rig.provider.orders(&server()), 1);
+}

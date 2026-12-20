@@ -1,27 +1,18 @@
 //! Rust Ops' planner at its public seam (V5 slice 5): converge without two mutations, never retry a lost answer
-//! blind, refuse an old generation, stop after the attempts the policy allows.
-
-use std::collections::HashSet;
+//! blind, refuse an old generation, stop after the attempts the policy allows. Pure: who sends is the journal's call
+//! (`tests/reconcile.rs`).
 
 use uwu_ops::{
-    plan, AllocationId, CommandKind, Decision, Desired, DesiredState, Generation, IntentKey, Journal, Observed,
-    Outcome, Pending, Policy, ReviewReason, ServerStatus,
+    plan, AllocationId, CommandKind, Decision, Desired, DesiredState, Generation, Intent, Observed, Outcome, Pending,
+    Policy, ReviewReason, ServerStatus,
 };
-
-#[derive(Default)]
-struct MemoryJournal(HashSet<IntentKey>);
-
-impl Journal for MemoryJournal {
-    fn reserve(&mut self, key: &IntentKey) -> bool {
-        self.0.insert(key.clone())
-    }
-}
 
 const NOW: u64 = 1_797_750_000_000;
 const POLICY: Policy = Policy {
     max_attempts: 3,
     first_wait_ms: 60_000,
     longest_wait_ms: 3_600_000,
+    order_shows_within_ms: 6 * 3_600_000,
 };
 
 fn desired(state: DesiredState) -> Desired {
@@ -29,6 +20,15 @@ fn desired(state: DesiredState) -> Desired {
         allocation: AllocationId("alloc-1".into()),
         generation: Generation(4),
         state,
+    }
+}
+
+fn intent(kind: CommandKind, attempt: u32) -> Intent {
+    Intent {
+        allocation: AllocationId("alloc-1".into()),
+        generation: Generation(4),
+        kind,
+        attempt,
     }
 }
 
@@ -43,35 +43,50 @@ fn pending(kind: CommandKind, attempts: u32, last: Outcome) -> Pending {
 }
 
 #[test]
-fn orders_a_server_once_when_two_controllers_plan_the_same_step() {
-    let mut journal = MemoryJournal::default();
-    let first = plan(
+fn plans_the_first_order_for_an_allocation_with_no_server() {
+    let decision = plan(
         &desired(DesiredState::Running),
         Generation(4),
         Observed::NoServer,
-        None,
+        &[],
         &POLICY,
         NOW,
-        &mut journal,
     );
-    let second = plan(
+    assert_eq!(decision, Decision::Send(intent(CommandKind::Create, 1)));
+}
+
+fn earlier(kind: CommandKind, attempts: u32, last: Outcome) -> Pending {
+    Pending {
+        generation: Generation(3),
+        ..pending(kind, attempts, last)
+    }
+}
+
+fn running_without_a_server(pending: &[Pending]) -> Decision {
+    plan(
         &desired(DesiredState::Running),
         Generation(4),
         Observed::NoServer,
-        None,
+        pending,
         &POLICY,
         NOW,
-        &mut journal,
-    );
+    )
+}
+
+#[test]
+fn starts_the_attempts_again_under_a_new_authority() {
+    let spent = earlier(CommandKind::Create, POLICY.max_attempts, Outcome::Refused);
     assert_eq!(
-        first,
-        Decision::Issue {
-            kind: CommandKind::Create,
-            key: IntentKey("alloc-1:4:create".into())
-        }
+        running_without_a_server(&[spent]),
+        Decision::Send(intent(CommandKind::Create, 1))
     );
+}
+
+#[test]
+fn never_orders_again_once_an_earlier_authority_ordered() {
+    let ordered = earlier(CommandKind::Create, 1, Outcome::Accepted);
     assert_eq!(
-        second,
+        running_without_a_server(&[ordered]),
         Decision::WaitUntil {
             at_ms: NOW + POLICY.first_wait_ms
         }
@@ -79,61 +94,92 @@ fn orders_a_server_once_when_two_controllers_plan_the_same_step() {
 }
 
 #[test]
+fn never_retries_an_answer_an_earlier_authority_lost() {
+    let lost = earlier(CommandKind::Create, 1, Outcome::Unknown);
+    assert_eq!(
+        running_without_a_server(&[lost]),
+        Decision::NeedsReview(ReviewReason::UnknownOutcome(CommandKind::Create))
+    );
+}
+
+#[test]
+fn hands_an_order_that_never_shows_to_a_person() {
+    let ordered = Pending {
+        last_at_ms: NOW - POLICY.order_shows_within_ms,
+        ..pending(CommandKind::Create, 1, Outcome::Accepted)
+    };
+    assert_eq!(
+        running_without_a_server(&[ordered]),
+        Decision::NeedsReview(ReviewReason::OrderNotSeen)
+    );
+}
+
+#[test]
+fn never_ends_a_server_twice() {
+    let decision = plan(
+        &desired(DesiredState::Ended),
+        Generation(4),
+        Observed::Server(ServerStatus::Stopped),
+        &[earlier(CommandKind::Cancel, 1, Outcome::Accepted)],
+        &POLICY,
+        NOW,
+    );
+    assert_eq!(decision, Decision::Converged);
+}
+
+#[test]
+fn names_an_intent_by_allocation_generation_command_and_retry() {
+    assert_eq!(intent(CommandKind::Create, 1).to_string(), "alloc-1:4:create");
+    assert_eq!(intent(CommandKind::Cancel, 3).to_string(), "alloc-1:4:cancel#3");
+}
+
+#[test]
 fn does_nothing_once_the_provider_reports_what_is_wanted() {
-    let mut journal = MemoryJournal::default();
     let running = plan(
         &desired(DesiredState::Running),
         Generation(4),
         Observed::Server(ServerStatus::Running),
-        Some(&pending(CommandKind::Create, 1, Outcome::Accepted)),
+        &[pending(CommandKind::Create, 1, Outcome::Accepted)],
         &POLICY,
         NOW,
-        &mut journal,
     );
     let ended = plan(
         &desired(DesiredState::Ended),
         Generation(4),
         Observed::NoServer,
-        None,
+        &[],
         &POLICY,
         NOW,
-        &mut journal,
     );
     assert_eq!(running, Decision::Converged);
     assert_eq!(ended, Decision::Converged);
-    assert!(journal.0.is_empty());
 }
 
 #[test]
 fn never_orders_again_after_an_order_whose_answer_was_lost() {
-    let mut journal = MemoryJournal::default();
     let decision = plan(
         &desired(DesiredState::Running),
         Generation(4),
         Observed::NoServer,
-        Some(&pending(CommandKind::Create, 1, Outcome::Unknown)),
+        &[pending(CommandKind::Create, 1, Outcome::Unknown)],
         &POLICY,
         NOW,
-        &mut journal,
     );
     assert_eq!(
         decision,
         Decision::NeedsReview(ReviewReason::UnknownOutcome(CommandKind::Create))
     );
-    assert!(journal.0.is_empty());
 }
 
 #[test]
 fn converges_when_the_lost_order_shows_up_at_the_provider() {
-    let mut journal = MemoryJournal::default();
     let decision = plan(
         &desired(DesiredState::Running),
         Generation(4),
         Observed::Server(ServerStatus::Provisioning),
-        Some(&pending(CommandKind::Create, 1, Outcome::Unknown)),
+        &[pending(CommandKind::Create, 1, Outcome::Unknown)],
         &POLICY,
         NOW,
-        &mut journal,
     );
     assert_eq!(
         decision,
@@ -145,52 +191,45 @@ fn converges_when_the_lost_order_shows_up_at_the_provider() {
 
 #[test]
 fn refuses_a_plan_made_under_an_older_generation() {
-    let mut journal = MemoryJournal::default();
     let decision = plan(
         &desired(DesiredState::Running),
         Generation(5),
         Observed::NoServer,
-        None,
+        &[],
         &POLICY,
         NOW,
-        &mut journal,
     );
     assert_eq!(decision, Decision::StaleGeneration { current: Generation(5) });
-    assert!(journal.0.is_empty());
 }
 
 #[test]
 fn tries_a_refused_order_again_later_and_stops_after_the_allowed_attempts() {
-    let mut journal = MemoryJournal::default();
     let again = plan(
         &desired(DesiredState::Running),
         Generation(4),
         Observed::NoServer,
-        Some(&pending(CommandKind::Create, 1, Outcome::Refused)),
+        &[pending(CommandKind::Create, 1, Outcome::Refused)],
         &POLICY,
         NOW,
-        &mut journal,
     );
     let wait_over = plan(
         &desired(DesiredState::Running),
         Generation(4),
         Observed::NoServer,
-        Some(&Pending {
+        &[Pending {
             last_at_ms: NOW - 10 * POLICY.first_wait_ms,
             ..pending(CommandKind::Create, 1, Outcome::Refused)
-        }),
+        }],
         &POLICY,
         NOW,
-        &mut journal,
     );
     let spent = plan(
         &desired(DesiredState::Running),
         Generation(4),
         Observed::NoServer,
-        Some(&pending(CommandKind::Create, POLICY.max_attempts, Outcome::Refused)),
+        &[pending(CommandKind::Create, POLICY.max_attempts, Outcome::Refused)],
         &POLICY,
         NOW,
-        &mut journal,
     );
     assert_eq!(
         again,
@@ -198,13 +237,7 @@ fn tries_a_refused_order_again_later_and_stops_after_the_allowed_attempts() {
             at_ms: NOW - 1_000 + POLICY.first_wait_ms
         }
     );
-    assert_eq!(
-        wait_over,
-        Decision::Issue {
-            kind: CommandKind::Create,
-            key: IntentKey("alloc-1:4:create#2".into())
-        }
-    );
+    assert_eq!(wait_over, Decision::Send(intent(CommandKind::Create, 2)));
     assert_eq!(
         spent,
         Decision::NeedsReview(ReviewReason::AttemptsSpent(CommandKind::Create))
@@ -213,24 +246,21 @@ fn tries_a_refused_order_again_later_and_stops_after_the_allowed_attempts() {
 
 #[test]
 fn hands_a_server_the_provider_holds_on_the_account_to_a_person() {
-    let mut journal = MemoryJournal::default();
     let on_hold = plan(
         &desired(DesiredState::Running),
         Generation(4),
         Observed::Server(ServerStatus::NeedsAction),
-        None,
+        &[],
         &POLICY,
         NOW,
-        &mut journal,
     );
     let failed = plan(
         &desired(DesiredState::Running),
         Generation(4),
         Observed::Server(ServerStatus::Failed),
-        None,
+        &[],
         &POLICY,
         NOW,
-        &mut journal,
     );
     assert_eq!(on_hold, Decision::NeedsReview(ReviewReason::ProviderNeedsAction));
     assert_eq!(failed, Decision::NeedsReview(ReviewReason::ProviderFailed));
@@ -238,41 +268,74 @@ fn hands_a_server_the_provider_holds_on_the_account_to_a_person() {
 
 #[test]
 fn ends_a_server_once_its_allocation_has_ended() {
-    let mut journal = MemoryJournal::default();
     let decision = plan(
         &desired(DesiredState::Ended),
         Generation(4),
         Observed::Server(ServerStatus::Running),
-        None,
+        &[],
         &POLICY,
         NOW,
-        &mut journal,
     );
-    assert_eq!(
-        decision,
-        Decision::Issue {
-            kind: CommandKind::Cancel,
-            key: IntentKey("alloc-1:4:cancel".into())
-        }
-    );
+    assert_eq!(decision, Decision::Send(intent(CommandKind::Cancel, 1)));
 }
 
 #[test]
 fn waits_for_a_server_the_provider_cannot_describe_yet() {
-    let mut journal = MemoryJournal::default();
     let decision = plan(
         &desired(DesiredState::Running),
         Generation(4),
         Observed::Server(ServerStatus::Unknown),
-        None,
+        &[],
         &POLICY,
         NOW,
-        &mut journal,
     );
     assert_eq!(
         decision,
         Decision::WaitUntil {
             at_ms: NOW + POLICY.first_wait_ms
         }
+    );
+}
+
+#[test]
+fn keeps_an_ended_allocation_open_while_its_order_may_still_show() {
+    let ended_without_a_server = |ordered_at_ms: u64| {
+        plan(
+            &desired(DesiredState::Ended),
+            Generation(4),
+            Observed::NoServer,
+            &[Pending {
+                last_at_ms: ordered_at_ms,
+                ..earlier(CommandKind::Create, 1, Outcome::Accepted)
+            }],
+            &POLICY,
+            NOW,
+        )
+    };
+    assert_eq!(
+        ended_without_a_server(NOW - 1_000),
+        Decision::WaitUntil {
+            at_ms: NOW + POLICY.first_wait_ms
+        }
+    );
+    assert_eq!(
+        ended_without_a_server(NOW - POLICY.order_shows_within_ms),
+        Decision::Converged
+    );
+}
+
+#[test]
+fn hands_an_ended_allocation_whose_order_was_lost_to_a_person() {
+    let decision = plan(
+        &desired(DesiredState::Ended),
+        Generation(4),
+        Observed::NoServer,
+        &[earlier(CommandKind::Create, 1, Outcome::Unknown)],
+        &POLICY,
+        NOW,
+    );
+    assert_eq!(
+        decision,
+        Decision::NeedsReview(ReviewReason::UnknownOutcome(CommandKind::Create))
     );
 }

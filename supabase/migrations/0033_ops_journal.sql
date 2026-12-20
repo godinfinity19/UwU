@@ -6,7 +6,8 @@
 -- guard, whatever the planner gets wrong:
 --   · one intent per (server, generation, command, attempt), and one command in flight per server, of any kind or
 --     generation, until its outcome is known (an unknown answer is settled by a lookup or a person, never resent);
---   · no attempt after an accepted one;
+--   · a server is ordered once and ended once: no attempt after an accepted one, under any later generation either,
+--     since an order a new authority cannot see yet at the provider is still an order;
 --   · the server's generation only grows, and a reservation under an older one is refused (the fencing token);
 --   · an outcome is written only with the claim version the holder was given and before its lease ends by the
 --     database's clock; a holder that lost its lease writes nothing, and the next one reclaims the intent as unknown;
@@ -89,6 +90,9 @@ create table if not exists public.ops_intents (
 create unique index if not exists ops_intents_one_in_flight on public.ops_intents (server_id)
   where outcome in ('reserved', 'unknown');
 
+create unique index if not exists ops_intents_accepted_once on public.ops_intents (server_id, kind)
+  where outcome = 'accepted';
+
 comment on table public.ops_intents is
   'A provider command Rust Ops reserved before sending it: one per server, generation, command and attempt, its outcome written by the holder of its claim.';
 
@@ -131,8 +135,9 @@ as $$
 $$;
 
 -- Reserve one attempt of a command. Exactly one row: `reserved` with the intent and its claim version, or why not:
--- `taken` (another controller holds this attempt), `busy` (another command is in flight on the server), `done` (an
--- earlier attempt was accepted), `stale` (the generation moved), `unadopted` (the server is not in the journal).
+-- `taken` (another controller holds this attempt), `busy` (another command is in flight on the server), `done` (the
+-- command was accepted before, under any generation), `stale` (the generation moved), `unadopted` (the server is not
+-- in the journal).
 -- A lease is 1 second to 15 minutes: longer than the provider call's own time limit, short enough that a lost
 -- controller's intent is reclaimed within a quarter hour.
 create or replace function public.ops_reserve(
@@ -162,7 +167,7 @@ begin
   end if;
   if exists (
     select 1 from public.ops_intents i
-     where i.server_id = p_server and i.generation = p_generation and i.kind = p_kind and i.outcome = 'accepted'
+     where i.server_id = p_server and i.kind = p_kind and i.outcome = 'accepted'
   ) then
     return query select 'done'::text, null::bigint, null::bigint;
     return;

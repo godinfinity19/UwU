@@ -62,14 +62,26 @@ impl fmt::Display for CommandKind {
     }
 }
 
-/// One intent's identity: the allocation, its generation, the command. Two controllers planning the same step derive
-/// the same key, so the journal lets one of them send it.
+/// One attempt of one command on one allocation under one generation: the journal holds each once, so two controllers
+/// planning the same step derive the same intent and one of them sends it. A refused attempt changed nothing, so the
+/// next one is an intent of its own.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct IntentKey(pub String);
+pub struct Intent {
+    pub allocation: AllocationId,
+    pub generation: Generation,
+    pub kind: CommandKind,
+    /// From 1.
+    pub attempt: u32,
+}
 
-impl IntentKey {
-    pub fn of(allocation: &AllocationId, generation: Generation, kind: CommandKind) -> Self {
-        IntentKey(format!("{}:{}:{}", allocation.0, generation.0, kind))
+impl fmt::Display for Intent {
+    /// `allocation:generation:kind`, with `#attempt` after the first: the name logs and traces carry.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}:{}", self.allocation.0, self.generation.0, self.kind)?;
+        if self.attempt > 1 {
+            write!(f, "#{}", self.attempt)?;
+        }
+        Ok(())
     }
 }
 
@@ -84,7 +96,7 @@ pub enum Outcome {
     Unknown,
 }
 
-/// The command in flight for an allocation, as the journal keeps it.
+/// The last attempt of a command for an allocation, as the journal keeps it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pending {
     pub kind: CommandKind,
