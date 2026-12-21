@@ -1,16 +1,20 @@
 //! The work list's rules at its port (`Desires`, ADR-191), the same as `app/src/test/sql/ops-desires.test.ts` holds for
 //! migration 0036's door. Each rule is one function over a `DesiresBench`, and `desires_contract!` runs every one on an
 //! adapter: `tests/journal.rs` on the memory journal, `tests/postgres_journal.rs` on Postgres. A rule holds whatever
-//! else the store lists, since the Postgres one is shared by every test of its run.
+//! else the store lists, since the Postgres one is shared by every test of its run. A generation retires through the
+//! diagram (`retire`), as it does for Rust Ops (W-256).
 
-use uwu_ops::{AllocationId, DesireWritten, Desired, DesiredState, Desires, Generation};
+use uwu_ops::{AllocationId, Authorities, DesireWritten, Desired, DesiredState, Desires, Generation};
+
+use crate::retire::retire;
 
 /// Enough to read every row a test run makes in one page.
 const ALL: usize = 100_000;
 
-/// A store that lists desired states, and the doors that write them and move a generation.
+/// A store that lists desired states and moves who holds a server, and the doors that adopt one and write its desired
+/// state.
 pub trait DesiresBench {
-    type Store: Desires;
+    type Store: Desires + Authorities;
     fn store(&mut self) -> &mut Self::Store;
     /// A new allocation in the journal, at generation 1, with no desired state.
     fn adopt(&mut self) -> AllocationId;
@@ -18,8 +22,6 @@ pub trait DesiresBench {
     fn stranger(&mut self) -> AllocationId;
     /// `ops_desire`.
     fn desire(&mut self, allocation: &AllocationId, seen: Generation, state: DesiredState) -> DesireWritten;
-    /// `ops_advance`.
-    fn advance(&mut self, allocation: &AllocationId, seen: Generation) -> Option<Generation>;
 }
 
 /// Runs every rule below on the bench the expression builds, one test each.
@@ -104,7 +106,7 @@ pub fn lists_no_more_than_asked<B: DesiresBench>(mut bench: B) {
 
 pub fn writes_a_desired_state_only_under_the_generation_it_saw<B: DesiresBench>(mut bench: B) {
     let allocation = bench.adopt();
-    assert_eq!(bench.advance(&allocation, Generation(1)), Some(Generation(2)));
+    assert_eq!(retire(bench.store(), &allocation).generation, Generation(2));
     assert_eq!(
         bench.desire(&allocation, Generation(1), DesiredState::Ended),
         DesireWritten::Stale
@@ -118,7 +120,7 @@ pub fn writes_a_desired_state_only_under_the_generation_it_saw<B: DesiresBench>(
 
 pub fn keeps_the_generation_a_desired_state_was_written_under<B: DesiresBench>(mut bench: B) {
     let allocation = wanted(&mut bench, DesiredState::Running);
-    bench.advance(&allocation, Generation(1));
+    retire(bench.store(), &allocation);
     let kept = desire_of(&mut bench, &allocation).map(|d| d.generation);
     assert_eq!(kept, Some(Generation(1)));
 }

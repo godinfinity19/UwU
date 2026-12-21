@@ -1,21 +1,22 @@
 //! The journal's rules at its port, the same as `app/src/test/sql/ops-journal.test.ts` holds for migration 0033. Each
 //! rule is one function over a `Bench`, and `journal_contract!` runs every one on an adapter: `tests/journal.rs` on the
-//! memory journal, `tests/postgres_journal.rs` on Postgres (ADR-188).
+//! memory journal, `tests/postgres_journal.rs` on Postgres (ADR-188). A generation retires through the diagram
+//! (`retire`), as it does for Rust Ops (W-256).
 
 use uwu_ops::{
-    AllocationId, At, CommandKind, Generation, Holder, Intent, Journal, JournalFault, OnJournal, Outcome, Pending,
-    ProviderRef, Reservation, Settle, Ticket,
+    AllocationId, At, Authorities, CommandKind, Generation, Holder, Intent, Journal, JournalFault, OnJournal, Outcome,
+    Pending, ProviderRef, Reservation, Settle, Ticket,
 };
+
+use crate::retire::retire;
 
 pub const LEASE: u64 = 120_000;
 
 /// An adapter with one server adopted at generation 1, and a clock the test can move.
 pub trait Bench {
-    type Journal: Journal;
+    type Journal: Journal + Authorities;
     fn journal(&mut self) -> &mut Self::Journal;
     fn server(&self) -> AllocationId;
-    /// `ops_advance`: the next generation, only from the one seen.
-    fn advance(&mut self, seen: Generation) -> Option<Generation>;
     /// The journal's clock moves forward by this much.
     fn pass(&mut self, ms: u64);
     /// The journal's clock now.
@@ -29,7 +30,6 @@ macro_rules! journal_contract {
         journal_contract!(@each $bench;
             reserves_an_intent_once,
             reserves_nothing_under_a_stale_generation,
-            moves_the_generation_only_from_the_one_seen,
             holds_one_command_in_flight_per_server,
             never_reserves_an_attempt_after_an_accepted_one,
             never_orders_again_under_a_later_generation,
@@ -82,6 +82,12 @@ fn ordered() -> Settle {
     Settle::Accepted(Some(ProviderRef("ovh-order-1".into())))
 }
 
+/// Retires the generation the bench's server was held under; the one it is held under now.
+fn retired<B: Bench>(bench: &mut B) -> Generation {
+    let server = bench.server();
+    retire(bench.journal(), &server).generation
+}
+
 fn last<B: Bench>(bench: &mut B) -> Option<Pending<OnJournal>> {
     let server = bench.server();
     let snapshot = bench.journal().read(&server).ok().flatten();
@@ -96,15 +102,10 @@ pub fn reserves_an_intent_once<B: Bench>(mut bench: B) {
 }
 
 pub fn reserves_nothing_under_a_stale_generation<B: Bench>(mut bench: B) {
-    bench.advance(Generation(1));
+    retired(&mut bench);
     let wanted = intent(&bench, CommandKind::Create, 1);
     let stale = bench.journal().reserve(&wanted, &holder("ops-a"), LEASE);
     assert_eq!(stale, Ok(Reservation::Stale));
-}
-
-pub fn moves_the_generation_only_from_the_one_seen<B: Bench>(mut bench: B) {
-    assert_eq!(bench.advance(Generation(1)), Some(Generation(2)));
-    assert_eq!(bench.advance(Generation(1)), None);
 }
 
 pub fn holds_one_command_in_flight_per_server<B: Bench>(mut bench: B) {
@@ -129,9 +130,9 @@ pub fn never_reserves_an_attempt_after_an_accepted_one<B: Bench>(mut bench: B) {
 pub fn never_orders_again_under_a_later_generation<B: Bench>(mut bench: B) {
     let ticket = reserved(&mut bench, CommandKind::Create, 1);
     assert_eq!(bench.journal().settle(ticket, ordered()), Ok(true));
-    bench.advance(Generation(1));
+    let generation = retired(&mut bench);
     let later = Intent {
-        generation: Generation(2),
+        generation,
         ..intent(&bench, CommandKind::Create, 1)
     };
     assert_eq!(

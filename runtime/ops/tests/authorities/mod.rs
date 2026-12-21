@@ -7,7 +7,7 @@ use uwu_ops::{
     HostSignal, Intent, Journal, Refusal, Reservation, Stage,
 };
 
-/// A journal that keeps who holds each server, and the doors that adopt one and move a generation.
+/// A journal that keeps who holds each server, and the door that adopts one.
 pub trait AuthoritiesBench {
     type Store: Authorities + Journal;
     fn store(&mut self) -> &mut Self::Store;
@@ -15,8 +15,6 @@ pub trait AuthoritiesBench {
     fn adopt(&mut self) -> AllocationId;
     /// The id of a server that exists and is not in the journal.
     fn stranger(&mut self) -> AllocationId;
-    /// `ops_advance`, the generation's door outside the diagram (W-256).
-    fn advance(&mut self, allocation: &AllocationId, seen: Generation) -> Option<Generation>;
 }
 
 /// Runs every rule below on the bench the expression builds, one test each.
@@ -34,7 +32,6 @@ macro_rules! authorities_contract {
             sends_a_drain_that_left_effects_unknown_to_a_person,
             moves_nothing_for_what_a_host_does_on_its_own,
             fences_a_reservation_under_the_generation_a_move_retired,
-            reads_an_advance_outside_the_diagram_as_a_move,
         );
     };
     (@each $bench:expr; $($rule:ident),+ $(,)?) => {
@@ -264,20 +261,4 @@ pub fn fences_a_reservation_under_the_generation_a_move_retired<B: AuthoritiesBe
     assert_eq!(retired, Ok(Reservation::Stale));
     let current = bench.store().reserve(&under(draining.generation), &holder, 120_000);
     assert!(matches!(current, Ok(Reservation::Reserved(_))), "{current:?}");
-}
-
-pub fn reads_an_advance_outside_the_diagram_as_a_move<B: AuthoritiesBench>(mut bench: B) {
-    let server = bench.adopt();
-    assert_eq!(bench.advance(&server, Generation(1)), Some(Generation(2)));
-    let advanced = Authority {
-        stage: Stage::Managed,
-        generation: Generation(2),
-        revision: 1,
-    };
-    assert_eq!(authority_of(&mut bench, &server), Some(advanced));
-    assert_eq!(
-        moved(&mut bench, &server, 0, Event::RequestHandover),
-        AuthorityMoved::Stale
-    );
-    assert_eq!(authority_of(&mut bench, &server), Some(advanced));
 }

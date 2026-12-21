@@ -3995,3 +3995,22 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     the door (a lock held across the judgement buys nothing the revision does not already give).
   - **Open:** nothing in `uwu-ops` calls `move_authority` yet; the owner's inbox and the steps that report the events
     are what `W-220` still holds, and `ops_advance` still moves a generation outside the diagram (`W-256`).
+- **Amended 2026-12-21 (`W-256`'s first half → `CL-221`): every test retires a generation as the diagram retires it.**
+  A test that needs a server's generation to move on asks for a handover and cancels it before intake freezes, through
+  `move_authority` in Rust and `ops_move` in SQL, as Rust Ops' role (`retire`: `runtime/ops/tests/retire`,
+  `app/src/test/sql/ops-retire.ts`), so the generation a fence is tested against is one the diagram grew. The
+  journal's contract, the desired states' and the authorities' benches, the reconciler, the simulation, the Postgres
+  faults and the SQL tests of the journal, the desired states and the receipts do so; races `E` and `F` race the intake
+  freeze, and `B` went (`O` races the same reservation against the freeze). The memory journal and the Postgres
+  journal lose `advance`, Rust's only door to `ops_advance`, with the two rules that tested it. Race `N` (above: twenty
+  at once, one moved) passed with its row lock taken out: twenty sessions launched from a shell loop meet inside the
+  door only by chance (`ME-291`). It now holds one move open while twenty arrive: with the lock twenty `stale` and one
+  move kept; without it all twenty fail on the kept moves' key, three runs of three. Nine guards broken once, each red:
+  four in the memory journal and the plan, `ops_move`'s growth of the generation (10 SQL tests and 12 of the Postgres
+  contract), and four locks (`C` and `O`, `E`, `F`, `N`); `A` and `D` answer the same without their door's lock, held by
+  the keys on the intents and on the receipts.
+  - **Rejected:** a bench method that writes the generation by hand (a second door outside the diagram, the one
+    `W-256` retires); intake frozen as the retirement (two moves too, but the server is left mid-handover, and the tests
+    go on to order under the new generation as for a server still the company's).
+  - **Open:** `ops_advance` itself, still granted to `uwu_ops` and called by its own tests, and a trigger that holds
+    the diagram for every writer: a migration of their own (`W-256`'s second half).

@@ -18,7 +18,10 @@ use std::time::{Duration, Instant};
 
 use cluster::{database, Admin};
 use tokio_postgres::NoTls;
-use uwu_ops::{AllocationId, Generation, Journal, JournalFault, PostgresJournal, Unanswered};
+use uwu_ops::{
+    AllocationId, Authorities, Authority, AuthorityMoved, Event, Generation, Journal, JournalFault, PostgresJournal,
+    Stage, Unanswered,
+};
 
 fn journal(settings: &str) -> PostgresJournal<NoTls> {
     PostgresJournal::connect_local(settings, None).unwrap_or_else(|fault| panic!("connect: {fault:?}"))
@@ -36,8 +39,8 @@ fn backends(admin: &Admin, application: &str) -> String {
     )
 }
 
-/// A trigger on one server's row that runs `body` before the row is updated, as `ops_advance` does: what no door can be
-/// made to do on its own, a statement that takes long or an error the journal's rules do not name.
+/// A trigger on one server's row that runs `body` before the row is updated, as a move of who holds it is: what no door
+/// can be made to do on its own, a statement that takes long or an error the journal's rules do not name.
 struct Before<'a> {
     admin: &'a Admin,
     name: String,
@@ -80,7 +83,7 @@ fn gives_up_on_a_statement_past_its_limit_and_keeps_its_connection() {
     let backend = backends(&admin, "ops-statement-limit");
     let slow = Before::update(&admin, &server, "perform pg_catalog.pg_sleep(8)");
     let started = Instant::now();
-    let answer = journal.advance(&server, Generation(1));
+    let answer = journal.move_authority(&server, 0, Event::RequestHandover);
     let took = started.elapsed();
     slow.remove();
     assert_eq!(answer, Err(JournalFault::Unavailable(Unanswered::StatementLimit)));
@@ -89,7 +92,15 @@ fn gives_up_on_a_statement_past_its_limit_and_keeps_its_connection() {
         took >= Duration::from_millis(4_500) && took < Duration::from_secs(8),
         "{took:?}"
     );
-    assert_eq!(journal.advance(&server, Generation(1)), Ok(Some(Generation(2))));
+    let requested = Authority {
+        stage: Stage::HandoverRequested,
+        generation: Generation(1),
+        revision: 1,
+    };
+    assert_eq!(
+        journal.move_authority(&server, 0, Event::RequestHandover),
+        Ok(AuthorityMoved::Moved(requested))
+    );
     assert_eq!(
         backends(&admin, "ops-statement-limit"),
         backend,
@@ -108,7 +119,7 @@ fn names_an_error_outside_its_rules_by_the_databases_code() {
         &server,
         "raise exception 'held for a test' using errcode = '40001'",
     );
-    let answer = journal.advance(&server, Generation(1));
+    let answer = journal.move_authority(&server, 0, Event::RequestHandover);
     failing.remove();
     match answer {
         Err(JournalFault::Unavailable(Unanswered::Database(code))) => assert_eq!(code.as_str(), "40001"),

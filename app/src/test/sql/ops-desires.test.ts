@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, type TestUser } from './harness'
+import { retire } from './ops-retire'
 
 /**
  * What the product wants of each server Rust Ops manages, the list its runner works from (migration 0036, ADR-191),
@@ -60,8 +61,6 @@ async function desire(server: string, seen: number | null, desired: string, org 
   return verdict
 }
 
-const advance = (server: string, seen: number) => ops(() => db.query(`select public.ops_advance($1, $2)`, [server, seen]))
-
 const desiresOf = async (server: string) =>
   (await serve(() => db.query(`select org_id, generation, desired from public.ops_desires where server_id = $1`, [server]))).rows
 
@@ -86,7 +85,7 @@ describe('a desired state', () => {
 
   it('is stale under a generation that moved, and writes nothing until it is written under the new one', async () => {
     const server = await adopted()
-    await advance(server, 1)
+    await retire(db, server)
     expect(await desire(server, 1, 'ended')).toBe('stale')
     expect(await desiresOf(server)).toEqual([])
     expect(await desire(server, 2, 'ended')).toBe('written')
@@ -103,14 +102,14 @@ describe('a desired state', () => {
   it('keeps the generation it was written under once the server’s authority moves on', async () => {
     const server = await adopted()
     await desire(server, 1, 'running')
-    await advance(server, 1)
+    await retire(db, server)
     expect(await desiresOf(server)).toEqual([{ org_id: orgId, generation: 1, desired: 'running' }])
   })
 
   it('is written over by the next one, never added to', async () => {
     const server = await adopted()
     await desire(server, 1, 'running')
-    await advance(server, 1)
+    await retire(db, server)
     expect(await desire(server, 2, 'ended')).toBe('written')
     expect(await desiresOf(server)).toEqual([{ org_id: orgId, generation: 2, desired: 'ended' }])
   })

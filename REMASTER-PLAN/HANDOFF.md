@@ -95,9 +95,13 @@
 >   allowed move reaches `ops_move`. One contract, `runtime/ops/tests/authorities` (11 rules), on the memory and the
 >   Postgres journal; four Postgres-only tests in `tests/postgres_journal.rs` (eight movers at once, a move or a removed
 >   row between the read and the door, every move kept). Nothing in `uwu-ops` calls it yet.
-> - **Next task:** `W-256`: the tests simulate a handoff through `move_authority` and `ops_move` instead of
->   `ops_advance` (the Rust benches' `advance`, the SQL tests, races `B`, `E`, `F`), and `ops_advance` goes in a later
->   migration once nothing calls it (expand, migrate, contract). The owner's own door for his asks (`can()`, a fresh
+> - **Since (16:47 Cairo):** `W-256`'s first half (`CL-221`, ADR-197 amended): every test retires a generation with a
+>   handover asked for and cancelled (`retire`: `runtime/ops/tests/retire`, `app/src/test/sql/ops-retire.ts`), never
+>   `ops_advance`; the memory and Postgres journals lost `advance`. Race `N` holds one move open while twenty arrive
+>   (its old shape passed with its lock out, `ME-291`); `E` and `F` race the intake freeze; `B` is gone.
+> - **Next task:** `W-256`'s second half: a migration (`0040`, the contract step) revokes `ops_advance` from `uwu_ops`
+>   and drops it with the tests of its own, and the trigger refuses a stage the diagram does not draw from the one
+>   before it; it waits for the owner's word as `0035` to `0039` do. The owner's own door for his asks (`can()`, a fresh
 >   sign-in) is a proposal first, since he sees it. `W-245` (past
 >   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-229` waits on a slice of the
 >   workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo

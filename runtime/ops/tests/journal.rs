@@ -7,6 +7,7 @@ mod authorities;
 mod contract;
 #[macro_use]
 mod desires;
+mod retire;
 
 use authorities::AuthoritiesBench;
 use contract::Bench;
@@ -36,11 +37,6 @@ impl Bench for Memory {
 
     fn server(&self) -> AllocationId {
         AllocationId("server-1".into())
-    }
-
-    fn advance(&mut self, seen: Generation) -> Option<Generation> {
-        let server = self.server();
-        self.journal.advance(&server, seen)
     }
 
     fn pass(&mut self, ms: u64) {
@@ -81,10 +77,6 @@ impl DesiresBench for MemoryServers {
     fn desire(&mut self, allocation: &AllocationId, seen: Generation, state: DesiredState) -> DesireWritten {
         self.journal.desire(allocation, seen, state)
     }
-
-    fn advance(&mut self, allocation: &AllocationId, seen: Generation) -> Option<Generation> {
-        self.journal.advance(allocation, seen)
-    }
 }
 
 fn memory_servers() -> MemoryServers {
@@ -109,10 +101,6 @@ impl AuthoritiesBench for MemoryServers {
 
     fn stranger(&mut self) -> AllocationId {
         DesiresBench::stranger(self)
-    }
-
-    fn advance(&mut self, allocation: &AllocationId, seen: Generation) -> Option<Generation> {
-        self.journal.advance(allocation, seen)
     }
 }
 

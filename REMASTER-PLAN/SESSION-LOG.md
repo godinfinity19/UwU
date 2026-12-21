@@ -20156,3 +20156,84 @@ entries:
       file's use uwu_ops line. No edge this slice added runs from authority.rs to journal.rs,
       so the judge in journal.rs reads the machine and the machine reads nothing of the journal.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · Every test retires a generation through the diagram (W-256, its first half)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A test that needs a server's generation to move on asks for a handover and cancels it before intake freezes,
+      through move_authority in Rust and ops_move in SQL, as Rust Ops' role: retire, in runtime/ops/tests/retire and
+      app/src/test/sql/ops-retire.ts. It replaces ops_advance in the journal's, the desired states' and the
+      authorities' contracts on both journals, the reconciler, the simulation, the Postgres faults, the SQL tests of the
+      journal, the desired states and the receipts, and races E and F.
+    why: >-
+      It is the one path the diagram draws that grows the generation and leaves the server the company's, in two moves,
+      so a fence is tested against a generation the diagram grew and the door W-256 retires has no caller left but its
+      own tests (expand, migrate, contract).
+    evidence: >-
+      moves.txt draws the cancel from handover_requested to managed with the generation grown by one; the retire
+      helpers assert every move answers moved.
+  - kind: rejected
+    what: >-
+      A bench method that writes the generation by hand, and intake frozen as the retirement.
+    why: >-
+      The first is a second door outside the diagram, the one W-256 retires. The second is two moves too, but leaves the
+      server mid-handover while the tests go on to order under the new generation as for a server still the company's.
+    evidence: >-
+      The benches' advance methods were the first shape; they are removed with this slice.
+  - kind: decision
+    what: >-
+      The memory journal and the Postgres journal lose advance, Rust's only door to ops_advance, with the two rules
+      that tested it; race B goes, since O races the same reservation against the intake freeze.
+    why: >-
+      Nothing in Rust calls it once the tests retire through the diagram, and a door no caller needs is the one a bug
+      reaches. B and O asked the same question of two doors, and one of the doors is leaving.
+    evidence: >-
+      git diff of runtime/ops/src/memory.rs and postgres.rs; the race script runs A, C, D, E, F, N and O.
+  - kind: mistake
+    what: >-
+      The race script's header, written with W-220's first half, said race N answered nineteen errors without its
+      row lock, while the measurement written in this log the same hour says one error and eighteen stale; and N's
+      shape, twenty sessions launched from a shell loop, passed today with the lock taken out.
+    why: >-
+      The door reads and writes in under a millisecond and each psql takes tens of milliseconds to start, so the twenty
+      meet inside the door only by chance; the header's number was written from memory. Filed as ME-291 with the
+      lesson: a race that proves a lock holds a transaction open while the other arrives, and a number about a
+      measurement is copied from the measurement.
+    evidence: >-
+      R4 of the mutation round, the lock taken out of ops_move with the old N, answered ok; the block of W-220's first
+      half in this file says one failed on the key of ops_authority_moves.
+  - kind: measurement
+    what: >-
+      Race N rebuilt as one move holding its transaction open for 1.5 seconds while twenty arrive: with the lock, twenty
+      stale and one move kept, twice; without it, all twenty failed on ops_authority_moves_pkey, three runs of three.
+    why: >-
+      The script now orders the two, so breaking the lock turns the race red every time.
+    evidence: >-
+      A throwaway copy of the script's races under /tmp, ops_move's lock taken out of 0039 and restored with cmp after
+      each run.
+  - kind: measurement
+    what: >-
+      Nine guards broken once, each red. In memory: a move that keeps the generation (seven tests red), a reservation
+      and a desired state without their fence, a plan that refuses only a later generation. ops_move that does not grow
+      the generation: ten SQL tests and twelve of the Postgres contract. The allocation lock taken out of ops_reserve
+      (C and O red), ops_dispatch_once (E), ops_desire (F) and ops_move (N). A and D answered the same without their
+      door's lock.
+    why: >-
+      A guard is trusted only once breaking it turns its test red; A and D are held by the keys on the intents and on
+      the receipts, which no timing reaches.
+    evidence: >-
+      Scratch drivers under /tmp applied each mutation, ran the suite or the races, and restored each file, checked
+      with cmp.
+  - kind: measurement
+    what: >-
+      npm run runtime:test, 243 Rust tests with clippy and rustfmt clean; the SQL suite, 22 files and 245 tests; npm run
+      runtime:test:postgres, races A to O, the Postgres contract (76), its faults (4), the program end to end (4), the
+      command minute and races J to M on Postgres 16; typecheck and lint clean; the memory gate green.
+    why: >-
+      The gates the push and the house rules ask for, run before the commit.
+    evidence: >-
+      Outputs kept under /tmp/w256 for the session.
+```

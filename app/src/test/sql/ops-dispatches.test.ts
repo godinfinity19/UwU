@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, type TestUser } from './harness'
+import { retire } from './ops-retire'
 
 /**
  * The receipt the product's hosting door adds before it calls the provider for Rust Ops (migration 0035, ADR-190).
@@ -92,7 +93,7 @@ describe('a command the journal does not hold', () => {
 
   it('is stale under a generation that moved', async () => {
     const { server, intent } = await reservedServer()
-    await ops(() => db.query(`select public.ops_advance($1, 1)`, [server]))
+    await retire(db, server)
     expect((await dispatch(server)).verdict).toBe('stale')
     expect(await receiptsOf(intent)).toEqual([])
   })

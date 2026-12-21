@@ -69,7 +69,6 @@ const READ: &str = "select a.generation,
     and (i.outcome in ('reserved', 'unknown', 'accepted') or i.generation = a.generation)
   where a.server_id = $1::text::uuid";
 const ADOPT: &str = "select public.ops_adopt($1::text::uuid)";
-const ADVANCE: &str = "select public.ops_advance($1::text::uuid, $2)";
 const RESERVE: &str =
     "select verdict, intent_id, claim_version from public.ops_reserve($1::text::uuid, $2, $3, $4, $5, $6)";
 const SETTLE: &str = "select public.ops_settle($1, $2, $3, $4)";
@@ -225,13 +224,6 @@ where
     /// this id.
     pub fn adopt(&mut self, allocation: &AllocationId) -> Result<Option<Generation>, JournalFault> {
         let rows = self.call(ADOPT, &[(&allocation.0, Type::TEXT)])?;
-        generation_in(&rows)
-    }
-
-    /// `ops_advance`: the next generation, only from the one the caller saw; none when it moved since.
-    pub fn advance(&mut self, allocation: &AllocationId, seen: Generation) -> Result<Option<Generation>, JournalFault> {
-        let seen = signed(seen.0)?;
-        let rows = self.call(ADVANCE, &[(&allocation.0, Type::TEXT), (&seen, Type::INT8)])?;
         generation_in(&rows)
     }
 

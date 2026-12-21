@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # The ops journal's races (migration 0033, ADR-180), on a real Postgres with many sessions.
 #
-# PGlite, which runs src/test/sql, has one session, so two transactions never interleave there. This boots a
-# throwaway Postgres cluster under /tmp, applies the harness's Supabase baseline and every migration, and runs eight
-# races whose answers depend on the journal's locks, every door called as the role that calls it in production: Rust
-# Ops' own (W-223), the product's server for the hosting door's receipt (0035), or the tables' owner for a desired
-# state (0036, W-236). Each was seen to fail with the allocation locks taken out (W-218): B then reserved under a dead
-# generation, C reserved a second order after an accepted one, E dispatched an order under a generation an advance was
-# moving on from, F wrote a desired state under it, and N answered nineteen errors where it answers `stale` (0039).
+# PGlite, which runs src/test/sql, has one session, so two transactions never interleave there. This boots a throwaway
+# Postgres cluster under /tmp, applies the harness's Supabase baseline and every migration, and runs seven races whose
+# answers depend on the journal's locks and keys, every door called as the role that calls it in production: Rust Ops'
+# own (W-223), the product's server for the hosting door's receipt (0035), or the tables' owner for a desired state
+# (0036, W-236). A generation retires as the diagram retires it, when intake freezes (0039, W-256). Five were seen to
+# fail with the allocation locks taken out (W-218, W-256): C then reserved a second order after an accepted one, E
+# dispatched an order under the generation the freeze was retiring, F wrote a desired state under it, O reserved under
+# it, and N's twenty failed on the key of the kept moves where each answers `stale` (0039). A and D answer the same with
+# their door's lock out: the keys on the intents and on the receipts hold them.
 #
 # Then Rust Ops' own adapter (ADR-188) runs the journal's contract on the same cluster, signed in as `uwu_ops`, through
 # its socket and again over TLS, with what only a real database shows: a connection that drops, a lock another session
@@ -83,13 +85,6 @@ for i in $(seq 1 20); do "${P[@]}" -c "$O select verdict from public.ops_reserve
 wait
 expect "A twenty at once, one reserved" "$(cat "$WORK"/a.* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -)" "1 reserved,19 taken"
 
-# B: an advance holds its transaction open; a reservation under the old generation arrives meanwhile.
-s=$(server)
-"${P[@]}" -c "$O begin; select public.ops_advance('$s', 1); select pg_sleep(1.5); commit;" >/dev/null &
-sleep 0.4
-expect "B reserve during an advance" "$("${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 1, 'ops-b', 60)")" "stale"
-wait
-
 # C: a settle 'accepted' holds its transaction open; the next attempt is reserved meanwhile.
 s=$(server)
 id=$("${P[@]}" -c "$O select intent_id from public.ops_reserve('$s', 1, 'create', 1, 'ops-a', 60)")
@@ -106,33 +101,41 @@ for i in $(seq 1 20); do "${P[@]}" -c "$S select verdict from public.ops_dispatc
 wait
 expect "D twenty receipts at once, one dispatch" "$(cat "$WORK"/e.* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -)" "1 dispatch,19 repeat"
 
-# E: an advance holds its transaction open; the receipt of an order under the old generation arrives meanwhile.
+# E: intake freezes in a transaction held open, retiring the generation (0039); the receipt of an order under the
+# generation before it arrives meanwhile.
 s=$(server)
 "${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 1, 'ops-f', 60)" >/dev/null
-"${P[@]}" -c "$O begin; select public.ops_advance('$s', 1); select pg_sleep(1.5); commit;" >/dev/null &
+"${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+"${P[@]}" -c "$O begin; select public.ops_move('$s', 1, 'intake_frozen', 'draining'); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
-expect "E receipt during an advance" "$("${P[@]}" -c "$S select verdict from public.ops_dispatch_once('$s', 1, 'create', 1)")" "stale"
+expect "E receipt while intake freezes" "$("${P[@]}" -c "$S select verdict from public.ops_dispatch_once('$s', 1, 'create', 1)")" "stale"
 wait
 
-# F: an advance holds its transaction open; a desired state under the old generation arrives meanwhile (0036). The
-# door is the owner's alone for now, as this connection is.
+# F: intake freezes in a transaction held open; a desired state under the generation before it arrives meanwhile
+# (0036). The door is the owner's alone for now, as this connection is.
 s=$(server)
-"${P[@]}" -c "$O begin; select public.ops_advance('$s', 1); select pg_sleep(1.5); commit;" >/dev/null &
+"${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+"${P[@]}" -c "$O begin; select public.ops_move('$s', 1, 'intake_frozen', 'draining'); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
-expect "F desired state during an advance" "$("${P[@]}" -c "select public.ops_desire(s.id, s.org_id, 1, 'running') from public.managed_servers s where s.id = '$s'")" "stale"
+expect "F desired state while intake freezes" "$("${P[@]}" -c "select public.ops_desire(s.id, s.org_id, 1, 'running') from public.managed_servers s where s.id = '$s'")" "stale"
 wait
 
-# N: twenty moves of one server's authority at once (0039, W-220), all from the revision each read: one moves it, the
-# others are told it moved, and one move is kept.
+# N: a move of one server's authority holds its transaction open; twenty moves from the revision it moved from arrive
+# meanwhile (0039, W-220): each is told the server moved, and one move is kept. A move that failed answers nothing (its
+# error is in this log), so the answers are counted. Twenty launched at once with none held open overlapped inside the
+# door only by chance, and passed with the lock taken out (W-256).
 s=$(server)
+"${P[@]}" -c "$O begin; select public.ops_move('$s', 0, 'request_handover', 'handover_requested'); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
 for i in $(seq 1 20); do "${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >"$WORK/n.$i" & done
 wait
 kept=$("${P[@]}" -c "select count(*) from public.ops_authority_moves where server_id = '$s'")
-expect "N twenty moves at once, one moved" "$(cat "$WORK"/n.* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -), $kept kept" \
-  "1 moved,19 stale, 1 kept"
+expect "N twenty moves while one is in flight" "$(cat "$WORK"/n.* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -), $kept kept" \
+  "20 stale, 1 kept"
 
 # O: intake freezes in a transaction held open; a reservation under the generation before it arrives meanwhile, and is
-# judged once the freeze is done (the fence of 0033, moved by 0039's door).
+# judged once the freeze is done (the fence of 0033, moved by 0039's door; B raced the same against 0033's own
+# advance, which no test calls since W-256).
 s=$(server)
 "${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
 "${P[@]}" -c "$O begin; select public.ops_move('$s', 1, 'intake_frozen', 'draining'); select pg_sleep(1.5); commit;" >/dev/null &

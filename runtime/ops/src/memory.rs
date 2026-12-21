@@ -75,17 +75,6 @@ impl MemoryJournal {
             .generation
     }
 
-    /// `ops_advance`: the next generation, only from the one the caller saw, under a new revision (0039).
-    pub fn advance(&mut self, allocation: &AllocationId, seen: Generation) -> Option<Generation> {
-        let authority = self.authorities.get_mut(allocation)?;
-        if authority.generation != seen {
-            return None;
-        }
-        authority.generation = Generation(authority.generation.0 + 1);
-        authority.revision += 1;
-        Some(authority.generation)
-    }
-
     /// `ops_desire`: the state the product wants of an allocation, written only under the generation the writer saw
     /// (compare-and-set), so a desire decided before the authority moved is decided again.
     pub fn desire(&mut self, allocation: &AllocationId, seen: Generation, state: DesiredState) -> DesireWritten {

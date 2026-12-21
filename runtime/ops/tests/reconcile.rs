@@ -1,6 +1,9 @@
 //! One controller step at its public seam, on the dry run's adapters: the provider may lose an answer, refuse, be
 //! unreachable or outlive a lease, and another controller may hold the command; nothing is sent twice.
 
+mod retire;
+
+use retire::retire;
 use uwu_ops::{
     reconcile, AllocationId, Answer, At, CommandKind, Controller, Decision, Desired, DesiredState, FakeProvider,
     Faults, Generation, Holder, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal, OnJournal, Policy,
@@ -268,7 +271,7 @@ fn sends_nothing_while_the_provider_cannot_be_asked() {
 #[test]
 fn refuses_to_act_for_a_generation_that_moved() {
     let mut rig = Rig::new(Faults::default());
-    rig.journal.advance(&server(), Generation(1));
+    retire(&mut rig.journal, &server());
     let step = rig.step(&controller("ops-a"), DesiredState::Running);
     assert_eq!(
         step,

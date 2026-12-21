@@ -397,6 +397,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   linked. `CLAUDE.md` §15 routes them; `AGENTS.md` points there.
 - **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
 
+### Changed
+- **Every test retires a server's generation as the diagram does, and race `N` catches a door without its lock
+  (`W-256`'s first half → `CL-221`, ADR-197 amended).** Where a test called `ops_advance`, it now asks for a handover
+  and cancels it through `move_authority` or `ops_move` (`retire`): the journal's, the desired states' and the
+  authorities' contracts on both journals, the reconciler, the simulation, the Postgres faults, the SQL tests and races
+  `E` and `F`; race `B` went, since `O` races the same reservation against the freeze. The memory and Postgres journals
+  lose `advance`. Race `N` passed with its row lock taken out (twenty sessions at once met inside the door only by
+  chance); it now holds one move open while twenty arrive, and without the lock all twenty fail, three runs of three.
+  `ops_advance` itself goes in a migration of its own.
+
 ### Security
 - **The Rust lock holds no crate with a published advisory or under two weeks old (`SEC-58` → `CL-199`, ADR-187).**
   The workspace declares Rust 1.87; Rust Agent is on `ed25519-dalek` 3.0.0 (`curve25519-dalek` 5.1.0, past

@@ -10,11 +10,15 @@
 //! runs on without an end), or waits on a person for a reason the controller names.
 //!
 //! A rival lands only between two journal calls; what interleaves inside one call is the journal's to refuse, and it
-//! is raced on a real Postgres (`scripts/sql-race/ops-journal.sh`).
+//! is raced on a real Postgres (`scripts/sql-race/ops-journal.sh`). An authority moves as the diagram moves it: a
+//! handover asked for and cancelled, which retires the generation (`retire`, W-256).
+
+mod retire;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use retire::retire;
 use uwu_ops::{
     reconcile, AllocationId, Answer, At, Controller, Decision, Desired, DesiredState, FakeProvider, Faults, Generation,
     Holder, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal, OnController, OnJournal, Policy,
@@ -97,14 +101,7 @@ impl Link {
         };
         let allocation = &rival.desired.allocation;
         if self.rng.borrow_mut().chance(250) {
-            let current = self
-                .journal
-                .borrow_mut()
-                .read(allocation)
-                .ok()
-                .flatten()
-                .map(|s| s.generation);
-            let moved = current.and_then(|g| self.journal.borrow_mut().advance(allocation, g));
+            let moved = retire(&mut *self.journal.borrow_mut(), allocation).generation;
             self.log.push(format!("  raced: authority moved to {moved:?}"));
             return;
         }
@@ -248,13 +245,10 @@ impl World {
             self.desired[a].state = DesiredState::Ended;
         }
         if self.rng.chance(3) {
-            let mut journal = self.journal.borrow_mut();
-            let current = journal.read(&allocation(a)).ok().flatten().map(|s| s.generation);
-            if let Some(next) = current.and_then(|g| journal.advance(&allocation(a), g)) {
-                // half the time the desired state is rewritten at once; otherwise a stale writer catches up later
-                if self.rng.chance(500) {
-                    self.desired[a].generation = next;
-                }
+            let next = retire(&mut *self.journal.borrow_mut(), &allocation(a)).generation;
+            // half the time the desired state is rewritten at once; otherwise a stale writer catches up later
+            if self.rng.chance(500) {
+                self.desired[a].generation = next;
             }
         }
         if self.rng.chance(5) {

@@ -18,6 +18,7 @@ mod cluster;
 mod contract;
 #[macro_use]
 mod desires;
+mod retire;
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -130,12 +131,6 @@ where
         self.server.clone()
     }
 
-    fn advance(&mut self, seen: Generation) -> Option<Generation> {
-        self.journal
-            .advance(&self.server, seen)
-            .unwrap_or_else(|fault| panic!("advance: {fault:?}"))
-    }
-
     /// The rows move back instead: the same for every comparison with the database's clock.
     fn pass(&mut self, ms: u64) {
         let ms = i64::try_from(ms).unwrap_or(i64::MAX);
@@ -214,12 +209,6 @@ impl DesiresBench for PgServers {
             other => panic!("ops_desire answered {other}"),
         }
     }
-
-    fn advance(&mut self, allocation: &AllocationId, seen: Generation) -> Option<Generation> {
-        self.journal
-            .advance(allocation, seen)
-            .unwrap_or_else(|fault| panic!("advance: {fault:?}"))
-    }
 }
 
 desires_contract!(postgres_servers());
@@ -237,10 +226,6 @@ impl AuthoritiesBench for PgServers {
 
     fn stranger(&mut self) -> AllocationId {
         DesiresBench::stranger(self)
-    }
-
-    fn advance(&mut self, allocation: &AllocationId, seen: Generation) -> Option<Generation> {
-        DesiresBench::advance(self, allocation, seen)
     }
 }
 

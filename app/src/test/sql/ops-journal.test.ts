@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
+import { retire } from './ops-retire'
 
 /**
  * The journal Rust Ops reserves a provider command in before it sends it (migration 0033, ADR-180), as Postgres
@@ -118,7 +119,7 @@ describe('an allocation and its generation', () => {
   it('never goes back, even by its owner’s direct write', async () => {
     const server = await newServer()
     await adopt(server)
-    await ops(() => db.query(`select public.ops_advance($1, 1)`, [server]))
+    await retire(db, server)
     const back = await attempt(db, `update public.ops_allocations set generation = 1 where server_id = $1`, [server])
     expect(back).toMatchObject({ ok: false, code: '23514' })
   })
@@ -145,7 +146,7 @@ describe('reserving an intent', () => {
   it('reserves nothing under a stale generation, or for a server never adopted', async () => {
     const server = await newServer()
     await adopt(server)
-    await ops(() => db.query(`select public.ops_advance($1, 1)`, [server]))
+    await retire(db, server)
     expect(await reserve(server, 1, 'create')).toMatchObject({ verdict: 'stale', intent_id: null })
     expect(await reserve(await newServer(), 1, 'create')).toMatchObject({ verdict: 'unadopted', intent_id: null })
     expect(await intentsOf(server)).toEqual([])
@@ -175,12 +176,11 @@ describe('reserving an intent', () => {
     await adopt(server)
     const order = await reserve(server, 1, 'create')
     expect(await settle(idOf(order), 1, 'accepted', 'ovh-order-124')).toBe(true)
-    const moveFrom = (seen: number) => ops(() => db.query(`select public.ops_advance($1, $2)`, [server, seen]))
-    await moveFrom(1)
+    await retire(db, server)
     expect(await reserve(server, 2, 'create')).toMatchObject({ verdict: 'done' })
     const end = await reserve(server, 2, 'cancel')
     expect(await settle(idOf(end), 1, 'accepted')).toBe(true)
-    await moveFrom(2)
+    await retire(db, server)
     expect(await reserve(server, 3, 'cancel')).toMatchObject({ verdict: 'done' })
     // the index holds even against the table's owner, who is the only one who may write a row by hand
     const forced = await attempt(
