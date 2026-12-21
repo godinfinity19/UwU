@@ -41,6 +41,18 @@ export function platformFail<T>(error: PlatformError): PlatformResult<T> {
   return { ok: false, error };
 }
 
+/** The refusals that leave nothing in doubt: a kind this list does not name is one after which the platform may have it. */
+const SAID_NO: ReadonlySet<PlatformError['kind']> = new Set(['expired', 'permission', 'limit', 'refused']);
+
+/**
+ * Whether the platform itself said no. One that did not answer, broke on it (5xx) or said something nobody could read
+ * may have taken what it was sent all the same.
+ */
+export function saidNo(error: PlatformError): boolean {
+  if (error.kind === 'rejected') return error.status < 500;
+  return SAID_NO.has(error.kind);
+}
+
 /**
  * A refusal as the server's log keeps it: the platform's own words, with the status and the code when it gave them.
  * A request that never reached the platform keeps its words, which say where it was lost (a bare kind hid which

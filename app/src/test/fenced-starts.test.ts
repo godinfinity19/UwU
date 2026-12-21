@@ -15,8 +15,11 @@ import { describe, expect, it } from 'vitest'
  */
 
 const SRC = fileURLToPath(new URL('..', import.meta.url))
-/** The engine calls that start or change work: the template's own, and the port's. A new one is added here. */
-const STARTS: ReadonlySet<string> = new Set(['askToStart', 'askToBurn', 'setRunKey', 'installWorkflow', 'setWorkflowActive', 'removeWorkflow'])
+/**
+ * The calls that start or change work on an engine: the template's own, the port's, and the publisher's send, which
+ * reads a clip off it. A new one is added here.
+ */
+const STARTS: ReadonlySet<string> = new Set(['askToStart', 'askToBurn', 'setRunKey', 'installWorkflow', 'setWorkflowActive', 'removeWorkflow', 'publishTo'])
 const FENCE = 'startFenced'
 
 const calledName = (call: ts.CallExpression): string | null => {
@@ -74,8 +77,8 @@ describe('a start on an engine', () => {
   it('goes through the start fence at every door', () => {
     const starts = sources(SRC).flatMap((path) => startsOf(path, readFileSync(path, 'utf8')))
     expect(starts.filter((start) => !start.fenced).map((start) => start.call)).toEqual([])
-    // the six doors of today: a list that comes back empty has lost its way, not found every door fenced
-    expect(starts.length).toBeGreaterThanOrEqual(6)
+    // the seven doors of today: a list that comes back empty has lost its way, not found every door fenced
+    expect(starts.length).toBeGreaterThanOrEqual(7)
   })
 
   it.each([

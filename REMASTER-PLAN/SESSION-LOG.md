@@ -20948,3 +20948,74 @@ entries:
     evidence: >-
       ISSUES CL-227.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · a clip is published off a server only under its lease, and the deploy gate's missing rule
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      publishFrom takes one lease for a whole request or step and hands out the only way to publish; publishTo is
+      private. The send by hand, the automation's timeline and a publication whose time has come all go through it.
+    why: >-
+      A caller that has to remember the lease will one day forget it; one that can reach the send only from inside the
+      lease cannot. And ten accounts under ten leases could go out in part while the next was refused.
+    evidence: >-
+      app/src/lib/publishing/publisher.ts; ADR-199, the amendment for CL-229.
+  - kind: decision
+    what: >-
+      A held publication on a server being handed over waits an hour and asks again, with no limit, and keeps its cover.
+      The timeline of an automation moves inside the same lease as the clips put on it.
+    why: >-
+      A handover may be called off, and failing the post would have cost the customer everything planned for that day;
+      one that goes through ends what waits on its server, so the wait has an end that is not ours to count.
+    evidence: >-
+      app/src/lib/publishing/scheduler.test.ts; app/src/lib/automation/conductor.test.ts.
+  - kind: rejected
+    what: >-
+      A lease for Meta's own fetch of a clip by address.
+    why: >-
+      The fetch continues a publication begun under a lease. Refused there it would fail after Meta had taken the post;
+      the drain is what waits for it, by counting the publications a platform still holds.
+    evidence: >-
+      app/src/lib/publishing/clip-fetch.ts.
+  - kind: measurement
+    what: >-
+      Another thread's claim that the Deploy workflow would stop after PR 129's merge was true. npm run deploy:test failed
+      12 of 66 on that branch and on this one, and passes 67 of 67 on all three branches after the fix.
+    why: >-
+      A claim from outside is checked before it is acted on, and this one took one command.
+    evidence: >-
+      ISSUES BUG-67, CL-228; commits c3756292, 1a845a60 and 890928d1.
+  - kind: mistake
+    what: >-
+      The slice that added the ai binding (YT-6) and every slice after it closed without running npm run deploy:test.
+    why: >-
+      The gate runs only in CI and in Deploy, which run at the owner's word, so nothing asked for it on a push.
+    evidence: >-
+      ISSUES ME-300, W-261.
+  - kind: mistake
+    what: >-
+      A word added for the switched-off fence, err.unexpected on a failed publication, would have shown to customers at
+      once, since a failed read of the account writes the same word with no switch. It was taken out before the commit.
+    why: >-
+      I looked at who writes the word through the fence and not at everyone who writes it.
+    evidence: >-
+      ISSUES ME-301, W-262.
+  - kind: decision
+    what: >-
+      The script that breaks guards is in the repository, with tests, and breaks them in copies of the tree, three at a
+      time.
+    why: >-
+      It had been written by hand three times and was wrong twice (ME-297, ME-299), which is the lesson ME-299 set.
+    evidence: >-
+      scripts/break-guards.mjs; scripts/break-guards.test.mjs, 6 tests.
+  - kind: measurement
+    what: >-
+      29 guards broken once. 28 turned a test red the first time; the platform's own refusal in saidNo had no test, got
+      one, and then turned it red. The run takes 35 seconds. The whole suite, 3313 tests, passed before that last test.
+    why: >-
+      A guard nobody has seen fail is a claim.
+    evidence: >-
+      app/src/lib/publishing/platform-error.test.ts.
+```

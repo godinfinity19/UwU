@@ -33,6 +33,8 @@ type Lease = StartOn & { readonly ticket: string; readonly serverId: string };
 
 /** Why a start was held back by the server's handover: the one refusal of the fence that asking again may lift. */
 export const HANDOVER = 'err.handover';
+/** How long work with no person waiting on it waits for its server before it asks again: the handover may be called off. */
+export const WAIT_HANDOVER_MS = 60 * 60_000;
 
 const verdict = z.enum(['open', 'held', 'unadopted']);
 

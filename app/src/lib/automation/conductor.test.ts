@@ -42,7 +42,7 @@ vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
   askToBurn: state.burn,
 }));
 vi.mock('@/lib/publishing/run-door', () => ({ openConnectionDoor: state.door, filesRunOf: state.files }));
-vi.mock('@/lib/publishing/publisher', () => ({ publishTo: state.publish }));
+vi.mock('@/lib/publishing/publisher', async () => (await import('@/test/start-journal')).publisherOf(state.publish));
 vi.mock('@/lib/publishing/accounts', () => ({ reachAccount: async (_org: string, id: string) => state.accounts[id] ?? { ok: false, key: 'err.notFound' } }));
 vi.mock('@/lib/live/publish', () => ({ publishLive: state.live }));
 vi.mock('./hooks', () => ({ writeLinesFor: state.lines }));
@@ -484,6 +484,59 @@ describe('advanceJob: schedule', () => {
     state.publish.mockImplementation(async (_who: unknown, account: { id: string }) => ({ accountId: account.id, status: account.id === PAGE ? 'failed' : 'scheduled', key: null }));
     expect(await advanceJob(ORG, JOB, NOW)).toBe('done');
     expect(theJob()).toMatchObject({ step: 'done', last_error: 'auto.why.somePublishFailed' });
+  });
+
+  describe('on a server the company runs (ADR-199)', () => {
+    const HOUR = 60 * MINUTE;
+    const timelineEnd = () => (db.current.tables.automations?.[0] as Row).last_slot_at;
+
+    it('sets every story to every account under one lease of the server', async () => {
+      runOnOurServer(db.current, ORG, CONN);
+      expect(await advanceJob(ORG, JOB, NOW)).toBe('done');
+      expect(state.publish).toHaveBeenCalledTimes(4);
+      expect(leasesTaken(db.current)).toEqual([{ kind: 'publication', outcome: 'settled' }]);
+    });
+
+    it('sets nothing while the server is being handed over: it waits an hour at a time, counts no try, and leaves the timeline where it was', async () => {
+      runOnOurServer(db.current, ORG, CONN, 'held');
+      for (const hour of [0, 1, 2, 3]) {
+        expect(await advanceJob(ORG, JOB, NOW + hour * HOUR), `hour ${hour}`).toBe('schedule');
+        expect(theJob()).toMatchObject({ attempts: 0, next_at: new Date(NOW + (hour + 1) * HOUR).toISOString(), last_error: 'err.handover', claimed_until: null });
+      }
+      expect(state.publish).not.toHaveBeenCalled();
+      expect(timelineEnd()).toBeNull();
+    });
+
+    it('sets them once the handover is called off, with nothing left of the wait', async () => {
+      runOnOurServer(db.current, ORG, CONN, 'held');
+      await advanceJob(ORG, JOB, NOW);
+      runOnOurServer(db.current, ORG, CONN);
+      expect(await advanceJob(ORG, JOB, NOW + HOUR)).toBe('done');
+      expect(theJob()).toMatchObject({ step: 'done', last_error: null });
+      expect(timelineEnd()).toBe('2026-11-29T10:00:00.000Z');
+    });
+
+    it('tries again by the policy when the journal cannot say whether it may go', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      runOnOurServer(db.current, ORG, CONN);
+      db.current.functions.ops_start_open = () => ({ data: null, error: { code: '57014', message: 'timed out' } });
+      expect(await advanceJob(ORG, JOB, NOW)).toBe('schedule');
+      expect(theJob()).toMatchObject({ attempts: 1, last_error: 'auto.why.unexpected' });
+      expect(state.publish).not.toHaveBeenCalled();
+      expect(timelineEnd()).toBeNull();
+    });
+  });
+
+  it('says nothing of a failure that passed once the stories are set, and still says their lines were not burned', async () => {
+    state.view.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'down' } });
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('schedule');
+    expect(theJob()).toMatchObject({ last_error: 'auto.why.engine' });
+    expect(await advanceJob(ORG, JOB, NOW + RETRY_AFTER_MS[0])).toBe('done');
+    expect(theJob()).toMatchObject({ step: 'done', last_error: null });
+
+    db.current.tables.automation_jobs = [job({ step: 'schedule', run_id: RUN, last_error: 'auto.why.burnFailed' })];
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('done');
+    expect(theJob()).toMatchObject({ last_error: 'auto.why.burnFailed' });
   });
 
   it('lets the hold end by itself when the step throws, and tries it again by the policy', async () => {

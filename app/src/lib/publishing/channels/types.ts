@@ -27,7 +27,13 @@ import type { InFlight } from '../publications';
  * taken down before then. A new platform is a new channel and a line in the registry, never a branch here.
  */
 
-export type PublishOutcome = { readonly accountId: string; readonly status: PublicationStatus; readonly key: MessageKey | null };
+/** How a publication stands after it was asked for. `unsettled`: nobody can say whether the platform took the clip. */
+export type PublishOutcome = {
+  readonly accountId: string;
+  readonly status: PublicationStatus;
+  readonly key: MessageKey | null;
+  readonly unsettled?: true;
+};
 
 /**
  * The clip of a run to send: where its engine is, the size the run reported for its file (`clips.json`) and its
@@ -91,11 +97,14 @@ export type SettledIds = {
 /** A refusal that may pass: the platform's limit, and when the platform said it may be asked again, if it said (ADR-158). */
 export type Passing = { readonly retryAt: number | null };
 
+/** What a refusal says beside its words: that it may pass, and whether it was the platform's own answer (`saidNo`). */
+export type Refusal = { readonly passing?: Passing; readonly unanswered: boolean };
+
 /**
  * A claimed publication's row written, and the outcome a page reads for it. A refusal that may pass says so
  * (`passing`): a publication the scheduler holds waits for it once, a person's own send is told at once.
  */
-export type Settle = (status: PublicationStatus, key: MessageKey | null, ids?: SettledIds, passing?: Passing) => Promise<PublishOutcome>;
+export type Settle = (status: PublicationStatus, key: MessageKey | null, ids?: SettledIds, refusal?: Refusal) => Promise<PublishOutcome>;
 
 /** What a send works with: the organisation, the account and a token it can be used with now, the clip, its row. */
 export type SendStep = { readonly orgId: string; readonly account: ReachableAccount; readonly clip: Clip; readonly publicationId: string; readonly settle: Settle };

@@ -4,11 +4,11 @@ import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
 import type { EngineError, EngineResult } from '@/lib/engines/port';
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
-import { HANDOVER, startFenced, tookNothing } from '@/lib/ops/start-fence';
+import { HANDOVER, startFenced, tookNothing, WAIT_HANDOVER_MS } from '@/lib/ops/start-fence';
 import { reachAccount } from '@/lib/publishing/accounts';
 import { fitsStory } from '@/lib/publishing/options/compose';
 import { SCHEDULE_WINDOW } from '@/lib/publishing/options/limits';
-import { publishTo, type Delivery } from '@/lib/publishing/publisher';
+import { publishFrom, type Delivery, type Publish } from '@/lib/publishing/publisher';
 import { filesRunOf, openConnectionDoor } from '@/lib/publishing/run-door';
 import { keepRunFor } from '@/lib/runs/keep-run';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -19,7 +19,7 @@ import { buildRunRequest, type RunRequest } from '@/lib/templates/content-repost
 import { STORY_PLATFORMS } from '@/lib/templates/content-repost/stories';
 import type { AutomationJobRow, AutomationRow, AutomationStep, ChannelVideoRow, WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
 
-import { scheduleClips, writeClips, type ClipsJob, type StepKit } from './clips-steps';
+import { burnFailedOf, scheduleClips, writeClips, type ClipsJob, type StepKit } from './clips-steps';
 import { writeLinesFor } from './hooks';
 import { readClipsSettings, readJobPlan, readStoriesSettings, slotsFor, type JobPlan, type StoriesSettings } from './settings';
 import { markWorked } from './sources';
@@ -47,8 +47,6 @@ export const CLAIM_MS = 12 * 60_000;
 /** How long a run is waited on between two looks, and a burn. */
 export const WAIT_RUN_MS = 3 * 60_000;
 export const WAIT_BURN_MS = 2 * 60_000;
-/** How long a job waits on a server its handover has begun, before it asks to start again. */
-const WAIT_HANDOVER_MS = 60 * 60_000;
 /** When a passing failure is tried again: after 10 minutes, then with the next batch (ADR-139 amendment #1). */
 export const RETRY_AFTER_MS = [10 * 60_000, 60 * 60_000] as const;
 /** How soon a timeline another job holds is tried again. */
@@ -199,6 +197,16 @@ function retryOrStop(job: AutomationJobRow, nowMs: number, key: MessageKey, pass
   return { attempts, next_at: at(nowMs + wait), last_error: key };
 }
 
+/**
+ * What a job does when its server's lease was not given (ADR-199), with nothing started. Once the server's handover has
+ * begun it waits an hour and counts no try, since the handover may be called off, and one that goes through ends the
+ * jobs that wait on its server; a journal that could not answer is tried again by the policy.
+ */
+function heldBack(job: AutomationJobRow, nowMs: number, why: MessageKey): Values {
+  if (why === HANDOVER) return { next_at: at(nowMs + WAIT_HANDOVER_MS), last_error: HANDOVER };
+  return retryOrStop(job, nowMs, 'auto.why.unexpected', true);
+}
+
 /** Whether an engine's refusal may pass: a network failure or the engine's own error, never a refused key. */
 function passes(error: EngineError): boolean {
   if (error.kind === 'unreachable') return true;
@@ -231,7 +239,8 @@ async function runRow(orgId: string, runId: string | null): Promise<RunRow | nul
 
 /** What the clips branch shares with the stories branch: the same rules for stopping, trying again and the timeline. */
 function kitOf(loaded: Loaded): StepKit {
-  return { stop, retryOrStop, passes, runRow, door: () => doorOf(loaded.job.org_id, loaded.install), holdTimeline, filesOf: (run) => filesOf(loaded, run) };
+  const { job, install } = loaded;
+  return { stop, retryOrStop, heldBack, passes, runRow, connectionId: install.connection_id, door: () => doorOf(job.org_id, install), holdTimeline, filesOf: (run) => filesOf(loaded, run) };
 }
 
 /** The engine's id for the run whose files go out: the run's newest burn of its hook lines that succeeded, or the run. */
@@ -257,8 +266,7 @@ type KeptRun = Pick<WorkflowRunRow, 'id'> | { readonly instead: Values };
 
 /**
  * Start a run on the customer's server and keep its row, or what the job does instead. On a server the company runs
- * it goes under the server's lease (ADR-199): once the server's handover has begun the job waits an hour and counts
- * no try, since the handover may be called off, and one that goes through ends the jobs that wait on its server.
+ * it goes under the server's lease (ADR-199).
  */
 async function startAndKeep(
   job: AutomationJobRow,
@@ -273,9 +281,7 @@ async function startAndKeep(
     const row = await keepRunFor(job.org_id, install, started.value.runId, request);
     return isFailure(row) ? { answer: { instead: stop('auto.why.keep') }, known: false } : { answer: row, known: true };
   });
-  if (!isFailure(kept)) return kept;
-  if (kept.key === HANDOVER) return { instead: { next_at: at(nowMs + WAIT_HANDOVER_MS), last_error: HANDOVER } };
-  return { instead: retryOrStop(job, nowMs, 'auto.why.unexpected', true) };
+  return isFailure(kept) ? { instead: heldBack(job, nowMs, kept.key) } : kept;
 }
 
 // ── the steps ───────────────────────────────────────────────────────────────
@@ -382,7 +388,7 @@ async function scheduleStep(loaded: Loaded, nowMs: number): Promise<Values> {
   const settings = storiesOf(loaded);
   if (!settings) return stop('auto.why.settings');
   // a pasted link's stories, and an automation's on drafts, wait for a person in their gallery
-  if (settings.publish.mode === 'drafts' || !automation) return { step: 'done', last_error: job.last_error };
+  if (settings.publish.mode === 'drafts' || !automation) return { step: 'done', last_error: burnFailedOf(job) };
   const who = automation.rights_by ?? automation.created_by;
   if (!who) return stop('auto.why.noOwner');
 
@@ -401,11 +407,14 @@ async function scheduleStep(loaded: Loaded, nowMs: number): Promise<Values> {
   const last = slots.at(-1) ?? nowMs;
   // a timeline that reaches past what a platform takes waits until its last story fits
   if (last - nowMs > SCHEDULE_WINDOW.maxAheadMs) return { next_at: at(last - SCHEDULE_WINDOW.maxAheadMs + 5 * 60_000) };
-  if (!(await holdTimeline(job.org_id, automation, last))) return { next_at: at(nowMs + TIMELINE_BUSY_MS) };
-
-  const failures = await sendAll({ orgId: job.org_id, userId: who }, settings, { id: run.id, engine_run_id: files }, door, going, slots, nowMs);
-  await publishLive(job.org_id, 'runs');
-  return { step: 'done', last_error: failures > 0 ? 'auto.why.somePublishFailed' : job.last_error };
+  // the timeline moves under the same lease as what goes on it: a server held back leaves both where they were
+  const set = await publishFrom<Values>({ orgId: job.org_id, userId: who, connectionId: install.connection_id }, async (publish) => {
+    if (!(await holdTimeline(job.org_id, automation, last))) return { next_at: at(nowMs + TIMELINE_BUSY_MS) };
+    const failures = await sendAll(publish, job.org_id, settings, { id: run.id, engine_run_id: files }, door, going, slots, nowMs);
+    await publishLive(job.org_id, 'runs');
+    return { step: 'done', last_error: failures > 0 ? 'auto.why.somePublishFailed' : burnFailedOf(job) };
+  });
+  return isFailure(set) ? heldBack(job, nowMs, set.key) : set;
 }
 
 /**
@@ -428,11 +437,10 @@ async function holdTimeline(orgId: string, automation: AutomationRow, lastMs: nu
   return (data ?? []).length === 1;
 }
 
-type Who = { readonly orgId: string; readonly userId: string };
-
 /** Each story to each story account, at its time; how many could not be set. `run` names the run and its files' engine id. */
 async function sendAll(
-  who: Who,
+  publish: Publish,
+  orgId: string,
   settings: StoriesSettings,
   run: Pick<WorkflowRunRow, 'id' | 'engine_run_id'>,
   door: Door,
@@ -442,7 +450,7 @@ async function sendAll(
 ): Promise<number> {
   let failures = 0;
   for (const accountId of settings.destinations) {
-    const account = await reachAccount(who.orgId, accountId, nowMs);
+    const account = await reachAccount(orgId, accountId, nowMs);
     if (isFailure(account)) {
       failures += going.length;
       continue;
@@ -465,7 +473,7 @@ async function sendAll(
         stories: settings.stories,
       };
       const clip = { door, engineRunId: run.engine_run_id, n: story.n, reportedBytes: story.bytes, seconds: story.seconds };
-      const outcome = await publishTo(who, account, clip, delivery, nowMs);
+      const outcome = await publish(account, clip, delivery, nowMs);
       if (outcome.status === 'failed') failures += 1;
     }
   }

@@ -4,6 +4,7 @@ import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fa
 
 import type { ReachableAccount } from './accounts';
 import type { InFlight } from './publications';
+import type { Publish } from './publisher';
 
 /**
  * StoryX through the publisher's own interface: an in-memory Supabase records every row, and the engine's doors and
@@ -67,11 +68,13 @@ vi.mock('@/lib/meta/reels', async (importOriginal) => ({
   ...state.reels,
 }));
 
-const { advancePublication, cancelPublication, publishTo, startScheduled } = await import('./publisher');
+const { advancePublication, cancelPublication, publishFrom, startScheduled } = await import('./publisher');
 const { STORY_CHANNELS } = await import('./channels');
 const { STORY_PLATFORMS } = await import('@/lib/templates/content-repost/stories');
 
 const who = { orgId: ORG, userId: 'u-1' };
+/** One send, as a door makes it: off the run's own engine, under whatever lease that takes (none here, ADR-199). */
+const publishTo = (from: typeof who, ...sent: Parameters<Publish>) => publishFrom({ ...from, connectionId: CONN }, (publish) => publish(...sent));
 const reachable = (id: string, platform: ReachableAccount['platform'], externalId: string): ReachableAccount => ({
   id,
   platform,

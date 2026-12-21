@@ -15,7 +15,7 @@ import { listAccounts, reachAccount, type PublishingAccount } from '@/lib/publis
 import { COVER_UPLOAD_MAX_BYTES, FACEBOOK } from '@/lib/publishing/options/limits';
 import { publishRequestSchema } from '@/lib/publishing/options/schema';
 import type { PublishRequest } from '@/lib/publishing/options/types';
-import { advancePublication, cancelPublication as cancelHeld, publishTo, type Clip, type Covers, type Delivery, type PublishOutcome } from '@/lib/publishing/publisher';
+import { advancePublication, cancelPublication as cancelHeld, publishFrom, type Clip, type Covers, type Delivery, type PublishOutcome } from '@/lib/publishing/publisher';
 import { rankHandles, type MentionSuggestion } from '@/lib/publishing/mention-handles';
 import { publishedTexts } from '@/lib/publishing/mentions';
 import { readAccountFacts } from '@/lib/publishing/read-account-facts';
@@ -110,12 +110,13 @@ export async function publishClip(request: unknown, covers?: FormData, draftId?:
   // a person pressed "Publish" for this clip: nothing here goes alone
   const delivery: Delivery = { runId, when, alone: false, ...platforms, stories: stories ? platforms.stories : null, covers: images };
   const now = Date.now();
-  const outcomes = await inLanes(accountIds, CLIP_UPLOADS_AT_ONCE, async (accountId): Promise<PublishOutcome> => {
-    const account = await reachAccount(s.orgId, accountId, now);
-    return isFailure(account)
-      ? { accountId, status: 'failed', key: account.key }
-      : publishTo({ orgId: s.orgId, userId: s.userId }, account, clip, delivery, now);
-  });
+  const outcomes = await publishFrom({ orgId: s.orgId, userId: s.userId, connectionId: run.connection_id }, (publish) =>
+    inLanes(accountIds, CLIP_UPLOADS_AT_ONCE, async (accountId): Promise<PublishOutcome> => {
+      const account = await reachAccount(s.orgId, accountId, now);
+      return isFailure(account) ? { accountId, status: 'failed', key: account.key } : publish(account, clip, delivery, now);
+    }),
+  );
+  if (isFailure(outcomes)) return outcomes;
   // the draft it came from leaves the card once the clip went somewhere: a draft no account took still waits
   const fromDraft = z.guid().safeParse(draftId);
   if (fromDraft.success && outcomes.some((outcome) => outcome.status !== 'failed')) {

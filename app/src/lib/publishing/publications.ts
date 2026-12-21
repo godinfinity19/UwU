@@ -317,14 +317,14 @@ const SCHEDULED = `${IN_FLIGHT}, org_id, run_id, clip_number, published_by, erro
 export const WAITED_FOR_LIMIT = 'pub.err.limit' satisfies MessageKey;
 
 /**
- * A claimed publication sent back to wait for its platform (ADR-158): scheduled again for the time it waits until,
- * keeping the limit as its error. Only the row this claim holds is moved.
+ * A claimed publication sent back to wait, for its platform (ADR-158) or its server (ADR-199): scheduled again for the
+ * time it waits until, keeping what it waits for as its error. Only the row this claim holds is moved.
  */
-export async function sendBackToWait(orgId: string, id: string, until: string): Promise<Failure | null> {
+export async function sendBackToWait(orgId: string, id: string, until: string, why: MessageKey): Promise<Failure | null> {
   const admin = createSupabaseAdminClient();
   const { error } = await admin
     .from('publications')
-    .update({ status: 'scheduled', scheduled_for: until, error: WAITED_FOR_LIMIT })
+    .update({ status: 'scheduled', scheduled_for: until, error: why })
     .eq('org_id', orgId)
     .eq('id', id)
     .eq('status', 'uploading');

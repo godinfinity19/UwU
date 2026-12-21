@@ -53,7 +53,11 @@ async function fetchable(claims: ClipTicketClaims): Promise<Fetchable | null | '
   return row && UNENDED.includes(row.status) ? row : null;
 }
 
-/** The clip's bytes from the engine's clip door, opened with no person present; null when they cannot be, and the log says why. */
+/**
+ * The clip's bytes from the engine's clip door, opened with no person present; null when they cannot be, and the log
+ * says why. It takes no lease of the engine's server (ADR-199): the publication began under one, and refused here it
+ * would fail after its platform had taken it. A server's drain waits for the publications a platform still holds.
+ */
 async function openFromEngine(orgId: string, row: Fetchable, file: string): Promise<ReadableStream<Uint8Array> | null> {
   const opened = await openRunDoor(orgId, row.run_id);
   if (isFailure(opened)) {

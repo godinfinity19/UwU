@@ -15,7 +15,7 @@ import { markExpired, type ReachableAccount } from '../accounts';
 import { clipAddress } from '../clip-address';
 import { REQUEST_BYTES_MAX, type ClipBytes } from '../clip-bytes';
 import { dropKeptCover } from '../kept-covers';
-import { platformErrorKey, platformLogLine, type PlatformError } from '../platform-error';
+import { platformErrorKey, platformLogLine, saidNo, type PlatformError } from '../platform-error';
 import { waitUntil } from '../policy';
 import { sendBackToWait, settlePublication, WAITED_FOR_LIMIT, type Scheduled } from '../publications';
 
@@ -80,28 +80,41 @@ export async function metaSourceFor({ orgId, clip, publicationId }: Pick<SendSte
 
 /** A claimed publication's settling, and the outcome a page reads for it. */
 export function settler(orgId: string, publicationId: string, accountId: string): Settle {
-  return async (status, key, ids = {}) => {
+  return async (status, key, ids = {}, refusal) => {
     // a note (a cover the Page would not take) is the page's to read, never the row's error
     const kept = status === 'failed' ? key : null;
-    await settlePublication(orgId, publicationId, { status, error: kept, ...ids });
-    return { accountId, status, key };
+    const unsaved = await settlePublication(orgId, publicationId, { status, error: kept, ...ids });
+    // what the platform calls it is in no row now: the log is the one place left to find it by
+    const made = ids.external_id ?? ids.container_id;
+    if (unsaved) console.error(`[publishing] publication ${publicationId} came to ${status}${made ? ` as ${made}` : ''}, and its row could not be written`);
+    return unsaved || refusal?.unanswered ? { accountId, status, key, unsettled: true } : { accountId, status, key };
   };
+}
+
+/** Why a held publication waits, kept as its row's error: how its next refusal knows it has waited, and what a page says. */
+export type WaitFor = { readonly why: MessageKey; readonly waitedBefore: boolean; readonly retryAt: number | null };
+
+/**
+ * A held publication sent back to wait for the time named, spread by its own id (`waitUntil`); false when it may not
+ * wait, or could not be sent back, and is told now.
+ */
+export async function waitAgain(row: Pick<Scheduled, 'org_id' | 'id'>, { why, waitedBefore, retryAt }: WaitFor, nowMs: number): Promise<boolean> {
+  const until = waitUntil({ publicationId: row.id, waitedBefore, retryAt, now: nowMs });
+  if (until === null || (await sendBackToWait(row.org_id, row.id, iso(until), why))) return false;
+  console.warn(`[publishing] held publication ${row.id} waits until ${iso(until)}: ${why}`);
+  return true;
 }
 
 /**
  * A held publication's settling (ADR-158): as a person's, except that a refusal that may pass sends it back to wait
- * for the time its platform named, once (`waitUntil`). While it waits its row keeps the limit as its error, which is
- * how its next refusal knows it has waited, and how a page says why its time moved.
+ * for the time its platform named, once.
  */
 export function heldSettler(row: Pick<Scheduled, 'org_id' | 'id' | 'account_id' | 'error'>, nowMs: number): Settle {
   const settle = settler(row.org_id, row.id, row.account_id);
-  return async (status, key, ids, passing) => {
-    const waitedBefore = row.error === WAITED_FOR_LIMIT;
-    const until = passing ? waitUntil({ publicationId: row.id, waitedBefore, retryAt: passing.retryAt, now: nowMs }) : null;
-    if (until === null) return settle(status, key, ids);
-    const at = iso(until);
-    if (await sendBackToWait(row.org_id, row.id, at)) return settle(status, key, ids);
-    console.warn(`[publishing] held publication ${row.id} waits for its platform's limit until ${at}`);
+  return async (status, key, ids, refusal) => {
+    const passing = refusal?.passing;
+    const limit: WaitFor | undefined = passing && { why: WAITED_FOR_LIMIT, waitedBefore: row.error === WAITED_FOR_LIMIT, retryAt: passing.retryAt };
+    if (!limit || !(await waitAgain(row, limit, nowMs))) return settle(status, key, ids, refusal);
     return { accountId: row.account_id, status: 'scheduled', key: 'pub.wait.limit' };
   };
 }
@@ -126,7 +139,7 @@ export async function refused(orgId: string, account: ReachableAccount, error: P
     reportServerTrouble('publish.refused', line, PERSONS_TO_KNOW.has(error.kind) ? 'warning' : 'error', { platform: account.platform, kind: error.kind });
   }
   const passing = error.kind === 'limit' && !afterMade ? { retryAt: error.retryAt ?? null } : undefined;
-  return settle('failed', platformErrorKey(error), undefined, passing);
+  return settle('failed', platformErrorKey(error), undefined, { passing, unanswered: !saidNo(error) });
 }
 
 /**

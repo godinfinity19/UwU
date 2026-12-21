@@ -3,11 +3,12 @@ import 'server-only';
 import { isFailure, type Failure } from '@/lib/action-result';
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
+import { HANDOVER, startFenced, WAIT_HANDOVER_MS } from '@/lib/ops/start-fence';
 import { askAboutRun } from '@/lib/templates/content-repost/engine';
 
 import { reachAccount, type ReachableAccount } from './accounts';
 import { channelFor, keptAsStory, type Clip, type Covers, type Delivery, type PublishOutcome } from './channels';
-import { ended, engineLine, heldSettler, settler } from './channels/shared';
+import { ended, engineLine, heldSettler, settler, waitAgain } from './channels/shared';
 import { aloneRefusal } from './chosen-by-person';
 import { dropKeptCover, keepCover } from './kept-covers';
 import { scheduleProblem } from './options/compose';
@@ -28,12 +29,34 @@ export type { Clip, Covers, Delivery, PublishOutcome };
 
 type Who = { readonly orgId: string; readonly userId: string };
 
+/** Who publishes, and the engine connection whose server the clips are read off. */
+export type PublishFrom = Who & { readonly connectionId: string };
+/** One clip, to one account, with what was chosen for its platform (`publishTo`), under the lease it was handed out with. */
+export type Publish = (account: ReachableAccount, clip: Clip, delivery: Delivery, nowMs: number) => Promise<PublishOutcome>;
+
+/**
+ * Clips published off one engine's server, under one lease of it when the company runs it (ADR-199): `sends` is handed
+ * the one way to publish, so nothing is published beside a lease. A `Failure` when `sends` was never run: the server's
+ * handover has begun (`HANDOVER`), or the journal could not say whether it has.
+ */
+export async function publishFrom<T>({ orgId, userId, connectionId }: PublishFrom, sends: (publish: Publish) => Promise<T>): Promise<T | Failure> {
+  return startFenced<T>({ orgId, connectionId, kind: 'publication' }, async () => {
+    let known = true;
+    const answer = await sends(async (...sent) => {
+      const outcome = await publishTo({ orgId, userId }, ...sent);
+      if (outcome.unsettled) known = false;
+      return outcome;
+    });
+    return { answer, known };
+  });
+}
+
 /**
  * One clip, to one account, with what the person chose for its platform. A clip for later on a platform whose API
  * schedules nothing (Instagram, TikTok) is claimed as `scheduled` and left for the scheduler; everything else is sent
  * now, and a platform that holds a clip for a time (Facebook, YouTube) holds it until then.
  */
-export async function publishTo(who: Who, account: ReachableAccount, clip: Clip, delivery: Delivery, nowMs: number): Promise<PublishOutcome> {
+async function publishTo(who: Who, account: ReachableAccount, clip: Clip, delivery: Delivery, nowMs: number): Promise<PublishOutcome> {
   const failed = (key: MessageKey): PublishOutcome => ({ accountId: account.id, status: 'failed', key });
   const at = delivery.when.mode === 'schedule' ? Date.parse(delivery.when.at) : null;
   if (at !== null && scheduleProblem(at, nowMs)) return failed('pub.err.when');
@@ -125,13 +148,29 @@ async function sendClaimed(row: Scheduled, nowMs: number): Promise<PublishOutcom
   const channel = channelFor(account.platform, keptAsStory(row.options));
   const prepared = channel?.holds === 'control-plane' ? channel.restore(row.options, row.caption) : null;
   if (!prepared) return unsent('pub.err.noOptions');
-  const clip = await scheduledClip(row);
-  if (!clip) return unsent('pub.err.clip');
-  return prepared.send({ orgId: row.org_id, account, clip, publicationId: row.id, settle }, null);
+  const due = await scheduledClip(row);
+  if (!due) return unsent('pub.err.clip');
+  const sent = await startFenced<PublishOutcome>({ orgId: row.org_id, connectionId: due.connectionId, kind: 'publication' }, async () => {
+    const outcome = await prepared.send({ orgId: row.org_id, account, clip: due.clip, publicationId: row.id, settle }, null);
+    return { answer: outcome, known: !outcome.unsettled };
+  });
+  if (!isFailure(sent)) return sent;
+  if (!(await waitForServer(row, sent.key, nowMs))) return unsent(sent.key);
+  return { accountId: row.account_id, status: 'scheduled', key: sent.key };
 }
 
-/** A scheduled clip's run, opened with no person present: where its engine is, and what the run reported for the clip. */
-async function scheduledClip(row: Scheduled): Promise<Clip | null> {
+/**
+ * A due publication its server's lease was not given for (ADR-199), sent back to wait with nothing sent. While the
+ * server is being handed over it waits an hour at a time, however often: the handover may be called off, and one that
+ * goes through ends what waits on its server. A journal that could not answer is asked again once.
+ */
+async function waitForServer(row: Scheduled, why: MessageKey, nowMs: number): Promise<boolean> {
+  if (why === HANDOVER) return waitAgain(row, { why, waitedBefore: false, retryAt: nowMs + WAIT_HANDOVER_MS }, nowMs);
+  return waitAgain(row, { why, waitedBefore: row.error === why, retryAt: null }, nowMs);
+}
+
+/** A scheduled clip's run, opened with no person present: its engine and connection, and what the run reported for the clip. */
+async function scheduledClip(row: Scheduled): Promise<{ readonly clip: Clip; readonly connectionId: string } | null> {
   const opened = await openRunDoor(row.org_id, row.run_id);
   if (isFailure(opened)) {
     console.error(`[publishing] a scheduled clip's run could not be opened: ${opened.key}`);
@@ -143,7 +182,8 @@ async function scheduledClip(row: Scheduled): Promise<Clip | null> {
     if (!facts.ok) console.error(`[publishing] a scheduled clip's run could not be read from the engine: ${engineLine(facts.error)}`);
     return null;
   }
-  return { door: opened.door, engineRunId: opened.engineRunId, n: row.clip_number, reportedBytes: made.bytes, seconds: made.seconds };
+  const clip = { door: opened.door, engineRunId: opened.engineRunId, n: row.clip_number, reportedBytes: made.bytes, seconds: made.seconds };
+  return { clip, connectionId: opened.connectionId };
 }
 
 /**

@@ -146,14 +146,21 @@
 >   `startStep` and `writeStep` (through `startAndKeep`) go through it. The start returns `{ answer, known }`;
 >   `tookNothing(error)` says whether an engine's error left nothing begun. `src/test/fenced-starts.test.ts` fails on a
 >   start outside it, and `src/test/start-journal.ts` plays the journal's doors in a test.
+> - **Since (01:27 Cairo, 2026-12-22):** publishing's doors take the lease too (`CL-229`, ADR-199 amended, no migration):
+>   `publishFrom(from, sends)` in `app/src/lib/publishing/publisher.ts` hands out the one way to publish, under one lease
+>   of kind `publication`; `publishTo` is private. `publishClip`, the conductor's `scheduleStep`, `scheduleClips` and a
+>   publication whose time has come (`sendClaimed`) go through it. A held publication waits an hour and asks again, with
+>   no limit, and keeps its cover; `clip-fetch.ts` takes no lease, so the drain must wait for the server's `uploading`
+>   and `processing` publications. An outcome nobody can vouch for is `unsettled`, and its lease stays unknown.
+>   `npm run guards:break <plan.json>` breaks a change's guards in copies of the tree; its plan is an array of
+>   `{ name, file, find, replace, tests }`, the first guard one known to turn red. `BUG-67`'s fix (the Deploy gate) is
+>   on this branch, on PR #130's (`1a845a60`) and on PR #129's (`3aad9c40`).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The
 >   start fence is built (`0043`, `CL-226`) and the doors that start a run or change a workflow take its lease
->   (`CL-227`). Next, publishing's doors, which read a clip off the server: the send by hand (`publishTo`), a held
->   publication (`startScheduled`, `sendClaimed`), Meta's fetch by address (`clip-fetch.ts`) and the automation's
->   `sendAll`, under the kind `publication`; first decide what a held publication does on a server being handed over.
->   Then the Worker's minute, reading the same switch, reports `intake_frozen` for a server at `handover_requested`, and
+>   (`CL-227`), and publishing's doors with them (`CL-229`).
+>   Next, the Worker's minute, reading the same switch, reports `intake_frozen` for a server at `handover_requested`, and
 >   the drain counts the work in flight and its unknown effects (it asks the engine about them, `W-260`, and ends the
 >   jobs that wait on the server) and reports `drained`; `ops_report` first refuses a count under the server's own
 >   unsettled starts (`W-259`), and is then granted to the server in that migration. Then Rust Ops' steps

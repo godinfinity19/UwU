@@ -1,5 +1,7 @@
 import { vi } from 'vitest'
 
+import type { PublishFrom, Publish } from '@/lib/publishing/publisher'
+
 import type { FakeDatabase } from './fake-supabase'
 
 /**
@@ -21,4 +23,16 @@ export function leasesTaken(db: FakeDatabase): { readonly kind: unknown; readonl
   const said = (fn: string) => db.calls.filter((call) => call.fn === fn).map((call) => call.args as Record<string, unknown>)
   const closed = new Map(said('ops_start_close').map((args) => [args.p_ticket, args.p_outcome]))
   return said('ops_start_open').map((args) => ({ kind: args.p_kind, outcome: closed.get(args.p_ticket) ?? null }))
+}
+
+/**
+ * The publisher as an automation's step meets it, with each send handed to `send` in place of a platform: `publishFrom`
+ * under the real start fence, so a step's lease, and a server held back, are the ones it would meet.
+ */
+export async function publisherOf(send: (from: PublishFrom, ...sent: Parameters<Publish>) => ReturnType<Publish>): Promise<Pick<typeof import('@/lib/publishing/publisher'), 'publishFrom'>> {
+  const { startFenced } = await import('@/lib/ops/start-fence')
+  return {
+    publishFrom: (from, sends) =>
+      startFenced({ orgId: from.orgId, connectionId: from.connectionId, kind: 'publication' }, async () => ({ answer: await sends((...sent) => send(from, ...sent)), known: true })),
+  }
 }

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
 import type { MemberRole } from '@/lib/org/types';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { leasesTaken, runOnOurServer } from '@/test/start-journal';
 
 /**
  * Publishing a clip at its boundary (ADR-108): an in-memory Supabase records every query with its filters, and the
@@ -270,6 +271,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe('publishClip, for a stories run (StoryX)', () => {
@@ -975,6 +977,55 @@ describe('readDestinations', () => {
     expect(shown).not.toContain('sealed(');
     expect(shown).not.toContain('Someone else');
     expectEveryQueryScoped();
+  });
+});
+
+describe('publishClip on a server the company runs (ADR-199)', () => {
+  it('publishes nothing once the server’s handover has begun, says so, and keeps no row of it', async () => {
+    runOnOurServer(state.db, ORG, CONN, 'held');
+    expect(await publishClip(request({ clip: 1, accountIds: [PAGE, INSTAGRAM], caption: 'hello' }))).toEqual({ ok: false, key: 'err.handover' });
+    expect(rowsOf('publications')).toEqual([]);
+    expect(state.meta.publishPageReel).not.toHaveBeenCalled();
+    expect(state.engine.askForClip).not.toHaveBeenCalled();
+  });
+
+  it('holds one lease while the clip is sent to every account, and lets it go once each answer is kept', async () => {
+    runOnOurServer(state.db, ORG, CONN);
+    const during: unknown[] = [];
+    state.meta.publishPageReel.mockImplementation(async () => {
+      during.push(...leasesTaken(state.db));
+      return { ok: true, value: { videoId: '555' } };
+    });
+    expect(await publishClip(request({ clip: 1, accountIds: [PAGE, INSTAGRAM], caption: 'hello' }))).toMatchObject({ ok: true });
+    expect(during).toEqual([{ kind: 'publication', outcome: null }]);
+    expect(leasesTaken(state.db)).toEqual([{ kind: 'publication', outcome: 'settled' }]);
+  });
+
+  it.each([
+    ['refused the clip', { kind: 'rejected', status: 400, code: 352, detail: 'Unsupported video' }, 'settled'],
+    ['refused for a limit', { kind: 'limit', detail: 'Application request limit reached' }, 'settled'],
+    ['never answered', { kind: 'unreachable', detail: 'socket hang up' }, 'unknown'],
+    ['broke on it', { kind: 'rejected', status: 502, code: null, detail: 'Bad gateway' }, 'unknown'],
+    ['said something nobody could read', { kind: 'malformed', detail: 'not JSON' }, 'unknown'],
+  ])('tells the journal what is known of a send to a platform that %s', async (_what, error, outcome) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    runOnOurServer(state.db, ORG, CONN);
+    state.meta.publishPageReel.mockResolvedValue({ ok: false, error });
+    await publishClip(request({ clip: 1, accountIds: [PAGE, INSTAGRAM], caption: 'hello' }));
+    expect(leasesTaken(state.db)).toEqual([{ kind: 'publication', outcome }]);
+  });
+
+  it('keeps the lease as unknown when the platform took the clip and the row of it could not be written', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    runOnOurServer(state.db, ORG, CONN);
+    state.db.failures['publications:update'] = { message: 'canceling statement due to statement timeout', code: '57014' };
+    await publishClip(request({ clip: 1, accountIds: [PAGE], caption: 'hello' }));
+    expect(rowsOf('publications')).toMatchObject([{ status: 'uploading' }]);
+    // the platform's own id is in no row: the log is the one place left to find the Reel by
+    expect(logged.mock.calls.flat().join(' ')).toContain('came to processing as 555');
+    expect(leasesTaken(state.db)).toEqual([{ kind: 'publication', outcome: 'unknown' }]);
   });
 });
 

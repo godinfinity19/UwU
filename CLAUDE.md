@@ -131,6 +131,7 @@ This platform is an **engine-agnostic automation control plane** — "the automa
 - Every non-trivial module has tests (unit for logic, integration for boundaries).
 - **A feature isn't "done" until it has passing tests.**
 - Test the contract/behavior, not implementation details.
+- Break each new guard once and see a test turn red: `npm run guards:break <plan.json>` does it in copies of the tree.
 
 ## 8) Security
 - **No secrets in code or git.** Everything via env (`.env`, documented in `.env.example`).
@@ -705,7 +706,8 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   to a workflow) hands its start to `startFenced` (`app/src/lib/ops/start-fence.ts`), which takes the managed server's
   lease around it (`ops_start_open`, `ops_start_close`, `0043`) and starts nothing on `held`; the start says `known`
   only once the work's own row is kept or the engine refused it, since a frozen intake is not reported while a lease is
-  on its way (`starting`). A new call that starts work is added to `STARTS` in `src/test/fenced-starts.test.ts`, and the
+  on its way (`starting`). A clip is published only through `publishFrom` (`lib/publishing/publisher.ts`), which holds
+  that lease around the claims and the sends and hands out the one way to publish. A new call that starts work is added to `STARTS` in `src/test/fenced-starts.test.ts`, and the
   product's freeze reads the fence's own switch, `OPS_START_FENCE`. In Rust a move goes only through
   `Authorities::move_authority`, which reads the authority itself and lets `apply` judge before the door; a journal
   implements the port and passes `tests/authorities`, and a handover's next step is chosen from the reports by

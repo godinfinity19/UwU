@@ -43,14 +43,19 @@ const KEPT_ERRORS = [
   'pub.err.rejected',
   'pub.err.clip',
   'pub.err.noOptions',
+  // its server was being handed over, so nothing was sent (ADR-199)
+  'err.handover',
 ] as const satisfies readonly MessageKey[];
 
 /**
  * Why a publication waiting for its time has that time: one the scheduler sent back to wait for its platform's limit
- * keeps the limit as its error (ADR-158); any other waits for the time it was given, with nothing more to say.
+ * keeps the limit as its error (ADR-158), and one its server held back keeps the handover (ADR-199); any other waits
+ * for the time it was given, with nothing more to say.
  */
-export function waitingWords(status: PublicationStatus, kept: string | null): 'pub.wait.limit' | null {
-  return status === 'scheduled' && kept === 'pub.err.limit' ? 'pub.wait.limit' : null;
+export function waitingWords(status: PublicationStatus, kept: string | null): 'pub.wait.limit' | 'err.handover' | null {
+  if (status !== 'scheduled') return null;
+  if (kept === 'err.handover') return 'err.handover';
+  return kept === 'pub.err.limit' ? 'pub.wait.limit' : null;
 }
 
 /** A row's kept error as our words; anything else reads as the platform's plain refusal. */

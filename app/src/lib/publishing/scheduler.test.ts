@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { leasesTaken, runOnOurServer } from '@/test/start-journal';
 
 /**
  * The scheduler at its boundary (ADR-117): an in-memory Supabase records every query, and the engine's doors and
@@ -492,6 +493,76 @@ describe('startScheduled', () => {
       state.meta.startInstagramReel.mockResolvedValue(limitUntil(NOW + 30 * 60 * 60_000));
 
       expect(await startScheduled(String(reel.id), NOW)).toMatchObject({ status: 'failed', key: 'pub.err.limit' });
+    });
+  });
+
+  describe('a Reel whose clip is on a server the company runs (ADR-199)', () => {
+    const cover = (reel: Row): string => `covers/${ORG}/${String(reel.id)}.jpg`;
+    const dueOnOurServer = (verdict: 'open' | 'held', overrides: Row = {}): Row => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      runOnOurServer(state.db, ORG, CONN, verdict);
+      const reel = heldReel(overrides);
+      state.db.tables.publications = [reel];
+      state.db.objects[cover(reel)] = { bytes: new Uint8Array([0xff, 0xd8, 0xff]), contentType: 'image/jpeg' };
+      return reel;
+    };
+    const waitOf = (row: Row | undefined, from: number): number => Date.parse(String(row?.scheduled_for)) - from;
+    const HOUR = 60 * 60_000;
+
+    it('goes out under one lease of the server, settled once Meta answered', async () => {
+      const reel = dueOnOurServer('open');
+      expect(await startScheduled(String(reel.id), NOW)).toMatchObject({ status: 'processing' });
+      expect(leasesTaken(state.db)).toEqual([{ kind: 'publication', outcome: 'settled' }]);
+    });
+
+    it('leaves the lease unknown when Meta never answered', async () => {
+      const reel = dueOnOurServer('open');
+      state.meta.startInstagramReel.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'socket hang up' } });
+      expect(await startScheduled(String(reel.id), NOW)).toMatchObject({ status: 'failed' });
+      expect(leasesTaken(state.db)).toEqual([{ kind: 'publication', outcome: 'unknown' }]);
+    });
+
+    it('waits an hour while the server is being handed over, its cover kept and nothing opened off the server', async () => {
+      const reel = dueOnOurServer('held');
+
+      expect(await startScheduled(String(reel.id), NOW)).toEqual({ accountId: INSTAGRAM, status: 'scheduled', key: 'err.handover' });
+
+      const waiting = rowById(String(reel.id));
+      expect(waiting).toMatchObject({ status: 'scheduled', error: 'err.handover' });
+      expect(waitOf(waiting, NOW)).toBeGreaterThanOrEqual(HOUR);
+      expect(waitOf(waiting, NOW)).toBeLessThan(HOUR + 5 * 60_000);
+      expect(Object.keys(state.db.objects)).toEqual([cover(reel)]);
+      expect(state.engine.askForClip).not.toHaveBeenCalled();
+      expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
+    });
+
+    it('waits hour after hour for as long as the handover lasts, and goes out once it is called off', async () => {
+      const reel = dueOnOurServer('held');
+      for (const hours of [0, 2, 4]) {
+        const now = NOW + hours * HOUR;
+        expect(await startScheduled(String(reel.id), now), `after ${hours} hours`).toMatchObject({ status: 'scheduled', key: 'err.handover' });
+        expect(waitOf(rowById(String(reel.id)), now)).toBeGreaterThanOrEqual(HOUR);
+      }
+
+      state.db.functions.ops_start_open = () => ({ data: 'open', error: null });
+      expect(await startScheduled(String(reel.id), NOW + 6 * HOUR)).toMatchObject({ status: 'processing' });
+      expect(rowById(String(reel.id))).toMatchObject({ status: 'processing', error: null });
+    });
+
+    it('waits ten minutes when the journal cannot say whether it may go, and fails when it still cannot', async () => {
+      const reel = dueOnOurServer('open');
+      state.db.functions.ops_start_open = () => ({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } });
+
+      expect(await startScheduled(String(reel.id), NOW)).toEqual({ accountId: INSTAGRAM, status: 'scheduled', key: 'err.unexpected' });
+      const waited = waitOf(rowById(String(reel.id)), NOW);
+      expect(waited).toBeGreaterThanOrEqual(10 * 60_000);
+      expect(waited).toBeLessThan(15 * 60_000);
+
+      expect(await startScheduled(String(reel.id), NOW + 20 * 60_000)).toMatchObject({ status: 'failed', key: 'err.unexpected' });
+      expect(rowById(String(reel.id))).toMatchObject({ status: 'failed', error: 'err.unexpected' });
+      expect(state.db.objects).toEqual({});
+      expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
     });
   });
 

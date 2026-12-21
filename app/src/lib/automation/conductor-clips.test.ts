@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { leasesTaken, runOnOurServer } from '@/test/start-journal';
 
 vi.mock('server-only', () => ({}));
 
@@ -41,7 +42,7 @@ vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
   askForClip: state.file,
 }));
 vi.mock('@/lib/publishing/run-door', () => ({ openConnectionDoor: async () => DOOR, filesRunOf: state.files }));
-vi.mock('@/lib/publishing/publisher', () => ({ publishTo: state.publish }));
+vi.mock('@/lib/publishing/publisher', async () => (await import('@/test/start-journal')).publisherOf(state.publish));
 vi.mock('@/lib/publishing/accounts', () => ({
   listAccounts: async () => [
     { id: PAGE, platform: 'facebook', status: 'connected', name: 'Page', handle: null },
@@ -153,6 +154,10 @@ beforeEach(() => {
   state.live.mockReset();
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe('a pasted link’s clips, through the pipeline', () => {
   it('moves from the run it waits on to writing its words once the run made clips', async () => {
     expect(await advanceJob(ORG, JOB, NOW)).toBe('write');
@@ -224,6 +229,37 @@ describe('an automation’s clips on a timeline', () => {
     expect(drafts().find((row) => row.clip === 2)).toMatchObject({ status: 'ready' });
     expect(theJob()).toMatchObject({ step: 'done', last_error: 'auto.why.waitsForYou' });
     expect(db.current.tables.automations?.[0]?.last_slot_at).toBe('2026-11-29T18:00:00.000Z');
+  });
+
+  describe('on a server the company runs (ADR-199)', () => {
+    const HOUR = 60 * MINUTE;
+    const timelineEnd = () => db.current.tables.automations?.[0]?.last_slot_at;
+    beforeEach(async () => {
+      state.words.mockResolvedValue({ byClip: new Map([[1, written('First')], [2, written('Second')]]), written: 2 });
+      await advanceJob(ORG, JOB, NOW);
+      db.current.tables.automation_jobs = [{ ...theJob(), step: 'schedule', next_at: new Date(NOW - MINUTE).toISOString() }];
+    });
+
+    it('sends every clip to every account under one lease of the server', async () => {
+      runOnOurServer(db.current, ORG, CONN);
+      expect(await advanceJob(ORG, JOB, NOW)).toBe('done');
+      expect(state.publish).toHaveBeenCalledTimes(4);
+      expect(leasesTaken(db.current)).toEqual([{ kind: 'publication', outcome: 'settled' }]);
+    });
+
+    it('sends nothing while the server is being handed over: every draft waits, and so does the timeline', async () => {
+      runOnOurServer(db.current, ORG, CONN, 'held');
+      expect(await advanceJob(ORG, JOB, NOW)).toBe('schedule');
+      expect(theJob()).toMatchObject({ attempts: 0, next_at: new Date(NOW + HOUR).toISOString(), last_error: 'err.handover', claimed_until: null });
+      expect(state.publish).not.toHaveBeenCalled();
+      expect(drafts().map((row) => row.status)).toEqual(['ready', 'ready']);
+      expect(timelineEnd()).toBeNull();
+
+      runOnOurServer(db.current, ORG, CONN);
+      expect(await advanceJob(ORG, JOB, NOW + HOUR)).toBe('done');
+      expect(theJob()).toMatchObject({ step: 'done', last_error: null });
+      expect(drafts().map((row) => row.status)).toEqual(['sent', 'sent']);
+    });
   });
 
   // Pinterest asks that a person chooses each Pin (its developer guidelines, ADR-156): the timeline sends the rest

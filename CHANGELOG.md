@@ -11,6 +11,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **A finished automation job no longer keeps the word of a failure that passed (`BUG-68` → `CL-230`).** A job whose
+  engine did not answer once and then did was shown done with "the engine did not answer". Only a burn that failed, which
+  is still true of what went out, is carried to the end.
 - **The race script's fault tests run one at a time (`ME-294`).** Two of them put a trigger on the journal's table and
   take it off; on four cores all four ran together, a `drop trigger` waited behind another test's update and queued
   the broken connection's next read behind it, which met the journal's two-second lock limit (red three runs of
@@ -107,6 +110,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **A clip is published off one of our servers only under that server's lease (`W-220` (٣) → `CL-229`, ADR-199 amended;
+  switched off until `OPS_START_FENCE` is `1`).** The send by hand, an automation's timeline of stories or clips, and a
+  publication whose time has come go through `publishFrom` (`lib/publishing/publisher.ts`). A server being handed over
+  publishes nothing: a press is refused, an automation's step and a held publication wait an hour and ask again.
+- **`npm run guards:break <plan.json>` breaks each guard of a change once and reads its tests' verdict (`ME-299`).** In
+  copies of the working tree, three at a time, judged by vitest's exit code and its JSON count: 30 guards in 35 seconds.
 - **The doors that start a run or change a workflow take the server's lease first, behind a switch that is off
   (`W-220` (٣) → `CL-227`, ADR-199 amended).** `startFenced` (`lib/ops/start-fence.ts`) is the one place it happens:
   starting clips, burning hook lines by hand, the automation's start and its burn, setting the clips up and switching

@@ -6,6 +6,7 @@ import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fa
 import type { ReachableAccount } from './accounts';
 import type { TikTokOptions, VimeoOptions, YouTubeOptions } from './options/types';
 import type { InFlight } from './publications';
+import type { Publish } from './publisher';
 
 /**
  * YouTube, TikTok (ADR-118), Snapchat (ADR-119), X (ADR-120), Pinterest (ADR-121) and Vimeo (ADR-136) through the publisher's own
@@ -86,7 +87,7 @@ vi.mock('@/lib/vimeo/videos', async (importOriginal) => ({
   ...state.vimeo,
 }));
 
-const { advancePublication, cancelPublication, publishTo, startScheduled } = await import('./publisher');
+const { advancePublication, cancelPublication, publishFrom, startScheduled } = await import('./publisher');
 const { viewsOf: vimeoViewsOf } = await import('./channels/vimeo');
 
 const youtubeAccount: ReachableAccount = {
@@ -261,6 +262,8 @@ const delivery = (overrides: Record<string, unknown> = {}) => ({
 });
 
 const who = { orgId: ORG, userId: USER };
+/** One send, as a door makes it: off the run's own engine, under whatever lease that takes (none here, ADR-199). */
+const publishTo = (from: typeof who, ...sent: Parameters<Publish>) => publishFrom({ ...from, connectionId: CONN }, (publish) => publish(...sent));
 
 const publication = (overrides: Row = {}): Row => ({
   id: PUBLICATION,
@@ -503,7 +506,7 @@ describe('a clip on YouTube', () => {
 
   it('keeps the visibility chosen for a video for later: an unlisted one goes up unlisted at its time', async () => {
     const outcome = await publishTo(who, youtubeAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, youtube: youtubeChoices({ privacy: 'unlisted' }) }), NOW);
-    expect(outcome.status).toBe('scheduled');
+    expect(outcome).toMatchObject({ status: 'scheduled' });
 
     await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000);
 

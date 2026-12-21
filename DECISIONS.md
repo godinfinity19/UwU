@@ -4252,3 +4252,27 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     behind, which is most of what six doors would get wrong); the lease around the writing of the hook lines too (up to
     twelve minutes of a fifteen-minute lease on calls to a model, holding a freeze for work that starts nothing). An
     upload of a video's file into a run already started takes no lease: it starts nothing new.
+- Amendment (2026-12-22, `CL-229`): **a clip is published only through a lease: `publishFrom` in
+  `app/src/lib/publishing/publisher.ts` hands out the one way to publish.** Publishing reads a clip off the server, so
+  a clip half read when its owner takes the server is a post nobody can finish. `publishTo` is private now, and a caller
+  gets it as an argument of the function it hands to `publishFrom`.
+  1. **One lease for a request or a step, not one for each account or clip.** The clips of one press, or of one
+     automation's step, leave one server together, and the lease covers the claims and the sends: a held server leaves
+     no row behind it, of a clip for later too.
+  2. **What came of a send is known unless the platform's answer never came, or our row could not be written after it**
+     (`PublishOutcome.unsettled`). `saidNo` lists the refusals that are the platform's own answer (a spent sign-in, a
+     permission, a limit, its own refusal, an answer under 500); any other kind is unknown until it is listed. A row
+     that could not be written now says in the log what the platform called the clip, the one place left to find it.
+  3. **A held publication on a server being handed over waits an hour and asks again, however often,** and keeps its
+     cover. The handover may be called off, and one that goes through ends what waits on its server. A journal that
+     cannot answer is asked again once, ten minutes later, and then the publication fails.
+  4. **An automation's timeline moves inside the same lease as the clips put on it,** so an hour's wait never spends the
+     timeline's next hours. No try is counted, as for a start.
+  5. **Meta's fetch of a clip by address takes no lease** (`clip-fetch.ts`): it continues a publication begun under
+     one, and refused there it would fail after Meta had taken the post. The drain waits for the publications a
+     platform still holds (`uploading`, `processing`), and that is where such a fetch is counted.
+  6. **The page says why a clip waits** (`err.handover`, under the clip and on Processing), behind the same switch.
+  - Rejected: a lease for each account (ten accounts would be ten leases and thirty round trips, and an account could go
+    out while the next is refused); a lease in `clip-fetch.ts` (above); letting go of the lease once the row is claimed
+    (the clip has not been read yet, and the freeze would be reported over it); failing a held publication on a server
+    being handed over (a handover called off would have cost the customer every post planned for that day).
