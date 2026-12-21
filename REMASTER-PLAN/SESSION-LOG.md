@@ -18625,3 +18625,74 @@ entries:
       npm run runtime:test exit 0 with 217 tests, clippy and rustfmt clean; npm run runtime:test:postgres exit 0 with
       72 Rust tests, four of them new; 25 guards broken once by hand, 25 red, each file restored.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · The command client's two time limits are tried (W-234)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Try the five-second connect limit on a port on 127.0.0.1 whose listener accepts nothing and whose queue of
+      waiting connections is filled until one connect is held back.
+    why: >-
+      Linux drops a connect to a listener whose accept queue is full without answering, so the client waits exactly as
+      on a route that loses its packets; it needs no privilege, no crate and no route, and the fixture fills the queue
+      by probing rather than by a number, so a standard library that listens with another backlog still fills it.
+    evidence: >-
+      A throwaway probe on this machine connected 129 times to a listener the standard library bound and the 130th
+      timed out after its 300 ms; runtime/ops/tests/door/mod.rs unopened(); the test ran in 5.27 s.
+  - kind: rejected
+    what: >-
+      Connect to an address no route answers, such as one in 10.0.0.0/8, for the connect test.
+    why: >-
+      Whether such a connect is dropped, refused or answered depends on the machine's network and on the sandbox's
+      proxy rules, which is why W-234 named the limit untestable; the full queue is the kernel's own behaviour on
+      loopback.
+    evidence: >-
+      ISSUES W-234 as it was registered.
+  - kind: rejected
+    what: >-
+      Let a caller set the two limits, so the minute's test could run in milliseconds.
+    why: >-
+      A public setting for a timeout is a configuration cliff (zero, or an hour) added only for tests, and a test
+      with a value it chose shows the wiring of a value, not the minute Rust Ops runs with.
+    evidence: >-
+      runtime/ops/src/command.rs agent, WHOLE_REQUEST and CONNECT stay constants.
+  - kind: decision
+    what: >-
+      Keep the minute-long test behind an ignore attribute and run it in npm run runtime:test:postgres, step I of the
+      race script, instead of in npm run runtime:test.
+    why: >-
+      runtime:test takes three seconds when warm and runs before every Rust commit, so a minute would make it twenty
+      times slower; the slow suite already runs the program end to end and runs whenever the journal, the program or
+      the command client changes, as the handoff now says.
+    evidence: >-
+      scripts/sql-race/ops-journal.sh step I; REMASTER-PLAN/HANDOFF.md, before every commit.
+  - kind: rejected
+    what: >-
+      An ignored test run only by hand with the mutations, as W-234 proposed.
+    why: >-
+      A guard that runs only when someone remembers it is a claim, the lesson of ME-276; naming it in a suite keeps it
+      run.
+    evidence: >-
+      ME-276; ISSUES CL-205.
+  - kind: mistake
+    what: >-
+      I wrote the close of the previous slice as 8:20 in the task log and the handoff before it closed; the push ended
+      at 8:05 and the report at 8:07.
+    why: >-
+      I stamped the time I expected to finish instead of reading the clock when it happened, and nearly did the same
+      for this slice (8:40 written at 8:19).
+    evidence: >-
+      ME-277; ROADMAP task log and HANDOFF corrected to 8:07.
+  - kind: measurement
+    what: >-
+      The two tests, their mutations and the suites.
+    why: >-
+      A guard is trusted only once a test goes red when it is broken.
+    evidence: >-
+      Seven mutations of command.rs by hand, each restored, each red; no connect limit 61 s, a connect timeout read as
+      maybe sent 6 s, a 30 s connect limit 31 s, no whole-request limit 66 s, a 120 s limit 66 s, a 30 s limit 31 s, a
+      silent door read as refused 61 s. npm run runtime:test exit 0 with 218 tests and one ignored, clippy and
+      rustfmt clean; npm run runtime:test:postgres exit 0 in 102 s with 73 Rust tests, the minute's test among them.
+```

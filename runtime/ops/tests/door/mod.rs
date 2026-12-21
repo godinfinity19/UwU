@@ -41,6 +41,9 @@ pub enum Reply {
     NotTls,
     /// Reads the request, then answers this status with this `Date` and no body.
     Dated(u16, String),
+    /// Reads the whole command, then says nothing and keeps the connection open until the client gives up and closes,
+    /// or `WITHHOLD_MAX` passes.
+    Withhold,
 }
 
 /// A door on 127.0.0.1 that answers one connection per reply, in order, and tells what it saw once it is finished.
@@ -189,9 +192,19 @@ fn respond(stream: &mut TcpStream, port: u16, reply: Reply) {
             write_answer(stream, 307, &location, "");
         }
         Reply::Dated(status, date) => write_answer(stream, status, &format!("{CLOSE}date: {date}\r\n"), ""),
+        Reply::Withhold => {
+            stream
+                .set_read_timeout(Some(WITHHOLD_MAX))
+                .unwrap_or_else(|error| panic!("timeout: {error}"));
+            // until the client closes, which a client with no limit of its own never does
+            let _ = stream.read_to_end(&mut Vec::new());
+        }
         Reply::HangUp | Reply::NotTls => {}
     }
 }
+
+/// The longest a withheld answer keeps its connection: past a client's minute, so a client that waits longer shows.
+const WITHHOLD_MAX: Duration = Duration::from_secs(180);
 
 /// An answer's header that ends its connection; without it, HTTP/1.1 keeps the connection for the next request.
 const CLOSE: &str = "connection: close\r\n";
@@ -243,6 +256,48 @@ fn read_request(stream: &mut TcpStream) -> Seen {
     }
     seen.body = body;
     seen
+}
+
+/// A port on 127.0.0.1 whose listener never accepts and whose queue of waiting connections is full: the system drops a
+/// connect to it unanswered, as a route that loses what it is sent does.
+pub struct Unopened {
+    pub port: u16,
+    _listener: TcpListener,
+    _waiting: Vec<TcpStream>,
+}
+
+impl Unopened {
+    pub fn origin(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+}
+
+/// How long a connect is given to show the queue holds it back.
+const PROBE: Duration = Duration::from_millis(200);
+/// The most connections the queue is filled with: the standard library listens with a backlog of 128.
+const QUEUE_MAX: usize = 8_192;
+
+/// A port no connect to completes: its listener's queue filled with connections nobody accepts, until one is held back.
+pub fn unopened() -> Unopened {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|error| panic!("bind: {error}"));
+    let address = listener.local_addr().unwrap_or_else(|error| panic!("address: {error}"));
+    let mut waiting = Vec::new();
+    loop {
+        match TcpStream::connect_timeout(&address, PROBE) {
+            Ok(stream) => waiting.push(stream),
+            Err(error) if error.kind() == ErrorKind::TimedOut => break,
+            Err(error) => panic!("the full queue answered a connect instead of holding it back: {error}"),
+        }
+        assert!(
+            waiting.len() < QUEUE_MAX,
+            "the queue took {QUEUE_MAX} connections and still had room"
+        );
+    }
+    Unopened {
+        port: address.port(),
+        _listener: listener,
+        _waiting: waiting,
+    }
 }
 
 /// The address of a port nothing listens on: bound, read and let go.

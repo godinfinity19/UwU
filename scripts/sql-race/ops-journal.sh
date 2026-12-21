@@ -12,8 +12,9 @@
 # Then Rust Ops' own adapter (ADR-188) runs the journal's contract on the same cluster, signed in as `uwu_ops`, through
 # its socket and again over TLS, with what only a real database shows: a connection that drops, a lock another session
 # holds, eight controllers at once, a certificate another root signed or issued to another name. The cluster's TCP
-# address takes `uwu_ops` over TLS only, with a certificate for `localhost` from a root made for this run. Last, the
-# program itself (`uwu-ops run`, ADR-192) orders a server through a door on 127.0.0.1 with the same journal.
+# address takes `uwu_ops` over TLS only, with a certificate for `localhost` from a root made for this run. Then the
+# program itself (`uwu-ops run`, ADR-192) orders a server through a door on 127.0.0.1 with the same journal. Last, the
+# command client's minute for a whole command (ADR-190, W-234), a test too slow for `npm run runtime:test`.
 #
 #   npm run runtime:test:postgres             # needs Postgres 14 or later (initdb, pg_ctl, psql), openssl, node and
 #                                             # cargo; as root, the `postgres` user
@@ -142,6 +143,10 @@ SSL_CERT_FILE="$T/root.pem" \
 # H: the program itself (ADR-192), the built `uwu-ops` signed in over TLS with its password handed as a file, against
 # a door on 127.0.0.1. It takes nothing from this environment but what each test hands it.
 cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features postgres,command --test program_e2e \
+  || failed=1
+
+# I: a door that reads a command and never answers is given up on at the command's minute, without Postgres.
+cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features command --test command -- --ignored \
   || failed=1
 
 exit "$failed"

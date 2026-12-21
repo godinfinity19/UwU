@@ -6,14 +6,23 @@ mod door;
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use door::{closed_origin, door, Reply, Seen};
+use door::{closed_origin, door, unopened, Reply, Seen};
 use serde_json::Value;
 use uwu_ops::{
     AllocationId, Answer, At, BadEndpoint, CommandKey, CommandKind, CommandProvider, Endpoint, Generation, Intent,
     Lookup, OnController, Provider, ProviderRef, ServerStatus, Skew, Unreachable,
 };
+
+/// A command's limits as ADR-190 sets them: five seconds to connect, a minute for the whole command.
+const CONNECT_LIMIT: Duration = Duration::from_secs(5);
+const WHOLE_LIMIT: Duration = Duration::from_secs(60);
+/// How early a limit may fire, and how late on a busy machine.
+const EARLY: Duration = Duration::from_millis(500);
+const LATE: Duration = Duration::from_secs(5);
 
 const REQUESTS: &str = include_str!("contract/hosting/requests.json");
 const ANSWERS: &str = include_str!("contract/hosting/answers.json");
@@ -315,6 +324,40 @@ fn an_order_no_door_could_take_is_refused() {
 #[test]
 fn a_lookup_no_door_could_take_is_unreachable() {
     assert_eq!(lookup_at(&closed_origin()), Err(Unreachable));
+}
+
+#[test]
+fn an_order_whose_connection_never_opens_is_refused_at_the_connect_limit() {
+    let port = unopened();
+    let started = Instant::now();
+
+    let answer = order_at(&port.origin());
+
+    let waited = started.elapsed();
+    assert_eq!(answer, Answer::Refused);
+    assert!(
+        waited >= CONNECT_LIMIT - EARLY && waited < CONNECT_LIMIT + LATE,
+        "gave up after {waited:?}"
+    );
+}
+
+#[test]
+#[ignore = "waits out a command's whole minute; npm run runtime:test:postgres runs it"]
+fn an_order_the_door_read_and_kept_waiting_is_lost_at_the_whole_request_limit() {
+    let door = door(vec![Reply::Withhold]);
+    let origin = door.origin();
+    let (answered, answer) = mpsc::channel();
+    let started = Instant::now();
+
+    thread::spawn(move || answered.send(order_at(&origin)));
+    let answer = answer
+        .recv_timeout(WHOLE_LIMIT + LATE)
+        .unwrap_or_else(|_| panic!("the order still waited after {:?}", started.elapsed()));
+
+    let waited = started.elapsed();
+    assert_sent(&door.finish(), &request("create"));
+    assert_eq!(answer, Answer::Lost);
+    assert!(waited >= WHOLE_LIMIT - EARLY, "gave up after {waited:?}");
 }
 
 #[test]

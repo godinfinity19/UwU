@@ -3272,6 +3272,14 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     the adapter has spoken only to a door on its own machine.
   - Rollback: empty `OPS_COMMAND_KEY` closes the door; `git revert`; `drop table public.ops_dispatches` while it is
     empty.
+- **Amended 2026-12-21 (`W-234` → `CL-205`): both time limits are tried.** A connect that never completes, to a port
+  on 127.0.0.1 whose listener accepts nothing and whose queue of waiting connections is full, is given up at five
+  seconds and the order is `Refused`, sent again as the next attempt; a door that reads the whole command and never
+  answers is left at sixty, and the order is `Lost`. The first runs in `npm run runtime:test` (about five seconds); the
+  second waits a whole minute, so it is ignored there and `npm run runtime:test:postgres` runs it. Seven mutations of
+  the two limits (removed, lengthened, shortened, a connect timeout read as maybe sent, a silent door read as refused)
+  each turn one of them red. The full queue holds a connect back on Linux, the host Rust Ops runs on; where a system
+  resets such a connect instead, the fixture stops and says so rather than pass without testing the limit.
 
 ## ADR-191: Rust Ops' runner steps each allocation the product wants something of, when it is due, at the door's pace
 - Date: 2026-12-21

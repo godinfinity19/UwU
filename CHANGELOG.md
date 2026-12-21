@@ -28,6 +28,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **The command client's two time limits are tried (`W-234` → `CL-205`, ADR-190 amended).** An order whose connection
+  never opens, to a port whose queue of waiting connections is full, is refused at 5 seconds and sent again as the next
+  attempt, in `npm run runtime:test`; an order the door read and never answered is lost at 60 seconds, in
+  `npm run runtime:test:postgres`, since a minute is too long for the quick suite. Seven mutations of the two limits,
+  each red.
 - **Rust Ops says why its journal did not answer (`W-219` items 3 and 4, ADR-192 amended).** A `journal_down` step, a
   `list_unread` tick and the `unavailable` line at the start now carry `fault`, `why` and `sqlstate`: one word of the
   journal's own (`connect`, `tls`, `call_limit`, `statement_limit`, `lock_limit`, `lost`, `database`, `unreadable`,

@@ -7,17 +7,21 @@
 >   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-240`.
 > - **Since (07:30 Cairo):** the runner reads its work list a part at a time, on from where the last read stopped, and
 >   steps new work before the list's looks again (`W-241` → `CL-204`, ADR-191 amended; `ME-275`).
-> - **Since (08:20 Cairo):** a journal that did not answer says why in one word, to the step's line, the tick's and the
+> - **Since (08:07 Cairo):** a journal that did not answer says why in one word, to the step's line, the tick's and the
 >   `unavailable` line, and the journal's limits are tried on PostgreSQL 16 (`W-219` items (٣) and (٤), ADR-192
 >   amended, `tests/postgres_faults.rs`; `ME-276`: the script now runs both Postgres files with `--no-fail-fast`).
-> - **Next task:** `W-234`: the command client's two limits (60 seconds a command, 5 to connect) have no test; a door
->   that reads the command and never answers, and an address whose connect never completes, both on the machine; no
->   real call. At the owner's word only: `W-238` (an orderly stop), `W-239` (wiping the transient secrets), `W-240`
->   (an alert for what needs a person), `W-237` (a release build route).
+> - **Since (08:22 Cairo):** the command client's two limits are tried: a connect that never completes is refused at
+>   5 seconds, a door that never answers is lost at 60 (`W-234` → `CL-205`, ADR-190 amended; `ME-277`).
+> - **Next task:** `W-227`: `memory-check`'s other git reads come back empty when git fails, so two checks pass
+>   unread; each check's verdict as a function with a test and its reads through `gitOrThrow`, as `CL-200` did for
+>   the skill gate. Then `W-231` (a lookup that says a server was cancelled). At the owner's word only: `W-238` (an
+>   orderly stop), `W-239` (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a
+>   release build route).
 > - **Waits on the owner:** `0033` in production (د-٦٤) and the decision on `0034` (د-٦٥); later د-٦٦, the Rust Ops
 >   host: `0035` and `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.
 > - **Before every commit:** as in the block below; `npm run runtime:test:postgres` also builds `uwu-ops` and runs it
->   end to end, and `tests/program.rs` holds the unit and its example settings to the program.
+>   end to end, and the command client's one-minute test, so it runs when the journal, the program or `command.rs`
+>   changes; `tests/program.rs` holds the unit and its example settings to the program.
 
 > ## Update, 2026-12-21 (05:20 Cairo) — V6 on `claude/new-vision-rust`, read this first if you continue it
 >
