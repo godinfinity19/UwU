@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
 
 import { SKILL_GATE_SINCE, readBranch, judgeBranch, skillProblems, skillsNamedIn } from './skill-gate.mjs'
 import { throwawayRepo } from './throwaway-repo.mjs'
@@ -122,6 +124,27 @@ test('the fetch the gate names gives a single-branch clone its main, and the bra
     clone.done()
     r.done()
   }
+})
+
+test('git that cannot look for main at all says so in its own words, never that main is unknown (W-242)', () => {
+  const r = throwawayRepo('skill-gate')
+  try {
+    // git pointed at a directory that holds no repository: every read fails with exit 128 and git's own line
+    const run = (args) =>
+      execFileSync('git', args, { cwd: r.dir, env: { ...process.env, GIT_DIR: join(r.dir, 'missing') }, encoding: 'utf8', stdio: 'pipe' })
+    const branch = readBranch(run)
+    assert.match(branch.unread ?? 'read as a branch', /^git could not look for origin\/main: fatal: not a git repository/)
+  } finally {
+    r.done()
+  }
+})
+
+test('a git that is not there says so, never that main is unknown (W-242)', () => {
+  const missing = Object.assign(new Error('spawnSync git ENOENT'), { code: 'ENOENT', status: null })
+  const branch = readBranch(() => {
+    throw missing
+  })
+  assert.match(branch.unread ?? 'read as a branch', /^git could not look for origin\/main: ENOENT$/)
 })
 
 /** A runner that knows main and fails on `git log` the way `failure` says. */

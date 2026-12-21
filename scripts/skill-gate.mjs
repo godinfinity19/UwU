@@ -82,23 +82,31 @@ export const FETCH_MAIN = 'git fetch origin +refs/heads/main:refs/remotes/origin
  * The branch's authored commits since main, as `skillProblems` reads them; or, when git cannot say, why and the fix.
  *
  * A gate that read nothing has checked nothing, so a base it cannot find or a log git cannot hand over is a failure,
- * never a branch without commits (W-226).
+ * never a branch without commits (W-226); and git that could not look for the base says why in its own words, never
+ * that main is missing (W-242).
  *
  * @param {(args: string[]) => string} run runs git with an argument list and answers its output; throws when git fails
  * @returns {{ commits: { hash: string, date: string, message: string, files: string[] }[] } | { unread: string, fix: string }}
  */
 export function readBranch(run) {
-  if ('error' in attempt(run, ['rev-parse', '--verify', '--quiet', 'origin/main'])) {
-    return {
-      unread: 'origin/main is not known in this clone, so the branch has no base to be read from',
-      fix: FETCH_MAIN,
-    }
-  }
+  const base = attempt(run, ['rev-parse', '--verify', '--quiet', 'origin/main'])
+  if ('error' in base) return baseUnread(base.error)
   const log = attempt(run, ['log', '--no-merges', '--name-only', LOG_FORMAT, 'origin/main..HEAD'])
   if ('error' in log) {
     return { unread: `git log failed: ${reasonOf(log.error)}`, fix: 'git log --oneline origin/main..HEAD' }
   }
   return { commits: log.out.split('\x1e').filter(Boolean).map(commitOf) }
+}
+
+/** How `git rev-parse --verify --quiet` says a name is missing: this exit status, and nothing written. */
+const MISSING_NAME = 1
+
+/** Why the branch's base could not be read: main missing from this clone, or git itself unable to look (W-242). */
+function baseUnread(error) {
+  if (error?.status === MISSING_NAME) {
+    return { unread: 'origin/main is not known in this clone, so the branch has no base to be read from', fix: FETCH_MAIN }
+  }
+  return { unread: `git could not look for origin/main: ${reasonOf(error)}`, fix: 'git status' }
 }
 
 /**

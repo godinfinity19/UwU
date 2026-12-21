@@ -18790,3 +18790,37 @@ entries:
       tests each; the eleventh, STALE MAP handed a swallowing runner, stays green because the judge then fails with
       the commit called absent, so the push still stops and only the words are wrong.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · The skill gate says why it could not look for main (W-242)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Read the exit status of git rev-parse --verify --quiet origin/main: 1 alone is a main this clone does not know,
+      with the fetch as the fix; any other failure is said in git's words through reasonOf, with git status as the fix.
+    why: >-
+      With --quiet git answers 1 and writes nothing for a missing name, 128 with a fatal line when it finds no
+      repository, and a runner whose git is missing throws ENOENT with no status; reading all three as the first sent
+      the fixer to a fetch that failed for the real reason.
+    evidence: >-
+      Probed by hand on a throwaway repository, with GIT_DIR on no repository and with a missing binary;
+      scripts/skill-gate.mjs baseUnread.
+  - kind: rejected
+    what: >-
+      Tell the two apart by whether git wrote anything to stderr.
+    why: >-
+      A missing git writes nothing either, so stderr alone would read it as a missing main; the exit status is what git
+      documents for --verify --quiet.
+    evidence: >-
+      The ENOENT probe printed status null and an empty stderr.
+  - kind: measurement
+    what: >-
+      The tests and the mutations.
+    why: >-
+      A guard is trusted only once a test goes red when it is broken.
+    evidence: >-
+      Two tests red first on their assertions, both printing the old words; npm run memory:test 80 tests green. Four
+      mutations by hand, each restored and each red: every failure read as a missing main, none read so, git's words
+      dropped, and any status read as a missing main.
+```

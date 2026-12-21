@@ -11,6 +11,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **The skill gate says why it could not look for main, in git's words (`W-242` → `CL-207`).** It called
+  origin/main unknown in this clone whatever stopped `git rev-parse --verify --quiet origin/main`, and its fix, a
+  fetch, then failed with the real reason. Only exit status 1, which git gives in silence for a missing name, now
+  reads as an unknown main; no repository (128) or no git (`ENOENT`) is said as git said it, with `git status` as
+  the fix. Two tests red first, four mutations red.
 - **The push gate fails where git could not answer, in git's own words (`W-227` → `CL-206`).** Two of memory-check's
   checks read git through a runner that answered nothing when git failed: SILENCE then called a memory file untouched
   or caught up, and STALE MAP called the graph current (an empty HEAD passed its prefix test) or its code unchanged.

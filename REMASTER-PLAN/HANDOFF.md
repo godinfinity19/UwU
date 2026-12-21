@@ -16,7 +16,9 @@
 >   `judgeSilence` and `judgeGraph`, handed the runner that throws, and a refused read is a FAIL in git's words
 >   (`W-227` → `CL-206`). Found on the way: `BUG-65` (the working tree's check loses the first letter of its first
 >   path) and `W-242` (the skill gate calls origin/main unknown whatever git said).
-> - **Next task:** `W-242`, then `BUG-65`, each red first. Then `W-231` (a lookup that says a server was
+> - **Since (08:42 Cairo):** the skill gate says in git's words why it could not look for main; only git's
+>   silent exit 1 reads as an unknown main (`W-242` → `CL-207`).
+> - **Next task:** `BUG-65`, red first. Then `W-231` (a lookup that says a server was
 >   cancelled). At the owner's word only: `W-238` (an orderly stop), `W-239` (wiping the transient secrets), `W-240`
 >   (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** `0033` in production (د-٦٤) and the decision on `0034` (د-٦٥); later د-٦٦, the Rust Ops
