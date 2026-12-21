@@ -165,4 +165,51 @@ owners=$("${P[@]}" -c "select count(*) from public.memberships m join public.org
 expect "J twenty presses at once, one organization" "$answered answered with $distinct, $made made, $owners owner" \
   "20 answered with 1, 1 made, 1 owner"
 
+# K, L and M: an organization's owners and an account's erasure (0038, PRD-61). Each holds a transaction open while
+# the other arrives. An organization of three, two owners and a member, made by hand: an account's own organization
+# comes from its sign-up.
+person() { "${P[@]}" -c "insert into auth.users (id, email) values (gen_random_uuid(), '$1@race.example.com') returning id" | head -1; }
+three() {
+  local o
+  o=$("${P[@]}" -c "insert into public.organizations (name, slug) values ('$1', '$1') returning id" | head -1)
+  "${P[@]}" -c "insert into public.memberships (org_id, user_id, role)
+    values ('$o', '$2', 'owner'), ('$o', '$3', 'owner'), ('$o', '$4', 'member')" >/dev/null
+  echo "$o"
+}
+owners() { "${P[@]}" -c "select count(*) from public.memberships where org_id = '$1' and role = 'owner'"; }
+# The second session's refusal, by the words its error carries; a refusal is not a failure of this script
+refused() { { "${P[@]}" -c "$S $1" 2>&1 >/dev/null || true; } | grep -c "$2" || true; }
+
+# K: the two owners leave at once. Each counted the other as staying, so both left, and the organization kept its member
+# and no owner; the guard now takes the organization's lock, and the second counts after the first is done.
+a=$(person k-a) b=$(person k-b) c=$(person k-c)
+o=$(three org-race-k "$a" "$b" "$c")
+"${P[@]}" -c "$S begin; delete from public.memberships where org_id = '$o' and user_id = '$a'; select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+second=$(refused "delete from public.memberships where org_id = '$o' and user_id = '$b'" "at least one owner")
+wait
+expect "K two owners leave at once" "$second refused, $(owners "$o") owner" "1 refused, 1 owner"
+
+# L: one owner leaves while the other's account is erased. The erasure planned to leave the organization to the owner
+# who was leaving, and left it with none; it now waits on the guard's lock and reads its plan after.
+a=$(person l-a) b=$(person l-b) c=$(person l-c)
+o=$(three org-race-l "$a" "$b" "$c")
+"${P[@]}" -c "$S begin; delete from public.memberships where org_id = '$o' and user_id = '$b'; select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+own=$("${P[@]}" -c "select org_id from public.profiles where user_id = '$a'")
+second=$(refused "select public.erase_account('$a', array['$own']::uuid[])" "last owner of 1 organization")
+wait
+expect "L an owner leaves while the other's account is erased" "$second refused, $(owners "$o") owner" "1 refused, 1 owner"
+
+# M: a member joins an account's organization while the account is erased. The erasure planned the organization as the
+# account's alone and took the new member with it; it now locks the account's organizations before it reads its plan.
+a=$(person m-a) c=$(person m-c)
+own=$("${P[@]}" -c "select org_id from public.profiles where user_id = '$a'")
+"${P[@]}" -c "$S begin; insert into public.memberships (org_id, user_id, role) values ('$own', '$c', 'member'); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+second=$(refused "select public.erase_account('$a', array['$own']::uuid[])" "last owner of 1 organization")
+wait
+expect "M a member joins while the account is erased" "$second refused, $("${P[@]}" -c "select count(*) from public.memberships where org_id = '$own'") members" \
+  "1 refused, 2 members"
+
 exit "$failed"

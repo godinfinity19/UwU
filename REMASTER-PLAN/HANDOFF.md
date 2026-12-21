@@ -53,14 +53,22 @@
 > - **Since (12:06 Cairo):** `W-228`'s guard fix works on PGlite, and an organization the product made still cannot be
 >   deleted after it: 22 tables refuse with RESTRICT (`profiles`, `settings`, `content_profile` and nineteen from the
 >   clip era). The promised account erasure is filed as `PRD-61`, with a card to the owner on building it next.
-> - **Next task:** `PRD-61`'s first slice, on the recommended option while the card waits: the database's part of the
->   erasure, the guard's fix from `W-228` and a server-only function that erases an organization whose one member
->   asks, with its rows in the RESTRICT tables, refusing while the rights record or a server allocation holds it;
->   then the server action and the `/platform` tool. On the Rust Ops side, `W-245` (past about 750 allocations the
+> - **Since (12:40 Cairo):** `PRD-61`'s first slice, on the card's recommended option: migration `0038` (applied
+>   nowhere) gives the server `erasure_plan(account)` (each of the account's organizations erased, left or refused)
+>   and `erase_account(account, organizations)`, which locks those organizations, reads the plan again, refuses what
+>   the plan refuses, an organization list that is not the plan's, and anything still connected outside (a publishing
+>   account, an engine, a server not retired, a clip's file), then deletes in a fixed order (ADR-195). The guard lets
+>   an organization's own deletion take its owners and takes the organization's lock, so two owners can no longer
+>   leave at once (`W-228` → `CL-215`, `BUG-66` → `CL-216`; races K, L, M); a profile forgets an erased organization.
+> - **Next task:** `PRD-61`'s second slice: a server action for platform administrators that finds the person by
+>   address, disconnects their publishing accounts and engines through the product's own paths, deletes their kept
+>   covers and clip files, calls `erase_account` with the plan it showed, then `auth.admin.deleteUser`, each step in
+>   the log under one job id; then the `/platform` tool with `ui:check`. On the Rust Ops side, `W-245` (past about 750 allocations the
 >   recheck stretches). `W-229` waits on a slice of the workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
 >   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
-> - **Waits on the owner:** the card on building the account erasure next (`PRD-61`); `0033` in production (د-٦٤)
+> - **Waits on the owner:** the card on building the account erasure next (`PRD-61`), and its two questions (invitations
+>   to the person's address elsewhere; an organization with grant records); `0038` (د-٦٨); `0033` in production (د-٦٤)
 >   and the decision on `0034` (د-٦٥); `0037` (د-٦٧, a new
 >   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
 >   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.

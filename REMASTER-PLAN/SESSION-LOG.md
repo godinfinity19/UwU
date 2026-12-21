@@ -19558,3 +19558,98 @@ entries:
     evidence: >-
       PRD-61's row; the guard's test that keeps the last owner's account.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · An account is erased in the database by one plan of its organizations (PRD-61 first slice, W-228, BUG-66)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The erasure is two SECURITY DEFINER functions for the server alone in migration 0038. erasure_plan(account) gives
+      each of the account's organizations a fate (erase when the account is its only member, leave when another owner
+      stays or the account owns nothing there, refuse while the account is the last owner of one others use), and
+      erase_account(account, organizations) acts on that plan.
+    why: >-
+      0013 section 6 made the first schema's keys RESTRICT so that closing an organization is a deliberate, ordered
+      operation; a function the server alone may call keeps that, and a plan the caller is shown first lets the
+      platform tool say what will happen before anything does.
+    evidence: >-
+      erase-account.test.ts on the SQL harness, 15 tests; ADR-195.
+  - kind: decision
+    what: >-
+      erase_account locks the account's organizations FOR UPDATE in id order, reads the plan again, and refuses when
+      the organizations it was asked to erase differ from the ones the plan erases now.
+    why: >-
+      A member who joined between the plan shown and the erasure would otherwise be erased with another person's
+      organization; the compare-and-set makes the caller look again instead.
+    evidence: >-
+      Race M on PostgreSQL 16 (a member joins while the account is erased), before the lock "0 refused, 0 members",
+      with it "1 refused, 2 members"; the test that names an organization somebody joined since answers 22023.
+  - kind: decision
+    what: >-
+      The erasure refuses, naming them, while an organization to erase holds a publishing account, an engine
+      connection, a server that is not retired or a clip with a file in storage.
+    why: >-
+      Revoking our access at a platform, ending a server and deleting a stored file happen outside the database; the
+      product's own disconnects do them, and a database that deleted the rows first would leave the access and the
+      files behind with nothing pointing at them.
+    evidence: >-
+      The test that seeds each of the four in turn and expects 55000, and a retired server erased with its organization.
+  - kind: decision
+    what: >-
+      The last-owner guard takes the organization's row FOR NO KEY UPDATE before it counts owners, and lets the
+      membership go when the organization's row is already gone.
+    why: >-
+      Designing the erasure's locks showed two owners leaving at once both left (BUG-66), each counting the other in
+      its own snapshot; NO KEY UPDATE does not wait on the FOR KEY SHARE a new row's key check takes, so joins are not
+      held up by it. A missing row is the cascade of the organization's own deletion (W-228).
+    evidence: >-
+      Races K and L, before the lock "0 refused, 0 owner" for both, with it "1 refused, 1 owner"; last-owner.test.ts.
+  - kind: decision
+    what: >-
+      profiles.org_id became nullable with ON DELETE SET NULL instead of being erased with the organization.
+    why: >-
+      0001 pinned each profile to one organization, so a person who left the organization they signed up into still
+      names it, and erasing that organization must not take their profile; only auth_org_id() reads the pin, and it
+      falls back to the oldest membership.
+    evidence: >-
+      The test of a person who signed up into another's organization and left it, whose profile stays with org_id null.
+  - kind: decision
+    what: >-
+      Added a test that the account itself can be deleted after its erasure, and that every key into auth.users
+      deletes or forgets, before writing the ADR's last step.
+    why: >-
+      The second slice deletes the account through Supabase's API after erase_account; a key that refused there would
+      stop that last step with the organizations already gone, and nothing held it.
+    evidence: >-
+      A probe listed twelve keys into auth.users, two cascade and ten set null; the two tests went red when the
+      invitations key was made RESTRICT once, and green again after.
+  - kind: rejected
+    what: >-
+      Finding the refusing tables at run time with dynamic SQL over pg_constraint, deleting auth.users inside the
+      function, and erasing an organization whose last owner asks while others are in it.
+    why: >-
+      Dynamic SQL would erase a table added tomorrow without anyone deciding it should go, where the list by name and
+      a test that fails on a new refusing key make it a decision; Supabase's Auth owns its schema and its own cleanup;
+      and other members' workspace would vanish on another person's request.
+    evidence: >-
+      ADR-195, alternatives considered.
+  - kind: measurement
+    what: >-
+      Broke each guard of the migration once (45) and the two locks in the races (2); 44 of 47 turned red.
+    why: >-
+      A guard no test sees is a guard nobody will notice losing; the three that stayed green change no behaviour (the
+      idea_platforms delete, whose rows go by cascade from ideas, and two grants Supabase's default privileges already
+      give), and one more survivor (m.role not owner) turned red once an ownerless organization was tested.
+    evidence: >-
+      The mutation script restored the pristine migration after each run; ME-273.
+  - kind: mistake
+    what: >-
+      Wrote the guard's lock, the erasure's lock and the clip-file condition before a test had seen each red, and showed
+      red afterwards by removing them.
+    why: >-
+      House rule section 3 asks red before green for every behaviour; a test written after its code can pass by
+      construction, and only the removal proved these three are seen.
+    evidence: >-
+      ME-273, the evidence of 2026-12-21 under PRD-61.
+```

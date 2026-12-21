@@ -3706,3 +3706,74 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   guards broken once, 19 turned a test red. Race J's first count passed a claim read before it was written, because a
   press that failed left an empty answer and an empty file adds no line (`ME-284`); counted again, it turned red on
   that claim (19 of 20 answered).
+
+## ADR-195: An account is erased by one plan of its organizations, under their locks, before Supabase deletes it
+- Date: 2026-12-21
+- Status: accepted — built on `claude/new-vision-rust` within the owner's standing word of 2026-12-20 on code
+  decisions, on the recommended option of the card on `PRD-61` while he has not answered it; not deployed, and
+  migration `0038` reaches production only with his word (`OWNER_TASKS` د-٦٨). The first of three slices of `PRD-61`;
+  closes `W-228` (`CL-215`) and `BUG-66` (`CL-216`).
+- Context: the data-deletion page and the privacy policy promise that "Delete my account" erases the account and all
+  of its data within 30 days. Measured on the SQL harness with every migration, the database refused every way to do
+  it: deleting an organization with an owner fell into the last-owner guard (`P0001`, 0013 §10), because the deletion
+  takes the memberships by cascade and the guard counted that as its last owner leaving (`W-228`); with the guard
+  fixed, it fell again at `profiles_org_fk` (`23001`), because 22 tables of the first schema refuse an organization's
+  deletion while they hold its rows. 0013 §6 chose that on purpose: "closing an agency has to be a deliberate, ordered
+  operation". Three more refuse it so that a record is kept for good (`grant_events`, `ops_allocations`,
+  `ops_dispatches`, ADR-180, ADR-189). Designing the erasure's locks also showed that two owners who leave one
+  organization at once both leave it (`BUG-66`): each guard counts the owners in its own snapshot.
+- Decision:
+  1. **One plan decides each organization's fate** (`erasure_plan(account)`, a SECURITY DEFINER function for the
+     server alone): `erase` when the account is its only member; `leave` when another owner stays, or when the
+     account owns nothing there; `refuse` while the account is the last owner of an organization others use, until
+     they hand it on. A person's organizations are not theirs to take from the others in them.
+  2. **The erasure acts on the plan its caller was shown, and only then** (`erase_account(account, organizations)`):
+     it locks the account's organizations `for update`, in the order of their ids, and reads the plan again; it
+     refuses with `object_in_use` while anything is refused; with `invalid_parameter_value` when the organizations it
+     was asked to erase are not the ones the plan erases now (a compare-and-set: a person who joined since makes it
+     an organization to leave, not to erase); and with `object_not_in_prerequisite_state`, naming them, while an
+     organization to erase holds something that reaches outside the database: a publishing account, an engine
+     connection, a server that is not `retired`, a clip's file in storage. Those go first through the product's own
+     paths, which revoke our access at the platform and delete the files (slice 2).
+  3. **It deletes in a fixed order inside one transaction:** the account's profile, the 21 refusing tables by name
+     (every key between them deletes or forgets, so their order is free), the organizations (the other tables go by
+     cascade), then the account's memberships of the organizations it leaves. A record kept for good still refuses
+     the organization's deletion (`restrict_violation`), and then nothing changes.
+  4. **The guard takes the organization's row lock** (`for no key update`, which a key check's `for key share` does
+     not wait for) before it counts the owners, so owners leave one at a time; and when the organization's row is
+     gone, the cascade of its own deletion, it lets the membership go.
+  5. **A profile forgets an organization that is erased** (`profiles.org_id` nullable, `on delete set null`). 0001
+     pinned a profile to one organization, and a person who left the one they signed up into still names it; only
+     `auth_org_id()` reads the pin, and it falls back to the person's oldest membership.
+  6. **The account itself goes after the database's erasure, through Supabase's API** (`auth.admin.deleteUser`, the
+     server's next step). Every key into `auth.users` deletes or forgets (12, measured), and a test fails on a new one
+     that refuses, since a refusal there would stop the last step with the organizations already gone.
+- Alternatives considered:
+  - **`on delete cascade` on all 22 keys:** one statement, and the reason 0013 §6 chose otherwise: any deletion of an
+    organization (a stray `delete`, a test against the wrong database) would take everything with it. A function for
+    the server alone keeps the deliberate, ordered operation and the refusal for everyone else.
+  - **A SQL runbook the owner pastes per request:** a person's judgement at every step, and no test holds the order or
+    the plan.
+  - **Dynamic SQL over `pg_constraint` to find the refusing tables:** it would erase a table added tomorrow without
+    anyone deciding it should go; the list by name, held by a test that fails on a new refusing key, makes that
+    decision someone's.
+  - **`pg_trigger_depth()` in the guard to tell a cascade from a leaving owner:** an account deleted from
+    `auth.users` takes its memberships by cascade too, at the same depth, and that one must still keep the last owner
+    (`last-owner.test.ts`); whether the organization's row is still there is the fact the guard needs.
+  - **Deleting `auth.users` inside the function:** Supabase's Auth owns that schema and its own cleanup (sessions,
+    identities, storage owners); its API is the documented door.
+  - **Erasing an organization the person is last owner of, with its other members:** their workspace would vanish by
+    another person's request.
+- Consequences: an account the plan allows is erased with every row of the organizations it held alone, and leaves
+  the others with their owners and rows (15 tests on the SQL harness in `erase-account.test.ts`, three of them
+  holding the keys to the lists; 4 in `last-owner.test.ts`; 4 for the owner's check, `after-0038.sql`). Two owners who leave at once, an owner who leaves while
+  the other's account is erased, and a member who joins while the account is erased each end with one side refused
+  and the organization still owned, never without an owner and never erased with someone else in it (races K, L and
+  M on PostgreSQL 16). Of 47 guards broken once (45 in the migration, the two locks in the races), 44 turned a test
+  red, one only after a test was added for it (`m.role <> 'owner'`, against an organization with no owner); the
+  other three change no behaviour: the `idea_platforms` delete, whose rows go by cascade from `ideas`, and the two
+  `grant execute … to service_role`, which Supabase's default privileges already give (`ME-273`). What stays open: a person may join and leave an
+  organization inside the erasure's window without being seen (the lock is taken on the organizations the account
+  belongs to when it starts, and that person leaves no row behind); an organization with grant records cannot be
+  erased until the owner decides what a paid record's erasure means; invitations sent to the person's address in
+  other organizations stay (an owner question in `PRD-61`); and nothing calls these doors until slice 2.

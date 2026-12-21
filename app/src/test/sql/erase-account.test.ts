@@ -1,0 +1,347 @@
+import type { PGlite } from '@electric-sql/pglite'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, type TestUser } from './harness'
+
+/**
+ * An account erased as the data-deletion page promises (0038, PRD-61). One plan says what becomes of each organization
+ * the account belongs to: erased when it is theirs alone, left when another owner stays or they own nothing there,
+ * refused while they are the last owner of one others use. `erase_account` acts on that plan only when the plan still
+ * erases exactly the organizations its caller was shown, and only once what reaches outside the database has been
+ * disconnected by the product's own paths. The account itself is the server's next step, through Supabase's API.
+ */
+
+const PERMISSION_DENIED = '42501'
+const NULL_NOT_ALLOWED = '22004'
+const NOT_AS_ASKED = '22023'
+const IN_USE = '55006'
+const NOT_YET = '55000'
+const KEPT = '23001'
+
+/**
+ * A row in each table that refuses an organization's deletion while it holds the organization's rows (0013 §6), in an
+ * order that lets each find what it hangs from. Every organization has its settings and content profile from its
+ * first day, so those two only make sure.
+ */
+const REFUSING: readonly (readonly [table: string, insert: string])[] = [
+  ['settings', `insert into public.settings (org_id) values ($1) on conflict (org_id) do nothing`],
+  ['content_profile', `insert into public.content_profile (org_id) values ($1) on conflict (org_id) do nothing`],
+  ['n8n_connections', `insert into public.n8n_connections (org_id) values ($1) on conflict (org_id) do nothing`],
+  ['org_secrets', `insert into public.org_secrets (org_id, key, value_ciphertext) values ($1, 'youtube_access_token', 'v2.k1.iv.tag.data')`],
+  ['ideas', `insert into public.ideas (org_id, title) values ($1, 'A long video cut into shorts')`],
+  ['idea_platforms', `insert into public.idea_platforms (org_id, idea_id, platform) select org_id, id, 'youtube' from public.ideas where org_id = $1`],
+  ['sources', `insert into public.sources (org_id, url) values ($1, 'https://www.youtube.com/@shop')`],
+  ['source_videos', `insert into public.source_videos (org_id) values ($1)`],
+  ['clips', `insert into public.clips (org_id) values ($1)`],
+  ['platform_accounts', `insert into public.platform_accounts (org_id, platform) values ($1, 'youtube')`],
+  ['posts', `insert into public.posts (org_id, platform) values ($1, 'youtube')`],
+  ['metrics', `insert into public.metrics (org_id) values ($1)`],
+  ['jobs', `insert into public.jobs (org_id, type) values ($1, 'clip')`],
+  ['agent_chats', `insert into public.agent_chats (org_id, role) values ($1, 'user')`],
+  ['agent_actions', `insert into public.agent_actions (org_id, action) values ($1, 'drafted a caption')`],
+  ['reports', `insert into public.reports (org_id) values ($1)`],
+  ['goals', `insert into public.goals (org_id, period, target, starts_at, ends_at) values ($1, 'month', 30, now(), now() + interval '30 days')`],
+  ['plans', `insert into public.plans (org_id, title) values ($1, 'December')`],
+  ['tools', `insert into public.tools (org_id, name) values ($1, 'ffmpeg')`],
+  ['cost_scenarios', `insert into public.cost_scenarios (org_id, name) values ($1, 'Starter')`],
+  ['usage_lines', `insert into public.usage_lines (org_id, label) values ($1, 'Model calls')`],
+]
+
+/** Records an organization's deletion is refused for on purpose: rights granted and Rust Ops' journal (ADR-180, ADR-189). */
+const KEPT_FOR_GOOD = ['grant_events', 'ops_allocations', 'ops_dispatches'] as const
+
+type Fate = 'erase' | 'leave' | 'refuse'
+type Erased = { readonly erased: readonly string[]; readonly left: readonly string[] }
+
+let db: PGlite
+
+const count = async (from: string, params: unknown[]): Promise<number> =>
+  Number((await db.query<{ n: number }>(`select count(*)::int as n from ${from}`, params)).rows[0]?.n)
+
+/** The organization `handle_new_user` made when the person signed up, which their profile names. */
+async function signUpOrganizationOf(user: TestUser): Promise<string> {
+  const { rows } = await db.query<{ org_id: string }>('select org_id from public.profiles where user_id = $1', [user.id])
+  if (!rows[0]) throw new Error(`no profile for ${user.email}`)
+  return rows[0].org_id
+}
+
+const join = (org: string, user: TestUser, role: string): Promise<unknown> =>
+  db.query('insert into public.memberships (org_id, user_id, role) values ($1, $2, $3)', [org, user.id, role])
+
+const seedRefusing = async (org: string): Promise<void> => {
+  for (const [, insert] of REFUSING) await db.query(insert, [org])
+}
+
+const rowsOf = async (org: string): Promise<Record<string, number>> =>
+  Object.fromEntries(await Promise.all(REFUSING.map(async ([table]) => [table, await count(`public.${table} where org_id = $1`, [org])])))
+
+const planOf = (user: TestUser): Promise<Map<string, Fate>> =>
+  asServiceRole(db, async () => {
+    const { rows } = await db.query<{ org_id: string; fate: Fate }>('select org_id, fate from public.erasure_plan($1)', [user.id])
+    return new Map(rows.map((row) => [row.org_id, row.fate]))
+  })
+
+const erase = (user: TestUser, orgs: readonly string[]): Promise<Erased> =>
+  asServiceRole(db, async () => {
+    const { rows } = await db.query<{ answer: Erased }>('select public.erase_account($1, $2::uuid[]) as answer', [user.id, orgs])
+    if (!rows[0]) throw new Error('erase_account answered no row')
+    return rows[0].answer
+  })
+
+const tryErase = (user: TestUser | null, orgs: readonly string[] | null) =>
+  asServiceRole(db, () => attempt(db, 'select public.erase_account($1, $2::uuid[])', [user?.id ?? null, orgs]))
+
+const sorted = (ids: readonly string[]): string[] => [...ids].sort()
+
+describe('an account erased (0038, PRD-61)', () => {
+  beforeAll(async () => {
+    db = await freshDatabase()
+  }, 60_000)
+  afterAll(async () => db.close())
+
+  it('plans each of its organizations: erased when theirs alone, left when another owner stays or they own nothing there, refused while they are the last owner of one others use', async () => {
+    const alice = await createUser(db, 'alice@plan.example.com', 'Alice')
+    const bob = await createUser(db, 'bob@plan.example.com', 'Bob')
+    const carol = await createUser(db, 'carol@plan.example.com', 'Carol')
+    const dave = await createUser(db, 'dave@plan.example.com', 'Dave')
+    const alone = await signUpOrganizationOf(alice)
+    const asMember = await signUpOrganizationOf(bob)
+    const withOwner = await signUpOrganizationOf(carol)
+    const shared = await signUpOrganizationOf(dave)
+    await join(asMember, alice, 'member')
+    await join(withOwner, alice, 'owner')
+    await join(shared, alice, 'owner')
+    await asServiceRole(db, () => db.query(`update public.memberships set role = 'admin' where org_id = $1 and user_id = $2`, [shared, dave.id]))
+    // An organization with no owner: the guard keeps one since 0013, rows older than it need not have one. Alice owns
+    // nothing there, so she is not its last owner.
+    const { rows } = await db.query<{ id: string }>(`insert into public.organizations (name, slug) values ('Ownerless', 'ownerless') returning id`)
+    const ownerless = rows[0]?.id ?? ''
+    await join(ownerless, alice, 'member')
+    await join(ownerless, bob, 'admin')
+
+    expect(await planOf(alice)).toEqual(
+      new Map<string, Fate>([
+        [alone, 'erase'],
+        [asMember, 'leave'],
+        [withOwner, 'leave'],
+        [shared, 'refuse'],
+        [ownerless, 'leave'],
+      ]),
+    )
+  })
+
+  it('erases each organization of theirs alone with a row in every table that refused its deletion, and leaves another organization’s same rows', async () => {
+    const erin = await createUser(db, 'erin@erase.example.com', 'Erin')
+    const frank = await createUser(db, 'frank@erase.example.com', 'Frank')
+    const hers = await signUpOrganizationOf(erin)
+    const his = await signUpOrganizationOf(frank)
+    await seedRefusing(hers)
+    await seedRefusing(his)
+    const before = await rowsOf(his)
+    expect(Object.values(before).every((n) => n === 1)).toBe(true)
+
+    expect(await erase(erin, [hers])).toEqual({ erased: [hers], left: [] })
+
+    expect(await count('public.organizations where id = $1', [hers])).toBe(0)
+    expect(Object.values(await rowsOf(hers)).every((n) => n === 0)).toBe(true)
+    expect(await count('public.memberships where org_id = $1', [hers])).toBe(0)
+    expect(await count('public.profiles where user_id = $1', [erin.id])).toBe(0)
+    expect(await rowsOf(his)).toEqual(before)
+    expect(await count('auth.users where id = $1', [erin.id])).toBe(1)
+  })
+
+  it('lets the account itself go once it is erased, and what it left behind elsewhere stays without its name', async () => {
+    const nora = await createUser(db, 'nora@account.example.com', 'Nora')
+    const omar = await createUser(db, 'omar@account.example.com', 'Omar')
+    const hers = await signUpOrganizationOf(nora)
+    const his = await signUpOrganizationOf(omar)
+    await join(his, nora, 'admin')
+    await db.query(`insert into public.invitations (org_id, email, token, invited_by) values ($1, 'pat@account.example.com', 'nora-invites-pat', $2)`, [his, nora.id])
+
+    await erase(nora, [hers])
+
+    expect(await attempt(db, 'delete from auth.users where id = $1', [nora.id])).toMatchObject({ ok: true, rows: 1 })
+    const { rows } = await db.query<{ invited_by: string | null }>(`select invited_by from public.invitations where token = 'nora-invites-pat'`)
+    expect(rows).toEqual([{ invited_by: null }])
+  })
+
+  it('takes them out of an organization others keep, which stays with its owner and its rows', async () => {
+    const gina = await createUser(db, 'gina@leave.example.com', 'Gina')
+    const hank = await createUser(db, 'hank@leave.example.com', 'Hank')
+    const hers = await signUpOrganizationOf(gina)
+    const his = await signUpOrganizationOf(hank)
+    await join(his, gina, 'owner')
+    await seedRefusing(his)
+    const before = await rowsOf(his)
+
+    expect(await erase(gina, [hers])).toEqual({ erased: [hers], left: [his] })
+
+    expect(await count('public.memberships where user_id = $1', [gina.id])).toBe(0)
+    expect(await count(`public.memberships where org_id = $1 and user_id = $2 and role = 'owner'`, [his, hank.id])).toBe(1)
+    expect(await count('public.organizations where id = $1', [his])).toBe(1)
+    expect(await rowsOf(his)).toEqual(before)
+  })
+
+  it('forgets an erased organization in the profile of a person who left it, and keeps that profile', async () => {
+    const ivy = await createUser(db, 'ivy@profile.example.com', 'Ivy')
+    const jack = await createUser(db, 'jack@profile.example.com', 'Jack')
+    const hers = await signUpOrganizationOf(ivy)
+    // Jack signed up into Ivy's organization and left it; his profile still names it (0001 pinned a profile to one).
+    await db.query('update public.profiles set org_id = $1 where user_id = $2', [hers, jack.id])
+
+    expect(await erase(ivy, [hers])).toEqual({ erased: [hers], left: [] })
+
+    const { rows } = await db.query<{ org_id: string | null }>('select org_id from public.profiles where user_id = $1', [jack.id])
+    expect(rows).toEqual([{ org_id: null }])
+  })
+
+  it('answers again with nothing left once the account is erased', async () => {
+    const kim = await createUser(db, 'kim@again.example.com', 'Kim')
+    const hers = await signUpOrganizationOf(kim)
+    await erase(kim, [hers])
+
+    expect(await planOf(kim)).toEqual(new Map())
+    expect(await erase(kim, [])).toEqual({ erased: [], left: [] })
+  })
+
+  it('refuses while the account is the last owner of an organization others use, and changes nothing', async () => {
+    const leo = await createUser(db, 'leo@refuse.example.com', 'Leo')
+    const mia = await createUser(db, 'mia@refuse.example.com', 'Mia')
+    const alone = await signUpOrganizationOf(leo)
+    const shared = await asServiceRole(db, async () => {
+      const { rows } = await db.query<{ id: string }>(`select public.provision_org('Leo and Mia', 'leo-and-mia', $1) as id`, [leo.id])
+      return rows[0]?.id ?? ''
+    })
+    await join(shared, mia, 'member')
+
+    expect(await tryErase(leo, [alone])).toMatchObject({ ok: false, code: IN_USE })
+
+    expect(await count('public.organizations where id in ($1, $2)', [alone, shared])).toBe(2)
+    expect(await count('public.memberships where user_id = $1', [leo.id])).toBe(2)
+    expect(await count('public.profiles where user_id = $1', [leo.id])).toBe(1)
+  })
+
+  it('refuses organizations other than the ones its plan erases now: one left out, another person’s, one somebody has since joined', async () => {
+    const nora = await createUser(db, 'nora@asked.example.com', 'Nora')
+    const owen = await createUser(db, 'owen@asked.example.com', 'Owen')
+    const hers = await signUpOrganizationOf(nora)
+    const his = await signUpOrganizationOf(owen)
+
+    expect(await tryErase(nora, [])).toMatchObject({ ok: false, code: NOT_AS_ASKED })
+    expect(await tryErase(nora, [hers, his])).toMatchObject({ ok: false, code: NOT_AS_ASKED })
+    await join(hers, owen, 'owner')
+    expect(await tryErase(nora, [hers])).toMatchObject({ ok: false, code: NOT_AS_ASKED })
+
+    expect(await count('public.organizations where id in ($1, $2)', [hers, his])).toBe(2)
+    expect(await count('public.memberships where user_id = $1', [nora.id])).toBe(1)
+  })
+
+  it('refuses while an organization to erase holds a publishing account, an engine, a server not retired or a clip’s file, and erases a retired server with it', async () => {
+    const pia = await createUser(db, 'pia@connected.example.com', 'Pia')
+    const hers = await signUpOrganizationOf(pia)
+    const connected: readonly (readonly [string, string])[] = [
+      [
+        'publishing_accounts',
+        `insert into public.publishing_accounts (org_id, platform, external_id, token_ciphertext) values ($1, 'youtube', 'UCchannel', 'v2.k1.iv.tag.data')`,
+      ],
+      [
+        'engine_connections',
+        `insert into public.engine_connections (org_id, engine, base_url, api_key_ciphertext) values ($1, 'n8n', 'https://n8n.example.com', 'v2.k1.iv.tag.data')`,
+      ],
+      ['managed_servers', `insert into public.managed_servers (org_id, provider, status) values ($1, 'contabo', 'ready')`],
+      ['clips', `insert into public.clips (org_id, storage_path) values ($1, 'clips/first.mp4')`],
+    ]
+    for (const [table, insert] of connected) {
+      await db.query(insert, [hers])
+      expect(await tryErase(pia, [hers]), table).toMatchObject({ ok: false, code: NOT_YET })
+      await db.query(`delete from public.${table} where org_id = $1`, [hers])
+    }
+
+    await db.query(`insert into public.managed_servers (org_id, provider, status) values ($1, 'contabo', 'retired')`, [hers])
+    expect(await erase(pia, [hers])).toEqual({ erased: [hers], left: [] })
+    expect(await count('public.managed_servers where org_id = $1', [hers])).toBe(0)
+  })
+
+  it('refuses an organization that holds records kept for good, and changes nothing', async () => {
+    const quinn = await createUser(db, 'quinn@kept.example.com', 'Quinn')
+    const hers = await signUpOrganizationOf(quinn)
+    await db.query(
+      `insert into public.grant_events (org_id, key, grant_id, kind, body) values ($1, 'grant-1', 'grant-1', 'granted', '{"source": "test"}')`,
+      [hers],
+    )
+
+    expect(await tryErase(quinn, [hers])).toMatchObject({ ok: false, code: KEPT })
+
+    expect(await count('public.organizations where id = $1', [hers])).toBe(1)
+    expect(await count('public.profiles where user_id = $1', [quinn.id])).toBe(1)
+    expect(await count('public.memberships where user_id = $1', [quinn.id])).toBe(1)
+  })
+
+  it('asks for an account, and for the organizations to erase', async () => {
+    const rae = await createUser(db, 'rae@null.example.com', 'Rae')
+    const hers = await signUpOrganizationOf(rae)
+
+    expect(await tryErase(null, [hers])).toMatchObject({ ok: false, code: NULL_NOT_ALLOWED })
+    expect(await tryErase(rae, null)).toMatchObject({ ok: false, code: NULL_NOT_ALLOWED })
+    expect(await asServiceRole(db, () => attempt(db, 'select * from public.erasure_plan(null)'))).toMatchObject({
+      ok: false,
+      code: NULL_NOT_ALLOWED,
+    })
+    expect(await count('public.organizations where id = $1', [hers])).toBe(1)
+  })
+
+  it('answers the server alone', async () => {
+    const sam = await createUser(db, 'sam@doors.example.com', 'Sam')
+    const hers = await signUpOrganizationOf(sam)
+    const doors = [
+      ['select * from public.erasure_plan($1)', [sam.id]],
+      ['select public.erase_account($1, $2::uuid[])', [sam.id, [hers]]],
+    ] as const
+    for (const [sql, params] of doors) {
+      expect(await asAnon(db, () => attempt(db, sql, [...params])), sql).toMatchObject({ ok: false, code: PERMISSION_DENIED })
+      expect(await asUser(db, sam, () => attempt(db, sql, [...params])), sql).toMatchObject({ ok: false, code: PERMISSION_DENIED })
+    }
+    expect(await count('public.organizations where id = $1', [hers])).toBe(1)
+  })
+})
+
+describe('what refuses an organization’s deletion', () => {
+  beforeAll(async () => {
+    db = await freshDatabase()
+  }, 60_000)
+  afterAll(async () => db.close())
+
+  it('is erased by name, or kept for good', async () => {
+    const { rows } = await db.query<{ table: string }>(
+      `select distinct c.conrelid::regclass::text as table from pg_constraint c
+        where c.contype = 'f' and c.confrelid = 'public.organizations'::regclass and c.confdeltype in ('a', 'r')`,
+    )
+    expect(sorted(rows.map((row) => row.table))).toEqual(sorted([...REFUSING.map(([table]) => table), ...KEPT_FOR_GOOD]))
+  })
+
+  it('is let go of by every key into a table erased by name', async () => {
+    const { rows } = await db.query<{ key: string }>(
+      `select c.conname as key from pg_constraint c
+        where c.contype = 'f' and c.confrelid::regclass::text = any($1::text[]) and c.confdeltype not in ('c', 'n')`,
+      [REFUSING.map(([table]) => table)],
+    )
+    expect(rows).toEqual([])
+  })
+})
+
+describe('what refuses an account’s own deletion once it is erased', () => {
+  beforeAll(async () => {
+    db = await freshDatabase()
+  }, 60_000)
+  afterAll(async () => db.close())
+
+  // The server deletes the account through Supabase's API after `erase_account`: a key into it that refuses would stop
+  // that step with the organizations already gone.
+  it('is nothing: every key into an account deletes with it or forgets it', async () => {
+    const { rows } = await db.query<{ key: string }>(
+      `select c.conrelid::regclass::text || '.' || c.conname as key from pg_constraint c
+        where c.contype = 'f' and c.confrelid = 'auth.users'::regclass and c.confdeltype not in ('c', 'n')`,
+    )
+    expect(rows).toEqual([])
+  })
+})

@@ -11,6 +11,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **An organization can be deleted with its owners, and two owners who leave at once no longer both leave (`W-228` →
+  `CL-215`, `BUG-66` → `CL-216`, ADR-195, migration `0038`).** The last-owner guard counted an organization's own
+  deletion, which takes its memberships by cascade, as its last owner leaving, so no organization with an owner could
+  be deleted, nor the account of its last owner. And each owner leaving counted the others in its own snapshot, so
+  two who left at once both left, and the organization kept its members and no owner (race K on PostgreSQL 16: `0
+  refused, 0 owner`). The guard now takes the organization's row lock before it counts (`for no key update`, which
+  does not hold up rows that only point at the organization) and lets the membership go when the row is already
+  gone; the last owner still cannot leave or be demoted while the organization stands, and deleting the last owner's
+  account straight from `auth.users` is still refused. Not on production (`OWNER_TASKS` د-٦٨).
 - **A new organization is made once for each request, so a press again after a lost answer chooses it (`W-246` →
   `CL-214`, ADR-194, migration `0037`).** When the answer to "create organization" was lost after the organization
   was made, the page said it was not saved, and a press again made a second organization for a name whose Latin
@@ -86,6 +95,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **An account is erased in the database as the data-deletion page promises, by one plan of its organizations
+  (`PRD-61`, its first slice, ADR-195, migration `0038`).** The page and the privacy policy promise that "Delete my
+  account" erases the account and its data within 30 days, and the database refused every way to do it: 21 tables of
+  the first schema refuse an organization's deletion on purpose (0013 §6). Two doors for the server alone now do it
+  in order. `erasure_plan(account)` says what becomes of each organization the account belongs to: erased when it is
+  theirs alone, left when another owner stays or they own nothing there, refused while they are the last owner of one
+  others use. `erase_account(account, organizations)` locks those organizations, reads the plan again, and acts only
+  when nothing is refused, when the organizations it was asked to erase are the ones the plan erases now, and when
+  none of them still holds a publishing account, an engine, a server not retired or a clip's file in storage; then it
+  deletes the account's profile, the 21 tables' rows by name, the organizations (the rest by cascade) and the
+  account's memberships of the others, and a record kept for good (grant events, Rust Ops' journal) still refuses
+  the whole erasure. A profile that names an erased organization now forgets it (`profiles.org_id` nullable, `on
+  delete set null`), and every key into an account deletes or forgets, so Supabase's own deletion of the account is
+  refused by nothing after. A member who joins during an erasure turns it into a refusal (race M). 23 tests on the
+  SQL harness (15 for the doors, three of them holding the refusing keys to the lists, 4 for the guard, 4 for the
+  owner's check `after-0038.sql`); of 47 guards broken once, 44 turned a test red
+  and three change no behaviour. Nothing calls the doors yet: the platform tool that disconnects through the
+  product's paths, calls them and deletes the account is the next slice. Not on production (`OWNER_TASKS` د-٦٨).
 - **Rust Ops' pace is held under the hosting door's limit, measured (`W-232` → `CL-211`, ADR-191 amended).** In the
   seeded runner, with the program's own pace and policy, one runner never sent the door more than 100 requests in any
   minute (backlogs of 300 and 2,000, the provider's faults, a 30-minute outage and the rechecks after it), so the

@@ -415,6 +415,57 @@ describe('the owner’s check after 0037, a new organization made once for each 
   }, 180_000)
 })
 
+describe('the owner’s check after 0038, an account erased as the data-deletion page promises (PRD-61)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0038.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const PLAN = 'public.erasure_plan(uuid)'
+  const ERASE = 'public.erase_account(uuid, uuid[])'
+  const GUARD = "0038 owners leave one at a time, and go with their organization"
+  const PROFILE = 'a profile forgets an organization that is erased'
+
+  it('reads true in every column once 0038 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.values(verdict)).toHaveLength(4)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0038 has run', async () => {
+    const verdict = await verdictOf(async () => undefined, '0037_org_request_key.sql')
+    expect(Object.values(verdict)).toHaveLength(4)
+    expect(Object.values(verdict).every((value) => value === false)).toBe(true)
+  }, 60_000)
+
+  it('names a guard that counts without the organization’s lock, and a profile that still refuses or still needs one', async () => {
+    const unlocked = await verdictOf((db) =>
+      db.exec(`create or replace function public.guard_last_owner() returns trigger language plpgsql security definer
+        set search_path = '' as $$ begin if not found then return old; end if; return coalesce(new, old); end $$`),
+    )
+    expect(unlocked[GUARD]).toBe(false)
+    const refusing = await verdictOf((db) =>
+      db.exec(`alter table public.profiles drop constraint profiles_org_fk,
+        add constraint profiles_org_fk foreign key (org_id) references public.organizations (id) on delete restrict`),
+    )
+    expect(refusing[PROFILE]).toBe(false)
+    const pinned = await verdictOf((db) => db.exec('alter table public.profiles alter column org_id set not null'))
+    expect(pinned[PROFILE]).toBe(false)
+  }, 180_000)
+
+  it('names a door that runs as its caller, that a person may call, or that the server may not', async () => {
+    const invoker = await verdictOf((db) => db.exec(`alter function ${ERASE} security invoker`))
+    expect(invoker["the erasure's two doors run as their owner"]).toBe(false)
+    const person = await verdictOf((db) => db.exec(`grant execute on function ${PLAN} to authenticated`))
+    expect(person["only the server calls the erasure's doors"]).toBe(false)
+    const server = await verdictOf((db) => db.exec(`revoke execute on function ${ERASE} from service_role`))
+    expect(server["only the server calls the erasure's doors"]).toBe(false)
+  }, 180_000)
+})
+
 describe('every owner’s check', () => {
   // Postgres cuts a name past 63 bytes with a notice alone, so a longer column reads under another name (ME-265)
   it('names each column in 63 bytes at most', () => {

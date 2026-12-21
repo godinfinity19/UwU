@@ -22,6 +22,14 @@ _Avoid_: tenant, account, team
 A person in an organization, holding one role: owner, admin, member or viewer.
 _Avoid_: user, seat
 
+**Account**:
+A person's sign-in to the control plane. One account can be a member of several organizations.
+_Avoid_: user, profile, login
+
+**Erasure**:
+What a person asks for with "Delete my account": the account goes, with every organization it alone is a member of. An organization others share is left to them, and one whose last owner the account is waits until another member owns it.
+_Avoid_: wipe, reset (those belong to a server's return to managed mode), purge
+
 **Platform administrator**:
 A person who runs the installation itself, with powers over every organization that no organization role grants.
 _Avoid_: super admin, owner

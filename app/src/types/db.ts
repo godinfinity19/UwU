@@ -21,8 +21,9 @@ export type MemberRoleName = 'owner' | 'admin' | 'member' | 'viewer'
 export type Profile = {
   id: string
   /** the user's DEFAULT org. Since 0013 this is a preference, not the tenancy
-      truth — `memberships` decides what a person may reach. */
-  org_id: string
+      truth — `memberships` decides what a person may reach. Null once that
+      organization is erased (0038). */
+  org_id: string | null
   user_id: string
   display_name: string | null
   /** the person's own custom identifier — unique, url-safe, lower-case (0013) */

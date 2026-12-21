@@ -114,8 +114,8 @@ describe('a grant event is recorded once and kept as it was', () => {
   })
 
   it('keeps an organization with grant events from being deleted', async () => {
-    // Organizations with no member: one with an owner cannot be deleted at all, its last-owner guard fires on the
-    // cascade (W-228), so only a bare organization shows which refusal is this table's.
+    // Organizations with no member and no rows: an organization a person signed up into holds a row in tables that
+    // refuse its deletion too (0013 §6, erased by name in 0038), so only a bare one shows which refusal is this table's.
     const bare = (slug: string) => attempt(db, `insert into public.organizations (name, slug) values ('Bare org', $1)`, [slug])
     const remove = (slug: string) => attempt(db, `delete from public.organizations where slug = $1`, [slug])
     expect((await bare('bare-without-events')).ok).toBe(true)
