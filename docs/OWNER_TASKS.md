@@ -1482,17 +1482,40 @@ The Organization Admin will reply "CONFIRMED" to authorize this request.
 
 **بعده:** `0034` يتقفل (أي تعديل يبقى `0035`).
 
-### د-٦٦ · مفتاح Rust Ops وباب الاستضافة: مش دلوقتي ⭐⭐ *(أُضيفت 2026-12-21، `ADR-190`، ISSUES `W-219`)*
+### د-٦٦ · مفتاح Rust Ops وباب الاستضافة: مش دلوقتي ⭐⭐ *(أُضيفت 2026-12-21، `ADR-190`، `ADR-192`، ISSUES `W-219` و`W-237`)*
 
-**ليه؟** Rust Ops هيطلب سيرفرات Contabo ويلغيها من باب واحد في المنتج (`/api/ops/hosting`)، وكل أمر لازم يكون موقّع بمفتاح Rust Ops، والـWorker شايل النص العام بس. الباب مقفول (بيرد 404) لحد ما النص العام يتحط. **مفيش حاجة تتعمل دلوقتي:** البرنامج اللي هيشغّل Rust Ops لسه مااتبناش، ومالوش جهاز.
+**ليه؟** Rust Ops هيطلب سيرفرات Contabo ويلغيها من باب واحد في المنتج (`/api/ops/hosting`)، وكل أمر لازم يكون موقّع بمفتاح Rust Ops، والـWorker شايل النص العام بس. الباب مقفول (بيرد 404) لحد ما النص العام يتحط. البرنامج اتبنى (`uwu-ops`، `ADR-192`)، بس **مفيش حاجة تتعمل دلوقتي:** مالوش جهاز لسه.
 
-**إمتى؟** لما أقولك إن البرنامج جاهز وجهاز Rust Ops موجود. الترتيب ساعتها:
-1. `0035` (إيصال كل أمر) على الإنتاج بنفس طريقة د-٦٤، بكلمتك.
-2. على جهاز Rust Ops نفسه، إنت اللي تولّد المفتاح بأمر هديهولك، والنص الخاص مايخرجش من الجهاز أبدًا.
-3. النص العام بس يتحط سر في Worker الإنتاج باسم `OPS_COMMAND_KEY`، من لوحة Cloudflare، بإيدك.
-4. قيم Contabo الأربعة (د-١٨) تكون اتحطت، وإلا الباب بيرد إن المزوّد مش جاهز ومابيطلبش حاجة.
+**إمتى؟** لما جهاز Rust Ops (OVH، Ubuntu 24.04) يتجهّز وأقولك. الترتيب ساعتها، وكل الأوامر على الجهاز نفسه:
 
-**بعده:** أول أمر يبقى سؤال عن تخصيص مالوش سيرفر، مش طلب، وأنا أقرا السطر بتاعه في اللوج.
+1. `0035` (إيصال كل أمر) و`0036` (قايمة الشغل) على الإنتاج بنفس طريقة د-٦٤، بكلمتك.
+2. البرنامج: بيتبني من commit على `main` بـ`--locked`، وتطابق الـsha256 بتاعه على الجهاز قبل ما تركّبه (طريقة البناء هقترحها ساعتها، `W-237`). وبعدين الملفات من `runtime/ops/deploy/`:
+   ```bash
+   sudo install -m 0755 uwu-ops /usr/local/bin/uwu-ops
+   sudo install -D -m 0644 scram-verifier.py /usr/local/share/uwu-ops/scram-verifier.py
+   sudo install -D -m 0644 uwu-ops.env /etc/uwu-ops/uwu-ops.env
+   sudo install -m 0644 journal-root.pem /etc/uwu-ops/journal-root.pem
+   sudo install -m 0644 uwu-ops.service /etc/systemd/system/uwu-ops.service
+   ```
+   `uwu-ops.env` هو `uwu-ops.env.example` بقيم الجهاز (اسم الجهاز، وإعدادات القاعدة من غير كلمة سر، وعنوان الداشبورد)، و`journal-root.pem` شهادة Supabase العامة؛ هقولك القيم ساعتها.
+3. المفتاح وكلمة السر بيتولّدوا على الجهاز في الذاكرة (`/run`)، ويتشفّروا بـ`systemd-creds`، ومايتكتبوش على القرص مكشوفين:
+   ```bash
+   sudo -i
+   ```
+   ```bash
+   umask 077 && install -d -m 0700 /etc/credstore.encrypted && D=$(mktemp -d -p /run) && openssl rand -hex 32 > "$D/command-key" && openssl rand -base64 32 | tr -d '\n' > "$D/journal-password" && uwu-ops public-key "$D/command-key" && python3 -I /usr/local/share/uwu-ops/scram-verifier.py < "$D/journal-password" && systemd-creds encrypt --name=command-key "$D/command-key" /etc/credstore.encrypted/command-key && systemd-creds encrypt --name=journal-password "$D/journal-password" /etc/credstore.encrypted/journal-password && rm -r "$D" && exit
+   ```
+   الأمر بيطبع سطرين وبس: النص العام للمفتاح (للخطوة ٥)، والـverifier بتاع كلمة السر، اللي بيبدأ بـ`SCRAM-SHA-256$` (للخطوة ٤). المفتاح الخاص وكلمة السر نفسها مابيخرجوش من الجهاز.
+4. في SQL Editor بتاع الإنتاج، بكلمتك، بالسطر اللي طلع: `alter role uwu_ops login password '<السطر اللي بيبدأ بـSCRAM-SHA-256$>';`
+5. النص العام يتحط سر في Worker الإنتاج باسم `OPS_COMMAND_KEY`، من لوحة Cloudflare، بإيدك.
+6. قيم Contabo الأربعة (د-١٨) تكون اتحطت، وإلا الباب بيرد إن المزوّد مش جاهز ومابيطلبش حاجة.
+7. التشغيل والقراية:
+   ```bash
+   sudo systemctl daemon-reload && sudo systemctl enable --now uwu-ops && journalctl -u uwu-ops -o cat -n 20
+   ```
+   أول سطر `started`، وبعده `clock` فيه `within`. لو لقيت `refused`، السطر بيقول أنهي إعداد أو سر وليه، من غير قيمته؛ ابعتهولي.
+
+**بعده:** أول أمر يبقى سؤال عن تخصيص مالوش سيرفر، مش طلب، وأنا أقرا السطر بتاعه في اللوج. ولو حبيت توقفه في أي وقت: `sudo systemctl disable --now uwu-ops`، والشغل بيفضل في السجل.
 
 ## الخلاصة — اعمل الترتيب ده
 

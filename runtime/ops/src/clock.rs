@@ -24,6 +24,7 @@
 //! ```
 
 use std::marker::PhantomData;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The journal's clock: the database's `now()` in Postgres, the manual clock in memory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -58,5 +59,13 @@ impl<C> At<C> {
     /// How many milliseconds after `earlier` this is; zero when it is not after it.
     pub const fn since(self, earlier: Self) -> u64 {
         self.ms.saturating_sub(earlier.ms)
+    }
+}
+
+impl At<OnController> {
+    /// This machine's clock now. Only the controller's clock is read here: the journal's is the database's.
+    pub fn now() -> Self {
+        let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+        At::from_ms(u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
     }
 }

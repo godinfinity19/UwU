@@ -18,7 +18,7 @@
 
 use std::fmt;
 use std::io::ErrorKind;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use ed25519_dalek::{Signer, SigningKey};
 use serde::{Deserialize, Serialize};
@@ -26,6 +26,7 @@ use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::Agent;
 
 use crate::clock::{At, OnController};
+use crate::http_date;
 use crate::provider::{Answer, Lookup, Provider, ProviderRef, Unreachable};
 use crate::state::{AllocationId, Intent, ServerStatus};
 
@@ -41,6 +42,12 @@ const ANSWER_MAX_BYTES: u64 = 16 * 1024;
 const WHOLE_REQUEST: Duration = Duration::from_secs(60);
 const CONNECT: Duration = Duration::from_secs(5);
 const USER_AGENT: &str = concat!("uwu-ops/", env!("CARGO_PKG_VERSION"));
+/// Half the door's minute (`MOMENT_WINDOW_MS`): clocks farther apart hold every command back.
+const SKEW_MAX_MS: u64 = 30_000;
+/// An answer slower than this says too little of when the door read its clock.
+const ROUND_TRIP_MAX_MS: u64 = 5_000;
+/// A `Date` names a second.
+const SECOND_MS: u64 = 1_000;
 /// The longest provider's reference the journal keeps (`ops_intents.provider_ref`, migration `0033`).
 const REFERENCE_MAX: usize = 200;
 /// RFC 1035's limits on a name and on each of its labels.
@@ -161,7 +168,7 @@ impl fmt::Debug for CommandProvider {
 impl CommandProvider {
     /// Commands signed at the moment this machine's clock reads.
     pub fn new(endpoint: Endpoint, key: CommandKey) -> Self {
-        Self::with_clock(endpoint, key, system_now)
+        Self::with_clock(endpoint, key, At::now)
     }
 
     /// Commands signed at the moment `clock` reads: the simulation's clock, or a fixture's moment.
@@ -171,6 +178,22 @@ impl CommandProvider {
             key,
             agent: agent(),
             clock: Box::new(clock),
+        }
+    }
+
+    /// How far the door's clock is from the one commands are signed with: one GET of the door's path, unsigned and
+    /// without a body, which the door answers without acting, read against the `Date` its answer carries.
+    pub fn clock_skew(&self) -> Skew {
+        let sent = (self.clock)();
+        let answer = self.agent.get(&self.door).call();
+        let answered = (self.clock)();
+        let door_second = answer.ok().and_then(|response| {
+            let date = response.headers().get("date")?.to_str().ok()?;
+            http_date::parse(date)
+        });
+        match door_second {
+            Some(door_second) if answered.since(sent) <= ROUND_TRIP_MAX_MS => skew(sent, answered, door_second),
+            _ => Skew::Unread,
         }
     }
 
@@ -230,6 +253,18 @@ impl Provider for CommandProvider {
             Reply::Status(_) | Reply::Silent => Answer::Lost,
         }
     }
+}
+
+/// How far the door's clock is from this provider's, the door's less this one's: a command's moment must be within a
+/// minute of the door's (`MOMENT_WINDOW_MS`, `lib/ops/command.ts`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Skew {
+    /// Thirty seconds apart or less: a command signed now is well inside the door's minute.
+    Within { ms: i64 },
+    /// Farther apart: commands would be turned away, or come near the edge of the door's minute.
+    Beyond { ms: i64 },
+    /// No answer, no `Date` in the door's form, or an answer too slow to say.
+    Unread,
 }
 
 /// What came back for one command.
@@ -323,6 +358,18 @@ impl From<StatusWord> for ServerStatus {
     }
 }
 
+/// The door's second, at its middle, against the middle of the round trip that read it.
+fn skew(sent: At<OnController>, answered: At<OnController>, door_second: u64) -> Skew {
+    let here = sent.after(answered.since(sent) / 2).ms();
+    let ms = i128::from(door_second) + i128::from(SECOND_MS / 2) - i128::from(here);
+    let ms = i64::try_from(ms).unwrap_or(if ms < 0 { i64::MIN } else { i64::MAX });
+    if ms.unsigned_abs() <= SKEW_MAX_MS {
+        Skew::Within { ms }
+    } else {
+        Skew::Beyond { ms }
+    }
+}
+
 /// Whether a request that failed certainly wrote nothing of the command. Anything else may have reached the door.
 fn never_left(error: &ureq::Error) -> bool {
     match error {
@@ -403,11 +450,6 @@ fn agent() -> Agent {
         .user_agent(USER_AGENT)
         .build()
         .new_agent()
-}
-
-fn system_now() -> At<OnController> {
-    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    At::from_ms(u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
 }
 
 /// Base64url without padding, RFC 4648 section 5.

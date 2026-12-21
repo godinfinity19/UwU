@@ -5,6 +5,7 @@
 //! safe: the journal is the authority, and a lease the runner held ends by itself.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::ops::ControlFlow;
 
 use crate::clock::{At, OnController};
 use crate::fake::SplitMix64;
@@ -45,6 +46,8 @@ pub struct BadPace(pub &'static str);
 /// One step the tick took, for the log.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stepped {
+    /// When the step began.
+    pub at: At<OnController>,
     pub desired: Desired,
     pub step: Step,
 }
@@ -58,6 +61,8 @@ pub enum Stop {
     FaultsInARow,
     /// The minute's steps are spent.
     Paced,
+    /// The caller's report asked the tick to stop: what it did not reach is still due.
+    Interrupted,
 }
 
 /// What one tick did, and when to tick again.
@@ -125,8 +130,15 @@ impl Runner {
 
     /// Reads the work list, then steps each allocation that is due, oldest due first, once at most, until none is due,
     /// the minute's steps are spent or faults come in a row. `clock` is read before each step, since a step can take
-    /// a minute.
-    pub fn tick<S, P>(&mut self, store: &mut S, provider: &mut P, mut clock: impl FnMut() -> At<OnController>) -> Tick
+    /// a minute. `report` hears each step as soon as it is taken, so a runner stopped in the middle of a tick has told
+    /// every step it took; a `Break` ends the tick there.
+    pub fn tick<S, P>(
+        &mut self,
+        store: &mut S,
+        provider: &mut P,
+        mut clock: impl FnMut() -> At<OnController>,
+        mut report: impl FnMut(&Stepped) -> ControlFlow<()>,
+    ) -> Tick
     where
         S: Journal + Desires,
         P: Provider,
@@ -146,7 +158,7 @@ impl Runner {
             }
         };
         self.keep(listed, now);
-        let (steps, stop) = self.step_due(store, provider, &mut clock, now);
+        let (steps, stop) = self.step_due(store, provider, &mut clock, &mut report, now);
         let mut tick = self.tick_result(steps, stop, clock());
         tick.cut = cut;
         tick
@@ -200,6 +212,7 @@ impl Runner {
         store: &mut S,
         provider: &mut P,
         clock: &mut impl FnMut() -> At<OnController>,
+        report: &mut impl FnMut(&Stepped) -> ControlFlow<()>,
         started: At<OnController>,
     ) -> (Vec<Stepped>, Option<Stop>)
     where
@@ -228,11 +241,16 @@ impl Runner {
             self.recent.push_back(now);
             let step = reconcile(&desired, store, provider, &self.me, now);
             let fault = self.schedule(&allocation, &step, clock());
-            steps.push(Stepped { desired, step });
+            let stepped = Stepped { at: now, desired, step };
+            let told = report(&stepped);
+            steps.push(stepped);
             faults_in_a_row = if fault { faults_in_a_row + 1 } else { 0 };
             if faults_in_a_row >= FAULTS_IN_A_ROW {
                 self.pause(clock());
                 return (steps, Some(Stop::FaultsInARow));
+            }
+            if told.is_break() {
+                return (steps, Some(Stop::Interrupted));
             }
         }
         (steps, None)

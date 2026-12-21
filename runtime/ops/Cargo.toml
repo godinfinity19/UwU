@@ -18,6 +18,11 @@ postgres = ["dep:tokio", "dep:tokio-postgres", "dep:postgres-native-tls", "dep:n
 # with Rust Ops' key, its JSON parsed by serde. Off by default, like the journal.
 command = ["dep:ureq", "dep:serde", "dep:serde_json", "dep:ed25519-dalek"]
 
+# Rust Ops' runner as a service (ADR-192): it needs the journal and the door, so it is built only with both.
+[[bin]]
+name = "uwu-ops"
+required-features = ["postgres", "command"]
+
 # Each crate is the owner's word (2026-12-20, ADR-186), on a line RustSec lists no advisory against and at least two
 # weeks old (ADR-187). tokio runs inside the Postgres journal only, on one thread; the controller stays synchronous.
 [dependencies]

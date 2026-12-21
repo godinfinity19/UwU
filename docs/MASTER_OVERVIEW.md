@@ -85,10 +85,11 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            og-card/ (the share card's template + `npm run og:card`) · eco-factory/ (the
                            hero, ADR-086: factory/ builds it in Blender from code, render.py renders it
                            headless, encode.mjs publishes the still + loop — `npm run eco:hero`; README)
-supabase/migrations/       0001 … 0035 — 0016 is the workspace core (its migration calls them the broker tables), 0033
+supabase/migrations/       0001 … 0036 — 0016 is the workspace core (its migration calls them the broker tables), 0033
                            Rust Ops' journal (ADR-180), 0034 the record of grant events (ADR-189), 0035 the receipt of
-                           each order the hosting door passes on (ADR-190); checks/ holds the owner's read-only checks of
-                           a migration on production
+                           each order the hosting door passes on (ADR-190), 0036 the desired state of each allocation,
+                           Rust Ops' work list (ADR-191); checks/ holds the owner's read-only checks of a migration on
+                           production
 scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint, skill-gate) · runtime-deny (the
                            Rust lock against RustSec, licences and the two-week rule, ADR-187) · semgrep selftest · hooks/ ·
                            egress/ — the acceptance test of a bought egress address (ADR-097; `npm run egress`,
@@ -99,8 +100,12 @@ runtime/                   Rust (ADR-178), one workspace, `npm run runtime:test`
                            the journal on Postgres behind the feature `postgres`, ADR-188, over
                            TLS with the server's certificate checked against one root, or through a Unix socket, with
                            its contract and the SQL races in `npm run runtime:test:postgres`; the provider behind the
-                           feature `command`, one Ed25519-signed command to the product's hosting door, ADR-190); agent/ is Rust Agent on a
-                           customer's server (signed releases opened from their signed bytes, allowlisted steps, ADR-183/186). Neither runs anywhere yet.
+                           feature `command`, one Ed25519-signed command to the product's hosting door, ADR-190; the
+                           runner, which steps each allocation the product wants something of at the door's pace,
+                           ADR-191; the program `uwu-ops` that runs it, its settings from the environment and its two
+                           secrets from systemd, with its unit and the owner's SCRAM verifier script in ops/deploy/,
+                           ADR-192); agent/ is Rust Agent on a customer's server (signed releases opened from their
+                           signed bytes, allowlisted steps, ADR-183/186). Neither runs anywhere yet.
                            deny.toml is cargo-deny's configuration; a push of a branch that changed runtime/ runs it
 .agents/skills/            anthropic-batch/ — retired by ADR-160 (no batch API is used); its files leave at the owner's word
                            claude-api-design/ — the house skill for code that calls the Claude API (ADR-092)

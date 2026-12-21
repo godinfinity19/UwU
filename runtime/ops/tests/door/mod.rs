@@ -39,6 +39,8 @@ pub enum Reply {
     HangUp,
     /// Answers TLS's first message in plain HTTP, then waits for the client to give up.
     NotTls,
+    /// Reads the request, then answers this status with this `Date` and no body.
+    Dated(u16, String),
 }
 
 /// A door on 127.0.0.1 that answers one connection per reply, in order, and tells what it saw once it is finished.
@@ -60,6 +62,36 @@ pub fn door(replies: Vec<Reply>) -> Door {
     let done = Arc::new(AtomicBool::new(false));
     let stop = Arc::clone(&done);
     let thread = thread::spawn(move || serve(&listener, port, replies, &stop));
+    Door {
+        port,
+        done,
+        thread: Some(thread),
+    }
+}
+
+/// A door on 127.0.0.1 that answers every connection by `reply`, from what it saw, until it is finished: the hosting
+/// door as a whole, for a program that sends what it decides.
+pub fn door_answering(mut reply: impl FnMut(&Seen) -> Reply + Send + 'static) -> Door {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|error| panic!("bind: {error}"));
+    let port = listener
+        .local_addr()
+        .unwrap_or_else(|error| panic!("address: {error}"))
+        .port();
+    listener
+        .set_nonblocking(true)
+        .unwrap_or_else(|error| panic!("nonblocking: {error}"));
+    let done = Arc::new(AtomicBool::new(false));
+    let stop = Arc::clone(&done);
+    let thread = thread::spawn(move || {
+        let mut seen = Vec::new();
+        while let Some(mut stream) = next_connection(&listener, &stop, &mut Vec::new()) {
+            prepare(&mut stream);
+            let request = read_request(&mut stream);
+            respond(&mut stream, port, reply(&request));
+            seen.push(request);
+        }
+        seen
+    });
     Door {
         port,
         done,
@@ -121,13 +153,17 @@ fn spoke(stream: &TcpStream) -> bool {
     matches!(stream.peek(&mut first), Ok(read) if read > 0)
 }
 
-fn answer(stream: &mut TcpStream, port: u16, reply: Reply) -> Seen {
+fn prepare(stream: &mut TcpStream) {
     stream
         .set_nonblocking(false)
         .unwrap_or_else(|error| panic!("blocking: {error}"));
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap_or_else(|error| panic!("timeout: {error}"));
+}
+
+fn answer(stream: &mut TcpStream, port: u16, reply: Reply) -> Seen {
+    prepare(stream);
     if let Reply::NotTls = reply {
         let mut hello = [0u8; 4096];
         let read = stream.read(&mut hello).unwrap_or_else(|error| panic!("hello: {error}"));
@@ -140,6 +176,11 @@ fn answer(stream: &mut TcpStream, port: u16, reply: Reply) -> Seen {
         return Seen::default();
     }
     let seen = read_request(stream);
+    respond(stream, port, reply);
+    seen
+}
+
+fn respond(stream: &mut TcpStream, port: u16, reply: Reply) {
     match reply {
         Reply::Answer(status, body) => write_answer(stream, status, CLOSE, &body),
         Reply::KeepOpen(status, body) => write_answer(stream, status, "", &body),
@@ -147,9 +188,9 @@ fn answer(stream: &mut TcpStream, port: u16, reply: Reply) -> Seen {
             let location = format!("{CLOSE}location: http://127.0.0.1:{port}/api/ops/hosting\r\n");
             write_answer(stream, 307, &location, "");
         }
+        Reply::Dated(status, date) => write_answer(stream, status, &format!("{CLOSE}date: {date}\r\n"), ""),
         Reply::HangUp | Reply::NotTls => {}
     }
-    seen
 }
 
 /// An answer's header that ends its connection; without it, HTTP/1.1 keeps the connection for the next request.

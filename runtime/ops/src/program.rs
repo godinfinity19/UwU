@@ -1,0 +1,143 @@
+//! The program that runs Rust Ops' runner (ADR-192): the settings it reads, the secrets its service manager hands it,
+//! the door's clock compared with its own before any command, and one JSON line for each thing it does.
+//!
+//! Its settings come from the environment and say only where and who: its name, the journal's settings (libpq's,
+//! never a password), the journal's root certificate and the door's origin. Its two secrets come as files in the folder
+//! its service manager names (`CREDENTIALS_DIRECTORY`; systemd's `LoadCredentialEncrypted=` in
+//! `deploy/uwu-ops.service`): `command-key`, the Ed25519 seed in hex, and `journal-password`. A setting missing or
+//! malformed, or a secret file others may read or anyone but its owner may write, is refused by its name, and no value
+//! of either reaches a log line.
+//!
+//! The door turns away a command signed more than a minute from its own clock (`MOMENT_WINDOW_MS`), which reads as
+//! refused and spends an attempt. So before the first command, and every hour after, the program compares the two
+//! clocks; while they are more than thirty seconds apart, or cannot be compared, it sends nothing and compares them
+//! again each minute.
+
+mod log;
+mod settings;
+
+use std::io::{self, Write};
+use std::ops::ControlFlow;
+
+use crate::clock::{At, OnController};
+use crate::command::{CommandProvider, Skew};
+use crate::journal::{Desires, Holder, Journal};
+use crate::plan::Policy;
+use crate::provider::Provider;
+use crate::reconcile::Controller;
+use crate::runner::{BadPace, Pace, Runner};
+
+pub use log::Log;
+pub use settings::{read_command_key, Config, ConfigRefused};
+
+/// Five refusals at most, a minute doubling to an hour between them, and an hour for an accepted order to show.
+const POLICY: Policy = Policy {
+    max_attempts: 5,
+    first_wait_ms: 60_000,
+    longest_wait_ms: 3_600_000,
+    order_shows_within_ms: 3_600_000,
+};
+/// Fifty steps a minute, under the door's 120 requests a minute for one address (`PER_ADDRESS`, `W-232`).
+const PACE: Pace = Pace {
+    steps_per_minute: 50,
+    recheck_ms: 900_000,
+    list_every_ms: 60_000,
+    max_allocations: 1_000,
+};
+/// Twice a command's whole time limit (`WHOLE_REQUEST`), so a lease outlives the call it covers.
+const COMMAND_LEASE_MS: u64 = 120_000;
+/// While the clocks disagree, or cannot be compared, they are compared again after this.
+const CLOCK_RETRY_MS: u64 = 60_000;
+/// Once they agree, they are compared again after this.
+const CLOCK_EVERY_MS: u64 = 3_600_000;
+/// The shortest wait between two turns, so that a turn due now never spins.
+const TURN_FLOOR_MS: u64 = 1_000;
+
+/// Compares the door's clock with the one commands are signed with.
+pub trait DoorClock {
+    fn skew(&mut self) -> Skew;
+}
+
+impl DoorClock for CommandProvider {
+    fn skew(&mut self) -> Skew {
+        self.clock_skew()
+    }
+}
+
+/// The runner with its journal, its door and its log: `turn` until stopped, waiting as long as each turn says.
+pub struct Program<S, P, W> {
+    store: S,
+    door: P,
+    log: Log<W>,
+    runner: Runner,
+    ticks: u64,
+    /// Whether the clocks agreed when last compared, and when they are compared next (at once, at the start).
+    clocks_agree: bool,
+    next_comparison: At<OnController>,
+}
+
+impl<S: Journal + Desires, P: Provider + DoorClock, W: Write> Program<S, P, W> {
+    /// A runner that is `holder` in the journal, its jitter drawn from `seed`, writing its lines to `out`.
+    pub fn new(holder: Holder, seed: u64, store: S, door: P, out: W) -> Result<Self, BadPace> {
+        let me = Controller {
+            holder,
+            policy: POLICY,
+            lease_ms: COMMAND_LEASE_MS,
+        };
+        Ok(Program {
+            store,
+            door,
+            log: Log::new(out),
+            runner: Runner::new(me, PACE, seed)?,
+            ticks: 0,
+            clocks_agree: false,
+            next_comparison: At::from_ms(0),
+        })
+    }
+
+    /// Compares the clocks when that is due, then ticks while they agree. The milliseconds to wait before the next
+    /// turn: until the next tick, never past the next comparison, a second at least. An error is a line that could not
+    /// be written.
+    pub fn turn(&mut self, mut clock: impl FnMut() -> At<OnController>) -> io::Result<u64> {
+        let now = clock();
+        if now >= self.next_comparison {
+            let skew = self.door.skew();
+            self.log.clock(clock(), skew)?;
+            self.clocks_agree = matches!(skew, Skew::Within { .. });
+            let again = if self.clocks_agree {
+                CLOCK_EVERY_MS
+            } else {
+                CLOCK_RETRY_MS
+            };
+            self.next_comparison = now.after(again);
+        }
+        if !self.clocks_agree {
+            return Ok(wait(self.next_comparison, clock()));
+        }
+        self.ticks += 1;
+        let (log, ticks) = (&mut self.log, self.ticks);
+        let mut unwritten = None;
+        // each step's line as soon as it is taken: a runner stopped in the middle of a tick has said what it did
+        let tick = self
+            .runner
+            .tick(&mut self.store, &mut self.door, &mut clock, |stepped| {
+                log.step(ticks, stepped).map_or_else(
+                    |error| {
+                        unwritten = Some(error);
+                        ControlFlow::Break(())
+                    },
+                    |()| ControlFlow::Continue(()),
+                )
+            });
+        if let Some(error) = unwritten {
+            return Err(error);
+        }
+        let now = clock();
+        self.log.tick(now, ticks, &tick)?;
+        Ok(wait(tick.next.min(self.next_comparison), now))
+    }
+}
+
+fn wait(until: At<OnController>, now: At<OnController>) -> u64 {
+    until.since(now).max(TURN_FLOOR_MS)
+}

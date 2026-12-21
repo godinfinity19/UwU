@@ -4,13 +4,15 @@
 
 mod door;
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use door::{closed_origin, door, Reply, Seen};
 use serde_json::Value;
 use uwu_ops::{
     AllocationId, Answer, At, BadEndpoint, CommandKey, CommandKind, CommandProvider, Endpoint, Generation, Intent,
-    Lookup, OnController, Provider, ProviderRef, ServerStatus, Unreachable,
+    Lookup, OnController, Provider, ProviderRef, ServerStatus, Skew, Unreachable,
 };
 
 const REQUESTS: &str = include_str!("contract/hosting/requests.json");
@@ -443,4 +445,110 @@ fn now_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_else(|error| panic!("clock: {error}"));
     u64::try_from(since.as_millis()).unwrap_or_else(|error| panic!("clock: {error}"))
+}
+
+/// The dashboard's own `Date` on 2026-12-21, and the second it names (Python's `calendar.timegm`).
+const DOOR_DATE: &str = "Mon, 21 Dec 2026 03:59:39 GMT";
+const DOOR_SECOND: u64 = 1_797_825_579_000;
+
+/// A provider for the door at `origin` whose clock reads `moment`, then each read `step` milliseconds later.
+fn reading_from(origin: &str, moment: u64, step: u64) -> CommandProvider {
+    let endpoint = Endpoint::parse(origin).unwrap_or_else(|error| panic!("{origin}: {error}"));
+    let next = Rc::new(Cell::new(moment));
+    CommandProvider::with_clock(endpoint, key(), move || {
+        let at = next.get();
+        next.set(at + step);
+        At::<OnController>::from_ms(at)
+    })
+}
+
+fn skew_answered(reply: Reply, moment: u64) -> Skew {
+    let door = door(vec![reply]);
+    let skew = reading_from(&door.origin(), moment, 0).clock_skew();
+    door.finish();
+    skew
+}
+
+#[test]
+fn the_door_s_clock_is_read_from_the_date_of_a_get_that_carries_no_command() {
+    let door = door(vec![Reply::Dated(405, DOOR_DATE.to_owned())]);
+
+    let skew = reading_from(&door.origin(), DOOR_SECOND, 0).clock_skew();
+
+    let seen = door.finish();
+    // the door's second is read at its middle
+    assert_eq!(skew, Skew::Within { ms: 500 });
+    let [probe] = seen.as_slice() else { panic!("{seen:?}") };
+    assert_eq!(
+        (probe.method.as_str(), probe.path.as_str()),
+        ("GET", "/api/ops/hosting")
+    );
+    assert!(probe.body.is_empty(), "{probe:?}");
+    assert_eq!(probe.header("x-uwu-ops-timestamp"), None);
+    assert_eq!(probe.header("x-uwu-ops-signature"), None);
+}
+
+#[test]
+fn clocks_more_than_thirty_seconds_apart_are_beyond_and_the_rest_within() {
+    let middle = DOOR_SECOND + 500;
+    for (here, skew) in [
+        (middle - 30_000, Skew::Within { ms: 30_000 }),
+        (middle - 30_001, Skew::Beyond { ms: 30_001 }),
+        (middle + 30_000, Skew::Within { ms: -30_000 }),
+        (middle + 30_001, Skew::Beyond { ms: -30_001 }),
+        (DOOR_SECOND - 3_600_000, Skew::Beyond { ms: 3_600_500 }),
+    ] {
+        assert_eq!(
+            skew_answered(Reply::Dated(404, DOOR_DATE.to_owned()), here),
+            skew,
+            "{here}"
+        );
+    }
+}
+
+#[test]
+fn the_door_s_second_is_set_against_the_middle_of_the_round_trip() {
+    for (step, skew) in [
+        (4_000, Skew::Within { ms: -1_500 }),
+        (5_000, Skew::Within { ms: -2_000 }),
+    ] {
+        let door = door(vec![Reply::Dated(405, DOOR_DATE.to_owned())]);
+        assert_eq!(
+            reading_from(&door.origin(), DOOR_SECOND, step).clock_skew(),
+            skew,
+            "{step}"
+        );
+        door.finish();
+    }
+}
+
+#[test]
+fn an_answer_that_took_more_than_five_seconds_reads_no_clock() {
+    let door = door(vec![Reply::Dated(405, DOOR_DATE.to_owned())]);
+    assert_eq!(
+        reading_from(&door.origin(), DOOR_SECOND, 5_001).clock_skew(),
+        Skew::Unread
+    );
+    door.finish();
+}
+
+#[test]
+fn an_answer_without_a_date_in_the_door_s_own_form_reads_no_clock() {
+    for reply in [
+        Reply::Answer(405, String::new()),
+        Reply::Dated(405, "Sunday, 06-Nov-94 08:49:37 GMT".to_owned()),
+        Reply::Dated(405, "Sun Nov  6 08:49:37 1994".to_owned()),
+        Reply::Dated(405, "soon".to_owned()),
+        Reply::HangUp,
+    ] {
+        assert_eq!(skew_answered(reply, DOOR_SECOND), Skew::Unread);
+    }
+}
+
+#[test]
+fn a_door_that_cannot_be_reached_reads_no_clock() {
+    assert_eq!(
+        reading_from(&closed_origin(), DOOR_SECOND, 0).clock_skew(),
+        Skew::Unread
+    );
 }

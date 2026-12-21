@@ -10,6 +10,7 @@
 //! `UWU_OPS_TEST_OTHER_ROOT`.
 #![cfg(feature = "postgres")]
 
+mod cluster;
 #[macro_use]
 mod contract;
 #[macro_use]
@@ -19,16 +20,16 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
+use cluster::{database, environment, Admin};
 use contract::{Bench, LEASE};
 use desires::DesiresBench;
 use postgres_native_tls::MakeTlsConnector;
-use tokio::runtime::{Builder, Runtime};
+use tokio::runtime::Builder;
 use tokio_postgres::tls::MakeTlsConnect;
-use tokio_postgres::types::ToSql;
-use tokio_postgres::{Client, NoTls, Socket};
+use tokio_postgres::{NoTls, Socket};
 use uwu_ops::{
     AllocationId, At, CommandKind, DesireWritten, DesiredState, Desires, Generation, Holder, Intent, Journal,
-    JournalFault, OnJournal, PostgresJournal, Reservation,
+    JournalFault, JournalPassword, OnJournal, PostgresJournal, Reservation,
 };
 
 /// A root certificate whose key was thrown away when it was made (2026-12-21): it parses, and signs nothing.
@@ -46,21 +47,19 @@ rZOR6gY5ObQ=
 -----END CERTIFICATE-----
 ";
 
-fn environment(name: &str) -> String {
-    std::env::var(name)
-        .unwrap_or_else(|_| panic!("run scripts/sql-race/ops-journal.sh: it boots the Postgres these tests need"))
-}
-
-fn database() -> String {
-    environment("UWU_OPS_TEST_DATABASE")
-}
-
 fn as_ops(application: &str) -> String {
     format!("{} user=uwu_ops application_name={application}", database())
 }
 
 fn journal(application: &str) -> PostgresJournal<NoTls> {
-    PostgresJournal::connect_local(&as_ops(application)).unwrap_or_else(|fault| panic!("connect: {fault:?}"))
+    PostgresJournal::connect_local(&as_ops(application), None).unwrap_or_else(|fault| panic!("connect: {fault:?}"))
+}
+
+/// The role's password over TCP, which the race script writes to a file of its run: the settings never carry it.
+fn password() -> Option<JournalPassword> {
+    let path = environment("UWU_OPS_TEST_PASSWORD");
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    Some(JournalPassword::new(bytes).unwrap_or_else(|fault| panic!("password: {fault:?}")))
 }
 
 /// The cluster over TCP as Rust Ops, its host named `host`: what the TLS check compares with the certificate.
@@ -77,55 +76,12 @@ fn root(name: &str) -> Vec<u8> {
 }
 
 fn verified(application: &str) -> PostgresJournal<MakeTlsConnector> {
-    PostgresJournal::connect_verified(&tls_as_ops("localhost", application), &root("UWU_OPS_TEST_ROOT"))
-        .unwrap_or_else(|fault| panic!("connect: {fault:?}"))
-}
-
-/// The cluster's superuser, for what no door does: a server to adopt, the clock moved under the rows, a lock held.
-struct Admin {
-    runtime: Runtime,
-    client: Client,
-}
-
-impl Admin {
-    fn connect() -> Admin {
-        let runtime = Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap_or_else(|e| panic!("runtime: {e}"));
-        let settings = format!("{} user=postgres", database());
-        let (client, connection) = runtime
-            .block_on(tokio_postgres::connect(&settings, NoTls))
-            .unwrap_or_else(|e| panic!("admin connect: {e}"));
-        runtime.spawn(connection);
-        Admin { runtime, client }
-    }
-
-    fn run(&self, sql: &str, params: &[&(dyn ToSql + Sync)]) -> Vec<tokio_postgres::Row> {
-        self.runtime
-            .block_on(self.client.query(sql, params))
-            .unwrap_or_else(|e| panic!("{sql}: {e}"))
-    }
-
-    fn text(&self, sql: &str, params: &[&(dyn ToSql + Sync)]) -> String {
-        let rows = self.run(sql, params);
-        rows.first()
-            .and_then(|row| row.try_get::<_, String>(0).ok())
-            .unwrap_or_else(|| panic!("{sql}: no text"))
-    }
-
-    /// A new server of some organization, not yet in the journal.
-    fn server(&self) -> AllocationId {
-        self.run(
-            "insert into auth.users (id, email) values (gen_random_uuid(), 'ops-' || gen_random_uuid() || '@example.com')",
-            &[],
-        );
-        AllocationId(self.text(
-            "insert into public.managed_servers (org_id, provider)
-             select id, 'ovh' from public.organizations order by created_at desc limit 1 returning id::text",
-            &[],
-        ))
-    }
+    PostgresJournal::connect_verified(
+        &tls_as_ops("localhost", application),
+        password(),
+        &root("UWU_OPS_TEST_ROOT"),
+    )
+    .unwrap_or_else(|fault| panic!("connect: {fault:?}"))
 }
 
 struct Pg<T> {
@@ -278,7 +234,7 @@ fn reaches_through_a_unix_socket_only_when_no_certificate_is_checked() {
         "host=/tmp hostaddr=127.0.0.1 user=uwu_ops sslmode=disable",
         "user=uwu_ops",
     ] {
-        let answer = PostgresJournal::connect_local(settings).map(|_| ());
+        let answer = PostgresJournal::connect_local(settings, None).map(|_| ());
         assert!(
             matches!(answer, Err(JournalFault::Refused(_))),
             "{settings}: {answer:?}"
@@ -294,7 +250,7 @@ fn checks_a_certificate_only_against_a_host_it_can_name() {
         "hostaddr=127.0.0.1 port=1 user=uwu_ops",
         "user=uwu_ops",
     ] {
-        let answer = PostgresJournal::connect_verified(settings, PARSE_ONLY_ROOT.as_bytes()).map(|_| ());
+        let answer = PostgresJournal::connect_verified(settings, None, PARSE_ONLY_ROOT.as_bytes()).map(|_| ());
         assert!(
             matches!(answer, Err(JournalFault::Refused(_))),
             "{settings}: {answer:?}"
@@ -307,8 +263,9 @@ fn trusts_exactly_one_root_certificate() {
     let two = format!("{PARSE_ONLY_ROOT}{PARSE_ONLY_ROOT}");
     let broken = PARSE_ONLY_ROOT.replace("MIIBtDCC", "MIIBtD!!");
     for root in [&b""[..], b"not a certificate", two.as_bytes(), broken.as_bytes()] {
-        let answer = PostgresJournal::connect_verified("host=localhost hostaddr=127.0.0.1 port=1 user=uwu_ops", root)
-            .map(|_| ());
+        let answer =
+            PostgresJournal::connect_verified("host=localhost hostaddr=127.0.0.1 port=1 user=uwu_ops", None, root)
+                .map(|_| ());
         assert!(
             matches!(answer, Err(JournalFault::Refused(_))),
             "{}: {answer:?}",
@@ -321,6 +278,7 @@ fn trusts_exactly_one_root_certificate() {
 fn lets_a_checked_connection_try_the_network() {
     let answer = PostgresJournal::connect_verified(
         "host=localhost hostaddr=127.0.0.1 port=1 user=uwu_ops",
+        None,
         PARSE_ONLY_ROOT.as_bytes(),
     )
     .map(|_| ());
@@ -349,6 +307,7 @@ fn never_speaks_without_tls_to_a_server_that_refuses_it() {
     });
     let answer = PostgresJournal::connect_verified(
         &format!("host=localhost hostaddr=127.0.0.1 port={port} user=uwu_ops sslmode=prefer"),
+        None,
         PARSE_ONLY_ROOT.as_bytes(),
     )
     .map(|_| ());
@@ -369,6 +328,7 @@ fn gives_up_on_a_database_that_never_answers() {
     let started = Instant::now();
     let answer = PostgresJournal::connect_verified(
         &format!("host=localhost hostaddr=127.0.0.1 port={port} user=uwu_ops"),
+        None,
         PARSE_ONLY_ROOT.as_bytes(),
     )
     .map(|_| ());
@@ -382,7 +342,7 @@ fn reaches_over_tls_whatever_the_settings_say_of_sslmode() {
     for mode in ["disable", "prefer", "require"] {
         let application = format!("ops-sslmode-{mode}");
         let settings = format!("{} sslmode={mode}", tls_as_ops("localhost", &application));
-        let mut journal = PostgresJournal::connect_verified(&settings, &root("UWU_OPS_TEST_ROOT"))
+        let mut journal = PostgresJournal::connect_verified(&settings, password(), &root("UWU_OPS_TEST_ROOT"))
             .unwrap_or_else(|fault| panic!("{mode}: {fault:?}"));
         assert_eq!(journal.read(&admin.server()), Ok(None), "{mode}");
         let encrypted = admin.text(
@@ -398,6 +358,7 @@ fn reaches_over_tls_whatever_the_settings_say_of_sslmode() {
 fn refuses_a_certificate_another_root_signed() {
     let answer = PostgresJournal::connect_verified(
         &tls_as_ops("localhost", "ops-other-root"),
+        password(),
         &root("UWU_OPS_TEST_OTHER_ROOT"),
     )
     .map(|_| ());
@@ -408,6 +369,7 @@ fn refuses_a_certificate_another_root_signed() {
 fn refuses_a_certificate_issued_to_another_name() {
     let answer = PostgresJournal::connect_verified(
         &tls_as_ops("db.example.com", "ops-other-name"),
+        password(),
         &root("UWU_OPS_TEST_ROOT"),
     )
     .map(|_| ());
@@ -427,7 +389,8 @@ fn refuses_a_call_from_a_thread_running_an_async_runtime() {
 #[test]
 fn says_what_to_write_for_the_sslmode_libpq_would_verify_with() {
     let answer =
-        PostgresJournal::connect_verified("host=localhost sslmode=verify-full", PARSE_ONLY_ROOT.as_bytes()).map(|_| ());
+        PostgresJournal::connect_verified("host=localhost sslmode=verify-full", None, PARSE_ONLY_ROOT.as_bytes())
+            .map(|_| ());
     assert!(
         matches!(answer, Err(JournalFault::Refused(why)) if why.contains("sslmode=require")),
         "{answer:?}"
@@ -437,12 +400,85 @@ fn says_what_to_write_for_the_sslmode_libpq_would_verify_with() {
 #[test]
 fn refuses_settings_that_do_not_parse() {
     for answer in [
-        PostgresJournal::connect_local("host=/tmp port=not-a-port").map(|_| ()),
-        PostgresJournal::connect_verified("host=localhost port=not-a-port", PARSE_ONLY_ROOT.as_bytes()).map(|_| ()),
-        PostgresJournal::connect_verified("host=localhost sslmode=verify-full", PARSE_ONLY_ROOT.as_bytes()).map(|_| ()),
+        PostgresJournal::connect_local("host=/tmp port=not-a-port", None).map(|_| ()),
+        PostgresJournal::connect_verified("host=localhost port=not-a-port", None, PARSE_ONLY_ROOT.as_bytes())
+            .map(|_| ()),
+        PostgresJournal::connect_verified("host=localhost sslmode=verify-full", None, PARSE_ONLY_ROOT.as_bytes())
+            .map(|_| ()),
     ] {
         assert!(matches!(answer, Err(JournalFault::Refused(_))), "{answer:?}");
     }
+}
+
+#[test]
+fn refuses_settings_that_carry_a_password() {
+    let local = [
+        "host=/tmp user=uwu_ops password=written-down",
+        "postgresql://uwu_ops:written-down@%2Ftmp/race",
+    ];
+    let checked = [
+        "host=localhost user=uwu_ops password=written-down",
+        "postgresql://uwu_ops:written-down@localhost/race",
+    ];
+    let answers =
+        local
+            .iter()
+            .map(|settings| PostgresJournal::connect_local(settings, None).map(|_| ()))
+            .chain(checked.iter().map(|settings| {
+                PostgresJournal::connect_verified(settings, None, PARSE_ONLY_ROOT.as_bytes()).map(|_| ())
+            }));
+    for answer in answers {
+        assert!(
+            matches!(answer, Err(JournalFault::Refused(why)) if why.contains("apart from the settings")),
+            "{answer:?}"
+        );
+    }
+}
+
+#[test]
+fn takes_a_password_of_1_to_1024_bytes_without_a_nul() {
+    for refused in [Vec::new(), vec![0], b"pass\0word".to_vec(), vec![b'p'; 1025]] {
+        let length = refused.len();
+        assert!(
+            matches!(JournalPassword::new(refused), Err(JournalFault::Refused(_))),
+            "{length} bytes"
+        );
+    }
+    for taken in [vec![b'p'], vec![b'p'; 1024], "كلمة سر".as_bytes().to_vec()] {
+        let length = taken.len();
+        assert!(JournalPassword::new(taken).is_ok(), "{length} bytes");
+    }
+}
+
+#[test]
+fn shows_nothing_of_a_password() {
+    let password = JournalPassword::new(b"written-down".to_vec()).unwrap_or_else(|fault| panic!("{fault:?}"));
+    assert_eq!(format!("{password:?}"), "JournalPassword(..)");
+}
+
+#[test]
+fn signs_in_with_the_password_it_is_handed_and_with_no_other() {
+    let admin = Admin::connect();
+    let wrong = JournalPassword::new(b"not-the-password".to_vec()).unwrap_or_else(|fault| panic!("{fault:?}"));
+    let refused = PostgresJournal::connect_verified(
+        &tls_as_ops("localhost", "ops-wrong-password"),
+        Some(wrong),
+        &root("UWU_OPS_TEST_ROOT"),
+    )
+    .map(|_| ());
+    assert!(
+        matches!(refused, Err(JournalFault::Refused(why)) if why.contains("password")),
+        "{refused:?}"
+    );
+    let unsigned = PostgresJournal::connect_verified(
+        &tls_as_ops("localhost", "ops-no-password"),
+        None,
+        &root("UWU_OPS_TEST_ROOT"),
+    )
+    .map(|_| ());
+    assert_eq!(unsigned, Err(JournalFault::Unavailable));
+    let mut journal = verified("ops-right-password");
+    assert_eq!(journal.read(&admin.server()), Ok(None));
 }
 
 #[test]
@@ -473,7 +509,8 @@ fn refuses_a_role_that_may_not_use_the_doors() {
         &[],
     );
     let settings = format!("{} user=ops_stranger", database());
-    let mut stranger = PostgresJournal::connect_local(&settings).unwrap_or_else(|fault| panic!("connect: {fault:?}"));
+    let mut stranger =
+        PostgresJournal::connect_local(&settings, None).unwrap_or_else(|fault| panic!("connect: {fault:?}"));
     let answer = stranger.adopt(&admin.server());
     assert!(matches!(answer, Err(JournalFault::Refused(_))), "{answer:?}");
 }

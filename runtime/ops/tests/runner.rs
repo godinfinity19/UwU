@@ -4,6 +4,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
+use std::ops::ControlFlow;
 use std::rc::Rc;
 
 use uwu_ops::{
@@ -69,12 +70,40 @@ impl World {
     fn tick(&mut self) -> Tick {
         let clock = self.clock.clone();
         self.runner
-            .tick(&mut self.journal, &mut self.provider, move || now(&clock))
+            .tick(&mut self.journal, &mut self.provider, move || now(&clock), go_on)
     }
 }
 
 fn now(clock: &ManualClock) -> At<OnController> {
     At::from_ms(clock.now_ms())
+}
+
+fn go_on(_: &Stepped) -> ControlFlow<()> {
+    ControlFlow::Continue(())
+}
+
+#[test]
+fn tells_each_step_as_it_is_taken_and_stops_where_it_is_told() {
+    let mut world = World::new();
+    let first = world.want("server-1", DesiredState::Running);
+    let second = world.want("server-2", DesiredState::Running);
+    let clock = world.clock.clone();
+    let mut heard = Vec::new();
+    let tick = world.runner.tick(
+        &mut world.journal,
+        &mut world.provider,
+        || now(&clock),
+        |stepped| {
+            heard.push((stepped.desired.allocation.clone(), stepped.at));
+            ControlFlow::Break(())
+        },
+    );
+    assert_eq!(heard, [(first, At::from_ms(START_MS))]);
+    assert_eq!((tick.steps.len(), tick.stop), (1, Some(Stop::Interrupted)));
+    assert_eq!(world.provider.orders(&second), 0);
+    // what the tick did not reach is still due, and the next tick steps it
+    world.tick();
+    assert_eq!(world.provider.orders(&second), 1);
 }
 
 #[test]
@@ -236,25 +265,35 @@ fn holds_back_only_the_allocation_whose_call_fails_and_longer_each_time() {
         provider: FakeProvider::new(clock.clone(), 7, Faults::default(), SETTLE_MS),
         unreachable: HashSet::from([bad.clone()]),
     };
-    let first = world.runner.tick(&mut world.journal, &mut provider, || now(&clock));
+    let first = world
+        .runner
+        .tick(&mut world.journal, &mut provider, || now(&clock), go_on);
     assert_eq!(first.stop, None, "{first:?}");
     assert!(matches!(first.steps[0].step, Step::ProviderDown { .. }));
     assert!(matches!(first.steps[1].step, Step::Sent { .. }));
     assert_eq!(provider.provider.orders(&good), 1);
     // the next tick, at once, steps the healthy allocation and not the one that failed
-    let second = world.runner.tick(&mut world.journal, &mut provider, || now(&clock));
+    let second = world
+        .runner
+        .tick(&mut world.journal, &mut provider, || now(&clock), go_on);
     assert!(second.steps.iter().all(|s| s.desired.allocation == good), "{second:?}");
     // its wait doubles with each fault in a row: 60 s, then 120 s
     let first_wait = POLICY.first_wait_ms;
     clock.advance(first_wait + first_wait / 10);
-    let third = world.runner.tick(&mut world.journal, &mut provider, || now(&clock));
+    let third = world
+        .runner
+        .tick(&mut world.journal, &mut provider, || now(&clock), go_on);
     assert!(third.steps.iter().any(|s| s.desired.allocation == bad), "{third:?}");
     let failed_again = now(&clock);
     clock.advance(2 * first_wait - 1);
-    let fourth = world.runner.tick(&mut world.journal, &mut provider, || now(&clock));
+    let fourth = world
+        .runner
+        .tick(&mut world.journal, &mut provider, || now(&clock), go_on);
     assert!(fourth.steps.iter().all(|s| s.desired.allocation != bad), "{fourth:?}");
     clock.advance(1 + 2 * first_wait / 10);
-    let fifth = world.runner.tick(&mut world.journal, &mut provider, || now(&clock));
+    let fifth = world
+        .runner
+        .tick(&mut world.journal, &mut provider, || now(&clock), go_on);
     assert!(
         fifth.steps.iter().any(|s| s.desired.allocation == bad),
         "{fifth:?} after {failed_again:?}"
@@ -272,8 +311,19 @@ fn pauses_when_three_steps_in_a_row_find_the_door_down() {
         world.want(&format!("server-{i}"), DesiredState::Running);
     }
     let started = now(&world.clock);
-    let tick = world.tick();
-    assert_eq!((tick.steps.len(), tick.stop), (3, Some(Stop::FaultsInARow)));
+    let clock = world.clock.clone();
+    let mut heard = 0;
+    let tick = world.runner.tick(
+        &mut world.journal,
+        &mut world.provider,
+        || now(&clock),
+        |_| {
+            heard += 1;
+            ControlFlow::Continue(())
+        },
+    );
+    // every step is told, the one that pauses the runner too
+    assert_eq!((tick.steps.len(), heard, tick.stop), (3, 3, Some(Stop::FaultsInARow)));
     assert!(tick.next >= started.after(POLICY.first_wait_ms), "{tick:?}");
     world.after(POLICY.first_wait_ms - 1);
     assert_eq!(world.tick().steps, vec![]);
@@ -342,7 +392,9 @@ fn pauses_when_the_work_list_cannot_be_read() {
     store.unreadable = true;
     let clock = world.clock.clone();
     let started = now(&clock);
-    let tick = world.runner.tick(&mut store, &mut world.provider, || now(&clock));
+    let tick = world
+        .runner
+        .tick(&mut store, &mut world.provider, || now(&clock), go_on);
     assert_eq!(
         (tick.steps.len(), tick.stop, tick.listed),
         (0, Some(Stop::ListUnread), 0)
@@ -350,7 +402,9 @@ fn pauses_when_the_work_list_cannot_be_read() {
     assert!(tick.next >= started.after(POLICY.first_wait_ms), "{tick:?}");
     // woken early, it does not ask the database again before the pause ends
     clock.advance(POLICY.first_wait_ms - 1);
-    world.runner.tick(&mut store, &mut world.provider, || now(&clock));
+    world
+        .runner
+        .tick(&mut store, &mut world.provider, || now(&clock), go_on);
     assert_eq!(store.reads, 1);
 }
 
@@ -364,21 +418,29 @@ fn starts_its_wait_over_once_a_call_goes_through() {
         unreachable: HashSet::from([allocation.clone()]),
     };
     let wait_and_jitter = POLICY.first_wait_ms + POLICY.first_wait_ms / 10;
-    let failed = world.runner.tick(&mut world.journal, &mut provider, || now(&clock));
+    let failed = world
+        .runner
+        .tick(&mut world.journal, &mut provider, || now(&clock), go_on);
     assert!(matches!(failed.steps[0].step, Step::ProviderDown { .. }));
     clock.advance(wait_and_jitter);
     provider.unreachable.clear();
-    let went_through = world.runner.tick(&mut world.journal, &mut provider, || now(&clock));
+    let went_through = world
+        .runner
+        .tick(&mut world.journal, &mut provider, || now(&clock), go_on);
     assert!(
         matches!(went_through.steps[0].step, Step::Sent { .. }),
         "{went_through:?}"
     );
     provider.unreachable.insert(allocation);
-    let failed_again = world.runner.tick(&mut world.journal, &mut provider, || now(&clock));
+    let failed_again = world
+        .runner
+        .tick(&mut world.journal, &mut provider, || now(&clock), go_on);
     assert!(matches!(failed_again.steps[0].step, Step::ProviderDown { .. }));
     // the first wait again, not the second fault's double
     clock.advance(wait_and_jitter);
-    let after_one_wait = world.runner.tick(&mut world.journal, &mut provider, || now(&clock));
+    let after_one_wait = world
+        .runner
+        .tick(&mut world.journal, &mut provider, || now(&clock), go_on);
     assert_eq!(after_one_wait.steps.len(), 1, "{after_one_wait:?}");
 }
 
@@ -388,9 +450,13 @@ fn forgets_an_allocation_no_longer_listed() {
     let gone = world.want("server-1", DesiredState::Running);
     let mut store = listing(&mut world);
     let clock = world.clock.clone();
-    world.runner.tick(&mut store, &mut world.provider, || now(&clock));
+    world
+        .runner
+        .tick(&mut store, &mut world.provider, || now(&clock), go_on);
     store.hidden.insert(gone);
-    let tick = world.runner.tick(&mut store, &mut world.provider, || now(&clock));
+    let tick = world
+        .runner
+        .tick(&mut store, &mut world.provider, || now(&clock), go_on);
     assert_eq!((tick.steps.len(), tick.listed), (0, 0));
 }
 
@@ -593,7 +659,7 @@ impl Two {
         let clock = self.clock.clone();
         let mut journal = SharedJournal(Rc::clone(&self.journal));
         let mut provider = SharedProvider(Rc::clone(&self.provider));
-        let tick = self.runners[r].tick(&mut journal, &mut provider, || now(&clock));
+        let tick = self.runners[r].tick(&mut journal, &mut provider, || now(&clock), go_on);
         // a wake-up in the past would tick at once and forever: the runner never asks for one
         assert!(
             tick.next >= now(&self.clock) || !tick.steps.is_empty(),

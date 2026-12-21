@@ -13,7 +13,9 @@
 //! There are two ways in. `connect_verified` reaches the database over TLS only, whatever the settings say of
 //! `sslmode`, and checks the server's certificate against the one root it is given and the host the settings name,
 //! as libpq's `verify-full` does: Supabase's CA, from its database settings, for production. `connect_local` reaches
-//! it through a Unix socket only, the one way without TLS.
+//! it through a Unix socket only, the one way without TLS. Either takes the role's password apart from the settings
+//! (`JournalPassword`), and refuses settings that carry one: the settings name where and who, and may be written in
+//! a unit file, an environment or a log, where a secret must never be.
 
 use std::fmt;
 use std::future::Future;
@@ -35,6 +37,7 @@ use crate::journal::{
     check_holder, check_lease, check_outcome, check_reservation, snapshot, Attempt, AttemptState, Desires, Holder,
     Journal, JournalFault, Reservation, Settle, Snapshot, Ticket,
 };
+use crate::password::JournalPassword;
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
 
 /// The longest one call may take, its connection included when it makes one.
@@ -78,7 +81,7 @@ const DESIRES: &str = "select d.server_id::text, d.generation, d.desired
 
 /// What the journal's own rules refuse, by the database's code: a caller's bug, never a race. Every other failure (a
 /// connection lost, a lock not granted in time, a statement cancelled) is the journal being unavailable.
-const REFUSALS: [(SqlState, &str); 4] = [
+const REFUSALS: [(SqlState, &str); 6] = [
     (
         SqlState::CHECK_VIOLATION,
         "the journal refused a value outside its rules",
@@ -91,6 +94,13 @@ const REFUSALS: [(SqlState, &str); 4] = [
     (
         SqlState::INSUFFICIENT_PRIVILEGE,
         "the journal's role may not use its doors",
+    ),
+    // a sign-in tried again with the same password is refused again, and a database counts the tries against the
+    // address (Supabase bans it for a while)
+    (SqlState::INVALID_PASSWORD, "the database refused the role's password"),
+    (
+        SqlState::INVALID_AUTHORIZATION_SPECIFICATION,
+        "the database refused the role's sign-in",
     ),
 ];
 
@@ -115,14 +125,19 @@ struct Session {
 }
 
 impl PostgresJournal<MakeTlsConnector> {
-    /// Connects with libpq's settings, `host=… dbname=… user=uwu_ops password=…`, over TLS whatever they say of
-    /// `sslmode`: the server's certificate must chain to `root` alone (one PEM certificate; the system's roots are not
-    /// consulted) and name the host the settings name. Refused when the settings do not parse or name no host to check
-    /// (a Unix socket, an address alone) or when `root` is not one certificate; unavailable when the first connection
-    /// fails, a certificate refused among the reasons, so a controller that cannot reach its journal stops at its start.
-    pub fn connect_verified(settings: &str, root: &[u8]) -> Result<Self, JournalFault> {
+    /// Connects with libpq's settings, `host=… dbname=… user=uwu_ops`, and the role's password, over TLS whatever the
+    /// settings say of `sslmode`: the server's certificate must chain to `root` alone (one PEM certificate; the
+    /// system's roots are not consulted) and name the host the settings name. Refused when the settings do not parse,
+    /// carry a password or name no host to check (a Unix socket, an address alone), when `root` is not one certificate,
+    /// or when the database refuses the password; unavailable when the first connection fails for any other reason, a
+    /// certificate refused among them, so a controller that cannot reach its journal stops at its start.
+    pub fn connect_verified(
+        settings: &str,
+        password: Option<JournalPassword>,
+        root: &[u8],
+    ) -> Result<Self, JournalFault> {
         outside_a_runtime()?;
-        let mut config = parsed(settings)?;
+        let mut config = parsed(settings, password)?;
         if config.get_hosts().is_empty() || !config.get_hosts().iter().all(|host| matches!(host, Host::Tcp(_))) {
             return Err(JournalFault::Refused(
                 "a checked connection names the database's host, the name its certificate must carry",
@@ -144,11 +159,12 @@ impl PostgresJournal<MakeTlsConnector> {
 }
 
 impl PostgresJournal<NoTls> {
-    /// Connects through a Unix socket, `host=/var/run/postgresql dbname=… user=uwu_ops`. Refused when the settings do
-    /// not parse or could reach the database over a network; unavailable when the first connection fails.
-    pub fn connect_local(settings: &str) -> Result<Self, JournalFault> {
+    /// Connects through a Unix socket, `host=/var/run/postgresql dbname=… user=uwu_ops`, with the role's password when
+    /// the database asks one. Refused when the settings do not parse, carry a password or could reach the database
+    /// over a network, or when the database refuses the password; unavailable when the first connection fails.
+    pub fn connect_local(settings: &str, password: Option<JournalPassword>) -> Result<Self, JournalFault> {
         outside_a_runtime()?;
-        let config = parsed(settings)?;
+        let config = parsed(settings, password)?;
         if !reaches_only_a_socket(&config) {
             return Err(JournalFault::Refused(
                 "without a checked certificate the journal is reached only through a Unix socket",
@@ -400,15 +416,25 @@ fn outside_a_runtime() -> Result<(), JournalFault> {
     }
 }
 
-/// libpq's settings as tokio-postgres reads them, which knows `sslmode` disable, prefer and require only.
-fn parsed(settings: &str) -> Result<Config, JournalFault> {
-    settings.parse().map_err(|_| {
+/// libpq's settings as tokio-postgres reads them, which knows `sslmode` disable, prefer and require only, with the
+/// password handed over beside them.
+fn parsed(settings: &str, password: Option<JournalPassword>) -> Result<Config, JournalFault> {
+    let mut config: Config = settings.parse().map_err(|_| {
         JournalFault::Refused(if settings.contains("sslmode=verify") {
             "write sslmode=require or leave it out: a checked connection verifies the certificate itself"
         } else {
             "the journal's settings do not parse"
         })
-    })
+    })?;
+    if config.get_password().is_some() {
+        return Err(JournalFault::Refused(
+            "the role's password is handed over apart from the settings, never inside them",
+        ));
+    }
+    if let Some(password) = password {
+        config.password(password.into_bytes());
+    }
+    Ok(config)
 }
 
 /// True when every way the settings name reaches the database through a Unix socket, the one way without TLS.

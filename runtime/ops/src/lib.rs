@@ -19,11 +19,16 @@ mod clock;
 #[cfg(feature = "command")]
 mod command;
 mod fake;
+#[cfg(feature = "command")]
+mod http_date;
 mod journal;
 mod memory;
+mod password;
 mod plan;
 #[cfg(feature = "postgres")]
 mod postgres;
+#[cfg(feature = "command")]
+mod program;
 mod provider;
 mod reconcile;
 mod runner;
@@ -32,16 +37,19 @@ mod state;
 pub use authority::{apply, Authority, Cursor, Event, Export, HostSignal, Refusal, Stage};
 pub use clock::{At, OnController, OnJournal};
 #[cfg(feature = "command")]
-pub use command::{BadEndpoint, CommandKey, CommandProvider, Endpoint};
+pub use command::{BadEndpoint, CommandKey, CommandProvider, Endpoint, Skew};
 pub use fake::{FakeProvider, Faults, SplitMix64};
 pub use journal::{
     DesireWritten, Desires, Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, Snapshot, Ticket, ATTEMPTS,
     LEASE_MS,
 };
 pub use memory::{ManualClock, MemoryJournal};
+pub use password::JournalPassword;
 pub use plan::{plan, Decision, Policy, ReviewReason};
 #[cfg(feature = "postgres")]
 pub use postgres::PostgresJournal;
+#[cfg(feature = "command")]
+pub use program::{read_command_key, Config, ConfigRefused, DoorClock, Log, Program};
 pub use provider::{Answer, Lookup, Provider, ProviderRef, Unreachable};
 pub use reconcile::{reconcile, Controller, Step, Written};
 pub use runner::{BadPace, Pace, Runner, Stepped, Stop, Tick};

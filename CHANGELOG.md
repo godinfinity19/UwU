@@ -20,6 +20,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **Rust Ops' program, `uwu-ops` (ADR-192), and its service file; it runs nowhere yet.** `uwu-ops run` reads its
+  settings from the environment (`UWU_OPS_NAME`, `UWU_OPS_JOURNAL`, `UWU_OPS_JOURNAL_ROOT`, `UWU_OPS_DOOR`, never a
+  secret) and its command key and the journal's password as files systemd hands it (`LoadCredentialEncrypted=`), each
+  refused unless it is a regular file of 4 KiB at most that no other may read and no one but its owner may write. It
+  signs in to the journal over TLS, compares the door's clock with its own before any command and every hour (more
+  than 30 seconds apart, or unread, and it sends nothing), then runs the runner, writing one JSON line for each thing
+  it does as soon as it is done. `uwu-ops public-key <file>` prints the public half of a key for the Worker's
+  `OPS_COMMAND_KEY`. `runtime/ops/deploy/` holds the hardened unit (a user of its own made at each start, no
+  capability, nothing it may write, no metadata address, a syscall filter, restarted except after a refusal; exposure
+  1.2), an example settings file a test loads, and `scram-verifier.py`, so the database is handed the password's SCRAM
+  verifier and the password never leaves its host. Tested end to end on PostgreSQL 16 with a door on 127.0.0.1; never
+  run under systemd or on its host (`W-237`).
+- **The runner tells each step as it is taken (ADR-191 amended).** A report hears every step before the next begins
+  and may end the tick there (`Stop::Interrupted`), so a stop in the middle of a tick leaves no step untold (ME-274).
 - **The runner's work list on Postgres (ADR-191, migration `0036`, applied nowhere).** `ops_desires` holds what the
   product wants of each allocation, `running` or `ended`, written only through `ops_desire` and only under the
   generation its writer saw: a stale or a later one writes nothing, and a server outside the journal or another

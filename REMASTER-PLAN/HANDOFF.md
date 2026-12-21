@@ -1,5 +1,20 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
+> ## Update, 2026-12-21 (07:00 Cairo) — Rust Ops' runner and its program are built; read this first if you continue V6
+>
+> - **State:** `claude/new-vision-rust`, pushed, stacked on PR #130's branch; not merged, nothing deployed. The runner
+>   (ADR-191), its work list on Postgres (`0036`, applied nowhere) and the program `uwu-ops` with its systemd unit
+>   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-240`.
+> - **Next task:** `W-219` items (٣) and (٤): the cause of a journal fault reaching the program's log (`JournalFault`
+>   carries none, so an `unavailable` line cannot say why), and tests of `statement_timeout` and of dropping a
+>   connection after a call passed its limit, on the local Postgres of `npm run runtime:test:postgres`; no real call.
+>   At the owner's word only: `W-238` (an orderly stop), `W-239` (wiping the transient secrets), `W-240` (an alert for
+>   what needs a person), `W-237` (a release build route).
+> - **Waits on the owner:** `0033` in production (د-٦٤) and the decision on `0034` (د-٦٥); later د-٦٦, the Rust Ops
+>   host: `0035` and `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.
+> - **Before every commit:** as in the block below; `npm run runtime:test:postgres` also builds `uwu-ops` and runs it
+>   end to end, and `tests/program.rs` holds the unit and its example settings to the program.
+
 > ## Update, 2026-12-21 (05:20 Cairo) — V6 on `claude/new-vision-rust`, read this first if you continue it
 >
 > - **State:** `claude/new-vision-rust` at `f4f7338`, pushed, stacked on PR #130's branch; not merged, nothing

@@ -3358,3 +3358,83 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Expand only and applied nowhere: in production only at the owner's word, after 0033 and with
     `supabase/checks/after-0036.sql`. Undo: `drop function public.ops_desire(uuid, uuid, bigint, text); drop table
     public.ops_desires;`.
+- **Amended 2026-12-21 (the program, ADR-192): a step is told as soon as it is taken.** `tick` takes a `report` that
+  hears each step before the next begins (`Stepped.at` is when it began), and a report that answers `Break` ends the
+  tick there (`Stop::Interrupted`); what it did not reach is still due. The program writes each step's line through it,
+  so a runner stopped in the middle of a tick has logged every step it took (ME-274); the step that pauses the runner
+  for three faults is told too.
+
+## ADR-192: Rust Ops' program: settings from the environment, secrets from systemd, the door's clock first, a line a step
+- Date: 2026-12-21
+- Status: accepted (`W-219` items 5 and 8; the plan's "Rust Ops on the company's host", `NewVisionRust/MASTER-PLAN.md`
+  §2). Built on `claude/new-vision-rust`; it runs nowhere yet.
+- Context: the runner (ADR-191), the journal on Postgres (ADR-188) and the signed command (ADR-190) were libraries.
+  A program had to read where the journal and the door are, hold the command key and the journal's password, and
+  write what it does where a person can read it, on a host the owner prepares, without a secret in git, a chat, a
+  log or an environment variable, and without a clock that drifted spending every attempt: the door turns away a
+  command signed more than 60 seconds from its own clock (`MOMENT_WINDOW_MS`), and a refused command spends an attempt.
+- Decision:
+  - **`uwu-ops`, one binary, two commands** (`src/bin/uwu-ops.rs`, built only with the features `postgres` and
+    `command`): `run`, and `public-key <file>`, which prints the public half of a key file for the Worker's
+    `OPS_COMMAND_KEY`, under the same rules the key `run` is handed passes. Exit codes are sysexits': 64 usage, 70 a
+    pace of its own build it refuses, 78 a setting, secret or journal that refused it (a person's to fix), 69 a journal
+    that did not answer its first connection, 74 a line it could not write (both tried again by its service manager).
+  - **Settings from the environment, never a secret** (`Config::load`, the one typed door, A1): `UWU_OPS_NAME` (1 to 40
+    of `a-z0-9-`), `UWU_OPS_JOURNAL` (libpq's settings, 1 to 4,096 bytes; one carrying a password is refused by the
+    journal), `UWU_OPS_JOURNAL_ROOT` (the one root certificate, read once; unset means a Unix socket) and
+    `UWU_OPS_DOOR` (an https origin). A refusal names the setting and its rule, never its value.
+  - **Two secrets as files in `CREDENTIALS_DIRECTORY`** (systemd's `LoadCredentialEncrypted=`): `command-key`, the
+    Ed25519 seed as 64 hex digits, and `journal-password`, 1 to 1,024 bytes without NUL, each with at most one line end.
+    A secret is refused unless it is a regular file (a FIFO is refused before it is opened, since opening one waits for
+    a writer), of 4,096 bytes at most, whose mode lets no other read it and no one but its owner write it (`0o026`);
+    systemd's own credentials pass (ISSUES §3). The password travels apart from the settings (`JournalPassword`, whose
+    `Debug` prints nothing) and is required for a journal reached over the network.
+  - **The first connection decides**: a password or a sign-in the database refuses (`28P01`, `28000`) is `Refused`,
+    so the program stops with 78 and its service manager does not try again; Supabase bans an address that keeps
+    failing to sign in.
+  - **The door's clock before any command** (`CommandProvider::clock_skew`): a GET to the door with no command, its
+    `Date` read (IMF-fixdate only), the round trip within five seconds, the skew measured against the round trip's
+    middle. Within 30 seconds the runner ticks and the clocks are compared again in an hour; beyond it, or unread, no
+    command is sent and they are compared again each minute.
+  - **One JSON line for each thing it does, written whole and flushed** (`Log`): `started`, `refused`,
+    `unavailable`, `clock`, `step` (each as soon as it is taken, with its allocation, generation, intent and what came
+    of it) and `tick`. A line that cannot be written ends the program (74): a runner whose steps nobody can read must
+    not go on. No secret, host or address reaches a line; the holder is `name-pid-start`.
+  - **The service** (`runtime/ops/deploy/uwu-ops.service`, read against systemd 255): a user made at each start
+    (`DynamicUser=`), no capability, nothing on disk it may write, no link-local address (no metadata service), a
+    syscall filter, no core file, 256 MB and 32 tasks; restarted every 30 seconds for as long as it takes, except after
+    64, 70, 78 and 243 (a credential systemd could not hand over). Its settings file is `uwu-ops.env.example` beside
+    it. `tests/program.rs` loads the example through `Config::load` and holds the unit's credentials to the secrets
+    the program reads.
+  - **The journal's password never leaves its host**: the owner makes it there, systemd encrypts it, and the database
+    is handed its SCRAM-SHA-256 verifier (`deploy/scram-verifier.py`, Python's standard library; Postgres keeps a
+    verifier as it is handed). The race script hands the test cluster the verifier alone, so every
+    `npm run runtime:test:postgres` proves it.
+- Alternatives considered:
+  - **Secrets in environment variables or an `EnvironmentFile`**: readable from `/proc/<pid>/environ`, inherited by
+    every child and shown by `systemctl show`; the project forbids them.
+  - **The password inside libpq's settings**: it would ride in the one string most likely to be logged.
+  - **A settings file the program parses (TOML)**: a parser crate for four values systemd already hands over.
+  - **NTP alone for the clock**: a host whose clock drifted would read as a door refusing every order, spending every
+    attempt until a person looked; one GET an hour shows it before anything is sent.
+  - **A step's lines at the end of its tick** (the first version): a stop mid-tick lost the line of an order that had
+    gone (ME-274).
+  - **`tracing` with a JSON subscriber, `clap`**: crates beyond the approved ones for five events and two commands.
+  - **The password typed into the SQL editor**: it would pass through a browser and a clipboard.
+  - **An orderly stop on `SIGTERM`**: needs tokio's `signal` or `signal-hook` (the owner's word, `W-238`); a stop at
+    any moment is safe, since the journal is the authority and every step taken has its line.
+  - **`PrivateUsers=`**: untried with encrypted credentials; left off until measured on the host (`W-237`).
+- Consequences:
+  - Tests: 27 on the program (settings, secrets, holder, the clock held and compared again, waits, lines, a line that
+    cannot be written, the service files), 4 end to end (the built binary over TLS as `uwu_ops` on PostgreSQL 16
+    with a door on 127.0.0.1: one order sent once and told in the journal and the log, nothing sent while the door's
+    clock is an hour behind, 78 and 69, the public key), the date parser's and the clock comparison's own, and two on
+    the runner's report. Guards broken once: 36 of the program's (33 red; 2 equivalent survivors, a ceiling one byte
+    larger and a missing key read as none, and one guard no test could reach, removed), 20 of the date and the clock
+    (all red), 6 of the password (all red), 5 of the report (all red, one after its test was added), 9 of the service
+    files (all red), and the verifier (red: the database refused the password).
+  - `systemd-analyze verify` passes and `systemd-analyze security --offline` scores 1.2; the unit has never run under
+    systemd and the program has never run on its host or against Supabase (`W-237`, `W-219`).
+  - Not built: an alert for what needs a person (`W-240`); wiping the transient copies of the secrets (`W-239`).
+  - Rollback: nothing runs anywhere; `git revert`. On a host, `systemctl disable --now uwu-ops`: the journal keeps the
+    work, and leases end by themselves.

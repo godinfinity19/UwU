@@ -12,7 +12,8 @@
 # Then Rust Ops' own adapter (ADR-188) runs the journal's contract on the same cluster, signed in as `uwu_ops`, through
 # its socket and again over TLS, with what only a real database shows: a connection that drops, a lock another session
 # holds, eight controllers at once, a certificate another root signed or issued to another name. The cluster's TCP
-# address takes `uwu_ops` over TLS only, with a certificate for `localhost` from a root made for this run.
+# address takes `uwu_ops` over TLS only, with a certificate for `localhost` from a root made for this run. Last, the
+# program itself (`uwu-ops run`, ADR-192) orders a server through a door on 127.0.0.1 with the same journal.
 #
 #   npm run runtime:test:postgres             # needs Postgres 14 or later (initdb, pg_ctl, psql), openssl, node and
 #                                             # cargo; as root, the `postgres` user
@@ -46,8 +47,8 @@ openssl x509 -req -in "$T/server.csr" -CA "$T/root.pem" -CAkey "$T/root.key" -CA
   -extfile "$T/server.ext" -out "$T/server.pem" 2>/dev/null
 chmod 600 "$T/server.key"
 if [ "$(id -u)" = 0 ]; then chown -R postgres "$T"; fi
-# Over TCP only `uwu_ops`, on this database, with TLS; the socket stays as it was
-sed -i -e '1i hostssl race uwu_ops 127.0.0.1/32 trust' -e '1i host all all all reject' "$WORK/data/pg_hba.conf"
+# Over TCP only `uwu_ops`, on this database, with TLS and its password, as Supabase asks it; the socket stays as it was
+sed -i -e '1i hostssl race uwu_ops 127.0.0.1/32 scram-sha-256' -e '1i host all all all reject' "$WORK/data/pg_hba.conf"
 
 PORT=$(node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")
 "${AS[@]}" "$BIN/pg_ctl" -D "$WORK/data" -w -l "$WORK/pg.log" start \
@@ -121,14 +122,24 @@ wait
 
 # G: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
 # The test process takes the run's root as its system roots too (`SSL_CERT_FILE`, which OpenSSL and native-tls read),
-# so a journal that consulted the system's roots would let a certificate through that its own root did not sign.
-"${P[@]}" -c "alter role uwu_ops login" >/dev/null
-UWU_OPS_TEST_DATABASE="host=$WORK port=$PORT dbname=race" \
-UWU_OPS_TEST_TLS_DATABASE="hostaddr=127.0.0.1 port=$PORT dbname=race" \
-UWU_OPS_TEST_ROOT="$T/root.pem" \
-UWU_OPS_TEST_OTHER_ROOT="$T/other.pem" \
+# so a journal that consulted the system's roots would let a certificate through that its own root did not sign. Its
+# password is this run's, made here and handed to the tests as a file, as the service manager hands Rust Ops its own;
+# the database gets only its SCRAM verifier, as production's will (runtime/ops/deploy/scram-verifier.py, ADR-192).
+(umask 077 && openssl rand -hex 24 | tr -d '\n' >"$T/ops.password")
+VERIFIER="$(python3 -I "$ROOT/runtime/ops/deploy/scram-verifier.py" <"$T/ops.password")"
+printf "alter role uwu_ops login password :'pw';\n" | "${P[@]}" -v pw="$VERIFIER" >/dev/null
+export UWU_OPS_TEST_DATABASE="host=$WORK port=$PORT dbname=race"
+export UWU_OPS_TEST_TLS_DATABASE="hostaddr=127.0.0.1 port=$PORT dbname=race"
+export UWU_OPS_TEST_ROOT="$T/root.pem"
+export UWU_OPS_TEST_OTHER_ROOT="$T/other.pem"
+export UWU_OPS_TEST_PASSWORD="$T/ops.password"
 SSL_CERT_FILE="$T/root.pem" \
   cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features postgres --test postgres_journal \
+  || failed=1
+
+# H: the program itself (ADR-192), the built `uwu-ops` signed in over TLS with its password handed as a file, against
+# a door on 127.0.0.1. It takes nothing from this environment but what each test hands it.
+cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features postgres,command --test program_e2e \
   || failed=1
 
 exit "$failed"

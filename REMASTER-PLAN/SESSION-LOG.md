@@ -18216,3 +18216,230 @@ entries:
       caught before the commit; runtime:test:postgres 53 tests and races A to E; cargo-deny advisories, bans, licenses
       and sources ok on the lock with serde_json 1.0.157; 130 crates, none younger than 14 days.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · Rust Ops' runner, its work list on Postgres and its program
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The runner's work list is the allocations' desired states, read again on every tick, and nothing is done for an
+      allocation until the product says what it wants of it.
+    why: >-
+      A state read each tick is level-triggered, so a lost or repeated message changes nothing; reconcile already
+      takes one step for one allocation and the journal refuses a command twice, so the runner only decides which
+      allocation to step and when.
+    evidence: >-
+      ADR-191; runtime/ops/src/runner.rs; tests/runner.rs.
+  - kind: rejected
+    what: >-
+      Reading the desired state from managed_servers.status, a file on Rust Ops' host, or an outbox of events.
+    why: >-
+      The status mixes what the product wants with what it saw, so Rust Ops would read its own effects back as wishes;
+      a file is a second source of truth beside the database; an outbox adds a consumer to keep in step where a level
+      read needs none.
+    evidence: >-
+      ADR-191 alternatives.
+  - kind: decision
+    what: >-
+      Steps are paced at 50 in a sliding minute, a fault holds back its own allocation with a doubling wait, and three
+      faults in a row in one tick pause the runner.
+    why: >-
+      A step asks the door at most twice and the door takes 120 a minute from one address, so a command it turns away
+      for its limit never spends an attempt; one allocation the door always refuses must not stop the rest, while
+      three in a row mean the journal or the door is down (a Circuit Breaker).
+    evidence: >-
+      ADR-191; tests pauses_when_three_steps_in_a_row_find_the_door_down and the per-allocation fault tests.
+  - kind: rejected
+    what: >-
+      A global pause on any fault, and a timer or task per allocation.
+    why: >-
+      The first lets a poison allocation stop every other; the journal and the provider are synchronous with one
+      connection each, so one loop and one schedule are enough for thousands.
+    evidence: >-
+      ADR-191 alternatives.
+  - kind: mistake
+    what: >-
+      Wrote the runner's scheduling after its first test only, and the remaining tests while the code already stood.
+    why: >-
+      The pace, the fault waits, retirement, pages and the ceiling went in as one block; every guard was then broken
+      once to prove its test can turn red, which tdd's order would have given for free.
+    evidence: >-
+      ME-271; 15 guards of the runner broken once, each red.
+  - kind: decision
+    what: >-
+      The desired states live in a table of their own, ops_desires, written only through ops_desire, which locks the
+      allocation row first and writes under the generation its caller saw.
+    why: >-
+      A desire decided before the authority moved must read as stale and send nothing until it is decided again, and
+      the lock keeps a desire from landing beside an advance of the generation, as every journal door does.
+    evidence: >-
+      supabase/migrations/0036_ops_desires.sql; app/src/test/sql/ops-desires.test.ts; race F in
+      scripts/sql-race/ops-journal.sh.
+  - kind: rejected
+    what: >-
+      Columns on ops_allocations, EXECUTE on the door for service_role now, uwu_ops writing its own work, and a door
+      that adopts a server as it writes.
+    why: >-
+      The allocation row is Rust Ops' and its trigger stamps a move on every update; the Worker's key would order paid
+      servers with nothing to cap it; an executor that chose its work would be its own authority; a desire for a server
+      the journal had not taken carries no generation its writer saw.
+    evidence: >-
+      ADR-191, amendment of the work list; W-236.
+  - kind: mistake
+    what: >-
+      Expected SQLSTATE 23503 for deleting an allocation that has a desired state, where Postgres answers 23001.
+    why: >-
+      A foreign key declared on delete restrict raises restrict_violation, not foreign_key_violation; the PGlite test
+      went red before any commit and was corrected from the Postgres error table.
+    evidence: >-
+      ME-272.
+  - kind: measurement
+    what: >-
+      Of 17 guards of 0036 broken once on PGlite, 16 turned a test red; the lock and four guards of the adapter's query,
+      broken on PostgreSQL 16, each turned a test red.
+    why: >-
+      The survivor stores the generation the caller saw instead of the current one, the same number once the
+      compare-and-set has passed, so it is equivalent.
+    evidence: >-
+      ADR-191 amendment of the work list; the campaign's log.
+  - kind: decision
+    what: >-
+      The program reads four settings from the environment through one typed door, and its two secrets as files in
+      CREDENTIALS_DIRECTORY, handed over by systemd's LoadCredentialEncrypted.
+    why: >-
+      The project forbids a secret in an environment variable, which is readable from /proc and inherited by every
+      child; systemd 255 decrypts a credential into a folder only the unit's user and root can read.
+    evidence: >-
+      ADR-192; runtime/ops/src/program.rs; systemd v255 systemd.exec and exec-credential.c, read on 2026-12-21.
+  - kind: rejected
+    what: >-
+      The password inside libpq's settings, a TOML settings file, tracing with a JSON subscriber, and clap.
+    why: >-
+      The settings string is the one most likely to be logged; the three crates are outside the owner's approved list
+      for four values, five events and two commands.
+    evidence: >-
+      ADR-192 alternatives.
+  - kind: decision
+    what: >-
+      A secret file passes only when it is a regular file of at most 4,096 bytes whose mode refuses group write and
+      every bit for others (0o026), so systemd's own credential files pass.
+    why: >-
+      systemd sets a credential to 0400 and then grants the unit's user read through an ACL, which ls shows as 0440;
+      a rule that refused any group bit would refuse every credential systemd hands over.
+    evidence: >-
+      src/core/exec-credential.c at v255; the trap in ISSUES section 3; the program's secret tests.
+  - kind: decision
+    what: >-
+      The program compares its clock with the door's before any command and every hour, and sends nothing while they
+      differ by more than 30 seconds or the door's clock cannot be read.
+    why: >-
+      The door turns away a command signed more than 60 seconds from its own clock, and a refused command spends an
+      attempt, so a drifted host would spend every attempt until a person looked.
+    evidence: >-
+      CommandProvider::clock_skew; the end-to-end test where the door's clock is an hour behind and nothing is sent.
+  - kind: rejected
+    what: >-
+      NTP alone for the host's clock.
+    why: >-
+      It is still wanted on the host, but a host whose synchronisation failed would look like a door that refuses every
+      order; one GET an hour shows the drift before anything is sent.
+    evidence: >-
+      ADR-192 alternatives.
+  - kind: mistake
+    what: >-
+      The first program wrote a tick's step lines when the tick ended, so an end-to-end test that stopped it mid-tick
+      found the order in the journal and nowhere in the log.
+    why: >-
+      A line written after the fact is lost with the process; the runner now hands each step to a report before the
+      next begins, and a report that answers Break ends the tick there.
+    evidence: >-
+      ME-274; ADR-191 amendment of the program; tests/program_e2e.rs.
+  - kind: mistake
+    what: >-
+      Wrote guards before their tests in the program slice, the HTTP date parser with its tests and the report's
+      ordering among them.
+    why: >-
+      A red made afterwards with an empty body proves less than a test written first; the mutant that told the last
+      fault late survived until the faults test counted the steps it heard.
+    evidence: >-
+      ME-273; tests/runner.rs pauses_when_three_steps_in_a_row_find_the_door_down.
+  - kind: decision
+    what: >-
+      Exit codes follow sysexits, and the unit restarts on failure every 30 seconds except after 64, 70, 78 and 243.
+    why: >-
+      A usage error, a pace of its own build, a setting, a secret or a sign-in the database refused needs a person,
+      and Supabase bans an address that keeps failing to sign in; a journal that did not answer or a line that could
+      not be written is worth trying again.
+    evidence: >-
+      runtime/ops/deploy/uwu-ops.service; tests/program.rs its_service_files_hand_it_what_it_reads.
+  - kind: decision
+    what: >-
+      The journal's password never leaves its host; the database is handed only its SCRAM-SHA-256 verifier, made there
+      by a script on Python's standard library.
+    why: >-
+      Typing the password into the SQL editor would pass it through a browser and a clipboard; Postgres stores a
+      verifier it is handed as it is.
+    evidence: >-
+      runtime/ops/deploy/scram-verifier.py; race G hands the test cluster the verifier alone, and a broken verifier
+      made the database refuse the password.
+  - kind: decision
+    what: >-
+      The owner's host steps make both secrets as root in a folder under /run, encrypt them with systemd-creds, print
+      only the public key and the verifier, and remove the folder.
+    why: >-
+      No secret touches a disk unencrypted outside a tmpfs or reaches the terminal, and the owner makes his own secrets,
+      as the project's rules ask.
+    evidence: >-
+      docs/OWNER_TASKS.md item 66.
+  - kind: rejected
+    what: >-
+      An orderly stop on SIGTERM, PrivateUsers in the unit, and zeroize as a direct dependency.
+    why: >-
+      The first needs tokio's signal feature or signal-hook and the third a new direct crate, both the owner's word; a
+      stop at any moment is safe because the journal is the authority. PrivateUsers is untried with encrypted
+      credentials and waits for the host.
+    evidence: >-
+      W-237; W-238; W-239.
+  - kind: deviation
+    what: >-
+      The unit was checked with systemd-analyze verify and security --offline only, never run under systemd.
+    why: >-
+      The sandbox's first process is its own process manager, not systemd, so no unit can start here; registered as
+      the first thing to measure on the host.
+    evidence: >-
+      W-237; systemd-analyze security scored 1.2; 9 of 9 broken service settings turned the files test red.
+  - kind: decision
+    what: >-
+      Registered an alert for what needs a person as W-240 instead of choosing a path tonight.
+    why: >-
+      A paused runner, a clock beyond its bound and an allocation waiting on a person reach only journald today; the
+      path (Sentry, the product's door, mail) is a choice with a cost the owner makes.
+    evidence: >-
+      W-240.
+  - kind: deviation
+    what: >-
+      Reviewed the slice inline, myself, without code-review's sub-agents.
+    why: >-
+      ADR-176 and the owner's order forbid sub-agents.
+    evidence: >-
+      The review's notes in the owner's report.
+  - kind: measurement
+    what: >-
+      Gates on the slice before its commit.
+    why: >-
+      Nothing is called working without its run.
+    evidence: >-
+      npm run runtime:test exit 0 with 203 tests, clippy and rustfmt clean; npm run runtime:test:postgres exit 0 with
+      races A to F, 64 journal tests on PostgreSQL 16 and 4 end-to-end tests of the built program; npm run
+      memory:strict clean before the session block; TypeScript and migrations unchanged by this slice.
+  - kind: decision
+    what: >-
+      Split program.rs into the loop, its settings and secrets, and its log before the commit.
+    why: >-
+      The inline review found one file of 724 lines doing three jobs, past the house rule of about 400 lines and one
+      responsibility; the move kept every line, so no behaviour could change with it.
+    evidence: >-
+      runtime/ops/src/program.rs, program/settings.rs and program/log.rs; the 649 code lines compared as a multiset
+      before and after; npm run runtime:test 203 tests and runtime:test:postgres green again after the move.
+```
