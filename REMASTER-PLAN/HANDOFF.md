@@ -155,16 +155,23 @@
 >   `npm run guards:break <plan.json>` breaks a change's guards in copies of the tree; its plan is an array of
 >   `{ name, file, find, replace, tests }`, the first guard one known to turn red. `BUG-67`'s fix (the Deploy gate) is
 >   on this branch, on PR #130's (`1a845a60`) and on PR #129's (`3aad9c40`).
+> - **Since (01:48 Cairo, 2026-12-22):** the freeze (`CL-231`, `CL-232`, ADR-199 amended, migration `0044`, not applied
+>   anywhere): `freezeIntakes()` in `app/src/lib/ops/freeze.ts`, asked each minute through `POST /api/internal/handover`
+>   (`lib/live/handover-dispatch.ts`, the `handover` lane of `app/worker/index.ts`), reports `intake_frozen` for every
+>   allocation at `handover_requested`, at most 100, and nothing while `OPS_START_FENCE` is off. `0044` grants the server
+>   `ops_report` and refuses a `drained` that counts fewer than the server's rows in `ops_starts` (`22023`); it refuses to
+>   run before `0043`. The drain goes in the same lane, beside the freeze. The first handover may be asked for only fifteen
+>   minutes after the switch is turned on. The fence knows a server only by `managed_servers.connection_id`, which
+>   nothing writes yet (`W-263`).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The
 >   start fence is built (`0043`, `CL-226`) and the doors that start a run or change a workflow take its lease
->   (`CL-227`), and publishing's doors with them (`CL-229`).
->   Next, the Worker's minute, reading the same switch, reports `intake_frozen` for a server at `handover_requested`, and
->   the drain counts the work in flight and its unknown effects (it asks the engine about them, `W-260`, and ends the
->   jobs that wait on the server) and reports `drained`; `ops_report` first refuses a count under the server's own
->   unsettled starts (`W-259`), and is then granted to the server in that migration. Then Rust Ops' steps
->   after the seal (revoking our access, the customer's setup). Each migration waits for the owner's word as `0035` to `0043` do. The owner's own door for his asks (`can()`, a
+>   (`CL-227`), and publishing's doors with them (`CL-229`); the Worker's minute reports the freeze (`CL-231`).
+>   Next, the drain: it waits for the work in flight, asks the engine about the starts nobody can vouch for and settles
+>   them (`W-260`), ends the jobs and held publications that wait on the server, and reports `drained`. Then Rust Ops'
+>   steps after the seal (revoking our access, the customer's setup). Each migration waits for the owner's word as `0035`
+>   to `0044` do. The owner's own door for his asks (`can()`, a
 >   fresh sign-in) is a proposal first, since he sees it. `W-245` (past
 >   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-229` waits on a slice of the
 >   workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
@@ -172,7 +179,7 @@
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** the account erasure's two questions (`PRD-61`; the owner chose to build it now, and it is
 >   built) (invitations to the person's address elsewhere; an organization with grant
->   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039` to `0043` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
+>   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039` to `0044` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
 >   and `0034` right after it, approved on 2026-12-21 (د-٦٥); `0037` (د-٦٧, a new
 >   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
 >   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.

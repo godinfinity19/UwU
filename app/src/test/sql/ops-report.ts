@@ -13,8 +13,7 @@ const FACT_BEHIND: ReadonlyMap<string, readonly [fact: string, unknown: number |
 
 /**
  * Writes, as the tables' owner, the fact the product reports before a server moves on `event` to `to` from
- * `revision`, when the move stands on one: the door's one caller until the product's own steps are granted it.
- * Nothing for any other move.
+ * `revision`, when the move stands on one. Nothing for any other move.
  */
 export async function reportBehind(db: PGlite, server: string, revision: number, event: string, to: string): Promise<void> {
   const behind = FACT_BEHIND.get(`${event} ${to}`)

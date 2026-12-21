@@ -255,13 +255,11 @@ describe('a start the product settles', () => {
 })
 
 describe('the product’s report that its intake is frozen', () => {
-  /** The product's door for its reports, as the tables' owner: its one caller until the product's own steps come. */
+  /** The product's door for its reports, as its server calls it. */
   async function frozen(server: string, seen = 1): Promise<string | undefined> {
-    const res = await db.query<{ verdict: string }>(`select public.ops_report($1, $2, $3, 'intake_frozen', null, null) as verdict`, [
-      server,
-      orgId,
-      seen,
-    ])
+    const res = await serve(() =>
+      db.query<{ verdict: string }>(`select public.ops_report($1, $2, $3, 'intake_frozen', null, null) as verdict`, [server, orgId, seen]),
+    )
     return res.rows[0]?.verdict
   }
 
@@ -331,6 +329,69 @@ describe('the product’s report that its intake is frozen', () => {
   })
 })
 
+describe('the product’s report that a server is drained', () => {
+  /** A drain reported with its count, as the product's server says it. */
+  const drained = (server: string, unknown: number | null) =>
+    serve(() => attempt(db, `select public.ops_report($1, $2, 2, 'drained', $3, 'verified')`, [server, orgId, unknown]))
+
+  const settle = (ticket: string) => serve(() => db.query(`select public.ops_start_close($1, $2, 'settled')`, [ticket, orgId]))
+
+  const counted = async (server: string): Promise<(number | null)[]> =>
+    (
+      await serve(() =>
+        db.query<{ unknown_effects: number | null }>(`select unknown_effects from public.ops_reports where server_id = $1 and fact = 'drained'`, [
+          server,
+        ]),
+      )
+    ).rows.map((row) => row.unknown_effects)
+
+  /** A server draining, with a start nobody can say anything of and one whose lease ended without a word. */
+  async function draining(): Promise<{ server: string; marked: string; silent: string }> {
+    const server = await adopted()
+    const [marked, silent] = [await started(server), await started(server, 'publication')]
+    await serve(() => db.query(`select public.ops_start_close($1, $2, 'unknown')`, [marked, orgId]))
+    await db.query(`update public.ops_starts set expires_at = now() - interval '1 second' where id = $1`, [silent])
+    await walk(server, [REQUEST, FREEZE])
+    return { server, marked, silent }
+  }
+
+  it('is refused under the starts the journal itself has not settled, and writes nothing (W-259)', async () => {
+    const { server } = await draining()
+    for (const unknown of [0, 1]) {
+      expect(await drained(server, unknown), `${unknown}`).toMatchObject({ ok: false, code: INVALID_PARAMETER })
+    }
+    expect(await counted(server)).toEqual([])
+    // the product may know of more than the journal does: a publication its platform never answered
+    expect(await drained(server, 3)).toMatchObject({ ok: true })
+    expect(await counted(server)).toEqual([3])
+  })
+
+  it('may count none once each start is settled', async () => {
+    const { server, marked, silent } = await draining()
+    await settle(marked)
+    expect(await drained(server, 0)).toMatchObject({ ok: false, code: INVALID_PARAMETER })
+    await settle(silent)
+    expect(await drained(server, 0)).toMatchObject({ ok: true })
+    expect(await counted(server)).toEqual([0])
+  })
+
+  it('does not count another server’s starts', async () => {
+    const { server, marked, silent } = await draining()
+    await draining()
+    await settle(marked)
+    await settle(silent)
+    expect(await drained(server, 0)).toMatchObject({ ok: true })
+  })
+
+  it('with no count at all is still refused by the report’s own shape', async () => {
+    const { server, marked, silent } = await draining()
+    expect(await drained(server, null)).toMatchObject({ ok: false, code: INVALID_PARAMETER })
+    await settle(marked)
+    await settle(silent)
+    expect(await drained(server, null)).toMatchObject({ ok: false, code: CHECK_VIOLATION })
+  })
+})
+
 describe('who reaches the starts', () => {
   it('lets the server read them, and write one only through the doors', async () => {
     const server = await adopted()
@@ -340,7 +401,6 @@ describe('who reaches the starts', () => {
       `insert into public.ops_starts (server_id, org_id, generation, kind) values ($1, '${orgId}', 1, 'run')`,
       `update public.ops_starts set unknown_at = now() where server_id = $1`,
       `delete from public.ops_starts where server_id = $1`,
-      `select public.ops_report($1, '${orgId}', 0, 'intake_frozen', null, null)`,
     ]) {
       expect(await serve(() => attempt(db, sql, [server])), sql).toMatchObject({ ok: false, code: PERMISSION_DENIED })
     }
@@ -359,6 +419,24 @@ describe('who reaches the starts', () => {
       }
     }
   })
+})
+
+describe('migration 0044 itself', () => {
+  // Run before 0043, 0044's body of the report would be put back by 0043's, which takes the product's count as it comes
+  it('refuses to run before 0043, and opens the door to nobody then', async () => {
+    const early = await freshDatabase({ through: '0042_ops_reports.sql' })
+    const refused = await early.exec(readMigration('0044_ops_product_reports.sql')).then(
+      () => 'ran',
+      (error: { code?: string }) => error.code ?? 'no code',
+    )
+    await early.exec('rollback')
+    const door = await early.query<{ open: boolean }>(
+      `select has_function_privilege('service_role', 'public.ops_report(uuid, uuid, bigint, text, integer, text)', 'execute') as open`,
+    )
+    await early.close()
+    expect(refused).toBe(NOT_IN_PREREQUISITE_STATE)
+    expect(door.rows).toEqual([{ open: false }])
+  }, 60_000)
 })
 
 describe('migration 0043 itself', () => {

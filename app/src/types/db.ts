@@ -387,6 +387,9 @@ export type ErasureFate = 'erase' | 'held' | 'leave' | 'refuse'
 export type OpsAllocationRow = {
   server_id: string
   org_id: string
+  /** where the server stands between the company and its owner, and the revision each move adds one to (0039) */
+  stage: string
+  revision: number
   generation: number
   moved_at: string
 }
@@ -414,6 +417,10 @@ export type OpsDispatchVerdict = 'dispatch' | 'repeat' | 'stale' | 'unreserved'
 /** Whether a start of work on a managed server may go, and what its lease's end found (migration 0043, ADR-199). */
 export type OpsStartVerdict = 'open' | 'held' | 'unadopted'
 export type OpsStartEnd = 'closed' | 'missing'
+
+/** What the product reports of its part of a server's handover (migration 0042), and the journal's word for it (0043). */
+export type OpsFact = 'intake_frozen' | 'drained'
+export type OpsReportVerdict = 'written' | 'starting' | 'stale' | 'unadopted'
 
 // Shape matches supabase-js generated types (Relationships is required for the
 // client to infer Row types instead of falling back to `any`).
@@ -470,6 +477,18 @@ export type Database = {
       ops_start_close: {
         Args: { p_ticket: string; p_org: string; p_outcome: 'settled' | 'unknown' }
         Returns: OpsStartEnd
+      }
+      /** a fact of the product's part of a handover, at the revision its server was read at — see 0044 */
+      ops_report: {
+        Args: {
+          p_server: string
+          p_org: string
+          p_seen: number
+          p_fact: OpsFact
+          p_unknown: number | null
+          p_export: 'verified' | 'waived' | 'missing' | null
+        }
+        Returns: OpsReportVerdict
       }
       /** what becomes of each organization of an account when it is erased — see 0038 */
       erasure_plan: {

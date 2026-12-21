@@ -689,7 +689,7 @@ describe('the owner’s check after 0042, a server handed over on the facts the 
   const BEFORE_A_MOVE = '0042 the door reads the product\'s report before a move'
   const EVERY_HAND = 'every hand on a server meets the same report'
   const SHAPE = 'a report carries a drain\'s count and export, and no NULL'
-  const OWNER_ONLY = 'only the owner calls the product\'s door, until its steps come'
+  const NOT_THEIRS = 'no client and no Rust Ops calls the product\'s door'
   const READ_BY = 'only the door and the trigger read what a move stands on'
 
   it('reads true in every column once 0042 has run', async () => {
@@ -740,9 +740,9 @@ describe('the owner’s check after 0042, a server handed over on the facts the 
   it('names a door that runs as its caller, or that a key may call', async () => {
     const invoker = await verdictOf((db) => db.exec(`alter function ${DOOR} security invoker`))
     expect(invoker["the product's door runs as its owner"]).toBe(false)
-    for (const role of ['service_role', 'uwu_ops', 'anon']) {
+    for (const role of ['uwu_ops', 'authenticated', 'anon']) {
       const caller = await verdictOf((db) => db.exec(`grant execute on function ${DOOR} to ${role}`))
-      expect(caller[OWNER_ONLY], role).toBe(false)
+      expect(caller[NOT_THEIRS], role).toBe(false)
     }
   }, 240_000)
 
@@ -789,7 +789,7 @@ describe('the owner’s check after 0043, every start of work on a server under 
   const SHARED = 'a start is allowed under the server\'s own lock'
   const AS_OWNER = 'both doors run as their owner'
   const SERVER_CALLS = 'only the server calls the two doors'
-  const OWNER_REPORTS = 'only the owner reports, until the product\'s steps come'
+  const NOT_THEIRS = 'no client and no Rust Ops reports'
   const READS = 'the server reads the starts and writes none'
   const UNTOUCHED = 'neither a client nor Rust Ops touches the starts'
   const HELD_BY_ALLOCATION = 'a start holds its server\'s allocation'
@@ -830,8 +830,8 @@ describe('the owner’s check after 0043, every start of work on a server under 
         expect(caller[SERVER_CALLS], `${door} ${role}`).toBe(false)
       }
     }
-    const reports = await verdictOf((db) => db.exec(`grant execute on function ${REPORT} to service_role`))
-    expect(reports[OWNER_REPORTS]).toBe(false)
+    const reports = await verdictOf((db) => db.exec(`grant execute on function ${REPORT} to uwu_ops`))
+    expect(reports[NOT_THEIRS]).toBe(false)
   }, 600_000)
 
   it('names a server that may write a start by hand, a stranger that reads one, and a table no longer guarded', async () => {
@@ -850,6 +850,49 @@ describe('the owner’s check after 0043, every start of work on a server under 
     )
     expect(cascade[HELD_BY_ALLOCATION]).toBe(false)
   }, 300_000)
+})
+
+describe('the owner’s check after 0044, the product reporting its own part of a handover (ADR-199)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0044.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const REPORT = 'public.ops_report(uuid, uuid, bigint, text, integer, text)'
+  const COUNTS = '0044 a drain counts every start not settled'
+  const WAITS = 'a freeze still waits for the starts on their way'
+  const SERVER = 'the server reports the product\'s part'
+  const AS_OWNER = 'the door still runs as its owner'
+
+  it('reads true in every column once 0044 has run', async () => {
+    expect(await verdictOf(async () => undefined)).toEqual({ [COUNTS]: true, [WAITS]: true, [SERVER]: true, [AS_OWNER]: true })
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0044 has run', async () => {
+    const none = { [COUNTS]: false, [WAITS]: false, [SERVER]: false, [AS_OWNER]: false }
+    expect(await verdictOf(async () => undefined, '0043_ops_starts.sql')).toEqual(none)
+    expect(await verdictOf(async () => undefined, '0041_ops_authority_settled.sql')).toEqual(none)
+  }, 120_000)
+
+  it('names 0043’s report put back over 0044’s, a server that may not report, and a door that runs as its caller', async () => {
+    const back = await verdictOf((db) => db.exec(readMigration('0043_ops_starts.sql')))
+    expect(back).toEqual({ [COUNTS]: false, [WAITS]: false, [SERVER]: false, [AS_OWNER]: false })
+    const shut = await verdictOf((db) => db.exec(`revoke execute on function ${REPORT} from service_role`))
+    expect(shut).toMatchObject({ [COUNTS]: true, [SERVER]: false })
+    const invoker = await verdictOf((db) => db.exec(`alter function ${REPORT} security invoker`))
+    expect(invoker).toMatchObject({ [COUNTS]: true, [AS_OWNER]: false })
+    const hurried = await verdictOf(async (db) => {
+      const { rows } = await db.query<{ def: string }>(`select pg_get_functiondef('${REPORT}'::regprocedure) as def`)
+      const def = rows[0]?.def ?? ''
+      const without = def.replace(' and s.expires_at > now()', '')
+      expect(without).not.toBe(def)
+      await db.exec(without)
+    })
+    expect(hurried).toMatchObject({ [COUNTS]: true, [WAITS]: false })
+  }, 240_000)
 })
 
 describe('every owner’s check', () => {

@@ -110,6 +110,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **The Worker's minute reports a server's intake frozen (`W-220` (٣) → `CL-231`, ADR-199 amended; says nothing until
+  `OPS_START_FENCE` is `1`).** For each server whose handover was asked for, `freezeIntakes` (`lib/ops/freeze.ts`,
+  `POST /api/internal/handover`, the minute's fourth lane) reports the freeze at the revision it read; the journal
+  answers `starting` while a start is on its way, and is asked again the next minute.
+- **A drain never counts fewer unknown effects than the journal holds (`W-259` → `CL-232`, migration `0044`).**
+  `ops_report` refuses a `drained` under the server's own unsettled starts, and only then is it granted to the server. The
+  owner's check is `after-0044.sql`; `after-0042.sql` and `after-0043.sql` no longer say the server may not call it.
+  Applied nowhere.
 - **A clip is published off one of our servers only under that server's lease (`W-220` (٣) → `CL-229`, ADR-199 amended;
   switched off until `OPS_START_FENCE` is `1`).** The send by hand and an automation's timeline of stories or clips go
   through `publishFrom` (`lib/publishing/publisher.ts`); a publication whose time has come takes its own lease there. A server being handed over

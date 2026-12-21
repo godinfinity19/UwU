@@ -60,7 +60,7 @@ type DbAnswer = { data: unknown; error: DbError | null }
 /** What `rpc` hands back: an answer awaited, and postgrest-js's `setHeader` before it is (W-230, ADR-193). */
 type PendingCall = PromiseLike<DbAnswer> & { setHeader(name: string, value: string): PendingCall }
 
-type DbError = { code: string; message: string }
+export type DbError = { code: string; message: string }
 
 export type AuthMethod =
   | 'signInWithPassword'

@@ -40,10 +40,9 @@ select
   coalesce((select
       not has_function_privilege('anon', fn, 'execute')
       and not has_function_privilege('authenticated', fn, 'execute')
-      and not has_function_privilege('service_role', fn, 'execute')
       and case when (select role from ops) is not null then not has_function_privilege('uwu_ops', fn, 'execute') else false end
     from door where fn is not null), false)
-    as "only the owner calls the product's door, until its steps come",
+    as "no client and no Rust Ops calls the product's door",
   coalesce((select
       has_table_privilege('service_role', tbl, 'SELECT')
       and not has_table_privilege('service_role', tbl, 'INSERT,UPDATE,DELETE,TRUNCATE')

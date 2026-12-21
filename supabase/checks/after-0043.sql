@@ -35,10 +35,9 @@ select
   coalesce((select
       not has_function_privilege('anon', fn, 'execute')
       and not has_function_privilege('authenticated', fn, 'execute')
-      and not has_function_privilege('service_role', fn, 'execute')
       and case when (select role from ops) is not null then not has_function_privilege('uwu_ops', fn, 'execute') else false end
     from report where (select tbl from starts) is not null), false)
-    as "only the owner reports, until the product's steps come",
+    as "no client and no Rust Ops reports",
   coalesce((select c.relrowsecurity from pg_class c where c.oid = (select tbl from starts)), false)
     as "0043 the starts on their way, with row-level security",
   coalesce((select

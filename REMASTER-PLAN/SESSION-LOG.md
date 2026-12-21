@@ -21019,3 +21019,68 @@ entries:
     evidence: >-
       app/src/lib/publishing/platform-error.test.ts.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · The Worker's minute reports a server's intake frozen
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The freeze is a fourth lane of the Worker's minute. It reports each server at handover_requested again every minute
+      until Rust Ops moves it, and never reads whether it already reported.
+    why: >-
+      The same fact at the same revision is one row, so a repeat costs one small write for a minute or two. Reading the
+      reports first would add a second place that decides, behind PostgREST's row cap.
+    evidence: >-
+      app/src/lib/ops/freeze.ts; ISSUES CL-231; ADR-199 amended.
+  - kind: decision
+    what: >-
+      Nothing is reported while OPS_START_FENCE is off, and the runbook asks for fifteen minutes between switching it on and
+      the first handover.
+    why: >-
+      A product whose doors take no lease cannot know that no start is on its way, and an isolate from before the switch
+      may still be starting one.
+    evidence: >-
+      docs/OWNER_TASKS.md, the Rust Ops host's last step.
+  - kind: decision
+    what: >-
+      Migration 0044 grants the server ops_report only together with the count it could have got wrong. A drained that
+      counts fewer unknown effects than the server's own unsettled starts is refused.
+    why: >-
+      A server is sealed on a count of none, and that count came from its caller alone while the journal held the starts
+      nobody could say anything of.
+    evidence: >-
+      supabase/migrations/0044_ops_product_reports.sql; ISSUES CL-232.
+  - kind: rejected
+    what: >-
+      A trigger that reports the freeze when the last lease ends, and Rust Ops writing the report itself.
+    why: >-
+      A lease its door never came back to ends by the clock, and no row changes then. And Rust Ops moves a server on what
+      the product says, so it would be reading its own word.
+    evidence: >-
+      ADR-199, the amendment of CL-231.
+  - kind: measurement
+    what: >-
+      The minute's read of ops_allocations by stage, with no index, takes 0.5 ms at 1,000 servers and 1.4 ms at 10,000, the
+      median of fifty reads each on PGlite. No index was added.
+    why: >-
+      An index is a cost on every move of a server, and the number says it buys nothing at any size planned for.
+    evidence: >-
+      A throwaway test on the SQL harness, removed after the run; a sequential scan of 114 pages at 10,000 rows.
+  - kind: measurement
+    what: >-
+      21 guards broken once, 21 red. The whole suite, 3348 tests in 293 files, passed.
+    why: >-
+      A guard nobody has seen fail is a claim.
+    evidence: >-
+      npm run guards:break; npm test.
+  - kind: mistake
+    what: >-
+      The block above this one, on publishing's doors, and commit 6022ac3b's message say publishFrom is the way for all
+      three doors. A publication whose time has come takes its own lease in sendClaimed, in the same file.
+    why: >-
+      I described the shape I had planned and not the one I built. The living records were corrected in d2214443; this file
+      and a pushed commit are not rewritten, so the correction stands here.
+    evidence: >-
+      app/src/lib/publishing/publisher.ts, sendClaimed; commit d2214443.
+```

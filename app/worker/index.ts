@@ -23,6 +23,7 @@ import {
   splitAutomation,
   type AutomationMessage,
 } from '../src/lib/live/automation-dispatch'
+import { dispatchHandoverPlan } from '../src/lib/live/handover-dispatch'
 import { dispatchHealthMessages, dispatchHealthPlan, type HealthMessage } from '../src/lib/live/health-dispatch'
 import { INTERNAL_PATH_PREFIX, internalToken } from '../src/lib/live/internal'
 import { runEach } from '../src/lib/live/minute'
@@ -71,8 +72,8 @@ const handler = {
 
   /**
    * Each minute: plan the health sweep, the scheduler's minute and full automation's, side by side, and hand what
-   * they name to the queue (ADR-091 rule 5, ADR-117, ADR-139). None stops the others; a minute in which any failed
-   * still fails.
+   * they name to the queue (ADR-091 rule 5, ADR-117, ADR-139); beside them, the product's part of a server's
+   * handover, which queues nothing (ADR-199). None stops the others; a minute in which any failed still fails.
    */
   async scheduled(_controller, env, ctx) {
     const app = await internalApp(env, ctx)
@@ -81,6 +82,7 @@ const handler = {
       health: () => dispatchHealthPlan(app.fetch, env.ENGINE_HEALTH, app.origin, app.token),
       publishing: () => dispatchPublishingPlan(app.fetch, env.ENGINE_HEALTH, app.origin, app.token),
       automation: () => dispatchAutomationPlan(app.fetch, env.ENGINE_HEALTH, app.origin, app.token),
+      handover: () => dispatchHandoverPlan(app.fetch, app.origin, app.token),
     })
   },
 

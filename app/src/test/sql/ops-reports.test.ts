@@ -81,7 +81,7 @@ async function walk(server: string, moves: [string, string][], from = 0): Promis
 const TO_REQUESTED: [string, string][] = [['request_handover', 'handover_requested']]
 const TO_DRAINING: [string, string][] = [...TO_REQUESTED, ['intake_frozen', 'draining']]
 
-/** The product's door, called as the tables' owner: its one caller until the product's own steps are granted it. */
+/** The product's door, called as the tables' owner. */
 async function report(
   server: string,
   seen: number | null,
@@ -305,12 +305,15 @@ describe('who reaches the reports', () => {
     }
   })
 
-  it('lets the server read a report, and write none: the door is granted with the product’s own steps', async () => {
+  it('lets the server read a report, and write one only through its door (0044)', async () => {
     const server = await adopted()
     await walk(server, TO_DRAINING)
     expect(await reportsOf(server)).toHaveLength(1)
+    const said = await serve(() =>
+      db.query<{ verdict: string }>(`select public.ops_report($1, $2, 2, 'drained', 0, 'verified') as verdict`, [server, orgId]),
+    )
+    expect(said.rows).toEqual([{ verdict: 'written' }])
     for (const sql of [
-      `select public.ops_report(server_id, org_id, 2, 'drained', 0, 'verified') from public.ops_allocations where server_id = $1`,
       `insert into public.ops_reports (server_id, org_id, revision, fact, unknown_effects, export)
        select server_id, org_id, 2, 'drained', 0, 'verified' from public.ops_allocations where server_id = $1`,
       `update public.ops_reports set fact = 'drained' where server_id = $1`,

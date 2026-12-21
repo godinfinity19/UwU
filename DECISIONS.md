@@ -4277,3 +4277,29 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     out while the next is refused); a lease in `clip-fetch.ts` (above); letting go of the lease once the row is claimed
     (the clip has not been read yet, and the freeze would be reported over it); failing a held publication on a server
     being handed over (a handover called off would have cost the customer every post planned for that day).
+- Amendment (2026-12-22, `CL-231`, `CL-232`): **the Worker's minute reports the intake frozen, for every server at
+  `handover_requested`, and the journal counts a drain's unknown starts itself** (`app/src/lib/ops/freeze.ts`, migration
+  `0044`). The minute has a fourth lane beside the health check, publishing and the automation
+  (`/api/internal/handover`, `lib/live/handover-dispatch.ts`).
+  1. **The minute decides nothing.** It reads which servers await the freeze and calls `ops_report` for each, at the
+     revision it read: `starting` waits for the next minute, `stale` means the server moved and is read again. Rust Ops
+     moves the server on from the report, as ADR-198 has it.
+  2. **It reports again every minute until the server moves, and never reads whether it already did.** The same fact at
+     the same revision is one row, so a second report is one more small write for a minute or two; a read of
+     `ops_reports` first would be a second place that decides, behind PostgREST's row cap.
+  3. **It says nothing while `OPS_START_FENCE` is off** (point 5 of the first amendment). A handover then stands still at
+     `handover_requested`, in Rust Ops' log. Switching the fence on is not enough by itself: an isolate from before the
+     switch may still be starting work with no lease, so a handover is asked for fifteen minutes after it at the
+     earliest, the longest such an invocation lives (OWNER_TASKS د-٦٦).
+  4. **The server is granted `ops_report` in `0044`, with the count it could have got wrong:** a `drained` that counts
+     fewer unknown effects than the starts the journal still holds for that server is refused (`22023`), and nothing is
+     written. More is accepted, since the product may know of effects no lease was taken for. This closes `W-259`.
+  5. **No index for the minute's read.** It is a scan of `ops_allocations`, one row a server: 0.5 ms at 1,000 servers and
+     1.4 ms at 10,000 (the median of fifty reads on PGlite, 2026-12-22).
+  6. **A hundred servers a minute, in lanes of three.** A server spoken for moves within a minute or two, and one with a
+     start on its way within fifteen, so none waits behind them for long. A report the journal did not take is told to
+     the tracker with its server, and the others go on.
+  - Rejected: the freeze inside the health check's lane (a health check that fails would stop it, and the other way
+    round); a trigger that reports the freeze when the last lease ends (a lease a door never came back to ends by the
+    clock, and no row changes then); letting Rust Ops write the report (it moves a server on what the product says, and
+    would be reading its own word).
