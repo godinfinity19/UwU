@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
@@ -262,4 +262,68 @@ describe('the owner’s check after 0034, the record of grant events (ADR-189)',
     const slow = await verdictOf((db) => db.exec('drop index public.idx_grant_events_grant'))
     expect(slow['the reads have their indexes']).toBe(false)
   }, 240_000)
+})
+
+describe('the owner’s check after 0035, the hosting door’s receipts (ADR-190)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0035.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const DOOR = 'public.ops_dispatch_once(uuid, bigint, text, integer)'
+
+  it('reads true in every column once 0035 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.values(verdict)).toHaveLength(7)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0035 has run', async () => {
+    const verdict = await verdictOf(async () => undefined, '0034_grant_events.sql')
+    expect(Object.values(verdict)).toHaveLength(7)
+    expect(Object.values(verdict).every((value) => value === false)).toBe(true)
+  }, 60_000)
+
+  it('names a door that runs as its caller, or that Rust Ops’ key or a person may call', async () => {
+    const invoker = await verdictOf((db) => db.exec(`alter function ${DOOR} security invoker`))
+    expect(invoker['the door runs as its owner']).toBe(false)
+    const ops = await verdictOf((db) => db.exec(`grant execute on function ${DOOR} to uwu_ops`))
+    expect(ops['only the server calls the door']).toBe(false)
+    const person = await verdictOf((db) => db.exec(`grant execute on function ${DOOR} to authenticated`))
+    expect(person['only the server calls the door']).toBe(false)
+  }, 180_000)
+
+  it('names a server that may add a receipt by hand, and a client or Rust Ops that may read one', async () => {
+    const forger = await verdictOf((db) => db.exec('grant insert on public.ops_dispatches to service_role'))
+    expect(forger['the server reads the receipts, adds them only by the door']).toBe(false)
+    const reader = await verdictOf((db) => db.exec('grant select on public.ops_dispatches to authenticated'))
+    expect(reader['no client and no Rust Ops key touches the receipts']).toBe(false)
+    const ops = await verdictOf((db) => db.exec('grant select on public.ops_dispatches to uwu_ops'))
+    expect(ops['no client and no Rust Ops key touches the receipts']).toBe(false)
+  }, 180_000)
+
+  it('names a guard of the receipts that is missing', async () => {
+    const cascade = await verdictOf((db) =>
+      db.exec(`alter table public.ops_dispatches drop constraint ops_dispatches_intent_id_fkey;
+        alter table public.ops_dispatches add constraint ops_dispatches_intent_id_fkey foreign key (intent_id) references public.ops_intents (id) on delete cascade`),
+    )
+    expect(cascade['a receipt is kept with its intent and its organization']).toBe(false)
+    const slow = await verdictOf((db) => db.exec('drop index public.idx_ops_dispatches_org'))
+    expect(slow['one receipt per intent, found by its organization too']).toBe(false)
+  }, 120_000)
+})
+
+describe('every owner’s check', () => {
+  // Postgres cuts a name past 63 bytes with a notice alone, so a longer column reads under another name (ME-265)
+  it('names each column in 63 bytes at most', () => {
+    const checks = new URL('../../../../supabase/checks/', import.meta.url)
+    const long = readdirSync(checks)
+      .filter((file) => file.endsWith('.sql'))
+      .flatMap((file) => [...readFileSync(fileURLToPath(new URL(file, checks)), 'utf8').matchAll(/\bas "([^"]+)"/g)].map((m) => `${file}: ${m[1]}`))
+      .filter((entry) => Buffer.byteLength(entry.slice(entry.indexOf(': ') + 2)) > 63)
+    expect(long).toEqual([])
+  })
 })

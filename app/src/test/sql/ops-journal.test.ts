@@ -257,7 +257,15 @@ describe('who holds the journal', () => {
               has_function_privilege('authenticated', p.oid, 'execute') as signed_in
          from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'ops\\_%' order by 1`,
     )
-    expect(doors.rows.map((d) => d.name)).toEqual(['ops_adopt', 'ops_advance', 'ops_generation_only_grows', 'ops_reclaim', 'ops_reserve', 'ops_settle'])
+    expect(doors.rows.map((d) => d.name)).toEqual([
+      'ops_adopt',
+      'ops_advance',
+      'ops_dispatch_once',
+      'ops_generation_only_grows',
+      'ops_reclaim',
+      'ops_reserve',
+      'ops_settle',
+    ])
     expect(doors.rows.filter((d) => d.anon || d.signed_in)).toEqual([])
   })
 

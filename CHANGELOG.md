@@ -20,6 +20,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **A receipt for each order Rust Ops sends the product's hosting door, added before the provider is called (ADR-190).**
+  Migration `0035_ops_dispatches.sql` (not applied to production: the owner applies it, as `0033` and `0034`): the door
+  asks `ops_dispatch_once(server, generation, command, attempt)`, which in one statement and by the database's clock
+  finds the intent in Rust Ops' journal, answers `repeat` once a receipt for it exists, `stale` when the server's
+  generation moved on and `unreserved` when the journal holds it settled, with its lease ended, or not at all, and
+  otherwise adds the receipt and answers `dispatch` with the intent's own organisation, so the provider is called once
+  per intent. The server reads the receipts and adds them only through that function; no client and no Rust Ops key
+  reaches them; a receipt is kept with its intent and its organisation. Nine tests on the SQL harness, each of eight
+  guards broken once turned its test red; `supabase/checks/after-0035.sql` is the owner's check, proven false before
+  the migration and on each guard broken; and every owner's check now names its columns in 63 bytes at most, since
+  Postgres cuts a longer name with a notice alone (`ME-265`).
 - **The record of grant events: a table the server only adds to, and one door that parses every event (ADR-189;
   `W-222` (a), (b) and (d)).** Migration `0034_grant_events.sql` (not applied to production: the owner applies it, as
   `0033`): a key is recorded once and a grant id granted once across organisations, a grant's source is `test`, an
