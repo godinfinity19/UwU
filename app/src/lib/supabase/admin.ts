@@ -1,7 +1,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { getClientEnv, getServiceRoleKey } from '@/lib/env'
-import { resilientFetch } from '@/lib/net/resilient-fetch'
 import type { Database } from '@/types/db'
+
+import { supabaseFetch } from './fetch'
 
 /**
  * Service-role Supabase client — bypasses RLS. SERVER-ONLY.
@@ -23,7 +24,7 @@ export function createSupabaseAdminClient(): SupabaseClient<Database> {
   const { NEXT_PUBLIC_SUPABASE_URL } = getClientEnv()
   cached = createClient<Database>(NEXT_PUBLIC_SUPABASE_URL, getServiceRoleKey(), {
     auth: { persistSession: false, autoRefreshToken: false },
-    global: { fetch: resilientFetch },
+    global: { fetch: supabaseFetch },
   })
   return cached
 }

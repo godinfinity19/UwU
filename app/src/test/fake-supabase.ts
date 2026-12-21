@@ -51,7 +51,12 @@ export type RecordedQuery = {
   readonly filters: [column: string, test: FilterTest, value: unknown][]
 }
 
-export type RecordedCall = { readonly client: ClientKind; readonly fn: string; readonly args: unknown }
+/** `headers` are the ones a caller set on an `rpc` with `setHeader`, there only when it set one */
+export type RecordedCall = { readonly client: ClientKind; readonly fn: string; readonly args: unknown; readonly headers?: Readonly<Record<string, string>> }
+
+type DbAnswer = { data: unknown; error: DbError | null }
+/** What `rpc` hands back: an answer awaited, and postgrest-js's `setHeader` before it is (W-230, ADR-193). */
+type PendingCall = PromiseLike<DbAnswer> & { setHeader(name: string, value: string): PendingCall }
 
 type DbError = { code: string; message: string }
 
@@ -148,8 +153,8 @@ function fakeBucket(db: FakeDatabase, client: ClientKind, bucket: string) {
     return db.failures[`storage:${fn}`] ?? null
   }
   return {
-    upload: async (path: string, bytes: Uint8Array, options?: { contentType?: string; upsert?: boolean }) => {
-      const error = refusal('upload', { path, contentType: options?.contentType })
+    upload: async (path: string, bytes: Uint8Array, options?: { contentType?: string; upsert?: boolean; headers?: Record<string, string> }) => {
+      const error = refusal('upload', { path, contentType: options?.contentType, ...(options?.headers ? { headers: options.headers } : {}) })
       if (error) return { data: null, error }
       db.objects[key(path)] = { bytes: bytes.slice(), contentType: options?.contentType ?? 'application/octet-stream' }
       return { data: { path }, error: null }
@@ -280,10 +285,19 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
       signInWithIdToken: (args: unknown) => answer('signInWithIdToken', args),
     },
     storage: { from: (bucket: string) => fakeBucket(db, client, bucket) },
-    rpc: async (fn: string, args: Record<string, unknown>) => {
-      db.calls.push({ client, fn, args })
+    rpc: (fn: string, args: Record<string, unknown>): PendingCall => {
+      const call: { client: ClientKind; fn: string; args: unknown; headers?: Record<string, string> } = { client, fn, args }
+      db.calls.push(call)
       const handler = db.functions[fn]
-      return handler ? handler(args) : { data: null, error: { code: 'PGRST202', message: `no function ${fn}` } }
+      const answer: DbAnswer = handler ? handler(args) : { data: null, error: { code: 'PGRST202', message: `no function ${fn}` } }
+      const pending: PendingCall = {
+        setHeader(name, value) {
+          call.headers = { ...call.headers, [name]: value }
+          return pending
+        },
+        then: (onAnswer, onFailure) => Promise.resolve(answer).then(onAnswer, onFailure),
+      }
+      return pending
     },
     from(table: string): FakeQuery {
       const query: RecordedQuery = { client, table, op: 'select', filters: [] }

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { IDEMPOTENT } from '@/lib/supabase/fetch';
 
 import { imageTypeOf } from './images';
 
@@ -33,13 +34,16 @@ const bucket = () => createSupabaseAdminClient().storage.from(BUCKET);
 /** Why a storage call did not answer, for the log: its own message, or that it threw. */
 const why = (error: unknown): string => (error instanceof Error ? error.message : typeof error === 'object' && error && 'message' in error ? String(error.message) : 'no reason given');
 
-/** A cover kept for a publication: true once it is in the bucket. */
+/**
+ * A cover kept for a publication: true once it is in the bucket. The upload replaces whatever waits at its path with
+ * the same bytes, so it may be sent again when the network loses it (ADR-193).
+ */
 export async function keepCover(orgId: string, publicationId: string, bytes: Uint8Array): Promise<boolean> {
   const path = pathOf(orgId, publicationId);
   const type = imageTypeOf(bytes);
   if (!path || !type) return false;
   try {
-    const { error } = await bucket().upload(path, bytes, { contentType: type, upsert: true });
+    const { error } = await bucket().upload(path, bytes, { contentType: type, upsert: true, headers: { [IDEMPOTENT.header]: IDEMPOTENT.value } });
     if (!error) return true;
     console.error(`[publishing] the cover of publication ${publicationId} was not kept: ${why(error)}`);
   } catch (error) {

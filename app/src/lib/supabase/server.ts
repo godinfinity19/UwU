@@ -2,21 +2,22 @@ import { createServerClient } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import { getClientEnv, zoneCookieOptions } from '@/lib/env'
-import { resilientFetch } from '@/lib/net/resilient-fetch'
 import type { Database } from '@/types/db'
+
+import { supabaseFetch } from './fetch'
 
 /**
  * Supabase client for Server Components, Server Actions and Route Handlers.
  * Uses the anon key + the user's session cookies → RLS applies (Constitution §8).
- * Runs over the resilient fetch (forced DNS + retry) so the app keeps working
- * even when the host's DNS is flaky — the browser only ever talks to this server.
+ * Sends over `supabaseFetch`: a read is asked again after a network failure, a
+ * write once (ADR-193). The browser only ever talks to this server.
  */
 export async function createSupabaseServerClient(): Promise<SupabaseClient<Database>> {
   const cookieStore = await cookies()
   const { NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY } = getClientEnv()
 
   return createServerClient<Database>(NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, {
-    global: { fetch: resilientFetch },
+    global: { fetch: supabaseFetch },
       /**
        * Widen the session cookie to the whole zone so a login on the apex is
        * readable on dashboard.uwumat9.com. Without a Domain the cookie is

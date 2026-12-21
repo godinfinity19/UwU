@@ -4,7 +4,7 @@
 >
 > - **State:** `claude/new-vision-rust`, pushed, stacked on PR #130's branch; not merged, nothing deployed. The runner
 >   (ADR-191), its work list on Postgres (`0036`, applied nowhere) and the program `uwu-ops` with its systemd unit
->   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-245`.
+>   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-247`.
 > - **Since (07:30 Cairo):** the runner reads its work list a part at a time, on from where the last read stopped, and
 >   steps new work before the list's looks again (`W-241` → `CL-204`, ADR-191 amended; `ME-275`).
 > - **Since (08:07 Cairo):** a journal that did not answer says why in one word, to the step's line, the tick's and the
@@ -35,8 +35,15 @@
 >   minute, so neither changed; the door's test also holds the uploads' counter it borrows to that number, and two
 >   programs on one address are slowed by the door and still order each allocation once (`W-232` → `CL-211`, ADR-191
 >   amended; `ME-279`, `ME-280`). Past about 750 allocations the recheck stretches (`W-245`).
-> - **Next task:** `W-230` (the two Supabase clients retry any write after a network failure: retry only GET and HEAD
->   and a read-only rpc that says so, a slice of its own with a measurement). `W-229` waits on a slice of the workflow
+> - **Since (11:03 Cairo):** both Supabase clients send through `supabaseFetch`: a write leaves once unless its
+>   caller marks that request `IDEMPOTENT` (the door's receipt, a kept cover), a database read is left to postgrest-js'
+>   own retry, Auth's and Storage's reads go through `resilientFetch`, and a write whose answer never came is told to
+>   the log and to Sentry by method and route (`W-230` → `CL-212`, ADR-193; `ME-281`, `ME-282`). Measured: a database
+>   read with the network down 4 tries over 7 s, was 24 over 30. Filed: `W-246`, `W-247`.
+> - **Next task:** `W-247` (the server's reporter tells the tracker every failure: one kind once in ten minutes per
+>   isolate, as the browser's does, a slice of its own since it changes all eight sites), then `W-246` (a new
+>   organisation whose answer was lost reads "that name is taken": the lookup on a 23505 first, needing no
+>   migration). `W-229` waits on a slice of the workflow
 >   file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
 >   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).

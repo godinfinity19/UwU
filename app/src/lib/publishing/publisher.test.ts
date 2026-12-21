@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { IDEMPOTENT } from '@/lib/supabase/fetch';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
 
 import type { ReachableAccount } from './accounts';
@@ -415,6 +416,13 @@ describe('a clip on YouTube', () => {
     // YouTube shows the frame it chooses itself: a thumbnail is never a reason to hold a video back
     expect(await publishTo(who, youtubeAccount, clip, delivery(withThumbnail), NOW)).toEqual({ accountId: CHANNEL, status: 'scheduled', key: null });
     expect(Object.keys(state.db.objects)).toEqual([]);
+  });
+
+  it('keeps a cover with an upload that may be sent again, since it replaces its own bytes (ADR-193)', async () => {
+    const withThumbnail = { when: { mode: 'schedule' as const, at: IN_AN_HOUR }, covers: { main: null, versions: [], pinterest: null, youtube: COVER } };
+    await publishTo(who, youtubeAccount, clip, delivery(withThumbnail), NOW);
+    const uploads = state.db.calls.filter((call) => call.fn === 'storage.upload');
+    expect(uploads.map((call) => call.args)).toMatchObject([{ headers: { [IDEMPOTENT.header]: IDEMPOTENT.value } }]);
   });
 
   describe('when YouTube refuses a held video for its daily quota (ADR-158)', () => {

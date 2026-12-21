@@ -3597,3 +3597,57 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     targets with `--no-fail-fast` (ISSUES `ME-276`). Known limits: a server that declines TLS and a database that asks
     for a password the journal was not handed both read `connect`, since tokio-postgres gives neither a type of its
     own; a statement a person cancels reads `statement_limit`, since Postgres gives both one code.
+
+## ADR-193: A request to Supabase is tried again by one layer at most, and a write only when its caller marks it idempotent
+- Date: 2026-12-21
+- Status: accepted — built on `claude/new-vision-rust` within the owner's standing word of 2026-12-20 on code and
+  infrastructure decisions («عندك صلاحية تامة … تعمل optimization دائما في أي قرار داخل الأكواد»), not deployed.
+  House rule §6 already said it: no retry for a write that is not idempotent. Closes `W-230`.
+- Context: both Supabase clients (`lib/supabase/admin.ts`, `server.ts`) sent every request through `resilientFetch`,
+  which tries a request the network failed six times, a write as a read. Measured with the real supabase-js 2.118
+  over a fake network (a throwaway harness, removed): an insert, an update, a delete, a function call, a sign-in, an
+  upload, a signed address and a removal whose first answer was lost were each carried out twice. And postgrest-js
+  has retried the database's reads itself since the upgrade of 2026-10-23 (ADR-064 took it from 1.16.3, which had no
+  retry, to 2.118.0: GET, HEAD and OPTIONS, three more tries, after a 503 or a 520 too, as `Retry-After` says), so
+  under it a read the network kept failing was tried 24 times over 30 seconds, and Auth's token refresh, which
+  auth-js retries itself, 30 times over 31.75 seconds. `W-230`'s own proposal (retry only GET and HEAD under the
+  clients) would have kept the 24 (`ME-281`).
+- Decision:
+  1. **One fetch for both clients, `supabaseFetch`** (`lib/supabase/fetch.ts`, server-only). A database read
+     (`/rest/v1/`) leaves once a try, since postgrest-js asks again itself; Auth's and Storage's reads (GET, HEAD,
+     OPTIONS), which no library asks again, go through `resilientFetch`; every other request leaves once.
+  2. **A write done once however often it is sent is marked by its caller**, as `requestEngine`'s `idempotent` is
+     (CL-203): the header `IDEMPOTENT` (`x-uwu-idempotent: yes`), set with postgrest-js's `setHeader` or Storage's
+     `headers`, is taken off before the request leaves and the request goes through `resilientFetch`; a database read
+     marked too is still left to postgrest-js alone, so one layer at most holds whatever a caller marks. Two callers
+     today: the hosting door's receipt (`ops_dispatch_once`, which answers `repeat` and adds nothing when asked
+     again, ADR-190) and a kept cover's upload (`upsert`, the same bytes at the same path, ADR-151).
+  3. **A write sent once whose answer never came is told** to the log and the tracker
+     (`reportServerTrouble('supabase.unanswered', …, 'warning', { method })`) by its method, its route and the
+     failure's own words with any address cut at its query: the route is the path's first four segments, which name a
+     table, a function or a bucket, and Auth's first three, since its fourth may be an id (`/auth/v1/factors/{id}`);
+     never a host, a query or an object's name. That count is what this change costs a person, read after it ships;
+     the tracker hears every one, with no quiet window yet (`W-247`).
+- Alternatives considered:
+  - **Retry GET and HEAD only, under postgrest-js too** (`W-230`'s proposal): writes fixed, reads still tried 24
+    times, a page held half a minute by one read while the database is away.
+  - **Turn postgrest-js's retry off (`db: { retry: false }`) and keep one policy of ours for everything**: one policy,
+    but the database's 503 (its schema cache loading) and Cloudflare's 520 would no longer be asked again, which
+    postgrest-js does today, and its `Retry-After` reading would have to be written again here.
+  - **Retry a write when the failure says it never left** (refused connection, a name not found): workerd's fetch
+    names no such cause, so it would hold in Node only, which is not where the product runs.
+  - **A list of routes that are idempotent** (`ops_dispatch_once`, uploads with `x-upsert`): the knowledge leaves
+    the caller that has it, and a list gone stale would retry a write nobody judged.
+  - **Ask before repeating for every write** (ADR-140's third protection): the right answer where a write has a key
+    to ask by, and none of the product's writes asks today; it comes write by write (`W-246` is the first).
+- Consequences: measured again with the same harness: a database read while the network is down is tried 4 times
+  over 7 seconds (was 24 over 30), a token refresh 8 times over 25.4 seconds (auth-js alone; was 30), an unmarked
+  write once with its failure handed back (was 6 tries and, when the first answer was lost, two writes), and a marked
+  write and Auth's and Storage's reads as before (6 tries), the mark never leaving. What a person may now see: a
+  write that met a network failure reports it instead of being sent again, so a save the network lost reads as not
+  saved and is pressed again; Storage's signed address and listing are POSTs and are sent once (a cover then shows
+  the platform's own, and the sweep runs again the next day). The test that counts four tries of a read holds
+  postgrest-js's policy, so an upgrade that changes it turns red. `fetch.test.ts` has 12 tests through the real
+  clients, the door's and the publisher's suites one each; of 12 guards broken once, 12 turned a test red. Two of
+  them came from reviewing the first version's diff, where a database read marked by mistake was tried by both
+  layers and an Auth route could carry an id (`ME-282`).

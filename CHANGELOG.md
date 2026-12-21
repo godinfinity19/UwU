@@ -11,6 +11,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **A write to Supabase is sent once, and each request is tried again by one layer at most (`W-230` → `CL-212`,
+  ADR-193).** Both clients sent every request through `resilientFetch`, six tries whatever the method, and since
+  supabase-js 2.118 brought postgrest-js 2.x (ADR-064) the database's own retry of reads ran above it, unnoticed
+  (`ME-281`). Measured on the real clients over a fake network, before: a database read with the network down 24
+  tries over 30 s; every write (an insert, an update, a delete, an rpc, a sign-in, an upload) 6 tries, and carried
+  out twice when its first answer was lost; a token refresh 30 tries over 31.75 s. After: the read 4 tries over 7 s;
+  a write once, its error handed back, and the lost answer said to the log and to Sentry (`supabase.unanswered`: its
+  method, its route without the host, and the failure's own words, never a query, an id or an object's name); Auth
+  and Storage reads 6 tries as before; the refresh 8 tries over 25.4 s. Both clients send through `supabaseFetch` (`lib/supabase/fetch.ts`); a caller whose
+  write is done once however often it is sent says so per request (`IDEMPOTENT`, a header taken off before it
+  leaves), as the hosting door's receipt (`ops_dispatch_once`) and a kept cover (an upsert of the same bytes) do.
+  Ten new tests through the real clients, seven red against the old ones, and two from reviewing the first
+  version's diff, red against it (a database read marked by mistake was tried by both layers, and an Auth route could
+  carry an id: `ME-282`); one each in the door's and the publisher's suites; twelve mutations, twelve red. Found on
+  the way, filed: a new organisation's lost answer reads "that name is taken" (`W-246`), and the server's reporter
+  tells the tracker every failure with no quiet window (`W-247`).
 - **The push gate's working-tree warning reads every changed path whole (`BUG-65` → `CL-208`).** It trimmed the
   whole of `git status --porcelain`, so the first line lost its leading space and then a letter of its path: a lone
   edited code file went unwarned, and a memory file listed first was not counted, so the warning fired with the

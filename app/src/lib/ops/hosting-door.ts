@@ -11,6 +11,7 @@ import { callerAddress } from '@/lib/net/caller-address';
 import { readCappedBytes } from '@/lib/net/capped-body';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { IDEMPOTENT } from '@/lib/supabase/fetch';
 
 import { COMMAND_MAX_BYTES, LOOKUP_ANSWERS, ORDER_ANSWERS, parseCommand, type LookupAnswer, type OrderAnswer, type OrderCommand, type Refusal } from './command';
 import { checkSigned, openCommandKey } from './signature';
@@ -162,15 +163,21 @@ type Receipt =
   | { readonly verdict: 'repeat' | 'stale' | 'unreserved' }
   | { readonly verdict: 'unread'; readonly detail: string };
 
-/** What the receipt says of an order: one statement that finds its intent reserved and current, and adds its row. */
+/**
+ * What the receipt says of an order: one statement that finds its intent reserved and current, and adds its row. It may
+ * be sent again when the network loses it (ADR-193): asked twice, it adds its row once and answers `repeat`, which is
+ * unknown, as a receipt not read is.
+ */
 async function receiptOf(command: OrderCommand): Promise<Receipt> {
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin.rpc('ops_dispatch_once', {
-    p_server: command.allocation,
-    p_generation: command.generation,
-    p_kind: command.command,
-    p_attempt: command.attempt,
-  });
+  const { data, error } = await admin
+    .rpc('ops_dispatch_once', {
+      p_server: command.allocation,
+      p_generation: command.generation,
+      p_kind: command.command,
+      p_attempt: command.attempt,
+    })
+    .setHeader(IDEMPOTENT.header, IDEMPOTENT.value);
   if (error) return { verdict: 'unread', detail: `${error.code ?? ''} ${error.message}`.trim() };
   const parsed = receiptSchema.safeParse(data);
   if (!parsed.success) return { verdict: 'unread', detail: 'an answer the door cannot read' };

@@ -8,6 +8,7 @@ import { toBase64Url } from '@/lib/crypto/base64url';
 import { UPLOAD_LIMITER } from '@/lib/guardrails/edge-limiter';
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
 import type { HostingError, HostingProvider, HostingResult, ProviderServer, ServerByName } from '@/lib/hosting/port';
+import { IDEMPOTENT } from '@/lib/supabase/fetch';
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase } from '@/test/fake-supabase';
 
 import { SIGNATURE_HEADER, signedBytes, TIMESTAMP_HEADER } from './command';
@@ -245,11 +246,16 @@ describe('a lookup', () => {
 describe('an order', () => {
   it('passes the receipt with its own intent, then orders the server named for its allocation with its record’s product and region', async () => {
     expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'accepted', reference: '9002' } });
-    expect(state.db.calls).toEqual([
+    expect(state.db.calls).toMatchObject([
       { client: 'admin', fn: 'ops_dispatch_once', args: { p_server: ALLOCATION, p_generation: 3, p_kind: 'create', p_attempt: 1 } },
     ]);
     expect(state.provider.findServer).toHaveBeenCalledWith(NAME);
     expect(state.provider.createServer).toHaveBeenCalledWith({ productId: 'V153', region: 'EU', name: NAME });
+  });
+
+  it('asks for its receipt as a request that may be sent again: a receipt asked twice is added once and answers repeat (ADR-193)', async () => {
+    await answered(request(create));
+    expect(state.db.calls.map((call) => call.headers)).toEqual([{ [IDEMPOTENT.header]: IDEMPOTENT.value }]);
   });
 
   it('answers a repeat as unknown, and a stale or unreserved order as refused, and calls no provider for any of them', async () => {

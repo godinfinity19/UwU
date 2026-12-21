@@ -19199,3 +19199,138 @@ entries:
     evidence: >-
       ME-280; both run again in the foreground, typecheck exit 0 and lint clean.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · A write to Supabase is sent once, and each request is tried again by one layer at most (W-230)
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      How often both Supabase clients sent a request the network failed, before any code changed.
+    why: >-
+      W-230 was filed from reading resilientFetch alone; the count a person feels is every layer's tries multiplied,
+      and only the real libraries can say which layers retry.
+    evidence: >-
+      A throwaway vitest harness over the real supabase-js 2.118 clients and a fake network (removed): a database read
+      with the network down was tried 24 times over 30 seconds; every write (insert, update, delete, rpc, sign-in,
+      upload, signed address, removal) 6 times over 5.75 seconds, and carried out twice when its first answer was
+      lost; a token refresh 30 times over 31.75 seconds.
+  - kind: decision
+    what: >-
+      Send every request to Supabase through one fetch, supabaseFetch, that sends a write once, leaves a database read
+      to postgrest-js' own retry, and tries Auth's and Storage's reads again through resilientFetch (ADR-193).
+    why: >-
+      A write whose answer was lost may have been carried out, so sending it again can do it twice (house rule 6, RFC
+      9110 section 9.2.2); postgrest-js 2.x already asks a database read again, after a 503 or a 520 too and as
+      Retry-After says, while auth-js retries only its refresh and storage-js nothing.
+    evidence: >-
+      The same harness after the change: a database read 4 tries over 7 seconds; an unmarked write once, its error
+      handed back; Auth's user read 6 tries as before; a refresh 8 tries over 25.4 seconds.
+  - kind: decision
+    what: >-
+      Let the caller mark a write that is done once however often it is sent, per request, with a header the fetch
+      takes off before the request leaves, and mark two callers, the hosting door's receipt and a kept cover's upload.
+    why: >-
+      Whether a write may be sent twice is known where it is written, as requestEngine's idempotent flag already says
+      for the engines; the receipt answers repeat and adds nothing when asked again, and the cover's upsert puts the
+      same bytes at the same path.
+    evidence: >-
+      fetch.test.ts sends a marked rpc and a marked upload twice with the mark absent from both requests; one test in
+      hosting-door.test.ts and one in publisher.test.ts hold the two marks.
+  - kind: decision
+    what: >-
+      Tell a write sent once whose answer never came to the log and to Sentry, by its method and the first four
+      segments of its path only.
+    why: >-
+      Such a write may have been carried out, so a person must be able to find it; the route names a table, a function
+      or a bucket and never an id, and no host, query or object name may reach a log.
+    evidence: >-
+      The test that loses two answers asserts both lines name the route and hold no host, no question mark, no filter,
+      no organisation id and no file name.
+  - kind: rejected
+    what: >-
+      W-230's own proposal, retry only GET and HEAD and a read-only rpc under both clients.
+    why: >-
+      It fixed the writes and kept the reads at 24 tries, since postgrest-js' retry runs above whatever the clients'
+      fetch does.
+    evidence: >-
+      The before measurement; ME-281.
+  - kind: rejected
+    what: >-
+      Turn postgrest-js' retry off and keep one policy of ours for every read.
+    why: >-
+      One policy, but the database's 503 while its schema cache loads and Cloudflare's 520 would no longer be asked
+      again, and Retry-After would have to be read again here.
+    evidence: >-
+      postgrest-js 2.118.0 fetchWithRetry, RETRYABLE_METHODS GET HEAD OPTIONS, DEFAULT_MAX_RETRIES 3.
+  - kind: rejected
+    what: >-
+      Retry a write when the failure says it never left, as a refused connection.
+    why: >-
+      workerd's fetch names no such cause, so the rule would hold in Node only, which is not where the product runs.
+    evidence: >-
+      ADR-193 alternatives.
+  - kind: rejected
+    what: >-
+      Keep a list of routes that are idempotent inside the fetch.
+    why: >-
+      The knowledge leaves the caller that has it, and a stale list would retry a write nobody judged.
+    evidence: >-
+      ADR-193 alternatives.
+  - kind: measurement
+    what: >-
+      The tests, the mutations and the suites.
+    why: >-
+      A guard is trusted only once a test goes red when it is broken.
+    evidence: >-
+      Seven of ten new tests in fetch.test.ts red against the old clients for the reason named, and the door's and the
+      publisher's new tests red until the marks were set; nine mutations, each landed, checked by diff and restored,
+      nine red. The whole app suite 3,021 tests in 275 files passed; typecheck and lint clean.
+  - kind: mistake
+    what: >-
+      The upgrade to supabase-js 2.118 on 2026-10-23 brought a retry inside postgrest-js above resilientFetch, nobody
+      read the new release for it, and I filed W-230's proposal without reading it either.
+    why: >-
+      A major version of a client library brings its own retries, time limits and defaults, not only breaking API
+      changes, and a layer of retry is judged by counting every layer's tries with the real libraries.
+    evidence: >-
+      ME-281; postgrest-js 1.16.3 had no retry (npm pack, no match), 2.118.0 has one; caught by measuring before any
+      code, so the proposal was not built.
+  - kind: mistake
+    what: >-
+      My first version of supabaseFetch kept its promise of one layer at most only for the calls it was written for; a
+      database read marked by mistake went through resilientFetch under postgrest-js and was tried 24 times, and the
+      route it logs could carry an Auth id, as in /auth/v1/factors/{id}.
+    why: >-
+      A promise a module writes in its documentation holds for everything a caller can hand it, a mark where it means
+      nothing and a path of another shape from the same library included; I reviewed the calls, not the input space.
+    evidence: >-
+      ME-282; found reviewing the diff before the commit, two tests red against that version.
+  - kind: decision
+    what: >-
+      Make both hold by construction, a database read left to postgrest-js marked or not and the mark taken off
+      whenever present, and Auth's route named by its first three segments.
+    why: >-
+      Auth's third segment is always its endpoint and its fourth may be an id, while the database's and Storage's
+      fourth name a table, a function or a bucket; an unmarked request leaves exactly as it came, so a Request object's
+      own headers are never replaced.
+    evidence: >-
+      auth-js 2.x builds factors/{factorId} and passkeys/{passkeyId} under its URL; the two new tests in fetch.test.ts.
+  - kind: rejected
+    what: >-
+      A quiet window for the tracker inside supabaseFetch in this slice.
+    why: >-
+      It belongs in reportServerTrouble, as the browser's reportTrouble has one, and there it changes how many events
+      all eight server sites send, so it is a slice of its own; filed as W-247.
+    evidence: >-
+      app/src/lib/observability/server.ts has no window; app/src/lib/observability/client.ts TROUBLE_QUIET_MS.
+  - kind: measurement
+    what: >-
+      The mutations again, on the version after the review.
+    why: >-
+      The first run broke the first version's lines; the guards that changed have to be broken again.
+    evidence: >-
+      Twelve mutations, each landed, checked by diff and restored, twelve red, the three new ones a marked database read
+      through resilientFetch, a marked database read leaving with its mark and Auth's route by four segments;
+      fetch.test.ts 12 passed, with the door's and the publisher's suites 102.
+```

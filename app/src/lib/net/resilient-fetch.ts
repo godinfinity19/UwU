@@ -1,8 +1,12 @@
 /**
- * Resilient server-side fetch for Supabase (and any upstream).
+ * A server-side fetch that tries a request again after the network failed it:
+ * six tries, 250 ms doubling to 2 s between them, on workerd and Node alike.
  *
- * Retries transient network/upstream blips with exponential backoff while
- * remaining 100% compatible with both Cloudflare Workers (workerd) and Node 20.
+ * Send through it only a request that may be sent twice: a read, or a write
+ * that is done once however often it is sent (RFC 9110 §9.2.2). A connection
+ * lost after a write left may have carried it out, and nothing here can tell,
+ * so each caller decides per request: `requestEngine`'s `idempotent`,
+ * `supabaseFetch`'s `IDEMPOTENT` (ADR-193, W-230).
  *
  * Server-only. Never import from client components.
  */
