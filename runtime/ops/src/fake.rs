@@ -69,22 +69,32 @@ pub struct FakeProvider {
     clock: ManualClock,
     rng: SplitMix64,
     faults: Faults,
-    /// How long an ordered server provisions, and how long a cancelled one runs before it is gone.
+    /// How long an ordered server provisions.
     settle_ms: u64,
+    /// How long a cancelled server runs on before it is gone: at a real provider, to the end of its paid month.
+    runs_on_ms: u64,
     account_held: bool,
     servers: Vec<FakeServer>,
 }
 
 impl FakeProvider {
+    /// A cancelled server runs on for `settle_ms` too, unless `running_on_for` says otherwise.
     pub fn new(clock: ManualClock, seed: u64, faults: Faults, settle_ms: u64) -> Self {
         FakeProvider {
             clock,
             rng: SplitMix64::new(seed),
             faults,
             settle_ms,
+            runs_on_ms: settle_ms,
             account_held: false,
             servers: Vec::new(),
         }
+    }
+
+    /// A cancelled server runs on for `ms` before it is gone, as Contabo's runs to the end of its paid month (`W-231`).
+    pub fn running_on_for(mut self, ms: u64) -> Self {
+        self.runs_on_ms = ms;
+        self
     }
 
     pub fn set_faults(&mut self, faults: Faults) {
@@ -113,6 +123,15 @@ impl FakeProvider {
             .count()
     }
 
+    /// Servers ordered for an allocation that nothing ends, shown yet or not: for an ended allocation, one is a server
+    /// that runs, and is paid for, on.
+    pub fn unending(&self, allocation: &AllocationId) -> usize {
+        self.servers
+            .iter()
+            .filter(|s| s.allocation == *allocation && s.ends_at_ms.is_none())
+            .count()
+    }
+
     fn apply(&mut self, intent: &Intent) -> Option<ProviderRef> {
         let now = self.clock.now_ms();
         match intent.kind {
@@ -134,7 +153,7 @@ impl FakeProvider {
                 Some(reference)
             }
             CommandKind::Cancel => {
-                let ends = now.saturating_add(self.settle_ms);
+                let ends = now.saturating_add(self.runs_on_ms);
                 let server = self
                     .servers
                     .iter_mut()
@@ -160,15 +179,15 @@ impl Provider for FakeProvider {
             None => Lookup::Nothing,
             Some(server) => Lookup::Server {
                 reference: server.reference.clone(),
+                // cancelled, a server keeps its status and names its end, as Contabo's does
                 status: if server.held {
                     ServerStatus::NeedsAction
-                } else if server.ends_at_ms.is_some() {
-                    ServerStatus::Stopped
                 } else if now < server.ready_at_ms {
                     ServerStatus::Provisioning
                 } else {
                     ServerStatus::Running
                 },
+                ending: server.ends_at_ms.is_some(),
             },
         })
     }

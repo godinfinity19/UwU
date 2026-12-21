@@ -132,6 +132,40 @@ fn never_ends_a_server_twice() {
     assert_eq!(decision, Decision::Converged);
 }
 
+/// A server whose provider names the day it ends: cancelled, by this controller or by anyone, it runs on until then.
+#[test]
+fn converges_on_a_server_its_provider_ends_once_its_allocation_has_ended() {
+    for pending in [
+        vec![],
+        vec![pending(CommandKind::Create, 1, Outcome::Accepted)],
+        vec![pending(CommandKind::Cancel, 1, Outcome::Refused)],
+        vec![pending(CommandKind::Cancel, POLICY.max_attempts, Outcome::Refused)],
+    ] {
+        let decision = plan(
+            &desired(DesiredState::Ended),
+            Generation(4),
+            Observed::Ending,
+            &pending,
+            &POLICY,
+            NOW,
+        );
+        assert_eq!(decision, Decision::Converged, "{pending:?}");
+    }
+}
+
+#[test]
+fn hands_a_server_its_provider_ends_to_a_person_while_it_should_run() {
+    let decision = plan(
+        &desired(DesiredState::Running),
+        Generation(4),
+        Observed::Ending,
+        &[pending(CommandKind::Create, 1, Outcome::Accepted)],
+        &POLICY,
+        NOW,
+    );
+    assert_eq!(decision, Decision::NeedsReview(ReviewReason::ServerEnding));
+}
+
 #[test]
 fn names_an_intent_by_allocation_generation_command_and_retry() {
     assert_eq!(intent(CommandKind::Create, 1).to_string(), "alloc-1:4:create");

@@ -21,7 +21,7 @@ use std::io::ErrorKind;
 use std::time::Duration;
 
 use ed25519_dalek::{Signer, SigningKey};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::Agent;
 
@@ -50,6 +50,8 @@ const ROUND_TRIP_MAX_MS: u64 = 5_000;
 const SECOND_MS: u64 = 1_000;
 /// The longest provider's reference the journal keeps (`ops_intents.provider_ref`, migration `0033`).
 const REFERENCE_MAX: usize = 200;
+/// `2027-01-31`.
+const DAY_LENGTH: usize = 10;
 /// RFC 1035's limits on a name and on each of its labels.
 const HOST_NAME_MAX: usize = 253;
 const LABEL_MAX: usize = 63;
@@ -324,6 +326,14 @@ struct LookupAnswer {
     lookup: LookupWord,
     reference: Option<String>,
     status: Option<StatusWord>,
+    /// Not there, or there as a day or as null: a server's answer always says, and no other answer may.
+    #[serde(rename = "endsOn", default, deserialize_with = "present")]
+    ends_on: Option<Option<String>>,
+}
+
+/// A field that is there, as null or as its value, told apart from one that is not there at all (`default`).
+fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(deserializer).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -408,13 +418,18 @@ fn read_lookup(body: &[u8]) -> Option<Lookup> {
     if answer.v != 1 {
         return None;
     }
-    match (answer.lookup, answer.reference, answer.status) {
-        (LookupWord::Nothing, None, None) => Some(Lookup::Nothing),
-        (LookupWord::Server, Some(reference), Some(status)) if is_reference(&reference) => Some(Lookup::Server {
-            reference: ProviderRef(reference),
-            status: status.into(),
-        }),
-        (LookupWord::Several, None, None) => Some(Lookup::Several),
+    match (answer.lookup, answer.reference, answer.status, answer.ends_on) {
+        (LookupWord::Nothing, None, None, None) => Some(Lookup::Nothing),
+        (LookupWord::Server, Some(reference), Some(status), Some(ends_on))
+            if is_reference(&reference) && ends_on.as_deref().is_none_or(is_day) =>
+        {
+            Some(Lookup::Server {
+                reference: ProviderRef(reference),
+                status: status.into(),
+                ending: ends_on.is_some(),
+            })
+        }
+        (LookupWord::Several, None, None, None) => Some(Lookup::Several),
         _ => None,
     }
 }
@@ -426,6 +441,23 @@ fn is_reference(text: &str) -> bool {
         && text
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-'))
+}
+
+/// A day as the door writes one, `yyyy-mm-dd`, that the calendar has: no time and no zone after it. Rust Ops reads that
+/// the provider ends the server and leaves which day to the door's log and the provider's panel.
+fn is_day(text: &str) -> bool {
+    if text.len() != DAY_LENGTH || !text.is_ascii() || &text[4..5] != "-" || &text[7..8] != "-" {
+        return false;
+    }
+    let (Some(year), Some(month), Some(day)) = (
+        http_date::digits(&text[0..4]),
+        http_date::digits(&text[5..7]),
+        http_date::digits(&text[8..10]),
+    ) else {
+        return false;
+    };
+    let month = usize::try_from(month).unwrap_or(0);
+    (1..=12).contains(&month) && (1..=http_date::days_in(year, month)).contains(&day)
 }
 
 /// A refusal's reason in the door's words (`Refusal` in `lib/ops/command.ts`): lowercase words joined by hyphens. Rust

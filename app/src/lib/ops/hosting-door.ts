@@ -116,8 +116,9 @@ async function answerLookup(allocation: string): Promise<Response> {
   if (!found.ok) return lookupFailed(allocation, 502, refusalOf(found.error), detailOf(found.error));
   const held = found.value;
   if (held.kind === 'one') {
-    note(`[ops.hosting] ${allocation}:lookup server ${held.server.providerId} ${held.server.status}`);
-    return answered(LOOKUP_ANSWERS.server(held.server.providerId, held.server.status));
+    const { providerId, status, endsOn } = held.server;
+    note(`[ops.hosting] ${allocation}:lookup server ${providerId} ${status}${endsOn ? ` ends ${endsOn}` : ''}`);
+    return answered(LOOKUP_ANSWERS.server(providerId, status, endsOn));
   }
   note(`[ops.hosting] ${allocation}:lookup ${held.kind}`);
   return answered(held.kind === 'several' ? LOOKUP_ANSWERS.several : LOOKUP_ANSWERS.nothing);

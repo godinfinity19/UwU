@@ -14,6 +14,8 @@ pub enum Lookup {
     Server {
         reference: ProviderRef,
         status: ServerStatus,
+        /// The provider names a day it ends the server's contract on: it was cancelled, and runs on until then.
+        ending: bool,
     },
     /// More than one server answers to the allocation: an order went twice, or a person made one by hand. Which to
     /// keep is a person's call.

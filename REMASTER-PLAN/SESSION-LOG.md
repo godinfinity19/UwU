@@ -18868,3 +18868,105 @@ entries:
       counted, a refused list read as clean); npm run memory:test 86 tests green. Six mutations by hand, each restored
       and each red. The gate on this tree stopped warning about ROADMAP.md, which it had been reading as OADMAP.md.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · A lookup says the day the provider ends a cancelled server (W-231)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Carry the day Contabo ends a cancelled server across the hosting door (endsOn, a calendar day or null, read
+      from cancelDate), read an ending server in Rust Ops as Observed::Ending, and settle an open cancel whose answer
+      was lost as accepted once a lookup names that end.
+    why: >-
+      Contabo runs a cancelled server on to the end of its paid month and its status stays running, so a status
+      cannot tell a cancel the provider took from one it never received; the end date is the provider's own record
+      that it took the cancel, and before this every lost cancel waited for a person.
+    evidence: >-
+      contabo/cntb openapi/api/openapi.yaml, version 1.0.0, read 2026-12-21 from raw.githubusercontent.com (cancelDate
+      is a required date, empty for a server not cancelled; POST .../cancel answers 201 with it);
+      runtime/ops/src/reconcile.rs resolve_open; runtime/ops/src/plan.rs.
+  - kind: decision
+    what: >-
+      Change version 1 of the wire in place instead of adding a version 2.
+    why: >-
+      The door is in neither the commit production runs nor main, and Rust Ops has never run (W-237), so nothing
+      reads version 1 outside this branch's two suites; once either side is deployed, a change becomes a new version
+      the reader takes first.
+    evidence: >-
+      /api/health answers 6c4e7e35; origin/main 779dd640 holds no hosting-door.ts; DECISIONS ADR-190 amended.
+  - kind: rejected
+    what: >-
+      Settle a lost cancel on the server's status alone, once it reads stopped or gone.
+    why: >-
+      Contabo keeps a cancelled server running until its end date, so that rule waits up to a month, and a running
+      server read as never cancelled would invite a second cancel the provider already took.
+    evidence: >-
+      The fake used to stop a cancelled server at once and hid this; with that fake the code before the change gave
+      the same 80 reviews as the fix.
+  - kind: rejected
+    what: >-
+      Send Contabo's whole cancel timestamp across the wire.
+    why: >-
+      Contabo's field is a date and the time in its examples is always midnight; Rust Ops needs only whether an end
+      was named, and a day is the smallest value both languages can check against the calendar.
+    evidence: >-
+      The spec's examples write 2021-06-03T00:00:00.000+0000; is_day in runtime/ops/src/command.rs and dayOf in
+      app/src/lib/contabo/adapter.ts.
+  - kind: rejected
+    what: >-
+      Send a cancel again when the lookup shows the provider never took it (still running, no end named).
+    why: >-
+      It is a second write to the provider with no idempotency key of ours, and what Contabo answers to a second
+      cancel of one server has not been measured; until it is, a person settles it.
+    evidence: >-
+      ISSUES W-243; tests/reconcile.rs hands_a_lost_cancel_the_provider_never_took_to_a_person.
+  - kind: decision
+    what: >-
+      Make the fake behave as Contabo does, with an ending server keeping its real status, naming its end and running
+      on for a set time (running_on_for), thirty days in the simulation and the runner.
+    why: >-
+      A fake that stops a cancelled server at once says nothing about a provider that keeps it running, and the
+      measurement moved only once the fake ran it on.
+    evidence: >-
+      runtime/ops/src/fake.rs runs_on_ms and unending; RUNS_ON_MS in tests/simulation.rs and tests/runner.rs.
+  - kind: measurement
+    what: >-
+      Cases handed to a person before and after, under the same thirty-day run-on.
+    why: >-
+      The change claims fewer reviews, so it is measured against the code before it in the same harness.
+    evidence: >-
+      Simulation of 1,600 allocations, reviews 108 to 80 (unknown cancels 42 to 14, unknown creates 66 to 66),
+      converged 1,492 to 1,520, settled 121 to 147. Runner of 720 allocations, reviews 90 to 52, retired 483 to 521.
+      The code before ran from a throwaway worktree of HEAD with the new harness.
+  - kind: measurement
+    what: >-
+      The tests, the mutations and the suites.
+    why: >-
+      A guard is trusted only once a test goes red when it is broken.
+    evidence: >-
+      Three valid and seventeen refused fixtures added to runtime/ops/tests/contract/hosting/answers.json; nine new
+      Rust tests and three new TypeScript tests, those of the new behaviour red first (on their assertions, or by
+      not compiling where a type was new) and the one that keeps a cancel the provider never took with a person
+      green before and after; thirty-four mutations (twenty-five Rust, nine TypeScript), each restored, each red. npm run runtime:test 227 passed and one ignored, clippy and
+      rustfmt clean; npm run runtime:test:postgres 73 passed; app npm test 3,008 passed; typecheck and lint clean.
+  - kind: mistake
+    what: >-
+      My mutation script skipped two of its twenty-three Rust breaks without a word, after cargo fmt had reshaped the
+      line they named.
+    why: >-
+      The script moved on when it could not find a break's text, so the count of red breaks looked whole; a break
+      that cannot be applied has to fail the run.
+    evidence: >-
+      ME-278; both breaks rewritten against the formatted text, both red.
+  - kind: mistake
+    what: >-
+      Three guards had no test until I wrote the list of breaks, the reconcile mapping, each dash of a day alone and
+      the forty-character ceiling, and the century rules of the calendar.
+    why: >-
+      I wrote the tests from the cases I had in mind rather than from the guards in the diff; listing the breaks first
+      shows every guard nothing holds, the lesson of ME-273 repeated.
+    evidence: >-
+      ME-273 evidence added; the fixtures with a slash after the year or the month, 2100-02-29 refused and 2400-02-29
+      read, and the adapter's forty-character case.
+```

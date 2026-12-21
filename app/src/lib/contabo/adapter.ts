@@ -55,6 +55,30 @@ const DEFAULT_USER = 'admin'
 /** Contabo instance ids are 64-bit integers; anything else never reaches a path. */
 const INSTANCE_ID = /^\d{1,19}$/
 
+/** Contabo's longest spelling of a cancel date, a day with a time to the millisecond and its offset, is 28 characters. */
+const CANCEL_DATE_MAX = 40
+/** The day a cancel date names: `yyyy-mm-dd` as Contabo's schema writes it, alone or before a time as its examples do. */
+const CANCEL_DAY = /^(\d{4}-\d{2}-\d{2})(?:T.*)?$/
+
+/** The day `text` names, when it is one the calendar has; null otherwise. */
+function dayOf(text: string): string | null {
+  const day = CANCEL_DAY.exec(text)?.[1]
+  if (!day) return null
+  const read = new Date(`${day}T00:00:00Z`)
+  return !Number.isNaN(read.getTime()) && read.toISOString().startsWith(day) ? day : null
+}
+
+/**
+ * Contabo's cancel date as the day the contract ends: empty or absent while nothing ends it. A text that names no day
+ * fails the answer rather than reading as no day, so a cancelled server is never taken for one that runs on (`W-231`).
+ */
+const cancelDate = z
+  .string()
+  .max(CANCEL_DATE_MAX)
+  .nullish()
+  .refine((text) => !text || dayOf(text) !== null)
+  .transform((text) => (text ? dayOf(text) : null))
+
 const tokenSchema = z.object({ access_token: z.string().min(1) })
 
 const instanceSchema = z.object({
@@ -64,6 +88,7 @@ const instanceSchema = z.object({
   ipConfig: z
     .object({ v4: z.object({ ip: z.string().nullish() }).nullish() })
     .nullish(),
+  cancelDate,
 })
 type Instance = z.infer<typeof instanceSchema>
 
@@ -73,7 +98,7 @@ const instancesSchema = z.object({
 })
 
 const cancelSchema = z.object({
-  data: z.array(z.object({ cancelDate: z.string().nullish() })).max(MAX_LIST_ITEMS),
+  data: z.array(z.object({ cancelDate })).max(MAX_LIST_ITEMS),
 })
 
 /**
@@ -101,6 +126,7 @@ function toServer(instance: Instance): ProviderServer {
     providerId: String(instance.instanceId),
     status: STATUSES.get(instance.status) ?? 'unknown',
     ipv4: instance.ipConfig?.v4?.ip || null,
+    endsOn: instance.cancelDate,
   }
 }
 

@@ -16,6 +16,8 @@ use uwu_ops::{
 
 const START_MS: u64 = 1_797_750_000_000;
 const SETTLE_MS: u64 = 180_000;
+/// A cancelled server runs on to the end of its paid month, as Contabo's does: far past the calm (`W-231`).
+const RUNS_ON_MS: u64 = 30 * 24 * 3_600_000;
 const POLICY: Policy = Policy {
     max_attempts: 3,
     first_wait_ms: 60_000,
@@ -892,12 +894,9 @@ impl Two {
             Runner::new(me, PACE, seed).unwrap_or_else(|e| panic!("pace: {e:?}"))
         };
         Two {
-            provider: Rc::new(RefCell::new(FakeProvider::new(
-                clock.clone(),
-                seed ^ 0xA5A5,
-                CHAOS,
-                SETTLE_MS,
-            ))),
+            provider: Rc::new(RefCell::new(
+                FakeProvider::new(clock.clone(), seed ^ 0xA5A5, CHAOS, SETTLE_MS).running_on_for(RUNS_ON_MS),
+            )),
             journal: Rc::new(RefCell::new(journal)),
             runners: [runner("ops-a", seed ^ 1), runner("ops-b", seed ^ 2)],
             next: [now(&clock); 2],
@@ -959,12 +958,15 @@ impl Two {
         let wanted = self.journal.borrow_mut().desires(None, ALLOCATIONS).unwrap_or_default();
         for desired in wanted {
             let live = self.provider.borrow().live(&desired.allocation);
+            let unending = self.provider.borrow().unending(&desired.allocation);
             match (self.last.get(&desired.allocation), desired.state) {
-                (Some(Step::Planned(Decision::Converged)), DesiredState::Running) if live == 1 => seen.converged += 1,
-                (Some(Step::Planned(Decision::Converged)), DesiredState::Ended) if live == 0 => seen.retired += 1,
+                (Some(Step::Planned(Decision::Converged)), DesiredState::Running) if live == 1 && unending == 1 => {
+                    seen.converged += 1
+                }
+                (Some(Step::Planned(Decision::Converged)), DesiredState::Ended) if unending == 0 => seen.retired += 1,
                 (Some(Step::Planned(Decision::NeedsReview(_))), _) => seen.reviews += 1,
                 (last, state) => panic!(
-                    "seed {seed}: {:?} ended on {last:?} with {live} live, wanted {state:?}",
+                    "seed {seed}: {:?} ended on {last:?} with {live} live and {unending} unending, wanted {state:?}",
                     desired.allocation
                 ),
             }

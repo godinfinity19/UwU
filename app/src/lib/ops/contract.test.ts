@@ -79,9 +79,15 @@ describe('the hosting door’s answers, as Rust Ops reads them', () => {
     for (const a of answers.order.valid) expect({ name: a.name, body: JSON.stringify(said[a.name as keyof typeof said]) }).toEqual(a);
   });
 
-  it('says every lookup answer in exactly its bytes, a server in each status the hosting port names', () => {
-    const said: Record<string, LookupAnswer> = { nothing: LOOKUP_ANSWERS.nothing, several: LOOKUP_ANSWERS.several };
-    for (const status of Object.keys(SERVER_STATUSES) as ServerStatus[]) said[`server-${status}`] = LOOKUP_ANSWERS.server('9002', status);
+  it('says every lookup answer in exactly its bytes, a server in each status the hosting port names and one its provider ends', () => {
+    const said: Record<string, LookupAnswer> = {
+      nothing: LOOKUP_ANSWERS.nothing,
+      several: LOOKUP_ANSWERS.several,
+      'server-ending': LOOKUP_ANSWERS.server('9002', 'running', '2027-01-31'),
+      'server-ending-on-a-leap-day': LOOKUP_ANSWERS.server('9002', 'running', '2028-02-29'),
+      'server-ending-on-a-fourth-century-leap-day': LOOKUP_ANSWERS.server('9002', 'running', '2400-02-29'),
+    };
+    for (const status of Object.keys(SERVER_STATUSES) as ServerStatus[]) said[`server-${status}`] = LOOKUP_ANSWERS.server('9002', status, null);
     expect(answers.lookup.valid.map((a) => a.name).sort()).toEqual(Object.keys(said).sort());
     for (const a of answers.lookup.valid) expect({ name: a.name, body: JSON.stringify(said[a.name]) }).toEqual(a);
   });

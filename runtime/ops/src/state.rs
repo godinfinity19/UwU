@@ -47,6 +47,8 @@ pub enum Observed {
     /// The provider holds no server for this allocation, as far as a correlated lookup can tell.
     NoServer,
     Server(ServerStatus),
+    /// The provider ends the server's contract on a day it named: cancelled, it runs on until then and is gone after.
+    Ending,
     /// More than one server answers to the allocation.
     Several,
 }

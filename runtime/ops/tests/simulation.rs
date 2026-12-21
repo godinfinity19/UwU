@@ -6,7 +6,8 @@
 //! calm stretch. A failing seed replays exactly.
 //!
 //! Safety, after every step: no allocation ever has a second server ordered. Liveness, after the calm: every
-//! allocation is where it should be, or waits on a person for a reason the controller names.
+//! allocation is where it should be (a running one on its one server, an ended one with nothing at the provider that
+//! runs on without an end), or waits on a person for a reason the controller names.
 //!
 //! A rival lands only between two journal calls; what interleaves inside one call is the journal's to refuse, and it
 //! is raced on a real Postgres (`scripts/sql-race/ops-journal.sh`).
@@ -27,6 +28,8 @@ const ALLOCATIONS: usize = 4;
 const CONTROLLERS: usize = 3;
 const LEASE_MS: u64 = 120_000;
 const SETTLE_MS: u64 = 180_000;
+/// A cancelled server runs on to the end of its paid month, as Contabo's does: far past the calm (`W-231`).
+const RUNS_ON_MS: u64 = 30 * 24 * 3_600_000;
 const POLICY: Policy = Policy {
     max_attempts: 3,
     first_wait_ms: 60_000,
@@ -212,12 +215,9 @@ impl World {
             })
             .collect();
         World {
-            provider: Rc::new(RefCell::new(FakeProvider::new(
-                clock.clone(),
-                seed ^ 0xA5A5,
-                CHAOS,
-                SETTLE_MS,
-            ))),
+            provider: Rc::new(RefCell::new(
+                FakeProvider::new(clock.clone(), seed ^ 0xA5A5, CHAOS, SETTLE_MS).running_on_for(RUNS_ON_MS),
+            )),
             journal: Rc::new(RefCell::new(journal)),
             wire_rng: Rc::new(RefCell::new(SplitMix64::new(seed ^ 0x5A5A))),
             deaths: DEATHS,
@@ -357,11 +357,11 @@ fn run(seed: u64, seen: &mut Seen) -> World {
 fn assert_where_it_should_be(world: &mut World, seed: u64, seen: &mut Seen) {
     for a in 0..ALLOCATIONS {
         if world.retired[a] {
-            let live = world.provider.borrow().live(&allocation(a));
+            let unending = world.provider.borrow().unending(&allocation(a));
             assert_eq!(
-                live,
+                unending,
                 0,
-                "seed {seed}: server-{a} was retired with a server still coming\n{}",
+                "seed {seed}: server-{a} was retired with a server that nothing ends\n{}",
                 world.tail()
             );
             seen.converged += 1;
@@ -369,12 +369,15 @@ fn assert_where_it_should_be(world: &mut World, seed: u64, seen: &mut Seen) {
         }
         let last = world.step(0, a, seen);
         let live = world.provider.borrow().live(&allocation(a));
+        let unending = world.provider.borrow().unending(&allocation(a));
         match (&last, world.desired[a].state) {
-            (Step::Planned(Decision::Converged), DesiredState::Running) if live == 1 => seen.converged += 1,
-            (Step::Planned(Decision::Converged), DesiredState::Ended) if live == 0 => seen.converged += 1,
+            (Step::Planned(Decision::Converged), DesiredState::Running) if live == 1 && unending == 1 => {
+                seen.converged += 1
+            }
+            (Step::Planned(Decision::Converged), DesiredState::Ended) if unending == 0 => seen.converged += 1,
             (Step::Planned(Decision::NeedsReview(_)), _) => seen.reviews += 1,
             _ => panic!(
-                "seed {seed}: server-{a} ended on {last:?} with {live} live, wanted {:?}\n{}",
+                "seed {seed}: server-{a} ended on {last:?} with {live} live and {unending} unending, wanted {:?}\n{}",
                 world.desired[a].state,
                 world.tail()
             ),

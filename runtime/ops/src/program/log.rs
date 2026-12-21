@@ -232,6 +232,7 @@ fn decision_fields(decision: &Decision) -> Vec<(&'static str, Value)> {
                 ReviewReason::ProviderNeedsAction => ("provider_needs_action", None),
                 ReviewReason::ProviderFailed => ("provider_failed", None),
                 ReviewReason::ServerStopped => ("server_stopped", None),
+                ReviewReason::ServerEnding => ("server_ending", None),
                 ReviewReason::SeveralServers => ("several_servers", None),
             };
             let mut fields = vec![("decision", "review".into()), ("review", review.into())];
@@ -305,7 +306,7 @@ mod tests {
     fn names_every_step_in_the_journals_and_the_doors_words() {
         let create = intent(CommandKind::Create, 1);
         let cancel = intent(CommandKind::Cancel, 2);
-        let cases: [(Step, Value); 22] = [
+        let cases: [(Step, Value); 23] = [
             (Step::Unadopted, json!({"step": "unadopted", "fault": null})),
             (
                 Step::JournalDown(JournalFault::Unavailable(Unanswered::LockLimit)),
@@ -372,6 +373,10 @@ mod tests {
             (
                 Step::Planned(Decision::NeedsReview(ReviewReason::ServerStopped)),
                 json!({"review": "server_stopped"}),
+            ),
+            (
+                Step::Planned(Decision::NeedsReview(ReviewReason::ServerEnding)),
+                json!({"review": "server_ending"}),
             ),
             (
                 Step::Planned(Decision::NeedsReview(ReviewReason::SeveralServers)),

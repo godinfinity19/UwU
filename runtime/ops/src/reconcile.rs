@@ -77,6 +77,7 @@ pub fn reconcile<J: Journal, P: Provider>(
     }
     let observed = match lookup {
         Lookup::Nothing => Observed::NoServer,
+        Lookup::Server { ending: true, .. } => Observed::Ending,
         Lookup::Server { status, .. } => Observed::Server(status),
         Lookup::Several => Observed::Several,
     };
@@ -87,8 +88,9 @@ pub fn reconcile<J: Journal, P: Provider>(
 }
 
 /// A command is in flight or its answer was lost. Nothing new is planned until it is settled, from what the provider
-/// holds now, by the controller that holds it (taking it over once its lease ended). An unknown answer no lookup can
-/// settle goes to a person, and any controller may say so without writing; it is never sent again.
+/// holds now, by the controller that holds it (taking it over once its lease ended): an order by the server it made, a
+/// cancel by no server or by one whose end the provider named (`W-231`). An unknown answer no lookup can settle goes to
+/// a person, and any controller may say so without writing; it is never sent again.
 fn resolve_open<J: Journal>(
     open: &OpenIntent<OnController>,
     lookup: &Lookup,
@@ -100,6 +102,15 @@ fn resolve_open<J: Journal>(
     let found = match (open.intent.kind, lookup) {
         (CommandKind::Create, Lookup::Server { reference, .. }) => Some(Settle::Accepted(Some(reference.clone()))),
         (CommandKind::Cancel, Lookup::Nothing) => Some(Settle::Accepted(None)),
+        // cancelled, a server runs on until the day its provider named
+        (
+            CommandKind::Cancel,
+            Lookup::Server {
+                reference,
+                ending: true,
+                ..
+            },
+        ) => Some(Settle::Accepted(Some(reference.clone()))),
         _ => None,
     };
     if found.is_none() && open.unknown {

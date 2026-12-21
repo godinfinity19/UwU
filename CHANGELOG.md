@@ -48,6 +48,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **A lookup says the day the provider ends a cancelled server, and a cancel whose answer was lost settles on it
+  (`W-231` → `CL-209`, ADR-190 amended).** Contabo runs a cancelled server to the end of its paid term and names that
+  day in `cancelDate`; the adapter reads it as `ProviderServer.endsOn` (a day or `null`, anything else fails the
+  answer), and the door's lookup answers `endsOn` with every server. Rust Ops reads it strictly as `ending`: an open
+  cancel is settled by a server whose end is named as by no server, an ended allocation whose server is ending is done
+  without a second cancel, and a running one whose server is ending goes to a person (`server_ending`). The wire's
+  version 1 changed in place, since neither side has been deployed. The dry run's provider runs a cancelled server on
+  for as long as it is told, and the two seeded tests run it on for 30 days: reviews fell from 108 to 80 of 1,600
+  allocations and from 90 to 52 of 720. 17 refused and 3 valid lookup answers added to the fixtures both languages
+  read; 34 mutations, each red.
 - **The command client's two time limits are tried (`W-234` → `CL-205`, ADR-190 amended).** An order whose connection
   never opens, to a port whose queue of waiting connections is full, is refused at 5 seconds and sent again as the next
   attempt, in `npm run runtime:test`; an order the door read and never answered is lost at 60 seconds, in

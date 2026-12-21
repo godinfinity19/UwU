@@ -95,14 +95,18 @@ export const ORDER_ANSWERS = {
   unknown: { v: 1, answer: 'unknown' } as OrderAnswer,
 } as const;
 
-/** What the provider holds under an allocation's name: nothing, one server, or several (a person's call). */
+/**
+ * What the provider holds under an allocation's name: nothing, one server, or several (a person's call). A server says
+ * the day its contract ends once it was cancelled, `yyyy-mm-dd`, and `null` while nothing ends it: a cancelled server
+ * runs on until then, so that day is how a cancel whose answer was lost is known to have been taken (`W-231`).
+ */
 export type LookupAnswer =
   | { readonly v: 1; readonly lookup: 'nothing' }
-  | { readonly v: 1; readonly lookup: 'server'; readonly reference: string; readonly status: ServerStatus }
+  | { readonly v: 1; readonly lookup: 'server'; readonly reference: string; readonly status: ServerStatus; readonly endsOn: string | null }
   | { readonly v: 1; readonly lookup: 'several' };
 
 export const LOOKUP_ANSWERS = {
   nothing: { v: 1, lookup: 'nothing' } as LookupAnswer,
-  server: (reference: string, status: ServerStatus): LookupAnswer => ({ v: 1, lookup: 'server', reference, status }),
+  server: (reference: string, status: ServerStatus, endsOn: string | null): LookupAnswer => ({ v: 1, lookup: 'server', reference, status, endsOn }),
   several: { v: 1, lookup: 'several' } as LookupAnswer,
 } as const;

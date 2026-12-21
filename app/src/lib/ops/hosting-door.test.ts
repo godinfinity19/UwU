@@ -57,7 +57,7 @@ beforeAll(async () => {
 const ok = <T>(value: T): Promise<HostingResult<T>> => Promise.resolve({ ok: true, value });
 
 function freshProvider(): FakeProvider {
-  const server: ProviderServer = { providerId: '9002', status: 'provisioning', ipv4: null };
+  const server: ProviderServer = { providerId: '9002', status: 'provisioning', ipv4: null, endsOn: null };
   return {
     probe: vi.fn<HostingProvider['probe']>(() => ok({ servers: 0 })),
     createServer: vi.fn<HostingProvider['createServer']>(() => ok(server)),
@@ -178,13 +178,26 @@ describe('a lookup', () => {
     expect(await answered(request(lookup))).toEqual({ status: 200, body: { v: 1, lookup: 'nothing' } });
     expect(state.provider.findServer).toHaveBeenCalledWith(NAME);
 
-    state.provider.findServer.mockReturnValue(ok({ kind: 'one', server: { providerId: '9002', status: 'needsAction', ipv4: null } }));
-    expect(await answered(request(lookup))).toEqual({ status: 200, body: { v: 1, lookup: 'server', reference: '9002', status: 'needsAction' } });
+    state.provider.findServer.mockReturnValue(ok({ kind: 'one', server: { providerId: '9002', status: 'needsAction', ipv4: null, endsOn: null } }));
+    expect(await answered(request(lookup))).toEqual({ status: 200, body: { v: 1, lookup: 'server', reference: '9002', status: 'needsAction', endsOn: null } });
 
     state.provider.findServer.mockReturnValue(ok({ kind: 'several' }));
     expect(await answered(request(lookup))).toEqual({ status: 200, body: { v: 1, lookup: 'several' } });
     expect(state.provider.createServer).not.toHaveBeenCalled();
     expect(state.db.calls).toEqual([]);
+  });
+
+  // a cancelled server runs on to the end of its contract, so a cancel whose answer was lost is settled by its day
+  it('says the day the provider ends a cancelled server on, and writes it down', async () => {
+    const lines: string[] = [];
+    const info = vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => void lines.push(args.join(' ')));
+    try {
+      state.provider.findServer.mockReturnValue(ok({ kind: 'one', server: { providerId: '9002', status: 'running', ipv4: null, endsOn: '2027-01-31' } }));
+      expect(await answered(request(lookup))).toEqual({ status: 200, body: { v: 1, lookup: 'server', reference: '9002', status: 'running', endsOn: '2027-01-31' } });
+      expect(lines).toEqual([`[ops.hosting] ${ALLOCATION}:lookup server 9002 running ends 2027-01-31`]);
+    } finally {
+      info.mockRestore();
+    }
   });
 
   it('reads the server record in the allocation’s own organisation', async () => {
@@ -243,7 +256,7 @@ describe('an order', () => {
   });
 
   it('takes a server already named for the allocation as the order, and hands two of them to a person', async () => {
-    state.provider.findServer.mockReturnValue(ok({ kind: 'one', server: { providerId: '7001', status: 'running', ipv4: '203.0.113.9' } }));
+    state.provider.findServer.mockReturnValue(ok({ kind: 'one', server: { providerId: '7001', status: 'running', ipv4: '203.0.113.9', endsOn: null } }));
     expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'accepted', reference: '7001' } });
     state.provider.findServer.mockReturnValue(ok({ kind: 'several' }));
     expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'unknown' } });

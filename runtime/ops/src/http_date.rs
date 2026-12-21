@@ -48,7 +48,7 @@ pub(crate) fn parse(text: &str) -> Option<u64> {
 }
 
 /// A field of ASCII digits only: `str::parse` would also take a sign.
-fn digits(text: &str) -> Option<u64> {
+pub(crate) fn digits(text: &str) -> Option<u64> {
     if text.bytes().all(|byte| byte.is_ascii_digit()) {
         text.parse().ok()
     } else {
@@ -56,7 +56,8 @@ fn digits(text: &str) -> Option<u64> {
     }
 }
 
-fn days_in(year: u64, month: usize) -> u64 {
+/// The days of a month, 1 to 12, in the Gregorian calendar.
+pub(crate) fn days_in(year: u64, month: usize) -> u64 {
     match month {
         2 if year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)) => 29,
         2 => 28,

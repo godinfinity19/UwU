@@ -4,7 +4,8 @@
 use uwu_ops::{
     reconcile, AllocationId, Answer, At, CommandKind, Controller, Decision, Desired, DesiredState, FakeProvider,
     Faults, Generation, Holder, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal, OnJournal, Policy,
-    Provider, Reservation, ReviewReason, Settle, Snapshot, Step, Ticket, Unanswered, Unreachable, Written,
+    Provider, ProviderRef, Reservation, ReviewReason, ServerStatus, Settle, Snapshot, Step, Ticket, Unanswered,
+    Unreachable, Written,
 };
 
 const START: u64 = 1_797_750_000_000;
@@ -75,6 +76,13 @@ fn create(attempt: u32) -> Intent {
         generation: Generation(1),
         kind: CommandKind::Create,
         attempt,
+    }
+}
+
+fn cancel(attempt: u32) -> Intent {
+    Intent {
+        kind: CommandKind::Cancel,
+        ..create(attempt)
     }
 }
 
@@ -280,6 +288,107 @@ fn ends_a_server_once_and_converges_when_it_is_gone() {
     rig.clock.advance(SETTLE_MS);
     assert_eq!(rig.step(&a, DesiredState::Ended), Step::Planned(Decision::Converged));
     assert_eq!(rig.provider.live(&server()), 0);
+}
+
+/// A rig whose server runs, for a controller to end with `faults` on the cancel.
+fn running_then_ending(faults: Faults) -> (Rig, Controller, Step) {
+    let mut rig = Rig::new(Faults::default());
+    let a = controller("ops-a");
+    rig.step(&a, DesiredState::Running);
+    rig.clock.advance(SETTLE_MS);
+    rig.provider.set_faults(faults);
+    let sent = rig.step(&a, DesiredState::Ended);
+    rig.provider.set_faults(Faults::default());
+    (rig, a, sent)
+}
+
+// a provider ends a cancelled server at the end of its contract, not at once: the day it names is the cancel taken
+#[test]
+fn settles_a_cancel_whose_answer_was_lost_once_the_provider_names_the_day_it_ends() {
+    let (mut rig, a, sent) = running_then_ending(Faults {
+        lost_after: ALWAYS,
+        ..Faults::default()
+    });
+    assert!(matches!(sent, Step::Sent { answer: Answer::Lost, ref intent, .. } if *intent == cancel(1)));
+    assert_eq!(rig.step(&a, DesiredState::Ended), Step::Settled { intent: cancel(1) });
+    assert_eq!(rig.step(&a, DesiredState::Ended), Step::Planned(Decision::Converged));
+    assert_eq!(rig.provider.orders(&server()), 1);
+}
+
+#[test]
+fn hands_a_lost_cancel_the_provider_never_took_to_a_person() {
+    let (mut rig, a, sent) = running_then_ending(Faults {
+        lost_before: ALWAYS,
+        ..Faults::default()
+    });
+    assert!(matches!(
+        sent,
+        Step::Sent {
+            answer: Answer::Lost,
+            ..
+        }
+    ));
+    assert_eq!(
+        rig.step(&a, DesiredState::Ended),
+        Step::Planned(Decision::NeedsReview(ReviewReason::UnknownOutcome(CommandKind::Cancel)))
+    );
+}
+
+#[test]
+fn the_dry_run_s_provider_runs_a_cancelled_server_on_and_names_its_end_until_it_is_gone() {
+    let (mut rig, _, _) = running_then_ending(Faults::default());
+    let ending = Lookup::Server {
+        reference: ProviderRef("fake-1".into()),
+        status: ServerStatus::Running,
+        ending: true,
+    };
+    assert_eq!(rig.provider.lookup(&server()), Ok(ending));
+    rig.clock.advance(SETTLE_MS);
+    assert_eq!(rig.provider.lookup(&server()), Ok(Lookup::Nothing));
+}
+
+#[test]
+fn the_dry_run_s_provider_runs_a_cancelled_server_on_for_as_long_as_it_is_told() {
+    let clock = ManualClock::starting_at(START);
+    let mut provider = FakeProvider::new(clock.clone(), 7, Faults::default(), SETTLE_MS).running_on_for(10 * SETTLE_MS);
+    assert!(matches!(provider.send(&create(1)), Answer::Accepted(_)));
+    clock.advance(SETTLE_MS);
+    assert_eq!(provider.unending(&server()), 1);
+    assert!(matches!(provider.send(&cancel(1)), Answer::Accepted(_)));
+    clock.advance(10 * SETTLE_MS - 1);
+    assert!(matches!(
+        provider.lookup(&server()),
+        Ok(Lookup::Server { ending: true, .. })
+    ));
+    assert_eq!((provider.live(&server()), provider.unending(&server())), (1, 0));
+    clock.advance(1);
+    assert_eq!(provider.lookup(&server()), Ok(Lookup::Nothing));
+    assert_eq!(provider.live(&server()), 0);
+}
+
+/// A server running for the controller that a person, or the provider, cancels where the controller does not.
+fn cancelled_behind_its_back() -> (Rig, Controller) {
+    let mut rig = Rig::new(Faults::default());
+    let a = controller("ops-a");
+    rig.step(&a, DesiredState::Running);
+    rig.clock.advance(SETTLE_MS);
+    assert!(matches!(rig.provider.send(&cancel(1)), Answer::Accepted(_)));
+    (rig, a)
+}
+
+#[test]
+fn hands_a_server_cancelled_behind_its_back_to_a_person_while_it_should_run() {
+    let (mut rig, a) = cancelled_behind_its_back();
+    assert_eq!(
+        rig.step(&a, DesiredState::Running),
+        Step::Planned(Decision::NeedsReview(ReviewReason::ServerEnding))
+    );
+}
+
+#[test]
+fn converges_on_a_server_cancelled_behind_its_back_without_cancelling_it_again() {
+    let (mut rig, a) = cancelled_behind_its_back();
+    assert_eq!(rig.step(&a, DesiredState::Ended), Step::Planned(Decision::Converged));
 }
 
 #[test]

@@ -20,8 +20,9 @@ const POLICY: Policy = Policy {
     order_shows_within_ms: 60 * MINUTE,
 };
 const NOTHING: &str = r#"{"v":1,"lookup":"nothing"}"#;
-const PROVISIONING: &str = r#"{"v":1,"lookup":"server","reference":"9004","status":"provisioning"}"#;
-const RUNNING: &str = r#"{"v":1,"lookup":"server","reference":"9004","status":"running"}"#;
+const PROVISIONING: &str = r#"{"v":1,"lookup":"server","reference":"9004","status":"provisioning","endsOn":null}"#;
+const RUNNING: &str = r#"{"v":1,"lookup":"server","reference":"9004","status":"running","endsOn":null}"#;
+const ENDING: &str = r#"{"v":1,"lookup":"server","reference":"9004","status":"running","endsOn":"2027-01-31"}"#;
 const ACCEPTED: &str = r#"{"v":1,"answer":"accepted","reference":"9004"}"#;
 
 /// One controller and one allocation on a journal in memory, its commands sent to the door at `origin`.
@@ -50,10 +51,15 @@ impl Rig {
 
     /// A step toward a running server, then a minute on the clock.
     fn step(&mut self) -> Step {
+        self.step_toward(DesiredState::Running)
+    }
+
+    /// A step toward `state`, then a minute on the clock.
+    fn step_toward(&mut self, state: DesiredState) -> Step {
         let desired = Desired {
             allocation: server(),
             generation: Generation(1),
-            state: DesiredState::Running,
+            state,
         };
         let me = Controller {
             holder: Holder("ops-a".into()),
@@ -85,6 +91,13 @@ fn sent(attempt: u32, answer: Answer) -> Step {
         intent: create(attempt),
         answer,
         written: Written::Yes,
+    }
+}
+
+fn cancel(attempt: u32) -> Intent {
+    Intent {
+        kind: CommandKind::Cancel,
+        ..create(attempt)
     }
 }
 
@@ -158,4 +171,40 @@ fn an_order_turned_away_before_the_door_acted_is_sent_again_after_its_wait_as_th
 
     assert_eq!(commands(&door.finish()), ["lookup", "create 1", "lookup", "create 2"]);
     assert_eq!(steps, [sent(1, Answer::Refused), sent(2, accepted())]);
+}
+
+#[test]
+fn a_cancel_whose_answer_was_lost_is_settled_once_the_door_names_the_day_its_server_ends() {
+    let mut replies = answers(&[NOTHING, ACCEPTED, RUNNING, RUNNING]);
+    replies.push(Reply::HangUp);
+    replies.extend(answers(&[ENDING, ENDING]));
+    let door = door(replies);
+    let mut rig = Rig::new(&door.origin());
+
+    let steps = [
+        rig.step(),
+        rig.step(),
+        rig.step_toward(DesiredState::Ended),
+        rig.step_toward(DesiredState::Ended),
+        rig.step_toward(DesiredState::Ended),
+    ];
+
+    assert_eq!(
+        commands(&door.finish()),
+        ["lookup", "create 1", "lookup", "lookup", "cancel 1", "lookup", "lookup"]
+    );
+    assert_eq!(
+        steps,
+        [
+            sent(1, accepted()),
+            Step::Planned(Decision::Converged),
+            Step::Sent {
+                intent: cancel(1),
+                answer: Answer::Lost,
+                written: Written::Yes
+            },
+            Step::Settled { intent: cancel(1) },
+            Step::Planned(Decision::Converged)
+        ]
+    );
 }

@@ -214,21 +214,25 @@ fn a_reference_may_be_a_server_s_name_as_ovh_gives_it() {
 }
 
 #[test]
-fn every_lookup_answer_the_door_gives_is_read_in_each_status() {
+fn every_lookup_answer_the_door_gives_is_read_in_each_status_and_with_the_day_it_ends() {
     for (name, body) in answers("lookup", "valid") {
-        let server = |status| Lookup::Server {
+        let server = |status, ending| Lookup::Server {
             reference: ProviderRef("9002".to_owned()),
             status,
+            ending,
         };
         let expected = match name.as_str() {
             "nothing" => Lookup::Nothing,
             "several" => Lookup::Several,
-            "server-provisioning" => server(ServerStatus::Provisioning),
-            "server-running" => server(ServerStatus::Running),
-            "server-stopped" => server(ServerStatus::Stopped),
-            "server-needsAction" => server(ServerStatus::NeedsAction),
-            "server-failed" => server(ServerStatus::Failed),
-            "server-unknown" => server(ServerStatus::Unknown),
+            "server-provisioning" => server(ServerStatus::Provisioning, false),
+            "server-running" => server(ServerStatus::Running, false),
+            "server-stopped" => server(ServerStatus::Stopped, false),
+            "server-needsAction" => server(ServerStatus::NeedsAction, false),
+            "server-failed" => server(ServerStatus::Failed, false),
+            "server-unknown" => server(ServerStatus::Unknown, false),
+            "server-ending" | "server-ending-on-a-leap-day" | "server-ending-on-a-fourth-century-leap-day" => {
+                server(ServerStatus::Running, true)
+            }
             other => panic!("a lookup answer this test does not know: {other}"),
         };
         assert_eq!(lookup_answered(200, &body), Ok(expected), "{name}");

@@ -53,6 +53,8 @@ export type ProviderServer = {
   readonly status: ServerStatus
   /** `null` until the provider has assigned one */
   readonly ipv4: string | null
+  /** The day the provider ends the server's contract on, `yyyy-mm-dd`, once it was cancelled; `null` while nothing ends it. */
+  readonly endsOn: string | null
 }
 
 export type NewServer = {
@@ -83,6 +85,6 @@ export interface HostingProvider {
   getServer(providerId: string): Promise<HostingResult<ProviderServer>>
   /** The server named exactly `name` in the provider's panel. Orders nothing. */
   findServer(name: string): Promise<HostingResult<ServerByName>>
-  /** Ends the server's contract at the provider's earliest date; it keeps running until then. */
+  /** Ends the server's contract at the provider's earliest date, the day it answers; it keeps running until then. */
   cancelServer(providerId: string): Promise<HostingResult<{ endsOn: string | null }>>
 }

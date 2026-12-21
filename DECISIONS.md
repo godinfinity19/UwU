@@ -3280,6 +3280,38 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   the two limits (removed, lengthened, shortened, a connect timeout read as maybe sent, a silent door read as refused)
   each turn one of them red. The full queue holds a connect back on Linux, the host Rust Ops runs on; where a system
   resets such a connect instead, the fixture stops and says so rather than pass without testing the limit.
+- **Amended 2026-12-21 (`W-231` → `CL-209`): a lookup says the day the provider ends a cancelled server, and
+  version 1 changed in place.** Contabo keeps a cancelled server running to the end of its paid term and names that day
+  in `cancelDate`: its OpenAPI document (`contabo/cntb`, `openapi/api/openapi.yaml`, version 1.0.0, read 2026-12-21;
+  `api.contabo.com` is outside this sandbox's network) has it on every instance, `format: date`, `yyyy-mm-dd`, empty
+  while nothing ends it, and its generated examples write a time after the day. The adapter reads it as
+  `ProviderServer.endsOn`, the day or `null`; any other text fails the answer, so a cancelled server is never read as one
+  that runs on, and the door's failed lookup reaches Sentry. A lookup's `server` answer always carries `endsOn`
+  (`"yyyy-mm-dd"` or `null`) and `nothing` and `several` never do; Rust reads it strictly (a day the calendar has,
+  nothing after it) as `Lookup::Server { ending }` and keeps no date, which the door's log line and the provider's panel
+  hold. The planner takes an ended allocation whose server is ending as converged, whoever cancelled it, and sends no
+  second cancel; a running one whose server is ending goes to a person (`ServerEnding`, logged `server_ending`), since
+  taking a cancellation back is no command of Rust Ops'. An open cancel is settled `accepted` by a lookup that names an
+  end, as by one that finds nothing, so a cancel whose answer was lost no longer waits on a person for up to a month.
+  - **Version 1 changed in place** rather than a version 2 beside it: neither side has ever been deployed (the door is in
+    no commit production runs, `OPS_COMMAND_KEY` is unset, and Rust Ops has never run, `W-237`). From the first
+    deployment of either side, a change to the wire is a new version that the reader takes before the writer sends it.
+  - Rejected: the date on the Rust side (nothing there acts on which day; it would be a third reader of the calendar),
+    a bare boolean on the wire (the door's log and a person need the day), an unreadable date read as `null` (a
+    cancelled server taken for one that runs on), and settling a cancel on any server the lookup shows (a server with no
+    end is one the cancel did not reach, `W-243`).
+  - The dry run's provider models Contabo now: a cancelled server keeps its status, names its end and runs on for as
+    long as it is told (`running_on_for`); the simulation and the runner's seeded test run it on for 30 days, and an
+    ended allocation is where it should be once nothing at the provider runs on without an end (`unending`). Measured
+    on those two tests, the code before this change against after, with the same harness: 1,600 allocations, reviews
+    108 → 80 (`UnknownOutcome(Cancel)` 42 → 14) and converged 1,492 → 1,520; 720 allocations under two runners,
+    reviews 90 → 52. With the fake's old three-minute run-on, the code before also gave 80: the fake hid the gap. The
+    14 left are cancels the provider shows it never took (`W-243`).
+  - Tested: 3 valid and 17 refused lookup answers added to the fixtures both languages read (a 400-year leap day, a
+    century day the calendar lacks, ten bytes holding a digit of another script, a slash in either place, `endsOn` on
+    `nothing` or `several`, twice, absent, empty, a number); nine Rust tests and three TypeScript ones, among them a
+    cancel lost on the wire to a door on this machine and settled by its next lookup; 34 mutations (25 in Rust, 9 in
+    TypeScript), each red.
 
 ## ADR-191: Rust Ops' runner steps each allocation the product wants something of, when it is due, at the door's pace
 - Date: 2026-12-21

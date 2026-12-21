@@ -68,6 +68,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | The push gate fails where git could not answer: SILENCE and STALE MAP as functions with tests, read through the runner that throws (`W-227` → `CL-206`) | (8:26) (يوم 21 شهر 12) | (8:40) (يوم 21 شهر 12): `CL-206`; `BUG-65` and `W-242` registered; next in this thread, `W-242` |
 | The skill gate says why it could not look for main, in git's words (`W-242` → `CL-207`) | (8:41) (يوم 21 شهر 12) | (8:42) (يوم 21 شهر 12): `CL-207`; next in this thread, `BUG-65` |
 | The working tree's advisory check reads every changed path whole (`BUG-65` → `CL-208`) | (8:43) (يوم 21 شهر 12) | (8:46) (يوم 21 شهر 12): `CL-208`; next in this thread, `W-231` |
+| A lookup says when the provider ends a cancelled server, so a cancel whose answer was lost settles by itself (`W-231` → `CL-209`) | (8:50) (يوم 21 شهر 12) | (9:30) (يوم 21 شهر 12): `CL-209`, ADR-190 amended; `W-243` and `ME-278`; next in this thread, `W-235` |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 
@@ -697,6 +698,14 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-21 — A lookup says the day the provider ends a cancelled server, on `claude/new-vision-rust` (`W-231` →
+  `CL-209`, ADR-190 amended; not merged).** Contabo keeps a cancelled server running to the end of its paid month, so
+  a cancel whose answer was lost waited for a person; the door now reads `cancelDate` and answers `endsOn`, Rust Ops
+  reads that as an ending server and settles the lost cancel by it. Version 1 changed in place (nothing deployed reads
+  it). With a fake that runs a cancelled server on for thirty days: reviews 108 to 80 in the simulation, 90 to 52 in
+  the runner. Three valid and seventeen refused fixtures, twelve new tests (the new behaviour's red first), thirty-four
+  mutations red. Found on the way: `W-243` (a lost cancel the provider never took could be sent again, once measured
+  at Contabo) and `ME-278`.
 - **2026-12-21 — The push gate's working-tree warning reads every changed path whole, on `claude/new-vision-rust`
   (`BUG-65` → `CL-208`; not merged).** It lost the first letter of the first path, so a lone code edit went unwarned
   and a memory file listed first did not count; names are now read alone, NUL-separated. Three tests red first, six

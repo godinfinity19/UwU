@@ -21,9 +21,14 @@
 > - **Since (08:46 Cairo):** the working tree's warning reads every changed path whole, by name and
 >   NUL-separated (`BUG-65` → `CL-208`); of memory-check's git reads only FAKE DATE's and the header's still answer
 >   nothing when git fails, both advisory.
-> - **Next task:** `W-231` (a lookup that says a server was cancelled). At the owner's word only: `W-238` (an
->   orderly stop), `W-239` (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a
->   release build route).
+> - **Since (9:30 Cairo):** a lookup says the day the provider ends a cancelled server (`endsOn`, from Contabo's
+>   `cancelDate`), and Rust Ops settles a cancel whose answer was lost by it; version 1 of the wire changed in place,
+>   nothing deployed reads it (`W-231` → `CL-209`, ADR-190 amended; `ME-278`). The fake now runs a cancelled server on
+>   for as long as it is told (`running_on_for`), thirty days in the seeded tests.
+> - **Next task:** `W-235` (the push gate runs `cargo fmt --check` when `runtime/` changes and the typecheck when
+>   TypeScript changes, measured first). `W-243` (send again a lost cancel the provider never took) waits on a
+>   measurement at Contabo (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239` (wiping the
+>   transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** `0033` in production (د-٦٤) and the decision on `0034` (د-٦٥); later د-٦٦, the Rust Ops
 >   host: `0035` and `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.
 > - **Before every commit:** as in the block below; `npm run runtime:test:postgres` also builds `uwu-ops` and runs it
