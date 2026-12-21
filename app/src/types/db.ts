@@ -348,6 +348,20 @@ export type ClipDraftRow = {
   updated_at: string
 }
 
+/**
+ * One event of the record rights are folded from (0034, ADR-189): the server adds rows and never changes or erases
+ * one. `body` is the rest of the event, read again with the record's own schema (`lib/entitlements/store.ts`).
+ */
+export type GrantEventRow = {
+  id: number
+  key: string
+  org_id: string
+  grant_id: string
+  kind: 'granted' | 'changed' | 'revoked'
+  body: unknown
+  recorded_at: string
+}
+
 // Shape matches supabase-js generated types (Relationships is required for the
 // client to infer Row types instead of falling back to `any`).
 type Table<Row> = {
@@ -377,6 +391,7 @@ export type Database = {
       automation_jobs: Table<AutomationJobRow>
       automation_watch: Table<AutomationWatchRow>
       clip_drafts: Table<ClipDraftRow>
+      grant_events: Table<GrantEventRow>
     }
     Views: Record<string, never>
     Functions: {

@@ -11,6 +11,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **The record of grant events: a table the server only adds to, and one door that parses every event (ADR-189;
+  `W-222` (a), (b) and (d)).** Migration `0034_grant_events.sql` (not applied to production: the owner applies it, as
+  `0033`): a key is recorded once and a grant id granted once across organisations, a grant's source is `test`, an
+  event's body is an object of at most 4 KiB, the server may only `SELECT` and `INSERT`, and an organisation with
+  events cannot be deleted. `lib/entitlements/store.ts`: `recordGrant(input)` parses the event with zod, bounded, and
+  answers `recorded`, `repeat`, `refused` (`malformed` or `conflict`) or `unwritten`; a change or a revoke whose grant
+  another organisation was granted is refused, and a grant whose id another organisation's events name is recorded,
+  both reported to Sentry. `ledgerOf(org)` folds one organisation's own events in the order recorded, at most 500,
+  and fails whole, reported, on more or on a row that does not parse. `default-privileges.test.ts` gains
+  `APPENDED_ONLY`, and `supabase/checks/after-0034.sql` is the owner's read-only check after applying it (seven
+  columns, each named false by a test that breaks it). 11 SQL tests of the record, 4 of the check, 34 of the door;
+  29 guards broken one at a time, each turned a test red.
 - **Rust Ops' journal reaches Postgres over TLS with the server's certificate checked (ADR-188, amended with the
   owner's word; `W-219`).** `PostgresJournal::connect_verified(settings, root)` speaks TLS only, whatever `sslmode` the
   settings carry, and accepts the server's certificate only when it chains to the one PEM root it is handed (the

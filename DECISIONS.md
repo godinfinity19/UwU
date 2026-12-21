@@ -3126,3 +3126,65 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     compiles on one clock: before `At` existed the `compile_fail` passed for the wrong reason, which the twin caught.
     Merging the two markers into one type turns it red, and `on_clock` without its move turns three `reconcile` tests
     red. No behaviour changed: the 400 seeds of the simulation and the 53 Postgres tests pass as before.
+
+## ADR-189: Grant events are a record the server only adds to, behind one door that parses every event
+- Date: 2026-12-21
+- Status: accepted (V6 slice 5's storage, `W-222` (a), (b) and (d), after the owner's «موافق على التوصيات» of 2026-12-20
+  on the night report, which named these tables as the next step). Built on `claude/new-vision-rust`: migration
+  `0034_grant_events.sql` and `app/src/lib/entitlements/store.ts`. `0034` reaches production only when the owner applies
+  it, as `0033`; nothing calls the door yet.
+- Context: ADR-184's fold reads whatever history it is handed, in memory. Two deliveries of one event from two isolates,
+  a grant id granted twice, or a history without end would be caught after the fact, if at all (`W-222`). The record
+  must hold an event once, keep it as it was, and hand the fold one organisation's events, in order and bounded.
+- Decision:
+  - **One table, `grant_events`, that the server only adds to**: a row per event (its key, organisation, grant id and
+    kind, the rest of it a JSON object of at most 4 KiB), its identity the order it was recorded in. The server may
+    `SELECT` and `INSERT` and nothing else, so a refund is a new event and never an edit, and an organisation with
+    events cannot be deleted (`on delete restrict`). No client role reaches it. `default-privileges.test.ts` names it in
+    `KEPT_FOR_GOOD` and in a new list, `APPENDED_ONLY`.
+  - **The database is the last guard of the fold's rules**: a key is unique across organisations; a grant id is granted
+    once across organisations (a partial unique index on `kind = 'granted'`) while changes and revokes may name it as
+    often as they come; a grant's source is `test`, a check that a paid source's own migration widens.
+  - **One door, `recordGrant(input: unknown)`.** zod parses the event before the database is asked anything: strict
+    objects, a key and a grant id of 1 to 200 characters, an organisation's uuid, products from the catalogue and no
+    more of them than it holds, whole units from 0 to 1,000 under a ranked tier, moments as non-negative safe integers,
+    the three reasons. An insert the unique key refuses is told apart by what the organisation itself recorded under the
+    key: the same event (`isSameEvent`, the fold's own fingerprint) is a `repeat`, anything else a `conflict`. A
+    database that does not answer is `unwritten`, and the same event may be sent again.
+  - **A grant id stays one namespace (ADR-184).** Before recording, the door asks whether another organisation's
+    events name the grant, reading only that such a row exists (one Semgrep exception, with its reason): a change or a
+    revoke whose grant another organisation was granted is refused as misrouted, and a grant whose id another
+    organisation's events already name is recorded, as ADR-184 holds that a misrouted revoke never blocks its grant.
+    Both are reported (`entitlements.foreign`).
+  - **`ledgerOf(org)` folds one organisation's own events** in the order of their identity, at most 500
+    (`MOST_EVENTS`; the read asks for 501, under PostgREST's cap of 1,000 rows, so the cap can never cut a history
+    without a word). More than 500, or a row the schema does not hold, fails the whole read and is reported
+    (`entitlements.ledger`), since a skipped row could be the revoke that ends a right.
+- Alternatives considered:
+  - **The fold in SQL**, `W-222` (d)'s other road: the fold's rules and their tests would live twice, in two languages,
+    to be kept equal. The bounded read keeps one fold.
+  - **Every organisation's events in one fold**, which ADR-184's namespace assumed: a read that grows with every
+    customer. The door's one question across organisations keeps the namespace without it.
+  - **Keys unique per organisation**: a provider's event id is one namespace, as its subscription id is, and per
+    organisation a misrouted delivery would become a second event.
+  - **`insert … on conflict do nothing`** (an upsert ignoring duplicates): a repeat and a conflict would both answer
+    "nothing written", and a conflict must never pass for a repeat.
+  - **Telling the two unique refusals apart by the constraint named in the message**: Postgres names the first index it
+    checks, and a grant delivered again breaks both, so a repeat could read as a conflict. The read-back by key decides.
+  - **Skipping a row that does not parse**: a skipped revoke leaves a right standing.
+  - **A trigger that refuses a misrouted change**: it cannot report, and a grant whose id another organisation's revoke
+    names has to be recorded and reported, which only the door can do.
+- Consequences:
+  - 11 SQL tests on PGlite (7 guards of the migration broken one at a time, each red), the privilege tests with the new
+    list, and 34 tests of the door (22 guards broken, each red: among them the organisation filter, the order by
+    identity, the bound, the read-back's own organisation, the question across organisations and when it reports). Each of the door's
+    four queries can use an index (read with sequential scans off). The owner's check after applying it,
+    `supabase/checks/after-0034.sql`, reads seven columns, all `false` before `0034`, and 4 tests name each one false
+    when its guard is broken.
+  - Found on the way: the last-owner guard refuses deleting any organisation that has an owner, and the account of a
+    last owner (`W-228`).
+  - Not yet, in `W-222`: (c) closing the `test` source by construction in a build that sells, which comes with the
+    first caller outside the tests; the paid adapter, recording a provider's events in the provider's order (g); the
+    install written as a compare-and-set (e); and (i), a misrouted revoke and its grant recorded at the same moment in
+    two organisations, which pass each other's question.
+  - Rollback: `drop table public.grant_events;` while nothing has been granted, then `git revert`.

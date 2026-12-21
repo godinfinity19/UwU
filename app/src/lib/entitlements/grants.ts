@@ -14,7 +14,8 @@ import { rankOf, type TierId } from './tiers';
 
 /** Where a grant came from. Only the test adapter exists; a paid source joins after the owner settles the model. */
 export type GrantSource = 'test';
-export type RevokeReason = 'refund' | 'chargeback' | 'withdrawn';
+export const REVOKE_REASONS = ['refund', 'chargeback', 'withdrawn'] as const;
+export type RevokeReason = (typeof REVOKE_REASONS)[number];
 
 /**
  * What a package lets an organisation choose (ADR-185): any workflow up to the `ceiling` tier, while the units its
@@ -123,6 +124,14 @@ function fingerprintOf(event: GrantEvent): string {
   const terms = event.allowance === null ? null : [event.allowance.ceiling, event.allowance.units];
   const head = [event.kind, event.org, event.grant, productsOf(event), terms];
   return JSON.stringify(event.kind === 'changed' ? [...head, event.from] : [...head, event.source, event.endsAt]);
+}
+
+/**
+ * Whether two events say the same thing, whatever their keys: an event delivered again under the key it was recorded
+ * with is a repeat when it says the same, and a conflict when it says anything else.
+ */
+export function isSameEvent(a: GrantEvent, b: GrantEvent): boolean {
+  return fingerprintOf(a) === fingerprintOf(b);
 }
 
 function withTerms(grant: Grant, change: Change): Grant {

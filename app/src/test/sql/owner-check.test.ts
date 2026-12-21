@@ -217,3 +217,49 @@ describe('the owner’s check after 0033, Rust Ops’ journal (ADR-180, W-223), 
     expect(blind['Rust Ops reads every row and writes none directly']).toBe(false)
   }, 240_000)
 })
+
+describe('the owner’s check after 0034, the record of grant events (ADR-189)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0034.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+
+  it('reads true in every column once 0034 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.values(verdict)).toHaveLength(7)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0034 has run', async () => {
+    const verdict = await verdictOf(async () => undefined, '0033_ops_journal.sql')
+    expect(Object.values(verdict)).toHaveLength(7)
+    expect(Object.values(verdict).every((value) => value === false)).toBe(true)
+  }, 60_000)
+
+  it('names a server that may change or erase an event, and a client that may read one', async () => {
+    const changer = await verdictOf((db) => db.exec('grant update on public.grant_events to service_role'))
+    expect(changer['the server reads and adds, and changes nothing']).toBe(false)
+    const eraser = await verdictOf((db) => db.exec('grant delete on public.grant_events to service_role'))
+    expect(eraser['the server reads and adds, and changes nothing']).toBe(false)
+    const reader = await verdictOf((db) => db.exec('grant select on public.grant_events to authenticated'))
+    expect(reader['no client touches the events']).toBe(false)
+  }, 180_000)
+
+  it('names a guard of the record that is missing', async () => {
+    const twice = await verdictOf((db) => db.exec('drop index public.grant_events_one_grant'))
+    expect(twice['a key recorded once, a grant granted once']).toBe(false)
+    const paid = await verdictOf((db) => db.exec('alter table public.grant_events drop constraint grant_events_known_source'))
+    expect(paid['grants from the test source only']).toBe(false)
+    const cascade = await verdictOf((db) =>
+      db.exec(`alter table public.grant_events drop constraint grant_events_org_id_fkey;
+        alter table public.grant_events add constraint grant_events_org_id_fkey foreign key (org_id) references public.organizations (id) on delete cascade`),
+    )
+    expect(cascade['an organization with events is kept']).toBe(false)
+    const slow = await verdictOf((db) => db.exec('drop index public.idx_grant_events_grant'))
+    expect(slow['the reads have their indexes']).toBe(false)
+  }, 240_000)
+})
