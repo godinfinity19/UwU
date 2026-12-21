@@ -411,6 +411,10 @@ export type OpsIntentRow = {
 /** What the hosting door's receipt says of a command (`ops_dispatch_once`, migration 0035, ADR-190). */
 export type OpsDispatchVerdict = 'dispatch' | 'repeat' | 'stale' | 'unreserved'
 
+/** Whether a start of work on a managed server may go, and what its lease's end found (migration 0043, ADR-199). */
+export type OpsStartVerdict = 'open' | 'held' | 'unadopted'
+export type OpsStartEnd = 'closed' | 'missing'
+
 // Shape matches supabase-js generated types (Relationships is required for the
 // client to infer Row types instead of falling back to `any`).
 type Table<Row> = {
@@ -456,6 +460,16 @@ export type Database = {
       ops_dispatch_once: {
         Args: { p_server: string; p_generation: number; p_kind: 'create' | 'cancel'; p_attempt: number }
         Returns: { verdict: OpsDispatchVerdict; intent_id: number | null; org_id: string | null }[]
+      }
+      /** a start of work on a managed server, allowed under its door's own ticket or held — see 0043 */
+      ops_start_open: {
+        Args: { p_ticket: string; p_server: string; p_org: string; p_kind: 'run' | 'publication' | 'change' }
+        Returns: OpsStartVerdict
+      }
+      /** that start's lease let go once it is known what came of it, or kept as unknown — see 0043 */
+      ops_start_close: {
+        Args: { p_ticket: string; p_org: string; p_outcome: 'settled' | 'unknown' }
+        Returns: OpsStartEnd
       }
       /** what becomes of each organization of an account when it is erased — see 0038 */
       erasure_plan: {

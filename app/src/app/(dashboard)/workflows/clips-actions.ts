@@ -11,6 +11,7 @@ import { publishLive } from '@/lib/live/publish';
 import { readLocale } from '@/lib/locale-server';
 import { keepProgress, progressViewOf, type RunProgress } from '@/lib/progress/model';
 import { readRunProgress } from '@/lib/progress/schema';
+import { startFenced, tookNothing } from '@/lib/ops/start-fence';
 import { listAccounts } from '@/lib/publishing/accounts';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { TEMPLATE_REGISTRY } from '@/lib/templates/catalog';
@@ -140,8 +141,11 @@ export async function setUpClips(connectionId: string): Promise<ActionResult<{ i
   const missing = await requireRunWorkflow(opened.reached);
   if (missing) return missing;
 
-  const written = await setRunKey(opened.reached.creds, opened.door.runKey);
-  if (!written.ok) return engineFailure(written.error);
+  const refused = await startFenced({ orgId: s.orgId, connectionId: opened.reached.row.id, kind: 'change' }, async () => {
+    const written = await setRunKey(opened.reached.creds, opened.door.runKey);
+    return written.ok ? { answer: null, known: true } : { answer: engineFailure(written.error), known: tookNothing(written.error) };
+  });
+  if (refused) return refused;
 
   const kept = await keepInstall(s, opened.reached.row.id);
   if (isFailure(kept)) return kept;
@@ -246,11 +250,13 @@ export async function startClips(installId: string, link: string, choices: Start
   // a clips run's hook lines are written by its own workflow and drawn in its render, when the seat has a model
   // (ADR-166); a stories run's lines are burned after it, as before
   const model = told.format === 'stories' ? undefined : modelHandoff(s.orgId, install.connection_id);
-  // the video's public title is asked for beside the start: a listing that is slow or gone costs the run only its name
-  const [started, facts] = await Promise.all([askToStart(opened.door, videoId, told, { model, owner }), lookUpVideo(videoId)]);
-  if (!started.ok) return doorFailure(started.error, 'start');
-
-  const kept = await keepRun(s, install, started.value.runId, buildRunRequest({ videoId, facts, destinations, owner, ...told }));
+  const kept = await startFenced({ orgId: s.orgId, connectionId: install.connection_id, kind: 'run' }, async () => {
+    // the video's public title is asked for beside the start: a listing that is slow or gone costs the run only its name
+    const [started, facts] = await Promise.all([askToStart(opened.door, videoId, told, { model, owner }), lookUpVideo(videoId)]);
+    if (!started.ok) return { answer: doorFailure(started.error, 'start'), known: tookNothing(started.error) };
+    const row = await keepRun(s, install, started.value.runId, buildRunRequest({ videoId, facts, destinations, owner, ...told }));
+    return { answer: row, known: !isFailure(row) };
+  });
   if (isFailure(kept)) return kept;
   // the source list and the automation read "already worked on" from one table (ADR-139 amendment #3)
   await markWorked(s.orgId, videoId, kept.id, new Date().toISOString());

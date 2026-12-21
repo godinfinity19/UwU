@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { fail, isFailure, ok, type ActionResult, type Failure } from '@/lib/action-result';
 import { burnableHook, destinationOf, HOOK_LANGUAGES } from '@/lib/editor/story-hook';
 import { publishLive } from '@/lib/live/publish';
+import { startFenced, tookNothing } from '@/lib/ops/start-fence';
 import { askAboutRun, askToBurn, type BurnLine, type ClipFacts, type Door } from '@/lib/templates/content-repost/engine';
 import { buildHooksRequest, hookSourceOf, placeOf, type HookSource } from '@/lib/templates/content-repost/hooks';
 import { formatOf, readRunRequest } from '@/lib/templates/content-repost/request';
@@ -93,11 +94,14 @@ export async function burnHooks(runId: unknown, lines: unknown): Promise<ActionR
   if (queued) return queued;
 
   const burn = linesToBurn(given.data, hookSourceOf(asked), [...view.value.clips].sort((a, b) => a.n - b.n));
-  const started = await askToBurn(opened.door, run.engine_run_id, burn);
-  if (!started.ok) return doorFailure(started.error, 'start');
-
   const request = buildHooksRequest(run.id, burn.map((line) => ({ written: line.hook !== '' })));
-  const kept = await keepRun(s, { id: run.install_id, connection_id: run.connection_id }, started.value.runId, request);
+  const install = { id: run.install_id, connection_id: run.connection_id };
+  const kept = await startFenced({ orgId: s.orgId, connectionId: run.connection_id, kind: 'run' }, async () => {
+    const started = await askToBurn(opened.door, run.engine_run_id, burn);
+    if (!started.ok) return { answer: doorFailure(started.error, 'start'), known: tookNothing(started.error) };
+    const row = await keepRun(s, install, started.value.runId, request);
+    return { answer: row, known: !isFailure(row) };
+  });
   if (isFailure(kept)) return kept;
   await publishLive(s.orgId, 'runs');
   revalidatePath('/runs');

@@ -4219,11 +4219,36 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - **Holding the freeze until every lease is settled, however old:** a Worker that died mid-start would hold a
     handover until a person noticed.
 - Consequences:
-  - Nothing calls the doors yet: each door of the product takes its lease in the next slice, behind a switch that is
-    off until Rust Ops runs, and only for a connection that is one of our servers. Two more round trips to the database
-    for each start, not measured from the Worker yet.
+  - The doors that start a run or change a workflow call them since the amendment below, behind a switch that is off
+    until Rust Ops runs. Three more round trips to the database for each start (the server's record, the lease, its
+    end), not measured from the Worker yet.
   - A door that settles a start the engine took keeps the work's row first; between the two the work would be nowhere.
   - A start marked unknown, or one past its time, is not yet counted against the drain: `drained` still takes the
     product's own number (`W-259`), closed with the drain, before the server is granted `ops_report`.
   - Production gains a table and two functions, and `ops_report`'s body changes. The undo puts back `0042`'s body and
     drops the three: a deletion, at the owner's word too.
+- Amendment (2026-12-22, `CL-227`): **one adapter takes the lease for every door, `startFenced` in
+  `app/src/lib/ops/start-fence.ts`.** A door hands in its start and gets its own answer back, or a `Failure` when
+  nothing was started.
+  1. **The start says whether it is known what came of it** (`Ended.known`), since only the door can: true once the
+     run's row is kept or the engine refused it (`tookNothing`: a refused address, 401, 403, any answer under 500),
+     false when the engine did not answer in time, broke, or said something unreadable. A start that throws is unknown.
+     The errors that leave nothing begun are the listed ones, so a new kind of error is unknown until it is listed.
+  2. **Which connection is ours:** the organization's `managed_servers` row that names it and is not retired. None is
+     a customer's own engine and starts with no lease; two are a contradiction, and nothing starts.
+  3. **A journal that cannot answer lets nothing start** (`err.unexpected`, told to the tracker), and the lease it may
+     have written is let go, since nothing went under it. Failing open would start work on a server already handed
+     over, the one thing the fence is for.
+  4. **The automation waits an hour on a held server and counts no try.** The handover may be called off, and counting
+     would stop the video's job for good on the third hour. A journal that cannot answer is a passing failure like any
+     other and is counted.
+  5. **The switch is `OPS_START_FENCE`, on only at `1`, and of its own:** tied to `OPS_COMMAND_KEY`, rotating that key
+     away would have turned the fence off without a word. The step that reports a frozen intake reads the same switch,
+     so no freeze is ever reported by a product whose doors take no lease.
+  6. **A source test holds every door to it** (`src/test/fenced-starts.test.ts`): a call that starts or changes work on
+     an engine and does not stand inside a function handed to `startFenced` fails, whichever file it is in.
+  - Rejected: a decorator over the engine's port (it cannot see whether the run's row was kept, which is what settles
+    a lease); `open` and `close` as two calls at each door (a door that returns early between them leaves its lease
+    behind, which is most of what six doors would get wrong); the lease around the writing of the hook lines too (up to
+    twelve minutes of a fifteen-minute lease on calls to a model, holding a freeze for work that starts nothing). An
+    upload of a video's file into a run already started takes no lease: it starts nothing new.

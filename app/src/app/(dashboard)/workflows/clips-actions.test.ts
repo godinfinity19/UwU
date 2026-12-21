@@ -7,6 +7,7 @@ import type { MemberRole } from '@/lib/org/types';
 import type { ProgressReport } from '@/lib/progress/model';
 import { isolate } from '@/lib/text';
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { leasesTaken, runOnOurServer } from '@/test/start-journal';
 
 /**
  * The clips actions at their boundary: an in-memory Supabase plays the database and records every query with
@@ -193,6 +194,7 @@ beforeEach(() => {
   state.engine.hasRunWorkflow.mockResolvedValue({ ok: true, value: true });
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -320,6 +322,28 @@ describe('setUpClips', () => {
     expect(await setUpClips(CONN)).toEqual({ ok: false, key: 'engine.err.forbidden', params: { detail: isolate('missing scope credential:update') } });
     expect(writes()).toHaveLength(0);
     expect(state.published).toEqual([]);
+  });
+
+  it('writes the key under the server’s lease on a server the company runs, and nothing once its handover has begun', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    runOnOurServer(state.db, ORG, CONN);
+    state.engine.setRunKey.mockImplementationOnce(async () => {
+      expect(leasesTaken(state.db)).toEqual([{ kind: 'change', outcome: null }]);
+      return { ok: true, value: undefined };
+    });
+    expect((await setUpClips(CONN)).ok).toBe(true);
+    state.engine.setRunKey.mockResolvedValueOnce(refusal({ kind: 'forbidden', detail: 'scope' }));
+    await setUpClips(CONN);
+    state.engine.setRunKey.mockResolvedValueOnce(refusal({ kind: 'unreachable', detail: 'timed out' }));
+    await setUpClips(CONN);
+    expect(leasesTaken(state.db).map((lease) => lease.outcome)).toEqual(['settled', 'settled', 'unknown']);
+
+    state.engine.setRunKey.mockClear();
+    const before = writes().length;
+    runOnOurServer(state.db, ORG, CONN, 'held');
+    expect(await setUpClips(CONN)).toEqual({ ok: false, key: 'err.handover' });
+    expect(state.engine.setRunKey).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(before);
   });
 
   it('writes nothing when the installs cannot be read: a second install would be made beside the one kept', async () => {
@@ -802,6 +826,60 @@ describe('startClips', () => {
 
     expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: true, value: { runId: RUN } });
     expect(logged.mock.calls.map((args) => args.join(' '))).toEqual([expect.stringContaining('what a run was asked to do')]);
+  });
+
+  describe('on a server the company runs (ADR-199)', () => {
+    beforeEach(() => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      runOnOurServer(state.db, ORG, CONN);
+    });
+
+    it('starts the run under the server’s lease, and settles it once the run’s row is kept', async () => {
+      state.engine.askToStart.mockImplementation(async () => {
+        expect(leasesTaken(state.db)).toEqual([{ kind: 'run', outcome: null }]);
+        return answer({ runId: '42' });
+      });
+      state.db.functions.ops_start_close = () => {
+        expect(state.db.tables.workflow_runs).toHaveLength(1);
+        return { data: 'closed', error: null };
+      };
+
+      expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
+
+      expect(leasesTaken(state.db)).toEqual([{ kind: 'run', outcome: 'settled' }]);
+      expectEveryQueryScoped();
+    });
+
+    it('starts nothing once the server’s handover has begun, and says so', async () => {
+      runOnOurServer(state.db, ORG, CONN, 'held');
+
+      expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: false, key: 'err.handover' });
+
+      expect(state.engine.askToStart).not.toHaveBeenCalled();
+      expect(writes()).toHaveLength(0);
+      expect(state.published).toEqual([]);
+    });
+
+    it('settles the lease of a start the engine refused, and keeps as unknown one it never answered', async () => {
+      state.engine.askToStart.mockResolvedValueOnce(refusal({ kind: 'forbidden', detail: 'wrong' }));
+      await startClips(INSTALL, LINK, MINE);
+      state.engine.askToStart.mockResolvedValueOnce(refusal({ kind: 'unreachable', detail: 'timed out' }));
+      await startClips(INSTALL, LINK, MINE);
+
+      expect(leasesTaken(state.db)).toEqual([
+        { kind: 'run', outcome: 'settled' },
+        { kind: 'run', outcome: 'unknown' },
+      ]);
+    });
+
+    it('keeps the lease as unknown when the run started and its row could not be kept', async () => {
+      state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+      state.db.failures['workflow_runs:insert'] = { code: '57014', message: 'timed out' };
+
+      expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(false);
+
+      expect(leasesTaken(state.db)).toEqual([{ kind: 'run', outcome: 'unknown' }]);
+    });
   });
 
   it('says what the start door said in words of its own, the engine’s only to the server’s log, and keeps nothing', async () => {

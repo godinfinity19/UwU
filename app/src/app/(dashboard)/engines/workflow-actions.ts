@@ -5,6 +5,7 @@ import { isEngineWorkflowId, type EngineError, type EngineWorkflowGraph, type En
 import { engineErrorMessage } from '@/lib/engines/errors';
 import { isBuiltEngine, type BuiltEngineId, type EngineId } from '@/lib/engines/registry';
 import type { MessageKey } from '@/lib/messages';
+import { startFenced, tookNothing } from '@/lib/ops/start-fence';
 
 import { engineFailure, reachConnection, session } from './access';
 
@@ -97,12 +98,15 @@ export async function setEngineWorkflowActive(connectionId: string, workflowId: 
   const reached = await reachConnection(s, connectionId);
   if (isFailure(reached)) return reached;
 
-  const res = await reached.adapter.setWorkflowActive(reached.creds, workflowId, active);
-  if (res.ok) return succeed(active ? 'wf.engine.activated' : 'wf.engine.deactivated');
+  return startFenced<ActionResult>({ orgId: s.orgId, connectionId: reached.row.id, kind: 'change' }, async () => {
+    const res = await reached.adapter.setWorkflowActive(reached.creds, workflowId, active);
+    if (res.ok) return { answer: succeed(active ? 'wf.engine.activated' : 'wf.engine.deactivated'), known: true };
+    return { answer: switchRefused(reached.adapter.engine, res.error), known: tookNothing(res.error) };
+  });
+}
 
-  const engine = reached.adapter.engine;
-  if (res.error.kind === 'forbidden' && isBuiltEngine(engine)) {
-    return fail(SWITCH_REFUSED[engine], engineErrorMessage(res.error).params);
-  }
-  return engineFailure(res.error);
+/** Why the engine did not switch: a key that may not, in that engine's words for getting one that may, or its error. */
+function switchRefused(engine: EngineId, error: EngineError): Failure {
+  if (error.kind === 'forbidden' && isBuiltEngine(engine)) return fail(SWITCH_REFUSED[engine], engineErrorMessage(error).params);
+  return engineFailure(error);
 }

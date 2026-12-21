@@ -107,6 +107,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **The doors that start a run or change a workflow take the server's lease first, behind a switch that is off
+  (`W-220` (٣) → `CL-227`, ADR-199 amended).** `startFenced` (`lib/ops/start-fence.ts`) is the one place it happens:
+  starting clips, burning hook lines by hand, the automation's start and its burn, setting the clips up and switching
+  an engine's workflow go through it. On a server we run it opens the lease, starts, and settles it once the run's row
+  is kept or the engine refused, or marks it unknown when no answer says; on a server being handed over nothing is
+  called and the person reads why, and an automation's video waits an hour without losing a try. A customer's own
+  engine takes no lease. `OPS_START_FENCE=1` switches it on; unset, nothing is asked of the database. A source test
+  fails on a door that starts work around it. Publishing's doors come next.
 - **No work starts on a server its handover has begun, and its intake is frozen only once every start allowed before it
   has settled (`W-220` (٣), the product's first step → `CL-226`, ADR-199, migration `0043`).** A door of the product
   takes a lease before it calls a server's engine: `ops_start_open` reads the server's stage under a shared lock on its
@@ -115,7 +123,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   fifteen minutes at most. The door makes the ticket, so an answer lost on its way back is asked for again and is the
   same start. On PostgreSQL 16, twenty starts that arrive while a handover is asked for are all held; with the lock out
   all twenty were allowed and the intake was frozen over one still on its way. 27 guards and three locks or keys broken
-  once, each red. The owner's check is `after-0043.sql`. Applied nowhere, and no door of the product calls it yet.
+  once, each red. The owner's check is `after-0043.sql`. Applied nowhere.
 - **`uwu-ops` conducts every handover that waits on the product, once a minute (`W-220` (٣), the program's part →
   `CL-225`, ADR-198 amended).** A journal lists the servers at the stages that await the product, each with the report
   made at its revision, in one statement and in keyset pages (`Handovers`, on both journals under one contract). A

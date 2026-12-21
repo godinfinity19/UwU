@@ -701,15 +701,17 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   never with a count of its own. A move that stands on the product's part of a handover (on to `draining`, the seal, a
   drain's review) needs the product's report at the revision it moves from (`ops_reports`, `0042`), written only
   through `ops_report`: the door and the trigger answer `unreported` without it, and a caller's event never decides a
-  drain's outcome. A door of the product that starts work on a managed server's engine (a run, a clip read off it to
-  publish, a change to a workflow) takes a lease first under a ticket it makes itself, `ops_start_open` (`0043`), calls
-  nothing on `held`, and settles it with `ops_start_close` after the work's own row is kept, `unknown` when no answer
-  says whether the engine took it: a frozen intake is not reported while a lease is on its way (`starting`). In Rust a
-  move goes only through `Authorities::move_authority`, which reads the authority itself and lets `apply` judge before
-  the door; a journal implements the port and passes `tests/authorities`, and a handover's next step is chosen from the
-  reports by `handover::next` and taken by `handover::conduct`, which `uwu-ops` runs once a minute for every handover
-  that waits on the product (`Conductor`, listed through `Handovers` in one statement). A
-  test that puts DDL on a journal table runs alone (`ME-294`).
+  drain's outcome. A door of the product that starts work on an engine (a run, a clip read off it to publish, a change
+  to a workflow) hands its start to `startFenced` (`app/src/lib/ops/start-fence.ts`), which takes the managed server's
+  lease around it (`ops_start_open`, `ops_start_close`, `0043`) and starts nothing on `held`; the start says `known`
+  only once the work's own row is kept or the engine refused it, since a frozen intake is not reported while a lease is
+  on its way (`starting`). A new call that starts work is added to `STARTS` in `src/test/fenced-starts.test.ts`, and the
+  product's freeze reads the fence's own switch, `OPS_START_FENCE`. In Rust a move goes only through
+  `Authorities::move_authority`, which reads the authority itself and lets `apply` judge before the door; a journal
+  implements the port and passes `tests/authorities`, and a handover's next step is chosen from the reports by
+  `handover::next` and taken by `handover::conduct`, which `uwu-ops` runs once a minute for every handover that waits
+  on the product (`Conductor`, listed through `Handovers` in one statement). A test that puts DDL on a journal table
+  runs alone (`ME-294`).
   The owner's asks reach Rust Ops through a door of their own with `can()` and a fresh sign-in (`W-220`), never as a
   grant of `ops_move` to the server.
 - **Rust Ops runs as one program, `uwu-ops` (ADR-191, ADR-192):** its work is the allocations' desired states

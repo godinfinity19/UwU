@@ -20865,3 +20865,86 @@ entries:
     evidence: >-
       app/src/test/sql/ops-starts.test.ts; scripts/sql-race/ops-journal.sh; ISSUES CL-226.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · the doors that start a run or change a workflow take the server's lease first
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      One adapter, startFenced, takes the server's lease around a door's start and settles it, and the door hands in its
+      start and says whether it is known what came of it. The starts of clips, the burns, the clips' set-up and a
+      workflow's switch go through it, behind OPS_START_FENCE, which is off.
+    why: >-
+      Only the door knows whether its run's row was kept, and six doors each opening and closing a lease by hand would
+      leave one behind on every early return.
+    evidence: >-
+      app/src/lib/ops/start-fence.ts; ADR-199, the amendment of 2026-12-22.
+  - kind: decision
+    what: >-
+      When the journal cannot answer, nothing starts, and an automation's video on a server being handed over waits an
+      hour without losing a try.
+    why: >-
+      A start nobody wrote down could land on a server already handed to its customer, the one thing the fence is for;
+      and a handover may be called off, so counting tries would stop the video's job for good after three hours.
+    evidence: >-
+      app/src/lib/ops/start-fence.test.ts; app/src/lib/automation/conductor.test.ts.
+  - kind: rejected
+    what: >-
+      Tying the fence to OPS_COMMAND_KEY, the key Rust Ops signs with, in place of a switch of its own.
+    why: >-
+      Rotating or removing that key would have turned the fence off without a word, while handovers went on.
+    evidence: >-
+      app/src/lib/env.ts, isStartFenceOn.
+  - kind: rejected
+    what: >-
+      A decorator over the engine's port, so that no door had to change.
+    why: >-
+      The port sees the engine's answer and never whether the run's row was kept, and that is what settles a lease.
+    evidence: >-
+      app/src/lib/runs/keep-run.ts.
+  - kind: deviation
+    what: >-
+      A source test was added that the design did not name. It reads every source file and fails on a call that starts or
+      changes work on an engine outside a function handed to startFenced.
+    why: >-
+      A door added later without the fence would pass every other test, and its work would start on a server being
+      handed over.
+    evidence: >-
+      app/src/test/fenced-starts.test.ts, 8 tests.
+  - kind: mistake
+    what: >-
+      The half of startFenced that settles the lease was written in the same step as the half that refuses, before its
+      tests.
+    why: >-
+      The shape was clear in my head, which is when the rule is needed; the same mistake as ME-296 a day earlier.
+      Breaking each guard shows the tests catch it, not that the behaviour was asked for first.
+    evidence: >-
+      ISSUES ME-298.
+  - kind: mistake
+    what: >-
+      The guard-breaking script called all 50 guards green, because its pattern matched vitest's heading of failed tests
+      in place of the line that counts them. Every run's own output held a heading of one failed test or more.
+    why: >-
+      The script is written anew in a scratch folder each time and reads words meant for a person; the exit code and the
+      JSON reporter are what it should judge by.
+    evidence: >-
+      ISSUES ME-299.
+  - kind: measurement
+    what: >-
+      The register said a run's start is sent again by the network layer when the connection drops. It is sent once since
+      CL-203; what can start a run twice is the automation trying again ten minutes after an engine that did not answer.
+    why: >-
+      The row was written before the change that fixed half of it, and nobody read it against the code then.
+    evidence: >-
+      app/src/lib/engines/http.ts, line 125; ISSUES W-63, corrected.
+  - kind: measurement
+    what: >-
+      29 tests of the fence and 8 of the source; each door's tests red before it was wired (4, 6 and 6 failed); 50 guards
+      broken once, each red; the whole suite, 3290 tests, passed.
+    why: >-
+      A door wired to a fence that is switched off changes nothing anyone can see, so only the tests can show that it
+      holds.
+    evidence: >-
+      ISSUES CL-227.
+```

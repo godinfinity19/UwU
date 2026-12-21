@@ -4,6 +4,7 @@ import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
 import type { MemberRole } from '@/lib/org/types';
 import { buildRunRequest } from '@/lib/templates/content-repost/request';
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { leasesTaken, runOnOurServer } from '@/test/start-journal';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const OTHER_ORG = '99999999-9999-4999-8999-999999999999';
@@ -74,6 +75,7 @@ beforeEach(() => {
   state.engine.askToBurn.mockResolvedValue({ ok: true, value: { runId: '90' } });
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -152,6 +154,47 @@ describe('burnHooks', () => {
     state.db.tables.workflow_runs = [run({ org_id: OTHER_ORG })];
     expect((await burnHooks(RUN, [])).ok).toBe(false);
     expect(state.engine.askAboutRun).not.toHaveBeenCalled();
+  });
+
+  describe('on a server the company runs (ADR-199)', () => {
+    beforeEach(() => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      runOnOurServer(state.db, ORG, CONN);
+    });
+
+    it('burns under the server’s lease, settled once the burn’s row is kept', async () => {
+      state.engine.askToBurn.mockImplementation(async () => {
+        expect(leasesTaken(state.db)).toEqual([{ kind: 'run', outcome: null }]);
+        return { ok: true, value: { runId: '90' } };
+      });
+      state.db.functions.ops_start_close = () => {
+        expect(state.db.tables.workflow_runs).toHaveLength(2);
+        return { data: 'closed', error: null };
+      };
+      expect((await burnHooks(RUN, [])).ok).toBe(true);
+      expect(leasesTaken(state.db)).toEqual([{ kind: 'run', outcome: 'settled' }]);
+    });
+
+    it('burns nothing once the server’s handover has begun', async () => {
+      runOnOurServer(state.db, ORG, CONN, 'held');
+      expect(await burnHooks(RUN, [])).toEqual({ ok: false, key: 'err.handover' });
+      expect(state.engine.askToBurn).not.toHaveBeenCalled();
+      expect(writes()).toEqual([]);
+    });
+
+    it('keeps the lease as unknown when the engine never answered, or the burn’s row could not be kept', async () => {
+      state.engine.askToBurn.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'timed out' } });
+      await burnHooks(RUN, []);
+      state.db.failures['workflow_runs:insert'] = { code: '57014', message: 'timed out' };
+      await burnHooks(RUN, []);
+      expect(leasesTaken(state.db).map((lease) => lease.outcome)).toEqual(['unknown', 'unknown']);
+    });
+
+    it('settles the lease of a burn the engine refused', async () => {
+      state.engine.askToBurn.mockResolvedValueOnce({ ok: false, error: { kind: 'forbidden', detail: 'wrong' } });
+      await burnHooks(RUN, []);
+      expect(leasesTaken(state.db).map((lease) => lease.outcome)).toEqual(['settled']);
+    });
   });
 
   it('scopes every query to the caller’s organisation', async () => {

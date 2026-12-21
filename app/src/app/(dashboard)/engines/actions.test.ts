@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { UrlRefusal } from '@/lib/net/safe-url'
 import type { MemberRole } from '@/lib/org/types'
 import { isolate } from '@/lib/text'
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit'
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase'
+import { leasesTaken, runOnOurServer } from '@/test/start-journal'
 
 /**
  * The engine actions at their boundary: an in-memory Supabase plays the
@@ -100,6 +101,10 @@ beforeEach(() => {
   state.adapter.resolveBaseUrl.mockImplementation((input: string) =>
     /^https?:\/\//.test(input) ? { ok: true, baseUrl: input.replace(/\/+$/, '') } : { ok: false, reason: 'notHttp' },
   )
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
 describe('connectEngine', () => {
@@ -385,6 +390,26 @@ describe('setEngineWorkflowActive', () => {
       key: 'wf.engine.err.forbidden.make',
       params: { detail: isolate('Permission denied') },
     })
+  })
+
+  it('switches under the server’s lease on a server the company runs, and not at all once its handover has begun', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    runOnOurServer(state.db, ORG, CONN)
+    state.adapter.setWorkflowActive.mockImplementationOnce(async () => {
+      expect(leasesTaken(state.db)).toEqual([{ kind: 'change', outcome: null }])
+      return { ok: true, value: undefined }
+    })
+    expect(await setEngineWorkflowActive(CONN, 'abc', true)).toEqual({ ok: true, key: 'wf.engine.activated' })
+    state.adapter.setWorkflowActive.mockResolvedValueOnce({ ok: false, error: { kind: 'forbidden', detail: 'no scope' } })
+    expect(await setEngineWorkflowActive(CONN, 'abc', true)).toMatchObject({ ok: false, key: 'wf.engine.err.forbidden.n8n' })
+    state.adapter.setWorkflowActive.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'timed out' } })
+    expect((await setEngineWorkflowActive(CONN, 'abc', true)).ok).toBe(false)
+    expect(leasesTaken(state.db).map((lease) => lease.outcome)).toEqual(['settled', 'settled', 'unknown'])
+
+    state.adapter.setWorkflowActive.mockClear()
+    runOnOurServer(state.db, ORG, CONN, 'held')
+    expect(await setEngineWorkflowActive(CONN, 'abc', true)).toEqual({ ok: false, key: 'err.handover' })
+    expect(state.adapter.setWorkflowActive).not.toHaveBeenCalled()
   })
 })
 

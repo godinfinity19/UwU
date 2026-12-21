@@ -238,6 +238,15 @@ export function opsCommandKey(): string | null {
   return process.env.OPS_COMMAND_KEY?.trim() || null
 }
 
+/**
+ * Whether the doors that start work on a managed server take its lease first (ADR-199), `OPS_START_FENCE`: off unless
+ * it is `1`, since the leases live in migration 0043 and mean something only once Rust Ops runs. A step that tells
+ * Rust Ops a server's intake is frozen reads this switch too: with the fence off no door has stopped.
+ */
+export function isStartFenceOn(): boolean {
+  return process.env.OPS_START_FENCE === '1'
+}
+
 /* ── the Meta app publishing goes through (ADR-108) ───────────────────────── */
 
 export type MetaSettings =

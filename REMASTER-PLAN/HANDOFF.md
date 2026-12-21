@@ -140,16 +140,22 @@
 >   ticket, so a lost answer is asked for again; kinds are `run`, `publication` and `change`. This replaced the design
 >   written here before it was built (a ticket from the database, the outcomes `started` and `refused`, leases kept
 >   closed). Race `S`. `0043` refuses to run before `0042` (`55000`).
+> - **Since (00:11 Cairo, 2026-12-22):** the start fence's first callers (`CL-227`, ADR-199 amended, no migration):
+>   `startFenced(on, start)` in `app/src/lib/ops/start-fence.ts`, switched on by `OPS_START_FENCE=1` and off today.
+>   `startClips`, `burnHooks`, `setUpClips` (around `setRunKey`), `setEngineWorkflowActive`, and the conductor's
+>   `startStep` and `writeStep` (through `startAndKeep`) go through it. The start returns `{ answer, known }`;
+>   `tookNothing(error)` says whether an engine's error left nothing begun. `src/test/fenced-starts.test.ts` fails on a
+>   start outside it, and `src/test/start-journal.ts` plays the journal's doors in a test.
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The
->   start fence is built (`0043`, `CL-226`). Next, each door that starts work on a server's engine takes its lease, in
->   one adapter (`app/src/lib/ops/`) behind a switch that is off until Rust Ops runs: `startClips` first, then the
->   burn, the automation's conductor, a held publication's clip read, `setUpClips` and a workflow's switch. A
->   connection is one of our servers when a `managed_servers` row names it (`connection_id`); any other takes no lease.
->   The door closes after the work's own row is kept, and `unknown` when the engine's answer never came. Then the
->   Worker's minute reports `intake_frozen` for a server at `handover_requested`, and the drain counts the work in
->   flight and its unknown effects and reports `drained`; `ops_report` first refuses a count under the server's own
+>   start fence is built (`0043`, `CL-226`) and the doors that start a run or change a workflow take its lease
+>   (`CL-227`). Next, publishing's doors, which read a clip off the server: the send by hand (`publishTo`), a held
+>   publication (`startScheduled`, `sendClaimed`), Meta's fetch by address (`clip-fetch.ts`) and the automation's
+>   `sendAll`, under the kind `publication`; first decide what a held publication does on a server being handed over.
+>   Then the Worker's minute, reading the same switch, reports `intake_frozen` for a server at `handover_requested`, and
+>   the drain counts the work in flight and its unknown effects (it asks the engine about them, `W-260`, and ends the
+>   jobs that wait on the server) and reports `drained`; `ops_report` first refuses a count under the server's own
 >   unsettled starts (`W-259`), and is then granted to the server in that migration. Then Rust Ops' steps
 >   after the seal (revoking our access, the customer's setup). Each migration waits for the owner's word as `0035` to `0043` do. The owner's own door for his asks (`can()`, a
 >   fresh sign-in) is a proposal first, since he sees it. `W-245` (past

@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { leasesTaken, runOnOurServer } from '@/test/start-journal';
 
 vi.mock('server-only', () => ({}));
 
@@ -134,6 +135,11 @@ beforeEach(() => {
     [INSTAGRAM]: { id: INSTAGRAM, platform: 'instagram', externalId: '2', name: 'ig', handle: 'ig', token: 't', parentId: PAGE },
     [TIKTOK]: { id: TIKTOK, platform: 'tiktok', externalId: '3', name: 'tt', handle: 'tt', token: 't', parentId: null },
   };
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 function expectEveryQueryScoped(): void {
@@ -309,6 +315,97 @@ describe('advanceJob: make, write and burn', () => {
     state.view.mockResolvedValue(view({ status: 'failed', clips: [] }));
     expect(await advanceJob(ORG, JOB, NOW + WAIT_BURN_MS)).toBe('schedule');
     expect(theJob()).toMatchObject({ step: 'schedule', last_error: 'auto.why.burnFailed' });
+  });
+});
+
+describe('advanceJob: on a server the company runs (ADR-199)', () => {
+  const RUN = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const HOUR = 60 * MINUTE;
+  const unreachable = { ok: false, error: { kind: 'unreachable', detail: 'timed out' } };
+  const refused = { ok: false, error: { kind: 'unauthorized' } };
+  const toWrite = () => {
+    db.current.tables.workflow_runs = [{ id: RUN, org_id: ORG, connection_id: CONN, engine_run_id: '42', status: 'succeeded' }];
+    db.current.tables.automation_jobs = [job({ step: 'write', run_id: RUN })];
+  };
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    runOnOurServer(db.current, ORG, CONN);
+  });
+
+  it('starts a run, and burns its lines, each under the server’s lease and settled once its row is kept', async () => {
+    const underLease = (runId: string) => async () => {
+      expect(leasesTaken(db.current).at(-1)).toEqual({ kind: 'run', outcome: null });
+      return { ok: true, value: { runId } };
+    };
+    state.start.mockImplementation(underLease('42'));
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('make');
+    toWrite();
+    state.burn.mockImplementation(underLease('43'));
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('burn');
+
+    expect(leasesTaken(db.current)).toEqual([
+      { kind: 'run', outcome: 'settled' },
+      { kind: 'run', outcome: 'settled' },
+    ]);
+    expectEveryQueryScoped();
+  });
+
+  it('waits an hour while the server is handed over, counting no try, however often it is asked', async () => {
+    runOnOurServer(db.current, ORG, CONN, 'held');
+    for (let hour = 0; hour < 4; hour += 1) {
+      expect(await advanceJob(ORG, JOB, NOW + hour * HOUR)).toBe('start');
+      expect(theJob()).toMatchObject({ step: 'start', attempts: 0, next_at: new Date(NOW + (hour + 1) * HOUR).toISOString(), last_error: 'err.handover', claimed_until: null });
+    }
+    toWrite();
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('write');
+    expect(theJob()).toMatchObject({ attempts: 0, next_at: new Date(NOW + HOUR).toISOString(), last_error: 'err.handover' });
+
+    expect(state.start).not.toHaveBeenCalled();
+    expect(state.burn).not.toHaveBeenCalled();
+    expect(leasesTaken(db.current).every((lease) => lease.outcome === null)).toBe(true);
+  });
+
+  it('starts once a handover is called off, with nothing left of the wait', async () => {
+    runOnOurServer(db.current, ORG, CONN, 'held');
+    await advanceJob(ORG, JOB, NOW);
+    runOnOurServer(db.current, ORG, CONN);
+    expect(await advanceJob(ORG, JOB, NOW + HOUR)).toBe('make');
+    expect(theJob()).toMatchObject({ attempts: 0, last_error: null });
+  });
+
+  it('tries again by the policy when the journal cannot be asked, and stops the third time', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    db.current.functions.ops_start_open = () => ({ data: null, error: { code: '57014', message: 'timed out' } });
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('start');
+    expect(theJob()).toMatchObject({ attempts: 1, next_at: new Date(NOW + RETRY_AFTER_MS[0]).toISOString(), last_error: 'auto.why.unexpected' });
+    db.current.tables.automation_jobs = [job({ attempts: 2 })];
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('failed');
+    expect(state.start).not.toHaveBeenCalled();
+  });
+
+  it('settles the lease of a start or a burn the engine refused, and keeps as unknown one it never answered', async () => {
+    state.start.mockResolvedValue(refused);
+    await advanceJob(ORG, JOB, NOW);
+    db.current.tables.automation_jobs = [job()];
+    state.start.mockResolvedValue(unreachable);
+    await advanceJob(ORG, JOB, NOW);
+    toWrite();
+    state.burn.mockResolvedValue(refused);
+    await advanceJob(ORG, JOB, NOW);
+    toWrite();
+    state.burn.mockResolvedValue(unreachable);
+    await advanceJob(ORG, JOB, NOW);
+    expect(leasesTaken(db.current).map((lease) => lease.outcome)).toEqual(['settled', 'unknown', 'settled', 'unknown']);
+  });
+
+  it('keeps the lease as unknown when a run or a burn started and its row could not be kept', async () => {
+    db.current.failures['workflow_runs:insert'] = { code: '57014', message: 'timed out' };
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('failed');
+    toWrite();
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('failed');
+    expect(theJob()).toMatchObject({ last_error: 'auto.why.keep' });
+    expect(leasesTaken(db.current).map((lease) => lease.outcome)).toEqual(['unknown', 'unknown']);
   });
 });
 

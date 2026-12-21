@@ -1,9 +1,10 @@
 import 'server-only';
 
 import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
-import type { EngineError } from '@/lib/engines/port';
+import type { EngineError, EngineResult } from '@/lib/engines/port';
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
+import { HANDOVER, startFenced, tookNothing } from '@/lib/ops/start-fence';
 import { reachAccount } from '@/lib/publishing/accounts';
 import { fitsStory } from '@/lib/publishing/options/compose';
 import { SCHEDULE_WINDOW } from '@/lib/publishing/options/limits';
@@ -13,8 +14,8 @@ import { keepRunFor } from '@/lib/runs/keep-run';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { askAboutRun, askToBurn, askToStart, type Door, type RunView } from '@/lib/templates/content-repost/engine';
 import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
-import { buildHooksRequest } from '@/lib/templates/content-repost/hooks';
-import { buildRunRequest } from '@/lib/templates/content-repost/request';
+import { buildHooksRequest, type HooksRequest } from '@/lib/templates/content-repost/hooks';
+import { buildRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
 import { STORY_PLATFORMS } from '@/lib/templates/content-repost/stories';
 import type { AutomationJobRow, AutomationRow, AutomationStep, ChannelVideoRow, WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
 
@@ -46,6 +47,8 @@ export const CLAIM_MS = 12 * 60_000;
 /** How long a run is waited on between two looks, and a burn. */
 export const WAIT_RUN_MS = 3 * 60_000;
 export const WAIT_BURN_MS = 2 * 60_000;
+/** How long a job waits on a server its handover has begun, before it asks to start again. */
+const WAIT_HANDOVER_MS = 60 * 60_000;
 /** When a passing failure is tried again: after 10 minutes, then with the next batch (ADR-139 amendment #1). */
 export const RETRY_AFTER_MS = [10 * 60_000, 60 * 60_000] as const;
 /** How soon a timeline another job holds is tried again. */
@@ -249,6 +252,32 @@ async function keepStatus(orgId: string, run: Pick<WorkflowRunRow, 'id' | 'statu
   else await publishLive(orgId, 'runs');
 }
 
+/** A run started and kept, or what its job does instead. */
+type KeptRun = Pick<WorkflowRunRow, 'id'> | { readonly instead: Values };
+
+/**
+ * Start a run on the customer's server and keep its row, or what the job does instead. On a server the company runs
+ * it goes under the server's lease (ADR-199): once the server's handover has begun the job waits an hour and counts
+ * no try, since the handover may be called off, and one that goes through ends the jobs that wait on its server.
+ */
+async function startAndKeep(
+  job: AutomationJobRow,
+  install: Loaded['install'],
+  request: RunRequest | HooksRequest,
+  nowMs: number,
+  ask: () => Promise<EngineResult<{ runId: string }>>,
+): Promise<KeptRun> {
+  const kept = await startFenced<KeptRun>({ orgId: job.org_id, connectionId: install.connection_id, kind: 'run' }, async () => {
+    const started = await ask();
+    if (!started.ok) return { answer: { instead: retryOrStop(job, nowMs, 'auto.why.engine', passes(started.error)) }, known: tookNothing(started.error) };
+    const row = await keepRunFor(job.org_id, install, started.value.runId, request);
+    return isFailure(row) ? { answer: { instead: stop('auto.why.keep') }, known: false } : { answer: row, known: true };
+  });
+  if (!isFailure(kept)) return kept;
+  if (kept.key === HANDOVER) return { instead: { next_at: at(nowMs + WAIT_HANDOVER_MS), last_error: HANDOVER } };
+  return { instead: retryOrStop(job, nowMs, 'auto.why.unexpected', true) };
+}
+
 // ── the steps ───────────────────────────────────────────────────────────────
 
 /** Start the run of the video on the customer's server, once: its stories or its clips, as the automation makes. */
@@ -272,11 +301,9 @@ async function startStep({ job, automation, video, install, plan }: Loaded, nowM
       ? { format: 'stories' as const, style: plan.stories.style, quality: plan.stories.quality, count: plan.stories.count }
       : { format: 'clips' as const, quality: plan.clips.quality, count: plan.clips.count };
   const destinations = plan.format === 'stories' ? plan.stories.destinations : plan.clips.destinations;
-  const started = await askToStart(door, video.video_id, choices);
-  if (!started.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(started.error));
   const request = buildRunRequest({ videoId: video.video_id, facts: { title: video.title, channel: null }, destinations, ...choices });
-  const kept = await keepRunFor(job.org_id, install, started.value.runId, request);
-  if (isFailure(kept)) return stop('auto.why.keep');
+  const kept = await startAndKeep(job, install, request, nowMs, () => askToStart(door, video.video_id, choices));
+  if (!('id' in kept)) return kept.instead;
   await markWorked(job.org_id, video.video_id, kept.id, at(nowMs));
   await publishLive(job.org_id, 'runs');
   return { step: 'make', run_id: kept.id, attempts: 0, next_at: at(nowMs + WAIT_RUN_MS), last_error: null };
@@ -322,11 +349,9 @@ async function writeStep(loaded: Loaded, nowMs: number): Promise<Values> {
   if (!view.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(view.error));
 
   const { lines } = await writeLinesFor(job.org_id, door, run.engine_run_id, view.value.clips, source);
-  const burn = await askToBurn(door, run.engine_run_id, lines);
-  if (!burn.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(burn.error));
   const request = buildHooksRequest(run.id, lines.map((line) => ({ written: line.hook !== '' })));
-  const kept = await keepRunFor(job.org_id, install, burn.value.runId, request);
-  if (isFailure(kept)) return stop('auto.why.keep');
+  const kept = await startAndKeep(job, install, request, nowMs, () => askToBurn(door, run.engine_run_id, lines));
+  if (!('id' in kept)) return kept.instead;
   await publishLive(job.org_id, 'runs');
   return { step: 'burn', burn_run_id: kept.id, attempts: 0, next_at: at(nowMs + WAIT_BURN_MS), last_error: null };
 }
