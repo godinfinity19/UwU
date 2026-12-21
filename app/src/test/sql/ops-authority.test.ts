@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, type TestUser } from './harness'
+import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
 
 /**
  * Who holds each server Rust Ops manages, kept beside its generation (migration 0039, ADR-182, W-220): the stage of the
@@ -19,6 +19,7 @@ const PERMISSION_DENIED = '42501'
 const INVALID_PARAMETER = '22023'
 const CHECK_VIOLATION = '23514'
 const UNDEFINED_FUNCTION = '42883'
+const NOT_IN_PREREQUISITE_STATE = '55000'
 
 type Move = { from_stage: string; event: string; to_stage: string; grows: number }
 
@@ -422,4 +423,23 @@ describe('who reaches the authority', () => {
     }
     expect(await authorityOf(server)).toEqual({ stage: 'managed', revision: 0, generation: 1 })
   })
+})
+
+describe('migration 0040 itself', () => {
+  // Run before 0039, every statement of 0040 passes, and 0039 after it brings back `ops_advance` and its own trigger
+  // body; the owner applies migrations by hand, so that order is refused out loud instead
+  it('refuses to run before 0039, and changes nothing then', async () => {
+    const early = await freshDatabase({ through: '0038_account_erasure.sql' })
+    const refused = await early.exec(readMigration('0040_ops_authority_diagram.sql')).then(
+      () => 'ran',
+      (error: { code?: string }) => error.code ?? 'no code',
+    )
+    await early.exec('rollback')
+    const advance = await early.query<{ present: boolean }>(
+      `select to_regprocedure('public.ops_advance(uuid, bigint)') is not null as present`,
+    )
+    await early.close()
+    expect(refused).toBe(NOT_IN_PREREQUISITE_STATE)
+    expect(advance.rows).toEqual([{ present: true }])
+  }, 60_000)
 })

@@ -20334,3 +20334,49 @@ entries:
     evidence: >-
       /tmp/w256/npm-test.txt and the Postgres run's output for the session.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · 0040 refuses to run before 0039 (found writing W-256's second-half report)
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      The draft of the slice report, written to the project folder before it was sent, said in its pre-mortem that
+      0040 would fail if applied before 0039. Measured on the harness, it passed: 0040 on a database through 0038
+      answered ok, 0039 after it answered ok, and 0039 had brought back ops_advance and its own trigger body.
+    why: >-
+      Every statement in 0040 is one that does not fail (drop if exists, create or replace, revoke), and plpgsql does
+      not look up what a function body names when the function is made; the claim was written from how it seemed.
+      Filed as ME-293.
+    evidence: >-
+      A throwaway probe under app/src/test/sql, removed after it ran; its result in /tmp/w256/order/result.json, both
+      columns of after-0040.sql false.
+  - kind: decision
+    what: >-
+      0040 checks its prerequisite out loud in its first statement: without public.ops_authority_edges(), made only by
+      0039, it raises object_not_in_prerequisite_state (55000) and changes nothing.
+    why: >-
+      The owner applies migrations by hand in the SQL Editor, so a wrong order is a real case, and here it passes
+      silently and is undone by the next file; a loud refusal is cheaper than a check read later.
+    evidence: >-
+      supabase/migrations/0040_ops_authority_diagram.sql; the test 'refuses to run before 0039, and changes nothing
+      then' in ops-authority.test.ts.
+  - kind: rejected
+    what: >-
+      Leaving the order to the owner's runbook and the check after-0040.sql alone.
+    why: >-
+      Both catch it only after the fact, and only if the check is run after the right file; a migration whose every
+      statement cannot fail gives no other sign.
+    evidence: >-
+      OWNER_TASKS d-66 names the order; after-0040.sql read false in both columns on the probe.
+  - kind: measurement
+    what: >-
+      The new test red before the guard (expected 55000, received ran) and green after; a guard that always fires
+      failed the whole suite at its first fresh database. Then the SQL suite, 22 files and 255 tests, and npm run
+      runtime:test:postgres (races A to P and J to M, the Postgres contract 76, faults 4, end to end 4, the command
+      minute), all green.
+    why: >-
+      A guard is trusted once breaking it each way turns a test red.
+    evidence: >-
+      /tmp/w256/order holds the outputs and the pristine copy the mutation was restored from, checked with cmp.
+```

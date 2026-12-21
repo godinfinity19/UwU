@@ -26,6 +26,17 @@
 
 begin;
 
+-- 0040 changes what 0039 made. Run before it, every statement here would pass, and 0039 would then bring back
+-- `ops_advance` and its own trigger body; that order is refused here, out loud.
+do $$
+begin
+  if to_regprocedure('public.ops_authority_edges()') is null then
+    raise exception '0040 runs after 0039: public.ops_authority_edges() is not there'
+      using errcode = 'object_not_in_prerequisite_state';
+  end if;
+end
+$$;
+
 drop function if exists public.ops_advance(uuid, bigint);
 
 create or replace function public.ops_authority_moves_forward() returns trigger

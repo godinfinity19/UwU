@@ -103,7 +103,8 @@
 >   anywhere): `ops_advance` is dropped, and the trigger on `ops_allocations` takes a change of stage, generation or
 >   revision only as one arrow of the diagram, with its growth and the next revision, whoever writes it; the owner's
 >   hand along an arrow is a last resort the door does not keep. `after-0033.sql` and `after-0039.sql` read true on
->   either side of `0040`. Race `P` holds one hand open while a second arrives.
+>   either side of `0040`. Race `P` holds one hand open while a second arrives. `0040` refuses to run before `0039`
+>   (`55000`), since run before it, it passed and `0039` undid it (`ME-293`).
 > - **Next task:** `W-257`'s first half: `ops_move` refuses `drained` to `sealed` while any of the server's intents is
 >   still `reserved` or `unknown`, counted by the door from the journal's own intents (a new migration, `0041`), not
 >   taken from Rust Ops' word; the export, its other half, is recorded with the drain's own step (`W-220` (٣)). It waits

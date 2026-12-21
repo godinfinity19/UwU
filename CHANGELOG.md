@@ -404,7 +404,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   that arrow's growth and the next revision: the door's moves and the tables' owner's hand alike. `ops_advance`, which
   grew a generation where it stood and which nothing called any more, is dropped. A new owner's check,
   `supabase/checks/after-0040.sql`; the checks after `0033` and `0039` read true once the advance is gone. Race `P`: two
-  hands of the owner on one server at once, the second refused once the first is done.
+  hands of the owner on one server at once, the second refused once the first is done. `0040` refuses to run before
+  `0039` (`55000`): run before it, every statement passed and `0039` then brought back `ops_advance` (`ME-293`).
 - **Every test retires a server's generation as the diagram does, and race `N` catches a door without its lock
   (`W-256`'s first half → `CL-221`, ADR-197 amended).** Where a test called `ops_advance`, it now asks for a handover
   and cancels it through `move_authority` or `ops_move` (`retire`): the journal's, the desired states' and the

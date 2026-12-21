@@ -718,7 +718,8 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
   the diagram, with its growth and the next revision; the owner's hand along an arrow is a last resort the door does
   not keep. The owner's checks after `0033` and `0039` read true on either side of `0040`, and `after-0040.sql` reads
   both rules. Race `P` holds one hand open while a second arrives; under `0039`'s trigger the second took another
-  revision. Thirteen guards broken once, each red.
+  revision. Thirteen guards broken once, each red. `0040` refuses to run before `0039`, which it measured passing
+  silently and being undone (`ME-293`).
 - **2026-12-21 — Every test retires a generation through the diagram, on `claude/new-vision-rust` (`W-256`'s first
   half → `CL-221`, ADR-197 amended; not merged).** A handover asked for and cancelled, through `move_authority` and
   `ops_move`, replaces `ops_advance` in the Rust contracts, the reconciler, the simulation, the Postgres faults, the
