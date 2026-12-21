@@ -3074,3 +3074,41 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   the simulation now gives each controller a clock from two seconds to three hours off the journal's, and without the
   move seed 302 retires an allocation with a server still coming. The doors still judge every lease on the database's
   clock, so the move changes when a controller asks, never what it may write.
+- **Amended 2026-12-21 (the owner's word on the night report's fifth question): the journal checks the database's
+  certificate itself, and no caller hands it a connector.** `connect(settings, tls)` took any `MakeTlsConnect`, so a
+  connector that checks nothing passed as well as one that does, and `sslmode=require` checks no certificate. Two ways
+  in replace it. `connect_verified(settings, root)` reaches the database over TLS only, whatever `sslmode` the settings
+  carry (the adapter sets `require`: tokio-postgres's default, `prefer`, goes on in the clear when a server declines
+  TLS), and checks the server's certificate against the one root it is handed, in PEM, with the system's roots switched
+  off, and against the host the settings name, as libpq's `verify-full` does (`postgres-native-tls` 0.5.3 over
+  `native-tls` 0.2.18 and the system's OpenSSL; TLS 1.2 at least, named so that a change of default cannot lower it).
+  Settings that name no host, or a socket, are refused: the host is the name the certificate must carry (`hostaddr`
+  may still give the address). `connect_local(settings)` reaches the database through a Unix socket only, with no TLS,
+  the one way without a checked certificate. tokio-postgres 0.7.19 parses no `sslmode=verify-…`, so such settings are
+  refused with what to write instead. For production the root is Supabase's `prod-ca-2021.crt`, from the project's
+  database settings ("SSL Configuration"), which Supabase's own guide uses with `verify-full`, on the pooler's host too
+  (`apps/docs/content/guides/platform/ssl-enforcement.mdx`, supabase/supabase `0ceff90b`, read 2026-12-21); it is a
+  public certificate, not a secret.
+  - Rejected: the generic `connect` with `sslmode` checked (the caller's connector stays a way to check nothing,
+    `sharp-edges`); the system's roots with the host name (Supabase signs its servers with its own CA, so they would
+    fail, and with that CA added to them every public CA would be trusted for the name too); a bundle of roots, as
+    libpq's `sslrootcert` takes (the system's whole bundle handed in by mistake would pass; one root costs a CA
+    rotation: the new root must be handed in before Supabase's server presents it, and until then every call is
+    `Unavailable`, which stops the controller and orders nothing); `tokio-postgres-rustls` (no OpenSSL to build
+    against, but not the crate the owner approved).
+  - Held by 53 tests on PostgreSQL 16, whose race cluster now speaks TLS with a throwaway CA and takes over TCP only
+    `uwu_ops`, with TLS (`hostssl`, then `reject`): the 18 contract rules through the socket and again over TLS; a
+    connection over TLS whatever the settings say of `sslmode` (`disable`, `prefer`, `require`, read back from
+    `pg_stat_ssl`); a certificate another root signed, and one issued to another name, refused; a server that declines
+    TLS never spoken to in the clear (a listener that answers `N` hears the SSLRequest and nothing after); exactly one
+    root (none, garbage, two, broken base64); a host required; the local way through a socket only; the `verify-full`
+    hint. Seven guards were broken one at a time and each turned a test red; consulting the system's roots turns red
+    only because the tests' process trusts the throwaway root through `SSL_CERT_FILE`. Untested: the TLS 1.2 floor (no
+    test server offers less).
+  - The feature builds 73 crates on Linux (57 before) and needs OpenSSL's headers and `pkg-config` where it is built
+    (`libssl-dev`). The lock holds 117 crates from crates.io (92 before), all past `cargo-deny` and two weeks old:
+    `openssl` stays at 0.10.82, since 0.10.83 was a day old and the gate of `CL-201` refused it.
+  - Still open in `W-219`: a connection to Supabase itself measured (direct, and the pooler's session port), where the
+    root file lives beside the controller, a login for `uwu_ops`, a fault's detail in a log, the providers' adapters.
+  - Rollback: `git revert` of the commit; the feature is off by default and nothing outside the tests calls the
+    adapter.

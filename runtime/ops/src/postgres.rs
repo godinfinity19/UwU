@@ -9,14 +9,17 @@
 //! answer was lost may have happened. A connection the database ended, or one left behind by a call that ran out of
 //! time, is made again by the next call.
 //!
-//! The settings name the database and the role; they reach it over a network only with `sslmode=require`, and a
-//! Unix socket is the one way without TLS. Whether the server is the one named is the TLS connector's to verify: the
-//! connector given for production verifies its certificate (W-219).
+//! There are two ways in. `connect_verified` reaches the database over TLS only, whatever the settings say of
+//! `sslmode`, and checks the server's certificate against the one root it is given and the host the settings name,
+//! as libpq's `verify-full` does: Supabase's CA, from its database settings, for production. `connect_local` reaches
+//! it through a Unix socket only, the one way without TLS.
 
 use std::fmt;
 use std::future::Future;
 use std::time::Duration;
 
+use native_tls::{Certificate, Protocol, TlsConnector};
+use postgres_native_tls::MakeTlsConnector;
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
@@ -24,7 +27,7 @@ use tokio_postgres::config::{Host, SslMode};
 use tokio_postgres::error::{Severity, SqlState};
 use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::types::{FromSql, ToSql, Type};
-use tokio_postgres::{Client, Config, Error, Row, Socket};
+use tokio_postgres::{Client, Config, Error, NoTls, Row, Socket};
 
 use crate::journal::{
     check_holder, check_lease, check_outcome, check_reservation, snapshot, Attempt, AttemptState, Holder, Journal,
@@ -81,7 +84,8 @@ const REFUSALS: [(SqlState, &str); 4] = [
     ),
 ];
 
-/// The journal on Postgres. `T` makes the TLS connections; `tokio_postgres::NoTls` reaches only a Unix socket.
+/// The journal on Postgres: over TLS with a checked certificate (`MakeTlsConnector`, from `connect_verified`), or
+/// through a Unix socket (`NoTls`, from `connect_local`).
 pub struct PostgresJournal<T> {
     runtime: Runtime,
     link: Link<T>,
@@ -100,24 +104,57 @@ struct Session {
     connection: JoinHandle<Result<(), Error>>,
 }
 
+impl PostgresJournal<MakeTlsConnector> {
+    /// Connects with libpq's settings, `host=… dbname=… user=uwu_ops password=…`, over TLS whatever they say of
+    /// `sslmode`: the server's certificate must chain to `root` alone (one PEM certificate; the system's roots are not
+    /// consulted) and name the host the settings name. Refused when the settings do not parse or name no host to check
+    /// (a Unix socket, an address alone) or when `root` is not one certificate; unavailable when the first connection
+    /// fails, a certificate refused among the reasons, so a controller that cannot reach its journal stops at its start.
+    pub fn connect_verified(settings: &str, root: &[u8]) -> Result<Self, JournalFault> {
+        outside_a_runtime()?;
+        let mut config = parsed(settings)?;
+        if config.get_hosts().is_empty() || !config.get_hosts().iter().all(|host| matches!(host, Host::Tcp(_))) {
+            return Err(JournalFault::Refused(
+                "a checked connection names the database's host, the name its certificate must carry",
+            ));
+        }
+        // `prefer`, the default, goes on without TLS when the server declines it
+        config.ssl_mode(SslMode::Require);
+        let [root] = <[Certificate; 1]>::try_from(Certificate::stack_from_pem(root).unwrap_or_default())
+            .map_err(|_| JournalFault::Refused("the journal trusts one root certificate, in PEM"))?;
+        let tls = TlsConnector::builder()
+            .disable_built_in_roots(true)
+            .add_root_certificate(root)
+            // native-tls 0.2's default, named so that a change of default cannot lower it
+            .min_protocol_version(Some(Protocol::Tlsv12))
+            .build()
+            .map_err(|_| JournalFault::Unavailable)?;
+        Self::open(config, MakeTlsConnector::new(tls))
+    }
+}
+
+impl PostgresJournal<NoTls> {
+    /// Connects through a Unix socket, `host=/var/run/postgresql dbname=… user=uwu_ops`. Refused when the settings do
+    /// not parse or could reach the database over a network; unavailable when the first connection fails.
+    pub fn connect_local(settings: &str) -> Result<Self, JournalFault> {
+        outside_a_runtime()?;
+        let config = parsed(settings)?;
+        if !reaches_only_a_socket(&config) {
+            return Err(JournalFault::Refused(
+                "without a checked certificate the journal is reached only through a Unix socket",
+            ));
+        }
+        Self::open(config, NoTls)
+    }
+}
+
 impl<T> PostgresJournal<T>
 where
     T: MakeTlsConnect<Socket> + Clone,
     T::Stream: Send + 'static,
 {
-    /// Connects with libpq's settings, `host=… dbname=… user=uwu_ops password=… sslmode=require`. Refused when they do
-    /// not parse or would reach the database over a network without TLS; unavailable when the first connection fails,
-    /// so a controller that cannot reach its journal stops at its start.
-    pub fn connect(settings: &str, tls: T) -> Result<Self, JournalFault> {
-        outside_a_runtime()?;
-        let mut config: Config = settings
-            .parse()
-            .map_err(|_| JournalFault::Refused("the journal's settings do not parse"))?;
-        if !reaches_only_a_socket(&config) && config.get_ssl_mode() != SslMode::Require {
-            return Err(JournalFault::Refused(
-                "the journal is reached over a network only with sslmode=require",
-            ));
-        }
+    /// Makes the first connection, so that a journal exists only once its database answered.
+    fn open(mut config: Config, tls: T) -> Result<Self, JournalFault> {
         if config.get_application_name().is_none() {
             config.application_name(APPLICATION);
         }
@@ -338,6 +375,17 @@ fn outside_a_runtime() -> Result<(), JournalFault> {
         )),
         Err(_) => Ok(()),
     }
+}
+
+/// libpq's settings as tokio-postgres reads them, which knows `sslmode` disable, prefer and require only.
+fn parsed(settings: &str) -> Result<Config, JournalFault> {
+    settings.parse().map_err(|_| {
+        JournalFault::Refused(if settings.contains("sslmode=verify") {
+            "write sslmode=require or leave it out: a checked connection verifies the certificate itself"
+        } else {
+            "the journal's settings do not parse"
+        })
+    })
 }
 
 /// True when every way the settings name reaches the database through a Unix socket, the one way without TLS.

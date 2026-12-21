@@ -1,28 +1,53 @@
 //! The journal's contract (`tests/contract`) on Postgres with migration 0033 applied (ADR-188), as Rust Ops' own role,
-//! and what only a real database shows: settings that would reach it over the network without TLS, a connection that
-//! drops, a lock another session holds, and controllers that reserve the same intent at once.
+//! through a Unix socket and again over TLS with the server's certificate checked, and what only a real database
+//! shows: settings that would reach it over the network without a checked certificate, a connection that drops, a
+//! lock another session holds, and controllers that reserve the same intent at once.
 //!
-//! `scripts/sql-race/ops-journal.sh` runs them: it boots a throwaway cluster and names it in `UWU_OPS_TEST_DATABASE`
-//! (its socket folder and database, no role).
+//! `scripts/sql-race/ops-journal.sh` runs them: it boots a throwaway cluster and names its socket folder and database
+//! in `UWU_OPS_TEST_DATABASE`; its TCP address, which takes TLS only, in `UWU_OPS_TEST_TLS_DATABASE`; the root that
+//! signed the server's certificate (issued to `localhost`) in `UWU_OPS_TEST_ROOT`, and a root that did not in
+//! `UWU_OPS_TEST_OTHER_ROOT`.
 #![cfg(feature = "postgres")]
 
 #[macro_use]
 mod contract;
 
+use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
 use contract::{Bench, LEASE};
+use postgres_native_tls::MakeTlsConnector;
 use tokio::runtime::{Builder, Runtime};
+use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::types::ToSql;
-use tokio_postgres::{Client, NoTls};
+use tokio_postgres::{Client, NoTls, Socket};
 use uwu_ops::{
     AllocationId, CommandKind, Generation, Holder, Intent, Journal, JournalFault, PostgresJournal, Reservation,
 };
 
-fn database() -> String {
-    std::env::var("UWU_OPS_TEST_DATABASE")
+/// A root certificate whose key was thrown away when it was made (2026-12-21): it parses, and signs nothing.
+const PARSE_ONLY_ROOT: &str = "-----BEGIN CERTIFICATE-----
+MIIBtDCCAVmgAwIBAgIUA+i4o4jC7812cSjyXDUz7QXqBJAwCgYIKoZIzj0EAwIw
+JzElMCMGA1UEAwwcdXd1LW9wcyBwYXJzZS1vbmx5IHRlc3Qgcm9vdDAeFw0yNjEy
+MjEwMDA1MTlaFw0zNjEyMTgwMDA1MTlaMCcxJTAjBgNVBAMMHHV3dS1vcHMgcGFy
+c2Utb25seSB0ZXN0IHJvb3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATDQeIN
+qfXdpYKGqxFGmfAdTcSXbad7l5u0/N92PUAnEB2Clgk8gAdJhESA+ODZ5l7p1pSM
+5tejOhnt0fOxGGWfo2MwYTAdBgNVHQ4EFgQU6P2JrTGuEPd3sn/nc6bYegndDp8w
+HwYDVR0jBBgwFoAU6P2JrTGuEPd3sn/nc6bYegndDp8wDwYDVR0TAQH/BAUwAwEB
+/zAOBgNVHQ8BAf8EBAMCAQYwCgYIKoZIzj0EAwIDSQAwRgIhALMVDIkUaCJQBOjz
+5Alx4ymibgsjFEkI9S+kVnSq8dQsAiEAvV5zS7rfFdxX3g021UtYKBn+QCFcmMEN
+rZOR6gY5ObQ=
+-----END CERTIFICATE-----
+";
+
+fn environment(name: &str) -> String {
+    std::env::var(name)
         .unwrap_or_else(|_| panic!("run scripts/sql-race/ops-journal.sh: it boots the Postgres these tests need"))
+}
+
+fn database() -> String {
+    environment("UWU_OPS_TEST_DATABASE")
 }
 
 fn as_ops(application: &str) -> String {
@@ -30,7 +55,25 @@ fn as_ops(application: &str) -> String {
 }
 
 fn journal(application: &str) -> PostgresJournal<NoTls> {
-    PostgresJournal::connect(&as_ops(application), NoTls).unwrap_or_else(|fault| panic!("connect: {fault:?}"))
+    PostgresJournal::connect_local(&as_ops(application)).unwrap_or_else(|fault| panic!("connect: {fault:?}"))
+}
+
+/// The cluster over TCP as Rust Ops, its host named `host`: what the TLS check compares with the certificate.
+fn tls_as_ops(host: &str, application: &str) -> String {
+    format!(
+        "host={host} {} user=uwu_ops application_name={application}",
+        environment("UWU_OPS_TEST_TLS_DATABASE")
+    )
+}
+
+fn root(name: &str) -> Vec<u8> {
+    let path = environment(name);
+    std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+fn verified(application: &str) -> PostgresJournal<MakeTlsConnector> {
+    PostgresJournal::connect_verified(&tls_as_ops("localhost", application), &root("UWU_OPS_TEST_ROOT"))
+        .unwrap_or_else(|fault| panic!("connect: {fault:?}"))
 }
 
 /// The cluster's superuser, for what no door does: a server to adopt, the clock moved under the rows, a lock held.
@@ -80,24 +123,39 @@ impl Admin {
     }
 }
 
-struct Pg {
-    journal: PostgresJournal<NoTls>,
+struct Pg<T> {
+    journal: PostgresJournal<T>,
     admin: Admin,
     server: AllocationId,
 }
 
-fn postgres() -> Pg {
+fn bench<T>(mut journal: PostgresJournal<T>) -> Pg<T>
+where
+    T: MakeTlsConnect<Socket> + Clone,
+    T::Stream: Send + 'static,
+{
     let admin = Admin::connect();
     let server = admin.server();
-    let mut journal = journal("ops-contract");
     assert_eq!(journal.adopt(&server), Ok(Some(Generation(1))));
     Pg { journal, admin, server }
 }
 
-impl Bench for Pg {
-    type Journal = PostgresJournal<NoTls>;
+fn postgres() -> Pg<NoTls> {
+    bench(journal("ops-contract"))
+}
 
-    fn journal(&mut self) -> &mut PostgresJournal<NoTls> {
+fn postgres_over_tls() -> Pg<MakeTlsConnector> {
+    bench(verified("ops-contract-tls"))
+}
+
+impl<T> Bench for Pg<T>
+where
+    T: MakeTlsConnect<Socket> + Clone,
+    T::Stream: Send + 'static,
+{
+    type Journal = PostgresJournal<T>;
+
+    fn journal(&mut self) -> &mut PostgresJournal<T> {
         &mut self.journal
     }
 
@@ -139,16 +197,24 @@ impl Bench for Pg {
 
 journal_contract!(postgres());
 
+/// The same rules with every call over TLS, the server's certificate checked against the root it was given.
+mod over_tls {
+    use super::*;
+
+    journal_contract!(postgres_over_tls());
+}
+
 #[test]
-fn refuses_settings_that_would_reach_the_database_over_the_network_without_tls() {
+fn reaches_through_a_unix_socket_only_when_no_certificate_is_checked() {
     for settings in [
         "host=127.0.0.1 user=uwu_ops sslmode=disable",
         "host=db.example.com user=uwu_ops sslmode=prefer",
+        "host=db.example.com user=uwu_ops sslmode=require",
         "hostaddr=127.0.0.1 user=uwu_ops",
         "host=/tmp hostaddr=127.0.0.1 user=uwu_ops sslmode=disable",
         "user=uwu_ops",
     ] {
-        let answer = PostgresJournal::connect(settings, NoTls).map(|_| ());
+        let answer = PostgresJournal::connect_local(settings).map(|_| ());
         assert!(
             matches!(answer, Err(JournalFault::Refused(_))),
             "{settings}: {answer:?}"
@@ -157,9 +223,76 @@ fn refuses_settings_that_would_reach_the_database_over_the_network_without_tls()
 }
 
 #[test]
-fn lets_settings_that_require_tls_try_the_network() {
-    let answer = PostgresJournal::connect("host=127.0.0.1 port=1 user=uwu_ops sslmode=require", NoTls).map(|_| ());
+fn checks_a_certificate_only_against_a_host_it_can_name() {
+    for settings in [
+        "host=/tmp user=uwu_ops",
+        "host=localhost,/tmp user=uwu_ops",
+        "hostaddr=127.0.0.1 port=1 user=uwu_ops",
+        "user=uwu_ops",
+    ] {
+        let answer = PostgresJournal::connect_verified(settings, PARSE_ONLY_ROOT.as_bytes()).map(|_| ());
+        assert!(
+            matches!(answer, Err(JournalFault::Refused(_))),
+            "{settings}: {answer:?}"
+        );
+    }
+}
+
+#[test]
+fn trusts_exactly_one_root_certificate() {
+    let two = format!("{PARSE_ONLY_ROOT}{PARSE_ONLY_ROOT}");
+    let broken = PARSE_ONLY_ROOT.replace("MIIBtDCC", "MIIBtD!!");
+    for root in [&b""[..], b"not a certificate", two.as_bytes(), broken.as_bytes()] {
+        let answer = PostgresJournal::connect_verified("host=localhost hostaddr=127.0.0.1 port=1 user=uwu_ops", root)
+            .map(|_| ());
+        assert!(
+            matches!(answer, Err(JournalFault::Refused(_))),
+            "{}: {answer:?}",
+            String::from_utf8_lossy(root)
+        );
+    }
+}
+
+#[test]
+fn lets_a_checked_connection_try_the_network() {
+    let answer = PostgresJournal::connect_verified(
+        "host=localhost hostaddr=127.0.0.1 port=1 user=uwu_ops",
+        PARSE_ONLY_ROOT.as_bytes(),
+    )
+    .map(|_| ());
     assert_eq!(answer, Err(JournalFault::Unavailable));
+}
+
+#[test]
+fn never_speaks_without_tls_to_a_server_that_refuses_it() {
+    let refusing = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("listen: {e}"));
+    let port = refusing
+        .local_addr()
+        .map(|a| a.port())
+        .unwrap_or_else(|e| panic!("port: {e}"));
+    let heard = std::thread::spawn(move || {
+        let (mut stream, _) = refusing.accept().unwrap_or_else(|e| panic!("accept: {e}"));
+        let mut request = [0_u8; 8];
+        stream.read_exact(&mut request).unwrap_or_else(|e| panic!("read: {e}"));
+        stream.write_all(b"N").unwrap_or_else(|e| panic!("write: {e}"));
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap_or_else(|e| panic!("timeout: {e}"));
+        let mut after = Vec::new();
+        // the bytes read before a time-out stay in `after`
+        let _ = stream.read_to_end(&mut after);
+        (request, after)
+    });
+    let answer = PostgresJournal::connect_verified(
+        &format!("host=localhost hostaddr=127.0.0.1 port={port} user=uwu_ops sslmode=prefer"),
+        PARSE_ONLY_ROOT.as_bytes(),
+    )
+    .map(|_| ());
+    assert_eq!(answer, Err(JournalFault::Unavailable));
+    let (request, after) = heard.join().unwrap_or_else(|_| panic!("the listener panicked"));
+    // SSLRequest: a length of 8, then the code 80877103
+    assert_eq!(request, [0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f]);
+    assert!(after.is_empty(), "the journal went on without TLS: {after:?}");
 }
 
 #[test]
@@ -170,13 +303,51 @@ fn gives_up_on_a_database_that_never_answers() {
         .map(|a| a.port())
         .unwrap_or_else(|e| panic!("port: {e}"));
     let started = Instant::now();
-    let answer = PostgresJournal::connect(
-        &format!("host=127.0.0.1 port={port} user=uwu_ops sslmode=require"),
-        NoTls,
+    let answer = PostgresJournal::connect_verified(
+        &format!("host=localhost hostaddr=127.0.0.1 port={port} user=uwu_ops"),
+        PARSE_ONLY_ROOT.as_bytes(),
     )
     .map(|_| ());
     assert_eq!(answer, Err(JournalFault::Unavailable));
     assert!(started.elapsed() < Duration::from_secs(20), "{:?}", started.elapsed());
+}
+
+#[test]
+fn reaches_over_tls_whatever_the_settings_say_of_sslmode() {
+    let admin = Admin::connect();
+    for mode in ["disable", "prefer", "require"] {
+        let application = format!("ops-sslmode-{mode}");
+        let settings = format!("{} sslmode={mode}", tls_as_ops("localhost", &application));
+        let mut journal = PostgresJournal::connect_verified(&settings, &root("UWU_OPS_TEST_ROOT"))
+            .unwrap_or_else(|fault| panic!("{mode}: {fault:?}"));
+        assert_eq!(journal.read(&admin.server()), Ok(None), "{mode}");
+        let encrypted = admin.text(
+            "select string_agg(s.ssl::text, ',') from pg_stat_ssl s
+               join pg_stat_activity a using (pid) where a.application_name = $1",
+            &[&application],
+        );
+        assert_eq!(encrypted, "true", "{mode}");
+    }
+}
+
+#[test]
+fn refuses_a_certificate_another_root_signed() {
+    let answer = PostgresJournal::connect_verified(
+        &tls_as_ops("localhost", "ops-other-root"),
+        &root("UWU_OPS_TEST_OTHER_ROOT"),
+    )
+    .map(|_| ());
+    assert_eq!(answer, Err(JournalFault::Unavailable));
+}
+
+#[test]
+fn refuses_a_certificate_issued_to_another_name() {
+    let answer = PostgresJournal::connect_verified(
+        &tls_as_ops("db.example.com", "ops-other-name"),
+        &root("UWU_OPS_TEST_ROOT"),
+    )
+    .map(|_| ());
+    assert_eq!(answer, Err(JournalFault::Unavailable));
 }
 
 #[test]
@@ -190,9 +361,24 @@ fn refuses_a_call_from_a_thread_running_an_async_runtime() {
 }
 
 #[test]
+fn says_what_to_write_for_the_sslmode_libpq_would_verify_with() {
+    let answer =
+        PostgresJournal::connect_verified("host=localhost sslmode=verify-full", PARSE_ONLY_ROOT.as_bytes()).map(|_| ());
+    assert!(
+        matches!(answer, Err(JournalFault::Refused(why)) if why.contains("sslmode=require")),
+        "{answer:?}"
+    );
+}
+
+#[test]
 fn refuses_settings_that_do_not_parse() {
-    let answer = PostgresJournal::connect("host=/tmp port=not-a-port", NoTls).map(|_| ());
-    assert!(matches!(answer, Err(JournalFault::Refused(_))), "{answer:?}");
+    for answer in [
+        PostgresJournal::connect_local("host=/tmp port=not-a-port").map(|_| ()),
+        PostgresJournal::connect_verified("host=localhost port=not-a-port", PARSE_ONLY_ROOT.as_bytes()).map(|_| ()),
+        PostgresJournal::connect_verified("host=localhost sslmode=verify-full", PARSE_ONLY_ROOT.as_bytes()).map(|_| ()),
+    ] {
+        assert!(matches!(answer, Err(JournalFault::Refused(_))), "{answer:?}");
+    }
 }
 
 #[test]
@@ -219,7 +405,7 @@ fn refuses_a_role_that_may_not_use_the_doors() {
         &[],
     );
     let settings = format!("{} user=ops_stranger", database());
-    let mut stranger = PostgresJournal::connect(&settings, NoTls).unwrap_or_else(|fault| panic!("connect: {fault:?}"));
+    let mut stranger = PostgresJournal::connect_local(&settings).unwrap_or_else(|fault| panic!("connect: {fault:?}"));
     let answer = stranger.adopt(&admin.server());
     assert!(matches!(answer, Err(JournalFault::Refused(_))), "{answer:?}");
 }

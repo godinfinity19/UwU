@@ -11,6 +11,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **Rust Ops' journal reaches Postgres over TLS with the server's certificate checked (ADR-188, amended with the
+  owner's word; `W-219`).** `PostgresJournal::connect_verified(settings, root)` speaks TLS only, whatever `sslmode` the
+  settings carry, and accepts the server's certificate only when it chains to the one PEM root it is handed (the
+  system's roots switched off) and names the host the settings name, as libpq's `verify-full`; for production the
+  root is Supabase's `prod-ca-2021.crt`. `connect_local(settings)` reaches a database through a Unix socket only. The
+  generic `connect(settings, tls)`, which took any connector, is gone. New crates under the feature `postgres`:
+  `postgres-native-tls` 0.5.3 and `native-tls` 0.2.18, over the system's OpenSSL. `npm run runtime:test:postgres`
+  now runs its cluster with TLS and the journal's contract twice, through the socket and over TLS.
 - **A push of a branch that changed `runtime/` is stopped when its lock breaks RustSec, a licence or the two-week rule
   (ADR-187, amended; `W-224` → `CL-201`).** `scripts/runtime-deny.mjs` runs from the pre-push hook: cargo-deny 0.22.3
   with `runtime/deny.toml` (advisories, yanked, unmaintained and unsound crates across the graph, four licences, no

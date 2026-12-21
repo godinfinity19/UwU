@@ -7,11 +7,13 @@
 # to fail with the allocation locks taken out (W-218): B then reserved under a dead generation and C reserved a second
 # order after an accepted one.
 #
-# Then Rust Ops' own adapter (ADR-188) runs the journal's contract on the same cluster, signed in as `uwu_ops`, with
-# what only a real database shows: a connection that drops, a lock another session holds, eight controllers at once.
+# Then Rust Ops' own adapter (ADR-188) runs the journal's contract on the same cluster, signed in as `uwu_ops`, through
+# its socket and again over TLS, with what only a real database shows: a connection that drops, a lock another session
+# holds, eight controllers at once, a certificate another root signed or issued to another name. The cluster's TCP
+# address takes `uwu_ops` over TLS only, with a certificate for `localhost` from a root made for this run.
 #
-#   npm run runtime:test:postgres             # needs Postgres 14 or later (initdb, pg_ctl, psql) and cargo; as root, the
-#                                             # `postgres` user
+#   npm run runtime:test:postgres             # needs Postgres 14 or later (initdb, pg_ctl, psql), openssl, node and
+#                                             # cargo; as root, the `postgres` user
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -26,9 +28,31 @@ trap stop EXIT
 
 # UTF-8 as Supabase's databases are: under the default SQL_ASCII a length check counts bytes, not letters.
 "${AS[@]}" "$BIN/initdb" -D "$WORK/data" -A trust -U postgres -E UTF8 --no-locale >/dev/null
-"${AS[@]}" "$BIN/pg_ctl" -D "$WORK/data" -w -o "-k $WORK -c listen_addresses=''" -l "$WORK/pg.log" start >/dev/null
 
-P=(psql -h "$WORK" -U postgres -X -q -At -v ON_ERROR_STOP=1)
+# A root for this run, a certificate it signs for `localhost`, and a second root that signs nothing here. Their keys
+# live in $WORK and go with it.
+T="$WORK/tls"
+mkdir "$T"
+CA=(-x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1
+  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign")
+openssl req "${CA[@]}" -keyout "$T/root.key" -out "$T/root.pem" -subj "/CN=uwu-ops test root" 2>/dev/null
+openssl req "${CA[@]}" -keyout "$T/other.key" -out "$T/other.pem" -subj "/CN=uwu-ops other root" 2>/dev/null
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout "$T/server.key" -out "$T/server.csr" \
+  -subj "/CN=localhost" 2>/dev/null
+printf 'subjectAltName=DNS:localhost\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n' >"$T/server.ext"
+openssl x509 -req -in "$T/server.csr" -CA "$T/root.pem" -CAkey "$T/root.key" -CAcreateserial -days 1 \
+  -extfile "$T/server.ext" -out "$T/server.pem" 2>/dev/null
+chmod 600 "$T/server.key"
+if [ "$(id -u)" = 0 ]; then chown -R postgres "$T"; fi
+# Over TCP only `uwu_ops`, on this database, with TLS; the socket stays as it was
+sed -i -e '1i hostssl race uwu_ops 127.0.0.1/32 trust' -e '1i host all all all reject' "$WORK/data/pg_hba.conf"
+
+PORT=$(node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")
+"${AS[@]}" "$BIN/pg_ctl" -D "$WORK/data" -w -l "$WORK/pg.log" start \
+  -o "-k $WORK -p $PORT -c listen_addresses=127.0.0.1 -c ssl=on -c ssl_cert_file=$T/server.pem -c ssl_key_file=$T/server.key" \
+  >/dev/null
+
+P=(psql -h "$WORK" -p "$PORT" -U postgres -X -q -At -v ON_ERROR_STOP=1)
 "${P[@]}" -d postgres -c "create database race"
 P+=(-d race)
 node -e "const s=require('fs').readFileSync(process.argv[1],'utf8');process.stdout.write(s.match(/const SUPABASE_BASELINE = \`([\s\S]*?)\`/)[1])" \
@@ -70,8 +94,14 @@ expect "C attempt 2 during an accepted settle" "$("${P[@]}" -c "$O select verdic
 wait
 
 # D: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
+# The test process takes the run's root as its system roots too (`SSL_CERT_FILE`, which OpenSSL and native-tls read),
+# so a journal that consulted the system's roots would let a certificate through that its own root did not sign.
 "${P[@]}" -c "alter role uwu_ops login" >/dev/null
-UWU_OPS_TEST_DATABASE="host=$WORK dbname=race" \
+UWU_OPS_TEST_DATABASE="host=$WORK port=$PORT dbname=race" \
+UWU_OPS_TEST_TLS_DATABASE="hostaddr=127.0.0.1 port=$PORT dbname=race" \
+UWU_OPS_TEST_ROOT="$T/root.pem" \
+UWU_OPS_TEST_OTHER_ROOT="$T/other.pem" \
+SSL_CERT_FILE="$T/root.pem" \
   cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features postgres --test postgres_journal \
   || failed=1
 
