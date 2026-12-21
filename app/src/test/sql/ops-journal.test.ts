@@ -253,11 +253,13 @@ describe('who holds the journal', () => {
       'ops_authority_edges',
       'ops_authority_held',
       'ops_authority_moves_forward',
+      'ops_authority_unreported',
       'ops_desire',
       'ops_dispatch_once',
       'ops_generation_only_grows',
       'ops_move',
       'ops_reclaim',
+      'ops_report',
       'ops_reserve',
       'ops_settle',
     ])
@@ -324,6 +326,7 @@ describe('who holds the journal', () => {
       { name: 'ops_authority_moves', reads: true, writes: false },
       { name: 'ops_desires', reads: true, writes: false },
       { name: 'ops_intents', reads: true, writes: false },
+      { name: 'ops_reports', reads: true, writes: false },
     ])
     const doors = await db.query<{ name: string }>(
       `select p.proname as name from pg_proc p

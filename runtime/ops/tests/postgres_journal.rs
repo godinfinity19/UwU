@@ -3,7 +3,8 @@
 //! shows: settings that would reach it over the network without a checked certificate, a connection that drops, a
 //! lock another session holds, and controllers that reserve the same intent at once. The work list's contract
 //! (`tests/desires`) runs on the same database with migration 0036 (ADR-191), and who holds each server
-//! (`tests/authorities`) with migration 0039 (ADR-197), with controllers that move the same server at once.
+//! (`tests/authorities`) with migration 0039 (ADR-197), with controllers that move the same server at once, and the
+//! reports a move stands on with migration 0042 (ADR-198).
 //!
 //! `scripts/sql-race/ops-journal.sh` runs them: it boots a throwaway cluster and names its socket folder and database
 //! in `UWU_OPS_TEST_DATABASE`; its TCP address, which takes TLS only, in `UWU_OPS_TEST_TLS_DATABASE`; the root that
@@ -34,9 +35,9 @@ use tokio::runtime::Builder;
 use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::{NoTls, Socket};
 use uwu_ops::{
-    AllocationId, At, Authorities, AuthorityMoved, CommandKind, DesireWritten, DesiredState, Desires, Event,
-    Generation, Holder, Intent, Journal, JournalFault, JournalPassword, OnJournal, PostgresJournal, Reservation,
-    Unanswered,
+    AllocationId, At, Authorities, AuthorityMoved, CommandKind, DesireWritten, DesiredState, Desires, Event, Export,
+    Fact, Generation, Holder, Intent, Journal, JournalFault, JournalPassword, OnJournal, PostgresJournal,
+    ReportWritten, Reservation, Unanswered,
 };
 
 /// A root certificate whose key was thrown away when it was made (2026-12-21): it parses, and signs nothing.
@@ -226,6 +227,56 @@ impl AuthoritiesBench for PgServers {
 
     fn stranger(&mut self) -> AllocationId {
         DesiresBench::stranger(self)
+    }
+
+    /// Under the server's own organization, as the product's steps will name it, called as the tables' owner: the
+    /// door's one caller until those steps are granted it (W-220).
+    fn report(&mut self, allocation: &AllocationId, seen: u64, fact: Fact) -> ReportWritten {
+        let seen = i64::try_from(seen).unwrap_or(i64::MAX);
+        let (word, unknown, export) = words_of(fact);
+        let answer = self.admin.answer(
+            "select public.ops_report(s.id, s.org_id, $2, $3, $4, $5) from public.managed_servers s
+              where s.id = $1::text::uuid",
+            &[&allocation.0, &seen, &word, &unknown, &export],
+        );
+        match answer.as_deref().map_err(String::as_str) {
+            Ok("written") => ReportWritten::Written,
+            Ok("stale") => ReportWritten::Stale,
+            Ok("unadopted") => ReportWritten::Unadopted,
+            Err("22023") => ReportWritten::Refused,
+            other => panic!("ops_report answered {other:?}"),
+        }
+    }
+}
+
+/// The product's report of `fact` at revision `seen`, which the journal must take.
+fn product_reports(admin: &Admin, server: &AllocationId, seen: u64, fact: Fact) {
+    let seen = i64::try_from(seen).unwrap_or(i64::MAX);
+    let (word, unknown, export) = words_of(fact);
+    let verdict = admin.text(
+        "select public.ops_report(a.server_id, a.org_id, $2, $3, $4, $5) from public.ops_allocations a
+          where a.server_id = $1::text::uuid",
+        &[&server.0, &seen, &word, &unknown, &export],
+    );
+    assert_eq!(verdict, "written", "{fact:?} at revision {seen}");
+}
+
+/// A fact as `ops_report` takes it: its word, a drain's count and its export's word.
+fn words_of(fact: Fact) -> (&'static str, Option<i32>, Option<&'static str>) {
+    match fact {
+        Fact::IntakeFrozen => ("intake_frozen", None, None),
+        Fact::Drained {
+            unknown_effects,
+            export,
+        } => (
+            "drained",
+            Some(i32::try_from(unknown_effects).unwrap_or(i32::MAX)),
+            Some(match export {
+                Export::Verified => "verified",
+                Export::Waived => "waived",
+                Export::Missing => "missing",
+            }),
+        ),
     }
 }
 
@@ -720,6 +771,9 @@ fn keeps_every_move_in_the_words_the_machine_names_it() {
     assert_eq!(ops.adopt(&server), Ok(Some(Generation(1))));
     let mut seen = 0;
     for event in [Event::RequestHandover, Event::IntakeFrozen, Event::Cancel] {
+        if event == Event::IntakeFrozen {
+            product_reports(&admin, &server, seen, Fact::IntakeFrozen);
+        }
         let Ok(AuthorityMoved::Moved(next)) = ops.move_authority(&server, seen, event) else {
             panic!("{event:?} from revision {seen} did not move");
         };

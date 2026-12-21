@@ -85,7 +85,7 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            og-card/ (the share card's template + `npm run og:card`) · eco-factory/ (the
                            hero, ADR-086: factory/ builds it in Blender from code, render.py renders it
                            headless, encode.mjs publishes the still + loop — `npm run eco:hero`; README)
-supabase/migrations/       0001 … 0041 — 0016 is the workspace core (its migration calls them the broker tables), 0033
+supabase/migrations/       0001 … 0042 — 0016 is the workspace core (its migration calls them the broker tables), 0033
                            Rust Ops' journal (ADR-180), 0034 the record of grant events (ADR-189), 0035 the receipt of
                            each order the hosting door passes on (ADR-190), 0036 the desired state of each allocation,
                            Rust Ops' work list (ADR-191), 0037 a new organization once for each request key (ADR-194),
@@ -95,7 +95,9 @@ supabase/migrations/       0001 … 0041 — 0016 is the workspace core (its mig
                            through `ops_move` along the diagram `runtime/ops/tests/contract/authority/moves.txt`
                            holds for both suites, every move kept in `ops_authority_moves` (ADR-197), 0040 every
                            writer of it held to that diagram, one arrow a revision, and `ops_advance` dropped (W-256),
-                           0041 no seal or handover while a command to the provider is unsettled (W-257);
+                           0041 no seal or handover while a command to the provider is unsettled (W-257),
+                           0042 the product's reports of its part of a handover (`ops_reports`, through
+                           `ops_report`), and no freeze, seal or review without the one it stands on (ADR-198);
                            checks/ holds the owner's read-only checks of a migration on production
 scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint, skill-gate) · runtime-deny (the
                            Rust lock against RustSec, licences and the two-week rule, ADR-187) · source-check (rustfmt,
@@ -106,7 +108,8 @@ scripts/                   gates: check-dead-classes · memory-check (+ session-
 runtime/                   Rust (ADR-178), one workspace, `npm run runtime:test`: ops/ is Rust Ops, the controller of the
                            servers we hold (the planner, `reconcile` behind the `Journal` and `Provider` ports, who holds
                            a server, ADR-181/182, moved through the journal's `Authorities` port once `apply` allows
-                           it, ADR-197; every moment typed by its clock, `At<OnJournal>` or `At<OnController>`;
+                           it, ADR-197, and a handover's next step chosen from the product's reports, `handover`,
+                           ADR-198; every moment typed by its clock, `At<OnJournal>` or `At<OnController>`;
                            the journal on Postgres behind the feature `postgres`, ADR-188, over
                            TLS with the server's certificate checked against one root, or through a Unix socket, with
                            its contract and the SQL races in `npm run runtime:test:postgres`; the provider behind the

@@ -11,6 +11,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **The race script's fault tests run one at a time (`ME-294`).** Two of them put a trigger on the journal's table and
+  take it off; on four cores all four ran together, a `drop trigger` waited behind another test's update and queued
+  the broken connection's next read behind it, which met the journal's two-second lock limit (red three runs of
+  three). One lock in `tests/postgres_faults.rs` runs them in turn: green three of three, 20 seconds instead of 15.
 - **A platform tool no longer drops keyboard focus on the page once it answers (`W-253` → `CL-217`).** Its button is
   disabled while it works, which drops focus to the page's body; the answer now gives it back to the button, and on
   the erasure card to the field or to the plan's heading, only when it had fallen.
@@ -398,6 +402,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
 
 ### Changed
+- **A server is frozen, sealed or sent to a review only on what the product reported at the revision it moves from
+  (`W-257`'s second half → `CL-224`, migration `0042`, ADR-198; on the SQL harness and a throwaway Postgres only).**
+  The product writes each fact of its part of a handover through one door, `ops_report(server, org, seen, fact,
+  unknown, export)`: its intake frozen, or its drain with the effects left unknown and the export (`verified`,
+  `waived` or `missing`), kept in `ops_reports` one row per server and revision. `ops_move` answers `unreported`, moving
+  nothing, when the arrow stands on a fact not reported at that revision (to `draining` on the freeze, to `sealed` on
+  a drain with nothing unknown and the export verified or waived, to a review on a drain that left something unknown),
+  and the trigger holds the owner's hand to the same report, so the caller's event no longer decides a drain's
+  outcome. Rust Ops reads the reports (`Reports`, `Fact`, `AuthorityMoved::Unreported`, the memory journal by the same
+  rule) and chooses each step of a handover from them (`handover::next`, pure, and `handover::conduct`, one step: read,
+  decide, move); nothing in `uwu-ops` calls it yet, and nobody but the tables' owner may report until the product's
+  steps are granted the door (`W-220` (٣)). A new owner's check, `supabase/checks/after-0042.sql`, and race `R` on
+  PostgreSQL 16: an export withdrawn while a seal arrives holds the server back (`unreported`), and one withdrawn after
+  the seal is told `stale`. `0042` refuses to run before `0041` (`55000`).
 - **A server is sealed, and handed to its customer, only once every command reserved for it has settled (`W-257`'s
   first half → `CL-223`, migration `0041`, ADR-197 amended; on the SQL harness and a throwaway Postgres only).**
   `ops_move` counts the server's own intents still `reserved` or `unknown` and answers `unsettled`, moving nothing,

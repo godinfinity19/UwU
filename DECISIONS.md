@@ -4065,3 +4065,75 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - **Open:** the export (`W-257`'s other half), and the effects the journal does not hold (a publication still on its
     way on the customer's n8n), which Rust Ops' drain step counts and reports (`W-220` (٣)); `0041` waits for the
     owner's word with `0035` to `0040` (OWNER_TASKS د-٦٦).
+
+## ADR-198: Rust Ops conducts a handover from the facts the product reports to the journal, and the door moves nothing a report does not stand behind
+- Date: 2026-12-21
+- Status: accepted — built on `claude/new-vision-rust` within the owner's standing word of 2026-12-20 on code
+  decisions; migration `0042` has run on the SQL harness and the race script's throwaway Postgres only, and waits for
+  the owner's word with `0035` to `0041` (OWNER_TASKS د-٦٦). `W-220` (٣), its first part (the takeover up to the seal), with
+  `W-257`'s second half; follows ADR-197 and ADR-182, the plan's sequence G (`NewVisionRust/MASTER-PLAN.md` §12).
+- Context: the machine (ADR-182) and its door (ADR-197) say which moves exist and keep them, and nothing in `uwu-ops`
+  sends one. Two of the takeover's facts are not Rust Ops' to know (§6, steps 2 to 4): that the product stopped
+  issuing new work for the server's installations, and what its drain left, the publications and runs whose outcome
+  stayed unknown and the export of the managed server's approved state, verified or waived by the owner. The plan keeps
+  business decisions in TypeScript and infrastructure in Rust Ops (§2), and until now the door took Rust Ops' word for
+  the drain (`W-257`).
+- Decision:
+  1. **The product does its part and reports each fact to the journal; Rust Ops alone moves the authority.** The
+     product converges on the stage it reads: from `handover_requested` it freezes the intake of new work for the
+     server's installations, from `draining` it settles the work in flight, counts what stayed unknown and builds the
+     export or records the owner's waiver, and it writes each fact through `ops_report(server, org, seen, fact,
+     unknown, export)` against the revision it read. Rust Ops reads the authority and the report at its revision,
+     decides the next event (`handover::next`, pure) and sends it through `move_authority`. An orchestrated saga, its
+     orchestrator a process manager: one writer of who holds a server, each fact from the side that knows it, the
+     product level-triggered on the stage instead of answering a call.
+  2. **A report is one row per server and revision (`ops_reports`, `0042`), the latest within its revision:**
+     `intake_frozen`, or `drained` with its count of unknown effects and its export (`verified`, `waived` or
+     `missing`). The door locks the allocation first, as every door of the journal, answers `stale` for a revision that
+     moved and `unadopted` for a server not in the journal under that organisation, and refuses with
+     `invalid_parameter_value` a fact the server's stage does not await. A drain reported again within its revision
+     (its export built later) replaces the first; across revisions the rows stay, so what a seal stood on is kept
+     beside the move that sealed.
+  3. **The door moves nothing a report does not stand behind.** `ops_authority_unreported(server, revision, from, to)`
+     answers `unreported` when an arrow stands on a fact the product has not reported at the revision moved from: to
+     `draining` on its intake frozen, to `sealed` on a drain that left nothing unknown with the export verified or
+     waived, to a review on a drain that left something unknown. `ops_move` asks it after the diagram and before the
+     commands' count (`0041`), and the row's trigger asks it on the arrow, so the owner's hand reports first. A seal
+     now needs two keys, the product's report and Rust Ops' move (dual control): `W-257`'s second half.
+  4. **Nobody but the tables' owner reports yet,** as nobody but that owner desires (`0036`): the server is granted
+     `ops_report` with the product's own steps, after their review, and until then a handover passes
+     `handover_requested` only by the owner's hand. Rust Ops reads the reports as `uwu_ops`; no key a page holds reaches them.
+  5. **Where the planner sends nothing, it says on whom the server waits:** the product (its intake, its drain, the
+     export), the owner (a handover asked, a restore approved, management resumed), a person (a review), or a step of
+     Rust Ops' own not built yet (the company's access revoked, the customer's host verified, a reinstall and its
+     checks). `handover::conduct` is one step on one server, read, decide, move; a door's word (`Stale`, `Unsettled`,
+     `Unreported`) is met by reading again at the next step.
+- Alternatives considered:
+  - **Rust Ops commands the product through a signed door, as it commands the provider (ADR-190):** the freeze and the
+    drain are the product's own long work converging on a stage, not a call answered in seconds, and a second signed
+    wire would carry what the stage already says.
+  - **The product moves the authority itself:** two writers of who holds a server, and any Worker key could seal one,
+    which `W-220` (١) keeps from the server.
+  - **The event carries the facts and the door believes it (ADR-197, decision 4):** the word `W-257` would not trust.
+  - **One report a server, written over across revisions:** the door reads one row either way, and the facts a seal
+    stood on would be lost at the next handover's first report.
+  - **The arrows that stand on a report as a column of `ops_authority_edges()`:** one diagram, but a third value on
+    every row of the file both suites read (`moves.txt`) for three arrows, which one SQL function and one Rust function
+    hold under one contract.
+  - **A word for a fact reported at a stage that does not await it:** a correct caller reports what the stage it read
+    awaits; only a mistaken one meets the error.
+- Consequences:
+  - A seal stands on two keys and on a record of both: the product's report kept at the revision it was written for,
+    beside the move that read it (`ops_authority_moves`). A caller's event no longer decides a drain's outcome; a
+    report the product withdraws before the seal holds the server back (race R), and one it withdraws after is told
+    `stale`.
+  - A report and a move of the same server wait for each other on the allocation's lock, as every door of the journal
+    does; servers do not wait for one another.
+  - Until the product's steps are built and granted `ops_report`, no handover passes `handover_requested` without the
+    owner reporting by hand as the tables' owner, and `uwu-ops` does not call `handover::conduct` yet: both stay in
+    `W-220` (٣). The decision is built and tested on both journals, and nothing runs it.
+  - A report's time is its transaction's (`now()`), as every row the journal keeps. Reports are kept for good with
+    their allocation (`on delete restrict`), which is itself kept for good (ADR-180).
+  - Production gains a table and two functions, and the door's and the trigger's bodies change, all in `0042` with
+    `0035` to `0041` at the owner's word (د-٦٦). Its undo puts back `0041`'s bodies and drops the two functions and the
+    table: a deletion, at the owner's word too.

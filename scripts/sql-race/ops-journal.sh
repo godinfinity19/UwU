@@ -6,7 +6,8 @@
 # doors where the answer depends on its locks and keys, every door called as the role that calls it in production: Rust
 # Ops' own (W-223), the product's server for the hosting door's receipt (0035), or the tables' owner for a desired state
 # (0036, W-236) and for a move made by hand (0040). A generation retires as the diagram retires it, when intake freezes
-# (0039, W-256), and a seal counts the commands still open (0041, W-257). Five were seen to fail with the allocation
+# (0039, W-256), a seal counts the commands still open (0041, W-257), and the freeze and the seal stand on what the
+# product reported (0042, ADR-198). Five were seen to fail with the allocation
 # locks taken out (W-218, W-256): C then reserved a second order after an accepted one, E dispatched an order under the
 # generation the freeze was retiring, F wrote a desired state under it, O reserved under it, and N's twenty failed on
 # the key of the kept moves where each answers `stale` (0039). P failed under 0039's own trigger: the second hand took a
@@ -81,6 +82,12 @@ server() {
   "${P[@]}" -c "$O select public.ops_adopt('$id')" >/dev/null
   echo "$id"
 }
+# The product's report of its part of a handover at a revision (0042, ADR-198), as the tables' owner: the door's one
+# caller until the product's own steps are granted it. The freeze and the seal stand on one.
+report() {
+  "${P[@]}" -c "select public.ops_report(a.server_id, a.org_id, $2, $3) from public.ops_allocations a
+    where a.server_id = '$1'" | grep -qx written || { echo "the report of $3 at revision $2 was not written"; exit 1; }
+}
 failed=0
 expect() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: expected '$3', got '$2'"; failed=1; fi; }
 
@@ -111,6 +118,7 @@ expect "D twenty receipts at once, one dispatch" "$(cat "$WORK"/e.* | sort | uni
 s=$(server)
 "${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 1, 'ops-f', 60)" >/dev/null
 "${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+report "$s" 1 "'intake_frozen', null, null"
 "${P[@]}" -c "$O begin; select public.ops_move('$s', 1, 'intake_frozen', 'draining'); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
 expect "E receipt while intake freezes" "$("${P[@]}" -c "$S select verdict from public.ops_dispatch_once('$s', 1, 'create', 1)")" "stale"
@@ -120,6 +128,7 @@ wait
 # (0036). The door is the owner's alone for now, as this connection is.
 s=$(server)
 "${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+report "$s" 1 "'intake_frozen', null, null"
 "${P[@]}" -c "$O begin; select public.ops_move('$s', 1, 'intake_frozen', 'draining'); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
 expect "F desired state while intake freezes" "$("${P[@]}" -c "select public.ops_desire(s.id, s.org_id, 1, 'running') from public.managed_servers s where s.id = '$s'")" "stale"
@@ -143,6 +152,7 @@ expect "N twenty moves while one is in flight" "$(cat "$WORK"/n.* | sort | uniq 
 # advance, which 0040 dropped, W-256).
 s=$(server)
 "${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+report "$s" 1 "'intake_frozen', null, null"
 "${P[@]}" -c "$O begin; select public.ops_move('$s', 1, 'intake_frozen', 'draining'); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
 expect "O reserve while intake freezes" "$("${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 1, 'ops-o', 60)")" "stale"
@@ -166,7 +176,9 @@ expect "P a second hand while the first moves" \
 # server stays draining.
 s=$(server)
 "${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+report "$s" 1 "'intake_frozen', null, null"
 "${P[@]}" -c "$O select public.ops_move('$s', 1, 'intake_frozen', 'draining')" >/dev/null
+report "$s" 2 "'drained', 0, 'verified'"
 "${P[@]}" -c "$O begin; select verdict from public.ops_reserve('$s', 2, 'create', 1, 'ops-q', 60); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
 sealed=$("${P[@]}" -v VERBOSITY=sqlstate -c "$O select public.ops_move('$s', 2, 'drained', 'sealed')" 2>&1 || true)
@@ -174,6 +186,32 @@ wait
 expect "Q a seal while a command is reserved" \
   "$sealed, $("${P[@]}" -c "select stage from public.ops_allocations where server_id = '$s'")" \
   "unsettled, draining"
+
+# R: the product withdraws its export, from verified to missing, in a transaction held open; a seal from the revision
+# both read arrives meanwhile (0042, ADR-198). It waits for the allocation's lock, then reads the withdrawal:
+# `unreported`, and the server stays draining. Then the other way: a seal holds its transaction open, and a withdrawal
+# from the revision both read waits for it and is told the server moved, so the product knows its word came too late.
+s=$(server)
+"${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+report "$s" 1 "'intake_frozen', null, null"
+"${P[@]}" -c "$O select public.ops_move('$s', 1, 'intake_frozen', 'draining')" >/dev/null
+report "$s" 2 "'drained', 0, 'verified'"
+withdraw="select public.ops_report(a.server_id, a.org_id, 2, 'drained', 0, 'missing') from public.ops_allocations a where a.server_id = '$s'"
+"${P[@]}" -c "begin; $withdraw; select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+sealed=$("${P[@]}" -v VERBOSITY=sqlstate -c "$O select public.ops_move('$s', 2, 'drained', 'sealed')" 2>&1 || true)
+wait
+expect "R a seal while the export is withdrawn" \
+  "$sealed, $("${P[@]}" -c "select stage from public.ops_allocations where server_id = '$s'")" \
+  "unreported, draining"
+report "$s" 2 "'drained', 0, 'verified'"
+"${P[@]}" -c "$O begin; select public.ops_move('$s', 2, 'drained', 'sealed'); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+late=$("${P[@]}" -v VERBOSITY=sqlstate -c "$withdraw" 2>&1 || true)
+wait
+expect "R a withdrawal while the server is sealed" \
+  "$late, $("${P[@]}" -c "select export from public.ops_reports where server_id = '$s' and revision = 2"), $("${P[@]}" -c "select stage from public.ops_allocations where server_id = '$s'")" \
+  "stale, verified, sealed"
 
 # G: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
 # The test process takes the run's root as its system roots too (`SSL_CERT_FILE`, which OpenSSL and native-tls read),

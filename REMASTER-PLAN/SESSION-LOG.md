@@ -20455,3 +20455,193 @@ entries:
     evidence: >-
       app/src/test/sql/ops-journal.test.ts; the outputs under /tmp/w257.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · W-257's second half and Rust Ops' part of W-220 (3), a handover on the product's reports (0042)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The product reports its part of a handover to the journal, and the door moves nothing those reports do not stand
+      behind. A new table, ops_reports, keeps one row per server and revision, written only through
+      ops_report(server, org, seen, fact, unknown, export); a new function, ops_authority_unreported(server, revision,
+      from, to), answers unreported for a move on to draining without the intake frozen, on to sealed without a drain
+      that left nothing unknown and an export verified or waived, and on to needs_review_draining without a drain that
+      left something unknown. ops_move asks it after the diagram and before 0041's count; the trigger on
+      ops_allocations asks it on the arrow and raises 23514. Migration 0042, applied nowhere (ADR-198).
+    why: >-
+      Before it the door took the caller's event as the drain's outcome, drained clean or drained with something
+      unknown, and never saw the export at all, so a bug in Rust Ops or a forged call as uwu_ops could seal a server over
+      an unknown publication or a missing export. The product holds those facts and Rust Ops holds the moves: two keys
+      to one handover, and the journal keeps what each said.
+    evidence: >-
+      supabase/migrations/0042_ops_reports.sql; app/src/test/sql/ops-reports.test.ts (15 tests, red before 0042);
+      DECISIONS.md ADR-198; ISSUES CL-224.
+  - kind: decision
+    what: >-
+      A report is kept per revision of the server's authority: a second report within the revision a drain stands at
+      writes over the first, and every earlier revision's row stays, kept for good with its allocation (on delete
+      restrict).
+    why: >-
+      The door judges a move from the revision its caller saw, so the fact it reads must be the one reported at that
+      revision; a drain reported before a review and a resume must not stand behind the seal after it. The rows are
+      also the record of what the product said at each step.
+    evidence: >-
+      The test that reads what the product reported at each revision, the latest within it, in
+      runtime/ops/tests/journal.rs, on the memory and the Postgres journal.
+  - kind: decision
+    what: >-
+      Rust Ops conducts a handover as an orchestrated saga whose state is the server's authority in the journal.
+      handover::next decides and calls nothing; handover::conduct reads the authority, reads the report at its revision
+      when its stage awaits the product, and sends the event next chooses. A word other than moved is met by reading
+      again at the next step.
+    why: >-
+      The plan makes Rust Ops the one mover of who holds a server, and a planner without I/O can be walked by a seeded
+      simulation against every order its actors take.
+    evidence: >-
+      runtime/ops/src/handover.rs; runtime/ops/tests/handover.rs (10 tests, the simulation among them).
+  - kind: decision
+    what: >-
+      ops_report takes the allocation's row lock (for no key update) before it reads the revision, as ops_move does, so
+      a report and a move of one server never interleave.
+    why: >-
+      A withdrawn export racing a seal must end one of two ways, the seal reading the withdrawal and answering
+      unreported, or the withdrawal told stale because the server moved, never a seal over a withdrawn export.
+    evidence: >-
+      Race R in scripts/sql-race/ops-journal.sh, both orders; without the lock the first answered 'moved, sealed'.
+  - kind: decision
+    what: >-
+      No role may call ops_report yet besides the tables' owner; uwu_ops reads the reports only.
+    why: >-
+      The product's steps that report (its intake frozen, the drain, the export or the owner's waiver) are not built,
+      and the grant to the server goes with them, after their review, in a migration of its own.
+    evidence: >-
+      supabase/migrations/0042_ops_reports.sql (the revokes and the one grant of select); the owner's check
+      supabase/checks/after-0042.sql; ISSUES W-220 (3).
+  - kind: decision
+    what: >-
+      The Postgres fault tests run one at a time, behind a lock in their own file.
+    why: >-
+      Two of them put a trigger on the journal's own table and take it off again, and a drop trigger that waits behind
+      another test's update queues every later read of the table behind it, so a read met the journal's two-second
+      lock limit, a fault none of the tests is about.
+    evidence: >-
+      runtime/ops/tests/postgres_faults.rs (ONE_AT_A_TIME); ISSUES ME-294.
+  - kind: rejected
+    what: >-
+      The product moving who holds the server through a door of its own, its facts sent as moves.
+    why: >-
+      Two movers of one state, and Rust Ops would read moves it did not make; one key could then both report a drain
+      and seal on it, which is the dual control the change exists for.
+    evidence: >-
+      ADR-182 and ADR-197 (Rust Ops alone moves the authority); ADR-198's alternatives.
+  - kind: rejected
+    what: >-
+      A signed request from the product to Rust Ops carrying its facts.
+    why: >-
+      A second wire, a second receipt and a second clock, when the journal already orders both writers on one row and
+      is the authority.
+    evidence: >-
+      ADR-180 (the journal as the authority); ADR-190 (the one signed wire, Rust Ops to the product).
+  - kind: rejected
+    what: >-
+      The event carrying the facts, as ops_move(server, seen, 'drained', to, unknown, export).
+    why: >-
+      It is the caller's word again, the very thing W-257 would not trust.
+    evidence: >-
+      ISSUES W-257's row as filed; ADR-198.
+  - kind: rejected
+    what: >-
+      One report per server, written over across revisions.
+    why: >-
+      A report from before a review would stand behind a move after it, and what was said at each step would be lost.
+    evidence: >-
+      ADR-198; the revision test named in the second decision above.
+  - kind: rejected
+    what: >-
+      A column on the diagram's edges naming the fact each arrow stands on.
+    why: >-
+      Three arrows need a report; one CASE in one function, read by the door and the trigger, is smaller, and the
+      diagram's file stays the diagram alone.
+    evidence: >-
+      supabase/migrations/0042_ops_reports.sql (ops_authority_unreported); runtime/ops/tests/contract/authority/moves.txt
+      unchanged.
+  - kind: rejected
+    what: >-
+      A word of its own for a fact the stage does not await, instead of an error.
+    why: >-
+      A correct product reports only the fact the stage it read awaits, and a late one is told stale since the revision
+      moved; a fact its stage never awaits is a writer's bug, so ops_report raises 22023.
+    evidence: >-
+      app/src/test/sql/ops-reports.test.ts; runtime/ops/src/authority.rs (Fact::is_awaited_at).
+  - kind: deviation
+    what: >-
+      The line revoking ops_report from uwu_ops was taken out of 0042 after the guards were broken.
+    why: >-
+      uwu_ops is a role with no membership and PUBLIC is revoked, so the line granted nothing away; the tests stayed
+      green without it, and a line that guards nothing reads as if it did.
+    evidence: >-
+      ops-reports and ops-journal 35 of 35 and owner-check -t 0042 7 of 7 after the change.
+  - kind: mistake
+    what: >-
+      The Postgres fault tests, written in W-219's slice, ran side by side while two of them change the journal's own
+      table by DDL; the broken connection's next read met the lock limit, three runs of three on four cores.
+    why: >-
+      A test that changes a shared table by DDL takes a lock on the whole table, and a file of tests is measured on as
+      many threads as the machine gives, not one test alone.
+    evidence: >-
+      ISSUES ME-294; alone 5 of 5, on two threads 2 of 2, the read answered Unavailable(LockLimit) after 2.0 s.
+  - kind: mistake
+    what: >-
+      The handover simulation reserved provider commands with attempt numbers from a counter of its own, which passed
+      20, and the journal refused the reservation at seed 0.
+    why: >-
+      A simulation's generator draws every input from the port's own bounds; the journal exports ATTEMPTS.
+    evidence: >-
+      ISSUES ME-295; runtime/ops/tests/handover.rs now draws inside ATTEMPTS and checks Taken and Done.
+  - kind: mistake
+    what: >-
+      The task log's opening stamp was first written ahead of the clock, 18:44 against 18:32, and corrected from date
+      before the commit.
+    why: >-
+      A stamp is read from the clock at the moment it is written, never planned.
+    evidence: >-
+      ISSUES ME-277's new evidence; ROADMAP's task log row.
+  - kind: mistake
+    what: >-
+      The throwaway mutation harness ran several cargo test targets without --no-fail-fast, so one mutation looked
+      caught only by the simulation; run again with the flag, the contract rule was red too.
+    why: >-
+      Cargo stops at the first failing test binary and the rest go unrun without a word.
+    evidence: >-
+      ISSUES ME-276's new evidence.
+  - kind: measurement
+    what: >-
+      The simulation over 600 fixed seeds sealed 494 servers, handed 459 over, sent 217 drains to a review, held a seal
+      for an open command 245 times, told 1,071 late reports stale, refused 1,528 reservations under a retired
+      generation and cancelled 1,039 handovers; each path is held at 100 or more.
+    why: >-
+      A seeded simulation is trusted for the paths it reaches, so the test fails if a change stops it reaching one.
+    evidence: >-
+      The counts from a tagged probe, removed before the commit; the floor in runtime/ops/tests/handover.rs.
+  - kind: measurement
+    what: >-
+      Every guard broken once and seen red. Rust, eleven, with --no-fail-fast over the journal, handover and authority
+      tests; the Postgres adapter, two, over a fresh Postgres; SQL, eighteen on PGlite, one of them row-level security,
+      which only the owner's check sees; the report's lock, by race R answering 'moved, sealed'. Each source restored
+      and compared.
+    why: >-
+      A guard is trusted once breaking it turns a test red.
+    evidence: >-
+      /tmp/mut holds the throwaway scripts; ISSUES CL-224.
+  - kind: measurement
+    what: >-
+      npm test, 286 files and 3,210 tests in 239 s; npm run typecheck and npm run lint clean; npm run runtime:test,
+      261 passed and 1 ignored (the command's one-minute test, which the Postgres script runs), clippy and rustfmt
+      clean; npm run runtime:test:postgres exit 0, races A to R, the Postgres contract 84 of 84, the fault tests 4 of 4
+      in 20 s one at a time, the program end to end 4 of 4 and the one-minute test 1 of 1.
+    why: >-
+      What ships has run its gates on this machine.
+    evidence: >-
+      /tmp/w220-pg2.txt and /tmp/w220-gates hold the outputs.
+```

@@ -1,7 +1,8 @@
 //! The journal on Postgres (ADR-188): one read and migration `0033`'s five doors, called as Rust Ops' own role,
 //! `uwu_ops`, which may do nothing else, the runner's work list, the desired states of migration `0036` (ADR-191),
 //! which that role only reads, and who holds each server (migration `0039`, ADR-197): read, and moved through `ops_move`
-//! once the machine allows the move.
+//! once the machine allows the move, with what the product reported of its part of a handover (migration `0042`,
+//! ADR-198), which that role only reads too.
 //!
 //! The port stays synchronous, since the controller takes one step at a time: the journal owns a runtime for its one
 //! connection and blocks on each call, so it answers a caller on an async runtime's thread with a refusal instead.
@@ -34,12 +35,12 @@ use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::types::{FromSql, ToSql, Type};
 use tokio_postgres::{Client, Config, Error, NoTls, Row, Socket};
 
-use crate::authority::{Authority, Event, Stage};
+use crate::authority::{Authority, Event, Export, Fact, Stage};
 use crate::clock::{At, OnJournal};
 use crate::journal::{
     check_holder, check_lease, check_outcome, check_reservation, judge_move, snapshot, Attempt, AttemptState,
-    Authorities, AuthorityMoved, DatabaseCode, Desires, Holder, Journal, JournalFault, Judged, Reservation, Settle,
-    Snapshot, Ticket, Unanswered,
+    Authorities, AuthorityMoved, DatabaseCode, Desires, Holder, Journal, JournalFault, Judged, Reports, Reservation,
+    Settle, Snapshot, Ticket, Unanswered,
 };
 use crate::password::JournalPassword;
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
@@ -79,6 +80,11 @@ const AUTHORITY: &str = "select a.stage, a.generation, a.revision
    from public.ops_allocations a
   where a.server_id = $1::text::uuid";
 const MOVE: &str = "select public.ops_move($1::text::uuid, $2, $3, $4)";
+
+/// What the product reported at one revision of a server's authority: one row at most (0042).
+const REPORTED: &str = "select r.fact, r.unknown_effects, r.export
+   from public.ops_reports r
+  where r.server_id = $1::text::uuid and r.revision = $2";
 
 /// One page of the work list: the desired states in their servers' order, after the one named when one is. A server's id
 /// is compared as a uuid, whose order is that of the lowercase text Postgres spells it in.
@@ -443,8 +449,21 @@ where
             "stale" => Ok(AuthorityMoved::Stale),
             "unadopted" => Ok(AuthorityMoved::Unadopted),
             "unsettled" => Ok(AuthorityMoved::Unsettled),
+            "unreported" => Ok(AuthorityMoved::Unreported),
             _ => Err(UNREADABLE),
         }
+    }
+}
+
+impl<T> Reports for PostgresJournal<T>
+where
+    T: MakeTlsConnect<Socket> + Clone,
+    T::Stream: Send + 'static,
+{
+    fn reported(&mut self, allocation: &AllocationId, revision: u64) -> Result<Option<Fact>, JournalFault> {
+        let revision = signed(revision)?;
+        let rows = self.call(REPORTED, &[(&allocation.0, Type::TEXT), (&revision, Type::INT8)])?;
+        rows.first().map(fact_in).transpose()
     }
 }
 
@@ -579,6 +598,30 @@ fn authority_in(row: &Row) -> Result<Authority, JournalFault> {
         generation: Generation(unsigned(column(row, 1)?)?),
         revision: unsigned(column(row, 2)?)?,
     })
+}
+
+/// A row of `REPORTED`, in the one shape `ops_reports_shape` allows a fact: any other is not the journal this code knows.
+fn fact_in(row: &Row) -> Result<Fact, JournalFault> {
+    let unknown: Option<i32> = column(row, 1)?;
+    let export: Option<&str> = column(row, 2)?;
+    match (column::<&str>(row, 0)?, unknown, export) {
+        ("intake_frozen", None, None) => Ok(Fact::IntakeFrozen),
+        ("drained", Some(unknown), Some(export)) => Ok(Fact::Drained {
+            unknown_effects: u32::try_from(unknown).map_err(|_| UNREADABLE)?,
+            export: export_of(export)?,
+        }),
+        _ => Err(UNREADABLE),
+    }
+}
+
+/// `ops_reports.export`'s words.
+fn export_of(word: &str) -> Result<Export, JournalFault> {
+    match word {
+        "verified" => Ok(Export::Verified),
+        "waived" => Ok(Export::Waived),
+        "missing" => Ok(Export::Missing),
+        _ => Err(UNREADABLE),
+    }
 }
 
 fn desired_in(row: &Row) -> Result<Desired, JournalFault> {

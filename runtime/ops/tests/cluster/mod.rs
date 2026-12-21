@@ -49,6 +49,21 @@ impl Admin {
             .unwrap_or_else(|| panic!("{sql}: no text"))
     }
 
+    /// The first column of the first row as text, or the database's code when it refuses the statement: a refusal
+    /// by name is a door's answer too.
+    pub fn answer(&self, sql: &str, params: &[&(dyn ToSql + Sync)]) -> Result<String, String> {
+        match self.runtime.block_on(self.client.query(sql, params)) {
+            Ok(rows) => Ok(rows
+                .first()
+                .and_then(|row| row.try_get::<_, String>(0).ok())
+                .unwrap_or_else(|| panic!("{sql}: no text"))),
+            Err(e) => Err(e
+                .code()
+                .map(|code| code.code().to_owned())
+                .unwrap_or_else(|| panic!("{sql}: {e}"))),
+        }
+    }
+
     /// A new server of some organization, not yet in the journal.
     pub fn server(&self) -> AllocationId {
         self.run(

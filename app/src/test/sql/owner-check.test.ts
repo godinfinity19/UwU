@@ -675,6 +675,104 @@ describe('the owner’s check after 0041, a server sealed only once its commands
   }, 300_000)
 })
 
+describe('the owner’s check after 0042, a server handed over on the facts the product reports (ADR-198)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0042.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const DOOR = 'public.ops_report(uuid, uuid, bigint, text, integer, text)'
+  const READ = 'public.ops_authority_unreported(uuid, bigint, text, text)'
+  const BEFORE_A_MOVE = '0042 the door reads the product\'s report before a move'
+  const EVERY_HAND = 'every hand on a server meets the same report'
+  const SHAPE = 'a report carries a drain\'s count and export, and no NULL'
+  const OWNER_ONLY = 'only the owner calls the product\'s door, until its steps come'
+  const READ_BY = 'only the door and the trigger read what a move stands on'
+
+  it('reads true in every column once 0042 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.values(verdict)).toHaveLength(11)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0042 has run', async () => {
+    const verdict = await verdictOf(async () => undefined, '0041_ops_authority_settled.sql')
+    expect(Object.values(verdict)).toHaveLength(11)
+    expect(Object.values(verdict).every((value) => value === false)).toBe(true)
+  }, 60_000)
+
+  it('names a door or a trigger that no longer reads the report, and a trigger that no longer runs', async () => {
+    const door = await verdictOf((db) =>
+      db.exec(`create or replace function public.ops_move(p_server uuid, p_seen bigint, p_event text, p_to text) returns text
+        language sql security definer set search_path = '' as $$ select public.ops_authority_held(p_server, p_to) $$`),
+    )
+    expect(door[BEFORE_A_MOVE]).toBe(false)
+    const loose = await verdictOf((db) =>
+      db.exec(`create or replace function public.ops_authority_moves_forward() returns trigger
+        language plpgsql set search_path = '' as $$
+        begin
+          if public.ops_authority_held(old.server_id, new.stage) is not null then
+            raise exception 'held' using errcode = 'check_violation';
+          end if;
+          return new;
+        end $$`),
+    )
+    expect(loose[EVERY_HAND]).toBe(false)
+    const off = await verdictOf((db) => db.exec('alter table public.ops_allocations disable trigger trg_ops_authority_moves_forward'))
+    expect(off[EVERY_HAND]).toBe(false)
+  }, 180_000)
+
+  it('names a report whose shape a NULL slips past, as a CHECK passes on NULL', async () => {
+    const slips = await verdictOf((db) =>
+      db.exec(`alter table public.ops_reports drop constraint ops_reports_shape;
+        alter table public.ops_reports add constraint ops_reports_shape check (
+          (fact = 'intake_frozen' and unknown_effects is null and export is null)
+          or (fact = 'drained' and unknown_effects >= 0 and export in ('verified', 'waived', 'missing')))`),
+    )
+    expect(slips[SHAPE]).toBe(false)
+    const none = await verdictOf((db) => db.exec('alter table public.ops_reports drop constraint ops_reports_shape'))
+    expect(none[SHAPE]).toBe(false)
+  }, 120_000)
+
+  it('names a door that runs as its caller, or that a key may call', async () => {
+    const invoker = await verdictOf((db) => db.exec(`alter function ${DOOR} security invoker`))
+    expect(invoker["the product's door runs as its owner"]).toBe(false)
+    for (const role of ['service_role', 'uwu_ops', 'anon']) {
+      const caller = await verdictOf((db) => db.exec(`grant execute on function ${DOOR} to ${role}`))
+      expect(caller[OWNER_ONLY], role).toBe(false)
+    }
+  }, 240_000)
+
+  it('names a server or a Rust Ops that may write a report by hand, a Rust Ops that reads none, and a client that reads one', async () => {
+    const server = await verdictOf((db) => db.exec('grant update on public.ops_reports to service_role'))
+    expect(server['the server reads the reports and writes none']).toBe(false)
+    const ops = await verdictOf((db) => db.exec('grant insert on public.ops_reports to uwu_ops'))
+    expect(ops['Rust Ops reads every report and writes none']).toBe(false)
+    const blind = await verdictOf((db) => db.exec('drop policy ops_reports_read_by_ops on public.ops_reports'))
+    expect(blind['Rust Ops reads every report and writes none']).toBe(false)
+    const reader = await verdictOf((db) => db.exec('grant select on public.ops_reports to authenticated'))
+    expect(reader['no client touches the reports']).toBe(false)
+    const unguarded = await verdictOf((db) => db.exec('alter table public.ops_reports disable row level security'))
+    expect(unguarded['0042 every report kept, with row-level security']).toBe(false)
+  }, 300_000)
+
+  it('names what a move stands on read by others, and a report that may outlive its server’s allocation', async () => {
+    for (const role of ['service_role', 'uwu_ops']) {
+      const read = await verdictOf((db) => db.exec(`grant execute on function ${READ} to ${role}`))
+      expect(read[READ_BY], role).toBe(false)
+    }
+    const cascade = await verdictOf((db) =>
+      db.exec(`alter table public.ops_reports drop constraint ops_reports_allocation;
+        alter table public.ops_reports add constraint ops_reports_allocation foreign key (server_id, org_id)
+          references public.ops_allocations (server_id, org_id) on delete cascade`),
+    )
+    expect(cascade["a report is kept with its server's allocation"]).toBe(false)
+  }, 180_000)
+})
+
 describe('every owner’s check', () => {
   // Postgres cuts a name past 63 bytes with a notice alone, so a longer column reads under another name (ME-265)
   it('names each column in 63 bytes at most', () => {

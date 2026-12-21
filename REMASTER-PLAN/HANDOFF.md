@@ -112,18 +112,31 @@
 >   as `AuthorityMoved::Unsettled` (`waits_for_settled_commands`, `journal.rs`), with three new rules in
 >   `tests/authorities`. Race `Q` holds a reservation open while the seal arrives. `0041` refuses to run before `0040`
 >   (`55000`).
-> - **Next task:** `W-220` (٣), the steps in `uwu-ops` that report the authority's events through `move_authority`,
->   the drain first: a drain that hears `Unsettled` settles the open command by a lookup or goes to a person, and
->   `W-257`'s second half (the export, kept in the journal and read by the door) is built with it. Each migration it
->   needs waits for the owner's word as `0035` to `0041` do. The owner's own door for his asks (`can()`, a fresh sign-in) is a
->   proposal first, since he sees it. `W-245` (past
+> - **Since (19:23 Cairo):** `W-257`'s second half and Rust Ops' part of `W-220` (٣) (`CL-224`, ADR-198, migration
+>   `0042`, not applied anywhere): the product reports its part of a handover through `ops_report` (its intake frozen,
+>   or a drain's outcome: how many effects it left unknown and its export, `verified`, `waived` or `missing`), kept in
+>   `ops_reports`, one row per server and revision. `ops_move` answers `unreported`, after the diagram and before
+>   `unsettled`, for a move on to `draining`, `sealed` or `needs_review_draining` that the report at its revision does
+>   not stand behind, and the trigger holds the owner's hand to the same (`23514`): a caller's event no longer decides a
+>   drain's outcome. Until the product's steps are built only the tables' owner may call `ops_report`. Rust Ops reads
+>   the word as `AuthorityMoved::Unreported` and the reports through the port `Reports` (`ReportWritten`);
+>   `handover::next`, which calls nothing, picks a handover's next step from them, and `handover::conduct` takes it. A
+>   simulation over 600 fixed seeds shuffles the product, the owner, Rust Ops and the provider commands against the
+>   memory journal. Race `R` withdraws an export while a seal arrives, both ways round. The Postgres fault tests run one
+>   at a time (`ME-294`). `0042` refuses to run before `0041` (`55000`).
+> - **Next task:** the rest of `W-220` (٣): `uwu-ops` calls `handover::conduct` for every allocation in a stage of a
+>   handover, beside the desires' step and within the minute's budget; a seal that hears `Unsettled` has its open
+>   command settled by a lookup or sent to a person; and the product's own steps (its intake frozen, the drain, the
+>   export or the owner's waiver) report through `ops_report`, granted to the server with them in a migration of its
+>   own. Each migration waits for the owner's word as `0035` to `0042` do. The owner's own door for his asks (`can()`, a
+>   fresh sign-in) is a proposal first, since he sees it. `W-245` (past
 >   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-229` waits on a slice of the
 >   workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
 >   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** the card on building the account erasure next (`PRD-61`, now built on its recommended
 >   option), and its two questions (invitations to the person's address elsewhere; an organization with grant
->   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039`, `0040` and `0041` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
+>   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039` to `0042` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
 >   and the decision on `0034` (د-٦٥); `0037` (د-٦٧, a new
 >   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
 >   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.

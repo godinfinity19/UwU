@@ -1,17 +1,18 @@
-//! A journal held in memory with the rules of migrations `0033_ops_journal.sql`, `0039_ops_authority.sql` and
-//! `0041_ops_authority_settled.sql`, on a clock the caller moves: the dry run's and the simulation's journal, held to
-//! the same contracts as Postgres (`tests/contract`, `tests/desires`, `tests/authorities`).
+//! A journal held in memory with the rules of migrations `0033_ops_journal.sql`, `0039_ops_authority.sql`,
+//! `0041_ops_authority_settled.sql` and `0042_ops_reports.sql`, on a clock the caller moves: the dry run's and the
+//! simulation's journal, held to the same contracts as Postgres (`tests/contract`, `tests/desires`,
+//! `tests/authorities`).
 
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::authority::{Authority, Event, Stage};
+use crate::authority::{Authority, Event, Fact, Stage};
 use crate::clock::{At, OnJournal};
 use crate::journal::{
-    check_holder, check_lease, check_outcome, check_reservation, judge_move, snapshot, waits_for_settled_commands,
-    Attempt, AttemptState, Authorities, AuthorityMoved, DesireWritten, Desires, Holder, Journal, JournalFault, Judged,
-    Reservation, Settle, Snapshot, Ticket,
+    check_holder, check_lease, check_outcome, check_reservation, judge_move, reported_behind, snapshot,
+    waits_for_settled_commands, Attempt, AttemptState, Authorities, AuthorityMoved, DesireWritten, Desires, Holder,
+    Journal, JournalFault, Judged, ReportWritten, Reports, Reservation, Settle, Snapshot, Ticket,
 };
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
 
@@ -40,6 +41,8 @@ pub struct MemoryJournal {
     authorities: HashMap<AllocationId, Authority>,
     /// Each allocation's desired state and the generation it was written under.
     desires: HashMap<AllocationId, (Generation, DesiredState)>,
+    /// What the product reported of each allocation's handover, the latest fact at each revision.
+    reports: HashMap<AllocationId, HashMap<u64, Fact>>,
     attempts: Vec<Attempt>,
 }
 
@@ -49,6 +52,7 @@ impl MemoryJournal {
             clock,
             authorities: HashMap::new(),
             desires: HashMap::new(),
+            reports: HashMap::new(),
             attempts: Vec::new(),
         }
     }
@@ -203,17 +207,23 @@ impl Authorities for MemoryJournal {
         seen: u64,
         event: Event,
     ) -> Result<AuthorityMoved, JournalFault> {
-        let current = self.authorities.get(allocation).copied();
-        Ok(match judge_move(current, seen, event) {
+        let Some(current) = self.authorities.get(allocation).copied() else {
+            return Ok(AuthorityMoved::Unadopted);
+        };
+        Ok(match judge_move(Some(current), seen, event) {
             Judged::Answered(answer) => answer,
-            // one caller at a time: nothing moves the server or reserves for it between the judgement and its door
+            // one caller at a time: nothing moves the server, reports for it or reserves for it between the judgement
+            // and its door
             Judged::Door { next, .. } => {
+                let reported = self.reported_at(allocation, seen);
                 let held = waits_for_settled_commands(next.stage)
                     && self
                         .attempts
                         .iter()
                         .any(|attempt| attempt.intent.allocation == *allocation && attempt.state.is_open());
-                if held {
+                if !reported_behind(current.stage, next.stage, reported) {
+                    AuthorityMoved::Unreported
+                } else if held {
                     AuthorityMoved::Unsettled
                 } else {
                     self.authorities.insert(allocation.clone(), next);
@@ -221,6 +231,37 @@ impl Authorities for MemoryJournal {
                 }
             }
         })
+    }
+}
+
+impl MemoryJournal {
+    /// `ops_report`: a fact of the product's part of a handover, written only at the revision its writer saw and only
+    /// where the server's stage awaits it, over the fact reported before at that revision.
+    pub fn report(&mut self, allocation: &AllocationId, seen: u64, fact: Fact) -> ReportWritten {
+        let Some(authority) = self.authorities.get(allocation) else {
+            return ReportWritten::Unadopted;
+        };
+        if authority.revision != seen {
+            return ReportWritten::Stale;
+        }
+        if !fact.is_awaited_at(authority.stage) {
+            return ReportWritten::Refused;
+        }
+        self.reports.entry(allocation.clone()).or_default().insert(seen, fact);
+        ReportWritten::Written
+    }
+
+    fn reported_at(&self, allocation: &AllocationId, revision: u64) -> Option<Fact> {
+        self.reports
+            .get(allocation)
+            .and_then(|by_revision| by_revision.get(&revision))
+            .copied()
+    }
+}
+
+impl Reports for MemoryJournal {
+    fn reported(&mut self, allocation: &AllocationId, revision: u64) -> Result<Option<Fact>, JournalFault> {
+        Ok(self.reported_at(allocation, revision))
     }
 }
 

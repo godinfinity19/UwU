@@ -4,6 +4,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
+import { reportBehind } from './ops-report'
 
 /**
  * Who holds each server Rust Ops manages, kept beside its generation (migration 0039, ADR-182, W-220): the stage of the
@@ -13,7 +14,8 @@ import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, read
  * draw two diagrams; two moves sent at once were raced on a real Postgres (`npm run runtime:test:postgres`). Since
  * migration 0040 (W-256) the row itself takes no other change, whoever writes it, and no door grows a generation the
  * diagram does not grow. Since migration 0041 (W-257) a server is sealed, or handed to its customer, only once every
- * command reserved for it has settled, counted from the journal's own intents.
+ * command reserved for it has settled, counted from the journal's own intents; since migration 0042 the freeze, the
+ * seal and a drain's review stand on what the product reported (`ops-reports.test.ts`), which a walk here reports first.
  */
 
 const PERMISSION_DENIED = '42501'
@@ -117,9 +119,10 @@ async function move(server: string, seen: number | null, event: string | null, t
   return verdict
 }
 
-/** The moves given, in order, each from the revision the one before left. */
+/** The moves given, in order, each from the revision the one before left, the product reporting what each stands on first. */
 async function walk(server: string, moves: [string, string][]): Promise<void> {
   for (const [index, [event, to]] of moves.entries()) {
+    await reportBehind(db, server, index, event, to)
     const verdict = await move(server, index, event, to)
     if (verdict !== 'moved') throw new Error(`${event} to ${to} at revision ${index}: ${verdict}`)
   }
@@ -258,6 +261,7 @@ describe('a move through the door', () => {
       await walk(server, path)
       const before = await authorityOf(server)
       expect(before?.stage).toBe(edge.from_stage)
+      await reportBehind(db, server, path.length, edge.event, edge.to_stage)
       expect(await move(server, path.length, edge.event, edge.to_stage), `${edge.from_stage} ${edge.event}`).toBe('moved')
       expect(await authorityOf(server)).toEqual({
         stage: edge.to_stage,
@@ -337,7 +341,9 @@ describe('a server sealed and handed to its customer (W-257)', () => {
     await walk(server, LONGEST_LOOP.slice(0, 2))
     const command = await reserve(server, 2)
     expect(command.verdict).toBe('reserved')
-    // the caller says its drain left nothing unknown; the journal holds a command that may still reach the provider
+    // the product reports a drain that left nothing unknown; the journal holds a command that may still reach the
+    // provider, which no report counts
+    await reportBehind(db, server, 2, 'drained', 'sealed')
     expect(await move(server, 2, 'drained', 'sealed')).toBe('unsettled')
     expect(await settle(command, 'unknown')).toBe(true)
     expect(await move(server, 2, 'drained', 'sealed')).toBe('unsettled')
@@ -356,14 +362,15 @@ describe('a server sealed and handed to its customer (W-257)', () => {
     expect((await reserve(server, 1)).verdict).toBe('reserved')
     await walk(server, LONGEST_LOOP.slice(0, 2))
     await walk(beside, LONGEST_LOOP.slice(0, 2))
+    await reportBehind(db, server, 2, 'drained', 'sealed')
+    await reportBehind(db, beside, 2, 'drained', 'sealed')
     expect(await move(server, 2, 'drained', 'sealed')).toBe('unsettled')
     expect(await move(beside, 2, 'drained', 'sealed')).toBe('moved')
   })
 
   it('hands a server to its customer only once every command reserved for it has settled, as the seal grows no generation', async () => {
     const server = await adopted()
-    await walk(server, LONGEST_LOOP.slice(0, 2))
-    expect(await move(server, 2, 'drained', 'sealed')).toBe('moved')
+    await walk(server, [...LONGEST_LOOP.slice(0, 2), ['drained', 'sealed']])
     // 0033 fences a reservation by its generation, and the seal kept it: a command reserved after the seal is taken
     const cancel = await reserve(server, 2, 'cancel')
     expect(cancel.verdict).toBe('reserved')
@@ -385,6 +392,7 @@ describe('a server sealed and handed to its customer (W-257)', () => {
     const server = await adopted()
     await walk(server, LONGEST_LOOP.slice(0, 2))
     expect((await reserve(server, 2)).verdict).toBe('reserved')
+    await reportBehind(db, server, 2, 'drained', 'needs_review_draining')
     expect(await move(server, 2, 'drained', 'needs_review_draining')).toBe('moved')
     expect(await move(server, 3, 'cancel', 'managed')).toBe('moved')
     expect(await authorityOf(server)).toEqual({ stage: 'managed', revision: 4, generation: 3 })
@@ -394,6 +402,7 @@ describe('a server sealed and handed to its customer (W-257)', () => {
     const server = await adopted()
     await walk(server, LONGEST_LOOP.slice(0, 2))
     const command = await reserve(server, 2)
+    await reportBehind(db, server, 2, 'drained', 'sealed')
     expect(await byHand(server, `stage = 'sealed', revision = revision + 1`)).toMatchObject({ ok: false, code: CHECK_VIOLATION })
     expect(
       await attempt(db, `update public.ops_intents set outcome = 'refused', settled_at = now() where id = $1`, [command.intent_id]),
@@ -437,10 +446,12 @@ describe('the authority the table holds', () => {
     expect(await byHand(server, `stage = 'handover_requested', revision = revision + 1`)).toMatchObject({ ok: true })
     // intake freezing grows the generation: the arrow taken without its growth is refused as a skip is
     expect(await byHand(server, `stage = 'draining', revision = revision + 1`)).toMatchObject({ ok: false, code: CHECK_VIOLATION })
+    await reportBehind(db, server, 1, 'intake_frozen', 'draining')
     expect(await byHand(server, `stage = 'draining', generation = generation + 1, revision = revision + 1`)).toMatchObject({ ok: true })
     expect(await authorityOf(server)).toEqual({ stage: 'draining', revision: 2, generation: 2 })
     // the door judges its next move from where the hand left the server, and keeps only its own: the missing
     // revisions say a hand moved it
+    await reportBehind(db, server, 2, 'drained', 'sealed')
     expect(await move(server, 2, 'drained', 'sealed')).toBe('moved')
     expect((await movesOf(server)).map((m) => m.revision)).toEqual([3])
   })

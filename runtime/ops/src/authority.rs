@@ -176,6 +176,41 @@ impl Event {
     }
 }
 
+/// What the product reports of its own part of a handover, against the revision it read (migration `0042`, ADR-198):
+/// the two events that stand on its word, since only it knows its intake and its work in flight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fact {
+    /// No new work is issued for the server's installations.
+    IntakeFrozen,
+    /// Work in flight settled: how many effects stayed unknown, and the export.
+    Drained { unknown_effects: u32, export: Export },
+}
+
+impl Fact {
+    /// Whether the product reports this fact where a server stands at `stage`: its intake frozen while a handover is
+    /// asked, its drain while the server drains. Its door refuses any other (migration `0042`).
+    pub(crate) fn is_awaited_at(self, stage: Stage) -> bool {
+        matches!(
+            (stage, self),
+            (Stage::HandoverRequested, Fact::IntakeFrozen) | (Stage::Draining, Fact::Drained { .. })
+        )
+    }
+
+    /// The event this fact reports.
+    pub fn event(self) -> Event {
+        match self {
+            Fact::IntakeFrozen => Event::IntakeFrozen,
+            Fact::Drained {
+                unknown_effects,
+                export,
+            } => Event::Drained {
+                unknown_effects,
+                export,
+            },
+        }
+    }
+}
+
 /// One server's authority as the canonical database keeps it. `revision` grows with every transition, and an event is
 /// applied only against the revision its sender read (compare-and-set).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,12 +1,13 @@
 //! The port to the durable record of intents. Its rules are migration `0033_ops_journal.sql` (ADR-180), and every
 //! adapter keeps them (`tests/contract`): `MemoryJournal`, and `PostgresJournal` behind the `postgres` feature. The
 //! rules that need no row, and what `read` answers from the rows, are written once here for both, as is how a move of
-//! who holds a server is judged before its door (`Authorities`, migration `0039`, ADR-197; `tests/authorities`).
+//! who holds a server is judged before its door (`Authorities`, migration `0039`, ADR-197; `tests/authorities`) and
+//! which of its moves stand on a fact the product reported (`Reports`, migration `0042`, ADR-198).
 
 use std::fmt;
 use std::ops::RangeInclusive;
 
-use crate::authority::{apply, Authority, Event, Refusal, Stage};
+use crate::authority::{apply, Authority, Event, Export, Fact, Refusal, Stage};
 use crate::clock::{At, OnController, OnJournal};
 use crate::provider::ProviderRef;
 use crate::state::{AllocationId, CommandKind, Desired, Generation, Intent, Outcome, Pending};
@@ -233,6 +234,10 @@ pub enum AuthorityMoved {
     /// hands it to its customer: the caller settles the command (a lookup) or sends the drain to a person. The
     /// journal counts its own commands and takes no caller's count.
     Unsettled,
+    /// The move stands on a fact the product has not reported at the revision seen (migration `0042`): its intake
+    /// frozen, or a drain that left what the move says it left. The caller waits for the product's report; the
+    /// journal reads the report, never the event's own count or export.
+    Unreported,
     /// The machine refuses the event where the server stands, so its door was not asked. Never `StaleRevision`, which
     /// is answered `Stale`.
     Refused(Refusal),
@@ -251,6 +256,27 @@ pub trait Authorities {
         seen: u64,
         event: Event,
     ) -> Result<AuthorityMoved, JournalFault>;
+}
+
+/// How writing the product's report went, the words of `ops_report` (migration `0042`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReportWritten {
+    Written,
+    /// The authority moved since the revision its writer saw: it reads again and decides again.
+    Stale,
+    /// The server is not in the journal.
+    Unadopted,
+    /// The server's stage awaits no such fact: only a mistaken writer meets it, and Postgres' door raises
+    /// `invalid_parameter_value`.
+    Refused,
+}
+
+/// What the product reported of its part of a server's handover, each fact at the revision its writer saw (migration
+/// `0042`, ADR-198). The product writes them; Rust Ops only reads.
+pub trait Reports {
+    /// The latest fact reported at `revision`; none when the product reported nothing there, or the server is not in
+    /// the journal.
+    fn reported(&mut self, allocation: &AllocationId, revision: u64) -> Result<Option<Fact>, JournalFault>;
 }
 
 /// The journal's clock is its own (the database's in Postgres), never the caller's.
@@ -294,6 +320,30 @@ pub(crate) fn judge_move(current: Option<Authority>, seen: u64, event: Event) ->
         (Err(refusal), _) => Judged::Answered(AuthorityMoved::Refused(refusal)),
         (Ok(_), None) => Judged::Answered(AuthorityMoved::Unmoved(current)),
         (Ok(next), Some(word)) => Judged::Door { event: word, next },
+    }
+}
+
+/// Whether `reported`, the product's latest fact at the revision a server moves from, stands behind its move from
+/// `from` to `to` (migration `0042`): the freeze on its intake frozen, a seal on a drain that left nothing unknown with
+/// the export verified or waived, a review on a drain that left something unknown. Every other move stands on none.
+pub(crate) fn reported_behind(from: Stage, to: Stage, reported: Option<Fact>) -> bool {
+    match (from, to) {
+        (Stage::HandoverRequested, Stage::Draining) => reported == Some(Fact::IntakeFrozen),
+        (Stage::Draining, Stage::Sealed) => matches!(
+            reported,
+            Some(Fact::Drained {
+                unknown_effects: 0,
+                export: Export::Verified | Export::Waived
+            })
+        ),
+        (Stage::Draining, Stage::NeedsReview(_)) => matches!(
+            reported,
+            Some(Fact::Drained {
+                unknown_effects: 1..,
+                ..
+            })
+        ),
+        _ => true,
     }
 }
 

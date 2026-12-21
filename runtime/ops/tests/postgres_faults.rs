@@ -12,7 +12,7 @@ use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -22,6 +22,16 @@ use uwu_ops::{
     AllocationId, Authorities, Authority, AuthorityMoved, Event, Generation, Journal, JournalFault, PostgresJournal,
     Stage, Unanswered,
 };
+
+/// The tests run one at a time. Two of them put a trigger on the journal's own table and take it off again, and a `drop
+/// trigger` that waits behind another test's update queues every later read of the table behind it (Postgres grants
+/// locks in order): a read meets the journal's two-second lock limit, a fault none of them is about. Four cores ran all
+/// four together and the broken connection's next read ended that way every time (ME-294).
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+fn alone() -> MutexGuard<'static, ()> {
+    ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn journal(settings: &str) -> PostgresJournal<NoTls> {
     PostgresJournal::connect_local(settings, None).unwrap_or_else(|fault| panic!("connect: {fault:?}"))
@@ -76,6 +86,7 @@ impl<'a> Before<'a> {
 
 #[test]
 fn gives_up_on_a_statement_past_its_limit_and_keeps_its_connection() {
+    let _alone = alone();
     let admin = Admin::connect();
     let server = admin.server();
     let mut journal = journal(&as_ops("ops-statement-limit"));
@@ -110,6 +121,7 @@ fn gives_up_on_a_statement_past_its_limit_and_keeps_its_connection() {
 
 #[test]
 fn names_an_error_outside_its_rules_by_the_databases_code() {
+    let _alone = alone();
     let admin = Admin::connect();
     let server = admin.server();
     let mut journal = journal(&as_ops("ops-database-code"));
@@ -277,6 +289,7 @@ fn copy(mut from: UnixStream, mut to: UnixStream) {
 
 #[test]
 fn drops_a_connection_whose_call_ran_past_its_limit() {
+    let _alone = alone();
     let admin = Admin::connect();
     let server = admin.server();
     let stall = Stall::start("ops-call-limit");
@@ -304,6 +317,7 @@ fn drops_a_connection_whose_call_ran_past_its_limit() {
 
 #[test]
 fn says_a_connection_that_broke_during_a_call_was_lost() {
+    let _alone = alone();
     let admin = Admin::connect();
     let server = admin.server();
     let stall = Stall::start("ops-lost");

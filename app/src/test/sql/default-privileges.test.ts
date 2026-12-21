@@ -12,19 +12,29 @@ import { freshDatabase } from './harness'
 
 /**
  * Journals of orders and their authority (0033, ADR-180), the record of grant events (0034, ADR-189), the receipts
- * of the orders passed to a provider (0035, ADR-190), what the product wants of each server (0036, ADR-191) and every
- * move of who holds a server (0039, W-220): even the server may not erase them.
+ * of the orders passed to a provider (0035, ADR-190), what the product wants of each server (0036, ADR-191), every
+ * move of who holds a server (0039, W-220) and what the product reported of its handover (0042, ADR-198): even the
+ * server may not erase them.
  */
-const KEPT_FOR_GOOD = ['grant_events', 'ops_allocations', 'ops_authority_moves', 'ops_desires', 'ops_dispatches', 'ops_intents'] as const
+const KEPT_FOR_GOOD = [
+  'grant_events',
+  'ops_allocations',
+  'ops_authority_moves',
+  'ops_desires',
+  'ops_dispatches',
+  'ops_intents',
+  'ops_reports',
+] as const
 
 /**
  * Journals the server only reads, written only through their functions, which check a claim, a lease or the journal
  * before they write: Rust Ops' own role writes the journal (0033, W-223), the server adds a receipt only through
  * `ops_dispatch_once` (0035, ADR-190), a desired state is written only through `ops_desire`, by its owner until the
- * product's writer comes (0036, W-236), and a move of who holds a server only through `ops_move`, along the plan's
- * diagram (0039, W-220). A direct write would pass every guard the functions hold.
+ * product's writer comes (0036, W-236), a move of who holds a server only through `ops_move`, along the plan's
+ * diagram (0039, W-220), and a report of the product's part of a handover only through `ops_report`, against the
+ * revision its writer read (0042, ADR-198). A direct write would pass every guard the functions hold.
  */
-const WRITTEN_THROUGH_DOORS = ['ops_allocations', 'ops_authority_moves', 'ops_desires', 'ops_dispatches', 'ops_intents'] as const
+const WRITTEN_THROUGH_DOORS = ['ops_allocations', 'ops_authority_moves', 'ops_desires', 'ops_dispatches', 'ops_intents', 'ops_reports'] as const
 
 /**
  * Records the server only adds to (0034, ADR-189): a grant event is a fact at the time it was recorded, so a refund

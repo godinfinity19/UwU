@@ -20,6 +20,7 @@ mod clock;
 #[cfg(feature = "command")]
 mod command;
 mod fake;
+mod handover;
 #[cfg(feature = "command")]
 mod http_date;
 mod journal;
@@ -35,14 +36,15 @@ mod reconcile;
 mod runner;
 mod state;
 
-pub use authority::{apply, Authority, Cursor, Event, Export, HostSignal, Refusal, Stage};
+pub use authority::{apply, Authority, Cursor, Event, Export, Fact, HostSignal, Refusal, Stage};
 pub use clock::{At, OnController, OnJournal};
 #[cfg(feature = "command")]
 pub use command::{BadEndpoint, CommandKey, CommandProvider, Endpoint, Skew};
 pub use fake::{FakeProvider, Faults, SplitMix64};
+pub use handover::{conduct, next, Awaited, Conducted, Next, Waiting};
 pub use journal::{
     Authorities, AuthorityMoved, DatabaseCode, DesireWritten, Desires, Holder, Journal, JournalFault, OpenIntent,
-    Reservation, Settle, Snapshot, Ticket, Unanswered, ATTEMPTS, LEASE_MS,
+    ReportWritten, Reports, Reservation, Settle, Snapshot, Ticket, Unanswered, ATTEMPTS, LEASE_MS,
 };
 pub use memory::{ManualClock, MemoryJournal};
 pub use password::JournalPassword;
