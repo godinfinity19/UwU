@@ -169,6 +169,8 @@ type Call = {
   path: string;
   query?: Readonly<Record<string, string>>;
   body?: unknown;
+  /** as `EngineRequest` reads it: a request other than a GET that may be sent again after a network failure */
+  idempotent?: boolean;
 };
 
 /** One round-trip with the token — only ever to the connection's own zone. */
@@ -177,7 +179,7 @@ async function call<T>(creds: EngineCredentials, req: Call, schema: z.ZodType<T>
   if (!zone.ok) return engineFail({ kind: 'malformed', detail: 'The stored address is not one of Make’s zones.' });
   const query = req.query ? `?${new URLSearchParams(req.query).toString()}` : '';
   const url = `${makeZoneUrl(zone.zone)}${API_PATH}${req.path}${query}`;
-  return requestEngine({ url, method: req.method, headers: { authorization: `Token ${creds.apiKey}` }, body: req.body }, schema);
+  return requestEngine({ url, method: req.method, headers: { authorization: `Token ${creds.apiKey}` }, body: req.body, idempotent: req.idempotent }, schema);
 }
 
 /** The organizations the token sees in the connection's zone — or `elsewhere`, naming the zones it does see. */
@@ -350,12 +352,12 @@ export class MakeEngine implements AutomationEnginePort {
 
   async setWorkflowActive(creds: EngineCredentials, workflowId: string, active: boolean): Promise<EngineResult<void>> {
     const verb = active ? 'start' : 'stop';
-    const res = await call(creds, { method: 'POST', path: `/scenarios/${encodeURIComponent(workflowId)}/${verb}` }, z.unknown());
+    const res = await call(creds, { method: 'POST', path: `/scenarios/${encodeURIComponent(workflowId)}/${verb}`, idempotent: true }, z.unknown());
     return res.ok ? engineOk(undefined) : res;
   }
 
   async removeWorkflow(creds: EngineCredentials, workflowId: string): Promise<EngineResult<void>> {
-    const res = await call(creds, { method: 'DELETE', path: `/scenarios/${encodeURIComponent(workflowId)}` }, z.unknown());
+    const res = await call(creds, { method: 'DELETE', path: `/scenarios/${encodeURIComponent(workflowId)}`, idempotent: true }, z.unknown());
     return res.ok ? engineOk(undefined) : res;
   }
 }

@@ -36,7 +36,7 @@ export async function sendStretch(door: Door, runId: string, offset: number, tot
   if (!isRunId(runId) || !isStretchOf(total, offset, bytes.byteLength)) return engineFail({ kind: 'malformed', detail: 'Not a stretch of a run’s file.' });
   const url = engineUrl(door.baseUrl, `${SOURCE_PATH}?${new URLSearchParams({ runId, offset: String(offset), total: String(total) })}`);
   if (!url) return engineFail(NOT_HTTP);
-  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE), bytes, timeoutMs: STRETCH_TIMEOUT_MS }, receivedAnswer);
+  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE), bytes, timeoutMs: STRETCH_TIMEOUT_MS, idempotent: true }, receivedAnswer);
 }
 
 /** How much of a run's file has come in; a run that has sent none is the engine's 404. */
@@ -44,5 +44,5 @@ export async function askAboutSource(door: Door, runId: string): Promise<EngineR
   if (!isRunId(runId)) return engineFail({ kind: 'malformed', detail: 'Not a run id the engine gives.' });
   const url = engineUrl(door.baseUrl, SOURCE_STATE_PATH);
   if (!url) return engineFail(NOT_HTTP);
-  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE), body: { runId } }, receivedAnswer);
+  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE), body: { runId }, idempotent: true }, receivedAnswer);
 }

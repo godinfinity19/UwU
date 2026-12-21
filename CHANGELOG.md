@@ -10,6 +10,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Fixed
+- **An engine or hosting request that is not a question is sent once (`BUG-64` → `CL-203`).** `requestEngine`
+  (`lib/engines/http.ts`) tried every request up to six times after a network failure, so a Contabo order or cancel
+  whose connection dropped after it left could be made twice. A GET is still tried again; any other request is sent
+  once unless it says `idempotent: true` (a question asked with a POST, or a change that made twice is made once):
+  Contabo's token request, switching and removing an n8n or Make workflow, writing a run's key, asking about a run and
+  the run's file doors say so. Ordering and cancelling a server, installing a workflow and starting a clips or hooks
+  run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
+
 ### Added
 - **The record of grant events: a table the server only adds to, and one door that parses every event (ADR-189;
   `W-222` (a), (b) and (d)).** Migration `0034_grant_events.sql` (not applied to production: the owner applies it, as

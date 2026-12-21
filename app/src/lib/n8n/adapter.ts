@@ -162,13 +162,14 @@ function resolveBaseUrl(input: string): BaseUrlVerdict {
   return { ok: true, baseUrl: `${url.origin}${url.pathname}`.replace(/\/+$/, '') };
 }
 
-type Call = { method?: 'GET' | 'POST' | 'DELETE'; path: string; body?: unknown };
+/** `idempotent` as `EngineRequest` reads it: a request other than a GET that may be sent again after a network failure. */
+type Call = { method?: 'GET' | 'POST' | 'DELETE'; path: string; body?: unknown; idempotent?: boolean };
 
 /** One round-trip with the instance's API key; every remote condition comes back as an `EngineError`. */
 async function call<T>(creds: EngineCredentials, req: Call, schema: z.ZodType<T>): Promise<EngineResult<T>> {
   const url = apiUrl(creds.baseUrl, req.path);
   if (!url) return engineFail({ kind: 'malformed', detail: 'The n8n URL is not an http(s) origin.' });
-  return requestEngine({ url, method: req.method, headers: { 'X-N8N-API-KEY': creds.apiKey }, body: req.body }, schema);
+  return requestEngine({ url, method: req.method, headers: { 'X-N8N-API-KEY': creds.apiKey }, body: req.body, idempotent: req.idempotent }, schema);
 }
 
 export class N8nEngine implements AutomationEnginePort {
@@ -252,12 +253,12 @@ export class N8nEngine implements AutomationEnginePort {
 
   async setWorkflowActive(creds: EngineCredentials, workflowId: string, active: boolean): Promise<EngineResult<void>> {
     const verb = active ? 'activate' : 'deactivate';
-    const res = await call(creds, { method: 'POST', path: `/workflows/${encodeURIComponent(workflowId)}/${verb}` }, z.unknown());
+    const res = await call(creds, { method: 'POST', path: `/workflows/${encodeURIComponent(workflowId)}/${verb}`, idempotent: true }, z.unknown());
     return res.ok ? engineOk(undefined) : res;
   }
 
   async removeWorkflow(creds: EngineCredentials, workflowId: string): Promise<EngineResult<void>> {
-    const res = await call(creds, { method: 'DELETE', path: `/workflows/${encodeURIComponent(workflowId)}` }, z.unknown());
+    const res = await call(creds, { method: 'DELETE', path: `/workflows/${encodeURIComponent(workflowId)}`, idempotent: true }, z.unknown());
     return res.ok ? engineOk(undefined) : res;
   }
 }

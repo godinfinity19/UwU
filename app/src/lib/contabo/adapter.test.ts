@@ -154,6 +154,54 @@ describe('reading and ending a server', () => {
   })
 })
 
+describe('a write whose answer was lost', () => {
+  /** A Contabo whose connection drops on the first API request of `path`, after it may have acted, and answers after. */
+  function droppingOnce(path: string, answer: () => Response) {
+    let dropped = false
+    contabo((url) => {
+      if (url.pathname === path && !dropped) {
+        dropped = true
+        throw new TypeError('fetch failed')
+      }
+      return answer()
+    })
+  }
+
+  it('orders once: a connection lost after the order left is unreachable, never a second order', async () => {
+    droppingOnce('/v1/compute/instances', () => json({ data: [instance(9002, 'provisioning')] }, 201))
+    const result = await provider.createServer({ productId: 'V153', region: 'EU', name: 'uwu-1' })
+    expect(result.ok ? null : result.error.kind).toBe('unreachable')
+    expect(apiCalls().filter((c) => c.init?.method === 'POST')).toHaveLength(1)
+  })
+
+  it('cancels once, for the same reason', async () => {
+    droppingOnce('/v1/compute/instances/42/cancel', () => json({ data: [{ instanceId: 42, cancelDate: '2026-12-31' }] }))
+    const result = await provider.cancelServer('42')
+    expect(result.ok ? null : result.error.kind).toBe('unreachable')
+    expect(apiCalls()).toHaveLength(1)
+  })
+
+  it('asks for a token again when its connection drops, since a token request orders nothing', async () => {
+    let asked = 0
+    contabo(
+      () => json({ data: [instance(7, 'running')] }),
+      () => {
+        asked += 1
+        if (asked === 1) throw new TypeError('fetch failed')
+        return json({ access_token: 'tok-abc', expires_in: 300 })
+      },
+    )
+    expect(await provider.getServer('7')).toEqual({ ok: true, value: { providerId: '7', status: 'running', ipv4: null } })
+    expect(asked).toBe(2)
+  })
+
+  it('still asks again when a read was lost, since a read changes nothing', async () => {
+    droppingOnce('/v1/compute/instances/7', () => json({ data: [instance(7, 'running')] }))
+    expect(await provider.getServer('7')).toEqual({ ok: true, value: { providerId: '7', status: 'running', ipv4: null } })
+    expect(apiCalls()).toHaveLength(2)
+  })
+})
+
 describe('when Contabo says no', () => {
   it('passes its own line through, and reads an answer of the wrong shape as malformed', async () => {
     contabo(() => json({ statusCode: 429, message: 'Rate-limit reached.' }, 429))

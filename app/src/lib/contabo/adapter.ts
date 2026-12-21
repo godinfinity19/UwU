@@ -125,6 +125,8 @@ export function contaboHosting(credentials: ContaboCredentials): HostingProvider
       {
         url: CONTABO_TOKEN_URL,
         method: 'POST',
+        // a token request orders nothing, so a lost one is asked again
+        idempotent: true,
         headers: {},
         form: {
           grant_type: 'password',

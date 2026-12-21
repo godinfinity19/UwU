@@ -230,6 +230,8 @@ export async function setRunKey(creds: EngineCredentials, runKey: string): Promi
       method: 'PATCH',
       headers: { 'X-N8N-API-KEY': creds.apiKey },
       body: { data: { keyType: 'passphrase', secret: runKey, algorithm: 'HS256' } },
+      // the same key written twice is written once
+      idempotent: true,
     },
     z.unknown(),
   );
@@ -334,7 +336,7 @@ export async function askAboutRun(door: Door, runId: string): Promise<EngineResu
   if (!isRunId(runId)) return engineFail({ kind: 'malformed', detail: 'Not a run id the engine gives.' });
   const url = engineUrl(door.baseUrl, RUN_PATH);
   if (!url) return engineFail(NOT_HTTP);
-  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.view), body: { runId } }, runView);
+  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.view), body: { runId }, idempotent: true }, runView);
 }
 
 /**

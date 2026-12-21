@@ -79,3 +79,49 @@ describe('requestEngine — how much of an answer is read', () => {
     expect(await requestEngine(req, z.unknown())).toEqual({ ok: false, error: { kind: 'rejected', status: 500, detail: '' } })
   })
 })
+
+describe('requestEngine — a request whose connection drops', () => {
+  /** An engine whose connection drops on the first request, after it may have acted, and that answers after; returns how many were sent. */
+  function droppingOnce(): () => number {
+    let sent = 0
+    vi.stubGlobal('fetch', () => {
+      sent += 1
+      return sent === 1 ? Promise.reject(new TypeError('fetch failed')) : Promise.resolve(new Response('{}'))
+    })
+    return () => sent
+  }
+
+  /** The request's result once every wait between tries has passed. */
+  async function settled<T>(pending: Promise<T>): Promise<T> {
+    await vi.runAllTimersAsync()
+    return pending
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('sends a write once: it may have been made before the connection dropped', async () => {
+    vi.useFakeTimers()
+    const sent = droppingOnce()
+    expect(await settled(requestEngine({ ...req, method: 'POST', body: {} }, z.unknown()))).toEqual({
+      ok: false,
+      error: { kind: 'unreachable', detail: 'fetch failed' },
+    })
+    expect(sent()).toBe(1)
+  })
+
+  it('asks a question again', async () => {
+    vi.useFakeTimers()
+    const sent = droppingOnce()
+    expect(await settled(requestEngine(req, z.unknown()))).toEqual({ ok: true, value: {} })
+    expect(sent()).toBe(2)
+  })
+
+  it('sends again a write that says the same change twice is made once', async () => {
+    vi.useFakeTimers()
+    const sent = droppingOnce()
+    expect(await settled(requestEngine({ ...req, method: 'POST', body: {}, idempotent: true }, z.unknown()))).toEqual({ ok: true, value: {} })
+    expect(sent()).toBe(2)
+  })
+})
