@@ -2967,6 +2967,30 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     verification still turns the small-order test red when the plain check replaces it. Clippy at 1.87 asked for
     `is_none_or` in three places (`ops/src/fake.rs`, `agent/src/release.rs`).
   - Rollback: `git revert`; the code compiles on both lines.
+- Amended 2026-12-21 (the owner's word on the night report's sixth question, "موافق على التوصيات"): **a gate matches
+  the lock, not a hand.** `scripts/runtime-deny.mjs` runs from the pre-push hook for a branch that changed `runtime/`
+  since main (read by the skill gate's `readBranch`, so a branch it cannot read stops the push, W-226), and on demand
+  as `npm run runtime:deny`. It reads `runtime/` as HEAD holds it (`git archive`), so what it checks is what the push
+  sends, never the working tree's edits:
+  - **cargo-deny 0.22.3** (released 2026-12-03, built from its own lock) checks `runtime/deny.toml`: every advisory,
+    yanked versions, unmaintained and unsound crates anywhere in the graph, the four licences the lock holds today
+    (Apache-2.0, BSD-3-Clause, MIT, Unicode-3.0, an unused one refused too), wildcard versions and any registry but
+    crates.io, over all features. It fetches RustSec's database on each run, so a crate given an advisory after it was
+    locked stops the next push. The gate refuses another version of the tool and a machine without it.
+  - **The two-week rule is read from the crates.io index**, since cargo-deny knows no publish dates: `pubtime`, which
+    cargo's registry documentation defines as the original publish time (read 2026-12-21, cargo `6467ce41`), for every
+    crates.io crate in the lock; a version whose time cannot be read stops the push. A young version that fixes an
+    advisory is written in `SECURITY_FIXES` with the advisory's id.
+  - Alternatives: `cargo-audit` (advisories only, no licences or sources); the age from crates.io's API (its crawler
+    policy asks one request a second, about 100 seconds for this lock; the index is the file cargo reads anyway);
+    only the crates a push changes (main holds no lock yet, and the whole lock took 1.7 seconds); the gate inside
+    memory-check (its question is whether the memory files describe the code, and Deploy runs it).
+  - Consequences: on 2026-12-21 the committed lock (92 crates) and the journal's TLS lock (117) pass. Broken once each:
+    `openssl` 0.10.79 is refused for RUSTSEC-2026-0477, a licence list without BSD-3-Clause refuses the curve's three
+    crates, `openssl` 0.10.83 (one day old) and the two crates it brings are refused by age, and no cargo stops the
+    push; nineteen mutants of the script's rules turn its 21 tests red. A branch that never touches `runtime/` pushes
+    as before, with no Rust tool. Deploy does not run it: a workflow step is the owner's word for that change.
+  - Rollback: remove the hook's third block; `runtime/deny.toml` and the script stay readable by hand.
 
 ## ADR-188: Rust Ops' journal on Postgres: one contract for both journals, a synchronous adapter with bounded calls
 - Date: 2026-12-20

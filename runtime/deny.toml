@@ -1,0 +1,35 @@
+# cargo-deny 0.22.3 reads this before a push that changes `runtime/` (W-224, ADR-187), so a crate the lock names is
+# measured against RustSec, its licence and where it came from before it can reach a host. Every field below is one
+# the 0.22.3 documentation names; a field left out keeps that documentation's default.
+
+[graph]
+# The optional crates too (Rust Ops' `postgres` feature): a crate that is only one feature away is still in the lock.
+all-features = true
+
+[advisories]
+# A vulnerability or an unsound crate already fails whatever is written here; these widen it to the whole graph,
+# since a host runs a transitive crate's code as surely as a direct one's.
+yanked = "deny"
+unmaintained = "all"
+unsound = "all"
+# An advisory is ignored only with its reason and the day it was read, and an ignore the graph no longer needs fails.
+ignore = []
+unused-ignored-advisory = "deny"
+
+[licenses]
+# Only what the lock holds today; a crate under any other licence stops the push until someone reads that licence.
+allow = ["Apache-2.0", "BSD-3-Clause", "MIT", "Unicode-3.0"]
+unused-allowed-license = "deny"
+
+[licenses.private]
+# The two workspace crates are ours and never published (`publish = false`).
+ignore = true
+
+[bans]
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

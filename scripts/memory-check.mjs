@@ -32,11 +32,12 @@
  * No dependencies. Node >= 18.
  */
 
-import { execFileSync, execSync } from 'node:child_process'
+import { execSync } from 'node:child_process'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { gitIn } from './git-run.mjs'
 import { graphedFiles } from './graph-stamp.mjs'
 import { codeCommitsSince } from './memory-silence.mjs'
 import { lintSessionLog } from './session-log-lint.mjs'
@@ -58,20 +59,8 @@ const git = (cmd) => {
     return ''
   }
 }
-/**
- * Node stops reading a child's output at 1 MiB unless told otherwise, and the skill gate's log carries whole messages
- * and file lists: 73 KB for the 49 commits of claude/new-vision-rust on 2026-12-20, 679 KB for its last 200.
- * A log past this fails the gate in its own words rather than reading as a branch with nothing on it (W-226).
- */
-const GIT_OUTPUT_MAX = 64 * 1024 * 1024
-/** git with an argument list, no shell between (a format with a space stays one argument); throws when git fails. */
-const gitOrThrow = (args) =>
-  execFileSync('git', args, {
-    cwd: ROOT,
-    encoding: 'utf8',
-    stdio: ['pipe', 'pipe', 'pipe'],
-    maxBuffer: GIT_OUTPUT_MAX,
-  }).trim()
+/** git with an argument list (scripts/git-run.mjs); throws when git fails. */
+const gitOrThrow = gitIn(ROOT)
 /** The same, answering '' when git failed: for the checks that read no answer as nothing to report. */
 const gitArgs = (args) => {
   try {

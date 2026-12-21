@@ -86,14 +86,16 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            hero, ADR-086: factory/ builds it in Blender from code, render.py renders it
                            headless, encode.mjs publishes the still + loop — `npm run eco:hero`; README)
 supabase/migrations/       0001 … 0018 — 0016 is the workspace core (its migration calls them the broker tables)
-scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint) · semgrep selftest · hooks/ ·
+scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint, skill-gate) · runtime-deny (the
+                           Rust lock against RustSec, licences and the two-week rule, ADR-187) · semgrep selftest · hooks/ ·
                            egress/ — the acceptance test of a bought egress address (ADR-097; `npm run egress`,
                            tests in `npm run egress:test`; it runs on an engine server, not in the app)
 runtime/                   Rust (ADR-178), one workspace, `npm run runtime:test`: ops/ is Rust Ops, the controller of the
                            servers we hold (the planner, `reconcile` behind the `Journal` and `Provider` ports, who holds
                            a server, ADR-181/182; the journal on Postgres behind the feature `postgres`, ADR-188, with
                            its contract and the SQL races in `npm run runtime:test:postgres`); agent/ is Rust Agent on a
-                           customer's server (signed releases opened from their signed bytes, allowlisted steps, ADR-183/186). Neither runs anywhere yet
+                           customer's server (signed releases opened from their signed bytes, allowlisted steps, ADR-183/186). Neither runs anywhere yet.
+                           deny.toml is cargo-deny's configuration; a push of a branch that changed runtime/ runs it
 .agents/skills/            anthropic-batch/ — retired by ADR-160 (no batch API is used); its files leave at the owner's word
                            claude-api-design/ — the house skill for code that calls the Claude API (ADR-092)
 GLOSSARY.md · docs/agents/ the project's terms; how Matt Pocock's engineering skills use this repo (ADR-085)

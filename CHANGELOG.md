@@ -11,6 +11,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **A push of a branch that changed `runtime/` is stopped when its lock breaks RustSec, a licence or the two-week rule
+  (ADR-187, amended; `W-224` → `CL-201`).** `scripts/runtime-deny.mjs` runs from the pre-push hook: cargo-deny 0.22.3
+  with `runtime/deny.toml` (advisories, yanked, unmaintained and unsound crates across the graph, four licences, no
+  wildcard, crates.io only), then each crates.io crate's publish time from the index, refusing any under 14 days that
+  is not a recorded security fix. A branch that never touched `runtime/` needs no Rust tool; one that did needs this
+  cargo-deny. It reads `runtime/` as HEAD holds it, so it checks what the push sends. `npm run runtime:deny` runs
+  the same checks on demand. The git runner the gates share moved to `scripts/git-run.mjs`.
 - **A package that changes at the end of its paid period, and which installed workflows run (ADR-185, amended with
   the owner's answers).** A grant event `changed` sets a grant's products and allowance from a moment; `termsAt` reads
   the last change recorded whose moment has come, and `admit` and `rightsFor` read it. `standings` (replacing `holds`)

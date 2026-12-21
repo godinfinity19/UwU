@@ -59,4 +59,16 @@ MSG
   exit 1
 fi
 
+# A third question, asked only of a branch that changed runtime/: does every crate its lock names pass RustSec, the
+# licences runtime/deny.toml allows and the one registry it trusts? (scripts/runtime-deny.mjs, W-224)
+if ! "$NODE" scripts/runtime-deny.mjs; then
+  cat >&2 <<'MSG'
+  ✖ PUSH BLOCKED — cargo-deny did not pass the lock of runtime/.
+
+    الـlock بتاع runtime/ ماعدّاش cargo-deny (ثغرة أو ترخيص أو مصدر). اقرا اللي فوق.
+
+MSG
+  exit 1
+fi
+
 exit 0
