@@ -4,7 +4,7 @@
 >
 > - **State:** `claude/new-vision-rust`, pushed, stacked on PR #130's branch; not merged, nothing deployed. The runner
 >   (ADR-191), its work list on Postgres (`0036`, applied nowhere) and the program `uwu-ops` with its systemd unit
->   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-240`.
+>   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-244`.
 > - **Since (07:30 Cairo):** the runner reads its work list a part at a time, on from where the last read stopped, and
 >   steps new work before the list's looks again (`W-241` → `CL-204`, ADR-191 amended; `ME-275`).
 > - **Since (08:07 Cairo):** a journal that did not answer says why in one word, to the step's line, the tick's and the
@@ -25,15 +25,22 @@
 >   `cancelDate`), and Rust Ops settles a cancel whose answer was lost by it; version 1 of the wire changed in place,
 >   nothing deployed reads it (`W-231` → `CL-209`, ADR-190 amended; `ME-278`). The fake now runs a cancelled server on
 >   for as long as it is told (`running_on_for`), thirty days in the seeded tests.
-> - **Next task:** `W-235` (the push gate runs `cargo fmt --check` when `runtime/` changes and the typecheck when
->   TypeScript changes, measured first). `W-243` (send again a lost cancel the provider never took) waits on a
->   measurement at Contabo (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239` (wiping the
->   transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
+> - **Since (9:56 Cairo):** the push runs `cargo fmt --check` for a branch that changed `runtime/` and
+>   `npm run typecheck` for one that changed what `tsc` reads in `app/`, each on HEAD's copy of the folder
+>   (`scripts/source-check.mjs`, `npm run source:check` to run both by hand; `W-235` → `CL-210`, ADR-128 amended). A
+>   tree of `app/` that passed is remembered by its hash in git's folder (`uwu-types-passed`), so the follow-up commit
+>   costs 0.3 s; the first push of a new tree waits about half a minute. Not run on Windows yet (`W-244`).
+> - **Next task:** `W-232` (measure how many commands the door really takes a minute after an outage, in the seeded
+>   runner, before changing the limit or coalescing lookups). `W-243` (send again a lost cancel the provider never
+>   took) waits on a measurement at Contabo (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
+>   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** `0033` in production (د-٦٤) and the decision on `0034` (د-٦٥); later د-٦٦, the Rust Ops
 >   host: `0035` and `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.
 > - **Before every commit:** as in the block below; `npm run runtime:test:postgres` also builds `uwu-ops` and runs it
 >   end to end, and the command client's one-minute test, so it runs when the journal, the program or `command.rs`
->   changes; `tests/program.rs` holds the unit and its example settings to the program.
+>   changes; `tests/program.rs` holds the unit and its example settings to the program. The push now runs
+>   `cargo fmt --check` and `npm run typecheck` on HEAD's copy itself (`W-235`, about half a minute the first time a
+>   tree of `app/` is pushed), so the old block's "the push gate runs neither" no longer holds.
 
 > ## Update, 2026-12-21 (05:20 Cairo) — V6 on `claude/new-vision-rust`, read this first if you continue it
 >

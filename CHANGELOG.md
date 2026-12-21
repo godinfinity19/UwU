@@ -48,6 +48,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **The push runs rustfmt and the TypeScript check on what it sends (`W-235` → `CL-210`, ADR-128 amended).**
+  `scripts/source-check.mjs` is the pre-push hook's fourth question: a branch that changed `runtime/` since main gets
+  `cargo fmt --check`, one that changed what `tsc` reads in `app/` gets `npm run typecheck`, each on its folder as HEAD
+  holds it, unpacked apart from the working tree with the tree's `app/node_modules` linked in. A tree of `app/` that
+  passed is remembered by its hash, so the next push of the same tree does not wait 26 seconds again. A missing tool or
+  an unread folder stops the push. `npm run source:check` runs both by hand; `exportCommitted` moved to
+  `scripts/git-run.mjs`. 17 tests, 21 mutations each red, and a committed type error and format fault stopped by the
+  real tools in a throwaway worktree.
 - **A lookup says the day the provider ends a cancelled server, and a cancel whose answer was lost settles on it
   (`W-231` → `CL-209`, ADR-190 amended).** Contabo runs a cancelled server to the end of its paid term and names that
   day in `cancelDate`; the adapter reads it as `ProviderServer.endsOn` (a day or `null`, anything else fails the

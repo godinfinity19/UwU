@@ -18970,3 +18970,114 @@ entries:
       ME-273 evidence added; the fixtures with a slash after the year or the month, 2100-02-29 refused and 2400-02-29
       read, and the adapter's forty-character case.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · The push gate checks what it sends with rustfmt and the TypeScript check (W-235)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Ask the pre-push hook a fourth question, scripts/source-check.mjs, which runs cargo fmt --check for a branch
+      whose commits since main touched runtime/ and npm run typecheck for one that touched what tsc reads in app/
+      (.ts, .tsx, .mts, .cts and JSON), each on a copy of its folder as HEAD holds it.
+    why: >-
+      Two commits on this branch were pushed with a check red, an unformatted Rust line (ME-267) and two tests whose
+      types failed (ME-269), because both checks ran only when a writer remembered them, and the Deploy, the one place
+      they run by themselves, comes days after a branch's push.
+    evidence: >-
+      scripts/source-check.mjs checksFor, judgeTypes and judgeRust; the fourth block of scripts/hooks/pre-push;
+      DECISIONS ADR-128 amended.
+  - kind: decision
+    what: >-
+      Check HEAD's copy of the folder, not the working tree, with the tree's node_modules linked into the copy and
+      the link removed alone before the copy is.
+    why: >-
+      The push sends commits, not the tree, so an edit left uncommitted must neither pass a broken commit nor stop a
+      sound one, and the files a tree generates (.next/types, next-env.d.ts) are absent on the Deploy's runner too;
+      removing the link first keeps the removal from ever reaching the tree's packages.
+    evidence: >-
+      In a throwaway worktree a committed type error whose fix sat only in the tree still stopped the push; the tests
+      that a throwing check leaves the copy gone and the packages whole, and that a fix only in the tree still
+      refuses.
+  - kind: decision
+    what: >-
+      Remember the hash of the app/ tree that last passed in git's own folder (git rev-parse --git-path
+      uwu-types-passed), and never remember a failure.
+    why: >-
+      The check takes about half a minute on a copy, and the follow-up commit that writes a closed row's hash does not
+      change app/, so without it every slice would wait twice for the same tree; a remembered failure would hide a fix.
+    evidence: >-
+      The real gate on this branch took 27.1 s, then 0.34 s for the same tree (db3befd); the tests of the memory and
+      of a failure that is not remembered.
+  - kind: decision
+    what: >-
+      Move exportCommitted from scripts/runtime-deny.mjs to scripts/git-run.mjs and raise its archive ceiling to
+      512 MiB.
+    why: >-
+      Two gates now unpack a folder as HEAD holds it, and one copy of that code is one place to fix; app/'s archive is
+      49 MB against runtime/'s 0.3 MB.
+    evidence: >-
+      scripts/git-run.mjs exportCommitted and ARCHIVE_MAX; scripts/runtime-deny.test.mjs, 21 tests, green before and
+      after the move.
+  - kind: rejected
+    what: >-
+      Run both checks in the working tree when it matches HEAD, and refuse the push otherwise.
+    why: >-
+      It is about 18 seconds faster, but it stops a push for an edit the push does not send, and a stale .next/types
+      in the tree would be read as the commit's.
+    evidence: >-
+      The typecheck in the warm tree takes 8 s (tsc 3.6, wrangler types 3, the worker 1.3); on the copy, 26.2 s, of
+      which the export is 0.3 s.
+  - kind: rejected
+    what: >-
+      Check only the commits this push sends instead of every commit since main.
+    why: >-
+      A push the gate refused would leave its commits unchecked on the next push, which sends only what came after.
+    evidence: >-
+      checksFor reads readBranch, the same range the skill gate reads.
+  - kind: rejected
+    what: >-
+      Run clippy at the push as well.
+    why: >-
+      Clippy builds the whole workspace, and npm run runtime:test already runs it with the tests every Rust change
+      needs; formatting was what slipped through.
+    evidence: >-
+      rustfmt on the copy takes 0.2 to 0.3 s and needs no network; ME-267.
+  - kind: rejected
+    what: >-
+      Carry the tree's incremental build file into the copy to make the typecheck faster.
+    why: >-
+      It saved about four seconds of twenty-six, too little to bring a file from the tree into a check whose point is
+      to read only what HEAD holds.
+    evidence: >-
+      22 s with the file copied against 26.2 s without; a cold tsc in the tree takes 23.4 s.
+  - kind: measurement
+    what: >-
+      The tests, the mutations and a trial with the real tools.
+    why: >-
+      A guard is trusted only once a test goes red when it is broken, and the hook runs the real tools, not the fakes
+      the tests hand it.
+    evidence: >-
+      17 tests in scripts/source-check.test.mjs, 13 red on their assertions before the code; npm run memory:test 103,
+      was 86; 21 mutations, each restored and each red. In a throwaway worktree a committed type error stopped the
+      push in tsc's words and its fix left in the tree did not lift it, and a committed unformatted Rust line stopped
+      it with rustfmt's diff while the TypeScript check passed.
+  - kind: mistake
+    what: >-
+      One of my mutations had misplaced braces, so the file no longer parsed and every test in it failed, and I first
+      counted that as red.
+    why: >-
+      A file that cannot load proves nothing about the guard it was meant to break; the failure named the file, not a
+      test, and a mutation's result counts only once its code passes node --check.
+    evidence: >-
+      ME-278, its second form; written again as valid code it turned red the test that expects the copy removed after
+      a failed check, and all 21 mutations then passed node --check.
+  - kind: deviation
+    what: >-
+      The Windows path, a junction for node_modules and npm through a shell, is written from Node's documentation and
+      has not run.
+    why: >-
+      This sandbox is Linux and the owner's machine is Windows, so it is filed as open rather than claimed.
+    evidence: >-
+      W-244, with its second gap, the packages taken from the tree whatever HEAD's lock says.
+```

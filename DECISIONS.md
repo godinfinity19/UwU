@@ -1593,6 +1593,30 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   5. **Dependabot's npm batch is monthly**, like its other two ecosystems; security updates still arrive when GitHub sends them.
 - Alternatives considered: **path filters on CI's pull-request trigger** (nothing spent on docs, but every code push still runs the whole CI, and the deploy repeats it); **keeping CI on pull requests and dropping the deploy's gates** (the deploy would ship a commit no gate saw whenever the branch moved after its check, which ADR-059 refused); **a manual input to skip the UI checks** (a person decides what the diff already says, and can be wrong in the direction that ships a broken page).
 - Consequences: a push or a pull request spends no minutes. A broken commit is found at the deploy instead of at the push, so `npm test`, `typecheck` and `lint` on the machine before every push matter more, and a risky branch gets a CI run by hand before its merge (ISSUES `W-126`). The pre-push hook still runs memory-check and the graph's freshness on the machine. A deploy grows by the cheap gates, about three minutes, and loses the UI checks when nothing under `app/` changed; one deploy after several merges checks them all at once. Measured on real history before the change: this branch's range skips the UI checks, pull request 47's range (16 files under `app/`) runs them, and a commit of a route and its test runs them.
+- **Amended 2026-12-21 (`W-235` → `CL-210`): the push runs rustfmt and the TypeScript check on what it sends.** Since
+  this ADR a broken commit was meant to be found at the deploy, and on `claude/new-vision-rust` it was: a Rust line left
+  unformatted for four commits (`ME-267`) and a commit pushed with two tests' types failing (`ME-269`), each found by
+  whoever ran the check next. `scripts/source-check.mjs` is now the pre-push hook's fourth question: a branch whose
+  commits since main touched `runtime/` gets `cargo fmt --check`, and one that touched what `tsc` reads in `app/`
+  (`.ts`, `.tsx`, `.mts`, `.cts`, JSON) gets `npm run typecheck`, each on its folder as HEAD holds it.
+  - **The copy, not the tree:** `exportCommitted` (moved to `scripts/git-run.mjs`, beside the git it runs) unpacks the
+    folder from HEAD, so an edit not committed can neither pass a broken commit nor stop a sound one, and the files a
+    tree generates (`.next/types`, `next-env.d.ts`) are absent as on the Deploy's runner. The tree's `app/node_modules`
+    is linked in (a junction on Windows) and the link is removed alone before the copy is, so the removal never reaches
+    the tree's packages.
+  - **Measured:** the TypeScript check on the copy takes 26 seconds, against 8 in the tree; the copy cannot use the
+    tree's incremental cache (tried: 22 seconds with it). rustfmt on the copy takes under one. So a tree of `app/` that
+    passed is remembered by its hash (`git rev-parse HEAD:app`) in git's own folder, and the next push of that tree
+    (the commit that writes a row's hash) takes 0.3 seconds; a tree that failed is never remembered.
+  - Rejected: the check in the working tree when it matches HEAD, refusing otherwise (8 seconds, but a push stopped
+    for an edit it does not send, and stale `.next/types` read as the commit's); the commits this push sends instead of
+    those since main (a push the gate refused would leave its commits unchecked on the next); clippy at the push (it
+    builds the workspace; `npm run runtime:test` runs it).
+  - A tool that is missing, a folder or a branch git could not read, stops the push. Tested with 17 tests that hand the
+    check a fake checker and real repositories, 21 mutations each red, and by hand with the real tools in a throwaway
+    worktree: a committed type error stopped the push in tsc's words and its fix left in the tree did not lift it; a
+    committed format fault stopped it with rustfmt's diff. Not run on Windows, and the packages come from the tree
+    whatever HEAD's lock says (`W-244`).
 
 ## ADR-129: A YouTube video for later waits with the control plane, so calling it off never needs `videos.delete`
 - Date: 2026-11-21

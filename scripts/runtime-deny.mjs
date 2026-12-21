@@ -17,18 +17,15 @@
  *        node scripts/runtime-deny.mjs --always   the same checks whatever the branch changed (npm run runtime:deny)
  */
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { gitIn } from './git-run.mjs'
+import { exportCommitted, gitIn } from './git-run.mjs'
 import { readBranch } from './skill-gate.mjs'
 
 const RUNTIME = 'runtime'
 const DENY_VERSION = '0.22.3'
-/** `runtime/` as a tar of its committed files was 0.3 MB on 2026-12-21. */
-const ARCHIVE_MAX = 64 * 1024 * 1024
 const CRATES_IO = 'registry+https://github.com/rust-lang/crates.io-index'
 /** crates.io's sparse index, the one cargo reads (`sparse+https://index.crates.io/`). */
 const INDEX = 'https://index.crates.io/'
@@ -85,28 +82,6 @@ export function denyNeed(branch) {
 /** Whether `cargo deny --version` answered the version the gate was written for. */
 export function isDenyVersion(answer) {
   return answer.trim() === `cargo-deny ${DENY_VERSION}`
-}
-
-/**
- * `path` as HEAD holds it, unpacked in a new directory under the system's temporary one: what the push sends, without
- * the working tree's edits or its untracked files. The caller removes the directory.
- *
- * @param {string} root the repository's top directory
- * @param {string} path a folder of the repository
- * @returns {string} the new directory, holding `path` inside it
- */
-export function exportCommitted(root, path) {
-  const archive = spawnSync('git', ['archive', '--format=tar', 'HEAD', path], { cwd: root, maxBuffer: ARCHIVE_MAX })
-  if (archive.status !== 0) {
-    throw new Error(`git archive HEAD ${path}: ${String(archive.stderr ?? '').trim() || archive.error}`)
-  }
-  const copy = mkdtempSync(join(tmpdir(), 'runtime-deny-'))
-  const unpack = spawnSync('tar', ['-x', '-f', '-', '-C', copy], { input: archive.stdout })
-  if (unpack.status !== 0) {
-    rmSync(copy, { recursive: true, force: true })
-    throw new Error(`tar: ${String(unpack.stderr ?? '').trim() || unpack.error}`)
-  }
-  return copy
 }
 
 /**

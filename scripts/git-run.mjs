@@ -1,10 +1,14 @@
 /**
- * git for the push gates (memory-check, runtime-deny): an argument list in, git's trimmed output out, a throw when git
- * fails. No shell between them, so a format with a space stays one argument. A gate reads each answer through
- * `attempt` and words a failure with `reasonOf`, so git that could not answer stops the gate in git's own words rather
- * than reading as nothing to report (W-226, W-227).
+ * git for the push gates (memory-check, runtime-deny, source-check): an argument list in, git's trimmed output out, a
+ * throw when git fails. No shell between them, so a format with a space stays one argument. A gate reads each answer
+ * through `attempt` and words a failure with `reasonOf`, so git that could not answer stops the gate in git's own words
+ * rather than reading as nothing to report (W-226, W-227); and a gate that checks files reads them as HEAD holds them,
+ * through `exportCommitted`, never as the working tree does.
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 /**
  * Node stops reading a child's output at 1 MiB unless told otherwise, and the skill gate's log carries whole messages
@@ -12,6 +16,12 @@ import { execFileSync } from 'node:child_process'
  * A log past this fails the gate in its own words rather than reading as a branch with nothing on it (W-226).
  */
 const GIT_OUTPUT_MAX = 64 * 1024 * 1024
+
+/**
+ * A folder as a tar of its committed files: `runtime/` was 0.3 MB on 2026-12-21 and `app/`, pictures and loops
+ * included, 49 MB. A folder past this fails its gate in its own words rather than reading as an empty one.
+ */
+const ARCHIVE_MAX = 512 * 1024 * 1024
 
 /**
  * The runner the gates hand to `readBranch` and `codeCommitsSince`, rooted at the repository's top.
@@ -73,4 +83,28 @@ export function unreadVerdict(title, error) {
     detail: `git: ${reasonOf(error)}\n     فحص ماقراش حاجة مافحصش حاجة، فبيقف بدل ما يعدّي (W-227).`,
     fix: 'صلّح اللي git قاله فوق، وبعدين: npm run memory:strict',
   }
+}
+
+/**
+ * `path` as HEAD holds it, unpacked in a new directory under the system's temporary one: what the push sends, without
+ * the working tree's edits, its untracked files or what git ignores. The caller removes the directory. `git archive`
+ * leaves out a file `.gitattributes` marks `export-ignore`, and no file was marked on 2026-12-21: one marked would be
+ * missing from every gate's copy.
+ *
+ * @param {string} root the repository's top directory
+ * @param {string} path a folder of the repository
+ * @returns {string} the new directory, holding `path` inside it
+ */
+export function exportCommitted(root, path) {
+  const archive = spawnSync('git', ['archive', '--format=tar', 'HEAD', path], { cwd: root, maxBuffer: ARCHIVE_MAX })
+  if (archive.status !== 0) {
+    throw new Error(`git archive HEAD ${path}: ${String(archive.stderr ?? '').trim() || archive.error}`)
+  }
+  const copy = mkdtempSync(join(tmpdir(), 'committed-'))
+  const unpack = spawnSync('tar', ['-x', '-f', '-', '-C', copy], { input: archive.stdout })
+  if (unpack.status !== 0) {
+    rmSync(copy, { recursive: true, force: true })
+    throw new Error(`tar: ${String(unpack.stderr ?? '').trim() || unpack.error}`)
+  }
+  return copy
 }

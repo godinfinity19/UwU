@@ -4,12 +4,12 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { exportCommitted } from './git-run.mjs'
 import {
   DENY_INSTALL,
   ageProblems,
   denyCheck,
   denyNeed,
-  exportCommitted,
   indexPath,
   isDenyVersion,
   pubtimesOf,

@@ -71,4 +71,17 @@ MSG
   exit 1
 fi
 
+# A fourth, asked of a branch that changed runtime/ or what the TypeScript check reads in app/: does each pass its own
+# check as HEAD holds it, rustfmt and `npm run typecheck`? Both ran only when a writer remembered (scripts/source-check.mjs,
+# W-235).
+if ! "$NODE" scripts/source-check.mjs; then
+  cat >&2 <<'MSG'
+  ✖ PUSH BLOCKED — what HEAD holds did not pass rustfmt or the TypeScript check.
+
+    اللي في HEAD ماعدّاش rustfmt أو فحص TypeScript. اقرا اللي فوق، صلّح، واعمل commit.
+
+MSG
+  exit 1
+fi
+
 exit 0
