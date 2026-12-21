@@ -38,7 +38,7 @@
       },
       {
         "name": "long-reference",
-        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"99999999999999999999999999999999999999999999999999999999999999999\"}"
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\"}"
       },
       {
         "name": "reference-with-a-path",
@@ -59,6 +59,58 @@
       {
         "name": "not-json",
         "body": "accepted"
+      },
+      {
+        "name": "answer-twice",
+        "body": "{\"v\":1,\"answer\":\"unknown\",\"answer\":\"accepted\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "version-as-a-fraction",
+        "body": "{\"v\":1.0,\"answer\":\"unknown\"}"
+      },
+      {
+        "name": "version-missing",
+        "body": "{\"answer\":\"unknown\"}"
+      },
+      {
+        "name": "why-null",
+        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":null}"
+      },
+      {
+        "name": "accepted-with-why",
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"9002\",\"why\":\"stale\"}"
+      },
+      {
+        "name": "unknown-with-reference",
+        "body": "{\"v\":1,\"answer\":\"unknown\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "reference-with-a-space",
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"90 02\"}"
+      },
+      {
+        "name": "text-after-the-answer",
+        "body": "{\"v\":1,\"answer\":\"unknown\"} {}"
+      },
+      {
+        "name": "refused-with-reference",
+        "body": "{\"v\":1,\"answer\":\"refused\",\"reference\":\"9002\",\"why\":\"stale\"}"
+      },
+      {
+        "name": "empty-why",
+        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"\"}"
+      },
+      {
+        "name": "unknown-with-why",
+        "body": "{\"v\":1,\"answer\":\"unknown\",\"why\":\"stale\"}"
+      },
+      {
+        "name": "accepted-in-version-2",
+        "body": "{\"v\":2,\"answer\":\"accepted\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "accepted-with-another-field",
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"9002\",\"detail\":\"x\"}"
       }
     ]
   },
@@ -69,8 +121,28 @@
         "body": "{\"v\":1,\"lookup\":\"nothing\"}"
       },
       {
-        "name": "server",
+        "name": "server-provisioning",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"provisioning\"}"
+      },
+      {
+        "name": "server-running",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\"}"
+      },
+      {
+        "name": "server-stopped",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"stopped\"}"
+      },
+      {
+        "name": "server-needsAction",
         "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"needsAction\"}"
+      },
+      {
+        "name": "server-failed",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"failed\"}"
+      },
+      {
+        "name": "server-unknown",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"unknown\"}"
       },
       {
         "name": "several",
@@ -97,6 +169,38 @@
       {
         "name": "version-2",
         "body": "{\"v\":2,\"lookup\":\"nothing\"}"
+      },
+      {
+        "name": "status-in-snake-case",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"needs_action\"}"
+      },
+      {
+        "name": "server-without-reference",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"status\":\"running\"}"
+      },
+      {
+        "name": "reference-with-a-path",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"../9002\",\"status\":\"running\"}"
+      },
+      {
+        "name": "several-with-a-status",
+        "body": "{\"v\":1,\"lookup\":\"several\",\"status\":\"running\"}"
+      },
+      {
+        "name": "lookup-twice",
+        "body": "{\"v\":1,\"lookup\":\"nothing\",\"lookup\":\"several\"}"
+      },
+      {
+        "name": "several-with-a-reference",
+        "body": "{\"v\":1,\"lookup\":\"several\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "nothing-with-a-status",
+        "body": "{\"v\":1,\"lookup\":\"nothing\",\"status\":\"running\"}"
+      },
+      {
+        "name": "nothing-with-another-field",
+        "body": "{\"v\":1,\"lookup\":\"nothing\",\"detail\":\"x\"}"
       }
     ]
   }

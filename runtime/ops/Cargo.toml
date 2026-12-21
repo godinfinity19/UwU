@@ -14,6 +14,9 @@ workspace = true
 # without an async runtime, and only a build that talks to the database carries one.
 [features]
 postgres = ["dep:tokio", "dep:tokio-postgres", "dep:postgres-native-tls", "dep:native-tls"]
+# The provider behind the product's private hosting command (ADR-190): one blocking HTTPS request per command, signed
+# with Rust Ops' key, its JSON parsed by serde. Off by default, like the journal.
+command = ["dep:ureq", "dep:serde", "dep:serde_json", "dep:ed25519-dalek"]
 
 # Each crate is the owner's word (2026-12-20, ADR-186), on a line RustSec lists no advisory against and at least two
 # weeks old (ADR-187). tokio runs inside the Postgres journal only, on one thread; the controller stays synchronous.
@@ -25,3 +28,7 @@ tokio-postgres = { version = "0.7", default-features = false, features = ["runti
 # only to build that check.
 postgres-native-tls = { version = "0.5", optional = true }
 native-tls = { version = "0.2", optional = true }
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"], optional = true }
+serde = { version = "1", default-features = false, features = ["std", "derive"], optional = true }
+serde_json = { version = "1", default-features = false, features = ["std"], optional = true }
+ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"], optional = true }

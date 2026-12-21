@@ -323,7 +323,13 @@ fn sends_nothing_and_asks_a_person_when_one_allocation_has_two_servers() {
             generation: Generation(1),
             state,
         };
-        let step = reconcile(&desired, &mut journal, &mut provider, &controller("a"), At::from_ms(START));
+        let step = reconcile(
+            &desired,
+            &mut journal,
+            &mut provider,
+            &controller("a"),
+            At::from_ms(START),
+        );
         assert_eq!(step, Step::Planned(Decision::NeedsReview(ReviewReason::SeveralServers)));
         assert_eq!(provider.sent, 0);
     }

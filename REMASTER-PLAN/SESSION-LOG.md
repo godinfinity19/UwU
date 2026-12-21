@@ -18004,3 +18004,215 @@ entries:
       runtime:test and runtime:test:postgres green after the last Rust change, 077fdc8e; memory:strict clean; gitleaks
       clean on every commit; Semgrep not run here, it is not installed and runs in Deploy.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · Rust Ops' provider through a signed hosting door
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Rust Ops reaches the hosting provider through one signed command to the product's own Contabo adapter, not
+      through a Rust adapter of Contabo.
+    why: >-
+      The plan keeps the hosting port and its adapter in TypeScript and has Rust Ops call them through a private typed
+      command; a Rust adapter would be a second copy of the credentials on the company's host and a second adapter of
+      one provider.
+    evidence: >-
+      docs/plans/2026-12-20-v5-rust.md; ADR-190.
+  - kind: rejected
+    what: >-
+      HMAC with a shared secret for the command's signature.
+    why: >-
+      Both ends would hold the secret and hmac is not among the owner's approved crates; Ed25519 leaves the Worker a
+      public key only, with ed25519-dalek already in the lock.
+    evidence: >-
+      ADR-190 alternatives; ADR-186.
+  - kind: decision
+    what: >-
+      A receipt row is added in one statement before the provider is called, and a second command for the same intent
+      answers unknown and calls nothing.
+    why: >-
+      A replay inside the signature's minute must not reach Contabo twice; the statement reads the lease and the
+      generation by the database's clock, as the journal's own doors do (an Idempotent Receiver).
+    evidence: >-
+      supabase/migrations/0035_ops_dispatches.sql; hosting-door.test.ts.
+  - kind: rejected
+    what: >-
+      Storing the provider's answer in the receipt to replay it on a repeat.
+    why: >-
+      It needs a second door to write it once, and a controller never sends a write again, so a repeat is a replay or
+      a bug and unknown is its true answer.
+    evidence: >-
+      ADR-190 alternatives.
+  - kind: measurement
+    what: >-
+      requestEngine sent every write up to six times after a network failure, Contabo orders and cancels included.
+    why: >-
+      Found while reading the adapter the door would call; a write is now sent once unless it says idempotent.
+    evidence: >-
+      BUG-64 closed as CL-203.
+  - kind: mistake
+    what: >-
+      Wrote a column name of 66 bytes in the owner's check after 0035.
+    why: >-
+      Postgres cuts names at 63 bytes; caught before the commit.
+    evidence: >-
+      ME-265.
+  - kind: mistake
+    what: >-
+      The receipt function read the generation without locking the allocation's row as every journal door does.
+    why: >-
+      A receipt beside an open ops_advance said dispatch under a generation being closed; race E on a real Postgres
+      went red before any install, and the lock was added.
+    evidence: >-
+      ME-266; scripts/sql-race/ops-journal.sh races D and E.
+  - kind: decision
+    what: >-
+      Rust maps a redirect, a 4xx and a request that never left to Refused, and everything that may have reached the
+      door unanswered to Lost.
+    why: >-
+      The planner sends a Refused order again as the next attempt after its wait and hands a Lost one to a lookup or a
+      person; the door answers 3xx and 4xx only before its receipt, and a create looks by the allocation's name first,
+      so a Refused read wrongly still orders once.
+    evidence: >-
+      runtime/ops/src/command.rs; plan.rs; tests/command.rs.
+  - kind: decision
+    what: >-
+      A TLS handshake that failed on its own error is Refused.
+    why: >-
+      ureq raises NativeTls only while it builds the connector or shakes hands, before a byte of the request is
+      written; after the handshake a failure is an io error and reads as Lost.
+    evidence: >-
+      ureq 3.6.0 source; an_order_whose_tls_handshake_fails_is_refused.
+  - kind: decision
+    what: >-
+      The client names its TLS provider and roots, takes no proxy, follows no redirect, opens a connection per command
+      and bounds a command at 60 seconds and a connect at 5.
+    why: >-
+      ureq's default provider and roots panic without their features, its default proxy comes from six environment
+      variables, and a pooled connection the door had closed would turn an order that never left into Lost.
+    evidence: >-
+      tests command.rs, command_proxy.rs; ROADMAP gotcha of 2026-12-21.
+  - kind: rejected
+    what: >-
+      ureq's native-tls feature with its bundled roots.
+    why: >-
+      webpki-root-certs is licensed CDLA-Permissive-2.0, outside runtime/deny.toml, and the host's roots are enough for
+      Cloudflare's certificate.
+    evidence: >-
+      ADR-190 alternatives.
+  - kind: measurement
+    what: >-
+      On workerd the fixture's Ed25519 signature verifies with its raw public key, a changed one does not, and an
+      all-zero public key imports.
+    why: >-
+      The door's own refusal of a small-order key had to be shown necessary on the runtime it runs on, not assumed.
+    evidence: >-
+      wrangler 4.153.0 dev at the Worker's compatibility date; Cloudflare's Web Crypto page dated 2026-11-21.
+  - kind: decision
+    what: >-
+      Held serde_json at 1.0.156 because 1.0.157 was 13 days old.
+    why: >-
+      ADR-187 lets no crate younger than two weeks into the lock unless it fixes an advisory, and only the age was
+      checked when the pin was chosen.
+    evidence: >-
+      The crates.io index pubtime of 1.0.157, 2026-12-07T03:08:15Z.
+  - kind: mistake
+    what: >-
+      The pinned serde_json 1.0.156 carries RUSTSEC-2026-0649, which cargo-deny found on the working lock before the
+      commit.
+    why: >-
+      The pin was chosen by the age check alone; ADR-187's security-fix exception would have taken 1.0.157 at once.
+      The advisory concerns a RawValue read from a Map, which this code never does, and the lock took 1.0.157 the hour
+      it turned two weeks old.
+    evidence: >-
+      ME-270; the advisory in the RustSec database, dated 2026-12-06; cargo deny check on the lock after the update.
+  - kind: decision
+    what: >-
+      Added three tests that run reconcile through the real adapter against a door on the machine.
+    why: >-
+      W-219 asked the provider's adapter to pass the controller's scenarios before any real call; they show an order
+      sent once, a lost answer settled by a lookup and never resent, and a refusal sent again as the next attempt.
+    evidence: >-
+      runtime/ops/tests/command_reconcile.rs.
+  - kind: measurement
+    what: >-
+      68 mutations of command.rs, 64 turned a test red.
+    why: >-
+      The one-connection setting survived the first campaign, so the test door learned to keep a connection open; of
+      the four left, two are equivalent by construction and two are the time limits no test waits for.
+    evidence: >-
+      The campaign's log; W-234.
+  - kind: rejected
+    what: >-
+      A test that waits a full minute for the command's time limit, in the default suite.
+    why: >-
+      It would add a minute to every run, and a connect that hangs cannot be made the same on every machine; the two
+      limits are registered instead.
+    evidence: >-
+      W-234.
+  - kind: mistake
+    what: >-
+      Committed a Rust test line rustfmt would split, and pushed four commits with cargo fmt --check red.
+    why: >-
+      Each commit ran the tests it touched and clippy, not npm run runtime:test, and the push gate checks only the lock.
+    evidence: >-
+      ME-267; 94c70d70.
+  - kind: mistake
+    what: >-
+      Wrote nine valid answers in the changelog when the fixtures held six.
+    why: >-
+      The three valid requests were added in by hand; counted again with a command when the answers grew.
+    evidence: >-
+      ME-268.
+  - kind: mistake
+    what: >-
+      Pushed the door's commit with npm run typecheck red on two of its tests.
+    why: >-
+      Vitest strips types, so the 25 tests passed, and no gate before the push runs the type check; fixed in a commit
+      of its own.
+    evidence: >-
+      ME-269; 3c7654c2.
+  - kind: measurement
+    what: >-
+      npm run runtime:test listed none of the adapter's tests, since every command test file is behind the command
+      feature and the script named no feature.
+    why: >-
+      Found while choosing which gate to run; the script now names uwu-ops/command, and the same listing shows them.
+    evidence: >-
+      cargo test -- --list without the feature 0 matches, with it 2, for two named tests.
+  - kind: decision
+    what: >-
+      Registered the push gate's missing type check and rustfmt check as W-235 instead of adding them tonight.
+    why: >-
+      Two commits on this branch went out with one of them red; rustfmt on the committed runtime is under a second,
+      but the type check takes minutes and is measured on the machine before it enters a gate run on every push.
+    evidence: >-
+      W-235; ME-267; ME-269.
+  - kind: deviation
+    what: >-
+      Reviewed the whole diff inline, myself, instead of with code-review's sub-agents.
+    why: >-
+      ADR-176 and the owner's order forbid sub-agents.
+    evidence: >-
+      The review's notes in the owner's report.
+  - kind: decision
+    what: >-
+      Added the Rust Ops host's clock to W-219 as its eighth missing piece.
+    why: >-
+      The door takes a command whose moment is within 60 seconds of the Worker's clock, so a host clock a minute off
+      turns every order into a 401, read as Refused, sent again to its last attempt and handed to a person; safe, but
+      no server is ordered. Found in the inline review of the adapter.
+    evidence: >-
+      ADR-190's signature bullet; W-219 item 8.
+  - kind: measurement
+    what: >-
+      Gates on the slice before its commit.
+    why: >-
+      Nothing is called working without its run.
+    evidence: >-
+      npm test 273 files and 2,988 tests; typecheck clean after 3c7654c2; lint clean; npm run runtime:test 138 tests
+      with the command feature, clippy clean, rustfmt clean after formatting command_reconcile.rs, which the full run
+      caught before the commit; runtime:test:postgres 53 tests and races A to E; cargo-deny advisories, bans, licenses
+      and sources ok on the lock with serde_json 1.0.157; 130 crates, none younger than 14 days.
+```

@@ -3217,13 +3217,21 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     (nothing was done), or `unknown` (the provider may have acted). The door answers 4xx only before the receipt. The
     hosting port says `unknown` itself (`lib/hosting/port.ts`): a write that failed after it was sent, by the network,
     an unreadable answer or a provider's 5xx.
-  - **Rust maps the wire to its port without guessing**: a 200 is read strictly; a 3xx or 4xx is `Refused`; a 5xx, an
-    unreadable 200 or a connection lost after the request left is `Lost`; a connection never made (no name, refused, a
-    connect timeout) is `Refused`. A lookup that is not a readable 200 is `Unreachable`. Two servers for one allocation
-    are a new lookup, `Several`, which the planner hands to a person.
-  - **`CommandProvider`** (`runtime/ops`, feature `command`): ureq 3.6 on native-tls with the system's roots, no proxy,
-    no redirect, bounded time, an answer read to 16 KiB at most; serde with unknown fields refused; the signing key
-    zeroized when dropped and never printed. An endpoint is `https://` or a loopback port, nothing else.
+  - **Rust maps the wire to its port without guessing**: a 200 is read strictly, and its `unknown` is `Lost`; a 3xx or
+    4xx is `Refused`, since the door answers those before its receipt and an edge in front of the Worker never reached
+    it; any other status (a 5xx, a 201), an unreadable or oversized 200, or a connection that broke after the request
+    may have left is `Lost`; a request that never left (no name, a refused connection, a connect timeout, a TLS
+    handshake that failed on its own error) is `Refused`. A lookup that is not a readable 200 is `Unreachable`. Two
+    servers for one allocation are a new lookup, `Several`, which the planner hands to a person. The line matters: a
+    `Refused` order is sent again as the next attempt after its wait, a `Lost` one only once a lookup or a person
+    settles it.
+  - **`CommandProvider`** (`runtime/ops`, feature `command`): ureq 3.6 on native-tls with the host's own roots (both
+    named: ureq's defaults, Rustls and its WebPki roots, panic without their features), no proxy whatever the
+    environment says, no redirect, a connection of its own for every command (a pooled one the door had closed would
+    turn an order that never left into `Lost`), 60 seconds a command and 5 to connect, an answer read to 16 KiB at
+    most; serde with unknown fields refused, a reference up to the journal's 200 characters
+    (`ops_intents.provider_ref`), a refusal's reason dropped (the door logs it); the signing key zeroized when dropped
+    and never printed. An endpoint is `https://` with a host name, or `http://127.0.0.1:<port>`, nothing else.
   - **One set of fixtures for both languages** (`runtime/ops/tests/contract/hosting/`): RFC 8032's first key and a
     request signed with it, and the valid and invalid requests and answers each side must read alike.
 - Alternatives considered:
@@ -3243,5 +3251,24 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     `runtime/deny.toml`; the host's roots are enough for Cloudflare's certificate.
 - Consequences:
   - Found before the door was built: `requestEngine` sent every write up to six times (`BUG-64` → `CL-203`).
+  - Found while the door was built: the receipt took no allocation lock, so a receipt beside an open `ops_advance`
+    recorded a dispatch under a generation being closed; a race on a real Postgres caught it before any install
+    (`ME-266`).
+  - Measured on workerd on 2026-12-21 (wrangler 4.153.0 at the Worker's compatibility date): the fixture's signature
+    verifies with its raw public key and a changed one does not; an all-zero key imports, so the door's own refusal of
+    a small-order key is needed on Workers too. Cloudflare's Web Crypto page (dated 2026-11-21) lists Ed25519 for
+    sign, verify and import.
+  - Tested: the door (25 tests; 14 mutations of the wire and 35 of the door, each red), and the Rust adapter (24 tests
+    against a door on the machine, one for the proxy variables, two on which errors mean a request never left, and three
+    that run `reconcile` through it: an order sent once, a lost answer settled by a lookup and never resent, a refusal
+    sent again as the next attempt). Of 68 mutations of `command.rs`, 64 turn a test red; two survivors are equivalent
+    by construction (an `unknown` that carries a reference or a reason and an unreadable answer both read as `Lost`) and
+    two are the time limits no test waits for (`W-234`). The fixtures hold a lookup answer in each of the hosting port's
+    six statuses, and a status added to the port does not compile until they name it.
+  - The lock holds serde_json 1.0.157, taken when it turned two weeks old (2026-12-21, 03:08 UTC). 1.0.156, held until
+    then for ADR-187's two weeks, carries RUSTSEC-2026-0649, a `RawValue` read from a `Map` that this code never makes
+    (`ME-270`). `npm run runtime:test` names the feature `uwu-ops/command`, so it runs the adapter's tests.
+  - Not built: a runner that loads the key, the journal and the door's address and reconciles on a clock (`W-219`);
+    the adapter has spoken only to a door on its own machine.
   - Rollback: empty `OPS_COMMAND_KEY` closes the door; `git revert`; `drop table public.ops_dispatches` while it is
     empty.

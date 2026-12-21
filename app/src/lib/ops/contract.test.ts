@@ -3,7 +3,9 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { LOOKUP_ANSWERS, ORDER_ANSWERS, parseCommand, SIGNATURE_HEADER, TIMESTAMP_HEADER } from './command';
+import type { ServerStatus } from '@/lib/hosting/port';
+
+import { LOOKUP_ANSWERS, ORDER_ANSWERS, parseCommand, SIGNATURE_HEADER, TIMESTAMP_HEADER, type LookupAnswer } from './command';
 import { checkSigned, openCommandKey } from './signature';
 
 /**
@@ -56,6 +58,16 @@ describe('the hosting command, as Rust Ops signs it', () => {
   });
 });
 
+/** Every status the hosting port gives a server: a word added to `ServerStatus` fails to compile here until the fixture and Rust Ops' reader know it. */
+const SERVER_STATUSES = {
+  provisioning: true,
+  running: true,
+  stopped: true,
+  needsAction: true,
+  failed: true,
+  unknown: true,
+} satisfies Record<ServerStatus, true>;
+
 describe('the hosting door’s answers, as Rust Ops reads them', () => {
   it('says every order answer in exactly its bytes', () => {
     const said = {
@@ -63,15 +75,14 @@ describe('the hosting door’s answers, as Rust Ops reads them', () => {
       refused: ORDER_ANSWERS.refused('stale'),
       unknown: ORDER_ANSWERS.unknown,
     };
+    expect(answers.order.valid.map((a) => a.name)).toEqual(Object.keys(said));
     for (const a of answers.order.valid) expect({ name: a.name, body: JSON.stringify(said[a.name as keyof typeof said]) }).toEqual(a);
   });
 
-  it('says every lookup answer in exactly its bytes', () => {
-    const said = {
-      nothing: LOOKUP_ANSWERS.nothing,
-      server: LOOKUP_ANSWERS.server('9002', 'needsAction'),
-      several: LOOKUP_ANSWERS.several,
-    };
-    for (const a of answers.lookup.valid) expect({ name: a.name, body: JSON.stringify(said[a.name as keyof typeof said]) }).toEqual(a);
+  it('says every lookup answer in exactly its bytes, a server in each status the hosting port names', () => {
+    const said: Record<string, LookupAnswer> = { nothing: LOOKUP_ANSWERS.nothing, several: LOOKUP_ANSWERS.several };
+    for (const status of Object.keys(SERVER_STATUSES) as ServerStatus[]) said[`server-${status}`] = LOOKUP_ANSWERS.server('9002', status);
+    expect(answers.lookup.valid.map((a) => a.name).sort()).toEqual(Object.keys(said).sort());
+    for (const a of answers.lookup.valid) expect({ name: a.name, body: JSON.stringify(said[a.name]) }).toEqual(a);
   });
 });
