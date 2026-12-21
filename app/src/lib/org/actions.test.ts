@@ -21,6 +21,10 @@ const VIEWER = '00000000-0000-4000-8000-000000000004'
 const OUTSIDER = '00000000-0000-4000-8000-000000000005'
 const TOKEN = 'A'.repeat(32)
 const LATER = '2999-01-01T00:00:00.000Z'
+const NEW_ORG = '55555555-5555-4555-8555-555555555555'
+/** The key a create dialog sends with every press, made once when it opens (W-246). */
+const REQUEST = '66666666-6666-4666-8666-666666666666'
+const ANOTHER_REQUEST = '77777777-7777-4777-8777-777777777777'
 
 const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
@@ -274,14 +278,100 @@ describe('switchOrg and createOrg', () => {
   })
 
   it('provisions an organization owned by the session’s user — never by an id the form sends', async () => {
-    state.db.functions.provision_org = () => ({ data: '55555555-5555-4555-8555-555555555555', error: null })
-    const res = await actions.createOrg(form({ name: 'Second Shop', slug: 'second-shop', p_owner: OUTSIDER }))
+    state.db.functions.provision_org = () => ({ data: NEW_ORG, error: null })
+    const res = await actions.createOrg(form({ name: 'Second Shop', slug: 'second-shop', request: REQUEST, p_owner: OUTSIDER }))
     expect(res).toEqual({ ok: true, key: 'org.created', params: { name: 'Second Shop' } })
-    expect(state.db.calls).toEqual([{ client: 'admin', fn: 'provision_org', args: { p_name: 'Second Shop', p_slug: 'second-shop', p_owner: OWNER } }])
+    expect(state.db.calls).toEqual([
+      {
+        client: 'admin',
+        fn: 'provision_org',
+        args: { p_name: 'Second Shop', p_slug: 'second-shop', p_owner: OWNER, p_request_key: REQUEST },
+        headers: { 'x-uwu-idempotent': 'yes' },
+      },
+    ])
+    expect(state.cookies.get('rf_org')).toBe(NEW_ORG)
   })
 
   it('reads a taken slug from the unique index', async () => {
     state.db.functions.provision_org = () => ({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } })
-    expect(await actions.createOrg(form({ name: 'Acme', slug: 'acme' }))).toEqual({ ok: false, key: 'org.err.slugTaken' })
+    expect(await actions.createOrg(form({ name: 'Acme', slug: 'acme', request: REQUEST }))).toEqual({ ok: false, key: 'org.err.slugTaken' })
+  })
+
+  it('refuses a request that does not carry its key, before it asks the database', async () => {
+    expect(await actions.createOrg(form({ name: 'Acme', slug: 'acme' }))).toEqual({ ok: false, key: 'err.invalid' })
+    expect(await actions.createOrg(form({ name: 'Acme', slug: 'acme', request: 'acme-1' }))).toEqual({ ok: false, key: 'err.invalid' })
+    expect(state.db.calls).toEqual([])
+  })
+
+  // W-246: the organization was made and its answer lost, so the person was told it was not saved and pressed again
+  it('chooses the organization a lost answer made when pressed again, and makes no second one', async () => {
+    for (const name of ['Acme Studio', 'متجر هشام']) {
+      const db = provisioning()
+      state.cookies.clear()
+      db.loseNext()
+      const first = await actions.createOrg(form({ name, request: REQUEST }))
+      expect(first).toMatchObject({ ok: false, key: 'err.saveFailed' })
+      expect(await actions.createOrg(form({ name, request: REQUEST }))).toEqual({ ok: true, key: 'org.created', params: { name } })
+      expect(db.orgs).toHaveLength(1)
+      expect(state.cookies.get('rf_org')).toBe(db.orgs[0]?.id)
+    }
+  })
+
+  it('refuses a key it has seen when the request asks for another name', async () => {
+    const db = provisioning()
+    expect(await actions.createOrg(form({ name: 'Acme Studio', request: REQUEST }))).toMatchObject({ ok: true })
+    expect(await actions.createOrg(form({ name: 'Acme Renamed', request: REQUEST }))).toEqual({ ok: false, key: 'err.invalid' })
+    expect(db.orgs.map((o) => o.name)).toEqual(['Acme Studio'])
+  })
+
+  it('makes a second organization for a second request, and tells a taken slug for it', async () => {
+    const db = provisioning()
+    expect(await actions.createOrg(form({ name: 'Acme Studio', request: REQUEST }))).toMatchObject({ ok: true })
+    expect(await actions.createOrg(form({ name: 'Acme Studio', request: ANOTHER_REQUEST }))).toEqual({ ok: false, key: 'org.err.slugTaken' })
+    expect(await actions.createOrg(form({ name: 'Acme Studio', slug: 'acme-two', request: ANOTHER_REQUEST }))).toMatchObject({ ok: true })
+    expect(db.orgs.map((o) => o.slug)).toEqual(['acme-studio', 'acme-two'])
+  })
+
+  it('provisions as before, once a press, where the database has no keyed door yet', async () => {
+    const lines: string[] = []
+    const warn = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => void lines.push(args.join(' ')))
+    try {
+      state.db.functions.provision_org = (args) =>
+        'p_request_key' in args
+          ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.provision_org(p_name, p_owner, p_request_key, p_slug) in the schema cache' } }
+          : { data: NEW_ORG, error: null }
+      expect(await actions.createOrg(form({ name: 'Second Shop', slug: 'second-shop', request: REQUEST }))).toEqual({ ok: true, key: 'org.created', params: { name: 'Second Shop' } })
+      expect(state.db.calls.map(({ args, headers }) => ({ args, headers }))).toEqual([
+        { args: { p_name: 'Second Shop', p_slug: 'second-shop', p_owner: OWNER, p_request_key: REQUEST }, headers: { 'x-uwu-idempotent': 'yes' } },
+        { args: { p_name: 'Second Shop', p_slug: 'second-shop', p_owner: OWNER }, headers: undefined },
+      ])
+      expect(state.cookies.get('rf_org')).toBe(NEW_ORG)
+      expect(lines).toEqual([`[org] request ${REQUEST}: the database has no keyed provision_org yet (migration 0037), so it is sent once, without its key`])
+    } finally {
+      warn.mockRestore()
+    }
   })
 })
+
+/**
+ * `provision_org` as migration 0037 makes it (`src/test/sql/organizations-once.test.ts` holds the database to it): a
+ * slug is unique, and one person's request key makes one organization however often it is sent. `loseNext` drops the
+ * answer of the next call after its organization is made, as a connection cut after the commit does.
+ */
+function provisioning(): { orgs: { id: string; name: unknown; slug: string; owner: unknown; key: unknown }[]; loseNext: () => void } {
+  const orgs: { id: string; name: unknown; slug: string; owner: unknown; key: unknown }[] = []
+  let losing = false
+  state.db.functions.provision_org = (args) => {
+    let made = orgs.find((o) => args.p_request_key !== undefined && o.owner === args.p_owner && o.key === args.p_request_key)
+    if (made && made.name !== args.p_name) return { data: null, error: { code: '22023', message: 'this request key asked for another organization' } }
+    if (!made) {
+      if (orgs.some((o) => o.slug === args.p_slug)) return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "organizations_slug_key"' } }
+      made = { id: `5555555${orgs.length}-5555-4555-8555-555555555555`, name: args.p_name, slug: String(args.p_slug), owner: args.p_owner, key: args.p_request_key }
+      orgs.push(made)
+    }
+    if (!losing) return { data: made.id, error: null }
+    losing = false
+    return { data: null, error: { code: '', message: 'TypeError: fetch failed' } }
+  }
+  return { orgs, loseNext: () => void (losing = true) }
+}

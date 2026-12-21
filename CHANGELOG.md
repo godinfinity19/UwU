@@ -11,6 +11,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **A new organization is made once for each request, so a press again after a lost answer chooses it (`W-246` →
+  `CL-214`, ADR-194, migration `0037`).** When the answer to "create organization" was lost after the organization
+  was made, the page said it was not saved, and a press again made a second organization for a name whose Latin
+  letters and digits make fewer than three characters (an Arabic name, which takes a new random address each press)
+  or told any other name its address was taken, by the organization the first press made. The create dialog now
+  sends a request key with each press, the same key for the same name and address in one opening of the dialog;
+  `provision_org` keeps it with the organization under a unique index on (creator, key), claims with the insert
+  itself, answers the same person's key with the organization it made, refuses that key for another name and refuses
+  a call without one. The action requires the key and marks the call idempotent (ADR-193); on a database without
+  `0037` it asks the unkeyed function once and logs it (`W-248` removes both). Twenty presses at once under one key
+  on PostgreSQL 16 made one organization with one owner (race J); `0037` reaches production with the owner's word
+  (`OWNER_TASKS` د-٦٧).
 - **The error tracker hears one kind of trouble once in ten minutes, from the server as from a page (`W-247` →
   `CL-213`, ADR-169 amended).** The server's reporter sent an event for every failure it was handed, so an outage of
   something every request uses (Supabase for every write, a platform for every send) would have been one event per

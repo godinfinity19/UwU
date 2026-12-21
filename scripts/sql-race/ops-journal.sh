@@ -13,8 +13,9 @@
 # its socket and again over TLS, with what only a real database shows: a connection that drops, a lock another session
 # holds, eight controllers at once, a certificate another root signed or issued to another name. The cluster's TCP
 # address takes `uwu_ops` over TLS only, with a certificate for `localhost` from a root made for this run. Then the
-# program itself (`uwu-ops run`, ADR-192) orders a server through a door on 127.0.0.1 with the same journal. Last, the
-# command client's minute for a whole command (ADR-190, W-234), a test too slow for `npm run runtime:test`.
+# program itself (`uwu-ops run`, ADR-192) orders a server through a door on 127.0.0.1 with the same journal. Then the
+# command client's minute for a whole command (ADR-190, W-234), a test too slow for `npm run runtime:test`. Last, one
+# race outside the journal: twenty presses of the create dialog at once under one request key (0037, ADR-194).
 #
 #   npm run runtime:test:postgres             # needs Postgres 14 or later (initdb, pg_ctl, psql), openssl, node and
 #                                             # cargo; as root, the `postgres` user
@@ -148,5 +149,20 @@ cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --feat
 # I: a door that reads a command and never answers is given up on at the command's minute, without Postgres.
 cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features command --test command -- --ignored \
   || failed=1
+
+# J: twenty presses of the create dialog at once under one request key (0037, ADR-194), as the product's server calls
+# provision_org, each with the random address a name with no Latin letter takes: one organization with one owner, and
+# every press answered with it. A press that failed answers nothing (its error is in this log), so the answers are
+# counted, not only told apart. A claim read before it is written passed the count of organizations alone (W-246).
+u=$("${P[@]}" -c "insert into auth.users (id, email) values (gen_random_uuid(), 'presses@example.com') returning id" | head -1)
+k=$(node -e "console.log(require('crypto').randomUUID())")
+for i in $(seq 1 20); do "${P[@]}" -c "$S select public.provision_org('متجر هشام', 'org-race-$i', '$u', '$k')" >"$WORK/j.$i" & done
+wait
+answered=$(cat "$WORK"/j.* | wc -l)
+distinct=$(cat "$WORK"/j.* | sort -u | wc -l)
+made=$("${P[@]}" -c "select count(*) from public.organizations where request_key = '$k'")
+owners=$("${P[@]}" -c "select count(*) from public.memberships m join public.organizations o on o.id = m.org_id where o.request_key = '$k'")
+expect "J twenty presses at once, one organization" "$answered answered with $distinct, $made made, $owners owner" \
+  "20 answered with 1, 1 made, 1 owner"
 
 exit "$failed"

@@ -12,8 +12,9 @@ import { ORG_COOKIE, getActiveOrg, listMemberships, type ActiveOrg } from '@/lib
 import { checkInvitation, invitationProblem, newInvitationToken, type InvitationRecord } from '@/lib/org/invitations'
 import { asRole, can, canInviteAs, canRemoveMember, type Capability, type MemberRole } from '@/lib/org/types'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { IDEMPOTENT } from '@/lib/supabase/fetch'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate'
+import { INVALID_PARAMETER_VALUE, UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate'
 import type { Organization } from '@/types/db'
 
 /**
@@ -42,6 +43,12 @@ import type { Organization } from '@/types/db'
 
 /** Postgres raises this from `guard_last_owner()` (migration 0013). */
 const LAST_OWNER = /at least one owner/i
+
+/**
+ * PostgREST's answer for a function it does not know by these arguments: a database without
+ * migration 0037 yet, or a schema cache that has not read it.
+ */
+const NO_SUCH_FUNCTION = 'PGRST202'
 
 const slugSchema = z
   .string()
@@ -112,7 +119,9 @@ export async function switchOrg(orgId: string): Promise<ActionResult> {
 /**
  * Create a new organization and switch into it. `provision_org()` (SECURITY
  * DEFINER) creates the organization, its owner membership and the per-org rows
- * older tables expect, in one statement that cannot forget one of them.
+ * older tables expect, in one statement that cannot forget one of them, and
+ * once for each request key the dialog sends (ADR-194): a press again after an
+ * answer that was lost chooses the organization it made.
  */
 export async function createOrg(formData: FormData): Promise<ActionResult> {
   const supabase = await createSupabaseServerClient()
@@ -121,6 +130,9 @@ export async function createOrg(formData: FormData): Promise<ActionResult> {
   } = await supabase.auth.getUser()
   if (!user) return fail('err.signIn')
 
+  const request = idSchema.safeParse(formData.get('request'))
+  if (!request.success) return fail('err.invalid')
+
   const name = nameSchema.safeParse(formData.get('name'))
   if (!name.success) return fail('org.err.name')
 
@@ -128,16 +140,37 @@ export async function createOrg(formData: FormData): Promise<ActionResult> {
   const slug = slugSchema.safeParse(rawSlug || slugify(name.data))
   if (!slug.success) return fail('org.err.slug')
 
-  const db = createSupabaseAdminClient()
-  const { data, error } = await db.rpc('provision_org', { p_name: name.data, p_slug: slug.data, p_owner: user.id })
+  const { data, error } = await provisionOrg({ p_name: name.data, p_slug: slug.data, p_owner: user.id }, request.data)
   // the slug's unique index is the answer to "is it taken" — a read before the insert would only race it
-  if (error) return error.code === UNIQUE_VIOLATION ? fail('org.err.slugTaken') : writeFailed(error)
+  if (error?.code === UNIQUE_VIOLATION) return fail('org.err.slugTaken')
+  if (error?.code === INVALID_PARAMETER_VALUE) return fail('err.invalid')
+  if (error) return writeFailed(error)
 
   const newId = typeof data === 'string' ? data : null
   if (newId) (await cookies()).set(ORG_COOKIE, newId, cookieOptions)
 
   revalidatePath('/', 'layout')
   return succeed('org.created', { name: name.data })
+}
+
+/**
+ * `provision_org` under the request's key (migration 0037), marked idempotent: asked again, the database answers with
+ * the organization that key made, so the network's retry may send it twice. A database without the keyed door yet is
+ * asked as before, once and unmarked, and the log says so; that fallback goes once production has 0037 (W-248).
+ */
+async function provisionOrg(
+  args: { p_name: string; p_slug: string; p_owner: string },
+  request: string,
+): Promise<{ data: unknown; error: { code?: string; message: string } | null }> {
+  const db = createSupabaseAdminClient()
+  const keyed = await db
+    .rpc('provision_org', { ...args, p_request_key: request })
+    .setHeader(IDEMPOTENT.header, IDEMPOTENT.value)
+  if (keyed.error?.code !== NO_SUCH_FUNCTION) return keyed
+  console.warn(
+    `[org] request ${request}: the database has no keyed provision_org yet (migration 0037), so it is sent once, without its key`,
+  )
+  return db.rpc('provision_org', args)
 }
 
 /** Latin-ish slug from an Arabic name falls back to a random handle, not to junk. */

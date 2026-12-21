@@ -54,6 +54,8 @@ export type Organization = {
   slug: string
   avatar_url: string | null
   created_by: string | null
+  /** the key of the request that made it, so that request asked again answers with it — see 0037 */
+  request_key: string | null
   created_at: string
   updated_at: string
 }
@@ -426,9 +428,9 @@ export type Database = {
     }
     Views: Record<string, never>
     Functions: {
-      /** creates the org and its owner membership — see 0013 §11 */
+      /** creates the org and its owner membership — see 0013 §11 — once for each request key — see 0037 */
       provision_org: {
-        Args: { p_name: string; p_slug: string; p_owner: string }
+        Args: { p_name: string; p_slug: string; p_owner: string; p_request_key?: string }
         Returns: string
       }
       /** the hosting door's receipt for one of Rust Ops' commands, added before the provider is called — see 0035 */

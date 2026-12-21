@@ -369,6 +369,52 @@ describe('the owner’s check after 0036, what the product wants of each server 
   }, 60_000)
 })
 
+describe('the owner’s check after 0037, a new organization made once for each request (ADR-194)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0037.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const DOOR = 'public.provision_org(text, text, uuid, uuid)'
+
+  it('reads true in every column once 0037 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.values(verdict)).toHaveLength(4)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0037 has run', async () => {
+    const verdict = await verdictOf(async () => undefined, '0036_ops_desires.sql')
+    expect(Object.values(verdict)).toHaveLength(4)
+    expect(Object.values(verdict).every((value) => value === false)).toBe(true)
+  }, 60_000)
+
+  it('names a key that is one for everyone rather than one per person, or that is not unique', async () => {
+    const shared = await verdictOf((db) =>
+      db.exec(`drop index public.organizations_request_once;
+        create unique index organizations_request_once on public.organizations (request_key) where request_key is not null`),
+    )
+    expect(shared["one organization for each person's request key"]).toBe(false)
+    const plain = await verdictOf((db) =>
+      db.exec(`drop index public.organizations_request_once;
+        create index organizations_request_once on public.organizations (created_by, request_key) where request_key is not null`),
+    )
+    expect(plain["one organization for each person's request key"]).toBe(false)
+  }, 120_000)
+
+  it('names a door that runs as its caller, that a person may call, or that the server may not', async () => {
+    const invoker = await verdictOf((db) => db.exec(`alter function ${DOOR} security invoker`))
+    expect(invoker['the keyed door runs as its owner']).toBe(false)
+    const person = await verdictOf((db) => db.exec(`grant execute on function ${DOOR} to authenticated`))
+    expect(person['only the server calls the keyed door']).toBe(false)
+    const server = await verdictOf((db) => db.exec(`revoke execute on function ${DOOR} from service_role`))
+    expect(server['only the server calls the keyed door']).toBe(false)
+  }, 180_000)
+})
+
 describe('every owner’s check', () => {
   // Postgres cuts a name past 63 bytes with a notice alone, so a longer column reads under another name (ME-265)
   it('names each column in 63 bytes at most', () => {

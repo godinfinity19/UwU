@@ -73,6 +73,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | How many commands the hosting door really takes a minute, measured before its limit or the lookups change (`W-232`) | (10:00) (يوم 21 شهر 12) | (10:27) (يوم 21 شهر 12): `CL-211`, ADR-191 amended; `W-245`, `ME-279`, `ME-280`; next in this thread, `W-230` |
 | The database clients send a write once, and each request is retried by one layer at most (`W-230`) | (10:40) (يوم 21 شهر 12) | (11:03) (يوم 21 شهر 12): `CL-212`, ADR-193; `W-246`, `W-247`, `ME-281`, `ME-282`; next in this thread, `W-247` |
 | The server's reporter tells the error tracker one kind of trouble once in ten minutes, the log every line (`W-247`) | (11:07) (يوم 21 شهر 12) | (11:19) (يوم 21 شهر 12): `CL-213`, ADR-169 amended; `ME-283`; next in this thread, `W-246` |
+| A new organisation whose answer was lost is chosen on the next press, not refused as "that address is taken" (`W-246`) | (11:22) (يوم 21 شهر 12) | (11:52) (يوم 21 شهر 12): `CL-214`, ADR-194; `W-248`, `ME-284`, `ME-285`; next in this thread, `W-228` |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 
@@ -702,6 +703,14 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-21 — A new organization is made once for each request, so a press again after a lost answer chooses it,
+  on `claude/new-vision-rust` (`W-246` → `CL-214`, ADR-194, migration `0037`; not merged, `0037` not applied).**
+  Measured on the action with a stand-in database that drops the first answer after the commit: a press again told
+  «Acme Studio» its address was taken and made «متجر هشام» twice, and now chooses the organization the first press
+  made. The create dialog sends a request key with each press; `provision_org` keeps it with the organization under a
+  unique index on (creator, key) and claims with the insert itself. Twenty presses at once under one key on
+  PostgreSQL 16 made one organization with one owner (race J); 19 guards broken once, each red, after race J's first
+  count passed a claim read before it was written (`ME-284`). The unkeyed function and its fallback go with `W-248`.
 - **2026-12-21 — The error tracker hears one kind of trouble once in ten minutes, from the server as from a page, on
   `claude/new-vision-rust` (`W-247` → `CL-213`, ADR-169 amended; not merged).** Measured in the reporter's own test:
   forty failures of one kind in forty seconds were forty events, and are one; the next one told, ten minutes on,

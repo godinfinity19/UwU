@@ -3652,3 +3652,57 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   clients, the door's and the publisher's suites one each; of 12 guards broken once, 12 turned a test red. Two of
   them came from reviewing the first version's diff, where a database read marked by mistake was tried by both
   layers and an Auth route could carry an id (`ME-282`).
+
+## ADR-194: A new organization is made once for each request that asks for it
+- Date: 2026-12-21
+- Status: accepted — built on `claude/new-vision-rust` within the owner's standing word of 2026-12-20 on code
+  decisions, not deployed; migration `0037` reaches production only with the owner's word (`OWNER_TASKS` د-٦٧). House
+  rule §6 asks it of every side effect: a unique key or a constraint in the database. Closes `W-246`.
+- Context: `createOrg` asks `provision_org`, a write with no key. Since ADR-193 the request leaves once, so an answer
+  lost after the commit is a page saying the organization was not saved while it was. Pressed again, a name whose
+  Latin letters and digits make three characters or more takes the same address and is told it is taken, by the
+  organization the first press made, which stays unchosen; any other name (an Arabic one) takes a new random address
+  (`org-` and eight hex digits) and makes a second organization. Measured on the action with a stand-in database that
+  drops the first answer after the commit: «Acme Studio» was told "that address is taken", «متجر هشام» made two.
+- Decision:
+  1. **The dialog sends a request key (an Idempotency Key) with each press** (`requestKeyFor`,
+     `components/shell/org-request.ts`): the key it sent for the same name and address before, in this opening of the
+     dialog, or a new v4 UUID. A changed request is another request.
+  2. **The database keeps the key with the organization** (`organizations.request_key`, migration `0037`) under a
+     unique index on (creator, key), and the keyed `provision_org(name, slug, owner, key)` claims with the insert
+     itself (`on conflict … do nothing`): asked again by the same person under that key, it answers with the
+     organization it made and makes nothing; asked under that key for another name, it refuses
+     (`invalid_parameter_value`, read as `err.invalid`); asked without a key or a person, it refuses
+     (`null_value_not_allowed`). The server alone may call it, as the unkeyed one since `0017`.
+  3. **The action requires the key** (`err.invalid` before any database call) and sends the keyed call marked
+     `IDEMPOTENT` (ADR-193), so the network's retry may carry it; a taken address is still read from the slug's index.
+  4. **Expand, then contract.** The unkeyed function stays. On a database without `0037`, or before PostgREST's schema
+     cache has read it, PostgREST answers `PGRST202` ("a stale function signature, otherwise the function may not
+     exist", its error reference, `docs/references/errors.rst` in its repository, read 2026-12-21), and the action
+     asks the unkeyed one once, unmarked, and logs it with the request's key. Its reference allows overloads that
+     differ in their arguments' number, not in their types alone, so the keyed one takes no default. Both go once
+     production runs the keyed code (`W-248`).
+- Alternatives considered:
+  - **`W-246`'s proposal without a migration: on a taken address, choose an organization at that address the person
+    made minutes before.** It fixes the Latin name only: an Arabic name's second press takes a new random address, no
+    conflict comes, and a second organization is made; and "minutes" is a guess at a window.
+  - **A fixed address for a name without Latin letters** (from the person and the name): turns the Arabic case into
+    the Latin one, still needs that lookup, and forbids one person two organizations of one name (two branches).
+  - **The key in a table of its own** (person, key, organization): keeps the key out of the row members read, but the
+    organization's insert and the key's become two statements to order under a race; the column makes the row the
+    claim. The key answers only its creator, so a member who reads it can do nothing with it.
+  - **One key per opening of the dialog, whatever its fields:** a press for another name after a lost answer would be
+    answered with the first name's organization while the page named the new one. The database refuses that, so the
+    dialog's key follows the fields.
+  - **A key the server derives from the person and the name:** the same objection as the fixed address.
+- Consequences: a press again after a lost answer chooses the organization the first press made and says it was
+  created, with no second organization and no false "taken"; presses at once under one key are one organization
+  (race J: twenty sessions on PostgreSQL 16, one organization, one owner, every press answered with it). A person who
+  edits the name or the address after a lost answer sends another request, and meets what they met before this
+  change: the edge a key cannot cover, since a changed request may be meant. A page from an earlier build that
+  reaches this action sends no key and is told the request was not valid. Members can read `request_key`; it answers
+  only its creator. Before `0037` is applied the fallback keeps today's behaviour, and the log says so for each press.
+  Tests: 8 on the SQL harness (`organizations-once.test.ts`), 4 for the dialog's key, 7 for `createOrg`; of 19
+  guards broken once, 19 turned a test red. Race J's first count passed a claim read before it was written, because a
+  press that failed left an empty answer and an empty file adds no line (`ME-284`); counted again, it turned red on
+  that claim (19 of 20 answered).

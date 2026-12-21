@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Field, inputClass, Modal } from '@/components/ui/Modal';
 import { Portal } from '@/components/ui/Portal';
+import { requestKeyFor } from '@/components/shell/org-request';
 
 /** The menu's width before a phone narrows it. */
 const MENU_WIDTH = 286;
@@ -195,8 +196,11 @@ function CreateOrgDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // the keys this opening has sent: read only by the next press, never drawn, so a ref and not state
+  const sent = useRef(new Map<string, string>());
 
   const submit = (fd: FormData) => {
+    fd.set('request', requestKeyFor(sent.current, fd));
     setError(null);
     start(async () => {
       const res = await createOrg(fd);

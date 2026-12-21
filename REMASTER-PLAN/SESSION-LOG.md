@@ -19398,3 +19398,115 @@ entries:
       red before its code; twelve mutations, each landed, checked by diff and restored, twelve red. The whole app
       suite 3,031 tests in 277 files passed; typecheck exit 0 and lint clean.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · A new organization is made once for each request, so a press again after a lost answer chooses it (W-246)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The create dialog sends a request key with each press, migration 0037 keeps the key with the organization under
+      a unique index on (creator, key), and a keyed provision_org claims with the insert itself; asked again under that
+      key it answers with the organization it made and makes nothing (ADR-194, W-246 to CL-214).
+    why: >-
+      Since ADR-193 the request leaves once, so an answer lost after the commit is a page saying the organization was
+      not saved while it was. Pressed again, a Latin name was told its own address was taken, and a name without Latin
+      letters, whose address is random, made a second organization. House rule six asks a unique key or a constraint
+      in the database of every side effect, and the row itself is the claim.
+    evidence: >-
+      actions.test.ts went red against a stand-in database that drops the first answer after the commit, with "that
+      address is taken" for a Latin name and two organizations for an Arabic one; it passes now with one organization,
+      chosen by the cookie.
+  - kind: decision
+    what: >-
+      The dialog's key follows its fields (the same key for the same name and address within one opening, a new one
+      when they change), and the database refuses a key it has seen under another name, read as err.invalid.
+    why: >-
+      One key per opening would answer a press for a new name with the first name's organization while the page named
+      the new one; a changed request may be meant, so it is another request, and the refusal keeps a key from being
+      reused for something it never asked.
+    evidence: >-
+      org-request.test.ts (four tests), the SQL test that sends one key with another name and expects 22023 with
+      nothing made, and the createOrg test that expects err.invalid for it.
+  - kind: decision
+    what: >-
+      Expand only. The unkeyed provision_org stays, and where PostgREST answers PGRST202 for the keyed one the action
+      asks the unkeyed one once, unmarked, and logs the request's key; dropping both is W-248.
+    why: >-
+      The code may reach production before 0037 does, and PostgREST's error reference names PGRST202 for a stale
+      signature or a missing function. Its functions page allows overloads that differ in their arguments' number, not
+      in their types alone, so the keyed function takes no default.
+    evidence: >-
+      PostgREST's docs/references/errors.rst and docs/references/api/functions.rst, read 2026-12-21; the fallback test
+      checks both calls, their headers and the exact log line.
+  - kind: rejected
+    what: >-
+      W-246's own proposal (on a taken address, choose an organization at that address the person made minutes
+      before), a fixed address for a name without Latin letters, the key in a table of its own, one key per opening of
+      the dialog, and a key the server derives from the person and the name.
+    why: >-
+      The lookup fixes the Latin name only, since an Arabic name's second press takes a new random address and meets
+      no conflict, and its minutes are a guessed window. A fixed or derived address forbids one person two
+      organizations of one name. A key table makes two statements to order under a race where the column makes the row
+      the claim. One key per opening answers a new name with an old organization.
+    evidence: >-
+      ADR-194's alternatives.
+  - kind: mistake
+    what: >-
+      Race J's first count (distinct answers, organizations made and owners) passed a claim that read before it wrote.
+    why: >-
+      A press that failed left an empty answer, and an empty file adds no line, so one organization and one distinct
+      answer looked like twenty presses answered alike. The count now starts with how many presses answered at all.
+    evidence: >-
+      ME-284. A check-then-insert mutant passed the first count; counted again it went red with 19 answered with 1, 1
+      made, 1 owner, and a duplicate key on organizations_request_once in the log. The migration passes with 20.
+  - kind: mistake
+    what: >-
+      A mutation that hid the fallback's log line left a file that did not parse, so its red was a syntax error and not
+      the test.
+    why: >-
+      Replacing console.warn with void and a bare parenthesis left a trailing comma, and a suite that fails to load
+      reads as red. It was caught because no failing test's name was printed; redone with void String, the fallback
+      test went red by itself. The third time of ME-278.
+    evidence: >-
+      ME-278's row, its W-246 line.
+  - kind: measurement
+    what: >-
+      The tests, the mutations, the race and the suites.
+    why: >-
+      A guard is trusted only once a test goes red when it is broken.
+    evidence: >-
+      Twenty-one new tests (eight on the SQL harness, four for the dialog's key, five for createOrg beside its two
+      changed ones, four for the after-0037 check), each red before its code. Nineteen guards broken once, eighteen by
+      mutation (each landed, checked by diff against a pristine copy and restored) and the race's check-then-insert,
+      nineteen red. Race J, twenty presses at once under one key on PostgreSQL 16, one organization and one owner. The
+      whole app suite 3,052 tests in 279 files passed; typecheck exit 0 and lint clean.
+```
+
+## 2026-12-21 · claude/new-vision-rust · The skill gate stopped W-246's push, since a component changed without a UI skill (W-246)
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      W-246's commit changed a client component (OrgSwitcher.tsx) without any of the four UI skills loaded, and the
+      skill gate stopped the push.
+    why: >-
+      The gate's rule for a page or a component asks one of the UI skills of any tsx under app/src/app or
+      app/src/components. The trailer was honest, naming only skills loaded, but the step itself was taken without the
+      skill it needs (CLAUDE.md section 15); the paths a slice will touch are compared with the gate's rules before its
+      first line, not at the push (ME-285).
+    evidence: >-
+      memory-check's Skills FAIL on 120a1bc2, "it touches a page or a component"; the commit was amended before any
+      push.
+  - kind: decision
+    what: >-
+      Loaded vercel-react-best-practices and reviewed the change with it; the dialog's map of sent keys moved from
+      useState to useRef.
+    why: >-
+      The map is read only by the next press and never drawn, and it was mutated without its setter, which is what the
+      skill's rule for transient values (rerender-use-ref-transient-values) gives to a ref, not to state.
+    evidence: >-
+      typecheck exit 0 and lint clean after the change; the key's rules stay under org-request.test.ts, since the
+      component has no test of its own.
+```

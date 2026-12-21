@@ -4,7 +4,7 @@
 >
 > - **State:** `claude/new-vision-rust`, pushed, stacked on PR #130's branch; not merged, nothing deployed. The runner
 >   (ADR-191), its work list on Postgres (`0036`, applied nowhere) and the program `uwu-ops` with its systemd unit
->   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-246`.
+>   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-248`.
 > - **Since (07:30 Cairo):** the runner reads its work list a part at a time, on from where the last read stopped, and
 >   steps new work before the list's looks again (`W-241` → `CL-204`, ADR-191 amended; `ME-275`).
 > - **Since (08:07 Cairo):** a journal that did not answer says why in one word, to the step's line, the tick's and the
@@ -44,13 +44,22 @@
 >   whole fingerprint, is told once in ten minutes in an isolate or a page, and the next one told carries how many were
 >   kept quiet (`W-247` → `CL-213`, ADR-169 amended; `ME-283`: the door's bad-key line now reaches the log too).
 >   Forty failures of a kind were forty events, and are one.
-> - **Next task:** `W-246` (a new organisation whose answer was lost reads "that name is taken": the lookup on a
->   23505 first, needing no migration). `W-229` waits on a slice of the workflow
->   file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
+> - **Since (11:52 Cairo):** the create dialog sends a request key with each press, and the database makes one
+>   organization for each person's key (migration `0037`, applied nowhere): a press again after a lost answer chooses
+>   the organization the first press made, where a Latin name was told its address was taken and an Arabic one made a
+>   second (`W-246` → `CL-214`, ADR-194; `ME-284`, `ME-285`). Without `0037` the action asks the unkeyed function once and logs
+>   it; both go with `W-248`. Twenty presses at once under one key make one organization (race J in
+>   `scripts/sql-race/ops-journal.sh`).
+> - **Next task:** `W-228`'s first half (the last-owner guard refuses an organization's own deletion, since the
+>   cascade takes its owner's membership with it: let it through when the organization itself is going, with a SQL
+>   test for both cases; what becomes of an organization whose last owner deletes their account is the owner's
+>   product decision). On the Rust Ops side, `W-245` (past about 750 allocations the recheck stretches). `W-229`
+>   waits on a slice of the workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
 >   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
-> - **Waits on the owner:** `0033` in production (د-٦٤) and the decision on `0034` (د-٦٥); later د-٦٦, the Rust Ops
->   host: `0035` and `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.
+> - **Waits on the owner:** `0033` in production (د-٦٤) and the decision on `0034` (د-٦٥); `0037` (د-٦٧, a new
+>   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
+>   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.
 > - **Before every commit:** as in the block below; `npm run runtime:test:postgres` also builds `uwu-ops` and runs it
 >   end to end, and the command client's one-minute test, so it runs when the journal, the program or `command.rs`
 >   changes; `tests/program.rs` holds the unit and its example settings to the program. The push now runs
