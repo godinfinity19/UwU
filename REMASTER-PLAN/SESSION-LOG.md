@@ -20134,3 +20134,25 @@ entries:
       A scratch driver under /tmp applied each mutation, ran the named suite, and restored the file, checked with cmp;
       the Postgres round ran on a throwaway cluster built as scripts/sql-race/ops-journal.sh builds one.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · The graph draws edges on a name (found while reporting W-220's Rust side)
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      graphify marks as EXTRACTED, with confidence 1.0, edges it drew on a name alone: a Python
+      threading.Event() call in addons/media/uwu_media/kinds/clips.py to the Rust enum Event in
+      runtime/ops/src/authority.rs, and use uwu_ops in all fifteen files under runtime/ops/tests
+      to the binary src/bin/uwu-ops.rs instead of the crate's library.
+    why: >-
+      The report's Graph findings may cite an EXTRACTED edge as fact, and these two would have
+      read as coupling between the media service and Rust Ops, and between the tests and the
+      program. Registered as a trap in ISSUES section 3 so an edge across languages, on a
+      repeated name or on a crate name is opened before it is cited.
+    evidence: >-
+      graph.json of 2026-12-20 and of this slice both hold the clips.py edge (source_location
+      L299, _origin ast); the fifteen imports_from edges to bin/uwu-ops.rs come from each test
+      file's use uwu_ops line. No edge this slice added runs from authority.rs to journal.rs,
+      so the judge in journal.rs reads the machine and the machine reads nothing of the journal.
+```
