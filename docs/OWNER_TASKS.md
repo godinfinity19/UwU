@@ -1537,8 +1537,8 @@ The Organization Admin will reply "CONFIRMED" to authorize this request.
 **إمتى؟** مع النشر اللي فيه أداة المسح (المرحلة التانية من `PRD-61`)، أو قبله. مش مربوط بـ`0033` لحد `0037`: بيلمس الحارس، ومفتاح المنظمة في `profiles`، ودالتين جداد.
 
 **الخطوات:**
-1. محرّر SQL جديد: `https://supabase.com/dashboard/project/tzdrfyzlnicpwawgdtxv/sql/new`، والصق `https://github.com/godinfinity19/UwU/blob/claude/new-vision-rust/supabase/migrations/0038_account_erasure.sql` (زرار **Copy raw file**)، و**Run**. لازم **Success. No rows returned**.
-2. محرّر جديد: `https://github.com/godinfinity19/UwU/blob/claude/new-vision-rust/supabase/checks/after-0038.sql`، و**Run**. لازم **صف واحد بأربع عواميد كلهم `true`**.
+1. محرّر SQL جديد: `https://supabase.com/dashboard/project/tzdrfyzlnicpwawgdtxv/sql/new`، والصق `https://github.com/godinfinity19/UwU/blob/37eee898e7755245621feba59443286174644ad5/supabase/migrations/0038_account_erasure.sql` (زرار **Copy raw file**)، و**Run**. لازم **Success. No rows returned**.
+2. محرّر جديد: `https://github.com/godinfinity19/UwU/blob/37eee898e7755245621feba59443286174644ad5/supabase/checks/after-0038.sql`، و**Run**. لازم **صف واحد بأربع عواميد كلهم `true`**.
 3. قولّي «تم»، وأنا أقرا القاعدة read-only وأتأكد.
 
 **بعده:** `0038` يتقفل (أي تعديل يبقى migration جديدة).
