@@ -74,7 +74,8 @@
 >   `erasure-tool.tsx`). The administrator's own account is refused in any spelling; a run's first line names who
 >   asked; a request that never answered says so on the card and reaches Sentry as `erasure.unanswered` (`ME-289`; the
 >   rest of the dashboard is `W-252`); a tool's disabled button no longer drops focus (`CL-217`). The owner's steps for
->   a request are د-٦٩; an erasure has no record past the logs' seven days (`W-251`).
+>   a request are د-٦٩; an erasure has no record past the logs' seven days (`W-251`), and its plan counts
+>   five things an organization, one organization after another (`W-254`, best fixed in `0038` before it is applied).
 > - **Next task:** on the Rust Ops side, `W-245` (past about 750 allocations the
 >   recheck stretches). `W-229` waits on a slice of the workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
 >   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`

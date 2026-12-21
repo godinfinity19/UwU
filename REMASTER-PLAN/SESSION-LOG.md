@@ -19889,3 +19889,21 @@ entries:
       The gate's own lines; npm test; a scratch script that breaks each guard, runs its tests and restores the file
       byte for byte.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · The erasure plan counts per organization, filed while writing the report (W-254)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Filed W-254, the erasure plan counts what each organization to erase holds outside the database with five
+      requests, one organization after another, instead of changing planErasure in this slice.
+    why: >-
+      Found while writing the third slice's report, after its push; an ordinary account holds one or two
+      organizations, the tool is rare and run by a platform administrator, and the better shape (the counts read by
+      erasure_plan itself, or one read a table) belongs in 0038 before it is applied, after the largest account is
+      measured.
+    evidence: >-
+      planErasure awaits connectedIn inside its loop over the plan's rows, and eraseAccount reads the plan again
+      before it starts.
+```
