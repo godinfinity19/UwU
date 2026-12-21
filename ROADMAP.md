@@ -54,6 +54,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | YouTube official source, Phase 1 (YT-0…YT-10, the contract test, the install on the reviewer's engine and customer zero; PR #129) | (6:08) (يوم 20 شهر 12) | open: the Deploy and the recording wait on the owner |
 | Skills catalogue and the one-thread rule (ADR-175, ADR-176) | (9:52) (يوم 20 شهر 12) | (10:20) (يوم 20 شهر 12) |
 | V5: the company on OVH, Rust Ops and Rust Agent | (10:20) (يوم 20 شهر 12) | open |
+| The Deploy gate knows the Workers AI binding (`BUG-67`, on PR #129's branch) | (1:10) (يوم 22 شهر 12) | (1:12) (يوم 22 شهر 12) |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 

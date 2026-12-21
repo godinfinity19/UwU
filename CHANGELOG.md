@@ -17,6 +17,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
 
 ### Fixed
+- **The Deploy workflow would have stopped after PR #129's merge (`BUG-67` → `CL-228`).** The Workers AI binding (`ai`,
+  YT-6) stood in both Wrangler files with no rule in `app/scripts/environments.mjs`, which refuses a key it does not
+  know: 12 of `npm run deploy:test`'s 66 tests failed. The binding is allowed and must be the same in both files; 67
+  tests pass, the new one red before the fix.
 - **The contract test's stand-in takes a step's `given` (`CL-196`, `ba58ce2`).** The ADR-164 contract test ran 42
   checks green on customer zero's server after it; media 0.14.0 and the workflow were then installed on the
   reviewer's engine and on customer zero, each after a checked backup of its n8n database (`CL-197`).
