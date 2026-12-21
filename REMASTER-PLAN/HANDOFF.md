@@ -82,14 +82,24 @@
 >   that passed before (`uwu-runtime-passed`). Built first in the tree's own `runtime/target`, which let the tree's
 >   tests run a binary built from a copy (`ME-290`, found and fixed before the commit). A hung test outlives cargo on
 >   Linux and macOS (`W-255`).
-> - **Next task:** `W-220`, the authority machine's table and doors (ADR-182), on the SQL harness only. `W-245` (past
+> - **Since (15:45 Cairo):** `W-220`'s first half (ADR-197, migration `0039`, not applied anywhere): each allocation
+>   carries its stage on the plan's diagram (`managed` from adoption) and the revision of its authority; `ops_move`,
+>   Rust Ops' one door, moves it from the revision its caller saw (`stale`, `unadopted`, or an error for a move the
+>   diagram does not draw), grows the generation in the same statement and keeps the move in `ops_authority_moves`.
+>   The diagram is `runtime/ops/tests/contract/authority/moves.txt`, read by the Rust test (`Stage::as_str`,
+>   `Event::recorded_as`) and the SQL test (`ops_authority_edges()`). Races `N` and `O` in `ops-journal.sh`.
+>   `ops_advance` takes a revision too and should go (`W-256`); the door takes Rust Ops' word for a drain (`W-257`).
+> - **Next task:** `W-220`'s second half, Rust Ops' side first: `move_authority` on the journal's two adapters
+>   (memory and Postgres) under one contract, `apply` before the door, a race on Postgres; then `W-256` (the tests
+>   simulate a handoff through `ops_move`, and `ops_advance` goes). The owner's own door for his asks (`can()`, a fresh
+>   sign-in) is a proposal first, since he sees it. `W-245` (past
 >   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-229` waits on a slice of the
 >   workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
 >   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** the card on building the account erasure next (`PRD-61`, now built on its recommended
 >   option), and its two questions (invitations to the person's address elsewhere; an organization with grant
->   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
+>   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039` with Rust Ops' host (د-٦٦); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
 >   and the decision on `0034` (د-٦٥); `0037` (د-٦٧, a new
 >   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
 >   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.

@@ -3915,3 +3915,59 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     than the window and no console error. Focus no longer falls to the page when a tool's button is disabled while it
     works (`CL-217`). Nothing of it has run against a real Supabase, and it reaches production only with `0038` and a
     deploy (د-٦٨, د-٦٩).
+
+## ADR-197: Who holds a server is kept on its allocation row and moved through one door, along the machine's diagram
+- Date: 2026-12-21
+- Status: accepted — built on `claude/new-vision-rust` within the owner's standing word of 2026-12-20 on code
+  decisions; migration `0039` has run on the SQL harness and the race script's throwaway Postgres only, and waits for
+  his word before it is applied anywhere else. The first half of `W-220`; follows ADR-182 (the pure machine) and
+  ADR-180 (the journal).
+- Context: ADR-182's machine (`runtime/ops/src/authority.rs`) answers the next authority of a server or why not, and
+  nothing kept one: no stage, no revision, no record of a move. `W-220` asked that, once kept, the authority's
+  generation be the journal's own (`ops_allocations.generation`, 0033), never a second counter, and that the owner's
+  asks pass `can()` and a fresh sign-in. The plan (`NewVisionRust/MASTER-PLAN.md` §6) keeps the authority in the
+  canonical database, moves it only from the revision its sender read, and freezes intake and advances the generation
+  in one step.
+- Decision:
+  1. **The authority lives on the server's allocation row** (`0039`): `stage`, one of the diagram's fourteen words (a
+     CHECK), `managed` for every server adopted; `revision`, the version of the whole authority, its stage and its
+     generation, from 0. A move and a reservation lock the same row and take turns, and the generation a move grows
+     is the one 0033's fence reads: one counter.
+  2. **One door moves it, `ops_move(server, seen, event, to)`, Rust Ops' alone.** It locks the row, answers `stale`
+     when the revision is not the one its caller saw and `unadopted` for a server not in the journal, refuses with
+     `invalid_parameter_value` a move the diagram does not draw from where the server stands, and otherwise sets the
+     stage, grows the generation where the diagram grows it, takes the next revision and keeps the move
+     (`ops_authority_moves`, one row a revision, kept for good under the allocation). A correct caller meets a word
+     (another moved first); only a mistaken one meets an error.
+  3. **The diagram is written once for each language and held together by one file:** `ops_authority_edges()`, an
+     immutable SQL function only its owner calls, holds the 23 moves; `runtime/ops/tests/contract/authority/moves.txt`
+     holds the same 23, read by the Rust test (every stage against every event through `apply`, in the journal's
+     words, `Stage::as_str` and `Event::recorded_as`) and by the SQL test (the function's rows). A move added to one
+     side alone turns a suite red.
+  4. **The door checks the diagram's shape; the machine checks what an event carries.** Whether a drain leads to
+     `sealed` or to a review, and whether its export is settled, are read by `apply` before the door is called
+     (`Refusal::ExportUnsettled`); the door takes its one caller's word for which of the two it was (`W-257`).
+  5. **The row moves only forward, whoever writes it:** a trigger refuses a revision that falls, and a new stage or
+     generation without a new revision, the tables' owner's own hand included. `ops_advance` (0033), which grows the
+     generation outside the diagram, takes a revision too, so a move read before it is stale.
+  6. **The owner's asks are not here.** A request to take full control, a cancel, a restore's approval and a resume
+     come from the product with `can()` and a fresh sign-in, through a door of their own that Rust Ops reads (W-220's
+     second half). Until then nothing moves a server but Rust Ops, which runs nowhere yet.
+- Alternatives considered:
+  - **A table of its own for the authority:** every move and every reservation would lock two rows in one order, and
+    the one fact the plan keeps (who holds this server, under which generation) would live in two rows or need a
+    join at every fence.
+  - **The edges as a table:** a table can be granted, written and listed among the tables kept or written through
+    doors; an immutable function is code, changed only by a migration.
+  - **A trigger that holds the diagram for every writer:** it cannot tell the event, and `ops_advance` moves the
+    generation without a stage, so it waits for `ops_advance`'s retirement (`W-256`). Until then the owner's own hand
+    can set a stage the diagram does not draw, with a new revision: a last resort, recorded by the revision it took.
+  - **Every refusal of the door as a word:** a word for a move the diagram does not draw would let a mistaken caller
+    settle "refused" as an outcome; an error stops it where it was sent.
+- Consequences: 16 SQL tests (`ops-authority.test.ts`), 3 Rust tests beside the machine's 10, an owner's check of 11
+  columns (`supabase/checks/after-0039.sql`) with 6 tests, and two races on a real Postgres 16 (`N`, twenty moves at
+  once: one moved, nineteen stale, one kept; `O`, a reservation under the generation before a freeze refused). 23
+  guards broken once each turned a test red: 19 in the migration, its row lock in race `N` alone (without it one of
+  twenty failed on the moves' key instead of answering `stale`), and 3 in the Rust words and the shared file. The
+  journal's own tests list the new door and table. What stays open: the owner's door, Rust Ops' adapter and the steps
+  that report the events (`W-220`), `ops_advance`'s retirement (`W-256`) and the drain's records (`W-257`).

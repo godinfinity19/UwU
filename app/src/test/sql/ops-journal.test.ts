@@ -260,9 +260,12 @@ describe('who holds the journal', () => {
     expect(doors.rows.map((d) => d.name)).toEqual([
       'ops_adopt',
       'ops_advance',
+      'ops_authority_edges',
+      'ops_authority_moves_forward',
       'ops_desire',
       'ops_dispatch_once',
       'ops_generation_only_grows',
+      'ops_move',
       'ops_reclaim',
       'ops_reserve',
       'ops_settle',
@@ -327,6 +330,7 @@ describe('who holds the journal', () => {
     )
     expect(tables.rows).toEqual([
       { name: 'ops_allocations', reads: true, writes: false },
+      { name: 'ops_authority_moves', reads: true, writes: false },
       { name: 'ops_desires', reads: true, writes: false },
       { name: 'ops_intents', reads: true, writes: false },
     ])
@@ -335,7 +339,7 @@ describe('who holds the journal', () => {
         where p.pronamespace = 'public'::regnamespace and has_function_privilege('uwu_ops', p.oid, 'execute')
           and p.proname like 'ops\\_%' order by 1`,
     )
-    expect(doors.rows.map((d) => d.name)).toEqual(['ops_adopt', 'ops_advance', 'ops_reclaim', 'ops_reserve', 'ops_settle'])
+    expect(doors.rows.map((d) => d.name)).toEqual(['ops_adopt', 'ops_advance', 'ops_move', 'ops_reclaim', 'ops_reserve', 'ops_settle'])
   })
 
   it('keeps a server with a journal from being deleted, so an order cannot drop out of the books', async () => {

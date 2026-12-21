@@ -482,6 +482,83 @@ describe('the owner’s check after 0038, an account erased as the data-deletion
   }, 180_000)
 })
 
+describe('the owner’s check after 0039, who holds each server Rust Ops manages (ADR-182, W-220)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0039.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const DOOR = 'public.ops_move(uuid, bigint, text, text)'
+
+  it('reads true in every column once 0039 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.values(verdict)).toHaveLength(11)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0039 has run', async () => {
+    const verdict = await verdictOf(async () => undefined, '0038_account_erasure.sql')
+    expect(Object.values(verdict)).toHaveLength(11)
+    expect(Object.values(verdict).every((value) => value === false)).toBe(true)
+  }, 60_000)
+
+  it('names a stage outside the diagram, an authority that may move back, and an advance that leaves the revision', async () => {
+    const anyStage = await verdictOf((db) => db.exec('alter table public.ops_allocations drop constraint ops_allocations_stage'))
+    expect(anyStage["a stage is one of the diagram's fourteen"]).toBe(false)
+    const oneMore = await verdictOf((db) =>
+      db.exec(`alter table public.ops_allocations drop constraint ops_allocations_stage,
+        add constraint ops_allocations_stage check (stage in (
+          'managed', 'handover_requested', 'draining', 'sealed', 'customer_setup', 'self_managed', 'restore_approved',
+          'rebuilding', 'verifying', 'ready_paused', 'needs_review_draining', 'needs_review_customer_setup',
+          'needs_review_rebuilding', 'needs_review_verifying', 'teleported'))`),
+    )
+    expect(oneMore["a stage is one of the diagram's fourteen"]).toBe(false)
+    const backwards = await verdictOf((db) => db.exec('alter table public.ops_allocations disable trigger trg_ops_authority_moves_forward'))
+    expect(backwards['the authority only moves forward']).toBe(false)
+    const silent = await verdictOf((db) =>
+      db.exec(`create or replace function public.ops_advance(p_server uuid, p_seen bigint) returns bigint
+        language sql security definer set search_path = '' as $$
+          update public.ops_allocations a set generation = a.generation + 1
+           where a.server_id = p_server and a.generation = p_seen returning a.generation; $$`),
+    )
+    expect(silent['an advance outside the diagram takes a new revision']).toBe(false)
+  }, 240_000)
+
+  it('names a door that runs as its caller, that the server may call, or that Rust Ops may not', async () => {
+    const invoker = await verdictOf((db) => db.exec(`alter function ${DOOR} security invoker`))
+    expect(invoker['the door runs as its owner']).toBe(false)
+    const server = await verdictOf((db) => db.exec(`grant execute on function ${DOOR} to service_role`))
+    expect(server['only Rust Ops calls the door']).toBe(false)
+    const ops = await verdictOf((db) => db.exec(`revoke execute on function ${DOOR} from uwu_ops`))
+    expect(ops['only Rust Ops calls the door']).toBe(false)
+  }, 180_000)
+
+  it('names a server or a Rust Ops that may write a move by hand, a Rust Ops that reads none, and a client that reads one', async () => {
+    const server = await verdictOf((db) => db.exec('grant update on public.ops_authority_moves to service_role'))
+    expect(server['the server reads the moves and writes none']).toBe(false)
+    const ops = await verdictOf((db) => db.exec('grant insert on public.ops_authority_moves to uwu_ops'))
+    expect(ops['Rust Ops reads every move and writes none']).toBe(false)
+    const blind = await verdictOf((db) => db.exec('drop policy ops_authority_moves_read_by_ops on public.ops_authority_moves'))
+    expect(blind['Rust Ops reads every move and writes none']).toBe(false)
+    const reader = await verdictOf((db) => db.exec('grant select on public.ops_authority_moves to authenticated'))
+    expect(reader['no client touches the moves or the diagram']).toBe(false)
+    const diagram = await verdictOf((db) => db.exec('grant execute on function public.ops_authority_edges() to anon'))
+    expect(diagram['no client touches the moves or the diagram']).toBe(false)
+  }, 300_000)
+
+  it('names a move that may outlive its server’s allocation', async () => {
+    const cascade = await verdictOf((db) =>
+      db.exec(`alter table public.ops_authority_moves drop constraint ops_authority_moves_allocation;
+        alter table public.ops_authority_moves add constraint ops_authority_moves_allocation foreign key (server_id, org_id)
+          references public.ops_allocations (server_id, org_id) on delete cascade`),
+    )
+    expect(cascade["a move is kept with its server's allocation"]).toBe(false)
+  }, 60_000)
+})
+
 describe('every owner’s check', () => {
   // Postgres cuts a name past 63 bytes with a notice alone, so a longer column reads under another name (ME-265)
   it('names each column in 63 bytes at most', () => {

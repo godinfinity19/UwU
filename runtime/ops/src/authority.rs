@@ -6,6 +6,10 @@
 //! The generation, the fencing token `ops_intents` checks, only grows: when intake freezes, when the company's access is
 //! revoked, when a handover is cancelled, and when a restored server is resumed. Nothing a host does on its own (a
 //! reboot, a logout, a deleted agent, an outage of ours) moves the authority.
+//!
+//! The journal keeps where each server stands, in the words `Stage::as_str` and `Event::recorded_as` give, and its door
+//! (`ops_move`, migration 0039) moves a server along the same diagram, read by both suites from
+//! `tests/contract/authority/moves.txt`.
 
 use crate::state::Generation;
 
@@ -32,6 +36,28 @@ pub enum Stage {
     ReadyPaused,
     /// A person looks; they resume at the cursor, never jump to managed or to the customer's control.
     NeedsReview(Cursor),
+}
+
+impl Stage {
+    /// The word the journal (`ops_allocations.stage`, migration 0039) and the logs use.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Stage::Managed => "managed",
+            Stage::HandoverRequested => "handover_requested",
+            Stage::Draining => "draining",
+            Stage::Sealed => "sealed",
+            Stage::CustomerSetup => "customer_setup",
+            Stage::SelfManaged => "self_managed",
+            Stage::RestoreApproved => "restore_approved",
+            Stage::Rebuilding => "rebuilding",
+            Stage::Verifying => "verifying",
+            Stage::ReadyPaused => "ready_paused",
+            Stage::NeedsReview(Cursor::Draining) => "needs_review_draining",
+            Stage::NeedsReview(Cursor::CustomerSetup) => "needs_review_customer_setup",
+            Stage::NeedsReview(Cursor::Rebuilding) => "needs_review_rebuilding",
+            Stage::NeedsReview(Cursor::Verifying) => "needs_review_verifying",
+        }
+    }
 }
 
 /// Where a reviewed server goes on.
@@ -99,6 +125,32 @@ pub enum Event {
     Resume,
     ResumeFromReview,
     Host(HostSignal),
+}
+
+impl Event {
+    /// The word a move records for this event (`ops_authority_moves.event`, migration 0039); none for what a host
+    /// does on its own, which moves nothing. A drain is one word whatever it reports: the stage it leads to says that.
+    pub fn recorded_as(self) -> Option<&'static str> {
+        let word = match self {
+            Event::RequestHandover => "request_handover",
+            Event::IntakeFrozen => "intake_frozen",
+            Event::Drained { .. } => "drained",
+            Event::AccessRevoked => "access_revoked",
+            Event::CustomerHostVerified => "customer_host_verified",
+            Event::SetupFailed => "setup_failed",
+            Event::Cancel => "cancel",
+            Event::ApproveRestore => "approve_restore",
+            Event::ReinstallSubmitted => "reinstall_submitted",
+            Event::ReinstallVerified => "reinstall_verified",
+            Event::RebuildFailed => "rebuild_failed",
+            Event::Restored => "restored",
+            Event::RestoreFailed => "restore_failed",
+            Event::Resume => "resume",
+            Event::ResumeFromReview => "resume_from_review",
+            Event::Host(_) => return None,
+        };
+        Some(word)
+    }
 }
 
 /// One server's authority as the canonical database keeps it. `revision` grows with every transition, and an event is

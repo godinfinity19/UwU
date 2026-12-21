@@ -19997,3 +19997,76 @@ entries:
     evidence: >-
       A scratch script that applies each mutation, runs the gate's tests and restores both files byte for byte.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · Who holds each server is kept beside its generation (W-220, first half)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Split W-220 in two and built the journal's half first: the stage and revision kept on each allocation, one
+      door for Rust Ops and a record of every move, on the SQL harness only. Rust Ops' adapter and the owner's own
+      asks wait for the second half.
+    why: >-
+      The authority machine of ADR-182 lived only in memory, so a stop at any point forgot who held a server; the
+      journal is the authority, so its half comes before the program that writes it. The owner's asks change what a
+      customer sees, which is a proposal first.
+    evidence: >-
+      runtime/ops/src/authority.rs had no persistence; ISSUES W-220 rewritten to its second half.
+  - kind: decision
+    what: >-
+      The stage and the revision are two columns of ops_allocations, beside the generation, not a table of their own.
+    why: >-
+      One row lock and one counter then fence a move and a reservation together; a reservation made under the
+      generation a move is about to retire waits for that move and answers stale. The generation already lives on
+      the allocation (ops_advance), so the stage that grows it belongs beside it.
+    evidence: >-
+      Race O in scripts/sql-race/ops-journal.sh holds an intake_frozen move open for 1.5 s while a reservation under
+      generation 1 is asked; it answers stale.
+  - kind: rejected
+    what: >-
+      A table ops_authority keyed by server, with its own stage, revision and generation.
+    why: >-
+      Two rows to lock in one order on every path, and the generation would have two homes that could disagree.
+    evidence: >-
+      ops_reserve and ops_advance in 0033 lock the allocation row alone; a second row would add a lock order to
+      every door.
+  - kind: decision
+    what: >-
+      The diagram's 23 moves are an immutable SQL function, ops_authority_edges(), held to one fixture file,
+      runtime/ops/tests/contract/authority/moves.txt, which the Rust test and the SQL test both read.
+    why: >-
+      A table of moves is data a writer could change without the machine; a function changes only through a
+      migration, and a move added in one place and not the others turns a test red.
+    evidence: >-
+      A fixture line removed turned one Rust test and one SQL test red; a stage misnamed in Stage::as_str turned one
+      Rust test red.
+  - kind: decision
+    what: >-
+      The door checks only the diagram's shape (from, event, to) and the revision its caller saw; the drain's payload
+      stays the machine's to check, and the trigger holds only that the revision moves forward.
+    why: >-
+      The trigger cannot hold the diagram while ops_advance, the generation's door from 0033, still moves a generation
+      outside it, and the drain's outcome (exports, unknown effects) is not in the journal yet. Both are filed with
+      their fixes rather than half done.
+    evidence: >-
+      W-256 (ops_advance contracted once the handoff runs through ops_move) and W-257 (the drain's records in the
+      journal with the drain step).
+  - kind: measurement
+    what: >-
+      With the row lock taken out of ops_move, twenty moves at once from revision 0 kept one move, 18 answered stale
+      and one failed on the key of ops_authority_moves instead of answering stale.
+    why: >-
+      The key on (server_id, revision) is the second guard, so no move was kept twice, but a caller must read stale,
+      not an error it cannot tell from a fault; the lock stays.
+    evidence: >-
+      Race N with the lock removed, restored byte for byte after; with the lock, 1 moved, 19 stale, 1 kept.
+  - kind: measurement
+    what: >-
+      16 SQL tests for the door, 3 Rust tests, 6 for the owner's check after 0039, races A to O on Postgres 16, 23
+      guards broken once and each red, and the whole SQL suite at 245 of 245 in 163.9 s.
+    why: >-
+      A guard is trusted only once breaking it turns its test red.
+    evidence: >-
+      A scratch script under /tmp that applied each mutation, ran its suite and restored the file, checked with cmp.
+```

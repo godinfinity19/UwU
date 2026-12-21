@@ -103,6 +103,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **The journal keeps who holds each server Rust Ops manages, beside its generation (`W-220`'s first half → `CL-219`,
+  ADR-197, migration `0039`).** A server's allocation now carries its stage on the plan's diagram, `managed` from
+  adoption, and the revision of its authority. One door, `ops_move`, Rust Ops' alone, moves it along the diagram from
+  the revision its caller saw: `stale` when another moved first, an error for a move the diagram does not draw, and
+  otherwise the next revision, the generation grown in the same statement where the diagram grows it (so a
+  reservation under the generation before a freeze is refused by 0033's fence) and the move kept for good in
+  `ops_authority_moves`. The diagram is one file both suites read (`runtime/ops/tests/contract/authority/moves.txt`),
+  against `Stage::as_str` and `Event::recorded_as` in Rust and `ops_authority_edges()` in SQL. A trigger keeps the row
+  moving forward even by hand; `ops_advance` takes a revision too. 16 SQL tests, 3 Rust tests, an owner's check of 11
+  columns, two races on a real Postgres, 23 guards broken once, each red. Not applied anywhere yet; the owner's own
+  asks and Rust Ops' adapter are its second half.
 - **The push runs clippy and the Rust tests on what it sends (`W-217` → `CL-218`, ADR-128 amended again).** For a
   branch that changed `runtime/`, the pre-push hook's fourth question now runs the three commands `npm run runtime:test`
   names, rustfmt, clippy with `-D warnings` and the tests, on `runtime/` as HEAD holds it, the first to refuse stopping

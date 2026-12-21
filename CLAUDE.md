@@ -689,6 +689,12 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   reached the door unanswered is `Lost`, settled by a lookup or a person and never sent again. A change to the wire
   changes both sides and their one set of fixtures (`runtime/ops/tests/contract/hosting/`), which both suites read; the
   door's limit for one address is one of them (`limits.json`), and the program's pace is tested under it.
+- **Who holds a server is kept on its allocation (ADR-197, `0039`):** `stage` and `revision` on `ops_allocations`, moved
+  only by Rust Ops through `ops_move`, from the revision its caller saw, along the diagram in
+  `runtime/ops/tests/contract/authority/moves.txt`, which the Rust test (`Stage::as_str`, `Event::recorded_as`) and the
+  SQL test (`ops_authority_edges()`) both read: a move changes the machine, the function and the file together. Every
+  move is kept (`ops_authority_moves`). The owner's asks reach Rust Ops through a door of their own with `can()` and a
+  fresh sign-in (`W-220`), never as a grant of `ops_move` to the server.
 - **Rust Ops runs as one program, `uwu-ops` (ADR-191, ADR-192):** its work is the allocations' desired states
   (`ops_desires`, written only through `ops_desire` under the generation its writer saw, `0036`), stepped at most 50 a
   minute. Its settings come from the environment through `Config::load`; its two secrets (`command-key`,

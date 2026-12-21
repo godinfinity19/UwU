@@ -275,3 +275,63 @@ fn never_sends_a_second_reinstall_while_the_first_is_unknown() {
         Err(Refusal::PastIrreversiblePoint)
     );
 }
+
+/// The diagram as the journal holds it (`ops_authority_edges()`, migration 0039): one move a line, the stage before,
+/// the event, the stage after and how much the generation grows. The SQL harness reads the same file
+/// (`app/src/test/sql/ops-authority.test.ts`), so the machine and the journal's door cannot draw two diagrams.
+const JOURNAL_MOVES: &str = include_str!("contract/authority/moves.txt");
+
+type Move = (String, String, String, u64);
+
+fn journal_moves() -> HashSet<Move> {
+    let mut moves = HashSet::new();
+    for line in JOURNAL_MOVES
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let [from, event, to, grows] = words[..] else {
+            panic!("a move is four words: {line}");
+        };
+        let Ok(grows) = grows.parse() else {
+            panic!("a move grows the generation by a number: {line}");
+        };
+        let fresh = moves.insert((from.to_owned(), event.to_owned(), to.to_owned(), grows));
+        assert!(fresh, "drawn twice: {line}");
+    }
+    moves
+}
+
+#[test]
+fn draws_the_same_moves_as_the_journal_in_the_journals_words() {
+    let mut drawn = HashSet::new();
+    for stage in STAGES {
+        for event in EVENTS {
+            let before = at(stage);
+            let (Ok(after), Some(word)) = (apply(&before, before.revision, event), event.recorded_as()) else {
+                continue;
+            };
+            drawn.insert((
+                stage.as_str().to_owned(),
+                word.to_owned(),
+                after.stage.as_str().to_owned(),
+                after.generation.0 - before.generation.0,
+            ));
+        }
+    }
+    assert_eq!(drawn, journal_moves());
+}
+
+#[test]
+fn records_nothing_a_host_does_on_its_own() {
+    for signal in SIGNALS {
+        assert_eq!(Event::Host(signal).recorded_as(), None, "{signal:?}");
+    }
+}
+
+#[test]
+fn names_every_stage_by_a_word_of_its_own() {
+    let words: HashSet<&str> = STAGES.iter().map(|stage| stage.as_str()).collect();
+    assert_eq!(words.len(), STAGES.len());
+}

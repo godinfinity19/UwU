@@ -1,0 +1,41 @@
+# Who holds a server: every move the plan's diagram draws (NewVisionRust/MASTER-PLAN.md §6, ADR-182), as the journal
+# spells it. Both suites read this file: runtime/ops/tests/authority.rs holds `apply` to it move for move, and
+# app/src/test/sql/ops-authority.test.ts holds migration 0039's `ops_authority_edges` to it, so a stage or an event
+# renamed on one side turns the other's test red. One move a line: the stage it leaves, the event, the stage it
+# reaches, and by how much the generation grows (0 or 1). Every stage appears in some move.
+
+# Take Full Control
+managed                      request_handover        handover_requested            0
+# the freeze fences every worker of the old generation at once
+handover_requested           intake_frozen           draining                      1
+draining                     drained                 sealed                        0
+# an effect left unknown goes to a person, never on to the seal
+draining                     drained                 needs_review_draining         0
+# the irreversible point: the company's access is gone, and with it the generation it held
+sealed                       access_revoked          customer_setup                1
+customer_setup               customer_host_verified  self_managed                  0
+customer_setup               setup_failed            needs_review_customer_setup   0
+
+# Restore Managed Mode
+self_managed                 approve_restore         restore_approved              0
+restore_approved             reinstall_submitted     rebuilding                    0
+rebuilding                   reinstall_verified      verifying                     0
+rebuilding                   rebuild_failed          needs_review_rebuilding       0
+verifying                    restored                ready_paused                  0
+verifying                    restore_failed          needs_review_verifying        0
+# a new managed generation only on the owner's explicit resume
+ready_paused                 resume                  managed                       1
+
+# A person resumes a review at its cursor, never on to managed or to the customer's control
+needs_review_draining        resume_from_review      draining                      0
+needs_review_customer_setup  resume_from_review      customer_setup                0
+needs_review_rebuilding      resume_from_review      rebuilding                    0
+needs_review_verifying       resume_from_review      verifying                     0
+
+# A cancel before the irreversible point issues fresh authority, never the old one back; a restore is cancelled until
+# its reinstall is sent
+handover_requested           cancel                  managed                       1
+draining                     cancel                  managed                       1
+sealed                       cancel                  managed                       1
+needs_review_draining        cancel                  managed                       1
+restore_approved             cancel                  self_managed                  0

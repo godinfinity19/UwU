@@ -2,12 +2,12 @@
 # The ops journal's races (migration 0033, ADR-180), on a real Postgres with many sessions.
 #
 # PGlite, which runs src/test/sql, has one session, so two transactions never interleave there. This boots a
-# throwaway Postgres cluster under /tmp, applies the harness's Supabase baseline and every migration, and runs six
+# throwaway Postgres cluster under /tmp, applies the harness's Supabase baseline and every migration, and runs eight
 # races whose answers depend on the journal's locks, every door called as the role that calls it in production: Rust
 # Ops' own (W-223), the product's server for the hosting door's receipt (0035), or the tables' owner for a desired
 # state (0036, W-236). Each was seen to fail with the allocation locks taken out (W-218): B then reserved under a dead
 # generation, C reserved a second order after an accepted one, E dispatched an order under a generation an advance was
-# moving on from, and F wrote a desired state under it.
+# moving on from, F wrote a desired state under it, and N answered nineteen errors where it answers `stale` (0039).
 #
 # Then Rust Ops' own adapter (ADR-188) runs the journal's contract on the same cluster, signed in as `uwu_ops`, through
 # its socket and again over TLS, with what only a real database shows: a connection that drops, a lock another session
@@ -120,6 +120,24 @@ s=$(server)
 "${P[@]}" -c "$O begin; select public.ops_advance('$s', 1); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
 expect "F desired state during an advance" "$("${P[@]}" -c "select public.ops_desire(s.id, s.org_id, 1, 'running') from public.managed_servers s where s.id = '$s'")" "stale"
+wait
+
+# N: twenty moves of one server's authority at once (0039, W-220), all from the revision each read: one moves it, the
+# others are told it moved, and one move is kept.
+s=$(server)
+for i in $(seq 1 20); do "${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >"$WORK/n.$i" & done
+wait
+kept=$("${P[@]}" -c "select count(*) from public.ops_authority_moves where server_id = '$s'")
+expect "N twenty moves at once, one moved" "$(cat "$WORK"/n.* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -), $kept kept" \
+  "1 moved,19 stale, 1 kept"
+
+# O: intake freezes in a transaction held open; a reservation under the generation before it arrives meanwhile, and is
+# judged once the freeze is done (the fence of 0033, moved by 0039's door).
+s=$(server)
+"${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+"${P[@]}" -c "$O begin; select public.ops_move('$s', 1, 'intake_frozen', 'draining'); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+expect "O reserve while intake freezes" "$("${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 1, 'ops-o', 60)")" "stale"
 wait
 
 # G: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
