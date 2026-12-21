@@ -14,6 +14,7 @@ import {
   type HostingResult,
   type NewServer,
   type ProviderServer,
+  type ServerByName,
   type ServerStatus,
 } from '@/lib/hosting/port'
 
@@ -58,6 +59,7 @@ const tokenSchema = z.object({ access_token: z.string().min(1) })
 
 const instanceSchema = z.object({
   instanceId: z.number().int().nonnegative(),
+  displayName: z.string().max(MAX_NAME_LENGTH).nullish(),
   status: z.string(),
   ipConfig: z
     .object({ v4: z.object({ ip: z.string().nullish() }).nullish() })
@@ -116,7 +118,21 @@ function hostingError(error: EngineError): HostingError {
   }
 }
 
+/**
+ * A write's failure once the write may have left: the network failed after it was sent, its answer could not be read,
+ * or Contabo failed (a 5xx) — any of them after Contabo may have ordered or ended the server. A 4xx refused it, and the
+ * sign-in that comes first fails before anything is sent.
+ */
+function writeError(error: EngineError): HostingError {
+  if (error.kind === 'unreachable' || error.kind === 'malformed') return { kind: 'unknown', detail: error.detail }
+  if (error.kind === 'rejected' && error.status >= 500) return { kind: 'unknown', detail: error.detail || `HTTP ${error.status}` }
+  return hostingError(error)
+}
+
 const refused = (detail: string): HostingError => ({ kind: 'rejected', status: 400, detail })
+
+/** How many servers one search reads: one name is one server, and more than a page is already more than one. */
+const SEARCH_PAGE = 10
 
 /** Builds the provider. Stateless: the credentials are read for each call and never kept elsewhere. */
 export function contaboHosting(credentials: ContaboCredentials): HostingProvider {
@@ -144,10 +160,10 @@ export function contaboHosting(credentials: ContaboCredentials): HostingProvider
     return hostingFail(hostingError(result.error))
   }
 
-  async function call<T>(
-    request: { path: string; method?: 'GET' | 'POST'; body?: unknown },
-    schema: z.ZodType<T>,
-  ): Promise<HostingResult<T>> {
+  /** `write` marks a request that orders or ends a server: its failure after it may have left is `unknown`. */
+  type ApiRequest = { path: string; method?: 'GET' | 'POST'; body?: unknown; write?: boolean }
+
+  async function call<T>(request: ApiRequest, schema: z.ZodType<T>): Promise<HostingResult<T>> {
     const token = await signIn()
     if (!token.ok) return token
     const result = await requestEngine(
@@ -159,14 +175,17 @@ export function contaboHosting(credentials: ContaboCredentials): HostingProvider
       },
       schema,
     )
-    return result.ok ? hostingOk(result.value) : hostingFail(hostingError(result.error))
+    if (result.ok) return hostingOk(result.value)
+    return hostingFail(request.write ? writeError(result.error) : hostingError(result.error))
   }
 
-  async function oneServer(request: { path: string; method?: 'GET' | 'POST'; body?: unknown }): Promise<HostingResult<ProviderServer>> {
+  async function oneServer(request: ApiRequest): Promise<HostingResult<ProviderServer>> {
     const result = await call(request, instancesSchema)
     if (!result.ok) return result
     const instance = result.value.data[0]
-    return instance ? hostingOk(toServer(instance)) : hostingFail({ kind: 'malformed', detail: 'Contabo answered without a server.' })
+    if (instance) return hostingOk(toServer(instance))
+    const detail = 'Contabo answered without a server.'
+    return hostingFail(request.write ? { kind: 'unknown', detail } : { kind: 'malformed', detail })
   }
 
   return {
@@ -184,6 +203,7 @@ export function contaboHosting(credentials: ContaboCredentials): HostingProvider
       return oneServer({
         path: '/v1/compute/instances',
         method: 'POST',
+        write: true,
         body: {
           productId: server.productId,
           region: server.region,
@@ -200,10 +220,24 @@ export function contaboHosting(credentials: ContaboCredentials): HostingProvider
       return oneServer({ path: `/v1/compute/instances/${providerId}` })
     },
 
+    async findServer(name: string): Promise<HostingResult<ServerByName>> {
+      const displayName = name.trim()
+      if (!displayName || displayName.length > MAX_NAME_LENGTH) return hostingFail(refused('Not a name this adapter gives a server.'))
+      const query = new URLSearchParams({ displayName, page: '1', size: String(SEARCH_PAGE) })
+      const result = await call({ path: `/v1/compute/instances?${query.toString()}` }, instancesSchema)
+      if (!result.ok) return result
+      const { data, _pagination } = result.value
+      // Contabo's filter is read as a match, not as the name itself, so the name is compared here
+      const named = data.filter((instance) => instance.displayName === displayName)
+      const [only] = named
+      if ((_pagination?.totalElements ?? data.length) > data.length || named.length > 1) return hostingOk({ kind: 'several' })
+      return hostingOk(only ? { kind: 'one', server: toServer(only) } : { kind: 'none' })
+    },
+
     async cancelServer(providerId: string): Promise<HostingResult<{ endsOn: string | null }>> {
       if (!INSTANCE_ID.test(providerId)) return hostingFail(refused('Not a Contabo server id.'))
       // No date: Contabo ends the contract at the earliest date the plan allows.
-      const result = await call({ path: `/v1/compute/instances/${providerId}/cancel`, method: 'POST', body: {} }, cancelSchema)
+      const result = await call({ path: `/v1/compute/instances/${providerId}/cancel`, method: 'POST', body: {}, write: true }, cancelSchema)
       if (!result.ok) return result
       return hostingOk({ endsOn: result.value.data[0]?.cancelDate ?? null })
     },

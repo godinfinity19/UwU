@@ -20,8 +20,15 @@ import type { EngineError } from '@/lib/engines/port'
  * the product calls out to.
  */
 
-/** What can go wrong talking to a provider: the engine port's network vocabulary, minus what only engines say. */
-export type HostingError = Extract<EngineError, { kind: 'unreachable' | 'unauthorized' | 'forbidden' | 'rejected' | 'malformed' }>
+/**
+ * What can go wrong talking to a provider: the engine port's network vocabulary, minus what only engines say, and
+ * `unknown`: a write that may have been done, since it left and then the network failed, its answer could not be read,
+ * or the provider failed (a 5xx). Only `createServer` and `cancelServer` say it, and a caller settles it by looking
+ * (`findServer`, `getServer`), never by sending the write again (ADR-190).
+ */
+export type HostingError =
+  | Extract<EngineError, { kind: 'unreachable' | 'unauthorized' | 'forbidden' | 'rejected' | 'malformed' }>
+  | { kind: 'unknown'; detail: string }
 
 export type HostingResult<T> = { ok: true; value: T } | { ok: false; error: HostingError }
 
@@ -59,6 +66,12 @@ export type NewServer = {
   readonly cloudInit?: string
 }
 
+/** The servers named exactly one name: none, one, or more than one (an order that went twice, or one made by hand). */
+export type ServerByName =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'one'; readonly server: ProviderServer }
+  | { readonly kind: 'several' }
+
 /** What a connection check learned: the credentials work, and how many servers the account holds. */
 export type HostingProbe = { readonly servers: number }
 
@@ -68,6 +81,8 @@ export interface HostingProvider {
   /** Orders one server, billed monthly. */
   createServer(server: NewServer): Promise<HostingResult<ProviderServer>>
   getServer(providerId: string): Promise<HostingResult<ProviderServer>>
+  /** The server named exactly `name` in the provider's panel. Orders nothing. */
+  findServer(name: string): Promise<HostingResult<ServerByName>>
   /** Ends the server's contract at the provider's earliest date; it keeps running until then. */
   cancelServer(providerId: string): Promise<HostingResult<{ endsOn: string | null }>>
 }

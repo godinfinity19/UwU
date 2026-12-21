@@ -100,6 +100,7 @@ function hostingAnswer(copy: PlatformCopy, error: HostingError): PlatformAnswer 
       return { ok: false, text: say(copy.hosting.other, { detail: isolate(error.detail || `HTTP ${error.status}`) }) }
     case 'forbidden':
     case 'malformed':
+    case 'unknown':
       return { ok: false, text: say(copy.hosting.other, { detail: isolate(error.detail) }) }
   }
 }

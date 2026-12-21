@@ -167,19 +167,54 @@ describe('a write whose answer was lost', () => {
     })
   }
 
-  it('orders once: a connection lost after the order left is unreachable, never a second order', async () => {
+  it('orders once: a connection lost after the order left is unknown, never a second order', async () => {
     droppingOnce('/v1/compute/instances', () => json({ data: [instance(9002, 'provisioning')] }, 201))
     const result = await provider.createServer({ productId: 'V153', region: 'EU', name: 'uwu-1' })
-    expect(result.ok ? null : result.error.kind).toBe('unreachable')
+    expect(result.ok ? null : result.error.kind).toBe('unknown')
     expect(apiCalls().filter((c) => c.init?.method === 'POST')).toHaveLength(1)
   })
 
   it('cancels once, for the same reason', async () => {
     droppingOnce('/v1/compute/instances/42/cancel', () => json({ data: [{ instanceId: 42, cancelDate: '2026-12-31' }] }))
     const result = await provider.cancelServer('42')
-    expect(result.ok ? null : result.error.kind).toBe('unreachable')
+    expect(result.ok ? null : result.error.kind).toBe('unknown')
     expect(apiCalls()).toHaveLength(1)
   })
+
+  it('reads a provider that failed after an order, or answered it unreadably, as unknown: it may have acted', async () => {
+    contabo(() => json({ message: 'Internal error' }, 502))
+    const failed = await provider.createServer({ productId: 'V153', region: 'EU', name: 'uwu-1' })
+    expect(failed.ok ? null : failed.error.kind).toBe('unknown')
+    contabo(() => json({ data: [{ instanceId: 'not-a-number', status: 'provisioning' }] }, 201))
+    const unread = await provider.createServer({ productId: 'V153', region: 'EU', name: 'uwu-1' })
+    expect(unread.ok ? null : unread.error.kind).toBe('unknown')
+    contabo(() => json({ data: [] }, 201))
+    const empty = await provider.createServer({ productId: 'V153', region: 'EU', name: 'uwu-1' })
+    expect(empty.ok ? null : empty.error.kind).toBe('unknown')
+    contabo(() => json({ message: 'Service unavailable' }, 503))
+    const cancel = await provider.cancelServer('42')
+    expect(cancel.ok ? null : cancel.error.kind).toBe('unknown')
+  })
+
+  it('still reads an order Contabo refused as refused: a 4xx orders nothing', async () => {
+    contabo(() => json({ message: 'Product not available in region.' }, 400))
+    expect(await provider.createServer({ productId: 'V153', region: 'EU', name: 'uwu-1' })).toEqual({
+      ok: false,
+      error: { kind: 'rejected', status: 400, detail: 'Product not available in region.' },
+    })
+  })
+
+  it('reads a sign-in that never answered as unreachable, since no order was sent', async () => {
+    contabo(
+      () => json({ data: [instance(9002, 'provisioning')] }, 201),
+      () => {
+        throw new TypeError('fetch failed')
+      },
+    )
+    const result = await provider.createServer({ productId: 'V153', region: 'EU', name: 'uwu-1' })
+    expect(result.ok ? null : result.error.kind).toBe('unreachable')
+    expect(apiCalls()).toHaveLength(0)
+  }, 20_000)
 
   it('asks for a token again when its connection drops, since a token request orders nothing', async () => {
     let asked = 0
@@ -199,6 +234,42 @@ describe('a write whose answer was lost', () => {
     droppingOnce('/v1/compute/instances/7', () => json({ data: [instance(7, 'running')] }))
     expect(await provider.getServer('7')).toEqual({ ok: true, value: { providerId: '7', status: 'running', ipv4: null } })
     expect(apiCalls()).toHaveLength(2)
+  })
+})
+
+describe('finding a server by its name', () => {
+  const named = (id: number, displayName: string) => ({ ...instance(id, 'running', '203.0.113.9'), displayName })
+
+  it('asks for the name alone and says nothing is there when nothing is', async () => {
+    contabo(() => json({ data: [], _pagination: { totalElements: 0 } }))
+    expect(await provider.findServer('uwu-a1')).toEqual({ ok: true, value: { kind: 'none' } })
+    const asked = apiCalls()[0]?.url
+    expect(asked?.pathname).toBe('/v1/compute/instances')
+    expect(asked?.searchParams.get('displayName')).toBe('uwu-a1')
+    expect(asked?.searchParams.get('size')).toBe('10')
+  })
+
+  it('answers the one server whose name is exactly the name, and passes over a longer name', async () => {
+    contabo(() => json({ data: [named(5, 'uwu-a1-old'), named(6, 'uwu-a1')], _pagination: { totalElements: 2 } }))
+    expect(await provider.findServer('uwu-a1')).toEqual({
+      ok: true,
+      value: { kind: 'one', server: { providerId: '6', status: 'running', ipv4: '203.0.113.9' } },
+    })
+  })
+
+  it('says several when two servers answer to the name, or when more answer than one page holds', async () => {
+    contabo(() => json({ data: [named(5, 'uwu-a1'), named(6, 'uwu-a1')], _pagination: { totalElements: 2 } }))
+    expect(await provider.findServer('uwu-a1')).toEqual({ ok: true, value: { kind: 'several' } })
+    contabo(() => json({ data: [named(6, 'uwu-a1')], _pagination: { totalElements: 11 } }))
+    expect(await provider.findServer('uwu-a1')).toEqual({ ok: true, value: { kind: 'several' } })
+  })
+
+  it('refuses a name it could not have given, before anything is sent', async () => {
+    contabo(() => json({ data: [] }))
+    for (const name of ['', '   ', 'x'.repeat(256)]) {
+      expect((await provider.findServer(name)).ok).toBe(false)
+    }
+    expect(calls).toHaveLength(0)
   })
 })
 
