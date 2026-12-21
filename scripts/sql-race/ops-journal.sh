@@ -2,22 +2,24 @@
 # The ops journal's races (migration 0033, ADR-180), on a real Postgres with many sessions.
 #
 # PGlite, which runs src/test/sql, has one session, so two transactions never interleave there. This boots a throwaway
-# Postgres cluster under /tmp, applies the harness's Supabase baseline and every migration, and runs seven races whose
-# answers depend on the journal's locks and keys, every door called as the role that calls it in production: Rust Ops'
-# own (W-223), the product's server for the hosting door's receipt (0035), or the tables' owner for a desired state
-# (0036, W-236). A generation retires as the diagram retires it, when intake freezes (0039, W-256). Five were seen to
-# fail with the allocation locks taken out (W-218, W-256): C then reserved a second order after an accepted one, E
-# dispatched an order under the generation the freeze was retiring, F wrote a desired state under it, O reserved under
-# it, and N's twenty failed on the key of the kept moves where each answers `stale` (0039). A and D answer the same with
-# their door's lock out: the keys on the intents and on the receipts hold them.
+# Postgres cluster under /tmp, applies the harness's Supabase baseline and every migration, and races the journal's
+# doors where the answer depends on its locks and keys, every door called as the role that calls it in production: Rust
+# Ops' own (W-223), the product's server for the hosting door's receipt (0035), or the tables' owner for a desired state
+# (0036, W-236) and for a move made by hand (0040). A generation retires as the diagram retires it, when intake freezes
+# (0039, W-256). Five were seen to fail with the allocation locks taken out (W-218, W-256): C then reserved a second
+# order after an accepted one, E dispatched an order under the generation the freeze was retiring, F wrote a desired
+# state under it, O reserved under it, and N's twenty failed on the key of the kept moves where each answers `stale`
+# (0039). P failed under 0039's own trigger: the second hand took a second revision at the stage the first had left. A
+# and D answer the same with their door's lock out: the keys on the intents and on the receipts hold them.
 #
 # Then Rust Ops' own adapter (ADR-188) runs the journal's contract on the same cluster, signed in as `uwu_ops`, through
 # its socket and again over TLS, with what only a real database shows: a connection that drops, a lock another session
 # holds, eight controllers at once, a certificate another root signed or issued to another name. The cluster's TCP
 # address takes `uwu_ops` over TLS only, with a certificate for `localhost` from a root made for this run. Then the
 # program itself (`uwu-ops run`, ADR-192) orders a server through a door on 127.0.0.1 with the same journal. Then the
-# command client's minute for a whole command (ADR-190, W-234), a test too slow for `npm run runtime:test`. Last, one
-# race outside the journal: twenty presses of the create dialog at once under one request key (0037, ADR-194).
+# command client's minute for a whole command (ADR-190, W-234), a test too slow for `npm run runtime:test`. Last, the
+# races outside the journal: twenty presses of the create dialog at once under one request key (0037, ADR-194), and an
+# organization's owners and members against each other and against an account's erasure (0038).
 #
 #   npm run runtime:test:postgres             # needs Postgres 14 or later (initdb, pg_ctl, psql), openssl, node and
 #                                             # cargo; as root, the `postgres` user
@@ -135,13 +137,26 @@ expect "N twenty moves while one is in flight" "$(cat "$WORK"/n.* | sort | uniq 
 
 # O: intake freezes in a transaction held open; a reservation under the generation before it arrives meanwhile, and is
 # judged once the freeze is done (the fence of 0033, moved by 0039's door; B raced the same against 0033's own
-# advance, which no test calls since W-256).
+# advance, which 0040 dropped, W-256).
 s=$(server)
 "${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
 "${P[@]}" -c "$O begin; select public.ops_move('$s', 1, 'intake_frozen', 'draining'); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
 expect "O reserve while intake freezes" "$("${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 1, 'ops-o', 60)")" "stale"
 wait
+
+# P: the tables' owner moves a server by hand in a transaction held open; a second hand from the stage both read
+# arrives meanwhile (0040, W-256). It waits for the first, then is judged against the row the first left: the diagram
+# draws no arrow from a stage to itself, so it is refused, and the server stands where the first hand left it.
+s=$(server)
+hand="update public.ops_allocations set stage = 'handover_requested', revision = revision + 1 where server_id = '$s'"
+"${P[@]}" -c "begin; $hand; select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+second=$("${P[@]}" -v VERBOSITY=sqlstate -c "$hand returning 'moved'" 2>&1 || true)
+wait
+expect "P a second hand while the first moves" \
+  "$second, $("${P[@]}" -c "select stage || ' ' || revision from public.ops_allocations where server_id = '$s'")" \
+  "ERROR:  23514, handover_requested 1"
 
 # G: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
 # The test process takes the run's root as its system roots too (`SSL_CERT_FILE`, which OpenSSL and native-tls read),

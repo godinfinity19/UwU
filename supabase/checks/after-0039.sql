@@ -1,7 +1,8 @@
 -- ════════════════════════════════════════════════════════════════════════════
 --  Run this ONCE in Supabase → SQL Editor after 0039 (who holds each server Rust Ops manages, ADR-182, W-220).
 --  It changes nothing, so the agent's read-only connection runs it too. It answers one row: every column must read
---  `true`. A `false` names what is not as Rust Ops expects; before 0039 every column reads `false`.
+--  `true`. A `false` names what is not as Rust Ops expects; before 0039 every column reads `false`. The advance
+--  outside the diagram takes a revision while it is there; 0040 drops it (W-256).
 --  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
 -- ════════════════════════════════════════════════════════════════════════════
 with allocations (tbl) as (
@@ -28,8 +29,9 @@ select
     where t.tgrelid = (select tbl from allocations) and t.tgname = 'trg_ops_authority_moves_forward' and t.tgenabled = 'O'
       and (t.tgtype::int & 19) = 19 and t.tgfoid = to_regprocedure('public.ops_authority_moves_forward()'))
     as "the authority only moves forward",
-  coalesce((select p.prosrc ~ 'revision' from pg_proc p where p.oid = to_regprocedure('public.ops_advance(uuid, bigint)')), false)
-    as "an advance outside the diagram takes a new revision",
+  coalesce((select p.prosrc ~ 'revision' from pg_proc p where p.oid = to_regprocedure('public.ops_advance(uuid, bigint)')),
+    to_regprocedure('public.ops_move(uuid, bigint, text, text)') is not null)
+    as "an advance outside the diagram takes a revision, or is gone",
   coalesce((select c.relrowsecurity from pg_class c where c.oid = (select tbl from moves)), false)
     as "0039 every move kept, with row-level security",
   coalesce((select p.prosecdef and 'search_path=""' = any (p.proconfig) from pg_proc p where p.oid = (select fn from door)), false)

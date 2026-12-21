@@ -99,17 +99,23 @@
 >   handover asked for and cancelled (`retire`: `runtime/ops/tests/retire`, `app/src/test/sql/ops-retire.ts`), never
 >   `ops_advance`; the memory and Postgres journals lost `advance`. Race `N` holds one move open while twenty arrive
 >   (its old shape passed with its lock out, `ME-291`); `E` and `F` race the intake freeze; `B` is gone.
-> - **Next task:** `W-256`'s second half: a migration (`0040`, the contract step) revokes `ops_advance` from `uwu_ops`
->   and drops it with the tests of its own, and the trigger refuses a stage the diagram does not draw from the one
->   before it; it waits for the owner's word as `0035` to `0039` do. The owner's own door for his asks (`can()`, a fresh
->   sign-in) is a proposal first, since he sees it. `W-245` (past
+> - **Since (17:25 Cairo):** `W-256`'s second half (`CL-222`, ADR-197 amended, migration `0040`, not applied
+>   anywhere): `ops_advance` is dropped, and the trigger on `ops_allocations` takes a change of stage, generation or
+>   revision only as one arrow of the diagram, with its growth and the next revision, whoever writes it; the owner's
+>   hand along an arrow is a last resort the door does not keep. `after-0033.sql` and `after-0039.sql` read true on
+>   either side of `0040`. Race `P` holds one hand open while a second arrives.
+> - **Next task:** `W-257`'s first half: `ops_move` refuses `drained` to `sealed` while any of the server's intents is
+>   still `reserved` or `unknown`, counted by the door from the journal's own intents (a new migration, `0041`), not
+>   taken from Rust Ops' word; the export, its other half, is recorded with the drain's own step (`W-220` (٣)). It waits
+>   for the owner's word as `0035` to `0040` do. The owner's own door for his asks (`can()`, a fresh sign-in) is a
+>   proposal first, since he sees it. `W-245` (past
 >   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-229` waits on a slice of the
 >   workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
 >   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** the card on building the account erasure next (`PRD-61`, now built on its recommended
 >   option), and its two questions (invitations to the person's address elsewhere; an organization with grant
->   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039` with Rust Ops' host (د-٦٦); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
+>   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039` and `0040` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
 >   and the decision on `0034` (د-٦٥); `0037` (د-٦٧, a new
 >   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
 >   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.

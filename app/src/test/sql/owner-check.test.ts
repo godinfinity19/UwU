@@ -199,6 +199,19 @@ describe('the owner’s check after 0033, Rust Ops’ journal (ADR-180, W-223), 
     expect(Object.values(verdict).every((value) => value === false)).toBe(true)
   }, 60_000)
 
+  it('reads true right after 0033 too, with the advance 0040 retires still among the doors', async () => {
+    const verdict = await verdictOf(async () => undefined, '0033_ops_journal.sql')
+    expect(Object.values(verdict)).toHaveLength(7)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('names the advance while it is there, if the server’s key may call it or it runs as its caller', async () => {
+    const opened = await verdictOf((db) => db.exec('grant execute on function public.ops_advance(uuid, bigint) to service_role'), '0033_ops_journal.sql')
+    expect(opened['only Rust Ops calls the doors']).toBe(false)
+    const invoker = await verdictOf((db) => db.exec('alter function public.ops_advance(uuid, bigint) security invoker'), '0033_ops_journal.sql')
+    expect(invoker['0033 doors run as their owner']).toBe(false)
+  }, 120_000)
+
   it('names a door that runs as its caller, or that the server’s key may call', async () => {
     const invoker = await verdictOf((db) => db.exec('alter function public.ops_settle(bigint, bigint, text, text) security invoker'))
     expect(invoker['0033 doors run as their owner']).toBe(false)
@@ -499,10 +512,18 @@ describe('the owner’s check after 0039, who holds each server Rust Ops manages
     expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
   }, 60_000)
 
-  it('reads false in every column, and fails on nothing, before 0039 has run', async () => {
-    const verdict = await verdictOf(async () => undefined, '0038_account_erasure.sql')
+  it('reads false in every column, and fails on nothing, before 0039 has run, and before the journal itself', async () => {
+    for (const through of ['0038_account_erasure.sql', '0032_automation_watch.sql']) {
+      const verdict = await verdictOf(async () => undefined, through)
+      expect(Object.values(verdict), through).toHaveLength(11)
+      expect(Object.values(verdict).every((value) => value === false), through).toBe(true)
+    }
+  }, 120_000)
+
+  it('reads true right after 0039 too, with its advance that takes a revision', async () => {
+    const verdict = await verdictOf(async () => undefined, '0039_ops_authority.sql')
     expect(Object.values(verdict)).toHaveLength(11)
-    expect(Object.values(verdict).every((value) => value === false)).toBe(true)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
   }, 60_000)
 
   it('names a stage outside the diagram, an authority that may move back, and an advance that leaves the revision', async () => {
@@ -524,7 +545,7 @@ describe('the owner’s check after 0039, who holds each server Rust Ops manages
           update public.ops_allocations a set generation = a.generation + 1
            where a.server_id = p_server and a.generation = p_seen returning a.generation; $$`),
     )
-    expect(silent['an advance outside the diagram takes a new revision']).toBe(false)
+    expect(silent['an advance outside the diagram takes a revision, or is gone']).toBe(false)
   }, 240_000)
 
   it('names a door that runs as its caller, that the server may call, or that Rust Ops may not', async () => {
@@ -557,6 +578,52 @@ describe('the owner’s check after 0039, who holds each server Rust Ops manages
     )
     expect(cascade["a move is kept with its server's allocation"]).toBe(false)
   }, 60_000)
+})
+
+describe('the owner’s check after 0040, every move of who holds a server along the diagram (W-256)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0040.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const NO_DOOR_OUTSIDE = '0040 no door grows a generation outside the diagram'
+  const ALONG = 'every move of who holds a server follows the diagram'
+
+  it('reads true in every column once 0040 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.values(verdict)).toHaveLength(2)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0040 has run', async () => {
+    const verdict = await verdictOf(async () => undefined, '0039_ops_authority.sql')
+    expect(Object.values(verdict)).toHaveLength(2)
+    expect(Object.values(verdict).every((value) => value === false)).toBe(true)
+  }, 60_000)
+
+  it('names an advance put back, a door gone, and a trigger that no longer holds the diagram or no longer runs', async () => {
+    const advance = await verdictOf((db) =>
+      db.exec(`create function public.ops_advance(p_server uuid, p_seen bigint) returns bigint
+        language sql security definer set search_path = '' as $$ select p_seen $$`),
+    )
+    expect(advance[NO_DOOR_OUTSIDE]).toBe(false)
+    const doorless = await verdictOf((db) => db.exec('drop function public.ops_move(uuid, bigint, text, text)'))
+    expect(doorless[NO_DOOR_OUTSIDE]).toBe(false)
+    const loose = await verdictOf((db) =>
+      db.exec(`create or replace function public.ops_authority_moves_forward() returns trigger
+        language plpgsql set search_path = '' as $$
+        begin
+          if new.revision < old.revision then raise exception 'back' using errcode = 'check_violation'; end if;
+          return new;
+        end $$`),
+    )
+    expect(loose[ALONG]).toBe(false)
+    const off = await verdictOf((db) => db.exec('alter table public.ops_allocations disable trigger trg_ops_authority_moves_forward'))
+    expect(off[ALONG]).toBe(false)
+  }, 240_000)
 })
 
 describe('every owner’s check', () => {

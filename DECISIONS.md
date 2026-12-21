@@ -4014,3 +4014,24 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     go on to order under the new generation as for a server still the company's).
   - **Open:** `ops_advance` itself, still granted to `uwu_ops` and called by its own tests, and a trigger that holds
     the diagram for every writer: a migration of their own (`W-256`'s second half).
+- **Amended 2026-12-21 (`W-256`'s second half → `CL-222`): the authority moves only along the diagram, whoever writes
+  it (`0040`).** `ops_advance` is dropped: nothing called it once every test retired a generation through the diagram,
+  and it was Rust Ops' last way to grow a generation the diagram does not grow. The trigger on the allocations
+  (`ops_authority_moves_forward`) now takes a change of a server's stage, generation or revision only as one arrow of
+  `ops_authority_edges()`: from the stage before to the stage after, the generation grown by that arrow's growth, the
+  revision by exactly one. The door's moves and the tables' owner's hand are judged alike, and an update that changes
+  none of the three passes. The trigger needs no event, which the alternative above took for a blocker: each pair of
+  stages has one arrow at most. The owner's hand along an arrow stays a last resort the door does not keep, seen as the
+  revisions missing from `ops_authority_moves`; every stage reaches every other along the arrows (a test walks all
+  fourteen from each), so the hand keeps its reach and loses only its skips. An adoption is an insert, not a move, and
+  is not judged. The owner's check `after-0040.sql` has two columns; `after-0033.sql` checks `ops_advance` while it is
+  there and does not miss it once it is gone, and `after-0039.sql` reads its advance column as true once the advance
+  is gone and the door stands. Race `P` on a real Postgres: one hand holds its transaction open, a second hand from the
+  stage both read waits for it (1.13 s, three runs of three) and is refused (`23514`), and the server stands where the
+  first left it; under 0039's trigger the second took a second revision in place. Thirteen guards broken once each
+  turned a test red: seven in the migration, six in the owner's checks.
+  - **Rejected:** a trigger that keeps the owner's hand as a move too (it would record an event nobody reported; the
+    missing revision says what happened); judging an adoption's stage (the owner may adopt a server already handed
+    over, and an insert moves nothing); `ops_advance` revoked but kept (dead code one grant away from a door again).
+  - **Open:** none of `0033` to `0040` is applied outside the SQL harness and the throwaway Postgres; `0040` drops a
+    function, so it waits for the owner's word with the others (OWNER_TASKS د-٦٦).

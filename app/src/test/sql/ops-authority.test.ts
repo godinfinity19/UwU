@@ -10,12 +10,15 @@ import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, type
  * server's authority and its revision, on the server's allocation, moved only along the plan's diagram
  * (`NewVisionRust/MASTER-PLAN.md` §6), by Rust Ops, through one door, every move kept. The diagram is read from the
  * file Rust Ops' machine is tested against (`runtime/ops/tests/authority.rs`), so the machine and the journal cannot
- * draw two diagrams; two moves sent at once were raced on a real Postgres (`npm run runtime:test:postgres`).
+ * draw two diagrams; two moves sent at once were raced on a real Postgres (`npm run runtime:test:postgres`). Since
+ * migration 0040 (W-256) the row itself takes no other change, whoever writes it, and no door grows a generation the
+ * diagram does not grow.
  */
 
 const PERMISSION_DENIED = '42501'
 const INVALID_PARAMETER = '22023'
 const CHECK_VIOLATION = '23514'
+const UNDEFINED_FUNCTION = '42883'
 
 type Move = { from_stage: string; event: string; to_stage: string; grows: number }
 
@@ -32,6 +35,21 @@ const byWords = (a: Move, b: Move): number =>
   `${a.from_stage} ${a.event} ${a.to_stage}`.localeCompare(`${b.from_stage} ${b.event} ${b.to_stage}`)
 
 const STAGES = [...new Set(DIAGRAM.flatMap((move) => [move.from_stage, move.to_stage]))].sort()
+
+/** The fewest moves that take a server from the stage given to each stage it reaches, in the diagram's own order. */
+function pathsFrom(start: string): Map<string, [string, string][]> {
+  const paths = new Map<string, [string, string][]>([[start, []]])
+  const queue = [start]
+  // each stage enters the queue once, so the walk ends after the fourteen
+  for (let from = queue.shift(); from !== undefined; from = queue.shift()) {
+    for (const edge of DIAGRAM) {
+      if (edge.from_stage !== from || paths.has(edge.to_stage)) continue
+      paths.set(edge.to_stage, [...(paths.get(from) ?? []), [edge.event, edge.to_stage]])
+      queue.push(edge.to_stage)
+    }
+  }
+  return paths
+}
 
 /** The longest loop the plan allows: hand over, cancel, hand over for real, restore, resume. */
 const LONGEST_LOOP: [string, string][] = [
@@ -114,6 +132,9 @@ const authorityOf = async (server: string): Promise<Authority | undefined> =>
     )
   ).rows[0]
 
+/** The tables' owner's own hand on a server's allocation, as in the SQL Editor. */
+const byHand = (server: string, set: string) => attempt(db, `update public.ops_allocations set ${set} where server_id = $1`, [server])
+
 type KeptMove = { org_id: string; revision: number; event: string; from_stage: string; to_stage: string; generation: number }
 
 const movesOf = async (server: string): Promise<KeptMove[]> =>
@@ -147,14 +168,20 @@ describe('the diagram the journal holds', () => {
 
   it('names fourteen stages, and a server is at one of them, even by its owner’s direct write', async () => {
     expect(STAGES).toHaveLength(14)
-    const server = await adopted()
+    // an adoption by hand is not a move, so the stage's own check answers it, whichever stage it names
+    const adoptAt = async (stage: string) =>
+      attempt(db, `insert into public.ops_allocations (server_id, org_id, stage) values ($1, $2, $3)`, [await newServer(), orgId, stage])
     for (const stage of STAGES) {
-      const set = await attempt(db, `update public.ops_allocations set stage = $2, revision = revision + 1 where server_id = $1`, [server, stage])
-      expect(set, stage).toMatchObject({ ok: true })
+      expect(await adoptAt(stage), stage).toMatchObject({ ok: true })
     }
     for (const stage of ['paused', 'Managed', 'needs_review', '']) {
-      const set = await attempt(db, `update public.ops_allocations set stage = $2, revision = revision + 1 where server_id = $1`, [server, stage])
-      expect(set, stage).toMatchObject({ ok: false, code: CHECK_VIOLATION })
+      expect(await adoptAt(stage), stage).toMatchObject({ ok: false, code: CHECK_VIOLATION })
+    }
+  })
+
+  it('takes a server from any stage to any other along its arrows, so a hand that may not skip loses no reach', () => {
+    for (const start of STAGES) {
+      expect([...pathsFrom(start).keys()].sort(), start).toEqual(STAGES)
     }
   })
 })
@@ -193,12 +220,20 @@ describe('a move through the door', () => {
     expect(new Set(kept.map((m) => m.org_id))).toEqual(new Set([orgId]))
   })
 
-  it('takes every move the diagram draws, from the stage it starts at', async () => {
+  it('takes every move the diagram draws, from the stage it starts at, reached through the door', async () => {
+    const fromManaged = pathsFrom('managed')
     for (const edge of DIAGRAM) {
       const server = await adopted()
-      await db.query(`update public.ops_allocations set stage = $2, revision = 1 where server_id = $1`, [server, edge.from_stage])
-      expect(await move(server, 1, edge.event, edge.to_stage), `${edge.from_stage} ${edge.event}`).toBe('moved')
-      expect(await authorityOf(server)).toEqual({ stage: edge.to_stage, revision: 2, generation: 1 + edge.grows })
+      const path = fromManaged.get(edge.from_stage) ?? []
+      await walk(server, path)
+      const before = await authorityOf(server)
+      expect(before?.stage).toBe(edge.from_stage)
+      expect(await move(server, path.length, edge.event, edge.to_stage), `${edge.from_stage} ${edge.event}`).toBe('moved')
+      expect(await authorityOf(server)).toEqual({
+        stage: edge.to_stage,
+        revision: path.length + 1,
+        generation: (before?.generation ?? 0) + edge.grows,
+      })
     }
   })
 
@@ -264,26 +299,54 @@ describe('a move through the door', () => {
     expect((await reserve(1)).rows).toEqual([{ verdict: 'stale' }])
     expect((await reserve(2)).rows).toEqual([{ verdict: 'reserved' }])
   })
-
-  it('reads an advance outside the diagram as a move too, so the revision read before it is stale', async () => {
-    const server = await adopted()
-    await ops(() => db.query(`select public.ops_advance($1, 1)`, [server]))
-    expect(await authorityOf(server)).toEqual({ stage: 'managed', revision: 1, generation: 2 })
-    expect(await move(server, 0, 'request_handover', 'handover_requested')).toBe('stale')
-    expect(await move(server, 1, 'request_handover', 'handover_requested')).toBe('moved')
-  })
 })
 
 describe('the authority the table holds', () => {
   it('only moves forward, even by its owner’s direct write', async () => {
     const server = await adopted()
     await walk(server, LONGEST_LOOP.slice(0, 1))
-    const write = (set: string) => attempt(db, `update public.ops_allocations set ${set} where server_id = $1`, [server])
-    expect(await write('revision = revision - 1')).toMatchObject({ ok: false, code: CHECK_VIOLATION })
-    expect(await write(`stage = 'draining'`)).toMatchObject({ ok: false, code: CHECK_VIOLATION })
-    expect(await write('generation = generation + 1')).toMatchObject({ ok: false, code: CHECK_VIOLATION })
-    expect(await write('revision = -1')).toMatchObject({ ok: false, code: CHECK_VIOLATION })
+    for (const set of ['revision = revision - 1', `stage = 'draining'`, 'generation = generation + 1', 'revision = -1']) {
+      expect(await byHand(server, set), set).toMatchObject({ ok: false, code: CHECK_VIOLATION })
+    }
     expect(await authorityOf(server)).toEqual({ stage: 'handover_requested', revision: 1, generation: 1 })
+  })
+
+  it('moves only along the diagram, one revision a move, even by its owner’s direct write (W-256)', async () => {
+    const server = await adopted()
+    for (const set of [
+      // a stage the diagram does not draw from managed: Root without a handover, a drain nobody asked for
+      `stage = 'customer_setup', revision = revision + 1`,
+      `stage = 'draining', generation = generation + 1, revision = revision + 1`,
+      // a generation grown where the diagram does not grow it: in place, as 0033's advance grew it, or on an arrow
+      // that keeps it
+      'generation = generation + 1, revision = revision + 1',
+      `stage = 'handover_requested', generation = generation + 1, revision = revision + 1`,
+      // a revision taken with nothing moved, and two revisions for one move
+      'revision = revision + 1',
+      `stage = 'handover_requested', revision = revision + 2`,
+    ]) {
+      expect(await byHand(server, set), set).toMatchObject({ ok: false, code: CHECK_VIOLATION })
+    }
+    expect(await authorityOf(server)).toEqual({ stage: 'managed', revision: 0, generation: 1 })
+  })
+
+  it('lets its owner’s hand take an arrow with its growth and the next revision, a last resort the door does not keep', async () => {
+    const server = await adopted()
+    expect(await byHand(server, `stage = 'handover_requested', revision = revision + 1`)).toMatchObject({ ok: true })
+    // intake freezing grows the generation: the arrow taken without its growth is refused as a skip is
+    expect(await byHand(server, `stage = 'draining', revision = revision + 1`)).toMatchObject({ ok: false, code: CHECK_VIOLATION })
+    expect(await byHand(server, `stage = 'draining', generation = generation + 1, revision = revision + 1`)).toMatchObject({ ok: true })
+    expect(await authorityOf(server)).toEqual({ stage: 'draining', revision: 2, generation: 2 })
+    // the door judges its next move from where the hand left the server, and keeps only its own: the missing
+    // revisions say a hand moved it
+    expect(await move(server, 2, 'drained', 'sealed')).toBe('moved')
+    expect((await movesOf(server)).map((m) => m.revision)).toEqual([3])
+  })
+
+  it('lets a write that moves nothing through', async () => {
+    const server = await adopted()
+    expect(await byHand(server, 'stage = stage, generation = generation, revision = revision')).toMatchObject({ ok: true })
+    expect(await authorityOf(server)).toEqual({ stage: 'managed', revision: 0, generation: 1 })
   })
 })
 
@@ -306,6 +369,15 @@ describe('the moves the journal keeps', () => {
 })
 
 describe('who reaches the authority', () => {
+  it('leaves Rust Ops no door that grows a generation outside the diagram (W-256)', async () => {
+    const server = await adopted()
+    expect(await ops(() => attempt(db, `select public.ops_advance($1, 1)`, [server]))).toMatchObject({
+      ok: false,
+      code: UNDEFINED_FUNCTION,
+    })
+    expect(await authorityOf(server)).toEqual({ stage: 'managed', revision: 0, generation: 1 })
+  })
+
   it('lets Rust Ops move a server through the door and read every move, and write neither directly', async () => {
     const server = await adopted()
     await walk(server, LONGEST_LOOP.slice(0, 1))

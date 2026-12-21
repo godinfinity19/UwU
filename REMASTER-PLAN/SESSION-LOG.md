@@ -20237,3 +20237,100 @@ entries:
     evidence: >-
       Outputs kept under /tmp/w256 for the session.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · Every writer moves who holds a server along the diagram (W-256, its second half, 0040)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Migration 0040, the contract step, drops ops_advance and replaces the body of the trigger on ops_allocations:
+      a change of a server's stage, generation or revision passes only as one arrow of ops_authority_edges(), from
+      the stage before to the stage after, the generation grown by that arrow's growth and the revision by exactly
+      one. An update that changes none of the three passes; an insert (an adoption) is not judged.
+    why: >-
+      Nothing called ops_advance once the first half retired every generation through the diagram, and it was the
+      last way to grow a generation the diagram does not grow. The trigger is the one place every writer passes,
+      the door's security definer update and the tables' owner's hand alike, so the diagram holds on the table and
+      not only in the function. The trigger needs no event: each pair of stages has one arrow at most.
+    evidence: >-
+      supabase/migrations/0040_ops_authority_diagram.sql; the SQL tests in app/src/test/sql/ops-authority.test.ts,
+      including one that walks all fourteen stages from each along the arrows.
+  - kind: decision
+    what: >-
+      The tables' owner may still move a server by hand along an arrow, with its growth and the next revision, as a
+      last resort the door does not keep in ops_authority_moves.
+    why: >-
+      The owner can always replace or disable a trigger, so refusing every hand buys nothing; holding the hand to
+      the arrows means a repair by hand cannot skip a stage or grow a generation out of turn, and the revision
+      missing from the kept moves says a hand moved it.
+    evidence: >-
+      The test that lets the owner's hand take an arrow, then refuses a draining without its growth, and finds the
+      kept revisions without the hand's.
+  - kind: rejected
+    what: >-
+      A trigger that writes the owner's hand into ops_authority_moves as a move; judging the stage of an adoption;
+      ops_advance revoked from uwu_ops and kept.
+    why: >-
+      The first records an event nobody reported, and the gap in the revisions already says what happened. The
+      second refuses an adoption of a server already handed over, and an insert moves nothing. The third leaves dead
+      code one grant away from a door again.
+    evidence: >-
+      ADR-197, its amendment of this slice, Rejected.
+  - kind: decision
+    what: >-
+      The owner's checks after 0033 and after 0039 read true on either side of 0040 instead of losing their columns:
+      after-0033.sql checks ops_advance while it is there and does not miss it once gone, after-0039.sql reads its
+      advance column as true once the advance is gone and ops_move stands, and after-0040.sql has two columns.
+    why: >-
+      The owner runs each check after its migration, in order, and may run an older one again later; a check that
+      reads false on a correct database after a later migration tells him something is wrong when nothing is.
+    evidence: >-
+      app/src/test/sql/owner-check.test.ts runs each check through its own migration, through the one before, and at
+      the end of the chain; before the fix, three columns read false at the end.
+  - kind: measurement
+    what: >-
+      Red before 0040 on the SQL harness, five tests of the trigger and the doors and four of the owner's checks; race
+      P on a real Postgres answered moved and revision 2 under 0039's trigger. With 0040, the trigger and journal
+      tests 40 of 40, the owner's checks 55 of 55, and race P refused the second hand with 23514 after 1127, 1129 and
+      1133 ms, the server at handover_requested revision 1, three runs of three.
+    why: >-
+      A rule is trusted once its test was red without it, and P holds the first hand's transaction open with pg_sleep
+      while the second arrives, the shape ME-291 asked of a race.
+    evidence: >-
+      Outputs kept under /tmp/w256 for the session; a throwaway copy of the races under /tmp/w256/mut.
+  - kind: measurement
+    what: >-
+      Thirteen guards broken once, each red: in the trigger, a no-op judged, the revision allowed to grow by more than
+      one, any stage before, any stage after, no growth checked, growth at least instead of exactly, and ops_advance
+      kept; in the checks, after-0033 counting the leaving door, after-0033 no longer checking the advance, after-0039
+      true by default, after-0040 without the door, without reading the trigger's body, and without reading the
+      trigger itself.
+    why: >-
+      A guard nobody has seen fail is a claim. The run also showed that after-0039's fallback needed a test before the
+      journal exists, which was added.
+    evidence: >-
+      /tmp/w256/mut40/run.py applied each mutation to a copy, ran the tests that hold it, and restored every file,
+      checked with cmp; 368 s.
+  - kind: mistake
+    what: >-
+      The races' script header said that one race stood outside the journal after the account erasure's slice
+      (37eee89) had added three more (K, L and M) below it; and the same header counted seven races in the journal,
+      which race P would have made wrong again.
+    why: >-
+      The header counted the list in prose and nothing compares that count with the expect lines below it. Filed as
+      ME-292: a header says what the races ask and leaves the count to the list, and a number that stays is read from
+      the list in the commit that grows it.
+    evidence: >-
+      git log -S on scripts/sql-race/ops-journal.sh; the header of this slice names no count of races.
+  - kind: measurement
+    what: >-
+      npm test, 285 files and 3,178 tests; npm run runtime:test:postgres, races A to P, the Postgres contract (76),
+      its faults (4), the program end to end (4), the command minute and races J to M on Postgres 16; typecheck and
+      lint clean.
+    why: >-
+      The gates the push and the house rules ask for, run before the commit; no Rust file changed, so the Rust suite
+      runs in the push gate on HEAD's copy.
+    evidence: >-
+      /tmp/w256/npm-test.txt and the Postgres run's output for the session.
+```

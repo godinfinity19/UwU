@@ -398,6 +398,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
 
 ### Changed
+- **Who holds a server moves only along the diagram, whoever writes it, and `ops_advance` is gone (`W-256`'s second
+  half → `CL-222`, migration `0040`, ADR-197 amended; on the SQL harness and a throwaway Postgres only).** The trigger
+  on the allocations takes a change of a server's stage, generation or revision only as one arrow of the diagram, with
+  that arrow's growth and the next revision: the door's moves and the tables' owner's hand alike. `ops_advance`, which
+  grew a generation where it stood and which nothing called any more, is dropped. A new owner's check,
+  `supabase/checks/after-0040.sql`; the checks after `0033` and `0039` read true once the advance is gone. Race `P`: two
+  hands of the owner on one server at once, the second refused once the first is done.
 - **Every test retires a server's generation as the diagram does, and race `N` catches a door without its lock
   (`W-256`'s first half → `CL-221`, ADR-197 amended).** Where a test called `ops_advance`, it now asks for a handover
   and cancels it through `move_authority` or `ops_move` (`retire`): the journal's, the desired states' and the
