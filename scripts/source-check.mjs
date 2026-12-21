@@ -1,22 +1,29 @@
 #!/usr/bin/env node
 /**
- * rustfmt on `runtime/` and the TypeScript check on `app/`, on what the push sends (W-235).
+ * rustfmt, clippy and the tests on `runtime/`, and the TypeScript check on `app/`, on what the push sends (W-235,
+ * W-217).
  *
  * Two of this branch's pushes left a check red that only a writer's memory ran: a Rust line unformatted for four
- * commits (`ME-267`) and a commit whose types failed in two tests, which vitest does not check (`ME-269`). Each check
- * runs on its folder as HEAD holds it, unpacked apart from the working tree (`exportCommitted`), so an edit not
- * committed can neither pass a broken commit nor stop a sound one, and generated files the tree keeps (`.next/types`,
- * `next-env.d.ts`) are absent there as they are on the Deploy's runner. A check runs only for a branch whose commits
- * since main touched what it reads; a tool missing or a folder unread stops the push, since a gate that could not run
- * has checked nothing.
+ * commits (`ME-267`) and a commit whose types failed in two tests, which vitest does not check (`ME-269`); and no gate
+ * ran the Rust tests at all (`W-217`). Each check runs on its folder as HEAD holds it, unpacked apart from the working
+ * tree (`exportCommitted`), so an edit not committed can neither pass a broken commit nor stop a sound one, and
+ * generated files the tree keeps (`.next/types`, `next-env.d.ts`) are absent there as they are on the Deploy's runner.
+ * A check runs only for a branch whose commits since main touched what it reads; a tool missing or a folder unread
+ * stops the push, since a gate that could not run has checked nothing.
  *
  * The TypeScript check is the one `npm run typecheck` names, run in the copy with the tree's `app/node_modules` linked
- * in: about 26 seconds on 2026-12-21, against 8 in the tree, whose incremental cache the copy cannot use. A tree of
- * `app/` that passed is remembered by its hash in git's own folder, so a push that changed nothing there (the commit
- * that writes a row's hash) does not wait for it again; one that failed is never remembered.
+ * in: about 26 seconds on 2026-12-21, against 8 in the tree, whose incremental cache the copy cannot use. The Rust
+ * checks are the three `npm run runtime:test` names, built in a folder of the gate's own, `runtime/target/source-check`,
+ * never the tree's: cargo names a workspace crate's build by its path inside the workspace and judges it by file times,
+ * so a shared folder let the tree's tests run a binary built from a copy, and a copy's run a binary built from another
+ * commit (`ME-290`). The copy's files are dated when unpacked, so the gate's own builds of the workspace's crates are
+ * always made again, from what HEAD holds, and only the dependencies are kept: about 15 seconds on 2026-12-21, 26 the
+ * first time a machine builds them (1.1 GB kept), against 14 for `npm run runtime:test` in the tree. A tree that passed
+ * is remembered by its hash in git's own folder, so a push that changed nothing there (the commit that writes a row's
+ * hash) does not wait for it again; one that failed is never remembered.
  *
  * USAGE  node scripts/source-check.mjs            the pre-push hook: the checks the branch needs; exit 1 stops the push
- *        node scripts/source-check.mjs --always   both checks whatever the branch changed (npm run source:check)
+ *        node scripts/source-check.mjs --always   every check whatever the branch changed (npm run source:check)
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -32,11 +39,49 @@ const RUNTIME = 'runtime'
 const TYPES_INPUT = /^app\/.+\.(?:[cm]?ts|tsx|jsonc?)$/
 /** The hash of the last tree of `app/` the TypeScript check passed, in git's own folder (`git rev-parse --git-path`). */
 const TYPES_PASSED = 'uwu-types-passed'
+/** The hash of the last tree of `runtime/` that rustfmt, clippy and the tests all passed, beside it. */
+const RUST_PASSED = 'uwu-runtime-passed'
 /** What a check may print before it is cut: tsc names every error, and a branch may break hundreds. */
 const TOOL_OUTPUT_MAX = 64 * 1024 * 1024
+/** How long clippy or the tests may take before the push stops: a test that hangs must not hang the push with it. */
+const CARGO_TIME_MAX_MS = 20 * 60 * 1000
 
 /** The arguments of `cargo fmt` that check a workspace's every crate and write nothing. */
 export const RUSTFMT_ARGS = (workspace) => ['fmt', '--manifest-path', join(workspace, 'Cargo.toml'), '--all', '--check']
+/** The arguments of `cargo clippy` that deny every warning on every target and every feature, the journal's too. */
+export const CLIPPY_ARGS = (workspace) => [
+  'clippy',
+  '--locked',
+  '--manifest-path',
+  join(workspace, 'Cargo.toml'),
+  '--all-targets',
+  '--all-features',
+  '--',
+  '-D',
+  'warnings',
+]
+/** The arguments of `cargo test` that run every crate's tests, the command client's with them. */
+export const RUST_TEST_ARGS = (workspace) => [
+  'test',
+  '--locked',
+  '--manifest-path',
+  join(workspace, 'Cargo.toml'),
+  '--features',
+  'uwu-ops/command',
+]
+
+/** What a refused Rust check asks of the writer when its fix is theirs to find. */
+const FIX_AND_PUSH = '← fix it, commit, and push again; npm run runtime:test reads the tree, this read HEAD'
+/** The Rust checks in the order they run, the cheapest first; the first to refuse stops the rest. */
+const RUST_STEPS = [
+  {
+    check: 'format',
+    refused: `rustfmt refused ${RUNTIME}/ as HEAD holds it`,
+    fix: `← cargo fmt --manifest-path ${RUNTIME}/Cargo.toml --all, then commit`,
+  },
+  { check: 'lint', refused: `clippy refused ${RUNTIME}/ as HEAD holds it`, fix: FIX_AND_PUSH },
+  { check: 'test', refused: `the Rust tests failed on ${RUNTIME}/ as HEAD holds it`, fix: FIX_AND_PUSH },
+]
 
 /**
  * The checks a branch needs, from its commits since main as `readBranch` read them; or why it could not be read and
@@ -90,13 +135,10 @@ export function withCommitted(root, folder, work) {
  * @param {{ run?: (args: string[]) => string, typecheck?: (app: string) => { ok: true } | { ok: false, why: string } }} [using]
  */
 export function judgeTypes(root, { run = gitIn(root), typecheck = typecheckIn } = {}) {
-  const tree = attempt(run, ['rev-parse', `HEAD:${APP}`])
-  if ('error' in tree) return unreadFolder(APP, `git: ${reasonOf(tree.error)}`)
-  const memo = attempt(run, ['rev-parse', '--git-path', TYPES_PASSED])
-  if ('error' in memo) return unreadFolder(APP, `git: ${reasonOf(memo.error)}`)
-  const passedFile = resolve(root, memo.out)
-  if (existsSync(passedFile) && readFileSync(passedFile, 'utf8').trim() === tree.out) {
-    return { passed: `the TypeScript check already passed on this tree of ${APP}/ (${tree.out.slice(0, 7)})` }
+  const tree = treeOf(root, run, APP, TYPES_PASSED)
+  if ('refused' in tree) return tree
+  if (tree.remembered) {
+    return { passed: `the TypeScript check already passed on this tree of ${APP}/ (${tree.hash.slice(0, 7)})` }
   }
   if (!existsSync(join(root, APP, 'node_modules'))) {
     return {
@@ -116,30 +158,61 @@ export function judgeTypes(root, { run = gitIn(root), typecheck = typecheckIn } 
       detail: `${answer.why}\n← fix it, commit, and push again; npm run typecheck reads the tree, this read HEAD`,
     }
   }
-  writeFileSync(passedFile, `${tree.out}\n`)
-  return { passed: `the TypeScript check passed on ${APP}/ as HEAD holds it (${tree.out.slice(0, 7)})` }
+  writeFileSync(tree.passedFile, `${tree.hash}\n`)
+  return { passed: `the TypeScript check passed on ${APP}/ as HEAD holds it (${tree.hash.slice(0, 7)})` }
 }
 
 /**
- * rustfmt on `runtime/` as HEAD holds it: `{ passed }`, or `{ refused, detail }`.
+ * rustfmt, clippy and the tests on `runtime/` as HEAD holds it, in that order, the first to refuse stopping the rest:
+ * `{ passed }`, or `{ refused, detail }`.
  *
  * @param {string} root the repository's top directory
- * @param {{ format?: (workspace: string) => { ok: true } | { ok: false, why: string } }} [using]
+ * @param {{
+ *   run?: (args: string[]) => string,
+ *   format?: (workspace: string) => { ok: true } | { ok: false, why: string },
+ *   lint?: (workspace: string) => { ok: true } | { ok: false, why: string },
+ *   test?: (workspace: string) => { ok: true } | { ok: false, why: string },
+ * }} [using]
  */
-export function judgeRust(root, { format = rustfmtIn } = {}) {
-  let answer
+export function judgeRust(root, { run = gitIn(root), format = rustfmtIn, lint = clippyIn(root), test = testsIn(root) } = {}) {
+  const tree = treeOf(root, run, RUNTIME, RUST_PASSED)
+  if ('refused' in tree) return tree
+  if (tree.remembered) {
+    return { passed: `rustfmt, clippy and the Rust tests already passed on this tree of ${RUNTIME}/ (${tree.hash.slice(0, 7)})` }
+  }
+  const checks = { format, lint, test }
+  let refusal
   try {
-    answer = withCommitted(root, RUNTIME, format)
+    refusal = withCommitted(root, RUNTIME, (workspace) => firstRefusal(RUST_STEPS, checks, workspace))
   } catch (error) {
     return unreadFolder(RUNTIME, String(error?.message ?? error))
   }
-  if (!answer.ok) {
-    return {
-      refused: `rustfmt refused ${RUNTIME}/ as HEAD holds it`,
-      detail: `${answer.why}\n← cargo fmt --manifest-path ${RUNTIME}/Cargo.toml --all, then commit`,
-    }
+  if (refusal) return refusal
+  writeFileSync(tree.passedFile, `${tree.hash}\n`)
+  return { passed: `rustfmt, clippy and the Rust tests passed on ${RUNTIME}/ as HEAD holds it (${tree.hash.slice(0, 7)})` }
+}
+
+/** The first step whose check refuses the workspace, as the push's refusal; null when every one passed. */
+function firstRefusal(steps, checks, workspace) {
+  for (const step of steps) {
+    const answer = checks[step.check](workspace)
+    if (!answer.ok) return { refused: step.refused, detail: `${answer.why}\n${step.fix}` }
   }
-  return { passed: `rustfmt passed on ${RUNTIME}/ as HEAD holds it` }
+  return null
+}
+
+/**
+ * The folder's tree as HEAD holds it, where a pass of that tree is remembered, and whether this one already passed; or
+ * why git could not say, which stops the push.
+ */
+function treeOf(root, run, folder, memoName) {
+  const tree = attempt(run, ['rev-parse', `HEAD:${folder}`])
+  if ('error' in tree) return unreadFolder(folder, `git: ${reasonOf(tree.error)}`)
+  const memo = attempt(run, ['rev-parse', '--git-path', memoName])
+  if ('error' in memo) return unreadFolder(folder, `git: ${reasonOf(memo.error)}`)
+  const passedFile = resolve(root, memo.out)
+  const remembered = existsSync(passedFile) && readFileSync(passedFile, 'utf8').trim() === tree.out
+  return { hash: tree.out, passedFile, remembered }
 }
 
 const unreadFolder = (folder, detail) => ({ refused: `${folder}/ could not be read as HEAD holds it`, detail })
@@ -159,6 +232,42 @@ function typecheckIn(app) {
 function rustfmtIn(workspace) {
   const answer = spawnSync('cargo', RUSTFMT_ARGS(workspace), { encoding: 'utf8', maxBuffer: TOOL_OUTPUT_MAX })
   return toolAnswer(answer, 'cargo fmt --check')
+}
+
+/** `cargo clippy` on the copied workspace, built in the gate's own folder (`cargoOptions`). */
+function clippyIn(root) {
+  return (workspace) => {
+    console.log(`  clippy and the Rust tests on ${RUNTIME}/ as HEAD holds it, about 15 seconds, longer the first time…`)
+    return cargoIn(root, CLIPPY_ARGS(workspace), 'cargo clippy')
+  }
+}
+
+/** `cargo test` on the copied workspace, built in the gate's own folder (`cargoOptions`). */
+function testsIn(root) {
+  return (workspace) => cargoIn(root, RUST_TEST_ARGS(workspace), 'cargo test')
+}
+
+/**
+ * How clippy and the tests are started: building in the gate's own folder, its target and its build folder both, whatever
+ * the writer named for the tree, so no build of the tree stands for the commit's or the other way round; and stopped
+ * once they outlast `CARGO_TIME_MAX_MS`.
+ *
+ * @param {string} root the repository's top directory
+ * @param {Record<string, string | undefined>} env the environment the writer pushed from
+ */
+export function cargoOptions(root, env) {
+  const builds = join(root, RUNTIME, 'target', 'source-check')
+  return {
+    encoding: 'utf8',
+    maxBuffer: TOOL_OUTPUT_MAX,
+    timeout: CARGO_TIME_MAX_MS,
+    env: { ...env, CARGO_TARGET_DIR: builds, CARGO_BUILD_BUILD_DIR: builds },
+  }
+}
+
+/** A cargo command on the copied workspace; what cargo printed is shown only when it fails. */
+function cargoIn(root, args, named) {
+  return toolAnswer(spawnSync('cargo', args, cargoOptions(root, process.env)), named)
 }
 
 /** A tool's exit read as a check's answer: a tool that could not start, or ended otherwise than 0, fails it. */

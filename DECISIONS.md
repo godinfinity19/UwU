@@ -1617,6 +1617,38 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     worktree: a committed type error stopped the push in tsc's words and its fix left in the tree did not lift it; a
     committed format fault stopped it with rustfmt's diff. Not run on Windows, and the packages come from the tree
     whatever HEAD's lock says (`W-244`).
+- **Amended again 2026-12-21 (`W-217` → `CL-218`): the push also runs clippy and the Rust tests on `runtime/` as HEAD
+  holds it.** The first amendment rejected clippy at the push because it builds the workspace; measured, the build is
+  a quarter of a minute once the dependencies are built. Until now no gate ran the Rust tests at all: CI runs only when
+  asked, and the Deploy runs no `cargo`.
+  - **The three commands are `npm run runtime:test`'s,** held together by a test that reads `package.json`. They run
+    cheapest first: rustfmt, clippy on every target and feature with `-D warnings`, then the tests with the command
+    client; the first to refuse stops the rest and the push, in cargo's words.
+  - **Built in a folder of the gate's own, `runtime/target/source-check`,** its target and its build folder both,
+    whatever the writer named for the tree (`cargoOptions`), and the copy's files carry the time they were unpacked
+    (`tar -m` in `exportCommitted`). Cargo names a workspace crate's build by its path inside the workspace and judges
+    it by file times, so a shared folder let one build stand for another (`ME-290`); in its own folder, with files newer
+    than any earlier build, the workspace's crates are compiled again from what HEAD holds on every run and only the
+    dependencies are kept. A tree of `runtime/` that passed all three is remembered by its hash (`uwu-runtime-passed`,
+    apart from the TypeScript check's, so neither makes the other run again); a tree that failed never is. A command
+    that outlasts 20 minutes stops the push (`ETIMEDOUT`).
+  - **Measured on HEAD (`a8b4874`):** 26 seconds the first time on a machine (the dependencies built, 1.1 GB kept),
+    about 15 after, 0.05 when the tree is remembered; `npm run runtime:test` takes 14 in the tree.
+  - Rejected: the tree's own `runtime/target`, built first and measured unsound before the commit: after the gate ran
+    on a commit with a failing test, `npm run runtime:test` in the tree ran that test without building (the tree has no
+    such test); an older commit checked after a newer one ran the newer one's binary (9 tests where it has 10), and a
+    test reading files by `CARGO_MANIFEST_DIR` found the path of a copy already removed. A step in a GitHub workflow
+    (each run needs the owner's word, and it finds a fault after the push rather than before it); `memory-check`
+    refusing a Rust change with no record of a test run (a record says someone ran the tests, not that this commit
+    passes them); the tests in the working tree (faster, but they read edits the push does not send).
+  - Tested with 28 tests (17 before), 17 mutations each red, one of them (both checks sharing one memory) only after
+    its test was added, and by hand with the real tools in throwaway worktrees: a format fault, an `unwrap()` and a
+    failing test each stopped the push in its tool's words; the failing tree was checked again on the next run; the
+    tree's own tests still ran the tree's 229 after the gate checked a commit with a failing test; and a newer then an
+    older commit were each judged by its own build, while without `-m` the newer one was said to fail a test it does
+    not have. A test that hangs stops the push after 20 minutes but outlives cargo on Linux and macOS (measured,
+    `W-255`). Not run on Windows (`W-244`). `npm run runtime:test:postgres` stays by hand: it needs PostgreSQL and
+    `libssl-dev`.
 
 ## ADR-129: A YouTube video for later waits with the control plane, so calling it off never needs `videos.delete`
 - Date: 2026-11-21
@@ -2492,6 +2524,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Consequences:
   - CI does not run `cargo` yet: a GitHub Action needs the owner's word for the run, so `runtime:test` is by hand
     until then (`W-217`).
+  - Amended 2026-12-21: the push runs `npm run runtime:test`'s three commands on `runtime/` as HEAD holds it, since
+    ADR-128's second amendment (`W-217` → `CL-218`).
   - Nothing calls the planner yet. The next Rust slices are the journal on Postgres, the adapter behind a typed
     command, and Rust Agent's enrollment, each after the owner's answers in `docs/plans/2026-12-20-v5-rust.md`.
 

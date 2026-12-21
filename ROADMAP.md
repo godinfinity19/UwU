@@ -78,6 +78,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | An account is erased in the database as the data-deletion page promises: each of its organisations erased, left or refused by one plan, under the organisations' locks (`PRD-61`, its first slice, on the card's recommended option while the owner has not answered) | (12:16) (يوم 21 شهر 12) | (12:43) (يوم 21 شهر 12): ADR-195, migration `0038` (د-٦٨); `W-228` → `CL-215`, `BUG-66` → `CL-216`; `ME-273` repeated; next in this thread, `PRD-61`'s second slice |
 | The platform administrator erases an account through the product's own paths: its publishing accounts and engines disconnected, its clip files deleted, the database erased, then the account itself (`PRD-61`, its second slice, on the card's recommended option while the owner has not answered) | (12:49) (يوم 21 شهر 12) | (13:38) (يوم 21 شهر 12): ADR-196, ADR-195 amended, `0038` amended (د-٦٨); `W-249`, `W-250`, `ME-286`, `ME-287`, `ME-288`; next in this thread, `PRD-61`'s third slice |
 | The platform administrator's tool on `/platform` that plans an account's erasure and runs it, as a deletion request asks (`PRD-61`, its third slice, on the card's recommended option while the owner has not answered) | (13:46) (يوم 21 شهر 12) | (14:40) (يوم 21 شهر 12): ADR-196 amended, `CL-217`; `W-251`, `W-252`, `ME-289`; `0038` and a deploy wait on the owner (د-٦٨, د-٦٩); next in this thread, `W-245` |
+| The push gate runs Rust Ops' and Rust Agent's tests and clippy on `runtime/` as HEAD holds it, as it runs rustfmt (`W-217`; `W-245` waits for about 750 allocations by its own row) | (14:48) (يوم 21 شهر 12) | (15:13) (يوم 21 شهر 12): `CL-218`, ADR-128 amended again; `ME-290`, `W-255`; next in this thread, `W-220` (the authority machine's table and doors, on the SQL harness only) |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 
@@ -707,6 +708,14 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-21 — The push runs clippy and the Rust tests on what it sends, on `claude/new-vision-rust` (`W-217` →
+  `CL-218`, ADR-128 amended again; not merged).** No gate had run the Rust tests: the pre-push hook now runs
+  `npm run runtime:test`'s three commands on `runtime/` as HEAD holds it, in a build folder of its own
+  (`runtime/target/source-check`) with the copy's files dated when unpacked, and remembers a tree that passed. About 15
+  seconds a push, 26 the first time on a machine. Built first in the tree's own build folder, which measured unsound
+  before the commit: the tree's tests ran a binary built from a copy, and a copy's run one built from another commit
+  (`ME-290`). 28 tests, 17 mutations red, and the real tools in throwaway worktrees; a hung test outlives cargo on Linux
+  and macOS (`W-255`).
 - **2026-12-21 — An account is erased as the data-deletion page promises, from the platform administrator's page, on
   `claude/new-vision-rust` (`PRD-61`, its three slices: ADR-195, ADR-196, migration `0038`; `CL-215`, `CL-216`,
   `CL-217`; not merged, `0038` not applied).** The database plans each of the account's organizations as erased,
@@ -1093,6 +1102,10 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - 2026-07-09 — Established engineering constitution & project governance (docs + tooling config, no feature code) — CLAUDE.md, ROADMAP.md, DECISIONS.md, CHANGELOG.md, CONVENTIONS.md, ARCHITECTURE.md, README.md, docs/*, tsconfig/eslint/prettier/editorconfig/gitignore/gitattributes/commitlint/.env.example/package.json/Makefile — commit: b903eb4
 
 ## Lessons learned
+- **A build cache two source trees share is sound only if the tool judges it by content.** Cargo judges a workspace
+  crate's build by file times and names it by its path inside the workspace, so the push gate's copy and the tree, one
+  folder between them, ran each other's binaries (`ME-290`). A gate that works where the writer works is measured from
+  the other side too: the tree's own run after the gate, not the gate alone.
 - **A check the push gate does not run is run before every commit of its kind.** Four Rust commits went out with
   `cargo fmt --check` red because each ran the tests it touched and clippy, not `npm run runtime:test`, and the push
   gate checks only the lock (`ME-267`); the door's commit went out with `npm run typecheck` red, because vitest strips

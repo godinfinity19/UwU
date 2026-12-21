@@ -93,8 +93,9 @@ supabase/migrations/       0001 … 0038 — 0016 is the workspace core (its mig
                            `erase_account`, the server's alone (ADR-195), called by `lib/org/erasure.ts` (ADR-196);
                            checks/ holds the owner's read-only checks of a migration on production
 scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint, skill-gate) · runtime-deny (the
-                           Rust lock against RustSec, licences and the two-week rule, ADR-187) · source-check (rustfmt
-                           and the TypeScript check on HEAD's copy at the push, ADR-128) · semgrep selftest · hooks/ ·
+                           Rust lock against RustSec, licences and the two-week rule, ADR-187) · source-check (rustfmt,
+                           clippy and the Rust tests in runtime/target/source-check, and the TypeScript check, on
+                           HEAD's copy at the push, ADR-128) · semgrep selftest · hooks/ ·
                            egress/ — the acceptance test of a bought egress address (ADR-097; `npm run egress`,
                            tests in `npm run egress:test`; it runs on an engine server, not in the app)
 runtime/                   Rust (ADR-178), one workspace, `npm run runtime:test`: ops/ is Rust Ops, the controller of the

@@ -19907,3 +19907,93 @@ entries:
       planErasure awaits connectedIn inside its loop over the plan's rows, and eraseAccount reads the plan again
       before it starts.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · The push runs clippy and the Rust tests on what it sends (W-217)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Took W-217 next instead of W-245, the recheck that stretches past about 750 allocations.
+    why: >-
+      W-245's own row asks for its fix when the allocations near that size, and nothing runs Rust Ops yet; W-217 was
+      a hole open now, since no gate ran the Rust tests at all and a red Rust commit could be pushed and merged.
+    evidence: >-
+      ISSUES W-245 and W-217; package.json, where only npm run runtime:test names cargo test.
+  - kind: decision
+    what: >-
+      Reversed the first amendment of ADR-128, which rejected clippy at the push, and ran npm run runtime:test's three
+      commands in the pre-push gate on runtime/ as HEAD holds it.
+    why: >-
+      Measured, clippy and the tests take about 15 seconds a push once the dependencies are built, and a tree that
+      passed is remembered by its hash; a GitHub workflow needs the owner's word each run and finds a fault after
+      the push.
+    evidence: >-
+      Timed runs of node scripts/source-check.mjs --always on HEAD (a8b4874); ADR-128 amended again.
+  - kind: rejected
+    what: >-
+      memory-check refusing a push whose Rust change carries no record of a test run.
+    why: >-
+      A record says someone ran the tests at some point, not that this commit passes them.
+    evidence: >-
+      The W-217 row's own two proposals.
+  - kind: mistake
+    what: >-
+      Built the gate in the tree's own runtime/target and read "the copy's build replaces the tree's instead of
+      piling up" as a saving; it was the fault itself.
+    why: >-
+      Cargo names a workspace crate's build by its path inside the workspace and judges it by file times, and git
+      archive dates the copy's files with the commit's time, so one build stood for another in both directions.
+    evidence: >-
+      After the gate ran on a scratch commit with a failing test, npm run runtime:test in the tree finished in 0.10 s
+      without building and ran that test, which the tree does not have; an older commit checked after a newer one ran
+      the newer one's binary (9 tests where it has 10), and a test reading files by CARGO_MANIFEST_DIR found the path
+      of a copy already removed. ME-290.
+  - kind: decision
+    what: >-
+      The gate builds in a folder of its own, runtime/target/source-check, its target and build folder both, and the
+      copy's files carry the time they were unpacked (tar -m in exportCommitted).
+    why: >-
+      In its own folder no build of the tree stands for the commit's; with files newer than any earlier build the
+      workspace's crates are compiled again on every run, and only the dependencies are kept. A writer's
+      CARGO_BUILD_BUILD_DIR, which cargo 1.97 honours, would otherwise share the intermediate files again.
+    evidence: >-
+      Two red tests first (the folder, the file times), then after the fix the tree's own run still ran its 229 tests
+      after the gate checked a failing commit; a newer then an older commit were each judged by its own build, and
+      without -m the newer one was said to fail a test it does not have. CARGO_BUILD_BUILD_DIR set on a scratch crate
+      filled the folder it named.
+  - kind: rejected
+    what: >-
+      A persistent copy updated file by file by content, so the gate's builds stay incremental.
+    why: >-
+      It saves a few seconds a push for a sync function the gate would have to keep correct; with fresh file times the
+      rebuild of the workspace's own crates is about 15 seconds and a passed tree is not checked again.
+    evidence: >-
+      Warm runs of the fixed gate at 14.2, 14.5 and 14.9 seconds, its folder steady at 1108 MB.
+  - kind: measurement
+    what: >-
+      The fixed gate on HEAD took 25.7 s the first time (its folder 894 MB), then 14.2 to 14.9 s, and 0.05 s for a
+      remembered tree; npm run runtime:test in the tree took 13.9 s after its crates were rebuilt.
+    why: >-
+      The push waits on this, and the first push on a machine builds the dependencies once.
+    evidence: >-
+      Timed with date +%s.%N around each run; du -sm runtime/target/source-check.
+  - kind: measurement
+    what: >-
+      A test that sleeps 90 seconds, run by cargo under spawnSync with a 4-second limit, returned ETIMEDOUT after 4007
+      ms and left the test binary running.
+    why: >-
+      The gate stops a hung check after 20 minutes, and whether the hung test goes with it decides what the writer is
+      left with; filed as W-255 with the fix, a process group of cargo's own, not built.
+    evidence: >-
+      A scratch crate under /tmp; pgrep found the test binary after spawnSync returned. Cargo's src/util/job.rs says it
+      leaves the children to the terminal's process group on Unix and holds them in a Job Object on Windows.
+  - kind: measurement
+    what: >-
+      28 tests in scripts/source-check.test.mjs (17 before), npm run memory:test 114, and 17 mutations of the gate and
+      of exportCommitted each red, one (both checks sharing one memory) only after its test was added.
+    why: >-
+      A guard is trusted only once breaking it turns its test red.
+    evidence: >-
+      A scratch script that applies each mutation, runs the gate's tests and restores both files byte for byte.
+```

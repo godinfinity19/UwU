@@ -76,8 +76,15 @@
 >   rest of the dashboard is `W-252`); a tool's disabled button no longer drops focus (`CL-217`). The owner's steps for
 >   a request are د-٦٩; an erasure has no record past the logs' seven days (`W-251`), and its plan counts
 >   five things an organization, one organization after another (`W-254`, best fixed in `0038` before it is applied).
-> - **Next task:** on the Rust Ops side, `W-245` (past about 750 allocations the
->   recheck stretches). `W-229` waits on a slice of the workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
+> - **Since (15:13 Cairo):** the push runs clippy and the Rust tests too, after rustfmt, on `runtime/` as HEAD holds it
+>   (`W-217` → `CL-218`, ADR-128 amended again), in a build folder of the gate's own (`runtime/target/source-check`)
+>   with the copy's files dated when unpacked: about 15 s a push, 26 s the first time on a machine, nothing for a tree
+>   that passed before (`uwu-runtime-passed`). Built first in the tree's own `runtime/target`, which let the tree's
+>   tests run a binary built from a copy (`ME-290`, found and fixed before the commit). A hung test outlives cargo on
+>   Linux and macOS (`W-255`).
+> - **Next task:** `W-220`, the authority machine's table and doors (ADR-182), on the SQL harness only. `W-245` (past
+>   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-229` waits on a slice of the
+>   workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
 >   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** the card on building the account erasure next (`PRD-61`, now built on its recommended

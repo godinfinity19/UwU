@@ -89,7 +89,9 @@ export function unreadVerdict(title, error) {
  * `path` as HEAD holds it, unpacked in a new directory under the system's temporary one: what the push sends, without
  * the working tree's edits, its untracked files or what git ignores. The caller removes the directory. `git archive`
  * leaves out a file `.gitattributes` marks `export-ignore`, and no file was marked on 2026-12-21: one marked would be
- * missing from every gate's copy.
+ * missing from every gate's copy. Every file carries the time it was unpacked, not the commit's (`tar -m`): a tool that
+ * judges its own cache by file times, as cargo does, must never take a build made later than an older commit for that
+ * commit's (`ME-290`).
  *
  * @param {string} root the repository's top directory
  * @param {string} path a folder of the repository
@@ -101,7 +103,7 @@ export function exportCommitted(root, path) {
     throw new Error(`git archive HEAD ${path}: ${String(archive.stderr ?? '').trim() || archive.error}`)
   }
   const copy = mkdtempSync(join(tmpdir(), 'committed-'))
-  const unpack = spawnSync('tar', ['-x', '-f', '-', '-C', copy], { input: archive.stdout })
+  const unpack = spawnSync('tar', ['-x', '-m', '-f', '-', '-C', copy], { input: archive.stdout })
   if (unpack.status !== 0) {
     rmSync(copy, { recursive: true, force: true })
     throw new Error(`tar: ${String(unpack.stderr ?? '').trim() || unpack.error}`)

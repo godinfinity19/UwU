@@ -103,6 +103,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **The push runs clippy and the Rust tests on what it sends (`W-217` → `CL-218`, ADR-128 amended again).** For a
+  branch that changed `runtime/`, the pre-push hook's fourth question now runs the three commands `npm run runtime:test`
+  names, rustfmt, clippy with `-D warnings` and the tests, on `runtime/` as HEAD holds it, the first to refuse stopping
+  the push in cargo's words. They build in a folder of the gate's own, `runtime/target/source-check`, and the copy's
+  files carry the time they were unpacked, so no build of the tree stands for the commit's or the other way round
+  (`ME-290`, found by measuring before the commit). About 15 seconds a push, 26 the first time on a machine, nothing
+  when the tree passed before; a command past 20 minutes stops the push. 28 tests, 17 mutations each red, and the real
+  tools in throwaway worktrees. A hung test outlives cargo on Linux and macOS (`W-255`).
 - **A platform administrator erases an account from the platform page, as a "Delete my account" request asks
   (`PRD-61`, its third slice, ADR-196).** A third card on `/platform`: the address the person signed up with or their
   account id, then the plan as rows (each organization erased, left, refused or held, in a word and a sentence, and

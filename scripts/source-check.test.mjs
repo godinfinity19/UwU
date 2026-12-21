@@ -1,13 +1,22 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { RUSTFMT_ARGS, checksFor, judgeRust, judgeTypes, withCommitted } from './source-check.mjs'
+import {
+  CLIPPY_ARGS,
+  RUSTFMT_ARGS,
+  RUST_TEST_ARGS,
+  cargoOptions,
+  checksFor,
+  judgeRust,
+  judgeTypes,
+  withCommitted,
+} from './source-check.mjs'
 import { throwawayRepo } from './throwaway-repo.mjs'
 
 /** A branch as `readBranch` reads it: one entry a commit, with the paths it touched. */
@@ -23,6 +32,16 @@ function installModules(dir) {
   writeFileSync(join(dir, '.gitignore'), 'node_modules/\n')
   mkdirSync(join(dir, 'app/node_modules/typescript'), { recursive: true })
   writeFileSync(join(dir, 'app/node_modules/typescript/marker'), 'installed\n')
+}
+
+/** A Rust check that passes, counting its calls. */
+function passing(calls) {
+  return () => (calls.push(1), { ok: true })
+}
+
+/** The Rust checks as `judgeRust` takes them, each passing unless the test hands its own. */
+function rustChecks({ format = () => ({ ok: true }), lint = () => ({ ok: true }), test = () => ({ ok: true }) } = {}) {
+  return { format, lint, test }
 }
 
 /** A checker that fails on any copy whose `src/a.ts` says broken, and keeps what it read. */
@@ -76,6 +95,72 @@ test('rustfmt checks the workspace it is handed, every crate in it, and changes 
     '--all',
     '--check',
   ])
+})
+
+test('clippy denies every warning on every target and feature, and the tests run with the command client', () => {
+  assert.deepEqual(CLIPPY_ARGS('/tmp/x/runtime'), [
+    'clippy',
+    '--locked',
+    '--manifest-path',
+    '/tmp/x/runtime/Cargo.toml',
+    '--all-targets',
+    '--all-features',
+    '--',
+    '-D',
+    'warnings',
+  ])
+  assert.deepEqual(RUST_TEST_ARGS('/tmp/x/runtime'), [
+    'test',
+    '--locked',
+    '--manifest-path',
+    '/tmp/x/runtime/Cargo.toml',
+    '--features',
+    'uwu-ops/command',
+  ])
+})
+
+test('the gate runs the three commands npm run runtime:test runs, so the two never drift apart', () => {
+  const scripts = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')).scripts
+  const byHand = scripts['runtime:test'].split('&&').map((command) => command.trim())
+  const gate = [RUST_TEST_ARGS, CLIPPY_ARGS, RUSTFMT_ARGS].map((args) => ['cargo', ...args('runtime')].join(' '))
+  assert.deepEqual(byHand, gate)
+})
+
+/** Where the gate builds: a folder of its own beside the tree's builds, never one of them. */
+const GATE_BUILDS = join('/repo', 'runtime', 'target', 'source-check')
+
+test('clippy and the tests build in a folder of the gate’s own, so the tree’s build never stands for a commit’s', () => {
+  const { env } = cargoOptions('/repo', { PATH: '/bin' })
+  assert.deepEqual(env, { PATH: '/bin', CARGO_TARGET_DIR: GATE_BUILDS, CARGO_BUILD_BUILD_DIR: GATE_BUILDS })
+})
+
+test('a target or build folder the writer named stays the tree’s, and the rest of the environment passes', () => {
+  const writer = { PATH: '/bin', CARGO_TARGET_DIR: '/fast/target', CARGO_BUILD_BUILD_DIR: '/cache/builds' }
+  const { env } = cargoOptions('/repo', writer)
+  assert.deepEqual(env, { PATH: '/bin', CARGO_TARGET_DIR: GATE_BUILDS, CARGO_BUILD_BUILD_DIR: GATE_BUILDS })
+})
+
+test('the copy’s files carry the time they were unpacked, never the commit’s, so no earlier build stands for it', () => {
+  const repo = throwawayRepo('source-check')
+  try {
+    repo.commit('feat(x): a crate', { 'runtime/Cargo.toml': '[workspace]\n' })
+    // Dated before any build the gate made, as a commit checked out from before the last push is.
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--amend', '--no-edit'], {
+      cwd: repo.dir,
+      env: { ...process.env, GIT_COMMITTER_DATE: '2001-01-01T00:00:00Z' },
+      stdio: 'pipe',
+    })
+    const unpacking = Date.now() - 2000
+    const modified = withCommitted(repo.dir, 'runtime', (workspace) => statSync(join(workspace, 'Cargo.toml')).mtimeMs)
+    assert.ok(modified >= unpacking, `modified ${new Date(modified).toISOString()}`)
+  } finally {
+    repo.done()
+  }
+})
+
+test('a Rust check that hangs stops the push within twenty minutes, never waits for ever', () => {
+  const { timeout } = cargoOptions('/repo', {})
+  assert.ok(Number.isFinite(timeout) && timeout > 0 && timeout <= 20 * 60 * 1000, `timeout ${timeout}`)
 })
 
 test('the copy finds the tree’s node_modules through a link, and leaving takes the link, never what it points to', () => {
@@ -205,7 +290,7 @@ test('rustfmt reads runtime/ as the commit holds it, so a line formatted only in
       seen.push(text)
       return text.includes('enum   A') ? { ok: false, why: 'cargo fmt --check exited 1' } : { ok: true }
     }
-    const verdict = judgeRust(repo.dir, { format })
+    const verdict = judgeRust(repo.dir, rustChecks({ format }))
     assert.deepEqual(seen, ['pub enum   A {}\n'])
     assert.match(verdict.refused ?? 'passed', /rustfmt refused runtime\/ as HEAD holds it/)
     assert.match(verdict.detail, /cargo fmt --manifest-path runtime\/Cargo\.toml --all/)
@@ -221,7 +306,7 @@ test('runtime/ formatted as the commit holds it passes, whatever the tree has un
     writeFileSync(join(repo.dir, 'runtime/a.rs'), 'pub enum   A {}\n')
     const format = (workspace) =>
       readFileSync(join(workspace, 'a.rs'), 'utf8').includes('enum   A') ? { ok: false, why: 'diff' } : { ok: true }
-    assert.match(judgeRust(repo.dir, { format }).passed ?? 'refused', /rustfmt passed/)
+    assert.match(judgeRust(repo.dir, rustChecks({ format })).passed ?? 'refused', /rustfmt, clippy and the Rust tests passed/)
   } finally {
     repo.done()
   }
@@ -231,11 +316,99 @@ test('a commit without runtime/ is refused in git’s words, not read as a forma
   const repo = throwawayRepo('source-check')
   try {
     repo.commit('feat(x): no crate', { 'app/src/a.ts': 'fine\n' })
-    let calls = 0
-    const verdict = judgeRust(repo.dir, { format: () => (calls++, { ok: true }) })
+    const calls = []
+    const verdict = judgeRust(repo.dir, { format: passing(calls), lint: passing(calls), test: passing(calls) })
     assert.match(verdict.refused ?? 'passed', /runtime\/ could not be read as HEAD holds it/)
     assert.match(verdict.detail, /runtime/)
-    assert.equal(calls, 0)
+    assert.equal(calls.length, 0)
+  } finally {
+    repo.done()
+  }
+})
+
+test('rustfmt, clippy and the tests run in that order on runtime/ as HEAD holds it, and the first to fail stops the push', () => {
+  const repo = throwawayRepo('source-check')
+  try {
+    repo.commit('feat(x): a crate', { 'runtime/Cargo.toml': '[workspace]\n', 'runtime/a.rs': 'pub fn a() {}\n' })
+    writeFileSync(join(repo.dir, 'runtime/a.rs'), 'pub fn a() { todo!() }\n')
+    const order = []
+    const reading = (named, answer) => (workspace) => {
+      order.push(`${named}: ${readFileSync(join(workspace, 'a.rs'), 'utf8').trim()}`)
+      return answer
+    }
+    const lint = reading('clippy', { ok: false, why: 'error: used `unwrap()` on a `Result` value' })
+    const verdict = judgeRust(repo.dir, { format: reading('rustfmt', { ok: true }), lint, test: reading('test', { ok: true }) })
+    assert.deepEqual(order, ['rustfmt: pub fn a() {}', 'clippy: pub fn a() {}'])
+    assert.match(verdict.refused ?? 'passed', /clippy refused runtime\/ as HEAD holds it/)
+    assert.match(verdict.detail, /unwrap/)
+    assert.match(verdict.detail, /npm run runtime:test reads the tree, this read HEAD/)
+  } finally {
+    repo.done()
+  }
+})
+
+test('a test that fails on runtime/ as HEAD holds it stops the push with what cargo said', () => {
+  const repo = throwawayRepo('source-check')
+  try {
+    repo.commit('feat(x): a crate', { 'runtime/Cargo.toml': '[workspace]\n' })
+    const test = () => ({ ok: false, why: 'test plan::fails ... FAILED\ncargo test exited 101' })
+    const verdict = judgeRust(repo.dir, rustChecks({ test }))
+    assert.match(verdict.refused ?? 'passed', /the Rust tests failed on runtime\/ as HEAD holds it/)
+    assert.match(verdict.detail, /plan::fails/)
+  } finally {
+    repo.done()
+  }
+})
+
+test('a tree of runtime/ that passed all three is not checked again, and a tree that changed is', () => {
+  const repo = throwawayRepo('source-check')
+  try {
+    repo.commit('feat(x): a crate', { 'runtime/Cargo.toml': '[workspace]\n', 'runtime/a.rs': 'pub fn a() {}\n' })
+    const calls = []
+    const judge = () => judgeRust(repo.dir, { format: passing(calls), lint: passing(calls), test: passing(calls) })
+    assert.match(judge().passed ?? 'refused', /rustfmt, clippy and the Rust tests passed on runtime\/ as HEAD holds it/)
+    assert.equal(calls.length, 3)
+    assert.match(judge().passed ?? 'refused', /already passed on this tree of runtime\//)
+    repo.commit('docs(x): a note', { 'ISSUES.md': 'a row\n' })
+    assert.match(judge().passed ?? 'refused', /already passed/)
+    assert.equal(calls.length, 3)
+    repo.commit('feat(x): another', { 'runtime/a.rs': 'pub fn a() -> u8 { 1 }\n' })
+    assert.match(judge().passed ?? 'refused', /Rust tests passed on runtime\//)
+    assert.equal(calls.length, 6)
+  } finally {
+    repo.done()
+  }
+})
+
+test('the TypeScript check and the Rust checks each remember their own tree, so neither makes the other run again', () => {
+  const repo = throwawayRepo('source-check')
+  try {
+    repo.commit('feat(x): an app and a crate', { 'app/src/a.ts': 'fine\n', 'runtime/Cargo.toml': '[workspace]\n' })
+    installModules(repo.dir)
+    const seen = []
+    const calls = []
+    const types = () => judgeTypes(repo.dir, { run: repo.run, typecheck: typecheckReading(seen) })
+    const rust = () => judgeRust(repo.dir, { run: repo.run, ...rustChecks({ test: passing(calls) }) })
+    types()
+    rust()
+    assert.match(types().passed ?? 'refused', /already passed on this tree of app\//)
+    assert.match(rust().passed ?? 'refused', /already passed on this tree of runtime\//)
+    assert.deepEqual({ typechecks: seen.length, tests: calls.length }, { typechecks: 1, tests: 1 })
+  } finally {
+    repo.done()
+  }
+})
+
+test('a tree of runtime/ that failed is checked again on the next push, never remembered as passed', () => {
+  const repo = throwawayRepo('source-check')
+  try {
+    repo.commit('feat(x): a crate', { 'runtime/Cargo.toml': '[workspace]\n' })
+    const answers = [{ ok: false, why: 'cargo test did not run to its end: ETIMEDOUT' }, { ok: true }]
+    let calls = 0
+    const test = () => answers[calls++]
+    assert.ok(judgeRust(repo.dir, rustChecks({ test })).refused)
+    assert.ok(judgeRust(repo.dir, rustChecks({ test })).passed)
+    assert.equal(calls, 2)
   } finally {
     repo.done()
   }

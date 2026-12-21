@@ -678,8 +678,10 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   `connect_local` (a Unix socket)** (ADR-188). **Every moment is typed by its clock**, `At<OnJournal>` or
   `At<OnController>`, and `Snapshot::on_clock` is the one conversion. **A push of a branch that changed `runtime/`** runs
   cargo-deny 0.22.3 and the crates.io two-week rule on the lock as `HEAD` holds it (ADR-187, `npm run runtime:deny`),
-  and `cargo fmt --check`; one that changed what `tsc` reads in `app/` runs `npm run typecheck`, both on a copy of the
-  folder as `HEAD` holds it (ADR-128 amended, `npm run source:check`); `npm run runtime:test:postgres` needs `libssl-dev`.
+  and `npm run runtime:test`'s three commands (rustfmt, clippy, the tests) built in `runtime/target/source-check`,
+  never the tree's own `target`, since cargo judges a build by its files' times (`ME-290`); one that changed what `tsc`
+  reads in `app/` runs `npm run typecheck`, both on a copy of the folder as `HEAD` holds it (ADR-128 amended twice,
+  `npm run source:check`); `npm run runtime:test:postgres` needs `libssl-dev`.
 - **Rust Ops reaches the hosting provider only through the product's door (ADR-190):** `CommandProvider`
   (`runtime/ops`, feature `command`) signs each command with Ed25519 and posts it to `POST /api/ops/hosting`
   (`app/src/lib/ops/`), which answers 4xx only before its receipt (`ops_dispatch_once`, `0035`) and a 200 after it. A
