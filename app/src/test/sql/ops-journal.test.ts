@@ -262,6 +262,8 @@ describe('who holds the journal', () => {
       'ops_report',
       'ops_reserve',
       'ops_settle',
+      'ops_start_close',
+      'ops_start_open',
     ])
     expect(doors.rows.filter((d) => d.anon || d.signed_in)).toEqual([])
   })

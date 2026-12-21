@@ -4172,3 +4172,58 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - **Open:** the product's own steps and the grant of `ops_report` to them, in a migration of their own, and Rust Ops'
     steps after the seal (revoking our access, the customer's setup), all in `W-220`; the order of the tick before the
     round is a choice no test pins; `0042` waits with `0035` to `0041` (د-٦٦).
+
+## ADR-199: every start of work on a managed server takes a lease under the allocation's lock, and the intake is frozen only once every one of them has settled
+- Date: 2026-12-21
+- Status: accepted — built on `claude/new-vision-rust` within the owner's standing word of 2026-12-20 on code
+  decisions; migration `0043` has run on the SQL harness and the race script's throwaway Postgres only, and waits for
+  the owner's word with `0035` to `0042` (OWNER_TASKS د-٦٦). `W-220` (٣), the first of the product's steps; follows
+  ADR-198.
+- Context: a handover begins by freezing the server's intake (`NewVisionRust/MASTER-PLAN.md` §6, step 2), and the
+  product reports the freeze to the journal (ADR-198). Nothing in the database could say whether it was true. A run's
+  row is kept only after the engine accepted the run (`keepRunFor`), and a publication reads its clip off the server
+  with nothing kept there, so a start already on its way when the handover was asked for was invisible: the product
+  would report a frozen intake, and the start would land on a server being drained.
+- Decision:
+  1. **A door takes a lease before it calls the server's engine (`ops_start_open(ticket, server, org, kind)`), and
+     lets it go after (`ops_start_close(ticket, org, outcome)`).** The first reads the server's stage under a shared
+     lock on its allocation, and answers `open` with the lease kept only at `managed`; `held` at any other stage, and
+     the door calls nothing; `unadopted` for a server the journal does not hold, whose starts nothing fences. A move
+     takes the row for itself (`for no key update`), so it waits for the starts being allowed, and a start for a move
+     in flight; two starts never wait for each other.
+  2. **The ticket is the door's own, made before it asks.** An answer lost on its way back is asked for again under
+     the same ticket and is the same start, a handover begun in between or not, as long as the freeze still waits for
+     its lease; once it does not, the start is held. A ticket the database made would be lost with its answer, and its
+     lease would stay as an effect nobody can settle.
+  3. **`ops_starts` holds only the starts not settled.** `settled` (the engine refused, or took it and the work's own
+     row is kept) lets the lease go; `unknown` (no answer says which) keeps it, marked, until somebody finds out and
+     settles it. The record of what ran stays where it is, in the product's own rows.
+  4. **The report waits:** `ops_report` answers `starting`, and writes nothing, to an intake frozen while a start is on
+     its way. A lease its door never came back to holds the freeze for fifteen minutes, the longest a queue or
+     scheduled invocation of the Worker lives (Cloudflare's Workers limits, read 2026-12-21); past them, and marked
+     unknown, it is no longer the freeze's to wait for but the drain's to count.
+  5. **`kind` says how an answer that never came is found out,** not which door asked: a `run` at the engine's runs, a
+     `publication` at the platform, a `change` (a workflow switched, the clips set up) at the workflow itself.
+  6. **The server is granted the two start doors, and still not `ops_report`:** that comes with the product's own
+     freeze and drain.
+- Alternatives considered:
+  - **A trigger on the work's own rows (`workflow_runs`, `publications`):** they are written after the engine took the
+    work, which is the moment too late this exists for.
+  - **A flag the doors read before they start:** a door reads it open, the handover begins, the door starts; without
+    the lock and the lease the freeze cannot know of it (race S with the lock out: twenty of twenty allowed).
+  - **Holding the allocation's lock for the whole start:** a database transaction open across a call to a customer's
+    server, for as long as that server takes to answer.
+  - **A lease kept for good once settled, with `started` or `refused`:** a second record of what the product's rows
+    already say, one more row for every run and publication of every customer, and nothing reads the difference.
+  - **`for no key update` on a start too:** every start on a server would wait for the one before it.
+  - **Holding the freeze until every lease is settled, however old:** a Worker that died mid-start would hold a
+    handover until a person noticed.
+- Consequences:
+  - Nothing calls the doors yet: each door of the product takes its lease in the next slice, behind a switch that is
+    off until Rust Ops runs, and only for a connection that is one of our servers. Two more round trips to the database
+    for each start, not measured from the Worker yet.
+  - A door that settles a start the engine took keeps the work's row first; between the two the work would be nowhere.
+  - A start marked unknown, or one past its time, is not yet counted against the drain: `drained` still takes the
+    product's own number (`W-259`), closed with the drain, before the server is granted `ops_report`.
+  - Production gains a table and two functions, and `ops_report`'s body changes. The undo puts back `0042`'s body and
+    drops the three: a deletion, at the owner's word too.

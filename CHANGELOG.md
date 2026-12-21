@@ -107,6 +107,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **No work starts on a server its handover has begun, and its intake is frozen only once every start allowed before it
+  has settled (`W-220` (٣), the product's first step → `CL-226`, ADR-199, migration `0043`).** A door of the product
+  takes a lease before it calls a server's engine: `ops_start_open` reads the server's stage under a shared lock on its
+  allocation and answers `open`, `held` or `unadopted`, and `ops_start_close` lets the lease go once the start is
+  settled, or marks it unknown. `ops_report` answers `starting` to a frozen intake while a start is on its way, for
+  fifteen minutes at most. The door makes the ticket, so an answer lost on its way back is asked for again and is the
+  same start. On PostgreSQL 16, twenty starts that arrive while a handover is asked for are all held; with the lock out
+  all twenty were allowed and the intake was frozen over one still on its way. 27 guards and three locks or keys broken
+  once, each red. The owner's check is `after-0043.sql`. Applied nowhere, and no door of the product calls it yet.
 - **`uwu-ops` conducts every handover that waits on the product, once a minute (`W-220` (٣), the program's part →
   `CL-225`, ADR-198 amended).** A journal lists the servers at the stages that await the product, each with the report
   made at its revision, in one statement and in keyset pages (`Handovers`, on both journals under one contract). A

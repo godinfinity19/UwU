@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
-import { freshDatabase, migrationFiles } from './harness'
+import { freshDatabase, migrationFiles, readMigration } from './harness'
 
 /**
  * The query the owner runs after pasting the migrations (`supabase/checks/after-0018.sql`)
@@ -771,6 +771,85 @@ describe('the owner’s check after 0042, a server handed over on the facts the 
     )
     expect(cascade["a report is kept with its server's allocation"]).toBe(false)
   }, 180_000)
+})
+
+describe('the owner’s check after 0043, every start of work on a server under a lease (ADR-199)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0043.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const OPEN = 'public.ops_start_open(uuid, uuid, uuid, text)'
+  const CLOSE = 'public.ops_start_close(uuid, uuid, text)'
+  const REPORT = 'public.ops_report(uuid, uuid, bigint, text, integer, text)'
+  const WAITS = '0043 a freeze waits for the starts on their way'
+  const SHARED = 'a start is allowed under the server\'s own lock'
+  const AS_OWNER = 'both doors run as their owner'
+  const SERVER_CALLS = 'only the server calls the two doors'
+  const OWNER_REPORTS = 'only the owner reports, until the product\'s steps come'
+  const READS = 'the server reads the starts and writes none'
+  const UNTOUCHED = 'neither a client nor Rust Ops touches the starts'
+  const HELD_BY_ALLOCATION = 'a start holds its server\'s allocation'
+
+  it('reads true in every column once 0043 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.values(verdict)).toHaveLength(9)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0043 has run', async () => {
+    const verdict = await verdictOf(async () => undefined, '0042_ops_reports.sql')
+    expect(Object.values(verdict)).toHaveLength(9)
+    expect(Object.values(verdict).every((value) => value === false)).toBe(true)
+  }, 60_000)
+
+  it('names 0042’s report put back over 0043’s, and a door that reads the stage without the lock', async () => {
+    const back = await verdictOf((db) => db.exec(readMigration('0042_ops_reports.sql')))
+    expect(back[WAITS]).toBe(false)
+    const loose = await verdictOf(async (db) => {
+      const { rows } = await db.query<{ def: string }>(`select pg_get_functiondef('${OPEN}'::regprocedure) as def`)
+      const def = rows[0]?.def ?? ''
+      const unlocked = def.replace(/\s+for share;/, ';')
+      expect(unlocked).not.toBe(def)
+      await db.exec(unlocked)
+    })
+    expect(loose[SHARED]).toBe(false)
+  }, 120_000)
+
+  it('names a door that runs as its caller, one a wrong key may call, and one the server may not', async () => {
+    for (const door of [OPEN, CLOSE]) {
+      const invoker = await verdictOf((db) => db.exec(`alter function ${door} security invoker`))
+      expect(invoker[AS_OWNER], door).toBe(false)
+      const closed = await verdictOf((db) => db.exec(`revoke execute on function ${door} from service_role`))
+      expect(closed[SERVER_CALLS], door).toBe(false)
+      for (const role of ['uwu_ops', 'authenticated', 'anon']) {
+        const caller = await verdictOf((db) => db.exec(`grant execute on function ${door} to ${role}`))
+        expect(caller[SERVER_CALLS], `${door} ${role}`).toBe(false)
+      }
+    }
+    const reports = await verdictOf((db) => db.exec(`grant execute on function ${REPORT} to service_role`))
+    expect(reports[OWNER_REPORTS]).toBe(false)
+  }, 600_000)
+
+  it('names a server that may write a start by hand, a stranger that reads one, and a table no longer guarded', async () => {
+    const server = await verdictOf((db) => db.exec('grant delete on public.ops_starts to service_role'))
+    expect(server[READS]).toBe(false)
+    for (const role of ['uwu_ops', 'authenticated']) {
+      const reader = await verdictOf((db) => db.exec(`grant select on public.ops_starts to ${role}`))
+      expect(reader[UNTOUCHED], role).toBe(false)
+    }
+    const unguarded = await verdictOf((db) => db.exec('alter table public.ops_starts disable row level security'))
+    expect(unguarded['0043 the starts on their way, with row-level security']).toBe(false)
+    const cascade = await verdictOf((db) =>
+      db.exec(`alter table public.ops_starts drop constraint ops_starts_allocation;
+        alter table public.ops_starts add constraint ops_starts_allocation foreign key (server_id, org_id)
+          references public.ops_allocations (server_id, org_id) on delete cascade`),
+    )
+    expect(cascade[HELD_BY_ALLOCATION]).toBe(false)
+  }, 300_000)
 })
 
 describe('every owner’s check', () => {

@@ -132,21 +132,26 @@
 >   line for each move asked and a `handovers` line for a round that read a server. A seal that hears `Unsettled` is
 >   asked again each minute while the runner settles the command by a lookup or sends it to a person
 >   (`tests/program.rs`). The listing scans `ops_allocations` (`W-258`, an index with the next migration on it).
+> - **Since (23:45 Cairo):** the start fence of `W-220` (٣) (`CL-226`, ADR-199, migration `0043`, not applied
+>   anywhere): `ops_start_open(ticket, server, org, kind)` answers `open`, `held` or `unadopted` under a shared lock on
+>   the allocation and keeps a lease of fifteen minutes in `ops_starts`; `ops_start_close(ticket, org, outcome)` takes
+>   `settled` (the lease goes) or `unknown` (it stays, marked); the server may call both. `ops_report` answers
+>   `starting` to `intake_frozen` while a lease is on its way, and is still its owner's to call. The door makes the
+>   ticket, so a lost answer is asked for again; kinds are `run`, `publication` and `change`. This replaced the design
+>   written here before it was built (a ticket from the database, the outcomes `started` and `refused`, leases kept
+>   closed). Race `S`. `0043` refuses to run before `0042` (`55000`).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
->   with a card on what the export holds; the button, warning and export wait for it). First, whatever he answers, the
->   start fence, a slice of its own (migration `0043`, behind a flag that is off until Rust Ops runs): a run row is
->   kept only after the engine accepted the run (`keepRunFor`), so a trigger on the work's own rows fences too late.
->   Instead each door that starts work on a server's engine opens a short lease first, `ops_start_open(server, org,
->   kind)`, which takes the allocation `for share` (starts never wait on each other, a move's `for update` waits for
->   them) and answers `open` with a ticket only at `managed`, `held` at any other stage, `unadopted` when the journal
->   does not hold the server (then the door goes on unfenced); the door closes it after the engine answered,
->   `ops_start_close(ticket, outcome)` with `started`, `refused` or `unknown`, once (compare-and-set on `closed_at`).
->   A lease left open past its time counts as an unknown effect for the drain. The product's freeze step (the
->   Worker's minute) reports `intake_frozen` for a server at `handover_requested` once no lease opened before the move
->   is still open; then the drain counts the work in flight and its unknown effects and reports `drained`. `ops_report`
->   and the two start doors are granted to the server in that migration, the table written only through its doors
->   (`WRITTEN_THROUGH_DOORS`). A race: twenty starts against a freeze, none opens after the move. Then Rust Ops' steps
->   after the seal (revoking our access, the customer's setup). Each migration waits for the owner's word as `0035` to `0042` do. The owner's own door for his asks (`can()`, a
+>   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
+>   nothing of the export's contents is built). The
+>   start fence is built (`0043`, `CL-226`). Next, each door that starts work on a server's engine takes its lease, in
+>   one adapter (`app/src/lib/ops/`) behind a switch that is off until Rust Ops runs: `startClips` first, then the
+>   burn, the automation's conductor, a held publication's clip read, `setUpClips` and a workflow's switch. A
+>   connection is one of our servers when a `managed_servers` row names it (`connection_id`); any other takes no lease.
+>   The door closes after the work's own row is kept, and `unknown` when the engine's answer never came. Then the
+>   Worker's minute reports `intake_frozen` for a server at `handover_requested`, and the drain counts the work in
+>   flight and its unknown effects and reports `drained`; `ops_report` first refuses a count under the server's own
+>   unsettled starts (`W-259`), and is then granted to the server in that migration. Then Rust Ops' steps
+>   after the seal (revoking our access, the customer's setup). Each migration waits for the owner's word as `0035` to `0043` do. The owner's own door for his asks (`can()`, a
 >   fresh sign-in) is a proposal first, since he sees it. `W-245` (past
 >   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-229` waits on a slice of the
 >   workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
@@ -154,7 +159,7 @@
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** the account erasure's two questions (`PRD-61`; the owner chose to build it now, and it is
 >   built) (invitations to the person's address elsewhere; an organization with grant
->   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039` to `0042` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
+>   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039` to `0043` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
 >   and `0034` right after it, approved on 2026-12-21 (د-٦٥); `0037` (د-٦٧, a new
 >   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
 >   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.

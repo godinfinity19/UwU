@@ -20801,3 +20801,67 @@ entries:
     evidence: >-
       NewVisionRust/MASTER-PLAN.md section 6, step 1.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · the start fence, no work starts on a server its handover has begun
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The owner answered the card on what the export of Take Full Control holds with "put off until pricing". The
+      button stays Soon, nothing of the export's contents is built, and the parts that do not depend on it go on.
+    why: >-
+      The answer is the owner's on a commercial right the plan itself leaves open; the fence, the drain and the
+      reports are the same whatever the export holds.
+    evidence: >-
+      The decision card of 2026-12-21, 23:11 to 23:16 Cairo; ISSUES W-220.
+  - kind: decision
+    what: >-
+      A door of the product takes a lease before it calls a managed server's engine, under a shared lock on the
+      server's allocation, and the report of a frozen intake answers starting while a lease is on its way (migration
+      0043, ADR-199).
+    why: >-
+      A run's row is kept only after the engine accepted the run, so nothing in the database could say that a start was
+      on its way when a handover began, and the freeze would have been reported over it.
+    evidence: >-
+      app/src/lib/runs/keep-run.ts; race S with the lock taken out allowed twenty starts of twenty and wrote the freeze
+      over one on its way.
+  - kind: deviation
+    what: >-
+      The design written in the handoff changed while it was built. The door makes the ticket, where the database was
+      to make it; a settled lease goes, where it was to be kept closed with started or refused; and an unknown start
+      stays until it is settled, so a review can end.
+    why: >-
+      A ticket made by the database is lost with a lost answer, and its lease would then stay as an effect nobody can
+      settle; and nothing would ever read the difference between started and refused, at one row kept for every run and
+      publication of every customer.
+    evidence: >-
+      supabase/migrations/0043_ops_starts.sql; ADR-199, decisions 2 and 3.
+  - kind: rejected
+    what: >-
+      Counting the unsettled starts inside ops_report's drained in this slice.
+    why: >-
+      It belongs with the drain, whose reporter does not exist yet and who alone will call it; it is filed as W-259 and
+      stands before the server is granted ops_report.
+    evidence: >-
+      ISSUES W-259.
+  - kind: mistake
+    what: >-
+      The guard-breaking script reported all 23 guards as turning no test red, because it read only standard output and
+      vitest writes its FAIL lines to standard error.
+    why: >-
+      A tool that judges tests was not first shown a break it must catch, for the second slice running; it now reads
+      both streams and stops when a run prints no count.
+    evidence: >-
+      ISSUES ME-297; the second run, 23 of 23 red.
+  - kind: measurement
+    what: >-
+      22 tests of the starts, those of the opening, the closing and the freeze red before the code; the owner's check
+      after 0043, five tests red before it was written; 27 guards broken once in the SQL and three in the race, each
+      red; npm run runtime:test:postgres exit 0 on the final version, its races now nineteen lines ok, the Postgres
+      contract 88 of 88, the faults 4 of 4, the program 5 of 5.
+    why: >-
+      A guard is trusted once breaking it turns a test red, and a lock only on a database with more than one session.
+    evidence: >-
+      app/src/test/sql/ops-starts.test.ts; scripts/sql-race/ops-journal.sh; ISSUES CL-226.
+```
