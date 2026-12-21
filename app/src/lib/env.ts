@@ -228,6 +228,16 @@ export function contaboSettings(): ContaboSettings {
   }
 }
 
+/* ── Rust Ops' hosting command (ADR-190) ──────────────────────────────────── */
+
+/**
+ * Rust Ops' public key for the hosting door, `OPS_COMMAND_KEY`: Ed25519's 32 bytes in base64url, a Worker secret the
+ * owner sets. Null while it is unset or empty, which keeps the door closed; `lib/ops/signature.ts` reads the text.
+ */
+export function opsCommandKey(): string | null {
+  return process.env.OPS_COMMAND_KEY?.trim() || null
+}
+
 /* ── the Meta app publishing goes through (ADR-108) ───────────────────────── */
 
 export type MetaSettings =

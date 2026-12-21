@@ -2,10 +2,11 @@
 # The ops journal's races (migration 0033, ADR-180), on a real Postgres with many sessions.
 #
 # PGlite, which runs src/test/sql, has one session, so two transactions never interleave there. This boots a
-# throwaway Postgres cluster under /tmp, applies the harness's Supabase baseline and every migration, and runs three
-# races whose answers depend on the journal's locks, every door called as Rust Ops' own role (W-223). Each was seen
-# to fail with the allocation locks taken out (W-218): B then reserved under a dead generation and C reserved a second
-# order after an accepted one.
+# throwaway Postgres cluster under /tmp, applies the harness's Supabase baseline and every migration, and runs five
+# races whose answers depend on the journal's locks, every door called as the role that calls it in production: Rust
+# Ops' own (W-223), or the product's server for the hosting door's receipt (0035). Each was seen to fail with the
+# allocation locks taken out (W-218): B then reserved under a dead generation, C reserved a second order after an
+# accepted one, and E dispatched an order under a generation an advance was moving on from.
 #
 # Then Rust Ops' own adapter (ADR-188) runs the journal's contract on the same cluster, signed in as `uwu_ops`, through
 # its socket and again over TLS, with what only a real database shows: a connection that drops, a lock another session
@@ -93,7 +94,23 @@ sleep 0.4
 expect "C attempt 2 during an accepted settle" "$("${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 2, 'ops-b', 60)")" "done"
 wait
 
-# D: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
+# D: the hosting door's receipts (0035, ADR-190), as the product's server calls them: twenty at once for one reserved
+# intent, one dispatches.
+s=$(server)
+"${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 1, 'ops-e', 60)" >/dev/null
+for i in $(seq 1 20); do "${P[@]}" -c "$S select verdict from public.ops_dispatch_once('$s', 1, 'create', 1)" >"$WORK/e.$i" & done
+wait
+expect "D twenty receipts at once, one dispatch" "$(cat "$WORK"/e.* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -)" "1 dispatch,19 repeat"
+
+# E: an advance holds its transaction open; the receipt of an order under the old generation arrives meanwhile.
+s=$(server)
+"${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 1, 'ops-f', 60)" >/dev/null
+"${P[@]}" -c "$O begin; select public.ops_advance('$s', 1); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+expect "E receipt during an advance" "$("${P[@]}" -c "$S select verdict from public.ops_dispatch_once('$s', 1, 'create', 1)")" "stale"
+wait
+
+# F: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
 # The test process takes the run's root as its system roots too (`SSL_CERT_FILE`, which OpenSSL and native-tls read),
 # so a journal that consulted the system's roots would let a certificate through that its own root did not sign.
 "${P[@]}" -c "alter role uwu_ops login" >/dev/null

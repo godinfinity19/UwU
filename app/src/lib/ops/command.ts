@@ -1,0 +1,108 @@
+import { z } from 'zod';
+
+import type { ServerStatus } from '@/lib/hosting/port';
+
+/**
+ * ── Rust Ops' hosting command, the wire (ADR-190) ───────────────────────────
+ *
+ * What Rust Ops sends the product's hosting door and what the door answers, in a version 1 envelope both sides read
+ * strictly: a field neither side names is refused, never passed over. The same valid and refused requests and answers
+ * are fixtures both languages read (`runtime/ops/tests/contract/hosting/`), so a word renamed on one side turns the
+ * other's tests red. Framework-free.
+ */
+
+/** The purpose a command's signature covers ahead of its moment and body: a signature made for anything else commands nothing. */
+export const COMMAND_CONTEXT = 'uwu-ops-hosting/v1';
+/** The moment Rust Ops signed the command at, in milliseconds since the epoch, as digits. */
+export const TIMESTAMP_HEADER = 'x-uwu-ops-timestamp';
+/** Ed25519's 64 bytes over `signedBytes`, in base64url without padding. */
+export const SIGNATURE_HEADER = 'x-uwu-ops-signature';
+/** The largest command the door reads: a create is about 140 bytes. */
+export const COMMAND_MAX_BYTES = 2048;
+/** How far a command's moment may stand from the Worker's clock, either way. */
+export const MOMENT_WINDOW_MS = 60_000;
+/** The journal's own bound on a command's attempts (`0033`). */
+const MOST_ATTEMPTS = 20;
+
+/** A managed server's id as Postgres writes it: an allocation is the server it allocates. */
+const allocation = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+const order = {
+  v: z.literal(1),
+  allocation,
+  generation: z.number().int().min(1),
+  attempt: z.number().int().min(1).max(MOST_ATTEMPTS),
+};
+
+const commandSchema = z.discriminatedUnion('command', [
+  z.strictObject({ v: z.literal(1), command: z.literal('lookup'), allocation }),
+  z.strictObject({ ...order, command: z.literal('create') }),
+  z.strictObject({ ...order, command: z.literal('cancel') }),
+]);
+
+export type HostingCommand = z.infer<typeof commandSchema>;
+/** A command that orders or ends a server: it passes the receipt (`0035`) before the provider is called. */
+export type OrderCommand = Exclude<HostingCommand, { command: 'lookup' }>;
+
+/** The command a body holds, or null when it is not UTF-8, not JSON, or not exactly a version 1 command. */
+export function parseCommand(body: Uint8Array): HostingCommand | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+  } catch {
+    return null;
+  }
+  const parsed = commandSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+/** The bytes a command's signature covers: its purpose, its moment as sent and its body as sent, the first two on lines of their own. */
+export function signedBytes(timestamp: string, body: Uint8Array): Uint8Array {
+  const head = new TextEncoder().encode(`${COMMAND_CONTEXT}\n${timestamp}\n`);
+  const bytes = new Uint8Array(head.byteLength + body.byteLength);
+  bytes.set(head);
+  bytes.set(body, head.byteLength);
+  return bytes;
+}
+
+/**
+ * Why an order was refused with nothing done. The journal's: no live reservation for the intent (`unreserved`), or a
+ * generation that moved on (`stale`). The record's: no managed server (`no-server`), one without a product or region
+ * (`incomplete`), a provider no adapter serves (`provider-unknown`), nothing ordered to end (`not-ordered`), or a read
+ * that failed (`unread`). The provider's: no credentials (`provider-unset`), a refusal (`provider-refused`), or no
+ * answer before anything was sent (`provider-unreachable`).
+ */
+export type Refusal =
+  | 'unreserved'
+  | 'stale'
+  | 'no-server'
+  | 'incomplete'
+  | 'provider-unknown'
+  | 'not-ordered'
+  | 'unread'
+  | 'provider-unset'
+  | 'provider-refused'
+  | 'provider-unreachable';
+
+/** An order's answer: done with the provider's reference, refused with nothing done, or unknown (the provider may have acted). */
+export type OrderAnswer =
+  | { readonly v: 1; readonly answer: 'accepted'; readonly reference: string }
+  | { readonly v: 1; readonly answer: 'refused'; readonly why: Refusal }
+  | { readonly v: 1; readonly answer: 'unknown' };
+
+export const ORDER_ANSWERS = {
+  accepted: (reference: string): OrderAnswer => ({ v: 1, answer: 'accepted', reference }),
+  refused: (why: Refusal): OrderAnswer => ({ v: 1, answer: 'refused', why }),
+  unknown: { v: 1, answer: 'unknown' } as OrderAnswer,
+} as const;
+
+/** What the provider holds under an allocation's name: nothing, one server, or several (a person's call). */
+export type LookupAnswer =
+  | { readonly v: 1; readonly lookup: 'nothing' }
+  | { readonly v: 1; readonly lookup: 'server'; readonly reference: string; readonly status: ServerStatus }
+  | { readonly v: 1; readonly lookup: 'several' };
+
+export const LOOKUP_ANSWERS = {
+  nothing: { v: 1, lookup: 'nothing' } as LookupAnswer,
+  server: (reference: string, status: ServerStatus): LookupAnswer => ({ v: 1, lookup: 'server', reference, status }),
+  several: { v: 1, lookup: 'several' } as LookupAnswer,
+} as const;

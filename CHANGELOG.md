@@ -20,13 +20,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **Rust Ops' hosting door, `POST /api/ops/hosting` on the dashboard host (ADR-190).** `app/src/lib/ops/`: a strict
+  version 1 command of 2 KiB at most (`command.ts`), signed with Ed25519 over `uwu-ops-hosting/v1`, its moment and its
+  body (`signature.ts`; a public key of small order is refused, since Web Crypto takes one and under it a signature
+  anyone can write verifies), and answered from the product's own Contabo adapter (`hosting-door.ts`): a 404 with no
+  body while `OPS_COMMAND_KEY` is unset or holds no key; 411, 413, 429 (120 a minute an address) and 401 before the
+  database is read; 400 for a signed body that is not a command; a lookup by the allocation's own name
+  (`uwu-<allocation>`); and an order only past its receipt, always a 200 that says `accepted` with the provider's
+  reference, `refused` with why (nothing was done) or `unknown` (the provider may have acted, the command came twice,
+  or its receipt was not read). A create looks before it orders. The organisation, product, region and server to end
+  are read from the database, never from the request; one log line a command, never its body or signature; an answer
+  a person may need goes to the tracker (`ops.hosting`). The requests and answers both languages read are fixtures
+  (`runtime/ops/tests/contract/hosting/`, signed with RFC 8032's first key): 3 valid and 25 refused requests, 9 valid
+  and 16 refused answers. 25 tests; 14 mutations of the wire and 35 of the door each turned one red. The door is
+  closed until the owner sets the key, and orders nothing until the four Contabo credentials exist (`W-31`); what it
+  does not do yet is `W-231`, `W-232` and `W-233`.
 - **A receipt for each order Rust Ops sends the product's hosting door, added before the provider is called (ADR-190).**
   Migration `0035_ops_dispatches.sql` (not applied to production: the owner applies it, as `0033` and `0034`): the door
   asks `ops_dispatch_once(server, generation, command, attempt)`, which in one statement and by the database's clock
   finds the intent in Rust Ops' journal, answers `repeat` once a receipt for it exists, `stale` when the server's
   generation moved on and `unreserved` when the journal holds it settled, with its lease ended, or not at all, and
   otherwise adds the receipt and answers `dispatch` with the intent's own organisation, so the provider is called once
-  per intent. The server reads the receipts and adds them only through that function; no client and no Rust Ops key
+  per intent. It locks the server's allocation row first, as every door of the journal does: on a real Postgres
+  (`npm run runtime:test:postgres`) twenty receipts at once dispatched one, and a receipt sent while an advance held
+  its transaction open answered `stale`, where before the lock it dispatched (`ME-266`). The server reads the receipts and adds them only through that function; no client and no Rust Ops key
   reaches them; a receipt is kept with its intent and its organisation. Nine tests on the SQL harness, each of eight
   guards broken once turned its test red; `supabase/checks/after-0035.sql` is the owner's check, proven false before
   the migration and on each guard broken; and every owner's check now names its columns in 63 bytes at most, since

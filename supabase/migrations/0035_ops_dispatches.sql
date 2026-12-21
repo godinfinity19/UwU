@@ -10,7 +10,9 @@
 --   · answers `stale` when the server's generation moved past the command's, and `unreserved` when the journal holds
 --     no such intent, or holds it settled, or its lease ended;
 --   · otherwise adds the receipt and answers `dispatch`, with the intent's own organization.
--- Two commands at once insert one receipt between them: the other is a repeat.
+-- It locks the server's allocation row first, as every door of the journal does: two commands at once take turns, the
+-- second a repeat, and a receipt waits for an advance in flight rather than dispatching under the generation it ends
+-- (both raced on a real Postgres, `npm run runtime:test:postgres`).
 --
 -- Who holds it: the server calls the function (its key is the door's) and reads the receipts; it writes them only
 -- through the function, which runs as its owner, so a receipt is never added without the journal's checks. A receipt is
@@ -57,10 +59,12 @@ begin
   if p_kind is null or p_kind not in ('create', 'cancel') then
     raise exception 'a command is create or cancel, not %', p_kind using errcode = 'invalid_parameter_value';
   end if;
-  select i.id, i.org_id, i.outcome, i.leased_until > now(), a.generation
-    into v_id, v_org, v_outcome, v_live, v_current
+  -- The allocation row first, as every door of the journal: a receipt waits for an advance in flight and then reads
+  -- the generation it left, so no order is dispatched under a generation that is being moved on from.
+  select a.generation into v_current from public.ops_allocations a where a.server_id = p_server for no key update;
+  select i.id, i.org_id, i.outcome, i.leased_until > now()
+    into v_id, v_org, v_outcome, v_live
     from public.ops_intents i
-    join public.ops_allocations a on a.server_id = i.server_id
    where i.server_id = p_server and i.generation = p_generation and i.kind = p_kind and i.attempt = p_attempt;
   if not found then
     return query select 'unreserved'::text, null::bigint, null::uuid;
@@ -78,11 +82,7 @@ begin
     return query select 'unreserved'::text, v_id, v_org;
     return;
   end if;
-  insert into public.ops_dispatches (intent_id, org_id) values (v_id, v_org) on conflict do nothing;
-  if not found then
-    return query select 'repeat'::text, v_id, v_org;
-    return;
-  end if;
+  insert into public.ops_dispatches (intent_id, org_id) values (v_id, v_org);
   return query select 'dispatch'::text, v_id, v_org;
 end
 $$;

@@ -17,6 +17,7 @@ export type ServerTroubleSite =
   | 'engine-model.words'
   | 'entitlements.ledger'
   | 'entitlements.foreign'
+  | 'ops.hosting'
 
 /** Short words of our own that group a trouble (a platform, a kind): never a person's words, a name or an id. */
 export type ServerTroubleTags = Readonly<Record<string, string>>

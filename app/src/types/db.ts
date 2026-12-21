@@ -362,6 +362,35 @@ export type GrantEventRow = {
   recorded_at: string
 }
 
+/* ── Rust Ops' journal (migration 0033, ADR-180): the server reads it, Rust Ops writes it through its doors ── */
+
+export type OpsAllocationRow = {
+  server_id: string
+  org_id: string
+  generation: number
+  moved_at: string
+}
+
+export type OpsIntentRow = {
+  id: number
+  org_id: string
+  server_id: string
+  generation: number
+  kind: 'create' | 'cancel'
+  attempt: number
+  outcome: 'reserved' | 'unknown' | 'accepted' | 'refused'
+  /** the provider's own id for the server, once an order was accepted */
+  provider_ref: string | null
+  holder: string
+  claim_version: number
+  leased_until: string
+  reserved_at: string
+  settled_at: string | null
+}
+
+/** What the hosting door's receipt says of a command (`ops_dispatch_once`, migration 0035, ADR-190). */
+export type OpsDispatchVerdict = 'dispatch' | 'repeat' | 'stale' | 'unreserved'
+
 // Shape matches supabase-js generated types (Relationships is required for the
 // client to infer Row types instead of falling back to `any`).
 type Table<Row> = {
@@ -392,6 +421,8 @@ export type Database = {
       automation_watch: Table<AutomationWatchRow>
       clip_drafts: Table<ClipDraftRow>
       grant_events: Table<GrantEventRow>
+      ops_allocations: Table<OpsAllocationRow>
+      ops_intents: Table<OpsIntentRow>
     }
     Views: Record<string, never>
     Functions: {
@@ -399,6 +430,11 @@ export type Database = {
       provision_org: {
         Args: { p_name: string; p_slug: string; p_owner: string }
         Returns: string
+      }
+      /** the hosting door's receipt for one of Rust Ops' commands, added before the provider is called — see 0035 */
+      ops_dispatch_once: {
+        Args: { p_server: string; p_generation: number; p_kind: 'create' | 'cancel'; p_attempt: number }
+        Returns: { verdict: OpsDispatchVerdict; intent_id: number | null; org_id: string | null }[]
       }
     }
     Enums: Record<string, never>

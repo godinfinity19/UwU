@@ -1,0 +1,103 @@
+{
+  "about": "What the hosting door answers with a 200 (ADR-190): each valid body is the door’s own bytes, each refused one is a body Rust Ops refuses.",
+  "order": {
+    "valid": [
+      {
+        "name": "accepted",
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "refused",
+        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"stale\"}"
+      },
+      {
+        "name": "unknown",
+        "body": "{\"v\":1,\"answer\":\"unknown\"}"
+      }
+    ],
+    "refused": [
+      {
+        "name": "version-2",
+        "body": "{\"v\":2,\"answer\":\"unknown\"}"
+      },
+      {
+        "name": "unknown-field",
+        "body": "{\"v\":1,\"answer\":\"unknown\",\"detail\":\"lost\"}"
+      },
+      {
+        "name": "another-answer",
+        "body": "{\"v\":1,\"answer\":\"maybe\"}"
+      },
+      {
+        "name": "accepted-without-reference",
+        "body": "{\"v\":1,\"answer\":\"accepted\"}"
+      },
+      {
+        "name": "empty-reference",
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"\"}"
+      },
+      {
+        "name": "long-reference",
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"99999999999999999999999999999999999999999999999999999999999999999\"}"
+      },
+      {
+        "name": "reference-with-a-path",
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"90/02\"}"
+      },
+      {
+        "name": "refused-without-why",
+        "body": "{\"v\":1,\"answer\":\"refused\"}"
+      },
+      {
+        "name": "why-in-capitals",
+        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"STALE\"}"
+      },
+      {
+        "name": "a-lookup",
+        "body": "{\"v\":1,\"lookup\":\"nothing\"}"
+      },
+      {
+        "name": "not-json",
+        "body": "accepted"
+      }
+    ]
+  },
+  "lookup": {
+    "valid": [
+      {
+        "name": "nothing",
+        "body": "{\"v\":1,\"lookup\":\"nothing\"}"
+      },
+      {
+        "name": "server",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"needsAction\"}"
+      },
+      {
+        "name": "several",
+        "body": "{\"v\":1,\"lookup\":\"several\"}"
+      }
+    ],
+    "refused": [
+      {
+        "name": "server-without-status",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "another-status",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"rebooting\"}"
+      },
+      {
+        "name": "nothing-with-a-reference",
+        "body": "{\"v\":1,\"lookup\":\"nothing\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "an-order-answer",
+        "body": "{\"v\":1,\"answer\":\"unknown\"}"
+      },
+      {
+        "name": "version-2",
+        "body": "{\"v\":2,\"lookup\":\"nothing\"}"
+      }
+    ]
+  }
+}

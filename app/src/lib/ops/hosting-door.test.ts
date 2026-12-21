@@ -1,0 +1,334 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+
+import { toBase64Url } from '@/lib/crypto/base64url';
+import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
+import type { HostingError, HostingProvider, HostingResult, ProviderServer, ServerByName } from '@/lib/hosting/port';
+import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase } from '@/test/fake-supabase';
+
+import { SIGNATURE_HEADER, signedBytes, TIMESTAMP_HEADER } from './command';
+
+/**
+ * Rust Ops' hosting door at its boundary (ADR-190): a request in, a response out. An in-memory Supabase plays the
+ * journal, the receipts and the server records, and a fake provider plays Contabo. What is promised: nothing is read
+ * while the door is closed or before a request is signed by Rust Ops' key within the minute; a lookup reads the
+ * provider under the allocation's own name; an order passes the receipt before the provider is called, its record is
+ * read in the receipt's organisation only, it looks before it orders, and it answers unknown whenever the provider may
+ * have acted, refused only when nothing was done.
+ */
+
+/** The provider's five calls, each a mock. */
+type FakeProvider = { [Call in keyof HostingProvider]: Mock<HostingProvider[Call]> };
+
+const state = vi.hoisted(() => ({
+  db: null as unknown as FakeDatabase,
+  provider: null as unknown as FakeProvider,
+  credentials: [] as unknown[],
+  troubles: [] as unknown[][],
+}));
+
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.troubles.push(args) }));
+vi.mock('@/lib/contabo/adapter', () => ({
+  contaboHosting: (credentials: unknown) => {
+    state.credentials.push(credentials);
+    return state.provider;
+  },
+}));
+
+const { answerHostingCommand } = await import('./hosting-door');
+
+const ORG = '11111111-1111-4111-8111-111111111111';
+const OTHER_ORG = '99999999-9999-4999-8999-999999999999';
+const ALLOCATION = '6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13';
+const ANOTHER_SERVER = '2b7e4c90-1d3a-4f6b-8c2e-5a9d7f1e3b40';
+const NAME = `uwu-${ALLOCATION}`;
+const NOW = Date.parse('2026-12-21T10:00:00Z');
+const URL_OF_DOOR = 'https://dashboard.example.test/api/ops/hosting';
+
+let signing: CryptoKey;
+let publicKey: string;
+
+beforeAll(async () => {
+  const pair = (await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])) as CryptoKeyPair;
+  signing = pair.privateKey;
+  publicKey = toBase64Url(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)));
+});
+
+const ok = <T>(value: T): Promise<HostingResult<T>> => Promise.resolve({ ok: true, value });
+
+function freshProvider(): FakeProvider {
+  const server: ProviderServer = { providerId: '9002', status: 'provisioning', ipv4: null };
+  return {
+    probe: vi.fn<HostingProvider['probe']>(() => ok({ servers: 0 })),
+    createServer: vi.fn<HostingProvider['createServer']>(() => ok(server)),
+    getServer: vi.fn<HostingProvider['getServer']>(() => ok(server)),
+    findServer: vi.fn<HostingProvider['findServer']>(() => ok<ServerByName>({ kind: 'none' })),
+    cancelServer: vi.fn<HostingProvider['cancelServer']>(() => ok({ endsOn: '2027-01-31' })),
+  };
+}
+
+/** A receipt function that answers `verdict` for the receipt's organisation `org`. */
+function receipt(verdict: string, org: string | null = ORG): void {
+  state.db.functions.ops_dispatch_once = () => ({ data: [{ verdict, intent_id: verdict === 'unreserved' ? null : 41, org_id: org }], error: null });
+}
+
+beforeEach(() => {
+  _clearRateLimits();
+  state.db = fakeDatabase();
+  state.db.tables.ops_allocations = [{ server_id: ALLOCATION, org_id: ORG, generation: 3 }];
+  state.db.tables.managed_servers = [
+    { id: ANOTHER_SERVER, org_id: ORG, provider: 'contabo', region: 'US-east', plan: 'V999', status: 'ready' },
+    { id: ALLOCATION, org_id: ORG, provider: 'contabo', region: 'EU', plan: 'V153', status: 'requested' },
+  ];
+  state.db.tables.ops_intents = [
+    { id: 40, org_id: ORG, server_id: ALLOCATION, generation: 2, kind: 'create', attempt: 1, outcome: 'accepted', provider_ref: '9002' },
+  ];
+  receipt('dispatch');
+  state.provider = freshProvider();
+  state.credentials = [];
+  state.troubles = [];
+  vi.stubEnv('OPS_COMMAND_KEY', publicKey);
+  for (const name of ['CONTABO_CLIENT_ID', 'CONTABO_CLIENT_SECRET', 'CONTABO_API_USER', 'CONTABO_API_PASSWORD']) vi.stubEnv(name, `${name}-value`);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+type Sent = { body?: string; timestamp?: string; signature?: string | null; address?: string; length?: string | null };
+
+/** A request to the door: signed by Rust Ops' key at `NOW` unless told otherwise. */
+async function request(command: Record<string, unknown> | string, sent: Sent = {}): Promise<Request> {
+  const body = sent.body ?? (typeof command === 'string' ? command : JSON.stringify(command));
+  const bytes = new TextEncoder().encode(body);
+  const timestamp = sent.timestamp ?? String(NOW);
+  const signature =
+    sent.signature === undefined ? toBase64Url(new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, signing, signedBytes(timestamp, bytes)))) : sent.signature;
+  const headers = new Headers({ 'content-type': 'application/json', 'cf-connecting-ip': sent.address ?? '203.0.113.7', [TIMESTAMP_HEADER]: timestamp });
+  if (signature !== null) headers.set(SIGNATURE_HEADER, signature);
+  if (sent.length !== null) headers.set('content-length', sent.length ?? String(bytes.byteLength));
+  return new Request(URL_OF_DOOR, { method: 'POST', headers, body: bytes });
+}
+
+const lookup = { v: 1, command: 'lookup', allocation: ALLOCATION };
+const create = { v: 1, command: 'create', allocation: ALLOCATION, generation: 3, attempt: 1 };
+const cancel = { v: 1, command: 'cancel', allocation: ALLOCATION, generation: 3, attempt: 2 };
+
+async function answered(req: Request | Promise<Request>): Promise<{ status: number; body: unknown }> {
+  const res = await answerHostingCommand(await req, NOW);
+  const text = await res.text();
+  return { status: res.status, body: text ? JSON.parse(text) : null };
+}
+
+const providerCalls = (): number => Object.values(state.provider).reduce((sum, fn) => sum + fn.mock.calls.length, 0);
+
+describe('the door, before a command is read', () => {
+  it('answers 404 and reads nothing while no key is set, and says so once when the key set is no key', async () => {
+    vi.stubEnv('OPS_COMMAND_KEY', '');
+    expect(await answered(request(create))).toEqual({ status: 404, body: null });
+    vi.stubEnv('OPS_COMMAND_KEY', 'A'.repeat(43));
+    expect(await answered(request(create))).toEqual({ status: 404, body: null });
+    expect(await answered(request(create))).toEqual({ status: 404, body: null });
+    expect(state.troubles.map(([where, , level]) => [where, level])).toEqual([['ops.hosting', 'error']]);
+    expect(state.db.queries).toEqual([]);
+    expect(state.db.calls).toEqual([]);
+    expect(providerCalls()).toBe(0);
+  });
+
+  it('refuses a body whose length it is not told, or that is longer than a command, before it reads it', async () => {
+    expect(await answered(request(create, { length: null }))).toMatchObject({ status: 411 });
+    expect(await answered(request(create, { length: '1e3' }))).toMatchObject({ status: 411 });
+    expect(await answered(request(create, { length: '2049' }))).toMatchObject({ status: 413 });
+    expect(await answered(request('x'.repeat(2049)))).toMatchObject({ status: 413 });
+    expect(state.db.calls).toEqual([]);
+  });
+
+  it('counts every address’s knocks before it reads a body, and counts another address apart', async () => {
+    for (let knock = 0; knock < 120; knock += 1) {
+      expect((await answered(request(lookup, { signature: null }))).status).toBe(401);
+    }
+    expect(await answered(request(lookup))).toMatchObject({ status: 429 });
+    expect((await answered(request(lookup, { address: '198.51.100.9' }))).status).toBe(200);
+  });
+
+  it('refuses with a 401, reading nothing, a command not signed by Rust Ops’ key, or signed out of the minute', async () => {
+    const other = (await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])) as CryptoKeyPair;
+    const body = JSON.stringify(create);
+    const forged = toBase64Url(
+      new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, other.privateKey, signedBytes(String(NOW), new TextEncoder().encode(body)))),
+    );
+    expect(await answered(request(create, { signature: forged }))).toMatchObject({ status: 401 });
+    expect(await answered(request(create, { signature: null }))).toMatchObject({ status: 401 });
+    expect(await answered(request(create, { timestamp: String(NOW - 60_001) }))).toMatchObject({ status: 401 });
+    expect(state.db.calls).toEqual([]);
+    expect(state.db.queries).toEqual([]);
+    expect(providerCalls()).toBe(0);
+  });
+
+  it('refuses with a 400 a signed body that is not exactly a version 1 command', async () => {
+    expect(await answered(request({ ...create, org: OTHER_ORG }))).toMatchObject({ status: 400 });
+    expect(await answered(request({ ...create, attempt: 21 }))).toMatchObject({ status: 400 });
+    expect(await answered(request('{"v":1'))).toMatchObject({ status: 400 });
+    expect(state.db.calls).toEqual([]);
+  });
+});
+
+describe('a lookup', () => {
+  it('asks the provider for the allocation’s own name and says what it holds there', async () => {
+    expect(await answered(request(lookup))).toEqual({ status: 200, body: { v: 1, lookup: 'nothing' } });
+    expect(state.provider.findServer).toHaveBeenCalledWith(NAME);
+
+    state.provider.findServer.mockReturnValue(ok({ kind: 'one', server: { providerId: '9002', status: 'needsAction', ipv4: null } }));
+    expect(await answered(request(lookup))).toEqual({ status: 200, body: { v: 1, lookup: 'server', reference: '9002', status: 'needsAction' } });
+
+    state.provider.findServer.mockReturnValue(ok({ kind: 'several' }));
+    expect(await answered(request(lookup))).toEqual({ status: 200, body: { v: 1, lookup: 'several' } });
+    expect(state.provider.createServer).not.toHaveBeenCalled();
+    expect(state.db.calls).toEqual([]);
+  });
+
+  it('reads the server record in the allocation’s own organisation', async () => {
+    state.db.tables.ops_allocations.unshift({ server_id: ANOTHER_SERVER, org_id: OTHER_ORG, generation: 1 });
+    await answered(request(lookup));
+    expect(queriesBy(state.db, 'admin').find((q) => q.table === 'managed_servers')?.filters).toContainEqual(['org_id', 'eq', ORG]);
+  });
+
+  it('answers a lookup it could not finish with an error, never as nothing there', async () => {
+    state.provider.findServer.mockReturnValue(Promise.resolve({ ok: false, error: { kind: 'unreachable', detail: 'fetch failed' } }));
+    expect((await answered(request(lookup))).status).toBe(502);
+
+    state.db.tables.ops_allocations = [];
+    expect((await answered(request(lookup))).status).toBe(400);
+
+    state.db.tables.ops_allocations = [{ server_id: ALLOCATION, org_id: ORG, generation: 3 }];
+    state.db.failures.managed_servers = { code: '57014', message: 'canceling statement due to statement timeout' };
+    expect((await answered(request(lookup))).status).toBe(503);
+
+    delete state.db.failures.managed_servers;
+    vi.stubEnv('CONTABO_API_PASSWORD', '');
+    expect((await answered(request(lookup))).status).toBe(503);
+  });
+});
+
+describe('an order', () => {
+  it('passes the receipt with its own intent, then orders the server named for its allocation with its record’s product and region', async () => {
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'accepted', reference: '9002' } });
+    expect(state.db.calls).toEqual([
+      { client: 'admin', fn: 'ops_dispatch_once', args: { p_server: ALLOCATION, p_generation: 3, p_kind: 'create', p_attempt: 1 } },
+    ]);
+    expect(state.provider.findServer).toHaveBeenCalledWith(NAME);
+    expect(state.provider.createServer).toHaveBeenCalledWith({ productId: 'V153', region: 'EU', name: NAME });
+  });
+
+  it('answers a repeat as unknown, and a stale or unreserved order as refused, and calls no provider for any of them', async () => {
+    receipt('repeat');
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'unknown' } });
+    receipt('stale');
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'stale' } });
+    receipt('unreserved', null);
+    expect(await answered(request(cancel))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'unreserved' } });
+    expect(providerCalls()).toBe(0);
+    expect(state.troubles.map(([, , , tags]) => tags)).toEqual([{ command: 'create', answer: 'unknown', why: 'repeat' }]);
+  });
+
+  it('answers unknown when the receipt could not be read, since it may have been added, and calls no provider', async () => {
+    state.db.functions.ops_dispatch_once = () => ({ data: null, error: { code: '08006', message: 'connection failure' } });
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'unknown' } });
+    state.db.functions.ops_dispatch_once = () => ({ data: [{ verdict: 'maybe', intent_id: 41, org_id: ORG }], error: null });
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'unknown' } });
+    receipt('dispatch', null);
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'unknown' } });
+    expect(providerCalls()).toBe(0);
+    expect(state.troubles).toHaveLength(3);
+  });
+
+  it('takes a server already named for the allocation as the order, and hands two of them to a person', async () => {
+    state.provider.findServer.mockReturnValue(ok({ kind: 'one', server: { providerId: '7001', status: 'running', ipv4: '203.0.113.9' } }));
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'accepted', reference: '7001' } });
+    state.provider.findServer.mockReturnValue(ok({ kind: 'several' }));
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'unknown' } });
+    expect(state.provider.createServer).not.toHaveBeenCalled();
+  });
+
+  it('answers unknown when the provider may have ordered, and refused only when it certainly did not', async () => {
+    const failing = (error: HostingError) => state.provider.createServer.mockReturnValueOnce(Promise.resolve({ ok: false, error }));
+    failing({ kind: 'unknown', detail: 'The answer was cut off before it ended.' });
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'unknown' } });
+    failing({ kind: 'rejected', status: 400, detail: 'Product not available in region.' });
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'provider-refused' } });
+    failing({ kind: 'unauthorized' });
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'provider-refused' } });
+    failing({ kind: 'unreachable', detail: 'fetch failed' });
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'provider-unreachable' } });
+    state.provider.findServer.mockReturnValueOnce(Promise.resolve({ ok: false, error: { kind: 'unreachable', detail: 'fetch failed' } }));
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'provider-unreachable' } });
+    expect(state.provider.createServer).toHaveBeenCalledTimes(4);
+    expect(state.troubles.map(([where, , , tags]) => [where, tags])).toEqual(
+      [
+        ['unknown', 'provider'],
+        ['refused', 'provider-refused'],
+        ['refused', 'provider-refused'],
+        ['refused', 'provider-unreachable'],
+        ['refused', 'provider-unreachable'],
+      ].map(([answer, why]) => ['ops.hosting', { command: 'create', answer, why }]),
+    );
+  });
+
+  it('refuses an order whose record cannot carry it: none, another organisation’s, incomplete, another provider’s, or no credentials', async () => {
+    const refusedFor = async (why: string) => expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why } });
+    state.db.tables.managed_servers = [{ id: ALLOCATION, org_id: OTHER_ORG, provider: 'contabo', region: 'EU', plan: 'V153' }];
+    await refusedFor('no-server');
+    state.db.tables.managed_servers = [{ id: ALLOCATION, org_id: ORG, provider: 'contabo', region: 'EU', plan: null }];
+    await refusedFor('incomplete');
+    state.db.tables.managed_servers = [{ id: ALLOCATION, org_id: ORG, provider: 'hetzner', region: 'EU', plan: 'CX22' }];
+    await refusedFor('provider-unknown');
+    state.db.tables.managed_servers = [{ id: ALLOCATION, org_id: ORG, provider: 'contabo', region: 'EU', plan: 'V153' }];
+    vi.stubEnv('CONTABO_CLIENT_SECRET', '');
+    await refusedFor('provider-unset');
+    state.db.failures.managed_servers = { code: '57014', message: 'canceling statement due to statement timeout' };
+    await refusedFor('unread');
+    expect(providerCalls()).toBe(0);
+  });
+});
+
+describe('a cancel', () => {
+  it('ends the server the journal’s accepted order names, and says so with its reference', async () => {
+    state.db.tables.ops_intents.unshift({ id: 39, org_id: ORG, server_id: ALLOCATION, generation: 1, kind: 'create', attempt: 1, outcome: 'refused', provider_ref: null });
+    expect(await answered(request(cancel))).toEqual({ status: 200, body: { v: 1, answer: 'accepted', reference: '9002' } });
+    expect(state.db.calls).toMatchObject([{ fn: 'ops_dispatch_once', args: { p_kind: 'cancel', p_attempt: 2 } }]);
+    expect(state.provider.cancelServer).toHaveBeenCalledWith('9002');
+    expect(state.provider.createServer).not.toHaveBeenCalled();
+  });
+
+  it('refuses to end a server no order of the receipt’s organisation was accepted for', async () => {
+    state.db.tables.ops_intents = [
+      { id: 40, org_id: OTHER_ORG, server_id: ALLOCATION, generation: 2, kind: 'create', attempt: 1, outcome: 'accepted', provider_ref: '9002' },
+      { id: 41, org_id: ORG, server_id: ALLOCATION, generation: 3, kind: 'create', attempt: 1, outcome: 'refused', provider_ref: null },
+    ];
+    expect(await answered(request(cancel))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'not-ordered' } });
+    expect(providerCalls()).toBe(0);
+  });
+
+  it('answers unknown when the provider may have ended it, and refused when it certainly did not', async () => {
+    state.provider.cancelServer.mockReturnValueOnce(Promise.resolve({ ok: false, error: { kind: 'unknown', detail: 'HTTP 502' } }));
+    expect(await answered(request(cancel))).toEqual({ status: 200, body: { v: 1, answer: 'unknown' } });
+    state.provider.cancelServer.mockReturnValueOnce(Promise.resolve({ ok: false, error: { kind: 'rejected', status: 404, detail: 'Not found.' } }));
+    expect(await answered(request(cancel))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'provider-refused' } });
+  });
+});
+
+describe('what the door writes down', () => {
+  it('writes one line a command that names its intent and its answer, and never its signature or its body', async () => {
+    const lines: string[] = [];
+    const info = vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => void lines.push(args.join(' ')));
+    try {
+      const sent = await request(create);
+      const signature = sent.headers.get(SIGNATURE_HEADER) ?? '';
+      await answerHostingCommand(sent, NOW);
+      expect(lines).toEqual([`[ops.hosting] ${ALLOCATION}:3:create#1 accepted 9002`]);
+      expect(lines.join('')).not.toContain(signature);
+    } finally {
+      info.mockRestore();
+    }
+  });
+});
