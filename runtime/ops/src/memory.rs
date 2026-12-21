@@ -7,10 +7,10 @@ use std::rc::Rc;
 
 use crate::clock::{At, OnJournal};
 use crate::journal::{
-    check_holder, check_lease, check_outcome, check_reservation, snapshot, Attempt, AttemptState, Holder, Journal,
-    JournalFault, Reservation, Settle, Snapshot, Ticket,
+    check_holder, check_lease, check_outcome, check_reservation, snapshot, Attempt, AttemptState, DesireWritten,
+    Desires, Holder, Journal, JournalFault, Reservation, Settle, Snapshot, Ticket,
 };
-use crate::state::{AllocationId, CommandKind, Generation, Intent};
+use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
 
 /// A clock moved by hand, shared by everything one dry run or simulation drives.
 #[derive(Clone, Debug, Default)]
@@ -34,6 +34,8 @@ impl ManualClock {
 pub struct MemoryJournal {
     clock: ManualClock,
     generations: HashMap<AllocationId, Generation>,
+    /// Each allocation's desired state and the generation it was written under.
+    desires: HashMap<AllocationId, (Generation, DesiredState)>,
     attempts: Vec<Attempt>,
 }
 
@@ -42,6 +44,7 @@ impl MemoryJournal {
         MemoryJournal {
             clock,
             generations: HashMap::new(),
+            desires: HashMap::new(),
             attempts: Vec::new(),
         }
     }
@@ -64,6 +67,19 @@ impl MemoryJournal {
         }
         *current = Generation(current.0 + 1);
         Some(*current)
+    }
+
+    /// `ops_desire`: the state the product wants of an allocation, written only under the generation the writer saw
+    /// (compare-and-set), so a desire decided before the authority moved is decided again.
+    pub fn desire(&mut self, allocation: &AllocationId, seen: Generation, state: DesiredState) -> DesireWritten {
+        match self.generations.get(allocation) {
+            None => DesireWritten::Unadopted,
+            Some(&current) if current != seen => DesireWritten::Stale,
+            Some(_) => {
+                self.desires.insert(allocation.clone(), (seen, state));
+                DesireWritten::Written
+            }
+        }
     }
 
     fn of_command<'a>(&'a self, intent: &'a Intent) -> impl Iterator<Item = &'a Attempt> {
@@ -167,5 +183,23 @@ impl Journal for MemoryJournal {
             intent_id,
             claim: attempt.claim,
         }))
+    }
+}
+
+impl Desires for MemoryJournal {
+    fn desires(&mut self, after: Option<&AllocationId>, limit: usize) -> Result<Vec<Desired>, JournalFault> {
+        let mut listed: Vec<Desired> = self
+            .desires
+            .iter()
+            .filter(|(allocation, _)| after.is_none_or(|after| *allocation > after))
+            .map(|(allocation, &(generation, state))| Desired {
+                allocation: allocation.clone(),
+                generation,
+                state,
+            })
+            .collect();
+        listed.sort_by(|a, b| a.allocation.cmp(&b.allocation));
+        listed.truncate(limit);
+        Ok(listed)
     }
 }

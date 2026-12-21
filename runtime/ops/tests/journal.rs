@@ -1,10 +1,14 @@
-//! The journal's contract (`tests/contract`) on the memory journal, the dry run's and the simulation's.
+//! The journal's contract (`tests/contract`) and the work list's (`tests/desires`) on the memory journal, the dry
+//! run's and the simulation's.
 
 #[macro_use]
 mod contract;
+#[macro_use]
+mod desires;
 
 use contract::Bench;
-use uwu_ops::{AllocationId, At, Generation, ManualClock, MemoryJournal, OnJournal};
+use desires::DesiresBench;
+use uwu_ops::{AllocationId, At, DesireWritten, DesiredState, Generation, ManualClock, MemoryJournal, OnJournal};
 
 struct Memory {
     journal: MemoryJournal,
@@ -44,3 +48,45 @@ impl Bench for Memory {
 }
 
 journal_contract!(memory());
+
+/// The memory journal with allocations named in the order they are adopted.
+struct MemoryDesires {
+    journal: MemoryJournal,
+    adopted: u32,
+}
+
+impl DesiresBench for MemoryDesires {
+    type Store = MemoryJournal;
+
+    fn store(&mut self) -> &mut MemoryJournal {
+        &mut self.journal
+    }
+
+    fn adopt(&mut self) -> AllocationId {
+        self.adopted += 1;
+        let allocation = AllocationId(format!("server-{:03}", self.adopted));
+        self.journal.adopt(&allocation);
+        allocation
+    }
+
+    fn stranger(&mut self) -> AllocationId {
+        AllocationId("server-not-adopted".into())
+    }
+
+    fn desire(&mut self, allocation: &AllocationId, seen: Generation, state: DesiredState) -> DesireWritten {
+        self.journal.desire(allocation, seen, state)
+    }
+
+    fn advance(&mut self, allocation: &AllocationId, seen: Generation) -> Option<Generation> {
+        self.journal.advance(allocation, seen)
+    }
+}
+
+fn memory_desires() -> MemoryDesires {
+    MemoryDesires {
+        journal: MemoryJournal::new(ManualClock::starting_at(1_000_000)),
+        adopted: 0,
+    }
+}
+
+desires_contract!(memory_desires());

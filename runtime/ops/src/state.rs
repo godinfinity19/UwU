@@ -4,8 +4,9 @@ use std::fmt;
 
 use crate::clock::At;
 
-/// The allocation's id in the canonical database: one purchased server slot of one organisation.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+/// The allocation's id in the canonical database: one purchased server slot of one organisation. Ordered as its text,
+/// which for a uuid in Postgres' own spelling (lowercase, hyphenated) is the uuid's order.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AllocationId(pub String);
 
 /// Which management authority over the server is current. It only grows: a handoff or a reimage starts a new one, and

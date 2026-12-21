@@ -3272,3 +3272,61 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     the adapter has spoken only to a door on its own machine.
   - Rollback: empty `OPS_COMMAND_KEY` closes the door; `git revert`; `drop table public.ops_dispatches` while it is
     empty.
+
+## ADR-191: Rust Ops' runner steps each allocation the product wants something of, when it is due, at the door's pace
+- Date: 2026-12-21
+- Status: accepted (the plan's "durable desired state in PostgreSQL" that Rust Ops reconciles, `NewVisionRust/
+  MASTER-PLAN.md` §2 and step 4; `W-219` item 5). Built on `claude/new-vision-rust`, in slices: the runner in the
+  library first, then the work list on Postgres (migration `0036`, in production only at the owner's word), then the
+  program.
+- Context: `reconcile` takes one step for one allocation (ADR-181), and nothing ran it. A runner decides which
+  allocation to step and when; it cannot make a command go twice, since the journal refuses that, but it can starve an
+  allocation, hammer a door that is down, let one broken allocation hold every other back, or spend the door's
+  minute so that a command it turns away for its limit is read as refused and spends an attempt (`W-232`).
+- Decision:
+  - **The work list is the allocations' desired states** (`Desires`, a port beside `Journal`): each allocation in the
+    journal whose desired state was written, with the generation it was written under, read in pages of 500 by the
+    allocation's id (keyset pagination), at most `max_allocations`; a longer list is cut and the tick says so. An
+    allocation with no desired state is not listed: nothing is done for it until the product says what it wants. The
+    state is written under the generation the writer saw (compare-and-set), so a desire decided before the authority
+    moved reads as stale to the planner and nothing is sent until it is decided again. The memory journal holds it
+    now, with the same rules as the door that will write it (`tests/desires`, seven rules).
+  - **A tick reads the list, then steps every due allocation once at most, oldest due first** (ties by id), each step
+    one `reconcile` on the clock read just before it. What a step found sets the next: a wait the planner or a lease
+    names, plus jitter; a recheck (`recheck_ms`) for an allocation where it should be, one waiting on a person, or one
+    whose desire is stale; the policy's first wait while another controller holds the command; the next tick after a
+    write; and an allocation that is ended and where it should be is retired, stepped again only when its desired
+    state changes (ADR-181's rule). One that left the list is forgotten.
+  - **Steps are paced in a sliding minute** (`steps_per_minute`, 50): a step asks the door at most twice, so the
+    runner stays under the door's 120 a minute for one address.
+  - **A fault holds back its allocation alone**: a journal or provider fault waits the policy's first wait, doubling
+    with each fault in a row up to the longest; a step that goes through starts it over. Three faults in a row in one
+    tick mean the journal or the door is down: the tick ends and the runner pauses for the first wait, as it does when
+    the list cannot be read. A pause is a Circuit Breaker; the per-allocation wait keeps a poison allocation (one whose
+    lookup the door refuses, say for a provider it has no adapter for) from stopping the rest.
+  - **Jitter only adds**, up to a tenth of the wait and 30 seconds, so allocations that waited together come back
+    apart and no planner's wait is cut short.
+  - **A tick answers when to tick again**: the earliest due allocation, within `list_every_ms` so a desire written
+    meanwhile is read, no sooner than the pace or a pause allows. The runner never sleeps; its caller does.
+  - **A pace that would stop it without a word is refused** (no step a minute, nothing listed, a wait under a second).
+- Alternatives considered:
+  - **The desired state from `managed_servers.status`**: the product's status mixes what it wants (`requested`,
+    `retired`) with what it saw (`provisioning`, `ready`, `error`), and Rust Ops would read its own effects back as
+    wishes. A column the product writes under a generation keeps the one meaning.
+  - **A file of desired states on Rust Ops' host**: a second source of truth beside the database.
+  - **An outbox of events**: the plan names one, but a state the runner reads again each tick is level-triggered; a
+    lost or repeated event changes nothing, and an outbox would add a consumer to keep in step.
+  - **A global pause on any fault**: one allocation the door always refuses would stop every other.
+  - **Stepping each allocation on a timer of its own (a thread or a task each)**: the journal and the provider are
+    synchronous and one connection each; one loop and one schedule are enough for thousands.
+- Consequences:
+  - Tested on the memory journal and the fake provider (17 tests): an order on the first tick, the recheck, the retired
+    allocation and its return, once a tick, the pace in a minute, the oldest first, a fault that holds back one
+    allocation and its doubling and reset, the pause after three faults and after an unread list, a forgotten
+    allocation, the planner's wait kept, the ceiling and the pages, the refused pace, and two runners on one journal
+    and one provider over 120 seeds of lost answers, refusals, unreachable lookups, slow calls past a lease and orders
+    shown late: no allocation ordered twice, and every allocation where it should be or with a person. Each of 15
+    guards was broken once and turned a test red.
+  - Not built yet: the work list on Postgres, the program that runs the runner (its configuration, its key, its clock
+    checked against the door's, its logs) and a stop that waits for the step in flight (`W-219`).
+  - Rollback: the runner runs nowhere; `git revert`.

@@ -20,6 +20,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **Rust Ops' runner (ADR-191).** `Runner` (`runtime/ops/src/runner.rs`) reads the work list, each allocation in the
+  journal with the desired state the product wrote for it (`Desires`, in pages of 500 by id, at most
+  `max_allocations`), and steps each one that is due with `reconcile`, oldest due first and once a tick, at most 50
+  steps in any minute so the hosting door's 120 a minute is never reached. A planner's or a lease's wait is kept, with
+  jitter that only adds; an allocation where it should be is looked at again after `recheck_ms`, and an ended one is
+  retired until its desired state changes. A fault waits for its own allocation alone, doubling while it repeats; three
+  in a row, or a work list that cannot be read, pause the runner for the policy's first wait. The memory journal keeps
+  desired states with the rules of the door that will write them (`tests/desires`). 17 tests, two runners over 120
+  seeds of provider faults among them; 15 guards each broken once turned a test red. Not run anywhere yet (`W-219`).
 - **Rust Ops' provider sends each command to the product's hosting door (ADR-190).** `CommandProvider`
   (`runtime/ops/src/command.rs`, feature `command`: ureq 3.6.0 on native-tls, serde, serde_json and ed25519-dalek) signs
   a lookup, a create or a cancel with Rust Ops' key and posts it to `POST /api/ops/hosting`. A readable 200 is the

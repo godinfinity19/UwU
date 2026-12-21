@@ -26,6 +26,7 @@ mod plan;
 mod postgres;
 mod provider;
 mod reconcile;
+mod runner;
 mod state;
 
 pub use authority::{apply, Authority, Cursor, Event, Export, HostSignal, Refusal, Stage};
@@ -34,7 +35,8 @@ pub use clock::{At, OnController, OnJournal};
 pub use command::{BadEndpoint, CommandKey, CommandProvider, Endpoint};
 pub use fake::{FakeProvider, Faults, SplitMix64};
 pub use journal::{
-    Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, Snapshot, Ticket, ATTEMPTS, LEASE_MS,
+    DesireWritten, Desires, Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, Snapshot, Ticket, ATTEMPTS,
+    LEASE_MS,
 };
 pub use memory::{ManualClock, MemoryJournal};
 pub use plan::{plan, Decision, Policy, ReviewReason};
@@ -42,6 +44,7 @@ pub use plan::{plan, Decision, Policy, ReviewReason};
 pub use postgres::PostgresJournal;
 pub use provider::{Answer, Lookup, Provider, ProviderRef, Unreachable};
 pub use reconcile::{reconcile, Controller, Step, Written};
+pub use runner::{BadPace, Pace, Runner, Stepped, Stop, Tick};
 pub use state::{
     AllocationId, CommandKind, Desired, DesiredState, Generation, Intent, Observed, Outcome, Pending, ServerStatus,
 };

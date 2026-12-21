@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 
 use crate::clock::{At, OnController, OnJournal};
 use crate::provider::ProviderRef;
-use crate::state::{AllocationId, CommandKind, Generation, Intent, Outcome, Pending};
+use crate::state::{AllocationId, CommandKind, Desired, Generation, Intent, Outcome, Pending};
 
 /// A lease is 1 second to 15 minutes (`ops_reserve`): longer than the provider call's own time limit, short enough that
 /// a lost controller's intent is reclaimed within a quarter hour.
@@ -143,6 +143,23 @@ impl Snapshot<OnJournal> {
             as_of: now,
         }
     }
+}
+
+/// How writing an allocation's desired state went, the words of `ops_desire` (migration `0036`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DesireWritten {
+    Written,
+    /// The generation moved since the one the writer saw: it reads again and decides again.
+    Stale,
+    /// The allocation is not in the journal.
+    Unadopted,
+}
+
+/// The work list: each allocation in the journal whose desired state the product wrote, with the generation it wrote
+/// it under, in the allocations' order (a uuid's, in Postgres). An allocation with none is not listed.
+pub trait Desires {
+    /// At most `limit` of them, those after `after`, so a long list is read in pages (keyset pagination).
+    fn desires(&mut self, after: Option<&AllocationId>, limit: usize) -> Result<Vec<Desired>, JournalFault>;
 }
 
 /// The journal's clock is its own (the database's in Postgres), never the caller's.
