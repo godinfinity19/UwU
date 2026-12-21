@@ -39,6 +39,29 @@ pub enum Stage {
 }
 
 impl Stage {
+    /// Every stage, in the diagram's order.
+    const ALL: [Stage; 14] = [
+        Stage::Managed,
+        Stage::HandoverRequested,
+        Stage::Draining,
+        Stage::Sealed,
+        Stage::CustomerSetup,
+        Stage::SelfManaged,
+        Stage::RestoreApproved,
+        Stage::Rebuilding,
+        Stage::Verifying,
+        Stage::ReadyPaused,
+        Stage::NeedsReview(Cursor::Draining),
+        Stage::NeedsReview(Cursor::CustomerSetup),
+        Stage::NeedsReview(Cursor::Rebuilding),
+        Stage::NeedsReview(Cursor::Verifying),
+    ];
+
+    /// The stage the journal names `word`, as `as_str` spells it; none for a word that names none.
+    pub fn named(word: &str) -> Option<Stage> {
+        Stage::ALL.into_iter().find(|stage| stage.as_str() == word)
+    }
+
     /// The word the journal (`ops_allocations.stage`, migration 0039) and the logs use.
     pub fn as_str(self) -> &'static str {
         match self {

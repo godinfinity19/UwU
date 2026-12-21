@@ -335,3 +335,29 @@ fn names_every_stage_by_a_word_of_its_own() {
     let words: HashSet<&str> = STAGES.iter().map(|stage| stage.as_str()).collect();
     assert_eq!(words.len(), STAGES.len());
 }
+
+#[test]
+fn reads_every_stage_back_from_its_word() {
+    for stage in STAGES {
+        assert_eq!(Stage::named(stage.as_str()), Some(stage));
+    }
+    for word in [
+        "",
+        "Managed",
+        " managed",
+        "needs_review",
+        "self-managed",
+        "needs_review_draining\n",
+    ] {
+        assert_eq!(Stage::named(word), None, "{word:?}");
+    }
+}
+
+#[test]
+fn reads_every_stage_the_journals_diagram_names() {
+    for (from, _, to, _) in journal_moves() {
+        for word in [from, to] {
+            assert!(Stage::named(&word).is_some(), "{word}");
+        }
+    }
+}

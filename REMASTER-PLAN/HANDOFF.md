@@ -89,9 +89,15 @@
 >   The diagram is `runtime/ops/tests/contract/authority/moves.txt`, read by the Rust test (`Stage::as_str`,
 >   `Event::recorded_as`) and the SQL test (`ops_authority_edges()`). Races `N` and `O` in `ops-journal.sh`.
 >   `ops_advance` takes a revision too and should go (`W-256`); the door takes Rust Ops' word for a drain (`W-257`).
-> - **Next task:** `W-220`'s second half, Rust Ops' side first: `move_authority` on the journal's two adapters
->   (memory and Postgres) under one contract, `apply` before the door, a race on Postgres; then `W-256` (the tests
->   simulate a handoff through `ops_move`, and `ops_advance` goes). The owner's own door for his asks (`can()`, a fresh
+> - **Since (16:11 Cairo):** `W-220`'s second half, Rust Ops' side (`CL-220`, ADR-197 amended): the port
+>   `Authorities` beside `Journal` and `Desires`; `move_authority(server, seen, event)` reads the authority itself,
+>   `judge_move` lets `apply` judge (`Stale`, `Refused`, `Unmoved` for `Event::Host`, `Unadopted`), and only an
+>   allowed move reaches `ops_move`. One contract, `runtime/ops/tests/authorities` (11 rules), on the memory and the
+>   Postgres journal; four Postgres-only tests in `tests/postgres_journal.rs` (eight movers at once, a move or a removed
+>   row between the read and the door, every move kept). Nothing in `uwu-ops` calls it yet.
+> - **Next task:** `W-256`: the tests simulate a handoff through `move_authority` and `ops_move` instead of
+>   `ops_advance` (the Rust benches' `advance`, the SQL tests, races `B`, `E`, `F`), and `ops_advance` goes in a later
+>   migration once nothing calls it (expand, migrate, contract). The owner's own door for his asks (`can()`, a fresh
 >   sign-in) is a proposal first, since he sees it. `W-245` (past
 >   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-229` waits on a slice of the
 >   workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo

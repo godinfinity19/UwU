@@ -20070,3 +20070,67 @@ entries:
     evidence: >-
       A scratch script under /tmp that applied each mutation, ran its suite and restored the file, checked with cmp.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · Rust Ops moves who holds a server through its journal (W-220, second half, Rust Ops' side)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A third journal port, Authorities, beside Journal and Desires. move_authority(server, seen, event) reads the
+      server's authority itself, hands it to apply through one shared function (judge_move), and calls ops_move only
+      for a move the machine allows, with the word Event::recorded_as names, the stage apply computed and the revision
+      the caller saw.
+    why: >-
+      The journal is the authority, so the adapter judges against the row as it stands rather than a copy the caller
+      carries; a refused move then sends nothing, and the door's own stale answer covers only the moment between the
+      read and the door.
+    evidence: >-
+      The contract in runtime/ops/tests/authorities runs the same eleven rules on the memory and the Postgres journal;
+      a move between the read and the door is answered stale on Postgres 16.
+  - kind: rejected
+    what: >-
+      The caller handing in the authority it had read, as move_authority(current, event).
+    why: >-
+      A second copy of the truth, judged by the machine while the row may have moved on, with the door's stale as the
+      only guard.
+    evidence: >-
+      ADR-197's amendment lists it with the two other rejected shapes.
+  - kind: rejected
+    what: >-
+      The machine's guards inside the SQL door, or one transaction holding the row from the read through the door.
+    why: >-
+      The export's settlement and the irreversible point live in the Rust machine (W-257), and a lock held across the
+      judgement buys nothing the revision's compare-and-set does not already give.
+    evidence: >-
+      ops_move answers stale when the revision moved; the race between a read and its door is tested.
+  - kind: decision
+    what: >-
+      What a host does on its own (Event::Host) is answered Unmoved and writes nothing; the memory journal keeps each
+      allocation's whole authority in one map, and its advance takes a revision as migration 0039's does.
+    why: >-
+      The machine keeps the authority where it was for a host's signal, so a row for it would be a history of
+      nothing; one map keeps the generation in one place, as the allocation row does.
+    evidence: >-
+      moves_nothing_for_what_a_host_does_on_its_own and reads_an_advance_outside_the_diagram_as_a_move, on both
+      journals.
+  - kind: mistake
+    what: >-
+      The Postgres adapter's mapping of the door's unadopted answer was written with no test that reached it; only
+      the tables' owner can remove an allocation row, so no contract rule drove the door there.
+    why: >-
+      Found while writing the list of mutations, before running them; a test now removes the row while a move waits
+      on its lock and expects Unadopted, and breaking the mapping turns it red. Logged as new evidence in ME-273.
+    evidence: >-
+      answers_unadopted_when_the_server_leaves_the_journal_between_its_read_and_its_door in tests/postgres_journal.rs.
+  - kind: measurement
+    what: >-
+      37 journal tests and 15 authority tests in memory; 79 Postgres journal tests, the faults suite, the program end
+      to end, the command minute and races A to O and J to M on Postgres 16; clippy with -D warnings and rustfmt clean;
+      sixteen mutations, eleven in memory and five on Postgres, each red.
+    why: >-
+      A guard is trusted only once breaking it turns its test red.
+    evidence: >-
+      A scratch driver under /tmp applied each mutation, ran the named suite, and restored the file, checked with cmp;
+      the Postgres round ran on a throwaway cluster built as scripts/sql-race/ops-journal.sh builds one.
+```

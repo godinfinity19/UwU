@@ -1,14 +1,17 @@
-//! A journal held in memory with the rules of migration `0033_ops_journal.sql`, on a clock the caller moves: the dry
-//! run's and the simulation's journal, held to the same contract as Postgres (`tests/contract`).
+//! A journal held in memory with the rules of migrations `0033_ops_journal.sql` and `0039_ops_authority.sql`, on a
+//! clock the caller moves: the dry run's and the simulation's journal, held to the same contracts as Postgres
+//! (`tests/contract`, `tests/desires`, `tests/authorities`).
 
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::authority::{Authority, Event, Stage};
 use crate::clock::{At, OnJournal};
 use crate::journal::{
-    check_holder, check_lease, check_outcome, check_reservation, snapshot, Attempt, AttemptState, DesireWritten,
-    Desires, Holder, Journal, JournalFault, Reservation, Settle, Snapshot, Ticket,
+    check_holder, check_lease, check_outcome, check_reservation, judge_move, snapshot, Attempt, AttemptState,
+    Authorities, AuthorityMoved, DesireWritten, Desires, Holder, Journal, JournalFault, Judged, Reservation, Settle,
+    Snapshot, Ticket,
 };
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
 
@@ -33,7 +36,8 @@ impl ManualClock {
 #[derive(Debug)]
 pub struct MemoryJournal {
     clock: ManualClock,
-    generations: HashMap<AllocationId, Generation>,
+    /// Each allocation's generation, where it stands and the revision of both, as `ops_allocations` keeps them.
+    authorities: HashMap<AllocationId, Authority>,
     /// Each allocation's desired state and the generation it was written under.
     desires: HashMap<AllocationId, (Generation, DesiredState)>,
     attempts: Vec<Attempt>,
@@ -43,7 +47,7 @@ impl MemoryJournal {
     pub fn new(clock: ManualClock) -> Self {
         MemoryJournal {
             clock,
-            generations: HashMap::new(),
+            authorities: HashMap::new(),
             desires: HashMap::new(),
             attempts: Vec::new(),
         }
@@ -54,27 +58,40 @@ impl MemoryJournal {
         At::from_ms(self.clock.now_ms())
     }
 
-    /// `ops_adopt`: the allocation enters at generation 1; its generation as it stands.
-    pub fn adopt(&mut self, allocation: &AllocationId) -> Generation {
-        *self.generations.entry(allocation.clone()).or_insert(Generation(1))
+    /// The allocation's generation as the journal holds it.
+    fn generation(&self, allocation: &AllocationId) -> Option<Generation> {
+        self.authorities.get(allocation).map(|authority| authority.generation)
     }
 
-    /// `ops_advance`: the next generation, only from the one the caller saw.
+    /// `ops_adopt`: the allocation enters managed, at generation 1 and revision 0; its generation as it stands.
+    pub fn adopt(&mut self, allocation: &AllocationId) -> Generation {
+        self.authorities
+            .entry(allocation.clone())
+            .or_insert(Authority {
+                stage: Stage::Managed,
+                generation: Generation(1),
+                revision: 0,
+            })
+            .generation
+    }
+
+    /// `ops_advance`: the next generation, only from the one the caller saw, under a new revision (0039).
     pub fn advance(&mut self, allocation: &AllocationId, seen: Generation) -> Option<Generation> {
-        let current = self.generations.get_mut(allocation)?;
-        if *current != seen {
+        let authority = self.authorities.get_mut(allocation)?;
+        if authority.generation != seen {
             return None;
         }
-        *current = Generation(current.0 + 1);
-        Some(*current)
+        authority.generation = Generation(authority.generation.0 + 1);
+        authority.revision += 1;
+        Some(authority.generation)
     }
 
     /// `ops_desire`: the state the product wants of an allocation, written only under the generation the writer saw
     /// (compare-and-set), so a desire decided before the authority moved is decided again.
     pub fn desire(&mut self, allocation: &AllocationId, seen: Generation, state: DesiredState) -> DesireWritten {
-        match self.generations.get(allocation) {
+        match self.generation(allocation) {
             None => DesireWritten::Unadopted,
-            Some(&current) if current != seen => DesireWritten::Stale,
+            Some(current) if current != seen => DesireWritten::Stale,
             Some(_) => {
                 self.desires.insert(allocation.clone(), (seen, state));
                 DesireWritten::Written
@@ -95,7 +112,7 @@ impl MemoryJournal {
 
 impl Journal for MemoryJournal {
     fn read(&mut self, allocation: &AllocationId) -> Result<Option<Snapshot<OnJournal>>, JournalFault> {
-        let Some(&generation) = self.generations.get(allocation) else {
+        let Some(generation) = self.generation(allocation) else {
             return Ok(None);
         };
         let mine = self.attempts.iter().filter(|a| a.intent.allocation == *allocation);
@@ -104,7 +121,7 @@ impl Journal for MemoryJournal {
 
     fn reserve(&mut self, intent: &Intent, holder: &Holder, lease_ms: u64) -> Result<Reservation, JournalFault> {
         check_reservation(intent, holder, lease_ms)?;
-        let Some(&current) = self.generations.get(&intent.allocation) else {
+        let Some(current) = self.generation(&intent.allocation) else {
             return Ok(Reservation::Unadopted);
         };
         if current != intent.generation {
@@ -183,6 +200,29 @@ impl Journal for MemoryJournal {
             intent_id,
             claim: attempt.claim,
         }))
+    }
+}
+
+impl Authorities for MemoryJournal {
+    fn authority(&mut self, allocation: &AllocationId) -> Result<Option<Authority>, JournalFault> {
+        Ok(self.authorities.get(allocation).copied())
+    }
+
+    fn move_authority(
+        &mut self,
+        allocation: &AllocationId,
+        seen: u64,
+        event: Event,
+    ) -> Result<AuthorityMoved, JournalFault> {
+        let current = self.authorities.get(allocation).copied();
+        Ok(match judge_move(current, seen, event) {
+            Judged::Answered(answer) => answer,
+            // one caller at a time: nothing moves the server between the judgement and its door
+            Judged::Door { next, .. } => {
+                self.authorities.insert(allocation.clone(), next);
+                AuthorityMoved::Moved(next)
+            }
+        })
     }
 }
 

@@ -12,7 +12,8 @@
 //! run's adapters, and the ones the deterministic simulation drives. Every moment carries its clock in its type, the
 //! journal's or the controller's (`At`), and a snapshot's are moved from one to the other at the read.
 //!
-//! `apply` is who holds a server, the company or its customer, as one state machine (`authority`).
+//! `apply` is who holds a server, the company or its customer, as one state machine (`authority`), and the journal
+//! keeps where each server stands on it (`Authorities`, ADR-197), moved only once the machine allows the move.
 
 mod authority;
 mod clock;
@@ -40,8 +41,8 @@ pub use clock::{At, OnController, OnJournal};
 pub use command::{BadEndpoint, CommandKey, CommandProvider, Endpoint, Skew};
 pub use fake::{FakeProvider, Faults, SplitMix64};
 pub use journal::{
-    DatabaseCode, DesireWritten, Desires, Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, Snapshot,
-    Ticket, Unanswered, ATTEMPTS, LEASE_MS,
+    Authorities, AuthorityMoved, DatabaseCode, DesireWritten, Desires, Holder, Journal, JournalFault, OpenIntent,
+    Reservation, Settle, Snapshot, Ticket, Unanswered, ATTEMPTS, LEASE_MS,
 };
 pub use memory::{ManualClock, MemoryJournal};
 pub use password::JournalPassword;

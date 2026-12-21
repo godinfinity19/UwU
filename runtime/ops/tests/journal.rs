@@ -1,11 +1,14 @@
-//! The journal's contract (`tests/contract`) and the work list's (`tests/desires`) on the memory journal, the dry
-//! run's and the simulation's.
+//! The journal's contract (`tests/contract`), the work list's (`tests/desires`) and who holds each server
+//! (`tests/authorities`) on the memory journal, the dry run's and the simulation's.
 
+#[macro_use]
+mod authorities;
 #[macro_use]
 mod contract;
 #[macro_use]
 mod desires;
 
+use authorities::AuthoritiesBench;
 use contract::Bench;
 use desires::DesiresBench;
 use uwu_ops::{
@@ -52,12 +55,12 @@ impl Bench for Memory {
 journal_contract!(memory());
 
 /// The memory journal with allocations named in the order they are adopted.
-struct MemoryDesires {
+struct MemoryServers {
     journal: MemoryJournal,
     adopted: u32,
 }
 
-impl DesiresBench for MemoryDesires {
+impl DesiresBench for MemoryServers {
     type Store = MemoryJournal;
 
     fn store(&mut self) -> &mut MemoryJournal {
@@ -84,14 +87,36 @@ impl DesiresBench for MemoryDesires {
     }
 }
 
-fn memory_desires() -> MemoryDesires {
-    MemoryDesires {
+fn memory_servers() -> MemoryServers {
+    MemoryServers {
         journal: MemoryJournal::new(ManualClock::starting_at(1_000_000)),
         adopted: 0,
     }
 }
 
-desires_contract!(memory_desires());
+desires_contract!(memory_servers());
+
+impl AuthoritiesBench for MemoryServers {
+    type Store = MemoryJournal;
+
+    fn store(&mut self) -> &mut MemoryJournal {
+        &mut self.journal
+    }
+
+    fn adopt(&mut self) -> AllocationId {
+        DesiresBench::adopt(self)
+    }
+
+    fn stranger(&mut self) -> AllocationId {
+        DesiresBench::stranger(self)
+    }
+
+    fn advance(&mut self, allocation: &AllocationId, seen: Generation) -> Option<Generation> {
+        self.journal.advance(allocation, seen)
+    }
+}
+
+authorities_contract!(memory_servers());
 
 /// A database's code is kept only as SQLSTATE spells it, five digits and capital letters: it is the one piece of the
 /// database's own answer a log line carries.

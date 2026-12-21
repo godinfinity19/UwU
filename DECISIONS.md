@@ -3971,3 +3971,27 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   twenty failed on the moves' key instead of answering `stale`), and 3 in the Rust words and the shared file. The
   journal's own tests list the new door and table. What stays open: the owner's door, Rust Ops' adapter and the steps
   that report the events (`W-220`), `ops_advance`'s retirement (`W-256`) and the drain's records (`W-257`).
+- **Amended 2026-12-21 (`W-220`'s second half, Rust Ops' side → `CL-220`): Rust Ops moves a server through its
+  journal's port, and the machine judges first.** A third port beside `Journal` and `Desires`, `Authorities`
+  (`runtime/ops/src/journal.rs`): `authority` reads a server's stage, generation and revision as the journal holds
+  them, and `move_authority(server, seen, event)` reads them itself and hands them to `apply` before any door
+  (`judge_move`, one function for both adapters). A revision that moved is `Stale`; a move the machine refuses is
+  `Refused` with the machine's reason and nothing sent; what a host does on its own (`Event::Host`) is `Unmoved`, with
+  no write, as the machine keeps the authority where it was; only an allowed move reaches `ops_move`, with the word
+  `Event::recorded_as` names, the stage `apply` computed and the revision the caller saw. The door's `stale` (another
+  moved between the read and the door) and `unadopted` (the row gone, which only the tables' owner's hand does) are
+  answered as they come. The authority `Moved` carries is the one `apply` computed, and it is the row's own: the
+  revision is the next on both sides, and the shared diagram holds where the generation grows in both languages.
+  The memory journal, the dry run's, keeps the same authority in one map (adoption at `managed`, generation 1,
+  revision 0; its `advance` takes a revision as `0039`'s does). One contract of eleven rules
+  (`runtime/ops/tests/authorities`) runs on both adapters; Postgres adds eight controllers moving one server at once
+  (one moved, seven stale, one move kept), a move between a read and its door answered `stale`, a row removed between
+  them answered `unadopted`, and every move kept in the machine's words. Sixteen mutations each turned a test red:
+  eleven of the judgement, the memory journal and the stages' words, five of the Postgres door's mapping. The
+  `unadopted` mapping had no test until the list of mutations was written (`ME-273`).
+  - **Rejected:** the caller handing in the authority it read (a second copy of the truth, judged by the machine while
+    the row may have moved on, and the door's `stale` would be the only guard); the machine's guards inside the SQL door
+    (the export's settlement and the irreversible point live in Rust, `W-257`); one transaction from the read through
+    the door (a lock held across the judgement buys nothing the revision does not already give).
+  - **Open:** nothing in `uwu-ops` calls `move_authority` yet; the owner's inbox and the steps that report the events
+    are what `W-220` still holds, and `ops_advance` still moves a generation outside the diagram (`W-256`).

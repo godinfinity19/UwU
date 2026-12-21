@@ -2,7 +2,8 @@
 //! through a Unix socket and again over TLS with the server's certificate checked, and what only a real database
 //! shows: settings that would reach it over the network without a checked certificate, a connection that drops, a
 //! lock another session holds, and controllers that reserve the same intent at once. The work list's contract
-//! (`tests/desires`) runs on the same database with migration 0036 (ADR-191).
+//! (`tests/desires`) runs on the same database with migration 0036 (ADR-191), and who holds each server
+//! (`tests/authorities`) with migration 0039 (ADR-197), with controllers that move the same server at once.
 //!
 //! `scripts/sql-race/ops-journal.sh` runs them: it boots a throwaway cluster and names its socket folder and database
 //! in `UWU_OPS_TEST_DATABASE`; its TCP address, which takes TLS only, in `UWU_OPS_TEST_TLS_DATABASE`; the root that
@@ -10,6 +11,8 @@
 //! `UWU_OPS_TEST_OTHER_ROOT`.
 #![cfg(feature = "postgres")]
 
+#[macro_use]
+mod authorities;
 mod cluster;
 #[macro_use]
 mod contract;
@@ -18,8 +21,10 @@ mod desires;
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::sync::Barrier;
 use std::time::{Duration, Instant};
 
+use authorities::AuthoritiesBench;
 use cluster::{database, environment, Admin};
 use contract::{Bench, LEASE};
 use desires::DesiresBench;
@@ -28,8 +33,9 @@ use tokio::runtime::Builder;
 use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::{NoTls, Socket};
 use uwu_ops::{
-    AllocationId, At, CommandKind, DesireWritten, DesiredState, Desires, Generation, Holder, Intent, Journal,
-    JournalFault, JournalPassword, OnJournal, PostgresJournal, Reservation, Unanswered,
+    AllocationId, At, Authorities, AuthorityMoved, CommandKind, DesireWritten, DesiredState, Desires, Event,
+    Generation, Holder, Intent, Journal, JournalFault, JournalPassword, OnJournal, PostgresJournal, Reservation,
+    Unanswered,
 };
 
 /// A root certificate whose key was thrown away when it was made (2026-12-21): it parses, and signs nothing.
@@ -159,20 +165,21 @@ where
 journal_contract!(postgres());
 
 /// The work list on Postgres: Rust Ops lists it as `uwu_ops`, and a desired state is written through `ops_desire` as the
-/// tables' owner, the door's one caller until the product's writer comes (W-236).
-struct PgDesires {
+/// tables' owner, the door's one caller until the product's writer comes (W-236). Rust Ops moves who holds a server on
+/// the same connection.
+struct PgServers {
     journal: PostgresJournal<NoTls>,
     admin: Admin,
 }
 
-fn postgres_desires() -> PgDesires {
-    PgDesires {
+fn postgres_servers() -> PgServers {
+    PgServers {
         journal: journal("ops-desires"),
         admin: Admin::connect(),
     }
 }
 
-impl DesiresBench for PgDesires {
+impl DesiresBench for PgServers {
     type Store = PostgresJournal<NoTls>;
 
     fn store(&mut self) -> &mut PostgresJournal<NoTls> {
@@ -215,7 +222,29 @@ impl DesiresBench for PgDesires {
     }
 }
 
-desires_contract!(postgres_desires());
+desires_contract!(postgres_servers());
+
+impl AuthoritiesBench for PgServers {
+    type Store = PostgresJournal<NoTls>;
+
+    fn store(&mut self) -> &mut PostgresJournal<NoTls> {
+        &mut self.journal
+    }
+
+    fn adopt(&mut self) -> AllocationId {
+        DesiresBench::adopt(self)
+    }
+
+    fn stranger(&mut self) -> AllocationId {
+        DesiresBench::stranger(self)
+    }
+
+    fn advance(&mut self, allocation: &AllocationId, seen: Generation) -> Option<Generation> {
+        DesiresBench::advance(self, allocation, seen)
+    }
+}
+
+authorities_contract!(postgres_servers());
 
 /// The same rules with every call over TLS, the server's certificate checked against the root it was given.
 mod over_tls {
@@ -593,4 +622,139 @@ fn reserves_an_intent_for_one_of_eight_controllers_at_once() {
         .count();
     let taken = answers.iter().filter(|a| **a == Ok(Reservation::Taken)).count();
     assert_eq!((reserved, taken), (1, 7), "{answers:?}");
+}
+
+#[test]
+fn moves_a_server_for_one_of_eight_controllers_at_once() {
+    let admin = Admin::connect();
+    let server = admin.server();
+    assert_eq!(journal("ops-authority-race").adopt(&server), Ok(Some(Generation(1))));
+    let start = Barrier::new(8);
+    let answers: Vec<_> = std::thread::scope(|scope| {
+        let racers: Vec<_> = (0..8)
+            .map(|_| {
+                let (server, start) = (&server, &start);
+                scope.spawn(move || {
+                    let mut ops = journal("ops-authority-race");
+                    start.wait();
+                    ops.move_authority(server, 0, Event::RequestHandover)
+                })
+            })
+            .collect();
+        racers
+            .into_iter()
+            .map(|racer| racer.join().unwrap_or_else(|_| panic!("a racer panicked")))
+            .collect()
+    });
+    let moved = answers
+        .iter()
+        .filter(|a| matches!(a, Ok(AuthorityMoved::Moved(_))))
+        .count();
+    let stale = answers.iter().filter(|a| **a == Ok(AuthorityMoved::Stale)).count();
+    assert_eq!((moved, stale), (1, 7), "{answers:?}");
+    let kept = admin.text(
+        "select count(*)::text from public.ops_authority_moves where server_id = $1::text::uuid",
+        &[&server.0],
+    );
+    assert_eq!(kept, "1");
+}
+
+/// Until a session of `application` waits on a row lock, for at most a second and a half: the door's own wait is two.
+fn until_it_waits_on_a_lock(watcher: &Admin, application: &str) {
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_millis(1_500) {
+        let waiting = watcher.text(
+            "select count(*)::text from pg_stat_activity where application_name = $1 and wait_event_type = 'Lock'",
+            &[&application],
+        );
+        if waiting == "1" {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("{application} never waited on the lock");
+}
+
+#[test]
+fn answers_stale_when_the_server_moves_between_its_read_and_its_door() {
+    let admin = Admin::connect();
+    let watcher = Admin::connect();
+    let server = admin.server();
+    let mut ops = journal("ops-authority-late");
+    assert_eq!(ops.adopt(&server), Ok(Some(Generation(1))));
+    admin.run("begin", &[]);
+    admin.run(
+        "select 1 from public.ops_allocations where server_id = $1::text::uuid for update",
+        &[&server.0],
+    );
+    let answer = std::thread::scope(|scope| {
+        // its read of revision 0 does not wait on the lock; its door does
+        let late = scope.spawn(|| ops.move_authority(&server, 0, Event::RequestHandover));
+        until_it_waits_on_a_lock(&watcher, "ops-authority-late");
+        admin.run(
+            "select public.ops_move($1::text::uuid, 0, 'request_handover', 'handover_requested')",
+            &[&server.0],
+        );
+        admin.run("commit", &[]);
+        late.join().unwrap_or_else(|_| panic!("the late mover panicked"))
+    });
+    assert_eq!(answer, Ok(AuthorityMoved::Stale));
+}
+
+#[test]
+fn answers_unadopted_when_the_server_leaves_the_journal_between_its_read_and_its_door() {
+    let admin = Admin::connect();
+    let watcher = Admin::connect();
+    let server = admin.server();
+    let mut ops = journal("ops-authority-gone");
+    assert_eq!(ops.adopt(&server), Ok(Some(Generation(1))));
+    admin.run("begin", &[]);
+    admin.run(
+        "select 1 from public.ops_allocations where server_id = $1::text::uuid for update",
+        &[&server.0],
+    );
+    let answer = std::thread::scope(|scope| {
+        let late = scope.spawn(|| ops.move_authority(&server, 0, Event::RequestHandover));
+        until_it_waits_on_a_lock(&watcher, "ops-authority-gone");
+        // only the tables' owner removes an allocation, by hand: no role's door does
+        admin.run(
+            "delete from public.ops_allocations where server_id = $1::text::uuid",
+            &[&server.0],
+        );
+        admin.run("commit", &[]);
+        late.join().unwrap_or_else(|_| panic!("the late mover panicked"))
+    });
+    assert_eq!(answer, Ok(AuthorityMoved::Unadopted));
+}
+
+#[test]
+fn keeps_every_move_in_the_words_the_machine_names_it() {
+    let admin = Admin::connect();
+    let server = admin.server();
+    let mut ops = journal("ops-authority-kept");
+    assert_eq!(ops.adopt(&server), Ok(Some(Generation(1))));
+    let mut seen = 0;
+    for event in [Event::RequestHandover, Event::IntakeFrozen, Event::Cancel] {
+        let Ok(AuthorityMoved::Moved(next)) = ops.move_authority(&server, seen, event) else {
+            panic!("{event:?} from revision {seen} did not move");
+        };
+        seen = next.revision;
+    }
+    let kept: Vec<String> = admin
+        .run(
+            "select concat_ws(' ', revision, event, from_stage, to_stage, generation)
+               from public.ops_authority_moves where server_id = $1::text::uuid order by revision",
+            &[&server.0],
+        )
+        .iter()
+        .map(|row| row.try_get(0).unwrap_or_else(|e| panic!("a kept move: {e}")))
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            "1 request_handover managed handover_requested 1",
+            "2 intake_frozen handover_requested draining 2",
+            "3 cancel draining managed 3",
+        ]
+    );
 }

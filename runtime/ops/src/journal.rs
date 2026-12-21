@@ -1,10 +1,12 @@
 //! The port to the durable record of intents. Its rules are migration `0033_ops_journal.sql` (ADR-180), and every
 //! adapter keeps them (`tests/contract`): `MemoryJournal`, and `PostgresJournal` behind the `postgres` feature. The
-//! rules that need no row, and what `read` answers from the rows, are written once here for both.
+//! rules that need no row, and what `read` answers from the rows, are written once here for both, as is how a move of
+//! who holds a server is judged before its door (`Authorities`, migration `0039`, ADR-197; `tests/authorities`).
 
 use std::fmt;
 use std::ops::RangeInclusive;
 
+use crate::authority::{apply, Authority, Event, Refusal};
 use crate::clock::{At, OnController, OnJournal};
 use crate::provider::ProviderRef;
 use crate::state::{AllocationId, CommandKind, Desired, Generation, Intent, Outcome, Pending};
@@ -215,6 +217,38 @@ pub trait Desires {
     fn desires(&mut self, after: Option<&AllocationId>, limit: usize) -> Result<Vec<Desired>, JournalFault>;
 }
 
+/// How moving a server's authority went: the words of its door (`ops_move`, migration `0039`), and the machine's
+/// refusals.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuthorityMoved {
+    /// The journal kept the move: the authority as it now stands.
+    Moved(Authority),
+    /// What a host does on its own moves nothing: the authority as it stands.
+    Unmoved(Authority),
+    /// The authority moved since the revision its caller saw: it reads again and decides again.
+    Stale,
+    /// The server is not in the journal.
+    Unadopted,
+    /// The machine refuses the event where the server stands, so its door was not asked. Never `StaleRevision`, which
+    /// is answered `Stale`.
+    Refused(Refusal),
+}
+
+/// Who holds each server, as the journal keeps it beside its generation (migration `0039`, ADR-197).
+pub trait Authorities {
+    /// None when the allocation is not in the journal.
+    fn authority(&mut self, allocation: &AllocationId) -> Result<Option<Authority>, JournalFault>;
+    /// Moves a server by `event` from the revision its caller saw. The machine (`apply`) judges the event against the
+    /// authority as the journal holds it, and only a move it allows reaches the door, which moves the server only from
+    /// that revision still: a move that lands between the two is answered `Stale`.
+    fn move_authority(
+        &mut self,
+        allocation: &AllocationId,
+        seen: u64,
+        event: Event,
+    ) -> Result<AuthorityMoved, JournalFault>;
+}
+
 /// The journal's clock is its own (the database's in Postgres), never the caller's.
 pub trait Journal {
     /// None when the allocation is not in the journal. `&mut` like the writes: an adapter may make its connection
@@ -226,6 +260,37 @@ pub trait Journal {
     fn settle(&mut self, ticket: Ticket, outcome: Settle) -> Result<bool, JournalFault>;
     /// Take over an open intent whose lease ended; it becomes `Unknown`. None while its lease runs.
     fn reclaim(&mut self, intent_id: u64, holder: &Holder, lease_ms: u64) -> Result<Option<Ticket>, JournalFault>;
+}
+
+/// What a move asks of an adapter once the machine has judged it: its door, or nothing more.
+pub(crate) enum Judged {
+    /// The door, with the event's word, to the authority the machine moves the server to from the revision seen.
+    Door {
+        #[cfg_attr(
+            not(feature = "postgres"),
+            expect(
+                dead_code,
+                reason = "the word is the Postgres door's; the memory journal moves in place"
+            )
+        )]
+        event: &'static str,
+        next: Authority,
+    },
+    /// The answer itself: no door is asked.
+    Answered(AuthorityMoved),
+}
+
+/// The machine's judgement of `event`, from the revision seen, against the authority the journal holds (`current`).
+pub(crate) fn judge_move(current: Option<Authority>, seen: u64, event: Event) -> Judged {
+    let Some(current) = current else {
+        return Judged::Answered(AuthorityMoved::Unadopted);
+    };
+    match (apply(&current, seen, event), event.recorded_as()) {
+        (Err(Refusal::StaleRevision { .. }), _) => Judged::Answered(AuthorityMoved::Stale),
+        (Err(refusal), _) => Judged::Answered(AuthorityMoved::Refused(refusal)),
+        (Ok(_), None) => Judged::Answered(AuthorityMoved::Unmoved(current)),
+        (Ok(next), Some(word)) => Judged::Door { event: word, next },
+    }
 }
 
 pub(crate) fn check_lease(lease_ms: u64) -> Result<(), JournalFault> {

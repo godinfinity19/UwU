@@ -1,6 +1,7 @@
 //! The journal on Postgres (ADR-188): one read and migration `0033`'s five doors, called as Rust Ops' own role,
-//! `uwu_ops`, which may do nothing else, and the runner's work list, the desired states of migration `0036` (ADR-191),
-//! which that role only reads.
+//! `uwu_ops`, which may do nothing else, the runner's work list, the desired states of migration `0036` (ADR-191),
+//! which that role only reads, and who holds each server (migration `0039`, ADR-197): read, and moved through `ops_move`
+//! once the machine allows the move.
 //!
 //! The port stays synchronous, since the controller takes one step at a time: the journal owns a runtime for its one
 //! connection and blocks on each call, so it answers a caller on an async runtime's thread with a refusal instead.
@@ -33,10 +34,12 @@ use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::types::{FromSql, ToSql, Type};
 use tokio_postgres::{Client, Config, Error, NoTls, Row, Socket};
 
+use crate::authority::{Authority, Event, Stage};
 use crate::clock::{At, OnJournal};
 use crate::journal::{
-    check_holder, check_lease, check_outcome, check_reservation, snapshot, Attempt, AttemptState, DatabaseCode,
-    Desires, Holder, Journal, JournalFault, Reservation, Settle, Snapshot, Ticket, Unanswered,
+    check_holder, check_lease, check_outcome, check_reservation, judge_move, snapshot, Attempt, AttemptState,
+    Authorities, AuthorityMoved, DatabaseCode, Desires, Holder, Journal, JournalFault, Judged, Reservation, Settle,
+    Snapshot, Ticket, Unanswered,
 };
 use crate::password::JournalPassword;
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
@@ -71,6 +74,12 @@ const RESERVE: &str =
     "select verdict, intent_id, claim_version from public.ops_reserve($1::text::uuid, $2, $3, $4, $5, $6)";
 const SETTLE: &str = "select public.ops_settle($1, $2, $3, $4)";
 const RECLAIM: &str = "select public.ops_reclaim($1, $2, $3)";
+
+/// Where a server stands, its generation and the revision of both, as one row (0039).
+const AUTHORITY: &str = "select a.stage, a.generation, a.revision
+   from public.ops_allocations a
+  where a.server_id = $1::text::uuid";
+const MOVE: &str = "select public.ops_move($1::text::uuid, $2, $3, $4)";
 
 /// One page of the work list: the desired states in their servers' order, after the one named when one is. A server's id
 /// is compared as a uuid, whose order is that of the lowercase text Postgres spells it in.
@@ -405,6 +414,47 @@ where
     }
 }
 
+impl<T> Authorities for PostgresJournal<T>
+where
+    T: MakeTlsConnect<Socket> + Clone,
+    T::Stream: Send + 'static,
+{
+    fn authority(&mut self, allocation: &AllocationId) -> Result<Option<Authority>, JournalFault> {
+        let rows = self.call(AUTHORITY, &[(&allocation.0, Type::TEXT)])?;
+        rows.first().map(authority_in).transpose()
+    }
+
+    fn move_authority(
+        &mut self,
+        allocation: &AllocationId,
+        seen: u64,
+        event: Event,
+    ) -> Result<AuthorityMoved, JournalFault> {
+        let current = self.authority(allocation)?;
+        let (word, next) = match judge_move(current, seen, event) {
+            Judged::Answered(answer) => return Ok(answer),
+            Judged::Door { event, next } => (event, next),
+        };
+        // the revision the journal just answered, so it fits the column
+        let seen = signed(seen)?;
+        let rows = self.call(
+            MOVE,
+            &[
+                (&allocation.0, Type::TEXT),
+                (&seen, Type::INT8),
+                (&word, Type::TEXT),
+                (&next.stage.as_str(), Type::TEXT),
+            ],
+        )?;
+        match column::<&str>(rows.first().ok_or(UNREADABLE)?, 0)? {
+            "moved" => Ok(AuthorityMoved::Moved(next)),
+            "stale" => Ok(AuthorityMoved::Stale),
+            "unadopted" => Ok(AuthorityMoved::Unadopted),
+            _ => Err(UNREADABLE),
+        }
+    }
+}
+
 impl<T> Desires for PostgresJournal<T>
 where
     T: MakeTlsConnect<Socket> + Clone,
@@ -526,6 +576,16 @@ fn generation_in(rows: &[Row]) -> Result<Option<Generation>, JournalFault> {
     column::<Option<i64>>(row, 0)?
         .map(|generation| unsigned(generation).map(Generation))
         .transpose()
+}
+
+/// A row of `AUTHORITY`. While the revision is unchanged so are the stage and the generation (0039's trigger), so the
+/// authority the machine judged is the one its door moves.
+fn authority_in(row: &Row) -> Result<Authority, JournalFault> {
+    Ok(Authority {
+        stage: Stage::named(column(row, 0)?).ok_or(UNREADABLE)?,
+        generation: Generation(unsigned(column(row, 1)?)?),
+        revision: unsigned(column(row, 2)?)?,
+    })
 }
 
 fn desired_in(row: &Row) -> Result<Desired, JournalFault> {

@@ -103,6 +103,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **Rust Ops moves who holds a server through its journal, and the machine judges every move first (`W-220`'s second
+  half, Rust Ops' side → `CL-220`, ADR-197 amended).** A third port, `Authorities`: `move_authority` reads the server's
+  authority itself, hands it to `apply`, and only a move the machine allows reaches `ops_move`, from the revision the
+  caller saw; a moved revision is `Stale`, a refused move `Refused` with the machine's reason, and a host's own signal
+  `Unmoved`, with nothing written. The memory journal and the Postgres journal keep one contract of eleven rules;
+  Postgres adds eight controllers at once (one moved, seven stale, one move kept), a move between its read and its
+  door answered `stale`, a row removed between them `unadopted`, and every move kept in the machine's words. Sixteen
+  mutations, each red. Nothing in `uwu-ops` calls it yet: the owner's asks and the steps are what `W-220` still holds.
 - **The journal keeps who holds each server Rust Ops manages, beside its generation (`W-220`'s first half → `CL-219`,
   ADR-197, migration `0039`).** A server's allocation now carries its stage on the plan's diagram, `managed` from
   adoption, and the revision of its authority. One door, `ops_move`, Rust Ops' alone, moves it along the diagram from

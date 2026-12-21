@@ -693,8 +693,10 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   only by Rust Ops through `ops_move`, from the revision its caller saw, along the diagram in
   `runtime/ops/tests/contract/authority/moves.txt`, which the Rust test (`Stage::as_str`, `Event::recorded_as`) and the
   SQL test (`ops_authority_edges()`) both read: a move changes the machine, the function and the file together. Every
-  move is kept (`ops_authority_moves`). The owner's asks reach Rust Ops through a door of their own with `can()` and a
-  fresh sign-in (`W-220`), never as a grant of `ops_move` to the server.
+  move is kept (`ops_authority_moves`). In Rust a move goes only through `Authorities::move_authority`, which reads the
+  authority itself and lets `apply` judge before the door; a journal implements the port and passes
+  `tests/authorities`. The owner's asks reach Rust Ops through a door of their own with `can()` and a fresh sign-in
+  (`W-220`), never as a grant of `ops_move` to the server.
 - **Rust Ops runs as one program, `uwu-ops` (ADR-191, ADR-192):** its work is the allocations' desired states
   (`ops_desires`, written only through `ops_desire` under the generation its writer saw, `0036`), stepped at most 50 a
   minute. Its settings come from the environment through `Config::load`; its two secrets (`command-key`,
