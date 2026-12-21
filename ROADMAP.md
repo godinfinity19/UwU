@@ -59,7 +59,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | NewVisionRust: watch for the plan, the skills gate (ADR-179), then the plan's build with Rust first (branch `claude/new-vision-rust`, stacked on PR #130) | (10:17) (يوم 20 شهر 12) | (11:30) (يوم 20 شهر 12) |
 | V6 next, after the owner's four answers: W-223 closed (CL-198), 0033 handed to the owner for production (د-٦٤), every branch read oldest to newest, the n8n Embed price, the rights model (ADR-185), the six crates (ADR-186, ADR-187), the journal on Postgres (ADR-188) and its two clocks, the branch reviewed inline | (21:15) (يوم 20 شهر 12) | open: 0033 in production and the owner's answers wait on him; the build stopped at (23:40) (يوم 20 شهر 12) |
 | V6 follow-ups from the review while the owner sleeps: the skill gate stops when it cannot read the branch (`W-226` → `CL-200`), then the manifest read with serde and a type for each clock (`W-225`) | (23:42) (يوم 20 شهر 12) | open |
-| The owner's six answers: the rights model's four rules (ADR-185), TLS for the journal (`postgres-native-tls`), `cargo-deny` on the lock (`W-224`) | (1:31) (يوم 21 شهر 12) | open |
+| The owner's six answers: the rights model's four rules (ADR-185), TLS for the journal (`postgres-native-tls`), `cargo-deny` on the lock (`W-224`); then a type for each clock (`W-225`) and the record of grant events (`0034`, ADR-189) | (1:31) (يوم 21 شهر 12) | (2:58) (يوم 21 شهر 12): `0033` and `0034` in production wait on the owner |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 
@@ -689,6 +689,16 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-21 — V6 after the owner's six answers, on `claude/new-vision-rust` (ADR-185, ADR-187 and ADR-188 amended,
+  ADR-189; `CL-201`, `CL-202`; `W-219`, `W-222`, `W-228`; `ME-262`…`ME-264`; not merged).**
+  - **The lock is checked on every push** of a branch that changed `runtime/`: cargo-deny 0.22.3 and the two-week rule.
+  - **Rust Ops reaches Postgres over TLS** with the server's certificate checked against one root, or through a socket;
+    the journal's contract passes both ways (53 tests). **Every moment carries its clock** in its type.
+  - **Rights have their record:** `grant_events` (`0034`), which the server only adds to, and one door that parses
+    every event, records it once and folds one organisation's events (`recordGrant`, `ledgerOf`).
+  - **Measured:** the app's tests (268 files, 2,933 tests, the SQL harness among them), typecheck and lint clean;
+    `runtime:test` and `runtime:test:postgres` green after the last Rust change; `memory:strict` clean; gitleaks clean
+    on every commit; 29 guards of the record broken one at a time, each red.
 - **2026-12-20 — V6, Rust first, on `claude/new-vision-rust` (ADR-180…ADR-188; `CL-198`, `CL-199`; `W-219`…`W-226`; `ME-250`…`ME-258`; not merged).**
   - **Rust Ops:** the `ops_intents` journal with five doors under its own role (`0033`, approved for production and
     waiting on the owner's run), a controller that reconciles one server per call and holds a seeded simulation to

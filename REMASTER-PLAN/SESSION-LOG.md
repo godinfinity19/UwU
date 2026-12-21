@@ -17825,3 +17825,182 @@ entries:
       npm test 265 files and 2,867 tests (SQL harness included); typecheck and lint clean; runtime:test green after the
       planner split; runtime:test:postgres 28 tests and three races; memory:strict clean; gitleaks clean on every commit.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · V6 after the owner's six recommendations, a verified journal, typed clocks and the grant record
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Made cargo-deny 0.22.3 and the two-week rule a pre-push gate for every branch that changed runtime/, read on the
+      lock the pushed commit holds.
+    why: >-
+      The owner approved it with the other five recommendations; matching the lock against RustSec and release dates by
+      hand had already missed curve25519-dalek 4.1.3 once (SEC-58).
+    evidence: >-
+      a40ddbae; CL-201 closing W-224; scripts/runtime-deny.mjs; every push since printed advisories ok, bans ok,
+      licenses ok, sources ok, and crates.io ages ok for 117 crates.
+  - kind: mistake
+    what: >-
+      The first version of the gate read runtime/Cargo.lock from the working tree, not from the commit being pushed.
+    why: >-
+      A lock with an advisory committed beside a clean uncommitted edit would have passed; it showed when the gate
+      counted 117 crates and the commit held 92.
+    evidence: >-
+      ME-263; exportCommitted in scripts/runtime-deny.mjs, fixed inside a40ddbae before the push.
+  - kind: mistake
+    what: >-
+      Fixed the gate's "1 days" wording before writing the test that catches it.
+    why: >-
+      The slip showed while breaking the gate by hand on openssl 0.10.83; a slip seen by hand starts a red test first,
+      even when it is one word.
+    evidence: >-
+      ME-262; the wording test turns red when the fix is reverted.
+  - kind: decision
+    what: >-
+      Rust Ops reaches Postgres only through connect_verified, TLS with exactly one PEM root and the host name checked,
+      or connect_local, a Unix socket with no TLS.
+    why: >-
+      The owner approved postgres-native-tls; Supabase signs its servers with its own CA, and a connector the caller
+      chooses stays a way to check nothing.
+    evidence: >-
+      81962ae7; ADR-188 amended; 53 tests on PostgreSQL 16 behind a throwaway CA; seven guards broken one at a time,
+      each red.
+  - kind: rejected
+    what: >-
+      The generic connect with sslmode checked, the system's roots, a bundle of roots, and tokio-postgres-rustls.
+    why: >-
+      A connector that checks nothing, every public CA trusted for Supabase's name, a whole system bundle passed in by
+      mistake, and a crate the owner did not approve.
+    evidence: >-
+      ADR-188, amendment of 2026-12-21.
+  - kind: measurement
+    what: >-
+      Two things about the verified journal stay unmeasured, the TLS 1.2 floor and a connection to Supabase itself.
+    why: >-
+      No test server offers less than TLS 1.2, and a connection to Supabase waits on 0033 in production and a login for
+      uwu_ops; both stay open in W-219.
+    evidence: >-
+      ADR-188 amendment; W-219.
+  - kind: decision
+    what: >-
+      Typed every moment in Rust Ops by its clock, At of OnJournal or OnController, with Snapshot on_clock the one
+      conversion between them.
+    why: >-
+      The skew mistake fixed the day before compiled because every time was a bare u64; a type makes the next one a
+      compile error rather than a review finding.
+    evidence: >-
+      077fdc8e; CL-202 closing W-225; the 400 simulation seeds and the 53 Postgres tests pass unchanged.
+  - kind: rejected
+    what: >-
+      A newtype and a snapshot type per clock, a wrapper marking a snapshot as moved, std time SystemTime, and the trap
+      in ISSUES section 3 alone.
+    why: >-
+      Two copies of one struct, fields that still compare with anything, a type that names no clock, and a written
+      warning that had already let the mistake through.
+    evidence: >-
+      ADR-188, amendment closing W-225.
+  - kind: decision
+    what: >-
+      Paired the compile_fail doctest that compares two clocks with a twin that compiles on one clock.
+    why: >-
+      A compile_fail doctest passes on any compile error; before At existed it passed for the wrong reason, and only
+      the twin showed it.
+    evidence: >-
+      runtime/ops/src/clock.rs; merging the two markers into one type turns the pair red.
+  - kind: decision
+    what: >-
+      Kept grant events in one table, grant_events, that the server may only read and add to, with a key unique across
+      organisations, a grant id granted once, the test source only, and an organisation with events kept.
+    why: >-
+      The fold reads whatever history it is handed, so two deliveries from two isolates or a grant granted twice must
+      be refused where they are written, and a refund must be a new event, never an edit.
+    evidence: >-
+      3be94cec; ADR-189; migration 0034; 11 SQL tests with 7 guards of the migration broken one at a time, each red;
+      4 tests of the owner's check.
+  - kind: decision
+    what: >-
+      One door, recordGrant, parses every event with zod before the database is asked, and ledgerOf is the only
+      reader, bounded at 500 events and failing whole on one row it cannot read.
+    why: >-
+      A skipped row could be the revoke that ends a right, and one door is the one place the question across
+      organisations is asked and reported.
+    evidence: >-
+      app/src/lib/entitlements/store.ts; 34 tests with 22 guards broken, each red; each of the four queries uses an
+      index on PGlite with sequential scans off.
+  - kind: rejected
+    what: >-
+      The fold in SQL, one fold over every organisation, keys unique per organisation, insert on conflict do nothing,
+      telling refusals apart by the constraint's name, skipping a malformed row, and a trigger.
+    why: >-
+      Rules kept twice in two languages, a read that grows with every customer, a misrouted delivery becoming a second
+      event, a conflict passing for a repeat, Postgres naming only the first index it checks, a right left standing,
+      and a guard that cannot report.
+    evidence: >-
+      ADR-189, alternatives considered.
+  - kind: decision
+    what: >-
+      Left W-222 (c), closing the test source by construction, for the first caller outside the tests.
+    why: >-
+      The database already refuses any other source until a paid source's own migration widens its check, and no build
+      that sells exists yet to close it in.
+    evidence: >-
+      grant_events_known_source in 0034; W-222.
+  - kind: decision
+    what: >-
+      Registered a misrouted revoke and its grant recorded at the same moment in two organisations as W-222 (i), not
+      fixed.
+    why: >-
+      Each passes the other's question before either row exists; it is rare, and the paid adapter will route an event
+      by the recorded grant, not by the provider's data.
+    evidence: >-
+      W-222 (i); ADR-189 consequences.
+  - kind: decision
+    what: >-
+      Registered the last-owner guard's refusal to delete an organisation with an owner as W-228 instead of changing
+      0013 here.
+    why: >-
+      It is behaviour of a migration already in production, outside the grant record; the grant test uses organisations
+      with no members to prove restrict on its own.
+    evidence: >-
+      W-228; grant-events.test.ts expects 23001 on a bare organisation with events.
+  - kind: decision
+    what: >-
+      Handed 0034 to the owner for production in the same sitting as 0033, with a read-only check of seven columns.
+    why: >-
+      A production migration is the owner's word and his hand, and the check is the only proof it landed as tested.
+    evidence: >-
+      OWNER_TASKS د-٦٥; supabase/checks/after-0034.sql.
+  - kind: deviation
+    what: >-
+      Reviewed the door inline, myself, instead of with code-review's sub-agents.
+    why: >-
+      ADR-176 and the owner's order forbid sub-agents; the review found that a grant refused because another
+      organisation holds it went unreported, now a test.
+    evidence: >-
+      The store test for a grant another organisation was granted, refused and reported once.
+  - kind: mistake
+    what: >-
+      Ran graphify update before committing the grant record, so the push stopped on a stale graph stamp.
+    why: >-
+      The trap in ISSUES section 3 says after the commit; it was fixed with the probe file method the section gives.
+    evidence: >-
+      ME-129, recurrence of 2026-12-21; stamp now 3be94cec.
+  - kind: mistake
+    what: >-
+      Retried the refused push four times with backoff.
+    why: >-
+      The retry rule is for network errors, and the refusal was the memory gate's fixed verdict, read the same four
+      times.
+    evidence: >-
+      ME-264.
+  - kind: measurement
+    what: >-
+      Gates on the last code commit, 3be94cec.
+    why: >-
+      Nothing is called working without its run.
+    evidence: >-
+      npm test 268 files and 2,933 tests; the SQL folder 16 files and 154 tests; typecheck and lint clean;
+      runtime:test and runtime:test:postgres green after the last Rust change, 077fdc8e; memory:strict clean; gitleaks
+      clean on every commit; Semgrep not run here, it is not installed and runs in Deploy.
+```
