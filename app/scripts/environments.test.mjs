@@ -86,6 +86,14 @@ test("a dead-letter queue names a deployment, so the shape the two share leaves 
   assert.deepEqual(runtimeShape(withDeadLetters('one')), runtimeShape(withDeadLetters('another')))
 })
 
+test('the model Cloudflare runs for the Worker is bound in both files or in neither (BUG-67)', () => {
+  const { ai, ...without } = production
+  assert.deepEqual(ai, { binding: 'AI' })
+  assert.deepEqual(shapeDifferences(without, production), ['ai'])
+  assert.deepEqual(shapeDifferences(production, { ...production, ai: { binding: 'MODEL' } }), ['ai'])
+  assert.deepEqual(shapeDifferences({ ...production, ai: { ...ai } }, production), [])
+})
+
 test("production's rate-limit counters are refused", () => {
   const shared = development.ratelimits.map((limit, index) => (index === 0 ? { ...limit, namespace_id: production.ratelimits[0].namespace_id } : limit))
   assert.match(refusal({ ratelimits: shared }), /rate-limit/)
