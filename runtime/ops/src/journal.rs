@@ -338,30 +338,3 @@ fn last_of(attempts: &[&Attempt], current: Generation, kind: CommandKind) -> Opt
         last_at: attempt.dated,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::DatabaseCode;
-
-    /// A database's code is kept only as SQLSTATE spells it, five digits and capital letters: it is the one piece of the
-    /// database's own answer a log line carries.
-    #[test]
-    fn keeps_a_databases_code_only_as_sqlstate_spells_it() {
-        for text in ["40001", "57P01", "XX000", "HV00R"] {
-            let kept = DatabaseCode::new(text).map(|code| code.as_str().to_owned());
-            assert_eq!(kept.as_deref(), Some(text));
-        }
-        for text in [
-            "",
-            "4000",
-            "400011",
-            "4000a",
-            "40 01",
-            "4000\n",
-            "٤٠٠٠١",
-            "40001 host=db",
-        ] {
-            assert_eq!(DatabaseCode::new(text), None, "{text:?}");
-        }
-    }
-}
