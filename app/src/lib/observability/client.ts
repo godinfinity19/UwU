@@ -2,6 +2,8 @@ import type { BrowserOptions } from '@sentry/nextjs'
 
 import { isFromEarlierBuild } from '@/lib/stale-build'
 
+import { quietWindow } from './quiet'
+
 /**
  * The browser's side of error reporting (ADR-130). The SDK is loaded only once reporting is started, so a page
  * whose deployment has no DSN carries none of it; `src/instrumentation-client.ts` starts it from the root layout's
@@ -42,26 +44,23 @@ export type TroubleSite = keyof typeof TROUBLE_LEVEL
 /** What goes with a trouble: counts and flags, never a word a person wrote or a name. */
 export type TroubleFacts = Readonly<Record<string, string | number | boolean>>
 
-/** How long one kind of trouble is told once: a page that keeps failing the same way says so once in ten minutes. */
-export const TROUBLE_QUIET_MS = 10 * 60_000
-
-/** When each kind of trouble (a site and what was thrown) was last told by this page. */
-const lastTold = new Map<string, number>()
+/** The kinds of trouble (a site and what was thrown) this page told the tracker of. */
+const tellingOf = quietWindow()
 
 /**
  * A failure a page handled and a person still felt, told to the error tracker (ADR-169). The SDK sees only what is
  * thrown and never caught, and these are caught: a run's card that could not be read stood still for three hours and
  * a publish that got no answer said so on the page, and neither left an event (ISSUES `BUG-58`, `BUG-59`). Grouped by
- * where it happened and what was thrown; one kind told once in `TROUBLE_QUIET_MS`, since the SDK's own dedupe
- * compares an event with the one before it only.
+ * where it happened and what was thrown, and one kind told once in ten minutes with how many were kept quiet since
+ * (`quiet.ts`).
  */
 export function reportTrouble(where: TroubleSite, error: unknown, facts: TroubleFacts = {}, now: number = Date.now()): void {
   if (!started || isFromEarlierBuild(error)) return
   const thrown = error instanceof Error ? error.name : typeof error
-  const kind = `${where} ${thrown}`
-  const last = lastTold.get(kind)
-  if (last !== undefined && now - last < TROUBLE_QUIET_MS) return
-  lastTold.set(kind, now)
-  const context = { level: TROUBLE_LEVEL[where], tags: { where }, extra: { ...facts }, fingerprint: ['trouble', where, thrown] }
+  const fingerprint = ['trouble', where, thrown]
+  const telling = tellingOf(JSON.stringify(fingerprint), now)
+  if (!telling.tell) return
+  const extra = telling.quieted > 0 ? { ...facts, quieted: telling.quieted } : { ...facts }
+  const context = { level: TROUBLE_LEVEL[where], tags: { where }, extra, fingerprint }
   void started.then((sdk) => sdk.captureException(error, context)).catch(() => undefined)
 }

@@ -72,6 +72,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | The push gate checks what it sends: rustfmt on `runtime/` and the TypeScript check on `app/` (`W-235`) | (9:36) (يوم 21 شهر 12) | (9:56) (يوم 21 شهر 12): `CL-210`, ADR-128 amended; `W-244`, `ME-278` again; next in this thread, `W-232` |
 | How many commands the hosting door really takes a minute, measured before its limit or the lookups change (`W-232`) | (10:00) (يوم 21 شهر 12) | (10:27) (يوم 21 شهر 12): `CL-211`, ADR-191 amended; `W-245`, `ME-279`, `ME-280`; next in this thread, `W-230` |
 | The database clients send a write once, and each request is retried by one layer at most (`W-230`) | (10:40) (يوم 21 شهر 12) | (11:03) (يوم 21 شهر 12): `CL-212`, ADR-193; `W-246`, `W-247`, `ME-281`, `ME-282`; next in this thread, `W-247` |
+| The server's reporter tells the error tracker one kind of trouble once in ten minutes, the log every line (`W-247`) | (11:07) (يوم 21 شهر 12) | (11:19) (يوم 21 شهر 12): `CL-213`, ADR-169 amended; `ME-283`; next in this thread, `W-246` |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 
@@ -701,6 +702,12 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-21 — The error tracker hears one kind of trouble once in ten minutes, from the server as from a page, on
+  `claude/new-vision-rust` (`W-247` → `CL-213`, ADR-169 amended; not merged).** Measured in the reporter's own test:
+  forty failures of one kind in forty seconds were forty events, and are one; the next one told, ten minutes on,
+  carries `quieted: 39`. Both reporters ask one window (`lib/observability/quiet.ts`): a kind is the tracker's whole
+  fingerprint, a window holds 200 kinds, and a clock that went back tells again. The hosting door's line for a key it
+  cannot take now reaches the log as well as the tracker (`ME-283`). Twelve guards broken once, each red.
 - **2026-12-21 — A write to Supabase is sent once, and each request is tried again by one layer at most, on
   `claude/new-vision-rust` (`W-230` → `CL-212`, ADR-193; not merged).** Measured on the real clients over a fake
   network: a database read with the network down went from 24 tries over 30 s to 4 over 7 s (postgrest-js' own retry

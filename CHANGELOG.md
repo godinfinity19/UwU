@@ -11,6 +11,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **The error tracker hears one kind of trouble once in ten minutes, from the server as from a page (`W-247` →
+  `CL-213`, ADR-169 amended).** The server's reporter sent an event for every failure it was handed, so an outage of
+  something every request uses (Supabase for every write, a platform for every send) would have been one event per
+  failing request: forty failures of one kind in forty seconds were forty events. Both reporters now ask one window
+  (`lib/observability/quiet.ts`): a kind, the tracker's whole fingerprint, is told once in ten minutes in a page or an
+  isolate, and the next one told carries how many were kept quiet since (`quieted`); a window holds 200 kinds, and a
+  clock that went back tells again rather than keep quiet. Forty failures are one event now, and the next, ten minutes
+  on, says 39. The log keeps every line: the hosting door's line for a key it cannot take had reached only the
+  tracker, and now reaches the log first (`ME-283`). Eight new tests, two changed, each red before its code; twelve
+  mutations, twelve red.
 - **A write to Supabase is sent once, and each request is tried again by one layer at most (`W-230` → `CL-212`,
   ADR-193).** Both clients sent every request through `resilientFetch`, six tries whatever the method, and since
   supabase-js 2.118 brought postgrest-js 2.x (ADR-064) the database's own retry of reads ran above it, unnoticed

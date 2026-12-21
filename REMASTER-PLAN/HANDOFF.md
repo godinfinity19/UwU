@@ -4,7 +4,7 @@
 >
 > - **State:** `claude/new-vision-rust`, pushed, stacked on PR #130's branch; not merged, nothing deployed. The runner
 >   (ADR-191), its work list on Postgres (`0036`, applied nowhere) and the program `uwu-ops` with its systemd unit
->   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-247`.
+>   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-246`.
 > - **Since (07:30 Cairo):** the runner reads its work list a part at a time, on from where the last read stopped, and
 >   steps new work before the list's looks again (`W-241` → `CL-204`, ADR-191 amended; `ME-275`).
 > - **Since (08:07 Cairo):** a journal that did not answer says why in one word, to the step's line, the tick's and the
@@ -40,10 +40,12 @@
 >   own retry, Auth's and Storage's reads go through `resilientFetch`, and a write whose answer never came is told to
 >   the log and to Sentry by method and route (`W-230` → `CL-212`, ADR-193; `ME-281`, `ME-282`). Measured: a database
 >   read with the network down 4 tries over 7 s, was 24 over 30. Filed: `W-246`, `W-247`.
-> - **Next task:** `W-247` (the server's reporter tells the tracker every failure: one kind once in ten minutes per
->   isolate, as the browser's does, a slice of its own since it changes all eight sites), then `W-246` (a new
->   organisation whose answer was lost reads "that name is taken": the lookup on a 23505 first, needing no
->   migration). `W-229` waits on a slice of the workflow
+> - **Since (11:19 Cairo):** both reporters ask one quiet window (`lib/observability/quiet.ts`): a kind, the tracker's
+>   whole fingerprint, is told once in ten minutes in an isolate or a page, and the next one told carries how many were
+>   kept quiet (`W-247` → `CL-213`, ADR-169 amended; `ME-283`: the door's bad-key line now reaches the log too).
+>   Forty failures of a kind were forty events, and are one.
+> - **Next task:** `W-246` (a new organisation whose answer was lost reads "that name is taken": the lookup on a
+>   23505 first, needing no migration). `W-229` waits on a slice of the workflow
 >   file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
 >   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).

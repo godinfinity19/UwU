@@ -19334,3 +19334,67 @@ entries:
       through resilientFetch, a marked database read leaving with its mark and Auth's route by four segments;
       fetch.test.ts 12 passed, with the door's and the publisher's suites 102.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · The error tracker hears one kind of trouble once in ten minutes, from the server too (W-247)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      One quiet window for both reporters, lib/observability/quiet.ts: a kind is told once in ten minutes in a page or
+      an isolate, the next one told carries how many were kept quiet, a window holds 200 kinds, and a clock that went
+      back tells again (ADR-169 amended, W-247 to CL-213).
+    why: >-
+      Eight server sites told the tracker every failure, so one outage of something every request uses would have been
+      an event per failing request; the browser already kept quiet, with a Map of its own and no ceiling, so one module
+      serves both and the count the window keeps tells a reader how much happened in between.
+    evidence: >-
+      server.test.ts went red with forty calls for forty failures of one kind, and passes with one call and quieted 39
+      on the next; client.ts now calls quietWindow instead of its own Map.
+  - kind: decision
+    what: >-
+      A kind is the tracker's whole fingerprint compared as JSON, not the site and its tags joined with spaces.
+    why: >-
+      The window must keep quiet exactly what the tracker files as one issue; tags that would read alike joined are two
+      issues in the tracker and stay two in the window.
+    evidence: >-
+      The test that sends kind "unreachable 507" and kind "unreachable" with status "507" expects two events; the
+      mutation that joins by spaces makes it red.
+  - kind: rejected
+    what: >-
+      A window across isolates (a Durable Object or a row for each kind), sampling the server's messages, windowing
+      warnings only, or leaving it to the tracker's own spike protection.
+    why: >-
+      Across isolates is exact but writes once for every failure on the path that is already failing; sampling drops a
+      rare kind as readily as a flood; an error floods as a warning does; and the tracker's protection caps what the
+      project takes without choosing which event is kept, and was not read for this account's plan.
+    evidence: >-
+      ADR-169's amendment of 2026-12-21.
+  - kind: rejected
+    what: >-
+      Having reportServerTrouble write the log line itself, so no site could forget it.
+    why: >-
+      Every site's test mocks the reporter and checks its own console call, and two sites write another line to the log
+      than the one they tell (publish.refused prefixes its line, source.stretch logs a conflict it never tells); the
+      change would touch eight sites and their tests for a guarantee the sites' tests can give one by one.
+    evidence: >-
+      app/src/lib/publishing/channels/shared.ts, app/src/app/api/clips/[run]/source/route.ts; ME-283's lesson.
+  - kind: mistake
+    what: >-
+      The hosting door I built under ADR-190 told the tracker that OPS_COMMAND_KEY holds no key it can take without
+      writing that line to the log, against the reporter's own word that the line is in the log either way.
+    why: >-
+      Its test mocked the reporter and never looked at the console, so nothing saw the missing line, and without a DSN
+      the failure left no trace at all; a site that tells the tracker writes its line itself, and its test checks both.
+    evidence: >-
+      ME-283; found counting the eight sites for W-247; the door's test went red on an empty log, and passes now.
+  - kind: measurement
+    what: >-
+      The tests, the mutations and the suites.
+    why: >-
+      A guard is trusted only once a test goes red when it is broken.
+    evidence: >-
+      Eight new tests (five for the window, three for the server) and two changed (the browser's and the door's), each
+      red before its code; twelve mutations, each landed, checked by diff and restored, twelve red. The whole app
+      suite 3,031 tests in 277 files passed; typecheck exit 0 and lint clean.
+```

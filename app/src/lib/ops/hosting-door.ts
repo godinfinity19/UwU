@@ -78,7 +78,9 @@ async function commandKey(): Promise<CryptoKey | null> {
   const key = await openCommandKey(text);
   if (!key && toldUnopened !== text) {
     toldUnopened = text;
-    reportServerTrouble('ops.hosting', '[ops.hosting] OPS_COMMAND_KEY holds no Ed25519 public key the door can take; it stays closed', 'error');
+    const line = '[ops.hosting] OPS_COMMAND_KEY holds no Ed25519 public key the door can take; it stays closed';
+    console.error(line);
+    reportServerTrouble('ops.hosting', line, 'error');
   }
   return key;
 }
