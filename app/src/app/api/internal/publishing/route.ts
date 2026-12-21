@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { isFailure } from '@/lib/action-result';
 import { getEncryptionKey } from '@/lib/env';
-import { isInternalCall } from '@/lib/live/internal';
+import { internalBody, isInternalCall } from '@/lib/live/internal';
 import { sweepKeptCovers } from '@/lib/publishing/cover-sweep';
 import { forgetFallenChannels } from '@/lib/publishing/freshness';
 import { refreshIdentities } from '@/lib/publishing/identity';
@@ -27,15 +27,6 @@ const bodySchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('start'), id: z.guid() }),
 ]);
 
-async function readBody(request: Request): Promise<unknown> {
-  try {
-    return await request.json();
-  } catch {
-    // not JSON: the schema refuses it below
-    return null;
-  }
-}
-
 const unavailable = (): Response => NextResponse.json({ error: 'unavailable' }, { status: 503 });
 
 export async function POST(request: Request): Promise<Response> {
@@ -43,7 +34,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!(await isInternalCall(request, new Uint8Array(getEncryptionKey())))) {
     return new Response('not found', { status: 404 });
   }
-  const parsed = bodySchema.safeParse(await readBody(request));
+  const parsed = bodySchema.safeParse(await internalBody(request));
   if (!parsed.success) return NextResponse.json({ error: 'invalid' }, { status: 400 });
 
   try {

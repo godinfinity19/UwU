@@ -5,7 +5,7 @@ import { isFailure } from '@/lib/action-result';
 import { advanceJob } from '@/lib/automation/conductor';
 import { planAutomation } from '@/lib/automation/watch';
 import { getEncryptionKey } from '@/lib/env';
-import { isInternalCall } from '@/lib/live/internal';
+import { internalBody, isInternalCall } from '@/lib/live/internal';
 
 /**
  * Full automation's minute (ADR-139), called by the Worker's own cron and queue handlers in process
@@ -21,15 +21,6 @@ const bodySchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('advance'), org: z.guid(), id: z.guid() }),
 ]);
 
-async function readBody(request: Request): Promise<unknown> {
-  try {
-    return await request.json();
-  } catch {
-    // not JSON: the schema refuses it below
-    return null;
-  }
-}
-
 const unavailable = (): Response => NextResponse.json({ error: 'unavailable' }, { status: 503 });
 
 export async function POST(request: Request): Promise<Response> {
@@ -37,7 +28,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!(await isInternalCall(request, new Uint8Array(getEncryptionKey())))) {
     return new Response('not found', { status: 404 });
   }
-  const parsed = bodySchema.safeParse(await readBody(request));
+  const parsed = bodySchema.safeParse(await internalBody(request));
   if (!parsed.success) return NextResponse.json({ error: 'invalid' }, { status: 400 });
 
   try {

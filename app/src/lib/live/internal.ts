@@ -34,6 +34,16 @@ export async function isInternalCall(request: Request, secret: Uint8Array): Prom
   return sameText(request.headers.get('authorization') ?? '', `Bearer ${await internalToken(secret)}`)
 }
 
+/** An internal call's body, null when it is not JSON: the route's own schema refuses it. */
+export async function internalBody(request: Request): Promise<unknown> {
+  try {
+    return await request.json()
+  } catch {
+    // the caller's schema refuses null, so what was not JSON is answered 400 there
+    return null
+  }
+}
+
 /**
  * A request from the Worker to the app's internal route, signed with the token. It is handed
  * to Next in process and never sent, so nothing adds a Host header for it; without one the
