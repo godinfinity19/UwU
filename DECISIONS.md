@@ -3188,3 +3188,60 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     install written as a compare-and-set (e); and (i), a misrouted revoke and its grant recorded at the same moment in
     two organisations, which pass each other's question.
   - Rollback: `drop table public.grant_events;` while nothing has been granted, then `git revert`.
+
+## ADR-190: Rust Ops reaches the hosting provider through one signed command to the product's adapter
+- Date: 2026-12-21
+- Status: accepted (the plan's own step: `docs/plans/2026-12-20-v5-rust.md` keeps the hosting port and the Contabo
+  adapter in TypeScript and has Rust Ops call them "through a private typed command"; ADR-178 names it the next slice;
+  ADR-186's serde, serde_json and HTTP client come in with it). Built on `claude/new-vision-rust`. The door stays closed
+  (404) until the owner sets Rust Ops' public key, and orders nothing until the four Contabo credentials exist (`W-31`).
+- Context: Rust Ops decides and journals (ADR-180, ADR-181); the product holds the provider's credentials and its one
+  adapter (ADR-081). A command that orders or ends a server costs money or cannot be taken back, so the wire between
+  them must be impossible to forge, impossible to repeat into a second order, and honest about an answer it lost.
+- Decision:
+  - **One door, `POST /api/ops/hosting` on the dashboard host** (`app/src/lib/ops/`), three commands in a strict
+    version 1 envelope of at most 2 KiB: `lookup` (an allocation), `create` and `cancel` (an allocation, its generation
+    and the attempt). The organisation, the product, the region and the server to end come from the database
+    (`ops_allocations`, `managed_servers`, the journal's accepted order), never from the request.
+  - **Signed with Ed25519 by Rust Ops**: the signature covers `uwu-ops-hosting/v1`, the moment in milliseconds and the
+    body; the Worker holds only the public key (`OPS_COMMAND_KEY`, empty means closed) and takes a moment within 60
+    seconds of its own. A replay inside the minute reaches the receipt below.
+  - **A receipt before the provider is called**: one statement in the database (`ops_dispatch_once`, migration `0035`)
+    finds the intent `reserved`, its lease running by the database's clock and its generation the allocation's
+    current one, and adds a row to `ops_dispatches` (one per intent; the server reads and adds, nothing else). A second
+    command for the same intent answers `unknown` and calls nothing (an Idempotent Receiver).
+  - **Create looks first**: the server is named `uwu-<allocation>`; one server under that name answers `accepted` with
+    its reference and orders nothing, more than one answers `unknown`. Cancel ends the server the journal's accepted
+    order names.
+  - **Every answer after the receipt is a 200**: `accepted` with the provider's reference, `refused` with a reason
+    (nothing was done), or `unknown` (the provider may have acted). The door answers 4xx only before the receipt. The
+    hosting port says `unknown` itself (`lib/hosting/port.ts`): a write that failed after it was sent, by the network,
+    an unreadable answer or a provider's 5xx.
+  - **Rust maps the wire to its port without guessing**: a 200 is read strictly; a 3xx or 4xx is `Refused`; a 5xx, an
+    unreadable 200 or a connection lost after the request left is `Lost`; a connection never made (no name, refused, a
+    connect timeout) is `Refused`. A lookup that is not a readable 200 is `Unreachable`. Two servers for one allocation
+    are a new lookup, `Several`, which the planner hands to a person.
+  - **`CommandProvider`** (`runtime/ops`, feature `command`): ureq 3.6 on native-tls with the system's roots, no proxy,
+    no redirect, bounded time, an answer read to 16 KiB at most; serde with unknown fields refused; the signing key
+    zeroized when dropped and never printed. An endpoint is `https://` or a loopback port, nothing else.
+  - **One set of fixtures for both languages** (`runtime/ops/tests/contract/hosting/`): RFC 8032's first key and a
+    request signed with it, and the valid and invalid requests and answers each side must read alike.
+- Alternatives considered:
+  - **A Rust adapter calling Contabo itself**: a second copy of the credentials on the company's host and two adapters
+    of one provider. The plan keeps one writer until a measurement asks for another.
+  - **HMAC with a shared secret**: both ends hold the secret, and `hmac` is not among the owner's six crates.
+    Ed25519 leaves the Worker a public key only, and `ed25519-dalek` is already in the lock.
+  - **Mutual TLS or an Access service token at the zone**: settings only the owner can make and nobody can test here;
+    either can stand in front of the signature later.
+  - **`/api/internal/*`**: the Worker refuses it from outside by design (ADR-091).
+  - **Storing the provider's answer in the receipt for a repeat**: a second door to write it once. A controller never
+    sends a write again (a lost answer is settled by a lookup), so a repeat is a replay or a bug, and `unknown` is its
+    true answer.
+  - **The lease and the generation checked in TypeScript**: two reads and the Worker's clock; the statement reads the
+    database's, as the journal's own doors do.
+  - **ureq's `native-tls` feature with its bundled roots**: `webpki-root-certs` is licensed CDLA-Permissive-2.0, outside
+    `runtime/deny.toml`; the host's roots are enough for Cloudflare's certificate.
+- Consequences:
+  - Found before the door was built: `requestEngine` sent every write up to six times (`BUG-64` → `CL-203`).
+  - Rollback: empty `OPS_COMMAND_KEY` closes the door; `git revert`; `drop table public.ops_dispatches` while it is
+    empty.
