@@ -11,6 +11,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **The push gate fails where git could not answer, in git's own words (`W-227` → `CL-206`).** Two of memory-check's
+  checks read git through a runner that answered nothing when git failed: SILENCE then called a memory file untouched
+  or caught up, and STALE MAP called the graph current (an empty HEAD passed its prefix test) or its code unchanged.
+  Each check's verdict is now a function with tests, `judgeSilence` and `judgeGraph`, handed the runner that throws;
+  a read that fails is a FAIL that quotes git (`unreadVerdict`, beside `attempt` and `reasonOf` in
+  `scripts/git-run.mjs`), and the swallowing runner is gone. Six tests were red first; two more run the whole gate
+  with git pointed at no repository, and the old gate is red on both (the graph's, in a clone that has a graph). Ten
+  deliberate breaks of eleven turned a test red; the eleventh, the graph handed a swallowing runner, still fails the
+  push, now in the wrong words.
 - **Rust Ops' runner reaches every allocation however long its work list (`W-241` → `CL-204`, ADR-191 amended).** A
   tick read the list from its start every time and stopped at 1,000 allocations, and the list's rows are never
   deleted, so once the servers ever made passed it, those after it by id were never stepped. A tick now reads on from

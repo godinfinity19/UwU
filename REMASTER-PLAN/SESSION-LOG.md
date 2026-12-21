@@ -18696,3 +18696,97 @@ entries:
       silent door read as refused 61 s. npm run runtime:test exit 0 with 218 tests and one ignored, clippy and
       rustfmt clean; npm run runtime:test:postgres exit 0 in 102 s with 73 Rust tests, the minute's test among them.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · The push gate fails where git could not answer (W-227)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Make SILENCE and STALE MAP functions with tests, judgeSilence in scripts/memory-silence.mjs and judgeGraph in
+      scripts/graph-stamp.mjs, hand them the runner that throws, and turn a read git refused into a FAIL that quotes
+      git, built by unreadVerdict beside attempt and reasonOf in scripts/git-run.mjs.
+    why: >-
+      A check that read nothing has checked nothing, as CL-200 settled for the skill gate; the two checks ran at import
+      time and wrote to one list, so no test could see a FAIL turned into a WARN, and the runner that answered an
+      empty string made an unread history look untouched and an unread HEAD look current.
+    evidence: >-
+      scripts/memory-check.mjs now hands gitOrThrow to both judges and the swallowing gitArgs is gone; ISSUES CL-206.
+  - kind: decision
+    what: >-
+      Move the logic into the two functions first with the swallow kept inside, then write the tests of failing reads,
+      then take the swallow out.
+    why: >-
+      A test written against a function that does not exist yet is red on an import error, not on the symptom, the
+      lesson of ME-273; moving first let six tests go red on their own assertions.
+    evidence: >-
+      The six reds before the fix were WARN for FAIL twice, undefined for FAIL three times and a detail without git's
+      words once; all sixteen new unit tests green after.
+  - kind: decision
+    what: >-
+      Drop the second half of the graph's prefix test, built.startsWith(head.slice(0, built.length)).
+    why: >-
+      For a forty-character HEAD it says what head.startsWith(built) says; it was true only for an empty HEAD, which
+      is the hole W-227 named.
+    evidence: >-
+      scripts/graph-stamp.mjs compareWithHead; mutation M5 brings it back with the swallow and turns two tests red.
+  - kind: decision
+    what: >-
+      Add two tests that run the whole gate with GIT_DIR pointed at a directory that holds no repository, and add
+      their file to npm run memory:test.
+    why: >-
+      The wiring is two lines that no unit test sees; GIT_DIR makes every read of git fail without touching a file,
+      so the gate reads this repository's records as the push does and only git is gone.
+    evidence: >-
+      scripts/memory-check.test.mjs; the gate from HEAD before this change is red on both.
+  - kind: rejected
+    what: >-
+      Assert in the whole-gate test that the graph's verdict is the one for git that could not answer.
+    why: >-
+      CI's clone has no graphify-out, so the gate says there is no graph before it reads git; the test asserts instead
+      that the graph is never passed in silence, which holds on both machines.
+    evidence: >-
+      The comment in .github/workflows/deploy.yml that the graph is gitignored; ISSUES ME-3.
+  - kind: rejected
+    what: >-
+      Name the git command that failed as the finding's fix.
+    why: >-
+      SILENCE's two reads sit inside codeCommitsSince, so naming the one that failed takes a recording runner or a
+      second result type, while git's own first line already names the object or the path it refused.
+    evidence: >-
+      unreadVerdict's fix asks to repair what git said and run npm run memory:strict again.
+  - kind: decision
+    what: >-
+      Leave FAKE DATE and DIRTY TREE on the old runner.
+    why: >-
+      Both are advisory; a git that cannot answer fails SILENCE, STALE MAP and the skill gate, so no push passes
+      because they read nothing.
+    evidence: >-
+      The whole gate by hand with GIT_DIR on no repository printed four FAILs and exited 1.
+  - kind: measurement
+    what: >-
+      The working tree's advisory check read the first line of git status without its leading space, so it lost the
+      first letter of that path; registered as BUG-65.
+    why: >-
+      The helper trims the whole output, and slice(3) then eats a letter of the first path; the check listed four
+      files where git status listed five, and called ISSUES.md, the first line, no memory update at all.
+    evidence: >-
+      node printed "M scripts/git-run.mjs" becoming "cripts/git-run.mjs"; ISSUES BUG-65.
+  - kind: measurement
+    what: >-
+      The skill gate called origin/main unknown when git could not look at all; registered as W-242.
+    why: >-
+      git rev-parse --verify --quiet answers 1 in silence for a missing ref, 128 with fatal for no repository, and a
+      runner whose git is missing throws ENOENT with no status; the gate read all three as the first.
+    evidence: >-
+      Probed by hand on a throwaway repository and with GIT_DIR on no repository; ISSUES W-242.
+  - kind: measurement
+    what: >-
+      The tests, the mutations and the gate.
+    why: >-
+      A guard is trusted only once a test goes red when it is broken.
+    evidence: >-
+      npm run memory:test 78 tests green. Eleven mutations by hand, each restored; ten red, from one to six failing
+      tests each; the eleventh, STALE MAP handed a swallowing runner, stays green because the judge then fails with
+      the commit called absent, so the push still stops and only the words are wrong.
+```

@@ -9,6 +9,7 @@
  *
  * No I/O of its own: memory-check hands in a git runner and the skill folders.
  */
+import { attempt, reasonOf } from './git-run.mjs'
 
 /** Commits authored before this were made before the rule; the last one of PR 130 is 08:13:48Z. */
 export const SKILL_GATE_SINCE = '2026-12-20T08:30:00Z'
@@ -127,23 +128,6 @@ export function judgeBranch(branch, known) {
     detail: `${shown.join('\n')}${more}`,
     fix: 'زوّد السطر `Skills: …` في الكوميت اللي لسه مااتدفعش (git commit --amend أو rebase)، بالمهارات اللي اتحمّلت فعلًا (CLAUDE.md §15).',
   }
-}
-
-/** What git answered, or what it threw: the parse stays outside, so a parse error is never worded as git's. */
-function attempt(run, args) {
-  try {
-    return { out: run(args) }
-  } catch (error) {
-    return { error }
-  }
-}
-
-/** Git's own first line when it wrote one, else what stopped the runner. */
-function reasonOf(error) {
-  const said = String(error?.stderr ?? '').trim().split('\n')[0]
-  if (said) return said
-  if (error?.code === 'ENOBUFS') return 'ENOBUFS (the log outgrew the buffer git is read with)'
-  return String(error?.code ?? error?.message ?? error).split('\n')[0]
 }
 
 function commitOf(record) {

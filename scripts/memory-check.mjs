@@ -38,8 +38,8 @@ import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { gitIn } from './git-run.mjs'
-import { graphedFiles } from './graph-stamp.mjs'
-import { codeCommitsSince } from './memory-silence.mjs'
+import { judgeGraph } from './graph-stamp.mjs'
+import { judgeSilence } from './memory-silence.mjs'
 import { lintSessionLog } from './session-log-lint.mjs'
 import { readBranch, judgeBranch } from './skill-gate.mjs'
 
@@ -61,40 +61,20 @@ const git = (cmd) => {
 }
 /** git with an argument list (scripts/git-run.mjs); throws when git fails. */
 const gitOrThrow = gitIn(ROOT)
-/** The same, answering '' when git failed: for the checks that read no answer as nothing to report. */
-const gitArgs = (args) => {
-  try {
-    return gitOrThrow(args)
-  } catch {
-    return ''
-  }
-}
 const read = (f) => (existsSync(resolve(ROOT, f)) ? readFileSync(resolve(ROOT, f), 'utf8') : null)
 
 const findings = []
 let extra = ''
 const add = (level, title, detail, fix) => findings.push({ level, title, detail, fix })
+/** A judge's verdict, when it has one (scripts/memory-silence.mjs, graph-stamp.mjs, skill-gate.mjs). */
+const addVerdict = (finding) => finding && add(finding.level, finding.title, finding.detail, finding.fix)
 
 // ─────────────────────────────────────────────────────────────
 // 1. SILENCE — code moved, memory did not
 // ─────────────────────────────────────────────────────────────
 function checkSilence(file, threshold) {
   // merges are not counted: they bring commits counted where they were made (scripts/memory-silence.mjs, CL-185)
-  const commits = codeCommitsSince(gitArgs, file, CODE_PATHS)
-  if (commits === null) {
-    add('WARN', `${file} — لم يُلمَس في أي كوميت`, 'لا تاريخ لهذا الملف في git.', `تتبّعه: git add ${file}`)
-    return
-  }
-  const n = commits.length
-  if (n === 0) return
-  const level = n > threshold ? 'FAIL' : 'WARN'
-  const subjects = commits.slice(0, 5)
-  add(
-    level,
-    `${file} متأخّر بـ${n} كوميت كود`,
-    `آخر تعديل عليه كان قبل:\n     ${subjects.join('\n     ')}${n > 5 ? `\n     … و${n - 5} غيرها` : ''}`,
-    `افتح ${file} وأضِف ما تغيّر — أو أغلِق بندًا برقم كوميته.`,
-  )
+  addVerdict(judgeSilence(gitOrThrow, file, threshold, CODE_PATHS))
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -156,34 +136,7 @@ function checkIssueCounts() {
 // 3. STALE MAP — Graphify built from an older commit
 // ─────────────────────────────────────────────────────────────
 function checkGraph() {
-  const report = read('graphify-out/GRAPH_REPORT.md')
-  if (!report) {
-    add('WARN', 'Graphify — لا يوجد رسم', 'graphify-out/GRAPH_REPORT.md غير موجود.', 'graphify build .')
-    return
-  }
-  const m = report.match(/Built from commit:\s*`?([0-9a-f]{6,40})`?/i)
-  if (!m) return add('WARN', 'Graphify — لا يمكن قراءة كوميت البناء', 'سطر «Built from commit» مفقود.', 'graphify update .')
-
-  const head = git('rev-parse HEAD')
-  const built = m[1]
-  if (head.startsWith(built) || built.startsWith(head.slice(0, built.length))) return
-  // `cat-file -t`, not `rev-parse <sha>^{commit}`: on Windows the shell is cmd.exe, where a caret escapes
-  if (git(`cat-file -t ${built}`) !== 'commit') {
-    return add('FAIL', 'Graphify — كوميت البناء مش في الريبو ده', `الرسم مبنيّ من ${built}، والكوميت ده مش موجود هنا.`, 'graphify update .')
-  }
-
-  // the snapshot the graph was built from against the one checked out, in the files `graphify update` reads: a commit
-  // of memory files, docs or pictures leaves it nothing to write, so its stamp could never reach that commit (ISSUES §3),
-  // and a merge of code the graph already read changes none of them
-  const changed = graphedFiles(git(`diff --name-only ${built} HEAD`).split('\n').filter(Boolean))
-  if (changed.length === 0) return
-  const behind = git(`rev-list ${built}..HEAD`).split('\n').filter(Boolean).length
-  add(
-    behind > 0 ? 'FAIL' : 'WARN',
-    `Graphify متأخّر بـ${behind} كوميت`,
-    `الرسم مبنيّ من ${built} · الرأس ${head.slice(0, 8)} · ${changed.length} ملف كود اتغيّر:\n     ${changed.slice(0, 5).join('\n     ')}${changed.length > 5 ? `\n     … و${changed.length - 5} غيرها` : ''}`,
-    'graphify update .  (تزايدي · بلا تكلفة API)',
-  )
+  addVerdict(judgeGraph(gitOrThrow, read('graphify-out/GRAPH_REPORT.md')))
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -255,8 +208,7 @@ function checkSkills() {
       .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
       .map((entry) => entry.name),
   )
-  const finding = judgeBranch(readBranch(gitOrThrow), known)
-  if (finding) add(finding.level, finding.title, finding.detail, finding.fix)
+  addVerdict(judgeBranch(readBranch(gitOrThrow), known))
 }
 
 // ─────────────────────────────────────────────────────────────

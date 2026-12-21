@@ -1,7 +1,7 @@
 /**
- * A throwaway git repository for the memory gate's tests (memory-silence, skill-gate). `run` is the runner the
- * modules under test take: an argument list in, git's output out, a throw when git fails. Git's output is answered,
- * never printed, so a test that expects git to fail stays quiet.
+ * A throwaway git repository for the memory gate's tests (memory-silence, graph-stamp, skill-gate). `run` is the
+ * runner the modules under test take: an argument list in, git's output out, a throw when git fails. Git's output is
+ * answered, never printed, so a test that expects git to fail stays quiet.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -44,4 +44,20 @@ function repoAt(dir) {
     run: (args) => git(...args),
     done: () => rmSync(dir, { recursive: true, force: true }),
   }
+}
+
+/** What a refused read says, as git's stderr. */
+export const REFUSAL = 'fatal: bad object 0123abcd\n'
+
+/**
+ * `run`, except that each read `isRefused` picks fails as git fails: a throw that carries git's exit status and the
+ * line it wrote. For the reads no repository can be made to refuse on its own.
+ *
+ * @param {(args: string[]) => string} run
+ * @param {(args: string[]) => boolean} isRefused
+ * @returns {(args: string[]) => string}
+ */
+export const refusing = (run, isRefused) => (args) => {
+  if (!isRefused(args)) return run(args)
+  throw Object.assign(new Error(`Command failed: git ${args.join(' ')}`), { status: 128, stderr: REFUSAL })
 }

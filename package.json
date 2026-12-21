@@ -19,7 +19,7 @@
     "scan:live": "trufflehog git file://. --only-verified --no-update",
     "memory": "node scripts/memory-check.mjs",
     "memory:strict": "node scripts/memory-check.mjs --strict",
-    "memory:test": "node --test scripts/session-log-lint.test.mjs scripts/graph-stamp.test.mjs scripts/memory-silence.test.mjs scripts/skill-gate.test.mjs scripts/runtime-deny.test.mjs",
+    "memory:test": "node --test scripts/session-log-lint.test.mjs scripts/graph-stamp.test.mjs scripts/memory-silence.test.mjs scripts/memory-check.test.mjs scripts/skill-gate.test.mjs scripts/runtime-deny.test.mjs",
     "batch": "node .agents/skills/anthropic-batch/scripts/batch.mjs",
     "batch:test": "node --test .agents/skills/anthropic-batch/scripts/batch-core.test.mjs",
     "egress": "node scripts/egress/egress.mjs",

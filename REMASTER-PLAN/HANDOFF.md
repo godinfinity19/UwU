@@ -12,11 +12,13 @@
 >   amended, `tests/postgres_faults.rs`; `ME-276`: the script now runs both Postgres files with `--no-fail-fast`).
 > - **Since (08:22 Cairo):** the command client's two limits are tried: a connect that never completes is refused at
 >   5 seconds, a door that never answers is lost at 60 (`W-234` → `CL-205`, ADR-190 amended; `ME-277`).
-> - **Next task:** `W-227`: `memory-check`'s other git reads come back empty when git fails, so two checks pass
->   unread; each check's verdict as a function with a test and its reads through `gitOrThrow`, as `CL-200` did for
->   the skill gate. Then `W-231` (a lookup that says a server was cancelled). At the owner's word only: `W-238` (an
->   orderly stop), `W-239` (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a
->   release build route).
+> - **Since (08:40 Cairo):** the push gate fails where git could not answer: SILENCE and STALE MAP are
+>   `judgeSilence` and `judgeGraph`, handed the runner that throws, and a refused read is a FAIL in git's words
+>   (`W-227` → `CL-206`). Found on the way: `BUG-65` (the working tree's check loses the first letter of its first
+>   path) and `W-242` (the skill gate calls origin/main unknown whatever git said).
+> - **Next task:** `W-242`, then `BUG-65`, each red first. Then `W-231` (a lookup that says a server was
+>   cancelled). At the owner's word only: `W-238` (an orderly stop), `W-239` (wiping the transient secrets), `W-240`
+>   (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** `0033` in production (د-٦٤) and the decision on `0034` (د-٦٥); later د-٦٦, the Rust Ops
 >   host: `0035` and `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.
 > - **Before every commit:** as in the block below; `npm run runtime:test:postgres` also builds `uwu-ops` and runs it
