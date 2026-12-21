@@ -722,8 +722,8 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 ## Done log (newest first)
 - **2026-12-22 — A clip is published off one of our servers only under that server's lease, on `claude/new-vision-rust`
   (`W-220` (٣), the publishing doors → `CL-229`, ADR-199 amended; `BUG-68` → `CL-230`; not merged, switched off).**
-  `publishFrom` (`lib/publishing/publisher.ts`) takes one lease for a press, for an automation's step (its timeline
-  moves inside it) and for a publication whose time has come, and hands out the only way to publish. On a server being
+  `publishFrom` (`lib/publishing/publisher.ts`) takes one lease for a press and for an automation's step (its
+  timeline moves inside it) and hands out the only way to publish; a publication whose time has come takes its own. On a server being
   handed over a press is refused and writes nothing; a step and a held publication wait an hour and ask again. A
   finished job no longer keeps the word of a failure that passed. 29 guards broken once, by a script the repository now
   keeps (`npm run guards:break`). The branch also carries `BUG-67`'s fix from PR #129's. Next: the freeze in the Worker's

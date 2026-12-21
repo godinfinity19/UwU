@@ -148,8 +148,8 @@
 >   start outside it, and `src/test/start-journal.ts` plays the journal's doors in a test.
 > - **Since (01:27 Cairo, 2026-12-22):** publishing's doors take the lease too (`CL-229`, ADR-199 amended, no migration):
 >   `publishFrom(from, sends)` in `app/src/lib/publishing/publisher.ts` hands out the one way to publish, under one lease
->   of kind `publication`; `publishTo` is private. `publishClip`, the conductor's `scheduleStep`, `scheduleClips` and a
->   publication whose time has come (`sendClaimed`) go through it. A held publication waits an hour and asks again, with
+>   of kind `publication`; `publishTo` is private. `publishClip`, the conductor's `scheduleStep` and
+>   `scheduleClips` go through it; a publication whose time has come takes its own lease in `sendClaimed`. A held publication waits an hour and asks again, with
 >   no limit, and keeps its cover; `clip-fetch.ts` takes no lease, so the drain must wait for the server's `uploading`
 >   and `processing` publications. An outcome nobody can vouch for is `unsettled`, and its lease stays unknown.
 >   `npm run guards:break <plan.json>` breaks a change's guards in copies of the tree; its plan is an array of

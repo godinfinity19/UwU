@@ -111,8 +111,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Added
 - **A clip is published off one of our servers only under that server's lease (`W-220` (٣) → `CL-229`, ADR-199 amended;
-  switched off until `OPS_START_FENCE` is `1`).** The send by hand, an automation's timeline of stories or clips, and a
-  publication whose time has come go through `publishFrom` (`lib/publishing/publisher.ts`). A server being handed over
+  switched off until `OPS_START_FENCE` is `1`).** The send by hand and an automation's timeline of stories or clips go
+  through `publishFrom` (`lib/publishing/publisher.ts`); a publication whose time has come takes its own lease there. A server being handed over
   publishes nothing: a press is refused, an automation's step and a held publication wait an hour and ask again.
 - **`npm run guards:break <plan.json>` breaks each guard of a change once and reads its tests' verdict (`ME-299`).** In
   copies of the working tree, three at a time, judged by vitest's exit code and its JSON count: 30 guards in 35 seconds.

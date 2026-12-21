@@ -4255,7 +4255,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Amendment (2026-12-22, `CL-229`): **a clip is published only through a lease: `publishFrom` in
   `app/src/lib/publishing/publisher.ts` hands out the one way to publish.** Publishing reads a clip off the server, so
   a clip half read when its owner takes the server is a post nobody can finish. `publishTo` is private now, and a caller
-  gets it as an argument of the function it hands to `publishFrom`.
+  gets it as an argument of the function it hands to `publishFrom`. A publication whose time has come is a row already
+  claimed, sent inside the same file, and takes its own lease there (`sendClaimed`).
   1. **One lease for a request or a step, not one for each account or clip.** The clips of one press, or of one
      automation's step, leave one server together, and the lease covers the claims and the sends: a held server leaves
      no row behind it, of a clip for later too.
