@@ -18443,3 +18443,35 @@ entries:
       runtime/ops/src/program.rs, program/settings.rs and program/log.rs; the 649 code lines compared as a multiset
       before and after; npm run runtime:test 203 tests and runtime:test:postgres green again after the move.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · Review of the runner's work list after its push
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      The runner reads its work list from the start in server-id order up to 1,000 allocations and steps none past
+      them, and ended allocations it has retired still count toward that ceiling.
+    why: >-
+      I limited the read before taking out what is done and gave the list no cursor that wraps, although the commit
+      that wrote the read names uwu-data-jobs, whose rules say both; the earlier entry of this session that one loop
+      and one schedule are enough for thousands was not counted, and the pace allows about 750 allocations rechecked
+      every 15 minutes.
+    evidence: >-
+      ME-275; W-241; runtime/ops/src/runner.rs read_work; runtime/ops/src/postgres.rs DESIRES; commit 7a7daed7.
+  - kind: decision
+    what: >-
+      Register the ceiling as W-241 and fix it in the next slice, before W-219 items three and four.
+    why: >-
+      No allocation exists and 0036 is applied nowhere, so nothing is harmed today; the fix is internal to code this
+      thread owns and needs no word from the owner, and it is cheapest before anything runs.
+    evidence: >-
+      ISSUES W-241 and its proposed fix.
+  - kind: measurement
+    what: >-
+      The TypeScript gates on 02e180de, which slice two's SQL tests had touched without a recorded run.
+    why: >-
+      Nothing is called passing without its run.
+    evidence: >-
+      npm test exit 0 with 274 files and 3005 tests; npm run typecheck exit 0; npm run lint with no warnings or errors.
+```
