@@ -19510,3 +19510,51 @@ entries:
       typecheck exit 0 and lint clean after the change; the key's rules stay under org-request.test.ts, since the
       component has no test of its own.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · The last-owner guard is not the only refusal, so the promised account erasure is filed (W-228, PRD-61)
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      With the last-owner guard fixed on PGlite (a membership whose organization no longer stands may go), deleting an
+      organization the product made still fails, with 23001 at profiles_org_fk.
+    why: >-
+      Twenty-two tables of the first schema refer to organizations with ON DELETE RESTRICT (profiles, settings and
+      content_profile, which every organization has a row in, and nineteen from the clip era), and three refuse by
+      design (grant_events, ops_allocations, ops_dispatches). W-228 named the guard alone.
+    evidence: >-
+      A probe on the SQL harness with every migration listed each foreign key to organizations and its delete action;
+      the guard's four cases passed with the fix, and the deletion of a signed-up person's organization answered 23001.
+  - kind: decision
+    what: >-
+      The guard's fix is not shipped alone as migration 0038; it goes with the first slice of the account erasure
+      (PRD-61), and W-228 keeps the tested design.
+    why: >-
+      Alone it changes nothing anyone can do, since no organization the product made can be deleted after it either,
+      and it would be one more migration for the owner to apply with nothing to show; with the erasure it is one
+      migration and one check.
+    evidence: >-
+      W-228's row, its evidence of 2026-12-21.
+  - kind: decision
+    what: >-
+      Filed PRD-61 (the data-deletion page and the privacy policy promise to erase an account and all of its data
+      within 30 days, and nothing tested does it) and asked the owner by card whether to build the erasure next;
+      recommended, and begun on while the card waits.
+    why: >-
+      The first request would stop at a database refusal whose only way around today is turning a guard off by hand, a
+      security setting; and Rust Ops cannot run before the owner's steps in OWNER_TASKS د-٦٦ anyway.
+    evidence: >-
+      app/src/app/(site)/data-deletion/page.tsx section 3; the card of 2026-12-21.
+  - kind: rejected
+    what: >-
+      A SQL runbook the owner pastes for each request, turning every RESTRICT foreign key into CASCADE, or detecting the
+      cascade in the guard by pg_trigger_depth.
+    why: >-
+      A pasted runbook orders deletes by hand and skips the platforms' revokes and the covers kept in Storage, which
+      only the product's own disconnect does; CASCADE on twenty-five tables would also take the rights record and the
+      ops tables that are meant to keep an organization; and a trigger depth above one also lets the account's own
+      deletion through, which is the owner's decision.
+    evidence: >-
+      PRD-61's row; the guard's test that keeps the last owner's account.
+```

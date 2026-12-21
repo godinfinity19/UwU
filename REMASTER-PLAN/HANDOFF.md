@@ -50,14 +50,18 @@
 >   second (`W-246` → `CL-214`, ADR-194; `ME-284`, `ME-285`). Without `0037` the action asks the unkeyed function once and logs
 >   it; both go with `W-248`. Twenty presses at once under one key make one organization (race J in
 >   `scripts/sql-race/ops-journal.sh`).
-> - **Next task:** `W-228`'s first half (the last-owner guard refuses an organization's own deletion, since the
->   cascade takes its owner's membership with it: let it through when the organization itself is going, with a SQL
->   test for both cases; what becomes of an organization whose last owner deletes their account is the owner's
->   product decision). On the Rust Ops side, `W-245` (past about 750 allocations the recheck stretches). `W-229`
->   waits on a slice of the workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
+> - **Since (12:06 Cairo):** `W-228`'s guard fix works on PGlite, and an organization the product made still cannot be
+>   deleted after it: 22 tables refuse with RESTRICT (`profiles`, `settings`, `content_profile` and nineteen from the
+>   clip era). The promised account erasure is filed as `PRD-61`, with a card to the owner on building it next.
+> - **Next task:** `PRD-61`'s first slice, on the recommended option while the card waits: the database's part of the
+>   erasure, the guard's fix from `W-228` and a server-only function that erases an organization whose one member
+>   asks, with its rows in the RESTRICT tables, refusing while the rights record or a server allocation holds it;
+>   then the server action and the `/platform` tool. On the Rust Ops side, `W-245` (past about 750 allocations the
+>   recheck stretches). `W-229` waits on a slice of the workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
 >   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
-> - **Waits on the owner:** `0033` in production (د-٦٤) and the decision on `0034` (د-٦٥); `0037` (د-٦٧, a new
+> - **Waits on the owner:** the card on building the account erasure next (`PRD-61`); `0033` in production (د-٦٤)
+>   and the decision on `0034` (د-٦٥); `0037` (د-٦٧, a new
 >   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
 >   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.
 > - **Before every commit:** as in the block below; `npm run runtime:test:postgres` also builds `uwu-ops` and runs it
