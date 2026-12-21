@@ -20,6 +20,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **The runner's work list on Postgres (ADR-191, migration `0036`, applied nowhere).** `ops_desires` holds what the
+  product wants of each allocation, `running` or `ended`, written only through `ops_desire` and only under the
+  generation its writer saw: a stale or a later one writes nothing, and a server outside the journal or another
+  organization's reads `unadopted`. The door locks the allocation row first, as every door of the journal does, so a
+  desired state that arrives during an advance waits and reads `stale` (a new race in `npm run runtime:test:postgres`).
+  Rust Ops reads the table as `uwu_ops` and the server reads it; neither writes it, and only the tables' owner calls the
+  door until the product's writer comes with a spending cap (`W-236`). `PostgresJournal` lists it in keyset pages, held
+  to the same seven rules as the memory journal. 12 tests on PGlite, the owner's check `supabase/checks/after-0036.sql`
+  (seven columns, five tests), the seven rules on PostgreSQL 16; 16 of 17 guards of the migration and the lock and
+  four guards of the query each turned a test red when broken (the one left is the same number by construction).
 - **Rust Ops' runner (ADR-191).** `Runner` (`runtime/ops/src/runner.rs`) reads the work list, each allocation in the
   journal with the desired state the product wrote for it (`Desires`, in pages of 500 by id, at most
   `max_allocations`), and steps each one that is due with `reconcile`, oldest due first and once a tick, at most 50

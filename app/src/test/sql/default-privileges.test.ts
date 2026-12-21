@@ -11,17 +11,19 @@ import { freshDatabase } from './harness'
  */
 
 /**
- * Journals of orders and their authority (0033, ADR-180), the record of grant events (0034, ADR-189) and the receipts
- * of the orders passed to a provider (0035, ADR-190): even the server may not erase them.
+ * Journals of orders and their authority (0033, ADR-180), the record of grant events (0034, ADR-189), the receipts
+ * of the orders passed to a provider (0035, ADR-190) and what the product wants of each server (0036, ADR-191): even
+ * the server may not erase them.
  */
-const KEPT_FOR_GOOD = ['grant_events', 'ops_allocations', 'ops_dispatches', 'ops_intents'] as const
+const KEPT_FOR_GOOD = ['grant_events', 'ops_allocations', 'ops_desires', 'ops_dispatches', 'ops_intents'] as const
 
 /**
  * Journals the server only reads, written only through their functions, which check a claim, a lease or the journal
- * before they write: Rust Ops' own role writes the journal (0033, W-223), and the server adds a receipt only through
- * `ops_dispatch_once` (0035, ADR-190). A direct write would pass every guard the functions hold.
+ * before they write: Rust Ops' own role writes the journal (0033, W-223), the server adds a receipt only through
+ * `ops_dispatch_once` (0035, ADR-190), and a desired state is written only through `ops_desire`, by its owner until the
+ * product's writer comes (0036, W-236). A direct write would pass every guard the functions hold.
  */
-const WRITTEN_THROUGH_DOORS = ['ops_allocations', 'ops_dispatches', 'ops_intents'] as const
+const WRITTEN_THROUGH_DOORS = ['ops_allocations', 'ops_desires', 'ops_dispatches', 'ops_intents'] as const
 
 /**
  * Records the server only adds to (0034, ADR-189): a grant event is a fact at the time it was recorded, so a refund

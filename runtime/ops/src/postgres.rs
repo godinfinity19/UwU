@@ -1,5 +1,6 @@
 //! The journal on Postgres (ADR-188): one read and migration `0033`'s five doors, called as Rust Ops' own role,
-//! `uwu_ops`, which may do nothing else.
+//! `uwu_ops`, which may do nothing else, and the runner's work list, the desired states of migration `0036` (ADR-191),
+//! which that role only reads.
 //!
 //! The port stays synchronous, since the controller takes one step at a time: the journal owns a runtime for its one
 //! connection and blocks on each call, so it answers a caller on an async runtime's thread with a refusal instead.
@@ -31,10 +32,10 @@ use tokio_postgres::{Client, Config, Error, NoTls, Row, Socket};
 
 use crate::clock::{At, OnJournal};
 use crate::journal::{
-    check_holder, check_lease, check_outcome, check_reservation, snapshot, Attempt, AttemptState, Holder, Journal,
-    JournalFault, Reservation, Settle, Snapshot, Ticket,
+    check_holder, check_lease, check_outcome, check_reservation, snapshot, Attempt, AttemptState, Desires, Holder,
+    Journal, JournalFault, Reservation, Settle, Snapshot, Ticket,
 };
-use crate::state::{AllocationId, CommandKind, Generation, Intent};
+use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
 
 /// The longest one call may take, its connection included when it makes one.
 const CALL_LIMIT: Duration = Duration::from_secs(15);
@@ -66,6 +67,14 @@ const RESERVE: &str =
     "select verdict, intent_id, claim_version from public.ops_reserve($1::text::uuid, $2, $3, $4, $5, $6)";
 const SETTLE: &str = "select public.ops_settle($1, $2, $3, $4)";
 const RECLAIM: &str = "select public.ops_reclaim($1, $2, $3)";
+
+/// One page of the work list: the desired states in their servers' order, after the one named when one is. A server's id
+/// is compared as a uuid, whose order is that of the lowercase text Postgres spells it in.
+const DESIRES: &str = "select d.server_id::text, d.generation, d.desired
+   from public.ops_desires d
+  where $1::text is null or d.server_id > $1::text::uuid
+  order by d.server_id
+  limit $2";
 
 /// What the journal's own rules refuse, by the database's code: a caller's bug, never a race. Every other failure (a
 /// connection lost, a lock not granted in time, a statement cancelled) is the journal being unavailable.
@@ -368,6 +377,19 @@ where
     }
 }
 
+impl<T> Desires for PostgresJournal<T>
+where
+    T: MakeTlsConnect<Socket> + Clone,
+    T::Stream: Send + 'static,
+{
+    fn desires(&mut self, after: Option<&AllocationId>, limit: usize) -> Result<Vec<Desired>, JournalFault> {
+        let after = after.map(|allocation| allocation.0.as_str());
+        let limit = signed(u64::try_from(limit).unwrap_or(u64::MAX))?;
+        let rows = self.call(DESIRES, &[(&after, Type::TEXT), (&limit, Type::INT8)])?;
+        rows.iter().map(desired_in).collect()
+    }
+}
+
 /// `block_on` panics on a thread that is running an async runtime; the journal answers instead.
 fn outside_a_runtime() -> Result<(), JournalFault> {
     match Handle::try_current() {
@@ -452,6 +474,23 @@ fn generation_in(rows: &[Row]) -> Result<Option<Generation>, JournalFault> {
     column::<Option<i64>>(row, 0)?
         .map(|generation| unsigned(generation).map(Generation))
         .transpose()
+}
+
+fn desired_in(row: &Row) -> Result<Desired, JournalFault> {
+    Ok(Desired {
+        allocation: AllocationId(column(row, 0)?),
+        generation: Generation(unsigned(column(row, 1)?)?),
+        state: desired_state_of(column(row, 2)?)?,
+    })
+}
+
+/// `ops_desires.desired`'s words.
+fn desired_state_of(word: &str) -> Result<DesiredState, JournalFault> {
+    match word {
+        "running" => Ok(DesiredState::Running),
+        "ended" => Ok(DesiredState::Ended),
+        _ => Err(JournalFault::Unavailable),
+    }
 }
 
 /// A value read that is not what the journal's own columns hold means the journal is not the one this code knows.

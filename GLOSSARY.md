@@ -92,6 +92,10 @@ _Avoid_: provider (that word belongs to capability slots)
 One server slot an organization holds, ordered once and ended once; products are installed onto it and share it while it has room.
 _Avoid_: subscription, plan (a server is not a product)
 
+**Desired state**:
+What the product wants of an allocation, a server running or no server. It holds only while the management it was decided under lasts: once the server passes to self-managed mode, or back, it is decided again.
+_Avoid_: wish, target status, order (an order is what the provider is asked for)
+
 **Room**:
 What is left of an allocation's processor, memory, scratch space and simultaneous stages after the products installed on it; a product fits only where every one of them has room.
 _Avoid_: quota, capacity plan

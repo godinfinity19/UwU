@@ -316,6 +316,59 @@ describe('the owner’s check after 0035, the hosting door’s receipts (ADR-190
   }, 120_000)
 })
 
+describe('the owner’s check after 0036, what the product wants of each server (ADR-191)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0036.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const DOOR = 'public.ops_desire(uuid, uuid, bigint, text)'
+
+  it('reads true in every column once 0036 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.values(verdict)).toHaveLength(7)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0036 has run', async () => {
+    const verdict = await verdictOf(async () => undefined, '0035_ops_dispatches.sql')
+    expect(Object.values(verdict)).toHaveLength(7)
+    expect(Object.values(verdict).every((value) => value === false)).toBe(true)
+  }, 60_000)
+
+  it('names a door that runs as its caller, or that a key may call', async () => {
+    const invoker = await verdictOf((db) => db.exec(`alter function ${DOOR} security invoker`))
+    expect(invoker['the door runs as its owner']).toBe(false)
+    const server = await verdictOf((db) => db.exec(`grant execute on function ${DOOR} to service_role`))
+    expect(server['only the owner calls the door, by hand']).toBe(false)
+    const ops = await verdictOf((db) => db.exec(`grant execute on function ${DOOR} to uwu_ops`))
+    expect(ops['only the owner calls the door, by hand']).toBe(false)
+  }, 180_000)
+
+  it('names a server or a Rust Ops that may write a desired state by hand, a Rust Ops that reads none, and a client that reads one', async () => {
+    const server = await verdictOf((db) => db.exec('grant update on public.ops_desires to service_role'))
+    expect(server['the server reads the desired states and writes none']).toBe(false)
+    const ops = await verdictOf((db) => db.exec('grant insert on public.ops_desires to uwu_ops'))
+    expect(ops['Rust Ops reads every desired state and writes none']).toBe(false)
+    const blind = await verdictOf((db) => db.exec('drop policy ops_desires_read_by_ops on public.ops_desires'))
+    expect(blind['Rust Ops reads every desired state and writes none']).toBe(false)
+    const reader = await verdictOf((db) => db.exec('grant select on public.ops_desires to authenticated'))
+    expect(reader['no client touches the desired states']).toBe(false)
+  }, 240_000)
+
+  it('names a desired state that may outlive its server’s allocation', async () => {
+    const cascade = await verdictOf((db) =>
+      db.exec(`alter table public.ops_desires drop constraint ops_desires_allocation;
+        alter table public.ops_desires add constraint ops_desires_allocation foreign key (server_id, org_id)
+          references public.ops_allocations (server_id, org_id) on delete cascade`),
+    )
+    expect(cascade['a desired state is kept with its server\'s allocation']).toBe(false)
+  }, 60_000)
+})
+
 describe('every owner’s check', () => {
   // Postgres cuts a name past 63 bytes with a notice alone, so a longer column reads under another name (ME-265)
   it('names each column in 63 bytes at most', () => {

@@ -2,11 +2,12 @@
 # The ops journal's races (migration 0033, ADR-180), on a real Postgres with many sessions.
 #
 # PGlite, which runs src/test/sql, has one session, so two transactions never interleave there. This boots a
-# throwaway Postgres cluster under /tmp, applies the harness's Supabase baseline and every migration, and runs five
+# throwaway Postgres cluster under /tmp, applies the harness's Supabase baseline and every migration, and runs six
 # races whose answers depend on the journal's locks, every door called as the role that calls it in production: Rust
-# Ops' own (W-223), or the product's server for the hosting door's receipt (0035). Each was seen to fail with the
-# allocation locks taken out (W-218): B then reserved under a dead generation, C reserved a second order after an
-# accepted one, and E dispatched an order under a generation an advance was moving on from.
+# Ops' own (W-223), the product's server for the hosting door's receipt (0035), or the tables' owner for a desired
+# state (0036, W-236). Each was seen to fail with the allocation locks taken out (W-218): B then reserved under a dead
+# generation, C reserved a second order after an accepted one, E dispatched an order under a generation an advance was
+# moving on from, and F wrote a desired state under it.
 #
 # Then Rust Ops' own adapter (ADR-188) runs the journal's contract on the same cluster, signed in as `uwu_ops`, through
 # its socket and again over TLS, with what only a real database shows: a connection that drops, a lock another session
@@ -110,7 +111,15 @@ sleep 0.4
 expect "E receipt during an advance" "$("${P[@]}" -c "$S select verdict from public.ops_dispatch_once('$s', 1, 'create', 1)")" "stale"
 wait
 
-# F: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
+# F: an advance holds its transaction open; a desired state under the old generation arrives meanwhile (0036). The
+# door is the owner's alone for now, as this connection is.
+s=$(server)
+"${P[@]}" -c "$O begin; select public.ops_advance('$s', 1); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+expect "F desired state during an advance" "$("${P[@]}" -c "select public.ops_desire(s.id, s.org_id, 1, 'running') from public.managed_servers s where s.id = '$s'")" "stale"
+wait
+
+# G: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
 # The test process takes the run's root as its system roots too (`SSL_CERT_FILE`, which OpenSSL and native-tls read),
 # so a journal that consulted the system's roots would let a certificate through that its own root did not sign.
 "${P[@]}" -c "alter role uwu_ops login" >/dev/null

@@ -3330,3 +3330,31 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Not built yet: the work list on Postgres, the program that runs the runner (its configuration, its key, its clock
     checked against the door's, its logs) and a stop that waits for the step in flight (`W-219`).
   - Rollback: the runner runs nowhere; `git revert`.
+- **Amended 2026-12-21 (the work list on Postgres, migration `0036`): the desired states have a table of their own,
+  written only through a door that locks the allocation first.** `ops_desires` holds one row per allocation:
+  `server_id` its key and `org_id` beside it, the pair a foreign key to `ops_allocations` that restricts its delete;
+  the `generation` it was written under and `desired` (`running` or `ended`), both checked by the table; and when it
+  was written. `ops_desire(server, org, seen, desired)` locks the allocation row `for no key update`, as every door of
+  the journal does, then answers `unadopted` for a server not in the journal under that organization (a caller learns
+  nothing of another organization's servers), `stale` when the server's generation is not the one the caller saw,
+  later or earlier (a desired state cannot wait here for an authority it was not written for), and otherwise writes
+  over the row and answers `written`. Rust Ops reads the table as `uwu_ops` (a select policy, as 0033's tables) and
+  writes nothing; the server reads it; no role but the tables' owner calls the door, by hand, until the product's
+  writer comes with the purchase flow and a cap on what it may spend (`W-236`). `PostgresJournal` implements `Desires`
+  with one keyset query (`server_id > $1`, ordered by `server_id`, `limit $2`); a uuid's order is that of the
+  lowercase text Postgres spells it in, so the runner's ids keep the table's order.
+  - Rejected: columns on `ops_allocations` (that row is Rust Ops' through its doors, a second writer would take its
+    lock for every write, and its trigger stamps `moved_at` on every update, so a desired state would read as a move of
+    the authority); EXECUTE for `service_role` now (the Worker's key would order paid servers with nothing to cap it);
+    `uwu_ops` writing its own work (an executor that chose its work would be its own authority); a door that adopts as
+    it writes (a desired state for a server the journal had not taken would carry no generation its writer saw).
+  - Held by 12 tests on PGlite (`app/src/test/sql/ops-desires.test.ts`), the owner's check after 0036 (seven columns,
+    each false before it and when its guard is broken), the seven work-list rules on PostgreSQL 16 through the adapter
+    as `uwu_ops`, and a race: an advance holds its transaction while a desired state under the old generation arrives,
+    which waits for it and reads `stale` (with the lock taken out it was `written`). Of 17 guards of the migration
+    broken once on PGlite, 16 turned a test red; the one that did not stores the generation the caller saw instead of
+    the current one, the same number once the compare-and-set has passed. The lock and four guards of the query, broken
+    on Postgres, each turned a test red.
+  - Expand only and applied nowhere: in production only at the owner's word, after 0033 and with
+    `supabase/checks/after-0036.sql`. Undo: `drop function public.ops_desire(uuid, uuid, bigint, text); drop table
+    public.ops_desires;`.

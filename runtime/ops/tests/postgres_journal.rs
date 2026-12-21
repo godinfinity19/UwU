@@ -1,7 +1,8 @@
 //! The journal's contract (`tests/contract`) on Postgres with migration 0033 applied (ADR-188), as Rust Ops' own role,
 //! through a Unix socket and again over TLS with the server's certificate checked, and what only a real database
 //! shows: settings that would reach it over the network without a checked certificate, a connection that drops, a
-//! lock another session holds, and controllers that reserve the same intent at once.
+//! lock another session holds, and controllers that reserve the same intent at once. The work list's contract
+//! (`tests/desires`) runs on the same database with migration 0036 (ADR-191).
 //!
 //! `scripts/sql-race/ops-journal.sh` runs them: it boots a throwaway cluster and names its socket folder and database
 //! in `UWU_OPS_TEST_DATABASE`; its TCP address, which takes TLS only, in `UWU_OPS_TEST_TLS_DATABASE`; the root that
@@ -11,20 +12,23 @@
 
 #[macro_use]
 mod contract;
+#[macro_use]
+mod desires;
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
 use contract::{Bench, LEASE};
+use desires::DesiresBench;
 use postgres_native_tls::MakeTlsConnector;
 use tokio::runtime::{Builder, Runtime};
 use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::types::ToSql;
 use tokio_postgres::{Client, NoTls, Socket};
 use uwu_ops::{
-    AllocationId, At, CommandKind, Generation, Holder, Intent, Journal, JournalFault, OnJournal, PostgresJournal,
-    Reservation,
+    AllocationId, At, CommandKind, DesireWritten, DesiredState, Desires, Generation, Holder, Intent, Journal,
+    JournalFault, OnJournal, PostgresJournal, Reservation,
 };
 
 /// A root certificate whose key was thrown away when it was made (2026-12-21): it parses, and signs nothing.
@@ -197,6 +201,65 @@ where
 }
 
 journal_contract!(postgres());
+
+/// The work list on Postgres: Rust Ops lists it as `uwu_ops`, and a desired state is written through `ops_desire` as the
+/// tables' owner, the door's one caller until the product's writer comes (W-236).
+struct PgDesires {
+    journal: PostgresJournal<NoTls>,
+    admin: Admin,
+}
+
+fn postgres_desires() -> PgDesires {
+    PgDesires {
+        journal: journal("ops-desires"),
+        admin: Admin::connect(),
+    }
+}
+
+impl DesiresBench for PgDesires {
+    type Store = PostgresJournal<NoTls>;
+
+    fn store(&mut self) -> &mut PostgresJournal<NoTls> {
+        &mut self.journal
+    }
+
+    fn adopt(&mut self) -> AllocationId {
+        let server = self.admin.server();
+        assert_eq!(self.journal.adopt(&server), Ok(Some(Generation(1))));
+        server
+    }
+
+    fn stranger(&mut self) -> AllocationId {
+        self.admin.server()
+    }
+
+    /// Under the server's own organization, as the product's writer will name it.
+    fn desire(&mut self, allocation: &AllocationId, seen: Generation, state: DesiredState) -> DesireWritten {
+        let seen = i64::try_from(seen.0).unwrap_or(i64::MAX);
+        let word = match state {
+            DesiredState::Running => "running",
+            DesiredState::Ended => "ended",
+        };
+        let verdict = self.admin.text(
+            "select public.ops_desire(s.id, s.org_id, $2, $3) from public.managed_servers s where s.id = $1::text::uuid",
+            &[&allocation.0, &seen, &word],
+        );
+        match verdict.as_str() {
+            "written" => DesireWritten::Written,
+            "stale" => DesireWritten::Stale,
+            "unadopted" => DesireWritten::Unadopted,
+            other => panic!("ops_desire answered {other}"),
+        }
+    }
+
+    fn advance(&mut self, allocation: &AllocationId, seen: Generation) -> Option<Generation> {
+        self.journal
+            .advance(allocation, seen)
+            .unwrap_or_else(|fault| panic!("advance: {fault:?}"))
+    }
+}
+
+desires_contract!(postgres_desires());
 
 /// The same rules with every call over TLS, the server's certificate checked against the root it was given.
 mod over_tls {
@@ -390,6 +453,10 @@ fn knows_no_server_it_does_not_hold_and_refuses_a_name_that_is_not_a_servers_id(
     assert_eq!(journal.adopt(&stranger), Ok(None));
     assert!(matches!(
         journal.read(&AllocationId("server-1".into())),
+        Err(JournalFault::Refused(_))
+    ));
+    assert!(matches!(
+        journal.desires(Some(&AllocationId("server-1".into())), 10),
         Err(JournalFault::Refused(_))
     ));
 }

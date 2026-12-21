@@ -260,6 +260,7 @@ describe('who holds the journal', () => {
     expect(doors.rows.map((d) => d.name)).toEqual([
       'ops_adopt',
       'ops_advance',
+      'ops_desire',
       'ops_dispatch_once',
       'ops_generation_only_grows',
       'ops_reclaim',
@@ -326,6 +327,7 @@ describe('who holds the journal', () => {
     )
     expect(tables.rows).toEqual([
       { name: 'ops_allocations', reads: true, writes: false },
+      { name: 'ops_desires', reads: true, writes: false },
       { name: 'ops_intents', reads: true, writes: false },
     ])
     const doors = await db.query<{ name: string }>(

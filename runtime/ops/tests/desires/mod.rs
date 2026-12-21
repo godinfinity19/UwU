@@ -1,4 +1,4 @@
-//! The work list's rules at its port (`Desires`, ADR-191), the same as `app/src/test/sql/ops-desire.test.ts` holds for
+//! The work list's rules at its port (`Desires`, ADR-191), the same as `app/src/test/sql/ops-desires.test.ts` holds for
 //! migration 0036's door. Each rule is one function over a `DesiresBench`, and `desires_contract!` runs every one on an
 //! adapter: `tests/journal.rs` on the memory journal, `tests/postgres_journal.rs` on Postgres. A rule holds whatever
 //! else the store lists, since the Postgres one is shared by every test of its run.
