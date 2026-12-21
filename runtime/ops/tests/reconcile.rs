@@ -3,7 +3,8 @@
 
 use uwu_ops::{
     reconcile, AllocationId, Answer, At, CommandKind, Controller, Decision, Desired, DesiredState, FakeProvider,
-    Faults, Generation, Holder, Intent, ManualClock, MemoryJournal, Policy, ReviewReason, Step, Written,
+    Faults, Generation, Holder, Intent, Lookup, ManualClock, MemoryJournal, Policy, Provider, ReviewReason, Step,
+    Unreachable, Written,
 };
 
 const START: u64 = 1_797_750_000_000;
@@ -292,4 +293,38 @@ fn never_orders_again_in_a_generation_whose_order_was_accepted() {
     let after = rig.step(&a, DesiredState::Running);
     assert!(matches!(after, Step::Planned(Decision::WaitUntil { .. })));
     assert_eq!(rig.provider.orders(&server()), 1);
+}
+
+/// A provider whose lookup finds two servers under one allocation, and that counts what it is sent.
+struct TwoServers {
+    sent: usize,
+}
+
+impl Provider for TwoServers {
+    fn lookup(&mut self, _: &AllocationId) -> Result<Lookup, Unreachable> {
+        Ok(Lookup::Several)
+    }
+
+    fn send(&mut self, _: &Intent) -> Answer {
+        self.sent += 1;
+        Answer::Refused
+    }
+}
+
+#[test]
+fn sends_nothing_and_asks_a_person_when_one_allocation_has_two_servers() {
+    for state in [DesiredState::Running, DesiredState::Ended] {
+        let clock = ManualClock::starting_at(START);
+        let mut journal = MemoryJournal::new(clock.clone());
+        journal.adopt(&server());
+        let mut provider = TwoServers { sent: 0 };
+        let desired = Desired {
+            allocation: server(),
+            generation: Generation(1),
+            state,
+        };
+        let step = reconcile(&desired, &mut journal, &mut provider, &controller("a"), At::from_ms(START));
+        assert_eq!(step, Step::Planned(Decision::NeedsReview(ReviewReason::SeveralServers)));
+        assert_eq!(provider.sent, 0);
+    }
 }

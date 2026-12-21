@@ -34,6 +34,8 @@ pub enum ReviewReason {
     ProviderFailed,
     /// The server is stopped though it should run; starting it is not a command this controller has.
     ServerStopped,
+    /// The provider holds more than one server for the allocation; ending the wrong one cannot be taken back.
+    SeveralServers,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,6 +83,7 @@ fn command_for(
     now: At<OnController>,
 ) -> ControlFlow<Decision, CommandKind> {
     let decided = match (state, observed) {
+        (_, Observed::Several) => Decision::NeedsReview(ReviewReason::SeveralServers),
         (_, Observed::Server(ServerStatus::NeedsAction)) => Decision::NeedsReview(ReviewReason::ProviderNeedsAction),
         (_, Observed::Server(ServerStatus::Failed)) => Decision::NeedsReview(ReviewReason::ProviderFailed),
         (DesiredState::Running, Observed::Server(ServerStatus::Running)) => Decision::Converged,

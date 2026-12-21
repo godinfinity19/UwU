@@ -78,6 +78,7 @@ pub fn reconcile<J: Journal, P: Provider>(
     let observed = match lookup {
         Lookup::Nothing => Observed::NoServer,
         Lookup::Server { status, .. } => Observed::Server(status),
+        Lookup::Several => Observed::Several,
     };
     match plan(desired, snapshot.generation, observed, &snapshot.last, &me.policy, now) {
         Decision::Send(intent) => send(intent, journal, provider, me),

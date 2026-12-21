@@ -15,6 +15,9 @@ pub enum Lookup {
         reference: ProviderRef,
         status: ServerStatus,
     },
+    /// More than one server answers to the allocation: an order went twice, or a person made one by hand. Which to
+    /// keep is a person's call.
+    Several,
 }
 
 /// How the provider answered a command.

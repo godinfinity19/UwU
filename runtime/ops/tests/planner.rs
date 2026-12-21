@@ -368,3 +368,11 @@ fn stops_at_the_journals_last_attempt_whatever_the_policy_allows() {
         Decision::NeedsReview(ReviewReason::AttemptsSpent(CommandKind::Create))
     );
 }
+
+#[test]
+fn hands_two_servers_for_one_allocation_to_a_person_whatever_is_wanted() {
+    for state in [DesiredState::Running, DesiredState::Ended] {
+        let decision = plan(&desired(state), Generation(4), Observed::Several, &[], &POLICY, NOW);
+        assert_eq!(decision, Decision::NeedsReview(ReviewReason::SeveralServers));
+    }
+}

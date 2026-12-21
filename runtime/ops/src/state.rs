@@ -46,6 +46,8 @@ pub enum Observed {
     /// The provider holds no server for this allocation, as far as a correlated lookup can tell.
     NoServer,
     Server(ServerStatus),
+    /// More than one server answers to the allocation.
+    Several,
 }
 
 /// A provider command: both cost money or cannot be taken back, so both are issued once per intent.
