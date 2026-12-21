@@ -1,5 +1,23 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
+> ## Update, 2026-12-21 (05:20 Cairo) — V6 on `claude/new-vision-rust`, read this first if you continue it
+>
+> - **State:** `claude/new-vision-rust` at `f4f7338`, pushed, stacked on PR #130's branch; not merged, nothing
+>   deployed. What is built and why: `ROADMAP.md` (Current focus, its V6 bullet; the task log; the Done log) and
+>   ADR-180…ADR-190. What is open: `ISSUES.md`, `W-218`…`W-235`.
+> - **Next task:** Rust Ops' runner, `W-219` item (٥): a binary that loads the key, the journal and the door's address
+>   and reconciles each allocation on a clock, measuring its clock against the door's before its first command (item
+>   (٨)). Build it against `runtime/ops/tests/door` and `MemoryJournal`, then the local Postgres of
+>   `npm run runtime:test:postgres`; no real call.
+> - **Waits on the owner:** `0033` in production (د-٦٤) and the decision on running `0034` with it (د-٦٥); later
+>   د-٦٦ (Rust Ops' key, then `0035`).
+> - **Before every commit:** `npm run runtime:test` (it names the `command` feature), `npm run runtime:test:postgres`
+>   when the journal changes, `npm run typecheck` when TypeScript changes; the push gate runs neither (`W-235`).
+>   `graphify update .` after the last code commit, before the push (`ME-129`); a push the gate refuses is fixed, never
+>   retried (`ME-264`).
+> - **Bounds:** no subagents (ADR-176); no production write or migration, purchase, deletion or real provider call
+>   without the owner's word; no crate beyond ADR-186's six and what ADR-187 and ADR-188 record.
+
 > ## Update, 2026-12-20 — read this before anything below
 >
 > **The work is handed to a new agent, possibly on a teammate's Claude account.**
