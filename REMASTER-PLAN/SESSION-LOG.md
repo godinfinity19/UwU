@@ -18824,3 +18824,47 @@ entries:
       mutations by hand, each restored and each red: every failure read as a missing main, none read so, git's words
       dropped, and any status read as a missing main.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · The working tree's warning reads every changed path whole (BUG-65)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Read the edited files by name alone, NUL-separated, tracked ones with git diff --name-only -z HEAD and new ones
+      with git ls-files -z --others --exclude-standard, instead of parsing git status --porcelain.
+    why: >-
+      Every runner the gate has trims git's answer, and a porcelain line opens with a space when a file is edited and
+      not staged, so the first line lost its space and then, through slice(3), a letter of its path; names alone have
+      no column to lose and no quoting to undo.
+    evidence: >-
+      scripts/memory-silence.mjs judgeDirtyTree; node printed "M scripts/git-run.mjs" becoming "cripts/git-run.mjs".
+  - kind: rejected
+    what: >-
+      Change the helper's trim to trimEnd and leave the check where it was.
+    why: >-
+      One word would have fixed the read, but the check ran at import time with no seam, so nothing could go red if
+      the trim came back; the fix is held by a test only as a function.
+    evidence: >-
+      The same reason as CL-200 and CL-206.
+  - kind: decision
+    what: >-
+      Put judgeDirtyTree in scripts/memory-silence.mjs beside judgeSilence, and make a list git refused a warning in
+      git's words rather than a failure.
+    why: >-
+      Both answer whether code moved without its memory, one for commits and one for the working tree; the check is
+      advisory, so its own failure to read stays advisory, while a git that cannot answer already fails the strict
+      checks.
+    evidence: >-
+      The unlisted verdict in scripts/memory-silence.mjs; the whole gate with GIT_DIR on no repository fails four
+      ways.
+  - kind: measurement
+    what: >-
+      The tests and the mutations.
+    why: >-
+      A guard is trusted only once a test goes red when it is broken.
+    evidence: >-
+      Six tests, three red first on their assertions (a lone code edit unwarned, a memory file listed first not
+      counted, a refused list read as clean); npm run memory:test 86 tests green. Six mutations by hand, each restored
+      and each red. The gate on this tree stopped warning about ROADMAP.md, which it had been reading as OADMAP.md.
+```

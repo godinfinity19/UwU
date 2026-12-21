@@ -1,4 +1,4 @@
-import { unreadVerdict } from './git-run.mjs'
+import { attempt, reasonOf, unreadVerdict } from './git-run.mjs'
 
 /**
  * The code commits made since a memory file was last touched: what memory-check's SILENCE counts.
@@ -53,3 +53,44 @@ export function judgeSilence(run, file, threshold, paths) {
     fix: `افتح ${file} وأضِف ما تغيّر — أو أغلِق بندًا برقم كوميته.`,
   }
 }
+
+/** How many of the uncommitted code files the warning lists by name. */
+const FILES_SHOWN = 4
+
+/**
+ * DIRTY TREE's advisory verdict: a WARN when code is edited and not committed while no memory file is, else null.
+ *
+ * The edited files are read by name alone, NUL-separated, each tracked one against HEAD and each new one not ignored:
+ * a runner trims git's answer, and `git status --porcelain` opens a line with a space that trim takes, with a letter
+ * of the first path after it (BUG-65). Git that could not list them is said, as a warning like the check itself.
+ *
+ * @param {(args: string[]) => string} run runs git with an argument list and answers its output; throws when git fails
+ * @param {string[]} paths the paths whose files count as code
+ * @param {string[]} memoryFiles the memory files, from the repository's top
+ * @returns {{ level: 'WARN', title: string, detail: string, fix: string } | null}
+ */
+export function judgeDirtyTree(run, paths, memoryFiles) {
+  const tracked = attempt(run, ['diff', '--name-only', '-z', 'HEAD'])
+  if ('error' in tracked) return unlisted(tracked.error)
+  const added = attempt(run, ['ls-files', '-z', '--others', '--exclude-standard'])
+  if ('error' in added) return unlisted(added.error)
+  const changed = [...namesOf(tracked.out), ...namesOf(added.out)]
+  const code = changed.filter((path) => paths.some((prefix) => path.startsWith(prefix)))
+  if (code.length === 0 || changed.some((path) => memoryFiles.includes(path))) return null
+  const more = code.length > FILES_SHOWN ? ' …' : ''
+  return {
+    level: 'WARN',
+    title: 'تعديلات كود غير مكوميتة بلا أي تحديث ذاكرة',
+    detail: `${code.length} ملف: ${code.slice(0, FILES_SHOWN).join(' · ')}${more}`,
+    fix: 'قبل الكوميت: هل هذا التغيير يفتح بندًا أو يغلقه؟',
+  }
+}
+
+const namesOf = (text) => text.split('\0').filter(Boolean)
+
+const unlisted = (error) => ({
+  level: 'WARN',
+  title: 'الشجرة — git ماقالش إيه اللي اتعدّل',
+  detail: `git: ${reasonOf(error)}`,
+  fix: 'git status',
+})

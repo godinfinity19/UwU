@@ -11,6 +11,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **The push gate's working-tree warning reads every changed path whole (`BUG-65` → `CL-208`).** It trimmed the
+  whole of `git status --porcelain`, so the first line lost its leading space and then a letter of its path: a lone
+  edited code file went unwarned, and a memory file listed first was not counted, so the warning fired with the
+  records already updated. The check is now `judgeDirtyTree` beside `judgeSilence`, reading names alone,
+  NUL-separated (tracked files against HEAD, new files not ignored), through the runner that throws; a list git
+  refused is a warning in git's words. Three of six tests red first, six mutations red.
 - **The skill gate says why it could not look for main, in git's words (`W-242` → `CL-207`).** It called
   origin/main unknown in this clone whatever stopped `git rev-parse --verify --quiet origin/main`, and its fix, a
   fetch, then failed with the real reason. Only exit status 1, which git gives in silence for a missing name, now

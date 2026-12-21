@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url'
 
 import { gitIn } from './git-run.mjs'
 import { judgeGraph } from './graph-stamp.mjs'
-import { judgeSilence } from './memory-silence.mjs'
+import { judgeDirtyTree, judgeSilence } from './memory-silence.mjs'
 import { lintSessionLog } from './session-log-lint.mjs'
 import { readBranch, judgeBranch } from './skill-gate.mjs'
 
@@ -48,6 +48,9 @@ const STRICT = process.argv.includes('--strict')
 
 /** Paths whose movement obliges a memory update. */
 const CODE_PATHS = ['app/', 'supabase/', 'scripts/', '.github/']
+
+/** The memory files whose edit answers code edited beside it. */
+const MEMORY_FILES = ['ISSUES.md', 'CHANGELOG.md', 'DECISIONS.md', 'ROADMAP.md']
 
 /** How many code commits may pass before an un-updated memory file is a failure. */
 const THRESHOLD = { ISSUES: 3, CHANGELOG: 3 }
@@ -167,19 +170,7 @@ function checkDate() {
 // 5. UNCOMMITTED CODE without memory in the same working tree
 // ─────────────────────────────────────────────────────────────
 function checkWorkingTree() {
-  const dirty = git('status --porcelain').split('\n').filter(Boolean)
-  if (!dirty.length) return
-  const paths = dirty.map((l) => l.slice(3).replace(/^"|"$/g, ''))
-  const codeDirty = paths.filter((p) => CODE_PATHS.some((c) => p.startsWith(c)))
-  const memDirty = paths.some((p) => ['ISSUES.md', 'CHANGELOG.md', 'DECISIONS.md', 'ROADMAP.md'].includes(p))
-  if (codeDirty.length && !memDirty) {
-    add(
-      'WARN',
-      'تعديلات كود غير مكوميتة بلا أي تحديث ذاكرة',
-      `${codeDirty.length} ملف: ${codeDirty.slice(0, 4).join(' · ')}${codeDirty.length > 4 ? ' …' : ''}`,
-      'قبل الكوميت: هل هذا التغيير يفتح بندًا أو يغلقه؟',
-    )
-  }
+  addVerdict(judgeDirtyTree(gitOrThrow, CODE_PATHS, MEMORY_FILES))
 }
 
 // ─────────────────────────────────────────────────────────────

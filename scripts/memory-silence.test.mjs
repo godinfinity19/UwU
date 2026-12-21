@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
-import { codeCommitsSince, judgeSilence } from './memory-silence.mjs'
+import { codeCommitsSince, judgeDirtyTree, judgeSilence } from './memory-silence.mjs'
 import { REFUSAL, refusing, throwawayRepo } from './throwaway-repo.mjs'
 
 const repo = () => throwawayRepo('memory-silence')
@@ -121,6 +123,80 @@ test('git that could not list the commits since the last touch fails the gate, n
     const finding = judgeSilence(run, 'ISSUES.md', 3, ['app/'])
     assert.equal(finding?.level, 'FAIL')
     assert.match(finding.detail, new RegExp(REFUSAL.trim()))
+  } finally {
+    r.done()
+  }
+})
+
+const MEMORY = ['ISSUES.md', 'CHANGELOG.md']
+
+/** A repository with one code file and one memory file committed, and nothing else yet. */
+function committedTree() {
+  const r = repo()
+  r.commit('base', { 'app/a.ts': '0', 'ISSUES.md': 'a', 'docs/x.md': 'a' })
+  return r
+}
+
+/** Writes files into the working tree without staging them. */
+const edit = (r, files) => {
+  for (const [path, text] of Object.entries(files)) writeFileSync(join(r.dir, path), text)
+}
+
+test('a clean working tree has nothing to say', () => {
+  const r = committedTree()
+  try {
+    assert.equal(judgeDirtyTree(r.run, ['app/'], MEMORY), null)
+  } finally {
+    r.done()
+  }
+})
+
+test('one code file edited and nothing else is a warning that names it (BUG-65)', () => {
+  const r = committedTree()
+  try {
+    edit(r, { 'app/a.ts': '1' })
+    assert.equal(judgeDirtyTree(r.run, ['app/'], MEMORY)?.detail, '1 ملف: app/a.ts')
+  } finally {
+    r.done()
+  }
+})
+
+test('a memory file edited beside the code answers it, wherever it sorts (BUG-65)', () => {
+  const r = committedTree()
+  try {
+    edit(r, { 'ISSUES.md': 'b', 'app/a.ts': '1' })
+    assert.equal(judgeDirtyTree(r.run, ['app/'], MEMORY), null)
+  } finally {
+    r.done()
+  }
+})
+
+test('a new code file not yet added is code edited too', () => {
+  const r = committedTree()
+  try {
+    edit(r, { 'app/new.ts': '1' })
+    assert.equal(judgeDirtyTree(r.run, ['app/'], MEMORY)?.detail, '1 ملف: app/new.ts')
+  } finally {
+    r.done()
+  }
+})
+
+test('files edited outside the code paths have nothing to say', () => {
+  const r = committedTree()
+  try {
+    edit(r, { 'docs/x.md': 'b' })
+    assert.equal(judgeDirtyTree(r.run, ['app/'], MEMORY), null)
+  } finally {
+    r.done()
+  }
+})
+
+test('git that could not list either part of the working tree is a warning in its words, never a clean tree', () => {
+  const r = committedTree()
+  try {
+    edit(r, { 'app/a.ts': '1' })
+    const said = ['diff', 'ls-files'].map((read) => judgeDirtyTree(refusing(r.run, (args) => args[0] === read), ['app/'], MEMORY)?.detail)
+    assert.deepEqual(said, [`git: ${REFUSAL.trim()}`, `git: ${REFUSAL.trim()}`])
   } finally {
     r.done()
   }

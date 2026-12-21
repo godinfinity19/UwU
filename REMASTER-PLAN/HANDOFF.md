@@ -18,9 +18,12 @@
 >   path) and `W-242` (the skill gate calls origin/main unknown whatever git said).
 > - **Since (08:42 Cairo):** the skill gate says in git's words why it could not look for main; only git's
 >   silent exit 1 reads as an unknown main (`W-242` → `CL-207`).
-> - **Next task:** `BUG-65`, red first. Then `W-231` (a lookup that says a server was
->   cancelled). At the owner's word only: `W-238` (an orderly stop), `W-239` (wiping the transient secrets), `W-240`
->   (an alert for what needs a person), `W-237` (a release build route).
+> - **Since (08:46 Cairo):** the working tree's warning reads every changed path whole, by name and
+>   NUL-separated (`BUG-65` → `CL-208`); of memory-check's git reads only FAKE DATE's and the header's still answer
+>   nothing when git fails, both advisory.
+> - **Next task:** `W-231` (a lookup that says a server was cancelled). At the owner's word only: `W-238` (an
+>   orderly stop), `W-239` (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a
+>   release build route).
 > - **Waits on the owner:** `0033` in production (د-٦٤) and the decision on `0034` (د-٦٥); later د-٦٦, the Rust Ops
 >   host: `0035` and `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.
 > - **Before every commit:** as in the block below; `npm run runtime:test:postgres` also builds `uwu-ops` and runs it
