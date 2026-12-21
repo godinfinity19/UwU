@@ -3474,3 +3474,31 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Not built: an alert for what needs a person (`W-240`); wiping the transient copies of the secrets (`W-239`).
   - Rollback: nothing runs anywhere; `git revert`. On a host, `systemctl disable --now uwu-ops`: the journal keeps the
     work, and leases end by themselves.
+- **Amended 2026-12-21 (`W-219` items 3 and 4): a journal that did not answer says why, in a word.**
+  `JournalFault::Unavailable` carried nothing, so a `journal_down` step, a `list_unread` tick and the `unavailable`
+  line at the start could not say whether the database was out of reach, refused TLS, held a row, cancelled a
+  statement or broke during a call.
+  - **`Unavailable(Unanswered)`**: `connect`, `tls`, `call_limit`, `statement_limit`, `lock_limit`, `lost`, `database`
+    with its SQLSTATE (`DatabaseCode`, kept only as five digits and capital letters), `unreadable` and `local`. The
+    Postgres adapter names it from tokio-postgres' error alone: a database's error by its code (the journal's refusals
+    first, then the two limits of `SESSION_LIMITS`, `57014` and `55P03`, then any other code as itself); a connection
+    never made by whether the TLS library's error is its source; a call whose connection broke as `lost`; a call past
+    `CALL_LIMIT` as `call_limit`; an answer the journal's columns do not hold as `unreadable`.
+  - **The fault travels whole**: `Step::JournalDown`, `Written::JournalDown` and `Stop::ListUnread` carry it, and a
+    line that names one adds `fault` (`unavailable` or `refused`), `why` (the word, or the refusal's sentence) and
+    `sqlstate`. The database's and the network's messages never reach a line: they may name a host or an address.
+  - **The limits are tested on PostgreSQL 16** (`tests/postgres_faults.rs`): a statement past 5 seconds is cancelled
+    and its connection kept; a call on a path to the database that stalls gives up at 15 seconds, its connection
+    closed and the next call made on a new one; a connection cut during a call is `lost` at once; an error outside the
+    journal's rules is named by its code.
+  - Alternatives considered (amendment):
+    - **The database's message in the line**: Postgres' and the network's words can carry a host, an address or a
+      value from the call, and the server translates them (`lc_messages`).
+    - **A sentence for each fault (`Unavailable(&'static str)`)**: no code to search by, and nothing a test or an
+      alert can match without reading words.
+    - **Logging inside the adapter**: the journal is a library under the runner, and the program owns the log.
+  - Consequences (amendment): `npm run runtime:test` 217 tests and `npm run runtime:test:postgres` 72, four of them
+    new on faults. Of 25 guards broken once, 25 turned a test red, once the race script ran its two Postgres test
+    targets with `--no-fail-fast` (ISSUES `ME-276`). Known limits: a server that declines TLS and a database that asks
+    for a password the journal was not handed both read `connect`, since tokio-postgres gives neither a type of its
+    own; a statement a person cancels reads `statement_limit`, since Postgres gives both one code.

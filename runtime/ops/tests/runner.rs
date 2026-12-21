@@ -10,8 +10,8 @@ use std::rc::Rc;
 use uwu_ops::{
     AllocationId, Answer, At, Controller, Decision, Desired, DesiredState, Desires, FakeProvider, Faults, Generation,
     Holder, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal, OnController, OnJournal, Pace, Policy,
-    Provider, Reservation, Runner, Settle, Snapshot, SplitMix64, Step, Stepped, Stop, Tick, Ticket, Unreachable,
-    Written,
+    Provider, Reservation, Runner, Settle, Snapshot, SplitMix64, Step, Stepped, Stop, Tick, Ticket, Unanswered,
+    Unreachable, Written,
 };
 
 const START_MS: u64 = 1_797_750_000_000;
@@ -378,7 +378,7 @@ impl Desires for Listing {
     fn desires(&mut self, after: Option<&AllocationId>, limit: usize) -> Result<Vec<Desired>, JournalFault> {
         self.reads += 1;
         if self.unreadable {
-            return Err(JournalFault::Unavailable);
+            return Err(UNREAD);
         }
         let mut listed = self.journal.desires(after, usize::MAX)?;
         listed.retain(|d| !self.hidden.contains(&d.allocation));
@@ -386,6 +386,9 @@ impl Desires for Listing {
         Ok(listed)
     }
 }
+
+/// Why `Listing` could not read its work list, as the tick must say it.
+const UNREAD: JournalFault = JournalFault::Unavailable(Unanswered::Connect);
 
 fn listing(world: &mut World) -> Listing {
     Listing {
@@ -416,7 +419,7 @@ fn pauses_when_the_work_list_cannot_be_read() {
         .tick(&mut store, &mut world.provider, || now(&clock), go_on);
     assert_eq!(
         (tick.steps.len(), tick.stop, tick.listed),
-        (0, Some(Stop::ListUnread), 0)
+        (0, Some(Stop::ListUnread(UNREAD)), 0)
     );
     assert!(tick.next >= started.after(POLICY.first_wait_ms), "{tick:?}");
     // woken early, it does not ask the database again before the pause ends

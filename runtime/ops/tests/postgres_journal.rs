@@ -29,7 +29,7 @@ use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::{NoTls, Socket};
 use uwu_ops::{
     AllocationId, At, CommandKind, DesireWritten, DesiredState, Desires, Generation, Holder, Intent, Journal,
-    JournalFault, JournalPassword, OnJournal, PostgresJournal, Reservation,
+    JournalFault, JournalPassword, OnJournal, PostgresJournal, Reservation, Unanswered,
 };
 
 /// A root certificate whose key was thrown away when it was made (2026-12-21): it parses, and signs nothing.
@@ -282,7 +282,7 @@ fn lets_a_checked_connection_try_the_network() {
         PARSE_ONLY_ROOT.as_bytes(),
     )
     .map(|_| ());
-    assert_eq!(answer, Err(JournalFault::Unavailable));
+    assert_eq!(answer, Err(JournalFault::Unavailable(Unanswered::Connect)));
 }
 
 #[test]
@@ -311,7 +311,8 @@ fn never_speaks_without_tls_to_a_server_that_refuses_it() {
         PARSE_ONLY_ROOT.as_bytes(),
     )
     .map(|_| ());
-    assert_eq!(answer, Err(JournalFault::Unavailable));
+    // tokio-postgres says a server that declines TLS in words of its own, not the TLS library's: a connection refused
+    assert_eq!(answer, Err(JournalFault::Unavailable(Unanswered::Connect)));
     let (request, after) = heard.join().unwrap_or_else(|_| panic!("the listener panicked"));
     // SSLRequest: a length of 8, then the code 80877103
     assert_eq!(request, [0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f]);
@@ -332,7 +333,7 @@ fn gives_up_on_a_database_that_never_answers() {
         PARSE_ONLY_ROOT.as_bytes(),
     )
     .map(|_| ());
-    assert_eq!(answer, Err(JournalFault::Unavailable));
+    assert_eq!(answer, Err(JournalFault::Unavailable(Unanswered::CallLimit)));
     assert!(started.elapsed() < Duration::from_secs(20), "{:?}", started.elapsed());
 }
 
@@ -362,7 +363,7 @@ fn refuses_a_certificate_another_root_signed() {
         &root("UWU_OPS_TEST_OTHER_ROOT"),
     )
     .map(|_| ());
-    assert_eq!(answer, Err(JournalFault::Unavailable));
+    assert_eq!(answer, Err(JournalFault::Unavailable(Unanswered::Tls)));
 }
 
 #[test]
@@ -373,7 +374,7 @@ fn refuses_a_certificate_issued_to_another_name() {
         &root("UWU_OPS_TEST_ROOT"),
     )
     .map(|_| ());
-    assert_eq!(answer, Err(JournalFault::Unavailable));
+    assert_eq!(answer, Err(JournalFault::Unavailable(Unanswered::Tls)));
 }
 
 #[test]
@@ -476,7 +477,7 @@ fn signs_in_with_the_password_it_is_handed_and_with_no_other() {
         &root("UWU_OPS_TEST_ROOT"),
     )
     .map(|_| ());
-    assert_eq!(unsigned, Err(JournalFault::Unavailable));
+    assert_eq!(unsigned, Err(JournalFault::Unavailable(Unanswered::Connect)));
     let mut journal = verified("ops-right-password");
     assert_eq!(journal.read(&admin.server()), Ok(None));
 }
@@ -527,7 +528,7 @@ fn connects_again_after_its_connection_drops() {
     );
     let first = journal.read(&server);
     assert!(
-        matches!(first, Ok(Some(_)) | Err(JournalFault::Unavailable)),
+        matches!(first, Ok(Some(_)) | Err(JournalFault::Unavailable(_))),
         "{first:?}"
     );
     let second = journal.read(&server);
@@ -553,7 +554,7 @@ fn answers_unavailable_while_another_session_holds_the_server() {
     };
     let started = Instant::now();
     let blocked = journal.reserve(&wanted, &Holder("ops-a".into()), LEASE);
-    assert_eq!(blocked, Err(JournalFault::Unavailable));
+    assert_eq!(blocked, Err(JournalFault::Unavailable(Unanswered::LockLimit)));
     // the lock's own limit, before the statement's (5 seconds) or the call's (15)
     assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
     admin.run("commit", &[]);

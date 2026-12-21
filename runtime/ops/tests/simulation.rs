@@ -17,7 +17,7 @@ use std::rc::Rc;
 use uwu_ops::{
     reconcile, AllocationId, Answer, At, Controller, Decision, Desired, DesiredState, FakeProvider, Faults, Generation,
     Holder, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal, OnController, OnJournal, Policy,
-    Provider, Reservation, Settle, Snapshot, SplitMix64, Step, Ticket, Unreachable, Written,
+    Provider, Reservation, Settle, Snapshot, SplitMix64, Step, Ticket, Unanswered, Unreachable, Written,
 };
 
 const SEEDS: u64 = 400;
@@ -134,7 +134,7 @@ impl Journal for Link {
     fn settle(&mut self, ticket: Ticket, outcome: Settle) -> Result<bool, JournalFault> {
         self.let_a_rival_in();
         if self.rng.borrow_mut().chance(self.deaths) {
-            return Err(JournalFault::Unavailable);
+            return Err(JournalFault::Unavailable(Unanswered::Lost));
         }
         self.journal.borrow_mut().settle(ticket, outcome)
     }
@@ -290,7 +290,7 @@ impl World {
             Step::Sent { answer, written, .. } => {
                 seen.lost += u32::from(*answer == Answer::Lost);
                 seen.fenced += u32::from(*written == Written::Fenced);
-                if *written == Written::JournalDown {
+                if matches!(written, Written::JournalDown(_)) {
                     // the process died before its write: a new one starts under a new name
                     seen.deaths += 1;
                     self.lives += 1;

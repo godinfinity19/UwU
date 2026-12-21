@@ -8,7 +8,8 @@
 //! A call is bounded (`CALL_LIMIT`), its statement and its wait for a row lock more tightly (`SESSION_LIMITS`), and it
 //! is never repeated here: a fault is the caller's to retry after reading the journal again, since a write whose
 //! answer was lost may have happened. A connection the database ended, or one left behind by a call that ran out of
-//! time, is made again by the next call.
+//! time, is made again by the next call. A fault names its cause in a word of the journal's (`Unanswered`) and the
+//! database's code, never in the database's or the network's words, which may name a host or an address.
 //!
 //! There are two ways in. `connect_verified` reaches the database over TLS only, whatever the settings say of
 //! `sslmode`, and checks the server's certificate against the one root it is given and the host the settings name,
@@ -34,8 +35,8 @@ use tokio_postgres::{Client, Config, Error, NoTls, Row, Socket};
 
 use crate::clock::{At, OnJournal};
 use crate::journal::{
-    check_holder, check_lease, check_outcome, check_reservation, snapshot, Attempt, AttemptState, Desires, Holder,
-    Journal, JournalFault, Reservation, Settle, Snapshot, Ticket,
+    check_holder, check_lease, check_outcome, check_reservation, snapshot, Attempt, AttemptState, DatabaseCode,
+    Desires, Holder, Journal, JournalFault, Reservation, Settle, Snapshot, Ticket, Unanswered,
 };
 use crate::password::JournalPassword;
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
@@ -79,8 +80,9 @@ const DESIRES: &str = "select d.server_id::text, d.generation, d.desired
   order by d.server_id
   limit $2";
 
-/// What the journal's own rules refuse, by the database's code: a caller's bug, never a race. Every other failure (a
-/// connection lost, a lock not granted in time, a statement cancelled) is the journal being unavailable.
+/// What the journal's own rules refuse, by the database's code: a caller's bug, never a race. Every other failure is
+/// the journal being unavailable: one of the two limits of `SESSION_LIMITS` reached (`LIMITS`), or an error kept by its
+/// code.
 const REFUSALS: [(SqlState, &str); 6] = [
     (
         SqlState::CHECK_VIOLATION,
@@ -103,6 +105,15 @@ const REFUSALS: [(SqlState, &str); 6] = [
         "the database refused the role's sign-in",
     ),
 ];
+
+/// The database's answers when a limit of `SESSION_LIMITS` was reached.
+const LIMITS: [(SqlState, Unanswered); 2] = [
+    (SqlState::QUERY_CANCELED, Unanswered::StatementLimit),
+    (SqlState::LOCK_NOT_AVAILABLE, Unanswered::LockLimit),
+];
+
+/// An answer that is not what the journal's own columns and doors give: not the journal this code knows.
+const UNREADABLE: JournalFault = JournalFault::Unavailable(Unanswered::Unreadable);
 
 /// The journal on Postgres: over TLS with a checked certificate (`MakeTlsConnector`, from `connect_verified`), or
 /// through a Unix socket (`NoTls`, from `connect_local`).
@@ -153,7 +164,7 @@ impl PostgresJournal<MakeTlsConnector> {
             // native-tls 0.2's default, named so that a change of default cannot lower it
             .min_protocol_version(Some(Protocol::Tlsv12))
             .build()
-            .map_err(|_| JournalFault::Unavailable)?;
+            .map_err(|_| JournalFault::Unavailable(Unanswered::Local))?;
         Self::open(config, MakeTlsConnector::new(tls))
     }
 }
@@ -187,7 +198,7 @@ where
         let runtime = Builder::new_current_thread()
             .enable_all()
             .build()
-            .map_err(|_| JournalFault::Unavailable)?;
+            .map_err(|_| JournalFault::Unavailable(Unanswered::Local))?;
         let mut journal = PostgresJournal {
             runtime,
             link: Link {
@@ -262,7 +273,7 @@ where
     /// A call that ran out of time may have left its statement running, so its connection is not used again.
     fn forget<R>(&mut self) -> Result<R, JournalFault> {
         self.session = None;
-        Err(JournalFault::Unavailable)
+        Err(JournalFault::Unavailable(Unanswered::CallLimit))
     }
 }
 
@@ -272,16 +283,17 @@ impl Session {
         T: MakeTlsConnect<Socket>,
         T::Stream: Send + 'static,
     {
-        let (client, connection) = config.connect(tls).await.map_err(|error| fault(&error))?;
+        let (client, connection) = config.connect(tls).await.map_err(|error| unconnected(&error))?;
         let session = Session {
             client,
             connection: tokio::spawn(connection),
         };
+        // a connection is not ready until its limits are set
         session
             .client
             .batch_execute(SESSION_LIMITS)
             .await
-            .map_err(|error| fault(&error))?;
+            .map_err(|error| unconnected(&error))?;
         Ok(session)
     }
 }
@@ -337,7 +349,7 @@ where
                 (&lease, Type::INT4),
             ],
         )?;
-        let row = rows.first().ok_or(JournalFault::Unavailable)?;
+        let row = rows.first().ok_or(UNREADABLE)?;
         match column::<&str>(row, 0)? {
             "reserved" => Ok(Reservation::Reserved(Ticket {
                 intent_id: unsigned(column(row, 1)?)?,
@@ -348,7 +360,7 @@ where
             "done" => Ok(Reservation::Done),
             "stale" => Ok(Reservation::Stale),
             "unadopted" => Ok(Reservation::Unadopted),
-            _ => Err(JournalFault::Unavailable),
+            _ => Err(UNREADABLE),
         }
     }
 
@@ -369,7 +381,7 @@ where
                 (&reference, Type::TEXT),
             ],
         )?;
-        column(rows.first().ok_or(JournalFault::Unavailable)?, 0)
+        column(rows.first().ok_or(UNREADABLE)?, 0)
     }
 
     fn reclaim(&mut self, intent_id: u64, holder: &Holder, lease_ms: u64) -> Result<Option<Ticket>, JournalFault> {
@@ -381,7 +393,7 @@ where
             RECLAIM,
             &[(&id, Type::INT8), (&holder.0, Type::TEXT), (&lease, Type::INT4)],
         )?;
-        let claim: Option<i64> = column(rows.first().ok_or(JournalFault::Unavailable)?, 0)?;
+        let claim: Option<i64> = column(rows.first().ok_or(UNREADABLE)?, 0)?;
         claim
             .map(|claim| {
                 Ok(Ticket {
@@ -460,17 +472,31 @@ fn ends_the_session(error: &Error) -> bool {
         .is_none_or(|db| matches!(db.parsed_severity(), Some(Severity::Fatal | Severity::Panic)))
 }
 
+/// Why a call on an open connection failed: the database's answer by its code, or a connection that broke during it.
 fn fault(error: &Error) -> JournalFault {
     let Some(db) = error.as_db_error() else {
-        return JournalFault::Unavailable;
+        return JournalFault::Unavailable(Unanswered::Lost);
     };
     if db.constraint() == Some("ops_intents_order_found") {
         return JournalFault::Refused("an accepted order carries the provider's id");
     }
-    REFUSALS
-        .iter()
-        .find(|(code, _)| code == db.code())
-        .map_or(JournalFault::Unavailable, |&(_, why)| JournalFault::Refused(why))
+    if let Some(&(_, why)) = REFUSALS.iter().find(|(code, _)| code == db.code()) {
+        return JournalFault::Refused(why);
+    }
+    JournalFault::Unavailable(LIMITS.iter().find(|(code, _)| code == db.code()).map_or_else(
+        || DatabaseCode::new(db.code().code()).map_or(Unanswered::Unreadable, Unanswered::Database),
+        |&(_, why)| why,
+    ))
+}
+
+/// Why a connection could not be made: the database's answer by its code when it gave one, the TLS library's refusal,
+/// or nothing more than that no connection was made. tokio-postgres keeps the TLS library's error as its source.
+fn unconnected(error: &Error) -> JournalFault {
+    if error.as_db_error().is_some() {
+        return fault(error);
+    }
+    let tls = std::error::Error::source(error).is_some_and(|source| source.is::<native_tls::Error>());
+    JournalFault::Unavailable(if tls { Unanswered::Tls } else { Unanswered::Connect })
 }
 
 /// The attempt a row carries; none when the allocation has none.
@@ -485,7 +511,7 @@ fn attempt_in(allocation: &AllocationId, row: &Row) -> Result<Option<Attempt>, J
             allocation: allocation.clone(),
             generation: Generation(unsigned(column(row, 2)?)?),
             kind: kind_of(column(row, 3)?)?,
-            attempt: u32::try_from(attempt).map_err(|_| JournalFault::Unavailable)?,
+            attempt: u32::try_from(attempt).map_err(|_| UNREADABLE)?,
         },
         state: state_of(column(row, 5)?)?,
         holder: Holder(column(row, 6)?),
@@ -496,7 +522,7 @@ fn attempt_in(allocation: &AllocationId, row: &Row) -> Result<Option<Attempt>, J
 }
 
 fn generation_in(rows: &[Row]) -> Result<Option<Generation>, JournalFault> {
-    let row = rows.first().ok_or(JournalFault::Unavailable)?;
+    let row = rows.first().ok_or(UNREADABLE)?;
     column::<Option<i64>>(row, 0)?
         .map(|generation| unsigned(generation).map(Generation))
         .transpose()
@@ -515,20 +541,20 @@ fn desired_state_of(word: &str) -> Result<DesiredState, JournalFault> {
     match word {
         "running" => Ok(DesiredState::Running),
         "ended" => Ok(DesiredState::Ended),
-        _ => Err(JournalFault::Unavailable),
+        _ => Err(UNREADABLE),
     }
 }
 
 /// A value read that is not what the journal's own columns hold means the journal is not the one this code knows.
 fn column<'a, V: FromSql<'a>>(row: &'a Row, index: usize) -> Result<V, JournalFault> {
-    row.try_get(index).map_err(|_| JournalFault::Unavailable)
+    row.try_get(index).map_err(|_| UNREADABLE)
 }
 
 fn kind_of(word: &str) -> Result<CommandKind, JournalFault> {
     [CommandKind::Create, CommandKind::Cancel]
         .into_iter()
         .find(|kind| kind.as_str() == word)
-        .ok_or(JournalFault::Unavailable)
+        .ok_or(UNREADABLE)
 }
 
 fn state_of(word: &str) -> Result<AttemptState, JournalFault> {
@@ -540,7 +566,7 @@ fn state_of(word: &str) -> Result<AttemptState, JournalFault> {
     ]
     .into_iter()
     .find(|state| word_of(*state) == word)
-    .ok_or(JournalFault::Unavailable)
+    .ok_or(UNREADABLE)
 }
 
 /// `ops_intents.outcome`'s words.
@@ -564,5 +590,5 @@ fn signed(value: u64) -> Result<i64, JournalFault> {
 }
 
 fn unsigned(value: i64) -> Result<u64, JournalFault> {
-    u64::try_from(value).map_err(|_| JournalFault::Unavailable)
+    u64::try_from(value).map_err(|_| UNREADABLE)
 }

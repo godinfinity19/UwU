@@ -18538,3 +18538,90 @@ entries:
       with 213 tests, clippy and rustfmt clean; npm run runtime:test:postgres exit 0 with 68 tests; npm run
       memory:strict clean.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · Rust Ops says why its journal did not answer (W-219 items 3 and 4)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A journal that did not answer carries its cause as one word of the journal's own (Unanswered, with a SQLSTATE
+      code kept only as Postgres spells one) through the reconciler's step, the runner's stop and the program's log
+      lines, never the database's or the network's message.
+    why: >-
+      The program must say why it stopped asking for anything, so a person can act (a rotated certificate authority
+      reads tls, a stalled database call_limit), and a log line here never carries a host, an address or a secret,
+      which a Postgres or TLS message may name.
+    evidence: >-
+      runtime/ops/src/journal.rs Unanswered and DatabaseCode; runtime/ops/src/postgres.rs fault, unconnected, LIMITS;
+      runtime/ops/src/program/log.rs fault_fields and cause_word; ADR-192 amended; ISSUES W-219 items 3 and 4.
+  - kind: rejected
+    what: >-
+      Write the database's own error message into the log line.
+    why: >-
+      It may name the server's host, an address or a role, and the program's log is read by whoever reads journald on
+      the host.
+    evidence: >-
+      ADR-192 amendment, Alternatives; CLAUDE.md, Rust Ops runs as one program.
+  - kind: rejected
+    what: >-
+      Carry the cause as a static string, Unavailable(&'static str).
+    why: >-
+      A string has no exhaustive match, so a new cause could be spelled two ways and no test could hold every cause to
+      exactly one word; an enum makes the compiler ask for each.
+    evidence: >-
+      ADR-192 amendment, Alternatives; the exhaustive match in cause_word.
+  - kind: rejected
+    what: >-
+      Log the cause inside the Postgres adapter where the error is read.
+    why: >-
+      The adapter knows neither the allocation nor the step, and the step's own line is where a reader looks; two
+      writers of one event would also disagree on its time.
+    evidence: >-
+      ADR-192 amendment, Alternatives.
+  - kind: decision
+    what: >-
+      Tell a TLS failure from any other failure to connect by the error source's type, and accept three known
+      confusions, a server that declines TLS and a password the database asks for and was not handed both read
+      connect, and a statement a person cancelled reads statement_limit.
+    why: >-
+      tokio-postgres gives those cases no typed kind; telling them apart would mean reading its messages, the brittle
+      path refused above, and each confusion still names the right place to look.
+    evidence: >-
+      runtime/ops/src/postgres.rs unconnected; the Unanswered variant docs; the W-219 row.
+  - kind: decision
+    what: >-
+      Try the journal's limits on PostgreSQL 16 itself, a trigger that sleeps past the statement limit and a proxy on a
+      Unix socket that holds a call past the call limit or cuts a connection in the middle of a call.
+    why: >-
+      A limit with no test was a claim (W-219 item 4); the proxy also shows the connection is dropped within five
+      seconds and the next call gets a new one, which no reading of the code can show.
+    evidence: >-
+      runtime/ops/tests/postgres_faults.rs, four tests; scripts/sql-race/ops-journal.sh.
+  - kind: mistake
+    what: >-
+      I added the second Postgres test file to the same cargo test command without --no-fail-fast, so a failure in the
+      first file hid the second's results and three of 25 broken guards looked as if no test saw them.
+    why: >-
+      cargo test stops after the first test target that fails unless told otherwise, and I judged guards from what had
+      run without counting which files had run.
+    evidence: >-
+      ME-276; the Running lines of the first mutation runs; the script now passes --no-fail-fast.
+  - kind: mistake
+    what: >-
+      The assertion-level reds of this slice were seen only by breaking guards after the code was written, and the
+      test of a connection lost mid-call was written after its code.
+    why: >-
+      The compile errors came red first, but a compile error shows only that a type is missing, not that a test asks
+      for the behaviour; the same lesson as the slice before.
+    evidence: >-
+      ME-273 new evidence; the 25 mutations by hand, each restored and each red.
+  - kind: measurement
+    what: >-
+      The slice's suites and guards.
+    why: >-
+      A guard is trusted only once a test goes red when it is broken.
+    evidence: >-
+      npm run runtime:test exit 0 with 217 tests, clippy and rustfmt clean; npm run runtime:test:postgres exit 0 with
+      72 Rust tests, four of them new; 25 guards broken once by hand, 25 red, each file restored.
+```

@@ -10,7 +10,7 @@ use std::ops::ControlFlow;
 
 use crate::clock::{At, OnController};
 use crate::fake::SplitMix64;
-use crate::journal::{Desires, Journal, Reservation};
+use crate::journal::{Desires, Journal, JournalFault, Reservation};
 use crate::plan::Decision;
 use crate::provider::Provider;
 use crate::reconcile::{reconcile, Controller, Step, Written};
@@ -57,8 +57,8 @@ pub struct Stepped {
 /// Why a tick ended with due work left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
-    /// The work list could not be read; nothing was stepped.
-    ListUnread,
+    /// The work list could not be read, for the reason the journal gave; nothing was stepped.
+    ListUnread(JournalFault),
     /// Faults in a row: the journal or the door is down. The runner pauses for the policy's first wait.
     FaultsInARow,
     /// The minute's steps are spent.
@@ -194,10 +194,10 @@ impl Runner {
         let start = self.cursor.take();
         let (listed, cut) = match self.read_work(store, start.as_ref()) {
             Ok(work) => work,
-            Err(()) => {
+            Err(fault) => {
                 self.cursor = start;
                 self.pause(now);
-                return self.tick_result(Vec::new(), Some(Stop::ListUnread), now);
+                return self.tick_result(Vec::new(), Some(Stop::ListUnread(fault)), now);
             }
         };
         let seen = match listed.last() {
@@ -222,7 +222,11 @@ impl Runner {
     /// The work list from the cursor on, wrapping to its start, at most `max_allocations` of it, and whether it held
     /// more. A list longer than one read is read a part at a time, each tick the part after the last, so every
     /// allocation is read within as many ticks as the list holds reads.
-    fn read_work<S: Desires>(&self, store: &mut S, start: Option<&AllocationId>) -> Result<(Vec<Desired>, bool), ()> {
+    fn read_work<S: Desires>(
+        &self,
+        store: &mut S,
+        start: Option<&AllocationId>,
+    ) -> Result<(Vec<Desired>, bool), JournalFault> {
         let wanted = self.pace.max_allocations.saturating_add(1);
         let mut listed = Vec::new();
         let at_end = read_span(store, start, None, wanted, &mut listed)?;
@@ -331,9 +335,9 @@ impl Runner {
         let ended = entry.desired.state == DesiredState::Ended;
         let faults = entry.faults;
         let (due, fault, urgent) = match step {
-            Step::JournalDown
+            Step::JournalDown(_)
             | Step::Sent {
-                written: Written::JournalDown,
+                written: Written::JournalDown(_),
                 ..
             } => (Due::At(self.after_fault(now, now, faults)), true, false),
             Step::ProviderDown { retry_at } => (Due::At(self.after_fault(now, *retry_at, faults)), true, false),
@@ -444,11 +448,11 @@ fn read_span<S: Desires>(
     through: Option<&AllocationId>,
     wanted: usize,
     listed: &mut Vec<Desired>,
-) -> Result<bool, ()> {
+) -> Result<bool, JournalFault> {
     let mut after = after.cloned();
     while listed.len() < wanted {
         let asked = PAGE.min(wanted - listed.len());
-        let page = store.desires(after.as_ref(), asked).map_err(|_| ())?;
+        let page = store.desires(after.as_ref(), asked)?;
         let complete = page.len() < asked;
         let last = page.last().map(|desired| desired.allocation.clone());
         for desired in page {

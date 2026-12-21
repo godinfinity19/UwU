@@ -117,10 +117,7 @@ fn journal_refused(mut log: Log<Stdout>, fault: JournalFault) -> ExitCode {
     let now = At::<OnController>::now();
     match fault {
         JournalFault::Refused(why) => told(log.refused(now, "journal", why), CONFIG),
-        JournalFault::Unavailable => told(
-            log.unavailable(now, "journal", "the journal did not answer its first connection"),
-            UNAVAILABLE,
-        ),
+        JournalFault::Unavailable(why) => told(log.unavailable(now, "journal", why), UNAVAILABLE),
     }
 }
 

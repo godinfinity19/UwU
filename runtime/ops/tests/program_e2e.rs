@@ -313,12 +313,14 @@ fn ends_with_78_on_a_setting_it_refuses_and_69_on_a_journal_that_does_not_answer
             ("CREDENTIALS_DIRECTORY".to_owned(), credentials.clone()),
         ]
     };
+    // a refusal says what to write instead; a journal that did not answer says why in one word
     let cases = [
         (
             settings(&journal_settings(), "http://dashboard.example.com"),
             78,
             "refused",
             "UWU_OPS_DOOR",
+            None,
         ),
         (
             settings(
@@ -328,6 +330,7 @@ fn ends_with_78_on_a_setting_it_refuses_and_69_on_a_journal_that_does_not_answer
             78,
             "refused",
             "journal",
+            None,
         ),
         (
             settings(
@@ -337,9 +340,10 @@ fn ends_with_78_on_a_setting_it_refuses_and_69_on_a_journal_that_does_not_answer
             69,
             "unavailable",
             "journal",
+            Some("connect"),
         ),
     ];
-    for (settings, code, event, what) in cases {
+    for (settings, code, event, what, why) in cases {
         let output = Command::new(PROGRAM)
             .arg("run")
             .env_clear()
@@ -354,6 +358,9 @@ fn ends_with_78_on_a_setting_it_refuses_and_69_on_a_journal_that_does_not_answer
             (lines[0]["event"].clone(), lines[0]["what"].clone()),
             (event.into(), what.into())
         );
+        if let Some(why) = why {
+            assert_eq!(lines[0]["why"], why, "{stdout}");
+        }
         assert!(!stdout.contains("written-down"), "{stdout}");
     }
 }

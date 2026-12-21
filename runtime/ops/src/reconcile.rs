@@ -5,7 +5,7 @@
 //! read, so a clock that runs ahead or behind the database's neither skips a wait nor holds back a lease that ended.
 
 use crate::clock::{At, OnController};
-use crate::journal::{Holder, Journal, OpenIntent, Reservation, Settle, Ticket};
+use crate::journal::{Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, Ticket};
 use crate::plan::{plan, Decision, Policy, ReviewReason};
 use crate::provider::{Answer, Lookup, Provider};
 use crate::state::{CommandKind, Desired, Intent, Observed};
@@ -25,16 +25,16 @@ pub enum Written {
     Yes,
     /// The claim moved or the lease ended first: the next holder reclaims the intent and settles it by a lookup.
     Fenced,
-    /// The journal could not be reached; the same as fenced for whoever comes next.
-    JournalDown,
+    /// The journal could not be reached, or refused the write; the same as fenced for whoever comes next.
+    JournalDown(JournalFault),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
     /// The allocation is not in the journal: nothing is done for it.
     Unadopted,
-    /// The journal could not be read or written; nothing was sent.
-    JournalDown,
+    /// The journal could not be read or written, for the reason it gave; nothing was sent.
+    JournalDown(JournalFault),
     /// The provider could not be asked; nothing was sent.
     ProviderDown { retry_at: At<OnController> },
     /// Another controller holds the command in flight until then.
@@ -62,7 +62,7 @@ pub fn reconcile<J: Journal, P: Provider>(
     let snapshot = match journal.read(&desired.allocation) {
         Ok(Some(snapshot)) => snapshot.on_clock(now),
         Ok(None) => return Step::Unadopted,
-        Err(_) => return Step::JournalDown,
+        Err(fault) => return Step::JournalDown(fault),
     };
     let lookup = match provider.lookup(&desired.allocation) {
         Ok(found) => found,
@@ -112,7 +112,7 @@ fn resolve_open<J: Journal>(
     let Some(outcome) = found else {
         // its holder vanished before writing: say what is known
         return match journal.settle(ticket, Settle::Unknown) {
-            Err(_) => Step::JournalDown,
+            Err(fault) => Step::JournalDown(fault),
             Ok(_) => review,
         };
     };
@@ -123,7 +123,7 @@ fn resolve_open<J: Journal>(
         Ok(false) => Step::Occupied {
             until: open.leased_until,
         },
-        Err(_) => Step::JournalDown,
+        Err(fault) => Step::JournalDown(fault),
     }
 }
 
@@ -150,7 +150,7 @@ fn take<J: Journal>(
     match journal.reclaim(open.id, &me.holder, me.lease_ms) {
         Ok(Some(ticket)) => Ok(ticket),
         Ok(None) => Err(occupied),
-        Err(_) => Err(Step::JournalDown),
+        Err(fault) => Err(Step::JournalDown(fault)),
     }
 }
 
@@ -158,7 +158,7 @@ fn send<J: Journal, P: Provider>(intent: Intent, journal: &mut J, provider: &mut
     let ticket = match journal.reserve(&intent, &me.holder, me.lease_ms) {
         Ok(Reservation::Reserved(ticket)) => ticket,
         Ok(reservation) => return Step::Held { intent, reservation },
-        Err(_) => return Step::JournalDown,
+        Err(fault) => return Step::JournalDown(fault),
     };
     let answer = provider.send(&intent);
     let outcome = match &answer {
@@ -169,7 +169,7 @@ fn send<J: Journal, P: Provider>(intent: Intent, journal: &mut J, provider: &mut
     let written = match journal.settle(ticket, outcome) {
         Ok(true) => Written::Yes,
         Ok(false) => Written::Fenced,
-        Err(_) => Written::JournalDown,
+        Err(fault) => Written::JournalDown(fault),
     };
     Step::Sent {
         intent,

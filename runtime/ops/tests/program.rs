@@ -15,9 +15,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::Value;
 use uwu_ops::{
-    AllocationId, Answer, At, Config, Desired, DesiredState, Desires, DoorClock, FakeProvider, Faults, Holder, Intent,
-    Journal, JournalFault, Log, Lookup, ManualClock, MemoryJournal, OnController, OnJournal, Program, Provider,
-    Reservation, Settle, Skew, Snapshot, Ticket, Unreachable,
+    AllocationId, Answer, At, Config, DatabaseCode, Desired, DesiredState, Desires, DoorClock, FakeProvider, Faults,
+    Holder, Intent, Journal, JournalFault, Log, Lookup, ManualClock, MemoryJournal, OnController, OnJournal, Program,
+    Provider, Reservation, Settle, Skew, Snapshot, Ticket, Unanswered, Unreachable,
 };
 
 const START_MS: u64 = 1_797_825_579_000;
@@ -621,18 +621,20 @@ fn ends_a_turn_when_its_line_cannot_be_written() {
 }
 
 #[test]
-fn writes_that_its_journal_did_not_answer() {
+fn writes_that_its_journal_did_not_answer_and_why() {
     let lines = Lines::default();
-    Log::new(lines.clone())
-        .unavailable(At::from_ms(START_MS), "journal", "the journal did not answer")
-        .unwrap_or_else(|e| panic!("{e}"));
+    let mut log = Log::new(lines.clone());
+    let ended = DatabaseCode::new("57P01").unwrap_or_else(|| panic!("a database's code"));
+    for why in [Unanswered::Tls, Unanswered::Database(ended)] {
+        log.unavailable(At::from_ms(START_MS), "journal", why)
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
     let lines = lines.read();
     assert_eq!(lines[0]["event"], "unavailable");
     assert_eq!(lines[0]["at"], START_MS);
-    assert_eq!(
-        (lines[0]["what"].clone(), lines[0]["why"].clone()),
-        ("journal".into(), "the journal did not answer".into())
-    );
+    let said = |line: &Value| (line["what"].clone(), line["why"].clone(), line["sqlstate"].clone());
+    assert_eq!(said(&lines[0]), ("journal".into(), "tls".into(), Value::Null));
+    assert_eq!(said(&lines[1]), ("journal".into(), "database".into(), "57P01".into()));
 }
 
 /// A sink that takes every line but a step's, as a journal that fills up in the middle of a tick.

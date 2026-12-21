@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 use crate::clock::{At, OnController};
 use crate::command::Skew;
-use crate::journal::{Holder, Reservation};
+use crate::journal::{Holder, JournalFault, Reservation, Unanswered};
 use crate::plan::{Decision, ReviewReason};
 use crate::provider::Answer;
 use crate::reconcile::{Step, Written};
@@ -40,9 +40,10 @@ impl<W: Write> Log<W> {
         self.line(at, "refused", [("what", what.into()), ("why", why.into())])
     }
 
-    /// Something the program needs did not answer; its service manager starts it again.
-    pub fn unavailable(&mut self, at: At<OnController>, what: &'static str, why: &'static str) -> io::Result<()> {
-        self.line(at, "unavailable", [("what", what.into()), ("why", why.into())])
+    /// Something the program needs did not answer, and why; its service manager starts it again.
+    pub fn unavailable(&mut self, at: At<OnController>, what: &'static str, why: Unanswered) -> io::Result<()> {
+        let [why, sqlstate] = cause_fields(why);
+        self.line(at, "unavailable", [("what", what.into()), why, sqlstate])
     }
 
     pub(super) fn clock(&mut self, at: At<OnController>, skew: Skew) -> io::Result<()> {
@@ -61,25 +62,23 @@ impl<W: Write> Log<W> {
     }
 
     pub(super) fn tick(&mut self, at: At<OnController>, number: u64, tick: &Tick) -> io::Result<()> {
-        let stop = match tick.stop {
-            None => Value::Null,
-            Some(Stop::ListUnread) => "list_unread".into(),
-            Some(Stop::FaultsInARow) => "faults_in_a_row".into(),
-            Some(Stop::Paced) => "paced".into(),
-            Some(Stop::Interrupted) => "interrupted".into(),
+        let (stop, fault) = match tick.stop {
+            None => (Value::Null, None),
+            Some(Stop::ListUnread(fault)) => ("list_unread".into(), Some(fault)),
+            Some(Stop::FaultsInARow) => ("faults_in_a_row".into(), None),
+            Some(Stop::Paced) => ("paced".into(), None),
+            Some(Stop::Interrupted) => ("interrupted".into(), None),
         };
-        self.line(
-            at,
-            "tick",
-            [
-                ("tick", number.into()),
-                ("steps", tick.steps.len().into()),
-                ("listed", tick.listed.into()),
-                ("cut", tick.cut.into()),
-                ("stop", stop),
-                ("next", tick.next.ms().into()),
-            ],
-        )
+        let mut fields = vec![
+            ("tick", number.into()),
+            ("steps", tick.steps.len().into()),
+            ("listed", tick.listed.into()),
+            ("cut", tick.cut.into()),
+            ("stop", stop),
+            ("next", tick.next.ms().into()),
+        ];
+        fields.extend(fault.into_iter().flat_map(fault_fields));
+        self.line(at, "tick", fields)
     }
 
     fn line(
@@ -118,7 +117,10 @@ fn step_fields(stepped: &Stepped) -> Vec<(&'static str, Value)> {
     ];
     match &stepped.step {
         Step::Unadopted => fields.push(("step", "unadopted".into())),
-        Step::JournalDown => fields.push(("step", "journal_down".into())),
+        Step::JournalDown(fault) => {
+            fields.push(("step", "journal_down".into()));
+            fields.extend(fault_fields(*fault));
+        }
         Step::ProviderDown { retry_at } => {
             fields.extend([("step", "provider_down".into()), ("retry_at", retry_at.ms().into())]);
         }
@@ -153,15 +155,54 @@ fn step_fields(stepped: &Stepped) -> Vec<(&'static str, Value)> {
                 Answer::Refused => fields.push(("answer", "refused".into())),
                 Answer::Lost => fields.push(("answer", "lost".into())),
             }
-            let written = match written {
-                Written::Yes => "yes",
-                Written::Fenced => "fenced",
-                Written::JournalDown => "journal_down",
+            let (word, fault) = match written {
+                Written::Yes => ("yes", None),
+                Written::Fenced => ("fenced", None),
+                Written::JournalDown(fault) => ("journal_down", Some(*fault)),
             };
-            fields.push(("written", written.into()));
+            fields.push(("written", word.into()));
+            fields.extend(fault.into_iter().flat_map(fault_fields));
         }
     }
     fields
+}
+
+/// Why the journal did not answer: `fault` says whether it refused the call or could not answer it, `why` the refusal's
+/// sentence or the cause's word, and `sqlstate` the database's code when it gave one.
+fn fault_fields(fault: JournalFault) -> [(&'static str, Value); 3] {
+    match fault {
+        JournalFault::Refused(why) => [
+            ("fault", "refused".into()),
+            ("why", why.into()),
+            ("sqlstate", Value::Null),
+        ],
+        JournalFault::Unavailable(why) => {
+            let [why, sqlstate] = cause_fields(why);
+            [("fault", "unavailable".into()), why, sqlstate]
+        }
+    }
+}
+
+fn cause_fields(why: Unanswered) -> [(&'static str, Value); 2] {
+    let sqlstate = match why {
+        Unanswered::Database(code) => code.as_str().into(),
+        _ => Value::Null,
+    };
+    [("why", cause_word(why).into()), ("sqlstate", sqlstate)]
+}
+
+fn cause_word(why: Unanswered) -> &'static str {
+    match why {
+        Unanswered::Connect => "connect",
+        Unanswered::Tls => "tls",
+        Unanswered::CallLimit => "call_limit",
+        Unanswered::StatementLimit => "statement_limit",
+        Unanswered::LockLimit => "lock_limit",
+        Unanswered::Lost => "lost",
+        Unanswered::Database(_) => "database",
+        Unanswered::Unreadable => "unreadable",
+        Unanswered::Local => "local",
+    }
 }
 
 /// The intent's name, which traces carry (`allocation:generation:kind#attempt`), and its parts.
@@ -217,13 +258,20 @@ fn reservation_word(reservation: Reservation) -> &'static str {
 mod tests {
     use serde_json::{json, Value};
 
-    use super::{step_fields, Stepped};
+    use super::{step_fields, Log, Stepped};
     use crate::clock::At;
-    use crate::journal::Reservation;
+    use crate::journal::{DatabaseCode, JournalFault, Reservation, Unanswered};
     use crate::plan::{Decision, ReviewReason};
     use crate::provider::{Answer, ProviderRef};
     use crate::reconcile::{Step, Written};
+    use crate::runner::{Stop, Tick};
     use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
+
+    const REFUSED: &str = "the journal refused a value outside its rules";
+
+    fn code(text: &str) -> DatabaseCode {
+        DatabaseCode::new(text).unwrap_or_else(|| panic!("{text} is a database's code"))
+    }
 
     fn intent(kind: CommandKind, attempt: u32) -> Intent {
         Intent {
@@ -257,9 +305,20 @@ mod tests {
     fn names_every_step_in_the_journals_and_the_doors_words() {
         let create = intent(CommandKind::Create, 1);
         let cancel = intent(CommandKind::Cancel, 2);
-        let cases: [(Step, Value); 20] = [
-            (Step::Unadopted, json!({"step": "unadopted"})),
-            (Step::JournalDown, json!({"step": "journal_down"})),
+        let cases: [(Step, Value); 22] = [
+            (Step::Unadopted, json!({"step": "unadopted", "fault": null})),
+            (
+                Step::JournalDown(JournalFault::Unavailable(Unanswered::LockLimit)),
+                json!({"step": "journal_down", "fault": "unavailable", "why": "lock_limit", "sqlstate": null}),
+            ),
+            (
+                Step::JournalDown(JournalFault::Unavailable(Unanswered::Database(code("40001")))),
+                json!({"step": "journal_down", "fault": "unavailable", "why": "database", "sqlstate": "40001"}),
+            ),
+            (
+                Step::JournalDown(JournalFault::Refused(REFUSED)),
+                json!({"step": "journal_down", "fault": "refused", "why": REFUSED, "sqlstate": null}),
+            ),
             (
                 Step::ProviderDown {
                     retry_at: At::from_ms(7),
@@ -337,9 +396,10 @@ mod tests {
                 Step::Sent {
                     intent: create.clone(),
                     answer: Answer::Refused,
-                    written: Written::JournalDown,
+                    written: Written::JournalDown(JournalFault::Unavailable(Unanswered::Lost)),
                 },
-                json!({"answer": "refused", "reference": null, "written": "journal_down", "attempt": 1}),
+                json!({"answer": "refused", "reference": null, "written": "journal_down", "attempt": 1,
+                       "fault": "unavailable", "why": "lost", "sqlstate": null}),
             ),
             (
                 Step::Sent {
@@ -347,7 +407,7 @@ mod tests {
                     answer: Answer::Lost,
                     written: Written::Yes,
                 },
-                json!({"answer": "lost", "written": "yes"}),
+                json!({"answer": "lost", "written": "yes", "fault": null, "why": null}),
             ),
         ];
         for (step, expected) in cases {
@@ -362,6 +422,52 @@ mod tests {
                 assert_eq!(line.get(field).unwrap_or(&Value::Null), value, "{step:?}: {field}");
             }
         }
+    }
+
+    /// Each cause of a journal that did not answer, in the one word an operator searches for: never the database's own
+    /// message, which may name a host or an address.
+    #[test]
+    fn names_every_cause_of_a_journal_that_did_not_answer_in_one_word() {
+        let words = [
+            (Unanswered::Connect, "connect"),
+            (Unanswered::Tls, "tls"),
+            (Unanswered::CallLimit, "call_limit"),
+            (Unanswered::StatementLimit, "statement_limit"),
+            (Unanswered::LockLimit, "lock_limit"),
+            (Unanswered::Lost, "lost"),
+            (Unanswered::Database(code("57P01")), "database"),
+            (Unanswered::Unreadable, "unreadable"),
+            (Unanswered::Local, "local"),
+        ];
+        for (why, word) in words {
+            assert_eq!(super::cause_word(why), word, "{why:?}");
+        }
+    }
+
+    #[test]
+    fn says_why_the_work_list_could_not_be_read() {
+        let tick = Tick {
+            steps: Vec::new(),
+            listed: 0,
+            cut: false,
+            stop: Some(Stop::ListUnread(JournalFault::Unavailable(Unanswered::CallLimit))),
+            next: At::from_ms(9),
+        };
+        let mut out = Vec::new();
+        Log::new(&mut out)
+            .tick(At::from_ms(6), 4, &tick)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let line: Value = serde_json::from_slice(&out).unwrap_or_else(|e| panic!("{e}"));
+        let said = ["stop", "fault", "why", "sqlstate"].map(|field| line[field].clone());
+        assert_eq!(
+            said,
+            [
+                "list_unread".into(),
+                "unavailable".into(),
+                "call_limit".into(),
+                Value::Null
+            ]
+        );
     }
 
     #[test]

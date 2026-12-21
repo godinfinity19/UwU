@@ -3,8 +3,8 @@
 
 use uwu_ops::{
     reconcile, AllocationId, Answer, At, CommandKind, Controller, Decision, Desired, DesiredState, FakeProvider,
-    Faults, Generation, Holder, Intent, Lookup, ManualClock, MemoryJournal, Policy, Provider, ReviewReason, Step,
-    Unreachable, Written,
+    Faults, Generation, Holder, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal, OnJournal, Policy,
+    Provider, Reservation, ReviewReason, Settle, Snapshot, Step, Ticket, Unanswered, Unreachable, Written,
 };
 
 const START: u64 = 1_797_750_000_000;
@@ -333,4 +333,121 @@ fn sends_nothing_and_asks_a_person_when_one_allocation_has_two_servers() {
         assert_eq!(step, Step::Planned(Decision::NeedsReview(ReviewReason::SeveralServers)));
         assert_eq!(provider.sent, 0);
     }
+}
+
+/// The kinds of call a step makes of its journal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Call {
+    Read,
+    Reserve,
+    Settle,
+    Reclaim,
+}
+
+/// The rig's journal, but every call of one kind fails with one fault.
+struct Failing<'a> {
+    journal: &'a mut MemoryJournal,
+    call: Call,
+    fault: JournalFault,
+}
+
+impl Failing<'_> {
+    fn fails(&self, call: Call) -> Result<(), JournalFault> {
+        if self.call == call {
+            Err(self.fault)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl Journal for Failing<'_> {
+    fn read(&mut self, allocation: &AllocationId) -> Result<Option<Snapshot<OnJournal>>, JournalFault> {
+        self.fails(Call::Read)?;
+        self.journal.read(allocation)
+    }
+
+    fn reserve(&mut self, intent: &Intent, holder: &Holder, lease_ms: u64) -> Result<Reservation, JournalFault> {
+        self.fails(Call::Reserve)?;
+        self.journal.reserve(intent, holder, lease_ms)
+    }
+
+    fn settle(&mut self, ticket: Ticket, outcome: Settle) -> Result<bool, JournalFault> {
+        self.fails(Call::Settle)?;
+        self.journal.settle(ticket, outcome)
+    }
+
+    fn reclaim(&mut self, intent_id: u64, holder: &Holder, lease_ms: u64) -> Result<Option<Ticket>, JournalFault> {
+        self.fails(Call::Reclaim)?;
+        self.journal.reclaim(intent_id, holder, lease_ms)
+    }
+}
+
+impl Rig {
+    fn step_failing(&mut self, who: &Controller, call: Call, fault: JournalFault) -> Step {
+        let desired = Desired {
+            allocation: server(),
+            generation: Generation(1),
+            state: DesiredState::Running,
+        };
+        let mut journal = Failing {
+            journal: &mut self.journal,
+            call,
+            fault,
+        };
+        let now = At::from_ms(self.clock.now_ms());
+        reconcile(&desired, &mut journal, &mut self.provider, who, now)
+    }
+}
+
+/// Each way a step reaches its journal, and the fault it hands on when that call fails: an operator reads why in the
+/// step's line, so no call's fault may be lost on the way.
+#[test]
+fn hands_on_why_its_journal_did_not_answer_from_every_call_it_makes() {
+    let (a, b) = (controller("ops-a"), controller("ops-b"));
+    let lost_after = Faults {
+        lost_after: ALWAYS,
+        ..Faults::default()
+    };
+    let refused = JournalFault::Refused("the journal refused a value outside its rules");
+    // the read; the reservation; the outcome of a command just sent
+    let mut rig = Rig::new(Faults::default());
+    let fault = JournalFault::Unavailable(Unanswered::Connect);
+    assert_eq!(rig.step_failing(&a, Call::Read, fault), Step::JournalDown(fault));
+    let fault = JournalFault::Unavailable(Unanswered::LockLimit);
+    assert_eq!(rig.step_failing(&a, Call::Reserve, fault), Step::JournalDown(fault));
+    let fault = JournalFault::Unavailable(Unanswered::StatementLimit);
+    assert!(matches!(
+        rig.step_failing(&a, Call::Settle, fault),
+        Step::Sent { written: Written::JournalDown(written), .. } if written == fault
+    ));
+    // the outcome of an order whose answer was lost, found at the provider by the controller that holds it
+    let mut rig = Rig::new(lost_after);
+    rig.step(&a, DesiredState::Running);
+    rig.provider.set_faults(Faults::default());
+    assert_eq!(rig.step_failing(&a, Call::Settle, refused), Step::JournalDown(refused));
+    // the claim on an order whose holder's lease ended
+    let mut rig = Rig::new(lost_after);
+    rig.step(&a, DesiredState::Running);
+    rig.provider.set_faults(Faults::default());
+    rig.clock.advance(a.lease_ms);
+    let fault = JournalFault::Unavailable(Unanswered::CallLimit);
+    assert_eq!(rig.step_failing(&b, Call::Reclaim, fault), Step::JournalDown(fault));
+    // what is known of an order the provider never showed, whose holder wrote nothing before its lease ended: nothing
+    let mut rig = Rig::new(Faults {
+        lost_before: ALWAYS,
+        ..Faults::default()
+    });
+    let down = JournalFault::Unavailable(Unanswered::Connect);
+    assert!(matches!(
+        rig.step_failing(&a, Call::Settle, down),
+        Step::Sent {
+            answer: Answer::Lost,
+            written: Written::JournalDown(_),
+            ..
+        }
+    ));
+    rig.clock.advance(a.lease_ms);
+    let fault = JournalFault::Unavailable(Unanswered::Lost);
+    assert_eq!(rig.step_failing(&b, Call::Settle, fault), Step::JournalDown(fault));
 }

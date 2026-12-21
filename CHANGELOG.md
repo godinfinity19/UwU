@@ -28,6 +28,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **Rust Ops says why its journal did not answer (`W-219` items 3 and 4, ADR-192 amended).** A `journal_down` step, a
+  `list_unread` tick and the `unavailable` line at the start now carry `fault`, `why` and `sqlstate`: one word of the
+  journal's own (`connect`, `tls`, `call_limit`, `statement_limit`, `lock_limit`, `lost`, `database`, `unreadable`,
+  `local`) and the database's SQLSTATE when it gave one, never the database's or the network's message, which may name
+  a host or an address. Four new tests on PostgreSQL 16 hold the limits: a statement past 5 seconds cancelled with its
+  connection kept, a call on a path that stalls given up at 15 seconds with its connection closed, a connection cut
+  during a call read as `lost`, an unknown error named by its code. The race script runs its two Postgres test targets
+  with `--no-fail-fast`, so a failure in one no longer hides the other's results (`ME-276`).
 - **Rust Ops' program, `uwu-ops` (ADR-192), and its service file; it runs nowhere yet.** `uwu-ops run` reads its
   settings from the environment (`UWU_OPS_NAME`, `UWU_OPS_JOURNAL`, `UWU_OPS_JOURNAL_ROOT`, `UWU_OPS_DOOR`, never a
   secret) and its command key and the journal's password as files systemd hands it (`LoadCredentialEncrypted=`), each

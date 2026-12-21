@@ -133,8 +133,10 @@ export UWU_OPS_TEST_TLS_DATABASE="hostaddr=127.0.0.1 port=$PORT dbname=race"
 export UWU_OPS_TEST_ROOT="$T/root.pem"
 export UWU_OPS_TEST_OTHER_ROOT="$T/other.pem"
 export UWU_OPS_TEST_PASSWORD="$T/ops.password"
+# two targets: without --no-fail-fast a failure in the first hides the second's results
 SSL_CERT_FILE="$T/root.pem" \
-  cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features postgres --test postgres_journal \
+  cargo test --locked --no-fail-fast --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features postgres \
+  --test postgres_journal --test postgres_faults \
   || failed=1
 
 # H: the program itself (ADR-192), the built `uwu-ops` signed in over TLS with its password handed as a file, against

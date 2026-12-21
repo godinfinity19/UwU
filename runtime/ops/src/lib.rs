@@ -40,8 +40,8 @@ pub use clock::{At, OnController, OnJournal};
 pub use command::{BadEndpoint, CommandKey, CommandProvider, Endpoint, Skew};
 pub use fake::{FakeProvider, Faults, SplitMix64};
 pub use journal::{
-    DesireWritten, Desires, Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, Snapshot, Ticket, ATTEMPTS,
-    LEASE_MS,
+    DatabaseCode, DesireWritten, Desires, Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, Snapshot,
+    Ticket, Unanswered, ATTEMPTS, LEASE_MS,
 };
 pub use memory::{ManualClock, MemoryJournal};
 pub use password::JournalPassword;

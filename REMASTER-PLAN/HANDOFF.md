@@ -7,11 +7,13 @@
 >   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-240`.
 > - **Since (07:30 Cairo):** the runner reads its work list a part at a time, on from where the last read stopped, and
 >   steps new work before the list's looks again (`W-241` → `CL-204`, ADR-191 amended; `ME-275`).
-> - **Next task:** `W-219` items (٣) and (٤): the cause of a journal fault reaching the program's log (`JournalFault`
->   carries none, so an `unavailable` line cannot say why), and tests of `statement_timeout` and of dropping a
->   connection after a call passed its limit, on the local Postgres of `npm run runtime:test:postgres`; no real call.
->   At the owner's word only: `W-238` (an orderly stop), `W-239` (wiping the transient secrets), `W-240` (an alert for
->   what needs a person), `W-237` (a release build route).
+> - **Since (08:20 Cairo):** a journal that did not answer says why in one word, to the step's line, the tick's and the
+>   `unavailable` line, and the journal's limits are tried on PostgreSQL 16 (`W-219` items (٣) and (٤), ADR-192
+>   amended, `tests/postgres_faults.rs`; `ME-276`: the script now runs both Postgres files with `--no-fail-fast`).
+> - **Next task:** `W-234`: the command client's two limits (60 seconds a command, 5 to connect) have no test; a door
+>   that reads the command and never answers, and an address whose connect never completes, both on the machine; no
+>   real call. At the owner's word only: `W-238` (an orderly stop), `W-239` (wiping the transient secrets), `W-240`
+>   (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** `0033` in production (د-٦٤) and the decision on `0034` (د-٦٥); later د-٦٦, the Rust Ops
 >   host: `0035` and `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.
 > - **Before every commit:** as in the block below; `npm run runtime:test:postgres` also builds `uwu-ops` and runs it
