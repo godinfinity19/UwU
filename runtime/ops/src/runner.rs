@@ -1,8 +1,9 @@
 //! The runner (ADR-191): steps every allocation the product wants something of, each when it is due, at a pace the
 //! product's hosting door allows. Each step is one `reconcile`; the runner decides only when, so nothing it does can
 //! send a command twice. A fault in one allocation's call holds back that allocation alone, with a growing wait; three
-//! in a row in one tick mean the journal or the door is down, and the runner pauses. A stop between any two calls is
-//! safe: the journal is the authority, and a lease the runner held ends by itself.
+//! in a row in one tick mean the journal or the door is down, and the runner pauses. New work goes before the list's
+//! looks again, and a list longer than one read is read a part at a time, so no allocation waits on another for good.
+//! A stop between any two calls is safe: the journal is the authority, and a lease the runner held ends by itself.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::ops::ControlFlow;
@@ -35,7 +36,8 @@ pub struct Pace {
     pub recheck_ms: u64,
     /// The longest the runner waits between ticks, so a desired state written meanwhile is read within it.
     pub list_every_ms: u64,
-    /// The most allocations one read of the work list keeps; the rest are not stepped, and the tick says so.
+    /// The most allocations one tick reads. A longer list is read a part at a time, each tick the part after the last,
+    /// and the tick says so: an allocation is stepped only in a tick that read it.
     pub max_allocations: usize,
 }
 
@@ -69,9 +71,9 @@ pub enum Stop {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tick {
     pub steps: Vec<Stepped>,
-    /// Allocations the work list held, up to `max_allocations`.
+    /// Allocations this tick read, up to `max_allocations`; none when it read nothing.
     pub listed: usize,
-    /// The work list held more than `max_allocations`: those after them were not read.
+    /// The work list held more than one read: the next tick reads on from the last allocation this one read.
     pub cut: bool,
     pub stop: Option<Stop>,
     pub next: At<OnController>,
@@ -91,6 +93,41 @@ struct Entry {
     due: Due,
     /// Faults in a row for this allocation: its wait doubles with each.
     faults: u32,
+    /// Its next step answers a desired state just read or what its last step wrote, not a look again or a wait: it goes
+    /// before every look that is due, so new work is never held behind the list's rechecks.
+    urgent: bool,
+    /// The read of the work list that last listed it: only what the latest read listed is stepped, on the desired state
+    /// it read.
+    read: u64,
+}
+
+/// The part of the work list one read saw whole, in the allocations' order.
+#[derive(Clone, Debug)]
+enum Seen {
+    All,
+    /// After `after` (from the start of the list when none) through `through`, on past the end of the list and from
+    /// its start when `through` is not after `after`.
+    Span {
+        after: Option<AllocationId>,
+        through: AllocationId,
+    },
+}
+
+impl Seen {
+    fn holds(&self, allocation: &AllocationId) -> bool {
+        match self {
+            Seen::All => true,
+            Seen::Span { after: None, through } => allocation <= through,
+            Seen::Span {
+                after: Some(after),
+                through,
+            } if after < through => allocation > after && allocation <= through,
+            Seen::Span {
+                after: Some(after),
+                through,
+            } => allocation > after || allocation <= through,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -99,6 +136,10 @@ pub struct Runner {
     pace: Pace,
     rng: SplitMix64,
     entries: BTreeMap<AllocationId, Entry>,
+    /// Where the next read of the work list starts: after this allocation, when the last read stopped at its ceiling.
+    cursor: Option<AllocationId>,
+    /// Reads of the work list so far.
+    reads: u64,
     /// When each step of the last minute started, oldest first.
     recent: VecDeque<At<OnController>>,
     paused_until: Option<At<OnController>>,
@@ -123,6 +164,8 @@ impl Runner {
             pace,
             rng: SplitMix64::new(seed),
             entries: BTreeMap::new(),
+            cursor: None,
+            reads: 0,
             recent: VecDeque::new(),
             paused_until: None,
         })
@@ -148,63 +191,73 @@ impl Runner {
             return self.tick_result(Vec::new(), None, now);
         }
         self.paused_until = None;
-        let (listed, cut) = match self.read_work(store) {
+        let start = self.cursor.take();
+        let (listed, cut) = match self.read_work(store, start.as_ref()) {
             Ok(work) => work,
             Err(()) => {
+                self.cursor = start;
                 self.pause(now);
-                let mut tick = self.tick_result(Vec::new(), Some(Stop::ListUnread), now);
-                tick.listed = 0;
-                return tick;
+                return self.tick_result(Vec::new(), Some(Stop::ListUnread), now);
             }
         };
-        self.keep(listed, now);
+        let seen = match listed.last() {
+            Some(last) if cut => {
+                self.cursor = Some(last.allocation.clone());
+                Seen::Span {
+                    after: start,
+                    through: last.allocation.clone(),
+                }
+            }
+            _ => Seen::All,
+        };
+        let read = listed.len();
+        self.keep(listed, &seen, now);
         let (steps, stop) = self.step_due(store, provider, &mut clock, &mut report, now);
         let mut tick = self.tick_result(steps, stop, clock());
+        tick.listed = read;
         tick.cut = cut;
         tick
     }
 
-    /// The work list, at most `max_allocations` of it, and whether it held more.
-    fn read_work<S: Desires>(&self, store: &mut S) -> Result<(Vec<Desired>, bool), ()> {
-        let ceiling = self.pace.max_allocations;
-        let mut listed: Vec<Desired> = Vec::new();
-        let mut after: Option<AllocationId> = None;
-        loop {
-            let asked = PAGE.min(ceiling.saturating_add(1) - listed.len());
-            let page = store.desires(after.as_ref(), asked).map_err(|_| ())?;
-            let complete = page.len() < asked;
-            let last = page.last().map(|desired| desired.allocation.clone());
-            listed.extend(page);
-            if complete || listed.len() > ceiling {
-                break;
-            }
-            // a store that does not move past `after` would hand back the same page: what it gave is what there is
-            match last {
-                Some(last) if after.as_ref().is_none_or(|after| last > *after) => after = Some(last),
-                _ => break,
-            }
+    /// The work list from the cursor on, wrapping to its start, at most `max_allocations` of it, and whether it held
+    /// more. A list longer than one read is read a part at a time, each tick the part after the last, so every
+    /// allocation is read within as many ticks as the list holds reads.
+    fn read_work<S: Desires>(&self, store: &mut S, start: Option<&AllocationId>) -> Result<(Vec<Desired>, bool), ()> {
+        let wanted = self.pace.max_allocations.saturating_add(1);
+        let mut listed = Vec::new();
+        let at_end = read_span(store, start, None, wanted, &mut listed)?;
+        if let Some(start) = start.filter(|_| at_end) {
+            read_span(store, None, Some(start), wanted, &mut listed)?;
         }
-        let cut = listed.len() > ceiling;
-        listed.truncate(ceiling);
+        let cut = listed.len() > self.pace.max_allocations;
+        listed.truncate(self.pace.max_allocations);
         Ok((listed, cut))
     }
 
     /// Keeps the schedule of every allocation still listed with the same desired state; a new one, or one whose state
-    /// or generation changed, is due now; one no longer listed is forgotten.
-    fn keep(&mut self, listed: Vec<Desired>, now: At<OnController>) {
-        let mut kept = BTreeMap::new();
+    /// or generation changed, is due now. One the read reached and did not list left the list and is forgotten; one it
+    /// did not reach keeps its schedule for the read that does.
+    fn keep(&mut self, listed: Vec<Desired>, seen: &Seen, now: At<OnController>) {
+        self.reads += 1;
+        let mut before = std::mem::take(&mut self.entries);
         for desired in listed {
-            let entry = match self.entries.remove(&desired.allocation) {
-                Some(entry) if entry.desired == desired => entry,
+            let entry = match before.remove(&desired.allocation) {
+                Some(entry) if entry.desired == desired => Entry {
+                    read: self.reads,
+                    ..entry
+                },
                 _ => Entry {
                     desired: desired.clone(),
                     due: Due::At(now),
                     faults: 0,
+                    urgent: true,
+                    read: self.reads,
                 },
             };
-            kept.insert(desired.allocation, entry);
+            self.entries.insert(desired.allocation, entry);
         }
-        self.entries = kept;
+        before.retain(|allocation, _| !seen.holds(allocation));
+        self.entries.append(&mut before);
     }
 
     fn step_due<S, P>(
@@ -219,18 +272,19 @@ impl Runner {
         S: Journal,
         P: Provider,
     {
-        let mut due: Vec<(At<OnController>, AllocationId)> = self
+        let mut due: Vec<(bool, At<OnController>, AllocationId)> = self
             .entries
             .iter()
+            .filter(|(_, entry)| entry.read == self.reads)
             .filter_map(|(allocation, entry)| match entry.due {
-                Due::At(at) if at <= started => Some((at, allocation.clone())),
+                Due::At(at) if at <= started => Some((!entry.urgent, at, allocation.clone())),
                 _ => None,
             })
             .collect();
         due.sort();
         let mut steps = Vec::new();
         let mut faults_in_a_row = 0;
-        for (_, allocation) in due {
+        for (_, _, allocation) in due {
             let Some(desired) = self.entries.get(&allocation).map(|entry| entry.desired.clone()) else {
                 continue;
             };
@@ -276,17 +330,17 @@ impl Runner {
         };
         let ended = entry.desired.state == DesiredState::Ended;
         let faults = entry.faults;
-        let (due, fault) = match step {
+        let (due, fault, urgent) = match step {
             Step::JournalDown
             | Step::Sent {
                 written: Written::JournalDown,
                 ..
-            } => (Due::At(self.after_fault(now, now, faults)), true),
-            Step::ProviderDown { retry_at } => (Due::At(self.after_fault(now, *retry_at, faults)), true),
+            } => (Due::At(self.after_fault(now, now, faults)), true, false),
+            Step::ProviderDown { retry_at } => (Due::At(self.after_fault(now, *retry_at, faults)), true, false),
             Step::Occupied { until } | Step::Planned(Decision::WaitUntil { at: until }) => {
-                (Due::At(self.jittered(*until, until.since(now))), false)
+                (Due::At(self.jittered(*until, until.since(now))), false, false)
             }
-            Step::Planned(Decision::Converged) if ended => (Due::Retired, false),
+            Step::Planned(Decision::Converged) if ended => (Due::Retired, false, false),
             Step::Unadopted
             | Step::Planned(Decision::Converged | Decision::NeedsReview(_) | Decision::StaleGeneration { .. })
             | Step::Held {
@@ -294,6 +348,7 @@ impl Runner {
                 ..
             } => (
                 Due::At(self.jittered(now.after(self.pace.recheck_ms), self.pace.recheck_ms)),
+                false,
                 false,
             ),
             Step::Held {
@@ -306,6 +361,7 @@ impl Runner {
             } => (
                 Due::At(self.jittered(now.after(policy.first_wait_ms), policy.first_wait_ms)),
                 false,
+                false,
             ),
             // what was written changes the plan: plan again at the next tick
             Step::Settled { .. }
@@ -313,11 +369,12 @@ impl Runner {
                 written: Written::Yes, ..
             }
             | Step::Held { .. }
-            | Step::Planned(Decision::Send(_)) => (Due::At(now), false),
+            | Step::Planned(Decision::Send(_)) => (Due::At(now), false, true),
         };
         if let Some(entry) = self.entries.get_mut(allocation) {
             entry.due = due;
             entry.faults = if fault { faults.saturating_add(1) } else { 0 };
+            entry.urgent = urgent;
         }
         fault
     }
@@ -351,6 +408,7 @@ impl Runner {
         let earliest = self
             .entries
             .values()
+            .filter(|entry| entry.read == self.reads)
             .filter_map(|entry| match entry.due {
                 Due::At(at) => Some(at),
                 Due::Retired => None,
@@ -370,10 +428,43 @@ impl Runner {
         }
         Tick {
             steps,
-            listed: self.entries.len(),
+            listed: 0,
             cut: false,
             stop,
             next,
         }
     }
+}
+
+/// Reads the work list after `after` (from its start when none) through `through` (to its end when none) into `listed`,
+/// a page at a time, until `listed` holds `wanted`; true when the span was read to its end.
+fn read_span<S: Desires>(
+    store: &mut S,
+    after: Option<&AllocationId>,
+    through: Option<&AllocationId>,
+    wanted: usize,
+    listed: &mut Vec<Desired>,
+) -> Result<bool, ()> {
+    let mut after = after.cloned();
+    while listed.len() < wanted {
+        let asked = PAGE.min(wanted - listed.len());
+        let page = store.desires(after.as_ref(), asked).map_err(|_| ())?;
+        let complete = page.len() < asked;
+        let last = page.last().map(|desired| desired.allocation.clone());
+        for desired in page {
+            if through.is_some_and(|through| desired.allocation > *through) {
+                return Ok(true);
+            }
+            listed.push(desired);
+        }
+        if complete {
+            return Ok(true);
+        }
+        // a store that does not move past `after` would hand back the same page: what it gave is what there is
+        match last {
+            Some(last) if after.as_ref().is_none_or(|after| last > *after) => after = Some(last),
+            _ => return Ok(true),
+        }
+    }
+    Ok(false)
 }

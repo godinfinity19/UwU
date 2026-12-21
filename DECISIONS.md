@@ -3363,6 +3363,42 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   tick there (`Stop::Interrupted`); what it did not reach is still due. The program writes each step's line through it,
   so a runner stopped in the middle of a tick has logged every step it took (ME-274); the step that pauses the runner
   for three faults is told too.
+- **Amended 2026-12-21 (`W-241` → `CL-204`): the work list is read a part at a time, on from where the last read
+  stopped, and new work goes before the list's looks again.** A tick read the list from its start every time and
+  stopped at `max_allocations` (1,000); the rows of `ops_desires` are never deleted, so once the servers ever made
+  passed the ceiling, those after it by id were never stepped (at 1,500 rows, a third of new allocations), and the
+  retired ones still counted toward it. The line under Alternatives that "one loop and one schedule are enough for
+  thousands" was never counted: at 50 steps a minute and a recheck every 15 minutes, one runner holds about 750
+  allocations where they should be before its rechecks stretch (ISSUES `ME-275`).
+  - **A tick reads on from a cursor that wraps.** The cursor is the last allocation the tick before it read, when that
+    read stopped at the ceiling; the read goes from after it to the list's end, then from the start through it, at
+    most `max_allocations` (10,000 in the program, twenty pages), so every allocation is read within as many ticks as
+    the list holds reads. A read that fails keeps the cursor.
+  - **What a read's span reached and did not list left the list and is forgotten; what it did not reach keeps its
+    schedule** for the read that does. Only what this tick read is stepped, on the desired state it read, and only it
+    sets when to tick again, so a list longer than one read costs one read each `list_every_ms`.
+  - **A step that answers a desired state just read, new or changed, or what the step before it wrote ("plan again at
+    the next tick") goes before every look again and wait that is due** (Load Shedding, ADR-140: a press before
+    background work): when the pace cannot hold everything, the rechecks stretch, never the new work.
+  - Rejected: **the whole list with no ceiling** (one tick's memory and statement time would grow with every server
+    ever made, a loop with no bound); **a durable schedule in Postgres**, a due time per allocation taken with `for
+    update skip locked` (it survives a restart and shares the list between runners, but it is a table, a writer and a
+    migration for one runner that runs nowhere yet; it is the lever past one runner); **a mark on a retired allocation
+    in `ops_desires`** so a read skips it (Rust Ops would write the product's table, which `0036` refuses on purpose,
+    and the mark would need its own compare-and-set against a desired state changed meanwhile).
+  - Consequences: retired allocations are still read once a rotation (a row each); one runner looks again at about 750
+    allocations where they should be each quarter hour, and past that its rechecks stretch in proportion while new
+    work does not (the levers are the door's limit for one address, `W-232`, or several runners on a schedule in
+    Postgres); the cursor lives in memory, so a restart reads from the start, a rotation more and no allocation less.
+    Ten new tests in `tests/runner.rs` (28 there), four seen red before the code that turns them green: the first
+    allocation past the ceiling stepped on the next tick; every allocation reached within as many ticks as the list
+    holds reads, over ceilings of 1, 2, 3 and 5 and lists of 1 to 23; a wait kept for an allocation the read did not
+    reach; a step only on the desired state just read; a new desired state before an overdue look; an allocation that
+    left and came back; what a read past the list's end reached and did not list forgotten; what the last read did not
+    reach waiting for its read; each allocation once when the list shrinks under one read; a failed read resumed where
+    it stopped. Of 17 guards broken once, 15 turned a test red; the other two change nothing (the span's last
+    allocation is always listed, so whether the span holds it is the same answer). `npm run runtime:test` 213 tests
+    and `npm run runtime:test:postgres` 68.
 
 ## ADR-192: Rust Ops' program: settings from the environment, secrets from systemd, the door's clock first, a line a step
 - Date: 2026-12-21

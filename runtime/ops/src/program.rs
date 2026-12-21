@@ -37,12 +37,14 @@ const POLICY: Policy = Policy {
     longest_wait_ms: 3_600_000,
     order_shows_within_ms: 3_600_000,
 };
-/// Fifty steps a minute, under the door's 120 requests a minute for one address (`PER_ADDRESS`, `W-232`).
+/// Fifty steps a minute, under the door's 120 requests a minute for one address (`PER_ADDRESS`, `W-232`): about 750
+/// allocations where they should be are looked at again each quarter hour, and more stretch that, never the new work,
+/// which goes first. A tick reads at most 10,000 allocations, twenty pages; a longer list is read a part at a time.
 const PACE: Pace = Pace {
     steps_per_minute: 50,
     recheck_ms: 900_000,
     list_every_ms: 60_000,
-    max_allocations: 1_000,
+    max_allocations: 10_000,
 };
 /// Twice a command's whole time limit (`WHOLE_REQUEST`), so a lease outlives the call it covers.
 const COMMAND_LEASE_MS: u64 = 120_000;

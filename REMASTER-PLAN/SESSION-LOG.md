@@ -18475,3 +18475,66 @@ entries:
     evidence: >-
       npm test exit 0 with 274 files and 3005 tests; npm run typecheck exit 0; npm run lint with no warnings or errors.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · The runner reads its work list a part at a time (W-241)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Read the work list on from a cursor that wraps, the last allocation the read before stopped at, at most 10,000 a
+      tick; forget only what a read's span reached and did not list; step only what this tick read, on the desired
+      state it read; step a new or changed desired state, and a step whose outcome is to plan again, before every look
+      again that is due.
+    why: >-
+      A read from the start with a ceiling starves whatever sorts after it, and the rows are never deleted; a cursor
+      that wraps reaches every allocation within as many ticks as the list holds reads, and putting new work first
+      makes a pace that cannot hold everything stretch the rechecks instead of the work a customer is waiting for.
+    evidence: >-
+      runtime/ops/src/runner.rs read_work, read_span, keep, Seen, step_due; runtime/ops/src/program.rs PACE; ADR-191
+      amended; ISSUES W-241 closed as CL-204.
+  - kind: rejected
+    what: >-
+      Read the whole work list every tick with no ceiling.
+    why: >-
+      One tick's memory and statement time would grow with every server ever made, a loop with no bound, against the
+      house rule of keyset pages with a maximum.
+    evidence: >-
+      ADR-191 amendment of W-241, Rejected.
+  - kind: rejected
+    what: >-
+      A durable schedule in Postgres, a due time per allocation taken with for update skip locked.
+    why: >-
+      It survives a restart and lets several runners share the list, but it is a new table, a writer and a migration
+      for one runner that runs nowhere yet; it stays the lever for when one runner is not enough.
+    evidence: >-
+      ADR-191 amendment of W-241, Rejected and Consequences.
+  - kind: rejected
+    what: >-
+      Mark a retired allocation in ops_desires so the read skips it.
+    why: >-
+      Rust Ops would write the product's table, which 0036 refuses on purpose so an executor never chooses its own
+      work, and the mark would need its own compare-and-set against a desired state changed meanwhile.
+    evidence: >-
+      supabase/migrations/0036 grants; ADR-191 amendment of 0036, Rejected.
+  - kind: mistake
+    what: >-
+      Five guards of the fix were written with the code and had no test of their own until mutations showed it.
+    why: >-
+      The cursor kept on a read that fails, the through bound of the wrapped read, the next tick from what was read,
+      forgetting what a read reached and did not list, and the wrapped arm of Seen::holds were each needed by the
+      design and none was asked for by a red test first; the first round of 17 mutations let all five through.
+    evidence: >-
+      ME-273 new evidence; five tests added after the first round in runtime/ops/tests/runner.rs, each red under its
+      mutant afterwards.
+  - kind: measurement
+    what: >-
+      The fix's tests, mutations and the two Rust suites.
+    why: >-
+      A guard is trusted only once a test goes red when it is broken.
+    evidence: >-
+      tests/runner.rs 28 tests, ten new, four of them seen red before the code that turns them green; 17 mutations by
+      hand, 15 red and 2 equivalent because the read's last allocation is always listed; npm run runtime:test exit 0
+      with 213 tests, clippy and rustfmt clean; npm run runtime:test:postgres exit 0 with 68 tests; npm run
+      memory:strict clean.
+```

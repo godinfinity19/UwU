@@ -11,6 +11,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **Rust Ops' runner reaches every allocation however long its work list (`W-241` → `CL-204`, ADR-191 amended).** A
+  tick read the list from its start every time and stopped at 1,000 allocations, and the list's rows are never
+  deleted, so once the servers ever made passed it, those after it by id were never stepped. A tick now reads on from
+  where the last stopped, wrapping to the list's start, at most 10,000 (twenty pages); an allocation its read did not
+  reach keeps its schedule, and only what the tick read is stepped, on the desired state it read. A new or changed
+  desired state, and a step whose outcome is to plan again, go before every look again that is due, so a pace that
+  cannot hold everything stretches the rechecks, never the new work. Ten new tests (28 in `tests/runner.rs`); 15 of 17
+  guards broken once turned a test red, and the other two change nothing by construction.
 - **An engine or hosting request that is not a question is sent once (`BUG-64` → `CL-203`).** `requestEngine`
   (`lib/engines/http.ts`) tried every request up to six times after a network failure, so a Contabo order or cancel
   whose connection dropped after it left could be made twice. A GET is still tried again; any other request is sent

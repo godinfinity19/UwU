@@ -218,6 +218,25 @@ fn never_starts_more_steps_in_a_minute_than_its_pace() {
 }
 
 #[test]
+fn steps_a_new_desired_state_before_a_look_that_is_overdue() {
+    let mut world = World::with(
+        Pace {
+            steps_per_minute: 1,
+            ..PACE
+        },
+        Faults::default(),
+    );
+    world.want("server-a", DesiredState::Running);
+    world.until(20, converged);
+    // server-a's look again was due a quarter of an hour ago when server-b is wanted
+    world.after(2 * PACE.recheck_ms);
+    let new = world.want("server-b", DesiredState::Running);
+    let tick = world.tick();
+    assert_eq!(tick.steps.len(), 1, "{tick:?}");
+    assert_eq!(tick.steps[0].desired.allocation, new);
+}
+
+#[test]
 fn steps_the_allocation_that_waited_longest_first() {
     let mut world = World::with(
         Pace {
@@ -460,6 +479,118 @@ fn forgets_an_allocation_no_longer_listed() {
     assert_eq!((tick.steps.len(), tick.listed), (0, 0));
 }
 
+/// One tick of the world's runner on a journal whose work list the test shapes.
+fn tick_on(world: &mut World, store: &mut Listing) -> Tick {
+    let clock = world.clock.clone();
+    world
+        .runner
+        .tick(store, &mut world.provider, move || now(&clock), go_on)
+}
+
+#[test]
+fn steps_again_an_allocation_that_left_the_list_and_came_back() {
+    let mut world = World::new();
+    let back = world.want("server-1", DesiredState::Ended);
+    world.until(5, converged);
+    let mut store = listing(&mut world);
+    store.hidden.insert(back);
+    tick_on(&mut world, &mut store);
+    store.hidden.clear();
+    // retired while it was listed, it is new once it is back: the read that missed it forgot it
+    assert_eq!(tick_on(&mut world, &mut store).steps.len(), 1);
+}
+
+#[test]
+fn forgets_what_a_read_past_the_end_of_the_list_reached_and_did_not_list() {
+    let mut world = World::with(
+        Pace {
+            max_allocations: 2,
+            ..PACE
+        },
+        Faults::default(),
+    );
+    for name in ["server-a", "server-b", "server-c", "server-d"] {
+        world.want(name, DesiredState::Ended);
+    }
+    let mut store = listing(&mut world);
+    // server-a and server-b, then server-c and server-d: each read once, and retired
+    tick_on(&mut world, &mut store);
+    tick_on(&mut world, &mut store);
+    let gone = AllocationId("server-a".into());
+    store.hidden.insert(gone.clone());
+    // the third read goes on past the end of the list, from its start through server-c
+    let third = tick_on(&mut world, &mut store);
+    assert_eq!((third.steps.len(), third.cut), (0, true), "{third:?}");
+    store.hidden.clear();
+    let fourth = tick_on(&mut world, &mut store);
+    assert!(fourth.steps.iter().any(|s| s.desired.allocation == gone), "{fourth:?}");
+}
+
+#[test]
+fn waits_for_its_next_read_to_step_what_its_last_read_did_not_reach() {
+    let mut world = World::with(
+        Pace {
+            max_allocations: 1,
+            ..PACE
+        },
+        Faults::default(),
+    );
+    world.want("server-a", DesiredState::Running);
+    world.want("server-b", DesiredState::Running);
+    let first = world.tick();
+    let second = world.tick_at(first.next);
+    let third = world.tick_at(second.next);
+    // server-b is due since its order, out of this read: the next tick comes when what this read holds is due or the
+    // list is read again, not at once, so a list longer than one read costs one read a minute
+    assert!(third.next > now(&world.clock), "{third:?}");
+}
+
+#[test]
+fn counts_each_allocation_once_when_the_list_shrinks_under_one_read() {
+    let mut world = World::with(
+        Pace {
+            max_allocations: 3,
+            ..PACE
+        },
+        Faults::default(),
+    );
+    for name in ["server-a", "server-b", "server-c", "server-d", "server-e"] {
+        world.want(name, DesiredState::Running);
+    }
+    let mut store = listing(&mut world);
+    assert!(tick_on(&mut world, &mut store).cut);
+    store
+        .hidden
+        .extend(["server-a", "server-b"].map(|name| AllocationId(name.into())));
+    let second = tick_on(&mut world, &mut store);
+    assert_eq!((second.listed, second.cut), (3, false), "{second:?}");
+}
+
+#[test]
+fn reads_on_from_where_it_stopped_after_a_read_that_failed() {
+    let mut world = World::with(
+        Pace {
+            max_allocations: 2,
+            ..PACE
+        },
+        Faults::default(),
+    );
+    for name in ["server-a", "server-b", "server-c"] {
+        world.want(name, DesiredState::Running);
+    }
+    let mut store = listing(&mut world);
+    tick_on(&mut world, &mut store);
+    store.unreadable = true;
+    let failed = tick_on(&mut world, &mut store);
+    store.unreadable = false;
+    world.after(failed.next.since(now(&world.clock)));
+    let after = tick_on(&mut world, &mut store);
+    assert!(
+        after.steps.iter().any(|s| s.desired.allocation.0 == "server-c"),
+        "{after:?}"
+    );
+}
+
 #[test]
 fn keeps_the_planners_wait_after_a_refusal() {
     let refusing = Faults {
@@ -500,6 +631,127 @@ fn reads_no_more_than_its_ceiling_and_says_so() {
     let tick = world.tick();
     assert_eq!((tick.listed, tick.cut), (2, true));
     assert!(tick.steps.iter().all(|s| s.desired.allocation.0 != "server-c"));
+}
+
+#[test]
+fn steps_the_first_allocation_past_its_ceiling_on_the_next_tick() {
+    let mut world = World::with(
+        Pace {
+            max_allocations: 2,
+            ..PACE
+        },
+        Faults::default(),
+    );
+    for name in ["server-a", "server-b", "server-c"] {
+        world.want(name, DesiredState::Running);
+    }
+    let first = world.tick();
+    let second = world.tick_at(first.next);
+    assert!(
+        second.steps.iter().any(|s| s.desired.allocation.0 == "server-c"),
+        "{second:?}"
+    );
+    assert_eq!(world.provider.orders(&AllocationId("server-c".into())), 1);
+}
+
+#[test]
+fn reaches_every_allocation_within_as_many_ticks_as_its_list_holds_reads() {
+    for ceiling in [1, 2, 3, 5] {
+        for count in [1_usize, 2, 3, 7, 10, 23] {
+            let mut world = World::with(
+                Pace {
+                    max_allocations: ceiling,
+                    ..PACE
+                },
+                Faults::default(),
+            );
+            for i in 0..count {
+                world.want(&format!("server-{i:02}"), DesiredState::Running);
+            }
+            let mut stepped = HashSet::new();
+            let mut next = now(&world.clock);
+            for _ in 0..count.div_ceil(ceiling) {
+                let tick = world.tick_at(next);
+                assert_eq!(
+                    (tick.listed, tick.cut),
+                    (count.min(ceiling), count > ceiling),
+                    "{count} under {ceiling}: {tick:?}"
+                );
+                stepped.extend(tick.steps.iter().map(|s| s.desired.allocation.clone()));
+                next = tick.next;
+            }
+            assert_eq!(stepped.len(), count, "{count} under {ceiling}");
+        }
+    }
+}
+
+#[test]
+fn keeps_the_wait_of_an_allocation_its_last_read_did_not_reach() {
+    let mut world = World::with(
+        Pace {
+            max_allocations: 2,
+            ..PACE
+        },
+        Faults::default(),
+    );
+    world.want("server-a", DesiredState::Running);
+    let bad = world.want("server-b-bad", DesiredState::Running);
+    world.want("server-c", DesiredState::Running);
+    let clock = world.clock.clone();
+    let mut provider = Failing {
+        provider: FakeProvider::new(clock.clone(), 7, Faults::default(), SETTLE_MS),
+        unreachable: HashSet::from([bad.clone()]),
+    };
+    let mut ticks = Vec::new();
+    for _ in 0..3 {
+        // each at once: every allocation it steps is due again at once
+        ticks.push(
+            world
+                .runner
+                .tick(&mut world.journal, &mut provider, || now(&clock), go_on),
+        );
+    }
+    // server-b-bad failed in the first read, was out of the second, and is back in the third before its wait ends
+    assert!(
+        matches!(ticks[0].steps[1].step, Step::ProviderDown { .. }),
+        "{:?}",
+        ticks[0]
+    );
+    assert!(
+        ticks[2].steps.iter().all(|s| s.desired.allocation != bad),
+        "{:?}",
+        ticks[2]
+    );
+}
+
+#[test]
+fn steps_an_allocation_only_on_the_desired_state_it_has_just_read() {
+    let mut world = World::with(
+        Pace {
+            max_allocations: 2,
+            ..PACE
+        },
+        Faults::default(),
+    );
+    world.want("server-a", DesiredState::Running);
+    let changed = world.want("server-b", DesiredState::Running);
+    world.want("server-c", DesiredState::Running);
+    let first = world.tick();
+    assert!(first.steps.iter().any(|s| s.desired.allocation == changed));
+    world.journal.desire(&changed, Generation(1), DesiredState::Ended);
+    // the second read does not reach server-b, due again since its order: what it holds of it may be old
+    let second = world.tick_at(first.next);
+    assert!(
+        second.steps.iter().all(|s| s.desired.allocation != changed),
+        "{second:?}"
+    );
+    let third = world.tick_at(second.next);
+    let stepped = third
+        .steps
+        .iter()
+        .find(|s| s.desired.allocation == changed)
+        .unwrap_or_else(|| panic!("{third:?}"));
+    assert_eq!(stepped.desired.state, DesiredState::Ended);
 }
 
 #[test]

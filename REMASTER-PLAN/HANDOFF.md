@@ -5,6 +5,8 @@
 > - **State:** `claude/new-vision-rust`, pushed, stacked on PR #130's branch; not merged, nothing deployed. The runner
 >   (ADR-191), its work list on Postgres (`0036`, applied nowhere) and the program `uwu-ops` with its systemd unit
 >   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-240`.
+> - **Since (07:30 Cairo):** the runner reads its work list a part at a time, on from where the last read stopped, and
+>   steps new work before the list's looks again (`W-241` → `CL-204`, ADR-191 amended; `ME-275`).
 > - **Next task:** `W-219` items (٣) and (٤): the cause of a journal fault reaching the program's log (`JournalFault`
 >   carries none, so an `unavailable` line cannot say why), and tests of `statement_timeout` and of dropping a
 >   connection after a call passed its limit, on the local Postgres of `npm run runtime:test:postgres`; no real call.
