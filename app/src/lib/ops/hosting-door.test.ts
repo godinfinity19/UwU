@@ -188,7 +188,7 @@ describe('a lookup', () => {
   });
 
   it('reads the server record in the allocation’s own organisation', async () => {
-    state.db.tables.ops_allocations.unshift({ server_id: ANOTHER_SERVER, org_id: OTHER_ORG, generation: 1 });
+    state.db.tables.ops_allocations!.unshift({ server_id: ANOTHER_SERVER, org_id: OTHER_ORG, generation: 1 });
     await answered(request(lookup));
     expect(queriesBy(state.db, 'admin').find((q) => q.table === 'managed_servers')?.filters).toContainEqual(['org_id', 'eq', ORG]);
   });
@@ -293,7 +293,7 @@ describe('an order', () => {
 
 describe('a cancel', () => {
   it('ends the server the journal’s accepted order names, and says so with its reference', async () => {
-    state.db.tables.ops_intents.unshift({ id: 39, org_id: ORG, server_id: ALLOCATION, generation: 1, kind: 'create', attempt: 1, outcome: 'refused', provider_ref: null });
+    state.db.tables.ops_intents!.unshift({ id: 39, org_id: ORG, server_id: ALLOCATION, generation: 1, kind: 'create', attempt: 1, outcome: 'refused', provider_ref: null });
     expect(await answered(request(cancel))).toEqual({ status: 200, body: { v: 1, answer: 'accepted', reference: '9002' } });
     expect(state.db.calls).toMatchObject([{ fn: 'ops_dispatch_once', args: { p_kind: 'cancel', p_attempt: 2 } }]);
     expect(state.provider.cancelServer).toHaveBeenCalledWith('9002');
