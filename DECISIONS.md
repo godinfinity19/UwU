@@ -3851,3 +3851,33 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   answered an error before. `types/db.ts` types the clip era's `clips` by its file columns alone, and 0038's two
   functions. What stays open: the tool (the third slice), the owner's two questions in `PRD-61`, an address changed
   at Auth after sign-up, which finds the account only by its id (`W-249`), and nothing of it has run on a real Supabase.
+- **Amended 2026-12-21 (`PRD-61`, its third slice): the tool on `/platform` shows the plan and erases only what it
+  showed.** A third card on the platform page, for platform administrators only (ADR-087), its words in
+  `lib/platform/copy.ts`. The administrator types the address the person signed up with or their account id;
+  `planAccountErasureAction` answers the plan as rows (`erasure-plan.ts`): each organization's fate in a word and a
+  sentence, what goes first as counts, and one verdict. A refusal, a held organization, a server still running and the
+  administrator's own account each answer a sentence and offer no button. Otherwise the house's `HoldButton` sits
+  under the rows, inline: the rows are the confirmation, and holding is the house's one gesture for what cannot be
+  taken back (ADR-124). Each reading of the plan has an id of its own, and the hold sends the account and the
+  organizations that reading showed, never a plan read again, so `eraseAccount` stops (`changed`) when the database
+  plans otherwise by then; the answer stands under the reading it confirmed. The server refuses the administrator's
+  own account (the run would take the organizations the page stands in and end with the one account that could
+  finish it; another administrator erases it), and a run's first line
+  names the administrator who asked (`asked by administrator <id>`), the only record of who erased an account, for
+  the seven days Cloudflare keeps the log (`W-251`). **A request that gets no answer is answered on the card**
+  (`orUnanswered`, `erasure-requests.ts`) and told to Sentry as `erasure.unanswered`: thrown, it reached an error page
+  whose words say nothing was changed or lost, measured with the action's request cut on the design preview, and an
+  erasure with no answer may have run in part or in full, so the card says to reload and plan again (`W-252` for the
+  rest of the dashboard). The server is sent no earlier answer: both actions read only their form.
+  - Alternatives considered: **a dialog that asks for the address again** (as a repository's deletion does): a copy
+    typed proves typing, not reading the rows, and a window over the plan hides what is being confirmed. **The erase
+    action reading a new plan and erasing what it says:** it would erase what the administrator was not shown.
+    **Hiding the tool until `0038` is on production:** the page is a platform administrator's alone and the database
+    refuses until then, with the read failing as a sentence.
+  - Consequences: 33 tests in `erasure.test.ts` (the administrator's line), 37 in the platform actions' tests, 3 for
+    the unanswered request and 1 for its tracker site; 25 guards broken once, each red, one of them (the own account
+    whose id comes back in capitals) only after its test was added. The UI gate's pages group (704 checks in 552 s) and contrast
+    group (352 in 397 s) found nothing; the card was looked at in both languages at 1440 and 390 px, with no page wider
+    than the window and no console error. Focus no longer falls to the page when a tool's button is disabled while it
+    works (`CL-217`). Nothing of it has run against a real Supabase, and it reaches production only with `0038` and a
+    deploy (د-٦٨, د-٦٩).

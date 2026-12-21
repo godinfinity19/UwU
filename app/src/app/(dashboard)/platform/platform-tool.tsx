@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, type JSX } from 'react'
+import { useActionState, useEffect, useRef, type JSX, type Ref } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import { RevealBlock } from '@/components/motion/Reveal'
@@ -24,6 +24,12 @@ export function PlatformTool({
   action: (state: PlatformState, formData: FormData) => Promise<PlatformAnswer>
 }): JSX.Element {
   const [state, formAction] = useActionState<PlatformState, FormData>(action, null)
+  const submit = useRef<HTMLButtonElement>(null)
+
+  // the button stands disabled while the tool runs, which drops focus: its answer gives it back
+  useEffect(() => {
+    if (state && document.activeElement === document.body) submit.current?.focus()
+  }, [state])
 
   return (
     <RevealBlock>
@@ -33,30 +39,36 @@ export function PlatformTool({
         <p className="mt-2 max-w-[62ch] text-body leading-relaxed text-ink-600">{words.body}</p>
 
         <form action={formAction} className="mt-5">
-          <Submit idle={words.submit} busy={words.working} />
+          <ToolSubmit ref={submit} idle={words.submit} busy={words.working} />
         </form>
 
-        {state ? (
-          <p
-            role="status"
-            className={
-              state.ok
-                ? 'mt-4 rounded-in border border-success-line bg-success-wash/70 px-4 py-3 text-body leading-relaxed text-success-ink'
-                : 'mt-4 rounded-in border border-critical-line bg-critical-wash/70 px-4 py-3 text-body leading-relaxed text-critical-ink'
-            }
-          >
-            {state.text}
-          </p>
-        ) : null}
+        {state ? <ToolAnswer answer={state} /> : null}
       </Card>
     </RevealBlock>
   )
 }
 
-function Submit({ idle, busy }: { idle: string; busy: string }): JSX.Element {
+/** What the server said, in its finished sentence: a success in its ink, a refusal or a failure in critical ink. */
+export function ToolAnswer({ answer }: { answer: PlatformAnswer }): JSX.Element {
+  return (
+    <p
+      role="status"
+      className={
+        answer.ok
+          ? 'mt-4 rounded-in border border-success-line bg-success-wash/70 px-4 py-3 text-body leading-relaxed text-success-ink'
+          : 'mt-4 rounded-in border border-critical-line bg-critical-wash/70 px-4 py-3 text-body leading-relaxed text-critical-ink'
+      }
+    >
+      {answer.text}
+    </p>
+  )
+}
+
+/** A tool's button, saying it is at work while its form is sent. */
+export function ToolSubmit({ idle, busy, ref }: { idle: string; busy: string; ref?: Ref<HTMLButtonElement> }): JSX.Element {
   const { pending } = useFormStatus()
   return (
-    <Button type="submit" variant="outline" disabled={pending}>
+    <Button ref={ref} type="submit" variant="outline" disabled={pending}>
       {pending ? busy : idle}
     </Button>
   )

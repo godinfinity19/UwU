@@ -2,6 +2,8 @@ import 'server-only'
 
 import { plural, type Locale } from '@/lib/i18n'
 import { interpolate, type Params } from '@/lib/messages'
+import type { Connected, ErasureStep, ErasureStop, NoPlan } from '@/lib/org/erasure'
+import type { ErasureFate } from '@/types/db'
 
 /**
  * The words of the platform page (`/platform`): tools that act on the whole
@@ -11,8 +13,8 @@ import { interpolate, type Params } from '@/lib/messages'
  * every page, the public site's included, so whatever is written there can be
  * read by any visitor. These words name the installation's own machinery, so
  * they are rendered on the server for an administrator's request and never
- * enter that table; the page's two actions answer in finished sentences for
- * the same reason. The procedures behind the tools (which secret goes where)
+ * enter that table; the page's actions answer in finished sentences for the
+ * same reason. The procedures behind the tools (which secret goes where)
  * are in the owner's runbook, `docs/OWNER_TASKS.md`, not on a screen.
  */
 
@@ -44,6 +46,27 @@ export type PlatformCopy = {
     unauthorized: string
     unreachable: string
     other: string
+  }
+  erasure: ToolCopy & {
+    field: string
+    empty: string
+    unplanned: Record<NoPlan['unplanned'], string>
+    unnamed: string
+    fates: Record<ErasureFate, { label: string; line: string }>
+    /** above what an organization to erase still holds outside the database */
+    outsideLead: string
+    outside: Record<keyof Connected, string>
+    verdict: { erase: string; leave: string; none: string; own: string; refuse: string; held: string; servers: string }
+    hold: string
+    erasing: string
+    unreadable: string
+    erased: string
+    stopped: Record<ErasureStop, string>
+    failed: string
+    steps: Record<ErasureStep, string>
+    job: string
+    /** a request that never answered: a plan changes nothing, an erasure may have run in part */
+    unanswered: { plan: string; erase: string }
   }
 }
 
@@ -78,6 +101,62 @@ const en: PlatformCopy = {
     unauthorized: 'Contabo refused the credentials. The API password is the one set on Contabo’s API page, not the account’s password.',
     unreachable: 'Could not reach Contabo: {detail}',
     other: 'Contabo did not confirm the connection. It said: {detail}',
+  },
+  erasure: {
+    eyebrow: 'Accounts',
+    title: 'Erase an account',
+    body: 'When a person asks to delete their account, type the email they signed up with or their account id. The plan shows what becomes of each of their organizations before anything is erased.',
+    submit: 'Show the plan',
+    working: 'Reading the plan…',
+    field: 'Email or account id',
+    empty: 'Type the email the person signed up with, or their account id.',
+    unplanned: {
+      'no-account': 'No account has that email or id.',
+      'two-accounts': 'Two accounts signed up with that email. Type the account id instead.',
+      unread: 'The plan could not be read, and nothing was changed. Try again in a minute.',
+    },
+    unnamed: 'An organization without a name',
+    fates: {
+      erase: { label: 'Erased', line: 'The account is its only member, so it is erased with everything in it.' },
+      leave: { label: 'Stays', line: 'It has other members, so it stays and the account leaves it.' },
+      refuse: { label: 'Refused', line: 'The account is its last owner and other people use it. One of them must become an owner first.' },
+      held: { label: 'Held', line: 'It keeps records the platform holds for good, so it is not erased until it is decided what such an organization keeps.' },
+    },
+    outsideLead: 'Disconnected and deleted first:',
+    outside: { publishing: 'Publishing accounts', engines: 'Engines', clipFiles: 'Clip files', servers: 'Servers still running' },
+    verdict: {
+      erase: 'Holding the button disconnects and deletes what is listed, erases the organizations marked “Erased”, then erases the account. This cannot be undone.',
+      leave: 'Holding the button takes the account out of its organizations, then erases it. This cannot be undone.',
+      none: 'The account belongs to no organization. Holding the button erases it. This cannot be undone.',
+      own: 'This is your own account. Another platform administrator must erase it.',
+      refuse: 'This account cannot be erased yet: it is the last owner of an organization other people use.',
+      held: 'This account cannot be erased yet: an organization of it keeps records the platform holds for good.',
+      servers: 'This account cannot be erased yet: a server of an organization to erase is still running.',
+    },
+    hold: 'Erase the account',
+    erasing: 'Erasing. Keep this page open until it answers.',
+    unreadable: 'The confirmed plan could not be read. Show the plan again before you erase.',
+    erased: 'Erased. Organizations erased: {erased}. Organizations the account left: {left}.',
+    stopped: {
+      refused: 'Stopped: the account is now the last owner of an organization other people use. Show the plan again once one of them is an owner.',
+      held: 'Stopped: an organization of the account keeps records the platform holds for good.',
+      changed: 'Stopped: the plan changed after you read it. Show the plan again before you erase.',
+      servers: 'Stopped: a server of an organization to erase is still running.',
+    },
+    failed: 'It stopped while {step} and did not finish. What was disconnected or deleted stays so. Show the plan again and hold the button: it goes on from what is left.',
+    unanswered: {
+      plan: 'No answer came back, and reading a plan changes nothing. Reload the page and show the plan again.',
+      erase: 'No answer came back, so the erasure may have run in part or in full. Reload the page and show the plan again: it says what is left, and holding the button goes on from there.',
+    },
+    steps: {
+      plan: 'reading the plan',
+      publishing: 'disconnecting publishing accounts',
+      engines: 'removing engines',
+      'clip-files': 'deleting clip files',
+      database: 'erasing the organizations',
+      account: 'deleting the account',
+    },
+    job: 'In the log, this run is {job}.',
   },
 }
 
@@ -116,6 +195,62 @@ const ar: PlatformCopy = {
     unauthorized: 'رفضت Contabo بيانات الدخول. كلمة مرور الواجهة البرمجية هي التي عيّنتها في صفحتها لدى Contabo، لا كلمة مرور الحساب.',
     unreachable: 'تعذّر الوصول إلى Contabo: {detail}',
     other: 'لم تؤكّد Contabo الاتصال. قالت: {detail}',
+  },
+  erasure: {
+    eyebrow: 'الحسابات',
+    title: 'مسح حساب',
+    body: 'حين يطلب شخص حذف حسابه، اكتب البريد الإلكتروني الذي سجّل به أو معرّف حسابه. تعرض الخطة ما سيحدث لكل مؤسسة من مؤسساته قبل أن يُمسح أي شيء.',
+    submit: 'اعرض الخطة',
+    working: 'جارٍ قراءة الخطة…',
+    field: 'البريد الإلكتروني أو معرّف الحساب',
+    empty: 'اكتب البريد الإلكتروني الذي سجّل به الشخص، أو معرّف حسابه.',
+    unplanned: {
+      'no-account': 'لا يوجد حساب بهذا البريد أو المعرّف.',
+      'two-accounts': 'سجّل حسابان بهذا البريد. اكتب معرّف الحساب بدلًا منه.',
+      unread: 'تعذّرت قراءة الخطة ولم يتغيّر شيء. حاول مرة أخرى بعد دقيقة.',
+    },
+    unnamed: 'مؤسسة بلا اسم',
+    fates: {
+      erase: { label: 'تُمسح', line: 'الحساب عضوها الوحيد، فتُمسح بكل ما فيها.' },
+      leave: { label: 'تبقى', line: 'فيها أعضاء آخرون، فتبقى ويخرج الحساب منها.' },
+      refuse: { label: 'مرفوضة', line: 'الحساب آخر مالك لها ويستخدمها آخرون. يجب أن يصبح أحدهم مالكًا أولًا.' },
+      held: { label: 'محجوزة', line: 'فيها سجلات تحفظها المنصّة دائمًا، فلا تُمسح حتى يتقرّر ما يبقى من مؤسسة كهذه.' },
+    },
+    outsideLead: 'يُفصل ويُحذف أولًا:',
+    outside: { publishing: 'حسابات النشر', engines: 'المحرّكات', clipFiles: 'ملفات المقاطع', servers: 'خوادم ما زالت تعمل' },
+    verdict: {
+      erase: 'الضغط المطوّل على الزر يفصل ما في القائمة ويحذفه، ثم يمسح المؤسسات المعلَّمة «تُمسح»، ثم يمسح الحساب. لا يمكن التراجع عن ذلك.',
+      leave: 'الضغط المطوّل على الزر يُخرج الحساب من مؤسساته ثم يمسحه. لا يمكن التراجع عن ذلك.',
+      none: 'الحساب ليس عضوًا في أي مؤسسة. الضغط المطوّل على الزر يمسحه. لا يمكن التراجع عن ذلك.',
+      own: 'هذا حسابك أنت، فيمسحه مدير آخر للمنصّة.',
+      refuse: 'لا يمكن مسح هذا الحساب بعد: هو آخر مالك لمؤسسة يستخدمها آخرون.',
+      held: 'لا يمكن مسح هذا الحساب بعد: في إحدى مؤسساته سجلات تحفظها المنصّة دائمًا.',
+      servers: 'لا يمكن مسح هذا الحساب بعد: خادم لمؤسسة ستُمسح ما زال يعمل.',
+    },
+    hold: 'امسح الحساب',
+    erasing: 'جارٍ المسح. أبقِ هذه الصفحة مفتوحة حتى يأتي الرد.',
+    unreadable: 'تعذّرت قراءة الخطة المؤكَّدة. اعرض الخطة مرة أخرى قبل المسح.',
+    erased: 'تمّ المسح. المؤسسات الممسوحة: {erased}. المؤسسات التي خرج منها الحساب: {left}.',
+    stopped: {
+      refused: 'توقّف: صار الحساب آخر مالك لمؤسسة يستخدمها آخرون. اعرض الخطة مرة أخرى بعد أن يصبح أحدهم مالكًا.',
+      held: 'توقّف: في إحدى مؤسسات الحساب سجلات تحفظها المنصّة دائمًا.',
+      changed: 'توقّف: تغيّرت الخطة بعد أن قرأتها. اعرض الخطة مرة أخرى قبل المسح.',
+      servers: 'توقّف: خادم لمؤسسة ستُمسح ما زال يعمل.',
+    },
+    failed: 'توقّف أثناء {step} ولم يكتمل. ما فُصل أو حُذف يبقى كذلك. اعرض الخطة مرة أخرى واضغط على الزر مطوّلًا، فيكمل مما بقي.',
+    unanswered: {
+      plan: 'لم يصل ردّ، وقراءة الخطة لا تغيّر شيئًا. أعِد تحميل الصفحة واعرض الخطة مرة أخرى.',
+      erase: 'لم يصل ردّ، فربما جرى المسح كله أو بعضه. أعِد تحميل الصفحة واعرض الخطة مرة أخرى: تقول ما بقي، والضغط المطوّل على الزر يكمل منه.',
+    },
+    steps: {
+      plan: 'قراءة الخطة',
+      publishing: 'فصل حسابات النشر',
+      engines: 'إزالة المحرّكات',
+      'clip-files': 'حذف ملفات المقاطع',
+      database: 'مسح المؤسسات',
+      account: 'حذف الحساب',
+    },
+    job: 'رقم هذه العملية في السجل: {job}.',
   },
 }
 

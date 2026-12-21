@@ -6,10 +6,13 @@ import { contaboSettings } from '@/lib/env'
 import type { HostingError } from '@/lib/hosting/port'
 import type { Locale } from '@/lib/i18n'
 import { readLocale } from '@/lib/locale-server'
+import { eraseAccount, planErasure, type Erasure } from '@/lib/org/erasure'
 import { isPlatformAdmin } from '@/lib/platform/admins'
 import { platformCopy, say, sayCount, type PlatformCopy } from '@/lib/platform/copy'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { isolate } from '@/lib/text'
+
+import { planView, type ErasurePlanView } from './erasure-plan'
 
 /**
  * What a platform tool answers with: the finished sentence, in the reader's
@@ -20,7 +23,16 @@ import { isolate } from '@/lib/text'
 export type PlatformAnswer = { readonly ok: boolean; readonly text: string }
 export type PlatformState = PlatformAnswer | null
 
-type Gate = { readonly copy: PlatformCopy; readonly locale: Locale; readonly refusal?: PlatformAnswer }
+/** What reading an account's erasure answers: a sentence, or the plan to confirm. */
+export type ErasurePlanAnswer =
+  | { readonly kind: 'said'; readonly answer: PlatformAnswer }
+  | { readonly kind: 'plan'; readonly view: ErasurePlanView }
+export type ErasurePlanState = ErasurePlanAnswer | null
+
+type Gate = { readonly copy: PlatformCopy; readonly locale: Locale } & (
+  | { readonly refusal: PlatformAnswer }
+  | { readonly refusal?: undefined; readonly admin: string }
+)
 
 /**
  * Who may press these buttons: a platform administrator, never a role. Every
@@ -39,7 +51,7 @@ async function gate(): Promise<Gate> {
   } = await supabase.auth.getUser()
   if (!user) return { copy, locale, refusal: { ok: false, text: copy.signIn } }
   if (!isPlatformAdmin(user.id)) return { copy, locale, refusal: { ok: false, text: copy.notAdmin } }
-  return { copy, locale }
+  return { copy, locale, admin: user.id }
 }
 
 /** Re-seal every stored secret under the active encryption key. */
@@ -102,5 +114,55 @@ function hostingAnswer(copy: PlatformCopy, error: HostingError): PlatformAnswer 
     case 'malformed':
     case 'unknown':
       return { ok: false, text: say(copy.hosting.other, { detail: isolate(error.detail) }) }
+  }
+}
+
+/**
+ * Read what erasing an account would do (PRD-61): what becomes of each of its organizations and what each still holds
+ * outside the database. Erases nothing; the words are the account's address or its id.
+ */
+export async function planAccountErasureAction(_prev: ErasurePlanState, formData: FormData): Promise<ErasurePlanAnswer> {
+  const gated = await gate()
+  if (gated.refusal) return { kind: 'said', answer: gated.refusal }
+  const words = gated.copy.erasure
+
+  const who = formData.get('who')
+  if (typeof who !== 'string' || who.trim() === '') return said(words.empty)
+  const plan = await planErasure(who.trim())
+  if ('unplanned' in plan) return said(words.unplanned[plan.unplanned])
+  return { kind: 'plan', view: planView(words, plan, gated.admin, crypto.randomUUID()) }
+}
+
+function said(text: string): ErasurePlanAnswer {
+  return { kind: 'said', answer: { ok: false, text } }
+}
+
+/**
+ * Erase an account as the plan the administrator confirmed says (ADR-196): the confirmation carries the plan's account
+ * and the organizations it erases, and the erasure reads the plan again and stops when it is another. Never the
+ * administrator's own account: the page would lose the one person who can finish it.
+ */
+export async function eraseAccountAction(_prev: PlatformState, formData: FormData): Promise<PlatformAnswer> {
+  const gated = await gate()
+  if (gated.refusal) return gated.refusal
+  const words = gated.copy.erasure
+
+  const account = formData.get('account')
+  const erase = formData.getAll('erase')
+  if (typeof account !== 'string' || !erase.every((id): id is string => typeof id === 'string')) return { ok: false, text: words.unreadable }
+  if (account.trim().toLowerCase() === gated.admin.toLowerCase()) return { ok: false, text: words.verdict.own }
+  return erasureAnswer(words, await eraseAccount({ account, erase, by: gated.admin }))
+}
+
+/** What the erasure did, what stopped it or where it failed, and the run's job, which its log lines carry. */
+function erasureAnswer(words: PlatformCopy['erasure'], erasure: Erasure): PlatformAnswer {
+  const job = say(words.job, { job: isolate(erasure.job) })
+  switch (erasure.kind) {
+    case 'erased':
+      return { ok: true, text: `${say(words.erased, { erased: erasure.erased, left: erasure.left })} ${job}` }
+    case 'stopped':
+      return { ok: false, text: `${words.stopped[erasure.why]} ${job}` }
+    case 'failed':
+      return { ok: false, text: `${say(words.failed, { step: words.steps[erasure.step] })} ${job}` }
   }
 }

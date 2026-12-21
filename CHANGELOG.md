@@ -11,6 +11,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **A platform tool no longer drops keyboard focus on the page once it answers (`W-253` → `CL-217`).** Its button is
+  disabled while it works, which drops focus to the page's body; the answer now gives it back to the button, and on
+  the erasure card to the field or to the plan's heading, only when it had fallen.
 - **Disconnecting a publishing account answers the disconnect it did when the platform's revoke throws after the row
   is gone (ADR-196).** The account was already removed and the page answered an error. `disconnectPublishingAccount`
   (`lib/publishing/disconnect.ts`), the one door the button and an account's erasure go through, logs the throw with
@@ -100,6 +103,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **A platform administrator erases an account from the platform page, as a "Delete my account" request asks
+  (`PRD-61`, its third slice, ADR-196).** A third card on `/platform`: the address the person signed up with or their
+  account id, then the plan as rows (each organization erased, left, refused or held, in a word and a sentence, and
+  what goes first as counts), then the house's hold-to-confirm button under them, which sends the account and the
+  organizations that reading showed, never a plan read again. A refusal, a held organization, a server still running
+  and the administrator's own account answer a sentence and offer no button, and the server refuses the
+  administrator's own account on its own. A run's first log line names the administrator who asked. A request that
+  gets no answer says so on the card, that the erasure may have run in part or in full and to reload and plan again,
+  and is told to Sentry as `erasure.unanswered`; it used to reach an error page saying nothing was changed. The owner's
+  steps for a request are د-٦٩. 33 tests on the erasure, 37 on the platform actions, 4 on the unanswered request,
+  25 guards broken once and each red; the UI gate's pages and contrast groups found nothing.
 - **The platform administrator's erasure of an account lets go of what lives outside the database through the
   product's own doors, then erases it (`PRD-61`, its second slice, ADR-196).** `lib/org/erasure.ts`: `planErasure`
   finds the account by its id or by the address its profile kept, and answers each organization's fate with what one

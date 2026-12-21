@@ -19790,3 +19790,102 @@ entries:
     evidence: >-
       A grep of app/src for abortSignal and AbortSignal.timeout; platformCall's 15 seconds for a platform's revoke.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · The platform administrator erases an account from /platform (PRD-61 third slice)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The erasure tool on /platform shows the plan as rows (each organization erased, left, refused or held, with what
+      goes first as counts) and confirms with the house's HoldButton under them; the erase action sends the account
+      and the organizations that reading showed, never a plan read again.
+    why: >-
+      What is confirmed has to be what was read, and erase_account already refuses another list than the plan's
+      (22023), so the ids shown are the confirmation and a plan that moved in between stops the run before anything is
+      let go of.
+    evidence: >-
+      actions.test.ts, the test that erases the plan it was shown; ADR-196 amended on 2026-12-21.
+  - kind: rejected
+    what: >-
+      A dialog that asks for the account's address again before the erasure, as a repository's deletion does.
+    why: >-
+      A typed copy proves typing, not that the rows were read, and a window over the plan hides what is being
+      confirmed.
+    evidence: >-
+      ADR-196's amendment, alternatives considered.
+  - kind: decision
+    what: >-
+      The administrator's own account offers no button in the plan and is refused by the erase action on its own, the
+      ids compared trimmed and in any case.
+    why: >-
+      The run would take the organizations the page stands in and end with the one account that could finish it; a
+      crafted request may send the id in capitals, and Postgres reads a uuid in any case.
+    evidence: >-
+      actions.test.ts, both spellings in the plan and in the erase action; the plan's case check survived its break
+      until its capitals test was added.
+  - kind: decision
+    what: >-
+      eraseAccount takes the administrator who asked, and a run's first log line names them by id.
+    why: >-
+      The Worker's logs are the only record of an erasure for seven days (W-251), and an act that cannot be taken back
+      should carry who asked for it; an id, never an address.
+    evidence: >-
+      erasure.test.ts, 33 tests.
+  - kind: measurement
+    what: >-
+      A lost answer to the erase request fell to an error page that said nothing was changed.
+    why: >-
+      Playwright cut the POST carrying next-action on the preview page and the page showed global-error's "Nothing was
+      lost"; the dashboard's own boundary says nothing was changed (read from the code). An erasure whose answer was
+      lost may have run in part or in full, so either sentence is false for it.
+    evidence: >-
+      A scratch Playwright script against next start with the UI gate's placeholders; err.page.body in lib/messages.ts.
+  - kind: mistake
+    what: >-
+      I took the error boundary as good enough for a lost erase answer without reading the words it shows (ME-289).
+    why: >-
+      Lesson, an action that cannot be taken back is tried in the browser with its request cut, and the words shown
+      are read, before it is called done.
+    evidence: >-
+      ISSUES ME-289.
+  - kind: decision
+    what: >-
+      The erasure card catches a request that never answered (orUnanswered), says the erasure may have run in part or
+      in full and to plan again, and tells Sentry as erasure.unanswered at error level; the rest of the dashboard is
+      filed as W-252 instead of changing the boundary's words.
+    why: >-
+      The boundary's sentence is true for most actions and is words a customer reads, which the house rules change
+      only after a proposal; the erasure's own card knows its action is not done once however often it is sent.
+    evidence: >-
+      erasure-requests.test.ts, 3 tests; client.test.ts, the tracker site's level.
+  - kind: decision
+    what: >-
+      A tool's button disabled while it works gives focus back once its answer comes, only when focus fell to the page
+      (CL-217).
+    why: >-
+      A disabled button drops focus to the body, so a keyboard user starts again from the top of the page after every
+      answer.
+    evidence: >-
+      Measured in the browser, the active element BODY before, the field, the plan's heading or the tool's button
+      after.
+  - kind: decision
+    what: >-
+      Filed W-251, an erasure has no record beyond the Worker's seven days of logs, instead of adding a table for it.
+    why: >-
+      A record kept for good needs a migration, which needs the owner's word, and the run is followed in the logs by
+      its job id meanwhile.
+    evidence: >-
+      ISSUES W-251.
+  - kind: measurement
+    what: >-
+      The UI gate's pages group, 704 checks in 552 s, and contrast group, 352 in 397 s, found nothing; the whole suite
+      passed, 284 files and 3146 tests, before one more test was added to the platform actions' file, which passed
+      alone (37); 25 guards broken once, each red.
+    why: >-
+      A page change ships only after the gate's pages and contrast groups, and a guard is trusted only once breaking it
+      turns its test red.
+    evidence: >-
+      The gate's own lines; npm test; a scratch script that breaks each guard, runs its tests and restores the file
+      byte for byte.
+```

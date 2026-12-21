@@ -87,6 +87,17 @@ describe('a failure a page handled and a person felt (ADR-169)', () => {
     expect(sdk.captureException).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ level: 'warning', tags: { where: 'clips.follow' } }))
   })
 
+  it("tells an erasure that got no answer as an error: it may have run in part", async () => {
+    const client = await freshClient()
+    client.startClientReporting(OPTIONS)
+    client.reportTrouble('erasure.unanswered', new TypeError('Failed to fetch'), { step: 'erase' })
+    await settle()
+    expect(sdk.captureException).toHaveBeenCalledWith(
+      expect.any(TypeError),
+      expect.objectContaining({ level: 'error', tags: { where: 'erasure.unanswered' }, extra: { step: 'erase' } }),
+    )
+  })
+
   it('tells one kind of trouble once in ten minutes, and another kind at once, and then how many it kept quiet', async () => {
     const client = await freshClient()
     client.startClientReporting(OPTIONS)

@@ -26,7 +26,8 @@ import type { ClipFileRow, ErasureFate } from '@/types/db';
  * erased them, none after. Nothing is let go of while the plan refuses or holds an organization, is not the one the
  * administrator confirmed, or an organization to erase has a server that is not retired: a server is let go of by its
  * own ending, never here. Every line this module writes in a run names its job and the account, a plan's lines the
- * account, and none its address; the doors it goes through write their own lines, as they do for their buttons.
+ * account, and none its address; a run's first line names the platform administrator who asked for it. The doors it
+ * goes through write their own lines, as they do for their buttons.
  */
 
 /** What an organization to erase still holds outside the database. */
@@ -81,7 +82,7 @@ const COUNT = { count: 'exact', head: true } as const;
 const ADDRESS_MAX = 320;
 
 const idSchema = z.string().uuid();
-const orderSchema = z.object({ account: idSchema, erase: z.array(idSchema).max(ROWS_AT_ONCE) });
+const orderSchema = z.object({ account: idSchema, erase: z.array(idSchema).max(ROWS_AT_ONCE), by: idSchema });
 const fatesSchema = z.array(z.object({ org_id: idSchema, fate: z.enum(['erase', 'held', 'leave', 'refuse']) })).max(ROWS_AT_ONCE);
 const addressSchema = z.string().trim().toLowerCase().min(3).max(ADDRESS_MAX).includes('@');
 
@@ -115,14 +116,19 @@ export async function planErasure(who: string): Promise<ErasurePlan | NoPlan> {
 
 /**
  * The account erased as its confirmed plan says: the organizations in `erase` are the ones the administrator was shown
- * to erase. Answers its job, the id its log lines carry.
+ * to erase, and `by` is that administrator's user id, the run's first line. Answers its job, the id its log lines carry.
  */
-export async function eraseAccount(order: { readonly account: string; readonly erase: readonly string[] }): Promise<Erasure> {
+export async function eraseAccount(order: {
+  readonly account: string;
+  readonly erase: readonly string[];
+  readonly by: string;
+}): Promise<Erasure> {
   const job = crypto.randomUUID();
   const parsed = orderSchema.safeParse(order);
   if (!parsed.success) return { job, kind: 'stopped', why: 'changed' };
-  const { account, erase } = parsed.data;
+  const { account, erase, by } = parsed.data;
   const say: Say = (line) => note(`[erasure] ${job} account ${account}: ${line}`);
+  say(`asked by administrator ${by}`);
   const end = (outcome: Outcome<{ readonly kind: 'erased'; readonly erased: number; readonly left: number }>): Erasure =>
     finish(job, account, outcome);
 

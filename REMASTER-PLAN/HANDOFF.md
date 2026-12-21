@@ -68,15 +68,20 @@
 >   names its job and the account. An organization of the account alone with records kept for good is `held`, and
 >   `erase_account` refuses it with `restrict_violation` before anything moves. Reviewed with `saga-orchestration`
 >   (`ME-288`, `W-250`).
-> - **Next task:** `PRD-61`'s third slice: the `/platform` tool for platform administrators (server actions over
->   `planErasure` and `eraseAccount`, its words in `lib/platform/copy.ts`, a confirm that sends the plan it showed and
->   says a failed run is planned again; load the four UI skills first; `ui:check` with its dialog in `DIALOGS`). On
->   the Rust Ops side, `W-245` (past about 750 allocations the
+> - **Since (14:40 Cairo):** `PRD-61`'s third slice (ADR-196 amended): `/platform` has a third tool for platform
+>   administrators, the account's address or id, then the plan as rows, then the house's hold under them, which sends
+>   the organizations that reading showed (`planAccountErasureAction`, `eraseAccountAction`, `erasure-plan.ts`,
+>   `erasure-tool.tsx`). The administrator's own account is refused in any spelling; a run's first line names who
+>   asked; a request that never answered says so on the card and reaches Sentry as `erasure.unanswered` (`ME-289`; the
+>   rest of the dashboard is `W-252`); a tool's disabled button no longer drops focus (`CL-217`). The owner's steps for
+>   a request are د-٦٩; an erasure has no record past the logs' seven days (`W-251`).
+> - **Next task:** on the Rust Ops side, `W-245` (past about 750 allocations the
 >   recheck stretches). `W-229` waits on a slice of the workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
 >   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
-> - **Waits on the owner:** the card on building the account erasure next (`PRD-61`), and its two questions (invitations
->   to the person's address elsewhere; an organization with grant records); `0038` (د-٦٨); `0033` in production (د-٦٤)
+> - **Waits on the owner:** the card on building the account erasure next (`PRD-61`, now built on its recommended
+>   option), and its two questions (invitations to the person's address elsewhere; an organization with grant
+>   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
 >   and the decision on `0034` (د-٦٥); `0037` (د-٦٧, a new
 >   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
 >   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.

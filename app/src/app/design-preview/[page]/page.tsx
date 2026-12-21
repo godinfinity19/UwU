@@ -10,6 +10,7 @@ import { DashboardShell } from '@/components/shell/DashboardShell';
 import { PlatformView } from '@/app/(dashboard)/platform/platform-view';
 
 import { isPreviewPage } from './pages';
+import { previewErasure } from './platform-preview';
 import { PreviewPageBody } from './preview-pages';
 
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,8 @@ export const dynamic = 'force-dynamic';
  *   /design-preview/overview?state=empty|active&locale=en|ar&role=owner|admin|member|viewer
  *   /design-preview/workflow — the workflow viewer open over Engines, on a fixture
  *   /design-preview/clips — the clips panel with every run of the fixture open, answered by the preview
- *   /design-preview/platform — the platform page, as a platform administrator sees it
+ *   /design-preview/platform — the platform page, as a platform administrator sees it; `state=active` with an
+ *     account's erasure planned, `state=empty` before any plan is read
  *
  * `role` shows what a less privileged member sees — controls their role may not
  * use are not offered (the server refuses them regardless).
@@ -57,7 +59,7 @@ export default async function DesignPreviewPage(props: {
         platformAdmin={params.page === 'platform'}
       >
         {params.page === 'platform' ? (
-          <PlatformView copy={platformCopy(locale)} />
+          <PlatformView copy={platformCopy(locale)} erasure={searchParams.state === 'empty' ? null : previewErasure(locale)} />
         ) : (
           <PreviewPageBody page={params.page} empty={searchParams.state === 'empty'} />
         )}

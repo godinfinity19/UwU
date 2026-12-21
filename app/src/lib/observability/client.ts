@@ -35,9 +35,15 @@ export function reportClientError(error: unknown): void {
 /**
  * Where a page handled a failure a person still felt, each told as its own issue: a run its page could not read
  * (`clips.follow`, a warning, since the follow reads again by itself), a clip whose send was answered only when sent
- * again (`publish.retried`, a warning), and a clip that got no answer at all (`publish.send`).
+ * again (`publish.retried`, a warning), a clip that got no answer at all (`publish.send`), and an account's erasure,
+ * or the plan before it, that got none (`erasure.unanswered`, on the platform page: the erasure may have run in part).
  */
-const TROUBLE_LEVEL = { 'clips.follow': 'warning', 'publish.retried': 'warning', 'publish.send': 'error' } as const
+const TROUBLE_LEVEL = {
+  'clips.follow': 'warning',
+  'publish.retried': 'warning',
+  'publish.send': 'error',
+  'erasure.unanswered': 'error',
+} as const
 
 export type TroubleSite = keyof typeof TROUBLE_LEVEL
 

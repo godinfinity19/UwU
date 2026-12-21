@@ -23,6 +23,8 @@ const THEIR_CHANNEL = 'b0000000-0000-4000-8000-000000000004';
 const ENGINE = 'c0000000-0000-4000-8000-000000000001';
 const THEIR_ENGINE = 'c0000000-0000-4000-8000-000000000002';
 const CLIP = 'd0000000-0000-4000-8000-000000000001';
+/** The platform administrator who asked for the erasure. */
+const BY = 'f0000000-0000-4000-8000-000000000001';
 
 type Fate = 'erase' | 'held' | 'leave' | 'refuse';
 
@@ -197,7 +199,7 @@ describe('planErasure', () => {
 });
 
 describe('eraseAccount', () => {
-  const order = { account: ACCOUNT, erase: [HERS] };
+  const order = { account: ACCOUNT, erase: [HERS], by: BY };
 
   it('lets go of what lives outside the database, then erases its rows, then the account itself', async () => {
     const erasure = await eraseAccount(order);
@@ -229,6 +231,12 @@ describe('eraseAccount', () => {
     for (const line of lines) expect(line).toContain(`${erasure.job} account ${ACCOUNT}`);
   });
 
+  it('names the administrator who asked on the run’s first line', async () => {
+    const erasure = await eraseAccount(order);
+
+    expect(logged().filter((line) => line.startsWith('[erasure]'))[0]).toBe(`[erasure] ${erasure.job} account ${ACCOUNT}: asked by administrator ${BY}`);
+  });
+
   it('names its job and the account on every line of a run that fails, the failed read’s own line too', async () => {
     state.db.failures['managed_servers:select'] = TIMED_OUT;
     const uncounted = await eraseAccount(order);
@@ -253,15 +261,16 @@ describe('eraseAccount', () => {
   });
 
   it('stops before anything is let go of when the plan is not the one confirmed', async () => {
-    expect(await eraseAccount({ account: ACCOUNT, erase: [] })).toMatchObject({ kind: 'stopped', why: 'changed' });
-    expect(await eraseAccount({ account: ACCOUNT, erase: [HERS, SHARED] })).toMatchObject({ kind: 'stopped', why: 'changed' });
-    expect(await eraseAccount({ account: ACCOUNT, erase: [HERS, HERS] })).toMatchObject({ kind: 'stopped', why: 'changed' });
+    expect(await eraseAccount({ ...order, erase: [] })).toMatchObject({ kind: 'stopped', why: 'changed' });
+    expect(await eraseAccount({ ...order, erase: [HERS, SHARED] })).toMatchObject({ kind: 'stopped', why: 'changed' });
+    expect(await eraseAccount({ ...order, erase: [HERS, HERS] })).toMatchObject({ kind: 'stopped', why: 'changed' });
     expectNothingLetGo();
   });
 
-  it('asks nothing of anyone for an account or an organization that is not an id', async () => {
-    expect(await eraseAccount({ account: 'not-an-account', erase: [HERS] })).toMatchObject({ kind: 'stopped', why: 'changed' });
-    expect(await eraseAccount({ account: ACCOUNT, erase: ['not-an-organization'] })).toMatchObject({ kind: 'stopped', why: 'changed' });
+  it('asks nothing of anyone for an account, an organization or an administrator that is not an id', async () => {
+    expect(await eraseAccount({ ...order, account: 'not-an-account' })).toMatchObject({ kind: 'stopped', why: 'changed' });
+    expect(await eraseAccount({ ...order, erase: ['not-an-organization'] })).toMatchObject({ kind: 'stopped', why: 'changed' });
+    expect(await eraseAccount({ ...order, by: 'not-an-administrator' })).toMatchObject({ kind: 'stopped', why: 'changed' });
 
     expect(state.db.calls).toEqual([]);
     expect(state.db.queries).toEqual([]);
@@ -346,7 +355,7 @@ describe('eraseAccount', () => {
 
     // The database's rows are gone now, so the plan is empty and the next run goes straight to the account.
     state.db.auth['admin.deleteUser'] = { data: { user: null }, error: { message: 'User not found', code: 'user_not_found', status: 404 } };
-    expect(await eraseAccount({ account: ACCOUNT, erase: [] })).toMatchObject({ kind: 'erased', erased: 0, left: 0 });
+    expect(await eraseAccount({ ...order, erase: [] })).toMatchObject({ kind: 'erased', erased: 0, left: 0 });
   });
 
   it('lets go of each thing once and erases once when two erasures of the account run at the same time', async () => {
