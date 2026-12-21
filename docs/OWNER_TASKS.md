@@ -1524,8 +1524,8 @@ The Organization Admin will reply "CONFIRMED" to authorize this request.
 **إمتى؟** مع النشر اللي فيه الكود ده (لما الفرع يدخل `main`)، قبله أو بعده: الكود الجديد على قاعدة من غير `0037` بيرجع للدالة القديمة لوحده وبيكتب سطر في اللوج، فمفيش حاجة بتقف. ومش مربوط بـ`0035` و`0036`: بيلمس جدول المنظمات بس.
 
 **الخطوات:**
-1. محرّر SQL جديد: `https://supabase.com/dashboard/project/tzdrfyzlnicpwawgdtxv/sql/new`، والصق `https://github.com/godinfinity19/UwU/blob/claude/new-vision-rust/supabase/migrations/0037_org_request_key.sql` (زرار **Copy raw file**)، و**Run**. لازم **Success. No rows returned**.
-2. محرّر جديد: `https://github.com/godinfinity19/UwU/blob/claude/new-vision-rust/supabase/checks/after-0037.sql`، و**Run**. لازم **صف واحد بأربع عواميد كلهم `true`**.
+1. محرّر SQL جديد: `https://supabase.com/dashboard/project/tzdrfyzlnicpwawgdtxv/sql/new`، والصق `https://github.com/godinfinity19/UwU/blob/b275a5848f0aa8ce248eb94977a5c040e5e6f5de/supabase/migrations/0037_org_request_key.sql` (زرار **Copy raw file**)، و**Run**. لازم **Success. No rows returned**.
+2. محرّر جديد: `https://github.com/godinfinity19/UwU/blob/b275a5848f0aa8ce248eb94977a5c040e5e6f5de/supabase/checks/after-0037.sql`، و**Run**. لازم **صف واحد بأربع عواميد كلهم `true`**.
 3. قولّي «تم»، وأنا أقرا القاعدة read-only وأتأكد، وأتابع سطر الرجوع في اللوج لحد ما يختفي، وبعدها `W-248` يشيل الدالة القديمة بكلمتك.
 
 **بعده:** `0037` يتقفل (أي تعديل يبقى migration جديدة).
