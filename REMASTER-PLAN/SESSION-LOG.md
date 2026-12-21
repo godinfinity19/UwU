@@ -20766,3 +20766,38 @@ entries:
     evidence: >-
       /tmp/w220c/rt.txt and the earlier Postgres run's output.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · a proposal for the product's part of Take Full Control
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The product's side of a handover goes to the owner as a proposal before any code, with one card on what the
+      export holds; the steps that do not depend on the answer (refusing new work under the allocation's lock, the
+      drain and its count of unknown effects, the reports) are built next whatever he chooses.
+    why: >-
+      The button, the warning, the confirmation and the export are things a customer sees, and the plan itself leaves
+      the commercial right to export each workflow unresolved, which is a pricing decision, not an engineering one.
+    evidence: >-
+      /mnt/project-files/v6/proposal-take-full-control.ar.md; NewVisionRust/MASTER-PLAN.md section 5 (Independent
+      rights and cutoffs) and section 6 (Take Full Control); ISSUES W-220.
+  - kind: decision
+    what: >-
+      The recommendation on the card is a portable copy of every workflow the customer holds a right to, while the
+      right lasts, which keeps the button Soon until the portable release profile exists.
+    why: >-
+      The plan's self-managed column says the customer runs an authorized copy per terms, and its release builder makes
+      a portable artifact for exactly this; a server handed over empty would leave the customer unable to carry on the
+      work he paid for.
+    evidence: >-
+      NewVisionRust/MASTER-PLAN.md section 7 (One product source, two delivery profiles).
+  - kind: rejected
+    what: >-
+      Asking the owner how the customer proves who he is and how he reaches the server (a fresh sign-in and a public
+      SSH key bound to one server, one revision and a short window).
+    why: >-
+      The plan settles both, and neither changes what is sold; they are written into the proposal as the design.
+    evidence: >-
+      NewVisionRust/MASTER-PLAN.md section 6, step 1.
+```
