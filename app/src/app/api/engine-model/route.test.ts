@@ -4,9 +4,10 @@ const ADDRESS = '203.0.113.7';
 const gateway = vi.hoisted(() => ({
   answerModelAsk: vi.fn(),
   withinKnocks: vi.fn(),
-  callerAddress: vi.fn(),
 }));
+const address = vi.hoisted(() => ({ callerAddress: vi.fn() }));
 vi.mock('@/lib/engine-model/gateway', () => ({ ...gateway, BODY_MAX_BYTES: 1000 }));
+vi.mock('@/lib/net/caller-address', () => address);
 
 const { POST } = await import('./route');
 
@@ -22,7 +23,7 @@ function asked(headers: Record<string, string>, body: FormData | Error = new For
 beforeEach(() => {
   gateway.answerModelAsk.mockReset();
   gateway.withinKnocks.mockReset().mockResolvedValue(true);
-  gateway.callerAddress.mockReset().mockReturnValue(ADDRESS);
+  address.callerAddress.mockReset().mockReturnValue(ADDRESS);
 });
 
 describe('the model gateway\'s route (ADR-166, ADR-167)', () => {
@@ -54,7 +55,7 @@ describe('the model gateway\'s route (ADR-166, ADR-167)', () => {
     const answer = await POST(request);
     expect(answer.status).toBe(429);
     expect(await answer.json()).toEqual({ refused: 'knocks' });
-    expect(gateway.callerAddress).toHaveBeenCalledWith(request.headers);
+    expect(address.callerAddress).toHaveBeenCalledWith(request.headers);
     expect(gateway.withinKnocks).toHaveBeenCalledWith(ADDRESS);
     expect(formData).not.toHaveBeenCalled();
   });

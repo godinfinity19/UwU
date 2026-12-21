@@ -56,17 +56,9 @@ const SHAPES: Readonly<Record<string, Shape>> = {
 const PER_ADDRESS: RateLimitPolicy = { limit: 30, windowMs: 60 * 1000 };
 
 /**
- * The caller's address as the knocks are counted by: `cf-connecting-ip`, which Cloudflare writes and a client
- * cannot, else the last hop of `x-forwarded-for` (the one Cloudflare appended to whatever the client sent), else
- * `local`, off the Worker.
- */
-export function callerAddress(headers: Headers): string {
-  return headers.get('cf-connecting-ip') ?? (headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() || 'local');
-}
-
-/**
- * Whether one more request from `address` may be read at all, counted before its body or its pass is: this
- * isolate's window, then the location-wide binding every call to an engine passes (`ENGINE_RATE_LIMITER`).
+ * Whether one more request from `address` (`lib/net/caller-address.ts`) may be read at all, counted before its body
+ * or its pass is: this isolate's window, then the location-wide binding every call to an engine passes
+ * (`ENGINE_RATE_LIMITER`).
  */
 export function withinKnocks(address: string): Promise<boolean> {
   return withinLimits(`engine-model:address:${address}`, PER_ADDRESS, sharedLimiter(ENGINE_LIMITER));

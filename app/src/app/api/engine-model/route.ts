@@ -1,4 +1,5 @@
-import { answerModelAsk, BODY_MAX_BYTES, callerAddress, withinKnocks } from '@/lib/engine-model/gateway';
+import { answerModelAsk, BODY_MAX_BYTES, withinKnocks } from '@/lib/engine-model/gateway';
+import { callerAddress } from '@/lib/net/caller-address';
 
 /**
  * The model's gateway, as an engine's workflow reaches it (ADR-166, ADR-167): one clip's hook, thumbnail idea or

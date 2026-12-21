@@ -25,7 +25,7 @@ vi.mock('@/lib/crypto/encryption', () => ({
 vi.mock('@/lib/editor/router', () => ({ editorFor: async () => state.model, editorReady: () => state.model !== null }));
 vi.mock('@/lib/urls', () => ({ dashboardUrl: () => 'https://dashboard.example.com' }));
 
-const { answerModelAsk, callerAddress, withinKnocks } = await import('./gateway');
+const { answerModelAsk, withinKnocks } = await import('./gateway');
 const { SOUND_MAX_BYTES } = await import('./answer');
 type GatewayAnswer = Awaited<ReturnType<typeof answerModelAsk>>;
 /** The JSON an answer carries: every hook is answered in JSON. */
@@ -150,13 +150,6 @@ describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
     for (let knock = 0; knock < 30; knock += 1) expect(await withinKnocks('203.0.113.7')).toBe(true);
     expect(await withinKnocks('203.0.113.7')).toBe(false);
     expect(await withinKnocks('198.51.100.9')).toBe(true);
-  });
-
-  it('reads the caller\'s address as Cloudflare writes it, else the last hop Cloudflare appended, else as local', () => {
-    expect(callerAddress(new Headers({ 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '10.0.0.1, 198.51.100.9' }))).toBe('203.0.113.7');
-    expect(callerAddress(new Headers({ 'x-forwarded-for': '10.0.0.1, 198.51.100.9' }))).toBe('198.51.100.9');
-    expect(callerAddress(new Headers({ 'x-forwarded-for': ' ' }))).toBe('local');
-    expect(callerAddress(new Headers())).toBe('local');
   });
 
   it('keeps every run\'s pass to its allowance', async () => {
