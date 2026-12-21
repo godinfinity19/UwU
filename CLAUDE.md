@@ -685,7 +685,8 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   (`app/src/lib/ops/`), which answers 4xx only before its receipt (`ops_dispatch_once`, `0035`) and a 200 after it. A
   request that never left, a redirect or a 4xx is `Refused` and is sent again as the next attempt; whatever may have
   reached the door unanswered is `Lost`, settled by a lookup or a person and never sent again. A change to the wire
-  changes both sides and their one set of fixtures (`runtime/ops/tests/contract/hosting/`), which both suites read.
+  changes both sides and their one set of fixtures (`runtime/ops/tests/contract/hosting/`), which both suites read; the
+  door's limit for one address is one of them (`limits.json`), and the program's pace is tested under it.
 - **Rust Ops runs as one program, `uwu-ops` (ADR-191, ADR-192):** its work is the allocations' desired states
   (`ops_desires`, written only through `ops_desire` under the generation its writer saw, `0036`), stepped at most 50 a
   minute. Its settings come from the environment through `Config::load`; its two secrets (`command-key`,

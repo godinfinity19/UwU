@@ -37,9 +37,11 @@ const POLICY: Policy = Policy {
     longest_wait_ms: 3_600_000,
     order_shows_within_ms: 3_600_000,
 };
-/// Fifty steps a minute, under the door's 120 requests a minute for one address (`PER_ADDRESS`, `W-232`): about 750
-/// allocations where they should be are looked at again each quarter hour, and more stretch that, never the new work,
-/// which goes first. A tick reads at most 10,000 allocations, twenty pages; a longer list is read a part at a time.
+/// Fifty steps a minute: at most 100 requests to the door in any minute, measured, and 102 with the step under way as
+/// one begins, under the 120 it takes from one address (`contract/hosting/limits.json`, `W-232`). About 750 allocations
+/// where they should be are looked at again each quarter hour; more stretch that, 20 minutes at 1,000 (`W-245`), never
+/// the new work, which goes first. A tick reads at most 10,000 allocations, twenty pages; a longer list is read a part
+/// at a time.
 const PACE: Pace = Pace {
     steps_per_minute: 50,
     recheck_ms: 900_000,

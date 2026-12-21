@@ -3463,6 +3463,37 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     it stopped. Of 17 guards broken once, 15 turned a test red; the other two change nothing (the span's last
     allocation is always listed, so whether the span holds it is the same answer). `npm run runtime:test` 213 tests
     and `npm run runtime:test:postgres` 68.
+- **Amended 2026-12-21 (`W-232` → `CL-211`): the pace stays, and it is held under the door's limit, which both
+  suites now read from one file.** Measured in the seeded runner with the program's own pace and policy (a throwaway
+  harness, not kept): one runner never sent the door more than 100 requests in any sixty seconds, with a backlog of
+  300 or 2,000 new allocations, through the fake provider's faults, and through an outage of 30 minutes over 1,000
+  allocations where they should be (3 requests a minute during it, three faults and then the pause, and 50 a minute
+  for 20 minutes after, the lookups of the rechecks that came due); the door turned none away. The limit (120 a minute
+  for one address) and the pace (50 steps) stay as they were.
+  - **One number, `runtime/ops/tests/contract/hosting/limits.json`** (`requestsPerMinute`). The door's test knocks
+    that many times from one address and is turned away on the next, and holds the shared counter the door borrows
+    from the uploads (`UPLOAD_RATE_LIMITER`, keyed per address there) to that limit a minute in both Workers' files.
+    `tests/program.rs` holds one program, kept at its pace by a backlog, through faults, an outage and its recheck, to
+    two requests fewer than that in any minute: there a step's lookup and order are heard as it begins, since the
+    test's clock moves between steps only, while on a host the step under way as a minute begins can add both
+    (2 × 50 + 2 = 102).
+  - **Two runners on one address** (two programs started by mistake, or an old one still stepping while a new one
+    starts) offered 150 to 157 requests a minute. For 300 new allocations the door turned away 21, 19 lookups (a fault
+    to the runner) and 2 orders (refused, an attempt spent), and every allocation was ordered once and ended where it
+    should be, none left for a person. A second test holds that, and that an order was among those turned away.
+  - Rejected: **raising the limit** (one runner never reaches it, and a door anyone can knock on is not opened wider
+    for a second runner that should not run); **lowering it to what one runner sends** (an order turned away spends an
+    attempt, and the margin keeps a second runner's knocks to about one attempt an allocation); **one lookup for many
+    servers** (one runner's bound is its pace, not the door; it is a lever for `W-245`); **a pace that counts requests
+    instead of steps, now** (the same lever, with no customer to serve yet); **a counter of the door's own** (the
+    uploads' counter is keyed apart and has the same limit; a second binding is configuration to keep in step for no
+    change in what the door takes, and the test makes the coupling loud instead).
+  - Consequences: the door's comment that a lookup comes with each order whose answer was lost was wrong, since every
+    step looks first (`ME-279`), and is corrected. Past about 750 allocations where they should be the rechecks
+    stretch, measured at 20 minutes for 1,000, 40 for 2,000 and 100 for 5,000, while the door sits at 50 of its 120 a
+    minute (`W-245`). Six guards broken once, each red: the pace at 60 steps (59 stays green, 2 × 59 + 2 = 120), a
+    second lookup a step, the file saying 100, the door's own limit at 130, the production counter at 60, and one
+    attempt an order (two runners then leave allocations for a person).
 
 ## ADR-192: Rust Ops' program: settings from the environment, secrets from systemd, the door's clock first, a line a step
 - Date: 2026-12-21

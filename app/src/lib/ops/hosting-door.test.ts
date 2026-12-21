@@ -1,6 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import ts from 'typescript';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import { toBase64Url } from '@/lib/crypto/base64url';
+import { UPLOAD_LIMITER } from '@/lib/guardrails/edge-limiter';
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
 import type { HostingError, HostingProvider, HostingResult, ProviderServer, ServerByName } from '@/lib/hosting/port';
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase } from '@/test/fake-supabase';
@@ -44,6 +49,10 @@ const ANOTHER_SERVER = '2b7e4c90-1d3a-4f6b-8c2e-5a9d7f1e3b40';
 const NAME = `uwu-${ALLOCATION}`;
 const NOW = Date.parse('2026-12-21T10:00:00Z');
 const URL_OF_DOOR = 'https://dashboard.example.test/api/ops/hosting';
+/** What the door takes from one address in a minute: Rust Ops' suite holds its own pace under the same number (W-232). */
+const { requestsPerMinute } = JSON.parse(
+  readFileSync(fileURLToPath(new URL('../../../../runtime/ops/tests/contract/hosting/limits.json', import.meta.url)), 'utf8'),
+) as { requestsPerMinute: number };
 
 let signing: CryptoKey;
 let publicKey: string;
@@ -144,11 +153,21 @@ describe('the door, before a command is read', () => {
   });
 
   it('counts every address’s knocks before it reads a body, and counts another address apart', async () => {
-    for (let knock = 0; knock < 120; knock += 1) {
+    for (let knock = 0; knock < requestsPerMinute; knock += 1) {
       expect((await answered(request(lookup, { signature: null }))).status).toBe(401);
     }
     expect(await answered(request(lookup))).toMatchObject({ status: 429 });
     expect((await answered(request(lookup, { address: '198.51.100.9' }))).status).toBe(200);
+  });
+
+  it('borrows a shared counter that takes as many knocks from an address in a minute, in both Workers', () => {
+    type Counter = { name: string; simple: { limit: number; period: number } };
+    for (const file of ['wrangler.jsonc', 'wrangler.production.jsonc']) {
+      const path = fileURLToPath(new URL(`../../../${file}`, import.meta.url));
+      const { config } = ts.parseConfigFileTextToJson(path, readFileSync(path, 'utf8')) as { config?: { ratelimits?: Counter[] } };
+      const counter = config?.ratelimits?.find((entry) => entry.name === UPLOAD_LIMITER);
+      expect(counter?.simple, file).toEqual({ limit: requestsPerMinute, period: 60 });
+    }
   });
 
   it('refuses with a 401, reading nothing, a command not signed by Rust Ops’ key, or signed out of the minute', async () => {

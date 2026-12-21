@@ -1,0 +1,4 @@
+{
+  "about": "What the door takes from one address in a minute: PER_ADDRESS in app/src/lib/ops/hosting-door.ts, and the shared counter it borrows, UPLOAD_RATE_LIMITER in both Wrangler files. The door's test knocks this many times and is turned away on the next, and holds the counter to it; runtime/ops/tests/program.rs holds Rust Ops, at its own pace, to two fewer in any minute (W-232).",
+  "requestsPerMinute": 120
+}

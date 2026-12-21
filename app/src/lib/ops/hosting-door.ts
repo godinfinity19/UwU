@@ -29,7 +29,12 @@ import { checkSigned, openCommandKey } from './signature';
 
 /** A length as a request writes it: digits alone, of a size a number holds exactly. */
 const LENGTH = /^\d{1,15}$/;
-/** What one address may send in a minute: an order at a time, and a lookup for each order whose answer was lost. */
+/**
+ * What one address may send in a minute, the number `limits.json` holds for both suites (W-232): Rust Ops steps fifty
+ * times a minute and asks at most twice a step, a lookup and an order, so one runner stays under it, and two on one
+ * address are slowed by it and still bring every allocation where it should be. The shared counter behind it is the
+ * uploads' (`UPLOAD_LIMITER`), so the door's test holds that counter's limit to the same number.
+ */
 const PER_ADDRESS: RateLimitPolicy = { limit: 120, windowMs: 60_000 };
 const NOT_KEPT = { 'cache-control': 'no-store' } as const;
 /** The journal's ordinary races: no trouble to tell when an order loses one. */

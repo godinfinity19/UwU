@@ -70,6 +70,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | The working tree's advisory check reads every changed path whole (`BUG-65` → `CL-208`) | (8:43) (يوم 21 شهر 12) | (8:46) (يوم 21 شهر 12): `CL-208`; next in this thread, `W-231` |
 | A lookup says when the provider ends a cancelled server, so a cancel whose answer was lost settles by itself (`W-231` → `CL-209`) | (8:50) (يوم 21 شهر 12) | (9:30) (يوم 21 شهر 12): `CL-209`, ADR-190 amended; `W-243` and `ME-278`; next in this thread, `W-235` |
 | The push gate checks what it sends: rustfmt on `runtime/` and the TypeScript check on `app/` (`W-235`) | (9:36) (يوم 21 شهر 12) | (9:56) (يوم 21 شهر 12): `CL-210`, ADR-128 amended; `W-244`, `ME-278` again; next in this thread, `W-232` |
+| How many commands the hosting door really takes a minute, measured before its limit or the lookups change (`W-232`) | (10:00) (يوم 21 شهر 12) | (10:27) (يوم 21 شهر 12): `CL-211`, ADR-191 amended; `W-245`, `ME-279`, `ME-280`; next in this thread, `W-230` |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 
@@ -699,6 +700,13 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-21 — Rust Ops' pace is held under the hosting door's limit, measured, on `claude/new-vision-rust`
+  (`W-232` → `CL-211`, ADR-191 amended; not merged).** In the seeded runner, with the program's own pace and policy,
+  one runner never sent the door more than 100 requests in any minute (backlogs, faults, a 30-minute outage and its
+  rechecks), so the limit (120 a minute per address) and the pace (50 steps) stay. Both suites read the number from
+  `runtime/ops/tests/contract/hosting/limits.json`, and the door's test holds the uploads' counter it borrows to it
+  too; two programs on one address are turned away from (21 of about 1,160 knocks) and still order each allocation
+  once. Six guards broken once, each red; the recheck's capacity past about 750 allocations is `W-245`.
 - **2026-12-21 — The push checks what it sends with rustfmt and the TypeScript check, on `claude/new-vision-rust`
   (`W-235` → `CL-210`, ADR-128 amended; not merged).** Two commits here were pushed with a check red (`ME-267`,
   `ME-269`); the pre-push hook now runs `cargo fmt --check` for a branch that changed `runtime/` and `npm run

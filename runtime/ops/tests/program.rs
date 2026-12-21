@@ -717,3 +717,246 @@ fn writes_its_start_and_a_refusal_with_no_value_from_its_settings() {
         ("UWU_OPS_DOOR".into(), "an https origin".into())
     );
 }
+
+/// What the door takes from one address in a minute, the number its own suite reads too (`contract/hosting/limits.json`).
+fn door_takes_a_minute() -> usize {
+    let limits: Value = serde_json::from_str(include_str!("contract/hosting/limits.json"))
+        .unwrap_or_else(|e| panic!("limits.json: {e}"));
+    limits["requestsPerMinute"]
+        .as_u64()
+        .and_then(|takes| usize::try_from(takes).ok())
+        .unwrap_or_else(|| panic!("limits.json names no requestsPerMinute: {limits}"))
+}
+
+const MINUTE_MS: u64 = 60_000;
+
+/// The provider's faults, as the runner's own chaos runs them (`tests/runner.rs`).
+const CHAOS: Faults = Faults {
+    lost_before: 40,
+    lost_after: 40,
+    refused: 80,
+    unreachable: 50,
+    slow: 20,
+    slow_ms: 200_000,
+    late: 150,
+    late_ms: 600_000,
+};
+
+/// The door's count for one address as its isolate keeps it (`withinLimits`): a window opens with a knock and closes a
+/// minute later, and a knock past what the door takes in it is turned away. Every knock is heard, taken or not.
+struct Turnstile {
+    clock: ManualClock,
+    takes: usize,
+    heard: Vec<u64>,
+    window_ends_ms: u64,
+    in_window: usize,
+    turned_away: usize,
+    orders_turned_away: usize,
+}
+
+impl Turnstile {
+    fn new(clock: ManualClock) -> Turnstile {
+        Turnstile {
+            clock,
+            takes: door_takes_a_minute(),
+            heard: Vec::new(),
+            window_ends_ms: 0,
+            in_window: 0,
+            turned_away: 0,
+            orders_turned_away: 0,
+        }
+    }
+
+    fn admits(&mut self) -> bool {
+        let now = self.clock.now_ms();
+        self.heard.push(now);
+        if now >= self.window_ends_ms {
+            self.window_ends_ms = now + MINUTE_MS;
+            self.in_window = 0;
+        }
+        self.in_window += 1;
+        let taken = self.in_window <= self.takes;
+        self.turned_away += usize::from(!taken);
+        taken
+    }
+
+    /// The most knocks heard in any sixty seconds.
+    fn busiest_minute(&self) -> usize {
+        let mut first = 0;
+        let mut busiest = 0;
+        for (last, at) in self.heard.iter().enumerate() {
+            while at - self.heard[first] >= MINUTE_MS {
+                first += 1;
+            }
+            busiest = busiest.max(last + 1 - first);
+        }
+        busiest
+    }
+}
+
+/// The door behind its count: a knock it turns away is a lookup unanswered or an order refused, as `CommandProvider`
+/// reads its 429 (`tests/command.rs`).
+struct CountedDoor {
+    provider: Rc<RefCell<FakeProvider>>,
+    count: Rc<RefCell<Turnstile>>,
+}
+
+impl Provider for CountedDoor {
+    fn lookup(&mut self, allocation: &AllocationId) -> Result<Lookup, Unreachable> {
+        if !self.count.borrow_mut().admits() {
+            return Err(Unreachable);
+        }
+        self.provider.borrow_mut().lookup(allocation)
+    }
+
+    fn send(&mut self, intent: &Intent) -> Answer {
+        {
+            let mut count = self.count.borrow_mut();
+            if !count.admits() {
+                count.orders_turned_away += 1;
+                return Answer::Refused;
+            }
+        }
+        self.provider.borrow_mut().send(intent)
+    }
+}
+
+impl DoorClock for CountedDoor {
+    fn skew(&mut self) -> Skew {
+        Skew::Within { ms: 0 }
+    }
+}
+
+/// Programs that knock from one address, over one journal and one provider, each turning once the wait its last turn
+/// asked for is over, the earliest first.
+struct OneAddress {
+    clock: ManualClock,
+    provider: Rc<RefCell<FakeProvider>>,
+    count: Rc<RefCell<Turnstile>>,
+    lines: Lines,
+    programs: Vec<(Program<SharedJournal, CountedDoor, Lines>, u64)>,
+    wanted: Vec<AllocationId>,
+}
+
+impl OneAddress {
+    /// `allocations` new ones, each wanted running, and `programs` programs to bring them there.
+    fn new(allocations: usize, programs: u64, faults: Faults, seed: u64) -> OneAddress {
+        let clock = ManualClock::starting_at(START_MS);
+        let journal = Rc::new(RefCell::new(MemoryJournal::new(clock.clone())));
+        let provider = Rc::new(RefCell::new(FakeProvider::new(clock.clone(), seed, faults, 180_000)));
+        let count = Rc::new(RefCell::new(Turnstile::new(clock.clone())));
+        let wanted = (0..allocations)
+            .map(|n| {
+                let allocation = AllocationId(format!("server-{n:04}"));
+                let mut journal = journal.borrow_mut();
+                let generation = journal.adopt(&allocation);
+                journal.desire(&allocation, generation, DesiredState::Running);
+                allocation
+            })
+            .collect();
+        let lines = Lines::default();
+        let programs = (0..programs)
+            .map(|n| {
+                let door = CountedDoor {
+                    provider: Rc::clone(&provider),
+                    count: Rc::clone(&count),
+                };
+                let journal = SharedJournal(Rc::clone(&journal));
+                let program = Program::new(Holder(format!("ovh-{n}")), seed ^ (n + 1), journal, door, lines.clone())
+                    .unwrap_or_else(|e| panic!("{e:?}"));
+                (program, START_MS)
+            })
+            .collect();
+        OneAddress {
+            clock,
+            provider,
+            count,
+            lines,
+            programs,
+            wanted,
+        }
+    }
+
+    /// Every turn due before `end`.
+    fn run_until(&mut self, end: u64) {
+        while let Some((program, wake)) = self.programs.iter_mut().min_by_key(|(_, wake)| *wake) {
+            if *wake >= end {
+                break;
+            }
+            self.clock.advance(wake.saturating_sub(self.clock.now_ms()));
+            let clock = self.clock.clone();
+            let wait = program
+                .turn(move || At::<OnController>::from_ms(clock.now_ms()))
+                .unwrap_or_else(|e| panic!("turn: {e}"));
+            *wake = self.clock.now_ms() + wait;
+        }
+        self.clock.advance(end.saturating_sub(self.clock.now_ms()));
+    }
+
+    /// Whether every allocation has its one server, ordered once.
+    fn all_where_they_should_be(&self) -> bool {
+        let provider = self.provider.borrow();
+        self.wanted.iter().all(|allocation| {
+            (
+                provider.live(allocation),
+                provider.unending(allocation),
+                provider.orders(allocation),
+            ) == (1, 1, 1)
+        })
+    }
+}
+
+/// One program never sends the door more in a minute than it takes from one address (`W-232`): held to its pace by a
+/// backlog, through the provider's faults, an outage and the recheck after it. Here a step's lookup and order are heard
+/// as it begins, since this clock moves between steps only; on a host they come a moment later, so the step under way
+/// as a minute begins can add both to it.
+#[test]
+fn sends_the_door_no_more_in_any_minute_than_it_takes_from_one_address() {
+    for (faults, seed) in [(Faults::default(), 0), (CHAOS, 0), (CHAOS, 1), (CHAOS, 2)] {
+        let mut address = OneAddress::new(300, 1, faults, seed);
+        address.run_until(START_MS + 20 * MINUTE_MS);
+        let outage = Faults {
+            unreachable: 1_000,
+            ..Faults::default()
+        };
+        address.provider.borrow_mut().set_faults(outage);
+        address.run_until(START_MS + 50 * MINUTE_MS);
+        address.provider.borrow_mut().set_faults(faults);
+        address.run_until(START_MS + 80 * MINUTE_MS);
+
+        let count = address.count.borrow();
+        let busiest = count.busiest_minute();
+        assert!(busiest + 2 <= count.takes, "seed {seed}: {busiest} in a minute");
+        let paced = address
+            .lines
+            .read()
+            .iter()
+            .any(|line| line["event"] == "tick" && line["stop"] == "paced");
+        assert!(
+            paced,
+            "seed {seed}: no tick waited for the pace, so nothing held the program to it"
+        );
+    }
+}
+
+/// Two programs on one address send more than the door takes. It turns some knocks away, a lookup as a fault and an
+/// order as refused, and every allocation still gets its one server, ordered once, with nothing left for a person.
+#[test]
+fn two_programs_on_one_address_are_slowed_by_the_door_and_still_bring_every_allocation_where_it_should_be() {
+    let mut address = OneAddress::new(300, 2, Faults::default(), 0);
+    let mut minutes = 0;
+    while !address.all_where_they_should_be() {
+        minutes += 1;
+        assert!(minutes <= 180, "not all where they should be after three hours");
+        address.run_until(START_MS + minutes * MINUTE_MS);
+    }
+    let count = address.count.borrow();
+    assert!(count.orders_turned_away > 0, "the door turned no order away");
+    let reviewed = address
+        .lines
+        .read()
+        .into_iter()
+        .filter(|line| line["decision"] == "review")
+        .count();
+    assert_eq!(reviewed, 0);
+}

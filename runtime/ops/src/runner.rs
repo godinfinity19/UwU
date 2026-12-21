@@ -28,9 +28,10 @@ const JITTER_MAX_MS: u64 = 30_000;
 /// How hard the runner works, beside the planner's own waits (`Policy`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pace {
-    /// Steps in any sixty seconds. A step asks the door at most twice, a lookup and a command, so 50 stays under the
-    /// door's 120 a minute for one address (`PER_ADDRESS`, `W-232`): a command the door turns away for its limit is
-    /// read as refused and spends an attempt.
+    /// Steps begun in any sixty seconds. A step asks the door at most twice, a lookup and a command, so a minute holds
+    /// at most twice this and the two of a step already under way as it begins: 50 gives 102, under the 120 the door
+    /// takes from one address (`contract/hosting/limits.json`, held by `tests/program.rs`, `W-232`). A command the door
+    /// turns away for its limit is read as refused and spends an attempt; a lookup it turns away is a fault.
     pub steps_per_minute: u32,
     /// How soon an allocation that is where it should be, or waits on a person, is looked at again.
     pub recheck_ms: u64,

@@ -19081,3 +19081,121 @@ entries:
     evidence: >-
       W-244, with its second gap, the packages taken from the tree whatever HEAD's lock says.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · How many requests the hosting door really takes a minute (W-232)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Keep the door's limit of 120 requests a minute for one address and the runner's pace of 50 steps a minute as
+      they are.
+    why: >-
+      Measured with the program's own pace and policy, one runner never sent the door more than 100 requests in any
+      sixty seconds, so the door turned none away, and the limit was never what bounded it.
+    evidence: >-
+      A throwaway harness over the real Program and the fake provider (not kept): backlogs of 300 and 2,000 new
+      allocations, calm and with the runner's chaos faults, at most 100 in any minute; 300 brought where they should be
+      in 7 minutes and 2,000 in 41; an outage of 30 minutes over 1,000 allocations where they should be, 3 requests a
+      minute during it and 50 a minute for 20 minutes after.
+  - kind: decision
+    what: >-
+      Put the number in runtime/ops/tests/contract/hosting/limits.json and have both suites read it, the door's test to
+      knock that many times and be turned away on the next, the program's test to hold one runner under it.
+    why: >-
+      The limit lived in TypeScript and the pace in Rust with only comments between them, and one of the comments was
+      wrong; with one file, either side changed alone turns a test red.
+    evidence: >-
+      app/src/lib/ops/hosting-door.test.ts and runtime/ops/tests/program.rs; the mutations below.
+  - kind: decision
+    what: >-
+      Hold one program to two requests fewer than the limit in any minute, not to the limit itself.
+    why: >-
+      The test's clock moves between steps only, so a step's lookup and order are heard as it begins; on a host they
+      come a moment later, and the step under way as a minute begins can add both to it.
+    evidence: >-
+      Busiest minute 100 calm and 98 to 99 with faults; the pace at 59 steps stays green (2 x 59 + 2 = 120) and at 60
+      turns red.
+  - kind: decision
+    what: >-
+      Hold the shared counter the door borrows from the uploads, UPLOAD_RATE_LIMITER, to the same limit a minute in
+      both Wrangler files.
+    why: >-
+      The door's limit is a pair, the isolate's window and that binding, and the binding is named for the uploads, so a
+      change made for them would have changed the door without a word.
+    evidence: >-
+      The test that reads both files with TypeScript's JSONC parser; the production counter set to 60 turned it red.
+  - kind: rejected
+    what: >-
+      Raise the limit so that two runners on one address are never turned away.
+    why: >-
+      One runner never reaches it, a second runner is a mistake to be found rather than served, and the door is one
+      anyone can knock on.
+    evidence: >-
+      Two runners offered 150 to 157 a minute and still brought every allocation where it should be.
+  - kind: rejected
+    what: >-
+      Lower the limit to what one runner sends.
+    why: >-
+      An order the door turns away spends an attempt, and the margin is what keeps a second runner's knocks to about
+      one attempt an allocation.
+    evidence: >-
+      For 300 new allocations with two runners, 2 orders turned away, never two for one allocation.
+  - kind: rejected
+    what: >-
+      Coalesce lookups into one request for many servers, or count requests instead of steps in the pace, now.
+    why: >-
+      One runner's bound is its pace, not the door; both are levers for the recheck's capacity past about 750
+      allocations, filed as W-245, and there is no customer yet.
+    evidence: >-
+      Recheck interval measured at 15.3 minutes for 500 and 750 allocations, 20 for 1,000, 40 for 2,000 and 100 for
+      5,000, with the door at 50 of its 120 a minute.
+  - kind: rejected
+    what: >-
+      Give the door a rate-limit binding of its own.
+    why: >-
+      The uploads' counter is keyed apart and holds the same limit, so a second binding is configuration to keep in
+      step for no change in what the door takes; a test makes the coupling loud instead.
+    evidence: >-
+      app/src/lib/guardrails/edge-limiter.ts UPLOAD_LIMITER, keyed per person for uploads and per address for the door.
+  - kind: measurement
+    what: >-
+      Two runners on one address behind a door that turns away past its count.
+    why: >-
+      The limit is safe backpressure only if what it turns away is read as a fault or a refusal and retried, never as
+      a lost order or a case for a person.
+    evidence: >-
+      The committed test, 300 allocations, seed 0, brought all where they should be in 10 simulated minutes; the door
+      turned away 21 (19 lookups, 2 orders); every allocation ordered once; no step line with decision review. The
+      throwaway harness over 8 seeds turned away 168 for 300 and 957 for 2,000, every allocation where it should be
+      within 10 hours.
+  - kind: measurement
+    what: >-
+      The tests, the mutations and the suites.
+    why: >-
+      A guard is trusted only once a test goes red when it is broken.
+    evidence: >-
+      Two new Rust tests and one new TypeScript test, the knocks test reading the file; they pin behaviour that already
+      held, so their red came from six mutations, each restored and each red (pace 60, a second lookup a step, the file
+      at 100, the door's own limit at 130, the production counter at 60, one attempt an order), and pace 59 stayed
+      green. npm run runtime:test 229 passed and one ignored, clippy and rustfmt clean; the door's and the contract's
+      vitest 25 passed; typecheck and lint clean.
+  - kind: mistake
+    what: >-
+      The door's comment on its limit, written with ADR-190, said one address sends an order at a time and a lookup
+      for each order whose answer was lost, and W-232 was filed on that model.
+    why: >-
+      reconcile looks up before every step, so the load is twice the steps and the pace bounds it; the comment
+      described a load nobody derived from the caller's code.
+    evidence: >-
+      ME-279; 494c0265; the comment corrected in app/src/lib/ops/hosting-door.ts.
+  - kind: mistake
+    what: >-
+      I ran the typecheck and the lint in a subshell started with an ampersand inside a background command, which
+      returned at once, so both were cut off and their logs stopped after two lines.
+    why: >-
+      The harness ends a background command's processes when its shell exits; a check's result is read from its exit
+      line, and a log without one is not a pass.
+    evidence: >-
+      ME-280; both run again in the foreground, typecheck exit 0 and lint clean.
+```

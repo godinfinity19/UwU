@@ -16,7 +16,10 @@ export const AUTH_LIMITER = 'AUTH_RATE_LIMITER'
 /** The binding every call to a customer's engine passes, keyed per person (`engines/access.ts` `paced`). */
 export const ENGINE_LIMITER = 'ENGINE_RATE_LIMITER'
 
-/** The binding the stretches of a run's own file pass on their way to its engine, keyed per person (`pacedUpload`). */
+/**
+ * The binding the stretches of a run's own file pass on their way to its engine, keyed per person (`pacedUpload`), and
+ * Rust Ops' hosting door, keyed per address: its limit is the door's too, which the door's test holds to `limits.json`.
+ */
 export const UPLOAD_LIMITER = 'UPLOAD_RATE_LIMITER'
 
 const isSharedLimiter = (value: unknown): value is SharedLimiter =>

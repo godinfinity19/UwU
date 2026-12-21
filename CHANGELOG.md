@@ -48,6 +48,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **Rust Ops' pace is held under the hosting door's limit, measured (`W-232` → `CL-211`, ADR-191 amended).** In the
+  seeded runner, with the program's own pace and policy, one runner never sent the door more than 100 requests in any
+  minute (backlogs of 300 and 2,000, the provider's faults, a 30-minute outage and the rechecks after it), so the
+  door's 120 a minute per address and the 50 steps a minute stay. Both suites read the number from
+  `runtime/ops/tests/contract/hosting/limits.json`: the door's test knocks that many times and is turned away on the
+  next, and holds the uploads' shared counter it borrows (`UPLOAD_RATE_LIMITER`) to the same limit in both Wrangler
+  files; `tests/program.rs` holds one program to two fewer in any minute, and two programs on one address, which the
+  door turns away from, still order every allocation once and bring it where it should be. The door's comment that a
+  lookup goes only with an order whose answer was lost is corrected: every step looks first. Six guards broken once,
+  each red. Past about 750 allocations the rechecks stretch (`W-245`).
 - **The push runs rustfmt and the TypeScript check on what it sends (`W-235` → `CL-210`, ADR-128 amended).**
   `scripts/source-check.mjs` is the pre-push hook's fourth question: a branch that changed `runtime/` since main gets
   `cargo fmt --check`, one that changed what `tsc` reads in `app/` gets `npm run typecheck`, each on its folder as HEAD

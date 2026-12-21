@@ -4,7 +4,7 @@
 >
 > - **State:** `claude/new-vision-rust`, pushed, stacked on PR #130's branch; not merged, nothing deployed. The runner
 >   (ADR-191), its work list on Postgres (`0036`, applied nowhere) and the program `uwu-ops` with its systemd unit
->   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-244`.
+>   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-245`.
 > - **Since (07:30 Cairo):** the runner reads its work list a part at a time, on from where the last read stopped, and
 >   steps new work before the list's looks again (`W-241` → `CL-204`, ADR-191 amended; `ME-275`).
 > - **Since (08:07 Cairo):** a journal that did not answer says why in one word, to the step's line, the tick's and the
@@ -30,9 +30,15 @@
 >   (`scripts/source-check.mjs`, `npm run source:check` to run both by hand; `W-235` → `CL-210`, ADR-128 amended). A
 >   tree of `app/` that passed is remembered by its hash in git's folder (`uwu-types-passed`), so the follow-up commit
 >   costs 0.3 s; the first push of a new tree waits about half a minute. Not run on Windows yet (`W-244`).
-> - **Next task:** `W-232` (measure how many commands the door really takes a minute after an outage, in the seeded
->   runner, before changing the limit or coalescing lookups). `W-243` (send again a lost cancel the provider never
->   took) waits on a measurement at Contabo (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
+> - **Since (10:27 Cairo):** the door's limit and Rust Ops' pace are one number both suites read
+>   (`runtime/ops/tests/contract/hosting/limits.json`). Measured, one runner never sends more than 100 requests in any
+>   minute, so neither changed; the door's test also holds the uploads' counter it borrows to that number, and two
+>   programs on one address are slowed by the door and still order each allocation once (`W-232` → `CL-211`, ADR-191
+>   amended; `ME-279`, `ME-280`). Past about 750 allocations the recheck stretches (`W-245`).
+> - **Next task:** `W-230` (the two Supabase clients retry any write after a network failure: retry only GET and HEAD
+>   and a read-only rpc that says so, a slice of its own with a measurement). `W-229` waits on a slice of the workflow
+>   file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
+>   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** `0033` in production (د-٦٤) and the decision on `0034` (د-٦٥); later د-٦٦, the Rust Ops
 >   host: `0035` and `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.
