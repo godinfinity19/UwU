@@ -4,7 +4,7 @@
 mod contract;
 
 use contract::Bench;
-use uwu_ops::{AllocationId, Generation, ManualClock, MemoryJournal};
+use uwu_ops::{AllocationId, At, Generation, ManualClock, MemoryJournal, OnJournal};
 
 struct Memory {
     journal: MemoryJournal,
@@ -38,8 +38,8 @@ impl Bench for Memory {
         self.clock.advance(ms);
     }
 
-    fn now_ms(&mut self) -> u64 {
-        self.clock.now_ms()
+    fn now(&mut self) -> At<OnJournal> {
+        At::from_ms(self.clock.now_ms())
     }
 }
 

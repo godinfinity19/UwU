@@ -29,6 +29,7 @@ use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::types::{FromSql, ToSql, Type};
 use tokio_postgres::{Client, Config, Error, NoTls, Row, Socket};
 
+use crate::clock::{At, OnJournal};
 use crate::journal::{
     check_holder, check_lease, check_outcome, check_reservation, snapshot, Attempt, AttemptState, Holder, Journal,
     JournalFault, Reservation, Settle, Snapshot, Ticket,
@@ -280,19 +281,19 @@ where
     T: MakeTlsConnect<Socket> + Clone,
     T::Stream: Send + 'static,
 {
-    fn read(&mut self, allocation: &AllocationId) -> Result<Option<Snapshot>, JournalFault> {
+    fn read(&mut self, allocation: &AllocationId) -> Result<Option<Snapshot<OnJournal>>, JournalFault> {
         let rows = self.call(READ, &[(&allocation.0, Type::TEXT)])?;
         let Some(first) = rows.first() else {
             return Ok(None);
         };
         let generation = Generation(unsigned(column(first, 0)?)?);
         // `now()`, the clock the doors judge leases by
-        let as_of_ms = unsigned(column(first, 10)?)?;
+        let as_of = At::from_ms(unsigned(column(first, 10)?)?);
         let attempts = rows
             .iter()
             .filter_map(|row| attempt_in(allocation, row).transpose())
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(Some(snapshot(generation, as_of_ms, &attempts)))
+        Ok(Some(snapshot(generation, as_of, &attempts)))
     }
 
     fn reserve(&mut self, intent: &Intent, holder: &Holder, lease_ms: u64) -> Result<Reservation, JournalFault> {
@@ -441,8 +442,8 @@ fn attempt_in(allocation: &AllocationId, row: &Row) -> Result<Option<Attempt>, J
         state: state_of(column(row, 5)?)?,
         holder: Holder(column(row, 6)?),
         claim: unsigned(column(row, 7)?)?,
-        leased_until_ms: unsigned(column(row, 8)?)?,
-        dated_ms: unsigned(column(row, 9)?)?,
+        leased_until: At::from_ms(unsigned(column(row, 8)?)?),
+        dated: At::from_ms(unsigned(column(row, 9)?)?),
     }))
 }
 

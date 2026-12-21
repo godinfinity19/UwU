@@ -2,8 +2,8 @@
 //! unreachable or outlive a lease, and another controller may hold the command; nothing is sent twice.
 
 use uwu_ops::{
-    reconcile, AllocationId, Answer, CommandKind, Controller, Decision, Desired, DesiredState, FakeProvider, Faults,
-    Generation, Holder, Intent, ManualClock, MemoryJournal, Policy, ReviewReason, Step, Written,
+    reconcile, AllocationId, Answer, At, CommandKind, Controller, Decision, Desired, DesiredState, FakeProvider,
+    Faults, Generation, Holder, Intent, ManualClock, MemoryJournal, Policy, ReviewReason, Step, Written,
 };
 
 const START: u64 = 1_797_750_000_000;
@@ -39,14 +39,20 @@ impl Rig {
         self.step_at(who, state, now)
     }
 
-    /// A step by a controller whose own clock reads `now_ms` while the journal's reads `clock`.
-    fn step_at(&mut self, who: &Controller, state: DesiredState, now_ms: u64) -> Step {
+    /// A step by a controller whose own clock reads `controller_ms` while the journal's reads `clock`.
+    fn step_at(&mut self, who: &Controller, state: DesiredState, controller_ms: u64) -> Step {
         let desired = Desired {
             allocation: server(),
             generation: Generation(1),
             state,
         };
-        reconcile(&desired, &mut self.journal, &mut self.provider, who, now_ms)
+        reconcile(
+            &desired,
+            &mut self.journal,
+            &mut self.provider,
+            who,
+            At::from_ms(controller_ms),
+        )
     }
 }
 
@@ -197,7 +203,7 @@ fn waits_out_a_refusal_on_the_journals_time_though_this_clock_runs_ahead() {
     assert_eq!(
         next,
         Step::Planned(Decision::WaitUntil {
-            at_ms: ahead + POLICY.first_wait_ms
+            at: At::from_ms(ahead + POLICY.first_wait_ms)
         })
     );
 }
@@ -216,7 +222,7 @@ fn keeps_an_ended_allocation_open_while_its_order_may_still_show_though_this_clo
     assert_eq!(
         next,
         Step::Planned(Decision::WaitUntil {
-            at_ms: ahead + POLICY.first_wait_ms
+            at: At::from_ms(ahead + POLICY.first_wait_ms)
         })
     );
 }

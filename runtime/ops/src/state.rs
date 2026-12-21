@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::clock::At;
+
 /// The allocation's id in the canonical database: one purchased server slot of one organisation.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AllocationId(pub String);
@@ -103,13 +105,13 @@ pub enum Outcome {
     Unknown,
 }
 
-/// The last attempt of a command for an allocation, as the journal keeps it.
+/// The last attempt of a command for an allocation, as the journal keeps it, its time on clock `C`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Pending {
+pub struct Pending<C> {
     pub kind: CommandKind,
     pub generation: Generation,
     pub attempts: u32,
     pub last: Outcome,
-    /// Milliseconds since the epoch on the snapshot's clock (`Snapshot::as_of_ms`), when the last attempt ended.
-    pub last_at_ms: u64,
+    /// When the last attempt ended.
+    pub last_at: At<C>,
 }

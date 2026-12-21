@@ -3112,3 +3112,17 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     root file lives beside the controller, a login for `uwu_ops`, a fault's detail in a log, the providers' adapters.
   - Rollback: `git revert` of the commit; the feature is off by default and nothing outside the tests calls the
     adapter.
+- **Amended 2026-12-21 (`W-225` → `CL-202`): the two clocks are types.** The amendment above moved the journal's times
+  onto the controller's clock by hand, and the mistake it fixed compiled because every time was a bare `u64`. Now a
+  moment is `At<C>` (`clock.rs`, the Type State pattern over two empty markers): the journal's rows and `read` are on
+  `OnJournal`, `plan` and `reconcile` on `OnController`, and `Snapshot<OnJournal>::on_clock` is the one conversion; it
+  builds the controller's snapshot field by field, so a time field added without being moved does not compile. A
+  clock is read where `At::from_ms` is written: once in each journal, and by the runner. A duration (a lease, a wait,
+  the policy's) stays milliseconds, the same on either clock.
+  - Rejected: a newtype per clock with a snapshot type per clock (two copies of the same struct); a wrapper that only
+    marks a snapshot as moved (its fields would still compare with anything); `std::time::SystemTime` (it names no
+    clock, and the journal answers milliseconds); the trap in `ISSUES.md` §3 alone (it is what let the mistake through).
+  - Held by a `compile_fail` doctest that compares the journal's moment with the controller's, beside a twin that
+    compiles on one clock: before `At` existed the `compile_fail` passed for the wrong reason, which the twin caught.
+    Merging the two markers into one type turns it red, and `on_clock` without its move turns three `reconcile` tests
+    red. No behaviour changed: the 400 seeds of the simulation and the 53 Postgres tests pass as before.

@@ -8,11 +8,13 @@
 //! `plan` decides and calls nothing; `reconcile` is one step through two ports, the `Journal` (migration `0033`,
 //! ADR-180) and the `Provider` (`lib/hosting/port.ts` today). `PostgresJournal`, behind the `postgres` feature, is the
 //! journal itself (ADR-188); `MemoryJournal` and `FakeProvider` are the dry run's adapters, and the ones the
-//! deterministic simulation drives.
+//! deterministic simulation drives. Every moment carries its clock in its type, the journal's or the controller's
+//! (`At`), and a snapshot's are moved from one to the other at the read.
 //!
 //! `apply` is who holds a server, the company or its customer, as one state machine (`authority`).
 
 mod authority;
+mod clock;
 mod fake;
 mod journal;
 mod memory;
@@ -24,6 +26,7 @@ mod reconcile;
 mod state;
 
 pub use authority::{apply, Authority, Cursor, Event, Export, HostSignal, Refusal, Stage};
+pub use clock::{At, OnController, OnJournal};
 pub use fake::{FakeProvider, Faults, SplitMix64};
 pub use journal::{
     Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, Snapshot, Ticket, ATTEMPTS, LEASE_MS,

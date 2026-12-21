@@ -3,17 +3,22 @@
 //! (`tests/reconcile.rs`).
 
 use uwu_ops::{
-    plan, AllocationId, CommandKind, Decision, Desired, DesiredState, Generation, Intent, Observed, Outcome, Pending,
-    Policy, ReviewReason, ServerStatus,
+    plan, AllocationId, At, CommandKind, Decision, Desired, DesiredState, Generation, Intent, Observed, OnController,
+    Outcome, Pending, Policy, ReviewReason, ServerStatus,
 };
 
-const NOW: u64 = 1_797_750_000_000;
+const NOW_MS: u64 = 1_797_750_000_000;
+const NOW: At<OnController> = At::from_ms(NOW_MS);
 const POLICY: Policy = Policy {
     max_attempts: 3,
     first_wait_ms: 60_000,
     longest_wait_ms: 3_600_000,
     order_shows_within_ms: 6 * 3_600_000,
 };
+
+fn at(ms: u64) -> At<OnController> {
+    At::from_ms(ms)
+}
 
 fn desired(state: DesiredState) -> Desired {
     Desired {
@@ -32,13 +37,13 @@ fn intent(kind: CommandKind, attempt: u32) -> Intent {
     }
 }
 
-fn pending(kind: CommandKind, attempts: u32, last: Outcome) -> Pending {
+fn pending(kind: CommandKind, attempts: u32, last: Outcome) -> Pending<OnController> {
     Pending {
         kind,
         generation: Generation(4),
         attempts,
         last,
-        last_at_ms: NOW - 1_000,
+        last_at: at(NOW_MS - 1_000),
     }
 }
 
@@ -55,14 +60,14 @@ fn plans_the_first_order_for_an_allocation_with_no_server() {
     assert_eq!(decision, Decision::Send(intent(CommandKind::Create, 1)));
 }
 
-fn earlier(kind: CommandKind, attempts: u32, last: Outcome) -> Pending {
+fn earlier(kind: CommandKind, attempts: u32, last: Outcome) -> Pending<OnController> {
     Pending {
         generation: Generation(3),
         ..pending(kind, attempts, last)
     }
 }
 
-fn running_without_a_server(pending: &[Pending]) -> Decision {
+fn running_without_a_server(pending: &[Pending<OnController>]) -> Decision {
     plan(
         &desired(DesiredState::Running),
         Generation(4),
@@ -88,7 +93,7 @@ fn never_orders_again_once_an_earlier_authority_ordered() {
     assert_eq!(
         running_without_a_server(&[ordered]),
         Decision::WaitUntil {
-            at_ms: NOW + POLICY.first_wait_ms
+            at: at(NOW_MS + POLICY.first_wait_ms)
         }
     );
 }
@@ -105,7 +110,7 @@ fn never_retries_an_answer_an_earlier_authority_lost() {
 #[test]
 fn hands_an_order_that_never_shows_to_a_person() {
     let ordered = Pending {
-        last_at_ms: NOW - POLICY.order_shows_within_ms,
+        last_at: at(NOW_MS - POLICY.order_shows_within_ms),
         ..pending(CommandKind::Create, 1, Outcome::Accepted)
     };
     assert_eq!(
@@ -184,7 +189,7 @@ fn converges_when_the_lost_order_shows_up_at_the_provider() {
     assert_eq!(
         decision,
         Decision::WaitUntil {
-            at_ms: NOW + POLICY.first_wait_ms
+            at: at(NOW_MS + POLICY.first_wait_ms)
         }
     );
 }
@@ -217,7 +222,7 @@ fn tries_a_refused_order_again_later_and_stops_after_the_allowed_attempts() {
         Generation(4),
         Observed::NoServer,
         &[Pending {
-            last_at_ms: NOW - 10 * POLICY.first_wait_ms,
+            last_at: at(NOW_MS - 10 * POLICY.first_wait_ms),
             ..pending(CommandKind::Create, 1, Outcome::Refused)
         }],
         &POLICY,
@@ -234,7 +239,7 @@ fn tries_a_refused_order_again_later_and_stops_after_the_allowed_attempts() {
     assert_eq!(
         again,
         Decision::WaitUntil {
-            at_ms: NOW - 1_000 + POLICY.first_wait_ms
+            at: at(NOW_MS - 1_000 + POLICY.first_wait_ms)
         }
     );
     assert_eq!(wait_over, Decision::Send(intent(CommandKind::Create, 2)));
@@ -292,7 +297,7 @@ fn waits_for_a_server_the_provider_cannot_describe_yet() {
     assert_eq!(
         decision,
         Decision::WaitUntil {
-            at_ms: NOW + POLICY.first_wait_ms
+            at: at(NOW_MS + POLICY.first_wait_ms)
         }
     );
 }
@@ -305,7 +310,7 @@ fn keeps_an_ended_allocation_open_while_its_order_may_still_show() {
             Generation(4),
             Observed::NoServer,
             &[Pending {
-                last_at_ms: ordered_at_ms,
+                last_at: at(ordered_at_ms),
                 ..earlier(CommandKind::Create, 1, Outcome::Accepted)
             }],
             &POLICY,
@@ -313,13 +318,13 @@ fn keeps_an_ended_allocation_open_while_its_order_may_still_show() {
         )
     };
     assert_eq!(
-        ended_without_a_server(NOW - 1_000),
+        ended_without_a_server(NOW_MS - 1_000),
         Decision::WaitUntil {
-            at_ms: NOW + POLICY.first_wait_ms
+            at: at(NOW_MS + POLICY.first_wait_ms)
         }
     );
     assert_eq!(
-        ended_without_a_server(NOW - POLICY.order_shows_within_ms),
+        ended_without_a_server(NOW_MS - POLICY.order_shows_within_ms),
         Decision::Converged
     );
 }
@@ -347,7 +352,7 @@ fn stops_at_the_journals_last_attempt_whatever_the_policy_allows() {
         ..POLICY
     };
     let twentieth = Pending {
-        last_at_ms: 0,
+        last_at: at(0),
         ..pending(CommandKind::Create, 20, Outcome::Refused)
     };
     let decision = plan(

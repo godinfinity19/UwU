@@ -92,7 +92,8 @@ scripts/                   gates: check-dead-classes · memory-check (+ session-
                            tests in `npm run egress:test`; it runs on an engine server, not in the app)
 runtime/                   Rust (ADR-178), one workspace, `npm run runtime:test`: ops/ is Rust Ops, the controller of the
                            servers we hold (the planner, `reconcile` behind the `Journal` and `Provider` ports, who holds
-                           a server, ADR-181/182; the journal on Postgres behind the feature `postgres`, ADR-188, over
+                           a server, ADR-181/182; every moment typed by its clock, `At<OnJournal>` or `At<OnController>`;
+                           the journal on Postgres behind the feature `postgres`, ADR-188, over
                            TLS with the server's certificate checked against one root, or through a Unix socket, with
                            its contract and the SQL races in `npm run runtime:test:postgres`); agent/ is Rust Agent on a
                            customer's server (signed releases opened from their signed bytes, allowlisted steps, ADR-183/186). Neither runs anywhere yet.

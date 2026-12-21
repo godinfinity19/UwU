@@ -3,8 +3,8 @@
 //! memory journal, `tests/postgres_journal.rs` on Postgres (ADR-188).
 
 use uwu_ops::{
-    AllocationId, CommandKind, Generation, Holder, Intent, Journal, JournalFault, Outcome, Pending, ProviderRef,
-    Reservation, Settle, Ticket,
+    AllocationId, At, CommandKind, Generation, Holder, Intent, Journal, JournalFault, OnJournal, Outcome, Pending,
+    ProviderRef, Reservation, Settle, Ticket,
 };
 
 pub const LEASE: u64 = 120_000;
@@ -19,7 +19,7 @@ pub trait Bench {
     /// The journal's clock moves forward by this much.
     fn pass(&mut self, ms: u64);
     /// The journal's clock now.
-    fn now_ms(&mut self) -> u64;
+    fn now(&mut self) -> At<OnJournal>;
 }
 
 /// Runs every rule below on the bench the expression builds, one test each.
@@ -82,7 +82,7 @@ fn ordered() -> Settle {
     Settle::Accepted(Some(ProviderRef("ovh-order-1".into())))
 }
 
-fn last<B: Bench>(bench: &mut B) -> Option<Pending> {
+fn last<B: Bench>(bench: &mut B) -> Option<Pending<OnJournal>> {
     let server = bench.server();
     let snapshot = bench.journal().read(&server).ok().flatten();
     snapshot.and_then(|s| s.last.into_iter().next())
@@ -196,7 +196,8 @@ pub fn leases_no_shorter_than_asked<B: Bench>(mut bench: B) {
     assert!(matches!(answer, Ok(Reservation::Reserved(_))), "{answer:?}");
     let server = bench.server();
     let open = bench.journal().read(&server).ok().flatten().and_then(|s| s.open);
-    let left = open.map_or(0, |o| o.leased_until_ms).saturating_sub(bench.now_ms());
+    let now = bench.now();
+    let left = open.map_or(0, |o| o.leased_until.since(now));
     assert!(left > 1_400, "a lease of 1.5 seconds has {left} ms left");
 }
 
@@ -244,8 +245,8 @@ pub fn dates_an_open_attempt_by_its_reservation<B: Bench>(mut bench: B) {
     let ticket = reserved(&mut bench, CommandKind::Create, 1);
     bench.pass(5_000);
     assert_eq!(bench.journal().settle(ticket, Settle::Unknown), Ok(true));
-    let dated = last(&mut bench).map(|p| p.last_at_ms).unwrap_or(u64::MAX);
-    let age = bench.now_ms().saturating_sub(dated);
+    let dated = last(&mut bench).map(|p| p.last_at);
+    let age = dated.map_or(0, |at| bench.now().since(at));
     assert!(
         age >= 5_000,
         "an unknown attempt dated {age} ms ago, not by its reservation"
@@ -256,18 +257,18 @@ pub fn dates_a_settled_attempt_by_its_settle<B: Bench>(mut bench: B) {
     let ticket = reserved(&mut bench, CommandKind::Create, 1);
     bench.pass(5_000);
     assert_eq!(bench.journal().settle(ticket, Settle::Refused), Ok(true));
-    let dated = last(&mut bench).map(|p| p.last_at_ms).unwrap_or(0);
-    let age = bench.now_ms().saturating_sub(dated);
+    let dated = last(&mut bench).map(|p| p.last_at);
+    let age = dated.map_or(u64::MAX, |at| bench.now().since(at));
     assert!(age < 2_000, "a refused attempt dated {age} ms ago, not by its settle");
 }
 
 pub fn dates_a_read_by_its_own_clock<B: Bench>(mut bench: B) {
     let server = bench.server();
-    let before = bench.now_ms();
-    let as_of = bench.journal().read(&server).ok().flatten().map(|s| s.as_of_ms);
-    let after = bench.now_ms();
+    let before = bench.now();
+    let as_of = bench.journal().read(&server).ok().flatten().map(|s| s.as_of);
+    let after = bench.now();
     assert!(
         as_of.is_some_and(|at| before <= at && at <= after),
-        "{before} <= {as_of:?} <= {after}"
+        "{before:?} <= {as_of:?} <= {after:?}"
     );
 }

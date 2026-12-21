@@ -23,7 +23,8 @@ use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::types::ToSql;
 use tokio_postgres::{Client, NoTls, Socket};
 use uwu_ops::{
-    AllocationId, CommandKind, Generation, Holder, Intent, Journal, JournalFault, PostgresJournal, Reservation,
+    AllocationId, At, CommandKind, Generation, Holder, Intent, Journal, JournalFault, OnJournal, PostgresJournal,
+    Reservation,
 };
 
 /// A root certificate whose key was thrown away when it was made (2026-12-21): it parses, and signs nothing.
@@ -182,7 +183,7 @@ where
         );
     }
 
-    fn now_ms(&mut self) -> u64 {
+    fn now(&mut self) -> At<OnJournal> {
         let rows = self.admin.run(
             "select floor(extract(epoch from clock_timestamp()) * 1000)::bigint",
             &[],
@@ -191,7 +192,7 @@ where
             .first()
             .and_then(|row| row.try_get(0).ok())
             .unwrap_or_else(|| panic!("no clock"));
-        u64::try_from(now).unwrap_or(0)
+        At::from_ms(u64::try_from(now).unwrap_or(0))
     }
 }
 

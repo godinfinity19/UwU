@@ -4,6 +4,7 @@
 
 use std::ops::RangeInclusive;
 
+use crate::clock::{At, OnController, OnJournal};
 use crate::provider::ProviderRef;
 use crate::state::{AllocationId, CommandKind, Generation, Intent, Outcome, Pending};
 
@@ -76,53 +77,71 @@ impl Settle {
     }
 }
 
-/// An intent whose outcome is not known yet: reserved and in flight, or unknown.
+/// An intent whose outcome is not known yet: reserved and in flight, or unknown. Its lease's end is on clock `C`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OpenIntent {
+pub struct OpenIntent<C> {
     pub id: u64,
     pub intent: Intent,
     /// Its answer was lost or its holder vanished: it may or may not have happened. False while it is in flight.
     pub unknown: bool,
     pub holder: Holder,
     pub claim: u64,
-    pub leased_until_ms: u64,
+    pub leased_until: At<C>,
 }
 
-/// What the journal holds for one allocation.
+/// What the journal holds for one allocation, every time in it on clock `C`: the journal's own as `read` answers it,
+/// the controller's once moved onto it (`on_clock`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Snapshot {
+pub struct Snapshot<C> {
     pub generation: Generation,
     /// At most one per server (`ops_intents_one_in_flight`).
-    pub open: Option<OpenIntent>,
+    pub open: Option<OpenIntent<C>>,
     /// Each command's accepted attempt, of any generation, or else its last attempt under the current one; an open
     /// one reads as `Unknown`.
-    pub last: Vec<Pending>,
-    /// The clock every time above is on, as it read when the snapshot was taken: the journal's own, from `read`.
-    pub as_of_ms: u64,
+    pub last: Vec<Pending<C>>,
+    /// What the clock read when the snapshot was taken.
+    pub as_of: At<C>,
 }
 
-impl Snapshot {
-    /// The same snapshot on a clock that reads `now_ms` while this one's read `as_of_ms`. Two machines' clocks differ
-    /// and a lease or a wait is judged on one of them; the offset is measured at the read, so it is off by no more
-    /// than the read's own time (Cristian's algorithm without halving the round trip). A time field added above is
-    /// moved here too.
-    pub(crate) fn on_clock(mut self, now_ms: u64) -> Snapshot {
-        let (from, to) = (self.as_of_ms, now_ms);
-        let moved = |at_ms: u64| {
-            if to >= from {
-                at_ms.saturating_add(to - from)
+impl Snapshot<OnJournal> {
+    /// The same snapshot on the controller's clock, which reads `now` while the journal's read `as_of`. Two machines'
+    /// clocks differ and a lease or a wait is judged on the controller's; the offset is measured at the read, so it is
+    /// off by no more than the read's own time (Cristian's algorithm without halving the round trip). The one way a
+    /// journal's time reaches the controller's clock (W-225): a time field added above is moved here too, or the
+    /// snapshot it is in does not compile.
+    pub(crate) fn on_clock(self, now: At<OnController>) -> Snapshot<OnController> {
+        let from = self.as_of;
+        let moved = |at: At<OnJournal>| {
+            let on_journal = at.ms();
+            At::from_ms(if now.ms() >= from.ms() {
+                on_journal.saturating_add(now.ms() - from.ms())
             } else {
-                at_ms.saturating_sub(from - to)
-            }
+                on_journal.saturating_sub(from.ms() - now.ms())
+            })
         };
-        if let Some(open) = &mut self.open {
-            open.leased_until_ms = moved(open.leased_until_ms);
+        Snapshot {
+            generation: self.generation,
+            open: self.open.map(|open| OpenIntent {
+                leased_until: moved(open.leased_until),
+                id: open.id,
+                intent: open.intent,
+                unknown: open.unknown,
+                holder: open.holder,
+                claim: open.claim,
+            }),
+            last: self
+                .last
+                .into_iter()
+                .map(|pending| Pending {
+                    last_at: moved(pending.last_at),
+                    kind: pending.kind,
+                    generation: pending.generation,
+                    attempts: pending.attempts,
+                    last: pending.last,
+                })
+                .collect(),
+            as_of: now,
         }
-        for pending in &mut self.last {
-            pending.last_at_ms = moved(pending.last_at_ms);
-        }
-        self.as_of_ms = now_ms;
-        self
     }
 }
 
@@ -130,7 +149,7 @@ impl Snapshot {
 pub trait Journal {
     /// None when the allocation is not in the journal. `&mut` like the writes: an adapter may make its connection
     /// again on any call.
-    fn read(&mut self, allocation: &AllocationId) -> Result<Option<Snapshot>, JournalFault>;
+    fn read(&mut self, allocation: &AllocationId) -> Result<Option<Snapshot<OnJournal>>, JournalFault>;
     fn reserve(&mut self, intent: &Intent, holder: &Holder, lease_ms: u64) -> Result<Reservation, JournalFault>;
     /// False when nothing was written: the ticket's claim is no longer current, its lease ended, or the outcome is
     /// known. The caller lost the intent and stops.
@@ -197,18 +216,18 @@ pub(crate) struct Attempt {
     pub(crate) state: AttemptState,
     pub(crate) holder: Holder,
     pub(crate) claim: u64,
-    pub(crate) leased_until_ms: u64,
+    pub(crate) leased_until: At<OnJournal>,
     /// When it was settled as accepted or refused; while it is open, when it was reserved.
-    pub(crate) dated_ms: u64,
+    pub(crate) dated: At<OnJournal>,
 }
 
 /// What `read` answers for an allocation from its attempts: the one in flight, and each command's accepted attempt of
 /// any generation or else its last under the current one.
 pub(crate) fn snapshot<'a>(
     generation: Generation,
-    as_of_ms: u64,
+    as_of: At<OnJournal>,
     attempts: impl IntoIterator<Item = &'a Attempt>,
-) -> Snapshot {
+) -> Snapshot<OnJournal> {
     let attempts: Vec<&Attempt> = attempts.into_iter().collect();
     let open = attempts.iter().find(|a| a.state.is_open()).map(|a| OpenIntent {
         id: a.id,
@@ -216,7 +235,7 @@ pub(crate) fn snapshot<'a>(
         unknown: a.state == AttemptState::Unknown,
         holder: a.holder.clone(),
         claim: a.claim,
-        leased_until_ms: a.leased_until_ms,
+        leased_until: a.leased_until,
     });
     let last = [CommandKind::Create, CommandKind::Cancel]
         .into_iter()
@@ -226,11 +245,11 @@ pub(crate) fn snapshot<'a>(
         generation,
         open,
         last,
-        as_of_ms,
+        as_of,
     }
 }
 
-fn last_of(attempts: &[&Attempt], current: Generation, kind: CommandKind) -> Option<Pending> {
+fn last_of(attempts: &[&Attempt], current: Generation, kind: CommandKind) -> Option<Pending<OnJournal>> {
     let of_kind = || attempts.iter().filter(move |a| a.intent.kind == kind);
     let attempt = of_kind().find(|a| a.state == AttemptState::Accepted).or_else(|| {
         of_kind()
@@ -246,6 +265,6 @@ fn last_of(attempts: &[&Attempt], current: Generation, kind: CommandKind) -> Opt
             AttemptState::Refused => Outcome::Refused,
             AttemptState::Reserved | AttemptState::Unknown => Outcome::Unknown,
         },
-        last_at_ms: attempt.dated_ms,
+        last_at: attempt.dated,
     })
 }

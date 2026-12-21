@@ -15,9 +15,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use uwu_ops::{
-    reconcile, AllocationId, Answer, Controller, Decision, Desired, DesiredState, FakeProvider, Faults, Generation,
-    Holder, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal, Policy, Provider, Reservation, Settle,
-    Snapshot, SplitMix64, Step, Ticket, Unreachable, Written,
+    reconcile, AllocationId, Answer, At, Controller, Decision, Desired, DesiredState, FakeProvider, Faults, Generation,
+    Holder, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal, OnController, OnJournal, Policy,
+    Provider, Reservation, Settle, Snapshot, SplitMix64, Step, Ticket, Unreachable, Written,
 };
 
 const SEEDS: u64 = 400;
@@ -122,7 +122,7 @@ impl Link {
 }
 
 impl Journal for Link {
-    fn read(&mut self, allocation: &AllocationId) -> Result<Option<Snapshot>, JournalFault> {
+    fn read(&mut self, allocation: &AllocationId) -> Result<Option<Snapshot<OnJournal>>, JournalFault> {
         self.journal.borrow_mut().read(allocation)
     }
 
@@ -182,9 +182,9 @@ fn allocation(index: usize) -> AllocationId {
     AllocationId(format!("server-{index}"))
 }
 
-/// What a controller's own clock reads.
-fn own_time(clock: &ManualClock, skew_ms: i64) -> u64 {
-    clock.now_ms().saturating_add_signed(skew_ms)
+/// What a controller's own clock reads, `skew_ms` off the journal's.
+fn own_time(clock: &ManualClock, skew_ms: i64) -> At<OnController> {
+    At::from_ms(clock.now_ms().saturating_add_signed(skew_ms))
 }
 
 fn controller(name: String) -> Controller {

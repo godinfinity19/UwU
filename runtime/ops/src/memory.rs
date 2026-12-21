@@ -5,6 +5,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::clock::{At, OnJournal};
 use crate::journal::{
     check_holder, check_lease, check_outcome, check_reservation, snapshot, Attempt, AttemptState, Holder, Journal,
     JournalFault, Reservation, Settle, Snapshot, Ticket,
@@ -45,6 +46,11 @@ impl MemoryJournal {
         }
     }
 
+    /// The journal's clock, where this journal reads it.
+    fn now(&self) -> At<OnJournal> {
+        At::from_ms(self.clock.now_ms())
+    }
+
     /// `ops_adopt`: the allocation enters at generation 1; its generation as it stands.
     pub fn adopt(&mut self, allocation: &AllocationId) -> Generation {
         *self.generations.entry(allocation.clone()).or_insert(Generation(1))
@@ -72,12 +78,12 @@ impl MemoryJournal {
 }
 
 impl Journal for MemoryJournal {
-    fn read(&mut self, allocation: &AllocationId) -> Result<Option<Snapshot>, JournalFault> {
+    fn read(&mut self, allocation: &AllocationId) -> Result<Option<Snapshot<OnJournal>>, JournalFault> {
         let Some(&generation) = self.generations.get(allocation) else {
             return Ok(None);
         };
         let mine = self.attempts.iter().filter(|a| a.intent.allocation == *allocation);
-        Ok(Some(snapshot(generation, self.clock.now_ms(), mine)))
+        Ok(Some(snapshot(generation, self.now(), mine)))
     }
 
     fn reserve(&mut self, intent: &Intent, holder: &Holder, lease_ms: u64) -> Result<Reservation, JournalFault> {
@@ -104,7 +110,7 @@ impl Journal for MemoryJournal {
         {
             return Ok(Reservation::Busy);
         }
-        let now = self.clock.now_ms();
+        let now = self.now();
         let id = self.attempts.len() as u64 + 1;
         self.attempts.push(Attempt {
             id,
@@ -112,8 +118,8 @@ impl Journal for MemoryJournal {
             state: AttemptState::Reserved,
             holder: holder.clone(),
             claim: 1,
-            leased_until_ms: now.saturating_add(lease_ms),
-            dated_ms: now,
+            leased_until: now.after(lease_ms),
+            dated: now,
         });
         Ok(Reservation::Reserved(Ticket {
             intent_id: id,
@@ -123,14 +129,14 @@ impl Journal for MemoryJournal {
 
     fn settle(&mut self, ticket: Ticket, outcome: Settle) -> Result<bool, JournalFault> {
         check_outcome(&outcome)?;
-        let now = self.clock.now_ms();
+        let now = self.now();
         let Some(attempt) = self.attempt_mut(ticket.intent_id) else {
             return Ok(false);
         };
         let next = outcome.state();
         let from_reserved = attempt.state == AttemptState::Reserved;
         let unknown_resolved = attempt.state == AttemptState::Unknown && next != AttemptState::Unknown;
-        if attempt.claim != ticket.claim || attempt.leased_until_ms <= now || !(from_reserved || unknown_resolved) {
+        if attempt.claim != ticket.claim || attempt.leased_until <= now || !(from_reserved || unknown_resolved) {
             return Ok(false);
         }
         if outcome == Settle::Accepted(None) && attempt.intent.kind == CommandKind::Create {
@@ -138,7 +144,7 @@ impl Journal for MemoryJournal {
         }
         attempt.state = next;
         if !next.is_open() {
-            attempt.dated_ms = now;
+            attempt.dated = now;
         }
         Ok(true)
     }
@@ -146,17 +152,17 @@ impl Journal for MemoryJournal {
     fn reclaim(&mut self, intent_id: u64, holder: &Holder, lease_ms: u64) -> Result<Option<Ticket>, JournalFault> {
         check_lease(lease_ms)?;
         check_holder(holder)?;
-        let now = self.clock.now_ms();
+        let now = self.now();
         let Some(attempt) = self.attempt_mut(intent_id) else {
             return Ok(None);
         };
-        if !attempt.state.is_open() || attempt.leased_until_ms > now {
+        if !attempt.state.is_open() || attempt.leased_until > now {
             return Ok(None);
         }
         attempt.claim += 1;
         attempt.holder = holder.clone();
         attempt.state = AttemptState::Unknown;
-        attempt.leased_until_ms = now.saturating_add(lease_ms);
+        attempt.leased_until = now.after(lease_ms);
         Ok(Some(Ticket {
             intent_id,
             claim: attempt.claim,

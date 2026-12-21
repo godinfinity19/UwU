@@ -1,10 +1,12 @@
 //! The planner: one next step from desired state, observed state and the command in flight.
 //!
-//! Pure: it reads its inputs and sends nothing. Who sends a `Send` is the journal's call (`reconcile`), so two
-//! controllers that plan the same step derive the same intent and one of them sends it.
+//! Pure: it reads its inputs and sends nothing, and every time it reads or answers is on the controller's clock. Who
+//! sends a `Send` is the journal's call (`reconcile`), so two controllers that plan the same step derive the same
+//! intent and one of them sends it.
 
 use std::ops::ControlFlow;
 
+use crate::clock::{At, OnController};
 use crate::journal::ATTEMPTS;
 use crate::state::{CommandKind, Desired, DesiredState, Generation, Intent, Observed, Outcome, Pending, ServerStatus};
 
@@ -42,7 +44,7 @@ pub enum Decision {
     Send(Intent),
     /// Plan again at this time.
     WaitUntil {
-        at_ms: u64,
+        at: At<OnController>,
     },
     NeedsReview(ReviewReason),
     /// The desired state was written under an older generation than the server's current one: refused.
@@ -57,15 +59,15 @@ pub fn plan(
     desired: &Desired,
     current: Generation,
     observed: Observed,
-    pending: &[Pending],
+    pending: &[Pending<OnController>],
     policy: &Policy,
-    now_ms: u64,
+    now: At<OnController>,
 ) -> Decision {
     if desired.generation != current {
         return Decision::StaleGeneration { current };
     }
-    match command_for(desired.state, observed, pending, policy, now_ms) {
-        ControlFlow::Continue(kind) => next_attempt(desired, kind, pending, policy, now_ms),
+    match command_for(desired.state, observed, pending, policy, now) {
+        ControlFlow::Continue(kind) => next_attempt(desired, kind, pending, policy, now),
         ControlFlow::Break(decision) => decision,
     }
 }
@@ -74,9 +76,9 @@ pub fn plan(
 fn command_for(
     state: DesiredState,
     observed: Observed,
-    pending: &[Pending],
+    pending: &[Pending<OnController>],
     policy: &Policy,
-    now_ms: u64,
+    now: At<OnController>,
 ) -> ControlFlow<Decision, CommandKind> {
     let decided = match (state, observed) {
         (_, Observed::Server(ServerStatus::NeedsAction)) => Decision::NeedsReview(ReviewReason::ProviderNeedsAction),
@@ -85,9 +87,9 @@ fn command_for(
         (DesiredState::Running, Observed::Server(ServerStatus::Stopped)) => {
             Decision::NeedsReview(ReviewReason::ServerStopped)
         }
-        (DesiredState::Running, Observed::Server(_)) => wait(now_ms, policy.first_wait_ms),
+        (DesiredState::Running, Observed::Server(_)) => wait(now, policy.first_wait_ms),
         (DesiredState::Running, Observed::NoServer) => return ControlFlow::Continue(CommandKind::Create),
-        (DesiredState::Ended, Observed::NoServer) => ended_without_a_server(pending, policy, now_ms),
+        (DesiredState::Ended, Observed::NoServer) => ended_without_a_server(pending, policy, now),
         (DesiredState::Ended, Observed::Server(_)) => return ControlFlow::Continue(CommandKind::Cancel),
     };
     ControlFlow::Break(decided)
@@ -96,7 +98,13 @@ fn command_for(
 /// Whether to send `kind` now, from what became of it before. What a provider may have done stands whatever authority
 /// sent it, so a server is ordered once and ended once; refusals count per generation, so a new authority starts its
 /// attempts again.
-fn next_attempt(desired: &Desired, kind: CommandKind, pending: &[Pending], policy: &Policy, now_ms: u64) -> Decision {
+fn next_attempt(
+    desired: &Desired,
+    kind: CommandKind,
+    pending: &[Pending<OnController>],
+    policy: &Policy,
+    now: At<OnController>,
+) -> Decision {
     let Some(last) = pending
         .iter()
         .filter(|p| p.kind == kind && (p.last != Outcome::Refused || p.generation == desired.generation))
@@ -108,10 +116,10 @@ fn next_attempt(desired: &Desired, kind: CommandKind, pending: &[Pending], polic
         Outcome::Unknown => Decision::NeedsReview(ReviewReason::UnknownOutcome(kind)),
         // a created server shows at the provider in its own time; a cancelled one runs to the end of its contract
         Outcome::Accepted if kind == CommandKind::Create => {
-            if now_ms.saturating_sub(last.last_at_ms) >= policy.order_shows_within_ms {
+            if now.since(last.last_at) >= policy.order_shows_within_ms {
                 Decision::NeedsReview(ReviewReason::OrderNotSeen)
             } else {
-                wait(now_ms, policy.first_wait_ms)
+                wait(now, policy.first_wait_ms)
             }
         }
         Outcome::Accepted => Decision::Converged,
@@ -120,9 +128,9 @@ fn next_attempt(desired: &Desired, kind: CommandKind, pending: &[Pending], polic
             Decision::NeedsReview(ReviewReason::AttemptsSpent(kind))
         }
         Outcome::Refused => {
-            let next_at = last.last_at_ms.saturating_add(backoff(last.attempts, policy));
-            if now_ms < next_at {
-                Decision::WaitUntil { at_ms: next_at }
+            let next_at = last.last_at.after(backoff(last.attempts, policy));
+            if now < next_at {
+                Decision::WaitUntil { at: next_at }
             } else {
                 send(desired, kind, last.attempts + 1)
             }
@@ -132,7 +140,7 @@ fn next_attempt(desired: &Desired, kind: CommandKind, pending: &[Pending], polic
 
 /// Nothing at the provider for an ended allocation. An order it took may not show yet, and a runner stops stepping an
 /// allocation once it is converged, so it stays open until such an order had its time to show or was cancelled.
-fn ended_without_a_server(pending: &[Pending], policy: &Policy, now_ms: u64) -> Decision {
+fn ended_without_a_server(pending: &[Pending<OnController>], policy: &Policy, now: At<OnController>) -> Decision {
     let cancelled = pending
         .iter()
         .any(|p| p.kind == CommandKind::Cancel && p.last == Outcome::Accepted);
@@ -143,8 +151,8 @@ fn ended_without_a_server(pending: &[Pending], policy: &Policy, now_ms: u64) -> 
         Some(order) if !cancelled && order.last == Outcome::Unknown => {
             Decision::NeedsReview(ReviewReason::UnknownOutcome(CommandKind::Create))
         }
-        Some(order) if !cancelled && now_ms.saturating_sub(order.last_at_ms) < policy.order_shows_within_ms => {
-            wait(now_ms, policy.first_wait_ms)
+        Some(order) if !cancelled && now.since(order.last_at) < policy.order_shows_within_ms => {
+            wait(now, policy.first_wait_ms)
         }
         _ => Decision::Converged,
     }
@@ -168,8 +176,6 @@ fn backoff(attempts: u32, policy: &Policy) -> u64 {
         .min(policy.longest_wait_ms)
 }
 
-fn wait(now_ms: u64, ms: u64) -> Decision {
-    Decision::WaitUntil {
-        at_ms: now_ms.saturating_add(ms),
-    }
+fn wait(now: At<OnController>, ms: u64) -> Decision {
+    Decision::WaitUntil { at: now.after(ms) }
 }

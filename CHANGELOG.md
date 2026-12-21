@@ -134,6 +134,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   reviewer's engine and on customer zero, each after a checked backup of its n8n database (`CL-197`).
 
 ### Changed
+- **Every moment in Rust Ops carries its clock (`W-225` → `CL-202`, ADR-188 amended).** `At<OnJournal>` is what the
+  journal stamps, `At<OnController>` what the controller plans and waits on, and comparing the two does not compile;
+  `Snapshot<OnJournal>::on_clock` is the one way between them. `Snapshot`, `OpenIntent` and `Pending` take their
+  clock, `plan` and `reconcile` take the controller's moment, and their fields lost the `_ms` suffix (`as_of`,
+  `leased_until`, `last_at`; `Decision::WaitUntil { at }`, `Step::ProviderDown { retry_at }`, `Step::Occupied { until }`).
+  No behaviour changed.
 - **Privacy policy, both languages, at the owner's word of 2026-12-20 (`PRD-60`; on `claude/youtube-official-source`,
   not deployed).** What passes through our server now names the owner's YouTube file and its sound sent to Cloudflare
   Workers AI, with what is kept and when it is deleted; the YouTube channel item names the video details read for the
