@@ -442,6 +442,7 @@ where
             "moved" => Ok(AuthorityMoved::Moved(next)),
             "stale" => Ok(AuthorityMoved::Stale),
             "unadopted" => Ok(AuthorityMoved::Unadopted),
+            "unsettled" => Ok(AuthorityMoved::Unsettled),
             _ => Err(UNREADABLE),
         }
     }

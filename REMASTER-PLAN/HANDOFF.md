@@ -105,10 +105,17 @@
 >   hand along an arrow is a last resort the door does not keep. `after-0033.sql` and `after-0039.sql` read true on
 >   either side of `0040`. Race `P` holds one hand open while a second arrives. `0040` refuses to run before `0039`
 >   (`55000`), since run before it, it passed and `0039` undid it (`ME-293`).
-> - **Next task:** `W-257`'s first half: `ops_move` refuses `drained` to `sealed` while any of the server's intents is
->   still `reserved` or `unknown`, counted by the door from the journal's own intents (a new migration, `0041`), not
->   taken from Rust Ops' word; the export, its other half, is recorded with the drain's own step (`W-220` (٣)). It waits
->   for the owner's word as `0035` to `0040` do. The owner's own door for his asks (`can()`, a fresh sign-in) is a
+> - **Since (18:12 Cairo):** `W-257`'s first half (`CL-223`, ADR-197 amended, migration `0041`, not applied
+>   anywhere): `ops_move` locks the allocation, counts the server's own intents still `reserved` or `unknown`, and
+>   answers `unsettled` instead of moving it into `sealed` or `customer_setup` (`ops_authority_held`, which only the
+>   door and the trigger call); the trigger holds the owner's hand to the same count (`23514`). Rust Ops reads the word
+>   as `AuthorityMoved::Unsettled` (`waits_for_settled_commands`, `journal.rs`), with three new rules in
+>   `tests/authorities`. Race `Q` holds a reservation open while the seal arrives. `0041` refuses to run before `0040`
+>   (`55000`).
+> - **Next task:** `W-220` (٣), the steps in `uwu-ops` that report the authority's events through `move_authority`,
+>   the drain first: a drain that hears `Unsettled` settles the open command by a lookup or goes to a person, and
+>   `W-257`'s second half (the export, kept in the journal and read by the door) is built with it. Each migration it
+>   needs waits for the owner's word as `0035` to `0041` do. The owner's own door for his asks (`can()`, a fresh sign-in) is a
 >   proposal first, since he sees it. `W-245` (past
 >   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-229` waits on a slice of the
 >   workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
@@ -116,7 +123,7 @@
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** the card on building the account erasure next (`PRD-61`, now built on its recommended
 >   option), and its two questions (invitations to the person's address elsewhere; an organization with grant
->   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039` and `0040` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
+>   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039`, `0040` and `0041` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
 >   and the decision on `0034` (د-٦٥); `0037` (د-٦٧, a new
 >   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
 >   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.

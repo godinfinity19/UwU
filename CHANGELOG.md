@@ -398,6 +398,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
 
 ### Changed
+- **A server is sealed, and handed to its customer, only once every command reserved for it has settled (`W-257`'s
+  first half → `CL-223`, migration `0041`, ADR-197 amended; on the SQL harness and a throwaway Postgres only).**
+  `ops_move` counts the server's own intents still `reserved` or `unknown` and answers `unsettled`, moving nothing,
+  when the server would enter `sealed` or `customer_setup`; the trigger refuses the same move by any other hand. A
+  drain sent to a person or cancelled back to the company is never held. Rust Ops reads the word as
+  `AuthorityMoved::Unsettled`, and the memory journal counts its open attempts the same way. A new owner's check,
+  `supabase/checks/after-0041.sql`, and race `Q`: a seal while a reservation holds the allocation's lock waits, then
+  answers `unsettled`. `0041` refuses to run before `0040` (`55000`). The export, the other half, waits for the drain's
+  step.
 - **Who holds a server moves only along the diagram, whoever writes it, and `ops_advance` is gone (`W-256`'s second
   half → `CL-222`, migration `0040`, ADR-197 amended; on the SQL harness and a throwaway Postgres only).** The trigger
   on the allocations takes a change of a server's stage, generation or revision only as one arrow of the diagram, with

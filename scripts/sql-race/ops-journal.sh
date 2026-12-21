@@ -6,11 +6,14 @@
 # doors where the answer depends on its locks and keys, every door called as the role that calls it in production: Rust
 # Ops' own (W-223), the product's server for the hosting door's receipt (0035), or the tables' owner for a desired state
 # (0036, W-236) and for a move made by hand (0040). A generation retires as the diagram retires it, when intake freezes
-# (0039, W-256). Five were seen to fail with the allocation locks taken out (W-218, W-256): C then reserved a second
-# order after an accepted one, E dispatched an order under the generation the freeze was retiring, F wrote a desired
-# state under it, O reserved under it, and N's twenty failed on the key of the kept moves where each answers `stale`
-# (0039). P failed under 0039's own trigger: the second hand took a second revision at the stage the first had left. A
-# and D answer the same with their door's lock out: the keys on the intents and on the receipts hold them.
+# (0039, W-256), and a seal counts the commands still open (0041, W-257). Five were seen to fail with the allocation
+# locks taken out (W-218, W-256): C then reserved a second order after an accepted one, E dispatched an order under the
+# generation the freeze was retiring, F wrote a desired state under it, O reserved under it, and N's twenty failed on
+# the key of the kept moves where each answers `stale` (0039). P failed under 0039's own trigger: the second hand took a
+# second revision at the stage the first had left. Q sealed the server over the open reservation without 0041, and with
+# 0041's count out of the trigger and the door's lock out; with only the door's lock out, the trigger refused that seal
+# with its error in place of the door's word. A and D answer the same with their door's lock out: the keys on the
+# intents and on the receipts hold them.
 #
 # Then Rust Ops' own adapter (ADR-188) runs the journal's contract on the same cluster, signed in as `uwu_ops`, through
 # its socket and again over TLS, with what only a real database shows: a connection that drops, a lock another session
@@ -157,6 +160,20 @@ wait
 expect "P a second hand while the first moves" \
   "$second, $("${P[@]}" -c "select stage || ' ' || revision from public.ops_allocations where server_id = '$s'")" \
   "ERROR:  23514, handover_requested 1"
+
+# Q: a reservation holds its transaction open on a draining server; a seal from the revision both read arrives meanwhile
+# (0041, W-257). It waits for the allocation's lock, then counts the command the reservation left: `unsettled`, and the
+# server stays draining.
+s=$(server)
+"${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+"${P[@]}" -c "$O select public.ops_move('$s', 1, 'intake_frozen', 'draining')" >/dev/null
+"${P[@]}" -c "$O begin; select verdict from public.ops_reserve('$s', 2, 'create', 1, 'ops-q', 60); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+sealed=$("${P[@]}" -v VERBOSITY=sqlstate -c "$O select public.ops_move('$s', 2, 'drained', 'sealed')" 2>&1 || true)
+wait
+expect "Q a seal while a command is reserved" \
+  "$sealed, $("${P[@]}" -c "select stage from public.ops_allocations where server_id = '$s'")" \
+  "unsettled, draining"
 
 # G: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
 # The test process takes the run's root as its system roots too (`SSL_CERT_FILE`, which OpenSSL and native-tls read),

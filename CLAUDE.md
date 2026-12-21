@@ -689,13 +689,16 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   reached the door unanswered is `Lost`, settled by a lookup or a person and never sent again. A change to the wire
   changes both sides and their one set of fixtures (`runtime/ops/tests/contract/hosting/`), which both suites read; the
   door's limit for one address is one of them (`limits.json`), and the program's pace is tested under it.
-- **Who holds a server is kept on its allocation (ADR-197, `0039`, `0040`):** `stage` and `revision` on
+- **Who holds a server is kept on its allocation (ADR-197, `0039`, `0040`, `0041`):** `stage` and `revision` on
   `ops_allocations`, moved by Rust Ops through `ops_move`, from the revision its caller saw, along the diagram in
   `runtime/ops/tests/contract/authority/moves.txt`, which the Rust test (`Stage::as_str`, `Event::recorded_as`) and the
   SQL test (`ops_authority_edges()`) both read: a move changes the machine, the function and the file together. Every
   move through it is kept (`ops_authority_moves`), and the row's trigger holds any writer, the owner's hand included, to
   one arrow at a time with its growth and the next revision (`0040`, which dropped `ops_advance`): a hand is a last
-  resort the record does not keep. In Rust a move goes only through `Authorities::move_authority`, which reads the
+  resort the record does not keep. A server enters `sealed` or `customer_setup` only once every command reserved for it
+  has settled: the door counts the journal's own open intents (`ops_authority_held`, `0041`) and answers `unsettled`,
+  the trigger refuses a hand the same way, and a caller meets the word with a lookup or sends the drain to a person,
+  never with a count of its own. In Rust a move goes only through `Authorities::move_authority`, which reads the
   authority itself and lets `apply` judge before the door; a journal implements the port and passes `tests/authorities`.
   The owner's asks reach Rust Ops through a door of their own with `can()` and a fresh sign-in (`W-220`), never as a
   grant of `ops_move` to the server.

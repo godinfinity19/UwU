@@ -4035,3 +4035,33 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     over, and an insert moves nothing); `ops_advance` revoked but kept (dead code one grant away from a door again).
   - **Open:** none of `0033` to `0040` is applied outside the SQL harness and the throwaway Postgres; `0040` drops a
     function, so it waits for the owner's word with the others (OWNER_TASKS د-٦٦).
+- **Amended 2026-12-21 (`W-257`'s first half → `CL-223`): a server is sealed, and handed to its customer, only once
+  every command reserved for it has settled (`0041`).** Decision 4 above took the caller's word for which way a drain
+  went; the journal holds a part of that answer itself, its own commands to the provider (`ops_intents`, 0033), so the
+  door counts them. One function, `ops_authority_held(server, to)`, says why the journal holds a server back from a
+  stage the diagram draws: `unsettled` while any intent of the server is `reserved` or `unknown`, of any generation and
+  any command, and the server would enter `sealed` or `customer_setup`. `ops_move` asks it after the row's lock and the
+  diagram and answers its word, moving nothing; the trigger asks it on the arrow, so the tables' owner's hand is refused
+  (`23514`) until the hand writes how the command ended on the command's own row. A drain that goes to a person
+  (`needs_review_draining`) or back to the company (a cancel) is never held: an effect left unknown goes to a person,
+  never on to the seal. `customer_setup` is held as well as the seal because the seal grows no generation and 0033
+  fences a reservation by its generation alone: a command reserved after the seal would otherwise ride through to the
+  revocation of the company's access. The count is read in a statement after the lock, at Read Committed, as every
+  caller of the journal runs, so a seal that waited for a reservation sees it. `0041` refuses to run before `0040`
+  (`55000`), which would put back a trigger body that counts nothing. In Rust the door's word is
+  `AuthorityMoved::Unsettled`; the memory journal counts its open attempts by the same rule
+  (`waits_for_settled_commands`) after the machine allows the move. Race `Q` on a real Postgres: a reservation holds
+  its transaction open, a seal from the revision both read waits for the lock and answers `unsettled`, and the server
+  stays draining; without `0041`, or without both the door's lock and the trigger's count, the server is sealed; with
+  only the door's lock out, the trigger refuses the seal with its error in place of the door's word. Twelve guards
+  broken once each turned a test red: eight in the migration, four in the memory journal.
+  - **Rejected:** the caller's count of unknown effects handed to the door (the very word `W-257` would not trust);
+    `ops_reserve` refusing while a server is sealed (it would change 0033's fence and couple a billing command such as a
+    cancel to who holds the server, which the plan keeps apart; holding the revocation catches the same command
+    without it); holding only the arrow `access_revoked` rather than every entry into `customer_setup` (a resume from a
+    review enters it too, and the rule reads by where the server goes, not by how); answering `unsettled` with an error
+    (a correct caller whose command is still open meets a word, as `stale`, and decides: a lookup, or the drain to a
+    person).
+  - **Open:** the export (`W-257`'s other half), and the effects the journal does not hold (a publication still on its
+    way on the customer's n8n), which Rust Ops' drain step counts and reports (`W-220` (٣)); `0041` waits for the
+    owner's word with `0035` to `0040` (OWNER_TASKS د-٦٦).

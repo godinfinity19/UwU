@@ -1,6 +1,6 @@
-//! A journal held in memory with the rules of migrations `0033_ops_journal.sql` and `0039_ops_authority.sql`, on a
-//! clock the caller moves: the dry run's and the simulation's journal, held to the same contracts as Postgres
-//! (`tests/contract`, `tests/desires`, `tests/authorities`).
+//! A journal held in memory with the rules of migrations `0033_ops_journal.sql`, `0039_ops_authority.sql` and
+//! `0041_ops_authority_settled.sql`, on a clock the caller moves: the dry run's and the simulation's journal, held to
+//! the same contracts as Postgres (`tests/contract`, `tests/desires`, `tests/authorities`).
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -9,9 +9,9 @@ use std::rc::Rc;
 use crate::authority::{Authority, Event, Stage};
 use crate::clock::{At, OnJournal};
 use crate::journal::{
-    check_holder, check_lease, check_outcome, check_reservation, judge_move, snapshot, Attempt, AttemptState,
-    Authorities, AuthorityMoved, DesireWritten, Desires, Holder, Journal, JournalFault, Judged, Reservation, Settle,
-    Snapshot, Ticket,
+    check_holder, check_lease, check_outcome, check_reservation, judge_move, snapshot, waits_for_settled_commands,
+    Attempt, AttemptState, Authorities, AuthorityMoved, DesireWritten, Desires, Holder, Journal, JournalFault, Judged,
+    Reservation, Settle, Snapshot, Ticket,
 };
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
 
@@ -206,10 +206,19 @@ impl Authorities for MemoryJournal {
         let current = self.authorities.get(allocation).copied();
         Ok(match judge_move(current, seen, event) {
             Judged::Answered(answer) => answer,
-            // one caller at a time: nothing moves the server between the judgement and its door
+            // one caller at a time: nothing moves the server or reserves for it between the judgement and its door
             Judged::Door { next, .. } => {
-                self.authorities.insert(allocation.clone(), next);
-                AuthorityMoved::Moved(next)
+                let held = waits_for_settled_commands(next.stage)
+                    && self
+                        .attempts
+                        .iter()
+                        .any(|attempt| attempt.intent.allocation == *allocation && attempt.state.is_open());
+                if held {
+                    AuthorityMoved::Unsettled
+                } else {
+                    self.authorities.insert(allocation.clone(), next);
+                    AuthorityMoved::Moved(next)
+                }
             }
         })
     }

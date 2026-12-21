@@ -20380,3 +20380,78 @@ entries:
     evidence: >-
       /tmp/w256/order holds the outputs and the pristine copy the mutation was restored from, checked with cmp.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · W-257's first half, a seal only once the server's commands settle (0041)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The door counts the journal's own commands to the provider. A new function, ops_authority_held(server, to),
+      answers unsettled while any intent of the server is reserved or unknown, of any generation and any kind, and the
+      server would enter sealed or customer_setup; ops_move asks it after the row's lock and the diagram, and the
+      trigger on ops_allocations asks it on the arrow and raises 23514. Migration 0041, applied nowhere.
+    why: >-
+      After the seal the company's access is revoked and the customer holds Root; a create or a cancel still on its way
+      to the provider would land on a server that is no longer ours to change. The journal already holds those
+      commands (ops_intents, 0033), so the door reads them itself instead of trusting the caller, which is W-257's
+      finding.
+    evidence: >-
+      supabase/migrations/0041_ops_authority_settled.sql; the describe 'a server sealed and handed to its customer
+      (W-257)' in app/src/test/sql/ops-authority.test.ts; ADR-197 amended.
+  - kind: decision
+    what: >-
+      customer_setup is held as well as the seal, by where the server goes rather than by which arrow takes it there.
+    why: >-
+      The seal grows no generation and 0033 fences a reservation by its generation alone, so a command reserved after
+      the seal would otherwise ride through to the revocation; a resume from a review enters customer_setup too.
+    evidence: >-
+      The test 'hands a server to its customer only once every command reserved for it has settled, as the seal grows
+      no generation', which reserves under the sealed generation and holds setup_failed's resume from review.
+  - kind: rejected
+    what: >-
+      Taking the caller's count of open commands as a parameter of ops_move.
+    why: >-
+      It is the word W-257 would not trust; a bug in Rust Ops or a forged call as uwu_ops could pass zero.
+    evidence: >-
+      ISSUES W-257's row and ADR-197's fourth decision.
+  - kind: rejected
+    what: >-
+      ops_reserve refusing while a server is sealed.
+    why: >-
+      It changes 0033's fence, which the owner has approved for production, and couples a billing command such as a
+      cancel to who holds the server, which the plan keeps apart; holding customer_setup catches the same command
+      without it.
+    evidence: >-
+      supabase/migrations/0033_ops_journal.sql (ops_reserve checks the generation only); OWNER_TASKS d-64.
+  - kind: rejected
+    what: >-
+      Answering a held move with an error instead of the word unsettled.
+    why: >-
+      A correct caller whose command is still open meets a word, as it meets stale, and decides between a lookup and
+      the drain to a person; an error is for a writer outside the door, which the trigger gives.
+    evidence: >-
+      runtime/ops/src/journal.rs, AuthorityMoved::Unsettled and its doc comment.
+  - kind: measurement
+    what: >-
+      Red first, ops-authority.test.ts 8 failed of 27 and the Rust memory contract 2 failed before the code; then
+      green, 27 of 27, 38 of 38 on the memory journal, 79 of 79 on the Postgres journal, which ran 77 of 79 without
+      0041. Race Q answered unsettled with 0041 and moved the server to sealed without it, or with both the door's lock
+      and the trigger's count removed; with only the lock removed the trigger refused with 23514. Eight mutations of
+      the migration and four of the memory journal, each red, restored and compared with cmp.
+    why: >-
+      A guard is trusted once breaking it turns a test red, and a race is trusted once its subject is held open while
+      the other arrives (ME-291).
+    evidence: >-
+      /tmp/w257 holds the outputs, the throwaway race script and the pristine copies; npm run runtime:test:postgres
+      exit 0 with races A to Q.
+  - kind: measurement
+    what: >-
+      npm test failed 1 of 3,188 at first, the test in ops-journal.test.ts that lists every ops_ function the journal
+      owns; with ops_authority_held added to its list it passed, 20 of 20. owner-check.test.ts 58 of 58, typecheck and
+      lint clean, npm run runtime:test clean (clippy, rustfmt, the tests).
+    why: >-
+      That test lists the journal's functions on purpose, so a new one is named there in the commit that makes it.
+    evidence: >-
+      app/src/test/sql/ops-journal.test.ts; the outputs under /tmp/w257.
+```

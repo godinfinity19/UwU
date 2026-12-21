@@ -626,6 +626,55 @@ describe('the owner’s check after 0040, every move of who holds a server along
   }, 240_000)
 })
 
+describe('the owner’s check after 0041, a server sealed only once its commands have settled (W-257)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0041.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const COUNTED = '0041 the door counts a server\'s open commands before a seal'
+  const EVERY_HAND = 'every hand on a server meets the same count'
+  const READ_BY = 'only the door and the trigger read the count'
+
+  it('reads true in every column once 0041 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.values(verdict)).toHaveLength(3)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0041 has run', async () => {
+    const verdict = await verdictOf(async () => undefined, '0040_ops_authority_diagram.sql')
+    expect(Object.values(verdict)).toHaveLength(3)
+    expect(Object.values(verdict).every((value) => value === false)).toBe(true)
+  }, 60_000)
+
+  it('names a door or a trigger that no longer counts, a trigger that no longer runs, and a count others may read', async () => {
+    const door = await verdictOf((db) =>
+      db.exec(`create or replace function public.ops_move(p_server uuid, p_seen bigint, p_event text, p_to text) returns text
+        language sql security definer set search_path = '' as $$ select 'moved'::text $$`),
+    )
+    expect(door[COUNTED]).toBe(false)
+    const loose = await verdictOf((db) =>
+      db.exec(`create or replace function public.ops_authority_moves_forward() returns trigger
+        language plpgsql set search_path = '' as $$
+        begin
+          if new.revision < old.revision then raise exception 'back' using errcode = 'check_violation'; end if;
+          return new;
+        end $$`),
+    )
+    expect(loose[EVERY_HAND]).toBe(false)
+    const off = await verdictOf((db) => db.exec('alter table public.ops_allocations disable trigger trg_ops_authority_moves_forward'))
+    expect(off[EVERY_HAND]).toBe(false)
+    for (const role of ['service_role', 'uwu_ops', 'authenticated']) {
+      const read = await verdictOf((db) => db.exec(`grant execute on function public.ops_authority_held(uuid, text) to ${role}`))
+      expect(read[READ_BY], role).toBe(false)
+    }
+  }, 300_000)
+})
+
 describe('every owner’s check', () => {
   // Postgres cuts a name past 63 bytes with a notice alone, so a longer column reads under another name (ME-265)
   it('names each column in 63 bytes at most', () => {

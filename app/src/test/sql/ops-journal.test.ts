@@ -251,6 +251,7 @@ describe('who holds the journal', () => {
     expect(doors.rows.map((d) => d.name)).toEqual([
       'ops_adopt',
       'ops_authority_edges',
+      'ops_authority_held',
       'ops_authority_moves_forward',
       'ops_desire',
       'ops_dispatch_once',

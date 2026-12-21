@@ -6,7 +6,7 @@
 use std::fmt;
 use std::ops::RangeInclusive;
 
-use crate::authority::{apply, Authority, Event, Refusal};
+use crate::authority::{apply, Authority, Event, Refusal, Stage};
 use crate::clock::{At, OnController, OnJournal};
 use crate::provider::ProviderRef;
 use crate::state::{AllocationId, CommandKind, Desired, Generation, Intent, Outcome, Pending};
@@ -217,8 +217,8 @@ pub trait Desires {
     fn desires(&mut self, after: Option<&AllocationId>, limit: usize) -> Result<Vec<Desired>, JournalFault>;
 }
 
-/// How moving a server's authority went: the words of its door (`ops_move`, migration `0039`), and the machine's
-/// refusals.
+/// How moving a server's authority went: the words of its door (`ops_move`, migrations `0039` and `0041`), and the
+/// machine's refusals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthorityMoved {
     /// The journal kept the move: the authority as it now stands.
@@ -229,6 +229,10 @@ pub enum AuthorityMoved {
     Stale,
     /// The server is not in the journal.
     Unadopted,
+    /// A command reserved for the server may still reach its provider, so the journal neither seals the server nor
+    /// hands it to its customer: the caller settles the command (a lookup) or sends the drain to a person. The
+    /// journal counts its own commands and takes no caller's count.
+    Unsettled,
     /// The machine refuses the event where the server stands, so its door was not asked. Never `StaleRevision`, which
     /// is answered `Stale`.
     Refused(Refusal),
@@ -291,6 +295,12 @@ pub(crate) fn judge_move(current: Option<Authority>, seen: u64, event: Event) ->
         (Ok(_), None) => Judged::Answered(AuthorityMoved::Unmoved(current)),
         (Ok(next), Some(word)) => Judged::Door { event: word, next },
     }
+}
+
+/// Whether the journal lets a server into `stage` only once every command reserved for it has settled (migration
+/// `0041`): the seal, and the customer's own host, since an open command may still reach the provider.
+pub(crate) fn waits_for_settled_commands(stage: Stage) -> bool {
+    matches!(stage, Stage::Sealed | Stage::CustomerSetup)
 }
 
 pub(crate) fn check_lease(lease_ms: u64) -> Result<(), JournalFault> {

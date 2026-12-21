@@ -83,6 +83,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | Rust Ops moves who holds a server through the journal's one door, its machine judging every move first: `move_authority` on the memory and Postgres journals under one contract (`W-220`'s second half, Rust Ops' side; the owner's own asks and the steps wait) | (15:58) (يوم 21 شهر 12) | (16:12) (يوم 21 شهر 12): `CL-220`, ADR-197 amended; next in this thread, `W-256` (the tests hand over through `ops_move`, then `ops_advance` goes) |
 | Every test retires a generation through the diagram, never `ops_advance`: Rust Ops' benches, the SQL tests and three races hand a server over through `move_authority` and `ops_move` (`W-256`, its first half; the door goes in a later migration) | (16:24) (يوم 21 شهر 12) | (16:48) (يوم 21 شهر 12) |
 | The door outside the diagram goes: `ops_advance` dropped, and the trigger on the allocations holds every move of who holds a server to the diagram (`W-256`'s second half, migration `0040`, on the SQL harness only) | (16:56) (يوم 21 شهر 12) | (17:28) (يوم 21 شهر 12): `CL-222`, ADR-197 amended |
+| A server is sealed for its customer only once every effect of it has settled: the door counts its own journal's unsettled intents, not Rust Ops' word, and holds the owner's hand to the same (`W-257`'s first half, migration `0041`, on the SQL harness only) | (17:45) (يوم 21 شهر 12) | (18:12) (يوم 21 شهر 12): `CL-223`, ADR-197 amended |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 
@@ -712,6 +713,15 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-21 — A server is sealed, and handed to its customer, only once every command reserved for it has settled,
+  on `claude/new-vision-rust` (`W-257`'s first half → `CL-223`, ADR-197 amended, migration `0041`; not merged, applied
+  nowhere).** `ops_move` locks the allocation, then counts the server's own reserved and unknown intents in the
+  journal, and answers `unsettled` instead of moving it into `sealed` or `customer_setup`; the trigger holds the
+  owner's hand to the same count, and a drain with a command in flight still goes to a person or back to the company.
+  Rust Ops reads the word as `AuthorityMoved::Unsettled` on both journals, with three new rules in the authorities
+  contract. Race `Q` holds a reservation open while the seal arrives; without `0041` the seal went through.
+  `after-0041.sql` reads the door, the trigger and who may call the count. Eight SQL guards and four Rust guards
+  broken once, each red. `0041` refuses to run before `0040`.
 - **2026-12-21 — Who holds a server moves only along the diagram, whoever writes it, on `claude/new-vision-rust`
   (`W-256`'s second half → `CL-222`, ADR-197 amended, migration `0040`; not merged, applied nowhere).** `ops_advance`
   is dropped, and the trigger on `ops_allocations` takes a change of stage, generation or revision only as one arrow of

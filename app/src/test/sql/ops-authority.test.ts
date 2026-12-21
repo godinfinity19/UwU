@@ -12,7 +12,8 @@ import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, read
  * file Rust Ops' machine is tested against (`runtime/ops/tests/authority.rs`), so the machine and the journal cannot
  * draw two diagrams; two moves sent at once were raced on a real Postgres (`npm run runtime:test:postgres`). Since
  * migration 0040 (W-256) the row itself takes no other change, whoever writes it, and no door grows a generation the
- * diagram does not grow.
+ * diagram does not grow. Since migration 0041 (W-257) a server is sealed, or handed to its customer, only once every
+ * command reserved for it has settled, counted from the journal's own intents.
  */
 
 const PERMISSION_DENIED = '42501'
@@ -148,6 +149,34 @@ const movesOf = async (server: string): Promise<KeptMove[]> =>
       ),
     )
   ).rows
+
+type Reserved = { verdict: string; intent_id: number | null; claim_version: number | null }
+
+/** A command Rust Ops reserves for a server under a generation, through 0033's door. */
+async function reserve(server: string, generation: number, kind: 'create' | 'cancel' = 'create'): Promise<Reserved> {
+  const res = await ops(() =>
+    db.query<Reserved>(`select verdict, intent_id, claim_version from public.ops_reserve($1, $2, $3, 1, 'ops-a', 120)`, [
+      server,
+      generation,
+      kind,
+    ]),
+  )
+  const reserved = res.rows[0]
+  if (!reserved) throw new Error('ops_reserve returned no row')
+  return reserved
+}
+
+/** How the command ended, written by the holder of its claim. */
+async function settle(command: Reserved, outcome: 'accepted' | 'refused' | 'unknown'): Promise<boolean> {
+  const res = await ops(() =>
+    db.query<{ written: boolean }>(`select public.ops_settle($1, $2, $3, null) as written`, [
+      command.intent_id,
+      command.claim_version,
+      outcome,
+    ]),
+  )
+  return res.rows[0]?.written ?? false
+}
 
 beforeAll(async () => {
   db = await freshDatabase()
@@ -302,6 +331,78 @@ describe('a move through the door', () => {
   })
 })
 
+describe('a server sealed and handed to its customer (W-257)', () => {
+  it('is sealed only once every command reserved for it has settled, whatever the caller counted', async () => {
+    const server = await adopted()
+    await walk(server, LONGEST_LOOP.slice(0, 2))
+    const command = await reserve(server, 2)
+    expect(command.verdict).toBe('reserved')
+    // the caller says its drain left nothing unknown; the journal holds a command that may still reach the provider
+    expect(await move(server, 2, 'drained', 'sealed')).toBe('unsettled')
+    expect(await settle(command, 'unknown')).toBe(true)
+    expect(await move(server, 2, 'drained', 'sealed')).toBe('unsettled')
+    expect(await authorityOf(server)).toEqual({ stage: 'draining', revision: 2, generation: 2 })
+    expect(await movesOf(server)).toHaveLength(2)
+    // a lookup found how it ended
+    expect(await settle(command, 'refused')).toBe(true)
+    expect(await move(server, 2, 'drained', 'sealed')).toBe('moved')
+    expect(await authorityOf(server)).toEqual({ stage: 'sealed', revision: 3, generation: 2 })
+  })
+
+  it('counts a command of any generation, and only the server’s own', async () => {
+    const server = await adopted()
+    const beside = await adopted()
+    // reserved while the company held the server, under the generation that freezing its intake then retired
+    expect((await reserve(server, 1)).verdict).toBe('reserved')
+    await walk(server, LONGEST_LOOP.slice(0, 2))
+    await walk(beside, LONGEST_LOOP.slice(0, 2))
+    expect(await move(server, 2, 'drained', 'sealed')).toBe('unsettled')
+    expect(await move(beside, 2, 'drained', 'sealed')).toBe('moved')
+  })
+
+  it('hands a server to its customer only once every command reserved for it has settled, as the seal grows no generation', async () => {
+    const server = await adopted()
+    await walk(server, LONGEST_LOOP.slice(0, 2))
+    expect(await move(server, 2, 'drained', 'sealed')).toBe('moved')
+    // 0033 fences a reservation by its generation, and the seal kept it: a command reserved after the seal is taken
+    const cancel = await reserve(server, 2, 'cancel')
+    expect(cancel.verdict).toBe('reserved')
+    expect(await move(server, 3, 'access_revoked', 'customer_setup')).toBe('unsettled')
+    expect(await authorityOf(server)).toEqual({ stage: 'sealed', revision: 3, generation: 2 })
+    expect(await settle(cancel, 'refused')).toBe(true)
+    expect(await move(server, 3, 'access_revoked', 'customer_setup')).toBe('moved')
+    // a setup a person looked at resumes under the same count
+    expect(await move(server, 4, 'setup_failed', 'needs_review_customer_setup')).toBe('moved')
+    const again = await reserve(server, 3, 'cancel')
+    expect(again.verdict).toBe('reserved')
+    expect(await move(server, 5, 'resume_from_review', 'customer_setup')).toBe('unsettled')
+    expect(await settle(again, 'refused')).toBe(true)
+    expect(await move(server, 5, 'resume_from_review', 'customer_setup')).toBe('moved')
+    expect(await authorityOf(server)).toEqual({ stage: 'customer_setup', revision: 6, generation: 3 })
+  })
+
+  it('sends a drain with a command in flight to a person, or back to the company, and holds neither', async () => {
+    const server = await adopted()
+    await walk(server, LONGEST_LOOP.slice(0, 2))
+    expect((await reserve(server, 2)).verdict).toBe('reserved')
+    expect(await move(server, 2, 'drained', 'needs_review_draining')).toBe('moved')
+    expect(await move(server, 3, 'cancel', 'managed')).toBe('moved')
+    expect(await authorityOf(server)).toEqual({ stage: 'managed', revision: 4, generation: 3 })
+  })
+
+  it('holds its owner’s hand to the same count, until the hand settles the command on its own row', async () => {
+    const server = await adopted()
+    await walk(server, LONGEST_LOOP.slice(0, 2))
+    const command = await reserve(server, 2)
+    expect(await byHand(server, `stage = 'sealed', revision = revision + 1`)).toMatchObject({ ok: false, code: CHECK_VIOLATION })
+    expect(
+      await attempt(db, `update public.ops_intents set outcome = 'refused', settled_at = now() where id = $1`, [command.intent_id]),
+    ).toMatchObject({ ok: true })
+    expect(await byHand(server, `stage = 'sealed', revision = revision + 1`)).toMatchObject({ ok: true })
+    expect(await authorityOf(server)).toEqual({ stage: 'sealed', revision: 3, generation: 2 })
+  })
+})
+
 describe('the authority the table holds', () => {
   it('only moves forward, even by its owner’s direct write', async () => {
     const server = await adopted()
@@ -391,6 +492,7 @@ describe('who reaches the authority', () => {
       `update public.ops_authority_moves set event = 'cancel' where server_id = $1`,
       `delete from public.ops_authority_moves where server_id = $1`,
       `select * from public.ops_authority_edges() where $1::uuid is not null`,
+      `select public.ops_authority_held($1, 'sealed')`,
     ]) {
       expect(await ops(() => attempt(db, sql, [server])), sql).toMatchObject({ ok: false, code: PERMISSION_DENIED })
     }
@@ -405,6 +507,7 @@ describe('who reaches the authority', () => {
       `update public.ops_allocations set stage = 'managed', revision = revision + 1 where server_id = $1`,
       `delete from public.ops_authority_moves where server_id = $1`,
       `select * from public.ops_authority_edges() where $1::uuid is not null`,
+      `select public.ops_authority_held($1, 'sealed')`,
     ]) {
       expect(await serve(() => attempt(db, sql, [server])), sql).toMatchObject({ ok: false, code: PERMISSION_DENIED })
     }
@@ -417,6 +520,7 @@ describe('who reaches the authority', () => {
         `select public.ops_move($1, 0, 'request_handover', 'handover_requested')`,
         `select * from public.ops_authority_moves where server_id = $1`,
         `select * from public.ops_authority_edges() where $1::uuid is not null`,
+        `select public.ops_authority_held($1, 'sealed')`,
       ]) {
         expect(await as(() => attempt(db, sql, [server])), sql).toMatchObject({ ok: false, code: PERMISSION_DENIED })
       }
@@ -441,5 +545,23 @@ describe('migration 0040 itself', () => {
     await early.close()
     expect(refused).toBe(NOT_IN_PREREQUISITE_STATE)
     expect(advance.rows).toEqual([{ present: true }])
+  }, 60_000)
+})
+
+describe('migration 0041 itself', () => {
+  // Run before 0040, 0041's trigger body would be replaced by 0040's, which counts nothing; that order is refused
+  it('refuses to run before 0040, and changes nothing then', async () => {
+    const early = await freshDatabase({ through: '0039_ops_authority.sql' })
+    const refused = await early.exec(readMigration('0041_ops_authority_settled.sql')).then(
+      () => 'ran',
+      (error: { code?: string }) => error.code ?? 'no code',
+    )
+    await early.exec('rollback')
+    const held = await early.query<{ present: boolean }>(
+      `select to_regprocedure('public.ops_authority_held(uuid, text)') is not null as present`,
+    )
+    await early.close()
+    expect(refused).toBe(NOT_IN_PREREQUISITE_STATE)
+    expect(held.rows).toEqual([{ present: false }])
   }, 60_000)
 })

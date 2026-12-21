@@ -1,10 +1,11 @@
 //! Who holds each server, at its port (`Authorities`, ADR-197), the same as `app/src/test/sql/ops-authority.test.ts`
-//! holds for migration 0039's door. Each rule is one function over an `AuthoritiesBench`, and `authorities_contract!`
-//! runs every one on an adapter: `tests/journal.rs` on the memory journal, `tests/postgres_journal.rs` on Postgres.
+//! holds for the door of migrations 0039 and 0041. Each rule is one function over an `AuthoritiesBench`, and
+//! `authorities_contract!` runs every one on an adapter: `tests/journal.rs` on the memory journal,
+//! `tests/postgres_journal.rs` on Postgres.
 
 use uwu_ops::{
     AllocationId, Authorities, Authority, AuthorityMoved, CommandKind, Cursor, Event, Export, Generation, Holder,
-    HostSignal, Intent, Journal, Refusal, Reservation, Stage,
+    HostSignal, Intent, Journal, Refusal, Reservation, Settle, Stage, Ticket,
 };
 
 /// A journal that keeps who holds each server, and the door that adopts one.
@@ -32,6 +33,9 @@ macro_rules! authorities_contract {
             sends_a_drain_that_left_effects_unknown_to_a_person,
             moves_nothing_for_what_a_host_does_on_its_own,
             fences_a_reservation_under_the_generation_a_move_retired,
+            seals_a_server_only_once_every_command_reserved_for_it_has_settled,
+            hands_a_server_to_its_customer_only_once_every_command_reserved_for_it_has_settled,
+            sends_a_drain_with_a_command_in_flight_to_a_person_or_back_to_the_company,
         );
     };
     (@each $bench:expr; $($rule:ident),+ $(,)?) => {
@@ -66,7 +70,17 @@ fn moved<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, seen: u6
 
 /// Moves the server by each event in turn, each from the revision the move before it left; the authority it ends at.
 fn walked<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, events: &[Event]) -> Authority {
-    let mut current = MANAGED;
+    walked_from(bench, allocation, MANAGED, events)
+}
+
+/// `walked`, from where the server stands.
+fn walked_from<B: AuthoritiesBench>(
+    bench: &mut B,
+    allocation: &AllocationId,
+    from: Authority,
+    events: &[Event],
+) -> Authority {
+    let mut current = from;
     for &event in events {
         let AuthorityMoved::Moved(next) = moved(bench, allocation, current.revision, event) else {
             panic!("{event:?} from {current:?} did not move");
@@ -82,6 +96,36 @@ const DRAINED: Event = Event::Drained {
     unknown_effects: 0,
     export: Export::Verified,
 };
+
+const TO_SEALED: [Event; 3] = [Event::RequestHandover, Event::IntakeFrozen, DRAINED];
+
+/// A command reserved for the server under `generation`: the ticket of its first attempt.
+fn reserved<B: AuthoritiesBench>(
+    bench: &mut B,
+    allocation: &AllocationId,
+    generation: Generation,
+    kind: CommandKind,
+) -> Ticket {
+    let intent = Intent {
+        allocation: allocation.clone(),
+        generation,
+        kind,
+        attempt: 1,
+    };
+    match bench.store().reserve(&intent, &Holder("ops-a".into()), 120_000) {
+        Ok(Reservation::Reserved(ticket)) => ticket,
+        other => panic!("reserve {kind:?} under {generation:?}: {other:?}"),
+    }
+}
+
+/// How the command ended, written with its ticket.
+fn settled<B: AuthoritiesBench>(bench: &mut B, ticket: Ticket, outcome: Settle) {
+    let written = bench
+        .store()
+        .settle(ticket, outcome.clone())
+        .unwrap_or_else(|fault| panic!("settle: {fault:?}"));
+    assert!(written, "{outcome:?} was not written");
+}
 
 pub fn reads_a_server_it_adopts_as_managed_at_generation_1_and_revision_0<B: AuthoritiesBench>(mut bench: B) {
     let server = bench.adopt();
@@ -261,4 +305,96 @@ pub fn fences_a_reservation_under_the_generation_a_move_retired<B: AuthoritiesBe
     assert_eq!(retired, Ok(Reservation::Stale));
     let current = bench.store().reserve(&under(draining.generation), &holder, 120_000);
     assert!(matches!(current, Ok(Reservation::Reserved(_))), "{current:?}");
+}
+
+pub fn seals_a_server_only_once_every_command_reserved_for_it_has_settled<B: AuthoritiesBench>(mut bench: B) {
+    let server = bench.adopt();
+    let draining = walked(&mut bench, &server, &TO_DRAINING);
+    let ticket = reserved(&mut bench, &server, draining.generation, CommandKind::Create);
+    // the drain reports nothing unknown, as a caller that did not count would: the journal counts for itself
+    assert_eq!(
+        moved(&mut bench, &server, draining.revision, DRAINED),
+        AuthorityMoved::Unsettled
+    );
+    settled(&mut bench, ticket, Settle::Unknown);
+    assert_eq!(
+        moved(&mut bench, &server, draining.revision, DRAINED),
+        AuthorityMoved::Unsettled
+    );
+    assert_eq!(authority_of(&mut bench, &server), Some(draining));
+    // another server's commands are its own
+    let beside = bench.adopt();
+    let beside_sealed = walked(&mut bench, &beside, &TO_SEALED);
+    assert_eq!(beside_sealed.stage, Stage::Sealed);
+    // a lookup found how it ended
+    settled(&mut bench, ticket, Settle::Refused);
+    let sealed = Authority {
+        stage: Stage::Sealed,
+        generation: draining.generation,
+        revision: draining.revision + 1,
+    };
+    assert_eq!(
+        moved(&mut bench, &server, draining.revision, DRAINED),
+        AuthorityMoved::Moved(sealed)
+    );
+}
+
+pub fn hands_a_server_to_its_customer_only_once_every_command_reserved_for_it_has_settled<B: AuthoritiesBench>(
+    mut bench: B,
+) {
+    let server = bench.adopt();
+    let sealed = walked(&mut bench, &server, &TO_SEALED);
+    // the seal grows no generation, so the journal's generation fence lets a command in after it
+    let cancel = reserved(&mut bench, &server, sealed.generation, CommandKind::Cancel);
+    assert_eq!(
+        moved(&mut bench, &server, sealed.revision, Event::AccessRevoked),
+        AuthorityMoved::Unsettled
+    );
+    assert_eq!(authority_of(&mut bench, &server), Some(sealed));
+    settled(&mut bench, cancel, Settle::Refused);
+    let reviewed = walked_from(&mut bench, &server, sealed, &[Event::AccessRevoked, Event::SetupFailed]);
+    // a setup a person looked at resumes under the same count
+    let again = reserved(&mut bench, &server, reviewed.generation, CommandKind::Cancel);
+    assert_eq!(
+        moved(&mut bench, &server, reviewed.revision, Event::ResumeFromReview),
+        AuthorityMoved::Unsettled
+    );
+    settled(&mut bench, again, Settle::Refused);
+    let setting_up = Authority {
+        stage: Stage::CustomerSetup,
+        generation: reviewed.generation,
+        revision: reviewed.revision + 1,
+    };
+    assert_eq!(
+        moved(&mut bench, &server, reviewed.revision, Event::ResumeFromReview),
+        AuthorityMoved::Moved(setting_up)
+    );
+}
+
+pub fn sends_a_drain_with_a_command_in_flight_to_a_person_or_back_to_the_company<B: AuthoritiesBench>(mut bench: B) {
+    let server = bench.adopt();
+    let draining = walked(&mut bench, &server, &TO_DRAINING);
+    reserved(&mut bench, &server, draining.generation, CommandKind::Create);
+    let with_an_unknown = Event::Drained {
+        unknown_effects: 1,
+        export: Export::Verified,
+    };
+    let reviewed = Authority {
+        stage: Stage::NeedsReview(Cursor::Draining),
+        generation: draining.generation,
+        revision: draining.revision + 1,
+    };
+    assert_eq!(
+        moved(&mut bench, &server, draining.revision, with_an_unknown),
+        AuthorityMoved::Moved(reviewed)
+    );
+    let back = Authority {
+        stage: Stage::Managed,
+        generation: Generation(draining.generation.0 + 1),
+        revision: reviewed.revision + 1,
+    };
+    assert_eq!(
+        moved(&mut bench, &server, reviewed.revision, Event::Cancel),
+        AuthorityMoved::Moved(back)
+    );
 }
