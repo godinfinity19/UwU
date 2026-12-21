@@ -2,7 +2,8 @@
 //! adapter keeps them (`tests/contract`): `MemoryJournal`, and `PostgresJournal` behind the `postgres` feature. The
 //! rules that need no row, and what `read` answers from the rows, are written once here for both, as is how a move of
 //! who holds a server is judged before its door (`Authorities`, migration `0039`, ADR-197; `tests/authorities`) and
-//! which of its moves stand on a fact the product reported (`Reports`, migration `0042`, ADR-198).
+//! which of its moves stand on a fact the product reported (`Reports`, migration `0042`, ADR-198), read for every
+//! server a handover waits on as one list (`Handovers`).
 
 use std::fmt;
 use std::ops::RangeInclusive;
@@ -277,6 +278,28 @@ pub trait Reports {
     /// The latest fact reported at `revision`; none when the product reported nothing there, or the server is not in
     /// the journal.
     fn reported(&mut self, allocation: &AllocationId, revision: u64) -> Result<Option<Fact>, JournalFault>;
+}
+
+/// A server in a handover as the journal holds it: where it stands, and the product's latest report at that revision,
+/// none when the product reported nothing there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Handover {
+    pub allocation: AllocationId,
+    pub authority: Authority,
+    pub reported: Option<Fact>,
+}
+
+/// The servers a handover waits on, each with what a step on it reads (ADR-198), so a page of them is one read and not
+/// one a server.
+pub trait Handovers {
+    /// Those standing at one of `stages`, in the allocations' order (a uuid's, in Postgres): at most `limit` of them,
+    /// those after `after`, so a long list is read in pages (keyset pagination).
+    fn handovers(
+        &mut self,
+        stages: &[Stage],
+        after: Option<&AllocationId>,
+        limit: usize,
+    ) -> Result<Vec<Handover>, JournalFault>;
 }
 
 /// The journal's clock is its own (the database's in Postgres), never the caller's.

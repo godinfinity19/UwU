@@ -20645,3 +20645,124 @@ entries:
     evidence: >-
       /tmp/w220-pg2.txt and /tmp/w220-gates hold the outputs.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · the program's part of W-220 (3), uwu-ops conducts every waiting handover
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A journal lists the servers whose stage awaits the product through a new port, Handovers, each with its
+      authority and the report made at that authority's revision, in one statement: ops_allocations left-joined to
+      ops_reports on the server and the revision, in the servers' order after the one given, at most as many as asked.
+      Both journals pass four new rules of one contract.
+    why: >-
+      Conducting each server through handover::conduct from a list of ids costs two reads a server, 201 statements for
+      a page of 100, the N+1 the house forbids; one statement reads what the machine needs for the whole page.
+    evidence: >-
+      runtime/ops/src/journal.rs, memory.rs and postgres.rs (HANDOVERS); runtime/ops/tests/authorities/mod.rs.
+  - kind: decision
+    what: >-
+      The stages the listing asks for are passed in, read from waiting_at where it answers Waiting::Product, never a
+      second list.
+    why: >-
+      The diagram stays the one source of which stages wait on the product; a stage added to it is listed without an
+      edit elsewhere.
+    evidence: >-
+      Conductor::new in runtime/ops/src/handover.rs; the guard that lists every stage turned the conductor and program
+      tests red.
+  - kind: decision
+    what: >-
+      A Conductor reads 100 servers a round and one more to know whether the list goes on; a round that stopped short
+      keeps the last server it stepped, and the next reads on from there and wraps to the start through it. Each
+      server is stepped once from the authority and report its round read. A fault holds back its server alone, three
+      in a row end the round, and a list that could not be read is read again from the same place.
+    why: >-
+      A bounded round at the thousandth customer, every server reached in turn however long the list, and a report or
+      move made since the read met as stale by the door's compare-and-set rather than overwritten.
+    evidence: >-
+      runtime/ops/tests/conductor.rs, eight tests red before the code.
+  - kind: decision
+    what: >-
+      uwu-ops runs a round every 60 seconds after the runner's tick, whether or not its clock and the door's agree, and
+      the round draws nothing from the runner's 50 steps a minute.
+    why: >-
+      A move is the journal's alone and sends the door nothing, so neither the provider's clock nor the door's pace
+      bears on it; a seal that waits on its commands is asked again each minute while the runner settles them.
+    evidence: >-
+      runtime/ops/src/program.rs; tests/program.rs, four tests red before the wiring, among them a handover moved
+      while the clocks disagree and a seal that waited for the runner's lookup.
+  - kind: deviation
+    what: >-
+      The handoff asked for the handovers to be conducted within the minute's budget; they take no share of it.
+    why: >-
+      The budget is the door's pace for commands that reach the provider, and a move reaches neither; sharing it would
+      delay handovers behind orders for nothing.
+    evidence: >-
+      REMASTER-PLAN/HANDOFF.md, the 19:23 block's next task; DECISIONS ADR-198 amended.
+  - kind: decision
+    what: >-
+      Each move asked writes one handover line with the journal's answer in its door's words, or journal_down with the
+      move next() chose and the fault; a server that waits writes nothing, and a round writes its handovers line only
+      when it read a server or stopped short.
+    why: >-
+      A line a minute for every waiting server would repeat what the journal already says, and a quiet program should
+      write nothing for handovers it does not have.
+    evidence: >-
+      runtime/ops/src/program/log/handover.rs.
+  - kind: rejected
+    what: >-
+      Reading every allocation and filtering in Rust; conducting only while the clocks agree; no page; a pace of the
+      conductor's own; a migration adding an index on ops_allocations (stage, server_id) now.
+    why: >-
+      The first reads the whole table into the program each minute; the second ties a journal-only move to the
+      provider's clock; the third is unbounded at scale; the fourth limits nothing billed; the fifth buys under a
+      millisecond a minute at 10,000 allocations, so it waits for size or the next migration on that table (W-258).
+    evidence: >-
+      DECISIONS ADR-198 amended, Rejected; ISSUES W-258.
+  - kind: measurement
+    what: >-
+      The listing on PostgreSQL 16.15, a throwaway cluster: 10,000 allocations with 50 in a handover, 0.62 to 0.79 ms
+      by a sequential scan and 0.09 to 0.10 ms with an index on (stage, server_id); 100,000 with 500 in a handover,
+      6.1 to 8.4 ms and 0.57 to 1.13 ms.
+    why: >-
+      An index is added when its query costs enough to measure, not by rule alone.
+    evidence: >-
+      /tmp/w220b/measure.sh, removed with the session; ISSUES W-258.
+  - kind: mistake
+    what: >-
+      The seven tests of the conductor's log lines were written together with the lines, not red first.
+    why: >-
+      The lines looked too simple for the loop; so nothing showed these tests could see a broken line until each
+      guard was broken by hand.
+    evidence: >-
+      ISSUES ME-296; six guards in the lines broken once, each red, two of them caught by these tests alone.
+  - kind: measurement
+    what: >-
+      Every guard broken once and seen red: 13 in the conductor, 4 in the memory journal's listing, 3 in the program
+      and 6 in the lines, over the conductor, journal and program tests and the library with --no-fail-fast; 5 in the
+      Postgres listing over a fresh cluster, whose baseline was green. Each source restored and compared with a copy.
+    why: >-
+      A guard is trusted once breaking it turns a test red.
+    evidence: >-
+      /tmp/w220c holds the throwaway scripts and their logs; ISSUES CL-225.
+  - kind: decision
+    what: >-
+      The owner answered two cards: 0034 runs right after 0033 in the same session, by the owner's own hand (د-٦٥);
+      and the account erasure is built now (PRD-61), which it already was on that recommendation.
+    why: >-
+      Each answer is the owner's word on the card's question and nothing more; production migrations stay the owner's
+      to run.
+    evidence: >-
+      docs/OWNER_TASKS.md د-٦٥; ISSUES W-222 and PRD-61.
+  - kind: measurement
+    what: >-
+      npm run runtime:test, 284 passed and 1 ignored, clippy and rustfmt clean; npm run runtime:test:postgres exit 0,
+      the fifteen races, the Postgres contract 88 of 88, the fault tests 4 of 4, the program end to end 5 of 5 and the
+      one-minute test 1 of 1; npm run memory:strict clean. npm test, typecheck and lint were not run: no file under app/
+      changed.
+    why: >-
+      What ships has run its gates on this machine, and what did not run is said.
+    evidence: >-
+      /tmp/w220c/rt.txt and the earlier Postgres run's output.
+```

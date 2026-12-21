@@ -108,14 +108,15 @@ scripts/                   gates: check-dead-classes · memory-check (+ session-
 runtime/                   Rust (ADR-178), one workspace, `npm run runtime:test`: ops/ is Rust Ops, the controller of the
                            servers we hold (the planner, `reconcile` behind the `Journal` and `Provider` ports, who holds
                            a server, ADR-181/182, moved through the journal's `Authorities` port once `apply` allows
-                           it, ADR-197, and a handover's next step chosen from the product's reports, `handover`,
+                           it, ADR-197, and a handover's next step chosen from the product's reports and every waiting
+                           handover conducted once a minute, `handover`,
                            ADR-198; every moment typed by its clock, `At<OnJournal>` or `At<OnController>`;
                            the journal on Postgres behind the feature `postgres`, ADR-188, over
                            TLS with the server's certificate checked against one root, or through a Unix socket, with
                            its contract and the SQL races in `npm run runtime:test:postgres`; the provider behind the
                            feature `command`, one Ed25519-signed command to the product's hosting door, ADR-190; the
                            runner, which steps each allocation the product wants something of at the door's pace,
-                           ADR-191; the program `uwu-ops` that runs it, its settings from the environment and its two
+                           ADR-191; the program `uwu-ops` that runs it and the handovers, its settings from the environment and its two
                            secrets from systemd, with its unit and the owner's SCRAM verifier script in ops/deploy/,
                            ADR-192); agent/ is Rust Agent on a customer's server (signed releases opened from their
                            signed bytes, allowlisted steps, ADR-183/186). Neither runs anywhere yet.

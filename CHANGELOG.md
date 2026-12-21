@@ -107,6 +107,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **`uwu-ops` conducts every handover that waits on the product, once a minute (`W-220` (٣), the program's part →
+  `CL-225`, ADR-198 amended).** A journal lists the servers at the stages that await the product, each with the report
+  made at its revision, in one statement and in keyset pages (`Handovers`, on both journals under one contract). A
+  `Conductor` reads 100 a round and the next round reads on where a cut one stopped, steps each server once from the
+  revision it read (a move or a report made since answers `stale`), holds back only the server a fault met and ends a
+  round at three in a row. The program runs a round every 60 seconds after the runner's tick, whether or not the
+  clocks agree, and writes a `handover` line for each move it asks and a `handovers` line for a round that read a
+  server. On PostgreSQL 16 the program reads a freeze report and moves the server to `draining`. 31 guards broken once,
+  each red. Nothing runs it in production: Rust Ops has no host yet (د-٦٦), and the product's own report steps are
+  still `W-220`'s.
 - **Rust Ops moves who holds a server through its journal, and the machine judges every move first (`W-220`'s second
   half, Rust Ops' side → `CL-220`, ADR-197 amended).** A third port, `Authorities`: `move_authority` reads the server's
   authority itself, hands it to `apply`, and only a move the machine allows reaches `ops_move`, from the revision the

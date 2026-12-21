@@ -11,8 +11,8 @@ use crate::authority::{Authority, Event, Fact, Stage};
 use crate::clock::{At, OnJournal};
 use crate::journal::{
     check_holder, check_lease, check_outcome, check_reservation, judge_move, reported_behind, snapshot,
-    waits_for_settled_commands, Attempt, AttemptState, Authorities, AuthorityMoved, DesireWritten, Desires, Holder,
-    Journal, JournalFault, Judged, ReportWritten, Reports, Reservation, Settle, Snapshot, Ticket,
+    waits_for_settled_commands, Attempt, AttemptState, Authorities, AuthorityMoved, DesireWritten, Desires, Handover,
+    Handovers, Holder, Journal, JournalFault, Judged, ReportWritten, Reports, Reservation, Settle, Snapshot, Ticket,
 };
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
 
@@ -262,6 +262,31 @@ impl MemoryJournal {
 impl Reports for MemoryJournal {
     fn reported(&mut self, allocation: &AllocationId, revision: u64) -> Result<Option<Fact>, JournalFault> {
         Ok(self.reported_at(allocation, revision))
+    }
+}
+
+impl Handovers for MemoryJournal {
+    fn handovers(
+        &mut self,
+        stages: &[Stage],
+        after: Option<&AllocationId>,
+        limit: usize,
+    ) -> Result<Vec<Handover>, JournalFault> {
+        let mut listed: Vec<Handover> = self
+            .authorities
+            .iter()
+            .filter(|(allocation, authority)| {
+                stages.contains(&authority.stage) && after.is_none_or(|after| *allocation > after)
+            })
+            .map(|(allocation, authority)| Handover {
+                allocation: allocation.clone(),
+                authority: *authority,
+                reported: self.reported_at(allocation, authority.revision),
+            })
+            .collect();
+        listed.sort_by(|a, b| a.allocation.cmp(&b.allocation));
+        listed.truncate(limit);
+        Ok(listed)
     }
 }
 

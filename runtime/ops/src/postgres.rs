@@ -39,8 +39,8 @@ use crate::authority::{Authority, Event, Export, Fact, Stage};
 use crate::clock::{At, OnJournal};
 use crate::journal::{
     check_holder, check_lease, check_outcome, check_reservation, judge_move, snapshot, Attempt, AttemptState,
-    Authorities, AuthorityMoved, DatabaseCode, Desires, Holder, Journal, JournalFault, Judged, Reports, Reservation,
-    Settle, Snapshot, Ticket, Unanswered,
+    Authorities, AuthorityMoved, DatabaseCode, Desires, Handover, Handovers, Holder, Journal, JournalFault, Judged,
+    Reports, Reservation, Settle, Snapshot, Ticket, Unanswered,
 };
 use crate::password::JournalPassword;
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
@@ -85,6 +85,18 @@ const MOVE: &str = "select public.ops_move($1::text::uuid, $2, $3, $4)";
 const REPORTED: &str = "select r.fact, r.unknown_effects, r.export
    from public.ops_reports r
   where r.server_id = $1::text::uuid and r.revision = $2";
+
+/// One page of the servers standing at the stages named, each with the product's report at its own revision when there
+/// is one (0042), in their servers' order after the one named when one is: what a step on each reads, in one statement.
+const HANDOVERS: &str =
+    "select a.server_id::text, a.stage, a.generation, a.revision, r.fact, r.unknown_effects, r.export
+   from public.ops_allocations a
+   left join public.ops_reports r
+     on r.server_id = a.server_id and r.revision = a.revision
+  where a.stage = any($1::text[])
+    and ($2::text is null or a.server_id > $2::text::uuid)
+  order by a.server_id
+  limit $3";
 
 /// One page of the work list: the desired states in their servers' order, after the one named when one is. A server's id
 /// is compared as a uuid, whose order is that of the lowercase text Postgres spells it in.
@@ -419,7 +431,7 @@ where
 {
     fn authority(&mut self, allocation: &AllocationId) -> Result<Option<Authority>, JournalFault> {
         let rows = self.call(AUTHORITY, &[(&allocation.0, Type::TEXT)])?;
-        rows.first().map(authority_in).transpose()
+        rows.first().map(|row| authority_at(row, 0)).transpose()
     }
 
     fn move_authority(
@@ -463,7 +475,31 @@ where
     fn reported(&mut self, allocation: &AllocationId, revision: u64) -> Result<Option<Fact>, JournalFault> {
         let revision = signed(revision)?;
         let rows = self.call(REPORTED, &[(&allocation.0, Type::TEXT), (&revision, Type::INT8)])?;
-        rows.first().map(fact_in).transpose()
+        rows.first()
+            .map(|row| fact_at(row, 0).and_then(|fact| fact.ok_or(UNREADABLE)))
+            .transpose()
+    }
+}
+
+impl<T> Handovers for PostgresJournal<T>
+where
+    T: MakeTlsConnect<Socket> + Clone,
+    T::Stream: Send + 'static,
+{
+    fn handovers(
+        &mut self,
+        stages: &[Stage],
+        after: Option<&AllocationId>,
+        limit: usize,
+    ) -> Result<Vec<Handover>, JournalFault> {
+        let stages: Vec<&str> = stages.iter().map(|stage| stage.as_str()).collect();
+        let after = after.map(|allocation| allocation.0.as_str());
+        let limit = signed(u64::try_from(limit).unwrap_or(u64::MAX))?;
+        let rows = self.call(
+            HANDOVERS,
+            &[(&stages, Type::TEXT_ARRAY), (&after, Type::TEXT), (&limit, Type::INT8)],
+        )?;
+        rows.iter().map(handover_in).collect()
     }
 }
 
@@ -590,38 +626,41 @@ fn generation_in(rows: &[Row]) -> Result<Option<Generation>, JournalFault> {
         .transpose()
 }
 
-/// A row of `AUTHORITY`. While the revision is unchanged so are the stage and the generation (0039's trigger), so the
-/// authority the machine judged is the one its door moves.
-fn authority_in(row: &Row) -> Result<Authority, JournalFault> {
+/// An authority in three columns from `first`: its stage, its generation and its revision. While the revision is
+/// unchanged so are the stage and the generation (0039's trigger), so the authority the machine judged is the one its
+/// door moves.
+fn authority_at(row: &Row, first: usize) -> Result<Authority, JournalFault> {
     Ok(Authority {
-        stage: Stage::named(column(row, 0)?).ok_or(UNREADABLE)?,
-        generation: Generation(unsigned(column(row, 1)?)?),
-        revision: unsigned(column(row, 2)?)?,
+        stage: Stage::named(column(row, first)?).ok_or(UNREADABLE)?,
+        generation: Generation(unsigned(column(row, first + 1)?)?),
+        revision: unsigned(column(row, first + 2)?)?,
     })
 }
 
-/// A row of `REPORTED`, in the one shape `ops_reports_shape` allows a fact: any other is not the journal this code knows.
-fn fact_in(row: &Row) -> Result<Fact, JournalFault> {
-    let unknown: Option<i32> = column(row, 1)?;
-    let export: Option<&str> = column(row, 2)?;
-    match (column::<&str>(row, 0)?, unknown, export) {
-        ("intake_frozen", None, None) => Ok(Fact::IntakeFrozen),
-        ("drained", Some(unknown), Some(export)) => Ok(Fact::Drained {
+/// A report in three columns from `first`, in the one shape `ops_reports_shape` allows a fact: none when the three are
+/// null (no report), and any other shape is not the journal this code knows.
+fn fact_at(row: &Row, first: usize) -> Result<Option<Fact>, JournalFault> {
+    let fact: Option<&str> = column(row, first)?;
+    let unknown: Option<i32> = column(row, first + 1)?;
+    let export: Option<&str> = column(row, first + 2)?;
+    match (fact, unknown, export) {
+        (None, None, None) => Ok(None),
+        (Some("intake_frozen"), None, None) => Ok(Some(Fact::IntakeFrozen)),
+        (Some("drained"), Some(unknown), Some(export)) => Ok(Some(Fact::Drained {
             unknown_effects: u32::try_from(unknown).map_err(|_| UNREADABLE)?,
-            export: export_of(export)?,
-        }),
+            export: Export::named(export).ok_or(UNREADABLE)?,
+        })),
         _ => Err(UNREADABLE),
     }
 }
 
-/// `ops_reports.export`'s words.
-fn export_of(word: &str) -> Result<Export, JournalFault> {
-    match word {
-        "verified" => Ok(Export::Verified),
-        "waived" => Ok(Export::Waived),
-        "missing" => Ok(Export::Missing),
-        _ => Err(UNREADABLE),
-    }
+/// A row of `HANDOVERS`: the server, its authority, and its report.
+fn handover_in(row: &Row) -> Result<Handover, JournalFault> {
+    Ok(Handover {
+        allocation: AllocationId(column(row, 0)?),
+        authority: authority_at(row, 1)?,
+        reported: fact_at(row, 4)?,
+    })
 }
 
 fn desired_in(row: &Row) -> Result<Desired, JournalFault> {

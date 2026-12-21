@@ -1,6 +1,7 @@
 //! The program end to end (ADR-192): the built `uwu-ops`, signed in to the race's Postgres over TLS as `uwu_ops` with
 //! the password its credentials folder hands it, compares its clock with a door's on 127.0.0.1, looks up an allocation
-//! the product wants running, orders its server once, and writes what came of it to the journal and to its log.
+//! the product wants running, orders its server once, and writes what came of it to the journal and to its log; and
+//! hands a server on once the product has reported its part of the handover (ADR-198).
 //!
 //! `scripts/sql-race/ops-journal.sh` runs it, with the cluster `postgres_journal.rs` reads: its TCP address in
 //! `UWU_OPS_TEST_TLS_DATABASE`, the root that signed its certificate in `UWU_OPS_TEST_ROOT`, and `uwu_ops`' password
@@ -296,6 +297,93 @@ fn sends_nothing_while_the_doors_clock_is_an_hour_behind() {
             .as_i64()
             .is_some_and(|ms| (-3_605_000..=-3_595_000).contains(&ms)),
         "{clock}"
+    );
+}
+
+/// A server whose handover waits on the product: adopted, its handover asked from revision 0, and its intake reported
+/// frozen at revision 1, as the product's steps will report it (`W-220`).
+fn frozen(admin: &Admin) -> AllocationId {
+    let server = admin.server();
+    admin.run("select public.ops_adopt($1::text::uuid)", &[&server.0]);
+    let moved = admin.text(
+        "select public.ops_move($1::text::uuid, 0, 'request_handover', 'handover_requested')",
+        &[&server.0],
+    );
+    assert_eq!(moved, "moved");
+    let reported = admin.text(
+        "select public.ops_report(a.server_id, a.org_id, 1, 'intake_frozen', null, null) from public.ops_allocations a
+          where a.server_id = $1::text::uuid",
+        &[&server.0],
+    );
+    assert_eq!(reported, "written");
+    server
+}
+
+/// The move is the journal's alone, so the program asks it with its door's clock an hour behind, and the door hears
+/// the comparison and nothing else.
+#[test]
+fn hands_a_server_on_once_the_product_reports_its_intake_frozen() {
+    let admin = Admin::connect();
+    let server = frozen(&admin);
+    let door = door(vec![Reply::Dated(405, http_date(-3_600))]);
+    let credentials = credentials("handover");
+    let root = environment("UWU_OPS_TEST_ROOT");
+    let settings = journal_settings();
+    let mut child = start(&[
+        ("UWU_OPS_NAME", "e2e-4"),
+        ("UWU_OPS_JOURNAL", &settings),
+        ("UWU_OPS_JOURNAL_ROOT", &root),
+        ("UWU_OPS_DOOR", &door.origin()),
+        ("CREDENTIALS_DIRECTORY", &credentials.to_string_lossy()),
+    ]);
+
+    let stdout = read_until(&mut child, |line| {
+        line["event"] == "handover" && line["allocation"] == server.0.as_str()
+    });
+    stop(child);
+    let seen = door.finish();
+
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert_eq!(seen[0].method, "GET");
+    let lines = lines(&stdout);
+    let handover = lines
+        .iter()
+        .find(|line| line["event"] == "handover" && line["allocation"] == server.0.as_str())
+        .unwrap_or_else(|| panic!("no handover line for {} in {stdout}", server.0));
+    let said: Vec<Value> = ["stage", "revision", "step", "move", "answer", "to", "to_revision"]
+        .iter()
+        .map(|field| handover[*field].clone())
+        .collect();
+    assert_eq!(
+        said,
+        [
+            Value::from("handover_requested"),
+            1.into(),
+            "asked".into(),
+            "intake_frozen".into(),
+            "moved".into(),
+            "draining".into(),
+            2.into()
+        ]
+    );
+    let kept = admin.run(
+        "select a.stage, m.event, m.from_stage, m.generation from public.ops_allocations a
+           join public.ops_authority_moves m on m.server_id = a.server_id and m.revision = a.revision
+          where a.server_id = $1::text::uuid",
+        &[&server.0],
+    );
+    let kept: Vec<(String, String, String, i64)> = kept
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3)))
+        .collect();
+    assert_eq!(
+        kept,
+        [(
+            "draining".to_owned(),
+            "intake_frozen".to_owned(),
+            "handover_requested".to_owned(),
+            2
+        )]
     );
 }
 

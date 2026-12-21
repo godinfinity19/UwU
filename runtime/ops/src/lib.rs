@@ -41,10 +41,11 @@ pub use clock::{At, OnController, OnJournal};
 #[cfg(feature = "command")]
 pub use command::{BadEndpoint, CommandKey, CommandProvider, Endpoint, Skew};
 pub use fake::{FakeProvider, Faults, SplitMix64};
-pub use handover::{conduct, next, Awaited, Conducted, Next, Waiting};
+pub use handover::{conduct, next, Awaited, Conducted, Conductor, HandoverStep, HandoverTick, Next, Waiting};
 pub use journal::{
-    Authorities, AuthorityMoved, DatabaseCode, DesireWritten, Desires, Holder, Journal, JournalFault, OpenIntent,
-    ReportWritten, Reports, Reservation, Settle, Snapshot, Ticket, Unanswered, ATTEMPTS, LEASE_MS,
+    Authorities, AuthorityMoved, DatabaseCode, DesireWritten, Desires, Handover, Handovers, Holder, Journal,
+    JournalFault, OpenIntent, ReportWritten, Reports, Reservation, Settle, Snapshot, Ticket, Unanswered, ATTEMPTS,
+    LEASE_MS,
 };
 pub use memory::{ManualClock, MemoryJournal};
 pub use password::JournalPassword;

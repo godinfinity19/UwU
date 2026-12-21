@@ -40,7 +40,7 @@ pub enum Stage {
 
 impl Stage {
     /// Every stage, in the diagram's order.
-    const ALL: [Stage; 14] = [
+    pub(crate) const ALL: [Stage; 14] = [
         Stage::Managed,
         Stage::HandoverRequested,
         Stage::Draining,
@@ -111,6 +111,24 @@ pub enum Export {
     /// The owner explicitly declined it.
     Waived,
     Missing,
+}
+
+impl Export {
+    const ALL: [Export; 3] = [Export::Verified, Export::Waived, Export::Missing];
+
+    /// The export the journal names `word`, as `as_str` spells it; none for a word that names none.
+    pub fn named(word: &str) -> Option<Export> {
+        Export::ALL.into_iter().find(|export| export.as_str() == word)
+    }
+
+    /// The word the journal (`ops_reports.export`, migration 0042) and the logs use.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Export::Verified => "verified",
+            Export::Waived => "waived",
+            Export::Missing => "missing",
+        }
+    }
 }
 
 /// What a host does on its own: none of it moves the authority.

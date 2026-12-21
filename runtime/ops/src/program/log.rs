@@ -1,5 +1,7 @@
 //! The program's log: one JSON line for each thing it does, in the words the journal and the door use.
 
+mod handover;
+
 use std::io::{self, Write};
 
 use serde_json::{Map, Value};
@@ -62,22 +64,14 @@ impl<W: Write> Log<W> {
     }
 
     pub(super) fn tick(&mut self, at: At<OnController>, number: u64, tick: &Tick) -> io::Result<()> {
-        let (stop, fault) = match tick.stop {
-            None => (Value::Null, None),
-            Some(Stop::ListUnread(fault)) => ("list_unread".into(), Some(fault)),
-            Some(Stop::FaultsInARow) => ("faults_in_a_row".into(), None),
-            Some(Stop::Paced) => ("paced".into(), None),
-            Some(Stop::Interrupted) => ("interrupted".into(), None),
-        };
         let mut fields = vec![
             ("tick", number.into()),
             ("steps", tick.steps.len().into()),
             ("listed", tick.listed.into()),
             ("cut", tick.cut.into()),
-            ("stop", stop),
             ("next", tick.next.ms().into()),
         ];
-        fields.extend(fault.into_iter().flat_map(fault_fields));
+        fields.extend(stop_fields(tick.stop));
         self.line(at, "tick", fields)
     }
 
@@ -164,6 +158,20 @@ fn step_fields(stepped: &Stepped) -> Vec<(&'static str, Value)> {
             fields.extend(fault.into_iter().flat_map(fault_fields));
         }
     }
+    fields
+}
+
+/// Why a tick or a round ended with work left, and why its list could not be read when that was why.
+fn stop_fields(stop: Option<Stop>) -> Vec<(&'static str, Value)> {
+    let (word, fault) = match stop {
+        None => (Value::Null, None),
+        Some(Stop::ListUnread(fault)) => ("list_unread".into(), Some(fault)),
+        Some(Stop::FaultsInARow) => ("faults_in_a_row".into(), None),
+        Some(Stop::Paced) => ("paced".into(), None),
+        Some(Stop::Interrupted) => ("interrupted".into(), None),
+    };
+    let mut fields = vec![("stop", word)];
+    fields.extend(fault.into_iter().flat_map(fault_fields));
     fields
 }
 

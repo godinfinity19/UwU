@@ -124,20 +124,26 @@
 >   simulation over 600 fixed seeds shuffles the product, the owner, Rust Ops and the provider commands against the
 >   memory journal. Race `R` withdraws an export while a seal arrives, both ways round. The Postgres fault tests run one
 >   at a time (`ME-294`). `0042` refuses to run before `0041` (`55000`).
-> - **Next task:** the rest of `W-220` (٣): `uwu-ops` calls `handover::conduct` for every allocation in a stage of a
->   handover, beside the desires' step and within the minute's budget; a seal that hears `Unsettled` has its open
->   command settled by a lookup or sent to a person; and the product's own steps (its intake frozen, the drain, the
->   export or the owner's waiver) report through `ops_report`, granted to the server with them in a migration of its
->   own. Each migration waits for the owner's word as `0035` to `0042` do. The owner's own door for his asks (`can()`, a
+> - **Since (23:04 Cairo):** the program's part of `W-220` (٣) (`CL-225`, ADR-198 amended, no migration): the journal
+>   lists the servers whose stage awaits the product with the report at each one's revision, in one statement and in
+>   keyset pages (`Handovers`, `tests/authorities`), and `uwu-ops` runs a `Conductor` round every 60 seconds after the
+>   runner's tick, whatever the clocks say (a move sends the door nothing, so it needs no share of the runner's minute):
+>   100 servers a round, on from where a cut round stopped, each stepped once from the revision it read, a `handover`
+>   line for each move asked and a `handovers` line for a round that read a server. A seal that hears `Unsettled` is
+>   asked again each minute while the runner settles the command by a lookup or sends it to a person
+>   (`tests/program.rs`). The listing scans `ops_allocations` (`W-258`, an index with the next migration on it).
+> - **Next task:** the rest of `W-220` (٣): the product's own steps (its intake frozen, the drain, the export or the
+>   owner's waiver) report through `ops_report`, granted to the server with them in a migration of its own; then Rust
+>   Ops' steps after the seal (revoking our access, the customer's setup). Each migration waits for the owner's word as `0035` to `0042` do. The owner's own door for his asks (`can()`, a
 >   fresh sign-in) is a proposal first, since he sees it. `W-245` (past
 >   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-229` waits on a slice of the
 >   workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
 >   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
-> - **Waits on the owner:** the card on building the account erasure next (`PRD-61`, now built on its recommended
->   option), and its two questions (invitations to the person's address elsewhere; an organization with grant
+> - **Waits on the owner:** the account erasure's two questions (`PRD-61`; the owner chose to build it now, and it is
+>   built) (invitations to the person's address elsewhere; an organization with grant
 >   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039` to `0042` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
->   and the decision on `0034` (د-٦٥); `0037` (د-٦٧, a new
+>   and `0034` right after it, approved on 2026-12-21 (د-٦٥); `0037` (د-٦٧, a new
 >   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
 >   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.
 > - **Before every commit:** as in the block below; `npm run runtime:test:postgres` also builds `uwu-ops` and runs it

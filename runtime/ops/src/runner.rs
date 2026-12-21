@@ -18,8 +18,9 @@ use crate::state::{AllocationId, Desired, DesiredState};
 
 /// Allocations one read of the work list asks for.
 const PAGE: usize = 500;
-/// Faults in a row, in one tick, that end it: the journal or the door is down, not one allocation's call.
-const FAULTS_IN_A_ROW: u32 = 3;
+/// Faults in a row, in one tick, that end it: the journal or the door is down, not one allocation's call. The
+/// conductor's rounds end on the same count (`handover::Conductor`).
+pub(crate) const FAULTS_IN_A_ROW: u32 = 3;
 /// The pace's window.
 const MINUTE_MS: u64 = 60_000;
 /// The most jitter added to a wait, a tenth of it below this.

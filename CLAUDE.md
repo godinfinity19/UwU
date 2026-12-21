@@ -703,8 +703,9 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   through `ops_report`: the door and the trigger answer `unreported` without it, and a caller's event never decides a
   drain's outcome. In Rust a move goes only through `Authorities::move_authority`, which reads the authority itself and
   lets `apply` judge before the door; a journal implements the port and passes `tests/authorities`, and a handover's
-  next step is chosen from the reports by `handover::next` and taken by `handover::conduct`. A test that puts DDL on a
-  journal table runs alone (`ME-294`).
+  next step is chosen from the reports by `handover::next` and taken by `handover::conduct`, which `uwu-ops` runs once
+  a minute for every handover that waits on the product (`Conductor`, listed through `Handovers` in one statement). A
+  test that puts DDL on a journal table runs alone (`ME-294`).
   The owner's asks reach Rust Ops through a door of their own with `can()` and a fresh sign-in (`W-220`), never as a
   grant of `ops_move` to the server.
 - **Rust Ops runs as one program, `uwu-ops` (ADR-191, ADR-192):** its work is the allocations' desired states

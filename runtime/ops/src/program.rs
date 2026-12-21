@@ -1,5 +1,6 @@
-//! The program that runs Rust Ops' runner (ADR-192): the settings it reads, the secrets its service manager hands it,
-//! the door's clock compared with its own before any command, and one JSON line for each thing it does.
+//! The program that runs Rust Ops' runner (ADR-192) and its conductor (ADR-198): the settings it reads, the secrets
+//! its service manager hands it, the door's clock compared with its own before any command, and one JSON line for each
+//! thing it does.
 //!
 //! Its settings come from the environment and say only where and who: its name, the journal's settings (libpq's,
 //! never a password), the journal's root certificate and the door's origin. Its two secrets come as files in the folder
@@ -11,7 +12,8 @@
 //! The door turns away a command signed more than a minute from its own clock (`MOMENT_WINDOW_MS`), which reads as
 //! refused and spends an attempt. So before the first command, and every hour after, the program compares the two
 //! clocks; while they are more than thirty seconds apart, or cannot be compared, it sends nothing and compares them
-//! again each minute.
+//! again each minute. The handovers are conducted every minute whatever the clocks say, since a move is the journal's
+//! alone and sends the door nothing.
 
 mod log;
 mod settings;
@@ -21,7 +23,8 @@ use std::ops::ControlFlow;
 
 use crate::clock::{At, OnController};
 use crate::command::{CommandProvider, Skew};
-use crate::journal::{Desires, Holder, Journal};
+use crate::handover::Conductor;
+use crate::journal::{Authorities, Desires, Handovers, Holder, Journal};
 use crate::plan::Policy;
 use crate::provider::Provider;
 use crate::reconcile::Controller;
@@ -56,6 +59,12 @@ const CLOCK_RETRY_MS: u64 = 60_000;
 const CLOCK_EVERY_MS: u64 = 3_600_000;
 /// The shortest wait between two turns, so that a turn due now never spins.
 const TURN_FLOOR_MS: u64 = 1_000;
+/// The handovers are read once a minute: a report the product writes is acted on within a minute, and a seal the
+/// journal holds while a command may still reach its provider is asked again a minute later, by which time the runner
+/// may have settled the command.
+const HANDOVERS_EVERY_MS: u64 = 60_000;
+/// Servers in a handover one round reads, with their reports, in one statement; more are read a page a minute.
+const HANDOVER_PAGE: usize = 100;
 
 /// Compares the door's clock with the one commands are signed with.
 pub trait DoorClock {
@@ -68,7 +77,8 @@ impl DoorClock for CommandProvider {
     }
 }
 
-/// The runner with its journal, its door and its log: `turn` until stopped, waiting as long as each turn says.
+/// The runner and the conductor with their journal, their door and their log: `turn` until stopped, waiting as long
+/// as each turn says.
 pub struct Program<S, P, W> {
     store: S,
     door: P,
@@ -78,9 +88,17 @@ pub struct Program<S, P, W> {
     /// Whether the clocks agreed when last compared, and when they are compared next (at once, at the start).
     clocks_agree: bool,
     next_comparison: At<OnController>,
+    conductor: Conductor,
+    /// When the handovers are read next (at once, at the start).
+    next_handovers: At<OnController>,
 }
 
-impl<S: Journal + Desires, P: Provider + DoorClock, W: Write> Program<S, P, W> {
+impl<S, P, W> Program<S, P, W>
+where
+    S: Journal + Desires + Authorities + Handovers,
+    P: Provider + DoorClock,
+    W: Write,
+{
     /// A runner that is `holder` in the journal, its jitter drawn from `seed`, writing its lines to `out`.
     pub fn new(holder: Holder, seed: u64, store: S, door: P, out: W) -> Result<Self, BadPace> {
         let me = Controller {
@@ -96,12 +114,15 @@ impl<S: Journal + Desires, P: Provider + DoorClock, W: Write> Program<S, P, W> {
             ticks: 0,
             clocks_agree: false,
             next_comparison: At::from_ms(0),
+            conductor: Conductor::new(HANDOVER_PAGE)?,
+            next_handovers: At::from_ms(0),
         })
     }
 
-    /// Compares the clocks when that is due, then ticks while they agree. The milliseconds to wait before the next
-    /// turn: until the next tick, never past the next comparison, a second at least. An error is a line that could not
-    /// be written.
+    /// Compares the clocks when that is due and ticks while they agree, then conducts the handovers when that is due:
+    /// after the tick, so a command the tick settled lets a seal through in the same turn. The milliseconds to wait
+    /// before the next turn: until the next tick or round, never past the next comparison, a second at least. An
+    /// error is a line that could not be written.
     pub fn turn(&mut self, mut clock: impl FnMut() -> At<OnController>) -> io::Result<u64> {
         let now = clock();
         if now >= self.next_comparison {
@@ -115,16 +136,25 @@ impl<S: Journal + Desires, P: Provider + DoorClock, W: Write> Program<S, P, W> {
             };
             self.next_comparison = now.after(again);
         }
-        if !self.clocks_agree {
-            return Ok(wait(self.next_comparison, clock()));
+        let mut next = self.next_comparison;
+        if self.clocks_agree {
+            next = next.min(self.tick(&mut clock)?);
         }
+        if clock() >= self.next_handovers {
+            self.conduct(&mut clock)?;
+        }
+        Ok(wait(next.min(self.next_handovers), clock()))
+    }
+
+    /// One tick of the runner, each step's line written as soon as it is taken, so a runner stopped in the middle of
+    /// a tick has said what it did. When it asks to tick again.
+    fn tick(&mut self, clock: &mut impl FnMut() -> At<OnController>) -> io::Result<At<OnController>> {
         self.ticks += 1;
         let (log, ticks) = (&mut self.log, self.ticks);
         let mut unwritten = None;
-        // each step's line as soon as it is taken: a runner stopped in the middle of a tick has said what it did
         let tick = self
             .runner
-            .tick(&mut self.store, &mut self.door, &mut clock, |stepped| {
+            .tick(&mut self.store, &mut self.door, &mut *clock, |stepped| {
                 log.step(ticks, stepped).map_or_else(
                     |error| {
                         unwritten = Some(error);
@@ -136,9 +166,28 @@ impl<S: Journal + Desires, P: Provider + DoorClock, W: Write> Program<S, P, W> {
         if let Some(error) = unwritten {
             return Err(error);
         }
-        let now = clock();
-        self.log.tick(now, ticks, &tick)?;
-        Ok(wait(tick.next.min(self.next_comparison), now))
+        self.log.tick(clock(), ticks, &tick)?;
+        Ok(tick.next)
+    }
+
+    /// One round of the conductor, each move's line written as soon as it is asked.
+    fn conduct(&mut self, clock: &mut impl FnMut() -> At<OnController>) -> io::Result<()> {
+        self.next_handovers = clock().after(HANDOVERS_EVERY_MS);
+        let log = &mut self.log;
+        let mut unwritten = None;
+        let round = self.conductor.tick(&mut self.store, |stepped| {
+            log.handover(clock(), stepped).map_or_else(
+                |error| {
+                    unwritten = Some(error);
+                    ControlFlow::Break(())
+                },
+                |()| ControlFlow::Continue(()),
+            )
+        });
+        if let Some(error) = unwritten {
+            return Err(error);
+        }
+        self.log.handovers(clock(), &round)
     }
 }
 

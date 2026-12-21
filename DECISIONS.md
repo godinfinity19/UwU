@@ -4137,3 +4137,38 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Production gains a table and two functions, and the door's and the trigger's bodies change, all in `0042` with
     `0035` to `0041` at the owner's word (د-٦٦). Its undo puts back `0041`'s bodies and drops the two functions and the
     table: a deletion, at the owner's word too.
+- **Amended 2026-12-21 (`W-220` (٣), the program's part → `CL-225`): `uwu-ops` conducts every handover that waits on
+  the product, once a minute, beside its runner.** The decision above was built and nothing ran it. A journal now lists
+  the servers whose stage awaits the product (`Handovers`), each with its authority and the report made at that
+  authority's revision, in one statement: `ops_allocations` left-joined to `ops_reports` on the server and the revision,
+  in the servers' order after the one given, at most as many as asked. The stages are passed in, read from `waiting_at`
+  (`Waiting::Product`), so the diagram stays the one source of which stages wait on the product. A `Conductor` reads a
+  page of 100 a round, and one more to know whether the list goes on; a round that stopped short of the list's end
+  keeps where it stopped, and the next reads on from there and wraps to the start through that server, so a list longer
+  than a page is stepped evenly. Each server is stepped once from what its round read (`next`, then `move_authority`
+  from that revision), so a report or a move made since answers `stale` and is read again the next minute. A fault holds
+  back its server alone; three in a row end the round, and the next reads on from the last server stepped; a list the
+  journal could not read is read again from the same place. The program runs a round every 60 seconds after the
+  runner's tick, whether or not the clocks agree, since a move is the journal's alone and sends the door nothing; a seal
+  that waits on its commands meets `unsettled` each minute while the runner settles them by a lookup or sends them to a
+  person. Each move asked writes a `handover` line with the journal's answer in its door's words, or `journal_down`
+  with the move and the fault; a server that waits writes nothing, and a round writes its `handovers` line only when it
+  read a server or stopped short, so a program with no handover writes nothing for them.
+  - **Its cost:** no pace of its own, since nothing it does is billed or reaches the door: a round is one listing and,
+    for each server that moves, the move's read and its door. A round does not draw on the runner's 50 steps a minute;
+    a slow tick delays the round by the tick's length. Measured on PostgreSQL 16.15 (a throwaway cluster), the listing
+    at 10,000 allocations with 50 in a handover took 0.62 to 0.79 ms by a sequential scan, and 0.09 to 0.10 ms with an
+    index on `(stage, server_id)`; at 100,000 with 500 in a handover, 6.1 to 8.4 ms, and 0.57 to 1.13 ms with the
+    index. Once a minute that is not worth a migration of its own today: `W-258`.
+  - **Proven:** eight conductor tests and four program tests red before the code, seven tests of the lines, four rules
+    added to both journals' contract, and on PostgreSQL 16 the program reading a freeze report and moving the server to
+    `draining`, the move kept. 31 guards broken once each turned a test red: 13 in the conductor, 4 in the memory
+    journal's listing, 3 in the program, 6 in the lines, 5 in the Postgres listing.
+  - **Rejected:** calling `conduct` for each server of a list of ids (two reads a server, 201 statements for a page of
+    100, the N+1 the house forbids); reading every allocation and filtering in Rust; conducting only while the clocks
+    agree (a move sends the door nothing, and a handover would wait on the provider's clock); no page (an unbounded
+    round at the thousandth customer); a line for every server that waits (a line a minute a server, saying what the
+    journal already says); a pace of its own (nothing it does is billed or limited outside the journal).
+  - **Open:** the product's own steps and the grant of `ops_report` to them, in a migration of their own, and Rust Ops'
+    steps after the seal (revoking our access, the customer's setup), all in `W-220`; the order of the tick before the
+    round is a choice no test pins; `0042` waits with `0035` to `0041` (د-٦٦).

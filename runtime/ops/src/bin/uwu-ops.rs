@@ -1,7 +1,8 @@
 //! `uwu-ops`, Rust Ops' runner as a Linux service (ADR-192).
 //!
 //! ```text
-//! uwu-ops run                 steps every allocation the product wants something of, until it is stopped
+//! uwu-ops run                 steps every allocation the product wants something of, and every server whose
+//!                             handover waits on the product's report, until it is stopped
 //! uwu-ops public-key <file>   prints the public half of the command key in <file>, for the Worker's OPS_COMMAND_KEY
 //! ```
 //!
@@ -20,8 +21,8 @@ use std::thread;
 use std::time::Duration;
 
 use uwu_ops::{
-    read_command_key, At, CommandProvider, Config, Desires, Holder, Journal, JournalFault, Log, OnController,
-    PostgresJournal, Program,
+    read_command_key, At, Authorities, CommandProvider, Config, Desires, Handovers, Holder, Journal, JournalFault, Log,
+    OnController, PostgresJournal, Program,
 };
 
 const USAGE: u8 = 64;
@@ -91,7 +92,7 @@ fn run() -> ExitCode {
     }
 }
 
-fn serve<S: Journal + Desires>(
+fn serve<S: Journal + Desires + Authorities + Handovers>(
     store: S,
     door: CommandProvider,
     holder: Holder,

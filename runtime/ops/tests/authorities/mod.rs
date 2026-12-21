@@ -1,17 +1,20 @@
 //! Who holds each server, at its port (`Authorities`, ADR-197), the same as `app/src/test/sql/ops-authority.test.ts`
 //! holds for the door of migrations 0039 and 0041, and the facts the product reports that its moves stand on
-//! (`Reports`, ADR-198), as `app/src/test/sql/ops-reports.test.ts` holds for migration 0042. Each rule is one function
-//! over an `AuthoritiesBench`, and `authorities_contract!` runs every one on an adapter: `tests/journal.rs` on the
-//! memory journal, `tests/postgres_journal.rs` on Postgres.
+//! (`Reports`, ADR-198), as `app/src/test/sql/ops-reports.test.ts` holds for migration 0042, and the list of servers a
+//! handover waits on, each with its report (`Handovers`). Each rule is one function over an `AuthoritiesBench`, and
+//! `authorities_contract!` runs every one on an adapter: `tests/journal.rs` on the memory journal,
+//! `tests/postgres_journal.rs` on Postgres. A rule that lists holds whatever else the store lists, since the Postgres one
+//! is shared by every test of its run.
 
 use uwu_ops::{
-    AllocationId, Authorities, Authority, AuthorityMoved, CommandKind, Cursor, Event, Export, Fact, Generation, Holder,
-    HostSignal, Intent, Journal, Refusal, ReportWritten, Reports, Reservation, Settle, Stage, Ticket,
+    AllocationId, Authorities, Authority, AuthorityMoved, CommandKind, Cursor, Event, Export, Fact, Generation,
+    Handover, Handovers, Holder, HostSignal, Intent, Journal, Refusal, ReportWritten, Reports, Reservation, Settle,
+    Stage, Ticket,
 };
 
 /// A journal that keeps who holds each server, the door that adopts one, and the product's door that reports a fact.
 pub trait AuthoritiesBench {
-    type Store: Authorities + Journal + Reports;
+    type Store: Authorities + Journal + Reports + Handovers;
     fn store(&mut self) -> &mut Self::Store;
     /// A new allocation in the journal: managed, at generation 1 and revision 0.
     fn adopt(&mut self) -> AllocationId;
@@ -44,6 +47,10 @@ macro_rules! authorities_contract {
             sends_a_drain_to_a_person_only_on_a_report_that_left_an_effect_unknown,
             reads_what_the_product_reported_at_each_revision_the_latest_within_it,
             takes_a_report_only_at_the_revision_its_writer_saw_for_a_fact_its_stage_awaits,
+            lists_the_servers_at_the_stages_asked_each_with_the_report_at_its_revision,
+            lists_no_report_made_at_an_earlier_revision_of_a_server,
+            lists_servers_in_a_handover_in_the_allocations_order_after_the_one_given,
+            lists_no_more_servers_in_a_handover_than_asked,
         );
     };
     (@each $bench:expr; $($rule:ident),+ $(,)?) => {
@@ -609,4 +616,126 @@ pub fn takes_a_report_only_at_the_revision_its_writer_saw_for_a_fact_its_stage_a
         bench.report(&server, sealed.revision, drained(0, Export::Verified)),
         ReportWritten::Refused
     );
+}
+
+/// The stages a handover waits on the product at.
+const AWAITING: [Stage; 2] = [Stage::HandoverRequested, Stage::Draining];
+
+/// Enough to read every row a test run makes in one page.
+const ALL: usize = 100_000;
+
+fn handovers<B: AuthoritiesBench>(bench: &mut B, stages: &[Stage], after: Option<&AllocationId>) -> Vec<Handover> {
+    bench
+        .store()
+        .handovers(stages, after, ALL)
+        .unwrap_or_else(|fault| panic!("list: {fault:?}"))
+}
+
+fn listed_as(listed: &[Handover], allocation: &AllocationId) -> Option<Handover> {
+    listed
+        .iter()
+        .find(|handover| handover.allocation == *allocation)
+        .cloned()
+}
+
+/// A new server, its handover asked.
+fn asked<B: AuthoritiesBench>(bench: &mut B) -> (AllocationId, Authority) {
+    let server = bench.adopt();
+    let requested = walked(bench, &server, &[Event::RequestHandover]);
+    (server, requested)
+}
+
+pub fn lists_the_servers_at_the_stages_asked_each_with_the_report_at_its_revision<B: AuthoritiesBench>(mut bench: B) {
+    let managed = bench.adopt();
+    let (waiting, waiting_at) = asked(&mut bench);
+    let (frozen, frozen_at) = asked(&mut bench);
+    assert_eq!(
+        bench.report(&frozen, frozen_at.revision, Fact::IntakeFrozen),
+        ReportWritten::Written
+    );
+    let draining = bench.adopt();
+    let draining_at = walked(&mut bench, &draining, &TO_DRAINING);
+    let left = drained(0, Export::Missing);
+    assert_eq!(
+        bench.report(&draining, draining_at.revision, left),
+        ReportWritten::Written
+    );
+    let sealed = bench.adopt();
+    walked(&mut bench, &sealed, &TO_SEALED);
+
+    let listed = handovers(&mut bench, &AWAITING, None);
+    assert_eq!(listed_as(&listed, &managed), None);
+    assert_eq!(listed_as(&listed, &sealed), None);
+    let expected = [
+        (waiting.clone(), waiting_at, None),
+        (frozen.clone(), frozen_at, Some(Fact::IntakeFrozen)),
+        (draining.clone(), draining_at, Some(left)),
+    ];
+    for (allocation, authority, reported) in expected {
+        assert_eq!(
+            listed_as(&listed, &allocation),
+            Some(Handover {
+                allocation: allocation.clone(),
+                authority,
+                reported,
+            })
+        );
+    }
+
+    let only_draining = handovers(&mut bench, &[Stage::Draining], None);
+    assert!(
+        only_draining
+            .iter()
+            .all(|handover| handover.authority.stage == Stage::Draining),
+        "{only_draining:?}"
+    );
+    assert!(listed_as(&only_draining, &draining).is_some());
+    assert_eq!(listed_as(&only_draining, &waiting), None);
+    assert_eq!(listed_as(&only_draining, &frozen), None);
+}
+
+pub fn lists_no_report_made_at_an_earlier_revision_of_a_server<B: AuthoritiesBench>(mut bench: B) {
+    let (server, requested) = asked(&mut bench);
+    assert_eq!(
+        bench.report(&server, requested.revision, Fact::IntakeFrozen),
+        ReportWritten::Written
+    );
+    // the handover cancelled and asked again: the stage awaits the same fact, at a revision nothing was reported at
+    let again = walked_from(&mut bench, &server, requested, &[Event::Cancel, Event::RequestHandover]);
+    assert_eq!(again.stage, Stage::HandoverRequested);
+    let listed = handovers(&mut bench, &AWAITING, None);
+    assert_eq!(
+        listed_as(&listed, &server),
+        Some(Handover {
+            allocation: server.clone(),
+            authority: again,
+            reported: None,
+        })
+    );
+}
+
+pub fn lists_servers_in_a_handover_in_the_allocations_order_after_the_one_given<B: AuthoritiesBench>(mut bench: B) {
+    let mut mine: Vec<AllocationId> = (0..3).map(|_| asked(&mut bench).0).collect();
+    mine.sort();
+    let all: Vec<AllocationId> = handovers(&mut bench, &AWAITING, None)
+        .into_iter()
+        .map(|handover| handover.allocation)
+        .collect();
+    assert!(all.windows(2).all(|pair| pair[0] < pair[1]), "not in order: {all:?}");
+    let after: Vec<AllocationId> = handovers(&mut bench, &AWAITING, Some(&mine[0]))
+        .into_iter()
+        .map(|handover| handover.allocation)
+        .collect();
+    assert!(after.iter().all(|allocation| *allocation > mine[0]), "{after:?}");
+    assert!(after.contains(&mine[1]) && after.contains(&mine[2]), "{after:?}");
+}
+
+pub fn lists_no_more_servers_in_a_handover_than_asked<B: AuthoritiesBench>(mut bench: B) {
+    asked(&mut bench);
+    asked(&mut bench);
+    let one = bench
+        .store()
+        .handovers(&AWAITING, None, 1)
+        .unwrap_or_else(|fault| panic!("list: {fault:?}"));
+    assert_eq!(one.len(), 1);
 }

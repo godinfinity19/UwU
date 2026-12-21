@@ -15,9 +15,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::Value;
 use uwu_ops::{
-    AllocationId, Answer, At, Config, DatabaseCode, Desired, DesiredState, Desires, DoorClock, FakeProvider, Faults,
-    Holder, Intent, Journal, JournalFault, Log, Lookup, ManualClock, MemoryJournal, OnController, OnJournal, Program,
-    Provider, Reservation, Settle, Skew, Snapshot, Ticket, Unanswered, Unreachable,
+    AllocationId, Answer, At, Authorities, Authority, AuthorityMoved, Config, DatabaseCode, Desired, DesiredState,
+    Desires, DoorClock, Event, Export, Fact, FakeProvider, Faults, Handover, Handovers, Holder, Intent, Journal,
+    JournalFault, Log, Lookup, ManualClock, MemoryJournal, OnController, OnJournal, Program, Provider, ReportWritten,
+    Reservation, Settle, Skew, Snapshot, Stage, Ticket, Unanswered, Unreachable,
 };
 
 const START_MS: u64 = 1_797_825_579_000;
@@ -435,6 +436,32 @@ impl Desires for SharedJournal {
     }
 }
 
+impl Authorities for SharedJournal {
+    fn authority(&mut self, allocation: &AllocationId) -> Result<Option<Authority>, JournalFault> {
+        self.0.borrow_mut().authority(allocation)
+    }
+
+    fn move_authority(
+        &mut self,
+        allocation: &AllocationId,
+        seen: u64,
+        event: Event,
+    ) -> Result<AuthorityMoved, JournalFault> {
+        self.0.borrow_mut().move_authority(allocation, seen, event)
+    }
+}
+
+impl Handovers for SharedJournal {
+    fn handovers(
+        &mut self,
+        stages: &[Stage],
+        after: Option<&AllocationId>,
+        limit: usize,
+    ) -> Result<Vec<Handover>, JournalFault> {
+        self.0.borrow_mut().handovers(stages, after, limit)
+    }
+}
+
 impl Run {
     fn new(skews: Vec<Skew>) -> Run {
         let clock = ManualClock::starting_at(START_MS);
@@ -488,6 +515,49 @@ impl Run {
 
     fn orders(&self, allocation: &AllocationId) -> usize {
         self.provider.borrow().orders(allocation)
+    }
+
+    fn authority(&self, allocation: &AllocationId) -> Authority {
+        let Ok(Some(authority)) = self.journal.borrow_mut().authority(allocation) else {
+            panic!("{allocation:?} is not in the journal");
+        };
+        authority
+    }
+
+    fn stage(&self, allocation: &AllocationId) -> Stage {
+        self.authority(allocation).stage
+    }
+
+    /// The owner's ask, as Rust Ops will send it once it reads the owner's door (`W-220` (١)).
+    fn ask(&self, allocation: &AllocationId, event: Event) {
+        let seen = self.authority(allocation).revision;
+        let moved = self.journal.borrow_mut().move_authority(allocation, seen, event);
+        assert!(matches!(moved, Ok(AuthorityMoved::Moved(_))), "{event:?}: {moved:?}");
+    }
+
+    /// A server adopted under `name`, its handover asked.
+    fn asked(&self, name: &str) -> AllocationId {
+        let allocation = AllocationId(name.into());
+        self.journal.borrow_mut().adopt(&allocation);
+        self.ask(&allocation, Event::RequestHandover);
+        allocation
+    }
+
+    /// The product's report, against the revision it reads.
+    fn report(&self, allocation: &AllocationId, fact: Fact) {
+        let seen = self.authority(allocation).revision;
+        let written = self.journal.borrow_mut().report(allocation, seen, fact);
+        assert_eq!(written, ReportWritten::Written, "{fact:?}");
+    }
+
+    /// The handover lines written, each as the move it asked, the journal's answer and where it moved the server.
+    fn handovers_asked(&self) -> Vec<[Value; 3]> {
+        self.lines
+            .read()
+            .iter()
+            .filter(|line| line["event"] == "handover")
+            .map(|line| [line["move"].clone(), line["answer"].clone(), line["to"].clone()])
+            .collect()
     }
 }
 
@@ -576,6 +646,145 @@ fn writes_each_step_as_one_json_line_naming_its_allocation_and_intent() {
         (1.into(), 1.into(), 1.into())
     );
     assert_eq!(tick["stop"], Value::Null);
+}
+
+#[test]
+fn hands_a_server_on_once_the_product_reports_and_writes_the_move_it_asked() {
+    let mut run = Run::new(Vec::new());
+    let server = run.asked("8f9c3a52-1f7e-4c5b-9a0d-0b6c2e4d7a11");
+    run.report(&server, Fact::IntakeFrozen);
+
+    run.turn();
+
+    assert_eq!(run.stage(&server), Stage::Draining);
+    assert_eq!(run.lines.events(), ["clock", "tick", "handover", "handovers"]);
+    let lines = run.lines.read();
+    let said =
+        |line: &Value, fields: &[&str]| -> Vec<Value> { fields.iter().map(|field| line[*field].clone()).collect() };
+    assert_eq!(
+        said(
+            &lines[2],
+            &[
+                "allocation",
+                "stage",
+                "generation",
+                "revision",
+                "step",
+                "move",
+                "answer"
+            ]
+        ),
+        [
+            Value::from(server.0.as_str()),
+            "handover_requested".into(),
+            1.into(),
+            1.into(),
+            "asked".into(),
+            "intake_frozen".into(),
+            "moved".into()
+        ]
+    );
+    assert_eq!(
+        said(&lines[2], &["to", "to_generation", "to_revision", "at"]),
+        [Value::from("draining"), 2.into(), 2.into(), START_MS.into()]
+    );
+    assert_eq!(
+        said(&lines[3], &["listed", "steps", "asked", "moved", "cut", "stop"]),
+        [Value::from(1), 1.into(), 1.into(), 1.into(), false.into(), Value::Null]
+    );
+}
+
+/// A move is the journal's alone and sends the door nothing, so it is not held while the clocks disagree.
+#[test]
+fn conducts_a_handover_while_the_clocks_disagree() {
+    let mut run = Run::new(vec![Skew::Beyond { ms: 45_000 }]);
+    let wanted = run.want("server-1", DesiredState::Running);
+    let server = run.asked("server-2");
+    run.report(&server, Fact::IntakeFrozen);
+
+    let wait = run.turn();
+
+    assert_eq!(wait, 60_000);
+    assert_eq!(run.orders(&wanted), 0);
+    assert_eq!(run.stage(&server), Stage::Draining);
+    assert_eq!(run.lines.events(), ["clock", "handover", "handovers"]);
+}
+
+/// A server that waits on the product writes no line of its own; a round that read nothing writes none at all.
+#[test]
+fn reads_the_handovers_once_a_minute() {
+    let mut run = Run::new(Vec::new());
+    let server = run.asked("server-1");
+    run.turn();
+    run.report(&server, Fact::IntakeFrozen);
+    run.clock.advance(1_000);
+
+    let wait = run.turn();
+
+    assert_eq!(wait, 59_000);
+    assert_eq!(run.stage(&server), Stage::HandoverRequested);
+    assert_eq!(run.lines.events(), ["clock", "tick", "handovers", "tick"]);
+    run.clock.advance(wait);
+    run.turn();
+    assert_eq!(run.stage(&server), Stage::Draining);
+}
+
+/// A seal waits while a command reserved for the server may still reach its provider: the journal answers `unsettled`,
+/// the runner settles the command by a lookup, and a later round seals the server. The command is never sent again.
+#[test]
+fn seals_a_server_once_the_runner_has_settled_its_command_by_a_lookup() {
+    let mut run = Run::new(Vec::new());
+    let server = run.want("server-1", DesiredState::Running);
+    run.provider.borrow_mut().set_faults(Faults {
+        lost_after: 1_000,
+        ..Faults::default()
+    });
+    run.turn();
+    assert_eq!(run.orders(&server), 1);
+
+    run.ask(&server, Event::RequestHandover);
+    run.report(&server, Fact::IntakeFrozen);
+    run.provider.borrow_mut().set_faults(Faults {
+        unreachable: 1_000,
+        ..Faults::default()
+    });
+    run.clock.advance(60_000);
+    run.turn();
+    assert_eq!(run.stage(&server), Stage::Draining);
+    run.report(
+        &server,
+        Fact::Drained {
+            unknown_effects: 0,
+            export: Export::Verified,
+        },
+    );
+    run.clock.advance(60_000);
+    run.turn();
+    assert_eq!(run.stage(&server), Stage::Draining);
+
+    run.provider.borrow_mut().set_faults(Faults::default());
+    while run.stage(&server) != Stage::Sealed {
+        assert!(
+            run.clock.now_ms() < START_MS + 1_800_000,
+            "still {:?}",
+            run.stage(&server)
+        );
+        let wait = run.turn();
+        run.clock.advance(wait);
+    }
+
+    let asked = run.handovers_asked();
+    let unsettled: [Value; 3] = ["drained".into(), "unsettled".into(), Value::Null];
+    assert_eq!(
+        asked.first(),
+        Some(&["intake_frozen".into(), "moved".into(), "draining".into()])
+    );
+    assert_eq!(asked.last(), Some(&["drained".into(), "moved".into(), "sealed".into()]));
+    assert!(
+        asked.len() >= 3 && asked[1..asked.len() - 1].iter().all(|line| *line == unsettled),
+        "{asked:?}"
+    );
+    assert_eq!(run.orders(&server), 1);
 }
 
 #[test]
