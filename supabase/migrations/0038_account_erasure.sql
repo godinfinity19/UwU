@@ -9,17 +9,19 @@
 --
 -- This is that operation, as two doors for the server alone:
 --   · `erasure_plan(account)`: each organization the account belongs to and its fate. `erase` when the account is its
---     only member; `leave` when another owner stays, or the account owns nothing there; `refuse` while the account is
---     the last owner of an organization others use, until they hand it on.
+--     only member; `held` when it is, and the organization keeps records kept for good (rights granted, Rust Ops'
+--     journal), until the owner decides what an erased organization keeps (PRD-61); `leave` when another owner stays,
+--     or the account owns nothing there; `refuse` while the account is the last owner of an organization others use,
+--     until they hand it on.
 --   · `erase_account(account, organizations)`: takes the account's organizations' locks and reads the plan again, then
---     acts only when nothing is refused (`object_in_use`), when the plan erases exactly the organizations its caller
---     was shown (`invalid_parameter_value`), and when nothing that reaches outside the database is left in them
---     (`object_not_in_prerequisite_state`): a publishing account, an engine, a server that is not retired, a clip's
---     file in storage. The product's own disconnects let those go where they live first. Then the account's profile,
---     the first schema's rows by name, the organizations (their other rows go by cascade), and the account's
---     memberships of the organizations it leaves. Records kept for good (grant events, Rust Ops' journal) refuse the
---     organization's deletion still (`restrict_violation`), and then nothing changes.
---   The account itself is the server's next step, through Supabase's API (`auth.admin.deleteUser`).
+--     acts only when nothing is refused (`object_in_use`) or held (`restrict_violation`), when the plan erases exactly
+--     the organizations its caller was shown (`invalid_parameter_value`), and when nothing that reaches outside the
+--     database is left in them (`object_not_in_prerequisite_state`): a publishing account, an engine, a server that is
+--     not retired, a clip's file in storage. The product's own disconnects let those go where they live first, so a
+--     plan that holds or refuses stops the server before it lets anything go. Then the first schema's rows by name, the
+--     organizations (their other rows go by cascade), and the account's memberships of the organizations it leaves.
+--   The account itself is the server's next step, through Supabase's API (`auth.admin.deleteUser`), and its profile
+--   goes with it: until then the profile is how the server finds the account again by its address.
 --
 -- Also:
 --   · the guard lets an organization's own deletion take its owners, and takes the organization's lock before it counts
@@ -84,15 +86,30 @@ stable
 security definer
 set search_path = ''
 as $$
+declare
+  v_kept text;
+  v_found uuid[];
+  v_held uuid[] := '{}';
 begin
   if p_account is null then
     raise exception 'an erasure is planned for an account' using errcode = 'null_value_not_allowed';
   end if;
+  -- Records kept for good refuse their organization's deletion (0033, 0034, 0035), and each is read only where its
+  -- migration has been applied, so this one needs none of them.
+  foreach v_kept in array array['grant_events', 'ops_allocations', 'ops_dispatches'] loop
+    if to_regclass('public.' || v_kept) is not null then
+      execute format(
+        'select coalesce(array_agg(distinct k.org_id), ''{}'') from public.%I k
+          where k.org_id in (select m.org_id from public.memberships m where m.user_id = $1)', v_kept)
+        into v_found using p_account;
+      v_held := v_held || v_found;
+    end if;
+  end loop;
   return query
     select m.org_id,
            case
              when not exists (select 1 from public.memberships o where o.org_id = m.org_id and o.user_id <> p_account)
-               then 'erase'
+               then case when m.org_id = any (v_held) then 'held' else 'erase' end
              when m.role <> 'owner'
                or exists (select 1 from public.memberships o
                            where o.org_id = m.org_id and o.user_id <> p_account and o.role = 'owner')
@@ -116,6 +133,7 @@ declare
   v_erase uuid[];
   v_leave uuid[];
   v_refuse uuid[];
+  v_held uuid[];
   v_asked uuid[];
   v_connected text[];
 begin
@@ -132,13 +150,18 @@ begin
 
   select coalesce(array_agg(p.org_id order by p.org_id) filter (where p.fate = 'erase'), '{}'),
          coalesce(array_agg(p.org_id order by p.org_id) filter (where p.fate = 'leave'), '{}'),
-         coalesce(array_agg(p.org_id order by p.org_id) filter (where p.fate = 'refuse'), '{}')
-    into v_erase, v_leave, v_refuse
+         coalesce(array_agg(p.org_id order by p.org_id) filter (where p.fate = 'refuse'), '{}'),
+         coalesce(array_agg(p.org_id order by p.org_id) filter (where p.fate = 'held'), '{}')
+    into v_erase, v_leave, v_refuse, v_held
     from public.erasure_plan(p_account) p;
 
   if cardinality(v_refuse) > 0 then
     raise exception 'the account is the last owner of % organization(s) others use', cardinality(v_refuse)
       using errcode = 'object_in_use';
+  end if;
+  if cardinality(v_held) > 0 then
+    raise exception '% organization(s) of the account alone keep records kept for good', cardinality(v_held)
+      using errcode = 'restrict_violation';
   end if;
 
   select coalesce(array_agg(distinct a order by a), '{}') into v_asked from unnest(p_erase) a;
@@ -165,8 +188,6 @@ begin
     raise exception 'let these go first: %', array_to_string(v_connected, ', ')
       using errcode = 'object_not_in_prerequisite_state';
   end if;
-
-  delete from public.profiles p where p.user_id = p_account;
 
   -- The first schema's tables refuse an organization's deletion while they hold its rows (0013 §6), so they go by
   -- name. Every key between them deletes or forgets, so their order is free.

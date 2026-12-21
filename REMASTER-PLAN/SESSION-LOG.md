@@ -19653,3 +19653,140 @@ entries:
     evidence: >-
       ME-273, the evidence of 2026-12-21 under PRD-61.
 ```
+
+## 2026-12-21 · claude/new-vision-rust · The server erases an account through the product's own doors (PRD-61 second slice)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The server's erasure (lib/org/erasure.ts) is a saga run forward and never compensated. It reads the plan again
+      and stops before anything moves on a refusal, a held organization, another list than the confirmed one or a
+      server that is not retired; then lets go of each organization's publishing accounts, engines and clip files;
+      then calls erase_account; then deletes the account at Auth.
+    why: >-
+      The rows hold the tokens to revoke and the keys of the files, so the outside has to go before them; what is let
+      go of is what the person asked to have gone, and a revoked grant cannot be put back, so a later failure is
+      finished by running the erasure again, each step reading what is left.
+    evidence: >-
+      erasure.test.ts, 31 tests, among them a failure at each step finished by a second run and two erasures at once
+      letting go of each thing once; ADR-196.
+  - kind: decision
+    what: >-
+      Disconnect and Remove became one function each (disconnectPublishingAccount, removeConnection), called by their
+      buttons and by the erasure.
+    why: >-
+      House rule 4.15 forbids a parallel path beside a working one; a copy of the disconnect inside the erasure would
+      drift from the button's, which revokes the grant and lets the kept covers go.
+    evidence: >-
+      disconnect.test.ts, 4 tests; the engines' actions tests, 44, two of them added for not found and a failed delete.
+  - kind: decision
+    what: >-
+      Reversed in 0038, before it was applied anywhere: erase_account no longer deletes the account's profile; the profile goes with the account at Auth.
+    why: >-
+      An erasure whose last step failed is finished by running it again, and the second run finds the account by its
+      address through the profile; with the profile deleted in the database step, only the id would find it.
+    evidence: >-
+      The erase-account test that keeps the profile without its organization until the account is deleted, red before
+      the change; after-0038.sql's sixth column.
+  - kind: decision
+    what: >-
+      Reversed in 0038, before it was applied anywhere: erasure_plan gained a fourth fate, held, for an organization of the account alone that keeps a record kept for
+      good (grant_events, ops_allocations, ops_dispatches, each read only where the table exists), and erase_account
+      refuses with restrict_violation before anything is deleted while anything is held.
+    why: >-
+      Before, such an organization was planned erase, so the server would have revoked every grant and deleted every
+      file before the record's key refused the erasure at its end; and 0038 has to stay independent of 0033 to 0037,
+      which production may not have.
+    evidence: >-
+      erase-account.test.ts, 16 tests, one of them erasing before the three tables exist; 7 broken guards, each red.
+  - kind: rejected
+    what: >-
+      The database first then the outside, a dry-run flag on eraseAccount, and finding the kept-for-good tables at run
+      time from their keys.
+    why: >-
+      The database first would leave grants and files nobody can reach; planErasure already is the dry run, and a
+      second mode doubles every path; and a table found by its key would be held or erased without anyone deciding it,
+      where the list by name and its test make it a decision, as in ADR-195.
+    evidence: >-
+      ADR-196, alternatives considered.
+  - kind: decision
+    what: >-
+      types/db.ts types the clip era's clips table by its file columns alone, and 0038's two functions.
+    why: >-
+      The erasure is the one reader of the clip era's table, and a row type promises only what it reads; the functions
+      untyped had the client refuse their names, and the table untyped made an update's value never.
+    evidence: >-
+      The typecheck, 0 errors after, 8 before.
+  - kind: measurement
+    what: >-
+      Broke 47 guards of the erasure, 5 of the engine removal and 4 of the disconnect, one at a time, restoring the
+      pristine file after each.
+    why: >-
+      A guard no test sees is lost without anyone noticing; two of the removal's survived until two tests were added,
+      and one of the disconnect's changes no behaviour (a failure has no platform, and the type checker needs the line).
+    evidence: >-
+      /tmp/w61/mutate-erasure.py and mutate-small.py, every file identical to its pristine copy after.
+  - kind: mistake
+    what: >-
+      Ran the erasure module's tests green without the typecheck; the typecheck refuses the line that answered a failed
+      clip-file read with false instead of null, which the tests did not see, and found 8 more errors.
+    why: >-
+      Vitest does not check types, and the step went on as if it had worked until the database refused; a tsc exit of
+      0 had been read from an echo after a pipe, the exit of tail.
+    evidence: >-
+      ME-286; the clip-file failure tests, red before the fix.
+  - kind: mistake
+    what: >-
+      Added an owner-check test with a str.replace that matched in two describes, so the test was copied into 0037's.
+    why: >-
+      replace changes every match; the typecheck found the undefined constants, and every scripted edit since asserts
+      a single match first.
+    evidence: >-
+      ME-287.
+  - kind: mistake
+    what: >-
+      Wrote 0038's guard for missing tables before its test, and the erasure module whole before its tests had run red.
+    why: >-
+      House rule section 3 asks red before green for each behaviour; the guards were seen red only by breaking them
+      afterwards, and six paths needed tests found while writing the list of breaks.
+    evidence: >-
+      ME-273, the evidence of the second slice.
+  - kind: mistake
+    what: >-
+      Designed and built the erasure as a saga without the saga-orchestration skill the routing table names for sagas,
+      and loaded it only before the commit.
+    why: >-
+      Its review found two read failures under a run logged without the run's job, one of them without the account,
+      where the module and ADR-196 said every line names both; and the claim that a failed run is finished by running
+      it again, where after the database's erasure the same order stops as changed and the run goes on from a new plan.
+    evidence: >-
+      ME-288; the new log test red before the fix.
+  - kind: decision
+    what: >-
+      Each run's say and each plan's own say are handed to the reads that write a failure's line (the plan, the
+      organizations' names, the counts, the servers), and the module, ADR-196 and the finish line say a failed run is
+      planned and run again.
+    why: >-
+      A correlation id has to be on every line of a run to follow it in the Worker's logs, and a plan read again is
+      what makes running it again safe after the database has erased, since it names only what is left.
+    evidence: >-
+      erasure.test.ts, 32 tests; 55 guards broken once, 8 of them new, each red.
+  - kind: rejected
+    what: >-
+      Running the erasure from a queue, with a consumer and a dead-letter queue, as sagas coordinated by messages are.
+    why: >-
+      An erasure is rare and run by hand, its reads are bounded, and the administrator reads the outcome where they
+      pressed; a queue would add a consumer, a dead letter and a place to read the outcome for one person's button.
+    evidence: >-
+      ADR-196, alternatives considered.
+  - kind: decision
+    what: >-
+      Filed W-250, Supabase's calls carry no time limit of ours, instead of adding one to the erasure alone.
+    why: >-
+      supabaseFetch sends with no signal and no query sets one, so a step waiting on Supabase waits until Supabase or
+      the edge ends the request; a limit belongs in supabaseFetch for every caller, after the longest ordinary request
+      is measured, and the erasure loses nothing meanwhile since a run is finished from what is left.
+    evidence: >-
+      A grep of app/src for abortSignal and AbortSignal.timeout; platformCall's 15 seconds for a platform's revoke.
+```

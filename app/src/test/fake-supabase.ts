@@ -22,7 +22,9 @@
  *
  * Auth is recorded the same way: every `auth.*` call lands in `calls` with its
  * arguments (`auth.signUp`, `auth.updateUser`, …) and answers from `auth`, or
- * with an ordinary success when a test did not say otherwise.
+ * with an ordinary success when a test did not say otherwise. The admin calls
+ * (`auth.admin.getUserById`, `auth.admin.deleteUser`) reject an id that is not
+ * a UUID, as auth-js does before it sends anything.
  *
  * Storage keeps what was uploaded in `objects`, by `bucket/path`: an upload
  * stores, a download hands the bytes back, a removal deletes, and an address is
@@ -68,10 +70,13 @@ export type AuthMethod =
   | 'updateUser'
   | 'signInWithOAuth'
   | 'signInWithIdToken'
-export type AuthAnswer = { data: unknown; error: { message: string; code?: string } | null }
+  | 'admin.getUserById'
+  | 'admin.deleteUser'
+/** `status` is the HTTP status of an `AuthApiError` (a user that is not there answers 404, `user_not_found`) */
+export type AuthAnswer = { data: unknown; error: { message: string; code?: string; status?: number } | null }
 
 /** What Supabase Auth answers when a call succeeds and nothing else is asked for. */
-const AUTH_SUCCESS: Readonly<Record<AuthMethod, () => unknown>> = {
+const AUTH_SUCCESS: Readonly<Record<AuthMethod, (args: unknown) => unknown>> = {
   signInWithPassword: () => ({ user: { id: 'u-1' }, session: { access_token: 'session' } }),
   signInWithOtp: () => ({ user: null, session: null }),
   // confirmations on: a new user with an identity, no session yet
@@ -80,6 +85,14 @@ const AUTH_SUCCESS: Readonly<Record<AuthMethod, () => unknown>> = {
   updateUser: () => ({ user: { id: 'u-1' } }),
   signInWithOAuth: () => ({ provider: 'google', url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=fake' }),
   signInWithIdToken: () => ({ user: { id: 'u-1' }, session: { access_token: 'session-for-tests' } }),
+  'admin.getUserById': (args) => ({ user: { id: (args as { uid: string }).uid, email: null } }),
+  'admin.deleteUser': (args) => ({ user: { id: (args as { id: string }).id } }),
+}
+
+/** auth-js's own check before an admin call names a user (`validateUUID`). */
+const AUTH_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+function assertAuthUuid(id: string): void {
+  if (!AUTH_UUID.test(id)) throw new Error('@supabase/auth-js: Expected parameter to be UUID but is not')
 }
 
 /** postgrest-js's `count` option, which every query method takes; a query that leaves it out is answered `count: null`. */
@@ -271,7 +284,7 @@ type Settled = { data: Row[] | null; error: DbError | null; count: number | null
 export function fakeClient(db: FakeDatabase, client: ClientKind) {
   const answer = async (method: AuthMethod, args: unknown): Promise<AuthAnswer> => {
     db.calls.push({ client, fn: `auth.${method}`, args })
-    return db.auth[method] ?? { data: AUTH_SUCCESS[method](), error: null }
+    return db.auth[method] ?? { data: AUTH_SUCCESS[method](args), error: null }
   }
   return {
     auth: {
@@ -283,6 +296,16 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
       updateUser: (args: unknown) => answer('updateUser', args),
       signInWithOAuth: (args: unknown) => answer('signInWithOAuth', args),
       signInWithIdToken: (args: unknown) => answer('signInWithIdToken', args),
+      admin: {
+        getUserById: async (uid: string) => {
+          assertAuthUuid(uid)
+          return answer('admin.getUserById', { uid })
+        },
+        deleteUser: async (id: string, shouldSoftDelete = false) => {
+          assertAuthUuid(id)
+          return answer('admin.deleteUser', { id, shouldSoftDelete })
+        },
+      },
     },
     storage: { from: (bucket: string) => fakeBucket(db, client, bucket) },
     rpc: (fn: string, args: Record<string, unknown>): PendingCall => {

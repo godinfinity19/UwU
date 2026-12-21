@@ -7,8 +7,9 @@ import { z } from 'zod';
 import { fail, isFailure, ok, succeed, type ActionResult } from '@/lib/action-result';
 import { isProduction, metaSettings } from '@/lib/env';
 import { authorizeUrl, listPages, mayPublish } from '@/lib/meta/login';
-import { keepMetaPage, removeAccount } from '@/lib/publishing/accounts';
+import { keepMetaPage } from '@/lib/publishing/accounts';
 import { CONNECT_COOKIE_TTL_MS, newState } from '@/lib/publishing/connect-state';
+import { disconnectPublishingAccount } from '@/lib/publishing/disconnect';
 import { leavingWithAccount } from '@/lib/publishing/leaving';
 import type { Leaving } from '@/lib/publishing/leaving-words';
 import {
@@ -21,7 +22,7 @@ import {
   pickSchema,
 } from '@/lib/publishing/meta-flow';
 import { seal, unseal } from '@/lib/publishing/sealed';
-import { isSignInPlatform, openSignIn, revokeGrant, SIGN_IN_COOKIE, SIGN_IN_PATH, SIGN_IN_PLATFORMS } from '@/lib/publishing/sign-in';
+import { openSignIn, SIGN_IN_COOKIE, SIGN_IN_PATH, SIGN_IN_PLATFORMS } from '@/lib/publishing/sign-in';
 
 import { session } from '../engines/access';
 
@@ -145,9 +146,8 @@ export async function disconnectAccount(accountId: string): Promise<ActionResult
   if (isFailure(s)) return s;
   const id = accountIdSchema.safeParse(accountId);
   if (!id.success) return fail('err.invalid');
-  const removed = await removeAccount(s.orgId, id.data);
+  const removed = await disconnectPublishingAccount(s.orgId, id.data);
   if (isFailure(removed)) return removed;
-  if (isSignInPlatform(removed.platform)) await revokeGrant(removed.platform, removed.tokens);
   revalidatePath(PATH);
   return succeed('pub.account.removed', { name: removed.name });
 }

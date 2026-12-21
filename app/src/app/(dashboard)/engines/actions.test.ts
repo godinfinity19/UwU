@@ -495,7 +495,15 @@ describe('removeEngineConnection', () => {
     waitingOn(1, CONN)
     state.db.failures['engine_connections:delete'] = { code: '57014', message: 'canceling statement due to statement timeout' }
 
-    expect(await removeEngineConnection(CONN)).toMatchObject({ ok: false })
+    expect(await removeEngineConnection(CONN)).toMatchObject({ ok: false, key: 'err.saveFailed' })
+    expect(kept()).toEqual([coverOf(publicationOf(1))])
+  })
+
+  it('answers not found for a connection that is already gone, and lets no cover go', async () => {
+    waitingOn(1, OTHER_CONN)
+    state.db.tables.engine_connections = (state.db.tables.engine_connections ?? []).filter((row) => row.id !== CONN)
+
+    expect(await removeEngineConnection(CONN)).toMatchObject({ ok: false, key: 'err.notFound' })
     expect(kept()).toEqual([coverOf(publicationOf(1))])
   })
 

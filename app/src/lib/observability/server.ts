@@ -21,6 +21,7 @@ export type ServerTroubleSite =
   | 'entitlements.foreign'
   | 'ops.hosting'
   | 'supabase.unanswered'
+  | 'account.erasure'
 
 /** Short words of our own that group a trouble (a platform, a kind): never a person's words, a name or an id. */
 export type ServerTroubleTags = Readonly<Record<string, string>>

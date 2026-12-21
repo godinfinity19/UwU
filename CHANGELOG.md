@@ -11,6 +11,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **Disconnecting a publishing account answers the disconnect it did when the platform's revoke throws after the row
+  is gone (ADR-196).** The account was already removed and the page answered an error. `disconnectPublishingAccount`
+  (`lib/publishing/disconnect.ts`), the one door the button and an account's erasure go through, logs the throw with
+  the account and the platform and answers the disconnect; an engine's removal is one function too
+  (`lib/engines/removal.ts`), called by its Remove button and by the erasure.
 - **An organization can be deleted with its owners, and two owners who leave at once no longer both leave (`W-228` →
   `CL-215`, `BUG-66` → `CL-216`, ADR-195, migration `0038`).** The last-owner guard counted an organization's own
   deletion, which takes its memberships by cascade, as its last owner leaving, so no organization with an owner could
@@ -95,24 +100,38 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **The platform administrator's erasure of an account lets go of what lives outside the database through the
+  product's own doors, then erases it (`PRD-61`, its second slice, ADR-196).** `lib/org/erasure.ts`: `planErasure`
+  finds the account by its id or by the address its profile kept, and answers each organization's fate with what one
+  to erase still holds outside the database. `eraseAccount` reads the plan again and stops before anything moves while
+  it refuses or holds an organization, names others than the ones confirmed, or an organization to erase has a server
+  that is not retired; then, for each organization, it disconnects every publishing account through the Disconnect
+  button's own door (the grant revoked, the covers let go), removes every engine through the Remove button's, deletes
+  the clip files from storage a thousand at a time, asks `erase_account`, and deletes the account at Auth, its profile
+  with it. Each step reads what is left, so a run cut by a failure finishes when it is planned and run again (once the
+  database has erased, from a plan that names no organization), and two at once let go of each thing once. Every line
+  the erasure writes in a run carries its job and the account's id, the line of a read that failed under it too, a
+  plan's lines the account's id, none its address, and a failure reaches Sentry with its step. 32 tests on the fake Supabase; 55 guards
+  broken once, each red. Nothing reaches it until the tool on `/platform`, the third slice.
 - **An account is erased in the database as the data-deletion page promises, by one plan of its organizations
   (`PRD-61`, its first slice, ADR-195, migration `0038`).** The page and the privacy policy promise that "Delete my
   account" erases the account and its data within 30 days, and the database refused every way to do it: 21 tables of
   the first schema refuse an organization's deletion on purpose (0013 §6). Two doors for the server alone now do it
   in order. `erasure_plan(account)` says what becomes of each organization the account belongs to: erased when it is
   theirs alone, left when another owner stays or they own nothing there, refused while they are the last owner of one
-  others use. `erase_account(account, organizations)` locks those organizations, reads the plan again, and acts only
-  when nothing is refused, when the organizations it was asked to erase are the ones the plan erases now, and when
+  others use, held while one of theirs alone keeps a record kept for good (grant events, Rust Ops' journal).
+  `erase_account(account, organizations)` locks those organizations, reads the plan again, and acts only
+  when nothing is refused or held, when the organizations it was asked to erase are the ones the plan erases now, and when
   none of them still holds a publishing account, an engine, a server not retired or a clip's file in storage; then it
-  deletes the account's profile, the 21 tables' rows by name, the organizations (the rest by cascade) and the
-  account's memberships of the others, and a record kept for good (grant events, Rust Ops' journal) still refuses
-  the whole erasure. A profile that names an erased organization now forgets it (`profiles.org_id` nullable, `on
+  deletes the 21 tables' rows by name, the organizations (the rest by cascade) and the account's memberships of the
+  others. The account's profile goes with the account itself, so an erasure run again finds it by its address until
+  then. A profile that names an erased organization now forgets it (`profiles.org_id` nullable, `on
   delete set null`), and every key into an account deletes or forgets, so Supabase's own deletion of the account is
-  refused by nothing after. A member who joins during an erasure turns it into a refusal (race M). 23 tests on the
-  SQL harness (15 for the doors, three of them holding the refusing keys to the lists, 4 for the guard, 4 for the
-  owner's check `after-0038.sql`); of 47 guards broken once, 44 turned a test red
-  and three change no behaviour. Nothing calls the doors yet: the platform tool that disconnects through the
-  product's paths, calls them and deletes the account is the next slice. Not on production (`OWNER_TASKS` د-٦٨).
+  refused by nothing after. A member who joins during an erasure turns it into a refusal (race M). 25 tests on the
+  SQL harness (16 for the doors, three of them holding the refusing keys to the lists, 4 for the guard, 5 for the
+  owner's check `after-0038.sql`); of 47 guards broken once, 44 turned a test red and three change no behaviour, and
+  the 7 the second slice added for `held` each turned one red. The server's erasure below calls the doors; nothing
+  reaches it until the platform tool. Not on production (`OWNER_TASKS` د-٦٨).
 - **Rust Ops' pace is held under the hosting door's limit, measured (`W-232` → `CL-211`, ADR-191 amended).** In the
   seeded runner, with the program's own pace and policy, one runner never sent the door more than 100 requests in any
   minute (backlogs of 300 and 2,000, the provider's faults, a 30-minute outage and the rechecks after it), so the

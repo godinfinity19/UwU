@@ -7,8 +7,10 @@
  * Legacy tables from the clip-factory era (ideas, clips, posts, sources,
  * platform_accounts, settings, …) still exist in the database and are not
  * typed here on purpose: no code reads them any more (ADR-061; the code that
- * did lives on the `archive/reels-factory` branch). Dropping them is an owner
- * decision recorded in docs/OWNER_TASKS.md, not something a migration here does.
+ * did lives on the `archive/reels-factory` branch), except an account's
+ * erasure, which lets go of a clip's files before its rows (`ClipFileRow`,
+ * 0038). Dropping them is an owner decision recorded in docs/OWNER_TASKS.md,
+ * not something a migration here does.
  *
  * NOTE: row shapes are `type` aliases (not `interface`) on purpose — interfaces
  * are not assignable to `Record<string, unknown>`, which breaks supabase-js
@@ -365,6 +367,21 @@ export type GrantEventRow = {
   recorded_at: string
 }
 
+/* ── the clip era's files (migration 0006), read only by an account's erasure (0038, PRD-61) ── */
+
+/** What an erasure reads of a clip: the files it kept in the private bucket `clips`, deleted before its rows. */
+export type ClipFileRow = {
+  id: string
+  org_id: string
+  /** the 9:16 file's key */
+  storage_path: string | null
+  /** its thumbnail's key */
+  thumb_storage_path: string | null
+}
+
+/** What becomes of one organization of an account when the account is erased (`erasure_plan`, 0038). */
+export type ErasureFate = 'erase' | 'held' | 'leave' | 'refuse'
+
 /* ── Rust Ops' journal (migration 0033, ADR-180): the server reads it, Rust Ops writes it through its doors ── */
 
 export type OpsAllocationRow = {
@@ -426,6 +443,7 @@ export type Database = {
       grant_events: Table<GrantEventRow>
       ops_allocations: Table<OpsAllocationRow>
       ops_intents: Table<OpsIntentRow>
+      clips: Table<ClipFileRow>
     }
     Views: Record<string, never>
     Functions: {
@@ -438,6 +456,16 @@ export type Database = {
       ops_dispatch_once: {
         Args: { p_server: string; p_generation: number; p_kind: 'create' | 'cancel'; p_attempt: number }
         Returns: { verdict: OpsDispatchVerdict; intent_id: number | null; org_id: string | null }[]
+      }
+      /** what becomes of each organization of an account when it is erased — see 0038 */
+      erasure_plan: {
+        Args: { p_account: string }
+        Returns: { org_id: string; fate: ErasureFate }[]
+      }
+      /** the account's organizations erased as the confirmed plan says, in one transaction — see 0038 */
+      erase_account: {
+        Args: { p_account: string; p_erase: string[] }
+        Returns: { erased: string[]; left: string[] }
       }
     }
     Enums: Record<string, never>

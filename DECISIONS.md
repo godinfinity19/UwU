@@ -3712,7 +3712,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Status: accepted — built on `claude/new-vision-rust` within the owner's standing word of 2026-12-20 on code
   decisions, on the recommended option of the card on `PRD-61` while he has not answered it; not deployed, and
   migration `0038` reaches production only with his word (`OWNER_TASKS` د-٦٨). The first of three slices of `PRD-61`;
-  closes `W-228` (`CL-215`) and `BUG-66` (`CL-216`).
+  closes `W-228` (`CL-215`) and `BUG-66` (`CL-216`). Amended twice the same day by the second slice (ADR-196), before
+  `0038` was applied anywhere: decisions 1 to 3 below say what changed and why.
 - Context: the data-deletion page and the privacy policy promise that "Delete my account" erases the account and all
   of its data within 30 days. Measured on the SQL harness with every migration, the database refused every way to do
   it: deleting an organization with an owner fell into the last-owner guard (`P0001`, 0013 §10), because the deletion
@@ -3726,19 +3727,29 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   1. **One plan decides each organization's fate** (`erasure_plan(account)`, a SECURITY DEFINER function for the
      server alone): `erase` when the account is its only member; `leave` when another owner stays, or when the
      account owns nothing there; `refuse` while the account is the last owner of an organization others use, until
-     they hand it on. A person's organizations are not theirs to take from the others in them.
+     they hand it on; `held` while an organization of the account alone keeps a record kept for good (a grant event,
+     Rust Ops' allocation or dispatch), until the owner decides what an erased organization keeps. A person's
+     organizations are not theirs to take from the others in them. (`held` was added by the second slice: the first
+     draft planned such an organization `erase`, and its erasure fell on the record's key only at the end, after
+     everything outside the database had been let go. Each of the three tables is read only where it exists, so
+     `0038` still needs none of `0033` to `0037`.)
   2. **The erasure acts on the plan its caller was shown, and only then** (`erase_account(account, organizations)`):
      it locks the account's organizations `for update`, in the order of their ids, and reads the plan again; it
-     refuses with `object_in_use` while anything is refused; with `invalid_parameter_value` when the organizations it
+     refuses with `object_in_use` while anything is refused; with `restrict_violation` while anything is held, before
+     anything is deleted; with `invalid_parameter_value` when the organizations it
      was asked to erase are not the ones the plan erases now (a compare-and-set: a person who joined since makes it
      an organization to leave, not to erase); and with `object_not_in_prerequisite_state`, naming them, while an
      organization to erase holds something that reaches outside the database: a publishing account, an engine
      connection, a server that is not `retired`, a clip's file in storage. Those go first through the product's own
      paths, which revoke our access at the platform and delete the files (slice 2).
-  3. **It deletes in a fixed order inside one transaction:** the account's profile, the 21 refusing tables by name
-     (every key between them deletes or forgets, so their order is free), the organizations (the other tables go by
-     cascade), then the account's memberships of the organizations it leaves. A record kept for good still refuses
-     the organization's deletion (`restrict_violation`), and then nothing changes.
+  3. **It deletes in a fixed order inside one transaction:** the 21 refusing tables by name (every key between them
+     deletes or forgets, so their order is free), the organizations (the other tables go by cascade), then the
+     account's memberships of the organizations it leaves. The key of a record kept for good still refuses the
+     organization's deletion (`restrict_violation`), the last line behind the plan's `held`, and then nothing
+     changes. The account's profile stays, forgetting an erased
+     organization, and goes with the account (amended the same day, before `0038` was applied anywhere: the first
+     draft deleted it here, and an erasure run again after its last step failed could no longer find the account by
+     its address).
   4. **The guard takes the organization's row lock** (`for no key update`, which a key check's `for key share` does
      not wait for) before it counts the owners, so owners leave one at a time; and when the organization's row is
      gone, the cascade of its own deletion, it lets the membership go.
@@ -3765,15 +3776,78 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - **Erasing an organization the person is last owner of, with its other members:** their workspace would vanish by
     another person's request.
 - Consequences: an account the plan allows is erased with every row of the organizations it held alone, and leaves
-  the others with their owners and rows (15 tests on the SQL harness in `erase-account.test.ts`, three of them
-  holding the keys to the lists; 4 in `last-owner.test.ts`; 4 for the owner's check, `after-0038.sql`). Two owners who leave at once, an owner who leaves while
+  the others with their owners and rows (16 tests on the SQL harness in `erase-account.test.ts`, three of them
+  holding the keys to the lists and one erasing an account before the tables kept for good exist; 4 in
+  `last-owner.test.ts`; 5 for the owner's check, `after-0038.sql`, whose six columns name the earlier drafts). Two owners who leave at once, an owner who leaves while
   the other's account is erased, and a member who joins while the account is erased each end with one side refused
   and the organization still owned, never without an owner and never erased with someone else in it (races K, L and
   M on PostgreSQL 16). Of 47 guards broken once (45 in the migration, the two locks in the races), 44 turned a test
   red, one only after a test was added for it (`m.role <> 'owner'`, against an organization with no owner); the
   other three change no behaviour: the `idea_platforms` delete, whose rows go by cascade from `ideas`, and the two
-  `grant execute … to service_role`, which Supabase's default privileges already give (`ME-273`). What stays open: a person may join and leave an
+  `grant execute … to service_role`, which Supabase's default privileges already give (`ME-273`); the second
+  slice's 7 broken guards on `held` (each table read, the guard on a table not there, the plan's `held`, the
+  refusal before anything) each turned a test red. What stays open: a person may join and leave an
   organization inside the erasure's window without being seen (the lock is taken on the organizations the account
-  belongs to when it starts, and that person leaves no row behind); an organization with grant records cannot be
-  erased until the owner decides what a paid record's erasure means; invitations sent to the person's address in
-  other organizations stay (an owner question in `PRD-61`); and nothing calls these doors until slice 2.
+  belongs to when it starts, and that person leaves no row behind); an organization with grant records, or with an
+  allocation of Rust Ops, is `held` until the owner decides what a paid record's erasure means; invitations sent to
+  the person's address in other organizations stay (an owner question in `PRD-61`); and only the server's erasure
+  calls these doors (ADR-196), which nothing reaches until the third slice's tool.
+
+## ADR-196: An account's erasure lets go of the outside through the product's own doors, then the database, then Auth
+- Date: 2026-12-21
+- Status: accepted — built on `claude/new-vision-rust` within the owner's standing word of 2026-12-20 on code
+  decisions, on the recommended option of the card on `PRD-61` while he has not answered it; not deployed, and nothing
+  reaches it until the third slice's tool on `/platform`. The second of three slices of `PRD-61`; amends ADR-195.
+- Context: ADR-195's `erase_account` refuses while an organization to erase still holds what reaches outside the
+  database (a publishing account, an engine connection, a server that is not retired, a clip's file in storage),
+  because deleting a row revokes no grant at a platform and deletes no file in a bucket. The product already had a
+  door for each: Disconnect revokes the grant and lets the covers its waiting publications kept go, and Remove deletes
+  an engine connection and the covers of its runs' waiting publications. The erasure has to go through them, with no
+  parallel path beside them, and a run cut anywhere has to be finishable.
+- Decision:
+  1. **One module runs it** (`lib/org/erasure.ts`): `planErasure(who)` finds the account by its id at Auth, or by the
+     address its profile kept at sign-up (Auth's admin API lists accounts with no filter by address), and answers the
+     plan with what each organization to erase still holds; `eraseAccount({ account, erase })` acts on the
+     organizations the administrator was shown.
+  2. **A saga run forward and never compensated:** what it lets go of is what the person asked to have gone. It reads
+     the plan again and stops before anything moves while the plan refuses or holds an organization, names other
+     organizations to erase than the confirmed ones, or an organization to erase has a server that is not retired (a
+     server ends by its own path, ADR-190, never as a side effect here). Then, for each organization: its publishing
+     accounts through `disconnectPublishingAccount` (`lib/publishing/disconnect.ts`, the Disconnect button's door),
+     its engines through `removeConnection` (`lib/engines/removal.ts`, the Remove button's), its clip files deleted
+     from the bucket and forgotten by their clips, a read of a thousand at a time. Then `erase_account`, then
+     `auth.admin.deleteUser`, which takes the profile.
+  3. **Each step reads what is left and goes on from it:** an account or engine already gone is gone (`err.notFound`),
+     an account Auth no longer has is deleted (404), so a run stopped by any failure is finished by planning it again
+     and running what the plan now says: the same organizations until the database has erased them, none after, when
+     only the account is left. Two runs at once let go of each thing once and erase once (the database's locks stop
+     the second). No write is sent twice under a step: a write leaves once (ADR-193), and running the erasure again
+     is its retry.
+  4. **Every line the erasure writes in a run names its job and the account's id, the line of a read that failed
+     under it too**, a plan's lines name the account it plans, none names its address, and a failure reaches Sentry
+     with its step and without the account (`account.erasure`). The doors it goes through write their own lines, as
+     they do for their buttons, without the job.
+- Alternatives considered:
+  - **The database first, then the outside:** the rows that hold the tokens to revoke and the keys of the files would
+    be gone, and the grants and files with them out of anyone's reach.
+  - **Compensating a later failure by putting back what was let go:** a revoked grant cannot be put back, and the
+    person asked for all of it to go.
+  - **A dry-run flag on `eraseAccount`:** `planErasure` is the dry run, and a second mode doubles every path.
+  - **The disconnects copied into the erasure:** two doors for one effect drift apart; Disconnect and Remove became
+    one function each, called by their buttons and by the erasure.
+  - **A queued run (a Queue consumer and its dead-letter queue) instead of the administrator's request:** an erasure
+    is rare and run by hand, its reads are bounded (a thousand rows each, twenty reads of files a column), and the
+    administrator reads its outcome where they pressed; a queue would add a consumer, a dead letter and a place to read
+    the outcome for one person's button. A saga coordinated by messages is the pattern's usual form; this one is
+    called and answered, and running it again is its recovery.
+- Consequences: 32 tests in `erasure.test.ts` on the fake Supabase, its database played by stubs that keep 0038's
+  contract; 4 in `disconnect.test.ts`; 2 more in the engines' actions tests. 55 guards of the erasure broken once, 5 of
+  the removal and 4 of the disconnect: every one turned a test red but one, which changes no behaviour (the disconnect
+  passes a failure on before reading its platform, which a failure does not have, and the type checker needs the
+  line). Reviewed before its commit with the `saga-orchestration` skill, loaded late (`ME-288`): two read failures
+  under a run were logged without its job, and "finished by running it again" did not say that the order is planned
+  again; both fixed, the first red first. Each step's calls end within their own limits: a platform's revoke in 15
+  seconds (`platformCall`), Supabase's when Supabase answers, since no time limit of ours is set on them (`W-250`). Disconnect now answers the disconnect it did when a platform's revoke throws after the row is gone; it
+  answered an error before. `types/db.ts` types the clip era's `clips` by its file columns alone, and 0038's two
+  functions. What stays open: the tool (the third slice), the owner's two questions in `PRD-61`, an address changed
+  at Auth after sign-up, which finds the account only by its id (`W-249`), and nothing of it has run on a real Supabase.

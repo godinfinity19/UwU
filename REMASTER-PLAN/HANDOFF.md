@@ -60,10 +60,18 @@
 >   account, an engine, a server not retired, a clip's file), then deletes in a fixed order (ADR-195). The guard lets
 >   an organization's own deletion take its owners and takes the organization's lock, so two owners can no longer
 >   leave at once (`W-228` → `CL-215`, `BUG-66` → `CL-216`; races K, L, M); a profile forgets an erased organization.
-> - **Next task:** `PRD-61`'s second slice: a server action for platform administrators that finds the person by
->   address, disconnects their publishing accounts and engines through the product's own paths, deletes their kept
->   covers and clip files, calls `erase_account` with the plan it showed, then `auth.admin.deleteUser`, each step in
->   the log under one job id; then the `/platform` tool with `ui:check`. On the Rust Ops side, `W-245` (past about 750 allocations the
+> - **Since (13:38 Cairo):** `PRD-61`'s second slice (ADR-196, ADR-195 and `0038` amended before they were applied
+>   anywhere): `lib/org/erasure.ts` plans an account's erasure (by its id at Auth or the address its profile kept,
+>   `W-249`) and runs it as a saga run forward: the plan read again, each organization's publishing accounts through
+>   `disconnectPublishingAccount` and engines through `removeConnection` (the buttons' own doors, now one function
+>   each), its clip files, then `erase_account`, then Auth. A failed run is planned and run again; every line of a run
+>   names its job and the account. An organization of the account alone with records kept for good is `held`, and
+>   `erase_account` refuses it with `restrict_violation` before anything moves. Reviewed with `saga-orchestration`
+>   (`ME-288`, `W-250`).
+> - **Next task:** `PRD-61`'s third slice: the `/platform` tool for platform administrators (server actions over
+>   `planErasure` and `eraseAccount`, its words in `lib/platform/copy.ts`, a confirm that sends the plan it showed and
+>   says a failed run is planned again; load the four UI skills first; `ui:check` with its dialog in `DIALOGS`). On
+>   the Rust Ops side, `W-245` (past about 750 allocations the
 >   recheck stretches). `W-229` waits on a slice of the workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
 >   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).

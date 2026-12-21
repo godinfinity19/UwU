@@ -10,6 +10,10 @@ with doors (fn) as (
   select to_regprocedure('public.erase_account(uuid, uuid[])')
 ), guard (src) as (
   select p.prosrc from pg_proc p where p.oid = to_regprocedure('public.guard_last_owner()')
+), plan (src) as (
+  select p.prosrc from pg_proc p where p.oid = to_regprocedure('public.erasure_plan(uuid)')
+), erasure (src) as (
+  select p.prosrc from pg_proc p where p.oid = to_regprocedure('public.erase_account(uuid, uuid[])')
 )
 select
   coalesce((select position('for no key update' in src) > 0 and position('if not found' in src) > 0 from guard), false)
@@ -27,4 +31,9 @@ select
         and not has_function_privilege('authenticated', d.fn, 'execute')
         and has_function_privilege('service_role', d.fn, 'execute'))
       from doors d where d.fn is not null), false)
-    as "only the server calls the erasure's doors";
+    as "only the server calls the erasure's doors",
+  coalesce((select position('''held''' in plan.src) > 0 from plan), false)
+    and coalesce((select position('restrict_violation' in erasure.src) > 0 from erasure), false)
+    as "an organization keeping records kept for good is held",
+  coalesce((select position('public.profiles' in erasure.src) = 0 from erasure), false)
+    as "the account's profile goes with the account";

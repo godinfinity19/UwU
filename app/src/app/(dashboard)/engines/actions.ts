@@ -8,13 +8,12 @@ import { fail, isFailure, ok, readFailed, saveFailed, succeed, type ActionResult
 import { encryptSecret } from '@/lib/crypto/encryption';
 import { baseUrlRefusalKey, engineFor, type EngineProbe, type EngineResult } from '@/lib/engines';
 import { probeRecord } from '@/lib/engines/probe-record';
+import { removeConnection } from '@/lib/engines/removal';
 import { ENGINE_ORDER, ENGINE_REGISTRY, type EngineId } from '@/lib/engines/registry';
 import { publishLive } from '@/lib/live/publish';
 import { assertPublicHttpUrl, urlRefusalKey } from '@/lib/net/safe-url';
-import { letLeavingCoversGo } from '@/lib/publishing/kept-covers';
 import { leavingWithConnection } from '@/lib/publishing/leaving';
 import type { Leaving } from '@/lib/publishing/leaving-words';
-import { unendedOfConnection } from '@/lib/publishing/publications';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import { oneLine } from '@/lib/text';
@@ -232,11 +231,6 @@ export async function replaceEngineKey(_prev: ActionState, formData: FormData): 
 }
 
 /**
- * Remove a connection and, through the cascade, its installs, its synced runs and their publications. A cover kept for
- * a publication that had not ended is not a row that could follow: which of them wait is read first, and their covers
- * are let go once the connection is gone (ADR-151).
- */
-/**
  * What removing a connection takes with it, for its window to say before anyone presses (W-170): the publications of
  * its runs waiting here, which it cancels, and those a platform holds for later, which still go out. Reads only.
  */
@@ -249,6 +243,7 @@ export async function readConnectionLeaving(connectionId: string): Promise<Actio
   return isFailure(leaving) ? leaving : ok(leaving);
 }
 
+/** Remove a connection, with what the cascade takes and the covers its waiting publications kept (`removeConnection`). */
 export async function removeEngineConnection(connectionId: string): Promise<ActionResult> {
   const s = await session('engines.manage');
   if (isFailure(s)) return s;
@@ -256,16 +251,8 @@ export async function removeEngineConnection(connectionId: string): Promise<Acti
   const id = z.string().uuid().safeParse(connectionId);
   if (!id.success) return fail('err.invalid');
 
-  const waiting = await unendedOfConnection(s.orgId, id.data);
-  const db = createSupabaseAdminClient();
-  const { error, count } = await db
-    .from('engine_connections')
-    .delete({ count: 'exact' })
-    .eq('org_id', s.orgId)
-    .eq('id', id.data);
-  if (error) return saveFailed(error);
-  if (!count) return fail('err.notFound');
-  await letLeavingCoversGo(s.orgId, isFailure(waiting) ? null : waiting, `engine connection ${id.data}`);
+  const removed = await removeConnection(s.orgId, id.data);
+  if (removed !== true) return removed;
   await publishLive(s.orgId, 'connections');
 
   revalidatePath('/engines');

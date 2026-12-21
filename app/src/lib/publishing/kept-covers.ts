@@ -136,7 +136,7 @@ export async function keptCoversOf(orgId: string, max: number): Promise<readonly
 }
 
 /** The most objects Supabase Storage removes in one call (its guide "Delete Objects", read 2026-12-09). */
-const LET_GO_AT_ONCE = 1000;
+export const LET_GO_AT_ONCE = 1000;
 
 /** What a log line says stayed behind: one cover by where it waits, or how many. */
 const leftBehind = (paths: readonly string[]): string => (paths.length === 1 ? `the cover ${paths[0]} was not let go` : `${paths.length} covers were not let go`);

@@ -428,16 +428,18 @@ describe('the owner’s check after 0038, an account erased as the data-deletion
   const ERASE = 'public.erase_account(uuid, uuid[])'
   const GUARD = "0038 owners leave one at a time, and go with their organization"
   const PROFILE = 'a profile forgets an organization that is erased'
+  const HELD = 'an organization keeping records kept for good is held'
+  const PROFILE_STAYS = "the account's profile goes with the account"
 
   it('reads true in every column once 0038 has run', async () => {
     const verdict = await verdictOf(async () => undefined)
-    expect(Object.values(verdict)).toHaveLength(4)
+    expect(Object.values(verdict)).toHaveLength(6)
     expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
   }, 60_000)
 
   it('reads false in every column, and fails on nothing, before 0038 has run', async () => {
     const verdict = await verdictOf(async () => undefined, '0037_org_request_key.sql')
-    expect(Object.values(verdict)).toHaveLength(4)
+    expect(Object.values(verdict)).toHaveLength(6)
     expect(Object.values(verdict).every((value) => value === false)).toBe(true)
   }, 60_000)
 
@@ -455,6 +457,20 @@ describe('the owner’s check after 0038, an account erased as the data-deletion
     const pinned = await verdictOf((db) => db.exec('alter table public.profiles alter column org_id set not null'))
     expect(pinned[PROFILE]).toBe(false)
   }, 180_000)
+
+  it('names an earlier draft: a plan that holds nothing, and an erasure that deletes the profile itself', async () => {
+    const holdsNothing = await verdictOf((db) =>
+      db.exec(`create or replace function ${PLAN.replace('(uuid)', '(p_account uuid)')} returns table (org_id uuid, fate text)
+        language plpgsql stable security definer set search_path = '' as $$ begin return; end $$`),
+    )
+    expect(holdsNothing[HELD]).toBe(false)
+    const deletesProfile = await verdictOf((db) =>
+      db.exec(`create or replace function public.erase_account(p_account uuid, p_erase uuid[]) returns jsonb
+        language plpgsql security definer set search_path = '' as $$
+        begin delete from public.profiles p where p.user_id = p_account; return '{}'::jsonb; end $$`),
+    )
+    expect(deletesProfile[PROFILE_STAYS]).toBe(false)
+  }, 120_000)
 
   it('names a door that runs as its caller, that a person may call, or that the server may not', async () => {
     const invoker = await verdictOf((db) => db.exec(`alter function ${ERASE} security invoker`))

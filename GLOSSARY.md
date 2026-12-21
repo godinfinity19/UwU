@@ -27,7 +27,7 @@ A person's sign-in to the control plane. One account can be a member of several 
 _Avoid_: user, profile, login
 
 **Erasure**:
-What a person asks for with "Delete my account": the account goes, with every organization it alone is a member of. An organization others share is left to them, and one whose last owner the account is waits until another member owns it.
+What a person asks for with "Delete my account": the account goes, with every organization it alone is a member of. An organization others share is left to them, and one whose last owner the account is waits until another member owns it. One of its own that keeps a record kept for good, such as rights it was granted, is held until the owner decides what an erased organization keeps.
 _Avoid_: wipe, reset (those belong to a server's return to managed mode), purge
 
 **Platform administrator**:

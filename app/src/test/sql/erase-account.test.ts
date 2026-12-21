@@ -5,10 +5,11 @@ import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, type
 
 /**
  * An account erased as the data-deletion page promises (0038, PRD-61). One plan says what becomes of each organization
- * the account belongs to: erased when it is theirs alone, left when another owner stays or they own nothing there,
- * refused while they are the last owner of one others use. `erase_account` acts on that plan only when the plan still
- * erases exactly the organizations its caller was shown, and only once what reaches outside the database has been
- * disconnected by the product's own paths. The account itself is the server's next step, through Supabase's API.
+ * the account belongs to: erased when it is theirs alone, held while one of theirs alone keeps records kept for good,
+ * left when another owner stays or they own nothing there, refused while they are the last owner of one others use.
+ * `erase_account` acts on that plan only when nothing in it is held or refused, when the plan still erases exactly the
+ * organizations its caller was shown, and only once what reaches outside the database has been disconnected by the
+ * product's own paths. The account itself is the server's next step, through Supabase's API.
  */
 
 const PERMISSION_DENIED = '42501'
@@ -47,10 +48,7 @@ const REFUSING: readonly (readonly [table: string, insert: string])[] = [
   ['usage_lines', `insert into public.usage_lines (org_id, label) values ($1, 'Model calls')`],
 ]
 
-/** Records an organization's deletion is refused for on purpose: rights granted and Rust Ops' journal (ADR-180, ADR-189). */
-const KEPT_FOR_GOOD = ['grant_events', 'ops_allocations', 'ops_dispatches'] as const
-
-type Fate = 'erase' | 'leave' | 'refuse'
+type Fate = 'erase' | 'held' | 'leave' | 'refuse'
 type Erased = { readonly erased: readonly string[]; readonly left: readonly string[] }
 
 let db: PGlite
@@ -93,18 +91,61 @@ const tryErase = (user: TestUser | null, orgs: readonly string[] | null) =>
 
 const sorted = (ids: readonly string[]): string[] => [...ids].sort()
 
+/** A server of the organization that Rust Ops has allocated (0033), retired, so that only the record holds the organization. */
+async function allocate(org: string): Promise<string> {
+  const { rows } = await db.query<{ id: string }>(
+    `insert into public.managed_servers (org_id, provider, status) values ($1, 'contabo', 'retired') returning id`,
+    [org],
+  )
+  const server = rows[0]?.id ?? ''
+  await db.query('insert into public.ops_allocations (server_id, org_id) values ($1, $2)', [server, org])
+  return server
+}
+
+/**
+ * Records an organization's deletion is refused for on purpose, and one of each made for an organization: rights granted
+ * and Rust Ops' journal (ADR-180, ADR-189, ADR-190). A dispatch is made under another organization's allocation, so the
+ * plan is seen to read the dispatches themselves.
+ */
+const KEPT_FOR_GOOD: Readonly<Record<'grant_events' | 'ops_allocations' | 'ops_dispatches', (org: string) => Promise<unknown>>> = {
+  grant_events: (org) =>
+    db.query(`insert into public.grant_events (org_id, key, grant_id, kind, body) values ($1, $2, $2, 'granted', '{"source": "test"}')`, [
+      org,
+      `grant-${org}`,
+    ]),
+  ops_allocations: allocate,
+  ops_dispatches: async (org) => {
+    const { rows: made } = await db.query<{ id: string }>(`insert into public.organizations (name, slug) values ('Elsewhere', $1) returning id`, [
+      `elsewhere-${org.slice(0, 8)}`,
+    ])
+    const elsewhere = made[0]?.id ?? ''
+    const server = await allocate(elsewhere)
+    const { rows } = await db.query<{ id: string }>(
+      `insert into public.ops_intents (org_id, server_id, generation, kind, attempt, holder, leased_until)
+       values ($1, $2, 1, 'create', 1, 'test', now()) returning id`,
+      [elsewhere, server],
+    )
+    return db.query('insert into public.ops_dispatches (intent_id, org_id) values ($1, $2)', [rows[0]?.id, org])
+  },
+}
+
 describe('an account erased (0038, PRD-61)', () => {
   beforeAll(async () => {
     db = await freshDatabase()
   }, 60_000)
   afterAll(async () => db.close())
 
-  it('plans each of its organizations: erased when theirs alone, left when another owner stays or they own nothing there, refused while they are the last owner of one others use', async () => {
+  it('plans each of its organizations: erased when theirs alone, held while one of theirs alone keeps a record kept for good, left when another owner stays or they own nothing there, refused while they are the last owner of one others use', async () => {
     const alice = await createUser(db, 'alice@plan.example.com', 'Alice')
     const bob = await createUser(db, 'bob@plan.example.com', 'Bob')
     const carol = await createUser(db, 'carol@plan.example.com', 'Carol')
     const dave = await createUser(db, 'dave@plan.example.com', 'Dave')
     const alone = await signUpOrganizationOf(alice)
+    const kept = await asServiceRole(db, async () => {
+      const { rows } = await db.query<{ id: string }>(`select public.provision_org('Kept', 'kept-plan', $1) as id`, [alice.id])
+      return rows[0]?.id ?? ''
+    })
+    await KEPT_FOR_GOOD.grant_events(kept)
     const asMember = await signUpOrganizationOf(bob)
     const withOwner = await signUpOrganizationOf(carol)
     const shared = await signUpOrganizationOf(dave)
@@ -122,6 +163,7 @@ describe('an account erased (0038, PRD-61)', () => {
     expect(await planOf(alice)).toEqual(
       new Map<string, Fate>([
         [alone, 'erase'],
+        [kept, 'held'],
         [asMember, 'leave'],
         [withOwner, 'leave'],
         [shared, 'refuse'],
@@ -145,12 +187,11 @@ describe('an account erased (0038, PRD-61)', () => {
     expect(await count('public.organizations where id = $1', [hers])).toBe(0)
     expect(Object.values(await rowsOf(hers)).every((n) => n === 0)).toBe(true)
     expect(await count('public.memberships where org_id = $1', [hers])).toBe(0)
-    expect(await count('public.profiles where user_id = $1', [erin.id])).toBe(0)
     expect(await rowsOf(his)).toEqual(before)
     expect(await count('auth.users where id = $1', [erin.id])).toBe(1)
   })
 
-  it('lets the account itself go once it is erased, and what it left behind elsewhere stays without its name', async () => {
+  it('keeps the account’s profile, without the organization, until the account itself goes; what it left elsewhere stays without its name', async () => {
     const nora = await createUser(db, 'nora@account.example.com', 'Nora')
     const omar = await createUser(db, 'omar@account.example.com', 'Omar')
     const hers = await signUpOrganizationOf(nora)
@@ -160,7 +201,12 @@ describe('an account erased (0038, PRD-61)', () => {
 
     await erase(nora, [hers])
 
+    // The profile is how the server finds the account again by its address, if the erasure is run once more before the
+    // account goes; it leaves with the account.
+    const profile = await db.query<{ org_id: string | null }>('select org_id from public.profiles where user_id = $1', [nora.id])
+    expect(profile.rows).toEqual([{ org_id: null }])
     expect(await attempt(db, 'delete from auth.users where id = $1', [nora.id])).toMatchObject({ ok: true, rows: 1 })
+    expect(await count('public.profiles where user_id = $1', [nora.id])).toBe(0)
     const { rows } = await db.query<{ invited_by: string | null }>(`select invited_by from public.invitations where token = 'nora-invites-pat'`)
     expect(rows).toEqual([{ invited_by: null }])
   })
@@ -262,19 +308,21 @@ describe('an account erased (0038, PRD-61)', () => {
     expect(await count('public.managed_servers where org_id = $1', [hers])).toBe(0)
   })
 
-  it('refuses an organization that holds records kept for good, and changes nothing', async () => {
-    const quinn = await createUser(db, 'quinn@kept.example.com', 'Quinn')
-    const hers = await signUpOrganizationOf(quinn)
-    await db.query(
-      `insert into public.grant_events (org_id, key, grant_id, kind, body) values ($1, 'grant-1', 'grant-1', 'granted', '{"source": "test"}')`,
-      [hers],
-    )
+  it('holds an organization of theirs alone that keeps a record kept for good in any such table, refuses it named or not, and changes nothing', async () => {
+    // Held before anything else is let go of: a disconnect outside the database for an erasure that will refuse cannot
+    // be taken back.
+    for (const [table, keep] of Object.entries(KEPT_FOR_GOOD)) {
+      const quinn = await createUser(db, `quinn@${table.replaceAll('_', '-')}.example.com`, 'Quinn')
+      const hers = await signUpOrganizationOf(quinn)
+      await keep(hers)
 
-    expect(await tryErase(quinn, [hers])).toMatchObject({ ok: false, code: KEPT })
+      expect(await planOf(quinn), table).toEqual(new Map<string, Fate>([[hers, 'held']]))
+      expect(await tryErase(quinn, [hers]), table).toMatchObject({ ok: false, code: KEPT })
+      expect(await tryErase(quinn, []), table).toMatchObject({ ok: false, code: KEPT })
 
-    expect(await count('public.organizations where id = $1', [hers])).toBe(1)
-    expect(await count('public.profiles where user_id = $1', [quinn.id])).toBe(1)
-    expect(await count('public.memberships where user_id = $1', [quinn.id])).toBe(1)
+      expect(await count('public.organizations where id = $1', [hers]), table).toBe(1)
+      expect(await count('public.memberships where user_id = $1', [quinn.id]), table).toBe(1)
+    }
   })
 
   it('asks for an account, and for the organizations to erase', async () => {
@@ -305,6 +353,22 @@ describe('an account erased (0038, PRD-61)', () => {
   })
 })
 
+describe('an account erased before the records kept for good are there (0038 needs none of 0033 to 0037)', () => {
+  beforeAll(async () => {
+    db = await freshDatabase()
+    await db.query('drop table public.grant_events, public.ops_dispatches, public.ops_allocations cascade')
+  }, 60_000)
+  afterAll(async () => db.close())
+
+  it('plans and erases with none of their tables', async () => {
+    const tess = await createUser(db, 'tess@early.example.com', 'Tess')
+    const hers = await signUpOrganizationOf(tess)
+
+    expect(await planOf(tess)).toEqual(new Map<string, Fate>([[hers, 'erase']]))
+    expect(await erase(tess, [hers])).toEqual({ erased: [hers], left: [] })
+  })
+})
+
 describe('what refuses an organization’s deletion', () => {
   beforeAll(async () => {
     db = await freshDatabase()
@@ -316,7 +380,7 @@ describe('what refuses an organization’s deletion', () => {
       `select distinct c.conrelid::regclass::text as table from pg_constraint c
         where c.contype = 'f' and c.confrelid = 'public.organizations'::regclass and c.confdeltype in ('a', 'r')`,
     )
-    expect(sorted(rows.map((row) => row.table))).toEqual(sorted([...REFUSING.map(([table]) => table), ...KEPT_FOR_GOOD]))
+    expect(sorted(rows.map((row) => row.table))).toEqual(sorted([...REFUSING.map(([table]) => table), ...Object.keys(KEPT_FOR_GOOD)]))
   })
 
   it('is let go of by every key into a table erased by name', async () => {
