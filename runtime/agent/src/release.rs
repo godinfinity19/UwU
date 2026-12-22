@@ -13,8 +13,8 @@ const DIGEST_HEX_LEN: usize = 64;
 const HEADER: &str = "uwu-release 1";
 /// An optional field left out.
 const NONE: &str = "-";
-/// The longest manifest the agent reads. Its fields at their longest take 410 bytes and an action at most 22, so this
-/// holds 167 actions, where installing and restarting all three components takes 6.
+/// The longest manifest the agent reads. Its fields at their longest take 440 bytes and an action at most 22, so this
+/// holds 166 actions, where installing and restarting all three components takes 6.
 pub(crate) const MANIFEST_MAX: usize = 4096;
 
 /// A text that is not in the field's alphabet.
@@ -73,6 +73,12 @@ impl ServerId {
 /// The management generation the release was issued under: the same fencing token Rust Ops keeps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Generation(pub u64);
+
+/// A signed release's place among all the releases of its server, whatever their generation. The signer gives each
+/// manifest it signs for a server the next number and gives none twice, so of two signed manifests the newer is known;
+/// going back to an older version is a new release with a number of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Sequence(pub u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Version(pub u32, pub u32, pub u32);
@@ -151,6 +157,7 @@ pub struct Manifest {
     pub release: ReleaseId,
     pub target: ServerId,
     pub generation: Generation,
+    pub sequence: Sequence,
     /// Milliseconds since the epoch; a release is begun only before it.
     pub expires_at_ms: u64,
     pub digest: Digest,
@@ -167,10 +174,11 @@ impl Manifest {
         let below = self.agent.below.map_or_else(|| NONE.to_owned(), |v| v.to_string());
         let rollback = self.rollback.as_ref().map_or(NONE, ReleaseId::as_str);
         let mut text = format!(
-            "{HEADER}\nrelease {}\ntarget {}\ngeneration {}\nexpires {}\ndigest {}\nagent {} {}\nrollback {}\n",
+            "{HEADER}\nrelease {}\ntarget {}\ngeneration {}\nsequence {}\nexpires {}\ndigest {}\nagent {} {}\nrollback {}\n",
             self.release.as_str(),
             self.target.as_str(),
             self.generation.0,
+            self.sequence.0,
             self.expires_at_ms,
             self.digest.0,
             self.agent.from,
@@ -202,6 +210,7 @@ impl Manifest {
         let release = ReleaseId::parse(field("release")?)?;
         let target = ServerId::parse(field("target")?)?;
         let generation = Generation(number(field("generation")?)?);
+        let sequence = Sequence(number(field("sequence")?)?);
         let expires_at_ms = number(field("expires")?)?;
         let digest = Digest::from_hex(field("digest")?)?;
         let agent = compat(field("agent")?)?;
@@ -211,6 +220,7 @@ impl Manifest {
             release,
             target,
             generation,
+            sequence,
             expires_at_ms,
             digest,
             agent,

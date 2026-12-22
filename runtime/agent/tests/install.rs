@@ -5,10 +5,17 @@
 mod common;
 
 use common::{manifest, release, verified};
-use uwu_agent::{next_step, Action, Component, Entry, Manifest, Next};
+use uwu_agent::{next_step, Action, Component, Entry, Manifest, Next, Sequence};
+
+fn begun_as(id: &str, sequence: u64) -> Entry {
+    Entry::Begun {
+        release: release(id),
+        sequence: Sequence(sequence),
+    }
+}
 
 fn begun() -> Entry {
-    Entry::Begun(release("2026.12.20-1"))
+    begun_as("2026.12.20-1", 7)
 }
 
 fn done(step: u16) -> Entry {
@@ -84,7 +91,7 @@ fn hands_an_unhealthy_release_with_nothing_to_roll_back_to_a_person() {
 #[test]
 fn waits_for_a_release_left_half_applied_before_beginning_another() {
     let earlier = vec![
-        Entry::Begun(release("2026.12.01-2")),
+        begun_as("2026.12.01-2", 6),
         Entry::StepDone {
             release: release("2026.12.01-2"),
             step: 0,
@@ -98,10 +105,7 @@ fn waits_for_a_release_left_half_applied_before_beginning_another() {
 
 #[test]
 fn begins_a_new_release_once_the_last_one_is_settled() {
-    let settled = vec![
-        Entry::Begun(release("2026.12.01-2")),
-        Entry::Healthy(release("2026.12.01-2")),
-    ];
+    let settled = vec![begun_as("2026.12.01-2", 6), Entry::Healthy(release("2026.12.01-2"))];
     assert_eq!(next_step(&verified(&manifest()), &settled), Next::Begin);
 }
 
@@ -111,4 +115,79 @@ fn hands_a_journal_that_skipped_a_step_to_a_person() {
         next_step(&verified(&manifest()), &[begun(), done(0), done(2)]),
         Next::NeedsReview
     );
+}
+
+/// A signature holds for as long as the release is valid, so an older one still in its day arrives looking as good as the
+/// newer one the host already runs.
+#[test]
+fn refuses_an_older_release_once_a_newer_one_was_begun() {
+    let newer = release("2026.12.21-1");
+    let mut journal = vec![begun(), Entry::Healthy(release("2026.12.20-1"))];
+    journal.push(begun_as("2026.12.21-1", 8));
+    let superseded = Next::Superseded(newer.clone());
+    assert_eq!(next_step(&verified(&manifest()), &journal), superseded, "half applied");
+    journal.push(Entry::Healthy(newer));
+    assert_eq!(next_step(&verified(&manifest()), &journal), superseded, "applied");
+
+    let never_seen = [journal[2].clone(), journal[3].clone()];
+    assert_eq!(
+        next_step(&verified(&manifest()), &never_seen),
+        superseded,
+        "never begun here"
+    );
+}
+
+#[test]
+fn goes_back_to_an_older_version_as_a_new_release_with_its_own_number() {
+    let journal = [
+        begun(),
+        Entry::Healthy(release("2026.12.20-1")),
+        begun_as("2026.12.21-1", 8),
+        Entry::Healthy(release("2026.12.21-1")),
+    ];
+    let back = Manifest {
+        sequence: Sequence(9),
+        ..manifest()
+    };
+    assert_eq!(next_step(&verified(&back), &journal), Next::Begin);
+}
+
+/// The steps the journal counts belong to the manifest that began them; one signed again may hold others.
+#[test]
+fn finishes_a_half_applied_release_only_by_the_manifest_that_began_it() {
+    let signed_again = Manifest {
+        sequence: Sequence(8),
+        ..manifest()
+    };
+    assert_eq!(
+        next_step(&verified(&signed_again), &[begun(), done(0)]),
+        Next::Busy(release("2026.12.20-1"))
+    );
+}
+
+#[test]
+fn hands_one_number_given_to_two_releases_to_a_person() {
+    let other = [begun_as("2026.12.20-2", 7), Entry::Healthy(release("2026.12.20-2"))];
+    assert_eq!(next_step(&verified(&manifest()), &other), Next::NeedsReview);
+}
+
+#[test]
+fn hands_a_journal_whose_numbers_go_back_or_repeat_to_a_person() {
+    let newest = Manifest {
+        sequence: Sequence(9),
+        ..manifest()
+    };
+    for second in [6, 7] {
+        let journal = [
+            begun(),
+            Entry::Healthy(release("2026.12.20-1")),
+            begun_as("2026.12.21-1", second),
+            Entry::Healthy(release("2026.12.21-1")),
+        ];
+        assert_eq!(
+            next_step(&verified(&newest), &journal),
+            Next::NeedsReview,
+            "7 then {second}"
+        );
+    }
 }

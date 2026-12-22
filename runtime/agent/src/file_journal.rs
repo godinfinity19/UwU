@@ -7,7 +7,7 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 
 use crate::install::Entry;
-use crate::release::ReleaseId;
+use crate::release::{ReleaseId, Sequence};
 
 #[derive(Debug)]
 pub enum JournalError {
@@ -76,7 +76,7 @@ fn sync_parent(path: &Path) -> io::Result<()> {
 
 fn line_of(entry: &Entry) -> String {
     match entry {
-        Entry::Begun(r) => format!("begun {}", r.as_str()),
+        Entry::Begun { release, sequence } => format!("begun {} {}", release.as_str(), sequence.0),
         Entry::StepDone { release, step } => format!("done {} {step}", release.as_str()),
         Entry::Healthy(r) => format!("healthy {}", r.as_str()),
         Entry::Unhealthy(r) => format!("unhealthy {}", r.as_str()),
@@ -88,7 +88,10 @@ fn read_entry(line: &str) -> Option<Entry> {
     let id = |text: &str| ReleaseId::parse(text).ok();
     let words: Vec<&str> = line.split(' ').collect();
     match words.as_slice() {
-        ["begun", r] => id(r).map(Entry::Begun),
+        ["begun", r, sequence] => Some(Entry::Begun {
+            release: id(r)?,
+            sequence: Sequence(sequence.parse().ok()?),
+        }),
         ["done", r, step] => Some(Entry::StepDone {
             release: id(r)?,
             step: step.parse().ok()?,

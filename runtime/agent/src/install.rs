@@ -1,14 +1,20 @@
 //! Applying a verified release a step at a time, decided from the journal alone, so a reboot changes nothing but the
 //! step that was running: it runs again whole (every allowlisted action is idempotent). A release is applied only once
-//! healthy; an unhealthy one rolls back once; nothing loops on its own.
+//! healthy; an unhealthy one rolls back once; nothing loops on its own. A signature says who issued a release and not
+//! that it is the latest, so an older one is refused by its number (`Sequence`), read from the same journal.
 
-use crate::release::{Action, Manifest, ReleaseId};
+use std::cmp::Ordering;
+
+use crate::release::{Action, Manifest, ReleaseId, Sequence};
 use crate::verify::Verified;
 
 /// One line of the agent's journal, written after the thing it names is done.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Entry {
-    Begun(ReleaseId),
+    Begun {
+        release: ReleaseId,
+        sequence: Sequence,
+    },
     StepDone {
         release: ReleaseId,
         step: u16,
@@ -36,6 +42,8 @@ pub enum Next {
     RollBack(ReleaseId),
     /// Another release is half applied; it is finished or rolled back first.
     Busy(ReleaseId),
+    /// This release was signed before one the host has already begun: a replay, or one delivered late.
+    Superseded(ReleaseId),
     /// The journal says something no step explains, or the rollback is spent: a person looks.
     NeedsReview,
 }
@@ -83,26 +91,51 @@ impl Progress {
     }
 }
 
+/// The release the journal began last, and what it says since.
+struct LastBegun<'j> {
+    release: &'j ReleaseId,
+    sequence: Sequence,
+    since: &'j [Entry],
+}
+
+/// A release begun after one with its number or a higher one: nothing here writes that.
+struct OutOfOrder;
+
+fn last_begun(journal: &[Entry]) -> Result<Option<LastBegun<'_>>, OutOfOrder> {
+    let mut last: Option<LastBegun<'_>> = None;
+    for (at, entry) in journal.iter().enumerate() {
+        if let Entry::Begun { release, sequence } = entry {
+            if last.is_some_and(|earlier| earlier.sequence >= *sequence) {
+                return Err(OutOfOrder);
+            }
+            last = Some(LastBegun {
+                release,
+                sequence: *sequence,
+                since: journal.get(at + 1..).unwrap_or_default(),
+            });
+        }
+    }
+    Ok(last)
+}
+
 /// The next thing to do for a verified release, from the journal as the disk holds it.
 pub fn next_step(release: &Verified<'_>, journal: &[Entry]) -> Next {
     let manifest = release.manifest();
-    let last_begun = journal.iter().enumerate().rev().find_map(|(at, entry)| match entry {
-        Entry::Begun(release) => Some((at, release)),
-        _ => None,
-    });
-    let Some((at, current)) = last_begun else {
-        return Next::Begin;
+    let last_begun = match last_begun(journal) {
+        Ok(Some(begun)) => begun,
+        Ok(None) => return Next::Begin,
+        Err(OutOfOrder) => return Next::NeedsReview,
     };
-    let since = journal.get(at + 1..).unwrap_or_default();
-    let Some(progress) = Progress::of(current, since) else {
+    let current = last_begun.release;
+    let Some(progress) = Progress::of(current, last_begun.since) else {
         return Next::NeedsReview;
     };
-    if *current != manifest.release {
-        return if progress.is_settled() {
-            Next::Begin
-        } else {
-            Next::Busy(current.clone())
-        };
+    match manifest.sequence.cmp(&last_begun.sequence) {
+        Ordering::Less => return Next::Superseded(current.clone()),
+        Ordering::Greater if progress.is_settled() => return Next::Begin,
+        Ordering::Greater => return Next::Busy(current.clone()),
+        Ordering::Equal if manifest.release != *current => return Next::NeedsReview,
+        Ordering::Equal => {}
     }
     match progress.outcome {
         Some(Outcome::Healthy) => Next::Applied,

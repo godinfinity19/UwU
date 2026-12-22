@@ -8,7 +8,14 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use common::release;
-use uwu_agent::{next_step, Entry, FileJournal, JournalError, Next};
+use uwu_agent::{next_step, Entry, FileJournal, JournalError, Next, Sequence};
+
+fn begun() -> Entry {
+    Entry::Begun {
+        release: release("2026.12.20-1"),
+        sequence: Sequence(7),
+    }
+}
 
 struct Scratch(PathBuf);
 
@@ -42,7 +49,7 @@ fn resumes_after_a_reboot_at_the_step_it_interrupted() {
     let scratch = Scratch::new("reboot");
     {
         let mut journal = open(&scratch.0);
-        write(&mut journal, Entry::Begun(release("2026.12.20-1")));
+        write(&mut journal, begun());
         for step in 0..2 {
             write(
                 &mut journal,
@@ -66,7 +73,7 @@ fn drops_a_line_the_crash_cut_short_and_writes_on_after_it() {
     let scratch = Scratch::new("torn");
     {
         let mut journal = open(&scratch.0);
-        write(&mut journal, Entry::Begun(release("2026.12.20-1")));
+        write(&mut journal, begun());
     }
     let mut file = fs::OpenOptions::new()
         .append(true)
@@ -76,22 +83,16 @@ fn drops_a_line_the_crash_cut_short_and_writes_on_after_it() {
         .unwrap_or_else(|e| panic!("torn write: {e}"));
     drop(file);
     let mut journal = open(&scratch.0);
-    assert_eq!(journal.entries(), &[Entry::Begun(release("2026.12.20-1"))]);
+    assert_eq!(journal.entries(), &[begun()]);
     write(&mut journal, Entry::Healthy(release("2026.12.20-1")));
     let reread = open(&scratch.0);
-    assert_eq!(
-        reread.entries(),
-        &[
-            Entry::Begun(release("2026.12.20-1")),
-            Entry::Healthy(release("2026.12.20-1"))
-        ]
-    );
+    assert_eq!(reread.entries(), &[begun(), Entry::Healthy(release("2026.12.20-1"))]);
 }
 
 #[test]
 fn refuses_a_whole_line_it_cannot_read() {
     let scratch = Scratch::new("corrupt");
-    fs::write(&scratch.0, "begun 2026.12.20-1\nrm -rf /\n").unwrap_or_else(|e| panic!("seed: {e}"));
+    fs::write(&scratch.0, "begun 2026.12.20-1 7\nrm -rf /\n").unwrap_or_else(|e| panic!("seed: {e}"));
     assert!(matches!(
         FileJournal::open(&scratch.0),
         Err(JournalError::Unreadable { line: 2 })
@@ -102,7 +103,7 @@ fn refuses_a_whole_line_it_cannot_read() {
 fn reads_back_every_kind_of_entry_it_writes() {
     let scratch = Scratch::new("kinds");
     let entries = [
-        Entry::Begun(release("2026.12.20-1")),
+        begun(),
         Entry::StepDone {
             release: release("2026.12.20-1"),
             step: 3,

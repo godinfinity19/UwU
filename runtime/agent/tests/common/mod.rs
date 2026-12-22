@@ -6,8 +6,8 @@
 use std::io::Read;
 
 use uwu_agent::{
-    verify, Action, Compat, Component, Digest, Generation, Hasher, HostFacts, Manifest, ReleaseId, ServerId, Signature,
-    Verified, Verifier, Version,
+    verify, Action, Compat, Component, Digest, Generation, Hasher, HostFacts, Manifest, ReleaseId, Sequence, ServerId,
+    Signature, Verified, Verifier, Version,
 };
 
 pub const NOW: u64 = 1_797_750_000_000;
@@ -68,6 +68,7 @@ pub fn manifest() -> Manifest {
         release: release("2026.12.20-1"),
         target: server(),
         generation: Generation(3),
+        sequence: Sequence(7),
         expires_at_ms: NOW + 3_600_000,
         digest: digest_of(ARTIFACT),
         agent: Compat {

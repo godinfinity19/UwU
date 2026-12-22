@@ -5,8 +5,8 @@ mod common;
 
 use common::{manifest, Keyed};
 use uwu_agent::{
-    open, Action, Compat, Component, Digest, Generation, Manifest, Refusal, ReleaseId, ServerId, Signature, Verifier,
-    Version,
+    open, Action, Compat, Component, Digest, Generation, Manifest, Refusal, ReleaseId, Sequence, ServerId, Signature,
+    Verifier, Version,
 };
 
 const SIGNER: Keyed = Keyed(0x5eed);
@@ -42,6 +42,8 @@ fn reads_only_the_one_spelling_the_signer_writes_even_when_it_is_signed() {
     let mut cases = vec![
         respelled("generation 3\n", "generation 03\n"),
         respelled("generation 3\n", "generation +3\n"),
+        respelled("sequence 7\n", "sequence 07\n"),
+        respelled("sequence 7\n", ""),
         respelled("agent 0.4.0 0.5.0\n", "agent 0.04.0 0.5.0\n"),
         respelled("agent 0.4.0 0.5.0\n", "agent +0.4.0 0.5.0\n"),
         respelled("uwu-release 1\n", "uwu-release 1\r\n"),
@@ -151,6 +153,7 @@ impl Draw {
             release,
             target: ServerId::parse(&groups.join("-")).unwrap_or_else(|_| panic!("a drawn UUID")),
             generation: Generation(self.number()),
+            sequence: Sequence(self.number()),
             expires_at_ms: self.number(),
             digest: Digest::from_hex(&self.text(HEX, 64)).unwrap_or_else(|_| panic!("a drawn digest")),
             agent: Compat {
