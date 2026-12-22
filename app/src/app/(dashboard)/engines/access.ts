@@ -6,7 +6,7 @@ import { fail, isFailure, type Failure } from '@/lib/action-result';
 import { decryptSecret } from '@/lib/crypto/encryption';
 import { engineFor, isEngineId, type AutomationEnginePort, type EngineCredentials, type EngineError } from '@/lib/engines';
 import { engineErrorMessage } from '@/lib/engines/errors';
-import { ENGINE_LIMITER, sharedLimiter } from '@/lib/guardrails/edge-limiter';
+import { ENGINE_LIMITER, sharedLimiter, UPLOAD_LIMITER } from '@/lib/guardrails/edge-limiter';
 import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
 import { assertPublicHttpUrl, urlRefusalKey } from '@/lib/net/safe-url';
 import { getActiveOrg } from '@/lib/org/active';
@@ -65,6 +65,21 @@ export async function paced(s: Session): Promise<Failure | null> {
   return (await withinLimits(`engine:${s.userId}`, ENGINE_CALLS, sharedLimiter(ENGINE_LIMITER))) ? null : fail('eng.err.tooMany');
 }
 
+/**
+ * How many stretches of a run's own file one person may send in a minute (ADR-173, YT-4): 120 of 8 MiB is about
+ * 16 MiB a second, past most home uploads, where the 30 engine calls would hold a file of 2 GB to about 4 MiB a
+ * second. A stretch goes only to the engine of a run whose video YouTube said the person's channel owns.
+ */
+const UPLOAD_STRETCHES: RateLimitPolicy = { limit: 120, windowMs: 60_000 };
+
+/** Whether this person may send one more stretch now: this isolate's window, then `UPLOAD_RATE_LIMITER`. */
+export async function pacedUpload(s: Session): Promise<Failure | null> {
+  return (await withinLimits(`upload:${s.userId}`, UPLOAD_STRETCHES, sharedLimiter(UPLOAD_LIMITER))) ? null : fail('eng.err.tooMany');
+}
+
+/** How a call to an engine is paced: `paced` for every call, `pacedUpload` for the stretches of a run's file. */
+export type Pace = (s: Session) => Promise<Failure | null>;
+
 /** The caller in their active org — holding `capability` when one is named; any member otherwise. */
 export async function session(capability?: Capability): Promise<Session | Failure> {
   const supabase = await createSupabaseServerClient();
@@ -104,10 +119,10 @@ export async function locateConnection(s: Session, connectionId: unknown): Promi
 }
 
 /** A located connection with its stored key, decrypted here for the one engine call that follows. */
-export async function reachConnection(s: Session, connectionId: unknown): Promise<Reached | Failure> {
+export async function reachConnection(s: Session, connectionId: unknown, pace: Pace = paced): Promise<Reached | Failure> {
   const located = await locateConnection(s, connectionId);
   if (isFailure(located)) return located;
-  const tooSoon = await paced(s);
+  const tooSoon = await pace(s);
   if (tooSoon) return tooSoon;
   const { row } = located;
   return { ...located, creds: { baseUrl: row.base_url, apiKey: decryptSecret(row.api_key_ciphertext) } };

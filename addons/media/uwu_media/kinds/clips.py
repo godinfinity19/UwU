@@ -45,6 +45,7 @@ from typing import Callable, Mapping
 from ..clips import clock, edl, framing, hook, inspect, media, pick, poster, render, thumb, timeline, voice, youtube
 from ..progress import Stage
 from ..runs import OUT, WORK, Failed, Findings, Work
+from . import owner_file
 
 DEFAULT_COUNT, MOST_CLIPS = 3, 5
 SHORTEST_SECONDS, LONGEST_SECONDS = 60.0, 90.0
@@ -203,6 +204,13 @@ def _length_share(given: Mapping[str, object]) -> float:
     return 1.0 if asked is None else asked * (1 + LONGEST_SHARE) / 2 / MEASURED_CLIP_SECONDS
 
 
+def _asked_length(given: Mapping[str, object]) -> tuple[str | None, float | None]:
+    """The story style a run asked for, and how long its clips last at least when it makes clips: read before the
+    video is, so a run that asks for what this service does not make fails before anything is fetched."""
+    style = _story_style(given)
+    return style, None if style else _seconds(given)
+
+
 def _moments(given: Mapping[str, object], facts: youtube.Facts, style: str | None, floor: float | None) -> list[pick.Moment]:
     """The moments a run makes: its clips, each as long as the run asked at least (`floor`) when it did, or its
     stories in the style it named."""
@@ -269,16 +277,18 @@ def _each(work: Work, stage_id: str, clips: list[Clip], step: Step, at_once: int
 class Clips:
     """The clips kind, made with the address this server reaches YouTube through and the cleaner it shares a folder with."""
 
-    def __init__(self, proxy: str, jobs: voice.Jobs | None = None) -> None:
-        self._proxy = proxy
+    def __init__(self, proxy: str, jobs: voice.Jobs | None = None, files: owner_file.Files | None = None) -> None:
+        """`files` keeps the files owners send (`intake.Intake`); a service without it fails an owner's run at once."""
+        self._proxy, self._files = proxy, files
         self._jobs = jobs if jobs is not None else voice.Jobs()
 
     def plan(self, given: Mapping[str, object], measured: Mapping[str, object]) -> list[Stage]:
         stories = given.get('format') == 'stories'
         count = _story_count(given) if stories else _count(given)
         share = pick.STORY_SECONDS / MEASURED_CLIP_SECONDS if stories else _length_share(given)
-        return [Stage(id=name, expected=EXPECTED_ONCE.get(name, EXPECTED_PER_CLIP.get(name, 0.0) * count * share))
-                for name in STAGES]
+        names, once = (owner_file.STAGES, {**EXPECTED_ONCE, **owner_file.EXPECTED_ONCE}) if owner_file.is_owner_file(given) \
+            else (STAGES, EXPECTED_ONCE)
+        return [Stage(id=name, expected=once.get(name, EXPECTED_PER_CLIP.get(name, 0.0) * count * share)) for name in names]
 
     def do(self, work: Work) -> dict[str, object]:
         scratch, out, log = work.folder / WORK, work.folder / OUT, work.folder / 'tools.log'
@@ -294,19 +304,29 @@ class Clips:
         def read() -> tuple[str, str | None, float | None, youtube.Facts]:
             """What the run asked, read before YouTube is asked anything, and then the video's facts."""
             video = youtube.video_id(_link(work.given))
-            style = _story_style(work.given)
-            floor = None if style else _seconds(work.given)
+            style, floor = _asked_length(work.given)
             return video, style, floor, youtube.fetch_facts(video, scratch, self._proxy)
 
+        owner = owner_file.OwnerFile(work, self._files, log) if owner_file.is_owner_file(work.given) else None
         try:
-            # The one stage its workflow may ask for again (ADR-165): YouTube refuses an address for a while and
-            # then answers it, and how long to wait and how often to ask are the workflow's to say.
-            video, style, floor, facts = work.tried('fetch-info', read, youtube.MAY_PASS, lambda read: {'video': _video_findings(read[3])})
+            if owner is None:
+                # The one stage its workflow may ask for again (ADR-165): YouTube refuses an address for a while and
+                # then answers it, and how long to wait and how often to ask are the workflow's to say.
+                video, style, floor, facts = work.tried('fetch-info', read, youtube.MAY_PASS, lambda read: {'video': _video_findings(read[3])})
+            else:
+                style, floor = _asked_length(work.given)
+                owner.receive()
+                owner.lend_chunks()
             with work.stage('pick', lambda: {'moments': _moment_findings(moments)}):
+                if owner is not None:
+                    facts = owner.facts()
                 moments = _moments(work.given, facts, style, floor)
             clips.extend(Clip(n=i + 1, moment=m, folder=scratch / f'clip-{i + 1}', story=style is not None)
                          for i, m in enumerate(moments))
-            self._fetch(work, video, clips, facts.duration, youtube.facts_file(scratch), QUALITY_LINES[quality], found)
+            if owner is None:
+                self._fetch(work, video, clips, facts.duration, youtube.facts_file(scratch), QUALITY_LINES[quality], found)
+            else:
+                owner.cut_sections(clips, SECTION_LEAD_SECONDS, SECTION_TAIL_SECONDS, SMALL, found)
             _each(work, 'words', clips, lambda clip, at: _words(clip, facts.words, log, jobs, run_id, floor, _lending(work)),
                   LIGHT_AT_ONCE, found)
             # From here each clip's sound is mastered, one after another, beside the stages that do not need it
@@ -332,6 +352,8 @@ class Clips:
             _keep_logs(scratch, work.folder)
             _keep_facts(clips, work.folder, quality)
             shutil.rmtree(scratch, ignore_errors=True)
+            if owner is not None:
+                owner.let_go()
 
     def _fetch(self, work: Work, video: str, clips: list[Clip], duration: float, facts: Path, lines: int,
                findings: Findings) -> None:

@@ -11,6 +11,141 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **44 upstream skills and the six V5 house skills, routed by the kind of work (ADR-175).** Copied verbatim from
+  pinned commits into `.claude/skills/` (the lock record is its `README.md`); the house skills in `.agents/skills/`,
+  linked. `CLAUDE.md` §15 routes them; `AGENTS.md` points there.
+- **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
+
+### Fixed
+- **The Deploy workflow would have stopped after PR #129's merge (`BUG-67` → `CL-228`).** The Workers AI binding (`ai`,
+  YT-6) stood in both Wrangler files with no rule in `app/scripts/environments.mjs`, which refuses a key it does not
+  know: 12 of `npm run deploy:test`'s 66 tests failed. The binding is allowed and must be the same in both files; 67
+  tests pass, the new one red before the fix.
+- **The contract test's stand-in takes a step's `given` (`CL-196`, `ba58ce2`).** The ADR-164 contract test ran 42
+  checks green on customer zero's server after it; media 0.14.0 and the workflow were then installed on the
+  reviewer's engine and on customer zero, each after a checked backup of its n8n database (`CL-197`).
+
+### Changed
+- **Privacy policy, both languages, at the owner's word of 2026-12-20 (`PRD-60`; on `claude/youtube-official-source`,
+  not deployed).** What passes through our server now names the owner's YouTube file and its sound sent to Cloudflare
+  Workers AI, with what is kept and when it is deleted; the YouTube channel item names the video details read for the
+  ownership check; Cloudflare is named for transcription. The Google reply draft follows the email's numbering.
+
+### Added
+- **YT-10, drafts: the Google package (`PRD-60`; nothing sent, nothing installed).**
+  `docs/plans/2026-12-20-youtube-google-package.md`: the order of the owner's steps before sending, the reviewer's test
+  kit, the late-status message, the screencast script, the reply draft, and a proposed addition to the privacy page
+  with its current sentence quoted.
+- **YT-9, the workflow: the owner's file lane inside Long-To-Shorts-Workflow, and media service 0.14.0 (ADR-173
+  amended, `W-211`, `W-215`; on `claude/youtube-official-source`, not deployed, not installed).** 29 nodes: the Switch
+  after the ledger, the wait for the whole file, the `receive` and `hear` stages with their stops, the hearing loop
+  through the model's gateway, and the two doors that take the file in stretches and say how much came in. The
+  contract test walks the lane (40 tests). The intake's wait is now named `file`.
+- **YT-9, the media side: the owner-file lane assembled in the media service, and automation paused on YouTube
+  (ADR-173 amended, `PRD-59`, `W-214`; on `claude/youtube-official-source`, not deployed).** A clips run whose
+  `source` is `owner-file` plans `receive, hear, pick, fetch, …` (`kinds/owner_file.py`): the file is matched, its
+  sound lent in chunks (`hear-<n>.mp3`, served as `audio/mpeg`), the heard words taken back through the hand door as
+  `heard-<n>` JSON and stitched in the pick, and the sections cut from the file; the file is let go however the run
+  ends. A missing file fails as `no-file`, with its message. The pages name the new stages and count a run that starts
+  at `receive` as clips. An automation job stops with `auto.why.ownerFile` before the engine is asked anything; every
+  automation watches a YouTube account, so no platform check is needed (review of 2026-12-20, `04c2c9f`).
+- **YT-8: a clip's section cut from the owner's file on the server (ADR-173 amended, `W-213`; on
+  `claude/youtube-official-source`, not deployed).** `uwu_media/clips/local.py`: `cut_section` copies the first picture
+  and the first sound from the asked stretch without encoding, with the file's own timestamps kept, so `clock.origin`
+  reads where it begins as it does for a fetched section; `cut_small` encodes the picture alone at 360 lines at most, on
+  the same clock. The heard words fall into a section through the same `words_in_section` as captions.
+- **YT-7: the moments of a video on its owner's file chosen from its heard words (ADR-173 amended, `W-212`; on
+  `claude/youtube-official-source`, not deployed).** No code changed: the picker the clips kind uses when YouTube has
+  no replay curve (density of speech, spread over the video) makes the asked number of clips and stories from words
+  stitched out of chunks, rough as a recogniser gives them (words that last no time, overlap a little, or carry
+  punctuation). Two tests hold it (`tests/test_clips_pick.py` `FromHeardWordsTest`). The model seat for moments waits
+  until Phase 1 runs.
+- **YT-6: a video on its owner's file heard in chunks (ADR-173 amended, `W-210`, `W-211`; on
+  `claude/youtube-official-source`, not deployed).**
+  - **The media service (`uwu_media/clips/hear.py`):** the sound cut every ten minutes, each chunk two seconds into its
+    neighbours, one channel at 16 kHz as MP3 (`cut`); each chunk's words moved onto the video's clock and kept once,
+    from the chunk whose own ten minutes the word began in (`stitch`), as {t0, t1, w} like captions. A chunk not heard,
+    or answered with what is not words, stops the run at `no-transcript`.
+  - **The model's gateway, a fourth shape (`words`):** one MP3 chunk within the sound bound, heard by Whisper large v3
+    turbo on the Worker's Workers AI binding (`lib/transcription/workers-ai.ts`, new `AI` binding in both wrangler
+    files), answered in the media service's shape. Its own allowances: 80 chunks a pass, and a pool of 240 an hour per
+    organisation apart from the clips' 60. Each chunk's length and cost go to the log under the run's pass; a
+    recogniser that does not answer goes to the error tracker (`engine-model.words`).
+  - **Words:** `clips.why.no-transcript`, in English and Arabic.
+- **YT-5: the owner's file held to what YouTube said of it (ADR-173 amended, `W-209`; on
+  `claude/youtube-official-source`, not deployed).**
+  - **The media service (`uwu_media/clips/verify.py`):** the very size is the original file (`original`); otherwise a
+    length within a second of YouTube's is a copy of the same video (`duration`); anything else stops the run at
+    `file-does-not-match`, with both sets of numbers in the run's log only. The size is compared first, so the owner's
+    very file is never read by a tool. A run asked without a true record stops at `bad-owner-record`.
+  - **The start:** a run on its owner's file is told so (`source: 'owner-file'`) with the two numbers its file is held
+    to, `fileSizeBytes` and `durationMs`, and nothing else of the record (`askToStart`'s `StartHandoff`).
+  - **Words:** `clips.why.file-does-not-match` and `clips.why.bad-owner-record`, in English and Arabic.
+- **YT-4: the upload door, the owner's file sent to the run in stretches that resume (ADR-173 amended, `W-207`, `W-208`;
+  on `claude/youtube-official-source`, not deployed, and the engine's two doors come with YT-9).**
+  - **The media service (`uwu_media/intake.py`, three new addresses in `api.py`):** a run's file arrives in stretches of
+    up to 8 MiB, each at its offset; a stretch sent twice is taken once (the same bytes answer what is held, other bytes
+    are refused as `conflict`), a stretch out of order or past the size is refused, and a file with no room on the disk
+    (its size plus 1 GiB) is refused as `no-room` (507) before a byte is kept. The whole file wakes the run's waiting
+    step once (`receive`). What came in survives a restart (`recover`), and a file left unfinished for two days is
+    removed.
+  - **The run's route (`api/clips/[run]/source`):** `workflows.manage`, only on a run that holds its owner record and
+    has not ended, at most 120 stretches a minute per person (`UPLOAD_RATE_LIMITER`, new in both wrangler files), the
+    stretch read to its exact length and no further, then sent to the engine door with a one-minute token (`source`).
+    A stretch that did not go in is told to the error tracker (`source.stretch`), but for a conflict, which the page
+    resolves by asking where the run stands.
+  - **The page:** the started screen asks for the video's file, says how much is in, stops at the person's word, and
+    goes on from where the run stopped when the same file is picked again (`source-upload.ts`: up to 8 tries a stretch,
+    waiting 1 s doubling to 60 s with jitter, Retry-After respected). The upload door is now built, so its Soon badge is
+    gone.
+  - **Words:** `source.*` and `runsetup.started.body.file`, in English and Arabic; `fileSize` in `lib/format.ts`.
+- **YT-3: the setup window takes a YouTube video from its owner's file (ADR-173 amended, `PRD-58`; on
+  `claude/youtube-official-source`, not deployed).**
+  - **The source step:** the channel the video is on, picked from the organization's connected YouTube channels (the
+    only one is picked for the person); the link field now asks which video on it; the ways the file can arrive (from
+    the computer, a cloud folder and Google Takeout, each Soon until built); and no rights checkbox. The review names the
+    channel and the file's way in.
+  - **The start:** sends the channel; the server refuses a start without one before any query (`clips.err.connectChannel`).
+  - **The switch:** `YOUTUBE_TAKES` in `content-repost/sources.ts` (`owner-file`, or `link` for the old screens).
+  - **Words:** `runsetup.channel.*`, `runsetup.which.*`, `runsetup.door.*`, `runsetup.problem.channel` and
+    `runsetup.review.channel`/`file`, in English and Arabic. The 1080 quality hint no longer speaks of a download.
+- **YT-2: the ownership check a YouTube run starts with (ADR-173 amended, `PRD-58`; on `claude/youtube-official-source`,
+  not deployed, and no screen sends it yet).**
+  - **The verdict:** `lib/youtube/ownership.ts` `judgeOwnership`, pure: no channel, a video not on the chosen channel,
+    owner-only file details YouTube did not return (or that hold neither a size nor a length), and a broadcast are
+    each refused; anything else gives the owner record (`OwnerRecord`: video, channel, file name, size, length, when it
+    went up, who may watch).
+  - **The adapter:** `lib/youtube/owned-video.ts` `readOwnedVideo`, one `videos.list` with `snippet,status,fileDetails`
+    at 1 unit, the token in a header, YouTube's string sizes read as whole numbers or none.
+  - **The check:** `lib/templates/content-repost/ownership.ts` `checkOwnership` behind its port (`OwnershipReads`):
+    the account is reached in the caller's organization and the video read with that channel's own sign-in. YouTube
+    refusing the read reaches Sentry (`youtube.ownership`).
+  - **The start:** `startClips` takes `channel` (the organization's YouTube account the video is on). With it, YouTube
+    decides and the person's word is not asked; the owner record is kept in `workflow_runs.request.owner`. Without it,
+    the start still needs the word, as before, until YT-3 changes the screen.
+  - **Words:** `clips.err.connectChannel`, `clips.err.notOnChannel`, `clips.err.ownerUnconfirmed` in English and Arabic.
+  - **Tests:** 8 for the verdict, 6 for the adapter, 5 for the check through its port, 4 at the start's boundary with
+    the in-memory Supabase (the owner record carries `org_id`, another organization's channel is not found and YouTube
+    is not asked). Two mutations (the channel match removed, the check skipped) each turned tests red.
+- **YT-1: three locks keep yt-dlp off YouTube, with nothing deleted (ADR-173 amended, `PRD-58`; on
+  `claude/youtube-official-source`, not deployed).**
+  - **The door:** `addons/media/uwu_media/clips/guard.py` `refuse_youtube`, asked by `youtube.run_ytdlp` before it
+    starts yt-dlp. An address on YouTube's hosts (any case, with or without its scheme), yt-dlp's YouTube searches,
+    and facts given with `--load-info-json` that came from YouTube or cannot be read are refused as
+    `youtube-official-only`. The link path (`fetch_facts`, `fetch_section`) now ends there for a YouTube video.
+  - **yt-dlp's own extractors:** every call carries `--use-extractors default,-.*youtube.*` (read in yt-dlp
+    2026.10.26), so a page that embeds a YouTube video cannot hand it on.
+  - **The network:** the media service resolves YouTube's ten entry hosts to `0.0.0.0` (`compose.yaml`,
+    `extra_hosts`). Its limit is `W-204`.
+  - **One list:** `uwu_media/clips/youtube-hosts.json`, read by the guard, by the egress tool's runner
+    (`scripts/egress/lib/ytdlp.mjs`, which no longer starts a run that reaches YouTube) and by the test that checks
+    `compose.yaml`.
+  - **Tests:** `addons/media/tests/test_clips_guard.py` (10), one more in `scripts/egress/test/ytdlp.test.mjs`, and
+    four assertions in `test_clips_youtube.py` that now name the guard. Each lock was taken out once and its test went
+    red. With yt-dlp 2026.10.26 installed, the real extractor test passes; without the exclusion it fails.
+  - **The dashboard's words for the refusal** (`clips.why.youtube-official-only`, English and Arabic, in
+    `clips-model.ts` `PLAIN_WORDS`): the first YT-1 commit left `clips-model.test.ts` red, since that test reads the
+    media service's failure words from its source (`ME-243`).
 - **The plan and the handover for YouTube as an official source (ADR-173, `PRD-58`; docs only, nothing built or deployed).**
   - **The plan:** `docs/plans/2026-12-20-youtube-official-source.md`.
     - Data Portability with WebSub for the 29 countries, and the owner's file elsewhere (upload, OneDrive, Dropbox,

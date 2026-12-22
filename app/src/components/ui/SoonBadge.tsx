@@ -5,6 +5,7 @@ import { stateOf, type RegistryItemId } from '@/lib/engines/registry';
 import { useT } from '@/lib/prefs';
 import { platformState, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { templateState, type TemplateId } from '@/lib/templates/catalog';
+import { doorState, type DoorId } from '@/lib/templates/content-repost/doors';
 import { processingOptionState, type ProcessingOptionId } from '@/lib/templates/content-repost/options';
 import { sourceState, type SourceId } from '@/lib/templates/content-repost/sources';
 import { Icon } from '@/components/ui/Icon';
@@ -50,6 +51,12 @@ export function OptionSoonBadge({ id, className }: { id: ProcessingOptionId; cla
 /** The same badge for a place a long video can come from: `content-repost/sources` answers. */
 export function SourceSoonBadge({ id, className }: { id: SourceId; className?: string }) {
   if (sourceState(id) === 'built') return null;
+  return <SoonMark className={className} />;
+}
+
+/** The same badge for a way a YouTube video's own file reaches its run: `content-repost/doors` answers. */
+export function DoorSoonBadge({ id, className }: { id: DoorId; className?: string }) {
+  if (doorState(id) === 'built') return null;
   return <SoonMark className={className} />;
 }
 

@@ -1,7 +1,9 @@
 // yt-dlp's arguments, its error lines and its probe output, as the protocol reads them.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { commonArgs, probeArgs, downloadArgs, classifyError, extractIpParams, parseProbe, redact } from '../lib/ytdlp.mjs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { commonArgs, probeArgs, downloadArgs, classifyError, extractIpParams, parseProbe, redact, runYtDlp } from '../lib/ytdlp.mjs'
 
 test('every run uses one proxy, no cookies, IPv4 and the sleep preset', () => {
   assert.deepEqual(commonArgs('http://127.0.0.1:18080'), [
@@ -72,4 +74,17 @@ test('a probe output gives availability, the best height, ip values and the heat
   assert.deepEqual(parseProbe(stdout), { availability: 'public', maxHeight: 1080, ipParams: ['203.0.113.7'], heatmapPoints: 3 })
   assert.deepEqual(parseProbe(''), { availability: null, maxHeight: 0, ipParams: [], heatmapPoints: 0 })
   assert.equal(parseProbe('public\n[720]\n[]\nNA').heatmapPoints, 0)
+})
+
+test('a run that would reach YouTube is never started (ADR-173)', async () => {
+  // a program that is not there: started, it would answer "cannot start"
+  const bin = join(tmpdir(), 'no-such-yt-dlp')
+  for (const args of [probeArgs('http://127.0.0.1:18080', 'Ab3_dE-6hJk'), ['--flat-playlist', '-J', 'https://youtu.be/Ab3_dE-6hJk'],
+    ['--load-info-json', 'x', 'https://rr1---sn-ab.googlevideo.com/videoplayback'], ['ytsearch5:a channel']]) {
+    const run = await runYtDlp({ bin, args })
+    assert.equal(run.code, -1)
+    assert.match(run.stderr, /^ERROR: refused: youtube-official-only/)
+  }
+  const other = await runYtDlp({ bin, args: ['--version', 'https://www.youtube.com.example.net/', 'https://www.facebook.com/watch'] })
+  assert.match(other.stderr, /cannot start/, 'anything else is started as before')
 })

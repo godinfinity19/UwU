@@ -3117,6 +3117,749 @@
         "options": {}
       },
       "alwaysOutputData": true
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000a9",
+      "name": "Where does the video come from?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1540,
+        -240
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000a7",
+                    "leftValue": "={{ $('Run requested').first().json.body.input?.source ?? 'link' }}",
+                    "rightValue": "link",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "link"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000a8",
+                    "leftValue": "={{ $('Run requested').first().json.body.input?.source ?? 'link' }}",
+                    "rightValue": "owner-file",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "owner file"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000aa",
+      "name": "Note: the owner's file",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1700,
+        -1400
+      ],
+      "parameters": {
+        "content": "### The owner's file\nA YouTube video comes from its owner's own file, sent from the dashboard in pieces. The run waits here until the whole file is on the server.",
+        "height": 600,
+        "width": 760,
+        "color": 6
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000ab",
+      "name": "Wait for the file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -1240
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/intake/{{ $execution.id }}/wait",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000ac",
+      "name": "File sent",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1960,
+        -1240
+      ],
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 2,
+        "resumeUnit": "hours",
+        "options": {
+          "webhookSuffix": "file"
+        }
+      },
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-00000000000b",
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000ae",
+      "name": "Is the file whole?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2160,
+        -1240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000ad",
+              "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
+              "rightValue": "done",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000af",
+      "name": "Stopped at the file",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2300,
+        -1000
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.body?.error ?? 'Wait for the file got no answer within 2 hours' }}"
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000b0",
+      "name": "Note: the file checked",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2500,
+        -1400
+      ],
+      "parameters": {
+        "content": "### The file checked\nIts size and length must be what YouTube says of the video on the channel, or the run stops.",
+        "height": 600,
+        "width": 760,
+        "color": 6
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000b1",
+      "name": "Check the file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2560,
+        -1240
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/receive",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000b2",
+      "name": "File checked",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2760,
+        -1240
+      ],
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {
+          "webhookSuffix": "receive"
+        }
+      },
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-00000000000c",
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000b4",
+      "name": "Go on after the file check?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2960,
+        -1240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000b3",
+              "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
+              "rightValue": "done",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000b5",
+      "name": "Stopped at the file check",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3100,
+        -1000
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.body?.error ?? 'Check the file got no answer within 15 minutes' }}"
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000b6",
+      "name": "Note: the sound cut",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3300,
+        -1400
+      ],
+      "parameters": {
+        "content": "### Its sound cut\nThe sound, in pieces of ten minutes, ready to be heard.",
+        "height": 600,
+        "width": 760,
+        "color": 6
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000b7",
+      "name": "Cut the sound",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3360,
+        -1240
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/hear",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000b8",
+      "name": "Sound cut",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3560,
+        -1240
+      ],
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 1,
+        "resumeUnit": "hours",
+        "options": {
+          "webhookSuffix": "hear"
+        }
+      },
+      "webhookId": "8b3f6d20-1e4a-4c5b-9d7e-00000000000d",
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuResumeKey0001",
+          "name": "UwU resume key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000ba",
+      "name": "Go on after the sound?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3760,
+        -1240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000b9",
+              "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
+              "rightValue": "done",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000bb",
+      "name": "Stopped at the sound",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3900,
+        -1000
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.body?.error ?? 'Cut the sound got no answer within 1 hours' }}"
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000bc",
+      "name": "Note: every piece heard",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4100,
+        -1400
+      ],
+      "parameters": {
+        "content": "### Every piece heard\nThe model hears each piece and gives back its words with their times. The moments are then chosen from them.",
+        "height": 600,
+        "width": 1080,
+        "color": 6
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000bd",
+      "name": "Chunks to hear",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        4160,
+        -1240
+      ],
+      "parameters": {
+        "fieldToSplitOut": "body.findings.chunks",
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000be",
+      "name": "Lend the chunk",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4360,
+        -1240
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/hear-{{ $json.n }}.mp3",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "sound"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000bf",
+      "name": "Hear the chunk",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4560,
+        -1240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Run requested').first().json.body.model.url }}",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "pass",
+              "value": "={{ $('Run requested').first().json.body.model.pass }}"
+            },
+            {
+              "name": "shape",
+              "value": "words"
+            },
+            {
+              "name": "n",
+              "value": "={{ String($('Chunks to hear').item.json.n) }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "sound",
+              "inputDataFieldName": "sound"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000c0",
+      "name": "Hand the words",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4760,
+        -1240
+      ],
+      "parameters": {
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/hand/heard-{{ $('Chunks to hear').item.json.n }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000c1",
+      "name": "Gather the words",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        4960,
+        -1240
+      ],
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "heard",
+        "options": {}
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000c2",
+      "name": "Note: the owner's file comes in",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        1580
+      ],
+      "parameters": {
+        "content": "### The owner's file comes in\nYour dashboard sends the video's file in pieces; the media service keeps each in order and says how much has come in.",
+        "height": 520,
+        "width": 760,
+        "color": 6
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000c3",
+      "name": "File stretch sent",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        1720
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "uwu/content-repost/source",
+        "authentication": "jwtAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "binaryPropertyName": "stretch"
+        }
+      },
+      "webhookId": "2a9c4e61-7d3b-4f8a-b5c6-1e2d3f4a5b63",
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuRunKey0000001",
+          "name": "UwU run key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000c4",
+      "name": "Pass the stretch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        1720
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/intake/{{ encodeURIComponent(String($json.query.runId ?? '')) }}?offset={{ encodeURIComponent(String($json.query.offset ?? '')) }}&total={{ encodeURIComponent(String($json.query.total ?? '')) }}",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "stretch",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000c5",
+      "name": "Answer with the stretch",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        1720
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.body ?? { error: 'unavailable' }) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode ?? 503 }}"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000c6",
+      "name": "File asked about",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        1920
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "uwu/content-repost/source/state",
+        "authentication": "jwtAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "2a9c4e61-7d3b-4f8a-b5c6-1e2d3f4a5b64",
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuRunKey0000001",
+          "name": "UwU run key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000c7",
+      "name": "Read what came in",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        1920
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=http://uwu-media:8080/v1/intake/{{ encodeURIComponent(String($json.body.runId ?? '')) }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000c8",
+      "name": "Answer with what came in",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        1920
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.body ?? { error: 'unavailable' }) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode ?? 503 }}"
+        }
+      }
     }
   ],
   "connections": {
@@ -3262,7 +4005,7 @@
       "main": [
         [
           {
-            "node": "Read the video",
+            "node": "Where does the video come from?",
             "type": "main",
             "index": 0
           }
@@ -3963,6 +4706,243 @@
         [
           {
             "node": "Keep the clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Where does the video come from?": {
+      "main": [
+        [
+          {
+            "node": "Read the video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait for the file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for the file": {
+      "main": [
+        [
+          {
+            "node": "File sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "File sent": {
+      "main": [
+        [
+          {
+            "node": "Is the file whole?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is the file whole?": {
+      "main": [
+        [
+          {
+            "node": "Check the file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stopped at the file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the file": {
+      "main": [
+        [
+          {
+            "node": "File checked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "File checked": {
+      "main": [
+        [
+          {
+            "node": "Go on after the file check?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Go on after the file check?": {
+      "main": [
+        [
+          {
+            "node": "Cut the sound",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stopped at the file check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cut the sound": {
+      "main": [
+        [
+          {
+            "node": "Sound cut",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sound cut": {
+      "main": [
+        [
+          {
+            "node": "Go on after the sound?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Go on after the sound?": {
+      "main": [
+        [
+          {
+            "node": "Chunks to hear",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stopped at the sound",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunks to hear": {
+      "main": [
+        [
+          {
+            "node": "Lend the chunk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lend the chunk": {
+      "main": [
+        [
+          {
+            "node": "Hear the chunk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hear the chunk": {
+      "main": [
+        [
+          {
+            "node": "Hand the words",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hand the words": {
+      "main": [
+        [
+          {
+            "node": "Gather the words",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gather the words": {
+      "main": [
+        [
+          {
+            "node": "Choose the moments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "File stretch sent": {
+      "main": [
+        [
+          {
+            "node": "Pass the stretch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pass the stretch": {
+      "main": [
+        [
+          {
+            "node": "Answer with the stretch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "File asked about": {
+      "main": [
+        [
+          {
+            "node": "Read what came in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read what came in": {
+      "main": [
+        [
+          {
+            "node": "Answer with what came in",
             "type": "main",
             "index": 0
           }

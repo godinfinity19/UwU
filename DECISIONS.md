@@ -2229,8 +2229,128 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Transcription costs about $0.0005 per audio minute on Workers AI.
   - A library pull queues one run per video, one at a time per server.
   - Google's answer may still be a refusal of quota. The product stays compliant either way.
+- Amended 2026-12-20 (YT-1, `claude/youtube-official-source`): **the shape of the three locks.**
+  - **The door is `youtube.run_ytdlp`, the only place the media service starts yt-dlp.** It asks
+    `clips/guard.py` `refuse_youtube` first. A check in `fetch_facts` alone would have left any later caller of the
+    door unguarded; a check inside the door covers every call, today's and another platform's.
+  - **The refusal is the plain word `youtube-official-only`.** The plan wrote `refused:youtube-official-only`, but
+    `runs.ERROR_CODE` allows no colon and would have turned it into `unexpected`.
+  - **Facts handed with `--load-info-json` are read too.** They carry no page address, yet their formats point at
+    `googlevideo.com` and name the `Youtube` extractor; facts that cannot be read are refused.
+  - **One list of hosts, `uwu_media/clips/youtube-hosts.json`,** read by the guard, the egress tool's runner and the
+    test that checks `compose.yaml`. The egress acceptance tool was a second way to start yt-dlp against YouTube;
+    its runner now refuses the same addresses, and nothing of it is deleted.
+  - **No switch reopens YouTube.** Rolling YT-1 back is the previous image (`uwu-media:0.13.0`); a runtime flag that
+    lets yt-dlp reach YouTube again would make the sentence to Google untrue the moment it is turned.
+  - **Not built: the plan's deny rule in the egress meter relay.** That relay is the acceptance test's TCP meter and is
+    not on the production path, and a name in `extra_hosts` does not stop a request resolved by the proxy (`W-204`).
+- Amended 2026-12-20 (YT-2): **the shape of the ownership check.**
+  - **Three modules at three layers.** A pure verdict (`lib/youtube/ownership.ts`), the Data API adapter
+    (`lib/youtube/owned-video.ts`), and the check behind its port (`lib/templates/content-repost/ownership.ts`,
+    `OwnershipReads`), which the start calls. A test hands the port its own reads; another platform's check would too.
+  - **The parts read are `snippet,status,fileDetails`.** The plan named `contentDetails` too, but nothing reads it, so it
+    is not asked for, and the reply to Google names exactly these.
+  - **Absent file details read `owner-unconfirmed`, not "not the owner".** The video is read with the chosen channel's own
+    sign-in, and YouTube returns file details in full only once its processing reports them available (the videos
+    resource, read 2026-12-20); the refusal is the same, and the words tell the owner to try again later.
+  - **The person names the channel (an account id), and the start asks YouTube with that account's token.** Looking
+    for the video among every connected channel would read the video with tokens that do not own it.
+  - **Until the migration of the plan's section 5.8, the owner record lives in `workflow_runs.request.owner`,** an
+    optional field of request v1, so every request kept before reads as it did.
+- Amended 2026-12-20 (YT-3): **the screens, and the switch the slice turns back with.**
+  - **One switch for the screens and the start: `YOUTUBE_TAKES` in `lib/templates/content-repost/sources.ts`,**
+    `owner-file` from this slice on. On `owner-file` the setup window asks for the channel (a connected YouTube account),
+    the link field asks which video on it, the doors are drawn, and the rights checkbox is gone; `startClips` refuses a
+    start without a channel before any query, so a request that brings only the old word cannot pass by the check.
+    `link` is the way back: the old screens and the person's word, and it works only with media service 0.13.0 installed
+    again, so it needs the owner's word like any install.
+  - **The doors are a registry of their own (`content-repost/doors.ts`), with the Soon badge asking it (ADR-058).**
+    Upload is the Phase 1 door and flips to built with YT-4; a cloud folder and Takeout stay Soon until Phase 2. A door
+    is not a source: the sources registry says where a long video can come from, a door says how a YouTube video's own
+    file reaches its run.
+  - **No door is a choice in the draft yet.** With one door built, the tile is marked chosen as the built source is;
+    the draft gains a door when a second one is built.
+  - **The channel picked when the window opens** is the one kept from before while still connected, or the only
+    connected YouTube channel; with several, the person picks. A channel that needs a new sign-in is not offered, since
+    YouTube could not be asked with it.
+  - **The link lane's download words stay** (`W-206`): old runs in the history carry those codes. The file-door words
+    come with their codes in YT-4 and YT-5.
+- Amended 2026-12-20 (YT-4): **how the owner's file reaches the run (plan decision `D1`, provisional until measured).**
+  - **Stretches of 8 MiB through the one workflow's webhook, not a tunnel route to the media service.** 8 MiB is under
+    n8n's default `N8N_PAYLOAD_SIZE_MAX` of 16 MiB (docs.n8n.io, endpoints page, read 2026-12-20), so the engine's
+    environment does not change, and the Worker holds one stretch at a time in its 128 MB (Cloudflare Workers limits
+    page, read 2026-12-20). The plan's default was up to 32 MiB; that needs the engine's limit raised on the server, which
+    is the owner's word. A tunnel route was not taken: it opens a door the plan allows only with its own ADR.
+    The measurement the plan asks for (a 2 GB file on the dev stack, n8n's memory) is still owed (`W-207`).
+  - **The media service keeps an intake of its own (`uwu_media/intake.py`), apart from the run queue.** A run that
+    waits for its file holds the single turn at its waiting step; the stretches come in beside it, and the whole file
+    wakes that step once (suffix `receive`, renamed `file` in YT-9 so it is not taken for the stage). Idempotent by (run, offset): a stretch sent twice is taken once, and other
+    bytes at a held offset are a conflict. The room is checked before a byte is kept: the file's size plus 1 GiB.
+  - **The run's route answers for the person, the door answers for the run.** `api/clips/[run]/source` takes a
+    stretch only for a run of the person's organization that holds its owner record and has not ended, at most 120 a
+    minute per person (`UPLOAD_RATE_LIMITER`, apart from the 30 engine calls of `paced`: a 2 GB file is 256 stretches, which
+    would hold `paced` for over eight minutes and stop every other engine call of the person meanwhile); the engine door takes it with a one-minute run token (`source`).
+  - **The page sends from where the run stopped, never from the start,** and only while the setup window is open
+    (`W-208`); the run card's way to add the file comes with YT-9.
+- Amended 2026-12-20 (YT-5): **the file held to the owner record.**
+  - **The run is sent two numbers, not the record.** `askToStart` adds `source: 'owner-file'` and
+    `owner: { fileSizeBytes, durationMs }` to the input; the file name, the channel and the rest stay in the control
+    plane, since the media service needs only what it compares.
+  - **The size first, then the length.** The very size is `original` and reads nothing; otherwise a length within
+    1000 ms of YouTube's is `duration`; a file whose length cannot be read, or a record with no length, matches only
+    by its very size. YouTube may give either number without the other (`judgeOwnership` refuses neither), so both
+    are nullable and the record needs one.
+  - **The stage and the workflow's nodes come with the lane in YT-9,** not in this slice as the plan's row says:
+    `verify` runs only after `receive`, and neither is reachable until the Switch exists. The core is tested on its
+    own and on files ffmpeg makes.
+- Amended 2026-12-20 (YT-6): **how a video on its owner's file is heard (plan decision `D2`, provisional).**
+  - **Whisper large v3 turbo on Workers AI**, through the Worker's own `AI` binding, at $0.000513 an audio minute. Its
+    schema gives each word's start and end; a general model through the seat gives no contract on word times. The two
+    samples the plan asks for are owed (`W-210`; `docs/research/2026-12-20-workers-ai-whisper.md`).
+  - **A fourth shape of the model's gateway (`words`), not a new door with a run token as the plan's row says.** The
+    gateway already opens a run's pass, counts its asks and keeps the model's key in the Worker (ADR-166); a second door
+    would be a parallel system for the same job. The chunk's words have their own allowances, 80 a pass and a pool of
+    240 an hour per organisation, so a long video does not stop a clip's hook for an hour. The pass's three hours can
+    run out before a slow upload ends (`W-211`), decided with the lane in YT-9.
+  - **Chunks of ten minutes, two seconds into each neighbour, as MP3,** the format Cloudflare's own example sends.
+    A word is kept from the chunk whose own ten minutes it began in, so a word said across a cut is heard whole once.
+  - **The workflow carries the chunks,** as it carries a clip's sound for its hook: the media service never holds the
+    pass (ADR-166). Lending the chunks, waiting for their words and stitching them is wired with the lane in YT-9.
+- Amended 2026-12-20 (YT-7): **Phase 1 chooses moments without a model.**
+  - **The picker the clips kind already uses without a replay curve** (`pick.py`: the densest speech, spread over the
+    video, from a pause to a pause) chooses the moments of a video on its owner's file, from its heard words. Two tests
+    show it makes the asked number of clips and of stories from words as a recogniser gives them.
+  - **The model seat for moments, and chapters, come after Phase 1 runs** (`W-212`), not in this slice as the plan's
+    row says. A model's picks can only be judged against this picker on real runs, which need the lane of YT-9 and
+    the review's deadline of 2026-12-23 leaves no room for a shape, its prompt and its nodes that cannot be compared.
+    The plan names this picker as the fallback, so the lane is complete without the seat.
+- Amended 2026-12-20 (YT-8): **a section of the owner's file is cut like a fetched one.** Without encoding, the
+  file's timestamps kept, the first picture and the first sound only (`clips/local.py`), so `clock.origin`,
+  `normalise` and every stage after read it unchanged. The plan's "±1 frame of the plan's length" is not what a stream
+  copy gives, since it starts at a keyframe; what the stages need is the clock, which a test holds. A source whose
+  keyframes lie over 30 s apart stops at `no-clock` (`W-213`).
 
 ---
+
+- Amended 2026-12-20 (YT-9, the media side): **a run on its owner's file has a lane of its own before the pick.**
+  `kinds/owner_file.py` (a Strategy beside the link's `fetch-info`): `receive` matches the intake's file to the owner
+  record, `hear` lends its sound as `hear-<n>.mp3`, the workflow hears each chunk through the gateway and hands back
+  `heard-<n>` as JSON (the stage ask's body is held to 64 KiB, and a chunk's words run to about 60 KB, so they come
+  through the hand door, 8 MiB), and `pick` stitches them; the sections are cut from the file, and the file is let go
+  as the run ends. Considered and not taken: the words stitched on the control plane and sent once (a body of an
+  hour's words is over the ask's limit, and the control plane would hold the video's words), and the media service
+  calling the gateway itself (it is never told the pass, ADR-166). The pages know the lane by its first stage
+  (`OWNER_FILE_STAGES`). Full automation on a YouTube channel stops with `auto.why.ownerFile` while
+  `YOUTUBE_TAKES` is `owner-file` (`PRD-59`, decision A).
+
+- Amended 2026-12-20 (YT-9, the workflow): **the one workflow takes the owner's file in and conducts its lane.** After
+  the ledger, a Switch (`Where does the video come from?`) reads the request's `input.source`: `link` goes on to read the
+  video as before, `owner-file` waits for the whole file (`File sent`, woken by the media service at `file`, at most two
+  hours so the run's three-hour pass still covers the hearing, W-211), asks `receive` and `hear`, then splits the chunks
+  the service named and, for each, borrows its sound, asks the gateway's `words` shape with the run's pass, and hands
+  back what came as `heard-<n>`; a chunk that could not be heard is handed as what came back, and the pick stops as
+  `no-transcript`. Two more doors of the same workflow take the file in stretches and say how much came in, each
+  answered as the media service answers. Media service 0.14.0.
 
 ## ADR-174: Matt Pocock's skills live in the repository, so every agent on any account has them
 - Date: 2026-12-20
@@ -2256,3 +2376,48 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - On the owner's machine the same skills now appear twice: as the plugin and as project skills. That costs a few
     lines in the skill listing.
   - An update of the pack is copied deliberately, with its marketplace commit, and never auto-updated.
+
+## ADR-175: A pinned catalogue of upstream skills, routed by the kind of work
+- Date: 2026-12-20
+- Status: accepted. The owner's order of that day: «Search For Best Skills/Plugins/ For Best Practice in (Code-Infrastructure/Multi-Tenancy Architecture/Code-Architecture/Event-Driven Architecture - EDA/CQRS/Hexagonal Architecture/Data & Resilience Patterns/Distributed Systems Theory/Security & Operations/Control Plane vs. Data Plane/Managed Infrastructure Patterns/Build Code & CI/CD Pipelines/ و تضيفها في الذاكرة و وسط المهارات الي بيتم استخدامها إجباري وقت التفكير و قبل اي بناء ... و الإسكيلز الي تم إرسالها ليك برضو دي تثبتها ... معندكش سقف محدد نهائيا».
+- Context:
+  - ADR-174 put Matt Pocock's 17 skills in `.claude/skills/`. The areas above had no skill.
+  - The V5 package (2026-12-20) carried a registry of 30 upstream skills pinned to commits, and six house skills.
+  - Search on GitHub found many SKILL.md files for these areas, most in small repositories of unknown provenance.
+- Decision:
+  - **Sources are publisher-owned or widely used, MIT, Apache or CC-BY-SA, pinned to a commit:** Redis, Supabase,
+    Apollo GraphQL, GitHub, Anthropic, Vercel, czlonkowski (n8n), wshobson/agents (architecture, EDA, CQRS, sagas,
+    resilience, CI/CD, SRE and threat modelling) and Trail of Bits (security review and testing).
+  - **44 skills** are copied verbatim into `.claude/skills/`, with each source's licence beside them. The lock record
+    (skill, source, commit, licence, known conflicts, refused and deferred) is `.claude/skills/README.md`.
+  - **The six V5 house skills** live in `.agents/skills/` (ADR-092), linked into `.claude/skills/`.
+  - **The routing is `CLAUDE.md` §15:** loading every skill that matches the work is mandatory before planning and
+    before building. House rules win where a skill disagrees; the known disagreements are listed in the lock record.
+  - **Multi-tenancy and control plane versus data plane** have no upstream skill worth trusting; they route to the
+    house skills (`uwu-data-jobs`, `uwu-api-contracts`, `uwu-ops-handoff`) and to `microservices-patterns`.
+- Alternatives considered:
+  - **Install from the small repositories the search found** (unknown authors, no review history; a skill is
+    instructions the agent follows, so provenance matters more than a name).
+  - **Install through a plugin marketplace on each machine** (cloud sessions and teammates would not have them; the
+    reason for ADR-174).
+- Consequences:
+  - The skill listing grows by about 50 lines in every session; each skill's body loads only when used.
+  - Refused: `rust-review` (needs plugin subagents) and `supply-chain-risk-auditor` (network collectors). Deferred:
+    `mem-search` (Claude-Mem's worker reads transcripts: a privacy and cost decision for the owner).
+  - Nothing updates by itself: a newer commit is copied after reading its diff.
+
+## ADR-176: One thread per task, no subagents, each task stamped when it opens and closes
+- Date: 2026-12-20
+- Status: accepted. The owner's order of that day: «دائما تعمل بدون صب إيجنتس هو 1 Threads يكمل المهام بتاعته و كل حاجة و لما يخلص يتقفل و يتفتح واحد غيره يستلم مهمة اخرى و يكمل و هكذا .. و كل مهمة تكون متسجلة بوقت فتحها و تكملتها و تاريخا و الساعة على شكل (7:00) مثلا و التاريخ على شكل ( يوم xx شهر x) إذا كان هذا القرار يتعارض مع قرار اخر بخصوص الصب إيجنتس و الثريدس في ذاكرتك قم بتعديله».
+- Context: the project instructions allowed one research subagent before a build step and up to two Sonnet 5.5
+  subagents in parallel. The V5 classification (P1) used one.
+- Decision:
+  - **No subagents and no workflows,** research included. A thread does its own research and work.
+  - **One thread holds one task** to its end, then closes; the next task opens in a new thread that receives the
+    handoff. This keeps ADR-047: one writer at a time.
+  - **Every task is stamped** in the task log of `ROADMAP.md` (Current focus) when it opens and when it closes, in
+    Cairo time, as the owner writes them: the hour `(7:00)` and the date `(يوم 20 شهر 12)`.
+- Supersedes: the subagent allowances in the project instructions (§٤.5 and §١٥). The owner changes the instructions
+  text himself; until then this ADR is what holds.
+- Consequences: research that a subagent ran in parallel now runs in the thread, so a long task takes longer in wall
+  time and keeps its evidence in one context.

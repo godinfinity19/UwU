@@ -16,7 +16,9 @@ master prompt `docs/handover/2026-12-20-MASTER-PROMPT.ar.md`; the access the own
 **Matt Pocock's skills are mandatory before every step (the owner's strict order, ADR-174).** They are
 in this repository under `.claude/skills/`; load the ones that match before you plan, and name them in
 your report. The n8n workflow is changed through its file and `install.sh`, with the n8n skills
-(`czlonkowski/n8n-skills`) loaded, never by hand in the live engine.
+(`czlonkowski/n8n-skills`) loaded, never by hand in the live engine. The other skills, upstream and
+house, are routed by the kind of work in `CLAUDE.md` §15 (ADR-175); loading the matching ones is
+mandatory too. No subagents: one thread per task, stamped open and closed in `ROADMAP.md` (ADR-176).
 
 **The owner's standing brief is `docs/PROJECT_BRIEF.md`** — how he wants the work thought about
 (accuracy, research, architecture, code, UX, security, AI), the company in brief, and what he has

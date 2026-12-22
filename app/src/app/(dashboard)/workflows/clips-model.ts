@@ -42,8 +42,9 @@ export type DroppedClip = ClipsRunView['dropped'][number];
 
 /**
  * What a start sends (`startClips`, through `ClipsSource.start`): the link as pasted, which the server reads
- * again; the picture and the count; each account the clips are meant for, once; and the person's word that the
- * video is theirs to reuse, which only a true can carry. A stories run (StoryX) also names its format and style.
+ * again; the picture and the count; each account the clips are meant for, once; and the channel the video is on,
+ * which YouTube is asked about (ADR-173), or, on the link path, the person's word that the video is theirs to
+ * reuse, which only a true can carry. A stories run (StoryX) also names its format and style.
  */
 export type StartRequest = {
   readonly link: string;
@@ -52,10 +53,9 @@ export type StartRequest = {
   /** how long a clips run's clips last at least, when it is not the service's own (`options.ts`) */
   readonly seconds?: number;
   readonly destinations: string[];
-  readonly rights: true;
   readonly format?: 'stories';
   readonly style?: StoryStyle;
-};
+} & ({ readonly channel: string } | { readonly rights: true });
 
 /** A run that has ended says nothing new: reading it again would show the same clips. */
 export function isEnded(status: string): boolean {
@@ -341,6 +341,14 @@ const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   ['too-short', 'clips.why.too-short'],
   ['no-captions', 'clips.why.no-captions'],
   ['no-egress', 'clips.why.no-egress'],
+  // a YouTube video asked of the link path (ADR-173): its file comes from its owner, never through yt-dlp
+  ['youtube-official-only', 'clips.why.youtube-official-only'],
+  // the owner's file held to what YouTube said of it (`clips/verify.py`): neither its size nor its length
+  ['file-does-not-match', 'clips.why.file-does-not-match'],
+  ['bad-owner-record', 'clips.why.bad-owner-record'],
+  // a chunk of the owner's file the recogniser did not hear, or heard as no words (`clips/hear.py`)
+  ['no-transcript', 'clips.why.no-transcript'],
+  ['no-file', 'clips.why.no-file'],
   ['download-failed', 'clips.why.download-failed'],
   ['yt-dlp-timeout', 'clips.why.download-slow'],
   ['yt-dlp-missing', 'clips.why.tool-missing'],

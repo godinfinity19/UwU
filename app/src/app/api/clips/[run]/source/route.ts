@@ -1,0 +1,109 @@
+import { isFailure, type Failure } from '@/lib/action-result'
+import type { EngineError } from '@/lib/engines/port'
+import { readCappedBytes } from '@/lib/net/capped-body'
+import { reportServerTrouble } from '@/lib/observability/server'
+import { readRunRequest } from '@/lib/templates/content-repost/request'
+import { askAboutSource, sendStretch } from '@/lib/templates/content-repost/source-door'
+import { isStretchOf, STRETCH_MAX_BYTES, type SourceReceived } from '@/lib/templates/content-repost/source-file'
+
+import { pacedUpload, session } from '@/app/(dashboard)/engines/access'
+import { findClipsRun, openDoor, type Opened } from '@/app/(dashboard)/workflows/clips-access'
+import { isEnded } from '@/app/(dashboard)/workflows/clips-model'
+
+/**
+ * A run's own file, sent by its owner in stretches (ADR-173, YT-4): `POST ?offset=&total=` with a stretch's bytes as
+ * the body, and `GET` for how much came in, where an upload that was cut goes on. Only for a member who may start
+ * runs, and only a run of their organisation whose video YouTube said the chosen channel owns (`request.owner`),
+ * while it works. A stretch is read whole (8 MiB at most) and handed to the engine's door as its bytes; nothing the
+ * engine said is passed on but the numbers. Each stretch is paced on its own (`pacedUpload`), not as an engine call.
+ */
+export const dynamic = 'force-dynamic'
+
+const NO_STORE = 'private, no-store'
+const WHOLE_NUMBER = /^\d{1,15}$/
+
+const answer = (status: number, body?: object): Response =>
+  body === undefined
+    ? new Response(null, { status, headers: { 'Cache-Control': NO_STORE } })
+    : Response.json(body, { status, headers: { 'Cache-Control': NO_STORE } })
+
+/** What a refusal on the way to the engine answers. */
+function refusedWith(failure: Failure): number {
+  if (failure.key === 'err.signIn') return 401
+  if (failure.key === 'err.forbidden') return 403
+  if (failure.key === 'eng.err.tooMany') return 429
+  if (failure.key === 'err.unexpected') return 503
+  return failure.key.startsWith('url.refused.') ? 502 : 404
+}
+
+/** What the engine's refusal of a stretch answers: the media service's own reason where the page acts on it. */
+function engineRefusal(error: EngineError): number {
+  if (error.kind !== 'rejected') return 502
+  return [400, 404, 409, 413, 507].includes(error.status) ? error.status : 502
+}
+
+/**
+ * The log's line for a stretch that did not go in, and the tracker's word where the person will feel it: a conflict is
+ * the page's own way to find where the run stands, and is told to no one; no room is the server's owner's to fix.
+ */
+function tellRefused(error: EngineError, line: string): void {
+  console.error(line)
+  if (error.kind === 'rejected' && error.status === 409) return
+  const status = error.kind === 'rejected' ? String(error.status) : ''
+  reportServerTrouble('source.stretch', line, status === '507' ? 'warning' : 'error', status ? { kind: error.kind, status } : { kind: error.kind })
+}
+
+/** The run's door, for a run of the caller's organisation that waits for its owner's file; or the status that refuses. */
+async function openRun(runParam: string): Promise<{ readonly opened: Opened; readonly runId: string } | number> {
+  const s = await session('workflows.manage')
+  if (isFailure(s)) return refusedWith(s)
+  const run = await findClipsRun(s, runParam)
+  if (isFailure(run)) return refusedWith(run)
+  if (!readRunRequest(run.request)?.owner) return 404
+  if (isEnded(run.status)) return 409
+  const opened = await openDoor(s, run.connection_id, pacedUpload)
+  return isFailure(opened) ? refusedWith(opened) : { opened, runId: run.engine_run_id }
+}
+
+/** The stretch a request names: one offset and one size, each a whole number, and nothing else in its query. */
+function stretchOf(request: Request): { readonly offset: number; readonly total: number } | null {
+  const query = new URL(request.url).searchParams
+  const offset = query.getAll('offset')
+  const total = query.getAll('total')
+  if (offset.length !== 1 || total.length !== 1 || [...query.keys()].length !== 2) return null
+  if (!WHOLE_NUMBER.test(offset[0] ?? '') || !WHOLE_NUMBER.test(total[0] ?? '')) return null
+  return { offset: Number(offset[0]), total: Number(total[0]) }
+}
+
+export async function POST(request: Request, { params }: { params: Promise<{ run: string }> }): Promise<Response> {
+  const length = request.headers.get('content-length') ?? ''
+  if (!WHOLE_NUMBER.test(length)) return answer(411)
+  if (Number(length) > STRETCH_MAX_BYTES) return answer(413)
+  const stretch = stretchOf(request)
+  if (!stretch || !isStretchOf(stretch.total, stretch.offset, Number(length))) return answer(400)
+
+  const reached = await openRun((await params).run)
+  if (typeof reached === 'number') return answer(reached)
+  const bytes = await readCappedBytes(request, STRETCH_MAX_BYTES)
+  if (!bytes || bytes.byteLength !== Number(length)) return answer(400)
+
+  const sent = await sendStretch(reached.opened.door, reached.runId, stretch.offset, stretch.total, bytes)
+  if (!sent.ok) {
+    tellRefused(sent.error, `[source] run ${reached.runId}: a stretch at ${stretch.offset} of ${stretch.total} was refused (${sent.error.kind})`)
+    return answer(engineRefusal(sent.error))
+  }
+  return answer(200, sent.value)
+}
+
+export async function GET(_request: Request, { params }: { params: Promise<{ run: string }> }): Promise<Response> {
+  const reached = await openRun((await params).run)
+  if (typeof reached === 'number') return answer(reached)
+  const asked = await askAboutSource(reached.opened.door, reached.runId)
+  if (asked.ok) return answer(200, asked.value)
+  // the media service knows no file for a run that has sent none yet
+  if (asked.error.kind === 'rejected' && asked.error.status === 404) {
+    const none: Omit<SourceReceived, 'total'> & { readonly total: null } = { received: 0, total: null, complete: false }
+    return answer(200, none)
+  }
+  return answer(engineRefusal(asked.error))
+}

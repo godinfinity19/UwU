@@ -46,6 +46,10 @@ const state = vi.hoisted(() => ({
   lookUp: vi.fn(),
   /** the model's gateway a run is handed (`engine-model/pass.ts`): none, unless a test says the seat has a model */
   handoff: vi.fn(),
+  /** one video as its owner's sign-in reads it (`youtube/owned-video.ts`, ADR-173) */
+  ownedVideo: vi.fn(),
+  /** how a YouTube run gets its video (`sources.ts`): most tests here were written for the link and the person's word */
+  takes: 'link' as 'owner-file' | 'link',
 }));
 
 vi.mock('next/cache', () => ({
@@ -79,6 +83,13 @@ vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
 
 vi.mock('@/lib/templates/content-repost/video-facts', () => ({ lookUpVideo: state.lookUp }));
 vi.mock('@/lib/engine-model/pass', () => ({ modelHandoff: state.handoff }));
+vi.mock('@/lib/youtube/owned-video', () => ({ readOwnedVideo: state.ownedVideo }));
+vi.mock('@/lib/templates/content-repost/sources', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  get YOUTUBE_TAKES() {
+    return state.takes;
+  },
+}));
 vi.mock('@/lib/locale-server', () => ({ readLocale: async () => 'en' }));
 
 const { checkClipsReady, readClips, setUpClips, startClips } = await import('./clips-actions');
@@ -493,7 +504,7 @@ describe('startClips', () => {
     const res = await startClips(INSTALL, `  https://youtu.be/${VIDEO}?si=share-tracker-123&t=3 `, MINE);
 
     // told nothing else: the sharpest picture and three clips, as before the choices existed, and no model while the seat is empty
-    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, undefined);
+    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, { model: undefined, owner: undefined });
     // the run is kept once; the source lists' mark and the pipeline's job have their own tests
     const [insert, ...more] = writes().filter((q) => q.table !== 'channel_videos' && q.table !== 'automation_jobs');
     expect(more).toEqual([]);
@@ -533,7 +544,7 @@ describe('startClips', () => {
     state.handoff.mockReturnValueOnce(handoff);
     expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
     expect(state.handoff).toHaveBeenCalledWith(ORG, CONN);
-    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, handoff);
+    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, { model: handoff, owner: undefined });
     // the pipeline's job burns no second line over the one the render drew
     const job = writes().find((q) => q.table === 'automation_jobs');
     expect(job?.values).toMatchObject({ settings: { format: 'clips', clips: { hooks: false } } });
@@ -546,7 +557,102 @@ describe('startClips', () => {
     expect(writes().find((q) => q.table === 'automation_jobs')?.values).toMatchObject({ settings: { format: 'stories', stories: { hooks: true } } });
     state.db.tables.workflow_runs = [];
     expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
-    expect(state.engine.askToStart).toHaveBeenLastCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, undefined);
+    expect(state.engine.askToStart).toHaveBeenLastCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 }, { model: undefined, owner: undefined });
+  });
+
+  describe('with the channel the video is on (ADR-173)', () => {
+    const YOUTUBE = 'a0000000-0000-4000-8000-000000000003';
+    const FOREIGN_YOUTUBE = 'a0000000-0000-4000-8000-00000000f003';
+    const CHANNEL = 'UC' + 'a'.repeat(22);
+    const ON_CHANNEL = { channel: YOUTUBE } as const;
+    const owned = (overrides: Row = {}): Row => ({
+      videoId: VIDEO,
+      channelId: CHANNEL,
+      live: 'none',
+      privacy: 'public',
+      publishedAt: '2026-12-01T10:00:00.000Z',
+      file: { name: 'episode-12.mp4', sizeBytes: 734_003_200, durationMs: 1_812_345 },
+      ...overrides,
+    });
+    const youtubeAccount = (overrides: Row = {}): Row =>
+      account({
+        id: YOUTUBE,
+        platform: 'youtube',
+        external_id: CHANNEL,
+        name: 'My channel',
+        token_ciphertext: 'sealed(ya29.owner)',
+        token_expires_at: '2099-01-01T00:00:00.000Z',
+        refresh_ciphertext: null,
+        refresh_expires_at: null,
+        ...overrides,
+      });
+
+    beforeEach(() => {
+      state.db.tables.publishing_accounts = [...(state.db.tables.publishing_accounts ?? []), youtubeAccount(), youtubeAccount({ id: FOREIGN_YOUTUBE, org_id: OTHER_ORG })];
+      state.ownedVideo.mockReset().mockResolvedValue({ ok: true, value: owned() });
+      state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    });
+
+    it('asks YouTube with the channel’s own sign-in instead of the person’s word, and keeps the owner record with the run in the organization', async () => {
+      const res = await startClips(INSTALL, LINK, ON_CHANNEL);
+      expect(res.ok).toBe(true);
+      expect(state.ownedVideo).toHaveBeenCalledWith('ya29.owner', VIDEO);
+      const insert = writes().find((q) => q.table === 'workflow_runs');
+      expect(insert).toMatchObject({ client: 'admin', op: 'insert' });
+      expect((insert?.values as Row).org_id).toBe(ORG);
+      expect(((insert?.values as Row).request as Row).owner).toEqual({
+        videoId: VIDEO,
+        channelId: CHANNEL,
+        fileName: 'episode-12.mp4',
+        fileSizeBytes: 734_003_200,
+        durationMs: 1_812_345,
+        publishedAt: '2026-12-01T10:00:00.000Z',
+        privacyStatus: 'public',
+      });
+      // the run is handed the same record, which its file is held to
+      expect(state.engine.askToStart.mock.calls[0]?.[3]).toMatchObject({ owner: ((insert?.values as Row).request as Row).owner });
+      expectEveryQueryScoped();
+    });
+
+    it('starts nothing and keeps nothing when YouTube does not say the channel owns the video', async () => {
+      state.ownedVideo.mockResolvedValue({ ok: true, value: owned({ channelId: 'UC' + 'b'.repeat(22) }) });
+      expect(await startClips(INSTALL, LINK, ON_CHANNEL)).toEqual({ ok: false, key: 'clips.err.notOnChannel' });
+      expect(state.engine.askToStart).not.toHaveBeenCalled();
+      expect(writes()).toEqual([]);
+    });
+
+    it('never reaches another organization’s channel: it is not found, and YouTube is not asked', async () => {
+      expect(await startClips(INSTALL, LINK, { channel: FOREIGN_YOUTUBE })).toEqual({ ok: false, key: 'err.notFound' });
+      expect(state.ownedVideo).not.toHaveBeenCalled();
+      expect(state.engine.askToStart).not.toHaveBeenCalled();
+    });
+
+    it('refuses a channel that is not an account id before any query or engine call', async () => {
+      for (const channel of ['', 'UCabc', 42, null]) {
+        expect(await startClips(INSTALL, LINK, { channel } as never)).toEqual({ ok: false, key: 'clips.err.connectChannel' });
+      }
+      expect(state.db.queries).toHaveLength(0);
+    });
+
+    describe('once a YouTube run takes its owner’s file', () => {
+      beforeEach(() => {
+        state.takes = 'owner-file';
+      });
+      afterEach(() => {
+        state.takes = 'link';
+      });
+
+      it('takes no word in place of YouTube’s answer: a start without a channel is refused before any query', async () => {
+        expect(await startClips(INSTALL, LINK, { rights: true })).toEqual({ ok: false, key: 'clips.err.connectChannel' });
+        expect(state.db.queries).toHaveLength(0);
+        expect(state.engine.askToStart).not.toHaveBeenCalled();
+      });
+
+      it('starts a run on a video YouTube says the chosen channel owns', async () => {
+        expect(await startClips(INSTALL, LINK, ON_CHANNEL)).toEqual({ ok: true, value: { runId: expect.any(String) } });
+        expect(state.ownedVideo).toHaveBeenCalledTimes(1);
+      });
+    });
   });
 
   it('asks for the picture and the count the person chose, and for the sharpest and three when it is told anything else', async () => {

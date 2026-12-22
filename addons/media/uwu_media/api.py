@@ -1,4 +1,4 @@
-"""The service's door: eight addresses, for the engine on the same network and for nobody else.
+"""The service's door: eleven addresses, for the engine on the same network and for nobody else.
 
     GET  /healthz                        is the service up (no key: it says nothing but that)
     POST /v1/runs                        start a run; the same run id again answers the run already known
@@ -7,12 +7,17 @@
     POST /v1/runs/<id>/abandon           let a stepped run go: its workflow failed
     GET  /v1/files/<id>/<name>           a file an ended run made: `clip-<n>.mp4` or its poster `clip-<n>.jpg`
     GET  /v1/runs/<id>/lent/<name>       a file a run lends while it is worked: a clip's sound `clip-<n>-sound.ogg`,
-                                         its lines `clip-<n>-words.json`, a frame of it `clip-<n>-frame.jpg` (ADR-166)
-    POST /v1/runs/<id>/hand/<name>       a picture a stepped run's workflow hands it while it is worked, the body the
-                                         picture itself: a clip's painted thumbnail scene `clip-<n>-scene` (ADR-167)
+                                         its lines `clip-<n>-words.json`, a frame of it `clip-<n>-frame.jpg` (ADR-166),
+                                         a chunk of an owner's file to hear `hear-<n>.mp3` (ADR-173)
+    POST /v1/runs/<id>/hand/<name>       what a stepped run's workflow hands it while it is worked, the body the file
+                                         itself: a clip's painted thumbnail scene `clip-<n>-scene` (ADR-167), or what
+                                         a chunk was heard as, `heard-<n>`, a JSON object (ADR-173)
+    POST /v1/intake/<id>?offset=&total=  one stretch of a run's owner file, the body the bytes themselves (ADR-173)
+    GET  /v1/intake/<id>                 how much of it has come in: where an upload that was cut goes on
+    POST /v1/intake/<id>/wait            the wait its workflow waits at, woken once the file is whole
 
 What this service answers is JSON, but for the files of the two GET addresses before the last, and a body is read
-only up to its limit: a picture handed up to HANDED_MAX_BYTES, any other body up to MAX_BODY_BYTES. Without the shared key, every GET
+only up to its limit: a file handed up to HANDED_MAX_BYTES, any other body up to MAX_BODY_BYTES. Without the shared key, every GET
 and POST but GET /healthz is answered 401 {"error":"unauthorized"}, whatever its address: which addresses exist
 is not said either.
 
@@ -35,8 +40,10 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable
+from urllib.parse import parse_qs, urlsplit
 
 from .engine import KEY_HEADER
+from .intake import STRETCH_MAX_BYTES, Intake
 from .runs import HANDED_MAX_BYTES, Refused, Runs
 
 MAX_BODY_BYTES = 64 * 1024
@@ -49,20 +56,24 @@ ABANDON_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/abandon')
 FILE_PATH = re.compile(r'^/v1/files/([A-Za-z0-9_-]{1,64})/([a-z0-9.-]{1,32})$')
 LENT_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})/lent/([a-z0-9.-]{1,32})$')
 HAND_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})/hand/([a-z0-9.-]{1,32})$')
-FILE_TYPES = {'.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.ogg': 'audio/ogg', '.json': 'application/json'}
+INTAKE_PATH = re.compile(r'/v1/intake/([A-Za-z0-9_-]{1,64})')
+INTAKE_WAIT_PATH = re.compile(r'/v1/intake/([A-Za-z0-9_-]{1,64})/wait')
+WHOLE_NUMBER = re.compile(r'[0-9]{1,15}')
+FILE_TYPES = {'.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.json': 'application/json'}
 CHUNK_BYTES = 1024 * 1024
 REFUSALS = {
     'bad-request': 400, 'unknown-kind': 400, 'unknown-step': 400, 'not-found': 404,
     'not-stepped': 409, 'out-of-order': 409, 'ended': 409, 'busy': 503, 'unavailable': 503,
+    'conflict': 409, 'cut-short': 400, 'no-room': 507,
 }
 
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address: tuple[str, int], key: str, runs: Runs) -> None:
+    def __init__(self, address: tuple[str, int], key: str, runs: Runs, *, intake: Intake | None = None) -> None:
         super().__init__(address, Handler)
-        self.key, self.runs = key, runs
+        self.key, self.runs, self.intake = key, runs, intake
         self._places = threading.BoundedSemaphore(MAX_CONNECTIONS)
 
     def process_request(self, request: object, client_address: object) -> None:
@@ -181,6 +192,11 @@ class Handler(BaseHTTPRequestHandler):
         if lent:
             self._send_file(self.server.runs.lent_file(lent.group(1), lent.group(2)))
             return
+        taking = INTAKE_PATH.fullmatch(self.path)
+        if taking and self.server.intake is not None:
+            received = self.server.intake.state(taking.group(1))
+            self._answer(200, received.answer()) if received else self._answer(404, {'error': 'not-found'})
+            return
         found = RUN_PATH.match(self.path)
         view = self.server.runs.view(found.group(1)) if found else None
         self._answer(200, view) if view else self._answer(404, {'error': 'not-found'})
@@ -191,6 +207,11 @@ class Handler(BaseHTTPRequestHandler):
         handing = HAND_PATH.fullmatch(self.path)
         if handing:
             self._hand(handing.group(1), handing.group(2))
+            return
+        address = urlsplit(self.path)
+        stretch = INTAKE_PATH.fullmatch(address.path) if self.server.intake is not None else None
+        if stretch:
+            self._stretch(stretch.group(1), address.query)
             return
         handle = self._post_route()
         if handle is None:
@@ -217,19 +238,52 @@ class Handler(BaseHTTPRequestHandler):
         letting_go = ABANDON_PATH.fullmatch(self.path)
         if letting_go:
             return lambda body: (200, {'runId': runs.abandon(letting_go.group(1)).id, 'abandoned': True})
+        waiting = INTAKE_WAIT_PATH.fullmatch(self.path)
+        if waiting and self.server.intake is not None:
+            return lambda body: self._wait_for_file(waiting.group(1), body)
         return None
 
     def _hand(self, run_id: str, name: str) -> None:
-        """Keep the picture a stepped run's workflow handed it (`Runs.hand`), the body read whole and never as JSON."""
-        picture = self._raw(HANDED_MAX_BYTES)
-        if picture is None:
+        """Keep what a stepped run's workflow handed it (`Runs.hand`), the body read whole: its shape is the run's to read."""
+        handed = self._raw(HANDED_MAX_BYTES)
+        if handed is None:
             return
         try:
-            run = self.server.runs.hand(run_id, name, picture)
+            run = self.server.runs.hand(run_id, name, handed)
         except Refused as refusal:
             self._answer(REFUSALS.get(refusal.code, 400), {'error': refusal.code})
             return
         self._answer(200, {'runId': run.id, 'handed': name})
+
+    def _stretch(self, run_id: str, query: str) -> None:
+        """Take one stretch of a run's owner file (`Intake.receive`): its place and the file's size in the query, said
+        once each as whole numbers, and its bytes read from the request as they come, never held whole."""
+        asked = parse_qs(query, keep_blank_values=True)
+        offset, total = asked.get('offset', []), asked.get('total', [])
+        length = self.headers.get('content-length', '')
+        if not length.isdigit():
+            self._answer(411, {'error': 'length-required'})
+            return
+        if int(length) > STRETCH_MAX_BYTES:
+            self._answer(413, {'error': 'too-large'})
+            return
+        numbers = [*offset, *total]
+        if len(offset) != 1 or len(total) != 1 or len(asked) != 2 or not all(WHOLE_NUMBER.fullmatch(n) for n in numbers):
+            self._answer(400, {'error': 'bad-request'})
+            return
+        assert self.server.intake is not None
+        try:
+            received = self.server.intake.receive(run_id, int(offset[0]), int(total[0]), self.rfile.read, int(length))
+        except Refused as refusal:
+            self._answer(REFUSALS.get(refusal.code, 400), {'error': refusal.code})
+            return
+        self._answer(200, received.answer())
+
+    def _wait_for_file(self, run_id: str, body: object) -> tuple[int, dict[str, object]]:
+        assert self.server.intake is not None
+        asked = body if isinstance(body, dict) else {}
+        received = self.server.intake.wait(run_id, asked.get('resumeUrl'))
+        return 200, {'runId': run_id, 'waiting': True, **(received.answer() if received else {})}
 
     def _start(self, body: object) -> tuple[int, dict[str, object]]:
         run, new = self.server.runs.accept(body)
@@ -242,8 +296,8 @@ class Handler(BaseHTTPRequestHandler):
         return 202 if new else 200, {'runId': run.id, 'step': step, 'status': run.status}
 
 
-def serve(port: int, key: str, runs: Runs, ready: Callable[[Server], None] | None = None) -> None:
-    server = Server(('0.0.0.0', port), key, runs)  # noqa: S104 - inside a container with no published port
+def serve(port: int, key: str, runs: Runs, ready: Callable[[Server], None] | None = None, *, intake: Intake | None = None) -> None:
+    server = Server(('0.0.0.0', port), key, runs, intake=intake)  # noqa: S104 - inside a container with no published port
     if ready:
         ready(server)
     try:

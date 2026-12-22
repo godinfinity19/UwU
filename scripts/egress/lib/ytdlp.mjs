@@ -1,7 +1,29 @@
 // yt-dlp for the acceptance rounds: the exact arguments, the error classes, and what a probe says.
 // Spawned with an argument array, never through a shell, so format selectors need no quoting.
 import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+
+// YouTube is an official source (ADR-173): its video comes from the channel's owner, never through yt-dlp. This tool
+// probed YouTube through a bought address before that; it no longer starts a run that would reach YouTube. The hosts
+// are the media service's one list, so the two refuse the same addresses.
+const YOUTUBE = JSON.parse(readFileSync(new URL('../../../addons/media/uwu_media/clips/youtube-hosts.json', import.meta.url), 'utf8'))
+const SEARCH = new RegExp(YOUTUBE.searches, 'i')
+const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/
+
+/** Whether one argument would send yt-dlp to YouTube: an address on one of its hosts, or one of its searches. */
+export function reachesYoutube(arg) {
+  const text = String(arg).trim()
+  if (SEARCH.test(text)) return true
+  if (text.startsWith('-')) return false
+  let host
+  try {
+    host = new URL(SCHEME.test(text) ? text : `https://${text}`).hostname.toLowerCase().replace(/\.$/, '')
+  } catch {
+    return false
+  }
+  return YOUTUBE.domains.some((domain) => host === domain || host.endsWith(`.${domain}`))
+}
 
 /**
  * One proxy URL for the whole run, no cookies, IPv4 to the proxy, the README's polite sleeps.
@@ -102,6 +124,9 @@ export function redact(line) {
 /** Run yt-dlp and collect its output. Never through a shell. */
 export function runYtDlp({ bin = 'yt-dlp', args, timeoutMs = 90 * 60_000 }) {
   const started = Date.now()
+  if (args.some(reachesYoutube)) {
+    return Promise.resolve({ code: -1, stdout: '', stderr: 'ERROR: refused: youtube-official-only (ADR-173)', ms: 0 })
+  }
   return new Promise((resolve) => {
     const child = spawn(bin, args, { windowsHide: true })
     let stdout = ''

@@ -9,7 +9,7 @@ import { useT } from '@/lib/prefs';
 import { MAX_LINK_LENGTH, youtubeVideoId } from '@/lib/templates/content-repost/link';
 import { CLIPS_COUNTS, CLIPS_LENGTHS, PROCESSING_OPTION_ORDER, processingOptionState, type ProcessingOptionId } from '@/lib/templates/content-repost/options';
 import { CLIPS_QUALITIES } from '@/lib/templates/content-repost/quality';
-import { SOURCE_ORDER, SOURCE_REGISTRY, sourceState, type SourceEntry, type SourceId } from '@/lib/templates/content-repost/sources';
+import { SOURCE_ORDER, SOURCE_REGISTRY, sourceState, YOUTUBE_TAKES, type SourceEntry, type SourceId } from '@/lib/templates/content-repost/sources';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
 import { StatusPill } from '@/components/ui/Pill';
@@ -17,7 +17,8 @@ import { Pills } from '@/components/ui/Pills';
 import { OptionSoonBadge, SourceSoonBadge, TemplateSoonBadge } from '@/components/ui/SoonBadge';
 
 import type { SetupDraft, StepProblem } from './setup-model';
-import { CHOSEN, ROW, TILE, TileIcon, type Change } from './setup-parts';
+import { ChannelPicker, DoorPicker } from './setup-owner-file';
+import { CHOSEN, ROW, TILE, TileIcon, type AccountsState, type Change } from './setup-parts';
 import { StoryProcessing } from './storyx-steps';
 
 /**
@@ -72,31 +73,31 @@ export function ModeStep() {
 
 /* ── 2 · the source ────────────────────────────────────────────────────────── */
 
+/** The field each problem of the source step is about: the one handed to the person when it holds them. */
+export type SourceFields = Readonly<Record<StepProblem, RefObject<HTMLInputElement | null>>>;
+
 /**
- * Where the video is: the sources the product means to take, the one a run can fetch today, its link, and the
- * person's word that the video is theirs to reuse. `problem` is what holds the person here, said only once they
- * have tried to go on.
+ * Where the video is: the sources the product means to take, and the one a run can take today. A YouTube video is
+ * taken from its owner's file (ADR-173): the channel it is on, which video, and the door its file comes in by. On
+ * the link path (`YOUTUBE_TAKES`), its link and the person's word that it is theirs to reuse. `problem` is what
+ * holds the person here, said only once they have tried to go on.
  */
 export function SourceStep({
   draft,
   onChange,
   problem,
-  linkField,
-  rightsField,
+  accounts,
+  fields,
 }: {
   draft: SetupDraft;
   onChange: Change;
   problem: StepProblem | null;
-  linkField: RefObject<HTMLInputElement | null>;
-  rightsField: RefObject<HTMLInputElement | null>;
+  accounts: AccountsState;
+  fields: SourceFields;
 }) {
   const t = useT();
   const pickId = useId();
-  const fieldId = useId();
-  const hintId = useId();
-  const whyId = useId();
-  const channelId = useId();
-  const wrong = draft.link.trim() !== '' && youtubeVideoId(draft.link) === null;
+  const ownerFile = YOUTUBE_TAKES === 'owner-file';
 
   return (
     <div className="flex flex-col gap-5">
@@ -111,55 +112,9 @@ export function SourceStep({
         </ul>
       </section>
 
-      <div className="flex flex-col gap-2">
-        <label htmlFor={fieldId} className="eyebrow">
-          {t('clips.link.label')}
-        </label>
-        <input
-          ref={linkField}
-          id={fieldId}
-          value={draft.link}
-          onChange={(event) => onChange({ link: event.target.value })}
-          // text, not url: a link pasted without its https:// is still a video's link
-          type="text"
-          inputMode="url"
-          dir="ltr"
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={MAX_LINK_LENGTH}
-          placeholder="https://www.youtube.com/watch?v=…"
-          aria-invalid={wrong || undefined}
-          aria-describedby={hintId}
-          className={inputClass}
-        />
-        <p id={hintId} className={cn('text-xs', wrong ? 'text-critical-ink' : 'text-ink-600')}>
-          {wrong ? t('clips.link.invalid') : t('clips.link.hint')}
-        </p>
-        <div role="group" aria-labelledby={channelId} aria-disabled="true" className="flex flex-wrap items-center justify-between gap-2 rounded-in border border-dashed border-ink-300 px-3 py-2.5">
-          <span id={channelId} className="flex items-center gap-2 text-body text-ink-600">
-            <Icon name="platforms" size={14} className="shrink-0" />
-            {t('runsetup.source.channel')}
-          </span>
-          <TemplateSoonBadge id="content-repost" />
-        </div>
-      </div>
-
-      <label className="flex items-start gap-2.5">
-        <input
-          ref={rightsField}
-          type="checkbox"
-          className="mt-1 size-4 shrink-0 accent-brand-600"
-          checked={draft.rights}
-          onChange={(event) => onChange({ rights: event.target.checked })}
-          aria-describedby={whyId}
-        />
-        <span className="min-w-0">
-          <span className="block text-body font-medium text-ink-900">{t('runsetup.source.rights')}</span>
-          <span id={whyId} className="mt-0.5 block text-xs text-ink-600">
-            {t('runsetup.source.rights.why')}
-          </span>
-        </span>
-      </label>
+      {ownerFile ? <ChannelPicker draft={draft} onChange={onChange} accounts={accounts} field={fields.channel} /> : null}
+      <LinkField draft={draft} onChange={onChange} field={fields.link} ownerFile={ownerFile} />
+      {ownerFile ? <DoorPicker /> : <RightsField draft={draft} onChange={onChange} field={fields.rights} />}
 
       {problem ? (
         <p role="alert" className="rounded-in border border-critical-line bg-critical-wash/70 px-3 py-2 text-body text-critical-ink">
@@ -167,6 +122,78 @@ export function SourceStep({
         </p>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The video's link: which video on the person's channel, or, on the link path, the video to fetch, beside the
+ * locked row that promised a video from the connected channel.
+ */
+function LinkField({ draft, onChange, field, ownerFile }: { draft: SetupDraft; onChange: Change; field: RefObject<HTMLInputElement | null>; ownerFile: boolean }) {
+  const t = useT();
+  const fieldId = useId();
+  const hintId = useId();
+  const channelId = useId();
+  const wrong = draft.link.trim() !== '' && youtubeVideoId(draft.link) === null;
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={fieldId} className="eyebrow">
+        {t(ownerFile ? 'runsetup.which.label' : 'clips.link.label')}
+      </label>
+      <input
+        ref={field}
+        id={fieldId}
+        value={draft.link}
+        onChange={(event) => onChange({ link: event.target.value })}
+        // text, not url: a link pasted without its https:// is still a video's link
+        type="text"
+        inputMode="url"
+        dir="ltr"
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={MAX_LINK_LENGTH}
+        placeholder="https://www.youtube.com/watch?v=…"
+        aria-invalid={wrong || undefined}
+        aria-describedby={hintId}
+        className={inputClass}
+      />
+      <p id={hintId} className={cn('text-xs', wrong ? 'text-critical-ink' : 'text-ink-600')}>
+        {wrong ? t('clips.link.invalid') : t(ownerFile ? 'runsetup.which.hint' : 'clips.link.hint')}
+      </p>
+      {ownerFile ? null : (
+        <div role="group" aria-labelledby={channelId} aria-disabled="true" className="flex flex-wrap items-center justify-between gap-2 rounded-in border border-dashed border-ink-300 px-3 py-2.5">
+          <span id={channelId} className="flex items-center gap-2 text-body text-ink-600">
+            <Icon name="platforms" size={14} className="shrink-0" />
+            {t('runsetup.source.channel')}
+          </span>
+          <TemplateSoonBadge id="content-repost" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The person's word that the video is theirs to reuse: the link path's only (ADR-173). */
+function RightsField({ draft, onChange, field }: { draft: SetupDraft; onChange: Change; field: RefObject<HTMLInputElement | null> }) {
+  const t = useT();
+  const whyId = useId();
+  return (
+    <label className="flex items-start gap-2.5">
+      <input
+        ref={field}
+        type="checkbox"
+        className="mt-1 size-4 shrink-0 accent-brand-600"
+        checked={draft.rights}
+        onChange={(event) => onChange({ rights: event.target.checked })}
+        aria-describedby={whyId}
+      />
+      <span className="min-w-0">
+        <span className="block text-body font-medium text-ink-900">{t('runsetup.source.rights')}</span>
+        <span id={whyId} className="mt-0.5 block text-xs text-ink-600">
+          {t('runsetup.source.rights.why')}
+        </span>
+      </span>
+    </label>
   );
 }
 

@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import sys
+import threading
+import time
 
 from . import VERSION
 from .api import serve
 from .engine import ResumeError, resume
+from .intake import STEP, Intake
 from .kinds import kinds
 from .reporting import ControlPlane, EventLog, Outlets
 from .runs import Run, Runs
@@ -14,6 +17,8 @@ from .settings import SettingsError, load, prepare_home
 
 LAST_EVENT_SECONDS = 60
 """How long a run's last event may take to reach the control plane before the engine is woken anyway."""
+FORGET_EVERY_SECONDS = 3600.0
+"""How often uploads left unfinished are looked for (`Intake.forget_old`)."""
 
 
 def main() -> int:
@@ -47,12 +52,25 @@ def main() -> int:
         if not woken(run, str(body['step']), body):
             print(f'run {run.id}: the engine did not take the end of a stage; the run waits for its next one', flush=True)
 
-    runs = Runs(settings.home, kinds(settings.egress_proxy), tell, ended, wake=stage_done)
+    def file_whole(address: str, body: dict[str, object]) -> None:
+        if not resume(settings.engine_url, address, settings.key, body, suffix=STEP):
+            raise ConnectionError('the engine did not take the whole file')
+
+    intake = Intake(settings.home, file_whole)
+
+    def forget_old_uploads() -> None:
+        while True:
+            print(f'unfinished uploads removed: {intake.forget_old()}', flush=True)
+            time.sleep(FORGET_EVERY_SECONDS)
+
+    runs = Runs(settings.home, kinds(settings.egress_proxy, intake), tell, ended, wake=stage_done)
     cut_short = runs.recover()  # says their ends at once; their workflows are woken while the service listens
     runs.start()
+    intake.recover()
+    threading.Thread(target=forget_old_uploads, name='intake-forget', daemon=True).start()
     reports_to = 'control-plane' if plane else 'here'
     print(f'uwu-media {VERSION} listening on {settings.port}; reports go to: {reports_to}; runs a restart cut short: {cut_short}', flush=True)
-    serve(settings.port, settings.key, runs)
+    serve(settings.port, settings.key, runs, intake=intake)
     return 0
 
 

@@ -16909,3 +16909,574 @@ entries:
     evidence: >-
       node scripts/memory-check.mjs on docs/youtube-official-plan.
 ```
+
+## 2026-12-20 · claude/youtube-official-source · YT-0 baseline and YT-1, three locks keep yt-dlp off YouTube
+
+```yaml
+entries:
+  - kind: deviation
+    what: >-
+      The branch was started from the project's zip snapshot (docs/youtube-official-plan, 2026-12-20 01:16) instead of
+      origin/main.
+    why: >-
+      The teammate's GitHub account could not reach godinfinity19/UwU (add_repo and check_repo_access both refused), and
+      the work has a deadline. The slices are moved onto origin/main once access comes.
+    evidence: >-
+      check_repo_access answered not_found_or_no_access for godinfinity19/uwu; the snapshot's last SESSION-LOG heading
+      names docs/youtube-official-plan.
+  - kind: measurement
+    what: >-
+      Baseline on the snapshot. App 2715 of 2715 tests in 249 files. Media 540 of 541 with 9 skipped. memory-check clean.
+      egress 66 of 66.
+    why: >-
+      A slice's red and green mean nothing without the numbers it started from.
+    evidence: >-
+      npm test; npm run media:test; node scripts/memory-check.mjs; npm run egress:test.
+  - kind: measurement
+    what: >-
+      The one media failure is NormaliseTest, a file start of -0.021 s against a tolerance of 0.01 s.
+    why: >-
+      0.021 s is 1024 samples at 48 kHz, which looks like AAC priming and not a code fault. It was not run inside the image,
+      so whether main fails it too is unknown. Registered as W-205 and left alone.
+    evidence: >-
+      tests/test_clips_media.py line 110; ffmpeg 6.1.1-3ubuntu5, Python 3.13.18.
+  - kind: decision
+    what: >-
+      Lock 1 sits inside youtube.run_ytdlp, the one place the media service starts yt-dlp, and asks clips/guard.py
+      refuse_youtube before the process starts.
+    why: >-
+      A check in fetch_facts alone leaves any later caller of the door open. Inside the door it covers every call, and
+      the tests that fake the runner still exercise youtube.py's parsing, so the module stays in the tree as ADR-173 asks.
+    evidence: >-
+      tests/test_clips_guard.py DoorTest; with refuse_youtube patched out, both door tests fail.
+  - kind: decision
+    what: >-
+      The refusal word is youtube-official-only, not refused:youtube-official-only as the plan wrote.
+    why: >-
+      runs.ERROR_CODE allows only lowercase letters, digits and dashes, so the plan's word would have become unexpected.
+    evidence: >-
+      addons/media/uwu_media/runs.py ERROR_CODE.
+  - kind: decision
+    what: >-
+      Lock 2 is --use-extractors default,-.*youtube.* on every call.
+    why: >-
+      yt-dlp 2026.10.26 matches extractor names whole, as case-insensitive regexes, so the one pattern removes youtube,
+      youtube:tab, YoutubeYtBe, YoutubeLivestreamEmbed and web.archive:youtube. An embed found on another platform's page
+      then gets No suitable extractor.
+    evidence: >-
+      yt_dlp/utils/_utils.py orderedSet_from_options; the real-yt-dlp test passes with the flag and fails without it.
+  - kind: rejected
+    what: >-
+      The plan's deny rule in the egress meter relay.
+    why: >-
+      That relay is the acceptance test's raw TCP meter and is not on the production path. A name in extra_hosts does not
+      stop a request whose name the proxy resolves either. The real limit is written down as W-204 with a proposal, not
+      built without the owner's word for a server change.
+    evidence: >-
+      scripts/egress/lib/relay.mjs; REMASTER-PLAN/HANDOFF.md 2026-11-11.
+  - kind: decision
+    what: >-
+      The egress acceptance tool's runner refuses the same YouTube addresses, from the same host list.
+    why: >-
+      It was a second way in the repository to start yt-dlp against YouTube. Nothing of it is deleted. The copy on the
+      server is older and is INF-43.
+    evidence: >-
+      scripts/egress/lib/ytdlp.mjs runYtDlp; scripts/egress/test/ytdlp.test.mjs, 67 of 67.
+  - kind: decision
+    what: >-
+      No runtime switch reopens YouTube. Rolling YT-1 back means the previous image.
+    why: >-
+      A flag that lets yt-dlp reach YouTube again would make the sentence to Google untrue the moment someone turned it.
+    evidence: >-
+      ADR-173 amendment of 2026-12-20.
+  - kind: measurement
+    what: >-
+      After YT-1 the media suite is 550 of 551 with 10 skipped, the one failure still W-205.
+    why: >-
+      The guard must not move anything else.
+    evidence: >-
+      npm run media:test after the change.
+```
+
+## 2026-12-20 · claude/youtube-official-source · YT-2, the ownership check from YouTube's own fileDetails
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      YT-1 was committed without the app suite, on the belief that a change in addons/media cannot touch app tests.
+    why: >-
+      clips-model.test.ts reads the media service's failure words from its Python source, so the new word
+      youtube-official-only had no dashboard sentence and the test went red. It was found by the YT-2 run and fixed in a
+      commit of its own.
+    evidence: >-
+      npm test after YT-2, 1 failed of 2738; ISSUES ME-243; commit e345686.
+  - kind: decision
+    what: >-
+      The ownership check is three modules, a pure verdict, the Data API adapter and a check behind a port, and the start
+      calls the check.
+    why: >-
+      The verdict is where the rules are, so it is tested without a network or a database. The port lets the start's
+      boundary test run on the in-memory Supabase with the adapter faked, and lets another platform's check fill it.
+    evidence: >-
+      lib/youtube/ownership.ts; lib/youtube/owned-video.ts; lib/templates/content-repost/ownership.ts.
+  - kind: rejected
+    what: >-
+      Asking videos.list for contentDetails as the plan listed.
+    why: >-
+      Nothing reads it. The reply to Google names the parts the check uses, and an unused part is a claim the code does
+      not need.
+    evidence: >-
+      owned-video.test.ts asserts the parts are fileDetails, snippet and status.
+  - kind: rejected
+    what: >-
+      Finding the video's channel by trying every connected YouTube account.
+    why: >-
+      Each try reads a video with a token that may not own it. The person names the channel, and the account is reached in
+      the caller's organization only.
+    evidence: >-
+      clips-actions.test.ts, another organization's channel is not found and YouTube is not asked.
+  - kind: decision
+    what: >-
+      Absent fileDetails is refused as owner-unconfirmed, with words that say to try again after processing.
+    why: >-
+      The video is read with the chosen channel's own sign-in, and the videos resource says full file details come only
+      once processing reports them available. The refusal is the plan's; only its words differ.
+    evidence: >-
+      developers.google.com/youtube/v3/docs/videos, read 2026-12-20.
+  - kind: measurement
+    what: >-
+      Two mutations each turned tests red, the channel match removed (2 failed) and the check skipped in the start (3 failed).
+    why: >-
+      A guard whose tests cannot fail proves nothing.
+    evidence: >-
+      npx vitest run on ownership.test.ts and clips-actions.test.ts with each mutation, then restored.
+```
+
+## 2026-12-20 · claude/youtube-official-source · YT-3, the setup window takes the owner's file
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      One switch, YOUTUBE_TAKES in content-repost/sources.ts, set to owner-file, read by the setup model, the source
+      step, the review step and startClips.
+    why: >-
+      The plan asks every slice to turn off by a source flag. The screens and the server must agree, or a start without
+      a channel would pass the server while the screens ask for one. The link value brings back the old screens only
+      with media service 0.13.0 installed again.
+    evidence: >-
+      setup-model.test.ts and clips-actions.test.ts run both values through a mocked getter.
+  - kind: decision
+    what: >-
+      The doors are a registry of their own (doors.ts) with a Soon badge that asks it, and the draft holds no door yet.
+    why: >-
+      ADR-058 keeps what is not built drawn and locked. With one door built there is nothing to choose, so a door in the
+      draft would be state with one value.
+    evidence: >-
+      doors.test.ts; DoorSoonBadge in components/ui/SoonBadge.tsx.
+  - kind: rejected
+    what: >-
+      Rewording the link lane's download failures (download-failed, download-slow, youtube-not-answering, no-egress).
+    why: >-
+      Old runs in the history carry those codes, and new YouTube runs never reach the lane that makes them. Rewording
+      would describe the past wrongly. The file-door words come with their codes.
+    evidence: >-
+      ISSUES W-206.
+  - kind: measurement
+    what: >-
+      Full automation on a YouTube channel starts its runs from the link, so it will stop at youtube-official-only once
+      the YT-1 locks are installed, and Phase 1 has no automatic door.
+    why: >-
+      The conductor starts runs the same way a pasted link does. This needs the owner's choice before YT-9 installs.
+    evidence: >-
+      lib/automation/conductor.ts; ISSUES PRD-59.
+  - kind: mistake
+    what: >-
+      Prettier was run on setup-steps.tsx and rewrote it without semicolons at width 100, the root .prettierrc's style,
+      which the app code does not follow.
+    why: >-
+      Caught before the commit: the file was restored from git and the change applied again by hand, so the diff holds
+      only the change.
+    evidence: >-
+      git diff --stat on setup-steps.tsx went from 234+/111- to 87+/60-.
+```
+
+## 2026-12-20 · claude/youtube-official-source · YT-4, the upload door
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      D1 settled provisionally: the owner's file goes in stretches of 8 MiB through the one workflow's webhook, not
+      through a tunnel route to the media service, and not at the plan's 32 MiB.
+    why: >-
+      8 MiB fits n8n's default N8N_PAYLOAD_SIZE_MAX of 16 MiB, so the engine's environment does not change on the
+      server, and the Worker holds one stretch at a time. 32 MiB would need that limit raised, which is the owner's word.
+      A tunnel route opens a new door, which the plan allows only with its own ADR.
+    evidence: >-
+      docs.n8n.io endpoints page and the Cloudflare Workers limits page, both read 2026-12-20; ADR-173 amended (YT-4);
+      source-file.test.ts holds the TypeScript and Python sizes equal.
+  - kind: decision
+    what: >-
+      The media service keeps an intake of its own (intake.py) beside the run queue, and the whole file wakes the run's
+      waiting step once.
+    why: >-
+      A run that waits for its file holds the single turn, so the stretches cannot be queued behind it. The intake is
+      idempotent by (run, offset), so a stretch sent twice after a lost answer is taken once.
+    evidence: >-
+      test_intake.py, 19 tests; with each guard taken out (duplicate, order, size, room, lock, wake-once) a test turned
+      red, then the guard was put back.
+  - kind: decision
+    what: >-
+      Uploads have their own limit, 120 stretches a minute per person (UPLOAD_RATE_LIMITER), apart from paced's 30
+      engine calls.
+    why: >-
+      A 2 GB file is 256 stretches; under paced it would take over eight minutes of waiting alone and block every other
+      engine call of the person meanwhile. 120 a minute is about 16 MB/s, above most home uplinks.
+    evidence: >-
+      engines/access.ts UPLOAD_STRETCHES; both wrangler files; route.test.ts.
+  - kind: measurement
+    what: >-
+      Not measured: a 2 GB file on the dev stack and n8n's memory while it passes, which the plan's YT-4 row asks for.
+    why: >-
+      There is no dev stack, no engine key and no server access from this session. The n8n doors themselves are built
+      in YT-9.
+    evidence: >-
+      ISSUES W-207.
+  - kind: deviation
+    what: >-
+      The upload lives inside the setup window's started screen only; closing the window stops it, and nothing else in
+      the screens can pick the file again until YT-9.
+    why: >-
+      The run card's way to add the file belongs with the workflow's assembly in YT-9, where the run's waiting state
+      first exists. Nothing is deployed before then.
+    evidence: >-
+      ISSUES W-208; the started screen checked by a browser script at 1440, 1024, 768 and 390 in English and Arabic,
+      idle, sending, stopped and done, with axe finding nothing in each.
+  - kind: decision
+    what: >-
+      Full automation on a YouTube channel stops with a message until Phase 2 (PRD-59, option A).
+    why: >-
+      Chosen by Hisham on the decision card at 05:10 UTC. It is built in YT-9 with the workflow, before any install.
+    evidence: >-
+      ISSUES PRD-59.
+  - kind: mistake
+    what: >-
+      ui:check failed with a fill timeout because a next start server from YT-3 still held port 3100, the same trap as
+      ME-24.
+    why: >-
+      The new server never started and the old one answered with chunks of a build that was gone. The old server was
+      stopped by its process id and the check run again.
+    evidence: >-
+      ISSUES ME-245; EADDRINUSE in the new server's log and 400s on /_next/static in the probe.
+```
+
+## 2026-12-20 · claude/youtube-official-source · YT-5, the owner's file held to the record
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The run is told source owner-file and only the two numbers its file is held to (fileSizeBytes, durationMs),
+      through a handoff object that also carries the model's gateway.
+    why: >-
+      The media service compares numbers and needs nothing else; the file name and channel stay in the control plane.
+      A fifth positional argument would have joined two optional ones.
+    evidence: >-
+      engine.test.ts reads the names from clips/verify.py; clips-actions.test.ts holds the record handed to the run equal
+      to the one kept.
+  - kind: decision
+    what: >-
+      Both numbers of the record may be null, and the record needs one; a file whose length cannot be read matches
+      only by its very size.
+    why: >-
+      judgeOwnership refuses file details only when they hold neither a size nor a length, so a record with one of them
+      reaches the run.
+    evidence: >-
+      test_clips_verify.py, 13 tests; each guard taken out turned a test red (size first, the 1000 ms bound, the log
+      line, a missing key, a boolean as a number, a record of neither, a null length).
+  - kind: deviation
+    what: >-
+      The verify stage and the workflow's nodes for it are not wired in this slice, as the plan's YT-5 row says; they
+      come with the lane in YT-9.
+    why: >-
+      verify runs after receive, and neither is reachable until the Switch exists. Wiring one stage alone would add a
+      stage to the link lane's plan.
+    evidence: >-
+      ADR-173 amended (YT-5).
+  - kind: measurement
+    what: >-
+      Phase 1 must deploy in one order: the media service and the workflow first, the dashboard last.
+    why: >-
+      The installed workflow ignores source and sends the run down the link lane: with the old media service the
+      video would be fetched by yt-dlp, against ADR-173.
+    evidence: >-
+      ISSUES W-209.
+```
+
+## 2026-12-20 · claude/youtube-official-source · YT-6, the owner's file heard in chunks
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      D2 settled provisionally from the model's schema: Whisper large v3 turbo on Workers AI, through the Worker's AI
+      binding.
+    why: >-
+      Its schema gives each word's start and end, at $0.000513 an audio minute, with no key to hold. The samples the plan
+      asks for need a Cloudflare account this session does not have.
+    evidence: >-
+      docs/research/2026-12-20-workers-ai-whisper.md (the model page and the schema file in cloudflare-docs, both read
+      2026-12-20); ISSUES W-210.
+  - kind: deviation
+    what: >-
+      The transcription gateway is a fourth shape of the model's gateway (words), opened with the run's pass, not a new
+      door with a run token as the plan's YT-6 row says.
+    why: >-
+      The gateway already opens a run's pass, counts its asks and keeps the model's key in the Worker; a second door
+      would be a parallel system for the same job.
+    evidence: >-
+      lib/engine-model/gateway.ts SHAPES; gateway.test.ts shows 80 chunks pass under their own pools and a hook still
+      answers after them.
+  - kind: decision
+    what: >-
+      Chunks of ten minutes reach two seconds into each neighbour, and a word is kept from the chunk whose own ten
+      minutes it began in.
+    why: >-
+      A word said across a cut is then heard whole in one chunk and kept once; a fixed cut is cheaper than finding a
+      pause near every ten-minute mark.
+    evidence: >-
+      test_clips_hear.py, 10 tests; with each guard taken out (the overlap, the keep span, a chunk not heard, an end
+      before a start, the word count, a boolean as a time, a length that is not finite) a test turned red.
+  - kind: mistake
+    what: >-
+      The recogniser adapter (workers-ai.ts) was written right after its test, before the test was run red.
+    why: >-
+      The tdd skill asks for red first. Its three guards were then taken out one at a time, and each turned a test red.
+    evidence: >-
+      npx vitest run src/lib/transcription with each mutation.
+```
+
+## 2026-12-20 · claude/youtube-official-source · YT-7, moments from heard words
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The picker without a replay curve makes exactly the asked number of moments from heard words: 1, 3 and 5 clips,
+      and 8 stories in each style, on forty minutes of speech cut into four chunks and stitched back.
+    why: >-
+      The plan's YT-7 acceptance is "the same run picks at least the asked number of moments without a heatmap". The
+      words were made rough on purpose: words that last no time, overlap the one before by 40 ms, or carry punctuation.
+    evidence: >-
+      tests/test_clips_pick.py FromHeardWordsTest, 2 tests, green on first run: a test of behaviour that already held,
+      not a red-green step.
+  - kind: deviation
+    what: >-
+      The model seat for moments and the use of chapters are not built in YT-7; Phase 1 picks without a model.
+    why: >-
+      A model's picks can only be judged against the picker on real runs, which need YT-9's lane. The picker is the
+      plan's own fallback, so the lane is complete without the seat, and the deadline is 2026-12-23.
+    evidence: >-
+      ADR-173 amended (YT-7); ISSUES W-212.
+```
+
+## 2026-12-20 · claude/youtube-official-source · YT-8, sections cut on the server
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      A stream copy with -copyts from a file with a keyframe every ten seconds, asked from 24 s to 39 s, began at
+      19.904 s and ended at 39.16 s on the video's clock; clock.origin read 19.904 and normalise started it at zero.
+    why: >-
+      Every stage after the fetch reads a section's place in the video from its first timestamp, so a local cut must
+      keep the clock as yt-dlp's ffmpeg does.
+    evidence: >-
+      ffmpeg 6.1.1 in the session, /tmp/cutexp; tests/test_clips_local.py, 6 tests; taking out -copyts, the stream maps,
+      the scale or the suffix check each turned a test red (the scale only once the test file was taller than 360 lines).
+  - kind: deviation
+    what: >-
+      The section is not "identical in length to the plan ±1 frame" as the plan's YT-8 row says; it starts at the
+      keyframe at or before the asked start.
+    why: >-
+      A copy cannot start between keyframes, and encoding every section would cost the render's time again. The stages
+      after need the clock, not the length.
+    evidence: >-
+      ADR-173 amended (YT-8); ISSUES W-213.
+```
+
+## 2026-12-20 · claude/youtube-official-source · YT-9 media side, the owner-file lane
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The heard words come back to the run through the hand door as heard-<n> JSON objects, one per chunk, and are
+      stitched inside the pick stage.
+    why: >-
+      A stage ask's body is held to 64 KiB (api.MAX_BODY_BYTES), and ten minutes of speech is about 1,500 to 1,800 words,
+      near 60 KB as JSON; the hand door already takes 8 MiB and keeps a file per name, so a chunk sent again replaces
+      itself. The media service is never told the gateway's pass (ADR-166), so the workflow carries the asks.
+    evidence: >-
+      ADR-173 amended (YT-9); tests/test_steps.py, tests/test_clips_owner.py (7 tests).
+  - kind: rejected
+    what: >-
+      Stitching on the control plane and sending one body of words; and the media service asking the gateway itself.
+    why: >-
+      The first passes the ask's limit for any video over about ten minutes and keeps the video's words on the control
+      plane; the second needs the pass on the customer's server.
+    evidence: >-
+      ADR-173 amended (YT-9).
+  - kind: measurement
+    what: >-
+      The guard that holds every Failed word to a message read a fixed list of media files, so the new module's
+      no-file passed it without a message until the list named kinds/owner_file.py.
+    why: >-
+      Found by taking the message out on purpose: the guard stayed green.
+    evidence: >-
+      clips-model.test.ts sources list; red without the PLAIN_WORDS entry once the file was added.
+```
+
+## 2026-12-20 · claude/youtube-official-source · YT-9 workflow, the lane in the one workflow
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The wait for the owner's file is held to two hours, and the stages receive and hear to fifteen minutes and an hour.
+    why: >-
+      The gateway's pass is minted at the start and lives three hours (PASS_LIFETIME_MS); a file that takes longer than
+      two leaves the hearing without a pass, so it stops at the file with its own words rather than at no-transcript.
+    evidence: >-
+      ISSUES W-211 (YT-9 note); n8n-workflow.test.ts asks for resumeAmount 2 hours.
+  - kind: decision
+    what: >-
+      One back link on the canvas, from Gather the words to Choose the moments; the owner's lane sits in a row above the
+      link's stages.
+    why: >-
+      Between the ledger and the moments there are 1,540 units of width, and the lane has 17 nodes; the canvas test
+      already allows one back link a lane (the hooks).
+    evidence: >-
+      n8n-workflow.test.ts, the canvas test's back links.
+  - kind: measurement
+    what: >-
+      graphify update run before the commit leaves the report stamped with the commit before it, and run again after
+      the commit it finds no change and does not write the stamp; memory-check then fails as one commit behind.
+    why: >-
+      Found at YT-9's media commit; graphify cluster-only rewrote the report with the new stamp.
+    evidence: >-
+      graphify-out/GRAPH_REPORT.md "Built from commit"; memory-check before and after.
+```
+
+## 2026-12-20 · claude/youtube-official-source · YT-10, the Google package drafted
+
+```yaml
+entries:
+  - kind: deviation
+    what: >-
+      YT-10 is drafts only: the reviewer stack update (INF-40), the recording and the reply are not done.
+    why: >-
+      Each needs the owner: server access and a backup for the install, and the plan's rule that the reply goes only
+      once Phase 1 is live on production and on the reviewer's stack.
+    evidence: >-
+      docs/plans/2026-12-20-youtube-google-package.md.
+  - kind: decision
+    what: >-
+      The reply's numbers 1, 2a and 2b are left for the owner to map to Google's questions.
+    why: >-
+      The email of 2026-12-17 is not in the repository; inventing its questions would put words in Google's mouth.
+    evidence: >-
+      The package's section 5.
+```
+
+## 2026-12-20 · claude/youtube-official-source · P1, the V5 package classified
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The V5 package is classified row by row (exists, improvement, new, conflicts, needs-verification); nothing in it
+      is adopted, and seven questions go to the owner with a recommendation each.
+    why: >-
+      The project instructions treat an outside package as input; the master prompt put it after Phase 1.
+    evidence: >-
+      docs/research/2026-12-20-v5-classification.md (61 rows); a Sonnet research subagent read the package, and the
+      three repo defects it named were checked in the code (two recorded as BUG-63 and W-216).
+```
+
+## 2026-12-20 · claude/youtube-official-source · the privacy page and the reply's numbering
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The privacy page says two things pass through our server at the user's request: a clip, and the owner's YouTube
+      file with its sound sent to Cloudflare Workers AI; it names the fileDetails read for the ownership check.
+    why: >-
+      Once Phase 1 ships, "the one exception is a clip" is no longer true; the owner approved the wording the same day.
+    evidence: >-
+      app/(site)/privacy/page.tsx, both languages; legal-pages tests green.
+  - kind: mistake
+    what: >-
+      The Google package said the privacy page was English only; it has an Arabic version.
+    why: >-
+      I read the English line by grep and inferred the rest.
+    evidence: >-
+      ISSUES ME-247.
+```
+
+## 2026-12-20 · claude/youtube-official-source · the contract test on customer zero's server
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The ADR-164 contract test went red (28 checks) because its stand-in lagged the service: StandInRuns.ask_step
+      took no `given`, so every step ask answered 500 at fetch-info. The new source switch was not at fault.
+    why: >-
+      Nothing tied the stand-in's signature to the service's; it is only run on a server, never in CI.
+    evidence: >-
+      The failed execution's error read from the throwaway engine's database, and the stand-in's traceback;
+      test_contract_stand_in.py red before the fix, green after; the rerun on customer zero: every check passed (42).
+      CL-196.
+```
+
+## 2026-12-20 · claude/youtube-official-source · the install, the skills and the one-thread rule
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Media 0.14.0 and the 128-node workflow were installed with install.sh on the reviewer's engine and on customer
+      zero, after a backup of each n8n database checked with integrity_check, with no run in progress.
+    why: >-
+      The owner approved the install; the reviewer must try what Google will be shown (INF-40).
+    evidence: >-
+      Both services healthy on uwu-media 0.14.0; the three doors answer 401 without a key; CL-197.
+  - kind: decision
+    what: >-
+      44 upstream skills from publisher-owned or widely used repositories, pinned, and the six V5 house skills,
+      routed by the kind of work in CLAUDE.md section 15.
+    why: >-
+      The owner ordered the best skills for twelve areas with no cap; the search found many small repositories of
+      unknown authors, and a skill is instructions the agent follows, so provenance decided.
+    evidence: >-
+      ADR-175 and the lock record in .claude/skills/README.md.
+  - kind: rejected
+    what: >-
+      rust-review and supply-chain-risk-auditor from Trail of Bits; mem-search (Claude-Mem) deferred.
+    why: >-
+      The first needs plugin subagents, the second runs network collectors, and Claude-Mem's worker reads
+      transcripts, which is a privacy and cost decision for the owner.
+    evidence: >-
+      .claude/skills/README.md.
+  - kind: decision
+    what: >-
+      No subagents; one thread per task, stamped open and closed in ROADMAP.md, Cairo time.
+    why: >-
+      The owner's order of the same day; it replaces the subagent allowances of the project instructions.
+    evidence: >-
+      ADR-176.
+```

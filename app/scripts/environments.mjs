@@ -68,7 +68,7 @@ const STORES = [
 const KEYS_WITH_A_RULE = new Set([
   '$schema', 'name', 'account_id', 'main', 'compatibility_date', 'compatibility_flags', 'assets', 'build',
   'workers_dev', 'preview_urls', 'route', 'routes', 'env', 'ratelimits', 'durable_objects', 'migrations',
-  'triggers', 'queues', 'vars', 'services', 'observability', ...STORES.map((store) => store.list),
+  'triggers', 'queues', 'vars', 'services', 'observability', 'ai', ...STORES.map((store) => store.list),
 ])
 
 /**
@@ -222,6 +222,8 @@ export function runtimeShape(config) {
     durable_objects: config.durable_objects,
     migrations: config.migrations,
     ratelimits: (config.ratelimits ?? []).map(({ name, simple }) => ({ name, simple })),
+    // the account's models, never another Worker's data (ADR-173)
+    ai: config.ai,
     queues: {
       producers: (config.queues?.producers ?? []).map(({ binding }) => binding),
       consumers: (config.queues?.consumers ?? []).map(({ queue: _queue, dead_letter_queue: _deadLetters, ...settings }) => settings),

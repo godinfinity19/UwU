@@ -6,9 +6,12 @@ import type { Failure } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
 import { shownAccountName } from '@/lib/publishing/platforms';
+import { DOOR_REGISTRY } from '@/lib/templates/content-repost/doors';
 import { youtubeVideoId } from '@/lib/templates/content-repost/link';
+import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
 import { Icon } from '@/components/ui/Icon';
 import { Tag } from '@/components/ui/Pill';
+import { DoorSoonBadge } from '@/components/ui/SoonBadge';
 
 import { curedBySetUp } from '../clips-model';
 import { Refusal, SetUpControl } from '../clips-set-up';
@@ -38,6 +41,7 @@ export function ReviewStep({
   const videoId = youtubeVideoId(draft.link);
   const known = accounts.state === 'read' ? accounts.accounts : [];
   const meant = known.filter((account) => draft.destinations.includes(account.id));
+  const channel = known.find((account) => account.id === draft.channel);
 
   return (
     <div className="flex flex-col gap-4">
@@ -47,12 +51,26 @@ export function ReviewStep({
             {videoId ? `youtu.be/${videoId}` : draft.link}
           </span>
         </ReviewLine>
-        <ReviewLine label={t('runsetup.review.rights')} onChange={() => onGo('source')}>
-          <span className="inline-flex items-center gap-1.5">
-            <Icon name="check" size={13} strokeWidth={2.25} className="text-success-ink" />
-            {t('runsetup.review.rights.yes')}
-          </span>
-        </ReviewLine>
+        {YOUTUBE_TAKES === 'owner-file' ? (
+          <>
+            <ReviewLine label={t('runsetup.review.channel')} onChange={() => onGo('source')}>
+              {channel ? <bdi className="break-words">{shownAccountName(channel)}</bdi> : null}
+            </ReviewLine>
+            <ReviewLine label={t('runsetup.review.file')} onChange={() => onGo('source')}>
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                {t(DOOR_REGISTRY.upload.nameKey)}
+                <DoorSoonBadge id="upload" />
+              </span>
+            </ReviewLine>
+          </>
+        ) : (
+          <ReviewLine label={t('runsetup.review.rights')} onChange={() => onGo('source')}>
+            <span className="inline-flex items-center gap-1.5">
+              <Icon name="check" size={13} strokeWidth={2.25} className="text-success-ink" />
+              {t('runsetup.review.rights.yes')}
+            </span>
+          </ReviewLine>
+        )}
         <ReviewLine label={t('clips.quality.label')} onChange={() => onGo('processing')}>
           {t(`clips.quality.${draft.quality}`)}
         </ReviewLine>

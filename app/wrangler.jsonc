@@ -50,8 +50,13 @@
      sign-ins lock production's. */
   "ratelimits": [
     { "name": "AUTH_RATE_LIMITER", "namespace_id": "260101", "simple": { "limit": 5, "period": 60 } },
-    { "name": "ENGINE_RATE_LIMITER", "namespace_id": "260102", "simple": { "limit": 30, "period": 60 } }
+    { "name": "ENGINE_RATE_LIMITER", "namespace_id": "260102", "simple": { "limit": 30, "period": 60 } },
+    { "name": "UPLOAD_RATE_LIMITER", "namespace_id": "260103", "simple": { "limit": 120, "period": 60 } }
   ],
+  /* ADR-173: Workers AI, where the model's gateway hears a video on its owner's
+     file a chunk at a time (lib/transcription/workers-ai.ts), on the platform's
+     own account and its own bill (ADR-150). */
+  "ai": { "binding": "AI" },
   "durable_objects": {
     "bindings": [{ "name": "LIVE_ROOM", "class_name": "Room" }]
   },

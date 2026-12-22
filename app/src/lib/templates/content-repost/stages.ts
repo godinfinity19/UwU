@@ -15,10 +15,18 @@ export const CLIPS_STAGES = ['fetch-info', 'pick', 'fetch', 'words', 'frame', 'r
 export type ClipsStageId = (typeof CLIPS_STAGES)[number];
 
 /**
- * Whether a run's progress is a clips run's: its first stage is the clips kind's, or it has sent none yet. A
+ * A run made from its owner's own file (ADR-173) reads no YouTube page: its file is received and matched, then heard,
+ * and the rest is the same (`addons/media/uwu_media/kinds/owner_file.py`, `STAGES`).
+ */
+export const OWNER_FILE_STAGES = ['receive', 'hear', 'pick', 'fetch', 'words', 'frame', 'render', 'inspect', 'store'] as const;
+const CLIPS_FIRST: readonly string[] = [CLIPS_STAGES[0], OWNER_FILE_STAGES[0]];
+
+/**
+ * Whether a run's progress is a clips run's: its first stage is one of the clips kind's lanes, or it has sent none yet. A
  * server check is linked to the same install; its stages tell it apart, and it is neither listed nor opened as
  * clips.
  */
 export function isClipsProgress(progress: { readonly stages: readonly { readonly id: string }[] } | null): boolean {
-  return progress === null || progress.stages[0]?.id === CLIPS_STAGES[0];
+  const first = progress?.stages[0]?.id;
+  return progress === null || (first !== undefined && CLIPS_FIRST.includes(first));
 }

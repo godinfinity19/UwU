@@ -60,6 +60,11 @@ function known<T extends string>(words: readonly T[], word: string): T | 'other'
   return (words as readonly string[]).includes(word) ? (word as T) : 'other';
 }
 
+/** Who may watch a video, as `status.privacyStatus` says. */
+export const privacyOf = (word: string): SourcePrivacy => known(PRIVACIES, word);
+/** Whether a video is a broadcast, as `snippet.liveBroadcastContent` says. */
+export const liveOf = (word: string): SourceLive => known(LIVE_STATES, word);
+
 /** What decides whether a video is worked on. */
 export type VideoGate = {
   readonly privacy: SourcePrivacy;
@@ -174,9 +179,9 @@ export async function readVideoFacts(token: string, videoIds: readonly string[])
       title: titleOf(item.snippet.title),
       publishedAt: new Date(item.snippet.publishedAt).toISOString(),
       seconds: durationSeconds(item.contentDetails.duration),
-      privacy: known(PRIVACIES, item.status.privacyStatus),
+      privacy: privacyOf(item.status.privacyStatus),
       uploadStatus: known(UPLOAD_STATUSES, item.status.uploadStatus),
-      live: known(LIVE_STATES, item.snippet.liveBroadcastContent),
+      live: liveOf(item.snippet.liveBroadcastContent),
     })),
   );
 }

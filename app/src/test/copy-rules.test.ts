@@ -61,6 +61,8 @@ const NAMES = new Set([
   // the company behind Snapchat, named where the privacy policy says who receives a published clip
   'Snap',
   'Cloudflare', 'Workers', 'Supabase', 'Next.js', 'TypeScript',
+  // Cloudflare's model platform, named as Cloudflare names it where the privacy policy says who hears the owner's file (PRD-60)
+  'AI',
   // the error tracker the privacy policy names as a processor (ADR-130); ClickHouse, the log store, is below
   'Sentry',
   // the companies that support us through their startup programs, and what they make (ADR-123, `_site/partners.ts`)
@@ -73,6 +75,8 @@ const NAMES = new Set([
   // the Creative Commons licences a Vimeo video may carry (ADR-136): standards, named by the codes every licence carries
   'CC', 'BY', 'BY-SA', 'BY-ND', 'BY-NC', 'BY-NC-SA', 'BY-NC-ND', 'CC0',
   'Enter', 'Esc',
+  // the places a YouTube video's own file can come from, named as their makers name them (ADR-173, `content-repost/doors.ts`)
+  'OneDrive', 'Dropbox', 'Takeout',
 ])
 
 /**

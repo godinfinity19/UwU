@@ -42,3 +42,12 @@ export const SOURCE_REGISTRY = {
 export function sourceState(id: SourceId): BuildState {
   return SOURCE_REGISTRY[id].state;
 }
+
+/**
+ * How a YouTube run gets its video (ADR-173): its owner's file, through a door (`doors.ts`), on a video YouTube says
+ * the chosen channel owns; or its link, on the person's word, which the media service refuses for YouTube since
+ * YT-1. The switch the screens and `startClips` read together, and the slice's way back: `link` returns the old
+ * screens only with media service 0.13.0 installed again, and only at the owner's word.
+ */
+export type SourceTakes = 'owner-file' | 'link';
+export const YOUTUBE_TAKES: SourceTakes = 'owner-file';

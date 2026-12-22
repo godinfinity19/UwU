@@ -8,12 +8,14 @@ import { refused, SOUND_MAX_BYTES, type GatewayAnswer } from './answer';
 import { answerHook } from './hook';
 import { openPass, type ModelPass } from './pass';
 import { answerIdea, answerScene, FRAME_MAX_BYTES } from './thumbnail';
+import { answerWords } from './words';
 
 /**
  * ── The model's gateway for an engine's workflow (ADR-166, ADR-167) ─────────
  *
- * The Long to Shorts workflow asks here while its run is worked, a clip at a time, in one of three shapes: a clip's
- * hook (`hook.ts`), its thumbnail's idea and its thumbnail's scene (`thumbnail.ts`). Each request carries the run's
+ * The Long to Shorts workflow asks here while its run is worked, in one of four shapes: a clip's hook (`hook.ts`), its
+ * thumbnail's idea and its thumbnail's scene (`thumbnail.ts`), a clip at a time, and a chunk's words (`words.ts`), ten
+ * minutes of a video on its owner's file at a time. Each request carries the run's
  * pass and what its own nodes hold or fetched from the media service beside it. Anyone can knock, so every address is
  * counted before a body is read (`withinKnocks`). The gateway is the seat and the room: it opens the pass, keeps every
  * run to an allowance for each shape and every organisation to one for all of them, checks that the pass's engine
@@ -25,18 +27,31 @@ import { answerIdea, answerScene, FRAME_MAX_BYTES } from './thumbnail';
 export const BODY_MAX_BYTES = Math.max(SOUND_MAX_BYTES, FRAME_MAX_BYTES) + 512 * 1024;
 
 const PASS_WINDOW_MS = 3 * 60 * 60 * 1000;
-/** Every shape's ask, its allowance for one run, and the job that answers it. */
-type Shape = { readonly perPass: RateLimitPolicy; readonly answer: (form: FormData, pass: ModelPass) => Promise<GatewayAnswer> };
+/**
+ * Every shape's ask, its allowance for one run, the organisation's pool it is counted in, and the job that answers it.
+ * A chunk's words have a pool of their own: a video of six hours is thirty-six chunks, and the clips' asks must not wait
+ * an hour behind them.
+ */
+type Shape = {
+  readonly perPass: RateLimitPolicy;
+  readonly pool: { readonly name: string; readonly perOrg: RateLimitPolicy };
+  readonly answer: (form: FormData, pass: ModelPass) => Promise<GatewayAnswer>;
+};
 /**
  * A run asks once a clip in each shape, five clips at most (nine for stories); the rest is room for an owner who runs
  * a step again. A thumbnail's two asks cost a painting and more, so they are held closer than a hook.
  */
+const HOUR_MS = 60 * 60 * 1000;
+const CLIPS_POOL = { name: 'org', perOrg: { limit: 60, windowMs: HOUR_MS } } as const;
+/** Two runs of ten hours an hour, each sixty chunks, with room to ask a few again. */
+const WORDS_POOL = { name: 'org-words', perOrg: { limit: 240, windowMs: HOUR_MS } } as const;
 const SHAPES: Readonly<Record<string, Shape>> = {
-  hook: { perPass: { limit: 20, windowMs: PASS_WINDOW_MS }, answer: answerHook },
-  idea: { perPass: { limit: 12, windowMs: PASS_WINDOW_MS }, answer: answerIdea },
-  scene: { perPass: { limit: 12, windowMs: PASS_WINDOW_MS }, answer: answerScene },
+  hook: { perPass: { limit: 20, windowMs: PASS_WINDOW_MS }, pool: CLIPS_POOL, answer: answerHook },
+  idea: { perPass: { limit: 12, windowMs: PASS_WINDOW_MS }, pool: CLIPS_POOL, answer: answerIdea },
+  scene: { perPass: { limit: 12, windowMs: PASS_WINDOW_MS }, pool: CLIPS_POOL, answer: answerScene },
+  // eighty chunks are a video of over thirteen hours, with room to ask a few again
+  words: { perPass: { limit: 80, windowMs: PASS_WINDOW_MS }, pool: WORDS_POOL, answer: answerWords },
 };
-const PER_ORG: RateLimitPolicy = { limit: 60, windowMs: 60 * 60 * 1000 };
 /** What one address may ask in a minute, pass or none: a run asks five at once, and a server may run two. */
 const PER_ADDRESS: RateLimitPolicy = { limit: 30, windowMs: 60 * 1000 };
 
@@ -76,7 +91,7 @@ export async function answerModelAsk(form: FormData, nowMs: number = Date.now())
   const shape = typeof named === 'string' && Object.hasOwn(SHAPES, named) ? SHAPES[named] : undefined;
   if (!shape) return refused(400, 'shape');
   if (!(await withinLimits(`engine-model:${named}:${pass.id}`, shape.perPass, undefined))) return refused(429, 'allowance');
-  if (!(await withinLimits(`engine-model:org:${pass.org}`, PER_ORG, undefined))) return refused(429, 'allowance');
+  if (!(await withinLimits(`engine-model:${shape.pool.name}:${pass.org}`, shape.pool.perOrg, undefined))) return refused(429, 'allowance');
   if (!(await connectionStands(pass))) return refused(403, 'connection');
   return shape.answer(form, pass);
 }

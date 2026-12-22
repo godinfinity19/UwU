@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from typing import Callable
 from unittest import mock
 
-from uwu_media.clips import youtube
+from uwu_media.clips import guard, youtube
 from uwu_media.runs import Failed
 
 VIDEO = 'Ab3_dE-6hJk'
@@ -186,7 +186,8 @@ class FetchFactsTest(FolderTest):
         self.assertEqual(args[args.index('--sub-langs') + 1], 'ar-orig,ar')
         self.assertEqual(args[args.index('--sub-format') + 1], 'json3')
         self.assertEqual(Path(args[args.index('-o') + 1]), self.folder / 'meta')
-        self.assertEqual([arg for arg in args if 'youtu' in arg], [WATCH])
+        self.assertEqual(args[args.index('--use-extractors') + 1], 'default,-.*youtube.*', 'no YouTube extractor (ADR-173)')
+        self.assertEqual([arg for arg in args if guard.is_youtube_address(arg)], [WATCH])
         self.assertFalse([arg for arg in args if 'PLsecret' in arg or 't=42s' in arg or 'si=' in arg])
         self.assertGreater(fake.calls[0]['timeout'], 0)
 
@@ -400,7 +401,8 @@ class FetchSectionTest(FolderTest):
             self.assertIn(flag, args)
         self.assertEqual(args[args.index('--proxy') + 1], PROXY)
         self.assertEqual(Path(args[args.index('-o') + 1]), target)
-        self.assertEqual([arg for arg in args if 'youtu' in arg], [WATCH])
+        self.assertEqual(args[args.index('--use-extractors') + 1], 'default,-.*youtube.*', 'no YouTube extractor (ADR-173)')
+        self.assertEqual([arg for arg in args if guard.is_youtube_address(arg)], [WATCH])
         self.assertEqual(call['folder'], target.parent)
         self.assertTrue(Path(call['env']['DENO_DIR']).is_relative_to(target.parent))
 
@@ -412,7 +414,7 @@ class FetchSectionTest(FolderTest):
         youtube.fetch_section(VIDEO, 30.0, 100.0, target, PROXY, run=fake, facts=facts)
         args = fake.calls[0]['args']
         self.assertEqual(args[args.index('--load-info-json') + 1], str(facts))
-        self.assertEqual([arg for arg in args if 'youtu' in arg], [], 'the page is not asked for')
+        self.assertEqual([arg for arg in args if guard.is_youtube_address(arg)], [], 'the page is not asked for')
         self.assertEqual(args[args.index('--proxy') + 1], PROXY, 'the download itself still goes through the bought address')
 
     def test_without_those_facts_on_disk_the_page_is_asked_for(self) -> None:
@@ -421,7 +423,7 @@ class FetchSectionTest(FolderTest):
         youtube.fetch_section(VIDEO, 30.0, 100.0, target, PROXY, run=fake, facts=self.folder / 'missing.info.json')
         args = fake.calls[0]['args']
         self.assertNotIn('--load-info-json', args)
-        self.assertEqual([arg for arg in args if 'youtu' in arg], [WATCH])
+        self.assertEqual([arg for arg in args if guard.is_youtube_address(arg)], [WATCH])
 
     def test_a_failed_call_or_a_missing_or_empty_file_is_a_failed_download(self) -> None:
         target = self.folder / 'section.mkv'

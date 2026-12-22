@@ -33,7 +33,10 @@ handed `{"lend": true}` leaves each clip's sound (Ogg Opus, one channel, 32 kbit
 the workflow reads them while the run is worked (`GET /v1/runs/<id>/lent/clip-<n>-sound.ogg` and
 `clip-<n>-words.json`), and `render` handed `{"lines": [{"n", "hook", "destination"}]}` draws each clip's hook line in
 the clip's one encode, a line it cannot read leaving its own clip without one; what was lent is removed when the run
-ends. A section YouTube refused at fetch is asked for once more, alone, 30 s after the others, and ffmpeg's own line
+ends. Since 0.14.0 (ADR-173) a clips run whose input says `"source": "owner-file"` is made from the file its owner sent
+(`/v1/intake/<id>`): it plans `receive` and `hear` in place of `fetch-info`, lends its sound as `hear-<n>.mp3`, takes back
+what each chunk was heard as (`POST /v1/runs/<id>/hand/heard-<n>`, a JSON object), and cuts its sections from the file;
+YouTube is never asked anything. A section YouTube refused at fetch is asked for once more, alone, 30 s after the others, and ffmpeg's own line
 is kept in its log (`-loglevel error`).
 
 ## What is here

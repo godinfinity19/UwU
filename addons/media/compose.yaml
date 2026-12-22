@@ -18,7 +18,7 @@ name: uwu-media
 services:
   media:
     build: .
-    image: uwu-media:0.13.0
+    image: uwu-media:0.14.0
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
@@ -43,13 +43,28 @@ services:
     networks:
       engine:
         aliases: [uwu-media]
+    # YouTube is an official source (ADR-173): its video comes from the channel's owner, never through yt-dlp. Its
+    # entry hosts resolve to nowhere here, the third of the guard's locks (uwu_media/clips/guard.py). The list is
+    # uwu_media/clips/youtube-hosts.json, and a test keeps this one equal to it. A name only: a request sent through
+    # the bought address is resolved by that address, so the first two locks are what stop such a call.
+    extra_hosts:
+      - 'youtube.com:0.0.0.0'
+      - 'www.youtube.com:0.0.0.0'
+      - 'm.youtube.com:0.0.0.0'
+      - 'music.youtube.com:0.0.0.0'
+      - 'youtu.be:0.0.0.0'
+      - 'www.youtu.be:0.0.0.0'
+      - 'youtube-nocookie.com:0.0.0.0'
+      - 'www.youtube-nocookie.com:0.0.0.0'
+      - 'youtubei.googleapis.com:0.0.0.0'
+      - 'redirector.googlevideo.com:0.0.0.0'
 
   # The voice cleaner (uwu_media/cleaner.py): the same image started as another program. It runs upstream's
   # deep-filter, one file published without a checksum and not maintained since 2023, so it is given nothing
   # but the folder it shares with the service: no network at all, no key, no other volume. A sound file left
   # in that folder comes back cleaned; that is all it can do.
   cleaner:
-    image: uwu-media:0.13.0
+    image: uwu-media:0.14.0
     command: ['python3', '-m', 'uwu_media.cleaner']
     restart: unless-stopped
     depends_on: [media]  # the image is built for `media`

@@ -1,6 +1,10 @@
 """YouTube through yt-dlp: what a video offers (its length, its most-replayed curve, its chapters, its
 tallest picture and the whole video's captions as timed words), and one stretch of it at the best quality.
 
+**Not reached since ADR-173.** YouTube is an official source: its video comes from the channel's owner. This module
+stays in the tree, and its door (`run_ytdlp`) refuses every call that would reach YouTube (`guard`), until YouTube
+approves this method in writing. The door and the parsing here are what another platform's yt-dlp path reuses.
+
 Every call leaves through the address bought for this server (ADR-097), which the caller passes. Without
 it nothing is fetched: there is no default and no fallback to the server's own address. The customer's
 link never reaches yt-dlp either: its id is taken out of it here, and yt-dlp is given an address built
@@ -29,6 +33,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ..runs import Failed
 from ..settings import EGRESS_PREFIX
+from .guard import NO_YOUTUBE_EXTRACTORS, refuse_youtube
 from .media import limit
 
 VIDEO_ID = re.compile(r'[A-Za-z0-9_-]{11}')
@@ -42,8 +47,10 @@ SHORT_PATH = re.compile(r'/([^/]+)/?')
 
 CAPTION_LANGUAGES = ('ar-orig', 'ar')  # the original recognition first: `ar` can be a translation
 # Every call: no configuration file of the image's (one could add cookies or a command to run), no cache, no
-# progress, and every file written afresh, so a file left by an earlier attempt is never taken as this one's.
-COMMON_FLAGS = ['--ignore-config', '--no-cache-dir', '--quiet', '--no-warnings', '--no-progress', '--force-overwrites']
+# progress, every file written afresh, so a file left by an earlier attempt is never taken as this one's, and none of
+# yt-dlp's YouTube extractors (ADR-173, `guard`).
+COMMON_FLAGS = ['--ignore-config', '--no-cache-dir', '--quiet', '--no-warnings', '--no-progress', '--force-overwrites',
+                *NO_YOUTUBE_EXTRACTORS]
 # yt-dlp writes the captions before the facts, and a caption download that fails (YouTube answers 429 on
 # captions, as the clip era saw) would stop the call before the facts are written. --ignore-errors makes that
 # failure a warning: the facts are written, and the missing captions read 'no-captions', not 'video-unavailable'.
@@ -111,9 +118,11 @@ class Runner(Protocol):
 def run_ytdlp(args: list[str], *, env: Mapping[str, str], folder: Path, timeout: float) -> int:
     """yt-dlp itself: what it says is appended to the folder's log, its exit code answered.
 
+    A call that would reach YouTube is never started (`guard.refuse_youtube`, ADR-173): this is the one door.
     Past `timeout` it is stopped with every process it started (ffmpeg for a section, deno for the player):
     left running, they would go on downloading, as the clip era's orphaned encoders went on encoding.
     """
+    refuse_youtube(args)
     with open(folder / LOG_NAME, 'ab') as log:
         try:
             process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=log, cwd=folder,

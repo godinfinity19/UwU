@@ -402,6 +402,24 @@ class SteppedRunsTest(unittest.TestCase):
             self.runs.hand('41', 'clip-1-scene', SCENE_PNG)
         self.assertEqual(refusal.exception.code, 'ended')
 
+    def test_the_words_a_chunk_was_heard_as_are_kept_as_json_beside_the_pictures(self) -> None:
+        self.runs.accept(opening())
+        heard = json.dumps({'words': [{'w': 'kalima', 't0': 0.1, 't1': 0.5}]}).encode()
+        for body in (b'not json', b'[1, 2]', SCENE_PNG, b'{' + b' ' * runs_module.HANDED_MAX_BYTES + b'}'):
+            with self.assertRaises(Refused) as refusal:
+                self.runs.hand('41', 'heard-3', body)
+            self.assertEqual(refusal.exception.code, 'bad-request', body[:12])
+        for name in ('heard-0', 'heard-1000', 'heard-01', 'heard-1.json'):
+            with self.assertRaises(Refused) as refusal:
+                self.runs.hand('41', name, heard)
+            self.assertEqual(refusal.exception.code, 'bad-request', name)
+        with self.assertRaises(Refused) as refusal:
+            self.runs.hand('41', 'clip-1-scene', heard)
+        self.assertEqual(refusal.exception.code, 'bad-request', 'a scene is a picture, never words')
+        self.runs.hand('41', 'heard-3', heard)
+        kept = self.home / 'runs' / '41' / 'handed' / 'heard-3.json'
+        self.assertEqual(kept.read_bytes(), heard)
+
     def test_a_run_that_is_not_stepped_is_handed_nothing(self) -> None:
         self.kind.hold.clear()
         self.runs.accept(opening(stepped=False))

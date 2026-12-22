@@ -1,0 +1,17 @@
+{
+  "why": "YouTube is an official source (ADR-173): its video comes from the channel's owner, never through yt-dlp. These are YouTube's hosts as yt-dlp would reach them. `domains` are refused with every subdomain, by the guard in front of yt-dlp (uwu_media/clips/guard.py) and by the egress tool's runner (scripts/egress/lib/ytdlp.mjs). `entry` are resolved to nowhere inside the media service (compose.yaml, extra_hosts), which cannot name a wildcard. One list, read by each of them; a test ties compose.yaml to it.",
+  "domains": ["youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com", "youtubei.googleapis.com"],
+  "entry": [
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "music.youtube.com",
+    "youtu.be",
+    "www.youtu.be",
+    "youtube-nocookie.com",
+    "www.youtube-nocookie.com",
+    "youtubei.googleapis.com",
+    "redirector.googlevideo.com"
+  ],
+  "searches": "^yt[a-z]*search[a-z0-9]*:"
+}

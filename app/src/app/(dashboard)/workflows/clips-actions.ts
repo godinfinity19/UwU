@@ -31,6 +31,8 @@ import { DEFAULT_CLIPS_COUNT, isClipsCount, isClipsSeconds, secondsToAsk } from 
 import { DEFAULT_CLIPS_QUALITY, isClipsQuality, type ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { DEFAULT_STORY_COUNT, DEFAULT_STORY_STYLE, isStoryCount, isStoryStyle, type RunFormat } from '@/lib/templates/content-repost/stories';
 import { buildRunRequest, formatOf, MAX_REQUEST_DESTINATIONS, readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
+import { checkOwnership } from '@/lib/templates/content-repost/ownership';
+import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
 import { lookUpVideo } from '@/lib/templates/content-repost/video-facts';
 import { oneLine } from '@/lib/text';
@@ -191,13 +193,20 @@ export type StartChoices = {
   readonly style?: unknown;
   /** the publishing accounts the clips are meant for, by id */
   readonly destinations?: unknown;
-  /** the person's word that the video is theirs to reuse: a start without it is refused */
+  /** the person's word that the video is theirs to reuse: a start without it, or without a channel, is refused */
   readonly rights?: unknown;
+  /**
+   * the organization's YouTube account the video is on (ADR-173): YouTube is asked whether that channel owns it, and
+   * the person's word is not asked
+   */
+  readonly channel?: unknown;
 };
 
 /**
- * Start a clips run of one YouTube video on an install of this organization. The person says first that the
- * video is theirs to reuse (ADR-114 #7): their word is asked of every start and kept nowhere. The engine is
+ * Start a clips run of one YouTube video on an install of this organization. While YouTube takes the owner's file
+ * (`YOUTUBE_TAKES`, ADR-173), the run is started only on a video YouTube says the chosen channel owns, and what it
+ * said is kept with the run (`owner`) for its file to be checked against; on the link instead, the person says
+ * first that the video is theirs to reuse (ADR-114 #7), a word asked of every start and kept nowhere. The engine is
  * sent the video's own address, built from its id, never the pasted text, and nothing at all when it no
  * longer holds the run workflow. The run is kept in the workspace under the engine's id for it, so its
  * reports and a sync land on the same row, with what it was asked to do (`request.ts`): the video's id, its
@@ -212,7 +221,8 @@ export async function startClips(installId: string, link: string, choices: Start
   if (!videoId) return fail('clips.err.badLink');
   // a server action can be called with anything: what is not a set of choices is none
   const asked: StartChoices = typeof choices === 'object' && choices !== null ? choices : {};
-  if (asked.rights !== true) return fail('clips.err.rights');
+  const channel = channelNamed(asked);
+  if (typeof channel === 'object' && channel !== null) return channel;
 
   const install = await findInstall(s, installId);
   if (isFailure(install)) return install;
@@ -229,15 +239,18 @@ export async function startClips(installId: string, link: string, choices: Start
   const destinations = await meantAccounts(s.orgId, asked.destinations);
   if (isFailure(destinations)) return destinations;
 
+  const owner = channel === null ? undefined : await checkOwnership(s.orgId, channel, videoId);
+  if (owner !== undefined && isFailure(owner)) return owner;
+
   const told = chosen(asked, isClipsQuality(asked.quality) ? asked.quality : DEFAULT_CLIPS_QUALITY);
   // a clips run's hook lines are written by its own workflow and drawn in its render, when the seat has a model
   // (ADR-166); a stories run's lines are burned after it, as before
   const model = told.format === 'stories' ? undefined : modelHandoff(s.orgId, install.connection_id);
   // the video's public title is asked for beside the start: a listing that is slow or gone costs the run only its name
-  const [started, facts] = await Promise.all([askToStart(opened.door, videoId, told, model), lookUpVideo(videoId)]);
+  const [started, facts] = await Promise.all([askToStart(opened.door, videoId, told, { model, owner }), lookUpVideo(videoId)]);
   if (!started.ok) return doorFailure(started.error, 'start');
 
-  const kept = await keepRun(s, install, started.value.runId, buildRunRequest({ videoId, facts, destinations, ...told }));
+  const kept = await keepRun(s, install, started.value.runId, buildRunRequest({ videoId, facts, destinations, owner, ...told }));
   if (isFailure(kept)) return kept;
   // the source list and the automation read "already worked on" from one table (ADR-139 amendment #3)
   await markWorked(s.orgId, videoId, kept.id, new Date().toISOString());
@@ -251,6 +264,20 @@ export async function startClips(installId: string, link: string, choices: Start
   revalidatePath('/overview');
   revalidatePath('/workflows');
   return ok({ runId: kept.id });
+}
+
+/**
+ * The channel a start names (ADR-173), as an account id; null for a start on the person's word, which only the link
+ * path takes (`YOUTUBE_TAKES`); and a failure for a channel that is not an account id, or for no channel where one
+ * is needed.
+ */
+function channelNamed(asked: StartChoices): string | null | Failure {
+  if (asked.channel === undefined) {
+    if (YOUTUBE_TAKES === 'owner-file') return fail('clips.err.connectChannel');
+    return asked.rights === true ? null : fail('clips.err.rights');
+  }
+  const id = z.guid().safeParse(asked.channel);
+  return id.success ? id.data : fail('clips.err.connectChannel');
 }
 
 /** An active install of this template in the caller's organization. */
