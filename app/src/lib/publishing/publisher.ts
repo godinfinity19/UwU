@@ -100,20 +100,30 @@ async function publishTo(who: Who, account: ReachableAccount, clip: Clip, delive
 // ── what a platform holds, moved on ──────────────────────────────────────────
 
 /**
+ * What came of asking about one publication a platform holds: its platform was asked; it is not to be asked yet, or
+ * another call is asking; or its account cannot be used, so nothing can be asked until a person signs in again.
+ */
+export type Asked = 'asked' | 'not-now' | 'unreachable';
+
+/**
  * Where one publication a platform holds stands now, written on its row when it moved. A page's call and the
  * minute's may reach the same row together: only the one that takes its check asks the platform (`claimCheck`).
  */
-export async function advancePublication(orgId: string, item: InFlight, now: number): Promise<void> {
+export async function advancePublication(orgId: string, item: InFlight, now: number): Promise<Asked> {
   const account = await reachAccount(orgId, item.account_id, now);
-  if (isFailure(account)) return;
+  if (isFailure(account)) return 'unreachable';
   const channel = channelFor(account.platform, keptAsStory(item.options));
-  if (!channel || !channel.readyToAsk(item, now)) return;
-  if (!(await askingNow(orgId, item, now))) return;
+  if (!channel || !channel.readyToAsk(item, now)) return 'not-now';
+  if (!(await takeCheck(orgId, item, now))) return 'not-now';
   await channel.advance({ orgId, account, item, now });
+  return 'asked';
 }
 
-/** Whether this call asks the platform now: another call that took the row first, or a refused write, asks nothing. */
-async function askingNow(orgId: string, item: InFlight, now: number): Promise<boolean> {
+/**
+ * Take the row's check, which sends it to the back of the minute's line: true when this call took it, false when
+ * another took it first or the write was refused, and then nothing is asked.
+ */
+export async function takeCheck(orgId: string, item: InFlight, now: number): Promise<boolean> {
   const claimed = await claimCheck(orgId, item, new Date(now).toISOString());
   if (typeof claimed === 'boolean') return claimed;
   console.warn(`[publishing] publication ${item.id} was not asked about: the database refused its check`);

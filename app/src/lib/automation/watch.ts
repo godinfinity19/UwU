@@ -1,8 +1,9 @@
 import 'server-only';
 
 import { isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { AutomationRow, ChannelVideoRow, SourceChannelRow } from '@/types/db';
+import type { AutomationJobRow, AutomationRow, ChannelVideoRow, SourceChannelRow } from '@/types/db';
 
 import { FIRST_PAGE_EVERY_MS, isRecheckDue, listSource, PENDING_ELIGIBILITY, recheckPending } from './sources';
 
@@ -24,16 +25,22 @@ import { FIRST_PAGE_EVERY_MS, isRecheckDue, listSource, PENDING_ELIGIBILITY, rec
  * new videos get their jobs, each minute asks YouTube again about the drafts, premieres and unprocessed uploads of the
  * watched sources whose facts are due (`recheckPending`), and one made public since becomes a video the automation
  * takes, published at the moment it went public (BUG-44).
+ *
+ * The minute's few places are for every organisation, so a source or a job that cannot move holds none of them
+ * (BUG-77): a channel whose sign-in has ended is not asked about until a person signs in again, a source YouTube
+ * refuses goes to the back of the line, and one that breaks is told and passed.
  */
 
-/** The most sources one minute looks at, the least recently looked at first; the rest go first next minute. */
+/** The most sources one minute looks at, the least recently read first; the rest go first next minute. */
 export const LOOKS_PER_MINUTE = 5;
-/** The most sources whose waiting videos one minute asks about again, the longest unasked first. */
+/** The most sources whose waiting videos one minute asks about again, the least recently read first. */
 export const RECHECKS_PER_MINUTE = 5;
 /** The most waiting videos one minute reads to find the sources due a recheck. */
 const PENDING_READ = 500;
 /** The most jobs one minute names, the oldest due first. */
 export const DUE_PER_MINUTE = 25;
+/** The most due jobs it reads to find them: one a delivery still holds takes no place from the jobs behind it. */
+const DUE_READ = 100;
 /** The most videos one automation is given jobs for in one minute. */
 const NEW_JOBS_PER_AUTOMATION = 10;
 /**
@@ -55,13 +62,15 @@ export type AutomationPlan = {
 const WATCH_ROW = 1;
 
 type Enabled = Pick<AutomationRow, 'id' | 'org_id' | 'source_id' | 'enabled_at'>;
+type Source = Pick<SourceChannelRow, 'id' | 'org_id' | 'account_id' | 'first_page_at' | 'updated_at'>;
 
 /** The minute's plan: sources looked at, waiting videos asked about again, new videos given jobs, and the due jobs named. */
 export async function planAutomation(nowMs: number): Promise<AutomationPlan | Failure> {
   const automations = await enabledAutomations();
   if (isFailure(automations)) return automations;
-  const looked = await lookAtSources(automations, nowMs);
-  const rechecked = await recheckSources(automations, nowMs);
+  const sources = await readableSources(automations);
+  const looked = await lookAtSources(sources, nowMs);
+  const rechecked = await recheckSources(sources, nowMs);
   let queued = 0;
   for (const automation of automations) queued += await queueNewVideos(automation);
   await rememberLastServed(automations);
@@ -113,46 +122,74 @@ async function rememberLastServed(automations: readonly Enabled[]): Promise<void
   if (error) console.warn(`[automation] where the watch stopped could not be kept, so the next minute reads the same automations: ${error.code ?? ''} ${error.message}`);
 }
 
-/** Look at the first page of the sources whose look is older than six hours, the oldest first; how many were looked at. */
-async function lookAtSources(automations: readonly Enabled[], nowMs: number): Promise<number> {
+/**
+ * The sources this minute's automations watch whose channel can be read, the least recently read first: every read,
+ * whatever came of it, moves the source's `updated_at` (`takeReading`), so one YouTube refuses goes behind the others.
+ * A channel whose sign-in has ended is left out: only a person can cure it, and asking would find nothing.
+ */
+async function readableSources(automations: readonly Enabled[]): Promise<Source[]> {
+  const watched = new Set(automations.map((automation) => `${automation.org_id}|${automation.source_id}`));
   const sourceIds = [...new Set(automations.map((automation) => automation.source_id).filter((id): id is string => id !== null))];
-  if (sourceIds.length === 0) return 0;
+  if (sourceIds.length === 0) return [];
   const admin = createSupabaseAdminClient();
   // nosemgrep: no-admin-client-query-without-org-filter — the sources of the turned-on automations, in every organisation; each is then read within its own
-  const { data, error } = await admin.from('source_channels').select('id, org_id, first_page_at').in('id', sourceIds);
+  const { data, error } = await admin.from('source_channels').select('id, org_id, account_id, first_page_at, updated_at').in('id', sourceIds);
   if (error) {
     console.warn(`[automation] the sources could not be read: ${error.code ?? ''} ${error.message}`);
-    return 0;
+    return [];
   }
-  const stale = ((data ?? []) as Pick<SourceChannelRow, 'id' | 'org_id' | 'first_page_at'>[])
-    .filter((source) => source.first_page_at === null || nowMs - Date.parse(source.first_page_at) >= FIRST_PAGE_EVERY_MS)
-    .sort((a, b) => (a.first_page_at ?? '').localeCompare(b.first_page_at ?? ''));
-  const now = stale.slice(0, LOOKS_PER_MINUTE);
+  const sources = ((data ?? []) as Source[]).filter((source) => watched.has(`${source.org_id}|${source.id}`));
+  if (sources.length === 0) return [];
+  // nosemgrep: no-admin-client-query-without-org-filter — which of these sources' own accounts are still signed in; nothing else of them is read
+  const accounts = await admin.from('publishing_accounts').select('id').in('id', [...new Set(sources.map((source) => source.account_id))]).eq('status', 'connected');
+  if (accounts.error) {
+    console.warn(`[automation] the sources' accounts could not be read: ${accounts.error.code ?? ''} ${accounts.error.message}`);
+    return [];
+  }
+  const connected = new Set(((accounts.data ?? []) as { id: string }[]).map((account) => account.id));
+  return sources.filter((source) => connected.has(source.account_id)).sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+}
+
+/** Look at the first page of the sources whose look is older than six hours; how many were read. */
+async function lookAtSources(sources: readonly Source[], nowMs: number): Promise<number> {
+  const stale = sources.filter((source) => source.first_page_at === null || nowMs - Date.parse(source.first_page_at) >= FIRST_PAGE_EVERY_MS);
   // no silent cap: a minute that left sources for the next says so
-  if (stale.length > now.length) console.warn(`[automation] the minute looked at ${now.length} of ${stale.length} sources due a look; the rest go first next minute`);
-  for (const source of now) {
+  if (stale.length > LOOKS_PER_MINUTE) console.warn(`[automation] the minute looked at ${LOOKS_PER_MINUTE} of ${stale.length} sources due a look; the rest go first next minute`);
+  return eachInTurn(stale.slice(0, LOOKS_PER_MINUTE), 'look', async (source) => {
     const listed = await listSource(source.org_id, source.id, null, nowMs);
-    if (isFailure(listed)) console.warn(`[automation] source ${source.id} could not be looked at: ${listed.key}`);
+    return isFailure(listed) ? listed : 1;
+  });
+}
+
+/** The sum of what came of each source in its turn: one that fails, or breaks, is told and never stops the others. */
+async function eachInTurn(sources: readonly Source[], op: 'look' | 'recheck', work: (source: Source) => Promise<number | Failure>): Promise<number> {
+  let sum = 0;
+  for (const source of sources) {
+    try {
+      const came = await work(source);
+      if (typeof came === 'number') sum += came;
+      else console.warn(`[automation] the minute's ${op} of source ${source.id} came to nothing: ${came.key}`);
+    } catch (error) {
+      reportServerTrouble('minute.failed', `[automation] the minute's ${op} of source ${source.id} broke; the others go on`, 'error', { lane: 'automation', op }, { cause: error });
+    }
   }
-  return now.length;
+  return sum;
 }
 
 type Waiting = Pick<ChannelVideoRow, 'org_id' | 'source_id' | 'published_at' | 'facts_at'>;
 
 /**
- * Ask YouTube again about the waiting videos of the watched sources whose facts are due, a few sources a minute, the
- * longest unasked first; how many were found public. Only a source an automation of its own organisation watches.
+ * Ask YouTube again about the waiting videos of the watched sources whose facts are due, a few sources a minute; how
+ * many were found public.
  */
-async function recheckSources(automations: readonly Enabled[], nowMs: number): Promise<number> {
-  const watched = new Set(automations.flatMap((automation) => (automation.source_id === null ? [] : [`${automation.org_id}|${automation.source_id}`])));
-  if (watched.size === 0) return 0;
-  const sourceIds = [...new Set(automations.map((automation) => automation.source_id).filter((id): id is string => id !== null))];
+async function recheckSources(sources: readonly Source[], nowMs: number): Promise<number> {
+  if (sources.length === 0) return 0;
   const admin = createSupabaseAdminClient();
   // nosemgrep: no-admin-client-query-without-org-filter — the waiting videos of the watched sources, in every organisation; each source is then asked about within its own
   const { data, error } = await admin
     .from('channel_videos')
     .select('org_id, source_id, published_at, facts_at')
-    .in('source_id', sourceIds)
+    .in('source_id', sources.map((source) => source.id))
     .in('eligibility', [...PENDING_ELIGIBILITY])
     .eq('state', 'listed')
     .is('run_id', null)
@@ -162,30 +199,11 @@ async function recheckSources(automations: readonly Enabled[], nowMs: number): P
     console.warn(`[automation] the waiting videos could not be read: ${error.code ?? ''} ${error.message}`);
     return 0;
   }
-  const due = dueSources((data ?? []) as Waiting[], watched, nowMs);
-  const now = due.slice(0, RECHECKS_PER_MINUTE);
+  const waiting = new Set(((data ?? []) as Waiting[]).filter((row) => isRecheckDue(row, nowMs)).map((row) => `${row.org_id}|${row.source_id}`));
+  const due = sources.filter((source) => waiting.has(`${source.org_id}|${source.id}`));
   // no silent cap: a minute that left sources for the next says so
-  if (due.length > now.length) console.warn(`[automation] the minute asked again about ${now.length} of ${due.length} sources with waiting videos due; the rest go next minute`);
-  let found = 0;
-  for (const source of now) {
-    const rechecked = await recheckPending(source.org, source.id, nowMs);
-    if (typeof rechecked === 'number') found += rechecked;
-    else console.warn(`[automation] the waiting videos of source ${source.id} could not be asked about: ${rechecked.key}`);
-  }
-  return found;
-}
-
-/** The watched sources with a waiting video due a recheck, the one whose due video was asked about longest ago first. */
-function dueSources(rows: readonly Waiting[], watched: ReadonlySet<string>, nowMs: number): { org: string; id: string }[] {
-  const oldest = new Map<string, { org: string; id: string; asked: number }>();
-  for (const row of rows) {
-    const key = `${row.org_id}|${row.source_id}`;
-    if (!watched.has(key) || !isRecheckDue(row, nowMs)) continue;
-    const asked = row.facts_at === null ? 0 : Date.parse(row.facts_at);
-    const seen = oldest.get(key);
-    if (seen === undefined || asked < seen.asked) oldest.set(key, { org: row.org_id, id: row.source_id, asked });
-  }
-  return [...oldest.values()].sort((a, b) => a.asked - b.asked).map(({ org, id }) => ({ org, id }));
+  if (due.length > RECHECKS_PER_MINUTE) console.warn(`[automation] the minute asked again about ${RECHECKS_PER_MINUTE} of ${due.length} sources with waiting videos due; the rest go next minute`);
+  return eachInTurn(due.slice(0, RECHECKS_PER_MINUTE), 'recheck', (source) => recheckPending(source.org_id, source.id, nowMs));
 }
 
 /**
@@ -230,11 +248,14 @@ async function dueJobs(nowMs: number): Promise<DueJob[] | Failure> {
   // nosemgrep: no-admin-client-query-without-org-filter — the due jobs of every organisation; each is then claimed and moved within its own
   const { data, error } = await admin
     .from('automation_jobs')
-    .select('id, org_id')
+    .select('id, org_id, claimed_until')
     .in('step', ['start', 'make', 'write', 'burn', 'schedule'])
     .lte('next_at', new Date(nowMs).toISOString())
     .order('next_at', { ascending: true })
-    .limit(DUE_PER_MINUTE);
+    .limit(DUE_READ);
   if (error) return readFailed('the automation', 'automation_jobs', error);
-  return ((data ?? []) as { id: string; org_id: string }[]).map((row) => ({ org: row.org_id, id: row.id }));
+  return ((data ?? []) as Pick<AutomationJobRow, 'id' | 'org_id' | 'claimed_until'>[])
+    .filter((row) => !row.claimed_until || Date.parse(row.claimed_until) <= nowMs)
+    .slice(0, DUE_PER_MINUTE)
+    .map((row) => ({ org: row.org_id, id: row.id }));
 }

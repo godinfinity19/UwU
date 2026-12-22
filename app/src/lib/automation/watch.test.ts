@@ -8,16 +8,18 @@ const ORG = '11111111-1111-4111-8111-111111111111';
 const OTHER_ORG = '22222222-2222-4222-8222-222222222222';
 const SOURCE = '44444444-4444-4444-8444-444444444444';
 const AUTOMATION = '33333333-3333-4333-8333-333333333333';
+const ACCOUNT = '55555555-5555-4555-8555-555555555555';
 const NOW = Date.parse('2026-11-28T12:00:00.000Z');
 const HOUR = 3600_000;
 
-const state = vi.hoisted(() => ({ list: vi.fn(), recheck: vi.fn() }));
+const state = vi.hoisted(() => ({ list: vi.fn(), recheck: vi.fn(), trouble: vi.fn() }));
 const db: { current: FakeDatabase } = { current: fakeDatabase() };
 
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: state.trouble }));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(db.current, 'admin') }));
 vi.mock('./sources', async (importOriginal) => ({ ...(await importOriginal<typeof import('./sources')>()), listSource: state.list, recheckPending: state.recheck }));
 
-const { planAutomation, AUTOMATIONS_READ, DUE_PER_MINUTE, LOOKS_PER_MINUTE } = await import('./watch');
+const { planAutomation, AUTOMATIONS_READ, DUE_PER_MINUTE, LOOKS_PER_MINUTE, RECHECKS_PER_MINUTE } = await import('./watch');
 
 /**
  * Full automation's watch at its seam (PRD-31, ADR-139): each minute, the sources of turned-on automations are looked
@@ -43,13 +45,15 @@ beforeEach(() => {
   db.current = fakeDatabase();
   db.current.unique = { automation_jobs: ['automation_id', 'video_row_id'] };
   db.current.tables.automations = [{ id: AUTOMATION, org_id: ORG, source_id: SOURCE, enabled: true, enabled_at: '2026-11-28T00:00:00.000Z' }];
-  db.current.tables.source_channels = [{ id: SOURCE, org_id: ORG, first_page_at: new Date(NOW - HOUR).toISOString() }];
+  db.current.tables.source_channels = [{ id: SOURCE, org_id: ORG, account_id: ACCOUNT, first_page_at: new Date(NOW - HOUR).toISOString(), updated_at: new Date(NOW - HOUR).toISOString() }];
+  db.current.tables.publishing_accounts = [{ id: ACCOUNT, org_id: ORG, status: 'connected' }];
   db.current.tables.channel_videos = [];
   db.current.tables.automation_jobs = [];
   state.list.mockReset();
   state.list.mockResolvedValue({ videos: [], cursor: null, more: false });
   state.recheck.mockReset();
   state.recheck.mockResolvedValue(0);
+  state.trouble.mockReset();
 });
 
 const jobsFor = () => (db.current.tables.automation_jobs ?? []).map((row) => row.video_row_id).sort();
@@ -100,11 +104,10 @@ describe('planAutomation', () => {
       enabled: true,
       enabled_at: '2026-11-28T00:00:00.000Z',
     }));
-    db.current.tables.source_channels = Array.from({ length: LOOKS_PER_MINUTE + 2 }, (_, i) => ({
-      id: `s${i}`,
-      org_id: ORG,
-      first_page_at: i === 0 ? new Date(NOW - HOUR).toISOString() : new Date(NOW - 7 * HOUR - i * 1000).toISOString(),
-    }));
+    db.current.tables.source_channels = Array.from({ length: LOOKS_PER_MINUTE + 2 }, (_, i) => {
+      const readAt = new Date(i === 0 ? NOW - HOUR : NOW - 7 * HOUR - i * 1000).toISOString();
+      return { id: `s${i}`, org_id: ORG, account_id: ACCOUNT, first_page_at: readAt, updated_at: readAt };
+    });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const plan = await planAutomation(NOW);
     expect(plan).toMatchObject({ looked: LOOKS_PER_MINUTE });
@@ -133,6 +136,118 @@ describe('planAutomation', () => {
     const plan = await planAutomation(NOW);
     expect(plan).toMatchObject({ due: [{ org: OTHER_ORG, id: 'late' }, { org: ORG, id: 'due' }] });
     expect(DUE_PER_MINUTE).toBeGreaterThan(0);
+  });
+
+  it('names the jobs behind the ones a delivery still holds: a minute’s worth of long steps leaves the others their turn', async () => {
+    db.current.tables.automations = [];
+    const held = Array.from({ length: DUE_PER_MINUTE }, (_, i) => ({
+      id: `held${i}`,
+      org_id: ORG,
+      step: 'write',
+      next_at: new Date(NOW - HOUR).toISOString(),
+      claimed_until: new Date(NOW + 60_000).toISOString(),
+    }));
+    db.current.tables.automation_jobs = [
+      ...held,
+      { id: 'theirs', org_id: OTHER_ORG, step: 'make', next_at: new Date(NOW - 60_000).toISOString(), claimed_until: null },
+      { id: 'let-go', org_id: OTHER_ORG, step: 'make', next_at: new Date(NOW - 30_000).toISOString(), claimed_until: new Date(NOW - 1000).toISOString() },
+    ];
+    const plan = await planAutomation(NOW);
+    expect(plan).toMatchObject({ due: [{ org: OTHER_ORG, id: 'theirs' }, { org: OTHER_ORG, id: 'let-go' }] });
+  });
+
+  describe('a source that cannot be read never holds up another organisation’s (BUG-77)', () => {
+    const FALLEN = '66666666-6666-4666-8666-666666666666';
+    const ago = (ms: number): string => new Date(NOW - ms).toISOString();
+    /** More sources than a minute's places, each longer unread than the other organisation's one. */
+    const COUNT = Math.max(LOOKS_PER_MINUTE, RECHECKS_PER_MINUTE);
+
+    const watch = (sources: readonly Row[]): void => {
+      db.current.tables.source_channels = [...sources];
+      db.current.tables.automations = sources.map((source) => ({ id: `watch-${source.id}`, org_id: source.org_id, source_id: source.id, enabled: true, enabled_at: ago(HOUR) }));
+    };
+    const stuck = (accountId: string): Row[] =>
+      Array.from({ length: COUNT }, (_, i) => ({ id: `stuck${i}`, org_id: ORG, account_id: accountId, first_page_at: ago(9 * HOUR), updated_at: ago(9 * HOUR - i) }));
+    const theirs: Row = { id: 'theirs', org_id: OTHER_ORG, account_id: ACCOUNT, first_page_at: ago(7 * HOUR), updated_at: ago(7 * HOUR) };
+    const draftOf = (sourceId: string, orgId: string, askedAgo: number): Row =>
+      video(`draft-${sourceId}`, ago(2 * HOUR), { org_id: orgId, source_id: sourceId, eligibility: 'not-public', facts_at: ago(askedAgo) });
+    /** As the source's row is left by a read (`takeReading`, `releaseAfter`), whatever came of it. */
+    const touch = (sourceId: string, nowMs: number): void => {
+      const row = (db.current.tables.source_channels ?? []).find((source) => source.id === sourceId);
+      if (row) row.updated_at = new Date(nowMs).toISOString();
+    };
+    const lookedAt = () => state.list.mock.calls.map((call) => call[1]);
+    const rechecked = () => state.recheck.mock.calls.map((call) => call[1]);
+
+    beforeEach(() => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      db.current.tables.publishing_accounts = [
+        { id: ACCOUNT, org_id: ORG, status: 'connected' },
+        { id: FALLEN, org_id: ORG, status: 'error' },
+      ];
+      db.current.tables.channel_videos = [
+        ...Array.from({ length: COUNT }, (_, i) => draftOf(`stuck${i}`, ORG, 5 * HOUR)),
+        draftOf('theirs', OTHER_ORG, 2 * HOUR),
+      ];
+    });
+
+    it('asks nothing of a channel whose sign-in has ended, which only a person can cure', async () => {
+      watch([...stuck(FALLEN), theirs]);
+      const plan = await planAutomation(NOW);
+      expect(lookedAt()).toEqual(['theirs']);
+      expect(rechecked()).toEqual(['theirs']);
+      expect(plan).toMatchObject({ looked: 1 });
+    });
+
+    it('sends one YouTube refuses to the back, so the next minute reads the ones behind it', async () => {
+      watch([...stuck(ACCOUNT), theirs]);
+      let now = NOW;
+      const refuse = async (_org: string, sourceId: string) => {
+        touch(sourceId, now);
+        return { ok: false, key: 'pub.err.rejected' };
+      };
+      state.list.mockImplementation(refuse);
+      state.recheck.mockImplementation(refuse);
+      const first = await planAutomation(now);
+      expect(lookedAt()).not.toContain('theirs');
+      expect(first).toMatchObject({ looked: 0, rechecked: 0 });
+      now += 60_000;
+      await planAutomation(now);
+      expect(lookedAt()).toContain('theirs');
+      expect(rechecked()).toContain('theirs');
+    });
+
+    it('reads no source for an automation of another organisation', async () => {
+      watch([theirs]);
+      db.current.tables.automations = [{ id: AUTOMATION, org_id: ORG, source_id: 'theirs', enabled: true, enabled_at: ago(HOUR) }];
+      await planAutomation(NOW);
+      expect(lookedAt()).toEqual([]);
+      expect(rechecked()).toEqual([]);
+    });
+
+    it('names the due jobs all the same when the sources’ accounts cannot be read', async () => {
+      watch([theirs]);
+      db.current.tables.automation_jobs = [{ id: 'due', org_id: OTHER_ORG, step: 'make', next_at: ago(HOUR), claimed_until: null }];
+      db.current.failures.publishing_accounts = { code: '57014', message: 'canceling statement due to statement timeout' };
+      expect(await planAutomation(NOW)).toMatchObject({ looked: 0, rechecked: 0, due: [{ org: OTHER_ORG, id: 'due' }] });
+      expect(lookedAt()).toEqual([]);
+    });
+
+    it('goes on past one that breaks, names the due jobs all the same, and tells the error tracker', async () => {
+      watch([stuck(ACCOUNT)[0]!, theirs]);
+      db.current.tables.automation_jobs = [{ id: 'due', org_id: OTHER_ORG, step: 'make', next_at: ago(HOUR), claimed_until: null }];
+      const broken = new Error('No configured key matches');
+      state.list.mockRejectedValueOnce(broken);
+      state.recheck.mockRejectedValueOnce(broken);
+      const plan = await planAutomation(NOW);
+      expect(lookedAt()).toEqual(['stuck0', 'theirs']);
+      expect(rechecked()).toEqual(['stuck0', 'theirs']);
+      expect(plan).toMatchObject({ looked: 1, due: [{ org: OTHER_ORG, id: 'due' }] });
+      expect(state.trouble.mock.calls.map(([site, , level, tags, options]) => ({ site, level, tags, cause: options.cause }))).toEqual([
+        { site: 'minute.failed', level: 'error', tags: { lane: 'automation', op: 'look' }, cause: broken },
+        { site: 'minute.failed', level: 'error', tags: { lane: 'automation', op: 'recheck' }, cause: broken },
+      ]);
+    });
   });
 
   it('reads the videos of each automation within its own organisation', async () => {

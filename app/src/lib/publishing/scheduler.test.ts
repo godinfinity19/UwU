@@ -82,7 +82,7 @@ vi.mock('@/lib/meta/ab-tests', async (importOriginal) => ({
   ...state.tests,
 }));
 
-const { planPublishing } = await import('./scheduler');
+const { HELD_PER_MINUTE, HELD_READ_PER_MINUTE, planPublishing } = await import('./scheduler');
 const { startScheduled } = await import('./publisher');
 
 const account = (overrides: Row = {}): Row => ({
@@ -290,6 +290,80 @@ describe('planPublishing', () => {
     expect(state.meta.pageReelProgress).toHaveBeenCalledWith('602', expect.anything());
     expect(plan).toEqual({ asked: 1, due: ['b0000000-0000-4000-8000-000000000011'] });
     expect(warned.mock.calls.flat().join(' ')).toMatch(/1 of 2/);
+  });
+
+  describe('publications that cannot be asked about', () => {
+    /** So many ids of their own, the same length and in order. */
+    const ids = (count: number): string[] => Array.from({ length: count }, (_, i) => `c0000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    const theirReel = (overrides: Row = {}): Row => publication({ org_id: OTHER_ORG, account_id: OTHER_PAGE, external_id: '900', updated_at: minutesFromNow(-3), ...overrides });
+
+    it('never hold up another organisation: a month of Reels Meta held for a Page whose sign-in has ended', async () => {
+      state.db.tables.publishing_accounts = rowsOf('publishing_accounts').map((row) => (row.id === PAGE ? { ...row, status: 'error' } : row));
+      const stuck = ids(30).map((id, day) => publication({ id, status: 'scheduled', external_id: `8${day}`, scheduled_for: minutesFromNow(-1440 * (30 - day)), updated_at: minutesFromNow(-1440 * 40) }));
+      state.db.tables.publications = [...stuck, theirReel()];
+
+      const plan = await planPublishing({ now: NOW });
+
+      expect(state.meta.pageReelProgress.mock.calls.map(([videoId]) => videoId)).toEqual(['900']);
+      expect(rowById(String(theirReel().id))).toMatchObject({ status: 'published' });
+      expect(plan).toEqual({ asked: 1, due: [] });
+    });
+
+    it('go to the back of the line, as they stand, so more of them than one minute reads still let the rest through', async () => {
+      state.db.tables.publishing_accounts = rowsOf('publishing_accounts').map((row) => (row.id === PAGE ? { ...row, status: 'error' } : row));
+      const stuck = ids(HELD_READ_PER_MINUTE + 1).map((id) => publication({ id, updated_at: minutesFromNow(-60) }));
+      state.db.tables.publications = [...stuck, theirReel()];
+
+      await planPublishing({ now: NOW });
+      expect(state.meta.pageReelProgress).not.toHaveBeenCalled();
+      await planPublishing({ now: NOW + 60_000 });
+
+      expect(rowById(String(theirReel().id))).toMatchObject({ status: 'published' });
+      expect(rowById(String(stuck[0]?.id))).toMatchObject({ status: 'processing', external_id: '555', error: null });
+      // nothing about them changed, so no page is told
+      expect(state.live.mock.calls).toEqual([[OTHER_ORG, 'runs']]);
+    });
+
+    it('go to the back of the line when they break on the way, and the ones behind them are asked the next minute', async () => {
+      state.db.tables.publishing_accounts = rowsOf('publishing_accounts').map((row) => (row.id === PAGE ? { ...row, token_ciphertext: null } : row));
+      state.db.tables.publications = [...ids(HELD_PER_MINUTE).map((id) => publication({ id, updated_at: minutesFromNow(-60) })), theirReel()];
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      await planPublishing({ now: NOW });
+      expect(state.meta.pageReelProgress).not.toHaveBeenCalled();
+      await planPublishing({ now: NOW + 60_000 });
+
+      expect(rowById(String(theirReel().id))).toMatchObject({ status: 'published' });
+    });
+
+    it('take no place of one that can be: a review Snap was asked about two minutes ago is not asked about yet', async () => {
+      const snap = 'a0000000-0000-4000-8000-000000000009';
+      state.db.tables.publishing_accounts = [...rowsOf('publishing_accounts'), account({ id: snap, platform: 'snapchat', external_id: 'profile-1', token_expires_at: minutesFromNow(600) })];
+      const inReview = ids(HELD_PER_MINUTE).map((id) => publication({ id, account_id: snap, updated_at: minutesFromNow(-4) }));
+      state.db.tables.publications = [...inReview, theirReel()];
+
+      const plan = await planPublishing({ now: NOW });
+
+      expect(plan).toEqual({ asked: 1, due: [] });
+      expect(rowById(String(theirReel().id))).toMatchObject({ status: 'published' });
+      // left where it stands in the line: its own rest is counted from the last time Snap was asked
+      expect(rowById(String(inReview[0]?.id))).toMatchObject({ updated_at: minutesFromNow(-4) });
+    });
+  });
+
+  it('asks platforms about so many a minute and no more, and about the rest first the next minute', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    state.meta.pageReelProgress.mockResolvedValue({ ok: true, value: { state: 'processing', permalink: null, reason: null } });
+    state.db.tables.publications = Array.from({ length: HELD_PER_MINUTE + 2 }, (_, i) =>
+      publication({ id: `d0000000-0000-4000-8000-${String(i).padStart(12, '0')}`, external_id: String(1000 + i), updated_at: minutesFromNow(-90 + i) }),
+    );
+
+    expect(await planPublishing({ now: NOW })).toMatchObject({ asked: HELD_PER_MINUTE });
+    expect(state.meta.pageReelProgress).toHaveBeenCalledTimes(HELD_PER_MINUTE);
+    await planPublishing({ now: NOW + 60_000 });
+
+    const secondMinute = state.meta.pageReelProgress.mock.calls.slice(HELD_PER_MINUTE).map(([videoId]) => videoId);
+    expect(secondMinute.slice(0, 2)).toEqual([String(1000 + HELD_PER_MINUTE), String(1000 + HELD_PER_MINUTE + 1)]);
   });
 
   it('keeps moving the others when one cannot be moved, and tells which', async () => {

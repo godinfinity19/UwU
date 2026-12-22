@@ -104,6 +104,17 @@ async function markTried(orgId: string, accountId: string, nowMs: number): Promi
 
 type Outcome = 'read' | 'skipped' | 'stop';
 
+/** One channel read again; one whose read breaks is told and marked as tried, so it never stands before the others. */
+async function readInTurn(row: Due, nowMs: number): Promise<Outcome> {
+  try {
+    return await readAgain(row, nowMs);
+  } catch (error) {
+    reportServerTrouble('minute.failed', `[publishing] the fresh read of channel ${row.id} broke; it waits ten minutes`, 'error', { lane: 'publishing', op: 'identity' }, { cause: error });
+    await markTried(row.org_id, row.id, nowMs);
+    return 'skipped';
+  }
+}
+
 /** One channel read again within its own organisation; whether the minute may go on to the next. */
 async function readAgain(row: Due, nowMs: number): Promise<Outcome> {
   const reached = await reachAccount(row.org_id, row.id, nowMs);
@@ -153,7 +164,7 @@ export async function refreshIdentities(options: IdentityOptions): Promise<numbe
     for (const row of due) {
       if (clock() - started > budgetMs) break;
       tried += 1;
-      const outcome = await readAgain(row, now);
+      const outcome = await readInTurn(row, now);
       if (outcome === 'read') read += 1;
       if (outcome === 'stop') break;
     }

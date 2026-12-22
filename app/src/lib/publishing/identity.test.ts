@@ -231,15 +231,20 @@ describe('refreshIdentities', () => {
     expect(tokens).toEqual([]);
   });
 
-  it('never throws: a read that breaks ends the minute’s reads, and is told', async () => {
-    state.db.tables.publishing_accounts = [channelRow(1), channelRow(2)];
+  it('never throws: a channel whose read breaks is told and marked tried, and the ones behind it are read (BUG-77)', async () => {
+    state.db.tables.publishing_accounts = [channelRow(1, { identity_at: ago(20 * DAY) }), channelRow(2, { org_id: OTHER_ORG })];
     const broke = new Error('sealed with a key nobody has');
-    state.reach = () => {
-      throw broke;
+    state.reach = (orgId, id) => {
+      if (id === accountId(1)) throw broke;
+      return reachEvery(orgId, id);
     };
+    youtube({ [`token-${accountId(2)}`]: ok(2) });
 
-    expect(await refreshIdentities({ now: NOW })).toBe(0);
-    expect(told).toEqual([['minute.failed', expect.any(String), 'error', { lane: 'publishing', op: 'identities' }, { cause: broke }]]);
+    expect(await refreshIdentities({ now: NOW })).toBe(1);
+
+    expect(rowOf(2, OTHER_ORG)).toMatchObject({ name: 'Channel 2 renamed' });
+    expect(rowOf(1)?.updated_at).toBe(new Date(NOW).toISOString());
+    expect(told).toEqual([['minute.failed', expect.any(String), 'error', { lane: 'publishing', op: 'identity' }, { cause: broke }]]);
   });
 });
 
