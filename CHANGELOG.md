@@ -11,6 +11,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **Every drained server that waits for a person is told, not only the first in ten minutes** (`ME-321`, ADR-203
+  amended; behind `OPS_START_FENCE`, off). The error tracker hears one kind of trouble once in ten minutes, and the
+  journal gives this word once for each server, so a second server drained in that time was in the log alone.
 - **One customer's stuck row no longer takes the minute's places from everyone else** (`BUG-77` → `CL-260`, ADR-140
   amended). The Worker's minute serves every organization from a few places. Twenty-five held publications of an
   account whose sign-in had ended were all it read; five watched channels in that state, or refused by YouTube, stopped
@@ -204,6 +207,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **A person is told of a server whose agent never came in** (`W-221`, ADR-206 amended; behind `OPS_AGENT_DOOR`, off, and
+  migration `0047` is applied nowhere). A server is ordered with a token good for a day; when the day is over and no host
+  was let in, the Worker's minute names the server to the error tracker, once. An order that never went through and a
+  server that was cancelled are not named.
 - **The agent of a managed server has its program** (`W-221`, ADR-207; it runs on no server yet, and its door is still
   shut). `uwu-agent run` reads the one file the server's first boot left, brings the token until the product lets the
   host in, then asks every few minutes whether it is still in, and stops for good when the server is no longer ours to

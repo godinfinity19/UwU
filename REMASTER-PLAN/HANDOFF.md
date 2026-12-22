@@ -262,6 +262,10 @@
 >   `runtime/agent/deploy/`, and one signed client in `runtime/protocol` for it and Rust Ops (`a19dfbf`). Next on it:
 >   how the binary reaches a host and is checked there, and a watch for a server whose agent never came in (`W-221`
 >   (ح)).
+> - **Since (15:50 Cairo, 2026-12-22):** a server whose agent never came in is told to Sentry once, a day after its order
+>   (`179136e`, ADR-206 amended): `ops_agents_unclaimed` in the unapplied `0047`, asked by the handover's minute. A report
+>   its caller hears of once says `everyTime` (`ce83e91`, `ME-321`). Next on the agent: how the binary reaches a host and
+>   is checked there (`W-221` (ح)).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The

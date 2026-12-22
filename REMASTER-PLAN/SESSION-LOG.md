@@ -22614,3 +22614,57 @@ entries:
     evidence: >-
       ISSUES ME-320 and W-221.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · A person is told of a server whose agent never came in
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The database names a server once, in the statement that ends the token nobody used in its day, and the Worker's
+      minute tells the error tracker its id.
+    why: >-
+      Once the day is over no agent can come in there without another token, so waiting longer brings nothing. Ending
+      and naming in one statement needs no "told" column and no second write that could be lost between the two.
+    evidence: >-
+      ops_agents_unclaimed in supabase/migrations/0047_ops_agents.sql, applied nowhere; tellMissingAgents in
+      app/src/lib/ops/missing-agents.ts; ADR-206 amended; commit 179136e.
+  - kind: decision
+    what: >-
+      Only a server the provider took is named: an accepted order, or no order of ours at all, still under the token's
+      generation and with no accepted cancel.
+    why: >-
+      An order that failed or whose answer was lost is already told by the journal's own path, and a false alarm for
+      each of them would teach a person to skip the line.
+    evidence: >-
+      the six cases under "a server whose host never came in is said once" in app/src/test/sql/ops-agents.test.ts.
+  - kind: rejected
+    what: >-
+      An earlier word, an hour after the order, and a word about an agent that was let in and then went silent.
+    why: >-
+      Nobody has measured how long the provider takes to bring a server up, and nothing records when an agent last
+      asked. Both would be numbers or tables made up before there is one server.
+    evidence: >-
+      ADR-206, the amendment of 2026-12-22.
+  - kind: mistake
+    what: >-
+      I sent a word that is given once through a reporter that tells one kind once in ten minutes, so a second server
+      inside the ten minutes would have reached the log alone. The drain's report, which I wrote a day earlier, had the
+      same gap.
+    why: >-
+      I read the reporter as a pipe and did not ask whether the thing I tell repeats. The review of the diff before the
+      commit found it, and no test had, since the tests replaced the reporter.
+    evidence: >-
+      ISSUES ME-321; everyTime in app/src/lib/observability/server.ts; ADR-203 amended; commit ce83e91.
+  - kind: measurement
+    what: >-
+      Twenty-four guards were broken one at a time and all turned a test red, one of them only after its missing test was
+      written, and the three ways to break the new races each failed a race.
+    why: >-
+      The first run left two unproved, the ceiling on the answer and the conditions the update repeats. The second is a
+      real interleaving that no test could reach until a race was written that changes the row between the read and the
+      write.
+    evidence: >-
+      npm run guards:break on 2026-12-22; "a host let in while a minute is ending its token" in
+      scripts/sql-race/ops-journal.sh.
+```

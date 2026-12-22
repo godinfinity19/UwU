@@ -4585,6 +4585,11 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - `npm run lint` runs in the Deploy workflow and by hand, not before a push, and does not read `worker/`.
   - Rollback: revert the commits. No migration and no setting goes with them; an empty `SENTRY_DSN` stops all telling
     and leaves the log lines.
+- **Amended 2026-12-22 (`ce83e91`): what is heard of once is told every time.** The ten quiet minutes (`W-247`) are for a
+  kind that repeats until it is mended. Where a database gives a word once for each server (a drain that waits for a
+  person, a server whose agent never came in), a second server inside the ten minutes was in the log alone, and nobody
+  would name it again (`ME-321`). Such a call says `everyTime`; its bound is where the word comes from, and it leaves the
+  kind's own window as it was. It is not for a failure met on every request.
 
 ## ADR-204: a table that holds a sealed secret answers the server alone, reads included
 
@@ -4685,7 +4690,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 
 ## ADR-206: a managed server's agent is let in once, by a key it made itself
 
-- Date: 2026-12-22. Status: accepted, built (`30a2632`, `498adb4`; amended `41be38e`), not deployed and running on no server. Migration
+- Date: 2026-12-22. Status: accepted, built (`30a2632`, `498adb4`; amended `41be38e`, `179136e`), not deployed and running on no server. Migration
   `0047` waits on the owner's word (`OWNER_TASKS` د-٦٦), and the door stays shut until `OPS_AGENT_DOOR` is `1`. It is
   row R5 of `docs/plans/2026-12-20-v5-rust.md`, after ADR-183 (the agent), ADR-190 (the signed command) and ADR-197
   (who holds a server).
@@ -4762,6 +4767,22 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     order's receipt, which adds no protection and shuts out a server that already exists.
   - Not known yet: whether Contabo takes the document as it stands (`W-31`; its pages are closed to this machine), and
     nobody is told when a server came up and its agent never asked (`W-221` (ح)).
+- **Amended 2026-12-22 (`179136e`), a person is told of a server whose agent never came in.** Once a token's day is over
+  with nobody let in, no agent can come in on that host without another token, and nothing said so.
+  - `ops_agents_unclaimed()` in `0047` ends the tokens that ran out, the oldest hundred, and names the servers they were
+    for in the same statement, so each is named once. It names only a server the provider took (or one that was there
+    before the journal), still under the token's generation and not cancelled since: an order that never went through is
+    the journal's to tell, not this. A server another door is at is passed over until the next minute, never waited for.
+  - The Worker's minute asks it as the third part of `/api/internal/handover` (`tellMissingAgents`,
+    `lib/ops/missing-agents.ts`), and tells the error tracker the servers' ids in one line, every time (ADR-203,
+    amended). It asks nothing while `OPS_AGENT_DOOR` is off.
+  - The word comes a day after the order, since that is the token's life. Sooner needs to know how long a provider takes
+    to bring a server up, which nobody has measured yet.
+  - Rejected: a watch in Rust Ops, which would need a right to read the table and a road to a person it does not have; a
+    "told" column, since the token's own end already says it; and telling of an agent that was let in and went silent,
+    which nothing records yet.
+  - If the Worker stops between the database's answer and the report, that server's word is lost. The database's own door
+    tells when an answer never came (`supabase.unanswered`), and the row keeps an end with no host.
 
 ## ADR-207: the agent is one service that brings its token and stays in, and what goes to the product's doors is sent by one client
 

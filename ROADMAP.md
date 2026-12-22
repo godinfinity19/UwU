@@ -117,6 +117,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | A managed server's agent is let in once (R5, `W-221`) | (13:46) (يوم 22 شهر 12) | (14:30) (يوم 22 شهر 12): ADR-206, `0047` and `runtime/protocol`; the token's way to the host and the agent's program are next |
 | The enrollment token reaches the server with its first boot (R5, `W-221` (ح)) | (14:34) (يوم 22 شهر 12) | (15:00) (يوم 22 شهر 12): the hosting door opens it right before the order (ADR-206 amended); the agent's program is next |
 | The agent's own program: it brings its token and stays in (R5, `W-221` (ح)) | (15:05) (يوم 22 شهر 12) | (15:25) (يوم 22 شهر 12): ADR-207; how it reaches a host is next |
+| A person is told of a server whose agent never came in (R5, `W-221` (ح)) | (15:29) (يوم 22 شهر 12) | (15:50) (يوم 22 شهر 12): ADR-206 and ADR-203 amended; found that a word given once could be kept quiet (`ME-321`) |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 
@@ -746,6 +747,10 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-22 — A server whose agent never came in is told to a person, on `claude/new-vision-rust` (`W-221` (ح),
+  ADR-206 amended; `0047` applied nowhere, `OPS_AGENT_DOOR` off).** A day after the order, once for each server, from the
+  Worker's minute. The report itself had a gap: a word given once could fall in the tracker's ten quiet minutes, and the
+  drain's had the same one (`ME-321`). 14 new tests and 3 races on a real Postgres; 24 guards and the races' 3 broken, all red.
 - **2026-12-22 — The agent has its program, on `claude/new-vision-rust` (`W-221` (ح), ADR-207; runs on no server).**
   `uwu-agent run`, with its systemd unit: it brings the first boot's token until the product lets it in, asks every few
   minutes after that, and ends when it is turned away. Rust Ops and the agent send through one signed client now. 16 new
