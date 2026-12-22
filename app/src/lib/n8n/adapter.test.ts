@@ -136,6 +136,45 @@ describe('listRuns', () => {
   })
 })
 
+describe('isIdle', () => {
+  const statusAsked = (url: string) => new URL(url).searchParams.get('status')
+  /** An engine holding one execution, in the state the clock says when each question arrives; null once it has ended. */
+  const holding = (states: readonly (string | null)[]) => {
+    let question = 0
+    respond((url) => {
+      const held = states[Math.min(question++, states.length - 1)] ?? null
+      return json({ data: held !== null && statusAsked(url) === held ? [{ id: 7, workflowId: 1, status: held }] : [], nextCursor: null })
+    })
+  }
+
+  it('is true once nothing is queued, waiting or running, each asked by its name', async () => {
+    holding([null])
+    expect(await engine.isIdle(creds)).toEqual({ ok: true, value: true })
+    // a list asked for without a status leaves out what is running (n8n 1.120 to 2.47)
+    expect(new Set(calls.map((c) => statusAsked(c.url)))).toEqual(new Set(['new', 'waiting', 'running']))
+    expect(calls.every((c) => c.url.startsWith('https://n8n.example.com/api/v1/executions?') && !c.url.includes('includeData'))).toBe(true)
+  })
+
+  it.each(['new', 'waiting', 'running'])('is false while an execution is %s', async (held) => {
+    holding([held])
+    expect(await engine.isIdle(creds)).toEqual({ ok: true, value: false })
+  })
+
+  it.each([
+    ['running until just before it is asked for by that name', ['running', 'running', 'waiting']],
+    ['waiting until just before it is asked for by that name', ['waiting', 'running']],
+  ])('does not lose an execution that moves between two questions (%s)', async (_what, states) => {
+    holding(states)
+    expect(await engine.isIdle(creds)).toEqual({ ok: true, value: false })
+  })
+
+  it('is never a guess: an engine that does not answer one of the questions has not said it is idle', async () => {
+    respond((url) => (statusAsked(url) === 'running' ? json({ message: 'boom' }, 500) : json({ data: [], nextCursor: null })))
+    const res = await engine.isIdle(creds)
+    expect(!res.ok && res.error.kind).toBe('rejected')
+  })
+})
+
 describe('getWorkflow', () => {
   const definition = (nodes: unknown[], extra: Record<string, unknown> = {}) => ({
     id: 'Xy12',

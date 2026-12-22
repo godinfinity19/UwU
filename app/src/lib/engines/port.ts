@@ -183,6 +183,11 @@ export interface AutomationEnginePort {
   /** One workflow's shape — the version the engine runs when it is on, its latest saved one when it is off. */
   getWorkflow(creds: EngineCredentials, workflowId: string): Promise<EngineResult<EngineWorkflowGraph>>;
   listRuns(creds: EngineCredentials, opts?: ListRunsOptions): Promise<EngineResult<EngineRunSummary[]>>;
+  /**
+   * Whether nothing the engine was asked to run is still under way: queued, waiting or running, in any workflow. A
+   * server is handed to its owner on this answer, so an engine that cannot tell says so and never guesses.
+   */
+  isIdle(creds: EngineCredentials): Promise<EngineResult<boolean>>;
   installWorkflow(creds: EngineCredentials, def: WorkflowDefinition): Promise<EngineResult<{ workflowId: string }>>;
   setWorkflowActive(creds: EngineCredentials, workflowId: string, active: boolean): Promise<EngineResult<void>>;
   removeWorkflow(creds: EngineCredentials, workflowId: string): Promise<EngineResult<void>>;

@@ -335,6 +335,11 @@ export class MakeEngine implements AutomationEnginePort {
     return engineOk(runs.sort(newestFirst).slice(0, limit));
   }
 
+  /** Make's logs are read a scenario at a time, and none of our servers runs Make: it is not asked for an answer it was never tried for. */
+  async isIdle(): Promise<EngineResult<boolean>> {
+    return engineFail({ kind: 'unsupported', feature: 'saying whether a run is under way' });
+  }
+
   async installWorkflow(creds: EngineCredentials, def: WorkflowDefinition): Promise<EngineResult<{ workflowId: string }>> {
     const doc = makeDocument.safeParse(def.document);
     if (!doc.success) return engineFail({ kind: 'malformed', detail: 'A Make workflow definition needs a blueprint object.' });
