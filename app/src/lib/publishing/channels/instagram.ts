@@ -8,10 +8,10 @@ import { dropKeptCover, keptCoverAddress } from '../kept-covers';
 import { withHashtags } from '../options/compose';
 import { instagramOptionsSchema } from '../options/schema';
 import type { InstagramOptions } from '../options/types';
-import { platformErrorKey, platformLogLine } from '../platform-error';
+import { platformLogLine } from '../platform-error';
 import { settlePublication } from '../publications';
 
-import { ended, iso, keptUnder, metaAuthFor, metaSourceFor, ONCE_A_MINUTE_MS, optionalCover, refused, refusedInProcessing, restedFor, tellCoverLost, unread } from './shared';
+import { ended, iso, keptUnder, metaAuthFor, metaSourceFor, ONCE_A_MINUTE_MS, optionalCover, refused, refusedAtPublishing, refusedInProcessing, restedFor, tellCoverLost, unread } from './shared';
 import type { AdvanceStep, Delivery, Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
@@ -84,8 +84,7 @@ const prepared = (options: InstagramOptions, words: string, cover: Uint8Array | 
 async function publishFinished({ orgId, account, item, now }: AdvanceStep, containerId: string, auth: MetaAuth): Promise<void> {
   const published = await publishInstagramContainer(account.externalId, containerId, auth);
   if (!published.ok) {
-    const refusal = { kind: published.error.kind, key: platformErrorKey(published.error) };
-    await refusedInProcessing({ orgId, account, item }, `Instagram container ${containerId} was not published by Meta: ${platformLogLine(published.error)}`, refusal);
+    await refusedAtPublishing({ orgId, account, item }, published.error, `Instagram container ${containerId} was not published by Meta`);
     await dropKeptCover(orgId, item.id);
     return;
   }

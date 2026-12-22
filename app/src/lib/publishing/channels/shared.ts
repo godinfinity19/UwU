@@ -138,14 +138,19 @@ function tellRefused({ platform }: Pick<ReachableAccount, 'platform'>, kind: Ref
   reportServerTrouble('publish.refused', `[publishing] ${said}`, PERSONS_TO_KNOW.has(kind) ? 'warning' : 'error', { platform, kind });
 }
 
+/** What a platform's refusal leaves behind it, wherever it was met: an ended sign-in marks the account, anything else is told. */
+async function markOrTell(orgId: string, account: ReachableAccount, error: PlatformError, said: string): Promise<void> {
+  if (error.kind === 'expired') await markExpired(orgId, account.id, error.detail);
+  else tellRefused(account, error.kind, `${said}: ${platformLogLine(error)}`);
+}
+
 /**
  * A platform's refusal of a send: an expired sign-in marks the account, anything else is told. A limit may pass (a
  * held publication waits for it), unless the send had already made something there: sent again, a second one would
  * follow (a Vimeo video without its file stays on the account).
  */
 export async function refused(orgId: string, account: ReachableAccount, error: PlatformError, settle: Settle, { afterMade = false }: RefusedAt = {}): Promise<PublishOutcome> {
-  if (error.kind === 'expired') await markExpired(orgId, account.id, error.detail);
-  else tellRefused(account, error.kind, `a clip was not sent to ${account.platform}: ${platformLogLine(error)}`);
+  await markOrTell(orgId, account, error, `a clip was not sent to ${account.platform}`);
   const passing = error.kind === 'limit' && !afterMade ? { retryAt: error.retryAt ?? null } : undefined;
   return settle('failed', platformErrorKey(error), undefined, { passing, unanswered: !saidNo(error) });
 }
@@ -167,6 +172,12 @@ export async function refusedInProcessing(
 ): Promise<void> {
   tellRefused(account, kind, said);
   await settlePublication(orgId, item.id, { status: 'failed', error: key });
+}
+
+/** A publication its platform processed and then refused to publish when asked, `said` naming what it holds there. */
+export async function refusedAtPublishing({ orgId, account, item }: Pick<AdvanceStep, 'orgId' | 'account' | 'item'>, error: PlatformError, said: string): Promise<void> {
+  await markOrTell(orgId, account, error, said);
+  await settlePublication(orgId, item.id, { status: 'failed', error: platformErrorKey(error) });
 }
 
 /**

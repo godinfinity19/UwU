@@ -883,6 +883,19 @@ describe('advancePublications', () => {
     expect(state.told).toEqual([['publish.refused', expect.stringContaining('code 9004'), 'error', { platform: 'instagram', kind: 'rejected' }]]);
     expect(JSON.stringify(rowsOf('publications'))).not.toContain('restricted');
   });
+
+  it('marks the account when its sign-in had ended by the time Meta was asked to publish the container', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    state.db.tables.publications = [publication()];
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'FINISHED', detail: null } });
+    state.meta.publishInstagramContainer.mockResolvedValue({ ok: false, error: { kind: 'expired', detail: 'Error validating access token' } });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'failed', error: 'pub.err.expired' });
+    expect(rowsOf('publishing_accounts').find((row) => row.id === INSTAGRAM)).toMatchObject({ status: 'error', last_error: 'Error validating access token' });
+    // told where an ended sign-in is: on its account
+    expect(state.told).toEqual([]);
+  });
 });
 
 describe('readPublishing', () => {
