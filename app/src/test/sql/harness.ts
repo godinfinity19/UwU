@@ -181,11 +181,14 @@ function sqlStateOf(error: unknown): string | null {
   return typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : null
 }
 
-/** The outcome of one statement as a value, so a test can assert a refusal without try/catch noise. */
+/**
+ * The outcome of one statement as a value, so a test can assert a refusal without try/catch noise. `rows` is what a
+ * read found or a write touched: PGlite calls a SELECT's `affectedRows` 0 whatever it found, so the rows count first.
+ */
 export async function attempt(db: PGlite, sql: string, params: unknown[] = []): Promise<Attempt> {
   try {
     const res = await db.query(sql, params)
-    return { ok: true, rows: res.affectedRows ?? res.rows.length }
+    return { ok: true, rows: res.rows.length || (res.affectedRows ?? 0) }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error), code: sqlStateOf(error) }
   }
