@@ -11,7 +11,7 @@ const ADMIN_ID = '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f'
 const OWNER_OF_AN_ORG = '00000000-0000-4000-8000-000000000001'
 const NOT_FOUND = new Error('not found')
 
-const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase }))
+const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase, reviews: vi.fn() }))
 
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
 vi.mock('@/lib/locale-server', () => ({ readLocale: async () => 'en' }))
@@ -21,10 +21,14 @@ vi.mock('next/navigation', () => ({
   },
 }))
 
+vi.mock('@/lib/ops/review', () => ({ reviewsWaiting: state.reviews, STARTS_MAX: 500 }))
+
 const { default: PlatformPage } = await import('./page')
 
 beforeEach(() => {
   state.db = fakeDatabase()
+  state.reviews.mockReset()
+  state.reviews.mockResolvedValue([])
   vi.stubEnv('PLATFORM_ADMIN_USER_IDS', ADMIN_ID)
 })
 afterEach(() => {
@@ -46,5 +50,22 @@ describe('the platform page', () => {
     state.db.user = { id: ADMIN_ID }
     const page = await PlatformPage()
     expect(page.props).toMatchObject({ copy: { title: 'Platform' } })
+  })
+  it('reads the handovers that wait only while servers are handed over at all, and only for an administrator', async () => {
+    state.db.user = { id: ADMIN_ID }
+    expect((await PlatformPage()).props.reviews).toBeNull()
+    vi.stubEnv('OPS_START_FENCE', '1')
+    expect((await PlatformPage()).props.reviews).toEqual([])
+    state.db.user = { id: OWNER_OF_AN_ORG }
+    state.reviews.mockClear()
+    await expect(PlatformPage()).rejects.toBe(NOT_FOUND)
+    expect(state.reviews).not.toHaveBeenCalled()
+  })
+
+  it('opens with a sentence in the place of handovers it could not read, and the other tools beside it', async () => {
+    state.db.user = { id: ADMIN_ID }
+    vi.stubEnv('OPS_START_FENCE', '1')
+    state.reviews.mockResolvedValue({ ok: false, key: 'err.unexpected' })
+    expect((await PlatformPage()).props.reviews).toEqual({ unread: expect.stringMatching(/could not be read/) })
   })
 })

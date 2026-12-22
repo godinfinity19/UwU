@@ -4,7 +4,7 @@ const told = vi.hoisted(() => ({ trouble: vi.fn() }))
 
 vi.mock('@/lib/observability/client', () => ({ reportTrouble: told.trouble }))
 
-import { orUnanswered } from './erasure-requests'
+import { orUnanswered } from './platform-requests'
 
 const formOf = (who: string): FormData => {
   const form = new FormData()
@@ -12,7 +12,7 @@ const formOf = (who: string): FormData => {
   return form
 }
 
-describe('a request of the erasure card', () => {
+describe('a request of a platform card', () => {
   beforeEach(() => told.trouble.mockReset())
 
   it('hands on what the server answered, and sends it no earlier answer', async () => {
@@ -32,7 +32,7 @@ describe('a request of the erasure card', () => {
     const answer = await orUnanswered(async () => Promise.reject(lost), 'erase')(null, formOf('nora@shop.example.com'))
 
     expect(answer).toEqual({ kind: 'unanswered' })
-    expect(told.trouble).toHaveBeenCalledWith('erasure.unanswered', lost, { step: 'erase' })
+    expect(told.trouble).toHaveBeenCalledWith('platform.unanswered', lost, { step: 'erase' })
   })
 
   it('says it was the plan when a plan went unanswered', async () => {
@@ -41,6 +41,6 @@ describe('a request of the erasure card', () => {
     const answer = await orUnanswered(async () => Promise.reject(lost), 'plan')(null, formOf('nora@shop.example.com'))
 
     expect(answer).toEqual({ kind: 'unanswered' })
-    expect(told.trouble).toHaveBeenCalledWith('erasure.unanswered', lost, { step: 'plan' })
+    expect(told.trouble).toHaveBeenCalledWith('platform.unanswered', lost, { step: 'plan' })
   })
 })

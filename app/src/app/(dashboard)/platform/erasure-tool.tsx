@@ -13,7 +13,7 @@ import type { ErasureFate } from '@/types/db'
 
 import { eraseAccountAction, planAccountErasureAction, type ErasurePlanState, type PlatformState } from './actions'
 import type { ErasurePlanView, ErasureRow } from './erasure-plan'
-import { orUnanswered, type Unanswered } from './erasure-requests'
+import { orUnanswered, type Unanswered } from './platform-requests'
 import { ToolAnswer, ToolSubmit } from './platform-tool'
 
 export type ErasureWords = {
@@ -152,7 +152,11 @@ function PlanShown({
       <h3 ref={heading} id={headingId} tabIndex={-1} dir="auto" className="align-page break-words text-card font-semibold text-ink-900 focus:outline-none">
         {view.account.email ?? view.account.id}
       </h3>
-      {view.account.email ? <p className="ltr-num mt-1 break-all font-mono text-mono-xs text-ink-600">{view.account.id}</p> : null}
+      {view.account.email ? (
+        <p className="mt-1 text-mono-xs text-ink-600">
+          <span className="ltr-num break-all font-mono">{view.account.id}</span>
+        </p>
+      ) : null}
 
       {view.rows.length > 0 ? (
         <ul className="mt-4">
@@ -209,7 +213,9 @@ function PlanRow({ row, lead }: { row: ErasureRow; lead: string }): JSX.Element 
           {row.label}
         </StatusPill>
       </div>
-      <p className="ltr-num break-all font-mono text-mono-xs text-ink-600">{row.id}</p>
+      <p className="text-mono-xs text-ink-600">
+        <span className="ltr-num break-all font-mono">{row.id}</span>
+      </p>
       <p className="mt-1.5 max-w-[62ch] text-body leading-relaxed text-ink-700">{row.line}</p>
       {row.outside.length > 0 ? (
         <div className="mt-2">

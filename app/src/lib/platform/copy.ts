@@ -68,6 +68,24 @@ export type PlatformCopy = {
     /** a request that never answered: a plan changes nothing, an erasure may have run in part */
     unanswered: { plan: string; erase: string }
   }
+  review: ToolCopy & {
+    none: string
+    unread: string
+    unnamed: string
+    since: string
+    /** above the posts to look for, and one of them */
+    lead: string
+    post: string
+    /** a post left the server and no record says which one it was */
+    unmatched: string
+    /** the server's engine never said that nothing is under way there */
+    silent: string
+    done: string
+    moved: string
+    failed: string
+    unreadable: string
+    unanswered: string
+  }
 }
 
 const en: PlatformCopy = {
@@ -157,6 +175,26 @@ const en: PlatformCopy = {
       account: 'deleting the account',
     },
     job: 'In the log, this run is {job}.',
+  },
+  review: {
+    eyebrow: 'Handovers',
+    title: 'Posts nobody knows the end of',
+    body: 'A server on its way to its owner waits here when a post left it and no answer said whether the platform took it. Look at the account on the platform, then let the handover go on. The button publishes nothing and deletes nothing.',
+    submit: 'I looked, continue',
+    working: 'Saving…',
+    none: 'No handover is waiting.',
+    unread: 'The waiting handovers could not be read. Reload the page to try again.',
+    unnamed: 'An organization without a name',
+    since: 'Waiting since {when}.',
+    lead: 'Look for these posts on the platform:',
+    post: '{platform}, {account}: clip {clip}, sent {when}',
+    unmatched: 'No record says which post it was. Look at the organization’s accounts for the last posts before {when}.',
+    silent: 'The server’s engine did not say within six hours that it had finished. Check that it is running: while it stays silent, the handover comes back here.',
+    done: 'Saved. The server is checked again within a few minutes. If nothing is left unknown the handover goes on, and if something is it comes back here.',
+    moved: 'This handover changed after the page opened. Reload the page to see what it waits for.',
+    failed: 'It could not be saved, and nothing changed. Try again in a minute.',
+    unreadable: 'What was sent could not be read, and nothing changed. Reload the page and try again.',
+    unanswered: 'No answer came back, so it may have been saved. Press the button again: saying it twice changes nothing.',
   },
 }
 
@@ -251,6 +289,26 @@ const ar: PlatformCopy = {
       account: 'حذف الحساب',
     },
     job: 'رقم هذه العملية في السجل: {job}.',
+  },
+  review: {
+    eyebrow: 'التسليم',
+    title: 'منشورات لا يُعرف كيف انتهت',
+    body: 'ينتظر هنا الخادم الذي يُسلَّم إلى مالكه إذا خرج منه منشور ولم يصل ردّ يقول هل قبلته المنصّة. انظر إلى الحساب على المنصّة، ثم دع التسليم يكمل. الزر لا ينشر شيئًا ولا يحذف شيئًا.',
+    submit: 'نظرتُ، أكمِل',
+    working: 'جارٍ الحفظ…',
+    none: 'لا تسليم ينتظر.',
+    unread: 'تعذّرت قراءة عمليات التسليم المنتظرة. أعِد تحميل الصفحة وحاول مرة أخرى.',
+    unnamed: 'مؤسسة بلا اسم',
+    since: 'ينتظر منذ {when}.',
+    lead: 'ابحث عن هذه المنشورات على المنصّة:',
+    post: '{platform}، {account}: المقطع {clip}، أُرسل {when}',
+    unmatched: 'لا سجل يقول أي منشور هو. انظر في حسابات المؤسسة إلى آخر المنشورات قبل {when}.',
+    silent: 'لم يقل محرّك الخادم خلال ست ساعات إنه أنهى عمله. تأكّد من أنه يعمل، فما دام صامتًا يعود التسليم إلى هنا.',
+    done: 'حُفظ. يُفحص الخادم مرة أخرى خلال دقائق، فيكمل التسليم إن لم يبقَ شيء غير معروف، ويعود إلى هنا إن بقي.',
+    moved: 'تغيّر هذا التسليم بعد فتح الصفحة. أعِد تحميل الصفحة لترى ما ينتظره.',
+    failed: 'تعذّر الحفظ ولم يتغيّر شيء. حاول مرة أخرى بعد دقيقة.',
+    unreadable: 'تعذّرت قراءة ما أُرسل ولم يتغيّر شيء. أعِد تحميل الصفحة وحاول مرة أخرى.',
+    unanswered: 'لم يصل ردّ، فربما حُفظ. اضغط الزر مرة أخرى: تكراره لا يغيّر شيئًا.',
   },
 }
 

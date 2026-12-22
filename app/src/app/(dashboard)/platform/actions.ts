@@ -1,11 +1,14 @@
 'use server'
 
+import { z } from 'zod'
+
 import { contaboHosting } from '@/lib/contabo/adapter'
 import { rotateEncryptedColumns, type RotationReport } from '@/lib/crypto/rotate'
 import { contaboSettings } from '@/lib/env'
 import type { HostingError } from '@/lib/hosting/port'
 import type { Locale } from '@/lib/i18n'
 import { readLocale } from '@/lib/locale-server'
+import { endReview, STARTS_MAX } from '@/lib/ops/review'
 import { eraseAccount, planErasure, type Erasure } from '@/lib/org/erasure'
 import { isPlatformAdmin } from '@/lib/platform/admins'
 import { platformCopy, say, sayCount, type PlatformCopy } from '@/lib/platform/copy'
@@ -165,4 +168,34 @@ function erasureAnswer(words: PlatformCopy['erasure'], erasure: Erasure): Platfo
     case 'failed':
       return { ok: false, text: `${say(words.failed, { step: words.steps[erasure.step] })} ${job}` }
   }
+}
+
+/** What a review's form sends back: the review the administrator was shown. */
+const ReviewedForm = z.object({
+  serverId: z.guid(),
+  orgId: z.guid(),
+  revision: z.string().regex(/^\d{1,15}$/).transform(Number),
+  starts: z.array(z.guid()).max(STARTS_MAX),
+})
+
+/**
+ * End the review of a drain (ADR-201): the administrator looked at the posts nobody knows the end of, and the handover
+ * goes on. The form carries the review as it was shown, so a word about one that moved on ends nothing; who says it is
+ * the session's, never the form's.
+ */
+export async function endReviewAction(_prev: PlatformState, formData: FormData): Promise<PlatformAnswer> {
+  const gated = await gate()
+  if (gated.refusal) return gated.refusal
+  const words = gated.copy.review
+
+  const shown = ReviewedForm.safeParse({
+    serverId: formData.get('server'),
+    orgId: formData.get('org'),
+    revision: formData.get('revision'),
+    starts: formData.getAll('start'),
+  })
+  if (!shown.success) return { ok: false, text: words.unreadable }
+  const end = await endReview({ ...shown.data, by: gated.admin })
+  if (end === null) return { ok: false, text: words.failed }
+  return end === 'written' ? { ok: true, text: words.done } : { ok: false, text: words.moved }
 }

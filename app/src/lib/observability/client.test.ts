@@ -90,11 +90,11 @@ describe('a failure a page handled and a person felt (ADR-169)', () => {
   it("tells an erasure that got no answer as an error: it may have run in part", async () => {
     const client = await freshClient()
     client.startClientReporting(OPTIONS)
-    client.reportTrouble('erasure.unanswered', new TypeError('Failed to fetch'), { step: 'erase' })
+    client.reportTrouble('platform.unanswered', new TypeError('Failed to fetch'), { step: 'erase' })
     await settle()
     expect(sdk.captureException).toHaveBeenCalledWith(
       expect.any(TypeError),
-      expect.objectContaining({ level: 'error', tags: { where: 'erasure.unanswered' }, extra: { step: 'erase' } }),
+      expect.objectContaining({ level: 'error', tags: { where: 'platform.unanswered' }, extra: { step: 'erase' } }),
     )
   })
 

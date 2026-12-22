@@ -23,11 +23,13 @@ const state = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'ar',
   plan: vi.fn(),
   erase: vi.fn(),
+  endReview: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
 vi.mock('@/lib/locale-server', () => ({ readLocale: async () => state.locale }))
 vi.mock('@/lib/crypto/rotate', () => ({ rotateEncryptedColumns: state.rotate }))
+vi.mock('@/lib/ops/review', () => ({ endReview: state.endReview, STARTS_MAX: 500 }))
 vi.mock('@/lib/org/erasure', () => ({ planErasure: state.plan, eraseAccount: state.erase }))
 vi.mock('@/lib/contabo/adapter', () => ({
   contaboHosting: (credentials: unknown) => {
@@ -36,7 +38,7 @@ vi.mock('@/lib/contabo/adapter', () => ({
   },
 }))
 
-const { checkHostingProviderAction, eraseAccountAction, planAccountErasureAction, rotateEncryptionKeyAction } = await import('./actions')
+const { checkHostingProviderAction, endReviewAction, eraseAccountAction, planAccountErasureAction, rotateEncryptionKeyAction } = await import('./actions')
 const press = () => rotateEncryptionKeyAction(null, new FormData())
 const check = () => checkHostingProviderAction(null, new FormData())
 
@@ -368,5 +370,59 @@ describe('the account erasure', () => {
         text: `تمّ المسح. المؤسسات الممسوحة: 2. المؤسسات التي خرج منها الحساب: 0. رقم هذه العملية في السجل: ${isolate(JOB)}.`,
       })
     })
+  })
+})
+
+describe('endReviewAction', () => {
+  const SERVER = '6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f11'
+  const ORG = '11111111-1111-4111-8111-111111111111'
+  const TICKETS = ['a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002']
+  const form = (over: Record<string, string> = {}, starts: readonly string[] = TICKETS): FormData => {
+    const sent = new FormData()
+    for (const [name, value] of Object.entries({ server: SERVER, org: ORG, revision: '3', ...over })) sent.set(name, value)
+    for (const start of starts) sent.append('start', start)
+    return sent
+  }
+  beforeEach(() => {
+    state.endReview.mockReset()
+    state.endReview.mockResolvedValue('written')
+  })
+
+  it('refuses an organization’s owner and a stranger, and lets go of nothing', async () => {
+    state.db.user = { id: OWNER_OF_AN_ORG }
+    expect(await endReviewAction(null, form())).toEqual(NOT_ADMIN)
+    state.db.user = null
+    expect(await endReviewAction(null, form())).toEqual(SIGN_IN)
+    expect(state.endReview).not.toHaveBeenCalled()
+  })
+
+  it('ends the review shown, in the name of the administrator who is signed in and nobody else', async () => {
+    state.db.user = { id: ADMIN_ID }
+    const answer = await endReviewAction(null, form({ by: OWNER_OF_AN_ORG }))
+    expect(answer).toMatchObject({ ok: true, text: expect.stringMatching(/^Saved\./) })
+    expect(state.endReview.mock.calls).toEqual([[{ serverId: SERVER, orgId: ORG, revision: 3, starts: TICKETS, by: ADMIN_ID }]])
+  })
+
+  it('says so when the handover moved on, or when nothing was written down', async () => {
+    state.db.user = { id: ADMIN_ID }
+    state.endReview.mockResolvedValue('stale')
+    expect(await endReviewAction(null, form())).toMatchObject({ ok: false, text: expect.stringMatching(/changed after the page opened/) })
+    state.endReview.mockResolvedValue(null)
+    expect(await endReviewAction(null, form())).toMatchObject({ ok: false, text: expect.stringMatching(/could not be saved/) })
+  })
+
+  it('ends a review of no post, which waits for a silent engine alone', async () => {
+    state.db.user = { id: ADMIN_ID }
+    expect(await endReviewAction(null, form({}, []))).toMatchObject({ ok: true })
+    expect(state.endReview.mock.calls[0]?.[0]).toMatchObject({ starts: [] })
+  })
+
+  it('takes no form it cannot read: a word that is not an id, a revision that is none, too many posts', async () => {
+    state.db.user = { id: ADMIN_ID }
+    const many = Array.from({ length: 501 }, () => TICKETS[0] ?? '')
+    for (const unread of [form({ server: 'all' }), form({ org: '' }), form({ revision: '-1' }), form({ revision: '3.5' }), form({ revision: '' }), form({}, ['all']), form({}, many)]) {
+      expect(await endReviewAction(null, unread)).toMatchObject({ ok: false, text: expect.stringMatching(/could not be read/) })
+    }
+    expect(state.endReview).not.toHaveBeenCalled()
   })
 })
