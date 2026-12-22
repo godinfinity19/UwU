@@ -189,6 +189,24 @@ describe('a stories run’s clip, published (StoryX)', () => {
     expect(publications()[0]).toMatchObject({ status: 'published', external_id: '1790' });
   });
 
+  it('is published once when Meta’s answer to its publishing is lost', async () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await publishTo(who, instagramAccount, clip(), delivery(), NOW);
+    const [row] = publications();
+    row!.updated_at = minutesFromNow(-5);
+    state.reels.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'FINISHED', detail: null } });
+    state.reels.publishInstagramContainer.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'fetch failed' } });
+    await advancePublication(ORG, inFlight({ ...row! }), NOW);
+    expect(publications()[0]).toMatchObject({ status: 'processing', error: null });
+
+    publications()[0]!.updated_at = minutesFromNow(-5);
+    state.reels.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'PUBLISHED', detail: null } });
+    await advancePublication(ORG, inFlight({ ...publications()[0]! }), NOW);
+    expect(publications()[0]).toMatchObject({ status: 'published', permalink: null });
+    expect(state.reels.publishInstagramContainer).toHaveBeenCalledTimes(1);
+    log.mockRestore();
+  });
+
   it('waits with the control plane when it is for later, on both platforms, and goes out at its time as a story', async () => {
     const later = { mode: 'schedule' as const, at: minutesFromNow(60) };
     expect(await publishTo(who, pageAccount, clip(), delivery({ when: later }), NOW)).toEqual({ accountId: PAGE, status: 'scheduled', key: null });

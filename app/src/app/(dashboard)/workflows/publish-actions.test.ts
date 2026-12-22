@@ -884,6 +884,101 @@ describe('advancePublications', () => {
     expect(JSON.stringify(rowsOf('publications'))).not.toContain('restricted');
   });
 
+  it.each([
+    ['lost on the way', { kind: 'unreachable', detail: 'The operation was aborted due to timeout' }],
+    ['an error of Meta’s own', { kind: 'rejected', status: 500, code: 2, detail: 'An unexpected error has occurred. Please retry your request later.' }],
+  ])('keeps a container whose publishing was answered with nothing (%s), and writes it up once Meta says it is published', async (_name, error) => {
+    const logged = serverLog();
+    state.db.tables.publications = [publication()];
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'FINISHED', detail: null } });
+    state.meta.publishInstagramContainer.mockResolvedValue({ ok: false, error });
+    await advancePublications(RUN);
+    // a failed row may be claimed again, and the post would go up twice (BUG-71)
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'processing', container_id: '9001', error: null });
+    expect(logged()).toMatch(/Instagram container 9001 was asked to be published and may be up/);
+    expect(state.told).toEqual([]);
+
+    rowsOf('publications')[0]!.updated_at = new Date(Date.now() - 61_000).toISOString();
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'PUBLISHED', detail: null } });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'published', external_id: null, permalink: null, published_at: expect.any(String) });
+    expect(state.meta.publishInstagramContainer).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes a container whose publishing was lost and never reached Meta', async () => {
+    serverLog();
+    state.db.tables.publications = [publication()];
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'FINISHED', detail: null } });
+    state.meta.publishInstagramContainer.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'fetch failed' } });
+    await advancePublications(RUN);
+    rowsOf('publications')[0]!.updated_at = new Date(Date.now() - 61_000).toISOString();
+    state.meta.publishInstagramContainer.mockResolvedValue({ ok: true, value: { mediaId: '18000' } });
+    state.meta.instagramPermalink.mockResolvedValue({ ok: true, value: 'https://www.instagram.com/reel/abc/' });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'published', external_id: '18000', permalink: 'https://www.instagram.com/reel/abc/' });
+  });
+
+  it('takes the container’s word over a refusal to publish what is already up', async () => {
+    serverLog();
+    state.db.tables.publications = [publication()];
+    state.meta.instagramContainerStatus
+      .mockResolvedValueOnce({ ok: true, value: { code: 'FINISHED', detail: null } })
+      .mockResolvedValue({ ok: true, value: { code: 'PUBLISHED', detail: null } });
+    state.meta.publishInstagramContainer.mockResolvedValue({ ok: false, error: { kind: 'rejected', status: 400, code: 9007, detail: 'The media is not ready for publishing' } });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'published', error: null });
+    expect(state.told).toEqual([]);
+  });
+
+  it('calls no container refused while Meta has not said whether it is up', async () => {
+    const logged = serverLog();
+    state.db.tables.publications = [publication()];
+    state.meta.instagramContainerStatus
+      .mockResolvedValueOnce({ ok: true, value: { code: 'FINISHED', detail: null } })
+      .mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'fetch failed' } });
+    state.meta.publishInstagramContainer.mockResolvedValue({ ok: false, error: { kind: 'rejected', status: 400, code: 9007, detail: 'The media is not ready for publishing' } });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'processing', error: null });
+    expect(logged()).toMatch(/Instagram container 9001 was refused, and whether it is up could not be read from Meta/);
+    expect(state.told).toEqual([]);
+  });
+
+  it('publishes a container once when its row could not be written the first time', async () => {
+    serverLog();
+    state.db.tables.publications = [publication()];
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'FINISHED', detail: null } });
+    state.meta.publishInstagramContainer.mockImplementation(async () => {
+      // Meta took it, and the database stopped answering before the row said so
+      state.db.failures['publications:update'] = { message: 'canceling statement due to statement timeout', code: '57014' };
+      return { ok: true, value: { mediaId: '18000' } };
+    });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'processing' });
+
+    delete state.db.failures['publications:update'];
+    rowsOf('publications')[0]!.updated_at = new Date(Date.now() - 61_000).toISOString();
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'PUBLISHED', detail: null } });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'published' });
+    expect(state.meta.publishInstagramContainer).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['once it is up', { ok: true, value: { mediaId: '18000' } }, 'published', false],
+    ['once Meta has refused it', { ok: false, error: { kind: 'rejected', status: 400, code: 36003, detail: 'aspect ratio' } }, 'failed', false],
+    ['never while nobody knows', { ok: false, error: { kind: 'unreachable', detail: 'fetch failed' } }, 'processing', true],
+  ])('lets a container’s kept cover go %s', async (_name, answer, status, kept) => {
+    serverLog();
+    const cover = `covers/${ORG}/${IN_FLIGHT}.jpg`;
+    state.db.objects[cover] = { bytes: new Uint8Array([0xff, 0xd8, 0xff]), contentType: 'image/jpeg' };
+    state.db.tables.publications = [publication()];
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'FINISHED', detail: null } });
+    state.meta.publishInstagramContainer.mockResolvedValue(answer);
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status });
+    expect(cover in state.db.objects).toBe(kept);
+  });
+
   it('marks the account when its sign-in had ended by the time Meta was asked to publish the container', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
