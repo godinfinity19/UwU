@@ -11,6 +11,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **The owner is asked for migration `0032`, and every waiting migration has its check** (`W-216`, `ME-312`). `0032` has
+  waited on the owner's word since 2026-12-20 with no entry in the owner's list and no check to read after it. It has
+  both, and a test holds each migration production does not hold yet to a check of its own. Found by a rehearsal of the
+  next deploy on `2616ff64`: the build, every UI check on the built Worker, the secret scan of the whole history, the
+  merge and the order of the migrations; the order is one page now (`OWNER_TASKS` د-٧٣).
 - **An account's erasure is planned in one read** (`W-254` → `CL-253`, ADR-195 amended). The database now answers, with
   each organization of the account, its name and how much one it erases still holds outside the database; the server
   read those with five counts an organization, one organization after another, 252 requests for an account alone in

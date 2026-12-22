@@ -21987,3 +21987,73 @@ entries:
     evidence: >-
       npm run guards:break; app/src/lib/workspace/load.test.ts, app/src/app/(dashboard)/engines/actions.test.ts.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · The next deploy, rehearsed
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The next deploy was rehearsed step by step, from the merge to the check after it, before anybody is asked for it.
+    why: >-
+      The branch is 190 commits ahead of production and carries fifteen migrations production does not hold. What stops
+      a deploy half way is cheaper to find on a machine than in the one run the owner gives a word for.
+    evidence: >-
+      docs/OWNER_TASKS.md د-٧٣; the numbers below, taken on 2616ff64.
+  - kind: measurement
+    what: >-
+      Fast-forward into main as it is; no conflict with a main that took PR 129 or 130 by merge commit; 38 conflicted
+      files with a main that squashed either.
+    why: >-
+      The branch holds both heads. A squash gives the same lines a new commit that git cannot tell from another change.
+    evidence: >-
+      git merge-tree --write-tree on each of the three shapes.
+  - kind: measurement
+    what: >-
+      cf:build in 5 min 22 s; a bundle of 24,603,199 bytes under Cloudflare's 64 MiB; 1,171 UI checks in eight groups on
+      the built Worker with 0 findings, in about 40 minutes; 906 commits scanned by gitleaks with no leak.
+    why: >-
+      The Deploy runs the same steps on GitHub, where a finding costs the run and the owner's word for it.
+    evidence: >-
+      npm run cf:build; npm run ui:check:worker; https://developers.cloudflare.com/workers/platform/limits/ read on
+      2026-12-22.
+  - kind: measurement
+    what: >-
+      Wrangler 4.153.0 asks no Workers AI address while it deploys; the binding travels in the upload's own metadata.
+    why: >-
+      Cloudflare's template for a deploy token holds no Workers AI permission, and the branch adds that binding. Whether
+      the upload itself wants one is still unmeasured; a refusal there leaves production as it is.
+    evidence: >-
+      node_modules/wrangler/wrangler-dist/cli.js, every "/ai/" path in it; Cloudflare's API token template page.
+  - kind: mistake
+    what: >-
+      Migration 0032 had waited on the owner since 2026-12-20 and nobody asked for it.
+    why: >-
+      Its register row said it waits on the owner's word, and the row is read by agents. The owner's own list had
+      nothing, and no check file existed to notice the gap.
+    evidence: >-
+      3449361; ISSUES ME-312; app/src/test/sql/owner-check.test.ts, "is there for each migration production does not hold
+      yet".
+  - kind: mistake
+    what: >-
+      I put a size and a limit on the owner's checklist from memory, and both were wrong.
+    why: >-
+      The rule about a platform's numbers was being kept for reports and not for a line of progress the owner reads just the same.
+    evidence: >-
+      ISSUES ME-313.
+  - kind: rejected
+    what: >-
+      Measuring the start-up time with wrangler check startup.
+    why: >-
+      It runs a deploy as a dry run, which our own gate stops off a GitHub runner. The last deploy's log has the number,
+      21 ms of the 1,000 allowed, and the gate stays closed.
+    evidence: >-
+      scripts/wrangler-gate.mjs; the log of run 50213266853.
+  - kind: deviation
+    what: >-
+      Semgrep and TruffleHog were not run; a stand-in counted the queries the Semgrep rule asks about.
+    why: >-
+      Neither is installed here and a new tool is the owner's word. Both run in the Deploy itself, before anything ships.
+    evidence: >-
+      .github/workflows/deploy.yml.
+```
