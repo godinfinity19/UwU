@@ -4310,8 +4310,9 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   migration. Amends ADR-199 (its rejection of a lease around the writing of the hook lines).
 - Context: with a server's intake frozen (ADR-199) nothing new starts on it, but a run may still be at work for minutes,
   a platform may still be reading a clip off it, and a start whose answer was lost may or may not have happened. The
-  step after the seal hands the owner Root, and work cut there is a video half made, or a post half taken. Rust Ops moves the server on from one number, the product's count of unknown effects
-  (ADR-198): none seals it, any sends it to a person.
+  step after the seal hands the owner Root, and work cut there is a video half made, or a post half taken. Rust Ops moves
+  the server on from one number, the product's count of unknown effects (ADR-198): none seals it, any sends it to a
+  person.
 - Decision: **the Worker's minute drains each server at `draining`** (`app/src/lib/ops/drain.ts`, beside the freeze in
   `/api/internal/handover`; each does its part when the other fails).
   1. **It waits for the leases first,** the unknown ones too: a start may reach the server for as long as its lease lasts,
@@ -4362,3 +4363,47 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - A workflow that starts itself on a schedule is not held by the fence and may start again after the engine was quiet
     (`W-266`). No template does today.
   - Rollback: remove the Worker secret `OPS_START_FENCE`; the minute then says and asks nothing.
+
+## ADR-201: a person's word ends the review of a drain, and it is a report like the product's own
+
+- Date: 2026-12-22. Status: accepted, built (`CL-236`), switched off with `OPS_START_FENCE`; migration `0045` is applied
+  nowhere. Amends ADR-198 (whose reports were the product's alone) and ADR-200 (whose last consequence it closes).
+- Context: a drain that leaves an effect nobody knows sends its server to `needs_review_draining` (ADR-200). No program
+  can look at a customer's page and see whether a post is there, so a person does, and until now their word was two
+  commands typed in the SQL Editor with ids read off another screen: one to let go of the lease, one to move the server.
+  The second is Rust Ops' own door, which a hand should never need.
+- Decision:
+  1. **The word is a report** (`ops_reports.fact = 'reviewed'`, migration `0045`), at the revision the person was shown,
+     and the door and the trigger let `needs_review_draining` go back to `draining` on it alone. Rust Ops still makes the
+     move, from the report, as it makes the freeze's and the drain's (`Awaited::Review`); the person never touches a
+     stage.
+  2. **One call lets go of the posts and says the word** (`ops_review`, the server's alone), under the allocation's lock.
+     Two calls could let go of a post on a server that had moved on in between. On a real Postgres, with that lock taken
+     out, a cancel and a word at the same moment left a server managed again with its unknown post forgotten.
+  3. **Only the posts the person was shown are let go of,** by their tickets: one that became unknown since stays, and
+     the next drain brings it back. A run or a change is never let go of so: the engine tells their end (ADR-200).
+  4. **The server is drained again, counted from nothing.** The word says the posts were looked at, never that the server
+     is ready: an engine still silent sends it back after its six hours.
+  5. **Who said it is kept with the report** (`reviewed_by`, the administrator's id at Supabase Auth, with no key to
+     `auth.users`: a deleted account must not rewrite who looked). Said twice it stays the first person's.
+  6. **The place is `/platform`, for a platform administrator** (ADR-067, ADR-087): the posts belong to a customer, and
+     the handover to the installation. The card names each post by its platform, account, clip and hour, read from the
+     publications of the server's own engine whose last touch falls within an unknown lease. A lease names no
+     publication, so it is where to look, not proof; when nothing matches the card says so and gives the hour.
+- Rejected:
+  - **Asking each platform for the account's latest posts and matching them:** eight platforms, scopes the sign-ins do not
+    ask for, and a guess at the end of it. It is a person who answers for a customer's page.
+  - **A key from the lease to its publication:** a publication is claimed inside the lease and one lease covers several
+    accounts. It would add a table for a case the hour already finds.
+  - **A button that moves the server itself:** a second writer of the authority, which ADR-197 and ADR-198 keep to one.
+  - **Letting the word seal the server:** it would answer for the runs and the export too, which nobody looked at.
+  - **Recording what the person found (there, or not):** nothing reads it today. The post's own row keeps its failure,
+    and the customer who sees the clip missing publishes it again, which is a choice of theirs.
+- Consequences:
+  - A review of a drain ends with one press. The three other reviews (a provisioning, a revocation, a reset) still wait on
+    a hand: each is an answer of the provider's, not of a platform's.
+  - `ops_reports` holds the word of two parties now, and its comment and the diagram's say which. Its shape names every
+    member of every fact, since a CHECK passes on NULL (`CL-113`).
+  - The page reads nothing while `OPS_START_FENCE` is off, and the card is not there.
+  - Rollback: remove the Worker secret `OPS_START_FENCE`. `0045`'s Undo drops a function and a column, so in production
+    it waits for the owner's word like any deletion.

@@ -11,6 +11,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **On the erasure card an id stands beside its name in Arabic (`CL-236`).** It stood at the far side of the row, away
+  from the organization it names.
 - **An automation waiting for a server being handed over no longer pays the writer each hour (`CL-235`, ADR-200).** The
   hook lines are written under the server's lease, so a server held back costs nothing.
 - **A finished automation job no longer keeps the word of a failure that passed (`BUG-68` → `CL-230`).** A job whose
@@ -112,6 +114,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **A person settles, on `/platform`, a post nobody knows the end of on a server being handed over, and the drain goes
+  on (`W-265` → `CL-236`, ADR-201, migration `0045`).** The card names the server, since when it waits, and which posts
+  to look for on which account; one button says they were looked at. `ops_review` lets go of those posts alone and keeps
+  who said so, and Rust Ops drains the server again on that report. Switched off, and applied nowhere.
+- **The SQL suites open a database they already built from a copy (`CL-237`).** 330 seconds became 127 on the same
+  machine, with 32 more tests; and a test that names a migration nobody wrote is refused (`ME-303`).
 - **The Worker's minute drains a server being handed over (`W-220` (٣) → `CL-233`, `W-260` → `CL-234`, ADR-200; says and
   asks nothing until `OPS_START_FENCE` is `1`).** Once a server's intake is frozen, `drainServers` (`lib/ops/drain.ts`)
   waits for the leases still open, a clip a platform may still be reading and the engine itself, settles the runs and

@@ -690,7 +690,7 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   reached the door unanswered is `Lost`, settled by a lookup or a person and never sent again. A change to the wire
   changes both sides and their one set of fixtures (`runtime/ops/tests/contract/hosting/`), which both suites read; the
   door's limit for one address is one of them (`limits.json`), and the program's pace is tested under it.
-- **Who holds a server is kept on its allocation (ADR-197 to ADR-200, `0039` to `0044`):** `stage` and `revision` on
+- **Who holds a server is kept on its allocation (ADR-197 to ADR-201, `0039` to `0045`):** `stage` and `revision` on
   `ops_allocations`, moved by Rust Ops through `ops_move`, from the revision its caller saw, along the diagram in
   `runtime/ops/tests/contract/authority/moves.txt`, which the Rust test (`Stage::as_str`, `Event::recorded_as`) and the
   SQL test (`ops_authority_edges()`) both read: a move changes the machine, the function and the file together. Every
@@ -702,7 +702,9 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   never with a count of its own. A move that stands on the product's part of a handover (on to `draining`, the seal, a
   drain's review) needs the product's report at the revision it moves from (`ops_reports`, `0042`), written only
   through `ops_report`: the door and the trigger answer `unreported` without it, and a caller's event never decides a
-  drain's outcome. A door of the product that starts work on an engine (a run, a clip read off it to publish, a change
+  drain's outcome. What only a person can settle, a post nobody knows the end of, is a report too (`reviewed`, `0045`,
+  ADR-201): their word on `/platform` (`lib/ops/review.ts`, `ops_review`) lets go of the posts they were shown and of no
+  other, under the allocation's lock, and Rust Ops drains the server again on it alone; no hand moves the server. A door of the product that starts work on an engine (a run, a clip read off it to publish, a change
   to a workflow) hands its start to `startFenced` (`app/src/lib/ops/start-fence.ts`), which takes the managed server's
   lease around it (`ops_start_open`, `ops_start_close`, `0043`) and starts nothing on `held`; the start says `known`
   only once the work's own row is kept or the engine refused it, since a frozen intake is not reported while a lease is
@@ -717,12 +719,12 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   own word (`isIdle` on the port; silence is never quiet, and six hours of it is a person's), settles the runs and
   changes a quiet engine says are over, and counts every publication left as unknown. A new kind of start says there
   whether a quiet engine tells its end, and whatever a start pays for on its way (a model's lines) goes under its lease.
-  In Rust a move goes only through
-  `Authorities::move_authority`, which reads the authority itself and lets `apply` judge before the door; a journal
-  implements the port and passes `tests/authorities`, and a handover's next step is chosen from the reports by
-  `handover::next` and taken by `handover::conduct`, which `uwu-ops` runs once a minute for every handover that waits
-  on the product (`Conductor`, listed through `Handovers` in one statement). A test that puts DDL on a journal table
-  runs alone (`ME-294`).
+  In Rust a move goes only through `Authorities::move_authority`, which reads the authority itself and lets `apply`
+  judge before the door; a journal implements the port and passes `tests/authorities`, and a handover's next step is
+  chosen from the reports by `handover::next` and taken by `handover::conduct`, which `uwu-ops` runs once a minute for
+  every handover that waits on the product (`Conductor`, listed through `Handovers` in one statement). A test that puts
+  DDL on a journal table runs alone (`ME-294`). A new `ops_` function is named in the list of doors in
+  `src/test/sql/ops-journal.test.ts`, and every SQL suite runs before its commit (`ME-304`).
   The owner's asks reach Rust Ops through a door of their own with `can()` and a fresh sign-in (`W-220`), never as a
   grant of `ops_move` to the server.
 - **Rust Ops runs as one program, `uwu-ops` (ADR-191, ADR-192):** its work is the allocations' desired states

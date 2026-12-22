@@ -171,6 +171,12 @@
 >   `missing`; six hours busy or silent is one unknown more. `lib/ops/report.ts` is the one way to say a fact, and
 >   `lib/engines/unattended.ts` the one way to ask an engine with no person present. The automation writes its hook lines
 >   under the lease (`CL-235`, which reverses a rejection in ADR-199). Not tried on a live n8n with a run at work.
+> - **Since (02:58 Cairo, 2026-12-22):** a person ends a drain's review (`CL-236`, ADR-201, migration `0045`, not applied
+>   anywhere): `ops_review`, the server's alone, lets go of the publications' leases the person was shown and writes the
+>   `reviewed` report at that revision, under the allocation's lock; `Awaited::Review` in `runtime/ops` takes the server
+>   back to `draining` on it. The product's side is `app/src/lib/ops/review.ts` and `review-tool.tsx` on `/platform`,
+>   which read nothing while `OPS_START_FENCE` is off. The SQL harness opens a database it built from a copy (`CL-237`),
+>   so every SQL suite takes about two minutes: run them all when an `ops_` function is added (`ME-304`).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The
@@ -178,8 +184,8 @@
 >   (`CL-227`), and publishing's doors with them (`CL-229`); the Worker's minute reports the freeze (`CL-231`) and drains (`CL-233`).
 >   Next, Rust Ops' steps after the seal (revoking our access, the customer's setup), and ending what still waits on a
 >   server that has gone (the automation's jobs and the held publications ask again each hour for ever), with its words
->   proposed first. Before a first real handover: a tool to settle an unknown publication (`W-265`). Each migration waits for the owner's word as `0035`
->   to `0044` do. The owner's own door for his asks (`can()`, a
+>   proposed first. Each migration waits for the owner's word as `0035`
+>   to `0045` do. The owner's own door for his asks (`can()`, a
 >   fresh sign-in) is a proposal first, since he sees it. `W-245` (past
 >   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-229` waits on a slice of the
 >   workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
@@ -187,7 +193,7 @@
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** the account erasure's two questions (`PRD-61`; the owner chose to build it now, and it is
 >   built) (invitations to the person's address elsewhere; an organization with grant
->   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039` to `0044` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
+>   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039` to `0045` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
 >   and `0034` right after it, approved on 2026-12-21 (د-٦٥); `0037` (د-٦٧, a new
 >   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
 >   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.

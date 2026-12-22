@@ -21151,3 +21151,68 @@ entries:
     evidence: >-
       ISSUES ME-302; DECISIONS ADR-199, the first amendment's rejected list.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · A person's word ends the review of a drain
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A post nobody knows the end of is settled by a person on the platform page. Their word is a report like the
+      product's own, kept with who said it, and Rust Ops drains the server again on it.
+    why: >-
+      No program can look at a customer's page and see whether a post is there. Before this the word was two commands
+      typed in the SQL Editor with ids read off another screen, and the second of them was Rust Ops' own door.
+    evidence: >-
+      supabase/migrations/0045_ops_review.sql; app/src/lib/ops/review.ts; ADR-201.
+  - kind: decision
+    what: >-
+      The word and the letting go of the posts are one call, under the allocation's lock, and only the posts the person
+      was shown are let go of.
+    why: >-
+      With the lock taken out, a cancel and a word at the same moment left a server managed again with its unknown post
+      forgotten. A post that became unknown after the page was drawn was never looked at.
+    evidence: >-
+      scripts/sql-race/ops-journal.sh, race T; ADR-201, decisions 2 and 3.
+  - kind: rejected
+    what: >-
+      Asking each platform for the account's latest posts and matching them, and a button that moves the server itself.
+    why: >-
+      The first needs scopes the sign-ins do not ask for and still ends in a guess. The second makes a second writer of
+      who holds a server, which ADR-197 and ADR-198 keep to one.
+    evidence: >-
+      ADR-201, rejected.
+  - kind: decision
+    what: >-
+      The SQL harness opens a database it already built from a copy instead of running every migration again.
+    why: >-
+      Building one took 3.6 seconds and copying one 0.6, and the suites that check a migration's before and after ask
+      for dozens. A slow suite is a suite somebody runs a part of, which is what the second mistake below came from.
+    evidence: >-
+      app/src/test/sql/harness.ts; ISSUES CL-237.
+  - kind: measurement
+    what: >-
+      The SQL suites took 329.6 seconds for 313 tests and take 127.3 for 345, on the same machine. 49 guards broken once,
+      49 red, three of them only after a test was added or its order changed. The page was checked in both languages at
+      four widths with no finding.
+    why: >-
+      Three guards stayed green the first time they were broken, so three tests proved less than they said.
+    evidence: >-
+      npm run guards:break; npx vitest run src/test/sql.
+  - kind: mistake
+    what: >-
+      A test written for the time before 0045 read the time after it, and passed.
+    why: >-
+      I misspelled the migration's name, and the harness ran every migration when it knew no such name. It refuses the
+      name now.
+    evidence: >-
+      ISSUES ME-303; app/src/test/sql/harness.test.ts.
+  - kind: mistake
+    what: >-
+      I committed a migration with a red test in the tree. The full run found it, and the commit was amended before the
+      push.
+    why: >-
+      I ran the four SQL suites I had touched and not the one that lists every ops_ function.
+    evidence: >-
+      ISSUES ME-304; app/src/test/sql/ops-journal.test.ts.
+```
