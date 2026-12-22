@@ -53,19 +53,24 @@ pub enum Observed {
     Several,
 }
 
-/// A provider command: both cost money or cannot be taken back, so both are issued once per intent.
+/// A provider command: each costs money or cannot be taken back, so each is issued once per intent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CommandKind {
     Create,
     Cancel,
+    /// The server is wiped and starts from a clean system: how one comes back from its customer (ADR-209).
+    Reinstall,
 }
 
 impl CommandKind {
+    pub(crate) const ALL: [CommandKind; 3] = [CommandKind::Create, CommandKind::Cancel, CommandKind::Reinstall];
+
     /// The word the journal (`ops_intents.kind`) and the logs use.
     pub fn as_str(self) -> &'static str {
         match self {
             CommandKind::Create => "create",
             CommandKind::Cancel => "cancel",
+            CommandKind::Reinstall => "reinstall",
         }
     }
 }

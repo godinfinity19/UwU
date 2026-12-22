@@ -81,6 +81,8 @@ fn intent_of(case: &Value) -> Intent {
         kind: match text(command, "command").as_str() {
             "create" => CommandKind::Create,
             "cancel" => CommandKind::Cancel,
+            // what became of a reinstall is asked with the reinstall's own intent
+            "reinstall" | "outcome" => CommandKind::Reinstall,
             other => panic!("not an order: {other}"),
         },
         attempt: u32::try_from(number(command, "attempt")).unwrap_or_else(|error| panic!("attempt: {error}")),
@@ -109,6 +111,12 @@ fn lookup_at(origin: &str) -> Result<Lookup, Unreachable> {
     provider_at(origin, &case).lookup(&AllocationId(text(&case["command"], "allocation")))
 }
 
+/// What the door at `origin` says became of a reinstall.
+fn outcome_at(origin: &str) -> Result<Answer, Unreachable> {
+    let case = request("outcome");
+    provider_at(origin, &case).outcome(&intent_of(&case))
+}
+
 /// What an order comes to when the door answers it with `status` and `body`.
 fn order_answered(status: u16, body: &str) -> Answer {
     let door = door(vec![Reply::Answer(status, body.to_owned())]);
@@ -123,6 +131,14 @@ fn lookup_answered(status: u16, body: &str) -> Result<Lookup, Unreachable> {
     let found = lookup_at(&door.origin());
     door.finish();
     found
+}
+
+/// What became of a reinstall, when the door answers with `status` and `body`.
+fn outcome_answered(status: u16, body: &str) -> Result<Answer, Unreachable> {
+    let door = door(vec![Reply::Answer(status, body.to_owned())]);
+    let answer = outcome_at(&door.origin());
+    door.finish();
+    answer
 }
 
 fn accepted(reference: &str) -> Answer {
@@ -162,7 +178,7 @@ fn a_lookup_is_the_fixture_signed_and_reads_what_the_door_holds() {
 
 #[test]
 fn an_order_is_the_fixture_signed_for_each_command() {
-    for name in ["create", "cancel"] {
+    for name in ["create", "cancel", "reinstall"] {
         let case = request(name);
         let door = door(vec![Reply::Answer(
             200,
@@ -182,7 +198,7 @@ fn every_order_answer_the_door_gives_is_read() {
     for (name, body) in answers("order", "valid") {
         let expected = match name.as_str() {
             "accepted" => accepted("9002"),
-            "refused" => Answer::Refused,
+            "refused" | "refused-never-sent" => Answer::Refused,
             // the door may have ordered: what happened is a correlated lookup's or a person's to say
             "unknown" => Answer::Lost,
             other => panic!("an order answer this test does not know: {other}"),
@@ -196,6 +212,51 @@ fn an_order_answer_the_door_never_gives_is_lost() {
     for (name, body) in answers("order", "refused") {
         assert_eq!(order_answered(200, &body), Answer::Lost, "{name}");
     }
+}
+
+#[test]
+fn what_became_of_a_reinstall_is_asked_with_the_fixture_signed() {
+    let case = request("outcome");
+    let door = door(vec![Reply::Answer(
+        200,
+        r#"{"v":1,"answer":"accepted","reference":"9002"}"#.to_owned(),
+    )]);
+    let mut provider = provider_at(&door.origin(), &case);
+
+    let answer = provider.outcome(&intent_of(&case));
+
+    assert_sent(&door.finish(), &case);
+    assert_eq!(answer, Ok(accepted("9002")));
+}
+
+#[test]
+fn a_reinstall_is_settled_as_refused_only_when_the_door_says_it_never_sent_it() {
+    for (name, body) in answers("order", "valid") {
+        let expected = match name.as_str() {
+            "accepted" => Ok(accepted("9002")),
+            "refused-never-sent" => Ok(Answer::Refused),
+            // a reason that is not about whether the reinstall was sent says nothing of what became of it
+            "refused" => Err(Unreachable),
+            "unknown" => Ok(Answer::Lost),
+            other => panic!("an order answer this test does not know: {other}"),
+        };
+        assert_eq!(outcome_answered(200, &body), expected, "{name}");
+    }
+    for (name, body) in answers("order", "refused") {
+        assert_eq!(outcome_answered(200, &body), Err(Unreachable), "{name}");
+    }
+}
+
+#[test]
+fn an_ask_about_a_reinstall_that_was_not_answered_settles_nothing() {
+    let never_sent = r#"{"v":1,"answer":"refused","why":"never-sent"}"#;
+    for status in [201, 301, 307, 400, 401, 404, 429, 500, 502, 503] {
+        assert_eq!(outcome_answered(status, never_sent), Err(Unreachable), "{status}");
+    }
+    let hanging = door(vec![Reply::HangUp]);
+    assert_eq!(outcome_at(&hanging.origin()), Err(Unreachable));
+    hanging.finish();
+    assert_eq!(outcome_at(&closed_origin()), Err(Unreachable));
 }
 
 #[test]

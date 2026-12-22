@@ -399,7 +399,8 @@ export type OpsIntentRow = {
   org_id: string
   server_id: string
   generation: number
-  kind: 'create' | 'cancel'
+  /** a reinstall is a command of the handover back to the company, under one generation (0048) */
+  kind: 'create' | 'cancel' | 'reinstall'
   attempt: number
   outcome: 'reserved' | 'unknown' | 'accepted' | 'refused'
   /** the provider's own id for the server, once an order was accepted */
@@ -499,7 +500,7 @@ export type Database = {
       }
       /** the hosting door's receipt for one of Rust Ops' commands, added before the provider is called — see 0035 */
       ops_dispatch_once: {
-        Args: { p_server: string; p_generation: number; p_kind: 'create' | 'cancel'; p_attempt: number }
+        Args: { p_server: string; p_generation: number; p_kind: OpsIntentRow['kind']; p_attempt: number }
         Returns: { verdict: OpsDispatchVerdict; intent_id: number | null; org_id: string | null }[]
       }
       /** a start of work on a managed server, allowed under its door's own ticket or held — see 0043 */

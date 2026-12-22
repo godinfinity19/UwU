@@ -14,24 +14,27 @@ import {
   type HostingResult,
   type NewServer,
   type ProviderServer,
+  type Reinstall,
   type ServerByName,
   type ServerStatus,
 } from '@/lib/hosting/port'
 
-import { CONTRACT_MONTHS, isContaboProduct, isContaboRegion } from './products'
+import { CONTRACT_MONTHS, isContaboProduct, isContaboRegion, SYSTEM_IMAGE } from './products'
 
 /**
  * ── Contabo, behind the hosting port ─────────────────────────────────────────
  *
  * The first hosting provider (ADR-081). Contabo lets its products be resold
- * with no programme and no approval, and its API orders, reads and cancels
- * servers (Contabo's knowledge base, "Can I resell Contabo products?").
+ * with no programme and no approval, and its API orders, reads, reinstalls and
+ * cancels servers (Contabo's knowledge base, "Can I resell Contabo products?").
  *
  * How it signs in: an OAuth password grant at Contabo's identity server with
  * four values from the Customer Control Panel — a client id and secret, the API
  * user and its password. A token is taken for each operation: orders are rare,
  * and a Worker keeps nothing between requests that it could be trusted to.
- * Every API request carries a fresh `x-request-id`, which Contabo requires.
+ * Every API request carries an `x-request-id`, which Contabo requires: a fresh
+ * one, or for a reinstall its own name, since Contabo's history of a server
+ * keeps the id of the request that made each change.
  *
  * Built from the API reference, not yet against a live account (ISSUES
  * `W-31`): the response shapes below are the reference's, read leniently.
@@ -54,6 +57,8 @@ const MAX_NAME_LENGTH = 255
 const DEFAULT_USER = 'admin'
 /** Contabo instance ids are 64-bit integers; anything else never reaches a path. */
 const INSTANCE_ID = /^\d{1,19}$/
+/** The only ids Contabo's reference takes for a request: version 4 UUIDs, here as Postgres and Web Crypto write them. */
+const REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 /** Contabo's longest spelling of a cancel date, a day with a time to the millisecond and its offset, is 28 characters. */
 const CANCEL_DATE_MAX = 40
@@ -99,6 +104,15 @@ const instancesSchema = z.object({
 
 const cancelSchema = z.object({
   data: z.array(z.object({ cancelDate })).max(MAX_LIST_ITEMS),
+})
+
+const reinstallSchema = z.object({
+  data: z.array(z.object({ instanceId: z.number().int().nonnegative() })).max(MAX_LIST_ITEMS),
+})
+
+/** Contabo's history of its servers: each change with the id of the request that made it. */
+const historySchema = z.object({
+  data: z.array(z.object({ instanceId: z.number().int().nonnegative(), requestId: z.string() })).max(MAX_LIST_ITEMS),
 })
 
 /**
@@ -186,8 +200,11 @@ export function contaboHosting(credentials: ContaboCredentials): HostingProvider
     return hostingFail(hostingError(result.error))
   }
 
-  /** `write` marks a request that orders or ends a server: its failure after it may have left is `unknown`. */
-  type ApiRequest = { path: string; method?: 'GET' | 'POST'; body?: unknown; write?: boolean }
+  /**
+   * `write` marks a request that orders, ends or wipes a server: its failure after it may have left is `unknown`.
+   * `requestId` is the request's name in Contabo's records, a fresh one unless the caller must ask about it later.
+   */
+  type ApiRequest = { path: string; method?: 'GET' | 'POST' | 'PUT'; body?: unknown; write?: boolean; requestId?: string }
 
   async function call<T>(request: ApiRequest, schema: z.ZodType<T>): Promise<HostingResult<T>> {
     const token = await signIn()
@@ -196,7 +213,7 @@ export function contaboHosting(credentials: ContaboCredentials): HostingProvider
       {
         url: `${CONTABO_API}${request.path}`,
         method: request.method ?? 'GET',
-        headers: { authorization: `Bearer ${token.value}`, 'x-request-id': crypto.randomUUID() },
+        headers: { authorization: `Bearer ${token.value}`, 'x-request-id': request.requestId ?? crypto.randomUUID() },
         body: request.body,
       },
       schema,
@@ -235,6 +252,7 @@ export function contaboHosting(credentials: ContaboCredentials): HostingProvider
           region: server.region,
           period: CONTRACT_MONTHS,
           displayName,
+          imageId: SYSTEM_IMAGE,
           defaultUser: DEFAULT_USER,
           ...(server.cloudInit ? { userData: server.cloudInit } : {}),
         },
@@ -266,6 +284,34 @@ export function contaboHosting(credentials: ContaboCredentials): HostingProvider
       const result = await call({ path: `/v1/compute/instances/${providerId}/cancel`, method: 'POST', body: {}, write: true }, cancelSchema)
       if (!result.ok) return result
       return hostingOk({ endsOn: result.value.data[0]?.cancelDate ?? null })
+    },
+
+    async reinstallServer(providerId: string, { requestId, cloudInit }: Reinstall): Promise<HostingResult<null>> {
+      if (!INSTANCE_ID.test(providerId)) return hostingFail(refused('Not a Contabo server id.'))
+      if (!REQUEST_ID.test(requestId)) return hostingFail(refused('Not a name Contabo keeps a request under.'))
+      const result = await call(
+        {
+          path: `/v1/compute/instances/${providerId}`,
+          method: 'PUT',
+          write: true,
+          requestId,
+          body: { imageId: SYSTEM_IMAGE, defaultUser: DEFAULT_USER, ...(cloudInit ? { userData: cloudInit } : {}) },
+        },
+        reinstallSchema,
+      )
+      if (!result.ok) return result
+      const named = result.value.data.some((instance) => String(instance.instanceId) === providerId)
+      return named ? hostingOk(null) : hostingFail({ kind: 'unknown', detail: 'Contabo answered a reinstall without its server.' })
+    },
+
+    async tookReinstall(providerId: string, requestId: string): Promise<HostingResult<boolean>> {
+      if (!INSTANCE_ID.test(providerId)) return hostingFail(refused('Not a Contabo server id.'))
+      if (!REQUEST_ID.test(requestId)) return hostingFail(refused('Not a name Contabo keeps a request under.'))
+      const query = new URLSearchParams({ instanceId: providerId, requestId, page: '1', size: String(SEARCH_PAGE) })
+      const result = await call({ path: `/v1/compute/instances/audits?${query.toString()}` }, historySchema)
+      if (!result.ok) return result
+      // the filters are Contabo's word; which entry is this reinstall's is read here
+      return hostingOk(result.value.data.some((entry) => String(entry.instanceId) === providerId && entry.requestId === requestId))
     },
   }
 }

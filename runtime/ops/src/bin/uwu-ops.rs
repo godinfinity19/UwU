@@ -1,8 +1,9 @@
 //! `uwu-ops`, Rust Ops' runner as a Linux service (ADR-192).
 //!
 //! ```text
-//! uwu-ops run                 steps every allocation the product wants something of, and every server whose
-//!                             handover waits on the product's report, until it is stopped
+//! uwu-ops run                 steps every allocation the product wants something of, every server whose handover
+//!                             waits on the product's report, and every server that waits for its reinstall, until
+//!                             it is stopped
 //! uwu-ops public-key <file>   prints the public half of the command key in <file>, for the Worker's OPS_COMMAND_KEY
 //! ```
 //!

@@ -3,6 +3,8 @@
 //! step did. The program itself, connected to a real journal and door, is run by `program_e2e.rs`.
 #![cfg(feature = "command")]
 
+mod returning;
+
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::ffi::OsString;
@@ -13,12 +15,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use returning::approve_return;
 use serde_json::Value;
 use uwu_ops::{
-    AllocationId, Answer, At, Authorities, Authority, AuthorityMoved, Config, DatabaseCode, Desired, DesiredState,
-    Desires, DoorClock, Event, Export, Fact, FakeProvider, Faults, Handover, Handovers, Holder, Intent, Journal,
-    JournalFault, Log, Lookup, ManualClock, MemoryJournal, OnController, OnJournal, Program, Provider, ReportWritten,
-    Reservation, Settle, Skew, Snapshot, Stage, Ticket, Unanswered, Unreachable,
+    AllocationId, Answer, At, Authorities, Authority, AuthorityMoved, CommandKind, Config, DatabaseCode, Desired,
+    DesiredState, Desires, DoorClock, Event, Export, Fact, FakeProvider, Faults, Generation, Handover, Handovers,
+    Holder, Intent, Journal, JournalFault, Log, Lookup, ManualClock, MemoryJournal, OnController, OnJournal, Program,
+    Provider, ReportWritten, Reservation, Settle, Skew, Snapshot, Stage, Ticket, Unanswered, Unreachable,
 };
 
 const START_MS: u64 = 1_797_825_579_000;
@@ -358,6 +361,10 @@ impl Provider for Door {
     fn send(&mut self, intent: &Intent) -> Answer {
         self.provider.borrow_mut().send(intent)
     }
+
+    fn outcome(&mut self, reinstall: &Intent) -> Result<Answer, Unreachable> {
+        self.provider.borrow_mut().outcome(reinstall)
+    }
 }
 
 impl DoorClock for Door {
@@ -543,6 +550,16 @@ impl Run {
         allocation
     }
 
+    /// A server the provider runs, handed to its customer, whose owner then approved its return.
+    fn returning(&self, name: &str) -> AllocationId {
+        let server = AllocationId(name.into());
+        order(&mut self.provider.borrow_mut(), &server);
+        let mut journal = self.journal.borrow_mut();
+        journal.adopt(&server);
+        approve_return(&mut journal, &server);
+        server
+    }
+
     /// The product's report, against the revision it reads.
     fn report(&self, allocation: &AllocationId, fact: Fact) {
         let seen = self.authority(allocation).revision;
@@ -708,6 +725,58 @@ fn conducts_a_handover_while_the_clocks_disagree() {
     assert_eq!(run.orders(&wanted), 0);
     assert_eq!(run.stage(&server), Stage::Draining);
     assert_eq!(run.lines.events(), ["clock", "handover", "handovers"]);
+}
+
+/// A server whose owner approved its return is reinstalled in one round and moved on in the next, and each step is a
+/// line that names the server and the command.
+#[test]
+fn reinstalls_a_server_whose_return_was_approved_and_moves_it_on() {
+    let mut run = Run::new(Vec::new());
+    let server = run.returning("server-1");
+
+    run.turn();
+    assert_eq!(run.provider.borrow().reinstalls(&server), [Generation(3)]);
+    run.clock.advance(MINUTE_MS);
+    run.turn();
+
+    assert_eq!(run.stage(&server), Stage::Rebuilding);
+    assert_eq!(run.provider.borrow().reinstalls(&server), [Generation(3)]);
+    let steps: Vec<_> = run
+        .lines
+        .read()
+        .iter()
+        .filter(|line| line["event"] == "restore")
+        .map(|line| ["allocation", "generation", "step", "answer", "intent", "to"].map(|field| line[field].clone()))
+        .collect();
+    let named = |step: &str, answer: &str, intent: Value, to: Value| {
+        ["server-1".into(), 3.into(), step.into(), answer.into(), intent, to]
+    };
+    assert_eq!(
+        steps,
+        [
+            named("sent", "accepted", "server-1:3:reinstall".into(), Value::Null),
+            named("asked", "moved", Value::Null, "rebuilding".into()),
+        ]
+    );
+    let rounds = run.lines.events().iter().filter(|event| *event == "restores").count();
+    assert_eq!(rounds, 2);
+}
+
+/// A reinstall is a command like any other: the door would turn it away while the clocks disagree, and each time would
+/// spend one of its attempts.
+#[test]
+fn reinstalls_nothing_while_the_clocks_disagree() {
+    let mut run = Run::new(vec![Skew::Beyond { ms: 45_000 }]);
+    let server = run.returning("server-1");
+
+    let wait = run.turn();
+
+    assert_eq!(run.provider.borrow().reinstalls(&server), []);
+    assert_eq!(run.stage(&server), Stage::RestoreApproved);
+    assert_eq!(run.lines.events(), ["clock"]);
+    run.clock.advance(wait);
+    run.turn();
+    assert_eq!(run.provider.borrow().reinstalls(&server), [Generation(3)]);
 }
 
 /// A server that waits on the product writes no line of its own; a round that read nothing writes none at all.
@@ -927,6 +996,17 @@ fn writes_its_start_and_a_refusal_with_no_value_from_its_settings() {
     );
 }
 
+/// The server the provider runs for an allocation, ordered before the program started.
+fn order(provider: &mut FakeProvider, server: &AllocationId) {
+    let order = Intent {
+        allocation: server.clone(),
+        generation: Generation(1),
+        kind: CommandKind::Create,
+        attempt: 1,
+    };
+    assert!(matches!(provider.send(&order), Answer::Accepted(_)), "{server:?}");
+}
+
 /// What the door takes from one address in a minute, the number its own suite reads too (`contract/hosting/limits.json`).
 fn door_takes_a_minute() -> usize {
     let limits: Value = serde_json::from_str(include_str!("contract/hosting/limits.json"))
@@ -1028,6 +1108,13 @@ impl Provider for CountedDoor {
         }
         self.provider.borrow_mut().send(intent)
     }
+
+    fn outcome(&mut self, reinstall: &Intent) -> Result<Answer, Unreachable> {
+        if !self.count.borrow_mut().admits() {
+            return Err(Unreachable);
+        }
+        self.provider.borrow_mut().outcome(reinstall)
+    }
 }
 
 impl DoorClock for CountedDoor {
@@ -1045,6 +1132,7 @@ struct OneAddress {
     lines: Lines,
     programs: Vec<(Program<SharedJournal, CountedDoor, Lines>, u64)>,
     wanted: Vec<AllocationId>,
+    journal: Rc<RefCell<MemoryJournal>>,
 }
 
 impl OneAddress {
@@ -1070,8 +1158,8 @@ impl OneAddress {
                     provider: Rc::clone(&provider),
                     count: Rc::clone(&count),
                 };
-                let journal = SharedJournal(Rc::clone(&journal));
-                let program = Program::new(Holder(format!("ovh-{n}")), seed ^ (n + 1), journal, door, lines.clone())
+                let store = SharedJournal(Rc::clone(&journal));
+                let program = Program::new(Holder(format!("ovh-{n}")), seed ^ (n + 1), store, door, lines.clone())
                     .unwrap_or_else(|e| panic!("{e:?}"));
                 (program, START_MS)
             })
@@ -1083,7 +1171,23 @@ impl OneAddress {
             lines,
             programs,
             wanted,
+            journal,
         }
+    }
+
+    /// `count` servers the provider runs, each one's return approved.
+    fn returning(&mut self, count: usize) -> Vec<AllocationId> {
+        let mut provider = self.provider.borrow_mut();
+        let mut journal = self.journal.borrow_mut();
+        (0..count)
+            .map(|n| {
+                let server = AllocationId(format!("back-{n:03}"));
+                order(&mut provider, &server);
+                journal.adopt(&server);
+                approve_return(&mut journal, &server);
+                server
+            })
+            .collect()
     }
 
     /// Every turn due before `end`.
@@ -1116,13 +1220,15 @@ impl OneAddress {
 }
 
 /// One program never sends the door more in a minute than it takes from one address (`W-232`): held to its pace by a
-/// backlog, through the provider's faults, an outage and the recheck after it. Here a step's lookup and order are heard
+/// backlog and by servers on their way back, through the provider's faults, an outage and the recheck after it. Here a step's lookup and order are heard
 /// as it begins, since this clock moves between steps only; on a host they come a moment later, so the step under way
 /// as a minute begins can add both to it.
 #[test]
 fn sends_the_door_no_more_in_any_minute_than_it_takes_from_one_address() {
     for (faults, seed) in [(Faults::default(), 0), (CHAOS, 0), (CHAOS, 1), (CHAOS, 2)] {
-        let mut address = OneAddress::new(300, 1, faults, seed);
+        let mut address = OneAddress::new(300, 1, Faults::default(), seed);
+        let back = address.returning(60);
+        address.provider.borrow_mut().set_faults(faults);
         address.run_until(START_MS + 20 * MINUTE_MS);
         let outage = Faults {
             unreachable: 1_000,
@@ -1135,16 +1241,21 @@ fn sends_the_door_no_more_in_any_minute_than_it_takes_from_one_address() {
 
         let count = address.count.borrow();
         let busiest = count.busiest_minute();
-        assert!(busiest + 2 <= count.takes, "seed {seed}: {busiest} in a minute");
-        let paced = address
-            .lines
-            .read()
-            .iter()
-            .any(|line| line["event"] == "tick" && line["stop"] == "paced");
-        assert!(
-            paced,
-            "seed {seed}: no tick waited for the pace, so nothing held the program to it"
-        );
+        // on a host the step under way adds two, and a round whose steps were slow leaves four of its own in the minute
+        assert!(busiest + 6 <= count.takes, "seed {seed}: {busiest} in a minute");
+        let lines = address.lines.read();
+        for event in ["tick", "restores"] {
+            assert!(
+                lines
+                    .iter()
+                    .any(|line| line["event"] == event && line["stop"] == "paced"),
+                "seed {seed}: no {event} waited for the pace, so nothing held the program to it"
+            );
+        }
+        let provider = address.provider.borrow();
+        for server in back {
+            assert!(provider.reinstalls(&server).len() <= 1, "seed {seed}: {server:?}");
+        }
     }
 }
 

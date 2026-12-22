@@ -8,7 +8,7 @@ use crate::clock::{At, OnController};
 use crate::journal::{Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, Ticket};
 use crate::plan::{plan, Decision, Policy, ReviewReason};
 use crate::provider::{Answer, Lookup, Provider};
-use crate::state::{CommandKind, Desired, Intent, Observed};
+use crate::state::{CommandKind, Desired, Intent, Observed, Outcome};
 
 /// Who this controller is and how it waits.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,8 +39,9 @@ pub enum Step {
     ProviderDown { retry_at: At<OnController> },
     /// Another controller holds the command in flight until then.
     Occupied { until: At<OnController> },
-    /// A command an earlier step left open was found at the provider and written as accepted.
-    Settled { intent: Intent },
+    /// What became of a command an earlier step left open was read at the provider and written. A lookup finds only
+    /// what the provider took, so an order or a cancel is settled as accepted; a reinstall is as its provider says.
+    Settled { intent: Intent, outcome: Outcome },
     /// Nothing to send: converged, a wait, a review or a stale desired state.
     Planned(Decision),
     /// The journal gave the attempt to no one here.
@@ -50,6 +51,21 @@ pub enum Step {
         answer: Answer,
         written: Written,
     },
+}
+
+impl Step {
+    /// Whether the journal or the door did not answer, which says nothing of the server.
+    pub(crate) fn is_fault(&self) -> bool {
+        matches!(
+            self,
+            Step::JournalDown(_)
+                | Step::ProviderDown { .. }
+                | Step::Sent {
+                    written: Written::JournalDown(_),
+                    ..
+                }
+        )
+    }
 }
 
 pub fn reconcile<J: Journal, P: Provider>(
@@ -64,6 +80,14 @@ pub fn reconcile<J: Journal, P: Provider>(
         Ok(None) => return Step::Unadopted,
         Err(fault) => return Step::JournalDown(fault),
     };
+    if let Some(reinstall) = snapshot
+        .open
+        .as_ref()
+        .filter(|o| o.intent.kind == CommandKind::Reinstall)
+    {
+        // no server says in a lookup whether it was wiped: the return it belongs to settles it (`restore`)
+        return left_to_its_own(reinstall, me, now);
+    }
     let lookup = match provider.lookup(&desired.allocation) {
         Ok(found) => found,
         Err(_) => {
@@ -130,11 +154,20 @@ fn resolve_open<J: Journal>(
     match journal.settle(ticket, outcome) {
         Ok(true) => Step::Settled {
             intent: open.intent.clone(),
+            outcome: Outcome::Accepted,
         },
         Ok(false) => Step::Occupied {
             until: open.leased_until,
         },
         Err(fault) => Step::JournalDown(fault),
+    }
+}
+
+/// A command in flight that another step settles: a reinstall for the desired state, an order or a cancel for a return.
+/// It is waited for while its lease runs, and looked at again after the policy's first wait once it ended.
+pub(crate) fn left_to_its_own(open: &OpenIntent<OnController>, me: &Controller, now: At<OnController>) -> Step {
+    Step::Occupied {
+        until: open.leased_until.max(now.after(me.policy.first_wait_ms)),
     }
 }
 
@@ -165,7 +198,13 @@ fn take<J: Journal>(
     }
 }
 
-fn send<J: Journal, P: Provider>(intent: Intent, journal: &mut J, provider: &mut P, me: &Controller) -> Step {
+/// Reserves `intent` and, once it is this controller's, sends it and writes what the provider answered.
+pub(crate) fn send<J: Journal, P: Provider>(
+    intent: Intent,
+    journal: &mut J,
+    provider: &mut P,
+    me: &Controller,
+) -> Step {
     let ticket = match journal.reserve(&intent, &me.holder, me.lease_ms) {
         Ok(Reservation::Reserved(ticket)) => ticket,
         Ok(reservation) => return Step::Held { intent, reservation },

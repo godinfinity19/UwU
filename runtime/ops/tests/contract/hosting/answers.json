@@ -11,6 +11,10 @@
         "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"stale\"}"
       },
       {
+        "name": "refused-never-sent",
+        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"never-sent\"}"
+      },
+      {
         "name": "unknown",
         "body": "{\"v\":1,\"answer\":\"unknown\"}"
       }

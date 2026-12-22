@@ -11,7 +11,9 @@
 //! front of the Worker never reached it; a request that never connected, or whose TLS failed before a byte of it was
 //! written, is `Refused`; anything else (a 5xx, another status, an unread 200, a connection that broke after the
 //! request was sent, a timeout past the connect) is `Lost`, and the controller sends nothing again without a person.
-//! A lookup is `Unreachable` unless its answer is a readable 200.
+//! A lookup is `Unreachable` unless its answer is a readable 200. So is the ask about a reinstall whose answer was lost
+//! (ADR-209), answered in an order's words: its refusal is read only as `never-sent`, the one reason that says the
+//! reinstall never left the door: any other refusal read so could send a wipe a second time.
 //!
 //! The request itself is `uwu_protocol::DoorClient`'s, the agent's too.
 
@@ -42,6 +44,8 @@ const ROUND_TRIP_MAX_MS: u64 = 5_000;
 const SECOND_MS: u64 = 1_000;
 /// The longest provider's reference the journal keeps (`ops_intents.provider_ref`, migration `0033`).
 const REFERENCE_MAX: usize = 200;
+/// The door's word for a reinstall it holds no receipt for: it never reached the provider, and never will.
+const NEVER_SENT: &str = "never-sent";
 /// `2027-01-31`.
 const DAY_LENGTH: usize = 10;
 
@@ -106,20 +110,20 @@ impl Provider for CommandProvider {
     }
 
     fn send(&mut self, intent: &Intent) -> Answer {
-        let command = OrderCommand {
-            v: 1,
-            command: intent.kind.as_str(),
-            allocation: &intent.allocation.0,
-            generation: intent.generation.0,
-            attempt: intent.attempt,
-        };
-        match self.exchange(&encode(&command)) {
+        match self.exchange(&encode(&OrderCommand::of(intent.kind.as_str(), intent))) {
             Reply::Unsent => Answer::Refused,
-            Reply::Read(answer) => read_order(&answer).unwrap_or(Answer::Lost),
+            Reply::Read(answer) => read_order(&answer, is_why).unwrap_or(Answer::Lost),
             // a redirect or a 4xx comes before the door's receipt records the order, or from an edge before the Worker
             Reply::Status(status) if (300..500).contains(&status) => Answer::Refused,
             // the door answers every order it read with a 200: anything else may follow the provider's call
             Reply::Status(_) | Reply::Silent => Answer::Lost,
+        }
+    }
+
+    fn outcome(&mut self, reinstall: &Intent) -> Result<Answer, Unreachable> {
+        match self.exchange(&encode(&OrderCommand::of("outcome", reinstall))) {
+            Reply::Read(answer) => read_order(&answer, |why| why == NEVER_SENT).ok_or(Unreachable),
+            Reply::Unsent | Reply::Status(_) | Reply::Silent => Err(Unreachable),
         }
     }
 }
@@ -150,6 +154,18 @@ struct OrderCommand<'a> {
     allocation: &'a str,
     generation: u64,
     attempt: u32,
+}
+
+impl<'a> OrderCommand<'a> {
+    fn of(command: &'static str, intent: &'a Intent) -> Self {
+        OrderCommand {
+            v: 1,
+            command,
+            allocation: &intent.allocation.0,
+            generation: intent.generation.0,
+            attempt: intent.attempt,
+        }
+    }
 }
 
 /// A command's body: serde writes the fields in their declared order, which is the door's fixtures' order.
@@ -235,8 +251,8 @@ fn skew(sent: At<OnController>, answered: At<OnController>, door_second: u64) ->
     }
 }
 
-/// An order's answer, or None when the body is not exactly one of the door's.
-fn read_order(body: &[u8]) -> Option<Answer> {
+/// An order's answer, its refusal one whose reason `refuses`, or None when the body is not exactly one of the door's.
+fn read_order(body: &[u8], refuses: impl FnOnce(&str) -> bool) -> Option<Answer> {
     let answer: OrderAnswer = serde_json::from_slice(body).ok()?;
     if answer.v != 1 {
         return None;
@@ -245,7 +261,7 @@ fn read_order(body: &[u8]) -> Option<Answer> {
         (OrderWord::Accepted, Some(reference), None) if is_reference(&reference) => {
             Some(Answer::Accepted(ProviderRef(reference)))
         }
-        (OrderWord::Refused, None, Some(why)) if is_why(&why) => Some(Answer::Refused),
+        (OrderWord::Refused, None, Some(why)) if refuses(&why) => Some(Answer::Refused),
         (OrderWord::Unknown, None, None) => Some(Answer::Lost),
         _ => None,
     }

@@ -41,4 +41,9 @@ pub trait Provider {
     fn lookup(&mut self, allocation: &AllocationId) -> Result<Lookup, Unreachable>;
     /// Send one command. Called only for an intent the journal reserved for this controller.
     fn send(&mut self, intent: &Intent) -> Answer;
+    /// What became of a reinstall whose answer was lost: it asks and sends nothing. `Accepted` is that the provider took
+    /// it, `Refused` that it never reached the provider and never will, `Lost` that nobody can say yet. No server shows
+    /// in a lookup that it was reinstalled, as one shows that it was ordered, so a reinstall has a question of its own
+    /// (ADR-209).
+    fn outcome(&mut self, reinstall: &Intent) -> Result<Answer, Unreachable>;
 }

@@ -1,7 +1,7 @@
 //! A journal held in memory with the rules of migrations `0033_ops_journal.sql`, `0039_ops_authority.sql`,
-//! `0041_ops_authority_settled.sql` and `0042_ops_reports.sql`, on a clock the caller moves: the dry run's and the
-//! simulation's journal, held to the same contracts as Postgres (`tests/contract`, `tests/desires`,
-//! `tests/authorities`).
+//! `0041_ops_authority_settled.sql`, `0042_ops_reports.sql` and `0048_ops_reinstalls.sql`, on a clock the caller moves:
+//! the dry run's and the simulation's journal, held to the same contracts as Postgres (`tests/contract`,
+//! `tests/desires`, `tests/authorities`).
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -10,9 +10,9 @@ use std::rc::Rc;
 use crate::authority::{Authority, Event, Fact, Stage};
 use crate::clock::{At, OnJournal};
 use crate::journal::{
-    check_holder, check_lease, check_outcome, check_reservation, judge_move, reported_behind, snapshot,
-    waits_for_settled_commands, Attempt, AttemptState, Authorities, AuthorityMoved, DesireWritten, Desires, Handover,
-    Handovers, Holder, Journal, JournalFault, Judged, ReportWritten, Reports, Reservation, Settle, Snapshot, Ticket,
+    check_holder, check_lease, check_outcome, check_reservation, held_back, judge_move, reported_behind, snapshot,
+    still_stands, Attempt, AttemptState, Authorities, AuthorityMoved, DesireWritten, Desires, Handover, Handovers,
+    Holder, Journal, JournalFault, Judged, ReportWritten, Reports, Reservation, Settle, Snapshot, Ticket,
 };
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
 
@@ -114,13 +114,19 @@ impl Journal for MemoryJournal {
 
     fn reserve(&mut self, intent: &Intent, holder: &Holder, lease_ms: u64) -> Result<Reservation, JournalFault> {
         check_reservation(intent, holder, lease_ms)?;
-        let Some(current) = self.generation(&intent.allocation) else {
+        let Some(&Authority { stage, generation, .. }) = self.authorities.get(&intent.allocation) else {
             return Ok(Reservation::Unadopted);
         };
-        if current != intent.generation {
+        if generation != intent.generation {
             return Ok(Reservation::Stale);
         }
-        if self.of_command(intent).any(|a| a.state == AttemptState::Accepted) {
+        if intent.kind == CommandKind::Reinstall && stage != Stage::RestoreApproved {
+            return Ok(Reservation::Held);
+        }
+        if self
+            .of_command(intent)
+            .any(|a| a.state == AttemptState::Accepted && still_stands(intent.kind, a.intent.generation, generation))
+        {
             return Ok(Reservation::Done);
         }
         if self
@@ -216,15 +222,11 @@ impl Authorities for MemoryJournal {
             // and its door
             Judged::Door { next, .. } => {
                 let reported = self.reported_at(allocation, seen);
-                let held = waits_for_settled_commands(next.stage)
-                    && self
-                        .attempts
-                        .iter()
-                        .any(|attempt| attempt.intent.allocation == *allocation && attempt.state.is_open());
+                let mine = self.attempts.iter().filter(|a| a.intent.allocation == *allocation);
                 if !reported_behind(current.stage, next.stage, reported) {
                     AuthorityMoved::Unreported
-                } else if held {
-                    AuthorityMoved::Unsettled
+                } else if let Some(held) = held_back(current.generation, next.stage, mine) {
+                    held
                 } else {
                     self.authorities.insert(allocation.clone(), next);
                     AuthorityMoved::Moved(next)

@@ -8,7 +8,9 @@ use std::ops::ControlFlow;
 
 use crate::clock::{At, OnController};
 use crate::journal::ATTEMPTS;
-use crate::state::{CommandKind, Desired, DesiredState, Generation, Intent, Observed, Outcome, Pending, ServerStatus};
+use crate::state::{
+    AllocationId, CommandKind, Desired, DesiredState, Generation, Intent, Observed, Outcome, Pending, ServerStatus,
+};
 
 /// How often a refused command is tried, and how long the planner waits between tries and for an order to show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,7 +74,7 @@ pub fn plan(
         return Decision::StaleGeneration { current };
     }
     match command_for(desired.state, observed, pending, policy, now) {
-        ControlFlow::Continue(kind) => next_attempt(desired, kind, pending, policy, now),
+        ControlFlow::Continue(kind) => next_attempt(&desired.allocation, current, kind, pending, policy, now),
         ControlFlow::Break(decision) => decision,
     }
 }
@@ -104,22 +106,31 @@ fn command_for(
     ControlFlow::Break(decided)
 }
 
-/// Whether to send `kind` now, from what became of it before. What a provider may have done stands whatever authority
-/// sent it, so a server is ordered once and ended once; refusals count per generation, so a new authority starts its
-/// attempts again.
-fn next_attempt(
-    desired: &Desired,
+/// Whether to send `kind` now for a server at `current`, from what became of it before. What a provider may have done
+/// stands whatever authority sent it, so a server is ordered once and ended once (a reinstall's record is of one
+/// generation, `Snapshot::last`); refusals count per generation, so a new authority starts its attempts again.
+pub(crate) fn next_attempt(
+    allocation: &AllocationId,
+    current: Generation,
     kind: CommandKind,
     pending: &[Pending<OnController>],
     policy: &Policy,
     now: At<OnController>,
 ) -> Decision {
+    let send = |attempt| {
+        Decision::Send(Intent {
+            allocation: allocation.clone(),
+            generation: current,
+            kind,
+            attempt,
+        })
+    };
     let Some(last) = pending
         .iter()
-        .filter(|p| p.kind == kind && (p.last != Outcome::Refused || p.generation == desired.generation))
+        .filter(|p| p.kind == kind && (p.last != Outcome::Refused || p.generation == current))
         .min_by_key(|p| p.last == Outcome::Refused)
     else {
-        return send(desired, kind, 1);
+        return send(1);
     };
     match last.last {
         Outcome::Unknown => Decision::NeedsReview(ReviewReason::UnknownOutcome(kind)),
@@ -141,7 +152,7 @@ fn next_attempt(
             if now < next_at {
                 Decision::WaitUntil { at: next_at }
             } else {
-                send(desired, kind, last.attempts + 1)
+                send(last.attempts + 1)
             }
         }
     }
@@ -167,17 +178,8 @@ fn ended_without_a_server(pending: &[Pending<OnController>], policy: &Policy, no
     }
 }
 
-fn send(desired: &Desired, kind: CommandKind, attempt: u32) -> Decision {
-    Decision::Send(Intent {
-        allocation: desired.allocation.clone(),
-        generation: desired.generation,
-        kind,
-        attempt,
-    })
-}
-
 /// The wait after `attempts` refusals: doubling from the first wait, never past the longest. The runner adds jitter.
-fn backoff(attempts: u32, policy: &Policy) -> u64 {
+pub(crate) fn backoff(attempts: u32, policy: &Policy) -> u64 {
     let doublings = attempts.saturating_sub(1).min(32);
     policy
         .first_wait_ms

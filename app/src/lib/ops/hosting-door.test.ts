@@ -23,7 +23,7 @@ import { signedBytes } from './signature';
  * have acted, refused only when nothing was done.
  */
 
-/** The provider's five calls, each a mock. */
+/** The provider's calls, each a mock. */
 type FakeProvider = { [Call in keyof HostingProvider]: Mock<HostingProvider[Call]> };
 
 const state = vi.hoisted(() => ({
@@ -75,6 +75,8 @@ function freshProvider(): FakeProvider {
     getServer: vi.fn<HostingProvider['getServer']>(() => ok(server)),
     findServer: vi.fn<HostingProvider['findServer']>(() => ok<ServerByName>({ kind: 'none' })),
     cancelServer: vi.fn<HostingProvider['cancelServer']>(() => ok({ endsOn: '2027-01-31' })),
+    reinstallServer: vi.fn<HostingProvider['reinstallServer']>(() => ok(null)),
+    tookReinstall: vi.fn<HostingProvider['tookReinstall']>(() => ok(false)),
   };
 }
 
@@ -415,6 +417,162 @@ describe('a cancel', () => {
     expect(await answered(request(cancel))).toEqual({ status: 200, body: { v: 1, answer: 'unknown' } });
     state.provider.cancelServer.mockReturnValueOnce(Promise.resolve({ ok: false, error: { kind: 'rejected', status: 404, detail: 'Not found.' } }));
     expect(await answered(request(cancel))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'provider-refused' } });
+  });
+});
+
+describe('a reinstall', () => {
+  const reinstall = { v: 1, command: 'reinstall', allocation: ALLOCATION, generation: 3, attempt: 2 };
+  const TOKEN = 'a1'.repeat(32);
+  /** `uwu-reinstall/v1:<allocation>:3:2` through SHA-256, its first 16 bytes as a version 4 UUID; worked out apart, with sha256sum. */
+  const ITS_NAME = '734f62dd-0a95-4450-bca5-48ca123c3df2';
+  const refusedFor = async (why: string): Promise<void> => expect(await answered(request(reinstall))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why } });
+
+  beforeEach(() => {
+    for (const [name, value] of Object.entries({ OPS_REINSTALL: '1', OPS_AGENT_DOOR: '1', DASHBOARD_URL: 'https://dashboard.example.test', AGENT_PROGRAM: 'c4'.repeat(32) })) vi.stubEnv(name, value);
+    state.db.functions.ops_agent_open = () => ({ data: [{ verdict: 'opened', token: TOKEN }], error: null });
+    state.provider.findServer.mockReturnValue(ok<ServerByName>({ kind: 'one', server: { providerId: '9002', status: 'running', ipv4: null, endsOn: null } }));
+  });
+
+  it('wipes the server the journal’s order made, once its receipt is in, with the way in of a new agent and a name of its own', async () => {
+    state.provider.reinstallServer.mockImplementation(() => (expect(state.db.calls.map((call) => call.fn)).toEqual(['ops_dispatch_once', 'ops_agent_open']), ok(null)));
+    expect(await answered(request(reinstall))).toEqual({ status: 200, body: { v: 1, answer: 'accepted', reference: '9002' } });
+    expect(state.db.calls).toMatchObject([
+      { fn: 'ops_dispatch_once', args: { p_server: ALLOCATION, p_generation: 3, p_kind: 'reinstall', p_attempt: 2 } },
+      { fn: 'ops_agent_open', args: { p_server: ALLOCATION, p_generation: 3 } },
+    ]);
+    expect(state.provider.findServer).toHaveBeenCalledWith(NAME);
+    expect(state.provider.reinstallServer).toHaveBeenCalledTimes(1);
+    expect(state.provider.reinstallServer).toHaveBeenCalledWith('9002', { requestId: ITS_NAME, cloudInit: expect.stringContaining(TOKEN) as string });
+    expect(state.provider.createServer).not.toHaveBeenCalled();
+  });
+
+  it('is refused before its receipt while reinstalls are switched off, and says so', async () => {
+    for (const off of ['', '0', 'true']) {
+      vi.stubEnv('OPS_REINSTALL', off);
+      await refusedFor('reinstall-off');
+    }
+    expect(state.db.calls).toEqual([]);
+    expect(providerCalls()).toBe(0);
+    expect(state.troubles[0]?.[3]).toEqual({ command: 'reinstall', answer: 'refused', why: 'reinstall-off' });
+    // no other order asks the switch
+    expect(await answered(request(cancel))).toMatchObject({ body: { answer: 'accepted' } });
+  });
+
+  it('wipes nothing when its receipt says repeat, stale or unreserved', async () => {
+    receipt('repeat');
+    expect(await answered(request(reinstall))).toEqual({ status: 200, body: { v: 1, answer: 'unknown' } });
+    receipt('stale');
+    await refusedFor('stale');
+    receipt('unreserved', null);
+    await refusedFor('unreserved');
+    expect(providerCalls()).toBe(0);
+  });
+
+  // two records name the server, the journal's and the provider's: a number mistyped in one would wipe another customer's
+  it('wipes only a server the journal and the provider both name for this allocation, and it alone', async () => {
+    const standing = (value: ServerByName): void => void state.provider.findServer.mockReturnValueOnce(ok(value));
+    standing({ kind: 'one', server: { providerId: '9003', status: 'running', ipv4: null, endsOn: null } });
+    await refusedFor('mismatch');
+    standing({ kind: 'none' });
+    await refusedFor('mismatch');
+    standing({ kind: 'several' });
+    await refusedFor('mismatch');
+    state.provider.findServer.mockReturnValueOnce(Promise.resolve({ ok: false, error: { kind: 'unreachable', detail: 'fetch failed' } }));
+    await refusedFor('provider-unreachable');
+    state.db.tables.ops_intents = [{ id: 40, org_id: OTHER_ORG, server_id: ALLOCATION, generation: 2, kind: 'create', attempt: 1, outcome: 'accepted', provider_ref: '9002' }];
+    await refusedFor('not-ordered');
+    state.db.tables.managed_servers = [{ id: ALLOCATION, org_id: OTHER_ORG, provider: 'contabo', region: 'EU', plan: 'V153' }];
+    await refusedFor('no-server');
+    expect(state.provider.reinstallServer).not.toHaveBeenCalled();
+    expect(state.db.calls.map((call) => call.fn)).not.toContain('ops_agent_open');
+  });
+
+  it('wipes nothing it could not bring back: no way in for a new agent, no reinstall', async () => {
+    state.db.functions.ops_agent_open = () => ({ data: [{ verdict: 'held', token: null }], error: null });
+    await refusedFor('held');
+    vi.stubEnv('AGENT_PROGRAM', '');
+    await refusedFor('agent-unset');
+    // an order may go without an agent; a wiped server nobody can enter may not
+    vi.stubEnv('OPS_AGENT_DOOR', '');
+    await refusedFor('agent-unset');
+    expect(state.provider.reinstallServer).not.toHaveBeenCalled();
+  });
+
+  it('answers unknown when the provider may have taken it, and refused when it certainly did not, and never tries twice', async () => {
+    const failing = (error: HostingError) => state.provider.reinstallServer.mockReturnValueOnce(Promise.resolve({ ok: false, error }));
+    failing({ kind: 'unknown', detail: `HTTP 502 ${TOKEN}` });
+    expect(await answered(request(reinstall))).toEqual({ status: 200, body: { v: 1, answer: 'unknown' } });
+    failing({ kind: 'rejected', status: 409, detail: 'Instance is not reinstallable.' });
+    await refusedFor('provider-refused');
+    expect(state.provider.reinstallServer).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(state.troubles)).not.toContain(TOKEN);
+  });
+
+  describe('asked about afterwards', () => {
+    const outcome = { v: 1, command: 'outcome', allocation: ALLOCATION, generation: 3, attempt: 2 };
+    const theIntent = (over: Record<string, unknown> = {}) => ({ id: 77, org_id: ORG, server_id: ALLOCATION, generation: 3, kind: 'reinstall', attempt: 2, outcome: 'unknown', provider_ref: null, ...over });
+
+    beforeEach(() => {
+      // beside it, the attempt before it and the end of the same contract, neither of them the one asked about
+      state.db.tables.ops_intents!.push(theIntent({ id: 75, attempt: 1, outcome: 'refused' }), theIntent({ id: 76, kind: 'cancel', outcome: 'reserved' }), theIntent());
+      state.db.tables.ops_dispatches = [{ intent_id: 77, org_id: ORG, dispatched_at: '2026-12-21T09:00:00Z' }];
+    });
+
+    it('is accepted once the provider’s own record holds it by its name', async () => {
+      state.provider.tookReinstall.mockReturnValue(ok(true));
+      expect(await answered(request(outcome))).toEqual({ status: 200, body: { v: 1, answer: 'accepted', reference: '9002' } });
+      expect(state.provider.tookReinstall).toHaveBeenCalledWith('9002', ITS_NAME);
+    });
+
+    // the record may be written later than it is read, so what is not there is not refused: a second one would wipe twice
+    it('stays unknown while the provider’s record does not hold it', async () => {
+      expect(await answered(request(outcome))).toEqual({ status: 200, body: { v: 1, answer: 'unknown' } });
+      expect(state.troubles).toEqual([]);
+    });
+
+    it('was never sent when the door holds no receipt for it, since none is given once it is unknown', async () => {
+      state.db.tables.ops_dispatches = [{ intent_id: 78, org_id: ORG, dispatched_at: '2026-12-21T09:00:00Z' }];
+      expect(await answered(request(outcome))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'never-sent' } });
+      expect(providerCalls()).toBe(0);
+    });
+
+    it('is unknown while its reservation still stands, whose request may be on its way to the door', async () => {
+      state.db.tables.ops_intents = state.db.tables.ops_intents!.map((row) => (row.id === 77 ? theIntent({ outcome: 'reserved' }) : row));
+      state.db.tables.ops_dispatches = [];
+      expect(await answered(request(outcome))).toEqual({ status: 200, body: { v: 1, answer: 'unknown' } });
+      expect(providerCalls()).toBe(0);
+    });
+
+    it('acts on nothing, whatever it finds, and needs no switch', async () => {
+      vi.stubEnv('OPS_REINSTALL', '');
+      await answered(request(outcome));
+      state.db.tables.ops_dispatches = [];
+      await answered(request(outcome));
+      expect(state.db.calls).toEqual([]);
+      expect(state.db.queries.filter((query) => query.op !== 'select')).toEqual([]);
+      const { reinstallServer, createServer, cancelServer } = state.provider;
+      for (const write of [reinstallServer, createServer, cancelServer]) expect(write).not.toHaveBeenCalled();
+    });
+
+    it('answers what it could not finish with an error, never as an outcome', async () => {
+      state.provider.tookReinstall.mockReturnValue(Promise.resolve({ ok: false, error: { kind: 'unreachable', detail: 'fetch failed' } }));
+      expect((await answered(request(outcome))).status).toBe(502);
+      state.db.failures.ops_dispatches = { code: '57014', message: 'canceling statement due to statement timeout' };
+      expect((await answered(request(outcome))).status).toBe(503);
+      delete state.db.failures.ops_dispatches;
+      state.db.tables.ops_intents = [theIntent({ org_id: OTHER_ORG })];
+      expect((await answered(request(outcome))).status).toBe(400);
+      expect((await answered(request({ ...outcome, attempt: 3 }))).status).toBe(400);
+    });
+
+    it('reads the intent and its receipt in the allocation’s own organisation', async () => {
+      await answered(request(outcome));
+      for (const table of ['ops_intents', 'ops_dispatches', 'managed_servers']) {
+        const read = queriesBy(state.db, 'admin').filter((query) => query.table === table);
+        expect(read.length).toBeGreaterThan(0);
+        for (const query of read) expect(query.filters).toContainEqual(['org_id', 'eq', ORG]);
+      }
+    });
   });
 });
 

@@ -257,6 +257,14 @@ export function isAgentDoorOpen(): boolean {
 }
 
 /**
+ * Whether the hosting door sends a reinstall (ADR-209), `OPS_REINSTALL`: it wipes a customer's server for good, so none
+ * is sent unless it is `1`. What became of one already sent may be asked either way.
+ */
+export function isReinstallOn(): boolean {
+  return process.env.OPS_REINSTALL === '1'
+}
+
+/**
  * The agent's program this build carries, named by its SHA-256 (ADR-208), or null in a build made without one. Nobody
  * sets it: `next.config.mjs` writes `AGENT_PROGRAM` into the build from what `npm run agent:build` left in `public/`.
  */

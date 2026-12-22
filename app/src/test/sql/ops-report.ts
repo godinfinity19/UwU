@@ -11,14 +11,37 @@ const FACT_BEHIND: ReadonlyMap<string, readonly [fact: string, unknown: number |
   ['drained needs_review_draining', ['drained', 1, 'verified']],
 ] as const)
 
+/**
+ * The reinstall a rebuild stands on (migration 0048, ADR-209): reserved under the server's generation, and taken by the
+ * provider. Answers the intent.
+ */
+export async function reinstall(db: PGlite, server: string): Promise<number> {
+  const reserved = await db.query<{ verdict: string; intent_id: number; claim_version: number }>(
+    `select r.* from public.ops_allocations a,
+       lateral (select coalesce(max(i.attempt), 0) + 1 as next from public.ops_intents i
+                 where i.server_id = a.server_id and i.generation = a.generation and i.kind = 'reinstall') t,
+       lateral public.ops_reserve(a.server_id, a.generation, 'reinstall', t.next, 'ops-a', 120) r
+      where a.server_id = $1`,
+    [server],
+  )
+  const intent = reserved.rows[0]
+  if (intent?.verdict !== 'reserved') throw new Error(`the reinstall of ${server}: ${intent?.verdict}`)
+  await db.query(`select public.ops_settle($1, $2, 'accepted', '9002')`, [intent.intent_id, intent.claim_version])
+  return intent.intent_id
+}
+
 /** Nobody's id: who looked, where a test does not ask. */
 const SOMEONE = '00000000-0000-4000-8000-000000000001'
 
 /**
- * Writes, as the tables' owner, the fact the product reports before a server moves on `event` to `to` from
- * `revision`, when the move stands on one. Nothing for any other move.
+ * Writes, as the tables' owner, what a server's move on `event` to `to` from `revision` stands on: the fact the product
+ * reports, or the reinstall its provider took. Nothing for any other move.
  */
 export async function reportBehind(db: PGlite, server: string, revision: number, event: string, to: string): Promise<void> {
+  if (event === 'reinstall_submitted') {
+    await reinstall(db, server)
+    return
+  }
   if (event === 'resume_from_review' && to === 'draining') {
     const res = await db.query<{ verdict: string }>(
       `select public.ops_review(a.server_id, a.org_id, $2, $3, '{}') as verdict from public.ops_allocations a where a.server_id = $1`,

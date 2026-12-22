@@ -8,7 +8,8 @@ use door::{door, Reply, Seen};
 use serde_json::Value;
 use uwu_ops::{
     reconcile, AllocationId, Answer, At, CommandKind, CommandProvider, Controller, Decision, Desired, DesiredState,
-    Endpoint, Generation, Holder, Intent, ManualClock, MemoryJournal, Policy, ProviderRef, RequestKey, Step, Written,
+    Endpoint, Generation, Holder, Intent, ManualClock, MemoryJournal, Outcome, Policy, ProviderRef, RequestKey, Step,
+    Written,
 };
 
 const START: u64 = 1_797_750_000_000;
@@ -153,7 +154,10 @@ fn an_order_whose_answer_was_lost_is_settled_by_the_next_lookup_and_never_sent_a
         steps,
         [
             sent(1, Answer::Lost),
-            Step::Settled { intent: create(1) },
+            Step::Settled {
+                intent: create(1),
+                outcome: Outcome::Accepted
+            },
             Step::Planned(Decision::Converged)
         ]
     );
@@ -203,7 +207,10 @@ fn a_cancel_whose_answer_was_lost_is_settled_once_the_door_names_the_day_its_ser
                 answer: Answer::Lost,
                 written: Written::Yes
             },
-            Step::Settled { intent: cancel(1) },
+            Step::Settled {
+                intent: cancel(1),
+                outcome: Outcome::Accepted
+            },
             Step::Planned(Decision::Converged)
         ]
     );

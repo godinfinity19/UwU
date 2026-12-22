@@ -106,8 +106,10 @@ pub enum Reservation {
     Taken,
     /// Another command is in flight on the server.
     Busy,
-    /// The command was accepted before, under this generation or an earlier one.
+    /// The command was accepted before: a reinstall under this generation, any other under this one or an earlier one.
     Done,
+    /// A reinstall for a server whose owner approved no return that waits for one: nothing is wiped (migration `0048`).
+    Held,
     /// The server's generation moved.
     Stale,
     /// The server is not in the journal.
@@ -153,8 +155,8 @@ pub struct Snapshot<C> {
     pub generation: Generation,
     /// At most one per server (`ops_intents_one_in_flight`).
     pub open: Option<OpenIntent<C>>,
-    /// Each command's accepted attempt, of any generation, or else its last attempt under the current one; an open
-    /// one reads as `Unknown`.
+    /// Each command's accepted attempt, of any generation (a reinstall's of the current one alone), or else its last
+    /// attempt under the current one; an open one reads as `Unknown`.
     pub last: Vec<Pending<C>>,
     /// What the clock read when the snapshot was taken.
     pub as_of: At<C>,
@@ -219,8 +221,8 @@ pub trait Desires {
     fn desires(&mut self, after: Option<&AllocationId>, limit: usize) -> Result<Vec<Desired>, JournalFault>;
 }
 
-/// How moving a server's authority went: the words of its door (`ops_move`, migrations `0039` and `0041`), and the
-/// machine's refusals.
+/// How moving a server's authority went: the words of its door (`ops_move`, migrations `0039`, `0041` and `0048`), and
+/// the machine's refusals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthorityMoved {
     /// The journal kept the move: the authority as it now stands.
@@ -232,9 +234,14 @@ pub enum AuthorityMoved {
     /// The server is not in the journal.
     Unadopted,
     /// A command reserved for the server may still reach its provider, so the journal neither seals the server nor
-    /// hands it to its customer: the caller settles the command (a lookup) or sends the drain to a person. The
-    /// journal counts its own commands and takes no caller's count.
+    /// hands it to its customer, nor leaves it with them while that command is the reinstall that wipes it: the caller
+    /// settles the command (a lookup) or sends the drain to a person. The journal counts its own commands and takes no
+    /// caller's count.
     Unsettled,
+    /// The provider took the reinstall that wipes the server, so its return cannot be called off any more.
+    ReinstallSent,
+    /// The provider took no reinstall under the server's generation, so no rebuild has begun.
+    ReinstallUnsent,
     /// The move stands on a fact the product has not reported at the revision seen (migration `0042`): its intake
     /// frozen, or a drain that left what the move says it left. The caller waits for the product's report; the
     /// journal reads the report, never the event's own count or export.
@@ -373,10 +380,36 @@ pub(crate) fn reported_behind(from: Stage, to: Stage, reported: Option<Fact>) ->
     }
 }
 
-/// Whether the journal lets a server into `stage` only once every command reserved for it has settled (migration
-/// `0041`): the seal, and the customer's own host, since an open command may still reach the provider.
-pub(crate) fn waits_for_settled_commands(stage: Stage) -> bool {
-    matches!(stage, Stage::Sealed | Stage::CustomerSetup)
+/// Why the journal holds a server back from `to`, though the machine allows the move: `ops_authority_held` over the
+/// server's own `attempts` (migrations `0041` and `0048`). An open command may still reach the provider, so it holds
+/// the seal and the customer's own host; a reinstall of this generation, open or taken, holds the way back to the
+/// customer, and one the provider took is what a rebuild begins with. None when nothing holds it.
+pub(crate) fn held_back<'a>(
+    generation: Generation,
+    to: Stage,
+    attempts: impl IntoIterator<Item = &'a Attempt>,
+) -> Option<AuthorityMoved> {
+    let (mut any_open, mut reinstall_open, mut reinstalled) = (false, false, false);
+    for attempt in attempts {
+        let is_open = attempt.state.is_open();
+        let its_reinstall = attempt.intent.kind == CommandKind::Reinstall && attempt.intent.generation == generation;
+        any_open |= is_open;
+        reinstall_open |= its_reinstall && is_open;
+        reinstalled |= its_reinstall && attempt.state == AttemptState::Accepted;
+    }
+    match to {
+        Stage::Sealed | Stage::CustomerSetup if any_open => Some(AuthorityMoved::Unsettled),
+        Stage::SelfManaged if reinstall_open => Some(AuthorityMoved::Unsettled),
+        Stage::SelfManaged if reinstalled => Some(AuthorityMoved::ReinstallSent),
+        Stage::Rebuilding if !reinstalled => Some(AuthorityMoved::ReinstallUnsent),
+        _ => None,
+    }
+}
+
+/// Whether an accepted attempt of `kind` under `then` stands for a server at `generation`: an order and an end once in
+/// the server's life, a reinstall once in a generation of it, since the server may be handed over and come back again.
+pub(crate) fn still_stands(kind: CommandKind, then: Generation, generation: Generation) -> bool {
+    kind != CommandKind::Reinstall || then == generation
 }
 
 pub(crate) fn check_lease(lease_ms: u64) -> Result<(), JournalFault> {
@@ -442,8 +475,8 @@ pub(crate) struct Attempt {
     pub(crate) dated: At<OnJournal>,
 }
 
-/// What `read` answers for an allocation from its attempts: the one in flight, and each command's accepted attempt of
-/// any generation or else its last under the current one.
+/// What `read` answers for an allocation from its attempts: the one in flight, and each command's accepted attempt that
+/// still stands or else its last under the current generation.
 pub(crate) fn snapshot<'a>(
     generation: Generation,
     as_of: At<OnJournal>,
@@ -458,7 +491,7 @@ pub(crate) fn snapshot<'a>(
         claim: a.claim,
         leased_until: a.leased_until,
     });
-    let last = [CommandKind::Create, CommandKind::Cancel]
+    let last = CommandKind::ALL
         .into_iter()
         .filter_map(|kind| last_of(&attempts, generation, kind))
         .collect();
@@ -472,7 +505,9 @@ pub(crate) fn snapshot<'a>(
 
 fn last_of(attempts: &[&Attempt], current: Generation, kind: CommandKind) -> Option<Pending<OnJournal>> {
     let of_kind = || attempts.iter().filter(move |a| a.intent.kind == kind);
-    let attempt = of_kind().find(|a| a.state == AttemptState::Accepted).or_else(|| {
+    let accepted =
+        |a: &&&Attempt| a.state == AttemptState::Accepted && still_stands(kind, a.intent.generation, current);
+    let attempt = of_kind().find(accepted).or_else(|| {
         of_kind()
             .filter(|a| a.intent.generation == current)
             .max_by_key(|a| a.intent.attempt)

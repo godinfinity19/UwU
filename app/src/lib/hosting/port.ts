@@ -23,8 +23,8 @@ import type { EngineError } from '@/lib/engines/port'
 /**
  * What can go wrong talking to a provider: the engine port's network vocabulary, minus what only engines say, and
  * `unknown`: a write that may have been done, since it left and then the network failed, its answer could not be read,
- * or the provider failed (a 5xx). Only `createServer` and `cancelServer` say it, and a caller settles it by looking
- * (`findServer`, `getServer`), never by sending the write again (ADR-190).
+ * or the provider failed (a 5xx). Only `createServer`, `cancelServer` and `reinstallServer` say it, and a caller settles
+ * it by looking (`findServer`, `getServer`, `tookReinstall`), never by sending the write again (ADR-190).
  */
 export type HostingError =
   | Extract<EngineError, { kind: 'unreachable' | 'unauthorized' | 'forbidden' | 'rejected' | 'malformed' }>
@@ -68,6 +68,16 @@ export type NewServer = {
   readonly cloudInit?: string
 }
 
+export type Reinstall = {
+  /**
+   * The reinstall's own name at the provider, a version 4 UUID in lowercase: the one thing a lost answer leaves to ask
+   * about it by, so it is known before the request is sent.
+   */
+  readonly requestId: string
+  /** a cloud-init document the server runs on its first boot */
+  readonly cloudInit?: string
+}
+
 /** The servers named exactly one name: none, one, or more than one (an order that went twice, or one made by hand). */
 export type ServerByName =
   | { readonly kind: 'none' }
@@ -87,4 +97,11 @@ export interface HostingProvider {
   findServer(name: string): Promise<HostingResult<ServerByName>>
   /** Ends the server's contract at the provider's earliest date, the day it answers; it keeps running until then. */
   cancelServer(providerId: string): Promise<HostingResult<{ endsOn: string | null }>>
+  /**
+   * Installs a server's system anew, the one servers are ordered with: every file on it is gone for good. It keeps its
+   * id and its contract.
+   */
+  reinstallServer(providerId: string, reinstall: Reinstall): Promise<HostingResult<null>>
+  /** Whether the provider's own record holds the reinstall named `requestId`. Not there may also mean not there yet. */
+  tookReinstall(providerId: string, requestId: string): Promise<HostingResult<boolean>>
 }

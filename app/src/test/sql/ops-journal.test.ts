@@ -352,6 +352,25 @@ describe('who holds the journal', () => {
     ])
   })
 
+  it('gives the product’s server its own doors, and none that orders, moves or takes over', async () => {
+    const doors = await db.query<{ name: string }>(
+      `select p.proname as name from pg_proc p
+        where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')
+          and p.proname like 'ops\\_%' order by 1`,
+    )
+    expect(doors.rows.map((d) => d.name)).toEqual([
+      'ops_agent_enroll',
+      'ops_agent_open',
+      'ops_agent_standing',
+      'ops_agents_unclaimed',
+      'ops_dispatch_once',
+      'ops_report',
+      'ops_review',
+      'ops_start_close',
+      'ops_start_open',
+    ])
+  })
+
   it('keeps a server with a journal from being deleted, so an order cannot drop out of the books', async () => {
     const server = await newServer()
     await adopt(server)

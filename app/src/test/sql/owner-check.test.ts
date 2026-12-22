@@ -1097,6 +1097,57 @@ describe('the owner’s check after 0047, which host speaks as a server’s agen
   }, 180_000)
 })
 
+describe('the owner’s check after 0048, a server that comes back is reinstalled once (ADR-209)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0048.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const KIND = '0048 a reinstall is a command the journal takes'
+  const APPROVED = 'only for a server whose return was approved'
+  const ONCE = 'taken once in a generation, an order and an end once for good'
+  const MOVES = 'the moves on either side of a reinstall wait for it'
+  const AS_OWNER = 'both doors run as their owner'
+  const DOORS = 'Rust Ops reserves, the server dispatches'
+  const INDEX = 'servers are read by their stage through an index'
+  const applied = { [KIND]: true, [APPROVED]: true, [ONCE]: true, [MOVES]: true, [AS_OWNER]: true, [DOORS]: true, [INDEX]: true }
+  const missing = (...columns: string[]) => ({ ...applied, ...Object.fromEntries(columns.map((column) => [column, false])) })
+
+  it('reads true in every column once 0048 has run', async () => {
+    expect(await verdictOf(async () => undefined)).toEqual(applied)
+  }, 60_000)
+
+  it('names what 0048 brings before it has run, and fails on nothing before the journal is there', async () => {
+    expect(await verdictOf(async () => undefined, '0047_ops_agents.sql')).toEqual(missing(KIND, APPROVED, ONCE, MOVES, INDEX))
+    expect(await verdictOf(async () => undefined, '0031_covers.sql')).toEqual(missing(...Object.keys(applied)))
+  }, 120_000)
+
+  it('names each thing that is not as it should be, and nothing beside it', async () => {
+    const body = (number: string, name: string): string =>
+      new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?\\n\\$\\$;`).exec(readMigration(number))?.[0] ?? ''
+    const broken: readonly (readonly [string, readonly string[]])[] = [
+      [body('0033_ops_journal.sql', 'ops_reserve'), [APPROVED]],
+      [body('0035_ops_dispatches.sql', 'ops_dispatch_once'), [APPROVED]],
+      [body('0041_ops_authority_settled.sql', 'ops_authority_held'), [MOVES]],
+      ['alter table public.ops_allocations disable trigger trg_ops_authority_moves_forward', [MOVES]],
+      ['drop index public.ops_intents_reinstalled_once', [ONCE]],
+      ['drop index public.ops_intents_ordered_once', [ONCE]],
+      [`create unique index ops_intents_accepted_once on public.ops_intents (server_id, kind) where outcome = 'accepted'`, [ONCE]],
+      ['alter function public.ops_reserve(uuid, bigint, text, integer, text, integer) security invoker', [AS_OWNER]],
+      ['grant execute on function public.ops_reserve(uuid, bigint, text, integer, text, integer) to service_role', [DOORS]],
+      ['revoke execute on function public.ops_dispatch_once(uuid, bigint, text, integer) from service_role', [DOORS]],
+      ['drop index public.idx_ops_allocations_stage', [INDEX]],
+    ]
+    for (const [statement, columns] of broken) {
+      expect(statement).not.toBe('')
+      expect({ statement, found: await verdictOf((db) => db.exec(statement)) }).toEqual({ statement, found: missing(...columns) })
+    }
+  }, 480_000)
+})
+
 describe('every owner’s check', () => {
   // production holds 0031 and below; a migration whose check was never written was never asked of the owner either (ME-312)
   it('is there for each migration production does not hold yet', () => {

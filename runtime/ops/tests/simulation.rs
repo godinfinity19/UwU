@@ -70,6 +70,10 @@ impl Provider for Wire {
     fn send(&mut self, intent: &Intent) -> Answer {
         self.0.borrow_mut().send(intent)
     }
+
+    fn outcome(&mut self, reinstall: &Intent) -> Result<Answer, Unreachable> {
+        self.0.borrow_mut().outcome(reinstall)
+    }
 }
 
 /// What may land between a controller's read and one of its writes, once a step.

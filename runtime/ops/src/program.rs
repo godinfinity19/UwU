@@ -1,6 +1,6 @@
-//! The program that runs Rust Ops' runner (ADR-192) and its conductor (ADR-198): the settings it reads, the secrets
-//! its service manager hands it, the door's clock compared with its own before any command, and one JSON line for each
-//! thing it does.
+//! The program that runs Rust Ops' runner (ADR-192), its conductor (ADR-198) and its restorer (ADR-209): the settings
+//! it reads, the secrets its service manager hands it, the door's clock compared with its own before any command, and
+//! one JSON line for each thing it does.
 //!
 //! Its settings come from the environment and say only where and who: its name, the journal's settings (libpq's,
 //! never a password), the journal's root certificate and the door's origin. Its two secrets come as files in the folder
@@ -13,7 +13,8 @@
 //! refused and spends an attempt. So before the first command, and every hour after, the program compares the two
 //! clocks; while they are more than thirty seconds apart, or cannot be compared, it sends nothing and compares them
 //! again each minute. The handovers are conducted every minute whatever the clocks say, since a move is the journal's
-//! alone and sends the door nothing.
+//! alone and sends the door nothing; the servers on their way back are stepped after them only while the clocks agree,
+//! since a reinstall is a command.
 
 mod log;
 mod settings;
@@ -28,6 +29,7 @@ use crate::journal::{Authorities, Desires, Handovers, Holder, Journal};
 use crate::plan::Policy;
 use crate::provider::Provider;
 use crate::reconcile::Controller;
+use crate::restore::Restorer;
 use crate::runner::{BadPace, Pace, Runner};
 
 pub use log::Log;
@@ -65,6 +67,12 @@ const TURN_FLOOR_MS: u64 = 1_000;
 const HANDOVERS_EVERY_MS: u64 = 60_000;
 /// Servers in a handover one round reads, with their reports, in one statement; more are read a page a minute.
 const HANDOVER_PAGE: usize = 100;
+/// Servers waiting for their reinstall one round reads. The ones it steps are fewer; a server that can only wait is
+/// passed over, so a page of them still leaves the round to the ones that can move.
+const RESTORE_PAGE: usize = 100;
+/// Steps the return of servers takes a minute, one request to the door each. A round whose steps were slow and the one
+/// after it put nine in one minute at most, which with the runner's 102 stays under the 120 the door takes.
+const RESTORES_A_ROUND: usize = 5;
 
 /// Compares the door's clock with the one commands are signed with.
 pub trait DoorClock {
@@ -77,8 +85,8 @@ impl DoorClock for CommandProvider {
     }
 }
 
-/// The runner and the conductor with their journal, their door and their log: `turn` until stopped, waiting as long
-/// as each turn says.
+/// The runner, the conductor and the restorer with their journal, their door and their log: `turn` until stopped,
+/// waiting as long as each turn says.
 pub struct Program<S, P, W> {
     store: S,
     door: P,
@@ -89,7 +97,8 @@ pub struct Program<S, P, W> {
     clocks_agree: bool,
     next_comparison: At<OnController>,
     conductor: Conductor,
-    /// When the handovers are read next (at once, at the start).
+    restorer: Restorer,
+    /// When the handovers, and the servers on their way back, are read next (at once, at the start).
     next_handovers: At<OnController>,
 }
 
@@ -110,6 +119,7 @@ where
             store,
             door,
             log: Log::new(out),
+            restorer: Restorer::new(me.clone(), RESTORE_PAGE, RESTORES_A_ROUND)?,
             runner: Runner::new(me, PACE, seed)?,
             ticks: 0,
             clocks_agree: false,
@@ -120,9 +130,10 @@ where
     }
 
     /// Compares the clocks when that is due and ticks while they agree, then conducts the handovers when that is due:
-    /// after the tick, so a command the tick settled lets a seal through in the same turn. The milliseconds to wait
-    /// before the next turn: until the next tick or round, never past the next comparison, a second at least. An
-    /// error is a line that could not be written.
+    /// after the tick, so a command the tick settled lets a seal through in the same turn. The servers on their way
+    /// back are stepped with the handovers, while the clocks agree. The milliseconds to wait before the next turn:
+    /// until the next tick or round, never past the next comparison, a second at least. An error is a line that could
+    /// not be written.
     pub fn turn(&mut self, mut clock: impl FnMut() -> At<OnController>) -> io::Result<u64> {
         let now = clock();
         if now >= self.next_comparison {
@@ -141,7 +152,11 @@ where
             next = next.min(self.tick(&mut clock)?);
         }
         if clock() >= self.next_handovers {
+            self.next_handovers = clock().after(HANDOVERS_EVERY_MS);
             self.conduct(&mut clock)?;
+            if self.clocks_agree {
+                self.restore(&mut clock)?;
+            }
         }
         Ok(wait(next.min(self.next_handovers), clock()))
     }
@@ -151,43 +166,49 @@ where
     fn tick(&mut self, clock: &mut impl FnMut() -> At<OnController>) -> io::Result<At<OnController>> {
         self.ticks += 1;
         let (log, ticks) = (&mut self.log, self.ticks);
-        let mut unwritten = None;
+        let mut written = Ok(());
         let tick = self
             .runner
             .tick(&mut self.store, &mut self.door, &mut *clock, |stepped| {
-                log.step(ticks, stepped).map_or_else(
-                    |error| {
-                        unwritten = Some(error);
-                        ControlFlow::Break(())
-                    },
-                    |()| ControlFlow::Continue(()),
-                )
+                keep(&mut written, log.step(ticks, stepped))
             });
-        if let Some(error) = unwritten {
-            return Err(error);
-        }
+        written?;
         self.log.tick(clock(), ticks, &tick)?;
         Ok(tick.next)
     }
 
     /// One round of the conductor, each move's line written as soon as it is asked.
     fn conduct(&mut self, clock: &mut impl FnMut() -> At<OnController>) -> io::Result<()> {
-        self.next_handovers = clock().after(HANDOVERS_EVERY_MS);
         let log = &mut self.log;
-        let mut unwritten = None;
+        let mut written = Ok(());
         let round = self.conductor.tick(&mut self.store, |stepped| {
-            log.handover(clock(), stepped).map_or_else(
-                |error| {
-                    unwritten = Some(error);
-                    ControlFlow::Break(())
-                },
-                |()| ControlFlow::Continue(()),
-            )
+            keep(&mut written, log.handover(clock(), stepped))
         });
-        if let Some(error) = unwritten {
-            return Err(error);
-        }
+        written?;
         self.log.handovers(clock(), &round)
+    }
+
+    /// One round of the servers on their way back, each step's line written as soon as it is taken.
+    fn restore(&mut self, clock: &mut impl FnMut() -> At<OnController>) -> io::Result<()> {
+        let log = &mut self.log;
+        let mut written = Ok(());
+        let round = self
+            .restorer
+            .tick(&mut self.store, &mut self.door, &mut *clock, |returning| {
+                keep(&mut written, log.returning(returning))
+            });
+        written?;
+        self.log.restores(clock(), &round)
+    }
+}
+
+/// Keeps what became of a step's line for the round's caller: a line that could not be written ends the round there.
+fn keep(written: &mut io::Result<()>, line: io::Result<()>) -> ControlFlow<()> {
+    *written = line;
+    if written.is_err() {
+        ControlFlow::Break(())
+    } else {
+        ControlFlow::Continue(())
     }
 }
 

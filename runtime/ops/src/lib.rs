@@ -14,6 +14,8 @@
 //!
 //! `apply` is who holds a server, the company or its customer, as one state machine (`authority`), and the journal
 //! keeps where each server stands on it (`Authorities`, ADR-197), moved only once the machine allows the move.
+//! `restore` is one step of a server's way back from its customer: the reinstall that wipes it, sent once and settled
+//! by the provider's own record of it (ADR-209).
 
 mod authority;
 mod clock;
@@ -33,6 +35,8 @@ mod postgres;
 mod program;
 mod provider;
 mod reconcile;
+mod restore;
+mod rounds;
 mod runner;
 mod state;
 
@@ -56,6 +60,8 @@ pub use postgres::PostgresJournal;
 pub use program::{read_command_key, Config, ConfigRefused, DoorClock, Log, Program};
 pub use provider::{Answer, Lookup, Provider, ProviderRef, Unreachable};
 pub use reconcile::{reconcile, Controller, Step, Written};
+pub use restore::{restore, RestoreStep, RestoreTick, Restorer, Returning};
+pub use rounds::Round;
 pub use runner::{BadPace, Pace, Runner, Stepped, Stop, Tick};
 pub use state::{
     AllocationId, CommandKind, Desired, DesiredState, Generation, Intent, Observed, Outcome, Pending, ServerStatus,

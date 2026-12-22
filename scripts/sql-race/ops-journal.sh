@@ -8,17 +8,18 @@
 # (0036, W-236) and for a move made by hand (0040). A generation retires as the diagram retires it, when intake freezes
 # (0039, W-256), a seal counts the commands still open (0041, W-257), the freeze and the seal stand on what the product
 # reported (0042, ADR-198), the freeze waits for every start of work allowed before it (0043, ADR-199), a person's word
-# at a drain's review lets go of nothing on a server that has moved on (0045, ADR-201), and a server's token lets one
-# host in (0047, ADR-206). Eight were seen to fail with the allocation locks taken out (W-218, W-256): C then reserved a
-# second order after an accepted one, E dispatched an order under the generation the freeze was retiring, F wrote a
-# desired state under it, O reserved under it, N's twenty failed on the key of the kept moves where each answers `stale`
-# (0039), S allowed all twenty starts on a server being handed over, then froze its intake over one still on its way
-# (0043), T let go of a post nobody knows on a server the company already managed again (0045), and U let twenty hosts
-# in by one token (0047). P failed under 0039's own trigger: the second hand took a second revision at the stage the
-# first had left. Q sealed the server over the open reservation without 0041, and with 0041's count out of the trigger
-# and the door's lock out; with only the door's lock out, the trigger refused that seal with its error in place of the
-# door's word. A and D answer the same with their door's lock out: the keys on the intents and on the receipts hold
-# them.
+# at a drain's review lets go of nothing on a server that has moved on (0045, ADR-201), a server's token lets one host
+# in (0047, ADR-206), and a return called off and the reinstall that wipes its server never pass each other (0048,
+# ADR-209). Nine were seen to fail with the allocation locks taken out (W-218, W-256): C then reserved a second order
+# after an accepted one, E dispatched an order under the generation the freeze was retiring, F wrote a desired state
+# under it, O reserved under it, N's twenty failed on the key of the kept moves where each answers `stale` (0039), S
+# allowed all twenty starts on a server being handed over, then froze its intake over one still on its way (0043), T let
+# go of a post nobody knows on a server the company already managed again (0045), U let twenty hosts in by one token
+# (0047), and V reserved the wipe of a server its customer holds (0048). P failed under 0039's own trigger: the second
+# hand took a second revision at the stage the first had left. Q sealed the server over the open reservation without
+# 0041, and with 0041's count out of the trigger and the door's lock out; with only the door's lock out, the trigger
+# refused that seal with its error in place of the door's word. A and D answer the same with their door's lock out: the
+# keys on the intents and on the receipts hold them.
 #
 # Then Rust Ops' own adapter (ADR-188) runs the journal's contract on the same cluster, signed in as `uwu_ops`, through
 # its socket and again over TLS, with what only a real database shows: a connection that drops, a lock another session
@@ -338,6 +339,55 @@ expect "U a host let in while a minute is ending its token" \
   "$("${P[@]}" -c "$S select server_id from public.ops_agents_unclaimed() where server_id = '$s'" | grep -c .) named, $("${P[@]}" -c "$S select generation from public.ops_agent_standing('$(key 22)')") stands" \
   "0 named, 1 stands"
 wait
+
+# V: the reinstall of a server against its owner calling the return off (0048, ADR-209). The call-off holds its
+# transaction open while a reservation of the reinstall arrives from the generation both read: it waits for the
+# allocation's lock and is `stale`, and the server is its customer's with no command left for it. Then the other way: a
+# reservation holds its transaction open and the call-off waits for it, counts it and is `unsettled`. Last, the
+# provider's yes is being written while the call-off and a second attempt arrive: the call-off is `sent`, since the
+# server is being wiped, and the attempt is `done`. Without the reservation's lock the first left a reinstall reserved
+# for a server its customer holds, the second called the return off with that reinstall on its way, and the third
+# reserved a second wipe after the first was taken.
+returning() { # $1 the server, brought to its owner's approval of its return: generation 3, revision 6
+  "${P[@]}" -c "$O select public.ops_move('$1', 0, 'request_handover', 'handover_requested')" >/dev/null
+  report "$1" 1 "'intake_frozen', null, null"
+  "${P[@]}" -c "$O select public.ops_move('$1', 1, 'intake_frozen', 'draining')" >/dev/null
+  report "$1" 2 "'drained', 0, 'waived'"
+  "${P[@]}" -c "$O select public.ops_move('$1', 2, 'drained', 'sealed')" \
+    -c "$O select public.ops_move('$1', 3, 'access_revoked', 'customer_setup')" \
+    -c "$O select public.ops_move('$1', 4, 'customer_host_verified', 'self_managed')" \
+    -c "$O select public.ops_move('$1', 5, 'approve_restore', 'restore_approved')" >/dev/null
+}
+calloff() { echo "$O select public.ops_move('$1', 6, 'cancel', 'self_managed')"; }
+reinstall() { echo "$O select $3 from public.ops_reserve('$1', 3, 'reinstall', $2, 'ops-v', 60)"; }
+standing() {
+  "${P[@]}" -c "select a.stage || ', ' || (select count(*) from public.ops_intents i where i.server_id = a.server_id)
+    from public.ops_allocations a where a.server_id = '$1'"
+}
+s=$(server)
+returning "$s"
+"${P[@]}" -c "begin; $(calloff "$s"); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+reserved=$("${P[@]}" -c "$(reinstall "$s" 1 verdict)")
+wait
+expect "V a reinstall reserved while the return is called off" "$reserved, $(standing "$s")" "stale, self_managed, 0"
+s=$(server)
+returning "$s"
+"${P[@]}" -c "begin; $(reinstall "$s" 1 verdict); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+off=$("${P[@]}" -v VERBOSITY=sqlstate -c "$(calloff "$s")" 2>&1 || true)
+wait
+expect "V a return called off while its reinstall is reserved" "$off, $(standing "$s")" "unsettled, restore_approved, 1"
+s=$(server)
+returning "$s"
+id=$("${P[@]}" -c "$(reinstall "$s" 1 intent_id)")
+"${P[@]}" -c "$O begin; select public.ops_settle($id, 1, 'accepted', 'ref-v'); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+"${P[@]}" -v VERBOSITY=sqlstate -c "$(calloff "$s")" >"$WORK/v2.off" 2>&1 &
+again=$("${P[@]}" -c "$(reinstall "$s" 2 verdict)")
+wait
+expect "V a call-off and a second attempt while the provider's yes is written" \
+  "$(cat "$WORK/v2.off"), $again, $(standing "$s")" "sent, done, restore_approved, 1"
 
 # G: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
 # The test process takes the run's root as its system roots too (`SSL_CERT_FILE`, which OpenSSL and native-tls read),

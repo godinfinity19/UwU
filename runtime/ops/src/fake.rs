@@ -3,7 +3,7 @@
 
 use crate::memory::ManualClock;
 use crate::provider::{Answer, Lookup, Provider, ProviderRef, Unreachable};
-use crate::state::{AllocationId, CommandKind, Intent, ServerStatus};
+use crate::state::{AllocationId, CommandKind, Generation, Intent, ServerStatus};
 
 /// SplitMix64: std only, and the same numbers for the same seed on every machine, so a failing seed replays.
 #[derive(Clone, Debug)]
@@ -75,6 +75,8 @@ pub struct FakeProvider {
     runs_on_ms: u64,
     account_held: bool,
     servers: Vec<FakeServer>,
+    /// The reinstalls it took, in order.
+    reinstalled: Vec<(Intent, ProviderRef)>,
 }
 
 impl FakeProvider {
@@ -88,6 +90,7 @@ impl FakeProvider {
             runs_on_ms: settle_ms,
             account_held: false,
             servers: Vec::new(),
+            reinstalled: Vec::new(),
         }
     }
 
@@ -132,6 +135,16 @@ impl FakeProvider {
             .count()
     }
 
+    /// The generations whose reinstall the provider did for an allocation, in order: a generation named twice is a
+    /// server wiped twice.
+    pub fn reinstalls(&self, allocation: &AllocationId) -> Vec<Generation> {
+        self.reinstalled
+            .iter()
+            .filter(|(intent, _)| intent.allocation == *allocation)
+            .map(|(intent, _)| intent.generation)
+            .collect()
+    }
+
     fn apply(&mut self, intent: &Intent) -> Option<ProviderRef> {
         let now = self.clock.now_ms();
         match intent.kind {
@@ -160,6 +173,17 @@ impl FakeProvider {
                     .find(|s| s.allocation == intent.allocation && s.ends_at_ms.is_none())?;
                 server.ends_at_ms = Some(ends);
                 Some(server.reference.clone())
+            }
+            CommandKind::Reinstall => {
+                let settled = now.saturating_add(self.settle_ms);
+                let server = self
+                    .servers
+                    .iter_mut()
+                    .find(|s| s.allocation == intent.allocation && s.ends_at_ms.is_none())?;
+                server.ready_at_ms = settled;
+                let reference = server.reference.clone();
+                self.reinstalled.push((intent.clone(), reference.clone()));
+                Some(reference)
             }
         }
     }
@@ -200,7 +224,7 @@ impl Provider for FakeProvider {
             return Answer::Refused;
         }
         let Some(reference) = self.apply(intent) else {
-            // nothing to cancel: a real provider answers not found
+            // nothing to cancel or reinstall: a real provider answers not found
             return Answer::Refused;
         };
         if self.rng.chance(self.faults.slow) {
@@ -210,5 +234,14 @@ impl Provider for FakeProvider {
             return Answer::Lost;
         }
         Answer::Accepted(reference)
+    }
+
+    /// It keeps every reinstall it took, so one it does not name never reached it.
+    fn outcome(&mut self, reinstall: &Intent) -> Result<Answer, Unreachable> {
+        if self.rng.chance(self.faults.unreachable) {
+            return Err(Unreachable);
+        }
+        let taken = self.reinstalled.iter().find(|(intent, _)| intent == reinstall);
+        Ok(taken.map_or(Answer::Refused, |(_, reference)| Answer::Accepted(reference.clone())))
     }
 }

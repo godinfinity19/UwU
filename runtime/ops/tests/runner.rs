@@ -274,6 +274,10 @@ impl Provider for Failing {
     fn send(&mut self, intent: &Intent) -> Answer {
         self.provider.send(intent)
     }
+
+    fn outcome(&mut self, reinstall: &Intent) -> Result<Answer, Unreachable> {
+        self.provider.outcome(reinstall)
+    }
 }
 
 #[test]
@@ -350,10 +354,11 @@ fn pauses_when_three_steps_in_a_row_find_the_door_down() {
     assert_eq!(world.tick().steps, vec![]);
 }
 
-/// The journal, with a work list that fails to read or leaves some allocations out.
+/// The journal, with a work list that fails to read or leaves some allocations out, and answers it does not take down.
 struct Listing {
     journal: MemoryJournal,
     unreadable: bool,
+    unwritable: bool,
     hidden: HashSet<AllocationId>,
     reads: u32,
 }
@@ -368,6 +373,9 @@ impl Journal for Listing {
     }
 
     fn settle(&mut self, ticket: Ticket, outcome: Settle) -> Result<bool, JournalFault> {
+        if self.unwritable {
+            return Err(UNREAD);
+        }
         self.journal.settle(ticket, outcome)
     }
 
@@ -389,13 +397,14 @@ impl Desires for Listing {
     }
 }
 
-/// Why `Listing` could not read its work list, as the tick must say it.
+/// Why `Listing` could not be read or written, as the tick must say it.
 const UNREAD: JournalFault = JournalFault::Unavailable(Unanswered::Connect);
 
 fn listing(world: &mut World) -> Listing {
     Listing {
         journal: std::mem::replace(&mut world.journal, MemoryJournal::new(world.clock.clone())),
         unreadable: false,
+        unwritable: false,
         hidden: HashSet::new(),
         reads: 0,
     }
@@ -430,6 +439,21 @@ fn pauses_when_the_work_list_cannot_be_read() {
         .runner
         .tick(&mut store, &mut world.provider, || now(&clock), go_on);
     assert_eq!(store.reads, 1);
+}
+
+#[test]
+fn pauses_when_three_answers_in_a_row_could_not_be_written_down() {
+    let mut world = World::with(PACE, Faults::default());
+    for i in 0..5 {
+        world.want(&format!("server-{i}"), DesiredState::Running);
+    }
+    let mut store = listing(&mut world);
+    store.unwritable = true;
+
+    let tick = tick_on(&mut world, &mut store);
+
+    // each of the three was ordered, and no more are while the journal cannot say so
+    assert_eq!((tick.steps.len(), tick.stop), (3, Some(Stop::FaultsInARow)));
 }
 
 #[test]
@@ -837,6 +861,10 @@ impl Provider for SharedProvider {
 
     fn send(&mut self, intent: &Intent) -> Answer {
         self.0.borrow_mut().send(intent)
+    }
+
+    fn outcome(&mut self, reinstall: &Intent) -> Result<Answer, Unreachable> {
+        self.0.borrow_mut().outcome(reinstall)
     }
 }
 

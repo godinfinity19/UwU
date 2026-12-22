@@ -37,11 +37,15 @@ const commandSchema = z.discriminatedUnion('command', [
   z.strictObject({ v: z.literal(1), command: z.literal('lookup'), allocation }),
   z.strictObject({ ...order, command: z.literal('create') }),
   z.strictObject({ ...order, command: z.literal('cancel') }),
+  z.strictObject({ ...order, command: z.literal('reinstall') }),
+  z.strictObject({ ...order, command: z.literal('outcome') }),
 ]);
 
 export type HostingCommand = z.infer<typeof commandSchema>;
-/** A command that orders or ends a server: it passes the receipt (`0035`) before the provider is called. */
-export type OrderCommand = Exclude<HostingCommand, { command: 'lookup' }>;
+/** What became of the reinstall reserved as this attempt: it only asks, and never sends one (ADR-209). */
+export type OutcomeCommand = Extract<HostingCommand, { command: 'outcome' }>;
+/** A command that orders, ends or wipes a server: it passes the receipt (`0035`) before the provider is called. */
+export type OrderCommand = Exclude<HostingCommand, { command: 'lookup' | 'outcome' }>;
 
 /** The command a body holds, or null when it is not exactly a version 1 command. */
 export const parseCommand = (body: Uint8Array): HostingCommand | null => parseBody(commandSchema, body);
@@ -51,8 +55,11 @@ export const parseCommand = (body: Uint8Array): HostingCommand | null => parseBo
  * generation that moved on (`stale`). The record's: no managed server (`no-server`), one without a product or region
  * (`incomplete`), a provider no adapter serves (`provider-unknown`), nothing ordered to end (`not-ordered`), or a read
  * that failed (`unread`). The new host's: the server is on its way to its customer (`held`), or this deployment has no
- * https address or no program to give it for its agent (`agent-unset`). The provider's: no credentials
- * (`provider-unset`), a refusal (`provider-refused`), or no answer before anything was sent (`provider-unreachable`).
+ * https address or no program to give it for its agent (`agent-unset`). A reinstall's: this deployment sends none
+ * (`reinstall-off`), or the provider does not hold the journal's server, and it alone, under the allocation's name
+ * (`mismatch`); asked about afterwards, it never reached the provider and never will (`never-sent`). The provider's: no
+ * credentials (`provider-unset`), a refusal (`provider-refused`), or no answer before anything was sent
+ * (`provider-unreachable`).
  */
 export type Refusal =
   | 'unreserved'
@@ -64,11 +71,17 @@ export type Refusal =
   | 'unread'
   | 'held'
   | 'agent-unset'
+  | 'reinstall-off'
+  | 'mismatch'
+  | 'never-sent'
   | 'provider-unset'
   | 'provider-refused'
   | 'provider-unreachable';
 
-/** An order's answer: done with the provider's reference, refused with nothing done, or unknown (the provider may have acted). */
+/**
+ * An order's answer: done with the provider's reference, refused with nothing done, or unknown (the provider may have
+ * acted). A reinstall asked about afterwards is answered in the same words.
+ */
 export type OrderAnswer =
   | { readonly v: 1; readonly answer: 'accepted'; readonly reference: string }
   | { readonly v: 1; readonly answer: 'refused'; readonly why: Refusal }

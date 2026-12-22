@@ -1,15 +1,16 @@
 //! Who holds each server, at its port (`Authorities`, ADR-197), the same as `app/src/test/sql/ops-authority.test.ts`
 //! holds for the door of migrations 0039 and 0041, and the facts the product reports that its moves stand on
-//! (`Reports`, ADR-198), as `app/src/test/sql/ops-reports.test.ts` holds for migration 0042, and the list of servers a
-//! handover waits on, each with its report (`Handovers`). Each rule is one function over an `AuthoritiesBench`, and
+//! (`Reports`, ADR-198), as `app/src/test/sql/ops-reports.test.ts` holds for migration 0042, and the one reinstall that
+//! brings a server back (ADR-209), as `app/src/test/sql/ops-reinstalls.test.ts` holds for migration 0048, and the list
+//! of servers a handover waits on, each with its report (`Handovers`). Each rule is one function over an `AuthoritiesBench`, and
 //! `authorities_contract!` runs every one on an adapter: `tests/journal.rs` on the memory journal,
 //! `tests/postgres_journal.rs` on Postgres. A rule that lists holds whatever else the store lists, since the Postgres one
 //! is shared by every test of its run.
 
 use uwu_ops::{
     AllocationId, Authorities, Authority, AuthorityMoved, CommandKind, Cursor, Event, Export, Fact, Generation,
-    Handover, Handovers, Holder, HostSignal, Intent, Journal, Refusal, ReportWritten, Reports, Reservation, Settle,
-    Stage, Ticket,
+    Handover, Handovers, Holder, HostSignal, Intent, Journal, OnJournal, Outcome, Pending, ProviderRef, Refusal,
+    ReportWritten, Reports, Reservation, Settle, Stage, Ticket,
 };
 
 /// A journal that keeps who holds each server, the door that adopts one, and the product's door that reports a fact.
@@ -42,6 +43,11 @@ macro_rules! authorities_contract {
             seals_a_server_only_once_every_command_reserved_for_it_has_settled,
             hands_a_server_to_its_customer_only_once_every_command_reserved_for_it_has_settled,
             sends_a_drain_with_a_command_in_flight_to_a_person_or_back_to_the_company,
+            gives_a_reinstall_only_to_a_server_whose_owner_approved_its_return,
+            gives_one_accepted_reinstall_in_a_generation_and_another_when_the_server_comes_back_again,
+            leaves_a_server_its_customers_only_while_no_reinstall_may_have_been_sent,
+            starts_the_attempts_again_once_a_return_was_called_off,
+            begins_a_rebuild_only_once_the_provider_took_a_reinstall,
             moves_a_server_on_to_draining_only_once_the_product_reports_its_intake_frozen,
             seals_only_on_the_drain_the_product_reported_and_not_on_its_callers_word,
             sends_a_drain_to_a_person_only_on_a_report_that_left_an_effect_unknown,
@@ -151,6 +157,36 @@ const DRAINED: Event = Event::Drained {
 
 const TO_SEALED: [Event; 3] = [Event::RequestHandover, Event::IntakeFrozen, DRAINED];
 
+/// From the company's hands to its owner's approval of its return.
+const TO_APPROVED: [Event; 6] = [
+    Event::RequestHandover,
+    Event::IntakeFrozen,
+    DRAINED,
+    Event::AccessRevoked,
+    Event::CustomerHostVerified,
+    Event::ApproveRestore,
+];
+
+/// The journal's answer to one attempt of a command for the server under `generation`.
+fn reservation_for<B: AuthoritiesBench>(
+    bench: &mut B,
+    allocation: &AllocationId,
+    generation: Generation,
+    kind: CommandKind,
+    attempt: u32,
+) -> Reservation {
+    let intent = Intent {
+        allocation: allocation.clone(),
+        generation,
+        kind,
+        attempt,
+    };
+    bench
+        .store()
+        .reserve(&intent, &Holder("ops-a".into()), 120_000)
+        .unwrap_or_else(|fault| panic!("reserve {intent}: {fault:?}"))
+}
+
 /// A command reserved for the server under `generation`: the ticket of its first attempt.
 fn reserved<B: AuthoritiesBench>(
     bench: &mut B,
@@ -158,16 +194,27 @@ fn reserved<B: AuthoritiesBench>(
     generation: Generation,
     kind: CommandKind,
 ) -> Ticket {
-    let intent = Intent {
-        allocation: allocation.clone(),
-        generation,
-        kind,
-        attempt: 1,
-    };
-    match bench.store().reserve(&intent, &Holder("ops-a".into()), 120_000) {
-        Ok(Reservation::Reserved(ticket)) => ticket,
-        other => panic!("reserve {kind:?} under {generation:?}: {other:?}"),
+    match reservation_for(bench, allocation, generation, kind, 1) {
+        Reservation::Reserved(ticket) => ticket,
+        other => panic!("{kind:?} under {generation:?}: {other:?}"),
     }
+}
+
+/// A server whose return its owner approved, reinstalled by its provider and taken back; the authority it ends at.
+fn came_back<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, approved: Authority) -> Authority {
+    let ticket = reserved(bench, allocation, approved.generation, CommandKind::Reinstall);
+    settled(bench, ticket, Settle::Accepted(Some(ProviderRef("9002".into()))));
+    walked_from(
+        bench,
+        allocation,
+        approved,
+        &[
+            Event::ReinstallSubmitted,
+            Event::ReinstallVerified,
+            Event::Restored,
+            Event::Resume,
+        ],
+    )
 }
 
 /// How the command ended, written with its ticket.
@@ -216,7 +263,7 @@ pub fn moves_a_server_along_the_diagram_from_the_revision_it_saw<B: AuthoritiesB
 
 pub fn takes_a_server_to_its_customer_and_back<B: AuthoritiesBench>(mut bench: B) {
     let server = bench.adopt();
-    let back = walked(
+    let approved = walked(
         &mut bench,
         &server,
         &[
@@ -226,12 +273,9 @@ pub fn takes_a_server_to_its_customer_and_back<B: AuthoritiesBench>(mut bench: B
             Event::AccessRevoked,
             Event::CustomerHostVerified,
             Event::ApproveRestore,
-            Event::ReinstallSubmitted,
-            Event::ReinstallVerified,
-            Event::Restored,
-            Event::Resume,
         ],
     );
+    let back = came_back(&mut bench, &server, approved);
     // fresh authority twice on the way out (the freeze, the revoked access) and once on the way back (the resume)
     let expected = Authority {
         stage: Stage::Managed,
@@ -454,6 +498,164 @@ pub fn sends_a_drain_with_a_command_in_flight_to_a_person_or_back_to_the_company
         moved(&mut bench, &server, reviewed.revision, Event::Cancel),
         AuthorityMoved::Moved(back)
     );
+}
+
+pub fn gives_a_reinstall_only_to_a_server_whose_owner_approved_its_return<B: AuthoritiesBench>(mut bench: B) {
+    let server = bench.adopt();
+    let mut current = MANAGED;
+    for event in TO_APPROVED {
+        assert_eq!(
+            reservation_for(&mut bench, &server, current.generation, CommandKind::Reinstall, 1),
+            Reservation::Held,
+            "at {:?}",
+            current.stage
+        );
+        current = walked_from(&mut bench, &server, current, &[event]);
+    }
+    // the generation is judged first: a command planned before the server moved on is told so
+    let before = Generation(current.generation.0 - 1);
+    assert_eq!(
+        reservation_for(&mut bench, &server, before, CommandKind::Reinstall, 1),
+        Reservation::Stale
+    );
+    let first = reservation_for(&mut bench, &server, current.generation, CommandKind::Reinstall, 1);
+    assert!(matches!(first, Reservation::Reserved(_)), "{first:?}");
+}
+
+pub fn gives_one_accepted_reinstall_in_a_generation_and_another_when_the_server_comes_back_again<
+    B: AuthoritiesBench,
+>(
+    mut bench: B,
+) {
+    let server = bench.adopt();
+    let approved = walked(&mut bench, &server, &TO_APPROVED);
+    let ticket = reserved(&mut bench, &server, approved.generation, CommandKind::Reinstall);
+    settled(&mut bench, ticket, Settle::Accepted(Some(ProviderRef("9002".into()))));
+    assert_eq!(
+        reservation_for(&mut bench, &server, approved.generation, CommandKind::Reinstall, 2),
+        Reservation::Done
+    );
+    let back = walked_from(
+        &mut bench,
+        &server,
+        approved,
+        &[
+            Event::ReinstallSubmitted,
+            Event::ReinstallVerified,
+            Event::Restored,
+            Event::Resume,
+        ],
+    );
+    let again = walked_from(&mut bench, &server, back, &TO_APPROVED);
+    assert_eq!(came_back(&mut bench, &server, again).stage, Stage::Managed);
+}
+
+pub fn leaves_a_server_its_customers_only_while_no_reinstall_may_have_been_sent<B: AuthoritiesBench>(mut bench: B) {
+    let called_off = |approved: Authority| Authority {
+        stage: Stage::SelfManaged,
+        generation: Generation(approved.generation.0 + 1),
+        revision: approved.revision + 1,
+    };
+    let untouched = bench.adopt();
+    let approved = walked(&mut bench, &untouched, &TO_APPROVED);
+    assert_eq!(
+        moved(&mut bench, &untouched, approved.revision, Event::Cancel),
+        AuthorityMoved::Moved(called_off(approved))
+    );
+
+    let refused = bench.adopt();
+    let approved = walked(&mut bench, &refused, &TO_APPROVED);
+    let ticket = reserved(&mut bench, &refused, approved.generation, CommandKind::Reinstall);
+    let cancel = |bench: &mut B| moved(bench, &refused, approved.revision, Event::Cancel);
+    assert_eq!(cancel(&mut bench), AuthorityMoved::Unsettled);
+    settled(&mut bench, ticket, Settle::Unknown);
+    assert_eq!(cancel(&mut bench), AuthorityMoved::Unsettled);
+    assert_eq!(authority_of(&mut bench, &refused), Some(approved));
+    settled(&mut bench, ticket, Settle::Refused);
+    assert_eq!(cancel(&mut bench), AuthorityMoved::Moved(called_off(approved)));
+
+    // what its customer would get back is gone
+    let wiped = bench.adopt();
+    let approved = walked(&mut bench, &wiped, &TO_APPROVED);
+    let ticket = reserved(&mut bench, &wiped, approved.generation, CommandKind::Reinstall);
+    settled(&mut bench, ticket, Settle::Accepted(Some(ProviderRef("9002".into()))));
+    assert_eq!(
+        moved(&mut bench, &wiped, approved.revision, Event::Cancel),
+        AuthorityMoved::ReinstallSent
+    );
+    assert_eq!(authority_of(&mut bench, &wiped), Some(approved));
+
+    // the end of its contract wipes nothing, so it holds back nothing
+    let ending = bench.adopt();
+    let approved = walked(&mut bench, &ending, &TO_APPROVED);
+    reserved(&mut bench, &ending, approved.generation, CommandKind::Cancel);
+    assert_eq!(
+        moved(&mut bench, &ending, approved.revision, Event::Cancel),
+        AuthorityMoved::Moved(called_off(approved))
+    );
+}
+
+pub fn starts_the_attempts_again_once_a_return_was_called_off<B: AuthoritiesBench>(mut bench: B) {
+    let server = bench.adopt();
+    let approved = walked(&mut bench, &server, &TO_APPROVED);
+    let ticket = reserved(&mut bench, &server, approved.generation, CommandKind::Reinstall);
+    settled(&mut bench, ticket, Settle::Refused);
+    let again = walked_from(&mut bench, &server, approved, &[Event::Cancel, Event::ApproveRestore]);
+    // what was planned for the return called off is fenced out, and what was refused under it is not counted
+    assert_eq!(
+        reservation_for(&mut bench, &server, approved.generation, CommandKind::Reinstall, 2),
+        Reservation::Stale
+    );
+    assert_eq!(last_of(&mut bench, &server, CommandKind::Reinstall), None);
+    reserved(&mut bench, &server, again.generation, CommandKind::Reinstall);
+}
+
+pub fn begins_a_rebuild_only_once_the_provider_took_a_reinstall<B: AuthoritiesBench>(mut bench: B) {
+    let server = bench.adopt();
+    let approved = walked(&mut bench, &server, &TO_APPROVED);
+    let submitted = |bench: &mut B| moved(bench, &server, approved.revision, Event::ReinstallSubmitted);
+    assert_eq!(submitted(&mut bench), AuthorityMoved::ReinstallUnsent);
+    let first = reserved(&mut bench, &server, approved.generation, CommandKind::Reinstall);
+    assert_eq!(submitted(&mut bench), AuthorityMoved::ReinstallUnsent);
+    settled(&mut bench, first, Settle::Refused);
+    assert_eq!(submitted(&mut bench), AuthorityMoved::ReinstallUnsent);
+    // another server's reinstall is its own
+    let beside = bench.adopt();
+    let beside_approved = walked(&mut bench, &beside, &TO_APPROVED);
+    let ticket = reserved(&mut bench, &beside, beside_approved.generation, CommandKind::Reinstall);
+    settled(&mut bench, ticket, Settle::Accepted(Some(ProviderRef("9002".into()))));
+    assert_eq!(submitted(&mut bench), AuthorityMoved::ReinstallUnsent);
+    assert_eq!(authority_of(&mut bench, &server), Some(approved));
+
+    let second = match reservation_for(&mut bench, &server, approved.generation, CommandKind::Reinstall, 2) {
+        Reservation::Reserved(ticket) => ticket,
+        other => panic!("a second attempt: {other:?}"),
+    };
+    settled(&mut bench, second, Settle::Accepted(Some(ProviderRef("9003".into()))));
+    let rebuilding = Authority {
+        stage: Stage::Rebuilding,
+        generation: approved.generation,
+        revision: approved.revision + 1,
+    };
+    assert_eq!(submitted(&mut bench), AuthorityMoved::Moved(rebuilding));
+    assert_eq!(
+        last_of(&mut bench, &server, CommandKind::Reinstall).map(|last| (last.attempts, last.last)),
+        Some((2, Outcome::Accepted))
+    );
+}
+
+/// What the journal reads of `kind` for the server, as the planner is given it.
+fn last_of<B: AuthoritiesBench>(
+    bench: &mut B,
+    allocation: &AllocationId,
+    kind: CommandKind,
+) -> Option<Pending<OnJournal>> {
+    let snapshot = bench
+        .store()
+        .read(allocation)
+        .unwrap_or_else(|fault| panic!("read: {fault:?}"))
+        .unwrap_or_else(|| panic!("{allocation:?} is in the journal"));
+    snapshot.last.into_iter().find(|pending| pending.kind == kind)
 }
 
 const fn drained(unknown_effects: u32, export: Export) -> Fact {

@@ -10,8 +10,8 @@
 --   · `revision` is the version of the whole authority: every move takes the next one, from the revision its caller
 --     saw (compare-and-set), so of two callers who read the same revision one moves and the other is told `stale`;
 --   · the generation grows where the diagram grows it: when intake freezes, when the company's access is revoked,
---     when a handover is cancelled before that point, and when a restored server is resumed; a reservation under the
---     generation before is then refused by 0033's own fence;
+--     when a handover is cancelled before that point, when a return is called off before its reinstall, and when a
+--     restored server is resumed; a reservation under the generation before is then refused by 0033's own fence;
 --   · even the tables' owner, writing by hand, cannot take the revision back or change the stage or the generation
 --     without a new revision; an advance outside the diagram (`ops_advance`, 0033) takes a new revision too.
 -- The diagram itself is `ops_authority_edges()`, the same moves Rust Ops' machine is tested against
@@ -125,7 +125,7 @@ as $$
     ('draining', 'cancel', 'managed', 1::smallint),
     ('sealed', 'cancel', 'managed', 1::smallint),
     ('needs_review_draining', 'cancel', 'managed', 1::smallint),
-    ('restore_approved', 'cancel', 'self_managed', 0::smallint)
+    ('restore_approved', 'cancel', 'self_managed', 1::smallint)
 $$;
 
 -- ── every move, kept ─────────────────────────────────────────────────────────────

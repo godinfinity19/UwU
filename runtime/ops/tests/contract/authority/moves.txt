@@ -32,10 +32,11 @@ needs_review_customer_setup  resume_from_review      customer_setup             
 needs_review_rebuilding      resume_from_review      rebuilding                    0
 needs_review_verifying       resume_from_review      verifying                     0
 
-# A cancel before the irreversible point issues fresh authority, never the old one back; a restore is cancelled until
-# its reinstall is sent
+# A cancel before the irreversible point issues fresh authority, never the old one back. A restore's is the moment its
+# reinstall is sent: called off before it, the server stays its customer's under a new generation, so a command planned
+# for that return is refused and the next return starts its attempts again
 handover_requested           cancel                  managed                       1
 draining                     cancel                  managed                       1
 sealed                       cancel                  managed                       1
 needs_review_draining        cancel                  managed                       1
-restore_approved             cancel                  self_managed                  0
+restore_approved             cancel                  self_managed                  1

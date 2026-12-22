@@ -87,7 +87,8 @@ fn allowed(stage: Stage, event: Event) -> Option<(Stage, u64)> {
         (HandoverRequested | Sealed | NeedsReview(Cursor::Draining), Event::Cancel) => (Managed, 1),
         (Draining, Event::Cancel) => (Managed, 1),
         (SelfManaged, Event::ApproveRestore) => (RestoreApproved, 0),
-        (RestoreApproved, Event::Cancel) => (SelfManaged, 0),
+        // nothing was wiped: the customer keeps it, and a reinstall planned for this return is fenced out
+        (RestoreApproved, Event::Cancel) => (SelfManaged, 1),
         (RestoreApproved, Event::ReinstallSubmitted) => (Rebuilding, 0),
         (Rebuilding, Event::ReinstallVerified) => (Verifying, 0),
         (Rebuilding, Event::RebuildFailed) => (NeedsReview(Cursor::Rebuilding), 0),

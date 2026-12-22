@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CONTABO_API, CONTABO_TOKEN_URL, contaboHosting } from './adapter'
 
+/** Ubuntu 22.04, the image Contabo's reference names as its default: a server is ordered and reinstalled on the same one. */
+const UBUNTU_22_04 = 'afecbb85-e2fc-46f0-9684-b46b1faf00bb'
+
 /**
  * Tested at its boundary: a fake `fetch` plays Contabo's identity server and
  * its API. What is asserted is what the hosting port promises — results, never
@@ -91,7 +94,7 @@ describe('ordering a server', () => {
     const order = apiCalls()[0]
     expect(order?.url.pathname).toBe('/v1/compute/instances')
     expect(order?.init?.method).toBe('POST')
-    expect(sentBody(order)).toEqual({ productId: 'V153', region: 'EU', period: 1, displayName: 'acme-bakery', defaultUser: 'admin', userData: '#cloud-config\n' })
+    expect(sentBody(order)).toEqual({ productId: 'V153', region: 'EU', period: 1, displayName: 'acme-bakery', imageId: UBUNTU_22_04, defaultUser: 'admin', userData: '#cloud-config\n' })
   })
 
   it('sends no user data when there is none, and cuts a long name at Contabo’s limit', async () => {
@@ -181,6 +184,87 @@ describe('reading and ending a server', () => {
       const result = await provider.getServer('7')
       expect({ cancelDate, read: result.ok ? result.value.endsOn : result.error.kind }).toEqual({ cancelDate, read: 'malformed' })
     }
+  })
+})
+
+describe('installing a server anew', () => {
+  const REQUEST = '3f2b8c1e-5d4a-4b6f-9e7c-0a1b2c3d4e5f'
+  const reinstall = { requestId: REQUEST, cloudInit: '#cloud-config\n' }
+  const taken = (id: number) => json({ data: [{ tenantId: 'INT', customerId: '1', instanceId: id, createdDate: '2026-12-22T00:00:00Z' }] })
+
+  it('installs the system it orders servers on, as the ordinary user, under the name the reinstall was given', async () => {
+    contabo(() => taken(42))
+    expect(await provider.reinstallServer('42', reinstall)).toEqual({ ok: true, value: null })
+    const [call] = apiCalls()
+    expect(call?.url.pathname).toBe('/v1/compute/instances/42')
+    expect(call?.init?.method).toBe('PUT')
+    expect(header(call, 'x-request-id')).toBe(REQUEST)
+    expect(sentBody(call)).toEqual({ imageId: UBUNTU_22_04, defaultUser: 'admin', userData: '#cloud-config\n' })
+    expect(apiCalls()).toHaveLength(1)
+  })
+
+  it('sends no user data when there is none', async () => {
+    contabo(() => taken(42))
+    await provider.reinstallServer('42', { requestId: REQUEST })
+    expect(sentBody(apiCalls()[0])).not.toHaveProperty('userData')
+  })
+
+  it('refuses an id or a name it cannot send, before anything is sent', async () => {
+    contabo(() => taken(42))
+    for (const id of ['42/cancel', '', 'abc']) expect((await provider.reinstallServer(id, reinstall)).ok).toBe(false)
+    // a name Contabo could not be asked about later: not a version 4 UUID as it writes one
+    for (const requestId of ['', 'reinstall-1', REQUEST.toUpperCase(), '3f2b8c1e-5d4a-1b6f-9e7c-0a1b2c3d4e5f']) {
+      expect((await provider.reinstallServer('42', { ...reinstall, requestId })).ok).toBe(false)
+      expect((await provider.tookReinstall('42', requestId)).ok).toBe(false)
+    }
+    expect((await provider.tookReinstall('42?x=1', REQUEST)).ok).toBe(false)
+    expect(calls).toEqual([])
+  })
+
+  it('wipes once: whatever may have reached Contabo is unknown, never sent a second time, and a 4xx is refused', async () => {
+    const kindAfter = async (answer: () => Response) => {
+      calls = []
+      contabo(answer)
+      const result = await provider.reinstallServer('42', reinstall)
+      expect(apiCalls()).toHaveLength(1)
+      return result.ok ? 'taken' : result.error.kind
+    }
+    expect(
+      await kindAfter(() => {
+        throw new TypeError('fetch failed')
+      }),
+    ).toBe('unknown')
+    expect(await kindAfter(() => json({ message: 'Internal error' }, 500))).toBe('unknown')
+    expect(await kindAfter(() => json({ data: [] }))).toBe('unknown')
+    // an answer that names another server is no answer about this one
+    expect(await kindAfter(() => taken(43))).toBe('unknown')
+    expect(await kindAfter(() => json({ message: 'Instance is not reinstallable' }, 409))).toBe('rejected')
+  })
+
+  const entry = (over: Record<string, unknown> = {}) => ({ id: 7, action: 'UPDATED', instanceId: 42, requestId: REQUEST, ...over })
+
+  it('knows a reinstall was taken by its name in the server’s history', async () => {
+    contabo(() => json({ data: [entry({ id: 6, requestId: 'another-request' }), entry()] }))
+    expect(await provider.tookReinstall('42', REQUEST)).toEqual({ ok: true, value: true })
+    const asked = apiCalls()[0]
+    expect(asked?.init?.method).toBe('GET')
+    expect(asked?.url.pathname).toBe('/v1/compute/instances/audits')
+    expect(Object.fromEntries(asked?.url.searchParams ?? [])).toEqual({ instanceId: '42', requestId: REQUEST, page: '1', size: '10' })
+  })
+
+  it('takes no other entry for it, whatever Contabo’s filter let through', async () => {
+    contabo(() => json({ data: [entry({ requestId: 'another-request' }), entry({ instanceId: 43 })] }))
+    expect(await provider.tookReinstall('42', REQUEST)).toEqual({ ok: true, value: false })
+    contabo(() => json({ data: [] }))
+    expect(await provider.tookReinstall('42', REQUEST)).toEqual({ ok: true, value: false })
+  })
+
+  it('says it could not read the history, never that nothing is in it', async () => {
+    contabo(() => json({ message: 'Service unavailable' }, 503))
+    expect((await provider.tookReinstall('42', REQUEST)).ok).toBe(false)
+    contabo(() => json({ data: [{ id: 'seven' }] }))
+    const unread = await provider.tookReinstall('42', REQUEST)
+    expect(unread.ok ? null : unread.error.kind).toBe('malformed')
   })
 })
 

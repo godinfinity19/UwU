@@ -38,7 +38,7 @@ const FORBIDDEN_WITHOUT_BODY = 'HTTP 403';
 
 export type EngineRequest = {
   readonly url: string;
-  readonly method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   readonly headers: Readonly<Record<string, string>>;
   /** serialised as JSON when present */
   readonly body?: unknown;

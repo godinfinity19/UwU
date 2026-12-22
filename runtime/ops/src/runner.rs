@@ -336,27 +336,26 @@ impl Runner {
         };
         let ended = entry.desired.state == DesiredState::Ended;
         let faults = entry.faults;
-        let (due, fault, urgent) = match step {
+        let (due, urgent) = match step {
             Step::JournalDown(_)
             | Step::Sent {
                 written: Written::JournalDown(_),
                 ..
-            } => (Due::At(self.after_fault(now, now, faults)), true, false),
-            Step::ProviderDown { retry_at } => (Due::At(self.after_fault(now, *retry_at, faults)), true, false),
+            } => (Due::At(self.after_fault(now, now, faults)), false),
+            Step::ProviderDown { retry_at } => (Due::At(self.after_fault(now, *retry_at, faults)), false),
             Step::Occupied { until } | Step::Planned(Decision::WaitUntil { at: until }) => {
-                (Due::At(self.jittered(*until, until.since(now))), false, false)
+                (Due::At(self.jittered(*until, until.since(now))), false)
             }
-            Step::Planned(Decision::Converged) if ended => (Due::Retired, false, false),
+            Step::Planned(Decision::Converged) if ended => (Due::Retired, false),
             Step::Unadopted
             | Step::Planned(Decision::Converged | Decision::NeedsReview(_) | Decision::StaleGeneration { .. })
             | Step::Held {
                 reservation: Reservation::Unadopted,
                 ..
-            } => (
-                Due::At(self.jittered(now.after(self.pace.recheck_ms), self.pace.recheck_ms)),
-                false,
-                false,
-            ),
+            } => {
+                let recheck = self.pace.recheck_ms;
+                (Due::At(self.jittered(now.after(recheck), recheck)), false)
+            }
             Step::Held {
                 reservation: Reservation::Taken | Reservation::Busy,
                 ..
@@ -364,19 +363,19 @@ impl Runner {
             | Step::Sent {
                 written: Written::Fenced,
                 ..
-            } => (
-                Due::At(self.jittered(now.after(policy.first_wait_ms), policy.first_wait_ms)),
-                false,
-                false,
-            ),
+            } => {
+                let wait = policy.first_wait_ms;
+                (Due::At(self.jittered(now.after(wait), wait)), false)
+            }
             // what was written changes the plan: plan again at the next tick
             Step::Settled { .. }
             | Step::Sent {
                 written: Written::Yes, ..
             }
             | Step::Held { .. }
-            | Step::Planned(Decision::Send(_)) => (Due::At(now), false, true),
+            | Step::Planned(Decision::Send(_)) => (Due::At(now), true),
         };
+        let fault = step.is_fault();
         if let Some(entry) = self.entries.get_mut(allocation) {
             entry.due = due;
             entry.faults = if fault { faults.saturating_add(1) } else { 0 };

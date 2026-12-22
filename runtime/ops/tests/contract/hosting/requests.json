@@ -38,6 +38,32 @@
         "attempt": 20
       },
       "signature": "lR9V0gpwgRZTWLfMJiy7b3_tQqGgVy5y5qr_RqhybfYzVn3eljcaVzC_rbKHNjtteVEYEWqAXr9H68JO0T7pAw"
+    },
+    {
+      "name": "reinstall",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"reinstall\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":2}",
+      "command": {
+        "v": 1,
+        "command": "reinstall",
+        "allocation": "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13",
+        "generation": 3,
+        "attempt": 2
+      },
+      "signature": "UJDqRky0HzjpBBclMDGi8ob2j8Z5N3OiVVONZAcMnagspLlaBqkajOvXSWUaGGwEh7beEjyqriTyG4rf2H6CAQ"
+    },
+    {
+      "name": "outcome",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"outcome\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":2}",
+      "command": {
+        "v": 1,
+        "command": "outcome",
+        "allocation": "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13",
+        "generation": 3,
+        "attempt": 2
+      },
+      "signature": "YZyxcyCCLwabAlUUTlkhEWTe-Cjxp-36U4QIWHdn69e6pGpMSV4JNSO6iU80jyhnA29_cuzArKpXNoojyBL5Bg"
     }
   ],
   "refused": [
@@ -116,6 +142,27 @@
       "timestamp": "1766300000000",
       "body": "{\"v\":1,\"command\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3}",
       "signature": "wfF4fwxPC1Scygz9DDYKGWedl3H7ftCK07rDKK9f_OEwfVnotdpPkQzcIDvXTeUi5-ER4miUOzpopW-8ssZBDQ",
+      "why": "command"
+    },
+    {
+      "name": "reinstall-that-names-a-server",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"reinstall\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":2,\"reference\":\"9002\"}",
+      "signature": "7Fifst-TR05NtTNzNU5ut078_CR02-Cvpcj2RYSH_4q2AGxAPLKgFI81ziAkdwMidqhhM7SwrDP6ofvQG5MRAA",
+      "why": "command"
+    },
+    {
+      "name": "outcome-without-attempt",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"outcome\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3}",
+      "signature": "XrqP0vBvEQLLSYf5svk1THPJ0doPZYEojV-lkLrUzrPCRXjNEVosuz6aPbYbjmQDrAraIfIT9njCucr4c4JJDQ",
+      "why": "command"
+    },
+    {
+      "name": "outcome-that-names-a-server",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"outcome\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":2,\"reference\":\"9002\"}",
+      "signature": "Qe9dxCp2mx4XfEdfQU89g-eiVQL_i6g5XVnS3ljGJ3rwzwKwe1i8yGUkca3npc5RrQL2-k69XBWMr8CAUfZAAw",
       "why": "command"
     },
     {

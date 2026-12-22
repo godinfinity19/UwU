@@ -73,6 +73,7 @@ describe('the hosting door’s answers, as Rust Ops reads them', () => {
     const said = {
       accepted: ORDER_ANSWERS.accepted('9002'),
       refused: ORDER_ANSWERS.refused('stale'),
+      'refused-never-sent': ORDER_ANSWERS.refused('never-sent'),
       unknown: ORDER_ANSWERS.unknown,
     };
     expect(answers.order.valid.map((a) => a.name)).toEqual(Object.keys(said));

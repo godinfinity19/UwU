@@ -3,16 +3,17 @@ import 'server-only';
 import { z } from 'zod';
 
 import { contaboHosting } from '@/lib/contabo/adapter';
-import { contaboSettings, opsCommandKey } from '@/lib/env';
+import { contaboSettings, isReinstallOn, opsCommandKey } from '@/lib/env';
 import { UPLOAD_LIMITER } from '@/lib/guardrails/edge-limiter';
 import type { HostingError, HostingProvider } from '@/lib/hosting/port';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
 
-import { COMMAND_MAX_BYTES, HOSTING_WIRE, LOOKUP_ANSWERS, ORDER_ANSWERS, parseCommand, type OrderCommand, type Refusal } from './command';
+import { COMMAND_MAX_BYTES, HOSTING_WIRE, LOOKUP_ANSWERS, ORDER_ANSWERS, parseCommand, type OrderCommand, type OutcomeCommand, type Refusal } from './command';
 import { answered, failed, note, readKnock, shut, type DoorBounds } from './door';
 import { hideTokens, prepareHost } from './first-boot';
+import { reinstallName } from './request-name';
 import { checkSigned, openPublicKey, type PublicKey } from './signature';
 
 /**
@@ -24,7 +25,7 @@ import { checkSigned, openPublicKey, type PublicKey } from './signature';
  * is signed within the minute. An order passes its receipt (`ops_dispatch_once`, `0035`) before the provider is
  * called, so a command repeated, stale or unreserved calls nothing, and every answer after the receipt is a 200:
  * accepted, refused with nothing done, or unknown when the provider may have acted. The organisation, the product, the
- * region and the server to end come from the database, never from the request.
+ * region and the server to end or wipe come from the database, never from the request.
  */
 
 /**
@@ -92,7 +93,8 @@ export async function answerHostingCommand(request: Request, nowMs: number = Dat
     console.warn('[ops.hosting] a signed body is not a version 1 command');
     return failed(400, 'command');
   }
-  return command.command === 'lookup' ? answerLookup(command.allocation) : answerOrder(command);
+  if (command.command === 'lookup') return answerLookup(command.allocation);
+  return command.command === 'outcome' ? answerOutcome(command) : answerOrder(command);
 }
 
 /* ── a lookup ────────────────────────────────────────────────────────────── */
@@ -105,11 +107,10 @@ async function answerLookup(allocation: string): Promise<Response> {
     console.warn(`[ops.hosting] ${allocation}:lookup names no allocation`);
     return failed(400, 'allocation');
   }
-  const record = await recordOf(org.value, allocation);
-  const provider = record.ok ? providerFor(record.value) : record;
-  if (!provider.ok) return lookupFailed(allocation, 503, provider.why);
+  const provider = await providerOf(org.value, allocation);
+  if (!provider.ok) return askFailed('lookup', allocation, 503, provider.why);
   const found = await provider.value.findServer(nameOf(allocation));
-  if (!found.ok) return lookupFailed(allocation, 502, refusalOf(found.error), detailOf(found.error));
+  if (!found.ok) return askFailed('lookup', allocation, 502, refusalOf(found.error), detailOf(found.error));
   const held = found.value;
   if (held.kind === 'one') {
     const { providerId, status, endsOn } = held.server;
@@ -120,9 +121,10 @@ async function answerLookup(allocation: string): Promise<Response> {
   return answered(held.kind === 'several' ? LOOKUP_ANSWERS.several : LOOKUP_ANSWERS.nothing);
 }
 
-function lookupFailed(allocation: string, status: number, why: Refusal, detail?: string): Response {
-  const line = `[ops.hosting] ${allocation}:lookup failed ${why}${detail ? `: ${detail}` : ''}`;
-  reportServerTrouble('ops.hosting', line, 'error', { command: 'lookup', answer: 'failed', why });
+/** An ask that could not be finished: an error, so nothing is read from it. */
+function askFailed(ask: 'lookup' | 'outcome', allocation: string, status: number, why: Refusal, detail?: string): Response {
+  const line = `[ops.hosting] ${allocation}:${ask} failed ${why}${detail ? `: ${detail}` : ''}`;
+  reportServerTrouble('ops.hosting', line, 'error', { command: ask, answer: 'failed', why });
   return failed(status, why);
 }
 
@@ -135,15 +137,78 @@ async function organisationOf(allocation: string): Promise<Held<string | null>> 
   return { ok: true, value: data?.org_id ?? null };
 }
 
+/* ── what became of a reinstall ──────────────────────────────────────────── */
+
+/**
+ * What became of a reinstall whose answer was lost. No receipt means it never reached the provider, and never will: one
+ * is given only to a reservation, and this intent is past that. Otherwise the provider's own record of the server says,
+ * by the reinstall's name: held there, it was taken; not there, it is still unknown, since the record may be behind.
+ */
+async function answerOutcome(command: OutcomeCommand): Promise<Response> {
+  const { allocation, generation, attempt } = command;
+  const said = (answer: string): void => note(`[ops.hosting] ${allocation}:${generation}:outcome#${attempt} ${answer}`);
+  const org = await organisationOf(allocation);
+  if (!org.ok) return failed(503, org.why);
+  const sending = org.value === null ? null : await sendingOf(org.value, command);
+  if (sending && !sending.ok) return askFailed('outcome', allocation, 503, sending.why);
+  if (org.value === null || !sending?.value) {
+    console.warn(`[ops.hosting] ${allocation}:${generation}:outcome#${attempt} names no reinstall`);
+    return failed(400, 'intent');
+  }
+  if (sending.value === 'reserved') {
+    said('unknown reserved');
+    return answered(ORDER_ANSWERS.unknown);
+  }
+  if (sending.value === 'never-sent') {
+    said('refused never-sent');
+    return answered(ORDER_ANSWERS.refused('never-sent'));
+  }
+  const provider = await providerOf(org.value, allocation);
+  if (!provider.ok) return askFailed('outcome', allocation, 503, provider.why);
+  const ordered = await orderedServer(org.value, allocation);
+  if (!ordered.ok) return askFailed('outcome', allocation, 503, ordered.why);
+  const taken = await provider.value.tookReinstall(ordered.value, await reinstallName(allocation, generation, attempt));
+  if (!taken.ok) return askFailed('outcome', allocation, 502, refusalOf(taken.error), detailOf(taken.error));
+  said(taken.value ? `accepted ${ordered.value}` : 'unknown not in the provider’s record');
+  return answered(taken.value ? ORDER_ANSWERS.accepted(ordered.value) : ORDER_ANSWERS.unknown);
+}
+
+/**
+ * How far the reinstall of a command got, in `org`: still reserved, sent on its receipt, or never sent; null when the
+ * journal holds none. The intent is read before its receipt: one read past its reservation can be given none after.
+ */
+async function sendingOf(org: string, { allocation, generation, attempt }: OutcomeCommand): Promise<Held<'reserved' | 'sent' | 'never-sent' | null>> {
+  const admin = createSupabaseAdminClient();
+  const intent = await admin
+    .from('ops_intents')
+    .select('id, outcome')
+    .eq('org_id', org)
+    .eq('server_id', allocation)
+    .eq('generation', generation)
+    .eq('kind', 'reinstall')
+    .eq('attempt', attempt)
+    .maybeSingle();
+  if (intent.error) return unread('ops_intents', intent.error);
+  if (!intent.data) return { ok: true, value: null };
+  if (intent.data.outcome === 'reserved') return { ok: true, value: 'reserved' };
+  const receipt = await admin.from('ops_dispatches').select('intent_id').eq('org_id', org).eq('intent_id', intent.data.id).maybeSingle();
+  if (receipt.error) return unread('ops_dispatches', receipt.error);
+  return { ok: true, value: receipt.data ? 'sent' : 'never-sent' };
+}
+
 /* ── an order ────────────────────────────────────────────────────────────── */
 
-/** A create or a cancel: its receipt first, then its record in the receipt's organisation, then the provider. */
+/** A create, a cancel or a reinstall: its receipt first, then its record in the receipt's organisation, then the provider. */
 async function answerOrder(command: OrderCommand): Promise<Response> {
-  const receipt = await receiptOf(command);
-  const outcome = receipt.verdict === 'dispatch' ? await carry(command, receipt.org) : passedOver(receipt);
+  const outcome = command.command === 'reinstall' && !isReinstallOn() ? refused('reinstall-off') : await order(command);
   tell(command, outcome);
   if (outcome.answer === 'accepted') return answered(ORDER_ANSWERS.accepted(outcome.reference));
   return answered(outcome.answer === 'refused' ? ORDER_ANSWERS.refused(outcome.why) : ORDER_ANSWERS.unknown);
+}
+
+async function order(command: OrderCommand): Promise<Outcome> {
+  const receipt = await receiptOf(command);
+  return receipt.verdict === 'dispatch' ? carry(command, receipt.org) : passedOver(receipt);
 }
 
 const receiptSchema = z.tuple([z.object({ verdict: z.enum(['dispatch', 'repeat', 'stale', 'unreserved']), org_id: z.string().nullable() })]);
@@ -187,7 +252,14 @@ async function carry(command: OrderCommand, org: string): Promise<Outcome> {
   if (!record.ok) return refused(record.why);
   const provider = providerFor(record.value);
   if (!provider.ok) return refused(provider.why);
-  return command.command === 'create' ? create(provider.value, record.value, command) : cancel(provider.value, org, command.allocation);
+  switch (command.command) {
+    case 'create':
+      return create(provider.value, record.value, command);
+    case 'cancel':
+      return cancel(provider.value, org, command.allocation);
+    case 'reinstall':
+      return reinstall(provider.value, org, command);
+  }
 }
 
 /**
@@ -213,6 +285,24 @@ async function cancel(provider: HostingProvider, org: string, allocation: string
   if (!ordered.ok) return refused(ordered.why);
   const ended = await provider.cancelServer(ordered.value);
   return ended.ok ? accepted(ordered.value) : wrote(ended.error);
+}
+
+/**
+ * A reinstall wipes the server the journal's accepted create named, and only while the provider holds that one, and it
+ * alone, under the allocation's name: the act cannot be taken back, so two records name its server, never one. It
+ * carries the way in of the server's next agent, and without one it is not sent, since nobody could enter what is left.
+ */
+async function reinstall(provider: HostingProvider, org: string, { allocation, generation, attempt }: OrderCommand): Promise<Outcome> {
+  const ordered = await orderedServer(org, allocation);
+  if (!ordered.ok) return refused(ordered.why);
+  const found = await provider.findServer(nameOf(allocation));
+  if (!found.ok) return refused(refusalOf(found.error), detailOf(found.error));
+  if (found.value.kind !== 'one' || found.value.server.providerId !== ordered.value) return refused('mismatch');
+  const host = await prepareHost(allocation, generation);
+  if (!host.ok) return refused(host.why, host.detail);
+  if (!host.data.cloudInit) return refused('agent-unset');
+  const sent = await provider.reinstallServer(ordered.value, { requestId: await reinstallName(allocation, generation, attempt), cloudInit: host.data.cloudInit });
+  return sent.ok ? accepted(ordered.value) : wrote(sent.error);
 }
 
 /** A write the provider did not finish: unknown when it may have acted (the port's own word), refused otherwise. */
@@ -252,6 +342,12 @@ async function recordOf(org: string, allocation: string): Promise<Held<ServerRec
   const { data, error } = await admin.from('managed_servers').select('provider, region, plan').eq('org_id', org).eq('id', allocation).maybeSingle();
   if (error) return unread('managed_servers', error);
   return data ? { ok: true, value: data } : { ok: false, why: 'no-server' };
+}
+
+/** The adapter of the provider `allocation` stands at, by its record in `org`. */
+async function providerOf(org: string, allocation: string): Promise<Held<HostingProvider>> {
+  const record = await recordOf(org, allocation);
+  return record.ok ? providerFor(record.value) : record;
 }
 
 /** The adapter of a record's provider, on the credentials the Worker holds. */

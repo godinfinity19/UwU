@@ -4,8 +4,8 @@
 //! Pure: each step that does the work (freezing intake, revoking access, reinstalling) reports what it achieved as an
 //! event, and `apply` answers the next authority or why not. A transition the plan's diagram does not draw is refused.
 //! The generation, the fencing token `ops_intents` checks, only grows: when intake freezes, when the company's access is
-//! revoked, when a handover is cancelled, and when a restored server is resumed. Nothing a host does on its own (a
-//! reboot, a logout, a deleted agent, an outage of ours) moves the authority.
+//! revoked, when a handover or a restore is cancelled, and when a restored server is resumed. Nothing a host does on
+//! its own (a reboot, a logout, a deleted agent, an outage of ours) moves the authority.
 //!
 //! The journal keeps where each server stands, in the words `Stage::as_str` and `Event::recorded_as` give, and its door
 //! (`ops_move`, migration 0039) moves a server along the same diagram, read by both suites from
@@ -311,13 +311,15 @@ fn advance(stage: Stage, event: Event) -> Result<(Stage, u64), Refusal> {
     Ok(next)
 }
 
-/// Before the irreversible point a cancel issues fresh authority, never the old one back; after it, none.
+/// Before the irreversible point a cancel issues fresh authority, never the old one back; after it, none. A restore's
+/// irreversible point is its reinstall: cancelled before it, the server stays its customer's, and a reinstall planned
+/// for that return is refused under the generation it names.
 fn cancel(stage: Stage) -> Result<(Stage, u64), Refusal> {
     match stage {
         Stage::HandoverRequested | Stage::Draining | Stage::Sealed | Stage::NeedsReview(Cursor::Draining) => {
             Ok((Stage::Managed, 1))
         }
-        Stage::RestoreApproved => Ok((Stage::SelfManaged, 0)),
+        Stage::RestoreApproved => Ok((Stage::SelfManaged, 1)),
         Stage::Managed => Err(Refusal::OutOfOrder),
         Stage::CustomerSetup
         | Stage::SelfManaged

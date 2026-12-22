@@ -2,7 +2,8 @@
 //! `uwu_ops`, which may do nothing else, the runner's work list, the desired states of migration `0036` (ADR-191),
 //! which that role only reads, and who holds each server (migration `0039`, ADR-197): read, and moved through `ops_move`
 //! once the machine allows the move, with what the product reported of its part of a handover (migration `0042`,
-//! ADR-198), which that role only reads too.
+//! ADR-198), which that role only reads too. A server's reinstall is reserved, and its moves on either side of it held,
+//! by migration `0048` (ADR-209).
 //!
 //! The port stays synchronous, since the controller takes one step at a time: the journal owns a runtime for its one
 //! connection and blocks on each call, so it answers a caller on an async runtime's thread with a refusal instead.
@@ -377,6 +378,7 @@ where
             "taken" => Ok(Reservation::Taken),
             "busy" => Ok(Reservation::Busy),
             "done" => Ok(Reservation::Done),
+            "held" => Ok(Reservation::Held),
             "stale" => Ok(Reservation::Stale),
             "unadopted" => Ok(Reservation::Unadopted),
             _ => Err(UNREADABLE),
@@ -461,6 +463,8 @@ where
             "stale" => Ok(AuthorityMoved::Stale),
             "unadopted" => Ok(AuthorityMoved::Unadopted),
             "unsettled" => Ok(AuthorityMoved::Unsettled),
+            "sent" => Ok(AuthorityMoved::ReinstallSent),
+            "unsent" => Ok(AuthorityMoved::ReinstallUnsent),
             "unreported" => Ok(AuthorityMoved::Unreported),
             _ => Err(UNREADABLE),
         }
@@ -687,7 +691,7 @@ fn column<'a, V: FromSql<'a>>(row: &'a Row, index: usize) -> Result<V, JournalFa
 }
 
 fn kind_of(word: &str) -> Result<CommandKind, JournalFault> {
-    [CommandKind::Create, CommandKind::Cancel]
+    CommandKind::ALL
         .into_iter()
         .find(|kind| kind.as_str() == word)
         .ok_or(UNREADABLE)

@@ -6,8 +6,8 @@ mod retire;
 use retire::retire;
 use uwu_ops::{
     reconcile, AllocationId, Answer, At, CommandKind, Controller, Decision, Desired, DesiredState, FakeProvider,
-    Faults, Generation, Holder, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal, OnJournal, Policy,
-    Provider, ProviderRef, Reservation, ReviewReason, ServerStatus, Settle, Snapshot, Step, Ticket, Unanswered,
+    Faults, Generation, Holder, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal, OnJournal, Outcome,
+    Policy, Provider, ProviderRef, Reservation, ReviewReason, ServerStatus, Settle, Snapshot, Step, Ticket, Unanswered,
     Unreachable, Written,
 };
 
@@ -89,6 +89,14 @@ fn cancel(attempt: u32) -> Intent {
     }
 }
 
+/// A command found done at the provider and written so.
+fn settled(intent: Intent) -> Step {
+    Step::Settled {
+        intent,
+        outcome: Outcome::Accepted,
+    }
+}
+
 const ALWAYS: u32 = 1_000;
 
 #[test]
@@ -132,7 +140,7 @@ fn finds_an_order_whose_answer_was_lost_instead_of_ordering_again() {
         }
     ));
     rig.provider.set_faults(Faults::default());
-    assert_eq!(rig.step(&a, DesiredState::Running), Step::Settled { intent: create(1) });
+    assert_eq!(rig.step(&a, DesiredState::Running), settled(create(1)));
     assert_eq!(rig.provider.orders(&server()), 1);
 }
 
@@ -181,7 +189,7 @@ fn takes_over_a_command_whose_holder_outlived_its_lease() {
     ));
     rig.provider.set_faults(Faults::default());
     let next = rig.step(&controller("ops-b"), DesiredState::Running);
-    assert_eq!(next, Step::Settled { intent: create(1) });
+    assert_eq!(next, settled(create(1)));
     assert_eq!(rig.provider.orders(&server()), 1);
 }
 
@@ -198,7 +206,7 @@ fn takes_over_once_the_journal_says_the_lease_ended_though_this_clock_runs_behin
     rig.clock.advance(controller("ops-a").lease_ms);
     let behind = rig.clock.now_ms() - HOUR;
     let next = rig.step_at(&controller("ops-b"), DesiredState::Running, behind);
-    assert_eq!(next, Step::Settled { intent: create(1) });
+    assert_eq!(next, settled(create(1)));
 }
 
 #[test]
@@ -313,7 +321,7 @@ fn settles_a_cancel_whose_answer_was_lost_once_the_provider_names_the_day_it_end
         ..Faults::default()
     });
     assert!(matches!(sent, Step::Sent { answer: Answer::Lost, ref intent, .. } if *intent == cancel(1)));
-    assert_eq!(rig.step(&a, DesiredState::Ended), Step::Settled { intent: cancel(1) });
+    assert_eq!(rig.step(&a, DesiredState::Ended), settled(cancel(1)));
     assert_eq!(rig.step(&a, DesiredState::Ended), Step::Planned(Decision::Converged));
     assert_eq!(rig.provider.orders(&server()), 1);
 }
@@ -420,6 +428,10 @@ impl Provider for TwoServers {
     fn send(&mut self, _: &Intent) -> Answer {
         self.sent += 1;
         Answer::Refused
+    }
+
+    fn outcome(&mut self, _: &Intent) -> Result<Answer, Unreachable> {
+        Err(Unreachable)
     }
 }
 

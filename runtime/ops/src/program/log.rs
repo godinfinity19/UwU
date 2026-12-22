@@ -1,6 +1,7 @@
 //! The program's log: one JSON line for each thing it does, in the words the journal and the door use.
 
 mod handover;
+mod restore;
 
 use std::io::{self, Write};
 
@@ -13,7 +14,7 @@ use crate::plan::{Decision, ReviewReason};
 use crate::provider::Answer;
 use crate::reconcile::{Step, Written};
 use crate::runner::{Stepped, Stop, Tick};
-use crate::state::{DesiredState, Intent};
+use crate::state::{Desired, DesiredState, Intent, Outcome};
 
 /// The program's lines: one JSON object a line, its fields in name order, written whole and flushed. A line that cannot
 /// be written ends the turn, and the program with it, since a runner whose steps nobody can read must not go on.
@@ -58,7 +59,8 @@ impl<W: Write> Log<W> {
     }
 
     pub(super) fn step(&mut self, tick: u64, stepped: &Stepped) -> io::Result<()> {
-        let mut fields = step_fields(stepped);
+        let mut fields = Vec::from(desired_fields(&stepped.desired));
+        fields.extend(step_fields(&stepped.step));
         fields.push(("tick", tick.into()));
         self.line(stepped.at, "step", fields)
     }
@@ -94,22 +96,23 @@ impl<W: Write> Log<W> {
     }
 }
 
-/// What a step did, in the words the journal and the door use.
-fn step_fields(stepped: &Stepped) -> Vec<(&'static str, Value)> {
-    let desired = &stepped.desired;
-    let mut fields: Vec<(&'static str, Value)> = vec![
+/// The desired state a step served.
+fn desired_fields(desired: &Desired) -> [(&'static str, Value); 3] {
+    let state = match desired.state {
+        DesiredState::Running => "running",
+        DesiredState::Ended => "ended",
+    };
+    [
         ("allocation", desired.allocation.0.as_str().into()),
         ("generation", desired.generation.0.into()),
-        (
-            "desired",
-            match desired.state {
-                DesiredState::Running => "running",
-                DesiredState::Ended => "ended",
-            }
-            .into(),
-        ),
-    ];
-    match &stepped.step {
+        ("desired", state.into()),
+    ]
+}
+
+/// What a step did, in the words the journal and the door use.
+fn step_fields(step: &Step) -> Vec<(&'static str, Value)> {
+    let mut fields: Vec<(&'static str, Value)> = Vec::new();
+    match step {
         Step::Unadopted => fields.push(("step", "unadopted".into())),
         Step::JournalDown(fault) => {
             fields.push(("step", "journal_down".into()));
@@ -119,9 +122,10 @@ fn step_fields(stepped: &Stepped) -> Vec<(&'static str, Value)> {
             fields.extend([("step", "provider_down".into()), ("retry_at", retry_at.ms().into())]);
         }
         Step::Occupied { until } => fields.extend([("step", "occupied".into()), ("until", until.ms().into())]),
-        Step::Settled { intent } => {
+        Step::Settled { intent, outcome } => {
             fields.push(("step", "settled".into()));
             fields.extend(intent_fields(intent));
+            fields.push(("outcome", outcome_word(*outcome).into()));
         }
         Step::Planned(decision) => {
             fields.push(("step", "planned".into()));
@@ -214,6 +218,14 @@ fn cause_word(why: Unanswered) -> &'static str {
 }
 
 /// The intent's name, which traces carry (`allocation:generation:kind#attempt`), and its parts.
+fn outcome_word(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::Accepted => "accepted",
+        Outcome::Refused => "refused",
+        Outcome::Unknown => "unknown",
+    }
+}
+
 fn intent_fields(intent: &Intent) -> [(&'static str, Value); 3] {
     [
         ("intent", intent.to_string().into()),
@@ -258,6 +270,7 @@ fn reservation_word(reservation: Reservation) -> &'static str {
         Reservation::Taken => "taken",
         Reservation::Busy => "busy",
         Reservation::Done => "done",
+        Reservation::Held => "held",
         Reservation::Stale => "stale",
         Reservation::Unadopted => "unadopted",
     }
@@ -267,14 +280,14 @@ fn reservation_word(reservation: Reservation) -> &'static str {
 mod tests {
     use serde_json::{json, Value};
 
-    use super::{step_fields, Log, Stepped};
+    use super::{desired_fields, step_fields, Log, Stepped};
     use crate::clock::At;
     use crate::journal::{DatabaseCode, JournalFault, Reservation, Unanswered};
     use crate::plan::{Decision, ReviewReason};
     use crate::provider::{Answer, ProviderRef};
     use crate::reconcile::{Step, Written};
     use crate::runner::{Stop, Tick};
-    use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
+    use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent, Outcome};
 
     const REFUSED: &str = "the journal refused a value outside its rules";
 
@@ -302,8 +315,9 @@ mod tests {
             step,
         };
         Value::Object(
-            step_fields(&stepped)
+            Vec::from(desired_fields(&stepped.desired))
                 .into_iter()
+                .chain(step_fields(&stepped.step))
                 .map(|(name, value)| (name.to_owned(), value))
                 .collect(),
         )
@@ -339,8 +353,11 @@ mod tests {
                 json!({"step": "occupied", "until": 8}),
             ),
             (
-                Step::Settled { intent: cancel.clone() },
-                json!({"step": "settled", "intent": "a-1:3:cancel#2", "kind": "cancel", "attempt": 2}),
+                Step::Settled {
+                    intent: cancel.clone(),
+                    outcome: Outcome::Accepted,
+                },
+                json!({"step": "settled", "intent": "a-1:3:cancel#2", "kind": "cancel", "attempt": 2, "outcome": "accepted"}),
             ),
             (
                 Step::Planned(Decision::Converged),
@@ -489,6 +506,7 @@ mod tests {
             (Reservation::Taken, "taken"),
             (Reservation::Busy, "busy"),
             (Reservation::Done, "done"),
+            (Reservation::Held, "held"),
             (Reservation::Stale, "stale"),
             (Reservation::Unadopted, "unadopted"),
             (

@@ -10,7 +10,7 @@ use super::{fault_fields, stop_fields, Log};
 use crate::authority::{Event, Refusal};
 use crate::clock::{At, OnController};
 use crate::handover::{next, Conducted, HandoverStep, HandoverTick, Next};
-use crate::journal::AuthorityMoved;
+use crate::journal::{AuthorityMoved, Handover};
 
 impl<W: Write> Log<W> {
     /// A move the conductor asked of a server, as its round read the server, and the journal's answer or why there was
@@ -54,12 +54,7 @@ impl<W: Write> Log<W> {
 /// asked nothing.
 fn handover_fields(stepped: &HandoverStep) -> Option<Vec<(&'static str, Value)>> {
     let handover = &stepped.handover;
-    let mut fields: Vec<(&'static str, Value)> = vec![
-        ("allocation", handover.allocation.0.as_str().into()),
-        ("stage", handover.authority.stage.as_str().into()),
-        ("generation", handover.authority.generation.0.into()),
-        ("revision", handover.authority.revision.into()),
-    ];
+    let mut fields = server_fields(handover);
     match stepped.step {
         Ok(Conducted::Waits(_)) => return None,
         Ok(Conducted::Asked(event, moved)) => {
@@ -79,8 +74,18 @@ fn handover_fields(stepped: &HandoverStep) -> Option<Vec<(&'static str, Value)>>
     Some(fields)
 }
 
+/// The server as its round read it.
+pub(super) fn server_fields(handover: &Handover) -> Vec<(&'static str, Value)> {
+    vec![
+        ("allocation", handover.allocation.0.as_str().into()),
+        ("stage", handover.authority.stage.as_str().into()),
+        ("generation", handover.authority.generation.0.into()),
+        ("revision", handover.authority.revision.into()),
+    ]
+}
+
 /// The move by the word the journal records it under (`ops_authority_moves.event`), and what a drain reported.
-fn move_fields(event: Event) -> Vec<(&'static str, Value)> {
+pub(super) fn move_fields(event: Event) -> Vec<(&'static str, Value)> {
     let mut fields = vec![("move", event.recorded_as().into())];
     if let Event::Drained {
         unknown_effects,
@@ -97,7 +102,7 @@ fn move_fields(event: Event) -> Vec<(&'static str, Value)> {
 
 /// The journal's answer in its door's words (`ops_move`), or the machine's when it refused before the door: where a
 /// move took the server, and why a refusal refused.
-fn answer_fields(moved: AuthorityMoved) -> Vec<(&'static str, Value)> {
+pub(super) fn answer_fields(moved: AuthorityMoved) -> Vec<(&'static str, Value)> {
     match moved {
         AuthorityMoved::Moved(after) => vec![
             ("answer", "moved".into()),
@@ -109,6 +114,8 @@ fn answer_fields(moved: AuthorityMoved) -> Vec<(&'static str, Value)> {
         AuthorityMoved::Stale => vec![("answer", "stale".into())],
         AuthorityMoved::Unadopted => vec![("answer", "unadopted".into())],
         AuthorityMoved::Unsettled => vec![("answer", "unsettled".into())],
+        AuthorityMoved::ReinstallSent => vec![("answer", "sent".into())],
+        AuthorityMoved::ReinstallUnsent => vec![("answer", "unsent".into())],
         AuthorityMoved::Unreported => vec![("answer", "unreported".into())],
         AuthorityMoved::Refused(refusal) => {
             vec![("answer", "refused".into()), ("refusal", refusal_word(refusal).into())]
@@ -194,6 +201,8 @@ mod tests {
             (AuthorityMoved::Stale, json!({"answer": "stale", "to": null})),
             (AuthorityMoved::Unadopted, json!({"answer": "unadopted"})),
             (AuthorityMoved::Unsettled, json!({"answer": "unsettled"})),
+            (AuthorityMoved::ReinstallSent, json!({"answer": "sent"})),
+            (AuthorityMoved::ReinstallUnsent, json!({"answer": "unsent"})),
             (AuthorityMoved::Unreported, json!({"answer": "unreported"})),
             (
                 AuthorityMoved::Refused(Refusal::OutOfOrder),
