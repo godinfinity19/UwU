@@ -383,6 +383,34 @@ describe('the product’s report that a server is drained', () => {
     expect(await drained(server, 0)).toMatchObject({ ok: true })
   })
 
+  it('is timed from the moment the drain began, and from the start again once a person sent it back (ADR-200)', async () => {
+    const { server } = await draining()
+    /** How long the server has been draining, as the product's server reads it. */
+    const drainingFor = async (): Promise<number | undefined> =>
+      (
+        await serve(() =>
+          db.query<{ seconds: number }>(
+            `select extract(epoch from now() - moved_at)::int as seconds from public.ops_allocations where server_id = $1 and stage = 'draining'`,
+            [server],
+          ),
+        )
+      ).rows[0]?.seconds
+    const longAgo = () =>
+      db.exec(`set session_replication_role = replica;
+        update public.ops_allocations set moved_at = now() - interval '7 hours' where server_id = '${server}';
+        set session_replication_role = origin`)
+    expect(await drainingFor()).toBe(0)
+    await longAgo()
+    expect(await drainingFor()).toBe(7 * 3600)
+
+    await drained(server, 2)
+    await ops(() => db.query(`select public.ops_move($1, 2, 'drained', 'needs_review_draining')`, [server]))
+    expect(await drainingFor()).toBeUndefined()
+    await longAgo()
+    await ops(() => db.query(`select public.ops_move($1, 3, 'resume_from_review', 'draining')`, [server]))
+    expect(await drainingFor()).toBe(0)
+  })
+
   it('with no count at all is still refused by the report’s own shape', async () => {
     const { server, marked, silent } = await draining()
     expect(await drained(server, null)).toMatchObject({ ok: false, code: INVALID_PARAMETER })

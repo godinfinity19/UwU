@@ -161,8 +161,8 @@ async function sendClaimed(row: Scheduled, nowMs: number): Promise<PublishOutcom
 
 /**
  * A due publication its server's lease was not given for (ADR-199), sent back to wait with nothing sent. While the
- * server is being handed over it waits an hour at a time, however often: the handover may be called off, and one that
- * goes through ends what waits on its server. A journal that could not answer is asked again once.
+ * server is being handed over it waits an hour at a time, however often: the handover may be called off. A journal that
+ * could not answer is asked again once.
  */
 async function waitForServer(row: Scheduled, why: MessageKey, nowMs: number): Promise<boolean> {
   if (why === HANDOVER) return waitAgain(row, { why, waitedBefore: false, retryAt: nowMs + WAIT_HANDOVER_MS }, nowMs);

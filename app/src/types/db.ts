@@ -417,10 +417,36 @@ export type OpsDispatchVerdict = 'dispatch' | 'repeat' | 'stale' | 'unreserved'
 /** Whether a start of work on a managed server may go, and what its lease's end found (migration 0043, ADR-199). */
 export type OpsStartVerdict = 'open' | 'held' | 'unadopted'
 export type OpsStartEnd = 'closed' | 'missing'
+export type OpsStartKind = 'run' | 'publication' | 'change'
+
+/** A start's lease: on its way until `expires_at`, and nobody's to know after it (`unknown_at` when its door said so) */
+export type OpsStartRow = {
+  id: string
+  server_id: string
+  org_id: string
+  generation: number
+  kind: OpsStartKind
+  opened_at: string
+  expires_at: string
+  unknown_at: string | null
+}
 
 /** What the product reports of its part of a server's handover (migration 0042), and the journal's word for it (0043). */
 export type OpsFact = 'intake_frozen' | 'drained'
 export type OpsReportVerdict = 'written' | 'starting' | 'stale' | 'unadopted'
+/** Whether what a server's owner takes away was verified, given up in writing, or is not there yet. */
+export type OpsExport = 'verified' | 'waived' | 'missing'
+
+/** One fact at one revision of a server; the last two are a drain's alone */
+export type OpsReportRow = {
+  server_id: string
+  org_id: string
+  revision: number
+  fact: OpsFact
+  unknown_effects: number | null
+  export: OpsExport | null
+  reported_at: string
+}
 
 // Shape matches supabase-js generated types (Relationships is required for the
 // client to infer Row types instead of falling back to `any`).
@@ -454,6 +480,8 @@ export type Database = {
       grant_events: Table<GrantEventRow>
       ops_allocations: Table<OpsAllocationRow>
       ops_intents: Table<OpsIntentRow>
+      ops_starts: Table<OpsStartRow>
+      ops_reports: Table<OpsReportRow>
       clips: Table<ClipFileRow>
     }
     Views: Record<string, never>
@@ -470,7 +498,7 @@ export type Database = {
       }
       /** a start of work on a managed server, allowed under its door's own ticket or held — see 0043 */
       ops_start_open: {
-        Args: { p_ticket: string; p_server: string; p_org: string; p_kind: 'run' | 'publication' | 'change' }
+        Args: { p_ticket: string; p_server: string; p_org: string; p_kind: OpsStartKind }
         Returns: OpsStartVerdict
       }
       /** that start's lease let go once it is known what came of it, or kept as unknown — see 0043 */
@@ -486,7 +514,7 @@ export type Database = {
           p_seen: number
           p_fact: OpsFact
           p_unknown: number | null
-          p_export: 'verified' | 'waived' | 'missing' | null
+          p_export: OpsExport | null
         }
         Returns: OpsReportVerdict
       }

@@ -8,6 +8,7 @@ import { isStartFenceOn } from '@/lib/env';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
+import type { OpsStartKind } from '@/types/db';
 
 /**
  * ── The start fence (ADR-199): one lease around every start of work on a managed server ──
@@ -24,7 +25,7 @@ import { IDEMPOTENT } from '@/lib/supabase/fetch';
  */
 
 /** What a door starts, named by where to look when its answer never came: the engine's runs, the platform, the workflow. */
-export type StartKind = 'run' | 'publication' | 'change';
+export type StartKind = OpsStartKind;
 export type StartOn = { readonly orgId: string; readonly connectionId: string; readonly kind: StartKind };
 /** What a start came to, and whether it is known if the engine took it: its work's own row is kept, or it was refused. */
 export type Ended<T> = { readonly answer: T; readonly known: boolean };
