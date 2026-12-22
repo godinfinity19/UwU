@@ -22768,3 +22768,78 @@ entries:
     evidence: >-
       ISSUES ME-323.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · A server that comes back is wiped by one command
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The provider's request carries an id made from the journal's intent, and a lost answer is settled by looking for
+      that id in the provider's own history of the server. Not found stays unknown, for good if need be.
+    why: >-
+      A reinstall cannot be taken back. A server that was wiped and one that was not are both running, so its status
+      proves nothing, and a second send could wipe a server the company had already set up.
+    evidence: >-
+      2ddc822; ADR-209 points 2 and 3; reinstallName in app/src/lib/ops/request-name.ts; settle_open in
+      runtime/ops/src/restore.rs.
+  - kind: decision
+    what: >-
+      A return called off grows the generation, which changed one edge of 0039 before it was applied anywhere.
+    why: >-
+      The plan says a cancellation issues fresh authority. Without it a command reserved before the call-off stayed
+      valid for the next approval, with its attempts already spent.
+    evidence: >-
+      moves.txt, ops_authority_edges() and the Rust machine agree in both suites; race case V in
+      scripts/sql-race/ops-journal.sh.
+  - kind: decision
+    what: >-
+      The returning servers have a lane of their own in uwu-ops, five steps a minute at most, and a server that can say
+      nothing new is passed over without spending a step.
+    why: >-
+      A handover's move needs only the journal, and must go on while the door is down or the clocks differ. A page of
+      servers that only wait would otherwise hold back one that can move (ME-317).
+    evidence: >-
+      runtime/ops/src/rounds.rs; "reads_on_past_a_whole_page_of_servers_that_can_only_wait" in
+      runtime/ops/tests/restorer.rs; the door's 120 a minute held in tests/program.rs.
+  - kind: rejected
+    what: >-
+      A desired state named reinstalled in Rust Ops' work list, which was the smaller change.
+    why: >-
+      The list says what should stand, and it is read again and again. A wipe is an event that happens once, and a row
+      left there would wipe the server after its next return.
+    evidence: >-
+      ADR-209, Rejected.
+  - kind: rejected
+    what: >-
+      Sending the reinstall again when the provider's history does not name it after a wait.
+    why: >-
+      A history that is behind looks the same as one with nothing in it, and nobody has measured how far behind it is.
+    evidence: >-
+      ADR-209, Rejected; ISSUES W-31 (7) and W-276.
+  - kind: measurement
+    what: >-
+      1,200 returns with lost answers, refusals, a door that is down and controllers that stop mid-step: no server was
+      wiped twice and none without an approval in force. 91 guards broken once, each red in the end; 9 had no test that
+      reached them on the first run, and one check was redundant and was deleted.
+    why: >-
+      The command is destructive, so what holds it had to be shown to hold, not read.
+    evidence: >-
+      runtime/ops/tests/returns_simulation.rs; 420 SQL tests, 104 on a real Postgres, 3,475 unit tests.
+  - kind: mistake
+    what: >-
+      My list of guards to break named a test file that does not exist, and my script read cargo's failure to start as
+      three guards that stayed green.
+    why: >-
+      The script had two verdicts, red and green, and none for a run that tested nothing.
+    evidence: >-
+      ISSUES ME-278, fourth time.
+  - kind: mistake
+    what: >-
+      The first version of the lane asked the provider about any command left open on the server, a cancel included, as if
+      it were a reinstall.
+    why: >-
+      I wrote the lane for the reinstall and did not ask whose the open command was. A test found it before any commit.
+    evidence: >-
+      left_to_its_own in runtime/ops/src/reconcile.rs.
+```

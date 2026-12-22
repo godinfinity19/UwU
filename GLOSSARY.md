@@ -104,6 +104,14 @@ _Avoid_: subscription, plan (a server is not a product)
 What the product wants of an allocation, a server running or no server. It holds only while the management it was decided under lasts: once the server passes to self-managed mode, or back, it is decided again.
 _Avoid_: wish, target status, order (an order is what the provider is asked for)
 
+**Return**:
+A self-managed server given back to the company at its owner's approval: its provider reinstalls it, the company sets it up clean, and its owner resumes it.
+_Avoid_: rollback, restore from backup (nothing that was on the server comes back)
+
+**Reinstall**:
+The hosting provider wiping a server and installing its system anew, on the same server and contract.
+_Avoid_: reboot, reset, rebuild (that is the company's setup after it)
+
 **Agent**:
 The company's own program on a managed server: it asks the product what the server should run and applies it, and answers no one who calls. It is gone once the server passes to self-managed mode.
 _Avoid_: daemon, worker, bot

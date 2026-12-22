@@ -211,6 +211,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **A server its customer gives back can be wiped and set up again** (ADR-209, `0048`; part of `W-220` (٣), behind
+  `OPS_REINSTALL`, off; no real provider was called). The provider reinstalls it by one command, reserved only after its
+  owner approved the return and taken once. A lost answer is asked about by the command's own name in the provider's
+  history, and the command is never sent again. The owner may still call the return off while nothing was sent. Rust Ops
+  steps the returning servers in a lane of its own, five a minute at most, and reads servers through an index
+  (`W-258` → `CL-261`). A server is now ordered on Ubuntu 22.04 by name, not on the provider's default.
 - **A new server brings its agent and runs only the program its order named** (`W-221`, ADR-208; behind `OPS_AGENT_DOOR`,
   off, and no deploy builds the program yet). The order's first-boot data now has one command: bring the program from the
   product's address, check its SHA-256 against the one written in the order, have it print its own unit, and start it. A

@@ -2761,6 +2761,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Who may send which event (the owner's fresh authentication, `can()`) is the application's check, not the
     machine's; the machine only refuses what no one may do.
   - Rollback: `git revert`; nothing calls it yet.
+- Amended 2026-12-22 (ADR-209): the generation grows in one more place, when a return is called off before its reinstall,
+  so a command left from it is refused by the journal's own fence.
 
 ## ADR-183: Rust Agent is its own crate: a signed release, allowlisted actions, a journal that outlives a reboot
 - Date: 2026-12-20
@@ -4892,3 +4894,66 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - An agent already installed is not updated until R6, and going back to an older version of the Worker takes the newest
     program away from a server still on its first boot, which is then named after a day.
   - Rollback: leave `agent:build` out of the deploy, or `OPS_AGENT_DOOR` unset, and an order goes out as before ADR-206.
+
+## ADR-209: a server that comes back is wiped by one command, sent once under its owner's approval, and never sent again on a guess
+
+- Date: 2026-12-22. Status: accepted, built (`2ddc822`), running nowhere and never sent to a real provider. Migration
+  `0048` waits on the owner's word (`OWNER_TASKS` د-٦٦), and the door sends none until `OPS_REINSTALL` is `1`. It is part
+  of row R7 of `docs/plans/2026-12-20-v5-rust.md`, after ADR-190 (the signed command), ADR-197 (who holds a server) and
+  ADR-206 (the agent's admission).
+- Context: a customer who took Root may give the server back, and the owner's rule is that everything on it is wiped and
+  the company starts clean. The plan (`NewVisionRust/MASTER-PLAN.md` §6) wants the provider to do the wipe, an intent
+  kept before the request, a timeout after it read as unknown, and no second reinstall sent on a guess. The hosting port
+  could order, read and end a server; nothing could reinstall one, and `restore_approved` led nowhere.
+- Decision:
+  1. **A third command, `reinstall`, reserved in the journal like the other two and held tighter (`0048`).** It is
+     reserved only for a server at `restore_approved` (`held` anywhere else), and taken once in a generation: an order
+     and an end are once in a server's life, while a server may leave and come back again. The product's receipt reads
+     the stage again under the same lock.
+  2. **The reinstall carries its own name, made from its intent.** The provider takes an id with every request and keeps
+     it in the server's history, so the id is derived from the journal's intent (a version 4 UUID out of a SHA-256) and
+     needs no column of its own. A lost answer is then a question about one name.
+  3. **`outcome` asks and never sends.** A second word on the wire answers what became of a reinstall already reserved, in
+     an order's own words. No receipt: it never reached the provider and never will (`never-sent`, refused). Named in the
+     provider's history: accepted. Not named there: still unknown, since a history may be behind; it is never read as
+     refused, and the reinstall is never sent again.
+  4. **Two records must name the server before it is wiped:** the reference the journal kept from its order, and the one
+     server the provider holds under the allocation's name. Two servers, another server or none refuse it (`mismatch`).
+  5. **No wipe without a way back in.** The reinstall carries the new host's one-use token and program (ADR-206,
+     ADR-208). A deployment that cannot give them refuses it with nothing sent (`agent-unset`).
+  6. **The moves on either side wait for it.** The owner may call the return off only while nothing was sent: the journal
+     answers `unsettled` while a reinstall is reserved or unknown and `sent` once it was taken, since what they would get
+     back is gone. The rebuild begins only once the provider took one under this generation (`unsent` before). The row's
+     trigger holds a hand to the same.
+  7. **A return called off grows the generation.** The plan's cancellation "issues fresh authority". The old command is
+     then refused by the journal's own fence, and a later approval starts its attempts again.
+  8. **A lane of its own, `Restorer`, beside the conductor.** A move of the conductor needs only the journal; a reinstall
+     needs the door and clocks that agree. Both read their list through one `Rounds`. The lane takes five steps a minute
+     at most, which with the runner stays under the door's 120 a minute. A server that can say nothing new for now is
+     passed over, so a page of waiting ones never holds back one that can move.
+  9. **A lost answer is asked about more and more rarely, by the journal's own lease.** Each time it is taken over the
+     next lease is longer (2, 2, 4, 8, then 15 minutes), so a controller that restarts asks no faster.
+  10. **The system is named outright:** Ubuntu 22.04, for an order and for a reinstall, so the server that comes back is
+      the server that was ordered. A default the provider changes now refuses an order instead of changing what runs.
+- Rejected:
+  - **A desired state `reinstalled`:** the work list says what the product wants to stand, and a wipe is an event that
+    happens once. A row left there would wipe the server again after the next return.
+  - **Reading a missing entry as "it did not happen" and sending again after a wait:** the history may be behind, and
+    the second send would wipe a server the company had already set up.
+  - **Asking the provider only for the server's status:** a server that was reinstalled and one that was not are both
+    `running`. **A column for the request's name:** the intent already names it once and for good.
+  - **One lane for moves and commands:** a door that is down would then hold back the handovers, which never need it.
+- Consequences:
+  - A reinstall the provider never records stays unknown for good, and the server stays at `restore_approved`. The log
+    says it every time it is asked, and no page lets a person settle it (`W-276`).
+  - While `OPS_REINSTALL` is off, a return that reaches this step is refused five times and stops there; its owner calls
+    it off and approves again once it is on. So the switch goes on before anyone may approve a return.
+  - Nobody can reach `restore_approved` yet: the owner's request door comes with its fresh sign-in and single-use
+    confirmation (`W-220` (١)). After the rebuild begins, the checks of the new host are not built (`W-220` (٣)).
+  - All of Contabo's side is read from the client Contabo publishes, never from a live account (`W-31`): that a reinstall
+    keeps the server's id and address, that its history keeps the request's id, and how soon.
+  - Nothing read so far says whether the provider charges for a reinstall; that is asked before the first one.
+  - `0048` also gives the journal its index by stage (`W-258`), and splits one unique index in two, so it drops the old
+    one: the pair holds an order and an end to what it did.
+  - Rollback: `OPS_REINSTALL` unset sends none, and what was sent may still be asked about. `0048`'s header holds its
+    Undo, which works only while no intent is a reinstall.
