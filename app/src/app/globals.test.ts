@@ -101,3 +101,26 @@ describe('the glass materials in globals.css', () => {
     expect(missing).toEqual([]);
   });
 });
+
+/** What a rule for every element (`*`) says under reduced motion, by property. */
+function reducedMotionClamp(): Map<string, string> {
+  const said = new Map<string, string>();
+  ROOT.walkAtRules('media', (media) => {
+    if (media.params.trim() !== '(prefers-reduced-motion: reduce)') return;
+    media.walkRules((rule) => {
+      if (rule.selectors.includes('*')) rule.walkDecls((decl) => void said.set(decl.prop, `${decl.value}${decl.important ? ' !important' : ''}`));
+    });
+  });
+  return said;
+}
+
+describe('reduced motion in globals.css', () => {
+  it('starts no transition at all: one of any length, on every element, hands an inherited visibility down a level a frame, and focus given to a button on the way is lost (`BUG-75`)', () => {
+    expect(reducedMotionClamp().get('transition-duration')).toBe('0s !important');
+  });
+
+  it('ends every animation at once, and still ends it: a part that waits for the end of its drawing hears it', () => {
+    expect(reducedMotionClamp().get('animation-duration')).toBe('0.01ms !important');
+    expect(reducedMotionClamp().get('animation-iteration-count')).toBe('1 !important');
+  });
+});

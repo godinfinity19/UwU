@@ -102,9 +102,8 @@ const FOCUS_TIMEOUT_MS = 3_000;
 /**
  * How many frames focus has, after Escape, to come back to what opened a dialog: the 60 the product tries
  * (`GIVE_BACK_FRAMES` in `lib/useDialog.ts`) and 30 for the closing itself. Counted in frames, as the product counts
- * them: a window under another comes back one tree level a frame under reduced motion (ISSUES §3), so a slow runner
- * takes longer for the same frames. Run 47524778644 failed on time alone: focus came back after 3.4 to 3.9 s on a CPU
- * slowed four times, past the 3 s the check gave it, on the frame the product said it would.
+ * them: a slow runner takes longer for the same frames. Run 47524778644 failed on time alone: focus came back after
+ * 3.4 to 3.9 s on a CPU slowed four times, past the 3 s the check gave it, on the frame the product said it would.
  */
 const RETURN_FRAMES = 90;
 /** A page that draws no frame at all still ends the wait. */
@@ -921,8 +920,8 @@ async function fadingGlass(page) {
     const reveals = Array.from(document.querySelectorAll('[data-reveal]')).filter((el) => el.getClientRects().length > 0);
     const saved = reveals.map((el) => /** @type {const} */ ([el, el.style.getPropertyValue('--reveal'), el.style.getPropertyPriority('--reveal')]));
     for (const el of reveals) /** @type {HTMLElement} */ (el).style.setProperty('--reveal', '0.5', 'important');
-    // the reduced-motion clamp gives every element a 0.01ms transition, and a transition reads its start value
-    // until it has run: finish them, so what is measured is the half-faded page
+    // a transition reads its start value until it has run, and one that waits (a delay) starts even where the
+    // reduced-motion clamp gives it no length: finish them, so what is measured is the half-faded page
     for (const animation of document.getAnimations()) if (animation instanceof CSSTransition) animation.finish();
     const found = [];
     try {
