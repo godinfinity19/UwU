@@ -1,10 +1,7 @@
 import 'server-only'
 
-import { decryptSecret } from '@/lib/crypto/encryption'
-import { engineFor, isEngineId, type EngineProbe, type EngineResult } from '@/lib/engines'
-import { engineFail } from '@/lib/engines/port'
 import { probeRecord } from '@/lib/engines/probe-record'
-import { assertPublicHttpUrl } from '@/lib/net/safe-url'
+import { askEngine } from '@/lib/engines/unattended'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import type { EngineConnectionRow } from '@/types/db'
 
@@ -60,21 +57,6 @@ export async function planHealthChecks(): Promise<string[][]> {
 }
 
 /**
- * Ask the engine, or null for an engine without an adapter. A stored address
- * that no longer passes the network check is answered here, never asked: the
- * key is not sent there, and the card says why (an address whose server is gone
- * stops resolving, which is how such a connection kept reading "connected").
- */
-async function probeRow(row: HealthRow): Promise<EngineResult<EngineProbe> | null> {
-  if (!isEngineId(row.engine)) return null
-  const adapter = engineFor(row.engine)
-  if (!adapter) return null
-  const target = await assertPublicHttpUrl(row.base_url)
-  if (!target.ok) return engineFail({ kind: 'refused', reason: target.reason })
-  return adapter.probe({ baseUrl: row.base_url, apiKey: decryptSecret(row.api_key_ciphertext) })
-}
-
-/**
  * An unchanged answer: record its check only when the last record is a quarter
  * of an hour old. Nothing a page shows changed, so no page is told; an open
  * page re-reads on its own after a quiet quarter of an hour (`LiveUpdates`).
@@ -92,7 +74,7 @@ async function confirmIfDue(row: HealthRow, now: Date): Promise<HealthOutcome> {
 }
 
 async function checkOne(row: HealthRow, now: Date): Promise<HealthOutcome> {
-  const probe = await probeRow(row)
+  const probe = await askEngine(row, (engine, creds) => engine.probe(creds))
   if (!probe) return { id: row.id, result: 'skipped' }
 
   const next = probeRecord(probe, row.workflow_count, now)
