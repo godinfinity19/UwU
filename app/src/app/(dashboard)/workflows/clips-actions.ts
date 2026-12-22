@@ -109,7 +109,8 @@ export type HooksView = {
  * Whether clips can be made on one connection: an n8n engine that holds the run workflow the media add-on
  * installs with its service (ADR-058: the template is `soon`, and the card is offered only where it works).
  * Asked of the engine each time the page asks, and never kept: it decides only what the card shows, and
- * setting up and starting ask again for themselves. Any member: the card is for everyone in the organization.
+ * setting up and starting ask again for themselves. Any member: the card is for everyone in the organization. The page
+ * asks through its route: an engine that does not answer takes its whole time limit, and held every action (ADR-169).
  */
 export async function checkClipsReady(connectionId: string): Promise<ActionResult<{ ready: boolean }>> {
   const s = await session();

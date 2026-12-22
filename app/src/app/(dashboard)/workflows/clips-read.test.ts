@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { fail, ok } from '@/lib/action-result';
+import { NoAnswerError } from '@/lib/net/ask-over-http';
 
 import type { ClipsRunView } from './clips-actions';
-import { readRunOverHttp, RunReadError, runReadAddress } from './clips-read';
+import { readRunOverHttp, runReadAddress } from './clips-read';
 
 /**
  * A run read over HTTP (ADR-169): the page asks its own route, never a server action, so the read has its own time
@@ -50,11 +51,11 @@ describe('a run read over HTTP', () => {
 
   it("throws on a page that is not the answer: a gateway's error, a body that is not JSON, or JSON of another shape", async () => {
     const gateway = server(() => new Response('<html>502 Bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } }));
-    await expect(readRunOverHttp(gateway.fetcher, RUN, signal())).rejects.toBeInstanceOf(RunReadError);
+    await expect(readRunOverHttp(gateway.fetcher, RUN, signal())).rejects.toBeInstanceOf(NoAnswerError);
     const html = server(() => new Response('<html>sign in</html>', { status: 200, headers: { 'content-type': 'text/html' } }));
-    await expect(readRunOverHttp(html.fetcher, RUN, signal())).rejects.toBeInstanceOf(RunReadError);
+    await expect(readRunOverHttp(html.fetcher, RUN, signal())).rejects.toBeInstanceOf(NoAnswerError);
     for (const body of [null, [], { ok: true }, { ok: true, value: { status: 'running' } }, { ok: false }, { status: 'running' }]) {
-      await expect(readRunOverHttp(server(() => json(body)).fetcher, RUN, signal())).rejects.toBeInstanceOf(RunReadError);
+      await expect(readRunOverHttp(server(() => json(body)).fetcher, RUN, signal())).rejects.toBeInstanceOf(NoAnswerError);
     }
   });
 

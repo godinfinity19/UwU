@@ -21,32 +21,20 @@ import { PlatformStack } from '@/components/ui/PlatformStack';
 import { UndoButton } from '@/components/ui/UndoButton';
 
 import { useClipsSource } from './clips-source';
+import { followPublishingInBrowser } from './follow-in-browser';
 import type { DraftView, RunPublishing } from './publish-actions';
 import type { DraftAccount } from './publish/draft';
-import { failureWords, isMoving, MOVING, stateWords, waitingWords } from './publish/publication-words';
+import { failureWords, isMoving, stateWords, waitingWords } from './publish/publication-words';
+import type { PublishingFollow } from './publishing-follow';
 
 /**
  * ── A clip, published to the organisation's accounts ─────────────────────────
  *
  * What a clip's card reads and says of its publishing: where it went and how each stands, when one waits for its
  * time and the way to call it off (ADR-108, ADR-117). While a Reel is on its way, or one waiting has reached its
- * time, the page asks again every fifteen seconds while its tab is shown; the server moves an Instagram container
- * no faster than once a minute, as Meta asks, and the minute's scheduler moves everything when no page is open.
+ * time, the page asks again (`followPublishing`); the server moves an Instagram container no faster than once a
+ * minute, as Meta asks, and the minute's scheduler moves everything when no page is open.
  */
-
-/** How often a page with a Reel on its way asks again. */
-const ADVANCE_EVERY_MS = 15_000;
-/** The least time between a card's own read and the one a change elsewhere asks of it. */
-const LIVE_REREAD_MIN_MS = 3_000;
-
-/** Whether asking again can show anything new: one is moving, or one waiting has reached its time. */
-function worthAsking(publications: readonly Publication[], nowMs: number): boolean {
-  return publications.some(
-    (publication) =>
-      isMoving(publication.status) ||
-      (publication.status === 'scheduled' && publication.scheduledFor !== null && Date.parse(publication.scheduledFor) <= nowMs),
-  );
-}
 
 export type RunPublishingState = {
   readonly state: RunPublishing | null;
@@ -67,44 +55,29 @@ export function useRunPublishing(runId: string): RunPublishingState {
   const { view } = useWorkspace();
   const mayPost = can(useRole(), 'publishing.post');
   const [state, setState] = useState<RunPublishing | null>(null);
-  const latest = useRef<readonly Publication[]>([]);
-  const readAt = useRef(0);
+  const followed = useRef<PublishingFollow | null>(null);
   const seen = useRef(view);
 
-  const reload = useCallback(async () => {
-    readAt.current = Date.now();
-    const res = await publishing.read(runId);
-    if (res.ok) setState(res.value);
-  }, [publishing, runId]);
-  const replace = useCallback((publications: readonly Publication[]) => setState((now) => (now ? { ...now, publications } : now)), []);
-
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    const { follow, end } = followPublishingInBrowser({
+      read: (signal) => publishing.read(runId, signal),
+      advance: mayPost ? () => publishing.advance(runId) : null,
+      heard: setState,
+    });
+    followed.current = follow;
+    return () => {
+      end();
+      followed.current = null;
+    };
+  }, [publishing, runId, mayPost]);
   useEffect(() => {
-    if (seen.current === view) return undefined;
+    if (seen.current === view) return;
     seen.current = view;
-    // after its own last read by at least the floor, never dropped: a burst of changes is one read, and a read
-    // could never set off the next one at once
-    const timer = setTimeout(() => void reload(), Math.max(0, LIVE_REREAD_MIN_MS - (Date.now() - readAt.current)));
-    return () => clearTimeout(timer);
-  }, [view, reload]);
-  useEffect(() => {
-    latest.current = state?.publications ?? [];
-  }, [state]);
+    followed.current?.changed();
+  }, [view]);
 
-  const watching = state?.publications.some((publication) => MOVING.includes(publication.status) || publication.status === 'scheduled') ?? false;
-  useEffect(() => {
-    if (!watching || !mayPost) return undefined;
-    const timer = setInterval(() => {
-      if (document.hidden || !worthAsking(latest.current, Date.now())) return;
-      void publishing.advance(runId).then((res) => {
-        if (res.ok) replace(res.value.publications);
-      });
-    }, ADVANCE_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [watching, mayPost, publishing, runId, replace]);
-
+  const reload = useCallback(async () => followed.current?.reload(), []);
+  const replace = useCallback((publications: readonly Publication[]) => followed.current?.replace(publications), []);
   return { state, reload, replace };
 }
 

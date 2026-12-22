@@ -4,7 +4,8 @@ import { fail, ok } from '@/lib/action-result';
 
 import type { ClipsRunView } from './clips-actions';
 import type { ClipsAnswer } from './clips-model';
-import { followClipsRun, READ_LIMIT_MS, ReadTimedOut, retryWait, RETRY_MAX_MS, type ClipsPollDeps, type FollowTrouble } from './clips-poll';
+import { followClipsRun, type ClipsPollDeps } from './clips-poll';
+import { READ_LIMIT_MS, ReadTimedOut, retryWait, RETRY_MAX_MS, type FollowTrouble } from './follow-reads';
 
 const view = (status: ClipsRunView['status']): ClipsRunView => ({ status, progress: null, error: null, clips: [], dropped: [], format: 'clips', madeAsAsked: true, hooks: null });
 const RUNNING = ok(view('running'));

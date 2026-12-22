@@ -5,13 +5,16 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { ActionResult } from '@/lib/action-result';
 import type { ClipsAutomationView, StoryAutomationView } from '@/lib/automation/automations';
 import type { ChannelAsk, ChannelPage } from '@/lib/automation/channel-page';
+import { within } from '@/lib/net/within';
+import { reportTrouble } from '@/lib/observability/client';
+import type { AccountFactsById } from '@/lib/publishing/account-facts';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
 
 import type { PublishingPlatform } from '@/types/db';
 
-import { checkClipsReady, startClips } from './clips-actions';
+import { startClips } from './clips-actions';
 import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer, type StartRequest } from './clips-model';
 import { readRunOverHttp } from './clips-read';
 import {
@@ -26,30 +29,23 @@ import {
   type HookView,
   type WordsView,
 } from './editor-actions';
+import { READ_LIMIT_MS } from './follow-reads';
 import { burnHooks } from './hooks-actions';
 import type { HookLine } from './hooks-model';
 import type { FactsReader } from './publish/account-reads';
 import { readChannelVideos, readFullClips, readFullStoryX, saveFullClips, saveFullStoryX } from './long-to-shorts/automation-actions';
-import {
-  advancePublications,
-  cancelPublication,
-  publishClip,
-  readDestinations,
-  readMentions,
-  readPublishing,
-  readWindowFacts,
-  setAsideDraft,
-  type PublishOutcome,
-  type RunPublishing,
-} from './publish-actions';
+import { cancelPublication, publishClip, readDestinations, readMentions, setAsideDraft, type PublishOutcome, type RunPublishing } from './publish-actions';
+import { advanceOverHttp, askReadyOverHttp, readFactsOverHttp, readPublishingOverHttp } from './publishing-read';
 
 /**
  * Where a run's publishing is read, a clip is published with each platform's own fields (its covers as image files
  * beside it), what a platform holds is moved on, a publication waiting for its time is called off, and what a window
- * reads of its accounts as it opens is asked for in one request (ADR-108, ADR-117, ADR-155).
+ * reads of its accounts as it opens is asked for in one request (ADR-108, ADR-117, ADR-155). The page's writes are
+ * server actions, which go one at a time; what it reads or asks again goes over HTTP beside them (ADR-169).
  */
 export type PublishingSource = {
-  readonly read: (runId: string) => Promise<ActionResult<RunPublishing>>;
+  /** one read; it throws when no answer came back, and gives up when its signal is aborted */
+  readonly read: (runId: string, signal: AbortSignal) => Promise<ActionResult<RunPublishing>>;
   /** a request the window opened from a clip's draft names it, and the draft is sent once an account takes the clip */
   readonly publish: (request: PublishRequest, covers?: FormData, draftId?: string) => Promise<ActionResult<{ outcomes: readonly PublishOutcome[] }>>;
   /** a clip's draft set aside, its words dropped with it (ADR-143) */
@@ -82,9 +78,10 @@ export type EditorSource = {
 
 /**
  * Where the clips panel learns which connections can make clips, reads an open
- * run, and finds its files. The page uses the real ones: `checkClipsReady`
- * asks each engine, the run's route asks the run's server (`readClips`, read
- * over HTTP and never as an action, ADR-169), the clips route serves the files.
+ * run, and finds its files. The page uses the real ones: a connection's route
+ * asks its engine (`checkClipsReady`), the run's asks the run's server
+ * (`readClips`), both over HTTP and never as an action (ADR-169), and the clips
+ * route serves the files.
  * The design preview hands in its own, so the card can be shown in every state
  * with no session, no database and no server
  * (`design-preview/[page]/clips-preview.tsx`).
@@ -145,10 +142,26 @@ export type HooksSource = {
 /** What an engine says of a connection, as the card takes it: its yes or its no, and null for what could not be asked. */
 async function askReady(connectionId: string): Promise<boolean | null> {
   try {
-    return readinessOf(await checkClipsReady(connectionId));
+    return readinessOf(await within(READ_LIMIT_MS, (signal) => askReadyOverHttp(fetch, connectionId, signal)));
   } catch {
     // the request never got an answer (the network, a deploy in between): nothing was said either way
     return null;
+  }
+}
+
+/**
+ * How long a publish window waits for what it reads of its accounts: the server asks three at a time (`LANE_WIDTH`),
+ * and one whose platform does not answer takes fifteen seconds of it.
+ */
+const FACTS_LIMIT_MS = 60_000;
+
+/** A window's accounts, read over HTTP. One that got no answer is told: the window can offer none of those accounts' own settings. */
+async function readFacts(accountIds: readonly string[]): Promise<ActionResult<AccountFactsById>> {
+  try {
+    return await within(FACTS_LIMIT_MS, () => readFactsOverHttp(fetch, accountIds));
+  } catch (error) {
+    reportTrouble('publish.facts', error, { accounts: accountIds.length, online: navigator.onLine });
+    throw error;
   }
 }
 
@@ -157,12 +170,12 @@ const LIVE: ClipsSource = {
   read: (runId, signal) => readRunOverHttp(fetch, runId, signal),
   files: clipFiles,
   publishing: {
-    read: readPublishing,
+    read: (runId, signal) => readPublishingOverHttp(fetch, runId, signal),
     publish: publishClip,
     setAside: setAsideDraft,
-    advance: advancePublications,
+    advance: (runId) => advanceOverHttp(fetch, runId),
     cancel: cancelPublication,
-    facts: readWindowFacts,
+    facts: readFacts,
     mentions: readMentions,
   },
   start: (installId, request) => startClips(installId, request.link, request),

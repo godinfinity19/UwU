@@ -5,9 +5,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { runningNow } from '@/lib/now';
 
 import { hear, isEnded, UNREAD, type ClipsRead } from './clips-model';
-import type { ClipsPoll } from './clips-poll';
 import { useClipsSource } from './clips-source';
 import { followInBrowser } from './follow-in-browser';
+import type { ReadsFollow } from './follow-reads';
 
 export type ClipsRunControls = {
   readonly known: ClipsRead;
@@ -27,12 +27,12 @@ export function useClipsRun(runId: string, open: boolean): ClipsRunControls {
   const { read } = useClipsSource();
   const [known, setKnown] = useState<ClipsRead>(UNREAD);
   const [reading, setReading] = useState(false);
-  const poll = useRef<ClipsPoll | null>(null);
+  const poll = useRef<ReadsFollow | null>(null);
   const ended = useRef(false);
 
   useEffect(() => {
     if (!open || ended.current) return;
-    const follow = followInBrowser({
+    const { follow, end } = followInBrowser({
       read: (signal) => read(runId, signal),
       began: () => setReading(true),
       heard: (answer) => {
@@ -43,9 +43,9 @@ export function useClipsRun(runId: string, open: boolean): ClipsRunControls {
         setKnown((previous) => hear(previous, answer, heardAt));
       },
     });
-    poll.current = follow.poll;
+    poll.current = follow;
     return () => {
-      follow.end();
+      end();
       poll.current = null;
       setReading(false);
     };

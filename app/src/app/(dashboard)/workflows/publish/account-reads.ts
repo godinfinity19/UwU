@@ -13,10 +13,10 @@ import type { DraftAccount } from './draft';
  *
  * A TikTok account's settings (its guidelines ask the post page to read them every time), a Pinterest account's
  * boards, the views a Vimeo account's plan allows, and what YouTube offers a channel: asked for every account in one
- * request when the window opens. A page's requests to the server go one after another, so a request for each account
- * made a window with four accounts wait four times. An account not answered yet is still being read, and one that
- * could not be read says why; an account that joins while the window is open is asked about by itself. A request
- * takes as many accounts as the server reads in one (`FACTS_ACCOUNTS_MAX`): a window with more asks in several.
+ * request when the window opens, and answered side by side on the server. An account not answered yet is still being
+ * read, and one that could not be read says why; an account that joins while the window is open is asked about by
+ * itself. A request takes as many accounts as the server reads in one (`FACTS_ACCOUNTS_MAX`): a window with more asks
+ * in several.
  */
 
 export type AccountRead<T> =

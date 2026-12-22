@@ -136,7 +136,8 @@ const factsRequest = z.array(z.guid()).min(1).max(FACTS_ACCOUNTS_MAX);
  * they are now (its guidelines ask the post page to read them every time, ADR-118), a Pinterest account's boards
  * (ADR-121), the privacy views a Vimeo account's plan allows (ADR-136), and the categories and languages YouTube
  * offers, named in the reader's language (ADR-153). Each account answers by itself, so one that cannot be read never
- * hides the others. A page's requests to the server go one at a time, which is why this is one request and not four.
+ * hides the others. The window asks through `/api/publishing-accounts/facts`: as a server action it held the page's
+ * other actions, the publish included, for as long as a platform took to answer (ADR-169).
  */
 export async function readWindowFacts(accountIds: unknown): Promise<ActionResult<AccountFactsById>> {
   const s = await session('publishing.post');
@@ -159,7 +160,7 @@ export async function cancelPublication(publicationId: string): Promise<ActionRe
   return isFailure(publications) ? publications : ok({ publications });
 }
 
-/** Moves the run's publications a platform still holds; the page calls this while any is. */
+/** Moves the run's publications a platform still holds; the page asks through its route while any is (ADR-169). */
 export async function advancePublications(runId: string): Promise<ActionResult<{ publications: readonly Publication[] }>> {
   const s = await session('publishing.post');
   if (isFailure(s)) return s;
