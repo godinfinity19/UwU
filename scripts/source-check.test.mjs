@@ -13,6 +13,7 @@ import {
   RUST_TEST_ARGS,
   cargoOptions,
   checksFor,
+  judgeDeploy,
   judgeRust,
   judgeTypes,
   withCommitted,
@@ -54,7 +55,7 @@ function typecheckReading(seen) {
 }
 
 test('a branch that changed a TypeScript file in app/ needs the TypeScript check, and only that', () => {
-  assert.deepEqual(checksFor(branchOf(['app/src/lib/a.ts'], ['ISSUES.md'])), { rust: false, types: true })
+  assert.deepEqual(checksFor(branchOf(['app/src/lib/a.ts'], ['ISSUES.md'])), { rust: false, types: true, deploy: false })
 })
 
 test('what the TypeScript check reads besides .ts and .tsx needs it too: a declaration, JSON, a config', () => {
@@ -67,19 +68,34 @@ test('what the TypeScript check reads besides .ts and .tsx needs it too: a decla
     'app/wrangler.production.jsonc',
     'app/worker/tsconfig.json',
   ]) {
-    assert.deepEqual(checksFor(branchOf([path])), { rust: false, types: true }, path)
+    assert.equal(checksFor(branchOf([path])).types, true, path)
   }
 })
 
 test('a branch that changed runtime/ needs rustfmt, and one that changed both needs both', () => {
-  assert.deepEqual(checksFor(branchOf(['runtime/ops/src/plan.rs'])), { rust: true, types: false })
-  assert.deepEqual(checksFor(branchOf(['runtime/Cargo.lock'], ['app/src/a.ts'])), { rust: true, types: true })
+  assert.deepEqual(checksFor(branchOf(['runtime/ops/src/plan.rs'])), { rust: true, types: false, deploy: false })
+  assert.deepEqual(checksFor(branchOf(['runtime/Cargo.lock'], ['app/src/a.ts'])), { rust: true, types: true, deploy: false })
 })
 
-test('pictures, styles, docs and paths that only begin with the words need neither check', () => {
-  const others = ['app/public/a.webp', 'app/src/a.css', 'docs/api.md', 'apps/a.ts', 'app.ts', 'docs/app/a.ts', 'runtime-notes.md']
-  assert.deepEqual(checksFor(branchOf(others, ['ISSUES.md'])), { rust: false, types: false })
-  assert.deepEqual(checksFor(branchOf()), { rust: false, types: false })
+test('pictures, styles, docs and paths that only begin with the words need no check', () => {
+  const others = ['app/public/a.webp', 'app/src/a.css', 'docs/api.md', 'apps/a.ts', 'app.ts', 'docs/app/a.ts', 'runtime-notes.md', 'docs/wrangler.md']
+  assert.deepEqual(checksFor(branchOf(others, ['ISSUES.md'])), { rust: false, types: false, deploy: false })
+  assert.deepEqual(checksFor(branchOf()), { rust: false, types: false, deploy: false })
+})
+
+test('what npm run deploy:test reads needs it: a Wrangler file wherever it is, a script, the packages it is held to', () => {
+  for (const path of [
+    'app/wrangler.jsonc',
+    'app/wrangler.production.jsonc',
+    'addons/wrangler.toml',
+    'wrangler.json',
+    'app/scripts/environments.mjs',
+    'app/scripts/ui-check-worker.sh',
+    'app/package.json',
+    'app/package-lock.json',
+  ]) {
+    assert.equal(checksFor(branchOf([path])).deploy, true, path)
+  }
 })
 
 test('a branch git could not read stops the push with the reason and the fix, never a skip (W-226)', () => {
@@ -409,6 +425,74 @@ test('a tree of runtime/ that failed is checked again on the next push, never re
     assert.ok(judgeRust(repo.dir, rustChecks({ test })).refused)
     assert.ok(judgeRust(repo.dir, rustChecks({ test })).passed)
     assert.equal(calls, 2)
+  } finally {
+    repo.done()
+  }
+})
+
+test('the deploy’s tests read app/ as the commit holds it, so a setting made right only in the tree stops the push', () => {
+  const repo = throwawayRepo('source-check')
+  try {
+    repo.commit('feat(x): an app', { 'app/wrangler.jsonc': 'the same as production\n' })
+    installModules(repo.dir)
+    writeFileSync(join(repo.dir, 'app/wrangler.jsonc'), 'apart, not committed\n')
+    const seen = []
+    const test = (app) => {
+      seen.push(readFileSync(join(app, 'wrangler.jsonc'), 'utf8'))
+      return { ok: false, why: 'not ok 7 - development shares nothing with production' }
+    }
+    const verdict = judgeDeploy(repo.dir, { test })
+    assert.deepEqual(seen, ['the same as production\n'])
+    assert.match(verdict.refused ?? 'passed', /npm run deploy:test failed on app\/ as HEAD holds it/)
+    assert.match(verdict.detail, /shares nothing with production/)
+  } finally {
+    repo.done()
+  }
+})
+
+test('git inside the deploy’s copy knows the files HEAD holds, and nothing staged or loose in the tree', () => {
+  const repo = throwawayRepo('source-check')
+  try {
+    const held = ['.gitignore', 'app/list.mjs', 'app/package.json', 'app/wrangler.jsonc']
+    const script = [
+      "import { execFileSync } from 'node:child_process'",
+      "const listed = execFileSync('git', ['ls-files'], { cwd: '..', encoding: 'utf8' }).trim().split('\\n').join(' ')",
+      `if (listed !== '${held.join(' ')}') throw new Error(\`git listed \${listed}\`)`,
+    ]
+    installModules(repo.dir)
+    repo.commit('feat(x): an app', {
+      'app/list.mjs': script.join('\n'),
+      'app/package.json': JSON.stringify({ private: true, scripts: { 'deploy:test': 'node list.mjs' } }),
+      'app/wrangler.jsonc': '{}\n',
+    })
+    writeFileSync(join(repo.dir, 'app/wrangler.third.jsonc'), '{}\n')
+    repo.run(['add', 'app/wrangler.third.jsonc'])
+    assert.deepEqual(judgeDeploy(repo.dir), { passed: 'npm run deploy:test passed on app/ as HEAD holds it' })
+    assert.match(repo.run(['diff', '--cached', '--name-only']), /wrangler\.third\.jsonc/)
+  } finally {
+    repo.done()
+  }
+})
+
+test('without app/node_modules the deploy’s tests stop the push and name the install, rather than passing', () => {
+  const repo = throwawayRepo('source-check')
+  try {
+    repo.commit('feat(x): an app', { 'app/wrangler.jsonc': '{}\n' })
+    const verdict = judgeDeploy(repo.dir, { test: () => ({ ok: true }) })
+    assert.match(verdict.refused ?? 'passed', /node_modules/)
+    assert.match(verdict.detail, /npm --prefix app ci/)
+  } finally {
+    repo.done()
+  }
+})
+
+test('a commit without app/ is refused for the deploy’s tests too, not read as a configuration that passed', () => {
+  const repo = throwawayRepo('source-check')
+  try {
+    repo.commit('feat(x): no app', { 'runtime/Cargo.toml': '[workspace]\n' })
+    installModules(repo.dir)
+    const verdict = judgeDeploy(repo.dir, { test: () => ({ ok: true }) })
+    assert.match(verdict.refused ?? 'passed', /app\/ could not be read as HEAD holds it/)
   } finally {
     repo.done()
   }

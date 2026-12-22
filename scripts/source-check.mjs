@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
- * rustfmt, clippy and the tests on `runtime/`, and the TypeScript check on `app/`, on what the push sends (W-235,
- * W-217).
+ * rustfmt, clippy and the tests on `runtime/`, and the TypeScript check and the deploy's own tests on `app/`, on what
+ * the push sends (W-235, W-217, W-261).
  *
  * Two of this branch's pushes left a check red that only a writer's memory ran: a Rust line unformatted for four
  * commits (`ME-267`) and a commit whose types failed in two tests, which vitest does not check (`ME-269`); and no gate
- * ran the Rust tests at all (`W-217`). Each check runs on its folder as HEAD holds it, unpacked apart from the working
- * tree (`exportCommitted`), so an edit not committed can neither pass a broken commit nor stop a sound one, and
- * generated files the tree keeps (`.next/types`, `next-env.d.ts`) are absent there as they are on the Deploy's runner.
- * A check runs only for a branch whose commits since main touched what it reads; a tool missing or a folder unread
- * stops the push, since a gate that could not run has checked nothing.
+ * ran the Rust tests at all (`W-217`). A Wrangler setting nobody had written a rule for waited two days, on three
+ * branches, for a Deploy to refuse it (`BUG-67`). Each check runs on its folder as HEAD holds it, unpacked apart from
+ * the working tree (`exportCommitted`), so an edit not committed can neither pass a broken commit nor stop a sound one,
+ * and generated files the tree keeps (`.next/types`, `next-env.d.ts`) are absent there as they are on the Deploy's
+ * runner. A check runs only for a branch whose commits since main touched what it reads; a tool missing or a folder
+ * unread stops the push, since a gate that could not run has checked nothing.
  *
  * The TypeScript check is the one `npm run typecheck` names, run in the copy with the tree's `app/node_modules` linked
  * in: about 26 seconds on 2026-12-21, against 8 in the tree, whose incremental cache the copy cannot use. The Rust
@@ -22,10 +23,13 @@
  * is remembered by its hash in git's own folder, so a push that changed nothing there (the commit that writes a row's
  * hash) does not wait for it again; one that failed is never remembered.
  *
+ * The deploy's tests are `npm run deploy:test`: what the development Worker may not share with production, and what a
+ * bundle may not carry. They end in about a second (2026-12-22), so no pass of theirs is remembered.
+ *
  * USAGE  node scripts/source-check.mjs            the pre-push hook: the checks the branch needs; exit 1 stops the push
  *        node scripts/source-check.mjs --always   every check whatever the branch changed (npm run source:check)
  */
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -37,6 +41,11 @@ const APP = 'app'
 const RUNTIME = 'runtime'
 /** What `tsc` reads under `app/`: sources, declarations, and the JSON it imports or is configured by. */
 const TYPES_INPUT = /^app\/.+\.(?:[cm]?ts|tsx|jsonc?)$/
+/**
+ * What `npm run deploy:test` reads: the Wrangler files, wherever one may appear, the scripts under test, and the
+ * packages with the commands they are held to.
+ */
+const DEPLOY_INPUT = /^app\/(?:scripts\/|package(?:-lock)?\.json$)|(?:^|\/)wrangler[^/]*\.(?:jsonc?|toml)$/
 /** The hash of the last tree of `app/` the TypeScript check passed, in git's own folder (`git rev-parse --git-path`). */
 const TYPES_PASSED = 'uwu-types-passed'
 /** The hash of the last tree of `runtime/` that rustfmt, clippy and the tests all passed, beside it. */
@@ -88,7 +97,7 @@ const RUST_STEPS = [
  * the fix, which stops the push (W-226).
  *
  * @param {{ commits: { files: string[] }[] } | { unread: string, fix: string }} branch
- * @returns {{ rust: boolean, types: boolean } | { unread: string, fix: string }}
+ * @returns {{ rust: boolean, types: boolean, deploy: boolean } | { unread: string, fix: string }}
  */
 export function checksFor(branch) {
   if ('unread' in branch) return branch
@@ -96,6 +105,7 @@ export function checksFor(branch) {
   return {
     rust: paths.some((path) => path.startsWith(`${RUNTIME}/`)),
     types: paths.some((path) => TYPES_INPUT.test(path)),
+    deploy: paths.some((path) => DEPLOY_INPUT.test(path)),
   }
 }
 
@@ -140,12 +150,7 @@ export function judgeTypes(root, { run = gitIn(root), typecheck = typecheckIn } 
   if (tree.remembered) {
     return { passed: `the TypeScript check already passed on this tree of ${APP}/ (${tree.hash.slice(0, 7)})` }
   }
-  if (!existsSync(join(root, APP, 'node_modules'))) {
-    return {
-      refused: `the TypeScript check needs ${APP}/node_modules, and this checkout has none`,
-      detail: `← npm --prefix ${APP} ci`,
-    }
-  }
+  if (!hasModules(root)) return withoutModules('the TypeScript check')
   let answer
   try {
     answer = withCommitted(root, APP, typecheck)
@@ -160,6 +165,27 @@ export function judgeTypes(root, { run = gitIn(root), typecheck = typecheckIn } 
   }
   writeFileSync(tree.passedFile, `${tree.hash}\n`)
   return { passed: `the TypeScript check passed on ${APP}/ as HEAD holds it (${tree.hash.slice(0, 7)})` }
+}
+
+/**
+ * The deploy's own tests on `app/` as HEAD holds it: `{ passed }`, or `{ refused, detail }`.
+ *
+ * @param {string} root the repository's top directory
+ * @param {{ test?: (app: string) => { ok: true } | { ok: false, why: string } }} [using]
+ */
+export function judgeDeploy(root, { test = deployTestsIn(root) } = {}) {
+  if (!hasModules(root)) return withoutModules('npm run deploy:test')
+  let answer
+  try {
+    answer = withCommitted(root, APP, test)
+  } catch (error) {
+    return unreadFolder(APP, String(error?.message ?? error))
+  }
+  if (answer.ok) return { passed: `npm run deploy:test passed on ${APP}/ as HEAD holds it` }
+  return {
+    refused: `npm run deploy:test failed on ${APP}/ as HEAD holds it`,
+    detail: `${answer.why}\n← fix it, commit, and push again; npm --prefix ${APP} run deploy:test reads the tree`,
+  }
 }
 
 /**
@@ -217,15 +243,42 @@ function treeOf(root, run, folder, memoName) {
 
 const unreadFolder = (folder, detail) => ({ refused: `${folder}/ could not be read as HEAD holds it`, detail })
 
-/** `npm run typecheck` in the copied `app/`; what it printed is shown only when it fails. */
+const hasModules = (root) => existsSync(join(root, APP, 'node_modules'))
+
+const withoutModules = (named) => ({
+  refused: `${named} needs ${APP}/node_modules, and this checkout has none`,
+  detail: `← npm --prefix ${APP} ci`,
+})
+
+/** `npm run typecheck` in the copied `app/`. */
 function typecheckIn(app) {
   console.log(`  the TypeScript check on ${APP}/ as HEAD holds it, about half a minute…`)
-  // npm is npm.cmd on Windows, which only a shell runs; the command is fixed, so the shell is handed nothing to read.
+  return npmIn(app, 'typecheck', process.env)
+}
+
+/**
+ * `npm run deploy:test` in the copied `app/`. One of its tests asks git which files the repository holds, and the copy
+ * is no repository: git is pointed at this one's, with an index of its own that names what HEAD holds, so a file only
+ * staged is not counted and the writer's index is never read or written. It sits beside the copy and goes with it.
+ */
+function deployTestsIn(root) {
+  return (app) => {
+    const gitDir = gitIn(root)(['rev-parse', '--absolute-git-dir'])
+    const env = { ...process.env, GIT_DIR: gitDir, GIT_INDEX_FILE: join(dirname(app), 'index') }
+    execFileSync('git', ['read-tree', 'HEAD'], { env, stdio: 'pipe' })
+    return npmIn(app, 'deploy:test', env)
+  }
+}
+
+/** One of `app/`'s scripts, run in its copy; what it printed is shown only when it fails. */
+function npmIn(app, script, env) {
+  const options = { cwd: app, encoding: 'utf8', maxBuffer: TOOL_OUTPUT_MAX, env }
+  // npm is npm.cmd on Windows, which only a shell runs; the scripts are named in this file, never handed in.
   const answer =
     process.platform === 'win32'
-      ? spawnSync('npm run typecheck', { cwd: app, encoding: 'utf8', maxBuffer: TOOL_OUTPUT_MAX, shell: true })
-      : spawnSync('npm', ['run', 'typecheck'], { cwd: app, encoding: 'utf8', maxBuffer: TOOL_OUTPUT_MAX })
-  return toolAnswer(answer, 'npm run typecheck')
+      ? spawnSync(`npm run ${script}`, { ...options, shell: true })
+      : spawnSync('npm', ['run', script], options)
+  return toolAnswer(answer, `npm run ${script}`)
 }
 
 /** `cargo fmt --check` on the copied workspace; its diff is shown only when it fails. */
@@ -280,13 +333,18 @@ function toolAnswer(answer, named) {
 
 function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-  const needs = process.argv.includes('--always') ? { rust: true, types: true } : checksFor(readBranch(gitIn(root)))
+  const all = { rust: true, types: true, deploy: true }
+  const needs = process.argv.includes('--always') ? all : checksFor(readBranch(gitIn(root)))
   if ('unread' in needs) {
     console.error(`\n  ✖ source checks: the branch could not be read\n\n    ${needs.unread}.\n    ← ${needs.fix}\n`)
     process.exitCode = 1
     return
   }
-  const verdicts = [needs.rust && judgeRust(root), needs.types && judgeTypes(root)].filter(Boolean)
+  const verdicts = [
+    needs.deploy && judgeDeploy(root),
+    needs.rust && judgeRust(root),
+    needs.types && judgeTypes(root),
+  ].filter(Boolean)
   for (const verdict of verdicts) {
     if ('passed' in verdict) console.log(`  ${verdict.passed}`)
     else {
