@@ -43,8 +43,6 @@ export const engineConnectionSchema = z.object({
   lastTestedAt: isoOrNull,
   /** what the last test reported — worded when rendered, in the reader's language (`lib/engines/errors.ts`) */
   lastError: storedEngineErrorSchema.nullable(),
-  /** reported, never the secret itself */
-  hasWebhookSecret: z.boolean(),
   workflowCount: z.number().int().nonnegative().nullable(),
   createdAt: iso,
   updatedAt: iso,

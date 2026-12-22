@@ -34,11 +34,13 @@ const connectionRow = z.object({
   status: z.string(),
   last_tested_at: z.string().nullable(),
   last_error: z.string().nullable(),
-  webhook_secret_ciphertext: z.string().nullable(),
   workflow_count: z.number().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
 });
+
+/** What the loader asks of a connection: what the mapper reads and no more, so a sealed key never leaves the database for a page. */
+export const CONNECTION_COLUMNS = Object.keys(connectionRow.shape).join(',');
 
 const installRow = z.object({
   id: z.string(),
@@ -108,7 +110,6 @@ export const mapConnection = mapWith(
     status: r.status,
     lastTestedAt: r.last_tested_at,
     lastError: r.last_error === null ? null : decodeEngineError(r.last_error),
-    hasWebhookSecret: r.webhook_secret_ciphertext !== null,
     workflowCount: r.workflow_count,
     createdAt: r.created_at,
     updatedAt: r.updated_at,

@@ -39,6 +39,7 @@ vi.mock('@/lib/observability/server', () => ({
 }))
 
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
 vi.mock('@/lib/org/active', () => ({ getActiveOrg: async () => ({ orgId: ORG, role: state.role }) }))
 vi.mock('@/lib/net/safe-url', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/net/safe-url')>()),

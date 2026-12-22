@@ -953,6 +953,54 @@ describe('the owner’s check after 0045, a person’s word ending the review of
   }, 240_000)
 })
 
+describe('the owner’s check after 0046, an engine’s sealed key for the server alone (ADR-204), run after the deploy', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0046.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const CLOSED = '0046 no client reads an engine\'s connection'
+  const SEALED = 'no client reads a sealed column of any table'
+  const SERVER = 'the server reads and writes the connections'
+  const RLS = 'row level security is still on'
+  const applied = { [CLOSED]: true, [SEALED]: true, [SERVER]: true, [RLS]: true }
+
+  it('reads true in every column once 0046 has run, and again when it runs twice', async () => {
+    expect(await verdictOf(async () => undefined)).toEqual(applied)
+    expect(await verdictOf((db) => db.exec(readMigration('0046_engine_keys_server_only.sql')))).toEqual(applied)
+  }, 120_000)
+
+  it('names the hole before 0046 has run, and closes it over the database as production has it, with none of 0033 to 0045', async () => {
+    const PRODUCTION = '0031_covers.sql'
+    expect(await verdictOf(async () => undefined, PRODUCTION)).toEqual({ ...applied, [CLOSED]: false, [SEALED]: false })
+    expect(await verdictOf((db) => db.exec(readMigration('0046_engine_keys_server_only.sql')), PRODUCTION)).toEqual(applied)
+  }, 120_000)
+
+  it('names one column given back, a policy left behind, a server that may not write, and a table left without its rows’ guard', async () => {
+    const address = await verdictOf((db) => db.exec('grant select (base_url) on public.engine_connections to authenticated'))
+    expect(address).toEqual({ ...applied, [CLOSED]: false })
+    const key = await verdictOf((db) => db.exec('grant select (api_key_ciphertext) on public.engine_connections to anon'))
+    expect(key).toEqual({ ...applied, [CLOSED]: false, [SEALED]: false })
+    const elsewhere = await verdictOf((db) => db.exec('grant select (refresh_ciphertext) on public.publishing_accounts to authenticated'))
+    expect(elsewhere).toEqual({ ...applied, [SEALED]: false })
+    const policy = await verdictOf((db) => db.exec('create policy engine_connections_read on public.engine_connections for select using (public.is_org_member(org_id))'))
+    expect(policy).toEqual({ ...applied, [CLOSED]: false })
+    const lessened = await verdictOf((db) => db.exec('revoke update on public.engine_connections from service_role'))
+    expect(lessened).toEqual({ ...applied, [SERVER]: false })
+    const unguarded = await verdictOf((db) => db.exec('alter table public.engine_connections disable row level security'))
+    expect(unguarded).toEqual({ ...applied, [RLS]: false })
+  }, 240_000)
+
+  it('is undone by the two statements its header names', async () => {
+    const undo = readMigration('0046_engine_keys_server_only.sql').match(/^-- Undo:\n((?:--   .*\n)+)/m)?.[1]?.replace(/^--   /gm, '') ?? ''
+    expect(undo).toContain('create policy engine_connections_read')
+    expect(await verdictOf((db) => db.exec(undo))).toEqual({ ...applied, [CLOSED]: false, [SEALED]: false })
+  }, 60_000)
+})
+
 describe('every owner’s check', () => {
   // Postgres cuts a name past 63 bytes with a notice alone, so a longer column reads under another name (ME-265)
   it('names each column in 63 bytes at most', () => {

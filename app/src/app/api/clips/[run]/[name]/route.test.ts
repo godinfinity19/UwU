@@ -29,6 +29,7 @@ const RUN_KEY = createHmac('sha256', WEBHOOK_SECRET).update('uwu content-repost 
 const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase, role: 'viewer' as MemberRole }))
 
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
 vi.mock('@/lib/org/active', () => ({ getActiveOrg: async () => ({ orgId: ORG, role: state.role }) }))
 vi.mock('@/lib/net/safe-url', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/net/safe-url')>()),

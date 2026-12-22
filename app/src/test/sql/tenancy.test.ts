@@ -295,19 +295,11 @@ describe('after 0018 — the broker tables, profiles and the clip-era tables tak
     refused(await asUser(c.db, c.admin, () => attempt(c.db, `insert into public.managed_servers (org_id, provider) values ($1, 'hetzner')`, [c.orgId])))
   })
 
-  it('members still read the org’s connections and runs; another org sees none', async () => {
+  it('members still read the org’s runs; another org sees none', async () => {
     await asServiceRole(c.db, () => c.db.query(FORGED_RUN.replace('forged-1', 'real-1'), [c.orgId, connectionId]))
-    const mine = await asUser(c.db, c.viewer, () =>
-      c.db.query<{ n: number }>(
-        `select (select count(*) from public.engine_connections where org_id = $1) + (select count(*) from public.workflow_runs where org_id = $1) as n`,
-        [c.orgId],
-      ),
-    )
-    expect(Number(mine.rows[0]?.n)).toBe(2)
-    const theirs = await asUser(c.db, c.outsider, () =>
-      c.db.query<{ n: number }>(`select count(*)::int as n from public.engine_connections where org_id = $1`, [c.orgId]),
-    )
-    expect(theirs.rows[0]?.n).toBe(0)
+    const runs = (who: TestUser): Promise<Attempt> => asUser(c.db, who, () => attempt(c.db, `select id from public.workflow_runs where org_id = $1`, [c.orgId]))
+    expect(await runs(c.viewer)).toEqual({ ok: true, rows: 1 })
+    expect(await runs(c.outsider)).toEqual({ ok: true, rows: 0 })
   })
 
   it('a profile is the server’s to write: no re-pinning, no borrowed e-mail', async () => {

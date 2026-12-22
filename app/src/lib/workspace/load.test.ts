@@ -1,16 +1,21 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabase'
-
-import { loadWorkspace } from './load'
+import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase } from '@/test/fake-supabase'
 
 /**
  * The one read behind every dashboard page. What it promises: it reads only
- * the active organization's rows, through the person's own client; a table
- * that is not migrated yet reads as empty and is NAMED (so the page can say
- * why), never a crash; any other error is reported, never swallowed; and a row
- * that does not fit the product's shape is counted, not shown half-broken.
+ * the active organization's rows, through the person's own client, but for the
+ * engine connections, which hold sealed keys and so answer the server alone
+ * (ADR-204); a table that is not migrated yet reads as empty and is NAMED (so
+ * the page can say why), never a crash; any other error is reported, never
+ * swallowed; and a row that does not fit the product's shape is counted, not
+ * shown half-broken.
  */
+
+const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase }))
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
+
+const { loadWorkspace } = await import('./load')
 
 const ORG = '11111111-1111-4111-8111-111111111111'
 const OTHER_ORG = '99999999-9999-4999-8999-999999999999'
@@ -25,6 +30,7 @@ const connection = (id: string, orgId: string) => ({
   status: 'connected',
   last_tested_at: T,
   last_error: null,
+  api_key_ciphertext: 'v2.k1.sealed-key',
   webhook_secret_ciphertext: 'v2.k1.secret',
   workflow_count: 4,
   created_at: T,
@@ -36,6 +42,7 @@ const load = () => loadWorkspace(fakeClient(db, 'user') as unknown as Parameters
 
 beforeEach(() => {
   db = fakeDatabase()
+  state.db = db
   db.tables.engine_connections = [
     connection('22222222-2222-4222-8222-000000000001', ORG),
     connection('22222222-2222-4222-8222-000000000002', OTHER_ORG),
@@ -48,14 +55,21 @@ beforeEach(() => {
 })
 
 describe('loadWorkspace', () => {
-  it('reads only the active organization, through the person’s own client', async () => {
+  it('reads only the active organization, through the person’s own client but for its engines', async () => {
     const { data } = await load()
     expect(data.connections.map((c) => c.orgId)).toEqual([ORG])
     expect(data.memberCount).toBe(2)
     for (const query of db.queries) {
-      expect(query.client, query.table).toBe('user')
+      expect(query.client, query.table).toBe(query.table === 'engine_connections' ? 'admin' : 'user')
       expect(query.filters, query.table).toContainEqual(['org_id', 'eq', ORG])
     }
+  })
+
+  it('asks the database for no sealed key, and for nothing it does not show', async () => {
+    await load()
+    const [asked] = queriesBy(db, 'admin')
+    expect(asked?.columns?.split(',')).toEqual(expect.arrayContaining(['id', 'org_id', 'base_url', 'status']))
+    expect(asked?.columns).not.toMatch(/ciphertext|\*|created_by/)
   })
 
   it('reads a table that is not migrated yet as empty, and names it', async () => {
@@ -84,7 +98,6 @@ describe('loadWorkspace', () => {
 
   it('never carries a ciphertext into the snapshot', async () => {
     const { data } = await load()
-    expect(JSON.stringify(data)).not.toContain('v2.k1.secret')
-    expect(data.connections[0]?.hasWebhookSecret).toBe(true)
+    expect(JSON.stringify(data)).not.toContain('v2.k1.')
   })
 })

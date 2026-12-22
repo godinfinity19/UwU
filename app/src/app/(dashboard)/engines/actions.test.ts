@@ -574,6 +574,42 @@ describe('viewEngineWorkflow', () => {
   })
 })
 
+describe('a stored connection is read by the server alone (ADR-204)', () => {
+  const reads = () => state.db.queries.filter((query) => query.table === 'engine_connections' && query.op === 'select')
+
+  it('reads it through the server’s own client, in the caller’s organization, whatever the action', async () => {
+    state.adapter.probe.mockResolvedValue(accepted(1))
+    state.adapter.listRuns.mockResolvedValue({ ok: true, value: [] })
+    state.adapter.getWorkflow.mockResolvedValue({ ok: false, error: { kind: 'unauthorized' } })
+
+    await connectEngine(null, form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com', api_key: 'key-1' }))
+    await testEngineConnection(CONN)
+    await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'new-key' }))
+    await syncEngineRuns(CONN)
+    await viewEngineWorkflow(CONN, 'wf-1')
+
+    expect(reads()).toHaveLength(5)
+    for (const query of reads()) {
+      expect(query.client).toBe('admin')
+      expect(query.filters).toContainEqual(['org_id', 'eq', ORG])
+    }
+  })
+
+  it('says a connection could not be read, never that it is missing, and sends no key', async () => {
+    const logged = serverLog()
+    state.db.failures['engine_connections:select'] = { code: '42501', message: 'permission denied for table engine_connections' }
+
+    expect(await testEngineConnection(CONN)).toEqual({ ok: false, key: 'err.unexpected' })
+    expect(await connectEngine(null, form({ engine: 'n8n', label: '', base_url: 'https://n8n.other.example.com', api_key: 'key-1' }))).toEqual({
+      ok: false,
+      key: 'err.unexpected',
+    })
+    expect(logged()).toContain('reading engine_connections failed: 42501')
+    expect(state.adapter.probe).not.toHaveBeenCalled()
+    expect(writes()).toHaveLength(0)
+  })
+})
+
 describe('pacing — every engine call counts against the person (CL-77)', () => {
   it('refuses the call past the minute’s limit before the engine is asked', async () => {
     state.adapter.getWorkflow.mockResolvedValue({ ok: true, value: { steps: [], links: [], truncated: false } })

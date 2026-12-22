@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
-import { fail, isFailure, ok, saveFailed, succeed, type ActionResult, type ActionState } from '@/lib/action-result';
+import { fail, isFailure, ok, readFailed, saveFailed, succeed, type ActionResult, type ActionState, type Failure } from '@/lib/action-result';
 import { encryptSecret } from '@/lib/crypto/encryption';
 import { baseUrlRefusalKey, engineFor, type EngineProbe, type EngineResult } from '@/lib/engines';
 import { probeRecord } from '@/lib/engines/probe-record';
@@ -72,15 +72,16 @@ type NewConnection = {
 };
 
 /** The saved connection at this exact address, if any — the unique key is (org, engine, address). */
-async function findConnection(s: Session, engine: EngineId, baseUrl: string): Promise<Pick<EngineConnectionRow, 'id' | 'status'> | null> {
-  const { data } = await s.supabase
+async function findConnection(s: Session, engine: EngineId, baseUrl: string): Promise<Pick<EngineConnectionRow, 'id' | 'status'> | null | Failure> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db
     .from('engine_connections')
     .select('id, status')
     .eq('org_id', s.orgId)
     .eq('engine', engine)
     .eq('base_url', baseUrl)
     .maybeSingle();
-  return data ?? null;
+  return error ? readFailed('engines', 'engine_connections', error) : data;
 }
 
 /**
@@ -145,6 +146,7 @@ export async function connectEngine(_prev: ActionState, formData: FormData): Pro
 
   // Refuse before the key is sent anywhere: a working connection to this address already exists.
   const existing = await findConnection(s, engine, baseUrl);
+  if (existing && isFailure(existing)) return existing;
   if (existing && existing.status !== 'error') return fail('engine.form.duplicate');
 
   const tooSoon = await paced(s);

@@ -18,11 +18,11 @@ const row = {
 }
 
 describe('mapConnection', () => {
-  it('renames columns, reports the secret as a boolean and never carries the ciphertext', () => {
+  it('renames columns and never carries a ciphertext it was handed', () => {
     const m = mapConnection(row)
     expect(m.ok).toBe(true)
     if (!m.ok) return
-    expect(m.value).toMatchObject({ orgId: row.org_id, baseUrl: row.base_url, hasWebhookSecret: true, label: '', workflowCount: 4 })
+    expect(m.value).toMatchObject({ orgId: row.org_id, baseUrl: row.base_url, label: '', workflowCount: 4 })
     expect(JSON.stringify(m.value)).not.toContain('v2.k1.abc')
   })
 

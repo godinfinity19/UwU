@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { fail, isFailure, type Failure } from '@/lib/action-result';
+import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
 import { decryptSecret } from '@/lib/crypto/encryption';
 import { engineFor, isEngineId, type AutomationEnginePort, type EngineCredentials, type EngineError } from '@/lib/engines';
 import { engineErrorMessage } from '@/lib/engines/errors';
@@ -11,6 +11,7 @@ import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit'
 import { assertPublicHttpUrl, urlRefusalKey } from '@/lib/net/safe-url';
 import { getActiveOrg } from '@/lib/org/active';
 import { can, type Capability } from '@/lib/org/types';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import type { Database, EngineConnectionRow } from '@/types/db';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -25,8 +26,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  * connection of THIS organization, its adapter, and its host re-vetted
  * (`assertPublicHttpUrl`), because a row may predate the destination check.
  *
- * Reads go through the person's own client (row-level security). Nothing here
- * writes; the actions that write create the service-role client themselves, so
+ * Who they are is read through the person's own client. The connection itself
+ * holds a sealed key, so its table answers the server alone (ADR-204): it is
+ * read with the service role, for the organization just proven and no other.
+ * Nothing here writes; the actions that write create that client themselves, so
  * the Semgrep tenancy rule sees each of their queries (`ME-20`).
  */
 
@@ -115,12 +118,14 @@ export async function locateConnection(s: Session, connectionId: unknown): Promi
   const id = idSchema.safeParse(connectionId);
   if (!id.success) return fail('err.invalid');
 
-  const { data: row } = await s.supabase
+  const db = createSupabaseAdminClient();
+  const { data: row, error } = await db
     .from('engine_connections')
     .select('*')
     .eq('org_id', s.orgId)
     .eq('id', id.data)
     .maybeSingle();
+  if (error) return readFailed('engines', 'engine_connections', error);
   if (!row) return fail('err.notFound');
   if (!isEngineId(row.engine)) return fail('err.invalid');
   const adapter = engineFor(row.engine);

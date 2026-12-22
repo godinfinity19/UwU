@@ -48,6 +48,8 @@ export type RecordedQuery = {
   readonly client: ClientKind
   readonly table: string
   op: Operation
+  /** the columns a `select` named, as it named them; absent when the query asked for no rows back */
+  columns?: string
   values?: unknown
   options?: unknown
   readonly filters: [column: string, test: FilterTest, value: unknown][]
@@ -392,7 +394,8 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
         return builder
       }
       const builder: FakeQuery = {
-        select: (_columns, opts) => {
+        select: (columns, opts) => {
+          if (columns !== undefined) query.columns = columns
           headOnly = opts?.head === true
           countAsked ||= Boolean(opts?.count)
           return builder

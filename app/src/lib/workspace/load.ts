@@ -2,8 +2,9 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { ABSENT_CODES } from '@/lib/supabase/sqlstate';
-import { mapAll, mapConnection, mapInstall, mapRun, mapServer } from '@/lib/workspace/map';
+import { CONNECTION_COLUMNS, mapAll, mapConnection, mapInstall, mapRun, mapServer } from '@/lib/workspace/map';
 import { EMPTY_WORKSPACE, type WorkspaceData, type WorkspaceTable } from '@/lib/workspace/types';
 import type { Database } from '@/types/db';
 
@@ -14,10 +15,13 @@ import type { Database } from '@/types/db';
  * to `WorkspaceProvider`; every card derives from it, so two cards can never
  * disagree because they read two different fetches (ADR-037, kept).
  *
- * Runs on the **user's** client, never the service-role one: RLS from
- * migration 0016 is the isolation, and the explicit `org_id` filter below is
- * the second lock — a member of two workspaces must see exactly the one the
- * org cookie selected (`getActiveOrg`), not the union.
+ * Runs on the **user's** client: RLS from migration 0016 is the isolation, and
+ * the explicit `org_id` filter below is the second lock — a member of two
+ * workspaces must see exactly the one the org cookie selected (`getActiveOrg`),
+ * not the union. The engine connections are the one exception: their rows hold
+ * sealed keys, so the table answers the server alone (migration 0046, ADR-204)
+ * and is read through its client, for the organization `getActiveOrg` has just
+ * found the person in, by the columns a page shows.
  *
  * A table that does not exist yet is a degraded read, not a crash: the workspace
  * tables arrive in migration 0016, which the owner applies by hand (ISSUES §3),
@@ -68,14 +72,15 @@ export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: s
   const degraded: WorkspaceTable[] = [];
   const failed: WorkspaceLoad['failed'] = [];
   const loadedAt = new Date().toISOString();
+  const server = createSupabaseAdminClient();
 
   const [connectionRows, installRows, runRows, serverRows, members] = await Promise.all([
     read(
       'engine_connections',
       () =>
-        supabase
+        server
           .from('engine_connections')
-          .select('*')
+          .select(CONNECTION_COLUMNS)
           .eq('org_id', orgId)
           .order('created_at', { ascending: true })
           .limit(LIMITS.connections),
