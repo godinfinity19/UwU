@@ -72,6 +72,18 @@ export function engineFail<T = never>(error: EngineError): EngineResult<T> {
   return { ok: false, error };
 }
 
+/** The refusals that leave nothing begun: an error this list does not name is one whose start is not known. */
+const NOTHING_BEGUN: ReadonlySet<EngineError['kind']> = new Set(['refused', 'unauthorized', 'forbidden', 'unsupported', 'elsewhere']);
+
+/**
+ * Whether the engine certainly took nothing of a start it answered with this error. An engine that did not answer in
+ * time, broke on it (5xx) or said something nobody could read may have begun it all the same (W-63).
+ */
+export function tookNothing(error: EngineError): boolean {
+  if (error.kind === 'rejected') return error.status < 500;
+  return NOTHING_BEGUN.has(error.kind);
+}
+
 /** What a successful connection test learned. `null` = the engine does not say. */
 export type EngineProbe = {
   readonly version: string | null;

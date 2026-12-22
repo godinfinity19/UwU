@@ -1,10 +1,10 @@
 import 'server-only';
 
 import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
-import type { EngineError, EngineResult } from '@/lib/engines/port';
+import { tookNothing, type EngineError, type EngineResult } from '@/lib/engines/port';
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
-import { HANDOVER, startFenced, tookNothing, WAIT_HANDOVER_MS } from '@/lib/ops/start-fence';
+import { HANDOVER, startFenced, WAIT_HANDOVER_MS } from '@/lib/ops/start-fence';
 import { reachAccount } from '@/lib/publishing/accounts';
 import { fitsStory } from '@/lib/publishing/options/compose';
 import { SCHEDULE_WINDOW } from '@/lib/publishing/options/limits';
@@ -14,6 +14,7 @@ import { keepRunFor } from '@/lib/runs/keep-run';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { askAboutRun, askToBurn, askToStart, type Door, type RunView } from '@/lib/templates/content-repost/engine';
 import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
+import { startKey } from '@/lib/templates/content-repost/start-key';
 import { buildHooksRequest, type HooksRequest } from '@/lib/templates/content-repost/hooks';
 import { buildRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
 import { STORY_PLATFORMS } from '@/lib/templates/content-repost/stories';
@@ -306,7 +307,9 @@ async function startStep({ job, automation, video, install, plan }: Loaded, nowM
       : { format: 'clips' as const, quality: plan.clips.quality, count: plan.clips.count };
   const destinations = plan.format === 'stories' ? plan.stories.destinations : plan.clips.destinations;
   const request = buildRunRequest({ videoId: video.video_id, facts: { title: video.title, channel: null }, destinations, ...choices });
-  const kept = await startAndKeep(job, install, nowMs, async () => ({ request, started: await askToStart(door, video.video_id, choices) }));
+  // the same key at every try, so a start whose answer was lost is the run it began, not a second one (ADR-202)
+  const key = startKey('job', job.id, 'run', video.video_id, choices);
+  const kept = await startAndKeep(job, install, nowMs, async () => ({ request, started: await askToStart(door, key, video.video_id, choices) }));
   if (!('id' in kept)) return kept.instead;
   await markWorked(job.org_id, video.video_id, kept.id, at(nowMs));
   await publishLive(job.org_id, 'runs');
@@ -352,10 +355,12 @@ async function writeStep(loaded: Loaded, nowMs: number): Promise<Values> {
   const view = await askAboutRun(door, run.engine_run_id);
   if (!view.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(view.error));
 
+  // a job's run is burned once, and its lines are a model's: whatever it writes at the next try, it is the same burn
+  const key = startKey('job', 'burn', run.id);
   const kept = await startAndKeep(job, install, nowMs, async () => {
     const { lines } = await writeLinesFor(job.org_id, door, run.engine_run_id, view.value.clips, source);
     const request = buildHooksRequest(run.id, lines.map((line) => ({ written: line.hook !== '' })));
-    return { request, started: await askToBurn(door, run.engine_run_id, lines) };
+    return { request, started: await askToBurn(door, key, run.engine_run_id, lines) };
   });
   if (!('id' in kept)) return kept.instead;
   await publishLive(job.org_id, 'runs');

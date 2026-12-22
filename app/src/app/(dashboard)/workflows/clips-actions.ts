@@ -7,11 +7,12 @@ import { fail, isFailure, ok, readFailed, saveFailed, type ActionResult, type Fa
 import { planForLink, queueManualJob } from '@/lib/automation/jobs';
 import { markWorked } from '@/lib/automation/sources';
 import { modelHandoff } from '@/lib/engine-model/pass';
+import { tookNothing } from '@/lib/engines/port';
 import { publishLive } from '@/lib/live/publish';
 import { readLocale } from '@/lib/locale-server';
 import { keepProgress, progressViewOf, type RunProgress } from '@/lib/progress/model';
 import { readRunProgress } from '@/lib/progress/schema';
-import { startFenced, tookNothing } from '@/lib/ops/start-fence';
+import { startFenced } from '@/lib/ops/start-fence';
 import { listAccounts } from '@/lib/publishing/accounts';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { TEMPLATE_REGISTRY } from '@/lib/templates/catalog';
@@ -35,13 +36,14 @@ import { buildRunRequest, formatOf, MAX_REQUEST_DESTINATIONS, readRunRequest, ty
 import { checkOwnership } from '@/lib/templates/content-repost/ownership';
 import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
+import { startKey } from '@/lib/templates/content-repost/start-key';
 import { lookUpVideo } from '@/lib/templates/content-repost/video-facts';
 import { oneLine } from '@/lib/text';
 import type { WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
 
 import { engineFailure, reachConnection, session, type Session } from '../engines/access';
 
-import { CLIPS_TEMPLATE, doorFailure, findBurns, findClipsRun, openDoor, readerSession, requireRunWorkflow, type Reader } from './clips-access';
+import { CLIPS_TEMPLATE, doorFailure, findBurns, findClipsRun, findVideoRuns, openDoor, readerSession, requireRunWorkflow, type Reader, type VideoRun } from './clips-access';
 import { keepRun, type InstallRef } from './keep-run';
 
 /**
@@ -62,12 +64,6 @@ const CLIPS_VERSION = TEMPLATE_REGISTRY[CLIPS_TEMPLATE].version;
 
 /** The stored report's number, as a PostgREST filter reads it (`run-ingest.ts`). */
 const STORED_SEQ = 'progress->seq';
-
-/**
- * The most kept runs of one engine read before a start. The media service holds twenty runs waiting and works on
- * one (`runs.py`, `MAX_WAITING`); a row can say "running" after its run is gone, so the bound leaves room.
- */
-const QUEUED_RUNS_READ = 50;
 
 /** The statuses of a run that still holds the media service's queue: waiting for its turn, or being worked on. */
 const IN_QUEUE = ['queued', 'running'] as const;
@@ -237,7 +233,9 @@ export async function startClips(installId: string, link: string, choices: Start
   const missing = await requireRunWorkflow(opened.reached);
   if (missing) return missing;
 
-  const queued = await videoInQueue(s, opened.door, install.connection_id, videoId);
+  const runs = await findVideoRuns(s, install.connection_id, videoId);
+  if (isFailure(runs)) return runs;
+  const queued = await videoInQueue(opened.door, runs);
   if (queued) return queued;
 
   const destinations = await meantAccounts(s.orgId, asked.destinations);
@@ -250,9 +248,12 @@ export async function startClips(installId: string, link: string, choices: Start
   // a clips run's hook lines are written by its own workflow and drawn in its render, when the seat has a model
   // (ADR-166); a stories run's lines are burned after it, as before
   const model = told.format === 'stories' ? undefined : modelHandoff(s.orgId, install.connection_id);
+  // the start after the last run known of this video, so a press whose answer was lost is the same start when it is
+  // pressed again, and one after its run is known is another (ADR-202)
+  const key = startKey('page', s.orgId, install.connection_id, 'run', videoId, told, runs[0]?.id ?? null);
   const kept = await startFenced({ orgId: s.orgId, connectionId: install.connection_id, kind: 'run' }, async () => {
     // the video's public title is asked for beside the start: a listing that is slow or gone costs the run only its name
-    const [started, facts] = await Promise.all([askToStart(opened.door, videoId, told, { model, owner }), lookUpVideo(videoId)]);
+    const [started, facts] = await Promise.all([askToStart(opened.door, key, videoId, told, { model, owner }), lookUpVideo(videoId)]);
     if (!started.ok) return { answer: doorFailure(started.error, 'start'), known: tookNothing(started.error) };
     const row = await keepRun(s, install, started.value.runId, buildRunRequest({ videoId, facts, destinations, owner, ...told }));
     return { answer: row, known: !isFailure(row) };
@@ -309,17 +310,9 @@ async function findInstall(s: Session, installId: unknown): Promise<InstallRef |
  * a run it says ended, or no longer knows, refuses nothing. One it cannot be asked about refuses the start with
  * what it said, since a second run could otherwise start beside the first. Null when the video is in no queue.
  */
-async function videoInQueue(s: Session, door: Door, connectionId: string, videoId: string): Promise<Failure | null> {
-  const { data, error } = await s.supabase
-    .from('workflow_runs')
-    .select('engine_run_id, request')
-    .eq('org_id', s.orgId)
-    .eq('connection_id', connectionId)
-    .in('status', [...IN_QUEUE])
-    .limit(QUEUED_RUNS_READ);
-  if (error) return readFailed('clips start', 'workflow_runs', error);
-  for (const row of data ?? []) {
-    if (readRunRequest(row.request)?.videoId !== videoId) continue;
+async function videoInQueue(door: Door, runs: readonly VideoRun[]): Promise<Failure | null> {
+  for (const row of runs) {
+    if (!isInQueue(row.status) || !readRunRequest(row.request)) continue;
     const asked = await askAboutRun(door, row.engine_run_id);
     if (!asked.ok) {
       const failure = doorFailure(asked.error, 'view');

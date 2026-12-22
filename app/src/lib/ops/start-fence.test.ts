@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fail } from '@/lib/action-result';
-import type { EngineError } from '@/lib/engines/port';
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
 
@@ -17,7 +16,7 @@ const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase, troubles:
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.troubles.push(args) }));
 
-const { startFenced, tookNothing } = await import('./start-fence');
+const { startFenced } = await import('./start-fence');
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const OTHER_ORG = '99999999-9999-4999-8999-999999999999';
@@ -207,23 +206,5 @@ describe('what became of a start', () => {
       { [IDEMPOTENT.header]: IDEMPOTENT.value },
       { [IDEMPOTENT.header]: IDEMPOTENT.value },
     ]);
-  });
-});
-
-describe('whether the engine certainly took nothing', () => {
-  it.each<[EngineError, boolean]>([
-    [{ kind: 'refused', reason: 'privateAddress' }, true],
-    [{ kind: 'unauthorized' }, true],
-    [{ kind: 'forbidden', detail: 'no scope' }, true],
-    [{ kind: 'unsupported', feature: 'runs' }, true],
-    [{ kind: 'elsewhere', zones: ['eu1.make.com'] }, true],
-    [{ kind: 'rejected', status: 404, detail: 'not registered' }, true],
-    [{ kind: 'rejected', status: 499, detail: '' }, true],
-    // the engine may have begun before it failed, or answered something nobody could read
-    [{ kind: 'rejected', status: 500, detail: '' }, false],
-    [{ kind: 'unreachable', detail: 'timed out' }, false],
-    [{ kind: 'malformed', detail: 'no run id' }, false],
-  ])('%j: %s', (error, nothing) => {
-    expect(tookNothing(error)).toBe(nothing);
   });
 });

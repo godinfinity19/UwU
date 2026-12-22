@@ -96,6 +96,26 @@ export async function findBurns(s: Session, run: Pick<WorkflowRunRow, 'id' | 'co
   return burnsOf(data ?? [], run.id);
 }
 
+/** The most runs of one video read before a start: a row can say "running" after its run is gone, so the bound leaves room. */
+const VIDEO_RUNS_READ = 50;
+
+/** A run of one video as a start reads it: which it is, and where it stood when it was last written. */
+export type VideoRun = Pick<WorkflowRunRow, 'id' | 'engine_run_id' | 'status' | 'request'>;
+
+/** The runs of one video known on one connection of the caller's organization, the newest first. */
+export async function findVideoRuns(s: Session, connectionId: string, videoId: string): Promise<VideoRun[] | Failure> {
+  const { data, error } = await s.supabase
+    .from('workflow_runs')
+    .select('id, engine_run_id, status, request')
+    .eq('org_id', s.orgId)
+    .eq('connection_id', connectionId)
+    .eq('request->>videoId', videoId)
+    .order('started_at', { ascending: false })
+    .limit(VIDEO_RUNS_READ);
+  if (error) return readFailed('clips start', 'workflow_runs', error);
+  return data ?? [];
+}
+
 /**
  * The engine's id for the run whose files a run's clips or stories are: its newest burn of hook lines that succeeded
  * (ADR-141 #3, ADR-152), or the run itself. A burn that cannot be read leaves them as they were made, and the

@@ -3,7 +3,6 @@ import 'server-only';
 import { z } from 'zod';
 
 import { fail, isFailure, type Failure } from '@/lib/action-result';
-import type { EngineError } from '@/lib/engines/port';
 import { isStartFenceOn } from '@/lib/env';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -102,18 +101,6 @@ async function closeLease(lease: Lease, outcome: 'settled' | 'unknown'): Promise
 function blocked(on: StartOn, step: string, line: string): Failure {
   tell(on, step, `${line}; nothing was started`);
   return fail('err.unexpected');
-}
-
-/** The refusals that leave nothing begun: an error this list does not name is one whose start is not known. */
-const NOTHING_BEGUN: ReadonlySet<EngineError['kind']> = new Set(['refused', 'unauthorized', 'forbidden', 'unsupported', 'elsewhere']);
-
-/**
- * Whether the engine certainly took nothing of a start it answered with this error. An engine that did not answer in
- * time, broke on it (5xx) or said something nobody could read may have begun it all the same (W-63).
- */
-export function tookNothing(error: EngineError): boolean {
-  if (error.kind === 'rejected') return error.status < 500;
-  return NOTHING_BEGUN.has(error.kind);
 }
 
 const named = (lease: Lease): string => `lease ${lease.ticket} (${lease.kind}) on server ${lease.serverId}`;

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { errorDetail, requestEngine } from '@/lib/engines/http';
 import { MAX_LIST_ITEMS } from '@/lib/engines/limits';
 import type { ModelHandoff } from '@/lib/engine-model/pass';
-import { engineFail, engineOk, type EngineCredentials, type EngineError, type EngineResult } from '@/lib/engines/port';
+import { engineFail, engineOk, tookNothing, type EngineCredentials, type EngineError, type EngineResult } from '@/lib/engines/port';
 import { readCappedText } from '@/lib/net/capped-body';
 import { resilientFetch } from '@/lib/net/resilient-fetch';
 import type { ProgressReport } from '@/lib/progress/model';
@@ -16,6 +16,7 @@ import type { OwnerRecord } from '@/lib/youtube/ownership';
 import { youtubeVideoId } from './link';
 import type { ClipsQuality } from './quality';
 import { mintRunToken } from './run-key';
+import type { StartKey } from './start-key';
 import { RUN_FORMATS, type RunFormat, type StoryStyle } from './stories';
 
 /**
@@ -73,6 +74,8 @@ export type ClipType = (typeof CLIP_TYPES)[keyof typeof CLIP_TYPES];
 /** The run workflow on n8n's public API, by the id the add-on imports it under. */
 const RUN_WORKFLOW_PATH = `/api/v1/workflows/${RUN_WORKFLOW_ID}`;
 const NOT_FOUND = 404;
+/** The media service's answer to a start whose key already began a run (`api.py` `REFUSALS`, `already-started`). */
+const ALREADY_STARTED = 409;
 const BAD_REQUEST = 400;
 
 /** The largest clip passed on. A finished clip is tens of megabytes; an answer past this is not a clip. */
@@ -289,12 +292,16 @@ export type StartHandoff = { readonly model?: ModelHandoff; readonly owner?: Own
  * A run on its owner's file (ADR-173) is told so (`source`), with the two numbers YouTube gave of that file and
  * nothing else of the record: the file that comes in is held to them (`clips/verify.py`).
  */
-export async function askToStart(door: Door, videoId: string, choices: StartChoices, handoff: StartHandoff = {}): Promise<EngineResult<{ runId: string }>> {
+export async function askToStart(
+  door: Door,
+  key: StartKey,
+  videoId: string,
+  choices: StartChoices,
+  handoff: StartHandoff = {},
+): Promise<EngineResult<{ runId: string }>> {
   const link = `${WATCH_LINK}${videoId}`;
   // the id read back out of the address it makes: an id that is not one cannot be sent
   if (youtubeVideoId(link) !== videoId) return engineFail({ kind: 'malformed', detail: 'Not a YouTube video id.' });
-  const url = engineUrl(door.baseUrl, START_PATH);
-  if (!url) return engineFail(NOT_HTTP);
   const { quality, count } = choices;
   const chosen =
     choices.format === 'stories'
@@ -302,8 +309,7 @@ export async function askToStart(door: Door, videoId: string, choices: StartChoi
       : { link, quality, count, ...(choices.seconds !== undefined ? { seconds: choices.seconds } : {}) };
   const { model, owner } = handoff;
   const input = owner ? { ...chosen, source: 'owner-file', owner: { fileSizeBytes: owner.fileSizeBytes, durationMs: owner.durationMs } } : chosen;
-  const body = model ? { kind: 'clips', input, model: { url: model.url, pass: model.pass } } : { kind: 'clips', input };
-  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body }, startAnswer);
+  return sendStart(door, key, { kind: 'clips', input, ...(model ? { model: { url: model.url, pass: model.pass } } : {}) });
 }
 
 /**
@@ -319,16 +325,46 @@ export type BurnLine = { readonly n: number; readonly hook: string; readonly des
  * on as they came, so no step of it changes for this kind. Its answer is the new run's own id; its clips are asked
  * about and fetched by that id, under the names its source hands out.
  */
-export async function askToBurn(door: Door, ofRunId: string, lines: readonly BurnLine[]): Promise<EngineResult<{ runId: string }>> {
+export async function askToBurn(door: Door, key: StartKey, ofRunId: string, lines: readonly BurnLine[]): Promise<EngineResult<{ runId: string }>> {
   if (!isRunId(ofRunId) || lines.length === 0) return engineFail({ kind: 'malformed', detail: 'Not a run and its lines to burn.' });
-  const url = engineUrl(door.baseUrl, START_PATH);
-  if (!url) return engineFail(NOT_HTTP);
   // a length is sent only when the run reported one: a guess would mislead the plan more than none
   const input = {
     of: ofRunId,
     lines: lines.map(({ n, hook, destination, seconds }) => (typeof seconds === 'number' && seconds > 0 ? { n, hook, destination, seconds } : { n, hook, destination })),
   };
-  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body: { kind: 'hooks', input } }, startAnswer);
+  return sendStart(door, key, { kind: 'hooks', input });
+}
+
+/** What the start door takes: a run's kind and its input, and beside them the model's gateway. */
+type StartBody = { readonly kind: 'clips' | 'hooks'; readonly input: object; readonly model?: ModelHandoff };
+
+const hasStatus = (error: EngineError, status: number): boolean => error.kind === 'rejected' && error.status === status;
+
+/**
+ * Send one start under its key, once (ADR-202). A start with no answer may have begun its run all the same, and one
+ * refused as already started has: then the run door is asked for the key's run, and that run is the answer. A service
+ * older than keys (before 0.15.0) knows no run by one, so there a start is what its door said of it, as it always was.
+ */
+async function sendStart(door: Door, key: StartKey, { input, ...rest }: StartBody): Promise<EngineResult<{ runId: string }>> {
+  const url = engineUrl(door.baseUrl, START_PATH);
+  if (!url) return engineFail(NOT_HTTP);
+  const body = { ...rest, input: { ...input, start: key } };
+  const sent = await requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body }, startAnswer);
+  if (sent.ok) return sent;
+  const isBegun = hasStatus(sent.error, ALREADY_STARTED);
+  if (tookNothing(sent.error) && !isBegun) return sent;
+
+  const begun = await askByKey(door, key);
+  if (begun.ok) return begun;
+  // the run is there and could not be asked about: that failure passes, the refusal of a second start never would
+  return isBegun && !hasStatus(begun.error, NOT_FOUND) ? begun : sent;
+}
+
+/** The run a key began, by the run door: the media service answers for a key as it does for its run's own id. */
+async function askByKey(door: Door, key: StartKey): Promise<EngineResult<{ runId: string }>> {
+  const url = engineUrl(door.baseUrl, RUN_PATH);
+  if (!url) return engineFail(NOT_HTTP);
+  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.view), body: { runId: key }, idempotent: true }, startAnswer);
 }
 
 /** Where a run is now, and once it has ended, its clips. */

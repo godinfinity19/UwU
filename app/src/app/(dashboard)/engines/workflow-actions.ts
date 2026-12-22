@@ -1,11 +1,11 @@
 'use server';
 
 import { fail, isFailure, succeed, type ActionResult, type Failure } from '@/lib/action-result';
-import { isEngineWorkflowId, type EngineError, type EngineWorkflowGraph, type EngineWorkflowSummary } from '@/lib/engines';
+import { isEngineWorkflowId, tookNothing, type EngineError, type EngineWorkflowGraph, type EngineWorkflowSummary } from '@/lib/engines';
 import { engineErrorMessage } from '@/lib/engines/errors';
 import { isBuiltEngine, type BuiltEngineId, type EngineId } from '@/lib/engines/registry';
 import type { MessageKey } from '@/lib/messages';
-import { startFenced, tookNothing } from '@/lib/ops/start-fence';
+import { startFenced } from '@/lib/ops/start-fence';
 
 import { engineFailure, reachConnection, session } from './access';
 

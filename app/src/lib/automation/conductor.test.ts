@@ -18,6 +18,8 @@ const TIKTOK = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OWNER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const NOW = Date.parse('2026-11-28T12:00:00.000Z');
 const MINUTE = 60_000;
+/** A start's key, as `startKey` makes one. */
+const START_KEY = /^start-[0-9a-f]{32}$/;
 const DOOR = { baseUrl: 'https://n8n.shop.example.com', runKey: 'k' };
 
 const state = vi.hoisted(() => ({
@@ -192,7 +194,7 @@ describe('advanceJob: a delivery that outlived its hold (BUG-63)', () => {
 describe('advanceJob: start', () => {
   it('starts the stories run with the automation’s choices, keeps it with its request, marks the video worked on, and waits', async () => {
     expect(await advanceJob(ORG, JOB, NOW)).toBe('make');
-    expect(state.start).toHaveBeenCalledWith(DOOR, 'v1aaaaaaaaa', { format: 'stories', style: 'passage', quality: 'fast', count: 3 });
+    expect(state.start).toHaveBeenCalledWith(DOOR, expect.stringMatching(START_KEY), 'v1aaaaaaaaa', { format: 'stories', style: 'passage', quality: 'fast', count: 3 });
     const [run] = db.current.tables.workflow_runs ?? [];
     expect(run).toMatchObject({ org_id: ORG, connection_id: CONN, install_id: INSTALL, engine_run_id: '42', request: { videoId: 'v1aaaaaaaaa', format: 'stories', style: 'passage', count: 3, destinations: [PAGE, INSTAGRAM, TIKTOK] } });
     expect(theJob()).toMatchObject({ step: 'make', run_id: run?.id, attempts: 0, next_at: new Date(NOW + WAIT_RUN_MS).toISOString(), claimed_until: null });
@@ -242,6 +244,23 @@ describe('advanceJob: start', () => {
     expect(await advanceJob(ORG, JOB, second + RETRY_AFTER_MS[1])).toBe('failed');
     expect(theJob()).toMatchObject({ step: 'failed', attempts: 3, last_error: 'auto.why.engine' });
     expect(db.current.tables.workflow_runs).toEqual([]);
+  });
+
+  it('asks again under the same key, so a start whose answer was lost is the run it began (ADR-202)', async () => {
+    state.start.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'timed out' } });
+    await advanceJob(ORG, JOB, NOW);
+    expect(await advanceJob(ORG, JOB, NOW + RETRY_AFTER_MS[0])).toBe('make');
+    // the same video asked for otherwise, and by another job, is another start
+    const other = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    for (const again of [{ id: JOB, settings: settings({ count: 2 }) }, { id: other, settings: settings() }]) {
+      db.current.tables.automation_jobs = [job({ id: again.id })];
+      db.current.tables.automations = [{ ...(db.current.tables.automations?.[0] as Row), settings: again.settings }];
+      (db.current.tables.channel_videos?.[0] as Row).run_id = null;
+      await advanceJob(ORG, again.id, NOW);
+    }
+    const [first, second, changed, others] = state.start.mock.calls.map((call) => call[1] as string);
+    expect(second).toBe(first);
+    expect(new Set([first, changed, others]).size).toBe(3);
   });
 
   it('stops at once on a refusal that will not change: a key the engine no longer takes', async () => {
@@ -297,7 +316,7 @@ describe('advanceJob: make, write and burn', () => {
     db.current.tables.automation_jobs = [job({ step: 'write', run_id: RUN })];
     expect(await advanceJob(ORG, JOB, NOW)).toBe('burn');
     expect(state.lines).toHaveBeenCalledWith(ORG, DOOR, '42', expect.any(Array), 'passage');
-    expect(state.burn).toHaveBeenCalledWith(DOOR, '42', [
+    expect(state.burn).toHaveBeenCalledWith(DOOR, expect.stringMatching(START_KEY), '42', [
       { n: 1, hook: 'سطر', destination: 'التكملة' },
       { n: 2, hook: '', destination: 'التكملة' },
     ]);
@@ -305,6 +324,26 @@ describe('advanceJob: make, write and burn', () => {
     expect(burn?.request).toEqual({ v: 1, hooksOf: RUN, written: 1, plain: 1 });
     expect(JSON.stringify(db.current.tables)).not.toContain('سطر');
     expect(theJob()).toMatchObject({ step: 'burn', burn_run_id: burn?.id, next_at: new Date(NOW + WAIT_BURN_MS).toISOString() });
+  });
+
+  it('asks for the burn again under the same key, whatever the writer wrote the second time, and never under its run’s (ADR-202)', async () => {
+    db.current.tables.automation_jobs = [job()];
+    await advanceJob(ORG, JOB, NOW);
+    Object.assign(theJob(), { step: 'write', next_at: new Date(NOW).toISOString() });
+    state.burn.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'timed out' } });
+    await advanceJob(ORG, JOB, NOW);
+    state.lines.mockResolvedValue({ written: 0, lines: [{ n: 1, hook: '', destination: 'التكملة' }] });
+    expect(await advanceJob(ORG, JOB, NOW + RETRY_AFTER_MS[0])).toBe('burn');
+    const [first, second] = state.burn.mock.calls.map((call) => call[1] as string);
+    expect(first).toMatch(START_KEY);
+    expect(second).toBe(first);
+    expect(first).not.toBe(state.start.mock.calls[0]?.[1]);
+    // another run's burn is its own
+    db.current.tables.workflow_runs = [{ id: BURN, org_id: ORG, connection_id: CONN, engine_run_id: '44', status: 'succeeded' }];
+    db.current.tables.automation_jobs = [job({ step: 'write', run_id: BURN })];
+    await advanceJob(ORG, JOB, NOW);
+    expect(state.burn).toHaveBeenCalledTimes(3);
+    expect(state.burn.mock.calls[2]?.[1]).not.toBe(first);
   });
 
   it('waits for the burn, then sets the stories on the timeline; a failed burn sends them without their lines', async () => {

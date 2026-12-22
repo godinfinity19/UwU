@@ -325,7 +325,7 @@ describe('a clips run’s hook lines, burned before its words are written (ADR-1
   it('writes each clip’s line and asks for the burn, kept beside the run, before any word or draft', async () => {
     expect(await advanceJob(ORG, JOB, NOW)).toBe('burn');
     expect(state.lines.mock.calls[0]?.slice(2)).toEqual(['31', view().value.clips, 'clips']);
-    expect(state.burn).toHaveBeenCalledWith(DOOR, '31', LINES);
+    expect(state.burn).toHaveBeenCalledWith(DOOR, expect.stringMatching(/^start-/), '31', LINES);
     expect(burnRow()).toMatchObject({ org_id: ORG, connection_id: CONN, request: { v: 1, hooksOf: RUN, written: 1, plain: 1 } });
     expect(theJob()).toMatchObject({ step: 'burn', burn_run_id: burnRow()?.id, last_error: null });
     expect(state.words).not.toHaveBeenCalled();
