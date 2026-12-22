@@ -4682,3 +4682,58 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   the clip is uploaded (the count would then stand before free calls, and a repeated last step would pass it by).
   Consequence 4 changes: with a month's window a room keeps one row for up to thirty days, an erased organization's
   too. It holds counts under our own account ids and nothing of a person. A post X refuses stays counted.
+
+## ADR-206: a managed server's agent is let in once, by a key it made itself
+
+- Date: 2026-12-22. Status: accepted, built (`30a2632`, `498adb4`), not deployed and running on no server. Migration
+  `0047` waits on the owner's word (`OWNER_TASKS` د-٦٦), and the door stays shut until `OPS_AGENT_DOOR` is `1`. It is
+  row R5 of `docs/plans/2026-12-20-v5-rust.md`, after ADR-183 (the agent), ADR-190 (the signed command) and ADR-197
+  (who holds a server).
+- Context: Rust Agent can open and apply a signed release, but nothing said which host may ask the product what a server
+  should run. The host is a rented machine that a customer may hold with Root later: whatever it knows can be copied
+  that day. The agent opens no port and only asks outward, and the product Worker is the only public HTTPS listener we
+  have.
+- Decision:
+  1. **One row of `ops_agents` is one admission:** a token's digest, then the public key it let in, then its end. A
+     server has one host and one waiting token at most, each held by a partial unique index.
+  2. **The database mints the token and keeps only its SHA-256.** `ops_agent_open` answers the token once, to Rust Ops,
+     for one server under the generation Rust Ops saw, for a day at most; a new token ends the last. The door that
+     enrolls takes the token itself, so the digest a Worker may read opens nothing.
+  3. **The host makes its own key.** An Ed25519 seed from `/dev/random`, on the agent's own disk at mode 0600 and synced
+     before the first ask. It is sent nowhere. A file that is there and is not a key is an error a person reads, never
+     a reason to make a second key; only a missing file makes one.
+  4. **An ask is signed by the very key it names,** over the purpose (`uwu-agent/v1`), the moment and the bytes, within
+     a minute, and the signature is checked before the database is asked anything. A name nobody signed for is not let
+     in, and a signature made for the hosting door opens nothing here.
+  5. **A token lets one key in, once.** Enrolling, opening and ending take the lock of the server's allocation row, as
+     every door of the journal does. The same key asking again is told `held` again, since its first answer may have
+     been lost; any other key finds the token spent. A key let in once is never let in again, on any server.
+  6. **The host's place ends in the transaction that gives the server away.** A trigger on the allocation ends the host
+     and its token when the stage goes from `sealed` to `customer_setup`, by Rust Ops' door or by the owner's hand. The
+     place is not tied to one generation: a handover its owner cancelled keeps the host, and `standing` names the
+     generation of the moment.
+  7. **Doors are split by role.** `uwu_ops` opens and ends; `service_role` lets in and reads who stands. Neither can do
+     the other's part, and nobody writes the table itself.
+  8. **The agent hears one of three words,** `held`, `later` or `refused`; which refusal it was stays in our log. A
+     database that cannot be read answers 503, since a host that is refused stops asking. `spent` and `reused` also
+     reach Sentry: only somebody holding a copy of a token or a key can meet them.
+  9. **The two doors for our programs share their parts.** `door.ts` bounds a knock before it is parsed, `signature.ts`
+     checks it for a `SignedWire` the caller must name (there is no default), and the Rust half is one crate,
+     `runtime/protocol`. Each door has one set of fixtures that both languages read.
+- Rejected:
+  - **A token Rust Ops makes:** it needs a randomness crate and a second program that holds it before the database does.
+  - **A bearer secret sent to the host:** it would exist in the provider's first-boot data for as long as the server
+     does, and a copy of it would be the host.
+  - **Ending the host when a spent token is tried again:** the token stays in the first-boot data, so anyone who reads
+     it later could put a healthy server's agent out. A person reads it in Sentry instead.
+  - **A gateway of its own on the company's OVH machine, or a socket held open to it, now:** a second public listener
+     with its own limits and alerts. The Worker has them, asking over HTTPS is what the plan recommends first, and the
+     wire is the same wherever the door stands, so it can move with the API.
+- Consequences:
+  - A person holding Root before the handover ended could copy the key, and would then be refused: the key has ended.
+  - A lost or damaged key means a new token, opened by Rust Ops; the agent never repairs itself into a new host.
+  - Nothing opens a token yet: the first-boot data that carries it, Rust Ops' port for it, and the agent's own HTTP
+     client and program are the next slices (`W-221`).
+  - The syncs that keep the key across a power cut have no test that can fail without them (`W-221` (ج)).
+  - Rollback: leave `OPS_AGENT_DOOR` unset and the door is a 404. `0047`'s Undo drops the trigger, the five functions
+     and the table, with whatever admissions it holds, so it needs the owner's word.

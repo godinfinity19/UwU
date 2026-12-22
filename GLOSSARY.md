@@ -104,6 +104,14 @@ _Avoid_: subscription, plan (a server is not a product)
 What the product wants of an allocation, a server running or no server. It holds only while the management it was decided under lasts: once the server passes to self-managed mode, or back, it is decided again.
 _Avoid_: wish, target status, order (an order is what the provider is asked for)
 
+**Agent**:
+The company's own program on a managed server: it asks the product what the server should run and applies it, and answers no one who calls. It is gone once the server passes to self-managed mode.
+_Avoid_: daemon, worker, bot
+
+**Admission**:
+One host let in as a server's agent, opened by a token good for one use and ended when the server passes to its customer or another host takes its place.
+_Avoid_: registration, pairing, login
+
 **Room**:
 What is left of an allocation's processor, memory, scratch space and simultaneous stages after the products installed on it; a product fits only where every one of them has room.
 _Avoid_: quota, capacity plan

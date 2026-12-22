@@ -204,6 +204,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **A managed server's agent is let in once, by a key it made itself** (`W-221`, ADR-206; behind `OPS_AGENT_DOOR`, off,
+  and migration `0047` is applied nowhere). Rust Ops opens a token for one server under one generation, the host brings
+  it to `POST /api/ops/agent` with a public key of its own, and from then on it signs what it asks. A token lets one key
+  in, once, twenty hosts at the same instant included; the row that hands a server to its customer ends the host in the
+  same transaction, and a key that ended is never let in again. The signed request is one crate now (`runtime/protocol`)
+  and one module of the product, which the hosting door uses too.
 - **What goes out to X is counted before it is billed (`W-105`, ADR-205 amended).** X bills the installation for every
   post, so three counts stand before the call that is billed: ten posts a day for an account, sixty units a month for an
   organization (five hundred for the operator's own) and five hundred units a day for everyone together. A post is one

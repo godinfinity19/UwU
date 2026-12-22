@@ -250,6 +250,10 @@
 > - **Since (13:43 Cairo, 2026-12-22):** a post to X takes its place in three counts before X is asked (`8a29d18`,
 >   ADR-205 amended, `W-105`), behind `X_POST_LIMITS`, off: its three refusals wait for the owner's word, and the switch
 >   goes on before X's credits are bought (د-٥٠).
+> - **Since (14:30 Cairo, 2026-12-22):** a managed server's agent can be let in (`498adb4`, ADR-206): `0047`, the door
+>   `POST /api/ops/agent` behind `OPS_AGENT_DOOR`, the host's key and its two asks in `runtime/agent`, and the signed
+>   request in one crate, `runtime/protocol`. Next on it: the token inside the first-boot data of a create or a
+>   reinstall, Rust Ops' port that opens and ends an admission, then the agent's own client and program (`W-221` (ح)).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The

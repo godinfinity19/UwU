@@ -22423,3 +22423,68 @@ entries:
     evidence: >-
       npm run guards:break on the plan of fourteen; the runs before commit 8a29d18.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · a managed server's agent is let in once
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A host becomes a server's agent with a token good for one use and a key it made itself; from then on it signs
+      each ask with that key, and the product answers one of three words.
+    why: >-
+      The host is a machine its customer may hold with Root later, so anything it was handed can be copied. A key that
+      never left the host, and a place in a table that the database ends, leave nothing worth copying afterwards.
+    evidence: >-
+      supabase/migrations/0047_ops_agents.sql, app/src/lib/ops/agent-door.ts, runtime/agent/src/identity.rs;
+      commit 498adb4; ADR-206.
+  - kind: decision
+    what: >-
+      The end of a host's place is a trigger on the row that hands the server over, not a step somebody calls.
+    why: >-
+      A step can be skipped by a crash or by a hand in the SQL editor. The same transaction cannot, and the company must
+      not keep a way to speak for a server from the moment its customer has it.
+    evidence: >-
+      trg_ops_agents_end in 0047; the test that moves the stage by the owner's hand.
+  - kind: decision
+    what: >-
+      The signed request became one module on each side before the second program needed it, with the purpose named by
+      every caller and no default.
+    why: >-
+      Two copies of a signature check drift apart, and a default purpose is how a signature made for one door comes to
+      open another.
+    evidence: >-
+      commit 30a2632; runtime/protocol; app/src/lib/ops/signature.ts.
+  - kind: rejected
+    what: >-
+      Ending a healthy host when its spent token is tried again.
+    why: >-
+      The token stays in the server's first-boot data, so whoever reads it later could put the agent out at will. A
+      person is told in Sentry instead.
+    evidence: >-
+      ADR-206, Rejected; SOMEBODY_ELSE in app/src/lib/ops/agent-door.ts.
+  - kind: rejected
+    what: >-
+      A gateway of its own on the company's machine, or a socket held open to it.
+    why: >-
+      It is a second public listener with its own limits and alerts before one agent exists. The wire is the same
+      wherever the door stands, so the door can move later.
+    evidence: >-
+      ADR-206; docs/plans/2026-12-20-v5-rust.md, the transport question.
+  - kind: measurement
+    what: >-
+      Seven of sixty-five guards stayed green, or could not be built, the first time each was broken; after new tests
+      and corrected patches all sixty-five turn a test red.
+    why: >-
+      Each of the seven was a rule the code kept and nothing held, such as only a missing file making a new key.
+    evidence: >-
+      npm run guards:break on the plan of fifty, and the fifteen of the agent; the tests added in 498adb4.
+  - kind: mistake
+    what: >-
+      An answer from the database in a shape the build does not know was answered 503 and told to nobody.
+    why: >-
+      I took the database's own reporting to cover it, but that reporter only hears a request that failed. A review of
+      the whole diff found it, and a test was written red before the fix.
+    evidence: >-
+      unread() in app/src/lib/ops/agent-door.ts and its test; ISSUES ME-318, with the other seven callers read.
+```
