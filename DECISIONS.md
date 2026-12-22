@@ -4586,3 +4586,48 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - The members, the runs, the installs and the managed servers stay readable by their organization: none holds a secret.
     A managed server's address and its workflow's steps leave the page with the slice that makes managed servers
     (`W-263`, ADR-080).
+
+## ADR-205: what an organization spends on the platform's keys is counted once, in its own room
+
+- Date: 2026-12-22. Status: accepted, built (`510022d`), not deployed. It needs no migration, no setting and no word
+  of the owner's beyond the deploy. It amends ADR-091 (what a room is for), ADR-151 and ADR-166 (how their allowances
+  are counted).
+- Context: the editor's model works on one key of ours for every organization (ADR-150), so each ask is our money:
+  $0.034 to $0.07 a cover, about $0.03 a clip's words. The covers' allowance (10 in ten minutes) and the workflow
+  gateway's (20 or 12 a run in each shape, 60 and 240 an hour an organization) were counted in the isolate that
+  answered. Isolates share no memory, so a limit of ten was ten for every isolate a request happened to reach. A test
+  that starts each request on a fresh isolate painted the eleventh cover, and answered the twenty-first ask of one run.
+  Reading who else spends found three asks with no allowance at all: a clip's words, its hook line and its cover's
+  moment stood only under the engine's pace, 30 a minute for each person.
+- Decision:
+  1. **An allowance on the platform's money is one count for the organization, kept in its room** (`worker/room.ts`,
+     the Durable Object each organization has had since ADR-091). `withinAllowance(orgId, name, policy)`
+     (`lib/guardrails/org-allowance.ts`) is the one way to ask, before the call that costs. A new paid ask takes it.
+  2. **The room counts before its first pause.** Its storage is read and written synchronously, so of two requests at
+     the last place one has it. Tried on workerd: 40 at once under a limit of three, three passed.
+  3. **The room's answer decides; the isolate's window is what is left when it cannot be asked** (off the Worker, a
+     missing binding, a room that breaks or says nothing for two seconds). That is what stood before, so a room that is
+     down costs strictness and never a customer's work, and it is told to Sentry.
+  4. **The ledger empties itself.** A window that has closed goes the next time anything is counted, a refusal writes
+     nothing, and an alarm at the last close deletes the row. An erased organization leaves nothing in its room after
+     three hours at most, so an erasure needs no step for it (ADR-196).
+  5. **The writer has an allowance: 60 asks in ten minutes** for an organization's people, the three asks together.
+     A run holds nine clips at most, so everything asked of two whole runs is 54. Past it the page reads the words it
+     already had for a busy writer, and the loop that writes hook lines waits and asks again as it does for one.
+     What an automation writes with nobody present is bounded by its videos and is not counted here.
+- Rejected:
+  - **The Workers Rate Limiting binding,** as the sign-in doors use: its period is 10 or 60 seconds only, its count is
+     approximate and per location (Cloudflare's page, read 2026-12-22, which sends a strict limit to a Durable Object).
+  - **A quota table in Postgres:** exact as well, but a migration the owner applies before the deploy, a row written in
+     the main database for every ask, and a job to clear it.
+  - **A Durable Object class of its own:** the same count with a class migration in both Wrangler files, for one method.
+     The room is already the organization's one place, addressed by its id.
+  - **Asking the isolate first and the room after,** as `withinLimits` does: requests the room refused would fill the
+     isolate's window, which opened later, and go on refusing after the room had opened again.
+- Consequences:
+  - One request to the room for each paid ask, two in the gateway, with one row and one alarm written: $0.15 a million
+     requests and $1 a million rows past what the plan includes (Cloudflare's pricing page for Durable Objects, read
+     2026-12-22), against cents for the ask itself.
+  - The window is fixed, as before: an organization can spend twice a limit across the moment a window closes.
+  - Rollback: revert the commit. A room left with a ledger and an alarm by the newer build has no `alarm()` to run in
+     the older one; the runtime gives up after its retries (six, its alarms page, read 2026-12-22) and the row stays, a few hundred bytes nobody reads.

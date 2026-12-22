@@ -230,6 +230,9 @@
 > - **Since (11:57 Cairo, 2026-12-22):** a signed release carries `Sequence`, its place among its server's releases;
 >   `next_step` answers `Superseded` for an older one (`W-221` (د), ADR-183 amended). Whoever builds the signer gives each
 >   server's next number once. `W-221` (ز) is new: an unhealthy release with nothing to roll back to blocks its own fix.
+> - **Since (12:12 Cairo, 2026-12-22):** every ask that costs on the platform's own keys is counted once for the
+>   organization, in its room (`withinAllowance`, ADR-205; `510022d`). It needs no migration and no setting: it goes out
+>   with the next deploy (`OWNER_TASKS` د-٧٣).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The

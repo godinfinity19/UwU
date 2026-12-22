@@ -11,6 +11,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **What an organization spends on our model key is counted once, whichever isolate answers** (`W-155` → `CL-254`,
+  half of `W-183`, ADR-205). A limit of ten covers was ten for each isolate, since isolates share no memory; the count
+  is in the organization's room now, before its first pause, and holds across a restart of the Worker. A clip's words,
+  its hook line and its cover's moment had no allowance at all and take one together: 60 asks in ten minutes, past
+  which the page says the writer is busy, in the words it already had.
 - **The owner is asked for migration `0032`, and every waiting migration has its check** (`W-216`, `ME-312`). `0032` has
   waited on the owner's word since 2026-12-20 with no entry in the owner's list and no check to read after it. It has
   both, and a test holds each migration production does not hold yet to a check of its own. Found by a rehearsal of the

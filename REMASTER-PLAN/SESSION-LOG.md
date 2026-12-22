@@ -22107,3 +22107,56 @@ entries:
     evidence: >-
       ISSUES W-221 (ز).
 ```
+
+## 2026-12-22 · claude/new-vision-rust · what an organization spends on our model key is counted once
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The allowances on the platform's own model key are counted in the organization's Durable Object, not in the isolate
+      that answered (ADR-205).
+    why: >-
+      Isolates share no memory, so a limit of ten was ten for each isolate a request reached, and each ask past it is our
+      money. The room is already the organization's one place, addressed by its id, so no migration, no new class and no
+      step of the owner's comes with it. Cloudflare's page on its rate limiting binding sends a strict limit there too.
+    evidence: >-
+      510022d; DECISIONS.md, ADR-205; developers.cloudflare.com, the rate limiting binding, Durable Objects pricing and
+      alarms, read 2026-12-22.
+  - kind: rejected
+    what: >-
+      The isolate's window first and the room after it, which was the first thing written.
+    why: >-
+      Requests the room refuses would fill the isolate's window. That one opened later, so it would go on refusing after
+      the room had opened again, for up to three more hours on a run's allowance.
+    evidence: >-
+      app/src/lib/guardrails/org-allowance.test.ts, opens again for everyone the moment the room's window closes.
+  - kind: decision
+    what: >-
+      A room that cannot be asked leaves the isolate's window to decide, and is told to Sentry.
+    why: >-
+      That is what stood before the change, so an outage costs strictness and never a customer's work. Refusing everyone
+      because a counter is down would turn a small failure of ours into theirs.
+    evidence: >-
+      app/src/lib/guardrails/org-allowance.ts, countInRoom.
+  - kind: decision
+    what: >-
+      A clip's words, its hook line and its cover's moment take an allowance of 60 in ten minutes for the organization.
+    why: >-
+      Looking for who else spends on the key found these three with none: only the engine's pace held them, 30 a minute
+      for each person, about 54 dollars an hour at 3 cents an ask. A run holds nine clips at most, so all three asks of
+      two whole runs are 54. The words a page shows past it are the ones it already had for a busy writer.
+    evidence: >-
+      app/src/app/(dashboard)/workflows/editor-actions.ts, WRITER_ALLOWANCE; 9 clips by 3 asks by 2 runs.
+  - kind: measurement
+    what: >-
+      Two tests were red on the code as it stood (an eleventh cover painted, the twenty-first ask of one run answered).
+      After it, 18 guards broken once were 18 red, and 3,373 app tests, the types and the lint pass. On workerd, 40
+      asks at once under a limit of three let three through, and the built Worker refused a spent run after a restart.
+    why: >-
+      Node has no Durable Object, so the tests hold the ledger and the door, and only the runtime could show that a
+      room answers one call at a time and keeps its count when the Worker's memory is gone.
+    evidence: >-
+      wrangler dev --local on a build of 510022d's room and gateway; 16 asks at once under 12, then 12 and 4 refused, then
+      429 after the restart. The SQL suites were not run: no SQL changed.
+```
