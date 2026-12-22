@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { getEncryptionKey } from '@/lib/env'
 import { checkConnections, HEALTH_BATCH_SIZE, planHealthChecks } from '@/lib/live/health'
 import { internalBody, isInternalCall } from '@/lib/live/internal'
+import { reportServerTrouble } from '@/lib/observability/server'
 
 /**
  * The minute's health check, called by the Worker's own cron and queue handlers
@@ -30,7 +31,8 @@ export async function POST(request: Request): Promise<Response> {
     if (parsed.data.op === 'plan') return NextResponse.json({ batches: await planHealthChecks() })
     return NextResponse.json({ outcomes: await checkConnections(parsed.data.ids) })
   } catch (error) {
-    console.error(`[live] the health ${parsed.data.op} failed`, error)
+    const { op } = parsed.data
+    reportServerTrouble('minute.failed', `[live] the health ${op} failed`, 'error', { lane: 'health', op }, { cause: error })
     return NextResponse.json({ error: 'unavailable' }, { status: 503 })
   }
 }

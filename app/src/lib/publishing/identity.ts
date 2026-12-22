@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { isFailure, saveFailed, type Failure } from '@/lib/action-result';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { oneLine } from '@/lib/text';
 import { readOwnChannel } from '@/lib/youtube/videos';
@@ -66,7 +67,7 @@ async function dueIdentities(nowMs: number, limit: number): Promise<Due[]> {
   // nosemgrep: no-admin-client-query-without-org-filter — what is due across every organisation; each channel is then read and written within its own
   const bare = await admin.from('publishing_accounts').select(DUE_COLUMNS).eq('platform', 'youtube').eq('status', 'connected').is('picture_url', null).lt('identity_at', pictureless).lt('updated_at', untouchedSince).order('identity_at', { ascending: true }).limit(limit);
   for (const answer of [old, bare]) {
-    if (answer.error) console.error(`[publishing] the channels due a fresh read could not be read: ${answer.error.code ?? ''} ${answer.error.message}`);
+    if (answer.error) console.warn(`[publishing] the channels due a fresh read could not be read: ${answer.error.code ?? ''} ${answer.error.message}`);
   }
   const byId = new Map<string, Due>();
   for (const row of [...((old.data ?? []) as Due[]), ...((bare.data ?? []) as Due[])]) byId.set(row.id, row);
@@ -98,7 +99,7 @@ export async function keepIdentity(orgId: string, accountId: string, identity: A
 async function markTried(orgId: string, accountId: string, nowMs: number): Promise<void> {
   const admin = createSupabaseAdminClient();
   const { error } = await admin.from('publishing_accounts').update({ updated_at: new Date(nowMs).toISOString() }).eq('org_id', orgId).eq('id', accountId);
-  if (error) console.error(`[publishing] channel ${accountId} could not be marked as tried: ${error.code ?? ''} ${error.message}`);
+  if (error) console.warn(`[publishing] channel ${accountId} could not be marked as tried: ${error.code ?? ''} ${error.message}`);
 }
 
 type Outcome = 'read' | 'skipped' | 'stop';
@@ -108,7 +109,7 @@ async function readAgain(row: Due, nowMs: number): Promise<Outcome> {
   const reached = await reachAccount(row.org_id, row.id, nowMs);
   if (isFailure(reached)) {
     // a sign-in that cannot be renewed is marked by `reachAccount` itself, which takes it out of what is due
-    console.error(`[publishing] channel ${row.id} could not be reached to read it again: ${reached.key}`);
+    console.warn(`[publishing] channel ${row.id} could not be reached to read it again: ${reached.key}`);
     if (reached.key !== 'pub.err.expired') await markTried(row.org_id, row.id, nowMs);
     return 'skipped';
   }
@@ -119,7 +120,7 @@ async function readAgain(row: Due, nowMs: number): Promise<Outcome> {
       await markExpired(row.org_id, row.id, error.detail);
       return 'skipped';
     }
-    console.error(`[publishing] channel ${row.id} could not be read again: ${platformLogLine(error)}`);
+    console.warn(`[publishing] channel ${row.id} could not be read again: ${platformLogLine(error)}`);
     await markTried(row.org_id, row.id, nowMs);
     // a limit is the project's quota or rate: every other channel would meet it too
     return error.kind === 'limit' ? 'stop' : 'skipped';
@@ -132,7 +133,7 @@ async function readAgain(row: Due, nowMs: number): Promise<Outcome> {
   const kept = await keepIdentity(row.org_id, row.id, { name: title, handle, picture }, new Date(nowMs).toISOString());
   // `true` is never handed to `isFailure`, which reads a member of an object
   if (kept !== true) {
-    console.error(`[publishing] what channel ${row.id} is called now could not be kept: ${kept.key}`);
+    console.warn(`[publishing] what channel ${row.id} is called now could not be kept: ${kept.key}`);
     return 'skipped';
   }
   return 'read';
@@ -160,7 +161,7 @@ export async function refreshIdentities(options: IdentityOptions): Promise<numbe
     if (tried < due.length) console.warn(`[publishing] the minute read ${tried} of ${due.length} channels due a fresh read; the rest go first next minute`);
     return read;
   } catch (error) {
-    console.error('[publishing] the minute’s fresh reads of channels failed; the next minute tries again', error);
+    reportServerTrouble('minute.failed', '[publishing] the minute’s fresh reads of channels failed; the next minute tries again', 'error', { lane: 'publishing', op: 'identities' }, { cause: error });
     return 0;
   }
 }

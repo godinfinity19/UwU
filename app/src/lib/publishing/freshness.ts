@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { isFailure } from '@/lib/action-result';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { PublishingAccountRow } from '@/types/db';
 
@@ -41,7 +42,7 @@ async function startClocks(nowMs: number): Promise<void> {
   const admin = createSupabaseAdminClient();
   // nosemgrep: no-admin-client-query-without-org-filter — every organisation's fallen channels; each is removed within its own below
   const { error } = await admin.from('publishing_accounts').update({ error_since: new Date(nowMs).toISOString() }).eq('platform', 'youtube').eq('status', 'error').is('error_since', null);
-  if (error) console.error(`[publishing] fallen channels with no time could not be given one: ${error.code ?? ''} ${error.message}`);
+  if (error) console.warn(`[publishing] fallen channels with no time could not be given one: ${error.code ?? ''} ${error.message}`);
 }
 
 /** The YouTube channels whose sign-in stopped working ten days ago or more, the oldest first. */
@@ -51,7 +52,7 @@ async function fallenChannels(nowMs: number): Promise<Fallen[]> {
   // nosemgrep: no-admin-client-query-without-org-filter — what is due across every organisation; each channel is then removed within its own
   const { data, error } = await admin.from('publishing_accounts').select('id, org_id').eq('platform', 'youtube').eq('status', 'error').lt('error_since', cutoff).order('error_since', { ascending: true }).limit(FORGETS_PER_MINUTE);
   if (error) {
-    console.error(`[publishing] the fallen channels could not be read: ${error.code ?? ''} ${error.message}`);
+    console.warn(`[publishing] the fallen channels could not be read: ${error.code ?? ''} ${error.message}`);
     return [];
   }
   return (data ?? []) as Fallen[];
@@ -61,7 +62,7 @@ async function fallenChannels(nowMs: number): Promise<Fallen[]> {
 async function forgetOne(row: Fallen): Promise<boolean> {
   const removed = await removeAccount(row.org_id, row.id);
   if (isFailure(removed)) {
-    console.error(`[publishing] fallen channel ${row.id} could not be removed: ${removed.key}`);
+    console.warn(`[publishing] fallen channel ${row.id} could not be removed: ${removed.key}`);
     return false;
   }
   // an automatic deletion leaves its trace, so a customer who asks where a channel went can be answered
@@ -88,7 +89,7 @@ export async function forgetFallenChannels(options: { readonly now: number }): P
     }
     return forgotten;
   } catch (error) {
-    console.error('[publishing] the minute’s forgetting of fallen channels failed; the next minute tries again', error);
+    reportServerTrouble('minute.failed', '[publishing] the minute’s forgetting of fallen channels failed; the next minute tries again', 'error', { lane: 'publishing', op: 'forget' }, { cause: error });
     return 0;
   }
 }

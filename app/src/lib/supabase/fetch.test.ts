@@ -31,13 +31,23 @@ function answerFor(path: string, method: string): Response {
   return json({ Key: 'covers/o/p.jpg', Id: 'id-1' })
 }
 
-/** A network that loses the answer to each of the first `lost` requests after it arrived, or every request while `down`. */
-function network({ lost = 0, down = false }: { lost?: number; down?: boolean }): void {
+type Network = {
+  /** the answers to this many requests are lost after they arrived */
+  readonly lost?: number
+  readonly down?: boolean
+  /** what Supabase answers this many requests with (every one unless `refusals` says) before it answers as it should */
+  readonly refuses?: () => Response
+  readonly refusals?: number
+}
+
+/** A network that loses answers, is down, or brings back a refusal. */
+function network({ lost = 0, down = false, refuses, refusals = Infinity }: Network): void {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
     const method = (init?.method ?? 'GET').toUpperCase()
     sent.push({ method, path: url.pathname, headers: new Headers(init?.headers) })
     if (down || sent.length <= lost) throw new TypeError('fetch failed')
+    if (refuses && sent.length <= refusals) return refuses()
     return answerFor(url.pathname, method)
   })
 }
@@ -64,11 +74,9 @@ beforeAll(() => {
 beforeEach(() => {
   sent = []
   reported.mockClear()
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('a write the network lost', () => {
@@ -155,39 +163,160 @@ describe('a read the network lost', () => {
   })
 })
 
-describe('telling of a write sent once whose answer never came', () => {
-  it('names its method and route to the log and the tracker, never the host, the query or an id in the path', async () => {
+/** What the reporter was told: it writes the log's line and tells the tracker in the same words. */
+const told = () => reported.mock.calls.map(([where, line, level, tags]) => ({ where, line: String(line), level, tags }))
+
+describe('telling of a request whose answer never came', () => {
+  it('names a write\'s method and route, never the host, the query or an id in the path', async () => {
     network({ lost: 2 })
     const db = createSupabaseAdminClient()
     await settle(db.from('workflow_runs').update({ status: 'failed' }).eq('id', 'r-1').eq('org_id', ORG))
     await settle(db.storage.from('covers').upload(`${ORG}/p.jpg`, new Uint8Array([1]), { contentType: 'image/jpeg', upsert: true }))
 
-    const lines = vi.mocked(console.warn).mock.calls.map(([line]) => String(line))
-    expect(lines).toHaveLength(2)
-    expect(lines[0]).toContain('PATCH /rest/v1/workflow_runs')
-    expect(lines[1]).toContain('POST /storage/v1/object/covers')
-    for (const line of lines) expect(line).not.toMatch(/project\.supabase\.co|\?|eq\.|0b0c0d0e|p\.jpg/)
-    expect(reported.mock.calls).toEqual([
-      ['supabase.unanswered', lines[0], 'warning', { method: 'PATCH' }],
-      ['supabase.unanswered', lines[1], 'warning', { method: 'POST' }],
+    expect(told()).toEqual([
+      {
+        where: 'supabase.unanswered',
+        line: '[supabase] PATCH /rest/v1/workflow_runs was sent once and no answer came (fetch failed): it may have been carried out',
+        level: 'warning',
+        tags: { method: 'PATCH' },
+      },
+      {
+        where: 'supabase.unanswered',
+        line: '[supabase] POST /storage/v1/object/covers was sent once and no answer came (fetch failed): it may have been carried out',
+        level: 'warning',
+        tags: { method: 'POST' },
+      },
     ])
   })
 
   it('names an Auth route by its endpoint, since the segment after it may be an id', async () => {
     network({ down: true })
     await expect(supabaseFetch(`${SUPABASE}/auth/v1/factors/${ORG}/verify`, { method: 'POST' })).rejects.toThrow('fetch failed')
-    const lines = vi.mocked(console.warn).mock.calls.map(([line]) => String(line))
-    expect(lines).toHaveLength(1)
-    expect(lines[0]).toContain('POST /auth/v1/factors was sent once')
-    expect(lines[0]).not.toContain(ORG)
+    expect(told()).toHaveLength(1)
+    expect(told()[0]?.line).toContain('POST /auth/v1/factors was sent once')
+    expect(told()[0]?.line).not.toContain(ORG)
   })
 
-  it('stays quiet about a read and a marked write, which are asked again', async () => {
+  it('tells of a database read, an Auth read and a marked write once, when the last of their tries went unanswered', async () => {
     network({ down: true })
     const db = createSupabaseAdminClient()
     await settle(db.from('workflow_runs').select('id').eq('org_id', ORG))
+    await settle(db.auth.getUser('header.payload.signature'))
     await settle(db.rpc('ops_dispatch_once', { p_server: 's-1', p_generation: 1, p_kind: 'create', p_attempt: 1 }).setHeader(IDEMPOTENT.header, IDEMPOTENT.value))
-    expect(console.warn).not.toHaveBeenCalled()
+    expect(told()).toEqual([
+      { where: 'supabase.unanswered', line: '[supabase] GET /rest/v1/workflow_runs went unanswered at every try (fetch failed)', level: 'warning', tags: { method: 'GET' } },
+      { where: 'supabase.unanswered', line: '[supabase] GET /auth/v1/user went unanswered at every try (fetch failed)', level: 'warning', tags: { method: 'GET' } },
+      { where: 'supabase.unanswered', line: '[supabase] POST /rest/v1/rpc/ops_dispatch_once went unanswered at every try (fetch failed)', level: 'warning', tags: { method: 'POST' } },
+    ])
+  })
+
+  it('stays quiet about a read and a marked write that a later try brought back', async () => {
+    network({ lost: 1 })
+    const db = createSupabaseAdminClient()
+    await settle(db.from('workflow_runs').select('id').eq('org_id', ORG))
+    sent = []
+    network({ lost: 1 })
+    await settle(db.rpc('ops_dispatch_once', { p_server: 's-1', p_generation: 1, p_kind: 'create', p_attempt: 1 }).setHeader(IDEMPOTENT.header, IDEMPOTENT.value))
     expect(reported).not.toHaveBeenCalled()
+  })
+})
+
+/** A refusal as PostgREST words it: its code, its message, and the details that hold a row's own values. */
+const refusal = (status: number, code: string, message: string) => () => json({ code, message, details: 'Key (org_id)=(0b0c0d0e) is not present', hint: null }, status)
+
+describe('telling of a request Supabase refused', () => {
+  it('names what was asked and why, never a value of the row, and the caller still reads the refusal', async () => {
+    network({ refuses: refusal(409, '23503', 'insert or update on table "workflow_runs" violates foreign key constraint "workflow_runs_org_id_fkey"') })
+    const { error } = await settle(createSupabaseAdminClient().from('workflow_runs').insert({ id: 'r-1' }))
+    expect(error?.code).toBe('23503')
+    expect(told()).toEqual([
+      {
+        where: 'supabase.refused',
+        line: '[supabase] POST /rest/v1/workflow_runs was refused (409, 23503): insert or update on table "workflow_runs" violates foreign key constraint "workflow_runs_org_id_fkey"',
+        level: 'error',
+        tags: { code: '23503', method: 'POST', route: '/rest/v1/workflow_runs' },
+      },
+    ])
+  })
+
+  it('stays quiet about the refusals the application answers by name', async () => {
+    for (const code of ['23505', '22023', '55006', '23001', 'P0001']) {
+      sent = []
+      network({ refuses: refusal(400, code, 'answered') })
+      const { error } = await settle(createSupabaseAdminClient().from('workflow_runs').insert({ id: 'r-1' }))
+      expect(error?.code).toBe(code)
+    }
+    expect(reported).not.toHaveBeenCalled()
+  })
+
+  it('leaves out words that may quote what a person typed', async () => {
+    network({ refuses: refusal(400, '22P02', 'invalid input syntax for type uuid: "my mother\'s maiden name"') })
+    await settle(createSupabaseAdminClient().from('workflow_runs').select('id').eq('id', 'x'))
+    expect(told()).toEqual([
+      {
+        where: 'supabase.refused',
+        line: '[supabase] GET /rest/v1/workflow_runs was refused (400, 22P02)',
+        level: 'error',
+        tags: { code: '22P02', method: 'GET', route: '/rest/v1/workflow_runs' },
+      },
+    ])
+  })
+
+  it('warns, rather than cries out, of a table a migration has yet to bring and of a session that ran out', async () => {
+    for (const [status, code] of [[404, 'PGRST205'], [404, 'PGRST202'], [400, '42703'], [401, 'PGRST303']] as const) {
+      sent = []
+      network({ refuses: refusal(status, code, 'not here') })
+      await settle(createSupabaseAdminClient().from('workflow_runs').select('id'))
+    }
+    expect(told().map(({ level, tags }) => [level, tags.code])).toEqual([
+      ['warning', 'PGRST205'],
+      ['warning', 'PGRST202'],
+      ['warning', '42703'],
+      ['warning', 'PGRST303'],
+    ])
+  })
+
+  it('tells of a database that is out as one cause, whatever was asked, and of a query that ran out of time by its route', async () => {
+    network({ refuses: () => new Response('<html>Connection timed out</html>', { status: 522, headers: { 'content-type': 'text/html' } }) })
+    await settle(createSupabaseAdminClient().from('workflow_runs').select('id'))
+    sent = []
+    network({ refuses: refusal(500, '57014', 'canceling statement due to statement timeout') })
+    await settle(createSupabaseAdminClient().from('workflow_runs').select('id'))
+    expect(told().map(({ tags }) => tags)).toEqual([{ code: 'http-522' }, { code: '57014', method: 'GET', route: '/rest/v1/workflow_runs' }])
+    expect(told()[0]?.line).toBe('[supabase] GET /rest/v1/workflow_runs was refused (522, http-522)')
+  })
+
+  it('tells of a read the database was too busy for once, at the last try, and not at all when a try was answered', async () => {
+    const busy = refusal(503, 'PGRST001', 'Database client error. Retrying the connection.')
+    network({ refuses: busy })
+    await settle(createSupabaseAdminClient().from('workflow_runs').select('id'))
+    expect(sentAs('GET')).toHaveLength(4)
+    expect(told().map(({ tags }) => tags)).toEqual([{ code: 'PGRST001' }])
+
+    reported.mockClear()
+    sent = []
+    network({ refuses: busy, refusals: 2 })
+    const { error } = await settle(createSupabaseAdminClient().from('workflow_runs').select('id'))
+    expect(error).toBeNull()
+    expect(reported).not.toHaveBeenCalled()
+  })
+
+  it('tells of a count that failed, which comes back with no words', async () => {
+    network({ refuses: () => new Response(null, { status: 500 }) })
+    await settle(createSupabaseAdminClient().from('workflow_runs').select('id', { count: 'exact', head: true }))
+    expect(told().map(({ line, tags }) => [line, tags])).toEqual([['[supabase] HEAD /rest/v1/workflow_runs was refused (500, http-500)', { code: 'http-500' }]])
+  })
+
+  it('takes Auth\'s and Storage\'s no for an answer, and tells of either only when it broke', async () => {
+    const db = createSupabaseAdminClient()
+    network({ refuses: () => json({ code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400) })
+    await settle(db.auth.signInWithPassword({ email: 'someone@example.com', password: 'wrong' }))
+    network({ refuses: () => json({ statusCode: '404', error: 'not_found', message: 'Object not found' }, 400) })
+    await settle(db.storage.from('covers').download('o/p.jpg'))
+    expect(reported).not.toHaveBeenCalled()
+
+    network({ refuses: () => json({ code: 500, error_code: 'unexpected_failure', msg: 'Database error finding user' }, 500) })
+    await settle(db.auth.getUser('header.payload.signature'))
+    expect(told().map(({ line, tags }) => [line, tags])).toEqual([['[supabase] GET /auth/v1/user was refused (500, http-500)', { code: 'http-500' }]])
   })
 })

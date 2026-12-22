@@ -167,8 +167,7 @@ export async function endReview({ serverId, orgId, revision, starts, by }: Revie
     return heard.data;
   }
   const why = error?.message ?? (heard.success ? heard.data : "the journal's answer is not one it knows");
-  const line = `the review of server ${serverId} could not be ended at revision ${revision}: ${why}`;
-  console.error(`[ops] ${line}`);
+  const line = `[ops] the review of server ${serverId} could not be ended at revision ${revision}: ${why}`;
   reportServerTrouble('ops.handover', line, 'error', { step: 'reviewed' });
   return null;
 }

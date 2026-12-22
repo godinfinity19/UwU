@@ -8,10 +8,11 @@ import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import type { Translator } from '@/lib/i18n';
 import { useT } from '@/lib/prefs';
+import { failureOf } from '@/lib/templates/content-repost/plain-words';
 import { Button } from '@/components/ui/Button';
 
 import type { HooksView } from './clips-actions';
-import { failureOf, plainWords } from './clips-model';
+import { plainWords } from './clips-model';
 import { useClipsSource } from './clips-source';
 import { writeHooks } from './hooks-model';
 

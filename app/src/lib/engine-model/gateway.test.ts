@@ -13,6 +13,8 @@ const NOW = Date.UTC(2026, 11, 15, 14, 0, 0);
 type Scripted = EditorModel & { readonly asks: EditorAsk[] };
 const state: { db: FakeDatabase; model: Scripted | null } = { db: fakeDatabase(), model: null };
 
+const { told } = vi.hoisted(() => ({ told: [] as unknown[][] }));
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => told.push(args) }));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/crypto/encryption', () => ({
   encryptSecret: (plain: string) => `sealed(${plain})`,
@@ -142,8 +144,10 @@ describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
   it('says the seat is empty, or that the writer did not answer, and never hands a line nobody wrote', async () => {
     state.model = null;
     expect(await answerModelAsk(form(), NOW)).toEqual({ status: 503, body: { refused: 'seat' } });
+    told.length = 0;
     state.model = scripted([{ kind: 'unauthorized', detail: 'API key not valid' }]);
     expect(await answerModelAsk(form(), NOW)).toEqual({ status: 502, body: { refused: 'model' } });
+    expect(told).toEqual([['writer.refused', expect.stringContaining('unauthorized: API key not valid'), 'error', { kind: 'unauthorized' }]]);
   });
 
   it('keeps every address to its knocks, whatever it carries, and counts another address apart', async () => {

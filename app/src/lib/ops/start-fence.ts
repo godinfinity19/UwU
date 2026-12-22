@@ -106,6 +106,5 @@ function blocked(on: StartOn, step: string, line: string): Failure {
 const named = (lease: Lease): string => `lease ${lease.ticket} (${lease.kind}) on server ${lease.serverId}`;
 
 function tell(on: StartOn, step: string, line: string): void {
-  console.error(`[ops] ${line}`);
-  reportServerTrouble('ops.start', line, 'error', { step, kind: on.kind });
+  reportServerTrouble('ops.start', `[ops] ${line}`, 'error', { step, kind: on.kind });
 }

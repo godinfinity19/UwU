@@ -3,6 +3,7 @@ import 'server-only';
 import { fail, isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
 import { decryptSecret, encryptSecret } from '@/lib/crypto/encryption';
 import type { MetaPage } from '@/lib/meta/login';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { oneLine } from '@/lib/text';
 import { youtubeChannelLink } from '@/lib/youtube/ids';
@@ -15,6 +16,7 @@ import { PLATFORM_ORDER } from './platforms';
 import { unendedOf } from './publications';
 import { renewalFor } from './renewal';
 import type { HeldTokens, SignInPlatform } from './sign-in/types';
+import { tellNotSetUp } from './telling';
 import type { TokenRenewal, TokenSet } from './tokens';
 
 /**
@@ -311,7 +313,7 @@ async function usableToken(orgId: string, row: ReachRow, nowMs: number): Promise
   const renewal = renewalFor(row.platform);
   if (renewal.kind === 'lasting' || lastsPast(row.token_expires_at, nowMs)) return decryptSecret(row.token_ciphertext);
   if (renewal.kind === 'not-set-up') {
-    console.error(`[publishing] ${row.platform} is not set up on this installation: ${renewal.missing.join(', ')} missing`);
+    tellNotSetUp(row.platform, renewal.missing);
     return fail('pub.err.notSetUp');
   }
   const sealedRefresh = row.refresh_ciphertext;
@@ -338,7 +340,7 @@ async function keepRenewal(orgId: string, row: ReachRow, sealedRefresh: string, 
     ...(renewal.refreshToken ? { refresh_ciphertext: encryptSecret(renewal.refreshToken), refresh_expires_at: renewal.refreshExpiresAt } : {}),
   };
   const { error } = await admin.from('publishing_accounts').update(values).eq('org_id', orgId).eq('id', row.id).eq('refresh_ciphertext', sealedRefresh).select('id');
-  if (error) console.error(`[publishing] a renewed ${row.platform} token could not be kept: ${oneLine(error.message)}`);
+  if (error) console.warn(`[publishing] a renewed ${row.platform} token could not be kept: ${oneLine(error.message)}`);
 }
 
 /**
@@ -358,7 +360,7 @@ async function renewalRefused(orgId: string, row: ReachRow, sentRefresh: string,
     await markExpired(orgId, row.id, error.detail);
     return fail('pub.err.expired');
   }
-  console.error(`[publishing] a ${row.platform} sign-in could not be renewed: ${platformLogLine(error)}`);
+  reportServerTrouble('publishing.account', `[publishing] a ${row.platform} sign-in could not be renewed: ${platformLogLine(error)}`, 'warning', { platform: row.platform, kind: error.kind });
   return fail(platformErrorKey(error));
 }
 
@@ -375,7 +377,7 @@ export async function markExpired(orgId: string, accountId: string, detail: stri
     .eq('org_id', orgId)
     .eq('id', accountId);
   if (error) {
-    console.error('[publishing] could not mark an account expired:', error.message);
+    console.warn('[publishing] could not mark an account expired:', error.message);
     return;
   }
   const { error: sinceError } = await admin
@@ -384,7 +386,7 @@ export async function markExpired(orgId: string, accountId: string, detail: stri
     .eq('org_id', orgId)
     .eq('id', accountId)
     .is('error_since', null);
-  if (sinceError) console.error('[publishing] could not note when an account stopped working:', sinceError.message);
+  if (sinceError) console.warn('[publishing] could not note when an account stopped working:', sinceError.message);
 }
 
 /** The address of an account's picture, read in the organisation that asks; null for an account that is not its own or has none. */

@@ -92,10 +92,14 @@ export function stripQuery(url: string): string {
 /** Every address written in a line, without its query: what leaves for the tracker, and a platform's line in the server's log (BUG-32). */
 export const stripQueries = (text: string): string => text.replace(URL_WITH_QUERY, '$1')
 
-/** A breadcrumb with where a request or a navigation went, and nothing it carried. */
+/**
+ * A breadcrumb with where a request or a navigation went, and nothing it carried; a line of the log as its words,
+ * without the values written beside them (the SDK keeps those as `arguments`, and a database error's quote a row).
+ */
 export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
   const data = breadcrumb.data
   if (data) {
+    delete data.arguments
     for (const field of ADDRESS_FIELDS) {
       const value: unknown = data[field]
       if (typeof value === 'string') data[field] = stripQuery(value)

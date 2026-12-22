@@ -10,10 +10,12 @@ import { modelHandoff } from '@/lib/engine-model/pass';
 import { tookNothing } from '@/lib/engines/port';
 import { publishLive } from '@/lib/live/publish';
 import { readLocale } from '@/lib/locale-server';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { keepProgress, progressViewOf, type RunProgress } from '@/lib/progress/model';
 import { readRunProgress } from '@/lib/progress/schema';
 import { startFenced } from '@/lib/ops/start-fence';
 import { listAccounts } from '@/lib/publishing/accounts';
+import { tellRunFailed } from '@/lib/runs/run-failed';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { TEMPLATE_REGISTRY } from '@/lib/templates/catalog';
 import {
@@ -262,9 +264,11 @@ export async function startClips(installId: string, link: string, choices: Start
   // the source list and the automation read "already worked on" from one table (ADR-139 amendment #3)
   await markWorked(s.orgId, videoId, kept.id, new Date().toISOString());
   // a pasted link runs every step full automation runs (ADR-143): its job writes the words and keeps the drafts; a
-  // job that could not be queued costs the run nothing, and the log says why
+  // job that could not be queued costs the run nothing, and is told
   const queuedJob = await queueManualJob(s.orgId, install.id, kept.id, planForLink(told, destinations, await readLocale(), model !== undefined), Date.now());
-  if (queuedJob !== true) console.error(`[clips] the pipeline's job for run ${kept.id} could not be queued: ${queuedJob.key}`);
+  if (queuedJob !== true) {
+    reportServerTrouble('automation.job', `[clips] the pipeline's job for run ${kept.id} could not be queued: ${queuedJob.key}`, 'error', { step: 'queue', why: queuedJob.key });
+  }
   await publishLive(s.orgId, 'runs');
 
   revalidatePath('/runs');
@@ -471,6 +475,7 @@ async function keepRunView(orgId: string, run: WorkflowRunRow, view: RunView): P
   const error = view.error === null ? null : oneLine(view.error);
   const changed = run.status !== view.status || run.error !== error || !sameMoment(run.finished_at, view.finishedAt);
   if (!changed || (run.finished_at && !view.finishedAt)) return progress;
+  const newlyFailed = view.status === 'failed' && run.status !== 'failed';
 
   const writesProgress = hasProgress && progress !== null && progress !== kept;
   const values = { status: view.status, finished_at: view.finishedAt, error, synced_at: now, ...(writesProgress ? { progress } : {}) };
@@ -482,8 +487,9 @@ async function keepRunView(orgId: string, run: WorkflowRunRow, view: RunView): P
     update = seq === null ? update.is(STORED_SEQ, null) : update.filter(STORED_SEQ, 'eq', seq);
   }
   const { error: writeError, count } = await update;
-  if (writeError) console.error('[clips] keeping what the engine said of a run failed:', writeError.code ?? '', writeError.message);
+  if (writeError) console.warn('[clips] keeping what the engine said of a run failed:', writeError.code ?? '', writeError.message);
   else if (count) {
+    if (newlyFailed) tellRunFailed(run.id, view.error);
     await publishLive(orgId, 'runs');
     revalidatePath('/runs');
     revalidatePath('/overview');

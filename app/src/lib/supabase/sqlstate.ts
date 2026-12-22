@@ -15,3 +15,15 @@ export const OBJECT_IN_USE = '55006'
 
 /** Rows kept for good refuse a deletion — an erasure while an organization of the account alone keeps rights granted or Rust Ops' journal, its plan's `held` (0038). */
 export const RESTRICT_VIOLATION = '23001'
+
+/** A trigger of ours raised a plain exception — `guard_last_owner`, since an organization keeps at least one owner (0013). */
+export const RAISE_EXCEPTION = 'P0001'
+
+/** The statement ran past the time its role is given. */
+export const STATEMENT_TIMEOUT = '57014'
+
+/** Every refusal the application gives a person words for: an answer, not a fault. */
+export const ANSWERED_BY_NAME: ReadonlySet<string> = new Set([UNIQUE_VIOLATION, INVALID_PARAMETER_VALUE, OBJECT_IN_USE, RESTRICT_VIOLATION, RAISE_EXCEPTION])
+
+/** A table, a column or a function the database does not have: Postgres' "undefined" and PostgREST's "not in the schema cache". */
+export const ABSENT_CODES: ReadonlySet<string> = new Set(['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205'])

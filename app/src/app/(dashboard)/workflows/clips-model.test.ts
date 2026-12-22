@@ -8,6 +8,7 @@ import { fail, ok } from '@/lib/action-result';
 import { translatorFor } from '@/lib/i18n';
 import { keepProgress, type RunProgress, type Stage } from '@/lib/progress/model';
 import { progressReportSchema } from '@/lib/progress/schema';
+import { failureOf } from '@/lib/templates/content-repost/plain-words';
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
 import { isolate } from '@/lib/text';
 import { ACTIVE_FIXTURE } from '@/lib/workspace/fixtures';
@@ -23,7 +24,6 @@ import {
   clipsInstallOf,
   clipsLibrary,
   curedBySetUp,
-  failureOf,
   galleryOf,
   hear,
   isClipNumber,

@@ -35,10 +35,13 @@ const state = vi.hoisted(() => ({
   paints: [] as PaintAsk[],
   pictures: [] as unknown[],
   engine: { askAboutRun: vi.fn(), askForClip: vi.fn() },
+  /** what the error tracker was told, each as where, line, level and tags */
+  told: [] as unknown[][],
 }));
 
 const isEditorError = (value: unknown): value is EditorError => typeof value === 'object' && value !== null && 'kind' in value && 'detail' in value;
 
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/org/active', () => ({ getActiveOrg: async () => ({ orgId: ORG, role: state.role }) }));
@@ -236,7 +239,10 @@ describe('asking the writer for a clip\'s words', () => {
     ];
     for (const [error, said] of cases) {
       state.answers.push(error);
+      state.told = [];
       expect(keyOf(await writeWords(RUN, 2, ['tiktok'])), error.kind).toBe(said);
+      const level = error.kind === 'limit' ? 'warning' : 'error';
+      expect(state.told).toEqual([['writer.refused', expect.stringContaining(error.detail), level, { kind: error.kind }]]);
     }
   });
 });

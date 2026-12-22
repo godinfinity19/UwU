@@ -17,8 +17,9 @@ import { dropKeptCover } from '../kept-covers';
 import { platformErrorKey, platformLogLine, saidNo, type PlatformError } from '../platform-error';
 import { waitUntil } from '../policy';
 import { sendBackToWait, settlePublication, WAITED_FOR_LIMIT, type Scheduled } from '../publications';
+import { tellNotSetUp } from '../telling';
 
-import type { Clip, CoverToKeep, PublishOutcome, SendStep, Settle } from './types';
+import type { AdvanceStep, Clip, CoverToKeep, PublishOutcome, SendStep, Settle } from './types';
 
 /**
  * ── What every channel does the same way ─────────────────────────────────────
@@ -41,12 +42,12 @@ function declarable(bytes: number): number | null {
 export async function openClip(clip: Clip): Promise<ClipBytes | null> {
   const file = await askForClip(clip.door, clip.engineRunId, `clip-${clip.n}.mp4`);
   if (!file.ok) {
-    console.error(`[publishing] clip ${clip.n} could not be read from the engine: ${engineLine(file.error)}`);
+    console.warn(`[publishing] clip ${clip.n} could not be read from the engine: ${engineLine(file.error)}`);
     return null;
   }
   const length = file.value.length ?? declarable(clip.reportedBytes);
   if (length === null) {
-    console.error(`[publishing] clip ${clip.n} came with no length, and its run reported no size to declare`);
+    console.warn(`[publishing] clip ${clip.n} came with no length, and its run reported no size to declare`);
     await file.value.body.cancel().catch(() => undefined);
     return null;
   }
@@ -70,15 +71,27 @@ export async function metaSourceFor({ orgId, clip, publicationId }: Pick<SendSte
   return bytes ? { kind: 'bytes', clip: bytes, reopen: () => openClip(clip) } : null;
 }
 
+/** Why a publication ended that is told where it was met: a sign-in to renew, an account that is gone, a platform not set up here. */
+const TOLD_ELSEWHERE: ReadonlySet<MessageKey> = new Set<MessageKey>(['pub.err.expired', 'err.notFound', 'pub.err.notSetUp']);
+/** Why a publication ended through a fault of ours. */
+const OUR_FAULTS: ReadonlySet<MessageKey> = new Set<MessageKey>(['pub.err.noOptions', 'pub.err.coverNotKept', 'pub.err.pinterestCoverLost']);
+
+/** Tell the error tracker of a publication that ended for a reason no platform gave: `refused` tells of the ones a platform did. */
+function tellUnsent(publicationId: string, why: MessageKey): void {
+  if (TOLD_ELSEWHERE.has(why)) return;
+  reportServerTrouble('publish.failed', `[publishing] publication ${publicationId} ended unsent: ${why}`, OUR_FAULTS.has(why) ? 'error' : 'warning', { why });
+}
+
 /** A claimed publication's settling, and the outcome a page reads for it. */
 export function settler(orgId: string, publicationId: string, accountId: string): Settle {
   return async (status, key, ids = {}, refusal) => {
+    if (status === 'failed' && key && !refusal) tellUnsent(publicationId, key);
     // a note (a cover the Page would not take) is the page's to read, never the row's error
     const kept = status === 'failed' ? key : null;
     const unsaved = await settlePublication(orgId, publicationId, { status, error: kept, ...ids });
     // what the platform calls it is in no row now: the log is the one place left to find it by
     const made = ids.external_id ?? ids.container_id;
-    if (unsaved) console.error(`[publishing] publication ${publicationId} came to ${status}${made ? ` as ${made}` : ''}, and its row could not be written`);
+    if (unsaved) console.warn(`[publishing] publication ${publicationId} came to ${status}${made ? ` as ${made}` : ''}, and its row could not be written`);
     return unsaved || refusal?.unanswered ? { accountId, status, key, unsettled: true } : { accountId, status, key };
   };
 }
@@ -114,24 +127,46 @@ export function heldSettler(row: Pick<Scheduled, 'org_id' | 'id' | 'account_id' 
 /** How a send reached a refusal: after it made something on the platform, the clip is not sent again for it. */
 export type RefusedAt = { readonly afterMade?: boolean };
 
-/** Refusals that are the person's to know (a limit, a permission, the platform's word about the account): the tracker hears them as warnings. */
-const PERSONS_TO_KNOW: ReadonlySet<PlatformError['kind']> = new Set(['limit', 'permission', 'refused']);
+/** What kind of refusal the tracker is told of: one of the platform's answers, or a file it took and then would not process. */
+type RefusalKind = PlatformError['kind'] | 'processing';
+
+/** Refusals that are the person's to know (a limit, a permission, a sign-in to renew, the platform's word about the account): the tracker hears them as warnings. */
+const PERSONS_TO_KNOW: ReadonlySet<RefusalKind> = new Set<RefusalKind>(['limit', 'permission', 'refused', 'expired']);
+
+/** A platform's refusal of a clip, written to the log and told to the error tracker in the same line, the platform's own words (W-199). */
+function tellRefused({ platform }: Pick<ReachableAccount, 'platform'>, kind: RefusalKind, said: string): void {
+  reportServerTrouble('publish.refused', `[publishing] ${said}`, PERSONS_TO_KNOW.has(kind) ? 'warning' : 'error', { platform, kind });
+}
 
 /**
- * A platform's refusal of a send: an expired sign-in marks the account, anything else is written to the log and told
- * to the error tracker in the same line (W-199). A limit may pass (a held publication waits for it), unless the send
- * had already made something there: sent again, a second one would follow (a Vimeo video without its file stays on
- * the account).
+ * A platform's refusal of a send: an expired sign-in marks the account, anything else is told. A limit may pass (a
+ * held publication waits for it), unless the send had already made something there: sent again, a second one would
+ * follow (a Vimeo video without its file stays on the account).
  */
 export async function refused(orgId: string, account: ReachableAccount, error: PlatformError, settle: Settle, { afterMade = false }: RefusedAt = {}): Promise<PublishOutcome> {
   if (error.kind === 'expired') await markExpired(orgId, account.id, error.detail);
-  else {
-    const line = `a clip was not sent to ${account.platform}: ${platformLogLine(error)}`;
-    console.error(`[publishing] ${line}`);
-    reportServerTrouble('publish.refused', line, PERSONS_TO_KNOW.has(error.kind) ? 'warning' : 'error', { platform: account.platform, kind: error.kind });
-  }
+  else tellRefused(account, error.kind, `a clip was not sent to ${account.platform}: ${platformLogLine(error)}`);
   const passing = error.kind === 'limit' && !afterMade ? { retryAt: error.retryAt ?? null } : undefined;
   return settle('failed', platformErrorKey(error), undefined, { passing, unanswered: !saidNo(error) });
+}
+
+/** A send that ends on a file its platform took and would not process, `said` in the platform's words. */
+export function refusedFile(account: ReachableAccount, said: string, settle: Settle): Promise<PublishOutcome> {
+  tellRefused(account, 'processing', said);
+  return settle('failed', 'pub.err.rejected', undefined, { unanswered: false });
+}
+
+/**
+ * A publication its platform took and then would not publish, `said` in the platform's words: those go to the log and
+ * the tracker, and its row reads ours (ADR-108).
+ */
+export async function refusedInProcessing(
+  { orgId, account, item }: Pick<AdvanceStep, 'orgId' | 'account' | 'item'>,
+  said: string,
+  { kind = 'processing', key = 'pub.err.rejected' }: { readonly kind?: RefusalKind; readonly key?: MessageKey } = {},
+): Promise<void> {
+  tellRefused(account, kind, said);
+  await settlePublication(orgId, item.id, { status: 'failed', error: key });
 }
 
 /**
@@ -151,12 +186,30 @@ export async function ended(orgId: string, publicationId: string, settled: Promi
  */
 export async function unread(orgId: string, account: ReachableAccount, error: PlatformError, what: string): Promise<void> {
   if (error.kind === 'expired') await markExpired(orgId, account.id, error.detail);
-  console.error(`[publishing] ${what}: ${platformLogLine(error)}`);
+  console.warn(`[publishing] ${what}: ${platformLogLine(error)}`);
+}
+
+/**
+ * What a publish window or a post reads of an account first (its boards, its plan, its creator's settings), refused: an
+ * ended sign-in marks the account, anything else is told, `what` saying which read it was. The answer is our word for it.
+ */
+export async function factsUnread(orgId: string, account: ReachableAccount, error: PlatformError, what: string): Promise<MessageKey> {
+  if (error.kind === 'expired') await markExpired(orgId, account.id, error.detail);
+  else reportServerTrouble('account.facts', `[publishing] ${what} could not be read: ${platformLogLine(error)}`, PERSONS_TO_KNOW.has(error.kind) ? 'warning' : 'error', { platform: account.platform, kind: error.kind });
+  return platformErrorKey(error);
+}
+
+/** What kept a clip's cover off it: a platform's refusal, a picture it does not take, or one that could not be kept for it. */
+type CoverLoss = PlatformError['kind'] | 'not-jpeg' | 'unkept';
+
+/** A clip that goes out without the cover chosen for it (ADR-151), told as a warning, since the clip itself is out. */
+export function tellCoverLost({ platform }: Pick<ReachableAccount, 'platform'>, kind: CoverLoss, said: string): void {
+  reportServerTrouble('publish.cover', `[publishing] ${said}`, 'warning', { platform, kind });
 }
 
 /** A platform's refusal to take down what it holds, written to the log, and our word for it. */
 export function notTakenDown(account: ReachableAccount, externalId: string, error: PlatformError): MessageKey {
-  console.error(`[publishing] scheduled ${account.platform} publication ${externalId} was not taken down: ${platformLogLine(error)}`);
+  console.warn(`[publishing] scheduled ${account.platform} publication ${externalId} was not taken down: ${platformLogLine(error)}`);
   return platformErrorKey(error);
 }
 
@@ -168,7 +221,7 @@ export function notTakenDown(account: ReachableAccount, externalId: string, erro
 export function metaAuthFor(account: ReachableAccount): MetaAuth | null {
   const settings = metaSettings();
   if (settings.ok) return { token: account.token, appSecret: settings.appSecret };
-  console.error(`[publishing] the Meta app is not set up on this Worker (missing ${settings.missing.join(', ')}); ${account.platform} waits`);
+  tellNotSetUp('meta', settings.missing);
   return null;
 }
 

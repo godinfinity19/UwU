@@ -2,6 +2,7 @@ import 'server-only'
 
 import { probeRecord } from '@/lib/engines/probe-record'
 import { askEngine } from '@/lib/engines/unattended'
+import { reportServerTrouble } from '@/lib/observability/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import type { EngineConnectionRow } from '@/types/db'
 
@@ -82,16 +83,21 @@ async function checkOne(row: HealthRow, now: Date): Promise<HealthOutcome> {
     next.status === row.status && next.last_error === row.last_error && next.workflow_count === row.workflow_count
   if (unchanged) return confirmIfDue(row, now)
 
+  // told when it stops and not each minute it is down: every run on it waits, whosever server it is
+  const stopped = !probe.ok && row.status === 'connected' ? probe.error.kind : null
   const db = createSupabaseAdminClient()
   const { error } = await db.from('engine_connections').update(next).eq('org_id', row.org_id).eq('id', row.id)
   if (error) throw error
   await publishLive(row.org_id, 'connections')
+  if (stopped !== null) {
+    reportServerTrouble('engine.stopped', `[live] connection ${row.id} stopped answering: ${stopped}`, 'warning', { engine: row.engine, kind: stopped })
+  }
   return { id: row.id, result: 'changed' }
 }
 
 /**
  * Check one batch. Throws only when the batch cannot be read, so the queue
- * retries it; a failure on one connection is logged and the rest carry on.
+ * retries it; a failure on one connection is told and the rest carry on.
  */
 export async function checkConnections(ids: readonly string[]): Promise<HealthOutcome[]> {
   const db = createSupabaseAdminClient()
@@ -105,7 +111,7 @@ export async function checkConnections(ids: readonly string[]): Promise<HealthOu
       try {
         return await checkOne(row, now)
       } catch (failure) {
-        console.error('[live] the health check of one connection failed', row.id, failure)
+        reportServerTrouble('minute.failed', `[live] the health check of connection ${row.id} failed`, 'error', { lane: 'health', op: 'one' }, { cause: failure })
         return { id: row.id, result: 'failed' as const }
       }
     }),

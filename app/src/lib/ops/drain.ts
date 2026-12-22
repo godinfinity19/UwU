@@ -109,8 +109,7 @@ async function conclude(server: Draining, unknown: number): Promise<Outcome> {
   if (heard === null) return 'failed';
   if (heard !== 'written') return 'moved';
   if (unknown > 0) {
-    const line = `server ${server.server_id} is drained with ${unknown} effects nobody knows, and waits for a person at revision ${server.revision}`;
-    console.warn(`[ops] ${line}`);
+    const line = `[ops] server ${server.server_id} is drained with ${unknown} effects nobody knows, and waits for a person at revision ${server.revision}`;
     reportServerTrouble('ops.handover', line, 'warning', { step: 'review' });
   }
   return 'drained';
@@ -175,9 +174,6 @@ async function settle({ org_id }: Draining, start: Start): Promise<void> {
 }
 
 function failed({ server_id }: Draining, error: unknown): Outcome {
-  const why = error instanceof Object && 'message' in error ? String(error.message) : String(error);
-  const line = `server ${server_id} could not be drained this minute: ${why}`;
-  console.error(`[ops] ${line}`);
-  reportServerTrouble('ops.handover', line, 'error', { step: 'drain' });
+  reportServerTrouble('ops.handover', `[ops] server ${server_id} could not be drained this minute`, 'error', { step: 'drain' }, { cause: error });
   return 'failed';
 }

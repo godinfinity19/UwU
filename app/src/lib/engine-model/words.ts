@@ -43,7 +43,6 @@ export async function answerWords(form: FormData, pass: ModelPass, listener: Lis
   const heard = await listener(sound);
   if (!heard.ok) {
     const line = `[engine-model] chunk ${n} of pass ${pass.id}: the recogniser did not answer (${heard.error.kind}${'detail' in heard.error ? `: ${heard.error.detail}` : ''})`;
-    console.error(line);
     reportServerTrouble('engine-model.words', line, 'error', { kind: heard.error.kind });
     return heard.error.kind === 'missing' ? refused(503, 'listener') : refused(502, 'model');
   }

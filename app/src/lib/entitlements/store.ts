@@ -85,7 +85,7 @@ async function isClaimedElsewhere(event: GrantEvent): Promise<boolean | null> {
   const elsewhere = admin.from('grant_events').select('id').eq('grant_id', event.grant).neq('org_id', event.org);
   const { data, error } = await (event.kind === 'granted' ? elsewhere : elsewhere.eq('kind', 'granted')).limit(1);
   if (error !== null) {
-    console.error(`[entitlements] grant event ${event.key} of ${event.org} unwritten: its grant could not be looked up: ${error.code}`);
+    console.warn(`[entitlements] grant event ${event.key} of ${event.org} unwritten: its grant could not be looked up: ${error.code}`);
     return null;
   }
   return data.length > 0;
@@ -93,7 +93,6 @@ async function isClaimedElsewhere(event: GrantEvent): Promise<boolean | null> {
 
 function reportMisrouted(event: GrantEvent, outcome: 'refused' | 'recorded'): void {
   const line = `[entitlements] grant event ${event.key} of ${event.org} ${outcome}: another organisation's events name its grant ${event.grant}`;
-  console.error(line);
   reportServerTrouble('entitlements.foreign', line, 'error', { kind: event.kind });
 }
 
@@ -119,7 +118,7 @@ async function insertOnce(event: GrantEvent): Promise<Recording> {
   const { error } = await admin.from('grant_events').insert(storedOf(event));
   if (error === null) return { kind: 'recorded' };
   if (error.code === UNIQUE_VIOLATION) return settleTaken(event);
-  console.error(`[entitlements] grant event ${event.key} of ${event.org} unwritten: ${error.code} ${error.message}`);
+  console.warn(`[entitlements] grant event ${event.key} of ${event.org} unwritten: ${error.code} ${error.message}`);
   return { kind: 'unwritten' };
 }
 
@@ -132,19 +131,18 @@ async function settleTaken(event: GrantEvent): Promise<Recording> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from('grant_events').select(COLUMNS).eq('org_id', event.org).eq('key', event.key).maybeSingle();
   if (error !== null) {
-    console.error(`[entitlements] grant event ${event.key} of ${event.org} unwritten: its key could not be read back: ${error.code}`);
+    console.warn(`[entitlements] grant event ${event.key} of ${event.org} unwritten: its key could not be read back: ${error.code}`);
     return { kind: 'unwritten' };
   }
   const recorded = data === null ? null : eventOf(data);
   if (recorded !== null && isSameEvent(recorded, event)) return { kind: 'repeat' };
   const why = data === null ? 'its key or its grant id is another event’s' : 'its key was recorded with other contents';
-  console.error(`[entitlements] grant event ${event.key} of ${event.org} refused: ${why}`);
+  console.warn(`[entitlements] grant event ${event.key} of ${event.org} refused: ${why}`);
   return { kind: 'refused', why: 'conflict' };
 }
 
 function cannotFold(org: string, why: 'too-many' | 'malformed', detail: string): LedgerRead {
   const line = `[entitlements] the grant events of ${org} cannot be folded: ${detail}`;
-  console.error(line);
   reportServerTrouble('entitlements.ledger', line, 'error', { why });
   return { ok: false, why };
 }
@@ -162,7 +160,7 @@ export async function ledgerOf(org: string): Promise<LedgerRead> {
     .order('id', { ascending: true })
     .limit(MOST_EVENTS + 1);
   if (error !== null) {
-    console.error(`[entitlements] the grant events of ${org} could not be read: ${error.code}`);
+    console.warn(`[entitlements] the grant events of ${org} could not be read: ${error.code}`);
     return { ok: false, why: 'unread' };
   }
   if (data.length > MOST_EVENTS) return cannotFold(org, 'too-many', `more than ${MOST_EVENTS} events`);

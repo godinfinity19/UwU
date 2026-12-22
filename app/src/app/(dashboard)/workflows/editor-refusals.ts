@@ -1,7 +1,8 @@
 import 'server-only';
 
 import { fail, type Failure } from '@/lib/action-result';
-import { editorLogLine, type EditorError } from '@/lib/editor/port';
+import type { EditorError } from '@/lib/editor/port';
+import { tellWriterRefused } from '@/lib/editor/telling';
 import type { MessageKey } from '@/lib/messages';
 
 /**
@@ -24,8 +25,8 @@ const REFUSALS = {
   rejected: 'editor.err.failed',
 } as const satisfies Record<EditorError['kind'], MessageKey>;
 
-/** The refusal a page shows for `error`, with what was being done and the provider's line written to the log first. */
+/** The refusal a page shows for `error`, told first with what was being done and the provider's line. */
 export function editorFailure(doing: string, error: EditorError): Failure {
-  console.error(`[editor] ${doing} failed: ${editorLogLine(error)}`);
+  tellWriterRefused(`[editor] ${doing} failed`, error);
   return fail(REFUSALS[error.kind]);
 }

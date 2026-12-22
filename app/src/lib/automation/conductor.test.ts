@@ -31,6 +31,7 @@ const state = vi.hoisted(() => ({
   door: vi.fn(),
   files: vi.fn(),
   live: vi.fn(),
+  told: vi.fn(),
   accounts: {} as Record<string, unknown>,
   takes: 'link' as 'link' | 'owner-file',
 }));
@@ -46,6 +47,7 @@ vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
 vi.mock('@/lib/publishing/run-door', () => ({ openConnectionDoor: state.door, filesRunOf: state.files }));
 vi.mock('@/lib/publishing/publisher', async () => (await import('@/test/start-journal')).publisherOf(state.publish));
 vi.mock('@/lib/publishing/accounts', () => ({ reachAccount: async (_org: string, id: string) => state.accounts[id] ?? { ok: false, key: 'err.notFound' } }));
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: state.told }));
 vi.mock('@/lib/live/publish', () => ({ publishLive: state.live }));
 vi.mock('./hooks', () => ({ writeLinesFor: state.lines }));
 vi.mock('@/lib/templates/content-repost/sources', async (importOriginal) => ({
@@ -123,7 +125,7 @@ beforeEach(() => {
   db.current.tables.channel_videos = [{ id: VIDEO_ROW, org_id: ORG, video_id: 'v1aaaaaaaaa', title: 'A long talk', eligibility: 'eligible', run_id: null, worked_at: null }];
   db.current.tables.workflow_installs = [{ id: INSTALL, org_id: ORG, connection_id: CONN }];
   db.current.tables.workflow_runs = [];
-  for (const fn of [state.start, state.view, state.burn, state.publish, state.lines, state.door, state.files, state.live]) fn.mockReset();
+  for (const fn of [state.start, state.view, state.burn, state.publish, state.lines, state.door, state.files, state.live, state.told]) fn.mockReset();
   state.door.mockResolvedValue(DOOR);
   // no burn of hook lines succeeded: the run's own files go out
   state.files.mockImplementation(async (_org: string, _run: string, _connection: string, own: string) => own);
@@ -224,6 +226,10 @@ describe('advanceJob: start', () => {
       expect(theJob()).toMatchObject({ step: 'failed', last_error: key });
     }
     expect(state.start).not.toHaveBeenCalled();
+    // what the owner turned off and what the video is are answers; settings nobody can read are a fault of ours
+    expect(state.told.mock.calls).toEqual([
+      ['automation.job', `[automation] job ${JOB} stopped at start: auto.why.settings`, 'error', { step: 'start', why: 'auto.why.settings' }],
+    ]);
   });
 
   it('stops with its reason while a YouTube video is made from its owner’s file, which no one is there to send (PRD-59)', async () => {
@@ -231,6 +237,7 @@ describe('advanceJob: start', () => {
     expect(await advanceJob(ORG, JOB, NOW)).toBe('failed');
     expect(theJob()).toMatchObject({ step: 'failed', last_error: 'auto.why.ownerFile' });
     expect(state.start).not.toHaveBeenCalled();
+    expect(state.told).not.toHaveBeenCalled();
     expect(db.current.tables.workflow_runs ?? []).toEqual([]);
   });
 
@@ -241,8 +248,13 @@ describe('advanceJob: start', () => {
     const second = NOW + RETRY_AFTER_MS[0];
     expect(await advanceJob(ORG, JOB, second)).toBe('start');
     expect(theJob()).toMatchObject({ attempts: 2, next_at: new Date(second + RETRY_AFTER_MS[1]).toISOString() });
+    // a failure that may pass is told only once it has stopped the job
+    expect(state.told).not.toHaveBeenCalled();
     expect(await advanceJob(ORG, JOB, second + RETRY_AFTER_MS[1])).toBe('failed');
     expect(theJob()).toMatchObject({ step: 'failed', attempts: 3, last_error: 'auto.why.engine' });
+    expect(state.told.mock.calls).toEqual([
+      ['automation.job', `[automation] job ${JOB} stopped at start: auto.why.engine`, 'warning', { step: 'start', why: 'auto.why.engine' }],
+    ]);
     expect(db.current.tables.workflow_runs).toEqual([]);
   });
 
@@ -303,9 +315,11 @@ describe('advanceJob: make, write and burn', () => {
 
   it('stops when the run failed, or when a server older than stories made clips of it', async () => {
     db.current.tables.automation_jobs = [job({ step: 'make', run_id: RUN })];
-    state.view.mockResolvedValue(view({ status: 'failed', clips: [] }));
+    state.view.mockResolvedValue(view({ status: 'failed', error: 'render: ffmpeg-stopped', clips: [] }));
     expect(await advanceJob(ORG, JOB, NOW)).toBe('failed');
     expect(theJob()).toMatchObject({ last_error: 'auto.why.runFailed' });
+    // told once, as the run's own failure
+    expect(state.told.mock.calls).toEqual([['run.failed', `[runs] run ${RUN} failed on its server: render: ffmpeg-stopped`, 'warning', { why: 'ffmpeg-stopped' }]]);
     db.current.tables.automation_jobs = [job({ step: 'make', run_id: RUN })];
     state.view.mockResolvedValue(view({ format: undefined }));
     expect(await advanceJob(ORG, JOB, NOW)).toBe('failed');
@@ -587,12 +601,14 @@ describe('advanceJob: schedule', () => {
     expect(theJob()).toMatchObject({ last_error: 'auto.why.burnFailed' });
   });
 
-  it('lets the hold end by itself when the step throws, and tries it again by the policy', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    state.publish.mockRejectedValue(new Error('boom'));
+  it('lets the hold end by itself when the step throws, tells what was thrown, and tries it again by the policy', async () => {
+    const thrown = new Error('boom');
+    state.publish.mockRejectedValue(thrown);
     expect(await advanceJob(ORG, JOB, NOW)).toBe('schedule');
     expect(theJob()).toMatchObject({ attempts: 1, last_error: 'auto.why.unexpected', claimed_until: null });
     expect(CLAIM_MS).toBeGreaterThan(WAIT_RUN_MS);
-    log.mockRestore();
+    expect(state.told.mock.calls).toEqual([
+      ['automation.job', `[automation] job ${JOB} broke at schedule`, 'error', { step: 'schedule', why: 'thrown' }, { cause: thrown }],
+    ]);
   });
 });

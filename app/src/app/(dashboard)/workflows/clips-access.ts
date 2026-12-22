@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
 import { decryptSecret } from '@/lib/crypto/encryption';
 import type { EngineError } from '@/lib/engines';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { readRunProgress } from '@/lib/progress/schema';
 import { hasRunWorkflow, type Door } from '@/lib/templates/content-repost/engine';
 import { burnsOf, type Burns } from '@/lib/templates/content-repost/hooks';
@@ -173,7 +174,7 @@ export async function requireRunWorkflow(reached: Reached): Promise<Failure | nu
  * was asked a moment before, `requireRunWorkflow`) is a workflow that is not listening, turned off in the
  * engine: no key cures that, so it is said for what it is. A run the engine does not know is not found. Any
  * other answer is said in words of our own: what the engine or the media service behind it said goes to the
- * server's log, never to the page. The network's own failures keep their words (`engineFailure`): they are
+ * server's log and the tracker, never to the page. The network's own failures keep their words (`engineFailure`): they are
  * the transport's, not the engine's.
  */
 export function doorFailure(error: EngineError, door: 'start' | 'view'): Failure {
@@ -191,8 +192,8 @@ export function doorFailure(error: EngineError, door: 'start' | 'view'): Failure
   }
 }
 
-/** The door's answer kept for the server's log, one line of it; the page reads only that the engine could not. */
+/** The door's answer told in one line of its own words; the page reads only that the engine could not. */
 function engineSaid(door: 'start' | 'view', answered: string, detail: string): Failure {
-  console.error(`[clips] the ${door} door answered ${answered}:`, oneLine(detail));
+  reportServerTrouble('engine.door', `[clips] the ${door} door answered ${answered}: ${oneLine(detail)}`, 'warning', { door, answered });
   return fail('clips.err.engine');
 }

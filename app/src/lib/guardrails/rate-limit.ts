@@ -10,6 +10,8 @@
  * Off the Worker (local runs, tests) only the first exists.
  */
 
+import { reportServerTrouble } from '@/lib/observability/server'
+
 import type { SharedLimiter } from './edge-limiter'
 
 interface Bucket {
@@ -64,8 +66,8 @@ export async function withinLimits(key: string, policy: RateLimitPolicy, shared:
   try {
     return (await shared.limit({ key })).success
   } catch (error) {
-    // The key names a person and an address; the log gets the failure only.
-    console.error('[rate-limit] the shared limiter failed; the isolate limit still applied:', error instanceof Error ? error.message : String(error))
+    // The key names a person and an address: only the failure is told.
+    reportServerTrouble('worker.binding', '[rate-limit] the shared limiter failed; the isolate limit still applied', 'warning', { binding: 'limiter', why: 'broke' }, { cause: error })
     return true
   }
 }

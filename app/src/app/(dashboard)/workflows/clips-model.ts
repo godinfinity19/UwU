@@ -1,10 +1,10 @@
 import type { ActionResult, Failure } from '@/lib/action-result';
 import type { Translator } from '@/lib/i18n';
-import type { MessageKey } from '@/lib/messages';
 import { holdsClip } from '@/lib/publishing/reclaim';
 import { keepProgress, STAGE_STATES, type ProgressReport, type RunProgress, type Stage, type StageState } from '@/lib/progress/model';
 import { stageName } from '@/lib/progress/words';
 import type { TemplateId } from '@/lib/templates/catalog';
+import { failureOf, PLAIN_WORDS } from '@/lib/templates/content-repost/plain-words';
 import type { ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { CLIPS_STAGES, isClipsProgress } from '@/lib/templates/content-repost/stages';
 import type { RunFormat, StoryStyle } from '@/lib/templates/content-repost/stories';
@@ -324,67 +324,6 @@ export function hear(known: ClipsRead, answer: ClipsAnswer, heardAt: string): Cl
 
 /* ── the media service's plain words, in the reader's language ──────────── */
 
-/**
- * The words a clip is dropped for, a run ends with, or a kept clip carries for the owner to judge
- * (`addons/media/uwu_media`: each `Failed(...)` and `inspect.verdict`). A Map, never an object: a word from
- * outside must not reach a prototype (ISSUES `BUG-6`).
- */
-const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
-  ['bad-link', 'clips.why.bad-link'],
-  ['bad-format', 'clips.why.bad-format'],
-  // a clip length outside what the service makes (`kinds/clips.py`, ADR-165)
-  ['bad-length', 'clips.why.bad-length'],
-  ['video-unavailable', 'clips.why.video-unavailable'],
-  // YouTube's own check of a server, which passes by itself: the workflow has asked again as often as it is set to
-  ['youtube-asked-sign-in', 'clips.why.youtube-not-answering'],
-  ['live-video', 'clips.why.live-video'],
-  ['too-short', 'clips.why.too-short'],
-  ['no-captions', 'clips.why.no-captions'],
-  ['no-egress', 'clips.why.no-egress'],
-  // a YouTube video asked of the link path (ADR-173): its file comes from its owner, never through yt-dlp
-  ['youtube-official-only', 'clips.why.youtube-official-only'],
-  // the owner's file held to what YouTube said of it (`clips/verify.py`): neither its size nor its length
-  ['file-does-not-match', 'clips.why.file-does-not-match'],
-  ['bad-owner-record', 'clips.why.bad-owner-record'],
-  // a chunk of the owner's file the recogniser did not hear, or heard as no words (`clips/hear.py`)
-  ['no-transcript', 'clips.why.no-transcript'],
-  ['no-file', 'clips.why.no-file'],
-  ['download-failed', 'clips.why.download-failed'],
-  ['yt-dlp-timeout', 'clips.why.download-slow'],
-  ['yt-dlp-missing', 'clips.why.tool-missing'],
-  ['ffmpeg-missing', 'clips.why.tool-missing'],
-  ['opencv-missing', 'clips.why.tool-missing'],
-  ['no-face-model', 'clips.why.tool-missing'],
-  ['no-moments', 'clips.why.no-moments'],
-  ['no-words', 'clips.why.no-words'],
-  ['no-clock', 'clips.why.no-clock'],
-  ['no-picture', 'clips.why.no-picture'],
-  ['no-frame-rate', 'clips.why.no-picture'],
-  ['proxy-unreadable', 'clips.why.no-picture'],
-  ['no-presenter', 'clips.why.no-presenter'],
-  ['nothing-kept', 'clips.why.nothing-kept'],
-  ['ffmpeg-timeout', 'clips.why.render-slow'],
-  ['ffmpeg-stopped', 'clips.why.render-stopped'],
-  ['no-sound', 'clips.why.no-sound'],
-  ['black-picture', 'clips.why.black-picture'],
-  ['frozen-picture', 'clips.why.frozen-picture'],
-  ['loudness-off', 'clips.why.loudness-off'],
-  ['voice-not-cleaned', 'clips.why.voice-not-cleaned'],
-  ['voice-off', 'clips.why.voice-off'],
-  ['interrupted', 'clips.why.interrupted'],
-  // a stepped run (ADR-163) whose workflow failed, or never asked for its next stage
-  ['abandoned', 'clips.why.abandoned'],
-  ['no-clips', 'clips.why.no-clips'],
-  // a burn of a run's hook lines (`kinds/hooks.py`, ADR-141 #3, ADR-152); `not-stories` is a service older than
-  // 0.7.0 asked to burn a clips run's lines
-  ['not-stories', 'clips.why.not-stories'],
-  ['unknown-format', 'clips.why.unknown-format'],
-  ['source-gone', 'clips.why.source-gone'],
-  ['bad-lines', 'clips.why.bad-lines'],
-  ['unexpected', 'clips.why.unexpected'],
-  ['unknown-layout', 'clips.why.unexpected'],
-]);
-
 /** A plain word in a sentence; one this build does not know is shown as it came, set apart from the sentence. */
 export function plainWords(t: Translator, word: string): string {
   const key = PLAIN_WORDS.get(word);
@@ -395,15 +334,6 @@ export function plainWords(t: Translator, word: string): string {
 /** A stage's name by its id, or null for one this build cannot name (`lib/progress/words.ts`). */
 export function stageNamed(t: Translator, id: string): string | null {
   return stageName(t, { id, expected: 0, state: 'failed' });
-}
-
-/** "<stage>: <word>", as the media service ends a failed run (`runs.py`); either part may be missing. */
-export function failureOf(error: string | null): { readonly stage: string | null; readonly word: string | null } {
-  const text = error ?? '';
-  const at = text.indexOf(': ');
-  const stage = at < 0 ? '' : text.slice(0, at).trim();
-  const word = (at < 0 ? text : text.slice(at + 2)).trim();
-  return { stage: stage || null, word: word || null };
 }
 
 /* ── a run's stages, as its details draw them ───────────────────────────── */

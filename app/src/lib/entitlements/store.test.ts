@@ -219,13 +219,13 @@ describe('reading an organisation’s rights', () => {
     state.db.tables.grant_events = revokes(MOST_EVENTS + 1);
     expect(await ledgerOf(ORG)).toEqual({ ok: false, why: 'too-many' });
     expect(MOST_EVENTS + 1).toBeLessThanOrEqual(state.db.maxRows);
-    expect(state.troubles).toHaveLength(1);
+    expect(state.troubles).toEqual([['entitlements.ledger', expect.stringContaining(ORG), 'error', { why: 'too-many' }]]);
   });
 
   it('fails the whole read on a row that does not parse, rather than leave a revoked right standing', async () => {
     state.db.tables.grant_events = [rowOf(1, granted), rowOf(2, { ...refund, reason: 'whim' })];
     expect(await ledgerOf(ORG)).toEqual({ ok: false, why: 'malformed' });
-    expect(state.troubles).toHaveLength(1);
+    expect(state.troubles).toEqual([['entitlements.ledger', expect.stringContaining(ORG), 'error', { why: 'malformed' }]]);
   });
 
   it('says the ledger is unread when the database does not answer', async () => {

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { isFailure, type Failure } from '@/lib/action-result';
 import { getEncryptionKey } from '@/lib/env';
 import { internalBody, isInternalCall } from '@/lib/live/internal';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { drainServers } from '@/lib/ops/drain';
 import { freezeIntakes } from '@/lib/ops/freeze';
 
@@ -32,12 +33,12 @@ export async function POST(request: Request): Promise<Response> {
 }
 
 /** One part's answer, or null when it could not read the journal or broke on the way. */
-async function part<T extends object>(name: string, doing: Promise<T | Failure>): Promise<T | null> {
+async function part<T extends object>(op: 'freeze' | 'drain', doing: Promise<T | Failure>): Promise<T | null> {
   try {
     const done = await doing;
     return isFailure(done) ? null : done;
   } catch (error) {
-    console.error(`[ops] the minute's ${name} failed`, error);
+    reportServerTrouble('minute.failed', `[ops] the minute's ${op} failed`, 'error', { lane: 'handover', op }, { cause: error });
     return null;
   }
 }

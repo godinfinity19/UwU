@@ -12,8 +12,9 @@ const KEY = new Uint8Array(32).fill(7);
 const ORG = 'b0000000-0000-4000-8000-000000000001';
 const JOB = 'b0000000-0000-4000-8000-000000000002';
 
-const state = vi.hoisted(() => ({ plan: vi.fn(), advance: vi.fn() }));
+const state = vi.hoisted(() => ({ plan: vi.fn(), advance: vi.fn(), told: [] as unknown[][] }));
 
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
 vi.mock('@/lib/automation/watch', () => ({ planAutomation: (now: number) => state.plan(now) }));
 vi.mock('@/lib/automation/conductor', () => ({ advanceJob: (org: string, id: string, now: number) => state.advance(org, id, now) }));
 
@@ -32,6 +33,7 @@ async function call(body: unknown, proof?: string): Promise<Response> {
 describe('POST /api/internal/automation', () => {
   beforeEach(() => {
     vi.stubEnv('TOKEN_ENCRYPTION_KEY', Buffer.from(KEY).toString('base64'));
+    state.told = [];
     state.plan.mockReset().mockResolvedValue({ looked: 1, rechecked: 0, queued: 2, due: [{ org: ORG, id: JOB }] });
     state.advance.mockReset().mockResolvedValue('make');
   });
@@ -72,6 +74,13 @@ describe('POST /api/internal/automation', () => {
     expect((await call({ op: 'plan' }, await internalToken(KEY))).status).toBe(503);
     state.advance.mockResolvedValue({ ok: false, key: 'err.unexpected' });
     expect((await call({ op: 'advance', org: ORG, id: JOB }, await internalToken(KEY))).status).toBe(503);
+  });
+
+  it('answers 503 when a step breaks past the conductor, and tells what broke by its lane', async () => {
+    const broke = new Error('database unreachable');
+    state.advance.mockRejectedValue(broke);
+    expect((await call({ op: 'advance', org: ORG, id: JOB }, await internalToken(KEY))).status).toBe(503);
+    expect(state.told).toEqual([['minute.failed', expect.any(String), 'error', { lane: 'automation', op: 'advance' }, { cause: broke }]]);
   });
 
   it('refuses a body that is not one of its two operations', async () => {

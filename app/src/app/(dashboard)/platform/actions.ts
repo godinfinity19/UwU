@@ -8,6 +8,7 @@ import { contaboSettings } from '@/lib/env'
 import type { HostingError } from '@/lib/hosting/port'
 import type { Locale } from '@/lib/i18n'
 import { readLocale } from '@/lib/locale-server'
+import { reportServerTrouble } from '@/lib/observability/server'
 import { endReview, STARTS_MAX } from '@/lib/ops/review'
 import { eraseAccount, planErasure, type Erasure } from '@/lib/org/erasure'
 import { isPlatformAdmin } from '@/lib/platform/admins'
@@ -65,7 +66,7 @@ export async function rotateEncryptionKeyAction(_prev: PlatformState, _formData:
   try {
     return rotationAnswer(copy, await rotateEncryptedColumns())
   } catch (e) {
-    console.error('[rotate] failed:', e instanceof Error ? e.message : e)
+    reportServerTrouble('keys.rotation', '[rotate] the pass broke on its way; run again, it goes on from what is left', 'error', { why: 'thrown' }, { cause: e })
     return { ok: false, text: copy.rotate.crashed }
   }
 }
@@ -73,7 +74,9 @@ export async function rotateEncryptionKeyAction(_prev: PlatformState, _formData:
 /** What the administrator who pressed the button needs to hear, and do next. */
 function rotationAnswer(copy: PlatformCopy, report: RotationReport): PlatformAnswer {
   if (report.failures.length > 0) {
-    console.error('[rotate] failures:', report.failures)
+    console.warn('[rotate] failures:', report.failures)
+    const tables = [...new Set(report.failures.map((failure) => failure.table))].join(', ')
+    reportServerTrouble('keys.rotation', `[rotate] ${report.failures.length} could not be sealed again, in ${tables}`, 'error', { why: 'partial' })
     return { ok: false, text: say(copy.rotate.partial, { rewritten: report.rewritten, failed: report.failures.length }) }
   }
   if (report.rewritten === 0) {

@@ -6,6 +6,7 @@ import { advanceJob } from '@/lib/automation/conductor';
 import { planAutomation } from '@/lib/automation/watch';
 import { getEncryptionKey } from '@/lib/env';
 import { internalBody, isInternalCall } from '@/lib/live/internal';
+import { reportServerTrouble } from '@/lib/observability/server';
 
 /**
  * Full automation's minute (ADR-139), called by the Worker's own cron and queue handlers in process
@@ -41,7 +42,8 @@ export async function POST(request: Request): Promise<Response> {
     if (step !== null && typeof step === 'object' && isFailure(step)) return unavailable();
     return NextResponse.json({ step });
   } catch (error) {
-    console.error(`[automation] the minute's ${parsed.data.op} failed`, error);
+    const { op } = parsed.data;
+    reportServerTrouble('minute.failed', `[automation] the minute's ${op} failed`, 'error', { lane: 'automation', op }, { cause: error });
     return unavailable();
   }
 }

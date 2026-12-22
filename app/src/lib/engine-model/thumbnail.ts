@@ -4,8 +4,8 @@ import { z } from 'zod';
 
 import { decryptSecret, encryptSecret } from '@/lib/crypto/encryption';
 import { HOOK_LANGUAGES } from '@/lib/editor/hook-fit';
-import { editorLogLine } from '@/lib/editor/port';
 import { editorFor } from '@/lib/editor/router';
+import { tellWriterRefused } from '@/lib/editor/telling';
 import { conceiveThumbnail, THUMBNAIL_WORDS, type ThumbnailConcept } from '@/lib/editor/thumbnail/concept';
 import { paintThumbnailScene } from '@/lib/editor/thumbnail/paint';
 import { isThumbnailStyle, PALETTES, THUMBNAIL_STYLES, type Palette, type ThumbnailStyleId } from '@/lib/editor/thumbnail/styles';
@@ -98,7 +98,7 @@ export async function answerIdea(form: FormData, pass: ModelPass): Promise<Gatew
   if (!model) return refused(503, 'seat');
   const conceived = await conceiveThumbnail(model, { clip: { sound }, style, craft });
   if (!conceived.ok) {
-    console.error(`[engine-model] clip ${n}: the idea's writer did not answer: ${editorLogLine(conceived.error)}`);
+    tellWriterRefused(`[engine-model] clip ${n}: the idea's writer did not answer`, conceived.error);
     return refused(502, 'model');
   }
   const done = conceived.value;
@@ -125,7 +125,7 @@ export async function answerScene(form: FormData, pass: ModelPass): Promise<Gate
   if (!model) return refused(503, 'seat');
   const painted = await paintThumbnailScene(model, { frame: bytes, type: 'image/jpeg', concept: sealed.concept, style: sealed.style, craft });
   if (!painted.ok) {
-    console.error(`[engine-model] clip ${n}: the painter did not answer: ${editorLogLine(painted.error)}`);
+    tellWriterRefused(`[engine-model] clip ${n}: the painter did not answer`, painted.error);
     return refused(502, 'model');
   }
   const scene = painted.value;

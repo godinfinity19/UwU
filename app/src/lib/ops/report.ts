@@ -37,8 +37,7 @@ export async function report({ server_id, org_id, revision }: ServerAt, said: Sa
   const heard = verdict.safeParse(data);
   if (!error && heard.success && heard.data !== 'unadopted') return heard.data;
   const why = error?.message ?? (heard.success ? heard.data : "the journal's answer is not one it knows");
-  const line = `server ${server_id} could not be reported ${said.fact} at revision ${revision}: ${why}`;
-  console.error(`[ops] ${line}`);
+  const line = `[ops] server ${server_id} could not be reported ${said.fact} at revision ${revision}: ${why}`;
   reportServerTrouble('ops.handover', line, 'error', { step: said.fact });
   return null;
 }

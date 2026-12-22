@@ -2,9 +2,9 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { editorLogLine } from '@/lib/editor/port';
 import { editorFor } from '@/lib/editor/router';
 import { writeStoryHook } from '@/lib/editor/story-hook';
+import { tellWriterRefused } from '@/lib/editor/telling';
 
 import { craftOf, refused, soundOf, type GatewayAnswer } from './answer';
 import type { ModelPass } from './pass';
@@ -61,7 +61,7 @@ export async function answerHook(form: FormData, pass: ModelPass): Promise<Gatew
   const { n, seconds, lines } = asked.lines;
   const written = await writeStoryHook(model, { clip: { sound: asked.sound }, place: { kind: 'clip' }, lines, craft: asked.craft, seconds });
   if (!written.ok) {
-    console.error(`[engine-model] clip ${n}: the writer did not answer: ${editorLogLine(written.error)}`);
+    tellWriterRefused(`[engine-model] clip ${n}: the writer did not answer`, written.error);
     return refused(502, 'model');
   }
   const { hook, destination, language, held, peak, usage } = written.value;

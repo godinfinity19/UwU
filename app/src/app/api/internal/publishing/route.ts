@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { isFailure } from '@/lib/action-result';
 import { getEncryptionKey } from '@/lib/env';
 import { internalBody, isInternalCall } from '@/lib/live/internal';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { sweepKeptCovers } from '@/lib/publishing/cover-sweep';
 import { forgetFallenChannels } from '@/lib/publishing/freshness';
 import { refreshIdentities } from '@/lib/publishing/identity';
@@ -53,7 +54,8 @@ export async function POST(request: Request): Promise<Response> {
     if (outcome !== null && isFailure(outcome)) return unavailable();
     return NextResponse.json({ status: outcome === null ? null : outcome.status });
   } catch (error) {
-    console.error(`[publishing] the scheduler's ${parsed.data.op} failed`, error);
+    const { op } = parsed.data;
+    reportServerTrouble('minute.failed', `[publishing] the scheduler's ${op} failed`, 'error', { lane: 'publishing', op }, { cause: error });
     return unavailable();
   }
 }

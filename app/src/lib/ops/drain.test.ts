@@ -321,7 +321,7 @@ describe('a minute that cannot tell', () => {
 
     expect(await drainServers(NOW)).toEqual(came(1, 0, 1));
     expect(reports()).toEqual([drained(SECOND, 0)]);
-    expect(state.troubles).toEqual([['ops.handover', expect.stringContaining(FIRST), 'error', { step: 'drain' }]]);
+    expect(state.troubles).toEqual([['ops.handover', expect.stringContaining(FIRST), 'error', { step: 'drain' }, { cause: expect.any(Error) }]]);
   });
 
   it('counts a server that moved on meanwhile nowhere, and one whose report was refused as failed', async () => {

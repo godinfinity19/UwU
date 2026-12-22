@@ -8,9 +8,10 @@ import { INTERNAL_HANDOVER_PATH, internalToken } from '@/lib/live/internal';
  */
 
 const KEY = new Uint8Array(32).fill(7);
-const state = vi.hoisted(() => ({ freeze: vi.fn(), drain: vi.fn() }));
+const state = vi.hoisted(() => ({ freeze: vi.fn(), drain: vi.fn(), told: [] as unknown[][] }));
 
 vi.mock('@/lib/ops/freeze', () => ({ freezeIntakes: () => state.freeze() }));
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
 vi.mock('@/lib/ops/drain', () => ({ drainServers: (nowMs: number) => state.drain(nowMs) }));
 
 const { POST } = await import('./route');
@@ -28,7 +29,7 @@ async function call(body: unknown, proof?: string): Promise<Response> {
 describe('POST /api/internal/handover', () => {
   beforeEach(() => {
     vi.stubEnv('TOKEN_ENCRYPTION_KEY', Buffer.from(KEY).toString('base64'));
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.told = [];
     state.freeze.mockReset().mockResolvedValue({ frozen: 1, starting: 2 });
     state.drain.mockReset().mockResolvedValue({ drained: 3, working: 4, failed: 0 });
   });
@@ -55,12 +56,15 @@ describe('POST /api/internal/handover', () => {
   it.each([
     ['freeze', 'drain'],
     ['drain', 'freeze'],
-  ] as const)('answers 503 when the %s could not read the journal or threw, and does the %s all the same', async (broken, other) => {
+  ] as const)('answers 503 when the %s could not read the journal or threw, does the %s all the same, and tells what broke', async (broken, other) => {
     const token = await internalToken(KEY);
     state[broken].mockResolvedValue({ ok: false, key: 'err.unexpected' });
     expect((await call({ op: 'plan' }, token)).status).toBe(503);
-    state[broken].mockRejectedValue(new Error('down'));
+    expect(state.told).toEqual([]);
+    const down = new Error('down');
+    state[broken].mockRejectedValue(down);
     expect((await call({ op: 'plan' }, token)).status).toBe(503);
+    expect(state.told).toEqual([['minute.failed', expect.any(String), 'error', { lane: 'handover', op: broken }, { cause: down }]]);
     expect(state[other]).toHaveBeenCalledTimes(2);
   });
 

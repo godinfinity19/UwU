@@ -17,11 +17,16 @@ const state: {
   revoked: Array<{ platform: string; access: string }>;
   refuseRemove: Set<string>;
   revokeThrows: boolean;
-} = { db: fakeDatabase(), removed: [], revoked: [], refuseRemove: new Set(), revokeThrows: false };
+  removeThrows: Error | null;
+} = { db: fakeDatabase(), removed: [], revoked: [], refuseRemove: new Set(), revokeThrows: false, removeThrows: null };
+
+const told: unknown[][] = [];
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => told.push(args) }));
 vi.mock('./accounts', () => ({
   removeAccount: async (orgId: string, id: string) => {
+    if (state.removeThrows) throw state.removeThrows;
     if (state.refuseRemove.has(id)) return { ok: false, key: 'err.save' };
     state.removed.push({ orgId, id });
     return { name: 'Channel', platform: 'youtube', tokens: { access: `access-${id}`, refresh: `refresh-${id}` } };
@@ -60,6 +65,8 @@ describe('forgetFallenChannels', () => {
     state.revoked = [];
     state.refuseRemove = new Set();
     state.revokeThrows = false;
+    state.removeThrows = null;
+    told.length = 0;
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
@@ -114,6 +121,14 @@ describe('forgetFallenChannels', () => {
 
     expect(await forgetFallenChannels({ now: NOW })).toBe(1);
     expect(state.removed).toEqual([{ orgId: ORG, id: accountId(1) }]);
+  });
+
+  it('never throws: a removal that breaks ends the minute’s forgetting, and is told', async () => {
+    state.db.tables.publishing_accounts = [fallen(1)];
+    state.removeThrows = new Error('database unreachable');
+
+    expect(await forgetFallenChannels({ now: NOW })).toBe(0);
+    expect(told).toEqual([['minute.failed', expect.any(String), 'error', { lane: 'publishing', op: 'forget' }, { cause: state.removeThrows }]]);
   });
 
   it('leaves a line in the logs for each channel it forgets, naming it and its organisation', async () => {

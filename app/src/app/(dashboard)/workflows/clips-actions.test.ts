@@ -7,6 +7,7 @@ import type { MemberRole } from '@/lib/org/types';
 import type { ProgressReport } from '@/lib/progress/model';
 import { isolate } from '@/lib/text';
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { serverLog } from '@/test/server-log';
 import { leasesTaken, runOnOurServer } from '@/test/start-journal';
 
 /**
@@ -42,6 +43,7 @@ const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
   role: 'owner' as MemberRole,
   published: [] as Array<{ orgId: string; topic: string }>,
+  told: vi.fn(),
   revalidated: [] as string[],
   engine: { hasRunWorkflow: vi.fn(), setRunKey: vi.fn(), askToStart: vi.fn(), askAboutRun: vi.fn() },
   /** YouTube's public listing of a video (`video-facts.ts`): nothing, unless a test says what it answers */
@@ -59,6 +61,7 @@ vi.mock('next/cache', () => ({
     state.revalidated.push(path);
   },
 }));
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: state.told }));
 vi.mock('@/lib/live/publish', () => ({
   publishLive: async (orgId: string, topic: string) => {
     state.published.push({ orgId, topic });
@@ -183,6 +186,7 @@ beforeEach(() => {
   ];
   state.db.tables.workflow_installs = [];
   state.db.tables.workflow_runs = [];
+  state.told.mockReset();
   state.db.unique = { workflow_runs: ['connection_id', 'engine_run_id'] };
   state.role = 'owner';
   state.handoff.mockReset();
@@ -909,14 +913,22 @@ describe('startClips', () => {
     expectEveryQueryScoped();
   });
 
+  it('starts the run and tells of it when the job that follows it could not be queued', async () => {
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    state.db.failures.automation_jobs = { code: '57014', message: 'timed out' };
+
+    expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
+    expect(state.told.mock.calls).toEqual([['automation.job', expect.stringContaining('could not be queued'), 'error', { step: 'queue', why: expect.any(String) }]]);
+  });
+
   it('still answers the run when its request cannot be written to the row a report made, and says so in the log', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const logged = serverLog();
     state.db.tables.workflow_runs = [run({ status: 'queued' })];
     state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
     state.db.failures['workflow_runs:update'] = { code: '42703', message: 'column "request" does not exist' };
 
     expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: true, value: { runId: RUN } });
-    expect(logged.mock.calls.map((args) => args.join(' '))).toEqual([expect.stringContaining('what a run was asked to do')]);
+    expect(logged()).toContain('what a run was asked to do');
   });
 
   describe('on a server the company runs (ADR-199)', () => {
@@ -973,8 +985,7 @@ describe('startClips', () => {
     });
   });
 
-  it('says what the start door said in words of its own, the engine’s only to the server’s log, and keeps nothing', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('says what the start door said in words of its own, tells the engine’s, and keeps nothing', async () => {
     const said: Array<[Row, Row]> = [
       [{ kind: 'forbidden', detail: 'Authorization data is wrong!' }, { ok: false, key: 'clips.err.notSetUp' }],
       [{ kind: 'unauthorized' }, { ok: false, key: 'clips.err.notSetUp' }],
@@ -989,10 +1000,10 @@ describe('startClips', () => {
       state.engine.askToStart.mockResolvedValueOnce(refusal(error));
       expect(await startClips(INSTALL, LINK, MINE)).toEqual(expected);
     }
-    expect(logged.mock.calls.map((args) => args.join(' '))).toEqual([
-      expect.stringContaining('HTTP 500: Error in workflow'),
-      expect.stringContaining('HTTP 502'),
-      expect.stringContaining('not JSON'),
+    expect(state.told.mock.calls).toEqual([
+      ['engine.door', expect.stringContaining('HTTP 500: Error in workflow'), 'warning', { door: 'start', answered: 'HTTP 500' }],
+      ['engine.door', expect.stringContaining('HTTP 502'), 'warning', { door: 'start', answered: 'HTTP 502' }],
+      ['engine.door', expect.stringContaining('not JSON'), 'warning', { door: 'start', answered: 'in an unexpected shape' }],
     ]);
     expect(writes()).toHaveLength(0);
     expect(state.published).toEqual([]);
@@ -1209,6 +1220,9 @@ describe('readClips', () => {
     expect(res).toMatchObject({ ok: true, value: { status: 'failed', error: 'fetch-info: video-unavailable', progress: { seq: 6 } } });
     expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }]);
     expect(state.revalidated).toEqual(['/runs', '/overview']);
+    // the write that ends it is where its failure is told, once: read again, nothing changed (ADR-203)
+    await readClips(RUN);
+    expect(state.told.mock.calls).toEqual([['run.failed', `[runs] run ${RUN} failed on its server: fetch-info: video-unavailable`, 'warning', { why: 'video-unavailable' }]]);
     expectEveryQueryScoped();
   });
 
@@ -1237,6 +1251,8 @@ describe('readClips', () => {
 
     const [update] = writes();
     expect(update?.values).toMatchObject({ status: 'failed', error: 'render: unexpected' });
+    // its failure was told when it was first known
+    expect(state.told).not.toHaveBeenCalled();
   });
 
   it('never takes a run that ended back to running', async () => {
@@ -1286,18 +1302,17 @@ describe('readClips', () => {
   });
 
   it('still answers the page when the database refuses the write, and says so in the log', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const logged = serverLog();
     state.db.tables.workflow_runs = [run()];
     state.db.failures['workflow_runs:update'] = { code: '23514', message: 'new row violates check constraint' };
     state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'queued' })));
 
     expect(await readClips(RUN)).toMatchObject({ ok: true, value: { status: 'queued' } });
-    expect(logged).toHaveBeenCalled();
+    expect(logged()).toContain('keeping what the engine said of a run failed: 23514');
     expect(state.published).toEqual([]);
   });
 
-  it('says what the run door said in words of its own, the media service’s only to the server’s log, and keeps nothing', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('says what the run door said in words of its own, tells the media service’s, and keeps nothing', async () => {
     state.db.tables.workflow_runs = [run()];
     const said: Array<[Row, Row]> = [
       [{ kind: 'rejected', status: 404, detail: '{"error":"not-found"}' }, { ok: false, key: 'clips.err.notFound' }],
@@ -1310,9 +1325,9 @@ describe('readClips', () => {
       state.engine.askAboutRun.mockResolvedValueOnce(refusal(error));
       expect(await readClips(RUN)).toEqual(expected);
     }
-    expect(logged.mock.calls.map((args) => args.join(' '))).toEqual([
-      expect.stringContaining('/data/runs/42 is not writable'),
-      expect.stringContaining('unexpected shape'),
+    expect(state.told.mock.calls).toEqual([
+      ['engine.door', expect.stringContaining('/data/runs/42 is not writable'), 'warning', { door: 'view', answered: 'HTTP 500' }],
+      ['engine.door', expect.stringContaining('unexpected shape'), 'warning', { door: 'view', answered: 'in an unexpected shape' }],
     ]);
     expect(writes()).toHaveLength(0);
   });

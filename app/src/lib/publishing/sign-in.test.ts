@@ -22,6 +22,8 @@ const READ = 'https://www.googleapis.com/auth/youtube.readonly';
 const PICTURE = 'https://yt3.ggpht.com/corner-shop=s240-c-k-c0x00ffffff-no-rj';
 
 const state = vi.hoisted(() => ({
+  /** what the error tracker was told, each as where, line, level and tags */
+  told: [] as unknown[][],
   db: null as unknown as FakeDatabase,
   google: { exchange: vi.fn(), revoke: vi.fn(), channel: vi.fn() },
   tiktok: { exchange: vi.fn(), revoke: vi.fn(), user: vi.fn(), creator: vi.fn() },
@@ -32,6 +34,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/crypto/encryption', () => ({
   encryptSecret: (plain: string) => `sealed(${plain})`,
@@ -122,6 +125,20 @@ describe('finishSignIn', () => {
 
   it('reads a refusal on the platform’s screen as such', async () => {
     expect(await finishSignIn('youtube', { url: back(`error=access_denied&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('denied');
+  });
+
+  it.each([
+    ['youtube', state.google.exchange],
+    ['tiktok', state.tiktok.exchange],
+    ['snapchat', state.snapchat.exchange],
+    ['x', state.x.exchange],
+    ['pinterest', state.pinterest.exchange],
+    ['vimeo', state.vimeo.exchange],
+  ] as const)('tells a %s sign-in the platform refused, in the platform’s words', async (platform, exchange) => {
+    state.told = [];
+    exchange.mockResolvedValue({ ok: false, error: { kind: 'rejected', status: 401, code: null, detail: 'invalid_client' } });
+    expect(await finishSignIn(platform, { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('failed');
+    expect(state.told).toEqual([['account.sign-in', expect.stringContaining('invalid_client'), 'error', { platform, kind: 'rejected' }]]);
   });
 
   it('keeps a YouTube channel with both tokens sealed and its picture, exchanging the code with the sealed verifier', async () => {

@@ -24,8 +24,10 @@ const state = vi.hoisted(() => ({
   plan: vi.fn(),
   erase: vi.fn(),
   endReview: vi.fn(),
+  told: [] as unknown[][],
 }))
 
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }))
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
 vi.mock('@/lib/locale-server', () => ({ readLocale: async () => state.locale }))
 vi.mock('@/lib/crypto/rotate', () => ({ rotateEncryptedColumns: state.rotate }))
@@ -48,6 +50,7 @@ const SIGN_IN = { ok: false, text: 'Sign in again to use this tool.' }
 beforeEach(() => {
   state.db = fakeDatabase()
   state.locale = 'en'
+  state.told = []
   state.rotate.mockReset()
   state.rotate.mockResolvedValue({ scanned: 4, rewritten: 3, alreadyCurrent: 1, failures: [], activeKeyId: 'k2', previousKeyConfigured: true })
   vi.stubEnv('PLATFORM_ADMIN_USER_IDS', ADMIN_ID.toUpperCase())
@@ -82,13 +85,22 @@ describe('rotateEncryptionKeyAction', () => {
     expect(state.rotate).toHaveBeenCalledOnce()
   })
 
-  it('reports a partial pass as a failure, with the counts', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  it('reports a partial pass as a failure, with the counts, and tells which tables it stopped in', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     state.db.user = { id: ADMIN_ID }
-    state.rotate.mockResolvedValue({ scanned: 4, rewritten: 2, alreadyCurrent: 0, failures: [{ table: 'org_secrets', id: 'x' }], activeKeyId: 'k2', previousKeyConfigured: true })
+    state.rotate.mockResolvedValue({ scanned: 4, rewritten: 2, alreadyCurrent: 0, failures: [{ table: 'org_secrets', id: 'x', column: 'value_ciphertext', reason: 'no key opens it' }], activeKeyId: 'k2', previousKeyConfigured: true })
     const answer = await press()
     expect(answer.ok).toBe(false)
     expect(answer.text).toMatch(/^Re-sealed 2\. 1 could not be opened/)
+    expect(state.told).toEqual([['keys.rotation', expect.stringMatching(/1 .*org_secrets/), 'error', { why: 'partial' }]])
+  })
+
+  it('answers a pass that broke, and tells what broke', async () => {
+    state.db.user = { id: ADMIN_ID }
+    const broke = new Error('database unreachable')
+    state.rotate.mockRejectedValue(broke)
+    expect((await press()).ok).toBe(false)
+    expect(state.told).toEqual([['keys.rotation', expect.any(String), 'error', { why: 'thrown' }, { cause: broke }]])
   })
 
   it('answers in the administrator’s language', async () => {

@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { ABSENT_CODES } from '@/lib/supabase/sqlstate';
 import { mapAll, mapConnection, mapInstall, mapRun, mapServer } from '@/lib/workspace/map';
 import { EMPTY_WORKSPACE, type WorkspaceData, type WorkspaceTable } from '@/lib/workspace/types';
 import type { Database } from '@/types/db';
@@ -26,9 +27,6 @@ import type { Database } from '@/types/db';
  */
 
 const LIMITS = { connections: 50, installs: 200, runs: 200, servers: 20 } as const;
-
-/** Postgres "undefined table/column" and PostgREST's "no such relation" family. */
-const ABSENT_CODES = new Set(['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205']);
 
 type QueryResult = { data: unknown[] | null; error: { code?: string; message: string } | null };
 
@@ -59,7 +57,7 @@ async function read(
       console.warn('[workspace] table not migrated, read as empty:', table, error.code);
     } else {
       failed.push({ table, message: error.message });
-      console.error('[workspace] read failed:', table, error.code ?? '', error.message);
+      console.warn('[workspace] read failed:', table, error.code ?? '', error.message);
     }
     return [];
   }

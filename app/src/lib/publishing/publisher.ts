@@ -9,7 +9,7 @@ import { askAboutRun } from '@/lib/templates/content-repost/engine';
 
 import { reachAccount, type ReachableAccount } from './accounts';
 import { channelFor, keptAsStory, type Clip, type Covers, type Delivery, type PublishOutcome } from './channels';
-import { ended, heldSettler, settler, waitAgain } from './channels/shared';
+import { ended, heldSettler, settler, tellCoverLost, waitAgain } from './channels/shared';
 import { aloneRefusal } from './chosen-by-person';
 import { dropKeptCover, keepCover } from './kept-covers';
 import { scheduleProblem } from './options/compose';
@@ -91,6 +91,7 @@ async function publishTo(who: Who, account: ReachableAccount, clip: Clip, delive
     // a cover the platform can do without is left to its own choice (ADR-151); a publication that cannot go without
     // the one it was to keep ends here, before anything waits for it (ADR-156)
     if (!kept && prepared.cover.needed) return settle('failed', 'pub.err.coverNotKept');
+    if (!kept) tellCoverLost(account, 'unkept', `the cover of publication ${claim.id} could not be kept: ${account.platform} shows one of its own choosing`);
   }
   if (heldHere) return { accountId: account.id, status: 'scheduled', key: null };
   return prepared.send({ orgId: who.orgId, account, clip, publicationId: claim.id, settle }, at);
@@ -115,7 +116,7 @@ export async function advancePublication(orgId: string, item: InFlight, now: num
 async function askingNow(orgId: string, item: InFlight, now: number): Promise<boolean> {
   const claimed = await claimCheck(orgId, item, new Date(now).toISOString());
   if (typeof claimed === 'boolean') return claimed;
-  console.error(`[publishing] publication ${item.id} was not asked about: the database refused its check`);
+  console.warn(`[publishing] publication ${item.id} was not asked about: the database refused its check`);
   return false;
 }
 
@@ -174,13 +175,13 @@ async function waitForServer(row: Scheduled, why: MessageKey, nowMs: number): Pr
 async function scheduledClip(row: Scheduled): Promise<{ readonly clip: Clip; readonly connectionId: string } | null> {
   const opened = await openRunDoor(row.org_id, row.run_id);
   if (isFailure(opened)) {
-    console.error(`[publishing] a scheduled clip's run could not be opened: ${opened.key}`);
+    console.warn(`[publishing] a scheduled clip's run could not be opened: ${opened.key}`);
     return null;
   }
   const facts = await askAboutRun(opened.door, opened.engineRunId);
   const made = facts.ok ? facts.value.clips.find((candidate) => candidate.n === row.clip_number) : undefined;
   if (!made) {
-    if (!facts.ok) console.error(`[publishing] a scheduled clip's run could not be read from the engine: ${engineLine(facts.error)}`);
+    if (!facts.ok) console.warn(`[publishing] a scheduled clip's run could not be read from the engine: ${engineLine(facts.error)}`);
     return null;
   }
   const clip = { door: opened.door, engineRunId: opened.engineRunId, n: row.clip_number, reportedBytes: made.bytes, seconds: made.seconds };

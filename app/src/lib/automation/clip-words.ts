@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { editorLogLine } from '@/lib/editor/port';
 import { editorFor } from '@/lib/editor/router';
+import { tellWriterRefused } from '@/lib/editor/telling';
 import { writeClipWords } from '@/lib/editor/write-words';
 import { readCappedBytes } from '@/lib/net/capped-body';
 import { askForClip, type ClipFacts, type Door } from '@/lib/templates/content-repost/engine';
@@ -49,7 +49,7 @@ export async function writeClipsFor(
   const byClip = new Map<number, Written | null>(numbers.map((n) => [n, null]));
   const platforms = [...new Set(destinations)].filter((platform) => platform !== 'tiktok');
   if (platforms.length === 0) return { byClip, written: 0 };
-  const model = await writerOf(orgId);
+  const model = await editorFor(orgId);
   if (!model) return { byClip, written: 0 };
 
   const started = clock.now();
@@ -65,15 +65,6 @@ export async function writeClipsFor(
   return { byClip, written };
 }
 
-async function writerOf(orgId: string): Promise<Writer | null> {
-  try {
-    return await editorFor(orgId);
-  } catch (error) {
-    console.error('[automation] reading the writer failed; the clips take our plain words:', error instanceof Error ? error.message : 'unknown');
-    return null;
-  }
-}
-
 async function smallCopy(door: Door, engineRunId: string, n: number): Promise<Uint8Array | null> {
   const file = await askForClip(door, engineRunId, smallCopyOf(n));
   if (!file.ok) return null;
@@ -87,7 +78,7 @@ async function askWriter(model: Writer, bytes: Uint8Array, platforms: readonly P
     const result = await writeClipWords(model, { platforms, clip: { bytes } });
     if (result.ok) return { words: result.value.words, held: result.value.held, sensitive: result.value.sensitive };
     if (result.error.kind !== 'limit' || attempt === 2) {
-      console.error(`[automation] a clip's words could not be written; it takes our plain words: ${editorLogLine(result.error)}`);
+      tellWriterRefused("[automation] a clip's words could not be written; it takes our plain words", result.error);
       return null;
     }
     await clock.wait(CLIP_WRITER_BUSY_WAIT_MS);

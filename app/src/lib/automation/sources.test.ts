@@ -18,6 +18,8 @@ const state: { db: FakeDatabase; reach: (orgId: string, accountId: string) => un
   reach: () => ({ id: ACCOUNT, platform: 'youtube', externalId: CHANNEL, name: 'Channel', handle: null, token: 'ya29.token', parentId: null }),
 };
 
+const told: unknown[][] = [];
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => told.push(args) }));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/publishing/accounts', () => ({ reachAccount: async (orgId: string, accountId: string) => state.reach(orgId, accountId) }));
 
@@ -97,6 +99,7 @@ const kept = (videoId: string, publishedAt: string, overrides: Row = {}): Row =>
 });
 
 beforeEach(() => {
+  told.length = 0;
   state.db = fakeDatabase();
   state.db.unique = { source_channels: ['org_id', 'account_id'], channel_videos: ['source_id', 'video_id'] };
   state.reach = () => ({ id: ACCOUNT, platform: 'youtube', externalId: CHANNEL, name: 'Channel', handle: null, token: 'ya29.token', parentId: null });
@@ -256,6 +259,14 @@ describe('listSource', () => {
     const list = await listSource(ORG, SOURCE, '2026-11-26T10:00:00.000Z|v1aaaaaaaaa', NOW);
     expect(playlistCalls(calls).map((c) => new URL(c.url).searchParams.get('pageToken'))).toEqual(['STALE', null, 'FRESH2']);
     expect(list).toMatchObject({ videos: [{ videoId: 'v0aaaaaaaaa' }], more: false });
+  });
+
+  it('tells what YouTube refused by its kind, and gives the reading back', async () => {
+    vi.stubGlobal('fetch', async () => json({ error: { code: 403, message: 'quota', errors: [{ reason: 'quotaExceeded' }] } }, 403));
+    state.db.tables.source_channels = [source()];
+    expect(await listSource(ORG, SOURCE, null, NOW)).toEqual({ ok: false, key: 'pub.err.limit' });
+    expect(told).toEqual([['automation.source', expect.stringContaining('reading the first page'), 'warning', { kind: 'limit' }]]);
+    expect(state.db.tables.source_channels[0]).toMatchObject({ reading_until: null });
   });
 
   it('finds no source of another organisation', async () => {

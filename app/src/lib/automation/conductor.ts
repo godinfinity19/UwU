@@ -4,6 +4,7 @@ import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
 import { tookNothing, type EngineError, type EngineResult } from '@/lib/engines/port';
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { HANDOVER, startFenced, WAIT_HANDOVER_MS } from '@/lib/ops/start-fence';
 import { reachAccount } from '@/lib/publishing/accounts';
 import { fitsStory } from '@/lib/publishing/options/compose';
@@ -11,6 +12,7 @@ import { SCHEDULE_WINDOW } from '@/lib/publishing/options/limits';
 import { publishFrom, type Delivery, type Publish } from '@/lib/publishing/publisher';
 import { filesRunOf, openConnectionDoor } from '@/lib/publishing/run-door';
 import { keepRunFor } from '@/lib/runs/keep-run';
+import { tellRunFailed } from '@/lib/runs/run-failed';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { askAboutRun, askToBurn, askToStart, type Door, type RunView } from '@/lib/templates/content-repost/engine';
 import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
@@ -82,8 +84,9 @@ export async function advanceJob(orgId: string, jobId: string, nowMs: number): P
   let values: Values;
   try {
     values = await STEPS[job.step](loaded, nowMs);
+    if (values.step === 'failed' && values.last_error) tellStopped(job, values.last_error);
   } catch (error) {
-    console.error(`[automation] job ${job.id} failed at ${job.step}:`, error instanceof Error ? error.message : 'unknown');
+    reportServerTrouble('automation.job', `[automation] job ${job.id} broke at ${job.step}`, 'error', { step: job.step, why: 'thrown' }, { cause: error });
     values = retryOrStop(job, nowMs, 'auto.why.unexpected', true);
   }
   await moveJob(orgId, job.id, hold, values);
@@ -163,7 +166,7 @@ async function claim(orgId: string, job: AutomationJobRow, nowMs: number): Promi
     .eq('updated_at', job.updated_at)
     .select('id');
   if (error) {
-    console.error(`[automation] job ${job.id} could not be taken: ${error.code ?? ''} ${error.message}`);
+    console.warn(`[automation] job ${job.id} could not be taken: ${error.code ?? ''} ${error.message}`);
     return null;
   }
   return (data ?? []).length === 1 ? hold : null;
@@ -183,12 +186,24 @@ async function moveJob(orgId: string, jobId: string, hold: string, values: Value
     .eq('claimed_until', hold)
     .select('id');
   // the hold ends by itself (CLAIM_MS) and the next minute moves the job from where it was
-  if (error) console.error(`[automation] job ${jobId} could not be moved on: ${error.code ?? ''} ${error.message}`);
+  if (error) console.warn(`[automation] job ${jobId} could not be moved on: ${error.code ?? ''} ${error.message}`);
   else if ((data ?? []).length === 0) console.warn(`[automation] job ${jobId} was taken by another delivery while this one worked; its step is not written`);
 }
 
 const at = (ms: number): string => new Date(ms).toISOString();
 const stop = (key: MessageKey): Values => ({ step: 'failed', last_error: key });
+
+/** Why a job stops that is no failure: what its owner turned off, and what the video is or needs. A run that failed is told as the run's own (`tellRunFailed`). */
+const EXPECTED_STOPS: ReadonlySet<string> = new Set<MessageKey>(['auto.why.off', 'auto.why.ownerFile', 'auto.why.notEligible', 'auto.why.runFailed']);
+/** Why a job stops through a fault of ours. */
+const OUR_FAULTS: ReadonlySet<string> = new Set<MessageKey>(['auto.why.unexpected', 'auto.why.settings', 'auto.why.runGone', 'auto.why.keep', 'clips.why.bad-format']);
+
+/** Tell the error tracker of a job that stopped with its video unfinished, unless the reason is an answer (ADR-203). */
+function tellStopped(job: AutomationJobRow, why: string): void {
+  if (EXPECTED_STOPS.has(why)) return;
+  const line = `[automation] job ${job.id} stopped at ${job.step}: ${why}`;
+  reportServerTrouble('automation.job', line, OUR_FAULTS.has(why) ? 'error' : 'warning', { step: job.step, why });
+}
 
 /** A failure tried again by the policy when it may pass, or the job stopped with our word for why. */
 function retryOrStop(job: AutomationJobRow, nowMs: number, key: MessageKey, passing: boolean): Values {
@@ -262,8 +277,12 @@ async function keepStatus(orgId: string, run: Pick<WorkflowRunRow, 'id' | 'statu
     .update({ status: view.status, finished_at: view.finishedAt, synced_at: new Date().toISOString(), ...(view.error ? { error: view.error } : {}) })
     .eq('org_id', orgId)
     .eq('id', run.id);
-  if (error) console.error(`[automation] run ${run.id}'s status could not be kept: ${error.code ?? ''} ${error.message}`);
-  else await publishLive(orgId, 'runs');
+  if (error) {
+    console.warn(`[automation] run ${run.id}'s status could not be kept: ${error.code ?? ''} ${error.message}`);
+    return;
+  }
+  if (view.status === 'failed') tellRunFailed(run.id, view.error);
+  await publishLive(orgId, 'runs');
 }
 
 /** A run started and kept, or what its job does instead. */
@@ -440,7 +459,7 @@ async function holdTimeline(orgId: string, automation: AutomationRow, lastMs: nu
     .eq('updated_at', automation.updated_at)
     .select('id');
   if (error) {
-    console.error(`[automation] the timeline of automation ${automation.id} could not be moved: ${error.code ?? ''} ${error.message}`);
+    console.warn(`[automation] the timeline of automation ${automation.id} could not be moved: ${error.code ?? ''} ${error.message}`);
     return false;
   }
   return (data ?? []).length === 1;

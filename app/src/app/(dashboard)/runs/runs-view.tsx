@@ -17,6 +17,7 @@ import {
   type ProcessingSort,
   type RunKind,
 } from '@/lib/runs/processing';
+import { failureOf } from '@/lib/templates/content-repost/plain-words';
 import { LONG_TO_SHORTS_PATH } from '@/lib/templates/pages';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection, WorkflowRun } from '@/lib/workspace/types';
@@ -37,7 +38,7 @@ import { cn } from '@/lib/cn';
 
 import { syncEngineRuns } from '@/app/(dashboard)/engines/actions';
 import { useWorkflowViewer } from '@/app/(dashboard)/engines/use-workflow-viewer';
-import { clipsInstallIds, failureOf, newerProgress, plainWords, shownStatus, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
+import { clipsInstallIds, newerProgress, plainWords, shownStatus, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
 import { useFollowedRuns } from '@/app/(dashboard)/workflows/use-followed-runs';
 
 import type { PublishingFeed } from './publishing-feed';

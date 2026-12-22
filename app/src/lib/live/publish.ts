@@ -2,6 +2,8 @@ import 'server-only'
 
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 
+import { reportServerTrouble } from '@/lib/observability/server'
+
 import type { LiveEvent, LiveTopic } from './protocol'
 
 /** The Durable Object binding in the Wrangler files: one room per organisation (ADR-091). */
@@ -19,12 +21,10 @@ const isRoomNamespace = (value: unknown): value is RoomNamespace =>
   typeof Reflect.get(value, 'idFromName') === 'function' &&
   typeof Reflect.get(value, 'get') === 'function'
 
-let reportedMissing = false
-
 /**
  * The rooms, or `undefined` off the Worker: `next dev`, `next start` and the
  * tests have no Cloudflare context, and a page there simply hears nothing. On
- * the Worker a missing binding is a deployment mistake, reported once.
+ * the Worker a missing binding is a deployment mistake, and is told.
  */
 function liveRooms(): RoomNamespace | undefined {
   let env: object
@@ -35,17 +35,14 @@ function liveRooms(): RoomNamespace | undefined {
   }
   const candidate: unknown = Reflect.get(env, LIVE_ROOM_BINDING)
   if (isRoomNamespace(candidate)) return candidate
-  if (!reportedMissing) {
-    reportedMissing = true
-    console.error(`[live] binding ${LIVE_ROOM_BINDING} is missing on this Worker; open pages hear nothing`)
-  }
+  reportServerTrouble('worker.binding', `[live] binding ${LIVE_ROOM_BINDING} is missing on this Worker; open pages hear nothing`, 'error', { binding: LIVE_ROOM_BINDING, why: 'missing' })
   return undefined
 }
 
 /**
  * Tell an organisation's open pages that something changed: after the write,
  * always (ADR-091 rule 3). Never throws, because the write has happened and a
- * page that missed this re-reads when it reconnects; a failure is logged.
+ * page that missed this re-reads when it reconnects; a failure is told.
  */
 export async function publishLive(orgId: string, topic: LiveTopic, at: Date = new Date()): Promise<void> {
   const rooms = liveRooms()
@@ -53,6 +50,6 @@ export async function publishLive(orgId: string, topic: LiveTopic, at: Date = ne
   try {
     await rooms.get(rooms.idFromName(orgId)).publish({ topic, at: at.toISOString() })
   } catch (error) {
-    console.error(`[live] publishing ${topic} to a room failed`, error)
+    reportServerTrouble('worker.binding', `[live] publishing ${topic} to a room failed`, 'warning', { binding: LIVE_ROOM_BINDING, why: 'broke' }, { cause: error })
   }
 }

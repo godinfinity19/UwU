@@ -23,6 +23,8 @@ const state: {
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/crypto/encryption', () => ({ encryptSecret: (plain: string) => `sealed(${plain})`, decryptSecret: (sealed: string) => sealed }));
+const told: unknown[][] = [];
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => told.push(args) }));
 vi.mock('./accounts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./accounts')>()),
   reachAccount: async (orgId: string, id: string) => state.reach(orgId, id),
@@ -94,6 +96,7 @@ describe('refreshIdentities', () => {
     state.db = fakeDatabase();
     state.reach = reachEvery;
     state.expired = [];
+    told.length = 0;
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
@@ -226,6 +229,17 @@ describe('refreshIdentities', () => {
 
     expect(await refreshIdentities({ now: NOW })).toBe(0);
     expect(tokens).toEqual([]);
+  });
+
+  it('never throws: a read that breaks ends the minute’s reads, and is told', async () => {
+    state.db.tables.publishing_accounts = [channelRow(1), channelRow(2)];
+    const broke = new Error('sealed with a key nobody has');
+    state.reach = () => {
+      throw broke;
+    };
+
+    expect(await refreshIdentities({ now: NOW })).toBe(0);
+    expect(told).toEqual([['minute.failed', expect.any(String), 'error', { lane: 'publishing', op: 'identities' }, { cause: broke }]]);
   });
 });
 

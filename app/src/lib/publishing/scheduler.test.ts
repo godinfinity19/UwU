@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { serverLog } from '@/test/server-log';
 import { leasesTaken, runOnOurServer } from '@/test/start-journal';
 
 /**
@@ -50,7 +51,11 @@ const state = vi.hoisted(() => ({
     reelPermalink: vi.fn(),
   },
   tests: { createAbTest: vi.fn(), readAbTest: vi.fn() },
+  /** what the error tracker was told, each as where, line, level and tags */
+  told: [] as unknown[][],
 }));
+
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
 
 vi.mock('@/lib/live/publish', () => ({ publishLive: async (...told: unknown[]) => state.live(...told) }));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
@@ -287,19 +292,22 @@ describe('planPublishing', () => {
     expect(warned.mock.calls.flat().join(' ')).toMatch(/1 of 2/);
   });
 
-  it('keeps moving the others when one cannot be moved, and says which in the server’s log', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('keeps moving the others when one cannot be moved, and tells which', async () => {
+    state.told = [];
+    const broke = new Error('socket closed');
     state.db.tables.publications = [
       publication({ id: 'b0000000-0000-4000-8000-000000000012', external_id: '701', updated_at: minutesFromNow(-9) }),
       publication({ id: 'b0000000-0000-4000-8000-000000000013', external_id: '702', updated_at: minutesFromNow(-3) }),
     ];
-    state.meta.pageReelProgress.mockRejectedValueOnce(new Error('socket closed'));
+    state.meta.pageReelProgress.mockRejectedValueOnce(broke);
 
     const plan = await planPublishing({ now: NOW });
 
     expect(plan).toEqual({ asked: 2, due: [] });
     expect(rowById('b0000000-0000-4000-8000-000000000013')).toMatchObject({ status: 'published' });
-    expect(logged.mock.calls.flat().join(' ')).toContain('b0000000-0000-4000-8000-000000000012');
+    expect(state.told).toEqual([
+      ['minute.failed', expect.stringContaining('b0000000-0000-4000-8000-000000000012'), 'error', { lane: 'publishing', op: 'one' }, { cause: broke }],
+    ]);
   });
 
   it('answers the database’s failure, so the minute is logged and the next one tries again', async () => {
@@ -364,7 +372,7 @@ describe('startScheduled', () => {
   });
 
   it('marks a Reel whose run can no longer be opened failed, with the reason in the server’s log only', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const logged = serverLog();
     state.db.tables.engine_connections = [connection({ engine: 'make' })];
     const reel = heldReel();
     state.db.tables.publications = [reel];
@@ -372,7 +380,7 @@ describe('startScheduled', () => {
     const outcome = await startScheduled(String(reel.id), NOW);
 
     expect(outcome).toMatchObject({ status: 'failed', key: 'pub.err.clip' });
-    expect(logged.mock.calls.flat().join(' ')).toContain('clips.err.notN8n');
+    expect(logged()).toContain('clips.err.notN8n');
     expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
   });
 
@@ -404,14 +412,15 @@ describe('startScheduled', () => {
       expect(state.db.objects).toEqual({});
     });
 
-    it('is let go when the Meta app is not set up on the Worker', async () => {
-      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    it('is let go when the Meta app is not set up on the Worker, which is told', async () => {
+      state.told = [];
       vi.stubEnv('META_APP_SECRET', '');
       const reel = heldReel();
       state.db.tables.publications = [reel];
       keptFor(reel);
 
       expect(await startScheduled(String(reel.id), NOW)).toMatchObject({ status: 'failed', key: 'pub.err.notSetUp' });
+      expect(state.told).toEqual([['publishing.setup', expect.stringContaining('META_APP_SECRET'), 'error', { platform: 'meta' }]]);
       expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
       expect(state.db.objects).toEqual({});
     });

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { isFailure, type Failure } from '@/lib/action-result';
 import { publishLive } from '@/lib/live/publish';
+import { reportServerTrouble } from '@/lib/observability/server';
 
 import { advancePublication } from './publisher';
 import { dueToStart, heldAcrossOrgs, type Scheduled } from './publications';
@@ -68,6 +69,6 @@ async function askAbout(item: Scheduled, now: number): Promise<void> {
   try {
     await advancePublication(item.org_id, item, now);
   } catch (error) {
-    console.error(`[publishing] publication ${item.id} could not be moved on; the next minute asks again`, error);
+    reportServerTrouble('minute.failed', `[publishing] publication ${item.id} could not be moved on; the next minute asks again`, 'error', { lane: 'publishing', op: 'one' }, { cause: error });
   }
 }

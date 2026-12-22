@@ -3,15 +3,15 @@ import 'server-only';
 import type { MessageKey } from '@/lib/messages';
 import { createVimeoVideo, quotaRefusal, readVimeoRoom, sendVimeoBytes, setVimeoThumbnail, vimeoProgress, type VimeoVideoFields } from '@/lib/vimeo/videos';
 
-import { markExpired, type ReachableAccount } from '../accounts';
+import type { ReachableAccount } from '../accounts';
 import { release } from '../clip-bytes';
 import type { VimeoPrivacy } from '../options/limits';
 import { vimeoOptionsSchema } from '../options/schema';
 import type { VimeoOptions } from '../options/types';
-import { platformErrorKey, platformLogLine } from '../platform-error';
+import { platformLogLine } from '../platform-error';
 import { settlePublication } from '../publications';
 
-import { iso, keptUnder, ONCE_A_MINUTE_MS, openClip, refused, restedFor, unread } from './shared';
+import { factsUnread, iso, keptUnder, ONCE_A_MINUTE_MS, openClip, refused, refusedInProcessing, restedFor, tellCoverLost, unread } from './shared';
 import type { AdvanceStep, Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
@@ -53,18 +53,18 @@ async function upload({ orgId, account, clip, settle }: SendStep, options: Vimeo
   const { videoId, uploadLink, link } = created.value;
   const sent = await sendVimeoBytes({ uploadLink, first: bytes, reopen: () => openClip(clip) });
   if (!sent.ok) {
-    console.error(`[publishing] Vimeo video ${videoId} was made, and its file did not arrive: it stays on the account without one`);
+    console.warn(`[publishing] Vimeo video ${videoId} was made, and its file did not arrive: it stays on the account without one`);
     return refused(orgId, account, sent.error, settle, { afterMade: true });
   }
   return settle('processing', null, { external_id: videoId, permalink: link });
 }
 
-/** The moment chosen as a video's cover made its thumbnail; Vimeo's refusal goes to the log, and the video keeps its own. */
+/** The moment chosen as a video's cover made its thumbnail; Vimeo's refusal is told, and the video keeps its own. */
 async function coverVideo(account: ReachableAccount, videoId: string, kept: unknown): Promise<void> {
   const atMs = keptUnder(kept, 'vimeo', vimeoOptionsSchema)?.coverAtMs ?? null;
   if (atMs === null) return;
   const set = await setVimeoThumbnail(account.token, videoId, atMs);
-  if (!set.ok) console.error(`[publishing] the cover of Vimeo video ${videoId} was not set: ${platformLogLine(set.error)}`);
+  if (!set.ok) tellCoverLost(account, set.error.kind, `the cover of Vimeo video ${videoId} was not set: ${platformLogLine(set.error)}`);
 }
 
 /** A video on Vimeo: written up once it is available, failed when Vimeo could not take it or the quota ran out. */
@@ -79,9 +79,8 @@ async function advanceVideo({ orgId, account, item, now }: AdvanceStep): Promise
     // only once the row is written up: a row left as it was is asked about again, and would make a second thumbnail
     if (!unsaved) await coverVideo(account, videoId, item.options);
   } else if (state === 'failed' || state === 'quota') {
-    // Vimeo's own words go to the server's log; the page reads ours (ADR-108)
-    console.error(`[publishing] Vimeo did not keep video ${videoId}: ${reason ?? 'it gave no reason'}`);
-    await settlePublication(orgId, item.id, { status: 'failed', error: state === 'quota' ? 'pub.err.quota' : 'pub.err.rejected' });
+    const refusal = state === 'quota' ? ({ kind: 'refused', key: 'pub.err.quota' } as const) : {};
+    await refusedInProcessing({ orgId, account, item }, `Vimeo did not keep video ${videoId}: ${reason ?? 'it gave no reason'}`, refusal);
   }
 }
 
@@ -89,9 +88,7 @@ async function advanceVideo({ orgId, account, item, now }: AdvanceStep): Promise
 export async function viewsOf(orgId: string, account: ReachableAccount): Promise<readonly VimeoPrivacy[] | MessageKey> {
   const room = await readVimeoRoom(account.token);
   if (room.ok) return room.value.views;
-  if (room.error.kind === 'expired') await markExpired(orgId, account.id, room.error.detail);
-  else console.error(`[publishing] a Vimeo account's plan could not be read: ${platformLogLine(room.error)}`);
-  return platformErrorKey(room.error);
+  return factsUnread(orgId, account, room.error, "a Vimeo account's plan");
 }
 
 /** What a video is sent with: its description is the words the publication keeps. */

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReachableAccount } from '../accounts';
 import type { PlatformError } from '../platform-error';
 
-import type { Settle } from './types';
+import type { AdvanceStep, Settle } from './types';
 
 const sdk = vi.hoisted(() => ({ captureMessage: vi.fn() }));
 vi.mock('@sentry/nextjs', () => sdk);
@@ -16,10 +16,12 @@ vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
 }));
 const addresses = vi.hoisted(() => ({ clipAddress: vi.fn() }));
 vi.mock('../clip-address', () => addresses);
+const rows = vi.hoisted(() => ({ settlePublication: vi.fn(async (): Promise<unknown> => null) }));
+vi.mock('../publications', async (importOriginal) => ({ ...(await importOriginal<typeof import('../publications')>()), ...rows }));
 
 import { REQUEST_BYTES_MAX } from '../clip-bytes';
 
-import { metaSourceFor, refused } from './shared';
+import { metaSourceFor, refused, refusedFile, refusedInProcessing, settler } from './shared';
 
 /**
  * A send a platform refused is told to the error tracker as well as written to the server's log (W-199): while an
@@ -43,15 +45,17 @@ beforeEach(() => {
   sdk.captureMessage.mockReset();
   accounts.markExpired.mockClear();
   settle.mockClear();
+  rows.settlePublication.mockClear();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 
 describe('refused', () => {
   it('tells the tracker a send was refused, in the log’s own line, grouped by its platform and kind', async () => {
     const error: PlatformError = { kind: 'unreachable', detail: 'Meta holds 5 of 9 bytes; it was lost on the way (Network connection lost.).' };
     expect(await refused('org-1', account, error, settle)).toEqual({ accountId: 'account-1', status: 'failed', key: 'pub.err.unreachable' });
-    const line = 'a clip was not sent to instagram: unreachable: Meta holds 5 of 9 bytes; it was lost on the way (Network connection lost.).';
-    expect(console.error).toHaveBeenCalledWith(`[publishing] ${line}`);
+    const line = '[publishing] a clip was not sent to instagram: unreachable: Meta holds 5 of 9 bytes; it was lost on the way (Network connection lost.).';
+    expect(console.error).toHaveBeenCalledWith(line);
     expect(sdk.captureMessage).toHaveBeenCalledWith(line, {
       level: 'error',
       tags: { where: 'publish.refused', platform: 'instagram', kind: 'unreachable' },
@@ -92,6 +96,57 @@ describe('refused', () => {
  * A clip as Meta's upload takes it (ADR-172, BUG-61): Meta keeps no byte of a request the Worker cuts, and no request
  * of ours may carry more than 95 MiB, so a larger clip goes as an address Meta fetches it from itself.
  */
+/** The tags of every failure the tracker was told of, in order. */
+const told = () => sdk.captureMessage.mock.calls.map(([, context]) => (context as { tags: Record<string, string> }).tags);
+
+describe('settler', () => {
+  const settling = settler('org-1', 'publication-1', account.id);
+
+  it('tells the tracker of a publication that ended for a reason no platform gave, by our word for it (ADR-203)', async () => {
+    await settling('failed', 'pub.err.clip');
+    await settling('failed', 'pub.err.pinterestCoverLost');
+    expect(sdk.captureMessage.mock.calls).toEqual([
+      ['[publishing] publication publication-1 ended unsent: pub.err.clip', expect.objectContaining({ level: 'warning', tags: { where: 'publish.failed', why: 'pub.err.clip' } })],
+      ['[publishing] publication publication-1 ended unsent: pub.err.pinterestCoverLost', expect.objectContaining({ level: 'error', tags: { where: 'publish.failed', why: 'pub.err.pinterestCoverLost' } })],
+    ]);
+  });
+
+  it('tells nothing of one that went on, or of one told where its failure was met', async () => {
+    await settling('published', null, { external_id: '5' });
+    await settling('processing', 'pub.note.cover');
+    await settling('failed', 'pub.err.expired');
+    await settling('failed', 'pub.err.notSetUp');
+    await settling('failed', 'err.notFound');
+    await settling('failed', 'pub.err.limit', undefined, { unanswered: false });
+    expect(sdk.captureMessage).not.toHaveBeenCalled();
+    expect(rows.settlePublication).toHaveBeenCalledTimes(6);
+  });
+});
+
+describe('what a platform refuses once it holds the file', () => {
+  const step = { orgId: 'org-1', account, item: { id: 'publication-1' }, now: 0 } as unknown as AdvanceStep;
+
+  it('writes our word on the row and tells the tracker in the platform’s, once', async () => {
+    await refusedInProcessing(step, 'Meta did not process Instagram container 77: ERROR, 2207026');
+    expect(rows.settlePublication).toHaveBeenCalledWith('org-1', 'publication-1', { status: 'failed', error: 'pub.err.rejected' });
+    expect(sdk.captureMessage.mock.calls).toEqual([
+      ['[publishing] Meta did not process Instagram container 77: ERROR, 2207026', expect.objectContaining({ level: 'error', tags: { where: 'publish.refused', platform: 'instagram', kind: 'processing' } })],
+    ]);
+  });
+
+  it('tells a refusal a person can cure as a warning, with its own word on the row', async () => {
+    await refusedInProcessing({ ...step, account: { ...account, platform: 'vimeo' } }, 'Vimeo did not keep video 9: quota_exceeded', { kind: 'refused', key: 'pub.err.quota' });
+    expect(rows.settlePublication).toHaveBeenCalledWith('org-1', 'publication-1', { status: 'failed', error: 'pub.err.quota' });
+    expect(told()).toEqual([{ where: 'publish.refused', platform: 'vimeo', kind: 'refused' }]);
+  });
+
+  it('settles the send that was waiting on it as refused, and told', async () => {
+    expect(await refusedFile({ ...account, platform: 'x' }, 'X did not process media 4: InvalidMedia', settle)).toMatchObject({ status: 'failed', key: 'pub.err.rejected' });
+    expect(settle).toHaveBeenCalledWith('failed', 'pub.err.rejected', undefined, { unanswered: false });
+    expect(told()).toEqual([{ where: 'publish.refused', platform: 'x', kind: 'processing' }]);
+  });
+});
+
 describe('metaSourceFor', () => {
   const door = { baseUrl: 'https://n8n.shop.example.com', runKey: 'run-key' };
   const step = (reportedBytes: number) => ({ orgId: 'org-1', publicationId: 'publication-1', clip: { door, engineRunId: '1126', n: 1, reportedBytes, seconds: 180 } });

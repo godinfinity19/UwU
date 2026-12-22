@@ -23,6 +23,7 @@ import {
 } from '@/lib/publishing/meta-flow';
 import { seal, unseal } from '@/lib/publishing/sealed';
 import { openSignIn, SIGN_IN_COOKIE, SIGN_IN_PATH, SIGN_IN_PLATFORMS } from '@/lib/publishing/sign-in';
+import { tellNotSetUp } from '@/lib/publishing/telling';
 
 import { session } from '../engines/access';
 
@@ -46,7 +47,7 @@ export async function startMetaConnect(): Promise<ActionResult<{ url: string }>>
   if (isFailure(s)) return s;
   const settings = metaSettings();
   if (!settings.ok) {
-    console.error(`[publishing] Meta is not set up on this installation: ${settings.missing.join(', ')} missing`);
+    tellNotSetUp('meta', settings.missing);
     return fail('pub.meta.unavailable');
   }
 
@@ -110,7 +111,7 @@ export async function startPlatformConnect(platform: unknown): Promise<ActionRes
   const chosen = parsed.data;
   const opened = await openSignIn(chosen, s);
   if ('missing' in opened) {
-    console.error(`[publishing] ${chosen} is not set up on this installation: ${opened.missing.join(', ')} missing`);
+    tellNotSetUp(chosen, opened.missing);
     return fail('pub.err.notSetUp');
   }
   const jar = await cookies();

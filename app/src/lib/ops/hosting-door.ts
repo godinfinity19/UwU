@@ -79,7 +79,6 @@ async function commandKey(): Promise<CryptoKey | null> {
   if (!key && toldUnopened !== text) {
     toldUnopened = text;
     const line = '[ops.hosting] OPS_COMMAND_KEY holds no Ed25519 public key the door can take; it stays closed';
-    console.error(line);
     reportServerTrouble('ops.hosting', line, 'error');
   }
   return key;
@@ -134,7 +133,6 @@ async function answerLookup(allocation: string): Promise<Response> {
 
 function lookupFailed(allocation: string, status: number, why: Refusal, detail?: string): Response {
   const line = `[ops.hosting] ${allocation}:lookup failed ${why}${detail ? `: ${detail}` : ''}`;
-  console.error(line);
   reportServerTrouble('ops.hosting', line, 'error', { command: 'lookup', answer: 'failed', why });
   return failed(status, why);
 }
@@ -249,7 +247,6 @@ function tell(command: OrderCommand, outcome: Outcome): void {
     note(line);
     return;
   }
-  console.error(line);
   reportServerTrouble('ops.hosting', line, 'error', { command: command.command, answer: outcome.answer, why: outcome.why });
 }
 
@@ -271,6 +268,6 @@ function providerFor(record: ServerRecord): Held<HostingProvider> {
 }
 
 function unread(table: string, error: { readonly code?: string; readonly message: string }): { readonly ok: false; readonly why: 'unread' } {
-  console.error(`[ops.hosting] ${table} could not be read:`, error.code ?? '', error.message);
+  console.warn(`[ops.hosting] ${table} could not be read:`, error.code ?? '', error.message);
   return { ok: false, why: 'unread' };
 }

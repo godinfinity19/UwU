@@ -133,23 +133,16 @@ async function answered(req: Request | Promise<Request>): Promise<{ status: numb
 const providerCalls = (): number => Object.values(state.provider).reduce((sum, fn) => sum + fn.mock.calls.length, 0);
 
 describe('the door, before a command is read', () => {
-  it('answers 404 and reads nothing while no key is set, and says so once, in the log too, when the key set is no key', async () => {
-    const lines: string[] = [];
-    const error = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => void lines.push(args.join(' ')));
-    try {
-      vi.stubEnv('OPS_COMMAND_KEY', '');
-      expect(await answered(request(create))).toEqual({ status: 404, body: null });
-      vi.stubEnv('OPS_COMMAND_KEY', 'A'.repeat(43));
-      expect(await answered(request(create))).toEqual({ status: 404, body: null });
-      expect(await answered(request(create))).toEqual({ status: 404, body: null });
-      expect(state.troubles.map(([where, , level]) => [where, level])).toEqual([['ops.hosting', 'error']]);
-      expect(lines).toEqual(state.troubles.map(([, line]) => line));
-      expect(state.db.queries).toEqual([]);
-      expect(state.db.calls).toEqual([]);
-      expect(providerCalls()).toBe(0);
-    } finally {
-      error.mockRestore();
-    }
+  it('answers 404 and reads nothing while no key is set, and says so once when the key set is no key', async () => {
+    vi.stubEnv('OPS_COMMAND_KEY', '');
+    expect(await answered(request(create))).toEqual({ status: 404, body: null });
+    vi.stubEnv('OPS_COMMAND_KEY', 'A'.repeat(43));
+    expect(await answered(request(create))).toEqual({ status: 404, body: null });
+    expect(await answered(request(create))).toEqual({ status: 404, body: null });
+    expect(state.troubles.map(([where, , level]) => [where, level])).toEqual([['ops.hosting', 'error']]);
+    expect(state.db.queries).toEqual([]);
+    expect(state.db.calls).toEqual([]);
+    expect(providerCalls()).toBe(0);
   });
 
   it('refuses a body whose length it is not told, or that is longer than a command, before it reads it', async () => {

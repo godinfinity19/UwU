@@ -47,8 +47,7 @@ function engineRefusal(error: EngineError): number {
  * the page's own way to find where the run stands, and is told to no one; no room is the server's owner's to fix.
  */
 function tellRefused(error: EngineError, line: string): void {
-  console.error(line)
-  if (error.kind === 'rejected' && error.status === 409) return
+  if (error.kind === 'rejected' && error.status === 409) return console.warn(line)
   const status = error.kind === 'rejected' ? String(error.status) : ''
   reportServerTrouble('source.stretch', line, status === '507' ? 'warning' : 'error', status ? { kind: error.kind, status } : { kind: error.kind })
 }

@@ -6,6 +6,7 @@ import { clock, duration, shortDate } from '@/lib/format';
 import type { Locale, Translator } from '@/lib/i18n';
 import { useLocale, useT } from '@/lib/prefs';
 import { elapsedSeconds } from '@/lib/runs/processing';
+import { failureOf } from '@/lib/templates/content-repost/plain-words';
 import { isolate } from '@/lib/text';
 import type { EngineConnection, RunStatus, WorkflowRun } from '@/lib/workspace/types';
 import { Icon } from '@/components/ui/Icon';
@@ -13,7 +14,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Segmented } from '@/components/ui/Segmented';
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 
-import { failureOf, newerProgress, plainWords, runSteps, shownStatus } from './clips-model';
+import { newerProgress, plainWords, runSteps, shownStatus } from './clips-model';
 import { ClipsDropped, ClipsSteps, RunOutcome } from './clips-run';
 import { ClipsTarget } from './clips-set-up';
 import { RunOrigin, RunState } from './run-origin';
