@@ -84,32 +84,47 @@ const LAST_MIGRATION_BEFORE_THE_ANNOUNCED_DEFAULT = 19
 export type ProjectDefaults = 'today' | 'announced'
 
 /**
+ * Databases already built in this file, as Postgres left them on disk, the newest last. Running every migration takes
+ * about 3.5 seconds and opening a copy half a second, and a suite that checks each migration's before and after asks
+ * for dozens. A copy is some 45 MB, so only the last few are kept.
+ */
+type Built = { readonly defaults: ProjectDefaults; readonly migrations: number; readonly files: Blob | File }
+const KEPT = 4
+const built: Built[] = []
+
+/**
  * A fresh database with the Supabase baseline and the migrations applied in
  * order — all of them, or those up to and including `through` (a file name),
  * so a test can show a hole before the migration that closes it; a name no migration
  * has is refused, or it would run them all and show nothing. With
  * `defaults: 'announced'`, every migration after 0019 meets the default Supabase announced.
+ * Every call answers a database of its own; one that was built before is opened from a copy
+ * taken before any test touched it, and only the migrations after it are run.
  */
-export async function freshDatabase(options: { through?: string; defaults?: ProjectDefaults } = {}): Promise<PGlite> {
+export async function freshDatabase({ through, defaults = 'today' }: { through?: string; defaults?: ProjectDefaults } = {}): Promise<PGlite> {
   const names = migrationFiles()
-  if (options.through !== undefined && !names.includes(options.through)) throw new Error(`no migration is named ${options.through}`)
-  const db = new PGlite({ extensions: { pgcrypto } })
-  await db.exec(SUPABASE_BASELINE)
-  let defaultToSwitch = options.defaults === 'announced'
-  for (const name of names) {
-    if (defaultToSwitch && Number(name.slice(0, 4)) > LAST_MIGRATION_BEFORE_THE_ANNOUNCED_DEFAULT) {
-      await db.exec(ANNOUNCED_DEFAULT)
-      defaultToSwitch = false
-    }
-    try {
-      await db.exec(readMigration(name))
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
-      throw new Error(`migration ${name} failed: ${reason}`)
-    }
-    if (name === options.through) break
-  }
+  if (through !== undefined && !names.includes(through)) throw new Error(`no migration is named ${through}`)
+  const wanted = through === undefined ? names.length : names.indexOf(through) + 1
+
+  const start = built.filter((one) => one.defaults === defaults && one.migrations <= wanted).sort((a, b) => b.migrations - a.migrations)[0]
+  const db = await PGlite.create({ extensions: { pgcrypto }, ...(start ? { loadDataDir: start.files } : {}) })
+  if (!start) await db.exec(SUPABASE_BASELINE)
+  if (start?.migrations === wanted) return db
+
+  for (const name of names.slice(start?.migrations ?? 0, wanted)) await apply(db, name, defaults)
+  built.push({ defaults, migrations: wanted, files: await db.dumpDataDir('none') })
+  if (built.length > KEPT) built.shift()
   return db
+}
+
+async function apply(db: PGlite, name: string, defaults: ProjectDefaults): Promise<void> {
+  if (defaults === 'announced' && Number(name.slice(0, 4)) === LAST_MIGRATION_BEFORE_THE_ANNOUNCED_DEFAULT + 1) await db.exec(ANNOUNCED_DEFAULT)
+  try {
+    await db.exec(readMigration(name))
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new Error(`migration ${name} failed: ${reason}`)
+  }
 }
 
 export type TestUser = { readonly id: string; readonly email: string }
