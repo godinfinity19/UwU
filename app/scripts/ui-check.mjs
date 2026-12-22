@@ -78,6 +78,7 @@ import { MESSAGES } from '../src/lib/messages.ts';
 import { SITE_PAGES } from '../src/lib/site-paths.ts';
 
 import { firstLine, measuredOnceMore } from './ui-check-tries.mjs';
+import { answered } from './ui-check-waits.mjs';
 
 const APP_DIR = fileURLToPath(new URL('..', import.meta.url));
 const BASE = (process.env.UI_CHECK_URL ?? 'http://localhost:3100').replace(/\/+$/, '');
@@ -98,16 +99,6 @@ const PAGE_CONCURRENCY = 4;
  */
 const LANES = wholeFrom(process.env.UI_CHECK_LANES) ?? 1;
 const NAVIGATION_TIMEOUT_MS = 90_000;
-const FOCUS_TIMEOUT_MS = 3_000;
-/**
- * How many frames focus has, after Escape, to come back to what opened a dialog: the 60 the product tries
- * (`GIVE_BACK_FRAMES` in `lib/useDialog.ts`) and 30 for the closing itself. Counted in frames, as the product counts
- * them: a slow runner takes longer for the same frames. Run 47524778644 failed on time alone: focus came back after
- * 3.4 to 3.9 s on a CPU slowed four times, past the 3 s the check gave it, on the frame the product said it would.
- */
-const RETURN_FRAMES = 90;
-/** A page that draws no frame at all still ends the wait. */
-const RETURN_CEILING_MS = 30_000;
 /** How long a hold (`HoldButton`, 1.2 s to fill) is kept down at most for its window to move on: the fill, then the covers drawn before the sending shows. */
 const HOLD_TIMEOUT_MS = 8_000;
 /**
@@ -1030,7 +1021,7 @@ async function pressControl(page, spec) {
 }
 
 /** Polls until `predicate` holds in the page, or the time runs out. @returns {Promise<boolean>} */
-async function within(page, predicate, arg, timeout = FOCUS_TIMEOUT_MS) {
+async function within(page, predicate, arg, timeout) {
   try {
     await page.waitForFunction(predicate, arg, { timeout, polling: 50 });
     return true;
@@ -1039,31 +1030,25 @@ async function within(page, predicate, arg, timeout = FOCUS_TIMEOUT_MS) {
   }
 }
 
-/** Starts counting the page's frames from now, for `focusReturns`. @param {import('playwright-core').Page} page */
-async function countFrames(page) {
-  await page.evaluate(() => {
+/** How many frames the page has drawn since it was first asked. @param {import('playwright-core').Page} page @returns {Promise<number>} */
+function framesDrawn(page) {
+  return page.evaluate(() => {
     const counted = /** @type {Window & { __uiFrames?: number }} */ (window);
-    counted.__uiFrames = 0;
-    const tick = () => {
-      counted.__uiFrames = (counted.__uiFrames ?? 0) + 1;
+    if (counted.__uiFrames === undefined) {
+      counted.__uiFrames = 0;
+      const tick = () => {
+        counted.__uiFrames = (counted.__uiFrames ?? 0) + 1;
+        requestAnimationFrame(tick);
+      };
       requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
+    }
+    return counted.__uiFrames;
   });
 }
 
-/**
- * Whether focus is on `handle` within `RETURN_FRAMES` frames of `countFrames`.
- * @param {import('playwright-core').Page} page @param {import('playwright-core').ElementHandle} handle @returns {Promise<boolean>}
- */
-async function focusReturns(page, handle) {
-  await within(
-    page,
-    ({ el, frames }) => document.activeElement === el || (/** @type {Window & { __uiFrames?: number }} */ (window).__uiFrames ?? 0) > frames,
-    { el: handle, frames: RETURN_FRAMES },
-    RETURN_CEILING_MS,
-  );
-  return page.evaluate((el) => document.activeElement === el, handle);
+/** Whether `predicate` comes to hold after a press, a slow page given its frames as well as its time (`ui-check-waits.mjs`). @returns {Promise<boolean>} */
+function answers(page, predicate, arg) {
+  return answered({ holds: (ms) => within(page, predicate, arg, ms), frames: () => framesDrawn(page) });
 }
 
 /** Where focus is, in words, for a failure message. @param {import('playwright-core').Page} page */
@@ -1616,7 +1601,7 @@ async function checkDialogs(browser) {
         }
         if (dialog.before) await locate(page, dialog.before(locale)).click();
         // a window may open from another one, which `before` opened (`over`): it takes its place, and Escape goes back to it (ADR-149)
-        if (dialog.over) await within(page, () => document.querySelector('[role="dialog"]') !== null);
+        if (dialog.over) await answers(page, () => document.querySelector('[role="dialog"]') !== null);
         const under = await page.evaluate(() => document.querySelectorAll('[role="dialog"]').length);
         const trigger = locate(page, dialog.trigger(locale));
         // what focus returns to is held before the trigger opens anything: a window opened from another hides the one
@@ -1625,7 +1610,7 @@ async function checkDialogs(browser) {
         const handle = await owner.elementHandle();
         await trigger.click();
         // inside the dialog on top: the last one portalled to the end of <body>
-        const focusedInside = await within(page, (n) => {
+        const focusedInside = await answers(page, (n) => {
           const open = document.querySelectorAll('[role="dialog"]');
           return open.length > n && Boolean(open[open.length - 1]?.contains(document.activeElement));
         }, under);
@@ -1635,11 +1620,10 @@ async function checkDialogs(browser) {
         for (const finding of [...(await axeFindings(page, [], true)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         const escaped = await tabEscapes(page);
         if (escaped) failures.push(`${where}, open: ${escaped}`);
-        await countFrames(page);
         await page.keyboard.press('Escape');
-        const closed = await within(page, (n) => document.querySelectorAll('[role="dialog"]').length === n, under);
+        const closed = await answers(page, (n) => document.querySelectorAll('[role="dialog"]').length === n, under);
         if (!closed) failures.push(`${where}: Escape did not close it`);
-        const returned = handle ? await focusReturns(page, handle) : false;
+        const returned = handle ? await answers(page, (el) => document.activeElement === el, handle) : false;
         if (closed && !returned) failures.push(`${where}: focus did not come back to what opened it — it is on ${await focusNow(page)}`);
         for (const error of errors) failures.push(`${where}: ${error}`);
       } catch (error) {
@@ -1669,19 +1653,19 @@ async function checkMenus(browser) {
         const trigger = menu.find(page, locale);
         await trigger.focus();
         await page.keyboard.press('Enter');
-        const onFirst = await within(page, (items) => document.activeElement === document.querySelector('[role="menu"]')?.querySelector(items), MENU_ITEM);
+        const onFirst = await answers(page, (items) => document.activeElement === document.querySelector('[role="menu"]')?.querySelector(items), MENU_ITEM);
         if (!onFirst) failures.push(`${where}: Enter did not put focus on the first item — it is on ${await focusNow(page)}`);
         await settle(page);
         for (const finding of [...(await axeFindings(page, OPEN_MENU_SKIPS)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         await page.keyboard.press('ArrowUp');
-        const onLast = await within(page, (items) => {
+        const onLast = await answers(page, (items) => {
           const all = document.querySelector('[role="menu"]')?.querySelectorAll(items) ?? [];
           return all.length > 0 && document.activeElement === all[all.length - 1];
         }, MENU_ITEM);
         if (!onLast) failures.push(`${where}: ArrowUp from the first item did not wrap to the last`);
         await page.keyboard.press('Escape');
         const handle = await trigger.elementHandle();
-        const back = handle ? await within(page, (el) => !document.querySelector('[role="menu"]') && document.activeElement === el, handle) : false;
+        const back = handle ? await answers(page, (el) => !document.querySelector('[role="menu"]') && document.activeElement === el, handle) : false;
         if (!back) failures.push(`${where}: Escape did not close it with focus on its button — focus is on ${await focusNow(page)}`);
         for (const error of errors) failures.push(`${where}: ${error}`);
       } catch (error) {
@@ -1711,7 +1695,7 @@ async function checkAccountPanel(browser, locale) {
     const trigger = ACCOUNT_PANEL.find(page, locale);
     await trigger.focus();
     await page.keyboard.press('Enter');
-    const onFirst = await within(page, (panel) => {
+    const onFirst = await answers(page, (panel) => {
       const root = document.querySelector(panel);
       return root !== null && root.contains(document.activeElement) && document.activeElement?.getAttribute('data-row') === 'profile';
     }, PANEL);
@@ -1721,16 +1705,16 @@ async function checkAccountPanel(browser, locale) {
     await page.locator(`${PANEL} [data-row="language"]`).focus();
     await page.keyboard.press('Enter');
     const back = label(locale, 'action.back');
-    const onBack = await within(page, (word) => (document.activeElement?.getAttribute('aria-label') ?? '').startsWith(word), back);
+    const onBack = await answers(page, (word) => (document.activeElement?.getAttribute('aria-label') ?? '').startsWith(word), back);
     if (!onBack) failures.push(`${where}: a row that opens a page did not put focus on Back — it is on ${await focusNow(page)}`);
     await settle(page);
     for (const finding of await axeFindings(page, OPEN_MENU_SKIPS)) failures.push(`${where}, on a page: ${finding}`);
     await page.keyboard.press('Escape');
-    const onOpener = await within(page, () => document.activeElement?.getAttribute('data-row') === 'language' && document.activeElement.closest('[inert]') === null);
+    const onOpener = await answers(page, () => document.activeElement?.getAttribute('data-row') === 'language' && document.activeElement.closest('[inert]') === null);
     if (!onOpener) failures.push(`${where}: Escape on a page did not go back to the row that opened it — focus is on ${await focusNow(page)}`);
     await page.keyboard.press('Escape');
     const handle = await trigger.elementHandle();
-    const closed = handle ? await within(page, (el) => !document.querySelector('[role="dialog"]') && document.activeElement === el, handle) : false;
+    const closed = handle ? await answers(page, (el) => !document.querySelector('[role="dialog"]') && document.activeElement === el, handle) : false;
     if (!closed) failures.push(`${where}: Escape did not close it with focus on its button — focus is on ${await focusNow(page)}`);
     for (const error of errors) failures.push(`${where}: ${error}`);
   } catch (error) {
@@ -1759,7 +1743,7 @@ async function checkSheets(browser) {
         if (!handle) throw new Error('its button is not on the page');
         await trigger.focus();
         await page.keyboard.press('Enter');
-        const inside = await within(page, (el) => {
+        const inside = await answers(page, (el) => {
           const id = el.getAttribute('aria-controls');
           const panel = id ? document.getElementById(id) : null;
           return Boolean(panel && panel !== document.activeElement && panel.contains(document.activeElement));
@@ -1768,7 +1752,7 @@ async function checkSheets(browser) {
         await settle(page);
         for (const finding of [...(await axeFindings(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         await page.keyboard.press('Escape');
-        const back = await within(page, (el) => el.getAttribute('aria-expanded') === 'false' && document.activeElement === el, handle);
+        const back = await answers(page, (el) => el.getAttribute('aria-expanded') === 'false' && document.activeElement === el, handle);
         if (!back) failures.push(`${where}: Escape did not close it with focus on its button — focus is on ${await focusNow(page)}`);
         for (const error of errors) failures.push(`${where}: ${error}`);
       } catch (error) {
@@ -1820,7 +1804,7 @@ async function checkWaits(browser) {
     await page.unroute(ENGINE_LIST_URL);
     await page.route(ENGINE_LIST_URL, (route) => route.abort());
     await openList();
-    const said = await within(page, (words) => document.querySelector('section[id^="engine-workflows-"]')?.textContent?.includes(words) ?? false, label('en', 'err.unexpected'));
+    const said = await answers(page, (words) => document.querySelector('section[id^="engine-workflows-"]')?.textContent?.includes(words) ?? false, label('en', 'err.unexpected'));
     if (!said) failures.push('a read whose request was lost does not say so in its own panel');
   } catch (error) {
     failures.push(String(error).split('\n')[0]);
