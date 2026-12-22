@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSupabaseAdminClient } from './admin'
@@ -17,7 +18,7 @@ vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [], set: 
 const SUPABASE = 'https://project.supabase.co'
 const ORG = '0b0c0d0e-0000-4000-8000-000000000001'
 
-type Sent = { readonly method: string; readonly path: string; readonly headers: Headers }
+type Sent = { readonly method: string; readonly path: string; readonly headers: Headers; readonly signal: AbortSignal | null }
 let sent: Sent[]
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -35,17 +36,21 @@ type Network = {
   /** the answers to this many requests are lost after they arrived */
   readonly lost?: number
   readonly down?: boolean
+  /** nothing is answered, and a request ends only when it is cancelled */
+  readonly silent?: boolean
   /** what Supabase answers this many requests with (every one unless `refusals` says) before it answers as it should */
   readonly refuses?: () => Response
   readonly refusals?: number
 }
 
-/** A network that loses answers, is down, or brings back a refusal. */
-function network({ lost = 0, down = false, refuses, refusals = Infinity }: Network): void {
+/** A network that loses answers, is down, never answers, or brings back a refusal. */
+function network({ lost = 0, down = false, silent = false, refuses, refusals = Infinity }: Network): void {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
     const method = (init?.method ?? 'GET').toUpperCase()
-    sent.push({ method, path: url.pathname, headers: new Headers(init?.headers) })
+    const signal = init?.signal ?? null
+    sent.push({ method, path: url.pathname, headers: new Headers(init?.headers), signal })
+    if (silent) return new Promise<Response>((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)))
     if (down || sent.length <= lost) throw new TypeError('fetch failed')
     if (refuses && sent.length <= refusals) return refuses()
     return answerFor(url.pathname, method)
@@ -57,6 +62,36 @@ async function settle<T>(request: PromiseLike<T>): Promise<T> {
   vi.useFakeTimers()
   try {
     const done = Promise.resolve(request)
+    await vi.runAllTimersAsync()
+    return await done
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
+/**
+ * The global fetch as Next hands it to a page (`next/dist/server/lib/dedupe-fetch`): a read identical to one the page
+ * has asked already is not sent, and gets that one's answer or its failure; a request with a signal is always sent.
+ */
+function insidePage(): void {
+  const send = fetch
+  const asked = new Map<string, Promise<Response>>()
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const { url, method, headers } = new Request(input, init)
+    if (method !== 'GET' || init?.signal) return send(input, init)
+    const key = JSON.stringify([url, [...headers.entries()]])
+    const answer = asked.get(key) ?? send(input, init)
+    asked.set(key, answer)
+    return answer.then((response) => response.clone())
+  })
+}
+
+/** How long a request kept its caller on the faked clock, and what it came to. */
+async function timed<T>(request: () => PromiseLike<T>): Promise<{ readonly waitedMs: number; readonly result: T }> {
+  vi.useFakeTimers()
+  try {
+    const started = Date.now()
+    const done = Promise.resolve(request()).then((result) => ({ waitedMs: Date.now() - started, result }))
     await vi.runAllTimersAsync()
     return await done
   } finally {
@@ -160,6 +195,83 @@ describe('a read the network lost', () => {
     expect(error).toBeNull()
     expect(data.user?.id).toBe('u-1')
     expect(sentAs('GET')).toHaveLength(2)
+  })
+})
+
+describe('a request nothing answers', () => {
+  const read = (db: SupabaseClient) => db.from('workflow_runs').select('id').eq('org_id', ORG)
+
+  it('is a failure after 10 seconds when it is a read of the database, and is not asked again', async () => {
+    network({ silent: true })
+    const { waitedMs, result } = await timed(() => read(createSupabaseAdminClient()))
+    expect([waitedMs, sent.length]).toEqual([10_000, 1])
+    expect(result.error?.message).toContain('no answer in 10 s')
+    expect(told()).toEqual([
+      { where: 'supabase.unanswered', line: '[supabase] GET /rest/v1/workflow_runs went unanswered at every try (no answer in 10 s)', level: 'warning', tags: { method: 'GET' } },
+    ])
+  })
+
+  it('is a failure after 10 seconds when it is a read of Auth’s, and is not asked again', async () => {
+    network({ silent: true })
+    const { waitedMs, result } = await timed(() => createSupabaseAdminClient().auth.getUser('header.payload.signature'))
+    expect([waitedMs, sent.length]).toEqual([10_000, 1])
+    expect(result.data.user).toBeNull()
+    expect(told().map(({ line }) => line)).toEqual(['[supabase] GET /auth/v1/user went unanswered at every try (no answer in 10 s)'])
+  })
+
+  it('is given 20 seconds when it writes, longer than the database and what stands before it take, then is cancelled', async () => {
+    network({ silent: true })
+    const { waitedMs, result } = await timed(() => createSupabaseAdminClient().from('workflow_runs').insert({ id: 'r-1' }))
+    expect([waitedMs, sent.length]).toEqual([20_000, 1])
+    expect(result.error).not.toBeNull()
+    expect(sent[0]?.signal?.aborted).toBe(true)
+    expect(told().map(({ line }) => line)).toEqual([
+      '[supabase] POST /rest/v1/workflow_runs was sent once and no answer came (no answer in 20 s): it may have been carried out',
+    ])
+  })
+
+  it('is given 20 seconds in all when it is a marked write, and is not sent again after them', async () => {
+    network({ silent: true })
+    const receipt = () => createSupabaseAdminClient().rpc('ops_dispatch_once', { p_server: 's-1', p_generation: 1, p_kind: 'create', p_attempt: 1 }).setHeader(IDEMPOTENT.header, IDEMPOTENT.value)
+    const { waitedMs } = await timed(receipt)
+    expect([waitedMs, sent.length]).toEqual([20_000, 1])
+  })
+
+  it('keeps no clock running once it is answered', async () => {
+    network({})
+    vi.useFakeTimers()
+    await read(createSupabaseAdminClient())
+    await createSupabaseAdminClient().from('workflow_runs').insert({ id: 'r-1' })
+    expect(vi.getTimerCount()).toBe(0)
+    vi.useRealTimers()
+  })
+
+  it('still ends when its caller leaves first', async () => {
+    network({ silent: true })
+    const leaving = new AbortController()
+    const sending = supabaseFetch(`${SUPABASE}/rest/v1/workflow_runs`, { method: 'POST', signal: leaving.signal })
+    leaving.abort(new DOMException('The caller left', 'AbortError'))
+    await expect(sending).rejects.toThrow('The caller left')
+  })
+})
+
+describe('reads inside a page, where Next sends one of each', () => {
+  it('leave once however many parts of the page ask who is signed in', async () => {
+    network({})
+    insidePage()
+    const db = createSupabaseAdminClient()
+    await Promise.all([db.auth.getUser('header.payload.signature'), db.auth.getUser('header.payload.signature')])
+    await db.auth.getUser('header.payload.signature')
+    expect(sent).toHaveLength(1)
+  })
+
+  it('are really asked again after the network lost one, not handed the same failure (BUG-73)', async () => {
+    network({ lost: 1 })
+    insidePage()
+    const { data, error } = await settle(createSupabaseAdminClient().auth.getUser('header.payload.signature'))
+    expect(error).toBeNull()
+    expect(data.user?.id).toBe('u-1')
+    expect(sent).toHaveLength(2)
   })
 })
 

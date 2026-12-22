@@ -2,7 +2,15 @@ import { createServerClient } from '@supabase/ssr'
 import type { NextRequest, NextResponse } from 'next/server'
 import { getClientEnv, zoneCookieOptions } from '@/lib/env'
 import { continueWith, type ForwardedHeaders } from '@/lib/net/forward'
+import { within } from '@/lib/net/within'
 import type { Database } from '@/types/db'
+
+/**
+ * How long a page waits here for Auth, the library's own tries included. The page behind asks Auth again, with longer
+ * to answer (`fetch.ts`), so this is only the wait before it. Cutting a renewal ends no session: Supabase takes a
+ * refresh token again when its answer never reached the client (its "User sessions" page, read 2026-12-22).
+ */
+const SESSION_LIMIT_MS = 5_000
 
 /**
  * Refreshes the Supabase auth session cookie on every request.
@@ -58,7 +66,7 @@ export async function updateSession(request: NextRequest, forwarded: ForwardedHe
   )
 
   // Touch the session so an expired access token gets refreshed into the cookie.
-  await supabase.auth.getUser()
+  await within(SESSION_LIMIT_MS, () => supabase.auth.getUser())
 
   return response
 }

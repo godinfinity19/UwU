@@ -55,7 +55,7 @@ async function refresh(request: NextRequest, forwarded: ForwardedHeaders): Promi
   try {
     return await updateSession(request, forwarded)
   } catch {
-    // Transient network/DNS blip talking to Supabase from the edge runtime.
+    // Transient network/DNS blip talking to Supabase from the edge runtime, or no answer in the time a page waits.
     // Fail open — the (server-rendered) dashboard layout re-checks auth with the
     // resilient client, so unauthenticated users are still redirected there.
     return continueWith(request, forwarded)

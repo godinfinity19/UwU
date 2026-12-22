@@ -28,6 +28,38 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+describe('a signed-in person’s page while Auth says nothing', () => {
+  /** The cookie `@supabase/ssr` keeps a session in: its JSON in base64url, named after the project. */
+  const signedIn = (expiresAt: number): string => {
+    const session = { access_token: 'header.payload.signature', refresh_token: 'refresh-1', token_type: 'bearer', expires_in: 3600, expires_at: expiresAt, user: { id: 'u-1' } }
+    return `sb-project-auth-token=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`
+  }
+
+  it.each([
+    ['whose session is good', 3600],
+    ['whose session is to be renewed first', -3600],
+  ])('is not held for longer than 5 seconds: %s', async (_, secondsLeft) => {
+    deployedAs(ONE_HOST)
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://project.supabase.co')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key')
+    vi.useFakeTimers()
+    const asked = vi.fn(() => new Promise<Response>(() => undefined))
+    vi.stubGlobal('fetch', asked)
+    const started = Date.now()
+    const url = `https://${DEVELOPMENT_HOST}/overview`
+    const page = new NextRequest(url, { headers: { host: DEVELOPMENT_HOST, cookie: signedIn(started / 1000 + secondsLeft) } })
+    const passed = middleware(page).then((response) => ({ response, waitedMs: Date.now() - started }))
+    await vi.runAllTimersAsync()
+    const { response, waitedMs } = await passed
+    expect(asked).toHaveBeenCalledOnce()
+    expect(waitedMs).toBe(5_000)
+    expect(response.headers.get('location')).toBeNull()
+    expect(response.headers.get('x-middleware-next')).toBe('1')
+  })
 })
 
 describe('the development environment, one host', () => {
