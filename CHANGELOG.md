@@ -11,6 +11,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **An Instagram post whose last answer was lost no longer goes up twice (`BUG-71` → `CL-244`).** Meta could publish a
+  Reel or a story and its answer not arrive; the post was then called failed, and publishing it again put it up a second
+  time. The post now stays in processing until Instagram says whether it is up, and one found that way reads as
+  published, without its link.
 - **A failure the server handled is told to Sentry, not only written to the Worker's log (`W-200` → `CL-241`,
   ADR-203).** The database, Auth and Storage from their one door; an automation's job that stopped, a run that failed, a
   post that never went out or was refused, a cover that was lost, a sign-in that could not be renewed, the minute's work,

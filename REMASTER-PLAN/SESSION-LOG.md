@@ -21394,3 +21394,53 @@ entries:
     evidence: >-
       ISSUES BUG-71, W-250.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · An Instagram post whose last answer was lost goes up once
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      An answer that never came to an Instagram container's publishing leaves its row processing, and the container is
+      asked a minute later; a refusal is checked with the container before the row is failed.
+    why: >-
+      A failed row may be claimed again, so calling an unknown a failure is what puts a customer's post up twice. Meta
+      says of the container itself whether it is published, and ends it a day after it was made, so the wait is bounded.
+    evidence: >-
+      ISSUES BUG-71 to CL-244; DECISIONS ADR-108, the amendment of 2026-12-22; commit fdc0c0c.
+  - kind: rejected
+    what: >-
+      Finding the lost post's link among the account's latest media, by its words and its time.
+    why: >-
+      A guess that could name another post. A post without a link is true, and a wrong link is not.
+    evidence: >-
+      ISSUES W-269.
+  - kind: deviation
+    what: >-
+      Meta's own reference was not read, though the register asked for it first; the states come from the repository's
+      research file, from Meta's SDK and from a web search's summary.
+    why: >-
+      developers.facebook.com is not on this session's allowed hosts. The states agree in all three, and what none of
+      them says (what a second media_publish does while the first is still at work) is registered as weak.
+    evidence: >-
+      docs/research/content-repost-publishing-apis.md; ISSUES W-269.
+  - kind: decision
+    what: >-
+      The same lost answer on Facebook, YouTube, TikTok, X, Pinterest and Snapchat was registered as one defect with a
+      way for each, not mended here.
+    why: >-
+      Each platform is asked differently, and for three of them nothing can be asked, so the window's words change, which
+      a customer sees and the owner decides first.
+    evidence: >-
+      ISSUES BUG-72.
+  - kind: measurement
+    what: >-
+      Seven guards broken once and seven red. The whole run failed first on the set-up of two SQL suites, which passed
+      alone; one database takes about four seconds to build from 45 migrations. The limit is now thirty seconds, and the
+      whole run then passed: 3,557 tests in 303 files, 248 seconds, with the graph and the records written beside it.
+    why: >-
+      Two suites ran past Vitest's ten seconds while another program was at work beside them, and their 31 tests were
+      skipped, which a deploy's smaller machine would meet too.
+    evidence: >-
+      app/vitest.config.ts; app/src/test/sql/harness.ts.
+```
