@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
+import { keepTyped } from '@/lib/keep-typed';
 import { updateOrg } from '@/lib/org/actions';
 import { can, type MemberRole, type OrgSummary } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
@@ -30,7 +31,7 @@ export function OrgForm({ org, role }: { org: OrgSummary; role: MemberRole }) {
   return (
     <RevealBlock>
       <Card>
-        <form className="flex flex-col gap-4" action={(fd) => start(async () => setResult(await updateOrg(fd)))}>
+        <form ref={keepTyped} data-done={result?.ok} className="flex flex-col gap-4" action={(fd) => start(async () => setResult(await updateOrg(fd)))}>
           <header className="flex items-center gap-3">
             <OrgMark org={org} size={46} />
             <div className="min-w-0 flex-1">

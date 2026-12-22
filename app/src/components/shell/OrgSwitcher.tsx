@@ -6,6 +6,7 @@ import { useId, useRef, useState, useTransition } from 'react';
 
 import { hangBelow, pageDirection, useAnchorRect } from '@/lib/anchor';
 import { cn } from '@/lib/cn';
+import { keepTyped } from '@/lib/keep-typed';
 import { EASE } from '@/lib/motion';
 import { createOrg, switchOrg } from '@/lib/org/actions';
 import type { OrgSummary } from '@/lib/org/types';
@@ -212,7 +213,7 @@ function CreateOrgDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal open onClose={onClose} title={t('org.create')} width={440}>
-      <form action={submit} className="flex flex-col gap-4">
+      <form ref={keepTyped} action={submit} className="flex flex-col gap-4">
         <Field label={t('org.form.name')}>
           <input name="name" required minLength={2} maxLength={80} placeholder="Acme Studio" className={inputClass} />
         </Field>

@@ -4,6 +4,7 @@ import { useState, useTransition, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
 import { fullDate } from '@/lib/format';
+import { keepTyped } from '@/lib/keep-typed';
 import { changeRole, inviteMember, removeMember, revokeInvite } from '@/lib/org/actions';
 import { can, canInviteAs, canRemoveMember, MEMBER_ROLES, type MemberRole, type OrgSummary } from '@/lib/org/types';
 import type { PendingInvite, RosterMember } from '@/lib/org/roster';
@@ -155,7 +156,7 @@ export function TeamClient({
               {t('team.invite.note')}
             </p>
 
-            <form className="flex flex-wrap items-end gap-2" action={(fd) => run(() => inviteMember(fd))}>
+            <form ref={keepTyped} data-done={result?.ok} className="flex flex-wrap items-end gap-2" action={(fd) => run(() => inviteMember(fd))}>
               <label className="flex min-w-[200px] flex-1 flex-col gap-1">
                 <span className="eyebrow">{t('team.email')}</span>
                 <input name="email" type="email" required dir="ltr" placeholder="name@example.com" className={inputClass} />

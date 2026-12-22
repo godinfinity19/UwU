@@ -23,6 +23,10 @@
  *   sheets   the phone sheets (the site's links, the dashboard's menu) at 390 px:
  *            Enter puts focus inside, axe finds nothing open, Escape gives focus
  *            back to the button.
+ *   waits    a customer's engine that says nothing holds nothing else: a press is
+ *            answered and another page comes, behind a read and behind a form.
+ *   forms    every form a person types into, refused by the server, still holds
+ *            what was typed.
  *   contrast every page again at the first and last width, in both languages: each
  *            text run's colour against the real pixels behind the middle of its
  *            line box, where the glyphs stand — glass included, where axe can only
@@ -55,7 +59,7 @@
  *   UI_CHECK_URL     where the app answers (default http://localhost:3100)
  *   UI_CHECK_CHROME  a Chrome/Chromium executable; without it the installed
  *                    Google Chrome is used (`channel: 'chrome'`, as on GitHub's runners)
- *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets | waits — run one group
+ *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets | waits | forms — run one group
  *   UI_CHECK_DIALOG  words a dialog's name holds (any case): only the dialogs group runs, and only on those
  *                    dialogs, so a change to one window is checked in a minute, not the whole list
  *   UI_CHECK_LANES   how many groups run at once (default 1, one after another; 2 on a machine with room to spare)
@@ -1773,7 +1777,8 @@ const HELD_MS = 5_000;
  * A customer's engine that says nothing holds nothing else of the page (ISSUES `W-273`, ADR-169): with a connection's
  * workflows still being read, a press reaches the server and another page comes. Two things held them: Next's one line
  * of server actions, and React, which shows no other transition until an async one has ended. A read whose request is
- * lost says so in its own panel, with the page around it. One language: nothing here is about words.
+ * lost says so in its own panel, with the page around it. A form that waits on the engine holds nothing either. One
+ * language: nothing here is about words.
  *
  * @param {import('playwright-core').Browser} browser
  */
@@ -1791,15 +1796,29 @@ async function checkWaits(browser) {
   const inTime = async (what, arrives) => {
     if (!(await arrives.then(() => true, () => false))) failures.push(`with an engine that says nothing, ${what} did not come within ${HELD_MS / 1000}s`);
   };
+  // the preview's rail leads out of it, so the app's own router is asked for another of its pages
+  const leave = async (/** @type {string} */ what) => {
+    await page.evaluate(() => /** @type {any} */ (window).next.router.push('/design-preview/servers?state=active&locale=en'));
+    await inTime(what, page.waitForURL('**/design-preview/servers**', { timeout: HELD_MS }));
+  };
   try {
     await page.route(ENGINE_LIST_URL, () => undefined);
     await openList();
-    const pressed = page.waitForResponse((response) => response.request().headers()['next-action'] !== undefined, { timeout: HELD_MS });
+    const pressed = page.waitForResponse((response) => isServerAction(response.request()), { timeout: HELD_MS });
     await page.getByRole('button', { name: label('en', 'action.test') }).first().click();
     await inTime('the answer to a press', pressed);
-    // the preview's rail leads out of it, so the app's own router is asked for another of its pages
-    await page.evaluate(() => /** @type {any} */ (window).next.router.push('/design-preview/servers?state=active&locale=en'));
-    await inTime('another page', page.waitForURL('**/design-preview/servers**', { timeout: HELD_MS }));
+    await leave('another page');
+
+    for (const form of FORMS.filter((one) => one.asksEngine)) {
+      await openForm(page, form);
+      await page.route('**', (route) => (isServerAction(route.request()) ? undefined : route.fallback()));
+      const sent = page.waitForRequest(isServerAction, { timeout: ACTION_TIMEOUT_MS });
+      await submitOf(page, form).click();
+      await sent;
+      await leave(`another page behind “${form.name}”`);
+      await page.unroute('**');
+      if (!(await lateAnswerKeepsWindow(page, form))) failures.push(`“${form.name}”: a good answer that came after its window was closed closed the one opened since`);
+    }
 
     await page.unroute(ENGINE_LIST_URL);
     await page.route(ENGINE_LIST_URL, (route) => route.abort());
@@ -1811,7 +1830,127 @@ async function checkWaits(browser) {
   } finally {
     await page.context().close();
   }
-  return { name: 'waits', count: 3, failures };
+  return { name: 'waits', count: 3 + 2 * FORMS.filter((one) => one.asksEngine).length, failures };
+}
+
+/**
+ * Every form a person types into, with what is typed: words its own rules take, so the press reaches the server. The
+ * preview has nobody signed in and no database behind it, so each is refused.
+ *
+ * @type {readonly { name: string, path: string, opener?: string, typed: Readonly<Record<string, string>>, tick?: string, asksEngine?: true }[]}
+ */
+const FORMS = [
+  { name: 'sign in', path: '/login', typed: { email: 'someone@example.com', password: 'a long passphrase' } },
+  { name: 'sign up', path: '/signup', typed: { name: 'Some One', email: 'someone@example.com', password: 'a long passphrase' }, tick: 'terms' },
+  { name: 'a forgotten password', path: '/forgot', typed: { email: 'someone@example.com' } },
+  { name: 'a new password', path: previewOf('password'), typed: { password: 'a long passphrase', confirm: 'a long passphrase' } },
+  { name: 'the account', path: previewOf('account'), typed: { handle: 'some_one', avatarUrl: 'https://example.com/me.png' } },
+  { name: 'the organization', path: previewOf('settings'), typed: { name: 'Some Name', slug: 'some-name' } },
+  { name: 'an invitation, on Team', path: previewOf('team'), typed: { email: 'someone@example.com' } },
+  { name: 'connect an engine', path: previewOf('engines'), opener: 'action.connectEngine', typed: { label: 'Mine', base_url: 'https://n8n.example.com', api_key: 'typed' }, asksEngine: true },
+  { name: 'replace key', path: previewOf('engines'), opener: 'eng.key.replace', typed: { api_key: 'typed' }, asksEngine: true },
+];
+
+function previewOf(/** @type {string} */ page) {
+  return `/design-preview/${page}?state=active&locale=en`;
+}
+
+/** Whether the request is a press on one of the page's server actions. @param {import('playwright-core').Request} request */
+function isServerAction(request) {
+  return request.headers()['next-action'] !== undefined;
+}
+
+/** The form that holds the first of what is typed. @param {import('playwright-core').Page} page @param {(typeof FORMS)[number]} form */
+function formOf(page, form) {
+  return page.locator('form').filter({ has: page.locator(`input[name="${Object.keys(form.typed)[0]}"]`) });
+}
+
+/** @param {import('playwright-core').Page} page @param {(typeof FORMS)[number]} form */
+function submitOf(page, form) {
+  return formOf(page, form).locator('button[type="submit"]');
+}
+
+/**
+ * Whether a window opened after the one that asked was closed is still open once that first ask is answered well. The
+ * preview's server refuses everything, so its refusal is held back, and handed on as a success.
+ *
+ * @param {import('playwright-core').Page} page
+ * @param {(typeof FORMS)[number]} form
+ */
+async function lateAnswerKeepsWindow(page, form) {
+  const REFUSED = '"ok":false';
+  let refused = false;
+  /** @type {() => void} */
+  let release = () => undefined;
+  const closedMeanwhile = new Promise((resolve) => {
+    release = () => resolve(undefined);
+  });
+  await openForm(page, form);
+  await page.route('**', async (route) => {
+    if (!isServerAction(route.request())) return route.fallback();
+    const refusal = await route.fetch();
+    const said = await refusal.text();
+    refused = said.includes(REFUSED);
+    await closedMeanwhile;
+    return route.fulfill({ response: refusal, body: said.replace(REFUSED, '"ok":true') });
+  });
+  await submitOf(page, form).click();
+  await page.keyboard.press('Escape');
+  await formOf(page, form).waitFor({ state: 'detached', timeout: ACTION_TIMEOUT_MS });
+  await page.getByRole('button', { name: label('en', form.opener ?? ''), exact: true }).first().click();
+  await formOf(page, form).waitFor({ timeout: ACTION_TIMEOUT_MS });
+  const answer = page.waitForResponse((response) => isServerAction(response.request()), { timeout: ACTION_TIMEOUT_MS });
+  release();
+  await answer;
+  await settle(page);
+  await page.unroute('**');
+  if (!refused) throw new Error(`“${form.name}”: the preview's server no longer refuses it, so its answer cannot be handed on as a success`);
+  return formOf(page, form).isVisible();
+}
+
+/** Opens the form and types into it. @param {import('playwright-core').Page} page @param {(typeof FORMS)[number]} form */
+async function openForm(page, form) {
+  await page.goto(`${BASE}${form.path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+  if (form.opener) await page.getByRole('button', { name: label('en', form.opener), exact: true }).first().click();
+  for (const [name, text] of Object.entries(form.typed)) await formOf(page, form).locator(`input[name="${name}"]`).fill(text);
+  if (form.tick) await formOf(page, form).locator(`input[name="${form.tick}"]`).check();
+}
+
+/**
+ * What a person typed is still there once the server has refused it (ISSUES `BUG-76`): React empties a form whose
+ * action has settled, whatever it answered, so one wrong letter in a password cost the e-mail too. One language:
+ * nothing here is about words.
+ *
+ * @param {import('playwright-core').Browser} browser
+ */
+async function checkForms(browser) {
+  /** @type {string[]} */
+  const failures = [];
+  for (const form of FORMS) {
+    const context = await newContext(browser, 'en', WIDTHS[0]);
+    context.setDefaultTimeout(ACTION_TIMEOUT_MS);
+    const page = await context.newPage();
+    try {
+      await openForm(page, form);
+      const refused = page.waitForResponse((response) => isServerAction(response.request()), { timeout: NAVIGATION_TIMEOUT_MS });
+      await submitOf(page, form).click();
+      await refused;
+      // the button is at work until React has settled the press, and with it whatever it does to the form
+      const settled = await answers(page, (button) => button?.disabled === false, await submitOf(page, form).elementHandle());
+      if (!settled) failures.push(`${form.name}: its button is still at work after the server answered`);
+      await settle(page);
+      for (const [name, text] of Object.entries(form.typed)) {
+        const held = await formOf(page, form).locator(`input[name="${name}"]`).inputValue();
+        if (held !== text) failures.push(`${form.name}: refused by the server, and “${name}” no longer holds what was typed`);
+      }
+      if (form.tick && !(await formOf(page, form).locator(`input[name="${form.tick}"]`).isChecked())) failures.push(`${form.name}: refused by the server, and “${form.tick}” is no longer ticked`);
+    } catch (error) {
+      failures.push(`${form.name}: ${String(error).split('\n')[0]}`);
+    } finally {
+      await context.close();
+    }
+  }
+  return { name: 'forms', count: FORMS.length, failures };
 }
 
 // ── run ─────────────────────────────────────────────────────────────────────
@@ -1826,6 +1965,7 @@ const GROUPS = {
   menus: checkMenus,
   sheets: checkSheets,
   waits: checkWaits,
+  forms: checkForms,
 };
 
 /**

@@ -111,7 +111,7 @@ afterEach(() => {
 
 describe('connectEngine', () => {
   const connect = (fields: Partial<Record<'engine' | 'label' | 'base_url' | 'api_key', string>> = {}) =>
-    connectEngine(null, form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'key-1', ...fields }))
+    connectEngine(form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'key-1', ...fields }))
 
   it('refuses a role that may not manage engines before any query or engine call', async () => {
     state.role = 'member'
@@ -178,7 +178,7 @@ describe('connectEngine', () => {
 })
 
 describe('replaceEngineKey', () => {
-  const replace = (apiKey = 'new-key', connectionId = CONN) => replaceEngineKey(null, form({ connection_id: connectionId, api_key: apiKey }))
+  const replace = (apiKey = 'new-key', connectionId = CONN) => replaceEngineKey(form({ connection_id: connectionId, api_key: apiKey }))
 
   it('refuses a role that may not manage engines before it reads, probes or writes anything', async () => {
     for (const role of ['member', 'viewer'] as const) {
@@ -582,9 +582,9 @@ describe('a stored connection is read by the server alone (ADR-204)', () => {
     state.adapter.listRuns.mockResolvedValue({ ok: true, value: [] })
     state.adapter.getWorkflow.mockResolvedValue({ ok: false, error: { kind: 'unauthorized' } })
 
-    await connectEngine(null, form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com', api_key: 'key-1' }))
+    await connectEngine(form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com', api_key: 'key-1' }))
     await testEngineConnection(CONN)
-    await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'new-key' }))
+    await replaceEngineKey(form({ connection_id: CONN, api_key: 'new-key' }))
     await syncEngineRuns(CONN)
     await viewEngineWorkflow(CONN, 'wf-1')
 
@@ -600,7 +600,7 @@ describe('a stored connection is read by the server alone (ADR-204)', () => {
     state.db.failures['engine_connections:select'] = { code: '42501', message: 'permission denied for table engine_connections' }
 
     expect(await testEngineConnection(CONN)).toEqual({ ok: false, key: 'err.unexpected' })
-    expect(await connectEngine(null, form({ engine: 'n8n', label: '', base_url: 'https://n8n.other.example.com', api_key: 'key-1' }))).toEqual({
+    expect(await connectEngine(form({ engine: 'n8n', label: '', base_url: 'https://n8n.other.example.com', api_key: 'key-1' }))).toEqual({
       ok: false,
       key: 'err.unexpected',
     })
@@ -623,7 +623,7 @@ describe('pacing — every engine call counts against the person (CL-77)', () =>
   it('counts a new connection’s first try, too', async () => {
     state.adapter.getWorkflow.mockResolvedValue({ ok: true, value: { steps: [], links: [], truncated: false } })
     for (let i = 0; i < 30; i += 1) await viewEngineWorkflow(CONN, 'Xy12')
-    const res = await connectEngine(null, form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'key-1' }))
+    const res = await connectEngine(form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'key-1' }))
     expect(res).toEqual({ ok: false, key: 'eng.err.tooMany' })
     expect(state.adapter.probe).not.toHaveBeenCalled()
     expect(writes()).toHaveLength(0)
@@ -632,7 +632,7 @@ describe('pacing — every engine call counts against the person (CL-77)', () =>
   it('counts a key being tried before it is stored, too', async () => {
     state.adapter.getWorkflow.mockResolvedValue({ ok: true, value: { steps: [], links: [], truncated: false } })
     for (let i = 0; i < 30; i += 1) await viewEngineWorkflow(CONN, 'Xy12')
-    const res = await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'new-key' }))
+    const res = await replaceEngineKey(form({ connection_id: CONN, api_key: 'new-key' }))
     expect(res).toEqual({ ok: false, key: 'eng.err.tooMany' })
     expect(state.adapter.probe).not.toHaveBeenCalled()
   })
@@ -743,21 +743,21 @@ describe("telling the organisation's open pages, after the write (ADR-091)", () 
 
   it('announces a saved connection once it is written, and nothing when the save was refused', async () => {
     state.adapter.probe.mockResolvedValue(accepted(2))
-    await connectEngine(null, form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'live-key' }))
+    await connectEngine(form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'live-key' }))
     expect(state.published).toEqual([{ orgId: ORG, topic: 'connections', writesBefore: 1 }])
 
     state.published = []
-    await connectEngine(null, form({ engine: 'n8n', label: 'Again', base_url: STORED_HOST, api_key: 'live-key' }))
+    await connectEngine(form({ engine: 'n8n', label: 'Again', base_url: STORED_HOST, api_key: 'live-key' }))
     expect(state.published).toEqual([])
   })
 
   it('announces a re-test, a new key and a removal, and not a key the engine refused', async () => {
     state.adapter.probe.mockResolvedValue({ ok: false, error: { kind: 'unauthorized' } })
-    await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'typo' }))
+    await replaceEngineKey(form({ connection_id: CONN, api_key: 'typo' }))
     expect(state.published).toEqual([])
 
     state.adapter.probe.mockResolvedValue(accepted(3))
-    await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'good' }))
+    await replaceEngineKey(form({ connection_id: CONN, api_key: 'good' }))
     await testEngineConnection(CONN)
     await removeEngineConnection(CONN)
     expect(state.published.map((p) => p.topic)).toEqual(['connections', 'connections', 'connections'])

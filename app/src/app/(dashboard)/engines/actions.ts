@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
-import { fail, isFailure, ok, readFailed, saveFailed, succeed, type ActionResult, type ActionState, type Failure } from '@/lib/action-result';
+import { fail, isFailure, ok, readFailed, saveFailed, succeed, type ActionResult, type Failure } from '@/lib/action-result';
 import { encryptSecret } from '@/lib/crypto/encryption';
 import { baseUrlRefusalKey, engineFor, type EngineProbe, type EngineResult } from '@/lib/engines';
 import { probeRecord } from '@/lib/engines/probe-record';
@@ -120,7 +120,7 @@ async function saveConnection(s: Session, c: NewConnection, failingId: string | 
 }
 
 /** Connect an engine: validate, let the adapter place the address, vet the host, probe it, store the key encrypted. */
-export async function connectEngine(_prev: ActionState, formData: FormData): Promise<ActionResult> {
+export async function connectEngine(formData: FormData): Promise<ActionResult> {
   const s = await session('engines.manage');
   if (isFailure(s)) return s;
 
@@ -200,7 +200,7 @@ const replaceKeySchema = z.object({
  * and it replaces the old one only if the engine accepts it: a bad paste cannot
  * break a working connection. A failing connection is repaired the same way.
  */
-export async function replaceEngineKey(_prev: ActionState, formData: FormData): Promise<ActionResult> {
+export async function replaceEngineKey(formData: FormData): Promise<ActionResult> {
   const s = await session('engines.manage');
   if (isFailure(s)) return s;
 

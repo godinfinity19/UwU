@@ -6,6 +6,7 @@ import { useState, useTransition } from 'react';
 import { saveAccount } from '@/app/(dashboard)/account/actions';
 import type { ActionResult } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
+import { keepTyped } from '@/lib/keep-typed';
 import { useT } from '@/lib/prefs';
 import { RevealBlock } from '@/components/motion/Reveal';
 import { Avatar } from '@/components/ui/Avatar';
@@ -71,7 +72,7 @@ export function AccountForm({
   return (
     <RevealBlock>
       <Card>
-        <form className="flex flex-col gap-4" action={(fd) => start(async () => setResult(await saveAccount(fd)))}>
+        <form ref={keepTyped} data-done={result?.ok} className="flex flex-col gap-4" action={(fd) => start(async () => setResult(await saveAccount(fd)))}>
           <header className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               {avatarUrl ? (

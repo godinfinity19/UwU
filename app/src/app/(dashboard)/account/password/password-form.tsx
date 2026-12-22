@@ -6,6 +6,7 @@ import { useActionState } from 'react';
 import type { ActionState } from '@/lib/action-result';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/lib/auth/password-rules';
 import { cn } from '@/lib/cn';
+import { keepTyped } from '@/lib/keep-typed';
 import { useT } from '@/lib/prefs';
 import { RevealBlock } from '@/components/motion/Reveal';
 import { Card } from '@/components/ui/Card';
@@ -25,7 +26,7 @@ export function PasswordForm({ email }: { email: string }) {
   return (
     <RevealBlock>
       <Card>
-        <form action={action} className="flex flex-col gap-4">
+        <form ref={keepTyped} data-done={state?.ok} action={action} className="flex flex-col gap-4">
           <input type="email" name="username" autoComplete="username" value={email} readOnly hidden />
 
           <div className="grid gap-4 sm:grid-cols-2">
