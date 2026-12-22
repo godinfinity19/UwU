@@ -1,8 +1,12 @@
 //! What a host reads of its server's first boot (ADR-206), held to the document the product writes there: the fixture
 //! is `tests/contract/first-boot`, which `app/src/lib/ops/first-boot.test.ts` reads too.
 
+#[path = "../../ops/tests/door/mod.rs"]
+mod door;
+
+use door::{door, Reply};
 use serde_json::Value;
-use uwu_agent::{Ask, Malformed, Prepared, RequestKey};
+use uwu_agent::{Ask, Endpoint, Malformed, Prepared, Product, ProductDoor, RequestKey};
 
 const FIXTURE: &str = include_str!("contract/first-boot/prepared.json");
 
@@ -38,13 +42,16 @@ fn a_host_reads_what_the_product_wrote_for_it() {
     assert_eq!(prepared.server.as_str(), text(given, "server"));
     assert_eq!(prepared.door.origin(), text(given, "door"));
     // the token is shown to nobody but the door, in the ask that brings it
-    let asked = Ask::Enroll {
+    let door = door(vec![Reply::HangUp]);
+    let endpoint = Endpoint::parse(&door.origin()).unwrap_or_else(|error| panic!("{error}"));
+    let unheard = ProductDoor::new(&endpoint, RequestKey::from_seed([7; 32])).ask(Ask::Enroll {
         server: &prepared.server,
         token: &prepared.token,
-    }
-    .signed(&RequestKey::from_seed([7; 32]), 1_766_300_000_000);
-    let body: Value = serde_json::from_slice(&asked.body).unwrap_or_else(|error| panic!("{error}"));
+    });
+    let asked = door.finish();
+    let body: Value = serde_json::from_slice(&asked[0].body).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(text(&body, "token"), text(given, "token"));
+    assert!(!format!("{unheard:?}").contains(text(given, "token")));
     assert!(!format!("{prepared:?}").contains(text(given, "token")));
 }
 

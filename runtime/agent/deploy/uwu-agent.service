@@ -1,0 +1,67 @@
+# The agent of a managed server (ADR-206), read against systemd 255, Ubuntu 24.04's. Installed as
+# /etc/systemd/system/uwu-agent.service, with the program at /usr/local/bin/uwu-agent. Its one file,
+# /etc/uwu-agent/enrollment.json, is left by the server's first boot (`app/src/lib/ops/first-boot.ts`).
+
+[Unit]
+Description=UwUMat9 agent
+Wants=network-online.target
+After=network-online.target
+# a refusal waits for a person (RestartPreventExitStatus=), anything else is tried again every 30 seconds for as long as
+# it takes
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/uwu-agent run
+# the token the host is let in with: Root's file, handed to this process alone, in memory no other user may read
+LoadCredential=enrollment:/etc/uwu-agent/enrollment.json
+# the host's own key and the agent's journal
+StateDirectory=uwu-agent
+StateDirectoryMode=0700
+# a host the product turned away ends well and is not started again before its next boot, which asks once more
+Restart=on-failure
+RestartSec=30s
+# 64 a command line it does not know, 78 something handed to it that it refuses, 243 a credential the service manager
+# could not hand over: starting again changes none of them
+RestartPreventExitStatus=64 78 243
+
+# a user of its own, made at each start: the program only asks the product so far, so it has no power over the host.
+# What installs releases (ISSUES W-221) will need some, and says then which
+DynamicUser=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+# the product's door over TCP and the host's resolver; nothing link-local, so no metadata service
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=link-local multicast
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# no core file could hold the key
+LimitCORE=0
+MemoryMax=64M
+TasksMax=16
+
+[Install]
+WantedBy=multi-user.target

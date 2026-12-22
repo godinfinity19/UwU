@@ -32,7 +32,10 @@ const SERVER = '6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13';
 const TOKEN = 'a1'.repeat(32);
 const NOW = Date.parse('2026-12-22T10:00:00Z');
 const URL_OF_DOOR = 'https://dashboard.example.test/api/ops/agent';
-const KNOCKS_A_MINUTE = 30;
+/** What the door takes from one address in a minute: the agent's suite holds its own pace to half of it. */
+const { requestsPerMinute: KNOCKS_A_MINUTE } = JSON.parse(
+  readFileSync(fileURLToPath(new URL('../../../../runtime/agent/tests/contract/enrollment/limits.json', import.meta.url)), 'utf8'),
+) as { requestsPerMinute: number };
 
 type Host = { signing: CryptoKey; key: string; keyHex: string };
 let host: Host;

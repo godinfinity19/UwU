@@ -2,14 +2,18 @@
 //! (`tests/contract/enrollment`); and the key a host makes itself, kept in the agent's home and nowhere else.
 
 mod common;
+#[path = "../../ops/tests/door/mod.rs"]
+mod door;
 
 use std::fs;
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 
 use common::machine::Disk;
+use door::{closed_origin, door, Reply};
 use serde_json::Value;
 use uwu_agent::{
-    read_answer, Answer, Ask, EnrollmentToken, Generation, IdentityError, Malformed, RequestKey, ServerId,
+    read_answer, Answer, Ask, Endpoint, EnrollmentToken, Generation, IdentityError, Malformed, Product, ProductDoor,
+    RequestKey, ServerId, Unheard,
 };
 
 const REQUESTS: &str = include_str!("contract/enrollment/requests.json");
@@ -45,6 +49,12 @@ fn token(text: &str) -> EnrollmentToken {
     EnrollmentToken::parse(text).unwrap_or_else(|_| panic!("not a token"))
 }
 
+/// The product's door at `origin`, asked by a host whose clock reads `moment`.
+fn product(origin: &str, moment: u64) -> ProductDoor {
+    let endpoint = Endpoint::parse(origin).unwrap_or_else(|error| panic!("{error}"));
+    ProductDoor::with_clock(&endpoint, key(), move || moment)
+}
+
 #[test]
 fn each_ask_is_sent_as_the_door_reads_it_byte_for_byte() {
     let requests = json(REQUESTS);
@@ -66,14 +76,42 @@ fn each_ask_is_sent_as_the_door_reads_it_byte_for_byte() {
             _ => Ask::Standing,
         };
 
-        let signed = ask.signed(&key(), moment);
+        let door = door(vec![Reply::Answer(200, r#"{"v":1,"answer":"later"}"#.to_owned())]);
+        let heard = product(&door.origin(), moment).ask(ask);
 
-        assert_eq!(String::from_utf8_lossy(&signed.body), text(case, "body"));
-        assert_eq!(signed.timestamp, text(case, "timestamp"));
-        assert_eq!(signed.signature, text(case, "signature"));
+        assert_eq!(heard, Ok(Answer::Later));
+        let [seen] = &door.finish()[..] else {
+            panic!("one ask is one request");
+        };
+        assert_eq!((seen.method.as_str(), seen.path.as_str()), ("POST", "/api/ops/agent"));
+        assert_eq!(String::from_utf8_lossy(&seen.body), text(case, "body"));
+        assert_eq!(seen.header("x-uwu-agent-timestamp"), Some(text(case, "timestamp")));
+        assert_eq!(seen.header("x-uwu-agent-signature"), Some(text(case, "signature")));
         sent.push(text(case, "name").to_owned());
     }
     assert_eq!(sent, ["enroll", "standing"]);
+}
+
+/// Only a 200 that is exactly one of the door's answers is heard: a host that took anything else for a refusal would
+/// stop asking for good.
+#[test]
+fn an_ask_that_brings_no_answer_says_what_became_of_it() {
+    let refused = r#"{"v":1,"answer":"refused"}"#;
+    let answers = [
+        (Reply::Answer(401, refused.to_owned()), Unheard::Status(401)),
+        (Reply::Answer(404, refused.to_owned()), Unheard::Status(404)),
+        (Reply::Answer(429, refused.to_owned()), Unheard::Status(429)),
+        (Reply::Answer(503, refused.to_owned()), Unheard::Status(503)),
+        (Reply::RedirectHere, Unheard::Status(307)),
+        (Reply::Answer(200, "<html>".to_owned()), Unheard::Unread),
+        (Reply::HangUp, Unheard::Silent),
+    ];
+    for (reply, unheard) in answers {
+        let door = door(vec![reply]);
+        assert_eq!(product(&door.origin(), 1).ask(Ask::Standing), Err(unheard));
+        assert_eq!(door.finish().len(), 1);
+    }
+    assert_eq!(product(&closed_origin(), 1).ask(Ask::Standing), Err(Unheard::Unsent));
 }
 
 #[test]

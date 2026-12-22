@@ -24,7 +24,8 @@ import { checkSigned, openPublicKey } from './signature';
 const BOUNDS: DoorBounds = {
   name: 'ops-agent',
   maxBytes: ASK_MAX_BYTES,
-  // One agent asks about once a minute from an address of its own; the shared counter behind it takes the same thirty.
+  // One agent asks every few minutes from an address of its own, and fifteen times in its busiest minute at most
+  // (`limits.json`, held on both sides); the shared counter behind it takes the same thirty.
   perAddress: { limit: 30, windowMs: 60_000 },
   limiter: ENGINE_LIMITER,
 };

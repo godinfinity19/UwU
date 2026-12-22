@@ -1,0 +1,100 @@
+//! The program's log: one JSON line for each thing it learns, `at` this host's clock. No line holds the token, the key
+//! or an address.
+
+use std::io::{self, Write};
+
+use serde::Serialize;
+
+use crate::product::Unheard;
+use crate::release::{Generation, ServerId};
+
+/// One JSON object a line, written whole and flushed.
+pub struct Log<W> {
+    out: W,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+enum Line<'a> {
+    Started {
+        at: u64,
+        version: &'static str,
+        server: &'a str,
+    },
+    /// Something handed to the program that it will not run with, and what it should hold, never its value.
+    Refused {
+        at: u64,
+        what: &'static str,
+        why: &'static str,
+    },
+    /// The host's disk did not do what was asked of it.
+    Unavailable { at: u64, what: &'static str, why: String },
+    /// The product says the host is in, under this generation.
+    Held { at: u64, generation: u64 },
+    /// The product says not yet.
+    Later { at: u64 },
+    /// The product says no, for good: the program ends.
+    TurnedAway { at: u64 },
+    /// An ask brought no answer, and why.
+    Unheard {
+        at: u64,
+        why: &'static str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        status: Option<u16>,
+    },
+}
+
+impl<W: Write> Log<W> {
+    pub fn new(out: W) -> Self {
+        Log { out }
+    }
+
+    pub fn started(&mut self, at: u64, server: &ServerId) -> io::Result<()> {
+        self.line(&Line::Started {
+            at,
+            version: env!("CARGO_PKG_VERSION"),
+            server: server.as_str(),
+        })
+    }
+
+    pub fn refused(&mut self, at: u64, what: &'static str, why: &'static str) -> io::Result<()> {
+        self.line(&Line::Refused { at, what, why })
+    }
+
+    pub fn unavailable(&mut self, at: u64, why: io::ErrorKind) -> io::Result<()> {
+        self.line(&Line::Unavailable {
+            at,
+            what: "disk",
+            why: why.to_string(),
+        })
+    }
+
+    pub(crate) fn held(&mut self, at: u64, Generation(generation): Generation) -> io::Result<()> {
+        self.line(&Line::Held { at, generation })
+    }
+
+    pub(crate) fn later(&mut self, at: u64) -> io::Result<()> {
+        self.line(&Line::Later { at })
+    }
+
+    pub(crate) fn turned_away(&mut self, at: u64) -> io::Result<()> {
+        self.line(&Line::TurnedAway { at })
+    }
+
+    pub(crate) fn unheard(&mut self, at: u64, why: Unheard) -> io::Result<()> {
+        let (why, status) = match why {
+            Unheard::Unsent => ("unsent", None),
+            Unheard::Status(status) => ("status", Some(status)),
+            Unheard::Unread => ("unread", None),
+            Unheard::Silent => ("silent", None),
+        };
+        self.line(&Line::Unheard { at, why, status })
+    }
+
+    fn line(&mut self, line: &Line<'_>) -> io::Result<()> {
+        let mut bytes = serde_json::to_vec(line)?;
+        bytes.push(b'\n');
+        self.out.write_all(&bytes)?;
+        self.out.flush()
+    }
+}

@@ -17,6 +17,9 @@
 //! its server was prepared with (`Prepared`), and known afterwards by a key it made itself (`Home::identity`), which
 //! signs every `Ask`. A customer's own server has no agent, so a host the product refuses asks nothing more.
 //!
+//! `uwu-agent run` is that asking as a service (ADR-207): `Start` reads what the service manager hands it, `Program`
+//! asks the `Product` turn by turn, and `ProductDoor` is the product's door. It applies no release yet.
+//!
 //! The machine itself is a port (`Host`), and its adapter is not written yet (ISSUES `W-221`).
 //!
 //! The signature and the digest are ports (`Verifier`, `Hasher`); their adapters are Ed25519 and SHA-256 from reviewed
@@ -28,23 +31,31 @@ mod file_journal;
 mod home;
 mod identity;
 mod install;
+mod log;
 mod prepared;
+mod product;
+mod program;
 mod release;
 mod releases;
 mod standing;
+mod start;
 mod verify;
 
-pub use ask::{read_answer, Answer, Ask, EnrollmentToken, SignedAsk, WIRE};
+pub use ask::{read_answer, Answer, Ask, EnrollmentToken};
 pub use crypto::{Ed25519Verifier, KeyRejected, Sha256Hasher};
 pub use file_journal::JournalError;
 pub use home::{Halt, Home, HomeError, Host};
 pub use identity::IdentityError;
 pub use install::{next_step, Next, Verdict, Work};
+pub use log::Log;
 pub use prepared::Prepared;
+pub use product::{now_ms, Product, ProductDoor, Unheard};
+pub use program::{Program, Turn};
 pub use release::{
     Action, Compat, Component, Digest, Generation, Malformed, Manifest, ReleaseId, Sequence, ServerId, Signature,
     Version,
 };
 pub use standing::{Begun, Entry};
+pub use start::{Start, Unready};
 pub use uwu_protocol::{Endpoint, RequestKey};
 pub use verify::{open, verify, Hasher, HostFacts, Refusal, Verified, Verifier};

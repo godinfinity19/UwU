@@ -6,17 +6,9 @@ use std::fmt;
 use std::num::NonZeroU64;
 
 use serde::{Deserialize, Serialize};
-use uwu_protocol::{RequestKey, SignedWire};
 
 use crate::release::{Generation, Malformed, ServerId};
 
-/// Where an ask goes on the product's host, what it is signed for and the headers it carries.
-pub const WIRE: SignedWire = SignedWire {
-    path: "/api/ops/agent",
-    context: "uwu-agent/v1",
-    timestamp_header: "x-uwu-agent-timestamp",
-    signature_header: "x-uwu-agent-signature",
-};
 const VERSION: u8 = 1;
 const TOKEN_LEN: usize = 64;
 
@@ -51,14 +43,6 @@ pub enum Ask<'a> {
     Standing,
 }
 
-/// An ask ready to be sent: its body, and the values of `WIRE`'s two headers. The body of an enrollment holds the
-/// token, so this has no `Debug`.
-pub struct SignedAsk {
-    pub timestamp: String,
-    pub signature: String,
-    pub body: Vec<u8>,
-}
-
 /// An ask's body: serde writes the fields in their declared order, which is the fixtures' order.
 #[derive(Serialize)]
 #[serde(untagged)]
@@ -68,19 +52,18 @@ enum Body<'a> {
         ask: &'static str,
         server: &'a str,
         token: &'a str,
-        key: String,
+        key: &'a str,
     },
     Standing {
         v: u8,
         ask: &'static str,
-        key: String,
+        key: &'a str,
     },
 }
 
 impl Ask<'_> {
-    /// The ask signed by the host's key at `now_ms`, which must stand within a minute of the product's clock.
-    pub fn signed(&self, identity: &RequestKey, now_ms: u64) -> SignedAsk {
-        let key = identity.public_base64url();
+    /// The ask's body, from the host whose public key this is. An enrollment's holds the token.
+    pub(crate) fn body(&self, key: &str) -> Vec<u8> {
         let body = match self {
             Ask::Enroll { server, token } => Body::Enroll {
                 v: VERSION,
@@ -95,13 +78,7 @@ impl Ask<'_> {
                 key,
             },
         };
-        let body = serde_json::to_vec(&body).unwrap_or_default();
-        let timestamp = now_ms.to_string();
-        SignedAsk {
-            signature: identity.sign(&WIRE, &timestamp, &body),
-            timestamp,
-            body,
-        }
+        serde_json::to_vec(&body).unwrap_or_default()
     }
 }
 
