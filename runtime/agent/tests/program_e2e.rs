@@ -147,12 +147,28 @@ fn ends_as_its_service_file_counts_on() {
         .unwrap_or_else(|e| panic!("run: {e}"));
     assert_eq!(status.code(), Some(74));
 
-    for arguments in [&[][..], &["stop"], &["run", "now"]] {
+    for arguments in [&[][..], &["stop"], &["run", "now"], &["unit", "now"]] {
         let output = Command::new(PROGRAM)
             .args(arguments)
             .output()
             .unwrap_or_else(|e| panic!("run: {e}"));
         assert_eq!(output.status.code(), Some(64), "{arguments:?}");
-        assert_eq!(String::from_utf8_lossy(&output.stderr), "usage: uwu-agent run\n");
+        assert_eq!(String::from_utf8_lossy(&output.stderr), "usage: uwu-agent run|unit\n");
     }
+}
+
+/// The server's first boot has the program write the unit it is started by (`app/src/lib/ops/first-boot.ts`).
+#[test]
+fn prints_the_unit_it_is_started_by() {
+    let output = Command::new(PROGRAM)
+        .arg("unit")
+        .env_clear()
+        .output()
+        .unwrap_or_else(|e| panic!("run: {e}"));
+
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        include_str!("../deploy/uwu-agent.service")
+    );
 }

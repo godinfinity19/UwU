@@ -16,7 +16,7 @@ vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeCl
 
 const { firstBootDocument, hideTokens, prepareHost } = await import('./first-boot');
 
-type Fixture = { given: { server: string; token: string; door: string }; document: string };
+type Fixture = { given: { server: string; token: string; door: string; program: string }; document: string };
 const { given, document } = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../../../runtime/agent/tests/contract/first-boot/prepared.json', import.meta.url)), 'utf8'),
 ) as Fixture;
@@ -29,6 +29,7 @@ beforeEach(() => {
   vi.unstubAllEnvs();
   vi.stubEnv('OPS_AGENT_DOOR', '1');
   vi.stubEnv('DASHBOARD_URL', given.door);
+  vi.stubEnv('AGENT_PROGRAM', given.program);
   state.db = fakeDatabase();
   opens([{ verdict: 'opened', token: given.token }]);
 });
@@ -55,10 +56,20 @@ describe('a host prepared for an order', () => {
   });
 
   it('opens nothing when the product has no https address of its own to tell the host', async () => {
-    for (const address of ['', 'http://localhost:3000', 'dashboard.example.test']) {
+    // the last two are addresses to a URL parser, and more than a word to the host's shell
+    for (const address of ['', 'http://localhost:3000', 'dashboard.example.test', 'https://a;b.example.test', "https://a'b.example.test"]) {
       vi.stubEnv('DASHBOARD_URL', address);
       vi.stubEnv('APP_URL', address);
       expect({ address, prepared: await prepareHost(given.server, GENERATION) }).toEqual({ address, prepared: { ok: false, why: 'agent-unset' } });
+    }
+    expect(state.db.calls).toEqual([]);
+  });
+
+  // a server ordered with nothing to run would be paid for and never be ours to manage
+  it('opens nothing when this build carries no program to give the host', async () => {
+    for (const program of ['', 'unset', given.program.slice(1), given.program.toUpperCase()]) {
+      vi.stubEnv('AGENT_PROGRAM', program);
+      expect({ program, prepared: await prepareHost(given.server, GENERATION) }).toEqual({ program, prepared: { ok: false, why: 'agent-unset' } });
     }
     expect(state.db.calls).toEqual([]);
   });

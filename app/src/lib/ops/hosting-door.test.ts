@@ -338,6 +338,7 @@ describe('the host of a new server', () => {
   beforeEach(() => {
     vi.stubEnv('OPS_AGENT_DOOR', '1');
     vi.stubEnv('DASHBOARD_URL', 'https://dashboard.example.test');
+    vi.stubEnv('AGENT_PROGRAM', 'c4'.repeat(32));
     opens({ verdict: 'opened', token: TOKEN });
   });
 
@@ -348,7 +349,7 @@ describe('the host of a new server', () => {
     expect(state.db.calls[1]?.args).toMatchObject({ p_server: ALLOCATION, p_generation: 3 });
     const cloudInit = state.provider.createServer.mock.calls[0]?.[0].cloudInit;
     expect(cloudInit).toContain(TOKEN);
-    expect(cloudInit).toContain('https://dashboard.example.test');
+    expect(cloudInit).toContain(`https://dashboard.example.test/agent/uwu-agent-${'c4'.repeat(32)}`);
   });
 
   // the token rides with the server the earlier order made: another would end it

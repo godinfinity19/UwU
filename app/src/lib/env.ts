@@ -257,6 +257,15 @@ export function isAgentDoorOpen(): boolean {
 }
 
 /**
+ * The agent's program this build carries, named by its SHA-256 (ADR-208), or null in a build made without one. Nobody
+ * sets it: `next.config.mjs` writes `AGENT_PROGRAM` into the build from what `npm run agent:build` left in `public/`.
+ */
+export function agentProgram(): string | null {
+  const digest = process.env.AGENT_PROGRAM ?? ''
+  return /^[0-9a-f]{64}$/.test(digest) ? digest : null
+}
+
+/**
  * Whether posts to X are held to the installation's own limits (`lib/publishing/x-allowance.ts`), `X_POST_LIMITS`: off
  * unless it is `1`. X bills every post to the installation, so it is switched on before X's credits are (ISSUES `W-105`).
  */

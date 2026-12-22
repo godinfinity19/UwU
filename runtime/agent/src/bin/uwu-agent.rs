@@ -1,7 +1,8 @@
 //! `uwu-agent`, the agent of one managed server as a Linux service (ADR-206).
 //!
 //! ```text
-//! uwu-agent run   asks the product to let this host in, then where it stands, until the product says no
+//! uwu-agent run    asks the product to let this host in, then where it stands, until the product says no
+//! uwu-agent unit   prints the unit its service manager starts it by, so a host is brought one file (ADR-208)
 //! ```
 //!
 //! `run` reads what its service manager hands it (`Start::read`), then turns until it is stopped or turned away. A stop
@@ -23,14 +24,20 @@ const UNAVAILABLE: u8 = 69;
 const IO_ERROR: u8 = 74;
 const CONFIG: u8 = 78;
 
+const UNIT: &[u8] = include_bytes!("../../deploy/uwu-agent.service");
+
 fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
-    if arguments == ["run"] {
-        return run().unwrap_or_else(|_| ExitCode::from(IO_ERROR));
-    }
-    // nothing is left to say when standard error is closed
-    let _ = writeln!(io::stderr(), "usage: uwu-agent run");
-    ExitCode::from(USAGE)
+    let ended = if arguments == ["run"] {
+        run()
+    } else if arguments == ["unit"] {
+        io::stdout().write_all(UNIT).map(|()| ExitCode::SUCCESS)
+    } else {
+        // nothing is left to say when standard error is closed
+        let _ = writeln!(io::stderr(), "usage: uwu-agent run|unit");
+        Ok(ExitCode::from(USAGE))
+    };
+    ended.unwrap_or_else(|_| ExitCode::from(IO_ERROR))
 }
 
 /// An error is a line that could not be written.
