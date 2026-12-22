@@ -1,4 +1,4 @@
-import { getActiveOrg } from '@/lib/org/active'
+import { getPageOrg } from '@/lib/org/active'
 import { loadRoster } from '@/lib/org/roster'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { TeamClient } from '@/app/(dashboard)/team/team-client'
@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic'
  */
 export default async function TeamPage() {
   const supabase = await createSupabaseServerClient()
-  const active = await getActiveOrg(supabase)
+  const active = await getPageOrg(supabase)
   const roster = await loadRoster(active.orgId, active.role)
 
   return (

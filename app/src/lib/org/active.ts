@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { cookies } from 'next/headers'
+import { redirect } from 'next/navigation'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 import { asRole, type MemberRole, type OrgSummary } from '@/lib/org/types'
@@ -154,19 +155,17 @@ export async function listMemberships(userId: string): Promise<OrgSummary[]> {
 }
 
 /**
- * Resolve the org this request is acting as.
+ * The org this request is acting as; null when nobody is signed in.
  *
  * Throws only when the user has NO membership at all, which after 0013 means the
  * signup trigger did not run — a real, loud failure rather than a silent empty
  * dashboard.
  */
-export async function getActiveOrg(
-  supabase: SupabaseClient<Database>,
-): Promise<ActiveOrg> {
+async function findActiveOrg(supabase: SupabaseClient<Database>): Promise<ActiveOrg | null> {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) throw new Error('unauthenticated')
+  if (!user) return null
 
   const orgs = await listMemberships(user.id)
 
@@ -183,6 +182,21 @@ export async function getActiveOrg(
   const chosen = orgs.find((o) => o.id === requested) ?? fallback
 
   return { userId: user.id, orgId: chosen.id, role: chosen.role, org: chosen, orgs }
+}
+
+/** The org an action or a route acts as. With nobody signed in it throws `unauthenticated`, which its caller answers. */
+export async function getActiveOrg(supabase: SupabaseClient<Database>): Promise<ActiveOrg> {
+  const active = await findActiveOrg(supabase)
+  if (!active) throw new Error('unauthenticated')
+  return active
+}
+
+/**
+ * The org a page is drawn for. With nobody signed in the page leaves for the sign-in page by itself: Next runs a page
+ * beside its layout, so the layout's own redirect does not keep the page's throw from the error tracker (`BUG-42`).
+ */
+export async function getPageOrg(supabase: SupabaseClient<Database>): Promise<ActiveOrg> {
+  return (await findActiveOrg(supabase)) ?? redirect('/login')
 }
 
 /**

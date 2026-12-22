@@ -1,7 +1,7 @@
 import type { JSX } from 'react'
 import type { Metadata } from 'next'
 
-import { getActiveOrg } from '@/lib/org/active'
+import { getPageOrg } from '@/lib/org/active'
 import { translate } from '@/lib/i18n'
 import { readLocale } from '@/lib/locale-server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: 'Settings — UwUMat9' }
  */
 export default async function SettingsPage(): Promise<JSX.Element> {
   const supabase = await createSupabaseServerClient()
-  const active = await getActiveOrg(supabase)
+  const active = await getPageOrg(supabase)
   const locale = await readLocale()
 
   return (
