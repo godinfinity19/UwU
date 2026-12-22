@@ -3800,7 +3800,11 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
      organizations are not theirs to take from the others in them. (`held` was added by the second slice: the first
      draft planned such an organization `erase`, and its erasure fell on the record's key only at the end, after
      everything outside the database had been let go. Each of the three tables is read only where it exists, so
-     `0038` still needs none of `0033` to `0037`.)
+     `0038` still needs none of `0033` to `0037`.) With each organization the plan says its name, and with one it
+     erases how much it still holds outside the database, so a plan is one read however many organizations there are
+     (amended 2026-12-22, before `0038` was applied anywhere: the server read the names and five counts for each
+     organization, 252 requests for an account alone in fifty; `W-254` → `CL-253`). `erase_account` keeps its own
+     check of what is left, the last one before the rows go.
   2. **The erasure acts on the plan its caller was shown, and only then** (`erase_account(account, organizations)`):
      it locks the account's organizations `for update`, in the order of their ids, and reads the plan again; it
      refuses with `object_in_use` while anything is refused; with `restrict_violation` while anything is held, before

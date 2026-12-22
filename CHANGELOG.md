@@ -11,6 +11,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **An account's erasure is planned in one read** (`W-254` → `CL-253`, ADR-195 amended). The database now answers, with
+  each organization of the account, its name and how much one it erases still holds outside the database; the server
+  read those with five counts an organization, one organization after another, 252 requests for an account alone in
+  fifty. `0038` was changed in place, since it has been applied nowhere.
 - **The keyboard keeps its place when a window over another is closed quickly, for people who ask for less motion**
   (`BUG-75`, `W-160` → `CL-252`). The reduced-motion rule gave every element a transition of 0.01 ms, so hiding the
   window underneath reached its buttons a tree level a frame: a button took focus while it still looked visible and lost

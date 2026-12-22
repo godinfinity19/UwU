@@ -216,6 +216,9 @@
 >   press waits through `useWork` (`lib/use-work.ts`), never an async transition, which held the change of page too
 >   (`CL-251`); no migration, no setting. Every route a page asks answers through `answerOwnPage`. The UI gate has a group
 >   `waits` (about five seconds). After the next deploy, read `engine.workflows` and `channel.videos` in Sentry.
+> - **Since (10:30 Cairo, 2026-12-22):** `0038`'s `erasure_plan` answers with each organization's name and what one it erases
+>   still holds, so an erasure's plan is one read (`CL-253`). The file changed in place, applied nowhere; د-٦٨'s links are
+>   pinned to the new one, its check has seven columns, and it runs over its first draft. No setting.
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The

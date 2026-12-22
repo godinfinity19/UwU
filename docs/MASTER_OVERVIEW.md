@@ -89,12 +89,12 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            og-card/ (the share card's template + `npm run og:card`) · eco-factory/ (the
                            hero, ADR-086: factory/ builds it in Blender from code, render.py renders it
                            headless, encode.mjs publishes the still + loop — `npm run eco:hero`; README)
-supabase/migrations/       0001 … 0044 — 0016 is the workspace core (its migration calls them the broker tables), 0033
+supabase/migrations/       0001 … 0045 — 0016 is the workspace core (its migration calls them the broker tables), 0033
                            Rust Ops' journal (ADR-180), 0034 the record of grant events (ADR-189), 0035 the receipt of
                            each order the hosting door passes on (ADR-190), 0036 the desired state of each allocation,
                            Rust Ops' work list (ADR-191), 0037 a new organization once for each request key (ADR-194),
-                           0038 an account's erasure: `erasure_plan` (erase, leave, refuse or held) and
-                           `erase_account`, the server's alone (ADR-195), called by `lib/org/erasure.ts` (ADR-196),
+                           0038 an account's erasure: `erasure_plan` (erase, leave, refuse or held, with
+                           each organization's name and what one it erases still holds) and `erase_account`, the server's alone (ADR-195), called by `lib/org/erasure.ts` (ADR-196),
                            0039 who holds each server: its stage and revision on its allocation, moved by Rust Ops
                            through `ops_move` along the diagram `runtime/ops/tests/contract/authority/moves.txt`
                            holds for both suites, every move kept in `ops_authority_moves` (ADR-197), 0040 every

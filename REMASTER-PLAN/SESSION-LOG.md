@@ -21878,3 +21878,52 @@ entries:
     evidence: >-
       npm run ui:check on the build of 863f9dee with the gate of 8ded9d9e, 2026-12-22.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · An account's erasure is planned in one read
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The database's own plan of an erasure answers with each organization's name and, for one it erases, how many
+      publishing accounts, engines, clip files and running servers it still holds.
+    why: >-
+      The server walked the plan's list again, one organization after another, with five counts each. The plan already
+      stands on each organization, so the counts belong to the same read, and it can be no other moment's.
+    evidence: >-
+      e498a5b3; ISSUES CL-253 (W-254); ADR-195, decision 1, amended 2026-12-22.
+  - kind: decision
+    what: >-
+      0038 was changed in place, with the plan's function dropped before it is made, so the file runs over its first
+      draft as well as over nothing.
+    why: >-
+      It is applied nowhere, so a new migration would only have repaired a file nobody ran. The owner has held a link to
+      the draft since yesterday, though, and Postgres refuses to change what a function returns in place.
+    evidence: >-
+      app/src/test/sql/owner-check.test.ts, red with "cannot change return type of existing function" before the drop.
+  - kind: rejected
+    what: >-
+      Having erase_account read what is left from the plan too, in place of its own check.
+    why: >-
+      The plan counts what the page shows, and an Instagram account goes with its Page there. The erasure's own check is
+      the last guard before the rows go and asks whether anything at all is left.
+    evidence: >-
+      supabase/migrations/0038_account_erasure.sql, the object_not_in_prerequisite_state branch.
+  - kind: measurement
+    what: >-
+      A plan for an account alone in fifty organizations: 251 table reads and one function call before, one function call
+      after. 8 guards broken once and 8 red; 3,700 tests passed.
+    why: >-
+      The saving is in requests, which is what a Worker pays for, counted at the fake database and not timed in
+      production.
+    evidence: >-
+      app/src/lib/org/erasure.test.ts; npm run guards:break.
+  - kind: measurement
+    what: >-
+      One test of the whole run failed on time and not on its subject: it parses every source file, 1.8 seconds alone and
+      past Vitest's five with two halves of the suite side by side. Tests now have the hooks' own limit of 30 seconds.
+    why: >-
+      The same run on GitHub's four cores would have stopped a deploy for nothing.
+    evidence: >-
+      3c87d6cf; app/vitest.config.ts.
+```

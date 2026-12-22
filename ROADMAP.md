@@ -103,6 +103,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | Asking whether a post is up no longer holds the next publish (`W-192`) | (06:31) (يوم 22 شهر 12) | (07:20) (يوم 22 شهر 12): `CL-249`, ADR-169 amended; what still stands in the line is `W-273` |
 | The writer no longer holds the publish while it works (`W-273`, its longest part) | (07:24) (يوم 22 شهر 12) | (07:57) (يوم 22 شهر 12): `CL-250`, ADR-169 amended again; the one-time reads stay in `W-273` |
 | A customer's silent server no longer holds the dashboard (`W-273`, what waits on an engine or a platform) | (08:01) (يوم 22 شهر 12) | (10:11) (يوم 22 شهر 12): `CL-251`, ADR-169 amended a third time; the next press on the same page after a write to an engine stays in `W-273`. Its gate found an old fault, fixed with it: `BUG-75`, `W-160` → `CL-252` |
+| An account's erasure planned in one read (`W-254`) | (09:27) (يوم 22 شهر 12) | (10:30) (يوم 22 شهر 12): `CL-253`, ADR-195 amended; `0038` was changed in place and is applied nowhere |
 | The Deploy gate knows the Workers AI binding (`BUG-67`, on PR #129's branch) | (1:10) (يوم 22 شهر 12) | (1:12) (يوم 22 شهر 12) |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
@@ -733,6 +734,11 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-22 — An account's erasure is planned in one read, on `claude/new-vision-rust` (`W-254` → `CL-253`; not
+  deployed).** 252 requests for an account alone in fifty organizations, now one: `erasure_plan` (`0038`, still to be
+  applied) answers with the names and with what each organization it erases still holds. Lesson: a plan the database
+  already works out per organization is the place for what the page says of each; the server had been walking the same
+  list again to ask.
 - **2026-12-22 — A customer's silent server no longer holds the dashboard, on `claude/new-vision-rust` (`W-273`, what
   waits on an engine or a platform → `CL-251`; not deployed).** With an engine silent for ten seconds the next press
   waited 9.7 to 10.9 seconds and another page up to 11.7; now half a second and at most 1.2. Lesson: two slices had been
