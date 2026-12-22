@@ -43,6 +43,10 @@ const KEPT_ERRORS = [
   'pub.err.rejected',
   'pub.err.clip',
   'pub.err.noOptions',
+  // our own limits on what goes out to X, which bills every post (W-105)
+  'pub.err.xDay',
+  'pub.err.xMonth',
+  'pub.err.xPaused',
   // its server was being handed over, so nothing was sent (ADR-199)
   'err.handover',
 ] as const satisfies readonly MessageKey[];

@@ -25,10 +25,10 @@ export interface RateLimitResult {
   retryAfterMs: number
 }
 
-/** This isolate's fixed window for `key`. Counts the attempt. */
-export function rateLimit(key: string, limit: number, windowMs: number): RateLimitResult {
+/** This isolate's fixed window for `key`. Counts the attempt, by the units it costs. */
+export function rateLimit(key: string, limit: number, windowMs: number, units = 1): RateLimitResult {
   const now = Date.now()
-  const bucket = countOne(buckets.get(key), windowMs, now)
+  const bucket = countOne(buckets.get(key), windowMs, now, units)
   buckets.set(key, bucket)
   const allowed = bucket.count <= limit
   return {

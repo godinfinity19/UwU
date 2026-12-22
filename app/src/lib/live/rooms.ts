@@ -13,7 +13,7 @@ export const LIVE_ROOM_BINDING = 'LIVE_ROOM'
 /** An organisation's room (`worker/room.ts`) as the application asks it, typed by the calls it makes. */
 export type OrganisationRoom = {
   publish(event: LiveEvent): Promise<number>
-  countAllowance(name: string, policy: RateLimitPolicy): Promise<boolean>
+  countAllowance(name: string, policy: RateLimitPolicy, units: number): Promise<boolean>
 }
 
 type RoomNamespace = {

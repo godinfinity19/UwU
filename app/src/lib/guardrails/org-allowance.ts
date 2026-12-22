@@ -11,10 +11,10 @@ import type { RateLimitPolicy } from './window'
 const ROOM_ANSWERS_MS = 2_000
 
 /** The room's answer, or null off the Worker and when the room cannot be asked, which is told. */
-async function countInRoom(orgId: string, name: string, policy: RateLimitPolicy): Promise<boolean | null> {
+async function countInRoom(orgId: string, name: string, policy: RateLimitPolicy, units: number): Promise<boolean | null> {
   try {
     const room = roomOf(orgId)
-    return room ? await within(ROOM_ANSWERS_MS, () => room.countAllowance(name, policy)) : null
+    return room ? await within(ROOM_ANSWERS_MS, () => room.countAllowance(name, policy, units)) : null
   } catch (error) {
     reportServerTrouble(
       'worker.binding',
@@ -28,11 +28,12 @@ async function countInRoom(orgId: string, name: string, policy: RateLimitPolicy)
 }
 
 /**
- * Whether the organisation may spend one more of the allowance `name`, asked before anything that costs is. Its room
+ * Whether the organisation may spend one more of the allowance `name` (or `units` more, where one ask costs more than
+ * another; a larger one that no longer fits takes nothing), asked before anything that costs is. Its room
  * counts, once for the organisation whatever isolate or location the request reached (ADR-205). Where the room cannot
  * be asked this isolate's window decides, so a room that is down never stops a customer's work and never opens the
  * allowance altogether.
  */
-export async function withinAllowance(orgId: string, name: string, policy: RateLimitPolicy): Promise<boolean> {
-  return (await countInRoom(orgId, name, policy)) ?? rateLimit(`allowance:${name}:${orgId}`, policy.limit, policy.windowMs).allowed
+export async function withinAllowance(orgId: string, name: string, policy: RateLimitPolicy, units = 1): Promise<boolean> {
+  return (await countInRoom(orgId, name, policy, units)) ?? rateLimit(`allowance:${name}:${orgId}`, policy.limit, policy.windowMs, units).allowed
 }

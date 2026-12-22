@@ -30,10 +30,10 @@ const lastClose = (ledger: Ledger): number | null => (ledger.size === 0 ? null :
 /** Whether the attempt had a place, and when the ledger has nothing left to remember. */
 export type Counted = { readonly allowed: boolean; readonly emptyAt: number | null }
 
-/** Counts one attempt against the allowance `name`. One that has no place is refused and writes nothing. */
-export function countAllowance(store: LedgerStore, name: string, policy: RateLimitPolicy, nowMs: number): Counted {
+/** Counts one attempt, of so many `units`, against the allowance `name`. One that has no place is refused and writes nothing. */
+export function countAllowance(store: LedgerStore, name: string, policy: RateLimitPolicy, nowMs: number, units = 1): Counted {
   const ledger = openWindows(store, nowMs)
-  const counted = countOne(ledger.get(name), policy.windowMs, nowMs)
+  const counted = countOne(ledger.get(name), policy.windowMs, nowMs, units)
   if (counted.count > policy.limit) return { allowed: false, emptyAt: lastClose(ledger) }
   ledger.set(name, counted)
   store.put(LEDGER_KEY, ledger)

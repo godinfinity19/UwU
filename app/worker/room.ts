@@ -34,12 +34,12 @@ export class Room extends DurableObject<Env> {
   }
 
   /**
-   * Count one more attempt against one of the organisation's allowances; answers whether it had a place. The count is
+   * Count one more attempt, of so many units, against one of the organisation's allowances; answers whether it had a place. The count is
    * done before the first pause, and an alarm empties the ledger once its last window has closed, so the room keeps
    * nothing of an organisation that has gone quiet or been erased.
    */
-  async countAllowance(name: string, policy: RateLimitPolicy): Promise<boolean> {
-    const { allowed, emptyAt } = countAllowance(this.ctx.storage.kv, name, policy, Date.now())
+  async countAllowance(name: string, policy: RateLimitPolicy, units: number): Promise<boolean> {
+    const { allowed, emptyAt } = countAllowance(this.ctx.storage.kv, name, policy, Date.now(), units)
     if (allowed && emptyAt !== null) await this.ctx.storage.setAlarm(emptyAt)
     return allowed
   }

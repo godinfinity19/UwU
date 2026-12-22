@@ -44,9 +44,9 @@ export function fakeRooms(): FakeRooms {
       idFromName: (org: string) => org,
       get: (org: string) => ({
         publish: async () => 0,
-        countAllowance: async (name: string, policy: RateLimitPolicy) => {
+        countAllowance: async (name: string, policy: RateLimitPolicy, units: number) => {
           asked.push({ org, name, policy })
-          return countAllowance(storeOf(org), name, policy, Date.now()).allowed
+          return countAllowance(storeOf(org), name, policy, Date.now(), units).allowed
         },
       }),
     },

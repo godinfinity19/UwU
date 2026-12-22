@@ -26,6 +26,14 @@ describe('the allowance ledger', () => {
     expect(store.writes).toBe(2)
   })
 
+  it('counts an attempt by the units it costs, and still lets in a smaller one that fits after refusing a larger', () => {
+    const store = fakeLedgerStore()
+    expect(countAllowance(store, 'hook', HOOKS, NOW, 4).allowed).toBe(true)
+    expect(countAllowance(store, 'hook', HOOKS, NOW, 2).allowed).toBe(false)
+    expect(countAllowance(store, 'hook', HOOKS, NOW, 1).allowed).toBe(true)
+    expect(countAllowance(store, 'hook', HOOKS, NOW, 1).allowed).toBe(false)
+  })
+
   it('forgets a window that has closed the next time anything is counted', () => {
     const store = fakeLedgerStore()
     for (let run = 0; run < 50; run++) countAllowance(store, `run-${run}`, COVERS, NOW)

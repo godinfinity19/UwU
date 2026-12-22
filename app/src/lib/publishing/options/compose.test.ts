@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { facebookDoor, fitsStory, hashtagsIn, mentionsIn, normalizeHandle, normalizeHashtag, scheduleProblem, withHashtags, xWeight } from './compose';
+import { facebookDoor, fitsStory, hashtagsIn, hasXLink, mentionsIn, normalizeHandle, normalizeHashtag, scheduleProblem, withHashtags, xWeight } from './compose';
 
 describe('which of a Page’s doors a clip goes through (PRD-37)', () => {
   it('sends a clip of three to ninety seconds as a Reel, as the Reels publishing guide takes it', () => {
@@ -45,6 +45,13 @@ describe('words as X weighs them (twitter-text’s rules, ADR-120)', () => {
     expect(xWeight('New https://x.co/abc')).toBe(4 + 23);
     expect(xWeight('shop.com')).toBe(23);
     expect(xWeight(`${'w'.repeat(40)}.com`)).toBe(44);
+  });
+
+  it('hold a link X would bill for when an address stands in them, a bare one included, and not for an email or a full stop', () => {
+    for (const words of ['See https://x.co/abc', 'Order at shop.com', 'مخبز.com اطلب من']) expect(hasXLink(words)).toBe(true);
+    for (const words of ['Fresh bread. Every day.', 'Write to me@shop.com', '3.5 kilos', '']) expect(hasXLink(words)).toBe(false);
+    // asked twice of the same words, the answer is the same
+    expect([hasXLink('shop.com'), hasXLink('shop.com')]).toEqual([true, true]);
   });
 });
 

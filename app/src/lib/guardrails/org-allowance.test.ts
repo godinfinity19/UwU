@@ -59,6 +59,15 @@ describe('withinAllowance', () => {
     expect(await within(ORG, 'hook', COVERS)).toBe(true)
   })
 
+  it('counts what an attempt costs, in the room and in this isolate alike', async () => {
+    for (const env of [state.env, null]) {
+      state.env = env
+      const within = await isolate()
+      expect(await within(ORG, 'cover', COVERS, 2)).toBe(true)
+      expect(await within(ORG, 'cover', COVERS, 2)).toBe(false)
+    }
+  })
+
   it('opens again for everyone the moment the room’s window closes, however often it refused meanwhile', async () => {
     vi.useFakeTimers()
     const within = await isolate()

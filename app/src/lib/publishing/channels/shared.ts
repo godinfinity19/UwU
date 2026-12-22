@@ -73,8 +73,8 @@ export async function metaSourceFor({ orgId, clip, publicationId }: Pick<SendSte
 
 /** Why a publication ended that is told where it was met: a sign-in to renew, an account that is gone, a platform not set up here. */
 const TOLD_ELSEWHERE: ReadonlySet<MessageKey> = new Set<MessageKey>(['pub.err.expired', 'err.notFound', 'pub.err.notSetUp']);
-/** Why a publication ended through a fault of ours. */
-const OUR_FAULTS: ReadonlySet<MessageKey> = new Set<MessageKey>(['pub.err.noOptions', 'pub.err.coverNotKept', 'pub.err.pinterestCoverLost']);
+/** Why a publication ended through a fault of ours, or waits on the operator: X paused for everyone is theirs to look at. */
+const OUR_FAULTS: ReadonlySet<MessageKey> = new Set<MessageKey>(['pub.err.noOptions', 'pub.err.coverNotKept', 'pub.err.pinterestCoverLost', 'pub.err.xPaused']);
 
 /** Tell the error tracker of a publication that ended for a reason no platform gave: `refused` tells of the ones a platform did. */
 function tellUnsent(publicationId: string, why: MessageKey): void {

@@ -247,6 +247,14 @@ export function isStartFenceOn(): boolean {
   return process.env.OPS_START_FENCE === '1'
 }
 
+/**
+ * Whether posts to X are held to the installation's own limits (`lib/publishing/x-allowance.ts`), `X_POST_LIMITS`: off
+ * unless it is `1`. X bills every post to the installation, so it is switched on before X's credits are (ISSUES `W-105`).
+ */
+export function areXPostsLimited(): boolean {
+  return process.env.X_POST_LIMITS === '1'
+}
+
 /* ── the Meta app publishing goes through (ADR-108) ───────────────────────── */
 
 export type MetaSettings =

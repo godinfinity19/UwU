@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
@@ -94,6 +94,8 @@ vi.mock('@/lib/vimeo/videos', async (importOriginal) => ({
 
 const { advancePublication, cancelPublication, publishFrom, startScheduled } = await import('./publisher');
 const { viewsOf: vimeoViewsOf } = await import('./channels/vimeo');
+const { takeXPost } = await import('./x-allowance');
+const { _clearRateLimits } = await import('@/lib/guardrails/rate-limit');
 
 const youtubeAccount: ReachableAccount = {
   id: CHANNEL,
@@ -890,6 +892,36 @@ describe('a clip on X', () => {
     expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.rejected' });
     expect(state.x.createXPost).not.toHaveBeenCalled();
     expect(logged.mock.calls.flat().join(' ')).toContain('Unsupported video');
+  });
+
+  it('is never asked of X past the account’s day, whether its video was ready at once or X was still processing it', async () => {
+    vi.stubEnv('X_POST_LIMITS', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      _clearRateLimits();
+    });
+    for (let post = 0; post < 10; post++) expect(await takeXPost({ orgId: ORG, accountId: X_ACCOUNT, text: 'Fresh bread' })).toBeNull();
+
+    expect(await publishTo(who, xAccount, clip, delivery({ x: xChoices() }), NOW)).toEqual({ accountId: X_ACCOUNT, status: 'failed', key: 'pub.err.xDay' });
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.xDay' });
+
+    const waiting = publication({ account_id: X_ACCOUNT, external_id: null, container_id: X_MEDIA, options: { x: xChoices() }, updated_at: minutesFromNow(-2) });
+    state.db.tables.publications = [waiting];
+    state.x.xMediaState.mockResolvedValue({ ok: true, value: { state: 'ready' } });
+    await advancePublication(ORG, held(waiting), NOW);
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.xDay' });
+    expect(state.x.createXPost).not.toHaveBeenCalled();
+  });
+
+  it('tells the tracker of a pause for everyone as a fault, and of one account’s day as a warning', async () => {
+    vi.stubEnv('X_POST_LIMITS', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      _clearRateLimits();
+    });
+    for (let n = 0; n < 38; n++) await takeXPost({ orgId: `other-${n}`, accountId: `other-${n}`, text: 'shop.com' });
+    expect(await publishTo(who, xAccount, clip, delivery({ x: xChoices({ text: 'shop.com' }) }), NOW)).toMatchObject({ status: 'failed', key: 'pub.err.xPaused' });
+    expect(state.told).toEqual([['publish.failed', expect.stringContaining('pub.err.xPaused'), 'error', { why: 'pub.err.xPaused' }]]);
   });
 
   it('waits with the control plane for its time, then goes up with what was chosen, read again', async () => {
