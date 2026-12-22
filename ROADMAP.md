@@ -101,6 +101,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | No call to Supabase is waited for without an end (`W-250`) | (05:43) (يوم 22 شهر 12) | (06:03) (يوم 22 شهر 12): `CL-246`, and `BUG-73` found by measuring it → `CL-247`; `BUG-74` open |
 | A clip's preview starts at once and the browser keeps it (`W-202`) | (06:06) (يوم 22 شهر 12) | (06:27) (يوم 22 شهر 12): `CL-248`; what is left of it is `W-272` |
 | Asking whether a post is up no longer holds the next publish (`W-192`) | (06:31) (يوم 22 شهر 12) | (07:20) (يوم 22 شهر 12): `CL-249`, ADR-169 amended; what still stands in the line is `W-273` |
+| The writer no longer holds the publish while it works (`W-273`, its longest part) | (07:24) (يوم 22 شهر 12) | (07:57) (يوم 22 شهر 12): `CL-250`, ADR-169 amended again; the one-time reads stay in `W-273` |
 | The Deploy gate knows the Workers AI binding (`BUG-67`, on PR #129's branch) | (1:10) (يوم 22 شهر 12) | (1:12) (يوم 22 شهر 12) |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
@@ -731,6 +732,10 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-22 — The writer no longer holds the publish while it works, on `claude/new-vision-rust` (`W-273`, its
+  longest part → `CL-250`; not deployed).** The four asks that wait on a model left the line a page's server actions
+  stand in. With a model that took 20 seconds, a press waited 19,803 ms before and 66 after. Lesson: a line guards
+  things nobody wrote down; this one had kept a page to one clip in the server's memory, so the page keeps that now.
 - **2026-12-22 — Asking whether a post is up no longer holds the next publish, on `claude/new-vision-rust` (`W-192` →
   `CL-249`; not deployed).** Four reads left the line a page's server actions stand in, each with a route of its own.
   With a platform silent for 20 seconds, a press waited 20,064 ms before and 131 after. Lesson: every test passed while

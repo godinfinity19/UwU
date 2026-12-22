@@ -50,7 +50,7 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            a connected YouTube channel is drawn by its face, name and handle wherever it is
                            shown or chosen (src/components/ui/ChannelIdentity.tsx, ADR-146);
                            the first-open tour of a workflow's page is one component, src/components/tour/
-    api/clips/[run]        where a run is, for a page that follows it: readClips over GET (ADR-169); …/publishing: where its clips went, and the move of what a platform holds
+    api/clips/[run]        where a run is, for a page that follows it: readClips over GET (ADR-169); …/publishing: where its clips went, and the move of what a platform holds; …/editor/[ask]: the editor asked for a clip's words, hook line or cover (CL-250)
     api/clips/[run]/[name] a clip, its still or its small copy, streamed from the run's engine (ADR-105); the last two kept a day by the browser (CL-248)
     api/clips/[run]/picture  the picture of the run's video, read by the control plane (ADR-114)
     api/clip-fetch/[file]  a clip Meta fetches itself, opened by the ticket in the address's query alone (ADR-172)

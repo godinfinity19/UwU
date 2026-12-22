@@ -21702,3 +21702,59 @@ entries:
     evidence: >-
       app/src/app/(dashboard)/workflows/publishing-follow.test.ts.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · The writer no longer holds the publish while it works
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The four asks that wait on a model (a clip's words, a hook line, a cover's moment, the cover) go over one HTTP
+      route beside the page's server actions.
+    why: >-
+      Next sends a page's actions one at a time, so the publish pressed while the writer worked waited for the model.
+      It was the longest thing left in the line and the nearest to a publish.
+    evidence: >-
+      ADR-169's second amendment of 2026-12-22; app/src/app/api/clips/[run]/editor/[ask]/route.ts.
+  - kind: decision
+    what: >-
+      A page has one clip heard at a time, kept by the page itself; a cover goes beside.
+    why: >-
+      The server holds a clip's small copy whole while it is heard, as much as 48 MB in an isolate of 128. The actions'
+      line had kept that to one without anyone having written it, so taking the asks out of it would have let two in.
+    evidence: >-
+      oneAtATime in app/src/lib/net/lanes.ts; HEARD_MAX_BYTES in editor-actions.ts; readCappedBytes.
+  - kind: decision
+    what: >-
+      An ask is given up on after six minutes and never aborted, and a hook line with no answer still stops its loop.
+    why: >-
+      Cloudflare closes a client's connection after 400 seconds without a byte, and may stop the work of a request whose
+      client left, which would leave the clip at the model's side undeleted. The loop stops because the burn its lines
+      are for would find the same silence.
+    evidence: >-
+      Cloudflare's connection limits page, read 2026-12-22; the tests in editor-over-http.test.ts.
+  - kind: rejected
+    what: >-
+      The asks side by side, and a queue that keeps the answer until the page returns.
+    why: >-
+      The first puts two clips in one isolate when words and a cover are asked for together. The second keeps a
+      customer's words and pictures, which the product promises not to do.
+    evidence: >-
+      ADR-138; ADR-169's second amendment.
+  - kind: measurement
+    what: >-
+      In a real Chromium on a Next dev server, a press while a 20-second model worked waited 19,803 ms as an action and
+      66 ms over HTTP; behind three hook lines of 8 seconds, 7,740 and 68 ms. The three lines were asked one at a time.
+    why: >-
+      W-273 said this part had never been measured.
+    evidence: >-
+      ISSUES CL-250; the harness was a throwaway page and is not in the tree.
+  - kind: measurement
+    what: >-
+      20 new tests; 29 guards broken once and 29 red, one of them only after its test was made stronger; the whole run
+      passed, 3,666 tests in 315 files.
+    why: >-
+      One case gave two wrong members at once, so either check alone could go and the test stayed green.
+    evidence: >-
+      app/src/app/(dashboard)/workflows/editor-over-http.test.ts.
+```

@@ -11,6 +11,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **The writer no longer holds the publish pressed while it works (`W-273`, its longest part → `CL-250`, ADR-169
+  amended).** A clip's words, its hook line, its cover's moment and the cover each wait on a model, in the line a page's
+  own actions stood in: with a model that took 20 seconds, a press waited 19,803 ms, and now 66. A page still has one
+  clip heard at a time, so writing words while the hook lines are written waits its turn and holds nothing else. An ask
+  that no answer comes to says so after six minutes, in the words the writer already had; before, it spun for good.
 - **Asking whether a post is up no longer holds the next publish (`W-192` → `CL-249`, ADR-169 amended).** Following a
   run's posts, reading a publish window's accounts and asking each engine whether it can make clips stood in the same
   line as the page's own actions, so one platform that did not answer held the press after it. They go beside that line
