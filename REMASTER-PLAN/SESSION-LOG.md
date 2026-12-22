@@ -22292,3 +22292,50 @@ entries:
     evidence: >-
       ISSUES BUG-23.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · A refused form keeps what was typed, and a silent engine holds no page
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      On a real build, nine forms of nine refused by the server lost all eighteen fields typed or ticked in them; after
+      the change none did. With an engine that said nothing, another page did not come within eight seconds behind
+      either engine form; after it, both come within the gate's five.
+    why: >-
+      W-273 said the second from React's code alone, and nobody had looked at the first at all.
+    evidence: >-
+      The UI gate's groups forms (18 findings, then 0) and waits (2, then 0); commit d29d3e0.
+  - kind: decision
+    what: >-
+      The two engine forms send from onSubmit over useWork; the other forms with an action keep it and take a ref that
+      cancels React's reset unless the form says it succeeded.
+    why: >-
+      A form's action is a transition, which holds every change of page until the engine answers. The other forms ask
+      our own database, and a sign-in form has to post by itself before the page is hydrated.
+    evidence: >-
+      app/src/lib/keep-typed.ts, app/src/app/(dashboard)/engines/use-engine-form.ts, the amendment in ADR-169.
+  - kind: rejected
+    what: >-
+      Every form on onSubmit; every field drawn from state; React's own onReset.
+    why: >-
+      A sign-in pressed before hydration would put the password in the page's address; some twenty fields would be
+      rewritten for one event; and React hears none of its events while it commits, so onReset never runs.
+    evidence: >-
+      react-dom 19 inside Next 15.5.29, read and then measured.
+  - kind: mistake
+    what: >-
+      The trap written earlier the same day said React empties a form's fields when its transition ends, as a reason to leave
+      forms alone, and never asked what a person sees.
+    why: >-
+      The sentence described a library and stopped there. It was the defect: a mistyped password took the e-mail too.
+    evidence: >-
+      ISSUES ME-316 and BUG-76.
+  - kind: rejected
+    what: >-
+      Deleting InviteDialog, a window nothing opens, in the same commit.
+    why: >-
+      A deletion needs the owner's word; it is asked for together with supabase/seed.sql.
+    evidence: >-
+      ISSUES W-274.
+```

@@ -11,6 +11,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **A form the server refuses keeps what was typed in it** (`BUG-76` → `CL-258`). React 19 empties a form once its
+  action has settled, whatever it answered: a mistyped password took the e-mail with it, a refused engine key took the
+  address, and the account and organization pages went back to the old values. Nine forms of nine did; none does now,
+  and a success empties a form as before. The UI gate has a group for it, `forms`.
+- **Connecting an engine or replacing its key no longer holds the dashboard while a silent server is tried** (`W-273`,
+  its second part → `CL-259`). Another page now comes at once behind either window, and an answer that comes after its
+  window was closed says so without closing the one opened since.
 - **A signed-out visit to Team or Settings is no longer told to the error tracker as a fault** (`BUG-42` → `CL-255`).
   Next runs a page beside its layout: the layout sent the visitor to the sign-in page while the page threw
   `unauthenticated`. Both pages leave for the sign-in page by themselves now (`getPageOrg`), and a test visits every
