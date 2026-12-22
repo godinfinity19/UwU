@@ -164,7 +164,7 @@ describe('a host that brings its token', () => {
   });
 
   it('is refused in one word, whatever the reason, which only the log says', async () => {
-    for (const why of ['unknown', 'spent', 'ended', 'expired', 'stale', 'reused']) {
+    for (const why of ['unknown', 'spent', 'ended', 'expired', 'reused']) {
       _clearRateLimits();
       lines = [];
       verdict(why);
@@ -174,7 +174,7 @@ describe('a host that brings its token', () => {
   });
 
   it('is told to a person when its token had let another key in, or its key was let in before, and no other refusal is', async () => {
-    for (const why of ['unknown', 'spent', 'ended', 'expired', 'stale', 'reused']) {
+    for (const why of ['unknown', 'spent', 'ended', 'expired', 'reused']) {
       _clearRateLimits();
       verdict(why);
       await answered(request(enrollment()));

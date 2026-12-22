@@ -9,14 +9,15 @@
 --     hosting door sends; a new one ends the last;
 --   · `ops_agent_enroll` lets in the host that brings it, by a public key the host made itself: no secret of the
 --     host's is ever sent. A token lets one key in, once, only while the company alone holds the host. The same key
---     asking again is answered again, since its first answer may have been lost, and any other finds the token spent;
+--     asking again is answered again, since its first answer may have been lost, and any other finds the token spent. It
+--     outlives a generation as the host does: what ends it is the server's passing to its customer, below;
 --   · `ops_agent_standing` says which server a key speaks for and that server's generation now, so a host kept through
 --     a handover its owner cancelled goes on under the new one;
 --   · `ops_agent_end` ends whatever a server has, host and open token both. The row that moves a server to its customer
 --     ends them in the same transaction, by Rust Ops' door or by hand: a customer holding Root can copy a key, and a
 --     key that ended is never let in again, on this server or another;
 --   · `ops_agents_unclaimed` ends the tokens that ran out with nobody let in and names the servers they were for, each
---     once, so a person hears of a server that came up without its agent.
+--     once, so a person hears of a server the company holds without its agent.
 -- The digest is no use as a token: the door that enrolls takes the token itself.
 --
 -- Expand only: a table, six functions and a trigger. Nothing calls them while `OPS_AGENT_DOOR` is unset.
@@ -70,7 +71,7 @@ comment on table public.ops_agents is
   'The hosts let in as a managed server''s agent, one admission a row: its token''s digest, then the host''s public key, '
   'then its end. Written only through ops_agent_open, ops_agent_enroll, ops_agent_end and ops_agents_unclaimed.';
 comment on column public.ops_agents.generation is
-  'The generation the token was opened under; the token is refused once the server''s has moved.';
+  'The generation the token was opened under, for the record; the server''s own says what its host may do now.';
 
 alter table public.ops_agents enable row level security;
 
@@ -163,9 +164,10 @@ $$;
 -- ── the host comes in ────────────────────────────────────────────────────────────
 
 -- Let in the host that brings a server's token, by its public key: `enrolled` with the server's generation; `later`
--- while the host is not the company's alone yet, the token kept; or why never: `unknown` (no such token for this
--- server), `spent` (another key came first), `ended`, `expired`, `stale` (the generation moved) or `reused` (the key
--- was let in before). The host before it ends.
+-- while the host is not the company's alone, the token kept; or why never: `unknown` (no such token for this server),
+-- `spent` (another key came first), `ended`, `expired` or `reused` (the key was let in before). The host before it ends.
+-- A generation that moved refuses nobody: a handover its owner cancelled and a resume after a restore both move it with
+-- the server still the company's, and a host refused stops asking.
 create or replace function public.ops_agent_enroll(p_server uuid, p_token text, p_key text)
 returns table (verdict text, generation bigint)
 language plpgsql
@@ -198,7 +200,6 @@ begin
     when v_row.ended_at is not null then 'ended'
     when v_row.public_key is not null then 'spent'
     when v_row.expires_at <= clock_timestamp() then 'expired'
-    when v_row.generation <> v_generation then 'stale'
     when exists (select 1 from public.ops_agents g where g.public_key = p_key) then 'reused'
     when v_stage not in ('managed', 'verifying', 'ready_paused') then 'later'
   end;
@@ -232,7 +233,8 @@ $$;
 
 -- End the tokens whose time ran out with nobody let in, the oldest hundred, and name the servers they were for: no agent
 -- can come in there without another token, so a person looks. One the provider never took, may not have or no longer has
--- is not named, by the journal's own commands, nor one that has left the generation its token was for.
+-- is not named, by the journal's own commands. A server its customer holds, or may be about to, is left as it is, its
+-- token no use to anyone: the seal's end ends it, and a cancel brings the server back here to be named.
 create or replace function public.ops_agents_unclaimed()
 returns table (server_id uuid, org_id uuid, generation bigint)
 language sql
@@ -245,6 +247,7 @@ as $$
       from public.ops_agents g
       join public.ops_allocations a on a.server_id = g.server_id
      where g.ended_at is null and g.enrolled_at is null and g.expires_at <= clock_timestamp()
+       and a.stage in ('managed', 'rebuilding', 'verifying', 'ready_paused')
      order by g.expires_at, g.id
      limit 100
        for no key update of a skip locked
@@ -256,7 +259,6 @@ as $$
   )
   select e.server_id, e.org_id, e.generation
     from ended e
-    join public.ops_allocations a on a.server_id = e.server_id and a.generation = e.generation
    where not exists (select 1 from public.ops_intents i
                       where i.server_id = e.server_id and i.kind = 'cancel' and i.outcome = 'accepted')
      -- a server with no order of ours here was there before the journal

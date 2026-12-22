@@ -34,7 +34,7 @@ const BOUNDS: DoorBounds = {
 const SOMEBODY_ELSE: ReadonlySet<Refused> = new Set(['spent', 'reused']);
 
 const generation = z.number().int().min(1);
-const REFUSED = ['unknown', 'spent', 'ended', 'expired', 'stale', 'reused'] as const;
+const REFUSED = ['unknown', 'spent', 'ended', 'expired', 'reused'] as const;
 type Refused = (typeof REFUSED)[number];
 const enrolledSchema = z.tuple([
   z.discriminatedUnion('verdict', [

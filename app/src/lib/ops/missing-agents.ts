@@ -14,7 +14,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
  * is over with nobody let in, nothing on that host can be let in any more, so a person is told, once for each server:
  * the database ends the token in the statement that names it (`ops_agents_unclaimed`, migration 0047), so the tracker
  * is told every time and never waits out another server's ten minutes. A server whose order never went through, or that
- * was cancelled since, is not named.
+ * was cancelled since, is not named; one on its way to its customer is named only if it comes back.
  */
 
 /** More than the database names in one minute; the rest are named in the next. */
@@ -37,7 +37,7 @@ export async function tellMissingAgents(): Promise<MissingAgents | Failure> {
   }
   if (servers.data.length > 0) {
     const ids = servers.data.map((server) => server.server_id).join(', ');
-    reportServerTrouble('ops.agent', `[ops.agent] a day after it was ordered, no agent ever came in from ${ids}`, 'error', { why: 'missing' }, { everyTime: true });
+    reportServerTrouble('ops.agent', `[ops.agent] no agent came in within the day it had, from ${ids}`, 'error', { why: 'missing' }, { everyTime: true });
   }
   return { missing: servers.data.length };
 }

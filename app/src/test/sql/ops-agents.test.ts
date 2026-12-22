@@ -305,11 +305,22 @@ describe('a host’s place ends with the company’s', () => {
     expect(await standing(key)).toEqual([{ server_id: server, generation: 3 }])
   })
 
-  it('refuses a token opened before the generation moved', async () => {
+  it('has a host that comes in during a handover wait, and lets it in once the owner cancelled', async () => {
     const server = await adopted()
     const token = await tokenFor(server)
-    await walk(server, [...TO_SEALED, ['cancel', 'managed']])
-    expect(await enroll(server, token, newKey())).toEqual({ verdict: 'stale', generation: null })
+    const key = newKey()
+    await walk(server, TO_SEALED)
+    expect(await enroll(server, token, key)).toEqual({ verdict: 'later', generation: null })
+    await walk(server, [['cancel', 'managed']], TO_SEALED.length)
+    expect(await enroll(server, token, key)).toEqual({ verdict: 'enrolled', generation: 3 })
+  })
+
+  it('lets a rebuilt host in after its owner resumed, under the generation the resume began', async () => {
+    const server = await adopted()
+    await walk(server, TO_REBUILDING)
+    const token = await tokenFor(server, REBUILT_GENERATION)
+    await walk(server, [['reinstall_verified', 'verifying'], ['restored', 'ready_paused'], ['resume', 'managed']], TO_REBUILDING.length)
+    expect(await enroll(server, token, newKey())).toEqual({ verdict: 'enrolled', generation: REBUILT_GENERATION + 1 })
   })
 
   it('has a rebuilt host wait until its fresh boot is verified, and keeps its token', async () => {
@@ -386,13 +397,46 @@ describe('a server whose host never came in is said once', () => {
     expect(await Promise.all([refused, lost, cancelled].map(waiting))).toEqual([0, 0, 0])
   })
 
-  it('names no server that has left the generation its token was for', async () => {
+  it('waits while a server may still pass to its customer, and names it once the owner cancelled', async () => {
     const server = await adopted()
     await tokenFor(server)
     await walk(server, TO_SEALED)
     await expire(server)
     expect(await unclaimed()).toEqual([])
-    expect(await waiting(server)).toBe(0)
+    await walk(server, [['cancel', 'managed']], TO_SEALED.length)
+    expect(await unclaimed()).toMatchObject([{ server_id: server }])
+    expect(await unclaimed()).toEqual([])
+  })
+
+  it('names a server only at the stages whose host is the company’s, or is being made', async () => {
+    const { rows } = await db.query<{ id: string; stage: string }>(
+      `with stages as (select distinct unnest(array[from_stage, to_stage]) as stage from public.ops_authority_edges()),
+            servers as (insert into public.managed_servers (org_id, provider) select $1, 'contabo' from stages returning id),
+            placed as (select id, stage from (select id, row_number() over () as n from servers) s join (select stage, row_number() over () as n from stages) t using (n)),
+            adopted as (insert into public.ops_allocations (server_id, org_id, stage) select id, $1, stage from placed),
+            tokens as (insert into public.ops_agents (server_id, org_id, generation, token_hash, opened_at, expires_at)
+                       select id, $1, 1, encode(sha256(uuid_send(id)), 'hex'), now() - interval '2 hours', now() - interval '1 hour' from placed)
+       select id, stage from placed`,
+      [orgId],
+    )
+    expect(rows).toHaveLength(14)
+    const stageOf = new Map(rows.map((row) => [row.id, row.stage]))
+    const named = (await unclaimed()).map((server) => stageOf.get(server.server_id))
+    expect(named.sort()).toEqual(['managed', 'ready_paused', 'rebuilding', 'verifying'])
+  })
+
+  it('reaches a server past a hundred that are on their way to their customers', async () => {
+    await db.query(
+      `with servers as (insert into public.managed_servers (org_id, provider) select $1, 'contabo' from generate_series(1, 100) returning id),
+            leaving as (insert into public.ops_allocations (server_id, org_id, stage) select id, $1, 'draining' from servers returning server_id)
+       insert into public.ops_agents (server_id, org_id, generation, token_hash, opened_at, expires_at)
+       select server_id, $1, 1, encode(sha256(uuid_send(server_id)), 'hex'), now() - interval '20 hours', now() - interval '3 hours' from leaving`,
+      [orgId],
+    )
+    const server = await adopted()
+    await tokenFor(server)
+    await expire(server)
+    expect((await unclaimed()).map((named) => named.server_id)).toEqual([server])
   })
 
   it('takes a hundred at a time, the oldest first, and reaches the rest at the next asking', async () => {
