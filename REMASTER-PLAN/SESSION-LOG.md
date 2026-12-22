@@ -21500,3 +21500,69 @@ entries:
     evidence: >-
       app/src/lib/youtube/youtube.test.ts; app/src/lib/tiktok/posting.test.ts; app/src/lib/publishing/publisher.test.ts.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · No call to Supabase is waited for without an end
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Two time limits stand on every call to Supabase, 10 seconds for a read and 20 for a write, and 5 on the session's
+      refresh in the middleware.
+    why: >-
+      The services end their own work after 8 and 10 seconds, so a write past 20 has no answer on its way and may be
+      told as one that may have happened; a read that is cut loses only its answer while a person waits for the page.
+    evidence: >-
+      app/src/lib/supabase/fetch.ts; DECISIONS ADR-193, the amendment of 2026-12-22; commit 909468e; Supabase's Timeouts
+      page, PostgREST's configuration reference and supabase/auth's configuration, read 2026-12-22.
+  - kind: measurement
+    what: >-
+      On a real next dev over a stand-in Supabase, one lost read of who is signed in answered a 307 to /login after
+      6,054 ms with two requests sent, though the code asks six times; after the change it answered 200 in 1,028 ms.
+      A healthy page sends as many requests as before, 11, 11, 14, 11 and 11.
+    why: >-
+      The limit was meant to go in as a signal on each request. Measuring what a signal does to a page showed that Next
+      joins identical reads, a failed one included, which is why the retries had never left (BUG-73).
+    evidence: >-
+      next/dist/server/lib/dedupe-fetch.js; ISSUES CL-247 and the trap in section 3.
+  - kind: rejected
+    what: >-
+      AbortSignal.timeout on every request.
+    why: >-
+      A signal opts a read out of Next's joining, so the two to four questions of who is signed in on one page would each
+      have been sent; and its timer cannot be moved by a test's clock.
+    evidence: >-
+      app/src/lib/supabase/fetch.test.ts, the reads inside a page.
+  - kind: rejected
+    what: >-
+      A limit on the body of an answer as well as on its beginning.
+    why: >-
+      Nothing has shown one that stalls half way, and a limit there needs the whole body read inside it; it is written
+      down with what would show it.
+    evidence: >-
+      ISSUES W-271.
+  - kind: deviation
+    what: >-
+      A page whose Auth never answers still ends on the sign-in page, and was left so.
+    why: >-
+      What stands there instead is something a customer sees, so it is proposed to the owner before it is built.
+    evidence: >-
+      ISSUES BUG-74.
+  - kind: mistake
+    what: >-
+      The block before this one says 17 of the 24 new tests were red on the old code. It was 16; the seventeenth was an
+      older test whose expectation had changed.
+    why: >-
+      The number was taken from the runner's count of failures and not from the names. This slice's count, 7 of 10, was
+      made by putting the old source files back and reading each name.
+    evidence: >-
+      ISSUES ME-307 and CL-245.
+  - kind: measurement
+    what: >-
+      13 guards broken once and 13 red; the whole run passed, 3,591 tests in 304 files, 249 seconds.
+    why: >-
+      A limit that a refactor drops leaves every page green until the day Supabase is silent, so each one has a test
+      that goes red without it. None of it was measured against the live project.
+    evidence: >-
+      app/src/lib/supabase/fetch.test.ts; app/src/middleware.test.ts.
+```

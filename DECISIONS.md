@@ -3701,6 +3701,21 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   clients, the door's and the publisher's suites one each; of 12 guards broken once, 12 turned a test red. Two of
   them came from reviewing the first version's diff, where a database read marked by mistake was tried by both
   layers and an Auth route could carry an id (`ME-282`).
+- Amendment (2026-12-22, `W-250` → `CL-246`, `BUG-73` → `CL-247`): **every call has a time limit, and a retry carries a
+  signal.** `supabaseFetch` gives up on a read after 10 seconds and on a write after 20, and the middleware on the whole
+  refresh of a session after 5 (`within`, `lib/net/within.ts`). The numbers stand over the services' own: the database
+  ends a statement of ours after 8 seconds, PostgREST waits up to 10 for a connection, and Auth ends its work after 10
+  (Supabase's "Timeouts" page, PostgREST's `db-pool-acquisition-timeout`, supabase/auth's `MaxRequestDuration`, read
+  2026-12-22), so a write is given up on only when no answer is on its way any more. The failure is named `AbortError`,
+  the one no layer asks again after. The first try of a read leaves **without** the limit's signal: while a page is
+  drawn, Next joins its identical reads into one and a signal opts a request out, which would have sent the two to four
+  "who is signed in" of a page each on its own. A later try leaves **with** a signal, since without one it was handed
+  the first try's failure and never sent. Measured on a real `next dev` over a stand-in Supabase: 11, 11, 14, 11 and 11
+  requests a page before and after; one lost read of who is signed in, a 307 to `/login` after 6,054 ms before and a 200
+  after 1,028 ms now; one table silent, the page after 10.4 s saying a part is missing; Auth silent, 15.2 s and then
+  `/login` (`BUG-74`). Rejected: `AbortSignal.timeout` on every request (it opts every read out of the joining); a limit
+  for each service (three numbers to keep where two hold); a limit on the answer's body too (`W-271`, until one is seen
+  to stall).
 
 ## ADR-194: A new organization is made once for each request that asks for it
 - Date: 2026-12-21

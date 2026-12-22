@@ -11,6 +11,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **A read of Supabase the network lost inside a page is really asked again (`BUG-73` → `CL-247`).** Next hands a page's
+  identical reads one answer, a failed one included, so the retries never left: one lost "who is signed in" held a
+  signed-in person for six seconds and sent them to the sign-in page. The page now opens after one retry.
+- **No call to Supabase is waited for without an end (`W-250` → `CL-246`).** A read is given up on after 10 seconds, a
+  write after 20, and the session's refresh in front of every page after 5; nothing asks again after a limit, and a
+  write past it is told to Sentry as one whose answer never came.
 - **A clip on YouTube or TikTok whose last answer was lost no longer goes up twice (`BUG-72` → `CL-245`).** The platform
   could have the whole clip and its answer not arrive; the post was then called failed, and publishing it again put it
   up a second time. The platform is now asked first. A YouTube upload cut part of the way goes on from what Google

@@ -98,6 +98,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | The failures the server handles reach Sentry (`W-200`) | (03:54) (يوم 22 شهر 12) | (04:57) (يوم 22 شهر 12): `CL-241` to `CL-243`, ADR-203; `BUG-71` found |
 | An Instagram post whose last answer was lost goes up once (`BUG-71`) | (05:06) (يوم 22 شهر 12) | (05:18) (يوم 22 شهر 12): `CL-244`; the other platforms' last step is `BUG-72`, open |
 | A clip whose last answer was lost goes up once on YouTube and TikTok (`BUG-72`) | (05:26) (يوم 22 شهر 12) | (05:39) (يوم 22 شهر 12): `CL-245`; Facebook, X, Pinterest and Snapchat stay open in `BUG-72` |
+| No call to Supabase is waited for without an end (`W-250`) | (05:43) (يوم 22 شهر 12) | (06:03) (يوم 22 شهر 12): `CL-246`, and `BUG-73` found by measuring it → `CL-247`; `BUG-74` open |
 | The Deploy gate knows the Workers AI binding (`BUG-67`, on PR #129's branch) | (1:10) (يوم 22 شهر 12) | (1:12) (يوم 22 شهر 12) |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
@@ -728,6 +729,12 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-22 — No call to Supabase is waited for without an end, on `claude/new-vision-rust` (`W-250` → `CL-246`; not
+  merged, not deployed).** 10 seconds for a read, 20 for a write, 5 for the session's refresh in front of every page.
+  Measuring it on a real Next found that a page's retries of a lost read were never sent (`BUG-73` → `CL-247`): Next
+  joins identical reads, so one lost request sent a signed-in person to the sign-in page. A page still sends as many
+  requests as before. 13 guards broken once and 3,591 tests passed. Open: Auth silent altogether still ends on the
+  sign-in page (`BUG-74`, the owner's word on what is shown instead), and `W-271`.
 - **2026-12-22 — A clip whose last answer was lost goes up once on YouTube and TikTok, on `claude/new-vision-rust`
   (`BUG-72`'s two parts → `CL-245`; not merged, not deployed).** The platform is asked before the post is called failed:
   YouTube at the upload's own session, which also lets a cut upload go on where it stopped, and TikTok by the publish id.
