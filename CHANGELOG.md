@@ -11,6 +11,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **One customer's stuck row no longer takes the minute's places from everyone else** (`BUG-77` → `CL-260`, ADR-140
+  amended). The Worker's minute serves every organization from a few places. Twenty-five held publications of an
+  account whose sign-in had ended were all it read; five watched channels in that state, or refused by YouTube, stopped
+  new videos and drafts for everyone; one that broke ended the minute. Only a question to a platform takes a place now,
+  what cannot move goes to the back or is left out, one that breaks is told and passed, and a job already in hand is
+  skipped. Found by reading the code; nobody had reported it.
 - **A form the server refuses keeps what was typed in it** (`BUG-76` → `CL-258`). React 19 empties a form once its
   action has settled, whatever it answered: a mistyped password took the e-mail with it, a refused engine key took the
   address, and the account and organization pages went back to the old values. Nine forms of nine did; none does now,

@@ -1796,6 +1796,18 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   A protection is written as built only once its code is in the tree. A new kind of job declares its retry policy, its lane and its quota in one place, beside the platform's retry policy.
 - Alternatives considered: **adding a protection where a failure is first met** (every path ends with half a pattern of its own; the owner asked for one system that grows with the platform); **one retry for every failure** (a platform down for everyone would multiply attempts and notices: the breaker and the uncounted attempts answer that); **one queue for every job** (what exists: one slow kind of job delays every other kind; the lanes answer that).
 - Consequences: the protections not built are built inside the work that needs them, first the second chapter of full automation (ISSUES `PRD-31`), which needs the retry policy with its asking step, the dead-letter queue, the quota ledger and the lanes before it publishes for anyone. CLAUDE.md holds the rule in its resilience section.
+- Amendment (2026-12-22, `5f7376b`, `BUG-77` → `CL-260`): **the minute's shared lines are fair without lanes.** Point 5's
+  lanes per customer and per platform are still not built. Until they are, a line that serves every organization from a
+  few places follows four rules: what cannot move is left out before the limit; a place is counted only for a row
+  something was done for; what failed goes to the back of the line; and a row that throws is told and passed. Together
+  they bound the wait: a row that can move waits for the rows ahead of it once, never for ever.
+  - Rejected: **a second small lane for rows held longer than two days** (the back of the line already gives each row its
+    turn, and the lane needs a filter shape used nowhere in the code); **a join on the account in PostgREST** (used nowhere
+    here and not measurable without a new tool, and a wrong shape would stop every held publication); **marking the
+    publication failed** (Meta may still publish it, and a failed row may be sent again); **a function in the database**
+    (a migration on the owner's word, for what two reads do).
+  - A slow platform still delays the others inside the minute, since its questions are asked one after another in 25
+    seconds. That is point 5, not built.
 
 ## ADR-141: StoryX — stories made by the Long to Shorts workflow, in two styles, published as stories alone
 - Date: 2026-11-27

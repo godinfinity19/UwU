@@ -22339,3 +22339,48 @@ entries:
     evidence: >-
       ISSUES W-274.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · One customer's stuck row never holds the minute for the others
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Twenty-five held publications of one account whose sign-in had ended kept another organization's Reel from being
+      asked about at all, and five watched channels in that state kept another organization's channel from being read.
+      Nine new or changed tests were seen red on the code as it stood, and each of thirteen guards turned a test red
+      when it was broken.
+    why: >-
+      The question was whether one customer can stop the others. Reading the code said so for publishing; the same
+      question put to the other lines of the minute found the worse case, with five places instead of twenty-five.
+    evidence: >-
+      app/src/lib/publishing/scheduler.test.ts, app/src/lib/automation/watch.test.ts,
+      app/src/lib/publishing/identity.test.ts; commit 5f7376b.
+  - kind: decision
+    what: >-
+      Each shared line leaves out what cannot move, counts a place only for a row something was done for, sends what
+      failed to the back, and tells and passes a row that throws.
+    why: >-
+      It bounds every row's wait with what the tables already hold (updated_at), with no migration and no new query
+      shape, and it is one rule for the four lines.
+    evidence: >-
+      The amendment in ADR-140; takeCheck in publisher.ts, readableSources and eachInTurn in automation/watch.ts.
+  - kind: rejected
+    what: >-
+      A small lane for old rows, a PostgREST join on the account, marking a stuck publication failed, and a function in
+      the database.
+    why: >-
+      The back of the line already gives each row its turn; the join is used nowhere and cannot be measured here; a
+      failed row may be sent again while Meta still holds the first; and a migration waits on the owner's word.
+    evidence: >-
+      The amendment in ADR-140.
+  - kind: mistake
+    what: >-
+      The lines were written with the words "the rest go first next minute", which is true only when the head of the line
+      can move. No test had ever put a stuck row there.
+    why: >-
+      Every line had tests for its order and its limit with healthy rows, and the one line that already marked a failed
+      try (W-150) was never compared with the others.
+    evidence: >-
+      ISSUES ME-317.
+```

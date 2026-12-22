@@ -244,6 +244,9 @@
 > - **Since (1:12 Cairo, 2026-12-22):** a form with an `action` and a field a person types in wears `ref={keepTyped}` and
 >   `data-done` (`d29d3e0`), and one that waits on an engine is an `onSubmit` over `useWork`; a new form gets its line in
 >   the UI gate's `FORMS`. `W-274`, a window nothing opens, waits for the same word as `BUG-23`.
+> - **Since (1:30 Cairo, 2026-12-22):** the lines the Worker's minute reads for every organization are fair (`5f7376b`,
+>   ADR-140 amended): what cannot move is left out or goes to the back, and one that throws is told and passed. The rule
+>   for a new line is in CLAUDE.md's resilience section. `W-275` is the same shape in the drain of managed servers.
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The
