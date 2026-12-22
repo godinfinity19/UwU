@@ -163,14 +163,22 @@
 >   run before `0043`. The drain goes in the same lane, beside the freeze. The first handover may be asked for only fifteen
 >   minutes after the switch is turned on. The fence knows a server only by `managed_servers.connection_id`, which
 >   nothing writes yet (`W-263`).
+> - **Since (02:17 Cairo, 2026-12-22):** the drain (`CL-233`, `CL-234`, ADR-200, no migration): `drainServers(nowMs)` in
+>   `app/src/lib/ops/drain.ts`, beside the freeze in `POST /api/internal/handover` (it answers `{ freeze, drain }`).
+>   Each server at `draining` with no `drained` report at its revision waits for its leases, for a publication at
+>   `processing` in the drain's first half hour, and for `isIdle` (new on the engine's port; n8n must be asked for
+>   `running` by name). Then its runs and changes are settled, its publications counted unknown, and the export said
+>   `missing`; six hours busy or silent is one unknown more. `lib/ops/report.ts` is the one way to say a fact, and
+>   `lib/engines/unattended.ts` the one way to ask an engine with no person present. The automation writes its hook lines
+>   under the lease (`CL-235`, which reverses a rejection in ADR-199). Not tried on a live n8n with a run at work.
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The
 >   start fence is built (`0043`, `CL-226`) and the doors that start a run or change a workflow take its lease
->   (`CL-227`), and publishing's doors with them (`CL-229`); the Worker's minute reports the freeze (`CL-231`).
->   Next, the drain: it waits for the work in flight, asks the engine about the starts nobody can vouch for and settles
->   them (`W-260`), ends the jobs and held publications that wait on the server, and reports `drained`. Then Rust Ops'
->   steps after the seal (revoking our access, the customer's setup). Each migration waits for the owner's word as `0035`
+>   (`CL-227`), and publishing's doors with them (`CL-229`); the Worker's minute reports the freeze (`CL-231`) and drains (`CL-233`).
+>   Next, Rust Ops' steps after the seal (revoking our access, the customer's setup), and ending what still waits on a
+>   server that has gone (the automation's jobs and the held publications ask again each hour for ever), with its words
+>   proposed first. Before a first real handover: a tool to settle an unknown publication (`W-265`). Each migration waits for the owner's word as `0035`
 >   to `0044` do. The owner's own door for his asks (`can()`, a
 >   fresh sign-in) is a proposal first, since he sees it. `W-245` (past
 >   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-229` waits on a slice of the

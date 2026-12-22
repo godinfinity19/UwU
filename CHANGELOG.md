@@ -11,6 +11,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **An automation waiting for a server being handed over no longer pays the writer each hour (`CL-235`, ADR-200).** The
+  hook lines are written under the server's lease, so a server held back costs nothing.
 - **A finished automation job no longer keeps the word of a failure that passed (`BUG-68` → `CL-230`).** A job whose
   engine did not answer once and then did was shown done with "the engine did not answer". Only a burn that failed, which
   is still true of what went out, is carried to the end.
@@ -110,6 +112,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **The Worker's minute drains a server being handed over (`W-220` (٣) → `CL-233`, `W-260` → `CL-234`, ADR-200; says and
+  asks nothing until `OPS_START_FENCE` is `1`).** Once a server's intake is frozen, `drainServers` (`lib/ops/drain.ts`)
+  waits for the leases still open, a clip a platform may still be reading and the engine itself, settles the runs and
+  workflow changes a quiet engine says are over, and reports the publications nobody knows the end of. A server busy or
+  silent for six hours goes to a person. `POST /api/internal/handover` now answers `{ freeze, drain }`.
+- **An engine says whether anything is still under way on it (`isIdle` on the engine's port).** n8n is asked for each open
+  state by its name, because its list leaves out what is running at that moment; Make answers that it cannot tell.
 - **The Worker's minute reports a server's intake frozen (`W-220` (٣) → `CL-231`, ADR-199 amended; says nothing until
   `OPS_START_FENCE` is `1`).** For each server whose handover was asked for, `freezeIntakes` (`lib/ops/freeze.ts`,
   `POST /api/internal/handover`, the minute's fourth lane) reports the freeze at the revision it read; the journal

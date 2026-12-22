@@ -21084,3 +21084,70 @@ entries:
     evidence: >-
       app/src/lib/publishing/publisher.ts, sendClaimed; commit d2214443.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · The drain: a server's work under way ends before its owner takes it
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A server is drained on its engine's own word. The port has a new question, isIdle, and n8n is asked for each open
+      state by its name, waiting on both sides of running.
+    why: >-
+      n8n's public list leaves out an execution that is running unless it is asked for by that status, so the list the
+      product already read would have called a busy server quiet. A clips run also goes back and forth between waiting
+      and running, and could be in the other state each time.
+    evidence: >-
+      n8n's own code at 1.120.0, 2.0.0 and 2.47.3; app/src/lib/n8n/adapter.ts; ADR-200, decision 3.
+  - kind: decision
+    what: >-
+      Silence is never quiet. A server busy or silent for six hours is reported with one unknown effect more, which sends
+      it to a person. A server the database could not read this minute is failed and told, and never counted.
+    why: >-
+      The number the product reports is what seals a server. A wrong none hands Root over running work; a database that
+      did not answer says nothing about the server either way.
+    evidence: >-
+      app/src/lib/ops/drain.ts; ADR-200, decisions 5 and 6.
+  - kind: decision
+    what: >-
+      What only waits in the product, a clip scheduled for later or an automation's next video, is not ended at the
+      drain. It is a later step, after the seal, with its words proposed first.
+    why: >-
+      Nothing of it can start on the server, and the handover may still be called off until Root is given. Ending it early
+      would cost the customer every post planned. The records had said the drain ends it, and they are corrected.
+    evidence: >-
+      ADR-200, decision 7; ISSUES W-220.
+  - kind: decision
+    what: >-
+      An automation's hook lines are written under the server's lease, which ADR-199 had rejected by name.
+    why: >-
+      The rejection weighed a freeze held for twelve minutes at the most. It did not weigh a waiting job paying the writer
+      for the same lines every hour for as long as a handover stands.
+    evidence: >-
+      app/src/lib/automation/conductor.ts, startAndKeep; ISSUES CL-235; ADR-200, decision 8.
+  - kind: rejected
+    what: >-
+      Matching each unknown start with its execution at the engine, and stopping the executions still open.
+    why: >-
+      The lease keeps no execution id and the workflow keeps no successful execution, while a quiet engine answers for
+      all of them at once. And a video cut in the middle is what the drain exists to prevent.
+    evidence: >-
+      app/src/lib/templates/content-repost/n8n-workflow.json, saveDataSuccessExecution; ADR-200, rejected.
+  - kind: measurement
+    what: >-
+      33 guards broken once, 33 red. The whole suite, 3394 tests in 294 files, passed. Nothing was tried against a live
+      n8n with a run at work.
+    why: >-
+      A guard nobody has seen fail is a claim, and so is an engine's answer nobody has seen it give.
+    evidence: >-
+      npm run guards:break; npm test.
+  - kind: mistake
+    what: >-
+      I moved the writing of the hook lines under the lease without having read that ADR-199 rejects exactly that. I found
+      it while writing the records, before the push.
+    why: >-
+      I worked from the row that names the cost and not from the decision that owns the lease. The new shape stands, now
+      with the old objection weighed in ADR-200 and in the commit.
+    evidence: >-
+      ISSUES ME-302; DECISIONS ADR-199, the first amendment's rejected list.
+```

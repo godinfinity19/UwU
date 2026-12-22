@@ -4250,8 +4250,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Rejected: a decorator over the engine's port (it cannot see whether the run's row was kept, which is what settles
     a lease); `open` and `close` as two calls at each door (a door that returns early between them leaves its lease
     behind, which is most of what six doors would get wrong); the lease around the writing of the hook lines too (up to
-    twelve minutes of a fifteen-minute lease on calls to a model, holding a freeze for work that starts nothing). An
-    upload of a video's file into a run already started takes no lease: it starts nothing new.
+    twelve minutes of a fifteen-minute lease on calls to a model, holding a freeze for work that starts nothing; reversed by
+    ADR-200, point 8). An upload of a video's file into a run already started takes no lease: it starts nothing new.
 - Amendment (2026-12-22, `CL-229`): **a clip is published only through a lease: `publishFrom` in
   `app/src/lib/publishing/publisher.ts` hands out the one way to publish.** Publishing reads a clip off the server, so
   a clip half read when its owner takes the server is a post nobody can finish. `publishTo` is private now, and a caller
@@ -4303,3 +4303,62 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     round); a trigger that reports the freeze when the last lease ends (a lease a door never came back to ends by the
     clock, and no row changes then); letting Rust Ops write the report (it moves a server on what the product says, and
     would be reading its own word).
+
+## ADR-200: a server is drained on its engine's own word that nothing is under way, and what nobody can settle goes to a person
+
+- Date: 2026-12-22. Status: accepted, built (`CL-233`, `CL-234`, `CL-235`), switched off with `OPS_START_FENCE`. No
+  migration. Amends ADR-199 (its rejection of a lease around the writing of the hook lines).
+- Context: with a server's intake frozen (ADR-199) nothing new starts on it, but a run may still be at work for minutes,
+  a platform may still be reading a clip off it, and a start whose answer was lost may or may not have happened. The
+  step after the seal hands the owner Root, and work cut there is a video half made, or a post half taken. Rust Ops moves the server on from one number, the product's count of unknown effects
+  (ADR-198): none seals it, any sends it to a person.
+- Decision: **the Worker's minute drains each server at `draining`** (`app/src/lib/ops/drain.ts`, beside the freeze in
+  `/api/internal/handover`; each does its part when the other fails).
+  1. **It waits for the leases first,** the unknown ones too: a start may reach the server for as long as its lease lasts,
+     so a quiet engine says nothing before that. Fifteen minutes at the most.
+  2. **Then for a clip a platform may still be reading.** A publication of the server's runs at `processing` holds the
+     drain for the half hour a clip's address lasts, counted from the start of the drain: every address was made before
+     it. `uploading` needs no wait of its own, since the send holds a lease. This corrects point 5 of ADR-199's second
+     amendment, which named both.
+  3. **Then the engine is asked whether anything is under way, in any workflow** (`isIdle` on the engine's port). n8n
+     leaves a running execution out of its list unless `status=running` asks for it (read in the code it publishes:
+     1.120.0, 2.0.0, 2.47.3), so each open state is asked for by name, and `waiting` on both sides of `running`: a clips
+     run goes back and forth between the two, and could be in the other one each time. Make answers that it cannot tell.
+  4. **A quiet engine settles the runs and the changes nobody knew the end of** (`W-260`): what they did, they did on this
+     server alone, and it is over. A publication is never settled so. Its effect is at a platform, and the server cannot
+     know it.
+  5. **Six hours after the drain began a server still busy or silent is reported all the same, with one unknown effect
+     more,** and a person looks. Twelve times the longest one call to the media service may take (30 minutes); customer
+     zero's runs took 7.5 and 10.6 minutes. Silence is never taken for quiet.
+  6. **A server that cannot be read this minute is failed and told, never counted.** A database that did not answer says
+     nothing about the server, so it never sends one to a person or to the seal, and it stops no other server's drain.
+  7. **What only waits in the product is left as it is:** a clip scheduled for later, an automation's next video. Nothing
+     of them starts on this server, and until the owner's Root is given the handover may be called off; ending them at the
+     drain would have cost the customer every post planned. They are ended after the seal, in a step of its own, with
+     words proposed first since the customer reads them.
+  8. **What a start pays for on its way happens under its lease** (`startAndKeep` in `lib/automation/conductor.ts`): a job
+     waiting at the hook lines had the writer write every line again each hour and threw them away. ADR-199 rejected the
+     lease around the writing because it holds a freeze for up to twelve minutes, and did not weigh the hourly calls to a
+     model for as long as a handover stands, which is until the export exists. The lease cannot run out before the start:
+     it is opened inside an invocation that lives fifteen minutes at the most.
+- Rejected:
+  - **Matching each unknown start with its execution at the engine:** the lease keeps no execution id, the workflow keeps
+    no successful execution (`saveDataSuccessExecution: none`), and a quiet engine answers for all of them at once.
+  - **Reading `listRuns`:** it never holds the run that is at work this moment (`W-264`).
+  - **Stopping the executions still open:** a customer's own workflow may be waiting for days on purpose, and a video cut in
+    the middle is what the drain exists to prevent. A person decides.
+  - **A server with no engine connected sent to a person at once:** one more rule for a case that is a mistake of ours
+    (`W-263`); it waits the six hours like any silence.
+  - **A second lease opened and let go only to ask whether the server is held, before the writing:** a lease nobody
+    started under, two more calls for every burn, and the lines still thrown away by a handover asked for meanwhile.
+- Consequences:
+  - Each server costs about eight short questions a minute while it drains, and none once its report stands. At most 100
+    draining servers are read and 20 asked a minute, newest read first, so servers that wait on the export for weeks
+    never crowd out a new one.
+  - `needs_review_draining` now has real cases, and settling an unknown publication is still a hand in the SQL Editor
+    (`W-265`).
+  - An n8n older than the release that takes `status=new` (2.0.0 refuses it, 2.20.0 takes it) is never known to be idle,
+    so its server ends with a person. The servers we provision run the version we install.
+  - A workflow that starts itself on a schedule is not held by the fence and may start again after the engine was quiet
+    (`W-266`). No template does today.
+  - Rollback: remove the Worker secret `OPS_START_FENCE`; the minute then says and asks nothing.
