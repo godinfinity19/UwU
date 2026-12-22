@@ -1649,6 +1649,18 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     not have. A test that hangs stops the push after 20 minutes but outlives cargo on Linux and macOS (measured,
     `W-255`). Not run on Windows (`W-244`). `npm run runtime:test:postgres` stays by hand: it needs PostgreSQL and
     `libssl-dev`.
+- **Amended a third time, 2026-12-22 (`W-261` → `CL-239`): the push runs the deploy's own tests.** `npm run deploy:test`
+  holds the development Worker apart from production and refuses a bundle that carries `.env` values, and only CI and
+  the Deploy ran it, both at the owner's word: a binding with no rule stood on three branches for two days (`BUG-67`).
+  - **What runs:** the same command, on `app/` as HEAD holds it, for a branch whose commits touched a Wrangler file
+    anywhere, `app/scripts/`, or the packages. 1.2 seconds with the copy, so no pass of it is remembered: the tree of
+    `app/` would not speak for a Wrangler file outside it.
+  - One of its tests asks git which files the repository holds, and the copy is no repository. git is pointed at this
+    one's folder with an index of its own that names HEAD's files, beside the copy and gone with it, so a file only
+    staged is not counted and the writer's index is never touched.
+  - Rejected: running it in the working tree (it would read edits the push does not send); rewriting that test to walk
+    the disk (it would count files git ignores); a step in a workflow (each run needs the owner's word).
+  - Proven on the commit before `BUG-67`'s fix, which it refuses by naming the binding; 5 tests, 11 mutations each red.
 
 ## ADR-129: A YouTube video for later waits with the control plane, so calling it off never needs `videos.delete`
 - Date: 2026-11-21

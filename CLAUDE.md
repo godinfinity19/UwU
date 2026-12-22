@@ -681,7 +681,8 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   cargo-deny 0.22.3 and the crates.io two-week rule on the lock as `HEAD` holds it (ADR-187, `npm run runtime:deny`),
   and `npm run runtime:test`'s three commands (rustfmt, clippy, the tests) built in `runtime/target/source-check`,
   never the tree's own `target`, since cargo judges a build by its files' times (`ME-290`); one that changed what `tsc`
-  reads in `app/` runs `npm run typecheck`, both on a copy of the folder as `HEAD` holds it (ADR-128 amended twice,
+  reads in `app/` runs `npm run typecheck`, and one that touched a Wrangler file, `app/scripts/` or the packages runs
+  `npm run deploy:test`, each on a copy of the folder as `HEAD` holds it (ADR-128 amended three times,
   `npm run source:check`); `npm run runtime:test:postgres` needs `libssl-dev`.
 - **Rust Ops reaches the hosting provider only through the product's door (ADR-190):** `CommandProvider`
   (`runtime/ops`, feature `command`) signs each command with Ed25519 and posts it to `POST /api/ops/hosting`

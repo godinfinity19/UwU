@@ -177,6 +177,10 @@
 >   back to `draining` on it. The product's side is `app/src/lib/ops/review.ts` and `review-tool.tsx` on `/platform`,
 >   which read nothing while `OPS_START_FENCE` is off. The SQL harness opens a database it built from a copy (`CL-237`),
 >   so every SQL suite takes about two minutes: run them all when an `ops_` function is added (`ME-304`).
+> - **Since (03:12 Cairo, 2026-12-22):** `syncEngineRuns` reads through `app/src/app/(dashboard)/engines/run-sync.ts`
+>   (`CL-238`, no migration): the engine's list with what runs now, then `findRun` (new on the port; Make answers
+>   `unsupported`, `W-267`) for the runs left open that the list does not hold. The pre-push hook runs
+>   `npm run deploy:test` on HEAD's copy (`CL-239`, ADR-128 amended a third time).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The

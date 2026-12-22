@@ -11,6 +11,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **The Runs page shows what n8n is running now (`W-264` → `CL-238`).** n8n's list leaves out a run at work unless it is
+  asked for by name, so a run appeared only once it had ended. A run left open that n8n's list no longer holds is asked
+  about by its id at the next sync: it gets its end, or leaves the page when n8n kept nothing of it, unless it was
+  started from here.
 - **On the erasure card an id stands beside its name in Arabic (`CL-236`).** It stood at the far side of the row, away
   from the organization it names.
 - **An automation waiting for a server being handed over no longer pays the writer each hour (`CL-235`, ADR-200).** The
@@ -114,6 +118,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **A push runs the deploy's own tests (`W-261` → `CL-239`, ADR-128 amended).** When a branch touched a Wrangler file,
+  `app/scripts/` or the packages, `scripts/source-check.mjs` runs `npm run deploy:test` on `app/` as HEAD holds it, in
+  1.2 seconds; on the commit before `BUG-67`'s fix it stops the push with that defect's own words.
 - **A person settles, on `/platform`, a post nobody knows the end of on a server being handed over, and the drain goes
   on (`W-265` → `CL-236`, ADR-201, migration `0045`).** The card names the server, since when it waits, and which posts
   to look for on which account; one button says they were looked at. `ops_review` lets go of those posts alone and keeps

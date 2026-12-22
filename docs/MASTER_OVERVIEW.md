@@ -108,8 +108,8 @@ supabase/migrations/       0001 … 0044 — 0016 is the workspace core (its mig
                            checks/ holds the owner's read-only checks of a migration on production
 scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint, skill-gate) · runtime-deny (the
                            Rust lock against RustSec, licences and the two-week rule, ADR-187) · source-check (rustfmt,
-                           clippy and the Rust tests in runtime/target/source-check, and the TypeScript check, on
-                           HEAD's copy at the push, ADR-128) · break-guards (`npm run guards:break <plan>`: each
+                           clippy and the Rust tests in runtime/target/source-check, the TypeScript check and the
+                           deploy's own tests, on HEAD's copy at the push, ADR-128) · break-guards (`npm run guards:break <plan>`: each
                            guard of a change broken once in a copy, read by its tests) · semgrep selftest · hooks/ ·
                            egress/ — the acceptance test of a bought egress address (ADR-097; `npm run egress`,
                            tests in `npm run egress:test`; it runs on an engine server, not in the app)
@@ -194,7 +194,7 @@ holds the two files to it.
 | Module | Role | Notes |
 |---|---|---|
 | `engines/registry.ts` | **built-or-soon** for engines and advertised surfaces (ADR-058) | `registry.test.ts` checks each `home` folder against the tree, both ways |
-| `engines/port.ts` | `AutomationEnginePort` — resolveBaseUrl, probe, listWorkflows, getWorkflow, listRuns, installWorkflow, setWorkflowActive, removeWorkflow | results, never throws; run **metadata only**; credentials per call; the adapter decides where its key may go (ADR-065) |
+| `engines/port.ts` | `AutomationEnginePort` — resolveBaseUrl, probe, listWorkflows, getWorkflow, listRuns (what runs now first), findRun, installWorkflow, setWorkflowActive, removeWorkflow | results, never throws; run **metadata only**; credentials per call; the adapter decides where its key may go (ADR-065) |
 | `engines/index.ts` | composition root `engineFor(id)` | typed over `BuiltEngineId`: a `built` entry without an adapter does not compile |
 | `engines/limits.ts` | the ceiling for every array in an engine's answer — a page, a workflow's steps, a step's outputs, an output's targets (ADR-077, `SEC-45`) | plain constants; adapters and `make/blueprint.ts` read them |
 | `engines/http.ts` | the one request function every adapter uses (`server-only`) | timeout; `redirect: 'manual'`; results not throws; zod-checked body; error line from JSON `detail`/`message`; a body read no further than 4 MB, measured on the stream (ADR-075) |
@@ -275,7 +275,7 @@ StoryX (ADR-141) lives beside the clips it shares a workflow with: `lib/template
 1. `middleware.ts` writes this request's CSP (a nonce, ADR-073) on the response and on the request the page reads, refreshes the Supabase session and routes by host; every response from the dashboard host, and every invitation link, leaves with `X-Robots-Tag: noindex, nofollow` (ADR-078).
 2. `(dashboard)/layout.tsx` (Server Component): auth gate → `getActiveOrg()` picks the org from the cookie **among the caller's memberships** → `loadWorkspace(supabase, orgId)` once → `readLocale()` → `<PrefsProvider>` + `<DashboardShell>`. The public site (`(site)/layout.tsx`) and the sign-in frame (`(auth)/layout.tsx`) do the same with the language: rendered per request, they read `readLocale()` and nest a `PrefsProvider`, so the first byte is in the visitor's language; a switch made inside a nested provider is passed to the enclosing one (the mascot reads the root's).
 3. `DashboardShell` (client): `LiveUpdates` on the real dashboard (a ticket, then a socket to the organisation's room; `router.refresh()` for an event newer than `loadedAt`, after a gap, or after a quiet quarter hour — ADR-091) + `WorkspaceProvider` + `RoleProvider` (the active role, for `useRole()` — controls a role may not use are not rendered, ADR-069) + `MotionConfig` + rail/chrome/palette/overlays; pages read `useWorkspace()`.
-4. A page action (`engines/actions.ts`, `engines/workflow-actions.ts`, on the shared steps in `engines/access.ts`; a workflow opens read-only through `engines/use-workflow-viewer.tsx`): re-derives the org, checks `can(role, capability)`, validates with zod, vets the host, calls the adapter, reads with the user's client (RLS) and **writes with the service role, scoped by `org_id`** — since `0018` no client role writes these tables (ADR-068) — `revalidatePath`, returns `{ ok, key, params }`. The engine's own workflows are read and switched the same way and never stored (`listEngineWorkflows` / `setEngineWorkflowActive`, ADR-069).
+4. A page action (`engines/actions.ts`, whose sync is `engines/run-sync.ts`, and `engines/workflow-actions.ts`, on the shared steps in `engines/access.ts`; a workflow opens read-only through `engines/use-workflow-viewer.tsx`): re-derives the org, checks `can(role, capability)`, validates with zod, vets the host, calls the adapter, reads with the user's client (RLS) and **writes with the service role, scoped by `org_id`** — since `0018` no client role writes these tables (ADR-068) — `revalidatePath`, returns `{ ok, key, params }`. The engine's own workflows are read and switched the same way and never stored (`listEngineWorkflows` / `setEngineWorkflowActive`, ADR-069).
 
 ## 4. Data (migrations 0016, 0019, 0020)
 

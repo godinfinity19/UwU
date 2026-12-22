@@ -21216,3 +21216,57 @@ entries:
     evidence: >-
       ISSUES ME-304; app/src/test/sql/ops-journal.test.ts.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · The Runs page shows what n8n is running now
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A sync asks n8n for what is running by name, and asks by id about every run left open here that the engine's list
+      no longer holds, ten a sync, the one heard of longest ago first.
+    why: >-
+      n8n leaves a run at work out of its list. Showing it without the second question would have traded a missing row for
+      one that says running for ever, since n8n deletes a run as it succeeds when its workflow keeps none.
+    evidence: >-
+      app/src/app/(dashboard)/engines/run-sync.ts; app/src/lib/n8n/adapter.ts; ISSUES CL-238.
+  - kind: decision
+    what: >-
+      A run the engine keeps nothing of leaves our page, unless it was started from here or reports for itself.
+    why: >-
+      The page mirrors the engine. Nothing says how the run ended, only that the engine was told not to keep it.
+    evidence: >-
+      app/src/app/(dashboard)/engines/actions.test.ts, the runs an engine's list no longer holds.
+  - kind: rejected
+    what: >-
+      Writing such a run as succeeded, or giving it a status of its own.
+    why: >-
+      The first makes up an end and its time. The second needs a migration and new words for the customer, for a row that
+      tells them nothing they can act on.
+    evidence: >-
+      ISSUES CL-238.
+  - kind: decision
+    what: >-
+      The pre-push hook runs the deploy's own tests on the committed copy of the app.
+    why: >-
+      They ran only at the owner's word, so a Wrangler setting without a rule looked ready for two days on three branches.
+    evidence: >-
+      scripts/source-check.mjs; DECISIONS ADR-128, the third amendment.
+  - kind: measurement
+    what: >-
+      35 guards broken once, 35 red, two of them only after a test was made to tell two connections of one organization
+      apart and a refused write from an accepted one. The deploy's tests take 1.2 seconds with the copy, and refuse the
+      commit before the earlier defect was fixed.
+    why: >-
+      An engine numbers its runs from 1, so two engines of one organization share ids, and the first test could not see it.
+    evidence: >-
+      npm run guards:break; ISSUES CL-238, CL-239.
+  - kind: mistake
+    what: >-
+      Moving the sync to its own file, a script took the same line out of a second function. The type check caught it
+      seconds later.
+    why: >-
+      The line stood twice in the file and the script did not count before it replaced.
+    evidence: >-
+      ISSUES ME-305.
+```
