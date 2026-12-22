@@ -248,6 +248,14 @@ export function isStartFenceOn(): boolean {
 }
 
 /**
+ * Whether the door a managed server's agent asks at is open (ADR-206), `OPS_AGENT_DOOR`: a 404 unless it is `1`, since
+ * the hosts it knows live in migration 0047 and none is prepared before Rust Ops runs.
+ */
+export function isAgentDoorOpen(): boolean {
+  return process.env.OPS_AGENT_DOOR === '1'
+}
+
+/**
  * Whether posts to X are held to the installation's own limits (`lib/publishing/x-allowance.ts`), `X_POST_LIMITS`: off
  * unless it is `1`. X bills every post to the installation, so it is switched on before X's credits are (ISSUES `W-105`).
  */

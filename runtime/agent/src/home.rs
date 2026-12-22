@@ -1,12 +1,16 @@
-//! The agent's home: the one directory it keeps its journal and its releases in, which nobody else on the host may open.
+//! The agent's home: the one directory it keeps its key, its journal and its releases in, which nobody else on the host
+//! may open.
 //! Applying a release goes through it (`Home::apply`), from whatever the journal says was done before.
 
 use std::fs;
 use std::io::{self, Read};
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use uwu_protocol::RequestKey;
 
 use crate::file_journal::{FileJournal, JournalError};
+use crate::identity::{self, IdentityError};
 use crate::install::{next_step, Next, Verdict, Work};
 use crate::release::{Action, Manifest, Signature};
 use crate::releases::{NotKept, Releases};
@@ -77,6 +81,7 @@ impl From<NotKept> for Halt {
 
 #[derive(Debug)]
 pub struct Home {
+    dir: PathBuf,
     journal: FileJournal,
     releases: Releases,
 }
@@ -95,9 +100,15 @@ impl Home {
             return Err(HomeError::OpenToOthers);
         }
         Ok(Home {
+            dir: dir.to_owned(),
             journal: FileJournal::open(&dir.join("journal")).map_err(HomeError::Journal)?,
             releases: Releases::open(dir)?,
         })
+    }
+
+    /// The host's own key: the one kept here, or one made now, on the first boot of a clean host.
+    pub fn identity(&self) -> Result<RequestKey, IdentityError> {
+        identity::kept_or_made(&self.dir)
     }
 
     pub fn journal(&self) -> &[Entry] {

@@ -419,6 +419,9 @@ export type OpsStartVerdict = 'open' | 'held' | 'unadopted'
 export type OpsStartEnd = 'closed' | 'missing'
 export type OpsStartKind = 'run' | 'publication' | 'change'
 
+/** What becomes of a host that brings its server's token (migration 0047, ADR-206); a generation comes with `enrolled` alone. */
+export type OpsAgentVerdict = 'enrolled' | 'later' | 'unknown' | 'spent' | 'ended' | 'expired' | 'stale' | 'reused'
+
 /** A start's lease: on its way until `expires_at`, and nobody's to know after it (`unknown_at` when its door said so) */
 export type OpsStartRow = {
   id: string
@@ -525,6 +528,16 @@ export type Database = {
       ops_review: {
         Args: { p_server: string; p_org: string; p_seen: number; p_by: string; p_starts: string[] }
         Returns: OpsReviewVerdict
+      }
+      /** the host that brings a server's token let in by its public key, both in hex, or why not — see 0047 */
+      ops_agent_enroll: {
+        Args: { p_server: string; p_token: string; p_key: string }
+        Returns: { verdict: OpsAgentVerdict; generation: number | null }[]
+      }
+      /** the server a host's public key speaks for and its generation now, or no row — see 0047 */
+      ops_agent_standing: {
+        Args: { p_key: string }
+        Returns: { server_id: string; generation: number }[]
       }
       /** what becomes of each organization of an account when it is erased, and what one it erases holds — see 0038 */
       erasure_plan: {

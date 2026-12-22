@@ -10,9 +10,13 @@ publish.workspace = true
 [lints]
 workspace = true
 
-# Each crate is the owner's word (2026-12-20, ADR-186), with no feature at all: no key wiping and no precomputed tables,
-# since the agent holds no secret and verifies once per release. Their versions are the newest whose declared Rust
-# version fits the workspace's (`.cargo/config.toml`), on the lines RustSec lists no advisory against (ADR-187).
+# Each crate is the owner's word (2026-12-20, ADR-186), with no feature the agent has no use for: no precomputed tables,
+# since it verifies once per release, and its own key is wiped by `uwu-protocol`, which holds its type. Their versions
+# are the newest whose declared Rust version fits the workspace's (`.cargo/config.toml`), on the lines RustSec lists no
+# advisory against (ADR-187).
 [dependencies]
+uwu-protocol = { path = "../protocol" }
+serde = { version = "1", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "1", default-features = false, features = ["std"] }
 ed25519-dalek = { version = "3", default-features = false }
 sha2 = { version = "0.11", default-features = false }

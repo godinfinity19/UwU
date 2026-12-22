@@ -27,6 +27,7 @@ export type ServerTroubleSite =
   | 'entitlements.ledger'
   | 'entitlements.foreign'
   | 'ops.hosting'
+  | 'ops.agent'
   | 'ops.start'
   | 'ops.handover'
   | 'supabase.unanswered'

@@ -1,0 +1,188 @@
+//! What the agent asks the product and how it reads the answer (ADR-206), held to the fixtures the product's door reads
+//! (`tests/contract/enrollment`); and the key a host makes itself, kept in the agent's home and nowhere else.
+
+mod common;
+
+use std::fs;
+use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
+
+use common::machine::Disk;
+use serde_json::Value;
+use uwu_agent::{
+    read_answer, Answer, Ask, EnrollmentToken, Generation, IdentityError, Malformed, RequestKey, ServerId,
+};
+
+const REQUESTS: &str = include_str!("contract/enrollment/requests.json");
+const ANSWERS: &str = include_str!("contract/enrollment/answers.json");
+const KEY: &str = include_str!("../../ops/tests/contract/hosting/rfc8032-test-1.json");
+
+fn json(text: &str) -> Value {
+    serde_json::from_str(text).unwrap_or_else(|error| panic!("a fixture that is not JSON: {error}"))
+}
+
+fn text<'v>(value: &'v Value, field: &str) -> &'v str {
+    value[field]
+        .as_str()
+        .unwrap_or_else(|| panic!("{field} is not text in {value}"))
+}
+
+fn cases<'v>(value: &'v Value, list: &str) -> &'v [Value] {
+    value[list].as_array().unwrap_or_else(|| panic!("no list named {list}"))
+}
+
+/// RFC 8032's first test key, the one every fixture is signed with.
+fn key() -> RequestKey {
+    let key = json(KEY);
+    let hex = text(&key, "seedHex");
+    let mut seed = [0u8; 32];
+    for (at, byte) in seed.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&hex[at * 2..at * 2 + 2], 16).unwrap_or_else(|error| panic!("seed: {error}"));
+    }
+    RequestKey::from_seed(seed)
+}
+
+fn token(text: &str) -> EnrollmentToken {
+    EnrollmentToken::parse(text).unwrap_or_else(|_| panic!("not a token"))
+}
+
+#[test]
+fn each_ask_is_sent_as_the_door_reads_it_byte_for_byte() {
+    let requests = json(REQUESTS);
+    let mut sent = Vec::new();
+    for case in cases(&requests, "valid") {
+        let body = json(text(case, "body"));
+        let moment: u64 = text(case, "timestamp")
+            .parse()
+            .unwrap_or_else(|error| panic!("timestamp: {error}"));
+        let (server, token) = match text(&body, "ask") {
+            "enroll" => (
+                Some(ServerId::parse(text(&body, "server")).unwrap_or_else(|_| panic!("not a server id"))),
+                Some(token(text(&body, "token"))),
+            ),
+            _ => (None, None),
+        };
+        let ask = match (&server, &token) {
+            (Some(server), Some(token)) => Ask::Enroll { server, token },
+            _ => Ask::Standing,
+        };
+
+        let signed = ask.signed(&key(), moment);
+
+        assert_eq!(String::from_utf8_lossy(&signed.body), text(case, "body"));
+        assert_eq!(signed.timestamp, text(case, "timestamp"));
+        assert_eq!(signed.signature, text(case, "signature"));
+        sent.push(text(case, "name").to_owned());
+    }
+    assert_eq!(sent, ["enroll", "standing"]);
+}
+
+#[test]
+fn each_answer_of_the_door_is_read_as_what_it_says() {
+    let answers = json(ANSWERS);
+    let read: Vec<(&str, Option<Answer>)> = cases(&answers, "valid")
+        .iter()
+        .map(|case| (text(case, "name"), read_answer(text(case, "body").as_bytes())))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("held", Some(Answer::Held(Generation(3)))),
+            ("later", Some(Answer::Later)),
+            ("refused", Some(Answer::Refused)),
+        ]
+    );
+}
+
+#[test]
+fn a_body_that_is_not_exactly_an_answer_says_nothing() {
+    let answers = json(ANSWERS);
+    let refused = cases(&answers, "refused");
+    assert_eq!(refused.len(), 16);
+    for case in refused {
+        assert_eq!(
+            read_answer(text(case, "body").as_bytes()),
+            None,
+            "{}",
+            text(case, "name")
+        );
+    }
+}
+
+#[test]
+fn a_token_is_64_lowercase_hex_digits_and_is_never_printed() {
+    let digits = "a1".repeat(32);
+    let shown = format!("{:?}", token(&digits));
+    assert_eq!(shown, "EnrollmentToken(..)");
+    for wrong in [
+        "",
+        &digits[1..],
+        &format!("{digits}a"),
+        &digits.to_uppercase(),
+        &digits.replace('1', "g"),
+        &digits.replace('1', "\n"),
+    ] {
+        assert_eq!(EnrollmentToken::parse(wrong).err(), Some(Malformed), "{wrong:?}");
+    }
+}
+
+fn identity(disk: &Disk) -> RequestKey {
+    disk.open()
+        .identity()
+        .unwrap_or_else(|error| panic!("an identity: {error:?}"))
+}
+
+#[test]
+fn a_host_makes_its_key_once_and_keeps_it_across_its_boots() {
+    let disk = Disk::new();
+    let made = identity(&disk);
+    let again = identity(&disk);
+    assert_eq!(again.public_base64url(), made.public_base64url());
+
+    let kept = fs::metadata(disk.home.join("identity")).unwrap_or_else(|error| panic!("identity: {error}"));
+    assert_eq!((kept.len(), kept.mode() & 0o777), (32, 0o600));
+}
+
+#[test]
+fn two_hosts_never_make_the_same_key() {
+    assert_ne!(
+        identity(&Disk::new()).public_base64url(),
+        identity(&Disk::new()).public_base64url()
+    );
+}
+
+#[test]
+fn a_key_file_that_is_not_32_bytes_is_refused_and_left_as_it_is() {
+    for bytes in [vec![], vec![7; 31], vec![7; 33], vec![7; 4096]] {
+        let disk = Disk::new();
+        let path = disk.home.join("identity");
+        fs::write(&path, &bytes).unwrap_or_else(|error| panic!("identity: {error}"));
+        let refused = disk.open().identity();
+        assert!(matches!(refused, Err(IdentityError::Damaged)), "{} bytes", bytes.len());
+        assert_eq!(fs::read(&path).ok(), Some(bytes));
+    }
+}
+
+#[test]
+fn a_key_a_power_cut_left_half_written_is_made_again() {
+    let disk = Disk::new();
+    let partial = disk.home.join("identity.partial");
+    fs::write(&partial, [7; 16]).unwrap_or_else(|error| panic!("partial: {error}"));
+    fs::set_permissions(&partial, fs::Permissions::from_mode(0o600)).unwrap_or_else(|error| panic!("mode: {error}"));
+
+    let made = identity(&disk);
+
+    assert!(!partial.exists());
+    assert_eq!(identity(&disk).public_base64url(), made.public_base64url());
+}
+
+#[test]
+fn a_key_file_that_cannot_be_read_makes_no_second_key() {
+    let a_directory = Disk::new();
+    fs::create_dir(a_directory.home.join("identity")).unwrap_or_else(|error| panic!("directory: {error}"));
+    let a_link_to_itself = Disk::new();
+    symlink("identity", a_link_to_itself.home.join("identity")).unwrap_or_else(|error| panic!("link: {error}"));
+    for disk in [a_directory, a_link_to_itself] {
+        assert!(matches!(disk.open().identity(), Err(IdentityError::Io(_))));
+        assert!(!disk.home.join("identity.partial").exists());
+    }
+}

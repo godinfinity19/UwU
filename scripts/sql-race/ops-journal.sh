@@ -7,16 +7,18 @@
 # Ops' own (W-223), the product's server for the hosting door's receipt (0035), or the tables' owner for a desired state
 # (0036, W-236) and for a move made by hand (0040). A generation retires as the diagram retires it, when intake freezes
 # (0039, W-256), a seal counts the commands still open (0041, W-257), the freeze and the seal stand on what the product
-# reported (0042, ADR-198), the freeze waits for every start of work allowed before it (0043, ADR-199), and a person's
-# word at a drain's review lets go of nothing on a server that has moved on (0045, ADR-201). Seven were seen to fail
-# with the allocation locks taken out (W-218, W-256): C then reserved a second order after an accepted one, E dispatched
-# an order under the generation the freeze was retiring, F wrote a desired state under it, O reserved under it, N's
-# twenty failed on the key of the kept moves where each answers `stale` (0039), S allowed all twenty starts on a server
-# being handed over, then froze its intake over one still on its way (0043), and T let go of a post nobody knows on a
-# server the company already managed again (0045). P failed under 0039's own trigger: the second hand took a second revision at the stage the first had left. Q sealed the server over the
-# open reservation without 0041, and with 0041's count out of the trigger and the door's lock out; with only the
-# door's lock out, the trigger refused that seal with its error in place of the door's word. A and D answer the same
-# with their door's lock out: the keys on the intents and on the receipts hold them.
+# reported (0042, ADR-198), the freeze waits for every start of work allowed before it (0043, ADR-199), a person's word
+# at a drain's review lets go of nothing on a server that has moved on (0045, ADR-201), and a server's token lets one
+# host in (0047, ADR-206). Eight were seen to fail with the allocation locks taken out (W-218, W-256): C then reserved a
+# second order after an accepted one, E dispatched an order under the generation the freeze was retiring, F wrote a
+# desired state under it, O reserved under it, N's twenty failed on the key of the kept moves where each answers `stale`
+# (0039), S allowed all twenty starts on a server being handed over, then froze its intake over one still on its way
+# (0043), T let go of a post nobody knows on a server the company already managed again (0045), and U let twenty hosts
+# in by one token (0047). P failed under 0039's own trigger: the second hand took a second revision at the stage the
+# first had left. Q sealed the server over the open reservation without 0041, and with 0041's count out of the trigger
+# and the door's lock out; with only the door's lock out, the trigger refused that seal with its error in place of the
+# door's word. A and D answer the same with their door's lock out: the keys on the intents and on the receipts hold
+# them.
 #
 # Then Rust Ops' own adapter (ADR-188) runs the journal's contract on the same cluster, signed in as `uwu_ops`, through
 # its socket and again over TLS, with what only a real database shows: a connection that drops, a lock another session
@@ -281,6 +283,30 @@ wait
 expect "T twenty people end one review at once" \
   "$(cat "$WORK"/t.* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -), $("${P[@]}" -c "select count(*) from public.ops_reports where server_id = '$s' and fact = 'reviewed'") kept, $("${P[@]}" -c "select count(*) from public.ops_starts where server_id = '$s'") unknown" \
   "20 written, 1 kept, 0 unknown"
+
+# U: which host speaks as a server's agent (0047, ADR-206), as the product's server calls the door. One host's
+# enrollment holds its transaction open; nineteen others bring the same token meanwhile, each with a key of its own:
+# each finds it spent, and the first host is the one that stands. Then a handover is asked for in a transaction held
+# open and a host brings its token meanwhile: it is not let in on a server that is on its way to its customer. Without
+# the lock all twenty were told they were in, and the host was let in after the handover was asked for.
+bring() { echo "$S select verdict from public.ops_agent_enroll('$1', '$2', '$3')"; }
+key() { printf '%064x' "$1"; }
+opened() { "${P[@]}" -c "$O select token from public.ops_agent_open('$1', 1, 60)"; }
+s=$(server)
+token=$(opened "$s")
+"${P[@]}" -c "$S begin; select verdict from public.ops_agent_enroll('$s', '$token', '$(key 1)'); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+for i in $(seq 2 20); do "${P[@]}" -c "$(bring "$s" "$token" "$(key "$i")")" >"$WORK/u.$i" & done
+wait
+expect "U nineteen hosts while the token's own is let in" \
+  "$(cat "$WORK"/u.* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -), $("${P[@]}" -c "$S select generation from public.ops_agent_standing('$(key 1)')") stands" \
+  "19 spent, 1 stands"
+s=$(server)
+token=$(opened "$s")
+"${P[@]}" -c "$O begin; select public.ops_move('$s', 0, 'request_handover', 'handover_requested'); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+expect "U a host while the handover is asked for" "$("${P[@]}" -c "$(bring "$s" "$token" "$(key 21)")")" "later"
+wait
 
 # G: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
 # The test process takes the run's root as its system roots too (`SSL_CERT_FILE`, which OpenSSL and native-tls read),

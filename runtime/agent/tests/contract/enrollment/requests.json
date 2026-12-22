@@ -1,0 +1,160 @@
+{
+  "about": "Signed with ../../../../ops/tests/contract/hosting/rfc8032-test-1.json, read at `now`. Each side reads every case alike (ADR-206).",
+  "now": 1766300000000,
+  "valid": [
+    {
+      "name": "enroll",
+      "timestamp": "1766299990000",
+      "body": "{\"v\":1,\"ask\":\"enroll\",\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"token\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "YflaKxY8XoT3MW7ECGiBPvVeFv0aZ1398fOIj_IxE55scHyO8QcyJnWJIDLVuJmrJtq7W3GXxRerWuywGOMgAg"
+    },
+    {
+      "name": "standing",
+      "timestamp": "1766300060000",
+      "body": "{\"v\":1,\"ask\":\"standing\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "jnRSm0FIdd3Fm6Vpz2la_i1sXppSca8Ae8nsgB0gZnmt-936VQmxYcsDL-LxH63En07wp1OjBnB41kVZAEQzCg"
+    }
+  ],
+  "refused": [
+    {
+      "name": "unknown-field",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"standing\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\",\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\"}",
+      "signature": "SbdSXJjdiDLHaD6d1DBMKm0uA8TvzO6EoPf2w2rNmRK5Uzdoko79nJcaQQ7TLeUzKh38PVOv0eAKtrZuWaSGBA",
+      "why": "ask"
+    },
+    {
+      "name": "version-2",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":2,\"ask\":\"standing\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "ayslYwK5IjL_SClxbFh5htHTMb_wkn1bh1phD6Fbd2gQf3airPUxBrOmEarpT5dvVjXlRZnTpQ3UfKkt9_69CA",
+      "why": "ask"
+    },
+    {
+      "name": "another-ask",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"release\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "i8qCclqm0HQmo_vBIJBvRgV0pjv76gbLpy8r0OvwWlB_hbkZsu93Cns0EPiIaFClrSrr0Ytknoi32hCz8WYGAA",
+      "why": "ask"
+    },
+    {
+      "name": "enroll-without-token",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"enroll\",\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "bVGHZ8wdbNg-bB_wrMXUvJ4YUczMTvEHhTXyp534BTkUljlGVQzmVSWarVGqcFzb6HZpcIdUhAAlSZcliZ5KDg",
+      "why": "ask"
+    },
+    {
+      "name": "token-of-63-digits",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"enroll\",\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"token\":\"1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "kSftZPTP-DzgGB8b_wrHboXUntTjUvp2HaRa1zVEk4kI6J_8LttgQBmJk75ageeTnqhW_-kd8BwLmjv3CutXDw",
+      "why": "ask"
+    },
+    {
+      "name": "token-in-capitals",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"enroll\",\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"token\":\"A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "aoIHa5W5jJ0Syj8gIwspSH2t1D3Re4HPhSLtz077AP4S9fos4kDbi1ndNrWRQ13BSxLmLd7EhUvlvp6Q8JZBAQ",
+      "why": "ask"
+    },
+    {
+      "name": "server-in-capitals",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"enroll\",\"server\":\"6F1D3C2A-8B4E-4C1F-9A7D-2E5B8C9D0F13\",\"token\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "RCmg1ujZuEAWfkeSDJltnItRYCJOhZUV9cph78pmj9282GPzePZOZWipsxhnCdH5O-2_dySjLfmT9QAqRwWIAQ",
+      "why": "ask"
+    },
+    {
+      "name": "key-of-31-bytes",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"standing\",\"key\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw\"}",
+      "signature": "PMXpJ_0ZFyiZDKmcZxulGJmQiJh_3M8q51I0TzS5iV_-36XV90FHCIml2culiNrkQKh-NGQGxzTl7DouUeC5Cw",
+      "why": "ask"
+    },
+    {
+      "name": "key-with-padding",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"standing\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo=\"}",
+      "signature": "btJwDqNFEo76vapPF6hBl8tkwmUWgGO7peGJcbqJJO3SqGwGOsc9t5wvG0sF6pZcYZ4pNvVmxUZeHc4Tha4iBA",
+      "why": "ask"
+    },
+    {
+      "name": "not-json",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1",
+      "signature": "zWf9Q1HMhSxvjCVVnsU0tLTsu3tkiLngP4SRxRygEBjXq24uFKgESaQHrO6M-kjggPIr_Wr1DVOlltQDb5yGDw",
+      "why": "ask"
+    },
+    {
+      "name": "a-list",
+      "timestamp": "1766300000000",
+      "body": "[{\"v\":1,\"ask\":\"standing\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}]",
+      "signature": "5U-PWcX8e9LAJs8z23rhdLr3-SguQ1srHoHdvrG6B7WocPNs5ZknnG77vJ_kkWrMQhHIdyuZC7oVwNVmw7duDA",
+      "why": "ask"
+    },
+    {
+      "name": "key-of-zeros",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"standing\",\"key\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}",
+      "signature": "X4A_5-Anqd8cl65RPGqJ2NHVsUnt-Ieu9Y7okZcytQLQsL9-M5Z3dAo4UeSw_KagAQU1JLqE3Oc8J0agMVSPDQ",
+      "why": "key"
+    },
+    {
+      "name": "another-hosts-key",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"standing\",\"key\":\"6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw\"}",
+      "signature": "D383zkRcInWA8Z_x0nGGKxHFQ72HdCjgCmmfU-qsPKGd8gtP2ql9KlwuAiDRdrWFfSBofw9DvkOsGQJpphjeAA",
+      "why": "signature"
+    },
+    {
+      "name": "tampered",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"enroll\",\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"token\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "gLA6tv5umvh8hMHPNJikvfE3OvSmXmDgvwmYgfz91fih1vw2sGTlI4nL6w9jXGhlreK1ams82Ko74D-CutDGBw",
+      "why": "signature"
+    },
+    {
+      "name": "another-purpose",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"standing\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "socgsPqMTKnzDsLxoenAxLM5Lh8SuIm4zXz4wgmrwTRUcmpZwGlKghhN6KvQpdDUqHu3dejP7mIX8hTXxFYwCA",
+      "why": "signature"
+    },
+    {
+      "name": "another-moment",
+      "timestamp": "1766299999999",
+      "body": "{\"v\":1,\"ask\":\"standing\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "JacmRoQE4eXVKvlswTzp1tUF6lA3yUnVtv4MnGi7UMSaHqH6zX9EJYi3EK36xec_kEqB9_vfLq0V3U3ElKbMAg",
+      "why": "signature"
+    },
+    {
+      "name": "stale",
+      "timestamp": "1766299939999",
+      "body": "{\"v\":1,\"ask\":\"standing\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "9W0VxNT-Tt3i16sPX7btcAbtKaZ80wxnpAp5NMDh8G6d8tXFwu-ha9nDh4g2UdZuQY1wvG0nvr9LiZTKysbNCg",
+      "why": "moment"
+    },
+    {
+      "name": "ahead",
+      "timestamp": "1766300060001",
+      "body": "{\"v\":1,\"ask\":\"standing\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "iy6N_KqIV9tH1CPUr0YzYgK3dNN-639Qzcm63VcyEMKdFCSvsMl3b-hoLmbuLW-VCKr8txlH8kz-A0HSXhpSCA",
+      "why": "moment"
+    },
+    {
+      "name": "unsigned",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"standing\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": null,
+      "why": "unsigned"
+    },
+    {
+      "name": "signature-of-63-bytes",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"standing\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+      "why": "unsigned"
+    }
+  ]
+}

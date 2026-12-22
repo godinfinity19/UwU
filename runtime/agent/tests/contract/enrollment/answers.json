@@ -1,0 +1,83 @@
+{
+  "about": "What the agent’s door answers with a 200 (ADR-206): each valid body is the door’s own bytes, each refused one is a body the agent refuses.",
+  "valid": [
+    {
+      "name": "held",
+      "body": "{\"v\":1,\"answer\":\"held\",\"generation\":3}"
+    },
+    {
+      "name": "later",
+      "body": "{\"v\":1,\"answer\":\"later\"}"
+    },
+    {
+      "name": "refused",
+      "body": "{\"v\":1,\"answer\":\"refused\"}"
+    }
+  ],
+  "refused": [
+    {
+      "name": "version-2",
+      "body": "{\"v\":2,\"answer\":\"refused\"}"
+    },
+    {
+      "name": "unknown-field",
+      "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"spent\"}"
+    },
+    {
+      "name": "another-answer",
+      "body": "{\"v\":1,\"answer\":\"maybe\"}"
+    },
+    {
+      "name": "held-without-generation",
+      "body": "{\"v\":1,\"answer\":\"held\"}"
+    },
+    {
+      "name": "held-under-null",
+      "body": "{\"v\":1,\"answer\":\"held\",\"generation\":null}"
+    },
+    {
+      "name": "held-under-generation-0",
+      "body": "{\"v\":1,\"answer\":\"held\",\"generation\":0}"
+    },
+    {
+      "name": "held-under-a-fraction",
+      "body": "{\"v\":1,\"answer\":\"held\",\"generation\":3.5}"
+    },
+    {
+      "name": "held-under-text",
+      "body": "{\"v\":1,\"answer\":\"held\",\"generation\":\"3\"}"
+    },
+    {
+      "name": "later-with-generation",
+      "body": "{\"v\":1,\"answer\":\"later\",\"generation\":3}"
+    },
+    {
+      "name": "refused-with-generation",
+      "body": "{\"v\":1,\"answer\":\"refused\",\"generation\":3}"
+    },
+    {
+      "name": "refused-with-null",
+      "body": "{\"v\":1,\"answer\":\"refused\",\"generation\":null}"
+    },
+    {
+      "name": "twice",
+      "body": "{\"v\":1,\"answer\":\"refused\",\"answer\":\"held\",\"generation\":3}"
+    },
+    {
+      "name": "trailing",
+      "body": "{\"v\":1,\"answer\":\"refused\"}{}"
+    },
+    {
+      "name": "a-list",
+      "body": "[{\"v\":1,\"answer\":\"refused\"}]"
+    },
+    {
+      "name": "not-json",
+      "body": "<!doctype html>"
+    },
+    {
+      "name": "empty",
+      "body": ""
+    }
+  ]
+}

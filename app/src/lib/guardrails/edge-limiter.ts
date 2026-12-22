@@ -15,7 +15,10 @@ export type SharedLimiter = { limit(options: { key: string }): Promise<{ success
 /** The binding the sign-in, sign-up and recovery actions share, keyed per action. */
 export const AUTH_LIMITER = 'AUTH_RATE_LIMITER'
 
-/** The binding every call to a customer's engine passes, keyed per person (`engines/access.ts` `paced`). */
+/**
+ * The binding every call to a customer's engine passes, keyed per person (`engines/access.ts` `paced`), and a managed
+ * server's agent, keyed per address: its limit is that door's too, which the door's test holds.
+ */
 export const ENGINE_LIMITER = 'ENGINE_RATE_LIMITER'
 
 /**

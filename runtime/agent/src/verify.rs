@@ -39,7 +39,7 @@ impl<'m> Verified<'m> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostFacts {
     pub server: ServerId,
-    /// The generation the agent was enrolled under for this server.
+    /// The server's generation, as the product last said it to this host (`Answer::Held`).
     pub generation: Generation,
     pub agent: Version,
 }
@@ -49,7 +49,7 @@ pub enum Refusal {
     /// The signature does not hold for these bytes.
     Unsigned,
     OtherServer,
-    /// Older is a release of a lost authority; newer is one this host was not enrolled for.
+    /// Older is a release of a lost authority; newer is one the product has not told this host of yet.
     OtherGeneration {
         release: Generation,
         host: Generation,

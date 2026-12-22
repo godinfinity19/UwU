@@ -13,11 +13,12 @@ import { freshDatabase } from './harness'
 /**
  * Journals of orders and their authority (0033, ADR-180), the record of grant events (0034, ADR-189), the receipts
  * of the orders passed to a provider (0035, ADR-190), what the product wants of each server (0036, ADR-191), every
- * move of who holds a server (0039, W-220) and what the product reported of its handover (0042, ADR-198): even the
- * server may not erase them.
+ * move of who holds a server (0039, W-220), what the product reported of its handover (0042, ADR-198) and which hosts
+ * were let in as a server's agent (0047, ADR-206): even the server may not erase them.
  */
 const KEPT_FOR_GOOD = [
   'grant_events',
+  'ops_agents',
   'ops_allocations',
   'ops_authority_moves',
   'ops_desires',
@@ -38,10 +39,12 @@ const LET_GO_THROUGH_DOORS = ['ops_starts'] as const
  * `ops_dispatch_once` (0035, ADR-190), a desired state is written only through `ops_desire`, by its owner until the
  * product's writer comes (0036, W-236), a move of who holds a server only through `ops_move`, along the plan's
  * diagram (0039, W-220), a report of the product's part of a handover only through `ops_report`, against the revision
- * its writer read (0042, ADR-198), and a start of work on a server only through `ops_start_open` and `ops_start_close`,
- * under the server's allocation (0043, ADR-199). A direct write would pass every guard the functions hold.
+ * its writer read (0042, ADR-198), a start of work on a server only through `ops_start_open` and `ops_start_close`,
+ * under the server's allocation (0043, ADR-199), and a host let in as its agent only by a token Rust Ops opened (0047,
+ * ADR-206). A direct write would pass every guard the functions hold.
  */
 const WRITTEN_THROUGH_DOORS = [
+  'ops_agents',
   'ops_allocations',
   'ops_authority_moves',
   'ops_desires',

@@ -1038,6 +1038,64 @@ describe('the owner’s check after 0046, an engine’s sealed key for the serve
   }, 60_000)
 })
 
+describe('the owner’s check after 0047, which host speaks as a server’s agent (ADR-206)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0047.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const RLS = '0047 the hosts let in, with row-level security'
+  const ENDS = 'a host ends as its server goes to its customer'
+  const ONCE = 'a token lets one host in, under the server\'s own lock'
+  const KEYS = 'one host a server, and a key let in once'
+  const AS_OWNER = 'every door runs as its owner'
+  const DOORS = 'Rust Ops opens and ends, the server lets in and asks'
+  const SERVER = 'the server reads the hosts and writes none'
+  const OTHERS = 'neither a client nor Rust Ops touches the hosts'
+  const applied = { [RLS]: true, [ENDS]: true, [ONCE]: true, [KEYS]: true, [AS_OWNER]: true, [DOORS]: true, [SERVER]: true, [OTHERS]: true }
+
+  it('reads true in every column once 0047 has run', async () => {
+    expect(await verdictOf(async () => undefined)).toEqual(applied)
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0047 has run and before the journal is there', async () => {
+    const none = Object.fromEntries(Object.keys(applied).map((column) => [column, false]))
+    expect(await verdictOf(async () => undefined, '0046_engine_keys_server_only.sql')).toEqual(none)
+    expect(await verdictOf(async () => undefined, '0031_covers.sql')).toEqual(none)
+  }, 120_000)
+
+  it('names each thing that is not as it should be, and nothing beside it', async () => {
+    const broken: readonly (readonly [string, readonly string[]])[] = [
+      ['alter table public.ops_agents disable row level security', [RLS]],
+      ['alter table public.ops_allocations disable trigger trg_ops_agents_end', [ENDS]],
+      ['drop index public.ops_agents_one_host', [KEYS]],
+      ['alter function public.ops_agent_standing(text) security invoker', [AS_OWNER]],
+      ['grant execute on function public.ops_agent_enroll(uuid, text, text) to anon', [DOORS]],
+      ['grant execute on function public.ops_agent_open(uuid, bigint, integer) to service_role', [DOORS]],
+      ['revoke execute on function public.ops_agent_end(uuid) from uwu_ops', [DOORS]],
+      ['grant update (public_key) on public.ops_agents to service_role', [SERVER]],
+      ['grant select on public.ops_agents to uwu_ops', [OTHERS]],
+    ]
+    for (const [statement, columns] of broken) {
+      const found = await verdictOf((db) => db.exec(statement))
+      expect({ statement, found }).toEqual({ statement, found: { ...applied, ...Object.fromEntries(columns.map((column) => [column, false])) } })
+    }
+    const unlocked = readMigration('0047_ops_agents.sql').replaceAll(' for no key update;', ';')
+    expect(await verdictOf((db) => db.exec(unlocked))).toEqual({ ...applied, [ONCE]: false })
+  }, 480_000)
+
+  it('is undone by the statements its header names, and may run again', async () => {
+    const undo = readMigration('0047_ops_agents.sql').match(/^-- Undo:\n((?:--   .*\n)+)/m)?.[1]?.replace(/^--   /gm, '') ?? ''
+    expect(undo).toContain('drop table public.ops_agents')
+    const none = Object.fromEntries(Object.keys(applied).map((column) => [column, false]))
+    expect(await verdictOf((db) => db.exec(undo))).toEqual(none)
+    expect(await verdictOf(async (db) => (await db.exec(undo), db.exec(readMigration('0047_ops_agents.sql'))))).toEqual(applied)
+  }, 180_000)
+})
+
 describe('every owner’s check', () => {
   // production holds 0031 and below; a migration whose check was never written was never asked of the owner either (ME-312)
   it('is there for each migration production does not hold yet', () => {
