@@ -571,6 +571,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   `ops_advance` itself goes in a migration of its own.
 
 ### Security
+- **An engine's sealed key answers our server alone** (`SEC-59`, ADR-204). A signed-in member of an organization, a
+  viewer included, could read the engine's sealed key, its sealed webhook secret and its address by calling PostgREST
+  directly. The dashboard and the engine actions read the connection on the server now, for the organization the person
+  was just found in, and migration `0046` takes the clients' read away, after the deploy that carries this. A connection
+  that could not be read is no longer said to be gone.
 - **The Rust lock holds no crate with a published advisory or under two weeks old (`SEC-58` → `CL-199`, ADR-187).**
   The workspace declares Rust 1.87; Rust Agent is on `ed25519-dalek` 3.0.0 (`curve25519-dalek` 5.1.0, past
   RUSTSEC-2026-0620) and `sha2` 0.11.0 with no feature, its code and nine tests unchanged; `block-buffer`, `cpufeatures`,

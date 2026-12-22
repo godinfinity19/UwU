@@ -4528,3 +4528,42 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - `npm run lint` runs in the Deploy workflow and by hand, not before a push, and does not read `worker/`.
   - Rollback: revert the commits. No migration and no setting goes with them; an empty `SENTRY_DSN` stops all telling
     and leaves the log lines.
+
+## ADR-204: a table that holds a sealed secret answers the server alone, reads included
+
+- Date: 2026-12-22. Status: accepted, built (`3d76d81`), not deployed; migration `0046` waits for the deploy, then for the
+  owner's word (`OWNER_TASKS` د-٧١). It opens `SEC-59` until then, and settles what ADR-068 put off.
+- Context: `0016` let every member of an organization read `engine_connections`, and `0018` took only the writes away.
+  A signed-in person can call PostgREST directly, so a viewer could read the engine's sealed key, its sealed webhook
+  secret and its address. ADR-068 knew it and left it: the ciphertext opens only with the server's key, and the
+  workspace loader asked for every column. The review of the Rust plan asks it again (`R02`: do direct database reads
+  match the dashboard's policy?). The vault (`0005`), the publishing accounts (`0020`) and the source channels (`0028`)
+  were born closed; this was the one table with a sealed column a client could read.
+- Decision:
+  1. **The product's server reads the table itself,** in the function that queries it and under `org_id`, for the
+     organization `getActiveOrg` has just found the person in: the dashboard's one read, `locateConnection` and the
+     duplicate check. It is not a new trust: `getActiveOrg` already reads the memberships that way.
+  2. **A page is given what its mapper reads.** The loader's columns are the mapper's own (`CONNECTION_COLUMNS`), so a
+     sealed column cannot reach the page's request without being named there. `hasWebhookSecret`, read by no page, went.
+  3. **`0046` takes the clients' grant and policy away,** after the deploy and never before it: an older build reads as
+     the person. Expand, migrate, contract, with the contract in the owner's hand.
+  4. **The rule is held over the whole schema:** `sealed-keys.test.ts` fails when `anon` or `authenticated` may read any
+     column named `*_ciphertext`, whoever adds it, and `checks/after-0046.sql` asks production the same.
+  5. **A read that failed is answered as a failure.** `locateConnection` threw the error away and said the connection no
+     longer existed, which is what every page would have said had `0046` been run early.
+- Rejected:
+  - **A grant by column** (every column but the two sealed ones): the loader and the actions change just as much, the
+     address stays readable by a direct call, and a column added later is a decision somebody must remember to make.
+  - **A view without the sealed columns:** a second name for the same rows, whose own grants and `security_invoker` are
+     two more things to get wrong, for readers that are all on our server.
+  - **Binding each ciphertext to its row** (associated data, a `v3` envelope): worth having for another reason (a
+     ciphertext moved to another row), and it does not stop a read. Still the later step ADR-068 names.
+- Consequences:
+  - Row-level security no longer stands behind the loader's `org_id` for this table: a dropped filter would show another
+    organization's engines. Each of the three filters has a test that fails without it, and Semgrep's tenancy rule reads
+    each query.
+  - A build older than `3d76d81` cannot run over a database with `0046`: going back to one needs the Undo first, two
+    statements in the file's header, tried on a real Postgres.
+  - The members, the runs, the installs and the managed servers stay readable by their organization: none holds a secret.
+    A managed server's address and its workflow's steps leave the page with the slice that makes managed servers
+    (`W-263`, ADR-080).

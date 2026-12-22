@@ -75,7 +75,7 @@
 >   asked; a request that never answered says so on the card and reaches Sentry as `erasure.unanswered` (`ME-289`; the
 >   rest of the dashboard is `W-252`); a tool's disabled button no longer drops focus (`CL-217`). The owner's steps for
 >   a request are د-٦٩; an erasure has no record past the logs' seven days (`W-251`), and its plan counts
->   five things an organization, one organization after another (`W-254`, best fixed in `0038` before it is applied).
+>   five things an organization, one organization after another (`W-254`, since done in `0038` itself, `CL-253`).
 > - **Since (15:13 Cairo):** the push runs clippy and the Rust tests too, after rustfmt, on `runtime/` as HEAD holds it
 >   (`W-217` → `CL-218`, ADR-128 amended again), in a build folder of the gate's own (`runtime/target/source-check`)
 >   with the copy's files dated when unpacked: about 15 s a push, 26 s the first time on a machine, nothing for a tree
@@ -219,6 +219,10 @@
 > - **Since (10:30 Cairo, 2026-12-22):** `0038`'s `erasure_plan` answers with each organization's name and what one it erases
 >   still holds, so an erasure's plan is one read (`CL-253`). The file changed in place, applied nowhere; د-٦٨'s links are
 >   pinned to the new one, its check has seven columns, and it runs over its first draft. No setting.
+> - **Since (10:49 Cairo, 2026-12-22):** `engine_connections` is read by the server alone (`SEC-59`, ADR-204):
+>   `loadWorkspace` by `CONNECTION_COLUMNS`, `locateConnection` and the duplicate check, each under `org_id`. Migration
+>   `0046` takes the clients' read away and is applied **after** the deploy that carries `3d76d81`, never before (د-٧١); going
+>   back to an older build needs its Undo first. `attempt` in the SQL harness counts what a read found (`ME-311`).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The
@@ -235,7 +239,7 @@
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** the account erasure's two questions (`PRD-61`; the owner chose to build it now, and it is
 >   built) (invitations to the person's address elsewhere; an organization with grant
->   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩); `0039` to `0045` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
+>   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩), then `0046` (د-٧١, after that deploy and never before); `0039` to `0045` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
 >   and `0034` right after it, approved on 2026-12-21 (د-٦٥); `0037` (د-٦٧, a new
 >   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
 >   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.

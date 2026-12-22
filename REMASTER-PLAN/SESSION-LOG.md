@@ -21927,3 +21927,63 @@ entries:
     evidence: >-
       3c87d6cf; app/vitest.config.ts.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · An engine's sealed key answers our server alone
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      With every migration applied, a signed-in member of an organization could read all fourteen columns of
+      engine_connections, the sealed key and the sealed webhook secret among them; the anon key could read nothing.
+    why: >-
+      The plan's review asks whether direct database reads match the dashboard's policy (R02). They did not, in the one
+      table with a sealed column a client could read.
+    evidence: >-
+      app/src/test/sql/sealed-keys.test.ts, before 0046.
+  - kind: decision
+    what: >-
+      The server reads the table for the person, and 0046 then takes the clients' grant and policy away, after the
+      deploy that carries the code.
+    why: >-
+      ADR-068 left this in October because the ciphertext opens only with our key. It is still a copy of a customer's
+      secret in the hands of people who may never use it, and every other table with a sealed column is closed.
+      The build in production reads as the person, so the closing has to come second.
+    evidence: >-
+      3d76d81; ADR-204; ISSUES SEC-59; OWNER_TASKS د-٧١.
+  - kind: rejected
+    what: >-
+      A grant by column, and a view without the sealed columns.
+    why: >-
+      Both leave the address readable by a direct call and ask somebody to remember the next column, for readers that are
+      all on our own server.
+    evidence: >-
+      DECISIONS.md, ADR-204, Rejected.
+  - kind: decision
+    what: >-
+      A connection that could not be read is answered as a failure, where both reads threw the error away.
+    why: >-
+      Run early, 0046 would have had every page say the connection no longer exists, which sends a person to connect it
+      again.
+    evidence: >-
+      app/src/app/(dashboard)/engines/access.ts, locateConnection; its test is red without the line.
+  - kind: mistake
+    what: >-
+      The SQL harness counted 0 rows for every SELECT since October, so an assertion that the anon key found nothing
+      could not fail.
+    why: >-
+      PGlite answers affectedRows 0 for a read, and the harness took that before the rows. Nobody had tried the counter
+      on a read that finds something. With the count corrected, every SQL suite passed but the one test this slice
+      changes on purpose.
+    evidence: >-
+      ca0fad1; ISSUES ME-311; app/src/test/sql/harness.ts.
+  - kind: measurement
+    what: >-
+      9 guards broken once and 9 red; 3,356 tests passed outside the SQL suites, and the SQL suites passed on the
+      harness with 0046.
+    why: >-
+      The row-level policy no longer stands behind the loader's organization filter for this table, so the filter's own
+      tests were the ones to break first.
+    evidence: >-
+      npm run guards:break; app/src/lib/workspace/load.test.ts, app/src/app/(dashboard)/engines/actions.test.ts.
+```
