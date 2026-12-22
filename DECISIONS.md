@@ -4419,3 +4419,44 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - The page reads nothing while `OPS_START_FENCE` is off, and the card is not there.
   - Rollback: remove the Worker secret `OPS_START_FENCE`. `0045`'s Undo drops a function and a column, so in production
     it waits for the owner's word like any deletion.
+
+## ADR-202: a start carries a key made of what names it, and the media service begins one run for each key
+
+- Date: 2026-12-22. Status: accepted, built (`CL-240`, media 0.15.0). Production keeps its old behaviour until that
+  version is installed on an engine's server (OWNER_TASKS د-٧٠).
+- Context: a run starts with a POST through n8n to the media service. When its answer was lost, nobody here knew whether
+  the run had begun. The automation asked again ten minutes later and a person pressed again, and since every execution
+  of n8n has an id of its own, the service took the second request as another run: the same video worked twice, the
+  first run with no row and no clips shown. `CL-203` had stopped the quick repeats inside one request, not these.
+- Decision:
+  1. **A start carries an idempotency key inside its input** (`start`, `start-` and 32 hexadecimal digits). n8n hands a
+     run's input on as it came, so the workflow file does not change (ADR-164).
+  2. **The media service keeps the rule, since it is where the run begins.** The first run under a key owns it, across a
+     restart (`run.json`); a later start under it is refused (409, `already-started`); `GET /v1/runs/<key>` answers for
+     its run. The run door already passes an id on, so that is how a caller learns what became of a lost start.
+  3. **The key is derived from what names the start, never drawn** (`startKey`, SHA-256): whose it is, the connection,
+     what it is of, and which start of it this is. A person's start names the video, the choices and the last run known
+     of that video there; a burn names the run it burns and that run's last burn; an automation's names its job and
+     choices. Two presses at once, another tab and the next minute make the same key with nothing kept in between, and
+     a start after a run that is known makes another.
+  4. **A start is sent once and then asked about** (`sendStart`). No answer, or a 409, asks the run door by the key: the
+     run found is the answer. A refusal that says nothing began (`tookNothing`) is the answer as it came.
+  5. **The key says which start this is, never what is asked.** A burn asked for again carries lines a model may have
+     written anew, and it is still the first burn.
+- Rejected:
+  - **A key drawn in the page and kept in its draft:** a second tab, a reload and the automation would each hold another.
+  - **A fingerprint of the input at the service:** a burn's lines change between two tries, and a person may start the
+    same video twice on purpose.
+  - **Asking n8n for its executions before a second try** (what `W-63` proposed): its list says neither which video an
+    execution is of nor whether the service took it, and it would be a race still.
+  - **A row here before the start (an outbox):** it would say a start was meant, and the question is whether it began.
+- Consequences:
+  - Either side may be installed first. An older service ignores the member and answers 404 to a key, so the start is
+    then what its door said of it, as before; a newer one serves a control plane that sends none.
+  - A person who changes the choices after a lost answer has asked for something else: another key, and a second run
+    beside the first. A lost run that failed is found failed by the next press, and the press after starts afresh.
+  - A key lives as long as its run's folder (the newest ended runs are kept), far past an automation's last retry.
+  - An automation still stops when a run began and its row could not be kept (`W-268`): trying again is only safe once
+    every engine is on 0.15.0.
+  - Rollback: revert the app's commit and starts carry no key; the service then behaves as 0.14.0. Nothing is stored in
+    the database, and no migration or workflow change goes with it.

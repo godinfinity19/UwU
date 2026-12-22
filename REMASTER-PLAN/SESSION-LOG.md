@@ -21270,3 +21270,62 @@ entries:
     evidence: >-
       ISSUES ME-305.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · A start whose answer was lost begins no second run
+
+```yaml
+entries:
+  - kind: deviation
+    what: >-
+      Rust Ops' steps after the seal, announced as the next slice, were put off, and a start asked for twice was taken in
+      their place.
+    why: >-
+      The seal itself waits on the export, which the owner put off until pricing. No code creates a managed server's row,
+      and neither the hosting port nor the signed command nor the Rust intent knows a reinstall, so the steps would have
+      had nothing to act on and no way to be tried.
+    evidence: >-
+      ISSUES W-220, W-263.
+  - kind: decision
+    what: >-
+      A start carries a key inside its input, and the media service begins one run for each key and answers where that run
+      is by it.
+    why: >-
+      Every execution of n8n has an id of its own, so only the service can tell that two of them are one start. The input
+      is handed on as it came and the run door passes an id through, so the workflow file did not change.
+    evidence: >-
+      DECISIONS ADR-202; addons/media/uwu_media/starts.py.
+  - kind: decision
+    what: >-
+      The control plane derives the key from what names the start, the last run known of the same video among it.
+    why: >-
+      Two presses at once, a second tab and an automation's next minute have nothing in common but what they ask for. The
+      last known run lets a person start the same video again on purpose once the first is kept.
+    evidence: >-
+      app/src/lib/templates/content-repost/start-key.ts; app/src/app/(dashboard)/workflows/clips-actions.ts.
+  - kind: rejected
+    what: >-
+      A key drawn in the page, a fingerprint of the input at the service, and asking n8n for its executions before a
+      second try.
+    why: >-
+      The first is lost with the tab. The second misses a burn whose lines a model wrote anew. The third is what the
+      register proposed, and n8n's list says neither which video an execution is of nor whether the service took it.
+    evidence: >-
+      DECISIONS ADR-202, rejected.
+  - kind: measurement
+    what: >-
+      43 guards broken once, 43 red, five of them only after a test was added or a redundant part of a key was taken
+      out. The nine scenarios of the contract test passed in 2 minutes 5 seconds on a throwaway n8n 2.47.3 in the cloud
+      sandbox, and there three starts at once and one more after them came back as one run.
+    why: >-
+      The contract test had run only on customer zero's server. Its installer and the add-on's own image are still not
+      covered here.
+    evidence: >-
+      ISSUES CL-240, W-179.
+  - kind: decision
+    what: >-
+      An automation whose run began and could not be kept still stops, though its key would now find the run.
+    why: >-
+      An engine on an older media service knows no keys, and a second try there would work the video twice.
+    evidence: >-
+      ISSUES W-268.
+```

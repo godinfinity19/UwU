@@ -11,6 +11,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **A start whose answer was lost no longer works the same video twice (`W-63`, `W-229` → `CL-240`, ADR-202, media
+  0.15.0).** A start carries a key made of what names it, the media service begins one run for each key, and a start
+  that had no answer is asked about by its key before anything else is done. A second press, two presses at once and an
+  automation's next try all find the run the first one began. An engine on an older media service behaves as before.
 - **The Runs page shows what n8n is running now (`W-264` → `CL-238`).** n8n's list leaves out a run at work unless it is
   asked for by name, so a run appeared only once it had ended. A run left open that n8n's list no longer holds is asked
   about by its id at the next sync: it gets its end, or leaves the page when n8n kept nothing of it, unless it was

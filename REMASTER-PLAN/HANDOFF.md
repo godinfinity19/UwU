@@ -181,18 +181,23 @@
 >   (`CL-238`, no migration): the engine's list with what runs now, then `findRun` (new on the port; Make answers
 >   `unsupported`, `W-267`) for the runs left open that the list does not hold. The pre-push hook runs
 >   `npm run deploy:test` on HEAD's copy (`CL-239`, ADR-128 amended a third time).
+> - **Since (03:49 Cairo, 2026-12-22):** every start of a run goes through `sendStart` in
+>   `app/src/lib/templates/content-repost/engine.ts` under a `startKey` (`CL-240`, ADR-202, no migration, no change to the
+>   workflow file); the media service 0.15.0 begins one run for each key (`addons/media/uwu_media/starts.py`) and is
+>   installed nowhere yet (OWNER_TASKS د-٧٠), so production behaves as before until then. The contract test runs in the
+>   cloud sandbox with n8n's image from `ghcr.io` (ISSUES §3). Rust Ops' steps after the seal wait (`W-220`).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The
 >   start fence is built (`0043`, `CL-226`) and the doors that start a run or change a workflow take its lease
 >   (`CL-227`), and publishing's doors with them (`CL-229`); the Worker's minute reports the freeze (`CL-231`) and drains (`CL-233`).
->   Next, Rust Ops' steps after the seal (revoking our access, the customer's setup), and ending what still waits on a
+>   Waiting, Rust Ops' steps after the seal (revoking our access, the customer's setup): the seal waits on the export and
+>   nothing here knows a reinstall yet. Next, ending what still waits on a
 >   server that has gone (the automation's jobs and the held publications ask again each hour for ever), with its words
 >   proposed first. Each migration waits for the owner's word as `0035`
 >   to `0045` do. The owner's own door for his asks (`can()`, a
 >   fresh sign-in) is a proposal first, since he sees it. `W-245` (past
->   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-229` waits on a slice of the
->   workflow file (ADR-164). `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
+>   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
 >   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** the account erasure's two questions (`PRD-61`; the owner chose to build it now, and it is
