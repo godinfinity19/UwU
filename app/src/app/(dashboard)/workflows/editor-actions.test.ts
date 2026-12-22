@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EditorAsk, EditorError, PaintAsk } from '@/lib/editor/port';
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
 import type { MemberRole } from '@/lib/org/types';
+import { fakeRooms } from '@/test/fake-rooms';
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase';
 
 /**
@@ -37,11 +38,19 @@ const state = vi.hoisted(() => ({
   engine: { askAboutRun: vi.fn(), askForClip: vi.fn() },
   /** what the error tracker was told, each as where, line, level and tags */
   told: [] as unknown[][],
+  /** the Worker's bindings, or null off the Worker */
+  env: null as Record<string, unknown> | null,
 }));
 
 const isEditorError = (value: unknown): value is EditorError => typeof value === 'object' && value !== null && 'kind' in value && 'detail' in value;
 
 vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
+vi.mock('@opennextjs/cloudflare', () => ({
+  getCloudflareContext: () => {
+    if (!state.env) throw new Error('not running on a Worker');
+    return { env: state.env };
+  },
+}));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/org/active', () => ({ getActiveOrg: async () => ({ orgId: ORG, role: state.role }) }));
@@ -114,6 +123,7 @@ const draft = { heard: { language: 'ar-EG', said: SAID, about: 'تعافٍ' }, p
 const passed = { sensitive: [], platforms: { tiktok: { faithful: true, safe: true, why: 'ok' } } };
 
 beforeEach(() => {
+  state.env = null;
   _clearRateLimits();
   seed();
   vi.stubEnv(KEY_NAME, PLATFORM_KEY);
@@ -369,6 +379,34 @@ describe('a clip\'s cinematic cover (ADR-151)', () => {
       expect((await paintCover(RUN, FRAME)).ok, `cover ${i + 1}`).toBe(true);
     }
     expect(keyOf(await paintCover(RUN, FRAME))).toBe('pub.cover.err.allowance');
+    expect(state.paints).toHaveLength(10);
+  });
+
+  it('gives an organisation sixty asks of the writer in ten minutes, words, hook lines and moments together (W-155)', async () => {
+    state.env = { LIVE_ROOM: fakeRooms().binding };
+    const asks = [() => writeWords(RUN, 2, ['tiktok']), () => writeHook(RUN, 2), () => pickCoverMoment(RUN, 2)];
+    for (let i = 0; i < 60; i += 1) {
+      _clearRateLimits();
+      const before = state.asks.length;
+      await asks[i % asks.length]?.();
+      expect(state.asks.length, `ask ${i + 1}`).toBeGreaterThan(before);
+    }
+    const asked = state.asks.length;
+    for (const ask of asks) {
+      _clearRateLimits();
+      expect(keyOf(await ask())).toBe('editor.err.limit');
+    }
+    expect(state.asks).toHaveLength(asked);
+  });
+
+  it('counts an organisation\'s covers once, whichever isolate each request reaches (W-155)', async () => {
+    state.env = { LIVE_ROOM: fakeRooms().binding };
+    for (let i = 0; i < 11; i += 1) {
+      _clearRateLimits();
+      state.pictures.push(PAINTED);
+      state.answers.push(likeness);
+      expect((await paintCover(RUN, FRAME)).ok, `cover ${i + 1}`).toBe(i < 10);
+    }
     expect(state.paints).toHaveLength(10);
   });
 });

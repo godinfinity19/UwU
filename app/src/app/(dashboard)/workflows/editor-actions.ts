@@ -7,7 +7,8 @@ import { editorFor, editorReady } from '@/lib/editor/router';
 import { writeStoryHook, type HookHolding, type HookLanguage } from '@/lib/editor/story-hook';
 import type { ClipWords, HeldWords, SensitiveTopic } from '@/lib/editor/words';
 import { writeClipWords } from '@/lib/editor/write-words';
-import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
+import { withinAllowance } from '@/lib/guardrails/org-allowance';
+import type { RateLimitPolicy } from '@/lib/guardrails/window';
 import { readCappedBytes } from '@/lib/net/capped-body';
 import { imageTypeOf } from '@/lib/publishing/images';
 import { askAboutRun, askForClip, type Door } from '@/lib/templates/content-repost/engine';
@@ -56,10 +57,16 @@ export type CoverView = { readonly image: string } | { readonly held: CoverHoldi
 /** The largest small copy heard: about five minutes of one. A longer clip is not heard today. */
 const HEARD_MAX_BYTES = 48 * 1024 * 1024;
 /**
- * How many covers one organisation may have painted in ten minutes, in this isolate (approximate, like every isolate
- * limit): each costs us, and each is up to two paintings and two readings.
+ * How many covers one organisation may have painted in ten minutes, counted in its room: each costs us, and each is up
+ * to two paintings and two readings.
  */
 const COVER_ALLOWANCE: RateLimitPolicy = { limit: 10, windowMs: 10 * 60_000 };
+/**
+ * How many times one organisation's people may ask the writer in ten minutes, for a clip's words, its hook line and its
+ * cover's moment together: about $0.03 each on our key. A run holds nine clips at most, so asking all three of two
+ * whole runs is fifty-four, and a page asks one thing at a time.
+ */
+const WRITER_ALLOWANCE: RateLimitPolicy = { limit: 60, windowMs: 10 * 60_000 };
 const PLATFORMS: readonly PublishingPlatform[] = ['facebook', 'instagram', 'youtube', 'tiktok', 'snapchat', 'x', 'pinterest', 'vimeo'];
 const smallCopyOf = (clip: number): string => `clip-${clip}-preview.mp4`;
 const isClipNumber = (clip: unknown): clip is number => typeof clip === 'number' && Number.isInteger(clip) && clip >= 1 && clip <= 9;
@@ -102,6 +109,11 @@ export async function readEditor(): Promise<ActionResult<EditorView>> {
   return ok({ ready: editorReady() });
 }
 
+/** Why the writer may not be asked again yet, or null when it may: counted just before the ask that costs. */
+async function writerSpent(s: Session): Promise<Failure | null> {
+  return (await withinAllowance(s.orgId, 'writer', WRITER_ALLOWANCE)) ? null : fail('editor.err.limit');
+}
+
 function readPlatforms(named: unknown): PublishingPlatform[] {
   if (!Array.isArray(named)) return [];
   return PLATFORMS.filter((platform) => named.includes(platform));
@@ -127,6 +139,8 @@ export async function writeWords(runId: unknown, clip: unknown, named: unknown, 
   if (model === null) return fail('editor.err.notReady');
   const copy = await fetchSmallCopy(s, run, clip);
   if (isFailure(copy)) return copy;
+  const spent = await writerSpent(s);
+  if (spent) return spent;
 
   // the clip alone goes: what the run knows of the long video (its title, its channel) stays here (ADR-138)
   const written = await writeClipWords(model, { platforms, clip: { bytes: copy.bytes }, ...(inLanguage ? { language: inLanguage } : {}) });
@@ -178,6 +192,8 @@ export async function writeHook(runId: unknown, story: unknown): Promise<ActionR
   if (!made.preview) return fail('editor.err.noSmallCopy');
   const bytes = await readSmallCopy(opened.door, run.engine_run_id, story);
   if (isFailure(bytes)) return bytes;
+  const spent = await writerSpent(s);
+  if (spent) return spent;
 
   // the clip alone goes, and its place among what its run made (ADR-138)
   const written = await writeStoryHook(model, { clip: { bytes }, place });
@@ -201,6 +217,8 @@ export async function pickCoverMoment(runId: unknown, clip: unknown): Promise<Ac
   if (model === null) return fail('editor.err.notReady');
   const copy = await fetchSmallCopy(s, run, clip);
   if (isFailure(copy)) return copy;
+  const spent = await writerSpent(s);
+  if (spent) return spent;
 
   // a run that reported no length for the clip gives the room nothing to hold a moment inside: it refuses to choose
   const moment = await chooseCoverMoment(model, { clip: copy.bytes, seconds: copy.seconds ?? 0 });
@@ -230,7 +248,7 @@ export async function paintCover(runId: unknown, sent: Uint8Array | null): Promi
   if (frame === null) return fail('pub.cover.err.frame');
   const model = await editorFor(s.orgId);
   if (model === null) return fail('editor.err.notReady');
-  if (!(await withinLimits(`cover:${s.orgId}`, COVER_ALLOWANCE, undefined))) return fail('pub.cover.err.allowance');
+  if (!(await withinAllowance(s.orgId, 'cover', COVER_ALLOWANCE))) return fail('pub.cover.err.allowance');
 
   const painted = await paintCinematicCover(model, frame);
   if (!painted.ok) return editorFailure('painting a cover', painted.error);

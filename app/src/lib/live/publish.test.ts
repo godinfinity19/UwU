@@ -69,6 +69,20 @@ describe('publishLive', () => {
     expect(state.told).toEqual([['worker.binding', expect.any(String), 'warning', { binding: 'LIVE_ROOM', why: 'broke' }, { cause: broke }]])
   })
 
+  it('never throws when the room cannot even be named', async () => {
+    const broke = new Error('no such room')
+    state.env = {
+      LIVE_ROOM: {
+        idFromName: () => {
+          throw broke
+        },
+        get: () => ({}),
+      },
+    }
+    await expect(publishLive(ORG, 'runs', AT)).resolves.toBeUndefined()
+    expect(state.told).toHaveLength(1)
+  })
+
   it('reports a Worker that has no room binding', async () => {
     state.env = {}
 

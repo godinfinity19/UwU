@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { ENGINE_LIMITER, sharedLimiter } from '@/lib/guardrails/edge-limiter';
+import { withinAllowance } from '@/lib/guardrails/org-allowance';
 import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
@@ -18,7 +19,8 @@ import { answerWords } from './words';
  * minutes of a video on its owner's file at a time. Each request carries the run's
  * pass and what its own nodes hold or fetched from the media service beside it. Anyone can knock, so every address is
  * counted before a body is read (`withinKnocks`). The gateway is the seat and the room: it opens the pass, keeps every
- * run to an allowance for each shape and every organisation to one for all of them, checks that the pass's engine
+ * run to an allowance for each shape and every organisation to one for all of them, both counted in the organisation's
+ * own room so that no isolate counts apart (`org-allowance.ts`), checks that the pass's engine
  * connection still stands, and asks the editor's model on the platform's own key (ADR-150), answering in JSON or
  * refusing in one word. It keeps nothing, and the log keeps no word of a clip.
  */
@@ -82,8 +84,8 @@ export async function answerModelAsk(form: FormData, nowMs: number = Date.now())
   const named = form.get('shape');
   const shape = typeof named === 'string' && Object.hasOwn(SHAPES, named) ? SHAPES[named] : undefined;
   if (!shape) return refused(400, 'shape');
-  if (!(await withinLimits(`engine-model:${named}:${pass.id}`, shape.perPass, undefined))) return refused(429, 'allowance');
-  if (!(await withinLimits(`engine-model:${shape.pool.name}:${pass.org}`, shape.pool.perOrg, undefined))) return refused(429, 'allowance');
+  if (!(await withinAllowance(pass.org, `engine-model:${named}:${pass.id}`, shape.perPass))) return refused(429, 'allowance');
+  if (!(await withinAllowance(pass.org, `engine-model:${shape.pool.name}`, shape.pool.perOrg))) return refused(429, 'allowance');
   if (!(await connectionStands(pass))) return refused(403, 'connection');
   return shape.answer(form, pass);
 }
