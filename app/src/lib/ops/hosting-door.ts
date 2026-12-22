@@ -4,17 +4,15 @@ import { z } from 'zod';
 
 import { contaboHosting } from '@/lib/contabo/adapter';
 import { contaboSettings, opsCommandKey } from '@/lib/env';
-import { sharedLimiter, UPLOAD_LIMITER } from '@/lib/guardrails/edge-limiter';
-import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
+import { UPLOAD_LIMITER } from '@/lib/guardrails/edge-limiter';
 import type { HostingError, HostingProvider } from '@/lib/hosting/port';
-import { callerAddress } from '@/lib/net/caller-address';
-import { readCappedBytes } from '@/lib/net/capped-body';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
 
-import { COMMAND_MAX_BYTES, LOOKUP_ANSWERS, ORDER_ANSWERS, parseCommand, type LookupAnswer, type OrderAnswer, type OrderCommand, type Refusal } from './command';
-import { checkSigned, openCommandKey } from './signature';
+import { COMMAND_MAX_BYTES, HOSTING_WIRE, LOOKUP_ANSWERS, ORDER_ANSWERS, parseCommand, type OrderCommand, type Refusal } from './command';
+import { answered, failed, note, readKnock, shut, type DoorBounds } from './door';
+import { checkSigned, openPublicKey, type PublicKey } from './signature';
 
 /**
  * ── Rust Ops' hosting door (ADR-190) ────────────────────────────────────────
@@ -28,16 +26,18 @@ import { checkSigned, openCommandKey } from './signature';
  * region and the server to end come from the database, never from the request.
  */
 
-/** A length as a request writes it: digits alone, of a size a number holds exactly. */
-const LENGTH = /^\d{1,15}$/;
 /**
  * What one address may send in a minute, the number `limits.json` holds for both suites (W-232): Rust Ops steps fifty
  * times a minute and asks at most twice a step, a lookup and an order, so one runner stays under it, and two on one
  * address are slowed by it and still bring every allocation where it should be. The shared counter behind it is the
  * uploads' (`UPLOAD_LIMITER`), so the door's test holds that counter's limit to the same number.
  */
-const PER_ADDRESS: RateLimitPolicy = { limit: 120, windowMs: 60_000 };
-const NOT_KEPT = { 'cache-control': 'no-store' } as const;
+const BOUNDS: DoorBounds = {
+  name: 'ops-hosting',
+  maxBytes: COMMAND_MAX_BYTES,
+  perAddress: { limit: 120, windowMs: 60_000 },
+  limiter: UPLOAD_LIMITER,
+};
 /** The journal's ordinary races: no trouble to tell when an order loses one. */
 const QUIET: ReadonlySet<Refusal> = new Set(['stale', 'unreserved']);
 
@@ -55,14 +55,8 @@ const accepted = (reference: string): Outcome => ({ answer: 'accepted', referenc
 const refused = (why: Refusal, detail?: string): Outcome => ({ answer: 'refused', why, detail });
 const unknown = (why: Unknown, detail?: string): Outcome => ({ answer: 'unknown', why, detail });
 
-const answered = (body: OrderAnswer | LookupAnswer): Response => Response.json(body, { headers: NOT_KEPT });
-const failed = (status: number, error: string): Response => Response.json({ v: 1, error }, { status, headers: NOT_KEPT });
-
 /** The name a server is ordered under at the provider: its allocation's, so an order whose answer was lost is found by it. */
 const nameOf = (allocation: string): string => `uwu-${allocation}`;
-/** A line for the log at its ordinary level: what the provider made or said for which intent, kept beside the receipt. */
-// eslint-disable-next-line no-console -- reason: a command that went through is written down too, at info, not as a warning
-const note = (line: string): void => console.info(line);
 const detailOf = (error: HostingError): string => ('detail' in error ? error.detail : error.kind);
 /** Why the provider did nothing: it was not heard or not understood (`provider-unreachable`), or it said no. */
 const refusalOf = (error: HostingError): Refusal =>
@@ -72,10 +66,10 @@ const refusalOf = (error: HostingError): Refusal =>
 let toldUnopened: string | null = null;
 
 /** Rust Ops' key, or null to keep the door closed: unset, or set to a text that is no key, which is told once. */
-async function commandKey(): Promise<CryptoKey | null> {
+async function commandKey(): Promise<PublicKey | null> {
   const text = opsCommandKey();
   if (!text) return null;
-  const key = await openCommandKey(text);
+  const key = await openPublicKey(text);
   if (!key && toldUnopened !== text) {
     toldUnopened = text;
     const line = '[ops.hosting] OPS_COMMAND_KEY holds no Ed25519 public key the door can take; it stays closed';
@@ -87,18 +81,12 @@ async function commandKey(): Promise<CryptoKey | null> {
 /** Rust Ops' command answered, for `POST /api/ops/hosting`. */
 export async function answerHostingCommand(request: Request, nowMs: number = Date.now()): Promise<Response> {
   const key = await commandKey();
-  if (!key) return new Response(null, { status: 404, headers: NOT_KEPT });
-  const declared = request.headers.get('content-length');
-  if (declared === null || !LENGTH.test(declared)) return failed(411, 'length');
-  if (Number(declared) > COMMAND_MAX_BYTES) return failed(413, 'too-large');
-  if (!(await withinLimits(`ops-hosting:address:${callerAddress(request.headers)}`, PER_ADDRESS, sharedLimiter(UPLOAD_LIMITER)))) {
-    return failed(429, 'knocks');
-  }
-  const body = await readCappedBytes(request, COMMAND_MAX_BYTES);
-  if (!body) return failed(400, 'body');
-  const signed = await checkSigned(key, request.headers, body, nowMs);
+  if (!key) return shut();
+  const knock = await readKnock(request, BOUNDS);
+  if (!knock.ok) return knock.answer;
+  const signed = await checkSigned(HOSTING_WIRE, key, request.headers, knock.body, nowMs);
   if (!signed.ok) return failed(401, signed.why);
-  const command = parseCommand(body);
+  const command = parseCommand(knock.body);
   if (!command) {
     console.warn('[ops.hosting] a signed body is not a version 1 command');
     return failed(400, 'command');

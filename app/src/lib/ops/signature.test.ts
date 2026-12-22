@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { toBase64Url } from '@/lib/crypto/base64url';
 
-import { openCommandKey } from './signature';
+import { openPublicKey } from './signature';
 
 /**
  * The door's half of Rust Ops' signature, beyond the shared fixtures (`contract.test.ts`): a public key of small order
@@ -42,7 +42,7 @@ describe('Rust Ops’ public key', () => {
     for (const raw of SMALL_ORDER) {
       const named = toBase64Url(raw);
       expect({ named, forgeable: await forgeable(raw) }).toEqual({ named, forgeable: true });
-      expect({ named, opened: await openCommandKey(named) }).toEqual({ named, opened: null });
+      expect({ named, opened: await openPublicKey(named) }).toEqual({ named, opened: null });
     }
   });
 
@@ -50,6 +50,6 @@ describe('Rust Ops’ public key', () => {
     const pair = (await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])) as CryptoKeyPair;
     const raw = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
     expect(await forgeable(raw)).toBe(false);
-    expect(await openCommandKey(toBase64Url(raw))).not.toBeNull();
+    expect(await openPublicKey(toBase64Url(raw))).not.toBeNull();
   });
 });

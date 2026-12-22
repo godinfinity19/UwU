@@ -16,7 +16,7 @@ workspace = true
 postgres = ["dep:tokio", "dep:tokio-postgres", "dep:postgres-native-tls", "dep:native-tls"]
 # The provider behind the product's private hosting command (ADR-190): one blocking HTTPS request per command, signed
 # with Rust Ops' key, its JSON parsed by serde. Off by default, like the journal.
-command = ["dep:ureq", "dep:serde", "dep:serde_json", "dep:ed25519-dalek"]
+command = ["dep:ureq", "dep:serde", "dep:serde_json", "dep:uwu-protocol"]
 
 # Rust Ops' runner as a service (ADR-192): it needs the journal and the door, so it is built only with both.
 [[bin]]
@@ -26,6 +26,7 @@ required-features = ["postgres", "command"]
 # Each crate is the owner's word (2026-12-20, ADR-186), on a line RustSec lists no advisory against and at least two
 # weeks old (ADR-187). tokio runs inside the Postgres journal only, on one thread; the controller stays synchronous.
 [dependencies]
+uwu-protocol = { path = "../protocol", optional = true }
 tokio = { version = "1", default-features = false, features = ["rt", "net", "time"], optional = true }
 tokio-postgres = { version = "0.7", default-features = false, features = ["runtime"], optional = true }
 # The owner's word of 2026-12-20 (the night report's question 5): TLS to the journal with the server's certificate
@@ -36,4 +37,3 @@ native-tls = { version = "0.2", optional = true }
 ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"], optional = true }
 serde = { version = "1", default-features = false, features = ["std", "derive"], optional = true }
 serde_json = { version = "1", default-features = false, features = ["std"], optional = true }
-ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"], optional = true }

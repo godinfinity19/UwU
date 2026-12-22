@@ -22,7 +22,7 @@ allow = ["Apache-2.0", "BSD-3-Clause", "MIT", "Unicode-3.0"]
 unused-allowed-license = "deny"
 
 [licenses.private]
-# The two workspace crates are ours and never published (`publish = false`).
+# The workspace's crates are ours and never published (`publish = false`).
 ignore = true
 
 [bans]

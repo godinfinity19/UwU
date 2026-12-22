@@ -7,8 +7,8 @@ mod door;
 use door::{door, Reply, Seen};
 use serde_json::Value;
 use uwu_ops::{
-    reconcile, AllocationId, Answer, At, CommandKey, CommandKind, CommandProvider, Controller, Decision, Desired,
-    DesiredState, Endpoint, Generation, Holder, Intent, ManualClock, MemoryJournal, Policy, ProviderRef, Step, Written,
+    reconcile, AllocationId, Answer, At, CommandKind, CommandProvider, Controller, Decision, Desired, DesiredState,
+    Endpoint, Generation, Holder, Intent, ManualClock, MemoryJournal, Policy, ProviderRef, RequestKey, Step, Written,
 };
 
 const START: u64 = 1_797_750_000_000;
@@ -39,7 +39,7 @@ impl Rig {
         journal.adopt(&server());
         let endpoint = Endpoint::parse(origin).unwrap_or_else(|error| panic!("{origin}: {error}"));
         let moments = clock.clone();
-        let provider = CommandProvider::with_clock(endpoint, CommandKey::from_seed([7; 32]), move || {
+        let provider = CommandProvider::with_clock(endpoint, RequestKey::from_seed([7; 32]), move || {
             At::from_ms(moments.now_ms())
         });
         Rig {

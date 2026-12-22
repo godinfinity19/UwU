@@ -13,8 +13,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use door::{closed_origin, door, unopened, Reply, Seen};
 use serde_json::Value;
 use uwu_ops::{
-    AllocationId, Answer, At, BadEndpoint, CommandKey, CommandKind, CommandProvider, Endpoint, Generation, Intent,
-    Lookup, OnController, Provider, ProviderRef, ServerStatus, Skew, Unreachable,
+    AllocationId, Answer, At, BadEndpoint, CommandKind, CommandProvider, Endpoint, Generation, Intent, Lookup,
+    OnController, Provider, ProviderRef, RequestKey, ServerStatus, Skew, Unreachable,
 };
 
 /// A command's limits as ADR-190 sets them: five seconds to connect, a minute for the whole command.
@@ -54,13 +54,13 @@ fn request(name: &str) -> Value {
 }
 
 /// RFC 8032's first test key, the one every fixture is signed with.
-fn key() -> CommandKey {
+fn key() -> RequestKey {
     let hex = text(&json(KEY), "seedHex");
     let mut seed = [0u8; 32];
     for (at, byte) in seed.iter_mut().enumerate() {
         *byte = u8::from_str_radix(&hex[at * 2..at * 2 + 2], 16).unwrap_or_else(|error| panic!("seed: {error}"));
     }
-    CommandKey::from_seed(seed)
+    RequestKey::from_seed(seed)
 }
 
 /// A provider for the door at `origin` whose clock reads the moment the fixture `case` was signed at.
@@ -455,11 +455,11 @@ fn a_printed_key_or_provider_shows_the_public_half_only() {
     let public = text(&json(KEY), "public");
     let origin = closed_origin();
 
-    assert_eq!(format!("{:?}", key()), format!("CommandKey {{ public: {public:?} }}"));
+    assert_eq!(format!("{:?}", key()), format!("RequestKey {{ public: {public:?} }}"));
     assert_eq!(
         format!("{:?}", provider_at(&origin, &request("lookup"))),
         format!(
-            "CommandProvider {{ door: \"{origin}/api/ops/hosting\", key: CommandKey {{ public: {public:?} }}, .. }}"
+            "CommandProvider {{ door: \"{origin}/api/ops/hosting\", key: RequestKey {{ public: {public:?} }}, .. }}"
         )
     );
 }

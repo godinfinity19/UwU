@@ -20,20 +20,22 @@ use std::fmt;
 use std::io::ErrorKind;
 use std::time::Duration;
 
-use ed25519_dalek::{Signer, SigningKey};
 use serde::{Deserialize, Deserializer, Serialize};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::Agent;
+use uwu_protocol::{RequestKey, SignedWire};
 
 use crate::clock::{At, OnController};
 use crate::http_date;
 use crate::provider::{Answer, Lookup, Provider, ProviderRef, Unreachable};
 use crate::state::{AllocationId, Intent, ServerStatus};
 
-/// The purpose a command's signature covers ahead of its moment and body (the door's `COMMAND_CONTEXT`).
-const CONTEXT: &str = "uwu-ops-hosting/v1";
-const TIMESTAMP_HEADER: &str = "x-uwu-ops-timestamp";
-const SIGNATURE_HEADER: &str = "x-uwu-ops-signature";
+/// What a command is signed for and the headers it carries (the door's `HOSTING_WIRE`).
+const WIRE: SignedWire = SignedWire {
+    context: "uwu-ops-hosting/v1",
+    timestamp_header: "x-uwu-ops-timestamp",
+    signature_header: "x-uwu-ops-signature",
+};
 /// Where the door answers on the product's dashboard host.
 const DOOR_PATH: &str = "/api/ops/hosting";
 /// The door's answers are under 100 bytes.
@@ -55,42 +57,6 @@ const DAY_LENGTH: usize = 10;
 /// RFC 1035's limits on a name and on each of its labels.
 const HOST_NAME_MAX: usize = 253;
 const LABEL_MAX: usize = 63;
-const BASE64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-/// Rust Ops' signing key: the 32-byte Ed25519 seed whose public half the product's Worker holds as `OPS_COMMAND_KEY`.
-/// Its `Debug` shows the public half only, and the seed is wiped when the key is dropped.
-pub struct CommandKey(SigningKey);
-
-impl CommandKey {
-    /// The key whose seed is these 32 bytes (RFC 8032's private key).
-    pub fn from_seed(seed: [u8; 32]) -> Self {
-        CommandKey(SigningKey::from_bytes(&seed))
-    }
-
-    /// The public half, as the Worker's `OPS_COMMAND_KEY` holds it: 32 bytes in base64url without padding.
-    pub fn public_base64url(&self) -> String {
-        base64url(self.0.verifying_key().as_bytes())
-    }
-
-    /// The signature header's value for a command sent at `timestamp` with `body`.
-    fn sign(&self, timestamp: &str, body: &[u8]) -> String {
-        let mut signed = Vec::with_capacity(CONTEXT.len() + timestamp.len() + 2 + body.len());
-        signed.extend_from_slice(CONTEXT.as_bytes());
-        signed.push(b'\n');
-        signed.extend_from_slice(timestamp.as_bytes());
-        signed.push(b'\n');
-        signed.extend_from_slice(body);
-        base64url(&self.0.sign(&signed).to_bytes())
-    }
-}
-
-impl fmt::Debug for CommandKey {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("CommandKey")
-            .field("public", &self.public_base64url())
-            .finish()
-    }
-}
 
 /// Where the product's door is: an `https://` origin, or `http://127.0.0.1:<port>` for a door on this machine.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -153,7 +119,7 @@ fn is_port(text: &str) -> bool {
 /// command, on a connection of its own, its moment read from the clock it was given.
 pub struct CommandProvider {
     door: String,
-    key: CommandKey,
+    key: RequestKey,
     agent: Agent,
     clock: Box<dyn Fn() -> At<OnController>>,
 }
@@ -169,12 +135,12 @@ impl fmt::Debug for CommandProvider {
 
 impl CommandProvider {
     /// Commands signed at the moment this machine's clock reads.
-    pub fn new(endpoint: Endpoint, key: CommandKey) -> Self {
+    pub fn new(endpoint: Endpoint, key: RequestKey) -> Self {
         Self::with_clock(endpoint, key, At::now)
     }
 
     /// Commands signed at the moment `clock` reads: the simulation's clock, or a fixture's moment.
-    pub fn with_clock(endpoint: Endpoint, key: CommandKey, clock: impl Fn() -> At<OnController> + 'static) -> Self {
+    pub fn with_clock(endpoint: Endpoint, key: RequestKey, clock: impl Fn() -> At<OnController> + 'static) -> Self {
         CommandProvider {
             door: format!("{}{DOOR_PATH}", endpoint.origin),
             key,
@@ -202,13 +168,13 @@ impl CommandProvider {
     /// Sends one signed command and says what came of it.
     fn exchange(&self, body: &[u8]) -> Reply {
         let timestamp = (self.clock)().ms().to_string();
-        let signature = self.key.sign(&timestamp, body);
+        let signature = self.key.sign(&WIRE, &timestamp, body);
         let sent = self
             .agent
             .post(&self.door)
             .header("content-type", "application/json")
-            .header(TIMESTAMP_HEADER, &timestamp)
-            .header(SIGNATURE_HEADER, &signature)
+            .header(WIRE.timestamp_header, &timestamp)
+            .header(WIRE.signature_header, &signature)
             .send(body);
         let mut response = match sent {
             Ok(response) => response,
@@ -258,7 +224,7 @@ impl Provider for CommandProvider {
 }
 
 /// How far the door's clock is from this provider's, the door's less this one's: a command's moment must be within a
-/// minute of the door's (`MOMENT_WINDOW_MS`, `lib/ops/command.ts`).
+/// minute of the door's (`MOMENT_WINDOW_MS`, `lib/ops/signature.ts`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Skew {
     /// Thirty seconds apart or less: a command signed now is well inside the door's minute.
@@ -482,22 +448,6 @@ fn agent() -> Agent {
         .user_agent(USER_AGENT)
         .build()
         .new_agent()
-}
-
-/// Base64url without padding, RFC 4648 section 5.
-fn base64url(bytes: &[u8]) -> String {
-    let mut text = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let group = chunk
-            .iter()
-            .enumerate()
-            .fold(0u32, |group, (at, byte)| group | u32::from(*byte) << (16 - 8 * at));
-        for digit in 0..=chunk.len() {
-            let index = (group >> (18 - 6 * digit)) & 0x3f;
-            text.push(char::from(BASE64URL[index as usize]));
-        }
-    }
-    text
 }
 
 #[cfg(test)]

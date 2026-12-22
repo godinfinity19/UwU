@@ -11,7 +11,8 @@ import type { HostingError, HostingProvider, HostingResult, ProviderServer, Serv
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase } from '@/test/fake-supabase';
 
-import { SIGNATURE_HEADER, signedBytes, TIMESTAMP_HEADER } from './command';
+import { HOSTING_WIRE } from './command';
+import { signedBytes } from './signature';
 
 /**
  * Rust Ops' hosting door at its boundary (ADR-190): a request in, a response out. An in-memory Supabase plays the
@@ -113,9 +114,9 @@ async function request(command: Record<string, unknown> | string, sent: Sent = {
   const bytes = new TextEncoder().encode(body);
   const timestamp = sent.timestamp ?? String(NOW);
   const signature =
-    sent.signature === undefined ? toBase64Url(new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, signing, signedBytes(timestamp, bytes)))) : sent.signature;
-  const headers = new Headers({ 'content-type': 'application/json', 'cf-connecting-ip': sent.address ?? '203.0.113.7', [TIMESTAMP_HEADER]: timestamp });
-  if (signature !== null) headers.set(SIGNATURE_HEADER, signature);
+    sent.signature === undefined ? toBase64Url(new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, signing, signedBytes(HOSTING_WIRE, timestamp, bytes)))) : sent.signature;
+  const headers = new Headers({ 'content-type': 'application/json', 'cf-connecting-ip': sent.address ?? '203.0.113.7', [HOSTING_WIRE.timestampHeader]: timestamp });
+  if (signature !== null) headers.set(HOSTING_WIRE.signatureHeader, signature);
   if (sent.length !== null) headers.set('content-length', sent.length ?? String(bytes.byteLength));
   return new Request(URL_OF_DOOR, { method: 'POST', headers, body: bytes });
 }
@@ -175,7 +176,7 @@ describe('the door, before a command is read', () => {
     const other = (await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])) as CryptoKeyPair;
     const body = JSON.stringify(create);
     const forged = toBase64Url(
-      new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, other.privateKey, signedBytes(String(NOW), new TextEncoder().encode(body)))),
+      new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, other.privateKey, signedBytes(HOSTING_WIRE, String(NOW), new TextEncoder().encode(body)))),
     );
     expect(await answered(request(create, { signature: forged }))).toMatchObject({ status: 401 });
     expect(await answered(request(create, { signature: null }))).toMatchObject({ status: 401 });
@@ -361,7 +362,7 @@ describe('what the door writes down', () => {
     const info = vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => void lines.push(args.join(' ')));
     try {
       const sent = await request(create);
-      const signature = sent.headers.get(SIGNATURE_HEADER) ?? '';
+      const signature = sent.headers.get(HOSTING_WIRE.signatureHeader) ?? '';
       await answerHostingCommand(sent, NOW);
       expect(lines).toEqual([`[ops.hosting] ${ALLOCATION}:3:create#1 accepted 9002`]);
       expect(lines.join('')).not.toContain(signature);

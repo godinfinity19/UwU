@@ -2,6 +2,9 @@ import { z } from 'zod';
 
 import type { ServerStatus } from '@/lib/hosting/port';
 
+import { parseBody } from './json-body';
+import type { SignedWire } from './signature';
+
 /**
  * ── Rust Ops' hosting command, the wire (ADR-190) ───────────────────────────
  *
@@ -11,16 +14,13 @@ import type { ServerStatus } from '@/lib/hosting/port';
  * other's tests red. Framework-free.
  */
 
-/** The purpose a command's signature covers ahead of its moment and body: a signature made for anything else commands nothing. */
-export const COMMAND_CONTEXT = 'uwu-ops-hosting/v1';
-/** The moment Rust Ops signed the command at, in milliseconds since the epoch, as digits. */
-export const TIMESTAMP_HEADER = 'x-uwu-ops-timestamp';
-/** Ed25519's 64 bytes over `signedBytes`, in base64url without padding. */
-export const SIGNATURE_HEADER = 'x-uwu-ops-signature';
+export const HOSTING_WIRE: SignedWire = {
+  context: 'uwu-ops-hosting/v1',
+  timestampHeader: 'x-uwu-ops-timestamp',
+  signatureHeader: 'x-uwu-ops-signature',
+};
 /** The largest command the door reads: a create is about 140 bytes. */
 export const COMMAND_MAX_BYTES = 2048;
-/** How far a command's moment may stand from the Worker's clock, either way. */
-export const MOMENT_WINDOW_MS = 60_000;
 /** The journal's own bound on a command's attempts (`0033`). */
 const MOST_ATTEMPTS = 20;
 
@@ -43,26 +43,8 @@ export type HostingCommand = z.infer<typeof commandSchema>;
 /** A command that orders or ends a server: it passes the receipt (`0035`) before the provider is called. */
 export type OrderCommand = Exclude<HostingCommand, { command: 'lookup' }>;
 
-/** The command a body holds, or null when it is not UTF-8, not JSON, or not exactly a version 1 command. */
-export function parseCommand(body: Uint8Array): HostingCommand | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
-  } catch {
-    return null;
-  }
-  const parsed = commandSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-/** The bytes a command's signature covers: its purpose, its moment as sent and its body as sent, the first two on lines of their own. */
-export function signedBytes(timestamp: string, body: Uint8Array): Uint8Array {
-  const head = new TextEncoder().encode(`${COMMAND_CONTEXT}\n${timestamp}\n`);
-  const bytes = new Uint8Array(head.byteLength + body.byteLength);
-  bytes.set(head);
-  bytes.set(body, head.byteLength);
-  return bytes;
-}
+/** The command a body holds, or null when it is not exactly a version 1 command. */
+export const parseCommand = (body: Uint8Array): HostingCommand | null => parseBody(commandSchema, body);
 
 /**
  * Why an order was refused with nothing done. The journal's: no live reservation for the intent (`unreserved`), or a

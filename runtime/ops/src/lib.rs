@@ -39,7 +39,7 @@ mod state;
 pub use authority::{apply, Authority, Cursor, Event, Export, Fact, HostSignal, Refusal, Stage};
 pub use clock::{At, OnController, OnJournal};
 #[cfg(feature = "command")]
-pub use command::{BadEndpoint, CommandKey, CommandProvider, Endpoint, Skew};
+pub use command::{BadEndpoint, CommandProvider, Endpoint, Skew};
 pub use fake::{FakeProvider, Faults, SplitMix64};
 pub use handover::{conduct, next, Awaited, Conducted, Conductor, HandoverStep, HandoverTick, Next, Waiting};
 pub use journal::{
@@ -60,3 +60,5 @@ pub use runner::{BadPace, Pace, Runner, Stepped, Stop, Tick};
 pub use state::{
     AllocationId, CommandKind, Desired, DesiredState, Generation, Intent, Observed, Outcome, Pending, ServerStatus,
 };
+#[cfg(feature = "command")]
+pub use uwu_protocol::RequestKey;

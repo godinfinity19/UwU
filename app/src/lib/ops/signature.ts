@@ -1,14 +1,29 @@
 import { fromBase64Url } from '@/lib/crypto/base64url';
-
-import { MOMENT_WINDOW_MS, SIGNATURE_HEADER, signedBytes, TIMESTAMP_HEADER } from './command';
+import { toHex } from '@/lib/crypto/hex';
 
 /**
- * ── The door's half of Rust Ops' signature (ADR-190) ────────────────────────
+ * ── A signed request, as our own programs send one (ADR-190, ADR-206) ───────
  *
- * The Worker holds Rust Ops' public key only: a command is read when Ed25519 verifies its signature over its purpose,
- * its moment and its bytes, and its moment stands within a minute of the Worker's clock. A replay inside that minute is
- * the receipt's to answer (`0035`). Web Crypto's Ed25519, on the Worker and in Node alike. Framework-free.
+ * The Worker holds a public key only: a request is read when Ed25519 verifies its signature over its purpose, its
+ * moment and its bytes, and its moment stands within a minute of the Worker's clock. A replay inside that minute is the
+ * database's to answer (`0035`, `0047`). Web Crypto's Ed25519, on the Worker and in Node alike. Framework-free.
  */
+
+/**
+ * What a door's requests are signed for and the headers they carry it in. Each door names its own, and every reader
+ * says which it means: a signature made for one opens no other.
+ */
+export type SignedWire = {
+  /** the purpose the signature covers, ahead of the moment and the body */
+  readonly context: string;
+  /** the moment it was signed at, in milliseconds since the epoch, as digits */
+  readonly timestampHeader: string;
+  /** Ed25519's 64 bytes over `signedBytes`, in base64url without padding */
+  readonly signatureHeader: string;
+};
+
+/** How far a request's moment may stand from the Worker's clock, either way. */
+export const MOMENT_WINDOW_MS = 60_000;
 
 /** Milliseconds since the epoch, as digits a number holds exactly. */
 const TIMESTAMP = /^\d{1,15}$/;
@@ -32,31 +47,42 @@ const SMALL_ORDER = [
 ];
 
 function isSmallOrder(raw: Uint8Array): boolean {
-  const hex = Array.from(raw, (byte, at) => (at === PUBLIC_KEY_BYTES - 1 ? byte & 0x7f : byte).toString(16).padStart(2, '0')).join('');
-  return SMALL_ORDER.includes(hex);
+  return SMALL_ORDER.includes(toHex(raw.map((byte, at) => (at === PUBLIC_KEY_BYTES - 1 ? byte & 0x7f : byte))));
 }
 
-/** Whether a command was signed: unsigned (no moment or signature to read), a signature the key did not make, or a moment out of the window. */
+/** The bytes a request's signature covers: its purpose, its moment as sent and its body as sent, the first two on lines of their own. */
+export function signedBytes(wire: SignedWire, timestamp: string, body: Uint8Array): Uint8Array {
+  const head = new TextEncoder().encode(`${wire.context}\n${timestamp}\n`);
+  const bytes = new Uint8Array(head.byteLength + body.byteLength);
+  bytes.set(head);
+  bytes.set(body, head.byteLength);
+  return bytes;
+}
+
+/** Whether a request was signed: unsigned (no moment or signature to read), a signature the key did not make, or a moment out of the window. */
 export type SignedCheck = { readonly ok: true } | { readonly ok: false; readonly why: 'unsigned' | 'signature' | 'moment' };
 
-/** Rust Ops' public key from its base64url text, or null for text that is not Ed25519's 32 bytes of a key no one can forge under. */
-export async function openCommandKey(text: string): Promise<CryptoKey | null> {
+/** A public key that can be checked against, and its 32 bytes in hex, which name it in the database. */
+export type PublicKey = { readonly verifying: CryptoKey; readonly hex: string };
+
+/** A public key from its base64url text, or null for text that is not Ed25519's 32 bytes of a key no one can forge under. */
+export async function openPublicKey(text: string): Promise<PublicKey | null> {
   const raw = fromBase64Url(text);
   if (!raw || raw.byteLength !== PUBLIC_KEY_BYTES || isSmallOrder(raw)) return null;
   try {
-    return await crypto.subtle.importKey('raw', new Uint8Array(raw), { name: 'Ed25519' }, false, ['verify']);
+    return { verifying: await crypto.subtle.importKey('raw', new Uint8Array(raw), { name: 'Ed25519' }, false, ['verify']), hex: toHex(raw) };
   } catch {
     // 32 bytes that are no point on the curve
     return null;
   }
 }
 
-/** Whether `body` came signed by `key`, with the moment and signature its headers carry, within a minute of `nowMs`. */
-export async function checkSigned(key: CryptoKey, headers: Headers, body: Uint8Array, nowMs: number): Promise<SignedCheck> {
-  const timestamp = headers.get(TIMESTAMP_HEADER) ?? '';
-  const signature = fromBase64Url(headers.get(SIGNATURE_HEADER) ?? '');
+/** Whether `body` came signed by `key` for `wire`, with the moment and signature its headers carry, within a minute of `nowMs`. */
+export async function checkSigned(wire: SignedWire, key: PublicKey, headers: Headers, body: Uint8Array, nowMs: number): Promise<SignedCheck> {
+  const timestamp = headers.get(wire.timestampHeader) ?? '';
+  const signature = fromBase64Url(headers.get(wire.signatureHeader) ?? '');
   if (!TIMESTAMP.test(timestamp) || signature?.byteLength !== SIGNATURE_BYTES) return { ok: false, why: 'unsigned' };
-  const intact = await crypto.subtle.verify({ name: 'Ed25519' }, key, new Uint8Array(signature), signedBytes(timestamp, body));
+  const intact = await crypto.subtle.verify({ name: 'Ed25519' }, key.verifying, new Uint8Array(signature), signedBytes(wire, timestamp, body));
   if (!intact) return { ok: false, why: 'signature' };
   return Math.abs(nowMs - Number(timestamp)) <= MOMENT_WINDOW_MS ? { ok: true } : { ok: false, why: 'moment' };
 }

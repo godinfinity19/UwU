@@ -7,8 +7,10 @@ use std::io::{self, Read};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use uwu_protocol::RequestKey;
+
 use crate::clock::{At, OnController};
-use crate::command::{CommandKey, Endpoint};
+use crate::command::Endpoint;
 use crate::journal::Holder;
 use crate::password::JournalPassword;
 
@@ -36,7 +38,7 @@ pub struct Config {
     pub journal_root: Option<Vec<u8>>,
     pub journal_password: Option<JournalPassword>,
     pub door: Endpoint,
-    pub key: CommandKey,
+    pub key: RequestKey,
 }
 
 /// A setting or secret the program will not run with: its name, and what it should hold. Never its value.
@@ -136,7 +138,7 @@ fn read_root(path: &Path) -> Result<Vec<u8>, ConfigRefused> {
 }
 
 /// The command key in a file: the Ed25519 seed as 64 hex digits, then at most one line end, in a secret file.
-pub fn read_command_key(path: &Path) -> Result<CommandKey, ConfigRefused> {
+pub fn read_command_key(path: &Path) -> Result<RequestKey, ConfigRefused> {
     let bytes = read_secret(path, KEY_FILE)?.ok_or(refused(
         KEY_FILE,
         "the service manager handed no command key (LoadCredentialEncrypted=command-key)",
@@ -145,7 +147,7 @@ pub fn read_command_key(path: &Path) -> Result<CommandKey, ConfigRefused> {
         KEY_FILE,
         "the command key is the Ed25519 seed as 64 hex digits, then at most one line end",
     ))?;
-    Ok(CommandKey::from_seed(seed))
+    Ok(RequestKey::from_seed(seed))
 }
 
 /// The journal's password, without the one line end a file written by hand ends in; none when no file was handed.
