@@ -187,7 +187,8 @@ describe('work under way on a server', () => {
 
     expect(reports()).toEqual([drained(FIRST, 1)]);
     expect(state.troubles).toHaveLength(1);
-    expect(state.troubles[0]?.slice(0, 3)).toEqual(['ops.handover', expect.stringContaining(FIRST), 'warning']);
+    // the journal takes this word once for each server, so the tracker is told every time
+    expect(state.troubles[0]).toEqual(['ops.handover', expect.stringContaining(FIRST), 'warning', { step: 'review' }, { everyTime: true }]);
   });
 });
 

@@ -110,7 +110,7 @@ async function conclude(server: Draining, unknown: number): Promise<Outcome> {
   if (heard !== 'written') return 'moved';
   if (unknown > 0) {
     const line = `[ops] server ${server.server_id} is drained with ${unknown} effects nobody knows, and waits for a person at revision ${server.revision}`;
-    reportServerTrouble('ops.handover', line, 'warning', { step: 'review' });
+    reportServerTrouble('ops.handover', line, 'warning', { step: 'review' }, { everyTime: true });
   }
   return 'drained';
 }

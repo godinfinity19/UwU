@@ -47,6 +47,18 @@ describe("the server's trouble, told to the tracker", () => {
     expect(sdk.captureMessage).toHaveBeenLastCalledWith(UNANSWERED, expect.objectContaining({ extra: { quieted: 39 } }))
   })
 
+  it('tells what its caller hears of only once every time, and leaves the kind’s ten minutes as they were', async () => {
+    const server = await freshServer()
+    const missing = (host: string, options: { everyTime?: true; now: number }) =>
+      server.reportServerTrouble('ops.agent', `[ops.agent] no agent ever came in from ${host}`, 'error', { why: 'missing' }, options)
+    for (const [n, host] of ['a', 'b', 'c'].entries()) missing(host, { everyTime: true, now: AT + n * 60_000 })
+    expect(sdk.captureMessage.mock.calls.map(([line]) => line)).toEqual(['a', 'b', 'c'].map((host) => `[ops.agent] no agent ever came in from ${host}`))
+
+    missing('d', { now: AT + 180_000 })
+    missing('e', { now: AT + 240_000 })
+    expect(sdk.captureMessage).toHaveBeenCalledTimes(4)
+  })
+
   it('tells another kind at once: another site, or the same site with other tags', async () => {
     const server = await freshServer()
     server.reportServerTrouble('supabase.unanswered', UNANSWERED, 'warning', { method: 'PATCH' }, { now: AT })
