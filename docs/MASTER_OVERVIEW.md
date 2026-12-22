@@ -130,7 +130,9 @@ runtime/                   Rust (ADR-178), one workspace, `npm run runtime:test`
                            ADR-191; the program `uwu-ops` that runs it and the handovers, its settings from the environment and its two
                            secrets from systemd, with its unit and the owner's SCRAM verifier script in ops/deploy/,
                            ADR-192); agent/ is Rust Agent on a customer's server (signed releases opened from their
-                           signed bytes, allowlisted steps, never one older than the last it began, ADR-183/186). Neither runs
+                           signed bytes, applied through `Home::apply` from an artifact kept on its own disk, resumed
+                           after a reboot, taken back when the host does not answer, never one older than the last it
+                           began, ADR-183/186; the machine is the port `Host`, its adapter not written). Neither runs
                            anywhere yet.
                            deny.toml is cargo-deny's configuration; a push of a branch that changed runtime/ runs it
 .agents/skills/            anthropic-batch/ — retired by ADR-160 (no batch API is used); its files leave at the owner's word

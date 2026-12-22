@@ -187,6 +187,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **Rust Agent applies a signed release from its first byte to its health check** (`W-221` (هـ، و، ز), ADR-183 amended).
+  It installs from the bytes it checked, on its own disk; goes on where a reboot left it, at any moment; takes back a
+  release that does not answer or takes the host down three times; and no longer lets a failed first release block the
+  one that fixes it. It runs on no server yet: the part that touches systemd or Docker is not written.
 - **A push runs the deploy's own tests (`W-261` → `CL-239`, ADR-128 amended).** When a branch touched a Wrangler file,
   `app/scripts/` or the packages, `scripts/source-check.mjs` runs `npm run deploy:test` on `app/` as HEAD holds it, in
   1.2 seconds; on the commit before `BUG-67`'s fix it stops the push with that defect's own words.

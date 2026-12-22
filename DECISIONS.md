@@ -2824,6 +2824,31 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - The signer owes one thing: the next number, once. It is not built, and a number given twice is caught on the host.
   - The format is still `uwu-release 1`: no manifest was ever signed for a server, so it changed in place. 5 tests; ten
     guards broken one at a time, all ten red.
+- Amended 2026-12-22: **the agent carries a release out, on any machine behind one port** (`W-221` (e), (f), (g);
+  `8ea84d0`). `Home::apply(verified, artifact, hasher, host)` loops on `next_step` until nothing more is to be done.
+  `Host` is the machine: its clock, `run(action, artifact)` and `is_healthy`. What this changes above:
+  - **The bytes installed are the bytes checked.** The artifact is digested as it is written into the agent's own home,
+    and read again from there before anything is installed from it, going back included. So `verify` answers only
+    whether a release is for this host, `verify_to_resume` is gone, and the time to begin is judged by `next_step`,
+    asked again once the artifact is kept: a download that outlived the release's day is not begun.
+  - **The manifest signs the artifact's size**, and no more than that is ever read: the endless data attack of The Update
+    Framework (`tuf-spec.md`, "Goals to protect against specific attacks", read on 2026-12-22).
+  - **A try is written before it is made** (`Tried`, three at most), the way an A/B update counts its boots: a release
+    that takes the host down never says it failed, so what counts it is the line the crash could not erase.
+  - **Going back ends only once the host answers**, and is tried three times too. An unhealthy release with nothing
+    before it, or one that could not be taken back, is `Stuck`: it rests, and a newer release may begin. Before, its own
+    fix waited behind it for ever.
+  - **A release names the healthy one it replaces as its way back, or none**; one that names another is not begun
+    (`NoWayBack`), because the only release kept on the disk to go back to is that one. Two releases at most are kept.
+  - **The agent's home is refused unless it is its own directory, closed to everybody else, and not a link**
+    (`Home::open`). Nothing is repaired there: whoever left it open may have changed what is in it.
+  - **The journal keeps the artifact's digest**, so one number given to two builds is a person's.
+  - Rejected: a file lock for one agent at a time (`File::lock` needs Rust 1.89 and the workspace is held to 1.87; the
+    service manager runs one); repairing a home's mode; asking the network again for a release half applied (its
+    manifest and signature are kept beside the artifact, `half_applied`).
+  - The library came before its tests, against the rule (`ME-314`). 64 tests in the crate; 56 guards broken one at a
+    time: 54 red at once, one after a test it lacked was written, and one removed because nothing needed it.
+  - Not built: the machine itself (systemd or Docker), and what stands in `W-221`.
 
 
 ## ADR-184: Rights are a fold over grant events, and a grant never touches a server

@@ -22160,3 +22160,79 @@ entries:
       wrangler dev --local on a build of 510022d's room and gateway; 16 asks at once under 12, then 12 and 4 refused, then
       429 after the restart. The SQL suites were not run: no SQL changed.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · Rust Agent applies a release from its first byte to its health check
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The agent carries a release out itself, through Home::apply on a machine behind the Host port, and the artifact is
+      digested while it is written to the agent's own disk (ADR-183 amended).
+    why: >-
+      A digest checked on one read and an install made from another leaves a gap somebody on the host can use. One
+      private copy, checked as it is made and read again before each install, leaves none, and it also lets a reboot
+      finish the release with no network.
+    evidence: >-
+      8ea84d0; runtime/agent/src/home.rs and releases.rs; ISSUES W-221.
+  - kind: decision
+    what: >-
+      A try is written in the journal before it is made, and a step is tried three times.
+    why: >-
+      A release that takes the host down never reports a failure, so counting failures counts nothing. A line written
+      first survives the crash and is what an A/B update's boot counter does.
+    evidence: >-
+      runtime/agent/tests/apply.rs, takes_a_release_back_once_a_step_was_tried_three_times_however_the_tries_ended.
+  - kind: decision
+    what: >-
+      A release that failed with nothing to go back to is stuck, and a newer one may begin after it.
+    why: >-
+      Waiting for a person made the fix wait behind the failure, and there was no line a person could write to end it but
+      by editing the journal by hand.
+    evidence: >-
+      ISSUES W-221, what was (ز); runtime/agent/tests/apply.rs,
+      begins_the_fix_for_a_release_that_failed_with_nothing_to_go_back_to.
+  - kind: rejected
+    what: >-
+      Holding one agent at a time with a file lock.
+    why: >-
+      The standard library's lock came in Rust 1.89 and the workspace is held to 1.87; a crate for it is not approved,
+      and the service manager already runs one instance of a unit.
+    evidence: >-
+      runtime/Cargo.toml, rust-version; ISSUES W-221.
+  - kind: rejected
+    what: >-
+      The real machine adapter in the same change.
+    why: >-
+      Whether it drives systemd or Docker depends on how a managed server's stack is run, which nobody has settled; the
+      port is small enough to wait.
+    evidence: >-
+      runtime/agent/src/home.rs, Host.
+  - kind: deviation
+    what: >-
+      The library was written before its tests, where the rule is a failing test first.
+    why: >-
+      The shape looked settled after the design, so it was typed in one go. The tests written afterwards found three
+      defects in it and one line nothing needed.
+    evidence: >-
+      ISSUES ME-314.
+  - kind: mistake
+    what: >-
+      Three defects stood in that code until its tests were written. Half a journal line left by a full disk was glued
+      to the next one and stopped the agent for good; going back was recorded as done without asking the host; and it
+      installed the older artifact without reading it again.
+    why: >-
+      Each is a failure path, and a failure path that no test asked for is one nobody thought of while writing.
+    evidence: >-
+      ISSUES ME-314; each was seen red in runtime/agent/tests/apply.rs before its fix.
+  - kind: measurement
+    what: >-
+      64 tests in the crate pass. Of 56 guards broken one at a time, 54 were red at once, one was red after a test it
+      lacked was written, and one was removed because nothing needed it. The power was cut before and after every call to
+      the machine, twice in a run, and the journal was cut at every byte.
+    why: >-
+      A reboot in the middle is the case this program exists for, so it is tried at every point and not at a chosen one.
+      No test can cut the power under the disk itself, so the sync lines are held by review.
+    evidence: >-
+      runtime/agent/tests/apply.rs; the guards were broken in a copy of runtime/ outside the tree.
+```
