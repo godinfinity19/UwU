@@ -330,6 +330,67 @@ describe('an order', () => {
   });
 });
 
+describe('the host of a new server', () => {
+  const TOKEN = 'a1'.repeat(32);
+  const opens = (row: { verdict: string; token: string | null }): void => void (state.db.functions.ops_agent_open = () => ({ data: [row], error: null }));
+  const called = (): string[] => state.db.calls.map((call) => call.fn);
+
+  beforeEach(() => {
+    vi.stubEnv('OPS_AGENT_DOOR', '1');
+    vi.stubEnv('DASHBOARD_URL', 'https://dashboard.example.test');
+    opens({ verdict: 'opened', token: TOKEN });
+  });
+
+  it('is prepared with a token of its own, opened for the order’s generation once nothing is found under its name', async () => {
+    state.provider.findServer.mockImplementation(() => (expect(called()).toEqual(['ops_dispatch_once']), ok<ServerByName>({ kind: 'none' })));
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'accepted', reference: '9002' } });
+    expect(called()).toEqual(['ops_dispatch_once', 'ops_agent_open']);
+    expect(state.db.calls[1]?.args).toMatchObject({ p_server: ALLOCATION, p_generation: 3 });
+    const cloudInit = state.provider.createServer.mock.calls[0]?.[0].cloudInit;
+    expect(cloudInit).toContain(TOKEN);
+    expect(cloudInit).toContain('https://dashboard.example.test');
+  });
+
+  // the token rides with the server the earlier order made: another would end it
+  it('keeps the token its server came with when the order is found already made, and a cancel opens none', async () => {
+    state.provider.findServer.mockReturnValue(ok({ kind: 'one', server: { providerId: '7001', status: 'running', ipv4: null, endsOn: null } }));
+    await answered(request(create));
+    await answered(request(cancel));
+    expect(called()).toEqual(['ops_dispatch_once', 'ops_dispatch_once']);
+  });
+
+  it('is not ordered when no token was opened for it, and the order is refused with nothing done', async () => {
+    opens({ verdict: 'held', token: null });
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'held' } });
+    opens({ verdict: 'stale', token: null });
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'stale' } });
+    expect(state.troubles).toEqual([]);
+    state.db.functions.ops_agent_open = () => ({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } });
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'unread' } });
+    vi.stubEnv('DASHBOARD_URL', 'http://localhost:3000');
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'agent-unset' } });
+    expect(state.provider.createServer).not.toHaveBeenCalled();
+    expect(state.troubles.map(([, , , tags]) => tags)).toEqual(['unread', 'agent-unset'].map((why) => ({ command: 'create', answer: 'refused', why })));
+  });
+
+  it('is named in no line with its token, though the provider repeats what it was sent', async () => {
+    const lines: string[] = [];
+    const info = vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => void lines.push(args.join(' ')));
+    try {
+      await answered(request(create));
+      state.provider.createServer.mockImplementation((server) =>
+        Promise.resolve({ ok: false, error: { kind: 'unknown', detail: `not a userData: ${server.cloudInit ?? ''}` } }),
+      );
+      expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'unknown' } });
+    } finally {
+      info.mockRestore();
+    }
+    expect(state.troubles).toHaveLength(1);
+    expect(JSON.stringify([lines, state.troubles])).toContain('not a userData');
+    expect(JSON.stringify([lines, state.troubles])).not.toContain(TOKEN);
+  });
+});
+
 describe('a cancel', () => {
   it('ends the server the journal’s accepted order names, and says so with its reference', async () => {
     state.db.tables.ops_intents!.unshift({ id: 39, org_id: ORG, server_id: ALLOCATION, generation: 1, kind: 'create', attempt: 1, outcome: 'refused', provider_ref: null });

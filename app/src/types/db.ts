@@ -529,6 +529,11 @@ export type Database = {
         Args: { p_server: string; p_org: string; p_seen: number; p_by: string; p_starts: string[] }
         Returns: OpsReviewVerdict
       }
+      /** a one-use token for the next host of a server, said this once, or why there is none — see 0047 */
+      ops_agent_open: {
+        Args: { p_server: string; p_generation: number; p_minutes: number }
+        Returns: { verdict: 'opened' | 'stale' | 'held' | 'unadopted'; token: string | null }[]
+      }
       /** the host that brings a server's token let in by its public key, both in hex, or why not — see 0047 */
       ops_agent_enroll: {
         Args: { p_server: string; p_token: string; p_key: string }

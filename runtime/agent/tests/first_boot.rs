@@ -1,0 +1,60 @@
+//! What a host reads of its server's first boot (ADR-206), held to the document the product writes there: the fixture
+//! is `tests/contract/first-boot`, which `app/src/lib/ops/first-boot.test.ts` reads too.
+
+use serde_json::Value;
+use uwu_agent::{Ask, Malformed, Prepared, RequestKey};
+
+const FIXTURE: &str = include_str!("contract/first-boot/prepared.json");
+
+fn fixture() -> Value {
+    serde_json::from_str(FIXTURE).unwrap_or_else(|error| panic!("a fixture that is not JSON: {error}"))
+}
+
+fn text<'v>(value: &'v Value, field: &str) -> &'v str {
+    value[field]
+        .as_str()
+        .unwrap_or_else(|| panic!("{field} is not text in {value}"))
+}
+
+/// The one file the product's document has the provider write.
+fn written(fixture: &Value) -> String {
+    let document = text(fixture, "document");
+    let config = document
+        .strip_prefix("#cloud-config\n")
+        .unwrap_or_else(|| panic!("not a cloud-config: {document}"));
+    let config: Value = serde_json::from_str(config).unwrap_or_else(|error| panic!("{error}"));
+    let files = config["write_files"].as_array().map_or(&[][..], Vec::as_slice);
+    assert_eq!(files.len(), 1);
+    text(&files[0], "content").to_owned()
+}
+
+#[test]
+fn a_host_reads_what_the_product_wrote_for_it() {
+    let fixture = fixture();
+    let given = &fixture["given"];
+
+    let prepared = Prepared::read(written(&fixture).as_bytes()).unwrap_or_else(|_| panic!("not read"));
+
+    assert_eq!(prepared.server.as_str(), text(given, "server"));
+    assert_eq!(prepared.door.origin(), text(given, "door"));
+    // the token is shown to nobody but the door, in the ask that brings it
+    let asked = Ask::Enroll {
+        server: &prepared.server,
+        token: &prepared.token,
+    }
+    .signed(&RequestKey::from_seed([7; 32]), 1_766_300_000_000);
+    let body: Value = serde_json::from_slice(&asked.body).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(text(&body, "token"), text(given, "token"));
+    assert!(!format!("{prepared:?}").contains(text(given, "token")));
+}
+
+#[test]
+fn a_file_that_is_not_exactly_the_product_s_prepares_no_host() {
+    let fixture = fixture();
+    let refused = fixture["refused"].as_array().map_or(&[][..], Vec::as_slice);
+    assert!(refused.len() >= 13);
+    for case in refused {
+        let read = Prepared::read(text(case, "content").as_bytes());
+        assert!(matches!(read, Err(Malformed)), "{}: {read:?}", text(case, "name"));
+    }
+}

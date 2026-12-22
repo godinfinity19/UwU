@@ -12,6 +12,7 @@ import { IDEMPOTENT } from '@/lib/supabase/fetch';
 
 import { COMMAND_MAX_BYTES, HOSTING_WIRE, LOOKUP_ANSWERS, ORDER_ANSWERS, parseCommand, type OrderCommand, type Refusal } from './command';
 import { answered, failed, note, readKnock, shut, type DoorBounds } from './door';
+import { hideTokens, prepareHost } from './first-boot';
 import { checkSigned, openPublicKey, type PublicKey } from './signature';
 
 /**
@@ -39,7 +40,7 @@ const BOUNDS: DoorBounds = {
   limiter: UPLOAD_LIMITER,
 };
 /** The journal's ordinary races: no trouble to tell when an order loses one. */
-const QUIET: ReadonlySet<Refusal> = new Set(['stale', 'unreserved']);
+const QUIET: ReadonlySet<Refusal> = new Set(['stale', 'unreserved', 'held']);
 
 /** Why an order's answer is unknown: its receipt was not read, it came twice, the provider holds two, or it may have acted. */
 type Unknown = 'receipt' | 'repeat' | 'several' | 'provider';
@@ -57,7 +58,7 @@ const unknown = (why: Unknown, detail?: string): Outcome => ({ answer: 'unknown'
 
 /** The name a server is ordered under at the provider: its allocation's, so an order whose answer was lost is found by it. */
 const nameOf = (allocation: string): string => `uwu-${allocation}`;
-const detailOf = (error: HostingError): string => ('detail' in error ? error.detail : error.kind);
+const detailOf = (error: HostingError): string => ('detail' in error ? hideTokens(error.detail) : error.kind);
 /** Why the provider did nothing: it was not heard or not understood (`provider-unreachable`), or it said no. */
 const refusalOf = (error: HostingError): Refusal =>
   error.kind === 'unreachable' || error.kind === 'malformed' || error.kind === 'unknown' ? 'provider-unreachable' : 'provider-refused';
@@ -186,18 +187,23 @@ async function carry(command: OrderCommand, org: string): Promise<Outcome> {
   if (!record.ok) return refused(record.why);
   const provider = providerFor(record.value);
   if (!provider.ok) return refused(provider.why);
-  return command.command === 'create' ? create(provider.value, record.value, command.allocation) : cancel(provider.value, org, command.allocation);
+  return command.command === 'create' ? create(provider.value, record.value, command) : cancel(provider.value, org, command.allocation);
 }
 
-/** A create looks first: a server already named for the allocation is the order, and two are a person's to settle. */
-async function create(provider: HostingProvider, record: ServerRecord, allocation: string): Promise<Outcome> {
+/**
+ * A create looks first: a server already named for the allocation is the order, with the host it was prepared for, and
+ * two are a person's to settle. Only a server about to be ordered has its host prepared, and nothing is ordered without.
+ */
+async function create(provider: HostingProvider, record: ServerRecord, { allocation, generation }: OrderCommand): Promise<Outcome> {
   if (!record.plan || !record.region) return refused('incomplete');
   const name = nameOf(allocation);
   const found = await provider.findServer(name);
   if (!found.ok) return refused(refusalOf(found.error), detailOf(found.error));
   if (found.value.kind === 'one') return accepted(found.value.server.providerId);
   if (found.value.kind === 'several') return unknown('several');
-  const made = await provider.createServer({ productId: record.plan, region: record.region, name });
+  const host = await prepareHost(allocation, generation);
+  if (!host.ok) return refused(host.why, host.detail);
+  const made = await provider.createServer({ productId: record.plan, region: record.region, name, ...host.data });
   return made.ok ? accepted(made.value.providerId) : wrote(made.error);
 }
 
@@ -210,7 +216,7 @@ async function cancel(provider: HostingProvider, org: string, allocation: string
 }
 
 /** A write the provider did not finish: unknown when it may have acted (the port's own word), refused otherwise. */
-const wrote = (error: HostingError): Outcome => (error.kind === 'unknown' ? unknown('provider', error.detail) : refused(refusalOf(error), detailOf(error)));
+const wrote = (error: HostingError): Outcome => (error.kind === 'unknown' ? unknown('provider', detailOf(error)) : refused(refusalOf(error), detailOf(error)));
 
 /** The provider's reference of the server the journal's accepted create made for the allocation, in its organisation. */
 async function orderedServer(org: string, allocation: string): Promise<Held<string>> {

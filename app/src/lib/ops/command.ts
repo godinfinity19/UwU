@@ -50,8 +50,9 @@ export const parseCommand = (body: Uint8Array): HostingCommand | null => parseBo
  * Why an order was refused with nothing done. The journal's: no live reservation for the intent (`unreserved`), or a
  * generation that moved on (`stale`). The record's: no managed server (`no-server`), one without a product or region
  * (`incomplete`), a provider no adapter serves (`provider-unknown`), nothing ordered to end (`not-ordered`), or a read
- * that failed (`unread`). The provider's: no credentials (`provider-unset`), a refusal (`provider-refused`), or no
- * answer before anything was sent (`provider-unreachable`).
+ * that failed (`unread`). The new host's: the server is on its way to its customer (`held`), or this deployment has no
+ * https address to give its agent (`agent-unset`). The provider's: no credentials (`provider-unset`), a refusal
+ * (`provider-refused`), or no answer before anything was sent (`provider-unreachable`).
  */
 export type Refusal =
   | 'unreserved'
@@ -61,6 +62,8 @@ export type Refusal =
   | 'provider-unknown'
   | 'not-ordered'
   | 'unread'
+  | 'held'
+  | 'agent-unset'
   | 'provider-unset'
   | 'provider-refused'
   | 'provider-unreachable';

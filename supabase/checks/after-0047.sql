@@ -8,7 +8,7 @@ with agents (tbl) as (
   select to_regclass('public.ops_agents')
 ), called (fn, by_whom) as (
   values
-    (to_regprocedure('public.ops_agent_open(uuid, bigint, integer)'), 'uwu_ops'),
+    (to_regprocedure('public.ops_agent_open(uuid, bigint, integer)'), 'service_role'),
     (to_regprocedure('public.ops_agent_end(uuid)'), 'uwu_ops'),
     (to_regprocedure('public.ops_agent_enroll(uuid, text, text)'), 'service_role'),
     (to_regprocedure('public.ops_agent_standing(text)'), 'service_role'),
@@ -38,7 +38,7 @@ select
   (select n = 5 and owned from doors)
     as "every door runs as its owner",
   (select n = 5 and alone from doors)
-    as "Rust Ops opens and ends, the server lets in and asks",
+    as "the server opens and lets in, Rust Ops ends",
   coalesce((select
       has_table_privilege('service_role', tbl, 'SELECT')
       and not has_table_privilege('service_role', tbl, 'INSERT,UPDATE,DELETE,TRUNCATE')

@@ -1,0 +1,63 @@
+{
+  "about": "What a server is prepared with at its first boot (ADR-206): the product writes `document` for `given` as the provider's first-boot data, whose one file is what the agent reads. Each refused content is a file the agent takes nothing from.",
+  "given": {
+    "server": "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13",
+    "token": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "door": "https://dashboard.example.test"
+  },
+  "document": "#cloud-config\n{\"write_files\":[{\"path\":\"/etc/uwu-agent/enrollment.json\",\"owner\":\"root:root\",\"permissions\":\"0600\",\"content\":\"{\\\"v\\\":1,\\\"server\\\":\\\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\\\",\\\"token\\\":\\\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\\\",\\\"door\\\":\\\"https://dashboard.example.test\\\"}\"}]}\n",
+  "refused": [
+    {
+      "name": "version-2",
+      "content": "{\"v\":2,\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"token\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"door\":\"https://dashboard.example.test\"}"
+    },
+    {
+      "name": "no-version",
+      "content": "{\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"token\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"door\":\"https://dashboard.example.test\"}"
+    },
+    {
+      "name": "unknown-field",
+      "content": "{\"v\":1,\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"token\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"door\":\"https://dashboard.example.test\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}"
+    },
+    {
+      "name": "no-token",
+      "content": "{\"v\":1,\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"door\":\"https://dashboard.example.test\"}"
+    },
+    {
+      "name": "short-token",
+      "content": "{\"v\":1,\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"token\":\"a1\",\"door\":\"https://dashboard.example.test\"}"
+    },
+    {
+      "name": "token-in-capitals",
+      "content": "{\"v\":1,\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"token\":\"A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1\",\"door\":\"https://dashboard.example.test\"}"
+    },
+    {
+      "name": "not-a-server",
+      "content": "{\"v\":1,\"server\":\"customer-zero\",\"token\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"door\":\"https://dashboard.example.test\"}"
+    },
+    {
+      "name": "no-door",
+      "content": "{\"v\":1,\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"token\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\"}"
+    },
+    {
+      "name": "door-in-the-clear",
+      "content": "{\"v\":1,\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"token\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"door\":\"http://dashboard.example.test\"}"
+    },
+    {
+      "name": "door-with-a-path",
+      "content": "{\"v\":1,\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"token\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"door\":\"https://dashboard.example.test/api\"}"
+    },
+    {
+      "name": "door-with-a-user",
+      "content": "{\"v\":1,\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"token\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"door\":\"https://dashboard.example.test@203.0.113.9\"}"
+    },
+    {
+      "name": "empty",
+      "content": ""
+    },
+    {
+      "name": "not-json",
+      "content": "server=6f1d3c2a"
+    }
+  ]
+}

@@ -4,8 +4,9 @@
 -- The agent on a customer's server asks the product what the server should run, so the product must know that the one
 -- asking is the host it prepared, and must stop knowing it the moment the server is its customer's. One row here is one
 -- admission, from the token that opens it to the host it let in and the end of it:
---   · `ops_agent_open` gives Rust Ops a token for one server under one generation, good for a day at most, and keeps
---     only its digest. The token rides to the host with the provider's own first-boot data; a new one ends the last;
+--   · `ops_agent_open` gives the product's server a token for one server under one generation, good for a day at most,
+--     and keeps only its digest. The token rides to the host with the provider's own first-boot data, in the order the
+--     hosting door sends; a new one ends the last;
 --   · `ops_agent_enroll` lets in the host that brings it, by a public key the host made itself: no secret of the
 --     host's is ever sent. A token lets one key in, once, only while the company alone holds the host. The same key
 --     asking again is answered again, since its first answer may have been lost, and any other finds the token spent;
@@ -16,7 +17,7 @@
 --     key that ended is never let in again, on this server or another.
 -- The digest is no use as a token: the door that enrolls takes the token itself.
 --
--- Expand only: a table, five functions and a trigger. Nothing calls them until Rust Ops opens an admission.
+-- Expand only: a table, five functions and a trigger. Nothing calls them while `OPS_AGENT_DOOR` is unset.
 -- Undo:
 --   drop trigger trg_ops_agents_end on public.ops_allocations;
 --   drop function public.ops_agents_end_with_authority(); drop function public.ops_agent_standing(text);
@@ -112,7 +113,7 @@ create trigger trg_ops_agents_end
   when (new.stage = 'customer_setup' and old.stage = 'sealed')
   execute function public.ops_agents_end_with_authority();
 
--- ── Rust Ops opens it ────────────────────────────────────────────────────────────
+-- ── the server opens it ──────────────────────────────────────────────────────────
 
 -- A token for the next host of a server, under the generation the caller saw: `opened` with the token, said this once,
 -- or none and why: `stale` (the generation moved), `held` (the server is its customer's, or on its way there) or
@@ -232,11 +233,9 @@ revoke execute on function
   public.ops_agent_standing(text)
 from public, anon, authenticated, service_role, uwu_ops;
 
+grant execute on function public.ops_agent_end(uuid) to uwu_ops;
 grant execute on function
   public.ops_agent_open(uuid, bigint, integer),
-  public.ops_agent_end(uuid)
-to uwu_ops;
-grant execute on function
   public.ops_agent_enroll(uuid, text, text),
   public.ops_agent_standing(text)
 to service_role;

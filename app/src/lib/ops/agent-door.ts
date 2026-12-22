@@ -15,7 +15,7 @@ import { checkSigned, openPublicKey } from './signature';
 /**
  * ── The door a managed server's agent asks at (ADR-206) ─────────────────────
  *
- * A host is let in by the token Rust Ops opened for its server (`0047`) and known afterwards by the key it made
+ * A host is let in by the token its server was ordered with (`first-boot.ts`) and known afterwards by the key it made
  * itself. An ask is signed by the very key it names, within the minute, before the database is asked anything; the
  * database alone decides, and the agent hears one of three words. A database that cannot be read is a 503, since a
  * host refused stops asking.

@@ -14,8 +14,8 @@
 //! release already begun is never begun (`Sequence`).
 //!
 //! Which server and generation the host is under it hears from the product (ADR-206): it is let in once, by the token
-//! its server was prepared with, and known afterwards by a key it made itself (`Home::identity`), which signs every
-//! `Ask`. A customer's own server has no agent, so a host the product refuses asks nothing more.
+//! its server was prepared with (`Prepared`), and known afterwards by a key it made itself (`Home::identity`), which
+//! signs every `Ask`. A customer's own server has no agent, so a host the product refuses asks nothing more.
 //!
 //! The machine itself is a port (`Host`), and its adapter is not written yet (ISSUES `W-221`).
 //!
@@ -28,6 +28,7 @@ mod file_journal;
 mod home;
 mod identity;
 mod install;
+mod prepared;
 mod release;
 mod releases;
 mod standing;
@@ -39,10 +40,11 @@ pub use file_journal::JournalError;
 pub use home::{Halt, Home, HomeError, Host};
 pub use identity::IdentityError;
 pub use install::{next_step, Next, Verdict, Work};
+pub use prepared::Prepared;
 pub use release::{
     Action, Compat, Component, Digest, Generation, Malformed, Manifest, ReleaseId, Sequence, ServerId, Signature,
     Version,
 };
 pub use standing::{Begun, Entry};
-pub use uwu_protocol::RequestKey;
+pub use uwu_protocol::{Endpoint, RequestKey};
 pub use verify::{open, verify, Hasher, HostFacts, Refusal, Verified, Verifier};

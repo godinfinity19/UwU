@@ -249,7 +249,8 @@ export function isStartFenceOn(): boolean {
 
 /**
  * Whether the door a managed server's agent asks at is open (ADR-206), `OPS_AGENT_DOOR`: a 404 unless it is `1`, since
- * the hosts it knows live in migration 0047 and none is prepared before Rust Ops runs.
+ * the hosts it knows live in migration 0047. An order of a server reads this switch too: a host is prepared to ask only
+ * while somebody would answer it.
  */
 export function isAgentDoorOpen(): boolean {
   return process.env.OPS_AGENT_DOOR === '1'

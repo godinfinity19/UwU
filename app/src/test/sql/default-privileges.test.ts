@@ -40,8 +40,8 @@ const LET_GO_THROUGH_DOORS = ['ops_starts'] as const
  * product's writer comes (0036, W-236), a move of who holds a server only through `ops_move`, along the plan's
  * diagram (0039, W-220), a report of the product's part of a handover only through `ops_report`, against the revision
  * its writer read (0042, ADR-198), a start of work on a server only through `ops_start_open` and `ops_start_close`,
- * under the server's allocation (0043, ADR-199), and a host let in as its agent only by a token Rust Ops opened (0047,
- * ADR-206). A direct write would pass every guard the functions hold.
+ * under the server's allocation (0043, ADR-199), and a host let in as its agent only by the token its server was
+ * ordered with (0047, ADR-206). A direct write would pass every guard the functions hold.
  */
 const WRITTEN_THROUGH_DOORS = [
   'ops_agents',

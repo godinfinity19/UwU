@@ -7,9 +7,9 @@ import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, read
 import { reportBehind } from './ops-report'
 
 /**
- * Which host may speak as a managed server's agent (migration 0047, ADR-206): Rust Ops opens a server's admission and
- * gets a token once, the host answers with a key it made itself, and both end when the server leaves the company's
- * hands. The door that calls these is `lib/ops/agent-door.ts`.
+ * Which host may speak as a managed server's agent (migration 0047, ADR-206): the product's server opens an admission
+ * and gets a token once, to send with the order of the server; the host answers with a key it made itself, and both end
+ * when the server leaves the company's hands. The callers are `lib/ops/first-boot.ts` and `lib/ops/agent-door.ts`.
  */
 
 const CHECK_VIOLATION = '23514'
@@ -49,7 +49,7 @@ async function adopted(): Promise<string> {
 
 type Opened = { verdict: string; token: string | null }
 async function open(server: string, generation = 1, minutes = 60): Promise<Opened> {
-  const res = await ops(() => db.query<Opened>(`select * from public.ops_agent_open($1, $2, $3)`, [server, generation, minutes]))
+  const res = await serve(() => db.query<Opened>(`select * from public.ops_agent_open($1, $2, $3)`, [server, generation, minutes]))
   return res.rows[0] ?? { verdict: 'no row', token: null }
 }
 async function tokenFor(server: string, generation = 1): Promise<string> {
@@ -112,7 +112,7 @@ beforeAll(async () => {
 afterAll(async () => db.close())
 
 describe('a server’s admission is opened once, for a short while', () => {
-  it('gives Rust Ops a token of 256 bits and keeps only its digest', async () => {
+  it('gives the server a token of 256 bits and keeps only its digest', async () => {
     const server = await adopted()
     const { verdict, token } = await open(server)
     expect({ verdict, token }).toEqual({ verdict: 'opened', token: expect.stringMatching(/^[0-9a-f]{64}$/) })
@@ -147,7 +147,7 @@ describe('a server’s admission is opened once, for a short while', () => {
   it('takes a life of a minute to a day, and no other', async () => {
     const server = await adopted()
     for (const minutes of [0, -1, 1441, null]) {
-      const res = await ops(() => attempt(db, `select * from public.ops_agent_open($1, 1, $2)`, [server, minutes]))
+      const res = await serve(() => attempt(db, `select * from public.ops_agent_open($1, 1, $2)`, [server, minutes]))
       expect({ minutes, res }).toMatchObject({ minutes, res: { ok: false, code: INVALID_PARAMETER } })
     }
     expect((await open(server, 1, 1440)).verdict).toBe('opened')
@@ -324,9 +324,9 @@ describe('a host’s place ends with the company’s', () => {
 })
 
 describe('who may open, enroll and end', () => {
-  it('lets Rust Ops open and end, the product’s server enroll and ask, and nobody else anything', async () => {
+  it('lets the product’s server open, enroll and ask, Rust Ops end, and nobody else anything', async () => {
     const calls = [
-      [`select * from public.ops_agent_open($1, 1, 60)`, 'ops'],
+      [`select * from public.ops_agent_open($1, 1, 60)`, 'server'],
       [`select public.ops_agent_end($1)`, 'ops'],
       [`select * from public.ops_agent_enroll($1, repeat('a', 64), repeat('b', 64))`, 'server'],
       [`select * from public.ops_agent_standing($1::uuid::text)`, 'server'],

@@ -288,10 +288,11 @@ expect "T twenty people end one review at once" \
 # enrollment holds its transaction open; nineteen others bring the same token meanwhile, each with a key of its own:
 # each finds it spent, and the first host is the one that stands. Then a handover is asked for in a transaction held
 # open and a host brings its token meanwhile: it is not let in on a server that is on its way to its customer. Without
-# the lock all twenty were told they were in, and the host was let in after the handover was asked for.
+# the lock all twenty were told they were in, and the host was let in after the handover was asked for. Last, twenty
+# tokens are asked for at once: each is given, and the last alone is left waiting.
 bring() { echo "$S select verdict from public.ops_agent_enroll('$1', '$2', '$3')"; }
 key() { printf '%064x' "$1"; }
-opened() { "${P[@]}" -c "$O select token from public.ops_agent_open('$1', 1, 60)"; }
+opened() { "${P[@]}" -c "$S select token from public.ops_agent_open('$1', 1, 60)"; }
 s=$(server)
 token=$(opened "$s")
 "${P[@]}" -c "$S begin; select verdict from public.ops_agent_enroll('$s', '$token', '$(key 1)'); select pg_sleep(1.5); commit;" >/dev/null &
@@ -307,6 +308,12 @@ token=$(opened "$s")
 sleep 0.4
 expect "U a host while the handover is asked for" "$("${P[@]}" -c "$(bring "$s" "$token" "$(key 21)")")" "later"
 wait
+s=$(server)
+for i in $(seq 1 20); do opened "$s" >"$WORK/v.$i" & done
+wait
+expect "U twenty tokens opened at once" \
+  "$(cat "$WORK"/v.* | sort -u | grep -c .) opened, $("${P[@]}" -c "select count(*) from public.ops_agents where server_id = '$s' and ended_at is null") waiting" \
+  "20 opened, 1 waiting"
 
 # G: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
 # The test process takes the run's root as its system roots too (`SSL_CERT_FILE`, which OpenSSL and native-tls read),

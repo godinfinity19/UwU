@@ -1052,7 +1052,7 @@ describe('the owner’s check after 0047, which host speaks as a server’s agen
   const ONCE = 'a token lets one host in, under the server\'s own lock'
   const KEYS = 'one host a server, and a key let in once'
   const AS_OWNER = 'every door runs as its owner'
-  const DOORS = 'Rust Ops opens and ends, the server lets in and asks'
+  const DOORS = 'the server opens and lets in, Rust Ops ends'
   const SERVER = 'the server reads the hosts and writes none'
   const OTHERS = 'neither a client nor Rust Ops touches the hosts'
   const applied = { [RLS]: true, [ENDS]: true, [ONCE]: true, [KEYS]: true, [AS_OWNER]: true, [DOORS]: true, [SERVER]: true, [OTHERS]: true }
@@ -1074,7 +1074,7 @@ describe('the owner’s check after 0047, which host speaks as a server’s agen
       ['drop index public.ops_agents_one_host', [KEYS]],
       ['alter function public.ops_agent_standing(text) security invoker', [AS_OWNER]],
       ['grant execute on function public.ops_agent_enroll(uuid, text, text) to anon', [DOORS]],
-      ['grant execute on function public.ops_agent_open(uuid, bigint, integer) to service_role', [DOORS]],
+      ['grant execute on function public.ops_agent_open(uuid, bigint, integer) to uwu_ops', [DOORS]],
       ['revoke execute on function public.ops_agent_end(uuid) from uwu_ops', [DOORS]],
       ['grant update (public_key) on public.ops_agents to service_role', [SERVER]],
       ['grant select on public.ops_agents to uwu_ops', [OTHERS]],
