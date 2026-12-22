@@ -4690,7 +4690,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 
 ## ADR-206: a managed server's agent is let in once, by a key it made itself
 
-- Date: 2026-12-22. Status: accepted, built (`30a2632`, `498adb4`; amended `41be38e`, `179136e`), not deployed and running on no server. Migration
+- Date: 2026-12-22. Status: accepted, built (`30a2632`, `498adb4`; amended `41be38e`, `179136e`, `5295b48`), not deployed and running on no server. Migration
   `0047` waits on the owner's word (`OWNER_TASKS` د-٦٦), and the door stays shut until `OPS_AGENT_DOOR` is `1`. It is
   row R5 of `docs/plans/2026-12-20-v5-rust.md`, after ADR-183 (the agent), ADR-190 (the signed command) and ADR-197
   (who holds a server).
@@ -4783,6 +4783,20 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     which nothing records yet.
   - If the Worker stops between the database's answer and the report, that server's word is lost. The database's own door
     tells when an answer never came (`supabase.unanswered`), and the row keeps an end with no host.
+- **Amended 2026-12-22 (`5295b48`), a token is no more tied to one generation than the host is.** Point 6 keeps an
+  enrolled host through a handover its owner cancelled, while enrolling refused a token whose generation had moved. So
+  an agent that had not come in yet was refused for good by a cancelled handover, or by a resume pressed before it came
+  in on a rebuilt server, and `ops_agents_unclaimed` passed the server over for the same moved generation: a managed
+  server with no agent, and nobody told.
+  - The refusal (`stale`) is gone from `ops_agent_enroll`. It protected nothing that the rest does not: a server has one
+    waiting token, a newer one ends it, its day ends it, and the server's passing to its customer ends it in the same
+    transaction. Until the company is alone on the host again, the agent hears `later` and keeps its token.
+  - `ops_agents_unclaimed` goes by the server's stage, asked before the hundred are counted: `managed`, `rebuilding`,
+    `verifying` and `ready_paused` are the stages whose host is the company's or is being made. A server that may still
+    pass to its customer waits, and is named if it comes back. A restore its owner called off is no longer told as a
+    missing agent; it was, since that cancel moves no generation.
+  - Rejected: telling a person of every refusal, since anyone who knows a server's id can cause an `unknown` one; and
+    telling them of the refused server alone, which leaves the server broken and a person to repair it by hand.
 
 ## ADR-207: the agent is one service that brings its token and stays in, and what goes to the product's doors is sent by one client
 

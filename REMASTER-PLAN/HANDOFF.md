@@ -271,6 +271,9 @@
 >   rehearsed by `runtime/agent/tests/first-boot.sh`. The Deploy does not run `agent:build` until the owner says so
 >   (`OWNER_TASKS` د-٦٦, item 9). Left on R5: a first boot on the provider's own image, and nobody is told of an agent
 >   refused by mistake (`W-221` (ح)).
+> - **Since (16:31 Cairo, 2026-12-22):** an agent that had not come in yet is no longer refused when its server's
+>   generation moves (`5295b48`, ADR-206 amended, `ME-323`): it hears `later` until the company is alone on the host,
+>   then comes in. `ops_agents_unclaimed` goes by the server's stage. `0047` was edited in place and is applied nowhere.
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The

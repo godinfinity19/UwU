@@ -22728,3 +22728,43 @@ entries:
     evidence: >-
       ISSUES ME-322; the fixed loop in runtime/agent/tests/first-boot.sh.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · An agent that comes in late is let in
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A token for a server's agent is no longer refused because the server's generation moved. It ends by its use, a
+      newer token, its day, or the server's passing to its customer.
+    why: >-
+      A cancelled handover and a resume after a restore both move the generation while the company still holds the
+      server. A refused agent stops asking, so the server was left managed and without one, and nobody was told.
+    evidence: >-
+      5295b48; "has a host that comes in during a handover wait, and lets it in once the owner cancelled" and "lets a
+      rebuilt host in after its owner resumed" in app/src/test/sql/ops-agents.test.ts.
+  - kind: decision
+    what: >-
+      The minute that names servers with no agent goes by the server's stage, asked before its hundred are counted.
+    why: >-
+      By generation it passed over a server that came back from a cancelled handover, and it named one its customer
+      holds after a restore called off, since that cancel moves no generation.
+    evidence: >-
+      ops_agents_unclaimed in supabase/migrations/0047_ops_agents.sql; the table over all 14 stages in the same tests.
+  - kind: rejected
+    what: >-
+      Telling a person of every refused agent, which is what I had said I would build.
+    why: >-
+      Anyone who knows a server's id can cause a refusal, so it would be noise an outsider controls, and it leaves the
+      server broken for a person to repair. Letting the agent wait removes the two real causes instead.
+    evidence: >-
+      ADR-206, amended 2026-12-22.
+  - kind: mistake
+    what: >-
+      I had put the generation check on the token by likeness to the journal's other doors, and written a test that held
+      the wrong behaviour in place.
+    why: >-
+      I never wrote down which real road makes the check true. Both roads that do are a healthy server.
+    evidence: >-
+      ISSUES ME-323.
+```

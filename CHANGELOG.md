@@ -11,6 +11,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **An agent that comes in late to a server the company still holds is let in** (`W-221`, ADR-206 amended; behind
+  `OPS_AGENT_DOOR`, off). A handover its owner cancelled, or a resume pressed before a rebuilt server's agent came in,
+  had it refused for good, and nobody was told. It waits now, and a server whose agent missed its day is named even
+  after a cancelled handover. `0047` was changed in place, since it has been applied nowhere.
 - **Every drained server that waits for a person is told, not only the first in ten minutes** (`ME-321`, ADR-203
   amended; behind `OPS_START_FENCE`, off). The error tracker hears one kind of trouble once in ten minutes, and the
   journal gives this word once for each server, so a second server drained in that time was in the log alone.

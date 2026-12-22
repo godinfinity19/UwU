@@ -740,8 +740,10 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   fixtures both languages read. The Rust half is `runtime/protocol`, never written twice: the signature, and
   `DoorClient`, which sends it and says what became of it. The agent's program is `uwu-agent run` (ADR-207, its unit in
   `runtime/agent/deploy/`): it hears only an exact answer in a 200, since `refused` ends it, and it keeps under half of
-  the door's `limits.json`, which both suites read. A server nobody came in on is named once, when its token's day is
-  over (`ops_agents_unclaimed`, `lib/ops/missing-agents.ts`, in the Worker's minute). The first boot brings the program
+  the door's `limits.json`, which both suites read. A token outlives a generation, as the host does: its use, a newer
+  token, its day or the server's passing to its customer ends it, and until the company is alone on the host the agent
+  hears `later`. A server the company holds that nobody came in on is named once, when that day is over
+  (`ops_agents_unclaimed`, `lib/ops/missing-agents.ts`, in the Worker's minute). The first boot brings the program
   from the product and runs it only if its bytes have the SHA-256 the order names (ADR-208): `npm run agent:build` (app/)
   leaves it in `public/agent/` before the app's build, which writes the digest into the server's code. A change to that
   command (`startProgram`, `lib/ops/first-boot.ts`) changes the fixture and is rehearsed with
