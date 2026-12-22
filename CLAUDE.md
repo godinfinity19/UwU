@@ -729,10 +729,12 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   `src/test/sql/ops-journal.test.ts`, and every SQL suite runs before its commit (`ME-304`).
   The owner's asks reach Rust Ops through a door of their own with `can()` and a fresh sign-in (`W-220`), never as a
   grant of `ops_move` to the server.
-- **A managed server's agent is let in once, by a key it made itself (ADR-206, `0047`):** Rust Ops opens a one-use token
-  for a server under its generation (`ops_agent_open`), the host brings it to `POST /api/ops/agent` signed by the key it
-  names, and the trigger that sees a server pass to its customer ends the host in the same transaction. The door is a
-  404 until `OPS_AGENT_DOOR` is `1`. **A new door for a program of ours** bounds what it reads with `readKnock`
+- **A managed server's agent is let in once, by a key it made itself (ADR-206, `0047`):** the hosting door opens a
+  one-use token for a server under its order's generation (`ops_agent_open`, `lib/ops/first-boot.ts`) right before it
+  orders it, and sends it as the provider's first-boot data; the host brings it to `POST /api/ops/agent` signed by the
+  key it names, and the trigger that sees a server pass to its customer ends the host in the same transaction. The door
+  is a 404 until `OPS_AGENT_DOOR` is `1`, and an order carries no token until then. A provider's own words go to a log
+  through `hideTokens`. **A new door for a program of ours** bounds what it reads with `readKnock`
   (`lib/ops/door.ts`), checks it with `checkSigned` for a `SignedWire` of its own (no default, so a signature made for
   one door opens no other), answers 503 and never a refusal when the database cannot be read, and is held to one set of
   fixtures both languages read. The Rust half of the signature is `runtime/protocol`, never written twice.

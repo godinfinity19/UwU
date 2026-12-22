@@ -4685,7 +4685,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 
 ## ADR-206: a managed server's agent is let in once, by a key it made itself
 
-- Date: 2026-12-22. Status: accepted, built (`30a2632`, `498adb4`), not deployed and running on no server. Migration
+- Date: 2026-12-22. Status: accepted, built (`30a2632`, `498adb4`; amended `41be38e`), not deployed and running on no server. Migration
   `0047` waits on the owner's word (`OWNER_TASKS` د-٦٦), and the door stays shut until `OPS_AGENT_DOOR` is `1`. It is
   row R5 of `docs/plans/2026-12-20-v5-rust.md`, after ADR-183 (the agent), ADR-190 (the signed command) and ADR-197
   (who holds a server).
@@ -4737,3 +4737,28 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - The syncs that keep the key across a power cut have no test that can fail without them (`W-221` (ج)).
   - Rollback: leave `OPS_AGENT_DOOR` unset and the door is a 404. `0047`'s Undo drops the trigger, the five functions
      and the table, with whatever admissions it holds, so it needs the owner's word.
+- **Amended 2026-12-22 (`41be38e`), the token reaches the host, and points 2 and 7 change: the product's server opens
+  it, not Rust Ops.** `0047` was applied nowhere, so it was edited in place: `ops_agent_open` is `service_role`'s, and
+  `uwu_ops` keeps `ops_agent_end` alone.
+  - Why: the token goes to the provider in the order, and the Worker sends the order (ADR-190). Opened by Rust Ops, it
+    would cross one more wire and be held by one more program, and the Worker would still carry it. The split kept
+    nothing from the Worker either: the agent asks the Worker, and what a host may run is signed elsewhere (ADR-183).
+    The same grant can open a token for a server that already runs, from `/platform`, which is why the life stays a
+    parameter.
+  - How: `prepareHost` (`app/src/lib/ops/first-boot.ts`) opens it for the order's generation after the look by name
+    found no server and right before the order is sent, for a day. Earlier, it would end the token an earlier attempt's
+    server came up with. It is asked once and never tried again by our own client: a late copy would end the next
+    attempt's token.
+  - No token, no order: `held` (on its way to its customer), `stale`, `agent-unset` (no https address of ours to give)
+    or `unread`, each with nothing ordered. While `OPS_AGENT_DOOR` is not `1` an order carries no first-boot data and the
+    database is not asked. The switch therefore needs `0047` first.
+  - What the host is given: a cloud-config in JSON (which YAML reads) that writes `/etc/uwu-agent/enrollment.json`, Root's
+    alone, with the server's id, the token and the product's origin. `Prepared` in `runtime/agent` reads it, and one
+    fixture (`runtime/agent/tests/contract/first-boot/`) holds both sides. The address of a door is one type now
+    (`Endpoint`, `runtime/protocol`), shared with Rust Ops.
+  - A provider may repeat what it was sent in the reason it gives, so its words lose every run of sixteen hex digits or
+    more before a log or Sentry hears them.
+  - Rejected: Rust Ops opening the token and sending it inside the signed command (above); tying the opening to the
+    order's receipt, which adds no protection and shuts out a server that already exists.
+  - Not known yet: whether Contabo takes the document as it stands (`W-31`; its pages are closed to this machine), and
+    nobody is told when a server came up and its agent never asked (`W-221` (ح)).

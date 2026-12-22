@@ -254,6 +254,10 @@
 >   `POST /api/ops/agent` behind `OPS_AGENT_DOOR`, the host's key and its two asks in `runtime/agent`, and the signed
 >   request in one crate, `runtime/protocol`. Next on it: the token inside the first-boot data of a create or a
 >   reinstall, Rust Ops' port that opens and ends an admission, then the agent's own client and program (`W-221` (ح)).
+> - **Since (15:00 Cairo, 2026-12-22):** a server is ordered with the token that lets its agent in (`41be38e`, ADR-206
+>   amended): the hosting door opens it (`prepareHost`), `ops_agent_open` belongs to the product's server, and
+>   `Prepared` in `runtime/agent` reads the file. Next on it: the agent's own client and program, and how it reaches the
+>   host (`W-221` (ح)).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The

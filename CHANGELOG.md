@@ -204,8 +204,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **A server is ordered with the token that lets its agent in** (`W-221`, ADR-206 amended; behind `OPS_AGENT_DOOR`,
+  off). The product opens the token right before it sends the order, never when the server is already there, and the
+  provider's first boot leaves it in one file only Root reads; the agent reads that file under the fixture both sides
+  share. With the switch on, a server that no token could be opened for is not ordered, and the reason is told. Rust Ops
+  no longer holds the right to open one.
 - **A managed server's agent is let in once, by a key it made itself** (`W-221`, ADR-206; behind `OPS_AGENT_DOOR`, off,
-  and migration `0047` is applied nowhere). Rust Ops opens a token for one server under one generation, the host brings
+  and migration `0047` is applied nowhere). A token is opened for one server under one generation, the host brings
   it to `POST /api/ops/agent` with a public key of its own, and from then on it signs what it asks. A token lets one key
   in, once, twenty hosts at the same instant included; the row that hands a server to its customer ends the host in the
   same transaction, and a key that ended is never let in again. The signed request is one crate now (`runtime/protocol`)

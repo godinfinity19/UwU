@@ -22488,3 +22488,59 @@ entries:
     evidence: >-
       unread() in app/src/lib/ops/agent-door.ts and its test; ISSUES ME-318, with the other seven callers read.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · a server is ordered with the token that lets its agent in
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The product's hosting door opens the agent's token, right before it orders the server, and not Rust Ops.
+      Migration 0047, applied nowhere, was edited in place.
+    why: >-
+      The token goes to the provider inside a request the Worker sends. Opened by Rust Ops it would cross one more wire
+      and be held by one more program, and the Worker would carry it anyway.
+    evidence: >-
+      commit 41be38e; ADR-206 amended; prepareHost in app/src/lib/ops/first-boot.ts.
+  - kind: decision
+    what: >-
+      The token is opened only after the look by name found no server, and asked for once.
+    why: >-
+      A new token ends the last. Opened before the look, or by a late copy of the ask, it would end the one a server
+      already came up with, and that server's agent would never be let in.
+    evidence: >-
+      the four tests under "the host of a new server" in app/src/lib/ops/hosting-door.test.ts.
+  - kind: rejected
+    what: >-
+      Tying the opening to the order's receipt, so that only a command in flight could open a token.
+    why: >-
+      It protects from nobody new, since the caller that could misuse it is the one the agent already asks, and it shuts
+      out a server that already exists, such as customer zero's.
+    evidence: >-
+      ADR-206, the amendment's Rejected line.
+  - kind: measurement
+    what: >-
+      The first-boot document loads as YAML equal to its JSON and passes cloud-init's own schema with 0 errors; the same
+      document with one key misspelt is refused.
+    why: >-
+      The provider's pages are closed to this machine, so the part that could be checked is the program that reads the
+      document on the host. Whether the provider takes it as it stands is still not known.
+    evidence: >-
+      schema-cloud-config-v1.json and util.py read from cloud-init's repository on 2026-12-22; ISSUES W-31.
+  - kind: measurement
+    what: >-
+      Twenty tokens opened at once for one server were all given and one was left waiting. Without the lock three of the
+      twenty were refused by the table's unique index.
+    why: >-
+      Two orders of one server cannot be in flight, but a person pressing twice on the operator's page could be, and the
+      loser should hear a plain answer.
+    evidence: >-
+      race U in scripts/sql-race/ops-journal.sh, run with the migration as it is and with the lock taken out.
+  - kind: mistake
+    what: >-
+      Rust Ops was given the right to open the token before the token's way to the server was followed to its end.
+    why: >-
+      I split the rights by who decides that a server gets a host, and did not ask whose hands the secret passes through.
+    evidence: >-
+      ISSUES ME-319; points 2 and 7 of ADR-206 as first written, and their amendment.
+```
