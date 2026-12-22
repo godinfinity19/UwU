@@ -2159,6 +2159,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Amendment (2026-12-16): `BUG-59` closed as `CL-190` by its own written test, a publish from the window that reached production after this deploy (the owner's, 01:46:31 UTC); its 22:44 cause is still unnamed, and `publish.send` names it if it comes back.
 - Amendment (2026-12-17, `059fcff`; `W-199` → `CL-193`): **a platform's refusal of a send goes to Sentry from the server too.** Clip 1 of run 1126 failed on Instagram three times between 23:56 and 02:01 UTC and none of it reached the tracker: the page got an answer (a settled publication is not a send no try answered), and the server caught the failure, wrote it to the Worker's log and the row, and threw nothing. A production tail was the only place the line could be read. `refused()` (`lib/publishing/channels/shared.ts`) now tells the tracker the line it writes to the log, through `reportServerTrouble` (`lib/observability/server.ts`, `captureMessage` on the Worker's client, server-only), grouped as `trouble · publish.refused · <platform> · <kind>`: an error for a failure of ours or the network's, a warning for one the person must know (a limit, a permission, the platform's own refusal); an ended sign-in marks the account and is not told. Telling never stops the publication, and the line is the error message the privacy policy names: the platform's words, its status and code, no name, handle, id or token, every address without its query (`platformLogLine`, then `scrubEvent`). The server's other handled failures still reach only the log (`W-200`).
 - Amendment (2026-12-21; `W-247` → `CL-213`): **the server tells one kind of trouble once in ten minutes too, and the next one told says how many were kept quiet.** By this day eight sites reached `reportServerTrouble` and none kept quiet: an outage of something every request uses, as Supabase is for every write (`supabase.unanswered`, ADR-193), would have sent one event for each failing request, one cause filling its issue and drawing on the account's event quota for every repeat. Both reporters now ask one window (`lib/observability/quiet.ts`, `quietWindow`): a kind is what the tracker files as one issue, its whole fingerprint compared as JSON, so tags that would read alike joined stay apart; it is told once in `TROUBLE_QUIET_MS` (ten minutes) in a page or an isolate; the next one told carries `quieted`, how many were kept quiet since, in its extra data; a window holds 200 kinds before it forgets them all; and after a clock went back a kind is told again rather than kept quiet until the clock catches up. The page's own `Map`, which had no ceiling, is gone. The log keeps every line, since each site writes its own before it tells: the hosting door's line for a key it cannot take reached only the tracker, and now reaches the log first (`ME-283`). Alternatives: **the tracker's own spike protection and quota**, which cap what the project takes and choose nothing about which event is kept (not read for this account's plan); **sampling the server's messages**, which drops a rare kind as readily as a flood; **a window across isolates** (a Durable Object or a row per kind), exact, but a write for every failure on the path that is already failing; **windowing warnings only**, while an error can flood the same way. Consequences: an isolate tells a kind at most six times an hour, and Cloudflare runs many isolates, so an outage every isolate sees is still several events, each with its count; what was kept quiet after the last event told reaches the tracker only if that kind comes back in that isolate, and Sentry's event count for an issue is no longer how often it happened (ISSUES §3); Rust Ops' answers that need a person, past the first of a kind in ten minutes, reach only the log, where the journal stays the authority and `W-240` the alert. The door's `toldUnopened` stays stricter than the window: a key it cannot take is told once an isolate.
+- Amendment (2026-12-22; `W-200` → `CL-241`): **the rest of the server's handled failures reach the tracker too, under ADR-203,** which says where each is told. Until then eleven sites told and the others wrote only to the Worker's log.
 
 ## ADR-170: A request uploads one clip at a time, and the publish window sends one account a request
 - Date: 2026-12-16
@@ -4460,3 +4461,45 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     every engine is on 0.15.0.
   - Rollback: revert the app's commit and starts carry no key; the service then behaves as 0.14.0. Nothing is stored in
     the database, and no migration or workflow change goes with it.
+
+## ADR-203: a failure the server handles is told once, at the door it comes in by or where the work it ended is written
+
+- Date: 2026-12-22. Status: accepted, built (`CL-241`), not deployed. It answers the owner's question of 2026-12-15,
+  «فين Sentry من المشاكل و التوقفات دي كلها!», for the server's side.
+- Context: ADR-130 sends what nobody caught, ADR-169 what a page caught, and `W-199` a platform's refusal of a send.
+  Every other failure the server caught was a line in the Worker's log, kept seven days and read by nobody unless asked:
+  172 calls of `console.error` in 74 files, failures and notes alike.
+- Decision:
+  1. **A failure is told once.** At the door it comes in by, when one door sees them all (`supabaseFetch` for the
+     database, Auth and Storage); otherwise where the work it ended is written (a run's end, an automation's job, a
+     publication's row, an account's state, a lane of the minute). Never at each step it passes on its way.
+  2. **A line that ends nothing and that nobody feels is a note:** `console.warn`, never told.
+  3. **The reporter writes the line itself** (`reportServerTrouble`), every time, told or kept quiet, so a site makes one
+     call and its log and its issue read alike. What was thrown goes in as `cause`: an `Error` with its stack; anything
+     else as its code and message alone, since a database refusal is a plain object whose `details` quote the row.
+     `scrubEvent` drops a breadcrumb's `arguments` for the same reason.
+  4. **`console.error` is the reporter's own,** and the linter refuses it elsewhere (`app/.eslintrc.json`). The
+     exceptions are named there: tests, the reporter, the dashboard's error page, and the Worker's minute and queue code,
+     which runs outside the app and whose throws `withSentry` tells.
+  5. **An answer the application has words for is not a failure of ours** (`ANSWERED_BY_NAME`: a duplicate key, the last
+     owner of an organization): the database's door leaves those to the caller. Storage's and Auth's refusals under 500
+     are theirs to answer. Something a migration has yet to bring is a warning.
+  6. **A line may name a job, a run or a post by its id, so it can be followed in the log; a tag never does.** Neither
+     carries a person's name or words, a server's address, a token or a row's values.
+- Rejected:
+  - **Sentry's console integration** (every `console.error` an event): notes and failures alike, the arguments sent
+    whole, grouped by the words of a line that carries an id.
+  - **Telling at every site by hand with no door for the database:** some two hundred places, and the next one forgets.
+  - **A list of the files still allowed `console.error`:** it would only ever be added to.
+- Consequences:
+  - 32 sites where there were 11, each named by a test. Unmeasured on the live tracker until the next deploy.
+  - Some failures are told twice, under two sites: a step that throws on a refused read is the door's and then its
+    job's or its minute's, and the Worker tells the minute's error again, each minute, since `withSentry` has no quiet
+    window. A cover Storage could not take is the door's and `publish.cover`.
+  - Not told: the middleware's own client; a queue consumer that cannot reach the app (the log only; the queue retries);
+    a sign-in's return whose app is not set up (the connect door tells it). An engine is told when its check turns it
+    from connected to failed, not at each check after.
+  - Until `0037` is applied in production, creating an organization tells one warning (the function is not there).
+  - `npm run lint` runs in the Deploy workflow and by hand, not before a push, and does not read `worker/`.
+  - Rollback: revert the commits. No migration and no setting goes with them; an empty `SENTRY_DSN` stops all telling
+    and leaves the log lines.

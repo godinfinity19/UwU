@@ -21329,3 +21329,68 @@ entries:
     evidence: >-
       ISSUES W-268.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · The failures the server handles reach Sentry
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A failure the server handles is told once, at the door it comes in by or where the work it ended is written, and
+      the reporter writes the log line itself.
+    why: >-
+      Told at each step it passes, one failure would be several issues. A site that wrote its own line and then told the
+      tracker could change one and forget the other.
+    evidence: >-
+      DECISIONS ADR-203; ISSUES CL-241; app/src/lib/observability/server.ts.
+  - kind: decision
+    what: >-
+      Every refusal of the database's is told from supabaseFetch, and console.error outside the reporter fails the lint.
+    why: >-
+      Some two hundred reads and writes come back through that one door, so none has to remember. The lint rule keeps the
+      next site from writing a line nobody reads.
+    evidence: >-
+      app/src/lib/supabase/telling.ts; app/.eslintrc.json.
+  - kind: rejected
+    what: >-
+      Sentry's console integration, and a list of the files still allowed to call console.error.
+    why: >-
+      The first sends a note and a failure alike, with the line's arguments whole. The second would only ever be added
+      to.
+    evidence: >-
+      DECISIONS ADR-203, rejected.
+  - kind: mistake
+    what: >-
+      The first version handed a thrown Supabase error to the tracker as it was, and its details quote the row that was
+      refused.
+    why: >-
+      That error is a plain object, not an Error, and the tracker sends an object's members whole. Reading the whole
+      change once more as a stranger found it before any commit; an object now goes as its code and message, and a
+      breadcrumb without its arguments.
+    evidence: >-
+      ISSUES section 3, the row on what the database throws; app/src/lib/observability/server.test.ts.
+  - kind: mistake
+    what: >-
+      Ten of the ninety guards broken once stayed green, since their tests looked for the line in the log.
+    why: >-
+      The reporter writes that line too, and so would a plain console call, so the line proves nothing about the tracker.
+      The ten were given tests that ask the reporter.
+    evidence: >-
+      ISSUES ME-306.
+  - kind: measurement
+    what: >-
+      94 guards broken once and 94 red in the end; 303 test files and 3,546 tests passed in 186 seconds, and the 479
+      publishing tests again after the last fix. The build of Next passed.
+    why: >-
+      Nothing here is measured on the live tracker, which only a deploy can show.
+    evidence: >-
+      ISSUES CL-241, CL-243.
+  - kind: decision
+    what: >-
+      Instagram's lost last answer was registered as an open defect and not mended in this slice.
+    why: >-
+      What to do next turns on what Meta's page says of a container already published, and that is read first. It is taken
+      next, ahead of a time limit on every Supabase call, because it can put a customer's post up twice.
+    evidence: >-
+      ISSUES BUG-71, W-250.
+```

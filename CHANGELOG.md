@@ -11,6 +11,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **A failure the server handled is told to Sentry, not only written to the Worker's log (`W-200` → `CL-241`,
+  ADR-203).** The database, Auth and Storage from their one door; an automation's job that stopped, a run that failed, a
+  post that never went out or was refused, a cover that was lost, a sign-in that could not be renewed, the minute's work,
+  an engine that stopped answering, the writer and a missing setting. None carries a person's name, a server's address or
+  what a row holds.
+- **An automation no longer gives a video up because its run could not be read once (`BUG-69` → `CL-242`).** The job is
+  tried again instead of ending with "the run is gone".
+- **An Instagram account whose sign-in ends at the last step of a post says so (`BUG-70` → `CL-243`).** The post named
+  the reason and the account still read as connected, so nothing said to connect it again.
 - **A start whose answer was lost no longer works the same video twice (`W-63`, `W-229` → `CL-240`, ADR-202, media
   0.15.0).** A start carries a key made of what names it, the media service begins one run for each key, and a start
   that had no answer is asked about by its key before anything else is done. A second press, two presses at once and an

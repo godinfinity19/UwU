@@ -95,6 +95,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | A person settles, on `/platform`, a post nobody knows the end of on a server being handed over, and the drain goes on (`W-265`; migration `0045` on the SQL harness only) | (02:23) (يوم 22 شهر 12) | (02:58) (يوم 22 شهر 12): `CL-236`, `CL-237`, ADR-201 |
 | The Runs page shows what n8n is running now, and the push runs the deploy's own tests (`W-264`, `W-261`) | (02:59) (يوم 22 شهر 12) | (03:12) (يوم 22 شهر 12): `CL-238`, `CL-239`, ADR-128 amended |
 | A start whose answer was lost begins no second run: a start's key from the control plane to the media service (`W-63`, `W-229`) | (03:18) (يوم 22 شهر 12) | (03:49) (يوم 22 شهر 12): `CL-240`, ADR-202, media 0.15.0, installed nowhere yet (د-٧٠) |
+| The failures the server handles reach Sentry (`W-200`) | (03:54) (يوم 22 شهر 12) | (04:57) (يوم 22 شهر 12): `CL-241` to `CL-243`, ADR-203; `BUG-71` found and open |
 | The Deploy gate knows the Workers AI binding (`BUG-67`, on PR #129's branch) | (1:10) (يوم 22 شهر 12) | (1:12) (يوم 22 شهر 12) |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
@@ -725,6 +726,12 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-22 — The failures the server handles reach Sentry, on `claude/new-vision-rust` (`W-200` → `CL-241`, ADR-203;
+  not merged, not deployed).** Told once, at the door a failure comes in by or where the work it ended is written: 32
+  sites where there were 11, none carrying a person's name, a server's address or what a row holds. The linter refuses `console.error` outside the
+  reporter. 94 guards broken once and 3,546 tests passed; ten sites had tests that read only the log and were given ones
+  that ask the reporter (`ME-306`). Two defects found on the way are closed (`CL-242`, `CL-243`) and one is open:
+  Instagram's last answer, when it is lost, may put a post up twice (`BUG-71`).
 - **2026-12-22 — A start whose answer was lost begins no second run, on `claude/new-vision-rust` (`W-63`, `W-229` →
   `CL-240`, ADR-202, media 0.15.0; not merged, installed nowhere).** A start carries a key made of what names it, the
   media service begins one run for each key, and a start that had no answer is asked about by its key. 43 guards broken

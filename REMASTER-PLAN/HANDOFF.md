@@ -186,6 +186,10 @@
 >   workflow file); the media service 0.15.0 begins one run for each key (`addons/media/uwu_media/starts.py`) and is
 >   installed nowhere yet (OWNER_TASKS د-٧٠), so production behaves as before until then. The contract test runs in the
 >   cloud sandbox with n8n's image from `ghcr.io` (ISSUES §3). Rust Ops' steps after the seal wait (`W-220`).
+> - **Since (04:57 Cairo, 2026-12-22):** a failure the server handles is told through `reportServerTrouble`
+>   (`app/src/lib/observability/server.ts`, `CL-241`, ADR-203, no migration, no setting), which writes the log line itself;
+>   `console.error` elsewhere fails `npm run lint`. After the next deploy, read the new issues in Sentry by their `where`
+>   tag before anything else: none of the 32 sites is measured live. `BUG-71` (Instagram's lost last answer) is open.
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The
