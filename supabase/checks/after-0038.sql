@@ -36,4 +36,7 @@ select
     and coalesce((select position('restrict_violation' in erasure.src) > 0 from erasure), false)
     as "an organization keeping records kept for good is held",
   coalesce((select position('public.profiles' in erasure.src) = 0 from erasure), false)
-    as "the account's profile goes with the account";
+    as "the account's profile goes with the account",
+  coalesce((select p.proargnames @> array['name', 'publishing', 'engines', 'clip_files', 'servers']
+      from pg_proc p where p.oid = to_regprocedure('public.erasure_plan(uuid)')), false)
+    as "the plan says what each organization holds";

@@ -526,10 +526,18 @@ export type Database = {
         Args: { p_server: string; p_org: string; p_seen: number; p_by: string; p_starts: string[] }
         Returns: OpsReviewVerdict
       }
-      /** what becomes of each organization of an account when it is erased — see 0038 */
+      /** what becomes of each organization of an account when it is erased, and what one it erases holds — see 0038 */
       erasure_plan: {
         Args: { p_account: string }
-        Returns: { org_id: string; fate: ErasureFate }[]
+        Returns: {
+          org_id: string
+          name: string
+          fate: ErasureFate
+          publishing: number | null
+          engines: number | null
+          clip_files: number | null
+          servers: number | null
+        }[]
       }
       /** the account's organizations erased as the confirmed plan says, in one transaction — see 0038 */
       erase_account: {

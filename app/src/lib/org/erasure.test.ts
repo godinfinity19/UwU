@@ -74,9 +74,23 @@ function stillConnected(orgs: readonly string[]): boolean {
   );
 }
 
+/** A row of 0038's plan: its organization's name, and what one it erases still holds outside the database. */
+function plannedRow({ org_id, fate }: { org_id: string; fate: string }): Row {
+  const of = (table: string): Row[] => rows(table).filter((row) => row.org_id === org_id);
+  const files = of('clips').flatMap((row) => [row.storage_path, row.thumb_storage_path]).filter((path) => path !== null);
+  const holds = {
+    publishing: of('publishing_accounts').filter((row) => row.parent_id === null).length,
+    engines: of('engine_connections').length,
+    clip_files: files.length,
+    servers: of('managed_servers').filter((row) => row.status !== 'retired').length,
+  };
+  const unheld = { publishing: null, engines: null, clip_files: null, servers: null };
+  return { org_id, name: String(rows('organizations').find((row) => row.id === org_id)?.name ?? ''), fate, ...(fate === 'erase' ? holds : unheld) };
+}
+
 /** 0038's two functions, as the server sees them through PostgREST. */
 function playTheDatabase(): void {
-  state.db.functions.erasure_plan = (args) => (args.p_account === ACCOUNT ? { data: state.plan, error: null } : { data: [], error: null });
+  state.db.functions.erasure_plan = (args) => ({ data: args.p_account === ACCOUNT ? state.plan.map(plannedRow) : [], error: null });
   state.db.functions.erase_account = (args) => {
     if (state.eraseRefusal) return { data: null, error: { code: state.eraseRefusal, message: 'refused' } };
     const erase = state.plan.filter((row) => row.fate === 'erase').map((row) => row.org_id);
@@ -154,6 +168,16 @@ describe('planErasure', () => {
     });
   });
 
+  it('asks the database once, however many organizations the account has', async () => {
+    state.plan = Array.from({ length: 50 }, (_, n) => ({ org_id: `33333333-3333-4333-8333-${String(n).padStart(12, '0')}`, fate: 'erase' }));
+
+    const plan = await planErasure(ACCOUNT);
+
+    expect('organizations' in plan ? plan.organizations : []).toHaveLength(50);
+    expect(state.db.calls.map((call) => call.fn)).toEqual(['auth.admin.getUserById', 'erasure_plan']);
+    expect(state.db.queries).toEqual([]);
+  });
+
   it('finds the account by its address, in any case and with spaces around it, through the profile it signed up with', async () => {
     expect(await planErasure(`  ${ADDRESS.toUpperCase()} `)).toMatchObject({ account: { id: ACCOUNT, email: ADDRESS } });
     expect(authCalls(state.db, 'admin.getUserById').map((call) => call.args)).toEqual([{ uid: ACCOUNT }]);
@@ -179,22 +203,23 @@ describe('planErasure', () => {
     expect(await planErasure(ADDRESS)).toEqual({ unplanned: 'two-accounts' });
   });
 
-  it('answers unread when Auth, a profile, the plan, a name or what an organization holds cannot be read', async () => {
+  it('answers unread when Auth, a profile or the plan cannot be read, and when the plan leaves out what one it erases holds', async () => {
     state.db.auth['admin.getUserById'] = { data: { user: null }, error: { message: 'Service unavailable', status: 503 } };
     expect(await planErasure(ACCOUNT)).toEqual({ unplanned: 'unread' });
     seed();
 
-    for (const failure of ['profiles:select', 'organizations:select', 'engine_connections:select']) {
-      state.db.failures[failure] = TIMED_OUT;
-      expect(await planErasure(ADDRESS)).toEqual({ unplanned: 'unread' });
-      delete state.db.failures[failure];
-    }
+    state.db.failures['profiles:select'] = TIMED_OUT;
+    expect(await planErasure(ADDRESS)).toEqual({ unplanned: 'unread' });
+    delete state.db.failures['profiles:select'];
 
-    state.db.functions.erasure_plan = () => ({ data: [{ org_id: HERS, fate: 'burn' }], error: null });
-    expect(await planErasure(ACCOUNT)).toEqual({ unplanned: 'unread' });
+    const hers = plannedRow({ org_id: HERS, fate: 'erase' });
+    for (const row of [{ ...hers, fate: 'burn' }, { ...hers, servers: null }]) {
+      state.db.functions.erasure_plan = () => ({ data: [row], error: null });
+      expect(await planErasure(ACCOUNT)).toEqual({ unplanned: 'unread' });
+    }
     state.db.functions.erasure_plan = () => ({ data: null, error: TIMED_OUT });
     expect(await planErasure(ACCOUNT)).toEqual({ unplanned: 'unread' });
-    expect(logged().filter((line) => line.startsWith(`[erasure] planning account ${ACCOUNT}: `))).toHaveLength(4);
+    expect(logged().filter((line) => line.startsWith(`[erasure] planning account ${ACCOUNT}: `))).toHaveLength(3);
   });
 });
 
@@ -238,16 +263,16 @@ describe('eraseAccount', () => {
   });
 
   it('names its job and the account on every line of a run that fails, the failed read’s own line too', async () => {
-    state.db.failures['managed_servers:select'] = TIMED_OUT;
-    const uncounted = await eraseAccount(order);
-    delete state.db.failures['managed_servers:select'];
+    state.db.failures['clips:select'] = TIMED_OUT;
+    const undeleted = await eraseAccount(order);
+    delete state.db.failures['clips:select'];
     state.db.functions.erasure_plan = () => ({ data: null, error: TIMED_OUT });
     const unread = await eraseAccount(order);
 
     const ofRun = (job: string): string => `[erasure] ${job} account ${ACCOUNT}: `;
     const lines = logged().filter((line) => line.startsWith('[erasure]'));
     expect(lines.filter((line) => line.includes(TIMED_OUT.message))).toHaveLength(2);
-    for (const line of lines) expect([ofRun(uncounted.job), ofRun(unread.job)].some((run) => line.startsWith(run))).toBe(true);
+    for (const line of lines) expect([ofRun(undeleted.job), ofRun(unread.job)].some((run) => line.startsWith(run))).toBe(true);
   });
 
   it.each<[string, Fate, string]>([
@@ -291,11 +316,7 @@ describe('eraseAccount', () => {
     expect(state.db.objects).toEqual({});
   });
 
-  it('stops at the plan, before anything is let go of, when the plan or an organization’s servers cannot be read', async () => {
-    state.db.failures['managed_servers:select'] = TIMED_OUT;
-    expect(await eraseAccount(order)).toMatchObject({ kind: 'failed', step: 'plan' });
-
-    delete state.db.failures['managed_servers:select'];
+  it('stops at the plan, before anything is let go of, when the plan cannot be read', async () => {
     state.db.functions.erasure_plan = () => ({ data: null, error: TIMED_OUT });
     expect(await eraseAccount(order)).toMatchObject({ kind: 'failed', step: 'plan' });
     expectNothingLetGo();

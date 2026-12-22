@@ -172,6 +172,52 @@ describe('an account erased (0038, PRD-61)', () => {
     )
   })
 
+  it('says with each organization its name, and what one it erases still holds outside the database, in the same answer', async () => {
+    const lena = await createUser(db, 'lena@counts.example.com', 'Lena')
+    const omar = await createUser(db, 'omar@counts.example.com', 'Omar')
+    const hers = await signUpOrganizationOf(lena)
+    const shared = await signUpOrganizationOf(omar)
+    const empty = await asServiceRole(db, async () => {
+      const { rows } = await db.query<{ id: string }>(`select public.provision_org('Empty', 'empty-counts', $1) as id`, [lena.id])
+      return rows[0]?.id ?? ''
+    })
+    await join(shared, lena, 'member')
+    await db.query(`update public.organizations set name = 'Lena Shop' where id = $1`, [hers])
+    await db.query(`update public.organizations set name = 'Omar Shop' where id = $1`, [shared])
+    for (const org of [hers, shared]) {
+      const { rows: page } = await db.query<{ id: string }>(
+        `insert into public.publishing_accounts (org_id, platform, external_id, token_ciphertext) values ($1, 'facebook', $2, 'v2.k1.iv.tag.data') returning id`,
+        [org, `page-${org}`],
+      )
+      await db.query(
+        `insert into public.publishing_accounts (org_id, platform, external_id, parent_id, token_ciphertext) values ($1, 'instagram', $2, $3, 'v2.k1.iv.tag.data')`,
+        [org, `ig-${org}`, page[0]?.id],
+      )
+      await db.query(
+        `insert into public.engine_connections (org_id, engine, base_url, api_key_ciphertext)
+         values ($1, 'n8n', 'https://one.example.com', 'v2.k1.iv.tag.data'), ($1, 'n8n', 'https://two.example.com', 'v2.k1.iv.tag.data')`,
+        [org],
+      )
+      await db.query(
+        `insert into public.clips (org_id, storage_path, thumb_storage_path)
+         values ($1, 'clips/1.mp4', 'clips/1.jpg'), ($1, 'clips/2.mp4', null), ($1, null, null)`,
+        [org],
+      )
+      await db.query(`insert into public.managed_servers (org_id, provider, status) values ($1, 'contabo', 'ready'), ($1, 'contabo', 'retired')`, [org])
+    }
+
+    const { rows } = await asServiceRole(db, () => db.query<{ org_id: string }>('select * from public.erasure_plan($1)', [lena.id]))
+
+    const unheld = { publishing: null, engines: null, clip_files: null, servers: null }
+    expect(new Map(rows.map((row) => [row.org_id, row]))).toEqual(
+      new Map<string, unknown>([
+        [hers, { org_id: hers, name: 'Lena Shop', fate: 'erase', publishing: 1, engines: 2, clip_files: 3, servers: 1 }],
+        [empty, { org_id: empty, name: 'Empty', fate: 'erase', publishing: 0, engines: 0, clip_files: 0, servers: 0 }],
+        [shared, { org_id: shared, name: 'Omar Shop', fate: 'leave', ...unheld }],
+      ]),
+    )
+  })
+
   it('erases each organization of theirs alone with a row in every table that refused its deletion, and leaves another organization’s same rows', async () => {
     const erin = await createUser(db, 'erin@erase.example.com', 'Erin')
     const frank = await createUser(db, 'frank@erase.example.com', 'Frank')
@@ -296,6 +342,7 @@ describe('an account erased (0038, PRD-61)', () => {
       ],
       ['managed_servers', `insert into public.managed_servers (org_id, provider, status) values ($1, 'contabo', 'ready')`],
       ['clips', `insert into public.clips (org_id, storage_path) values ($1, 'clips/first.mp4')`],
+      ['clips', `insert into public.clips (org_id, thumb_storage_path) values ($1, 'clips/first.jpg')`],
     ]
     for (const [table, insert] of connected) {
       await db.query(insert, [hers])

@@ -76,17 +76,31 @@ const FILE_ROUNDS = 20;
 /** The private bucket the clip era kept its files in (0006). */
 const CLIP_BUCKET = 'clips';
 const CLIP_FILE_COLUMNS = ['storage_path', 'thumb_storage_path'] as const;
-/** A count without the rows. */
-const COUNT = { count: 'exact', head: true } as const;
 /** The longest address Auth keeps, with room to spare. */
 const ADDRESS_MAX = 320;
 
 const idSchema = z.string().uuid();
 const orderSchema = z.object({ account: idSchema, erase: z.array(idSchema).max(ROWS_AT_ONCE), by: idSchema });
-const fatesSchema = z.array(z.object({ org_id: idSchema, fate: z.enum(['erase', 'held', 'leave', 'refuse']) })).max(ROWS_AT_ONCE);
+const heldSchema = z.number().int().min(0);
+const planSchema = z
+  .array(
+    z.discriminatedUnion('fate', [
+      z.object({
+        org_id: idSchema,
+        name: z.string(),
+        fate: z.literal('erase'),
+        publishing: heldSchema,
+        engines: heldSchema,
+        clip_files: heldSchema,
+        servers: heldSchema,
+      }),
+      z.object({ org_id: idSchema, name: z.string(), fate: z.enum(['held', 'leave', 'refuse']) }),
+    ]),
+  )
+  .max(ROWS_AT_ONCE);
 const addressSchema = z.string().trim().toLowerCase().min(3).max(ADDRESS_MAX).includes('@');
 
-type Fates = z.infer<typeof fatesSchema>;
+type PlanRow = z.infer<typeof planSchema>[number];
 
 /** A line for the log at its ordinary level: a step the erasure took. */
 // eslint-disable-next-line no-console -- reason: an erasure's steps are written down as they happen, at info, not as warnings
@@ -101,18 +115,19 @@ export async function planErasure(who: string): Promise<ErasurePlan | NoPlan> {
   const account = await findAccount(who);
   if ('unplanned' in account) return account;
   const say: Say = (line) => console.warn(`[erasure] planning account ${account.id}: ${line}`);
-  const fates = await readFates(account.id, say);
-  if (!fates) return { unplanned: 'unread' };
-  const names = await namesOf(fates.map((row) => row.org_id), say);
-  if (!names) return { unplanned: 'unread' };
-  const organizations: PlannedOrganization[] = [];
-  for (const row of fates) {
-    const connected = row.fate === 'erase' ? await connectedIn(row.org_id, say) : null;
-    if (row.fate === 'erase' && !connected) return { unplanned: 'unread' };
-    organizations.push({ id: row.org_id, name: names.get(row.org_id) ?? '', fate: row.fate, connected });
-  }
-  return { account, organizations };
+  const rows = await readPlan(account.id, say);
+  return rows ? { account, organizations: rows.map(plannedOrganization) } : { unplanned: 'unread' };
 }
+
+const plannedOrganization = (row: PlanRow): PlannedOrganization => ({
+  id: row.org_id,
+  name: row.name,
+  fate: row.fate,
+  connected:
+    row.fate === 'erase'
+      ? { publishing: row.publishing, engines: row.engines, clipFiles: row.clip_files, servers: row.servers }
+      : null,
+});
 
 /**
  * The account erased as its confirmed plan says: the organizations in `erase` are the ones the administrator was shown
@@ -158,18 +173,13 @@ function finish(job: string, account: string, outcome: Outcome<{ readonly kind: 
 
 /** Whether the plan read now is the one confirmed and lets everything go: nothing refused or held, no server running. */
 async function readyToLetGo(account: string, erase: readonly string[], say: Say): Promise<Outcome<true>> {
-  const fates = await readFates(account, say);
-  if (!fates) return { kind: 'failed', step: 'plan' };
-  if (fates.some((row) => row.fate === 'refuse')) return { kind: 'stopped', why: 'refused' };
-  if (fates.some((row) => row.fate === 'held')) return { kind: 'stopped', why: 'held' };
-  const planned = fates.filter((row) => row.fate === 'erase').map((row) => row.org_id);
-  if (!sameIds(planned, erase)) return { kind: 'stopped', why: 'changed' };
-  for (const orgId of erase) {
-    const running = await runningServers(orgId, say);
-    if (running === null) return { kind: 'failed', step: 'plan' };
-    if (running > 0) return { kind: 'stopped', why: 'servers' };
-  }
-  return true;
+  const rows = await readPlan(account, say);
+  if (!rows) return { kind: 'failed', step: 'plan' };
+  if (rows.some((row) => row.fate === 'refuse')) return { kind: 'stopped', why: 'refused' };
+  if (rows.some((row) => row.fate === 'held')) return { kind: 'stopped', why: 'held' };
+  const planned = rows.filter((row) => row.fate === 'erase');
+  if (!sameIds(planned.map((row) => row.org_id), erase)) return { kind: 'stopped', why: 'changed' };
+  return planned.some((row) => row.servers > 0) ? { kind: 'stopped', why: 'servers' } : true;
 }
 
 /** Whether the confirmed list is the plan's: the plan names each organization once, so the same length and every one of them confirmed is the same list. */
@@ -330,52 +340,14 @@ async function accountById(id: string): Promise<Account | NoPlan> {
   return { id, email: data.user?.email ?? null };
 }
 
-/** Each organization of the account and its fate, as the database plans it now; null when it could not be read. */
-async function readFates(account: string, say: Say): Promise<Fates | null> {
+/** What becomes of each organization of the account, as the database plans it now, in one read; null when it could not be read. */
+async function readPlan(account: string, say: Say): Promise<readonly PlanRow[] | null> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.rpc('erasure_plan', { p_account: account });
   if (error) return failed(say, 'the plan', error, null);
-  const fates = fatesSchema.safeParse(data);
-  if (!fates.success) say('the plan the database answered was not a plan');
-  return fates.success ? fates.data : null;
-}
-
-/** The organizations' names, by id; null when they could not be read. */
-async function namesOf(ids: readonly string[], say: Say): Promise<ReadonlyMap<string, string> | null> {
-  if (ids.length === 0) return new Map();
-  const admin = createSupabaseAdminClient();
-  // nosemgrep: no-admin-client-query-without-org-filter — the account's own organizations, named by its plan: their ids are the filter
-  const { data, error } = await admin.from('organizations').select('id, name').in('id', [...ids]);
-  if (error) return failed(say, `the names of ${ids.length} organization(s)`, error, null);
-  return new Map(((data ?? []) as Array<{ id: string; name: string }>).map((row) => [row.id, row.name]));
-}
-
-/** What an organization to erase still holds outside the database; null when a count could not be read. */
-async function connectedIn(orgId: string, say: Say): Promise<Connected | null> {
-  const admin = createSupabaseAdminClient();
-  const [publishing, engines, files, thumbs, servers] = await Promise.all([
-    counted(say, `the publishing accounts of organization ${orgId}`, admin.from('publishing_accounts').select('id', COUNT).eq('org_id', orgId).is('parent_id', null)),
-    counted(say, `the engines of organization ${orgId}`, admin.from('engine_connections').select('id', COUNT).eq('org_id', orgId)),
-    counted(say, `the clip files of organization ${orgId}`, admin.from('clips').select('id', COUNT).eq('org_id', orgId).not('storage_path', 'is', null)),
-    counted(say, `the clip thumbnails of organization ${orgId}`, admin.from('clips').select('id', COUNT).eq('org_id', orgId).not('thumb_storage_path', 'is', null)),
-    runningServers(orgId, say),
-  ]);
-  if (publishing === null || engines === null || files === null || thumbs === null || servers === null) return null;
-  return { publishing, engines, clipFiles: files + thumbs, servers };
-}
-
-/** How many servers of the organization are not retired: the erasure waits for each to end on its own. */
-function runningServers(orgId: string, say: Say): Promise<number | null> {
-  const admin = createSupabaseAdminClient();
-  return counted(say, `the servers of organization ${orgId}`, admin.from('managed_servers').select('id', COUNT).eq('org_id', orgId).neq('status', 'retired'));
-}
-
-type Count = PromiseLike<{ readonly count: number | null; readonly error: { readonly code?: string; readonly message: string } | null }>;
-
-/** How many rows a count found; null, with a line in the log, when it could not count. */
-async function counted(say: Say, what: string, query: Count): Promise<number | null> {
-  const { count, error } = await query;
-  return error ? failed(say, what, error, null) : (count ?? 0);
+  const plan = planSchema.safeParse(data);
+  if (!plan.success) say('the plan the database answered was not a plan');
+  return plan.success ? plan.data : null;
 }
 
 /** A read or write the erasure stands on failed: the log says which, and the step stops with the answer it stops on. */

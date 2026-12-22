@@ -12,7 +12,8 @@
 --     only member; `held` when it is, and the organization keeps records kept for good (rights granted, Rust Ops'
 --     journal), until the owner decides what an erased organization keeps (PRD-61); `leave` when another owner stays,
 --     or the account owns nothing there; `refuse` while the account is the last owner of an organization others use,
---     until they hand it on.
+--     until they hand it on. With each goes its name and, for one it erases, how much it still holds outside the
+--     database, so the whole plan is one read however many organizations there are.
 --   · `erase_account(account, organizations)`: takes the account's organizations' locks and reads the plan again, then
 --     acts only when nothing is refused (`object_in_use`) or held (`restrict_violation`), when the plan erases exactly
 --     the organizations its caller was shown (`invalid_parameter_value`), and when nothing that reaches outside the
@@ -79,8 +80,11 @@ alter table public.profiles
 
 -- ── 3 ─ the plan ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-create or replace function public.erasure_plan(p_account uuid)
-returns table (org_id uuid, fate text)
+-- The first draft of this file answered without the names and the counts, and what a function returns is changed only
+-- by making it again.
+drop function if exists public.erasure_plan(uuid);
+create function public.erasure_plan(p_account uuid)
+returns table (org_id uuid, name text, fate text, publishing int, engines int, clip_files int, servers int)
 language plpgsql
 stable
 security definer
@@ -105,20 +109,33 @@ begin
       v_held := v_held || v_found;
     end if;
   end loop;
+  -- The four counts are null for an organization it does not erase, whose connections are not this account's to let go.
   return query
-    select m.org_id,
-           case
-             when not exists (select 1 from public.memberships o where o.org_id = m.org_id and o.user_id <> p_account)
-               then case when m.org_id = any (v_held) then 'held' else 'erase' end
-             when m.role <> 'owner'
-               or exists (select 1 from public.memberships o
-                           where o.org_id = m.org_id and o.user_id <> p_account and o.role = 'owner')
-               then 'leave'
-             else 'refuse'
-           end
-      from public.memberships m
-     where m.user_id = p_account
-     order by m.org_id;
+    select f.id, o.name, f.fate, c.publishing, c.engines, c.clip_files, c.servers
+      from (
+        select m.org_id as id,
+               case
+                 when not exists (select 1 from public.memberships n where n.org_id = m.org_id and n.user_id <> p_account)
+                   then case when m.org_id = any (v_held) then 'held' else 'erase' end
+                 when m.role <> 'owner'
+                   or exists (select 1 from public.memberships n
+                               where n.org_id = m.org_id and n.user_id <> p_account and n.role = 'owner')
+                   then 'leave'
+                 else 'refuse'
+               end as fate
+          from public.memberships m
+         where m.user_id = p_account
+      ) f
+      join public.organizations o on o.id = f.id
+      left join lateral (
+        select
+          -- an Instagram account goes with its Page, so only what was connected by itself is counted
+          (select count(*)::int from public.publishing_accounts a where a.org_id = f.id and a.parent_id is null) as publishing,
+          (select count(*)::int from public.engine_connections e where e.org_id = f.id) as engines,
+          (select (count(k.storage_path) + count(k.thumb_storage_path))::int from public.clips k where k.org_id = f.id) as clip_files,
+          (select count(*)::int from public.managed_servers s where s.org_id = f.id and s.status <> 'retired') as servers
+      ) c on f.fate = 'erase'
+     order by f.id;
 end $$;
 
 -- ── 4 ─ the erasure ──────────────────────────────────────────────────────────────────────────────────────────────
