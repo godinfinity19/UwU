@@ -12,9 +12,9 @@ const DIGEST_HEX_LEN: usize = 64;
 /// The first line of a manifest: its format and that format's version.
 const HEADER: &str = "uwu-release 1";
 /// An optional field left out.
-const NONE: &str = "-";
-/// The longest manifest the agent reads. Its fields at their longest take 440 bytes and an action at most 22, so this
-/// holds 166 actions, where installing and restarting all three components takes 6.
+pub(crate) const NONE: &str = "-";
+/// The longest manifest the agent reads. Its fields at their longest take 466 bytes and an action at most 22, so this
+/// holds 165 actions, where installing and restarting all three components takes 6.
 pub(crate) const MANIFEST_MAX: usize = 4096;
 
 /// A text that is not in the field's alphabet.
@@ -147,6 +147,10 @@ impl Digest {
             Err(Malformed)
         }
     }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -161,8 +165,12 @@ pub struct Manifest {
     /// Milliseconds since the epoch; a release is begun only before it.
     pub expires_at_ms: u64,
     pub digest: Digest,
+    /// How many bytes the artifact is: the most the agent ever reads of it, so a source that never ends cannot fill the
+    /// host's disk.
+    pub size: u64,
     pub agent: Compat,
-    /// The last compatible release, applied when this one is unhealthy.
+    /// The release put back when this one is unhealthy: the healthy one it replaces, or none when this one changes
+    /// something that release could not read.
     pub rollback: Option<ReleaseId>,
     pub actions: Vec<Action>,
 }
@@ -174,13 +182,14 @@ impl Manifest {
         let below = self.agent.below.map_or_else(|| NONE.to_owned(), |v| v.to_string());
         let rollback = self.rollback.as_ref().map_or(NONE, ReleaseId::as_str);
         let mut text = format!(
-            "{HEADER}\nrelease {}\ntarget {}\ngeneration {}\nsequence {}\nexpires {}\ndigest {}\nagent {} {}\nrollback {}\n",
+            "{HEADER}\nrelease {}\ntarget {}\ngeneration {}\nsequence {}\nexpires {}\ndigest {}\nsize {}\nagent {} {}\nrollback {}\n",
             self.release.as_str(),
             self.target.as_str(),
             self.generation.0,
             self.sequence.0,
             self.expires_at_ms,
-            self.digest.0,
+            self.digest.as_str(),
+            self.size,
             self.agent.from,
             below,
             rollback,
@@ -213,6 +222,7 @@ impl Manifest {
         let sequence = Sequence(number(field("sequence")?)?);
         let expires_at_ms = number(field("expires")?)?;
         let digest = Digest::from_hex(field("digest")?)?;
+        let size = number(field("size")?)?;
         let agent = compat(field("agent")?)?;
         let rollback = optional(field("rollback")?, ReleaseId::parse)?;
         let actions = lines.map(action).collect::<Result<Vec<_>, _>>()?;
@@ -223,6 +233,7 @@ impl Manifest {
             sequence,
             expires_at_ms,
             digest,
+            size,
             agent,
             rollback,
             actions,

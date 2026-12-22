@@ -1,34 +1,30 @@
-//! A release reaches the host only whole, signed, for this server, this generation, this agent, and in time
+//! A release is for this host only when it is signed, and issued for this server, this generation and this agent
 //! (`NewVisionRust/MASTER-PLAN.md` §4, `applyRelease`). The signature is checked before anything the manifest says is
 //! believed.
 
 mod common;
 
-use common::{host, manifest, release, Keyed, ARTIFACT, NOW};
-use uwu_agent::{
-    verify, verify_to_resume, Digest, Generation, HostFacts, Manifest, Refusal, ReleaseId, ServerId, Version,
-};
+use common::{host, manifest, release, Keyed, SIGNER};
+use uwu_agent::{verify, Digest, Generation, Manifest, Refusal, ReleaseId, ServerId, Signature, Version};
 
-const SIGNER: Keyed = Keyed(0x5eed);
+fn check(manifest: &Manifest) -> Result<(), Refusal> {
+    check_signed(manifest, &SIGNER.sign(&manifest.canonical_bytes()))
+}
 
-fn check(manifest: &Manifest, artifact: &[u8]) -> Result<(), Refusal> {
-    let signature = SIGNER.sign(&manifest.canonical_bytes());
-    let mut reader = artifact;
-    verify(manifest, &signature, &mut reader, &host(), &SIGNER, &common::Fnv).map(|_| ())
+fn check_signed(manifest: &Manifest, signature: &Signature) -> Result<(), Refusal> {
+    verify(manifest, signature, &host(), &SIGNER).map(|_| ())
 }
 
 #[test]
-fn accepts_a_whole_signed_release_for_this_server() {
-    assert_eq!(check(&manifest(), ARTIFACT), Ok(()));
+fn accepts_a_signed_release_for_this_server() {
+    assert_eq!(check(&manifest()), Ok(()));
 }
 
 #[test]
 fn believes_nothing_a_forged_manifest_says() {
     let good = manifest();
     let forged = Keyed(0xbad).sign(&good.canonical_bytes());
-    let mut reader = ARTIFACT;
-    let refused = verify(&good, &forged, &mut reader, &host(), &SIGNER, &common::Fnv);
-    assert_eq!(refused.map(|_| ()), Err(Refusal::Unsigned));
+    assert_eq!(check_signed(&good, &forged), Err(Refusal::Unsigned));
 }
 
 #[test]
@@ -39,9 +35,7 @@ fn refuses_a_manifest_changed_after_it_was_signed() {
         expires_at_ms: signed.expires_at_ms + 86_400_000,
         ..signed
     };
-    let mut reader = ARTIFACT;
-    let refused = verify(&changed, &signature, &mut reader, &host(), &SIGNER, &common::Fnv);
-    assert_eq!(refused.map(|_| ()), Err(Refusal::Unsigned));
+    assert_eq!(check_signed(&changed, &signature), Err(Refusal::Unsigned));
 }
 
 #[test]
@@ -54,16 +48,7 @@ fn refuses_a_release_for_another_server() {
         target: other,
         ..manifest()
     };
-    assert_eq!(check(&elsewhere, ARTIFACT), Err(Refusal::OtherServer));
-}
-
-#[test]
-fn refuses_a_release_past_its_expiry() {
-    let late = Manifest {
-        expires_at_ms: NOW,
-        ..manifest()
-    };
-    assert_eq!(check(&late, ARTIFACT), Err(Refusal::Expired));
+    assert_eq!(check(&elsewhere), Err(Refusal::OtherServer));
 }
 
 #[test]
@@ -74,7 +59,7 @@ fn refuses_a_release_of_another_generation_either_way() {
             ..manifest()
         };
         assert_eq!(
-            check(&other, ARTIFACT),
+            check(&other),
             Err(Refusal::OtherGeneration {
                 release: generation,
                 host: Generation(3)
@@ -92,7 +77,7 @@ fn refuses_a_release_this_agent_cannot_run() {
         },
         ..manifest()
     };
-    assert_eq!(check(&newer_only, ARTIFACT), Err(Refusal::Incompatible));
+    assert_eq!(check(&newer_only), Err(Refusal::Incompatible));
     let older_only = Manifest {
         agent: uwu_agent::Compat {
             from: Version(0, 1, 0),
@@ -100,14 +85,7 @@ fn refuses_a_release_this_agent_cannot_run() {
         },
         ..manifest()
     };
-    assert_eq!(check(&older_only, ARTIFACT), Err(Refusal::Incompatible));
-}
-
-#[test]
-fn refuses_an_artifact_whose_bytes_changed() {
-    let mut changed = ARTIFACT.to_vec();
-    changed[0] ^= 1;
-    assert_eq!(check(&manifest(), &changed), Err(Refusal::DigestMismatch));
+    assert_eq!(check(&older_only), Err(Refusal::Incompatible));
 }
 
 #[test]
@@ -137,32 +115,6 @@ fn signs_the_same_bytes_for_the_same_manifest_and_new_ones_for_any_change() {
 }
 
 #[test]
-fn finishes_a_release_begun_before_its_expiry_and_stops_once_the_authority_moved() {
-    let begun = manifest();
-    let signature = SIGNER.sign(&begun.canonical_bytes());
-    let after_expiry = HostFacts {
-        now_ms: begun.expires_at_ms + 1,
-        ..host()
-    };
-    let resume = |host: &HostFacts| {
-        let mut reader = ARTIFACT;
-        verify_to_resume(&begun, &signature, &mut reader, host, &SIGNER, &common::Fnv).map(|_| ())
-    };
-    assert_eq!(resume(&after_expiry), Ok(()));
-    let moved = HostFacts {
-        generation: Generation(4),
-        ..after_expiry
-    };
-    assert_eq!(
-        resume(&moved),
-        Err(Refusal::OtherGeneration {
-            release: Generation(3),
-            host: Generation(4)
-        })
-    );
-}
-
-#[test]
 fn takes_a_digest_only_as_sha_256_lowercase_hex() {
     assert!(Digest::from_hex(&"a".repeat(64)).is_ok());
     let short = "0123456789abcdef";
@@ -176,13 +128,4 @@ fn takes_a_digest_only_as_sha_256_lowercase_hex() {
     ] {
         assert!(Digest::from_hex(bad).is_err(), "{bad:?}");
     }
-}
-
-#[test]
-fn refuses_a_release_signed_to_stay_valid_for_more_than_a_day() {
-    let lasting = Manifest {
-        expires_at_ms: NOW + 86_400_001,
-        ..manifest()
-    };
-    assert_eq!(check(&lasting, ARTIFACT), Err(Refusal::ValidTooLong));
 }

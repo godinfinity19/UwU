@@ -3,6 +3,8 @@
 
 #![allow(dead_code)]
 
+pub mod machine;
+
 use std::io::Read;
 
 use uwu_agent::{
@@ -59,7 +61,6 @@ pub fn host() -> HostFacts {
         server: server(),
         generation: Generation(3),
         agent: Version(0, 4, 2),
-        now_ms: NOW,
     }
 }
 
@@ -71,6 +72,7 @@ pub fn manifest() -> Manifest {
         sequence: Sequence(7),
         expires_at_ms: NOW + 3_600_000,
         digest: digest_of(ARTIFACT),
+        size: ARTIFACT.len() as u64,
         agent: Compat {
             from: Version(0, 4, 0),
             below: Some(Version(0, 5, 0)),
@@ -91,10 +93,22 @@ pub fn digest_of(bytes: &[u8]) -> Digest {
         .unwrap_or_else(|_| panic!("a slice always reads"))
 }
 
-/// The manifest as the agent holds it once `verify` passed.
-pub fn verified(manifest: &Manifest) -> Verified<'_> {
-    let signer = Keyed(0x5eed);
-    let signature = signer.sign(&manifest.canonical_bytes());
-    let mut reader = ARTIFACT;
-    verify(manifest, &signature, &mut reader, &host(), &signer, &Fnv).unwrap_or_else(|r| panic!("not verified: {r:?}"))
+pub const SIGNER: Keyed = Keyed(0x5eed);
+
+/// A manifest with the signature it travels with.
+pub struct Signed {
+    pub manifest: Manifest,
+    pub signature: Signature,
+}
+
+pub fn signed(manifest: Manifest) -> Signed {
+    let signature = SIGNER.sign(&manifest.canonical_bytes());
+    Signed { manifest, signature }
+}
+
+impl Signed {
+    /// As the agent holds it once `verify` passed.
+    pub fn verified(&self) -> Verified<'_> {
+        verify(&self.manifest, &self.signature, &host(), &SIGNER).unwrap_or_else(|r| panic!("not verified: {r:?}"))
+    }
 }

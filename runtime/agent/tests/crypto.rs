@@ -6,10 +6,12 @@ mod common;
 
 use std::io::{self, Read};
 
+use common::machine::{Disk, Machine};
 use common::{host, manifest, ARTIFACT};
 use ed25519_dalek::{Signer, SigningKey};
 use uwu_agent::{
-    verify, Digest, Ed25519Verifier, Hasher, KeyRejected, Manifest, Refusal, Sha256Hasher, Signature, Verifier,
+    verify, Component, Digest, Ed25519Verifier, Halt, Hasher, KeyRejected, Manifest, Refusal, Sha256Hasher, Signature,
+    Verdict, Verifier,
 };
 
 /// RFC 8032 §7.1: (secret key, public key, message, signature), hex.
@@ -187,47 +189,36 @@ fn reads_again_after_an_interrupted_read_and_fails_on_a_broken_one() {
     assert!(Sha256Hasher.digest(&mut Broken).is_err());
 }
 
-/// A release signed with the signer's key verifies end to end with the real adapters, and one byte changed does not.
+/// A release signed with the signer's key is applied from the bytes it names; one byte of it changed is not signed, and
+/// one byte of its artifact changed never reaches the host.
 #[test]
-fn verifies_a_release_signed_with_the_signers_key_and_nothing_changed_after() {
+fn applies_a_release_signed_with_the_signers_key_and_nothing_changed_after() {
     let (secret, public, ..) = RFC_8032[0];
     let signer = SigningKey::from_bytes(&key(secret));
-    let mut reader = ARTIFACT;
-    let digest = Sha256Hasher
-        .digest(&mut reader)
-        .unwrap_or_else(|_| panic!("a slice always reads"));
-    let release = Manifest { digest, ..manifest() };
-    let signature = Signature(signer.sign(&release.canonical_bytes()).to_bytes().to_vec());
-
-    let check = |release: &Manifest, artifact: &[u8]| {
-        let mut reader = artifact;
-        verify(
-            release,
-            &signature,
-            &mut reader,
-            &host(),
-            &verifier(public),
-            &Sha256Hasher,
-        )
-        .map(|_| ())
+    let digest = sha256(&mut { ARTIFACT }).unwrap_or_else(|| panic!("a slice always reads"));
+    let release = Manifest {
+        digest,
+        rollback: None,
+        ..manifest()
     };
-    assert_eq!(check(&release, ARTIFACT), Ok(()));
-    assert_eq!(check(&release, &ARTIFACT[1..]), Err(Refusal::DigestMismatch));
+    let signature = Signature(signer.sign(&release.canonical_bytes()).to_bytes().to_vec());
+    let signed = verify(&release, &signature, &host(), &verifier(public)).unwrap_or_else(|r| panic!("{r:?}"));
+
+    let (disk, mut machine) = (Disk::new(), Machine::new());
+    let mut apply = |artifact: &[u8]| {
+        disk.open()
+            .apply(&signed, &mut { artifact }, &Sha256Hasher, &mut machine)
+    };
+    let mut changed = ARTIFACT.to_vec();
+    changed[9] ^= 1;
+    assert!(matches!(apply(&changed), Err(Halt::NotTheArtifact)));
+    assert!(matches!(apply(ARTIFACT), Ok(Verdict::Applied)));
+    assert_eq!(machine.runs(Component::Engine), Some(ARTIFACT));
+
     let later = Manifest {
         expires_at_ms: release.expires_at_ms - 1,
         ..release.clone()
     };
-    assert_eq!(check(&later, ARTIFACT), Err(Refusal::Unsigned));
-    assert_eq!(
-        verify(
-            &release,
-            &signature,
-            &mut Broken,
-            &host(),
-            &verifier(public),
-            &Sha256Hasher
-        )
-        .map(|_| ()),
-        Err(Refusal::ArtifactUnreadable)
-    );
+    let refused = verify(&later, &signature, &host(), &verifier(public)).map(|_| ());
+    assert_eq!(refused, Err(Refusal::Unsigned));
 }

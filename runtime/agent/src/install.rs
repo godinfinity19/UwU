@@ -1,154 +1,114 @@
-//! Applying a verified release a step at a time, decided from the journal alone, so a reboot changes nothing but the
-//! step that was running: it runs again whole (every allowlisted action is idempotent). A release is applied only once
-//! healthy; an unhealthy one rolls back once; nothing loops on its own. A signature says who issued a release and not
-//! that it is the latest, so an older one is refused by its number (`Sequence`), read from the same journal.
+//! What comes next for a verified release, decided from the journal alone, so a reboot changes nothing but the step that
+//! was running: it runs again whole (every allowlisted action is idempotent). A release is applied only once healthy;
+//! one that is not, or whose step never ends, goes back once to the healthy one before it; nothing loops on its own. A
+//! signature says who issued a release and not that it is the latest, so an older one is refused by its number
+//! (`Sequence`), read from the same journal.
 
 use std::cmp::Ordering;
 
-use crate::release::{Action, Manifest, ReleaseId, Sequence};
+use crate::release::{Action, Manifest, ReleaseId};
+use crate::standing::{Begun, Entry, Last, Progress, Standing, Unexplained};
 use crate::verify::Verified;
 
-/// One line of the agent's journal, written after the thing it names is done.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Entry {
-    Begun {
-        release: ReleaseId,
-        sequence: Sequence,
-    },
-    StepDone {
-        release: ReleaseId,
-        step: u16,
-    },
-    Healthy(ReleaseId),
-    Unhealthy(ReleaseId),
-    /// The release was unhealthy and `to`, the last compatible one, was put back.
-    RolledBack {
-        from: ReleaseId,
-        to: ReleaseId,
-    },
-}
+/// A release is issued for the deploy at hand: one signed to stay valid longer is not begun, so an old signature cannot
+/// be replayed much later.
+const VALIDITY_MAX_MS: u64 = 24 * 60 * 60 * 1000;
 
-/// What the agent does next for a release.
+/// What the agent does next for a release: some work, or nothing more, and why.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Next {
-    /// Write `Begun`, then run step 0.
+    Do(Work),
+    Rest(Verdict),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Work {
+    /// Keep the artifact, then write `Begun`.
     Begin,
-    Run {
-        step: u16,
-        action: Action,
-    },
-    CheckHealth,
+    /// Write `Tried`, run the action, then write `StepDone`.
+    Run { step: u16, action: Action },
+    /// Write `Tried`, ask whether the host answers, then write `Healthy` or `Unhealthy`.
+    CheckHealth { step: u16 },
+    /// The step was tried as often as it may be: write `Unhealthy`.
+    GiveUp,
+    /// Write `GoingBack`, run the actions again with this healthy release's artifact, and once the host answers write
+    /// `RolledBack`.
+    GoBack(Begun),
+}
+
+/// Why the agent does nothing more for a release.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Verdict {
     Applied,
-    RollBack(ReleaseId),
-    /// Another release is half applied; it is finished or rolled back first.
+    /// It was unhealthy and this one was put back: a person looks at why.
+    RolledBack(ReleaseId),
+    /// It was unhealthy and could not be taken back. Only a newer release, or a clean host, moves the server on.
+    Stuck,
+    /// Another release is half applied; it is finished or taken back first.
     Busy(ReleaseId),
-    /// This release was signed before one the host has already begun: a replay, or one delivered late.
+    /// It was signed before one the host has already begun: a replay, or one delivered late.
     Superseded(ReleaseId),
-    /// The journal says something no step explains, or the rollback is spent: a person looks.
-    NeedsReview,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Outcome {
-    Healthy,
-    Unhealthy,
-    RolledBack,
-}
-
-/// How far the last begun release went, or `None` when the journal skips or mixes steps.
-struct Progress {
-    done: usize,
-    outcome: Option<Outcome>,
-}
-
-impl Progress {
-    fn of(release: &ReleaseId, since: &[Entry]) -> Option<Progress> {
-        let mut progress = Progress { done: 0, outcome: None };
-        for entry in since {
-            match entry {
-                Entry::StepDone { release: r, step }
-                    if r == release && progress.outcome.is_none() && usize::from(*step) == progress.done =>
-                {
-                    progress.done += 1;
-                }
-                Entry::Healthy(r) if r == release && progress.outcome.is_none() => {
-                    progress.outcome = Some(Outcome::Healthy);
-                }
-                Entry::Unhealthy(r) if r == release && progress.outcome.is_none() => {
-                    progress.outcome = Some(Outcome::Unhealthy);
-                }
-                Entry::RolledBack { from, .. } if from == release && progress.outcome == Some(Outcome::Unhealthy) => {
-                    progress.outcome = Some(Outcome::RolledBack);
-                }
-                _ => return None,
-            }
-        }
-        Some(progress)
-    }
-
-    fn is_settled(&self) -> bool {
-        matches!(self.outcome, Some(Outcome::Healthy | Outcome::RolledBack))
-    }
-}
-
-/// The release the journal began last, and what it says since.
-struct LastBegun<'j> {
-    release: &'j ReleaseId,
-    sequence: Sequence,
-    since: &'j [Entry],
-}
-
-/// A release begun after one with its number or a higher one: nothing here writes that.
-struct OutOfOrder;
-
-fn last_begun(journal: &[Entry]) -> Result<Option<LastBegun<'_>>, OutOfOrder> {
-    let mut last: Option<LastBegun<'_>> = None;
-    for (at, entry) in journal.iter().enumerate() {
-        if let Entry::Begun { release, sequence } = entry {
-            if last.is_some_and(|earlier| earlier.sequence >= *sequence) {
-                return Err(OutOfOrder);
-            }
-            last = Some(LastBegun {
-                release,
-                sequence: *sequence,
-                since: journal.get(at + 1..).unwrap_or_default(),
-            });
-        }
-    }
-    Ok(last)
+    /// It came after its time to begin.
+    Expired,
+    /// It was signed to stay valid for longer than any release is.
+    ValidTooLong,
+    /// It goes back to a release that is not the healthy one this host runs, so an unhealthy one could not be undone.
+    NoWayBack(ReleaseId),
+    /// The journal holds something nothing here writes: a person looks.
+    Unexplained,
 }
 
 /// The next thing to do for a verified release, from the journal as the disk holds it.
-pub fn next_step(release: &Verified<'_>, journal: &[Entry]) -> Next {
-    let manifest = release.manifest();
-    let last_begun = match last_begun(journal) {
-        Ok(Some(begun)) => begun,
-        Ok(None) => return Next::Begin,
-        Err(OutOfOrder) => return Next::NeedsReview,
+pub fn next_step(release: &Verified<'_>, journal: &[Entry], now_ms: u64) -> Next {
+    decide(release.manifest(), journal, now_ms).unwrap_or(Next::Rest(Verdict::Unexplained))
+}
+
+fn decide(manifest: &Manifest, journal: &[Entry], now_ms: u64) -> Result<Next, Unexplained> {
+    let standing = Standing::of(journal)?;
+    let Some(last) = standing.last else {
+        return Ok(begin(manifest, &standing, now_ms));
     };
-    let current = last_begun.release;
-    let Some(progress) = Progress::of(current, last_begun.since) else {
-        return Next::NeedsReview;
-    };
-    match manifest.sequence.cmp(&last_begun.sequence) {
-        Ordering::Less => return Next::Superseded(current.clone()),
-        Ordering::Greater if progress.is_settled() => return Next::Begin,
-        Ordering::Greater => return Next::Busy(current.clone()),
-        Ordering::Equal if manifest.release != *current => return Next::NeedsReview,
-        Ordering::Equal => {}
-    }
-    match progress.outcome {
-        Some(Outcome::Healthy) => Next::Applied,
-        Some(Outcome::RolledBack) => Next::NeedsReview,
-        Some(Outcome::Unhealthy) => manifest.rollback.clone().map_or(Next::NeedsReview, Next::RollBack),
-        None => run_or_check(manifest, progress.done),
+    match manifest.sequence.cmp(&last.begun.sequence) {
+        Ordering::Less => Ok(Next::Rest(Verdict::Superseded(last.begun.release.clone()))),
+        Ordering::Greater if last.is_settled() => Ok(begin(manifest, &standing, now_ms)),
+        Ordering::Greater => Ok(Next::Rest(Verdict::Busy(last.begun.release.clone()))),
+        Ordering::Equal if manifest.release != last.begun.release || manifest.digest != last.begun.digest => {
+            Err(Unexplained)
+        }
+        Ordering::Equal => go_on(manifest, &standing, last),
     }
 }
 
-fn run_or_check(manifest: &Manifest, done: usize) -> Next {
-    match (manifest.actions.get(done), u16::try_from(done)) {
-        (Some(action), Ok(step)) => Next::Run { step, action: *action },
-        (Some(_), Err(_)) => Next::NeedsReview,
-        (None, _) => Next::CheckHealth,
-    }
+/// Time is judged only here: a release begun in time is finished after a reboot however late.
+fn begin(manifest: &Manifest, standing: &Standing<'_>, now_ms: u64) -> Next {
+    let way_back = standing.way_back().map(|begun| &begun.release);
+    let refusal = match &manifest.rollback {
+        _ if now_ms >= manifest.expires_at_ms => Verdict::Expired,
+        _ if manifest.expires_at_ms - now_ms > VALIDITY_MAX_MS => Verdict::ValidTooLong,
+        Some(named) if way_back != Some(named) => Verdict::NoWayBack(named.clone()),
+        _ => return Next::Do(Work::Begin),
+    };
+    Next::Rest(refusal)
+}
+
+fn go_on(manifest: &Manifest, standing: &Standing<'_>, last: Last<'_>) -> Result<Next, Unexplained> {
+    let next = match last.progress {
+        Progress::Healthy => Next::Rest(Verdict::Applied),
+        Progress::RolledBack => match &last.begun.rollback {
+            Some(to) => Next::Rest(Verdict::RolledBack(to.clone())),
+            None => return Err(Unexplained),
+        },
+        Progress::GoingBack { .. } if last.is_stuck() => Next::Rest(Verdict::Stuck),
+        Progress::GoingBack { .. } => Next::Do(Work::GoBack(standing.way_back().ok_or(Unexplained)?.clone())),
+        Progress::Running { .. } if last.is_spent() => Next::Do(Work::GiveUp),
+        Progress::Running { done, .. } => Next::Do(match manifest.actions.get(usize::from(done)) {
+            Some(action) => Work::Run {
+                step: done,
+                action: *action,
+            },
+            None if usize::from(done) == manifest.actions.len() => Work::CheckHealth { step: done },
+            None => return Err(Unexplained),
+        }),
+    };
+    Ok(next)
 }
