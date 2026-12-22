@@ -544,6 +544,11 @@ export type Database = {
         Args: { p_key: string }
         Returns: { server_id: string; generation: number }[]
       }
+      /** the servers whose token ran out with no host let in, each named once — see 0047 */
+      ops_agents_unclaimed: {
+        Args: Record<string, never>
+        Returns: { server_id: string; org_id: string; generation: number }[]
+      }
       /** what becomes of each organization of an account when it is erased, and what one it erases holds — see 0038 */
       erasure_plan: {
         Args: { p_account: string }

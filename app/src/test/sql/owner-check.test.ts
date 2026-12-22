@@ -1075,6 +1075,7 @@ describe('the owner’s check after 0047, which host speaks as a server’s agen
       ['alter function public.ops_agent_standing(text) security invoker', [AS_OWNER]],
       ['grant execute on function public.ops_agent_enroll(uuid, text, text) to anon', [DOORS]],
       ['grant execute on function public.ops_agent_open(uuid, bigint, integer) to uwu_ops', [DOORS]],
+      ['revoke execute on function public.ops_agents_unclaimed() from service_role', [DOORS]],
       ['revoke execute on function public.ops_agent_end(uuid) from uwu_ops', [DOORS]],
       ['grant update (public_key) on public.ops_agents to service_role', [SERVER]],
       ['grant select on public.ops_agents to uwu_ops', [OTHERS]],

@@ -288,8 +288,12 @@ expect "T twenty people end one review at once" \
 # enrollment holds its transaction open; nineteen others bring the same token meanwhile, each with a key of its own:
 # each finds it spent, and the first host is the one that stands. Then a handover is asked for in a transaction held
 # open and a host brings its token meanwhile: it is not let in on a server that is on its way to its customer. Without
-# the lock all twenty were told they were in, and the host was let in after the handover was asked for. Last, twenty
-# tokens are asked for at once: each is given, and the last alone is left waiting.
+# the lock all twenty were told they were in, and the host was let in after the handover was asked for. Then twenty
+# tokens are asked for at once: each is given, and the last alone is left waiting. Last, that token's time runs out: a
+# minute that comes while another door is at its server passes it over without waiting, and twenty that come at once
+# after that name the server once. A host let in between a minute's read and its write, which an enrollment begun in time
+# can be, stays in and is not named: the host is written here without its allocation's lock, so the minute has read the
+# token before it changes every time.
 bring() { echo "$S select verdict from public.ops_agent_enroll('$1', '$2', '$3')"; }
 key() { printf '%064x' "$1"; }
 opened() { "${P[@]}" -c "$S select token from public.ops_agent_open('$1', 1, 60)"; }
@@ -314,6 +318,26 @@ wait
 expect "U twenty tokens opened at once" \
   "$(cat "$WORK"/v.* | sort -u | grep -c .) opened, $("${P[@]}" -c "select count(*) from public.ops_agents where server_id = '$s' and ended_at is null") waiting" \
   "20 opened, 1 waiting"
+ranout="$S select server_id from public.ops_agents_unclaimed() where server_id = '$s'"
+"${P[@]}" -c "update public.ops_agents set expires_at = clock_timestamp() where server_id = '$s' and ended_at is null" >/dev/null
+"${P[@]}" -c "begin; select 1 from public.ops_allocations where server_id = '$s' for no key update; select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+expect "U a token that ran out while another door is at its server" \
+  "$("${P[@]}" -c "set statement_timeout = '500ms'; $ranout" 2>&1 | grep -c .) named, $("${P[@]}" -c "select count(*) from public.ops_agents where server_id = '$s' and ended_at is null") waiting" \
+  "0 named, 1 waiting"
+wait
+for i in $(seq 1 20); do "${P[@]}" -c "$ranout" >"$WORK/w.$i" & done
+wait
+expect "U twenty minutes at once for a token that ran out" "$(cat "$WORK"/w.* | grep -c .) named" "1 named"
+s=$(server)
+opened "$s" >/dev/null
+"${P[@]}" -c "update public.ops_agents set expires_at = clock_timestamp() where server_id = '$s'" >/dev/null
+"${P[@]}" -c "begin; update public.ops_agents set public_key = '$(key 22)', enrolled_at = clock_timestamp() where server_id = '$s'; select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+expect "U a host let in while a minute is ending its token" \
+  "$("${P[@]}" -c "$S select server_id from public.ops_agents_unclaimed() where server_id = '$s'" | grep -c .) named, $("${P[@]}" -c "$S select generation from public.ops_agent_standing('$(key 22)')") stands" \
+  "0 named, 1 stands"
+wait
 
 # G: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
 # The test process takes the run's root as its system roots too (`SSL_CERT_FILE`, which OpenSSL and native-tls read),

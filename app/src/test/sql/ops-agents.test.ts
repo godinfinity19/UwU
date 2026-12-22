@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 
 import type { PGlite } from '@electric-sql/pglite'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
 import { reportBehind } from './ops-report'
@@ -76,6 +76,23 @@ async function hosted(server: string, generation = 1): Promise<string> {
 
 const expire = (server: string) =>
   db.query(`update public.ops_agents set opened_at = now() - interval '2 hours', expires_at = now() - interval '1 second' where server_id = $1`, [server])
+
+/** Rust Ops' command for the server, and what became of it at the provider. */
+async function commanded(server: string, kind: 'create' | 'cancel', outcome: 'accepted' | 'refused' | 'unknown'): Promise<void> {
+  const settled = await ops(async () => {
+    const { rows } = await db.query<{ intent_id: number | null }>(`select * from public.ops_reserve($1, 1, $2, 1, 'ops-a', 120)`, [server, kind])
+    return db.query<{ ok: boolean }>(`select public.ops_settle($1, 1, $2, $3) as ok`, [rows[0]?.intent_id, outcome, outcome === 'accepted' ? 'ref-1' : null])
+  })
+  expect(settled.rows).toEqual([{ ok: true }])
+}
+
+type Unclaimed = { server_id: string; org_id: string; generation: number }
+/** The servers the minute hears of, whose token ran out with no host. */
+async function unclaimed(): Promise<Unclaimed[]> {
+  return (await serve(() => db.query<Unclaimed>(`select * from public.ops_agents_unclaimed()`))).rows
+}
+const waiting = async (server: string): Promise<number> =>
+  (await db.query(`select id from public.ops_agents where server_id = $1 and ended_at is null`, [server])).rows.length
 
 /** Rust Ops' door, from revision `from`, each move with the report it stands on. */
 async function walk(server: string, moves: readonly (readonly [string, string])[], from = 0): Promise<void> {
@@ -323,6 +340,79 @@ describe('a host’s place ends with the company’s', () => {
   })
 })
 
+describe('a server whose host never came in is said once', () => {
+  // what the cases before left waiting is said first
+  beforeEach(unclaimed)
+
+  it('names the server once its token has run out, and ends the token', async () => {
+    const server = await adopted()
+    await commanded(server, 'create', 'accepted')
+    const token = await tokenFor(server)
+    expect(await unclaimed()).toEqual([])
+    await expire(server)
+    expect(await unclaimed()).toEqual([{ server_id: server, org_id: orgId, generation: 1 }])
+    expect(await unclaimed()).toEqual([])
+    expect(await enroll(server, token, newKey())).toEqual({ verdict: 'ended', generation: null })
+  })
+
+  it('names a server that has no order of ours in the journal, since it was there before', async () => {
+    const server = await adopted()
+    await tokenFor(server)
+    await expire(server)
+    expect(await unclaimed()).toMatchObject([{ server_id: server }])
+  })
+
+  it('leaves a host that came in where it is, however old its token', async () => {
+    const server = await adopted()
+    const key = await hosted(server)
+    await expire(server)
+    expect(await unclaimed()).toEqual([])
+    expect(await standing(key)).toEqual([{ server_id: server, generation: 1 }])
+  })
+
+  it('names no server the provider never had, may not have, or no longer has, and ends its token all the same', async () => {
+    const refused = await adopted()
+    await commanded(refused, 'create', 'refused')
+    const lost = await adopted()
+    await commanded(lost, 'create', 'unknown')
+    const cancelled = await adopted()
+    await commanded(cancelled, 'create', 'accepted')
+    await commanded(cancelled, 'cancel', 'accepted')
+    for (const server of [refused, lost, cancelled]) {
+      await tokenFor(server)
+      await expire(server)
+    }
+    expect(await unclaimed()).toEqual([])
+    expect(await Promise.all([refused, lost, cancelled].map(waiting))).toEqual([0, 0, 0])
+  })
+
+  it('names no server that has left the generation its token was for', async () => {
+    const server = await adopted()
+    await tokenFor(server)
+    await walk(server, TO_SEALED)
+    await expire(server)
+    expect(await unclaimed()).toEqual([])
+    expect(await waiting(server)).toBe(0)
+  })
+
+  it('takes a hundred at a time, the oldest first, and reaches the rest at the next asking', async () => {
+    const servers = await db.query<{ id: string }>(
+      `insert into public.managed_servers (org_id, provider) select $1, 'contabo' from generate_series(1, 101) returning id`,
+      [orgId],
+    )
+    await db.query(`insert into public.ops_allocations (server_id, org_id) select unnest($1::uuid[]), $2`, [servers.rows.map((row) => row.id), orgId])
+    await db.query(
+      `insert into public.ops_agents (server_id, org_id, generation, token_hash, opened_at, expires_at)
+       select id, $2, 1, encode(sha256(uuid_send(id)), 'hex'), now() - interval '20 hours', now() - n * interval '1 minute'
+         from unnest($1::uuid[]) with ordinality as each (id, n)`,
+      [servers.rows.map((row) => row.id), orgId],
+    )
+    const first = await unclaimed()
+    expect(first).toHaveLength(100)
+    expect(await unclaimed()).toMatchObject([{ server_id: servers.rows[0]?.id }])
+  })
+})
+
 describe('who may open, enroll and end', () => {
   it('lets the product’s server open, enroll and ask, Rust Ops end, and nobody else anything', async () => {
     const calls = [
@@ -330,6 +420,7 @@ describe('who may open, enroll and end', () => {
       [`select public.ops_agent_end($1)`, 'ops'],
       [`select * from public.ops_agent_enroll($1, repeat('a', 64), repeat('b', 64))`, 'server'],
       [`select * from public.ops_agent_standing($1::uuid::text)`, 'server'],
+      [`select * from public.ops_agents_unclaimed() where server_id = $1`, 'server'],
     ] as const
     const server = await adopted()
     for (const [sql, who] of calls) {

@@ -3,16 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INTERNAL_HANDOVER_PATH, internalToken } from '@/lib/live/internal';
 
 /**
- * The handover's route at its boundary (ADR-199, ADR-200): it exists only for the Worker's proof, does both of the
- * product's parts of the minute, and answers 503 when either could not read the journal, so the cron's failure is logged.
+ * The handover's route at its boundary (ADR-199, ADR-200, ADR-206): it exists only for the Worker's proof, does each of
+ * the product's parts of the minute, and answers 503 when any could not read the journal, so the cron's failure is logged.
  */
 
 const KEY = new Uint8Array(32).fill(7);
-const state = vi.hoisted(() => ({ freeze: vi.fn(), drain: vi.fn(), told: [] as unknown[][] }));
+const state = vi.hoisted(() => ({ freeze: vi.fn(), drain: vi.fn(), agents: vi.fn(), told: [] as unknown[][] }));
 
 vi.mock('@/lib/ops/freeze', () => ({ freezeIntakes: () => state.freeze() }));
 vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
 vi.mock('@/lib/ops/drain', () => ({ drainServers: (nowMs: number) => state.drain(nowMs) }));
+vi.mock('@/lib/ops/missing-agents', () => ({ tellMissingAgents: () => state.agents() }));
 
 const { POST } = await import('./route');
 
@@ -32,6 +33,7 @@ describe('POST /api/internal/handover', () => {
     state.told = [];
     state.freeze.mockReset().mockResolvedValue({ frozen: 1, starting: 2 });
     state.drain.mockReset().mockResolvedValue({ drained: 3, working: 4, failed: 0 });
+    state.agents.mockReset().mockResolvedValue({ missing: 5 });
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -43,20 +45,26 @@ describe('POST /api/internal/handover', () => {
     expect((await call({ op: 'plan' }, 'guess')).status).toBe(404);
     expect(state.freeze).not.toHaveBeenCalled();
     expect(state.drain).not.toHaveBeenCalled();
+    expect(state.agents).not.toHaveBeenCalled();
   });
 
-  it('freezes the minute’s intakes, drains the servers frozen before, and answers how both stand', async () => {
+  it('freezes the minute’s intakes, drains the servers frozen before, looks for agents that never came, and answers how each stands', async () => {
     const before = Date.now();
     const response = await call({ op: 'plan' }, await internalToken(KEY));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ freeze: { frozen: 1, starting: 2 }, drain: { drained: 3, working: 4, failed: 0 } });
+    expect(await response.json()).toEqual({
+      freeze: { frozen: 1, starting: 2 },
+      drain: { drained: 3, working: 4, failed: 0 },
+      agents: { missing: 5 },
+    });
     expect(state.drain.mock.calls[0]?.[0]).toBeGreaterThanOrEqual(before);
   });
 
   it.each([
-    ['freeze', 'drain'],
-    ['drain', 'freeze'],
-  ] as const)('answers 503 when the %s could not read the journal or threw, does the %s all the same, and tells what broke', async (broken, other) => {
+    ['freeze', ['drain', 'agents']],
+    ['drain', ['freeze', 'agents']],
+    ['agents', ['freeze', 'drain']],
+  ] as const)('answers 503 when the %s part could not read the journal or threw, does the others all the same, and tells what broke', async (broken, others) => {
     const token = await internalToken(KEY);
     state[broken].mockResolvedValue({ ok: false, key: 'err.unexpected' });
     expect((await call({ op: 'plan' }, token)).status).toBe(503);
@@ -65,7 +73,7 @@ describe('POST /api/internal/handover', () => {
     state[broken].mockRejectedValue(down);
     expect((await call({ op: 'plan' }, token)).status).toBe(503);
     expect(state.told).toEqual([['minute.failed', expect.any(String), 'error', { lane: 'handover', op: broken }, { cause: down }]]);
-    expect(state[other]).toHaveBeenCalledTimes(2);
+    for (const other of others) expect(state[other]).toHaveBeenCalledTimes(2);
   });
 
   it('refuses a body that is not its one operation', async () => {

@@ -14,15 +14,18 @@
 --     a handover its owner cancelled goes on under the new one;
 --   · `ops_agent_end` ends whatever a server has, host and open token both. The row that moves a server to its customer
 --     ends them in the same transaction, by Rust Ops' door or by hand: a customer holding Root can copy a key, and a
---     key that ended is never let in again, on this server or another.
+--     key that ended is never let in again, on this server or another;
+--   · `ops_agents_unclaimed` ends the tokens that ran out with nobody let in and names the servers they were for, each
+--     once, so a person hears of a server that came up without its agent.
 -- The digest is no use as a token: the door that enrolls takes the token itself.
 --
--- Expand only: a table, five functions and a trigger. Nothing calls them while `OPS_AGENT_DOOR` is unset.
+-- Expand only: a table, six functions and a trigger. Nothing calls them while `OPS_AGENT_DOOR` is unset.
 -- Undo:
 --   drop trigger trg_ops_agents_end on public.ops_allocations;
 --   drop function public.ops_agents_end_with_authority(); drop function public.ops_agent_standing(text);
 --   drop function public.ops_agent_enroll(uuid, text, text); drop function public.ops_agent_open(uuid, bigint, integer);
---   drop function public.ops_agent_end(uuid); drop table public.ops_agents;
+--   drop function public.ops_agents_unclaimed(); drop function public.ops_agent_end(uuid);
+--   drop table public.ops_agents;
 -- ============================================================================
 
 begin;
@@ -65,7 +68,7 @@ create unique index if not exists ops_agents_one_token on public.ops_agents (ser
 
 comment on table public.ops_agents is
   'The hosts let in as a managed server''s agent, one admission a row: its token''s digest, then the host''s public key, '
-  'then its end. Written only through ops_agent_open, ops_agent_enroll and ops_agent_end.';
+  'then its end. Written only through ops_agent_open, ops_agent_enroll, ops_agent_end and ops_agents_unclaimed.';
 comment on column public.ops_agents.generation is
   'The generation the token was opened under; the token is refused once the server''s has moved.';
 
@@ -225,7 +228,45 @@ as $$
    where g.public_key = p_key and g.ended_at is null;
 $$;
 
+-- ── the host that never came in ──────────────────────────────────────────────────
+
+-- End the tokens whose time ran out with nobody let in, the oldest hundred, and name the servers they were for: no agent
+-- can come in there without another token, so a person looks. One the provider never took, may not have or no longer has
+-- is not named, by the journal's own commands, nor one that has left the generation its token was for.
+create or replace function public.ops_agents_unclaimed()
+returns table (server_id uuid, org_id uuid, generation bigint)
+language sql
+security definer
+set search_path = ''
+as $$
+  with due as (
+    -- The allocation row first, as every door here; a server another door is at is left for the next asking.
+    select g.id
+      from public.ops_agents g
+      join public.ops_allocations a on a.server_id = g.server_id
+     where g.ended_at is null and g.enrolled_at is null and g.expires_at <= clock_timestamp()
+     order by g.expires_at, g.id
+     limit 100
+       for no key update of a skip locked
+  ), ended as (
+    update public.ops_agents g set ended_at = clock_timestamp()
+      from due
+     where g.id = due.id and g.ended_at is null and g.enrolled_at is null
+    returning g.server_id, g.org_id, g.generation
+  )
+  select e.server_id, e.org_id, e.generation
+    from ended e
+    join public.ops_allocations a on a.server_id = e.server_id and a.generation = e.generation
+   where not exists (select 1 from public.ops_intents i
+                      where i.server_id = e.server_id and i.kind = 'cancel' and i.outcome = 'accepted')
+     -- a server with no order of ours here was there before the journal
+     and (exists (select 1 from public.ops_intents i
+                   where i.server_id = e.server_id and i.kind = 'create' and i.outcome = 'accepted')
+          or not exists (select 1 from public.ops_intents i where i.server_id = e.server_id and i.kind = 'create'));
+$$;
+
 revoke execute on function
+  public.ops_agents_unclaimed(),
   public.ops_agent_end(uuid),
   public.ops_agents_end_with_authority(),
   public.ops_agent_open(uuid, bigint, integer),
@@ -237,7 +278,8 @@ grant execute on function public.ops_agent_end(uuid) to uwu_ops;
 grant execute on function
   public.ops_agent_open(uuid, bigint, integer),
   public.ops_agent_enroll(uuid, text, text),
-  public.ops_agent_standing(text)
+  public.ops_agent_standing(text),
+  public.ops_agents_unclaimed()
 to service_role;
 
 commit;

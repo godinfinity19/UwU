@@ -255,6 +255,7 @@ describe('who holds the journal', () => {
       'ops_agent_open',
       'ops_agent_standing',
       'ops_agents_end_with_authority',
+      'ops_agents_unclaimed',
       'ops_authority_edges',
       'ops_authority_held',
       'ops_authority_moves_forward',

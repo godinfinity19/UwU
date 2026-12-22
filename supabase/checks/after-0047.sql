@@ -12,6 +12,7 @@ with agents (tbl) as (
     (to_regprocedure('public.ops_agent_end(uuid)'), 'uwu_ops'),
     (to_regprocedure('public.ops_agent_enroll(uuid, text, text)'), 'service_role'),
     (to_regprocedure('public.ops_agent_standing(text)'), 'service_role'),
+    (to_regprocedure('public.ops_agents_unclaimed()'), 'service_role'),
     (to_regprocedure('public.ops_agents_end_with_authority()'), 'nobody')
 ), doors (n, owned, alone) as (
   select count(*),
@@ -35,9 +36,9 @@ select
     where i.indrelid = (select tbl from agents) and i.indisunique and i.indisvalid
       and c.relname in ('ops_agents_token_once', 'ops_agents_key_once', 'ops_agents_one_host', 'ops_agents_one_token'))
     as "one host a server, and a key let in once",
-  (select n = 5 and owned from doors)
+  (select n = 6 and owned from doors)
     as "every door runs as its owner",
-  (select n = 5 and alone from doors)
+  (select n = 6 and alone from doors)
     as "the server opens and lets in, Rust Ops ends",
   coalesce((select
       has_table_privilege('service_role', tbl, 'SELECT')
