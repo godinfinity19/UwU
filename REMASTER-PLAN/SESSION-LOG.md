@@ -22236,3 +22236,59 @@ entries:
     evidence: >-
       runtime/agent/tests/apply.rs; the guards were broken in a copy of runtime/ outside the tree.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · The register's open defects, read against the code
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A page asks for its organization with getPageOrg, which leaves for the sign-in page when nobody is signed in;
+      getActiveOrg keeps throwing for the actions and the live ticket.
+    why: >-
+      Next runs a page beside its layout, so the layout's redirect never stopped the page's throw, and Sentry kept
+      hearing of a fault nobody met. The callers that answer the throw still need it.
+    evidence: >-
+      commit 8f0b0a1; ISSUES BUG-42 and CL-255; app/src/app/(dashboard)/signed-out.test.ts.
+  - kind: rejected
+    what: >-
+      Filtering `unauthenticated` out in the error reporter.
+    why: >-
+      It would also hide the same word from an action, where it can be a real fault, and leave the page doing work for a
+      visitor who has already left.
+    evidence: >-
+      ISSUES CL-255.
+  - kind: measurement
+    what: >-
+      On a real build with no session, /team and /settings each answered 307 and logged the error once; after the change
+      twelve dashboard addresses answered 307 and logged none. Four guards broken once were red.
+    why: >-
+      The row of 2026-11-25 called its cause likely and unconfirmed, so it was seen first and changed second.
+    evidence: >-
+      next start on Next 15.5.29, before and after; the four guards in a copy of the tree.
+  - kind: decision
+    what: >-
+      Closed BUG-36 on ADR-153's decision, with no code.
+    why: >-
+      The row asked for "no paid promotion" on every upload. ADR-153 built the choice and sends it only when a person
+      makes it, since the other way says something for them that they did not say. YouTube's pages, read again today,
+      still leave an unsent value undeclared.
+    evidence: >-
+      commit 22ae37a; ISSUES CL-256.
+  - kind: mistake
+    what: >-
+      BUG-71 and BUG-72 were filed today as new, and the same defect had stood in BUG-37 since 2026-11-21, with the
+      owner's decision on X in it. The card asking what a customer reads after a lost answer named X and did not say so.
+    why: >-
+      The register was read from its top and not searched for the defect itself.
+    evidence: >-
+      ISSUES ME-315 and CL-257.
+  - kind: rejected
+    what: >-
+      Repairing supabase/seed.sql.
+    why: >-
+      It fills only tables of the clip era that nothing reads, so a repair is upkeep for a file with no reader. Deleting
+      it is the better answer and needs the owner's word.
+    evidence: >-
+      ISSUES BUG-23.
+```

@@ -11,6 +11,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **A signed-out visit to Team or Settings is no longer told to the error tracker as a fault** (`BUG-42` → `CL-255`).
+  Next runs a page beside its layout: the layout sent the visitor to the sign-in page while the page threw
+  `unauthenticated`. Both pages leave for the sign-in page by themselves now (`getPageOrg`), and a test visits every
+  dashboard page with no session. Seen on a real build before and after: two errors, then none.
 - **What an organization spends on our model key is counted once, whichever isolate answers** (`W-155` → `CL-254`,
   half of `W-183`, ADR-205). A limit of ten covers was ten for each isolate, since isolates share no memory; the count
   is in the organization's room now, before its first pause, and holds across a restart of the Worker. A clip's words,

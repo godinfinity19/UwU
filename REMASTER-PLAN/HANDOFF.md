@@ -237,6 +237,10 @@
 >   ADR-183 amended): from the bytes it checked, across a reboot at any moment, and back to the release before it.
 >   `W-221` keeps what is left: the `Host` adapter (it waits for how a managed server's stack is run), the signer, and
 >   how a host gets the signer's public key.
+> - **Since (12:50 Cairo, 2026-12-22):** the open `BUG-*` rows were read against the code: thirteen, now ten. A page that
+>   needs the organization asks `getPageOrg` (`8f0b0a1`), since Next runs a page beside its layout. A lost answer from a
+>   platform has one row, `BUG-72`, which now holds the owner's decision on X. `BUG-23` waits for a word to delete
+>   `supabase/seed.sql`.
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The
