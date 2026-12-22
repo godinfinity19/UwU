@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { inLanes, oneAtATime } from './lanes';
+import { inLanes, lastAsked, oneAtATime } from './lanes';
 
 /**
  * Work fanned out with a ceiling (ADR-155): every answer comes back in the order it was asked for, never more than
@@ -96,5 +96,22 @@ describe('oneAtATime', () => {
     await settled();
     gates[2]?.open('third');
     expect(await answers[2]).toBe('third');
+  });
+});
+
+describe('lastAsked', () => {
+  it('hands on the answer of the last ask alone, whichever comes back first', async () => {
+    const { work, gates } = gated<string>(3);
+    const latest = lastAsked();
+    const older = latest(() => work(0));
+    const newer = latest(() => work(1));
+    gates[1]?.open('newer');
+    expect(await newer).toBe('newer');
+    // the first ask answers last: what the page shows now is the newer one, and stays
+    gates[0]?.open('older');
+    expect(await older).toBeNull();
+    const again = latest(() => work(2));
+    gates[2]?.open('again');
+    expect(await again).toBe('again');
   });
 });

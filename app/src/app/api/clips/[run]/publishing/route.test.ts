@@ -41,6 +41,11 @@ describe('a run’s publishing over HTTP', () => {
     expect(doors.advancePublications.mock.calls).toEqual([[RUN], [RUN]])
   })
 
+  it('reads nothing for a page of another origin', async () => {
+    expect((await GET(request('GET', 'same-site'), params)).status).toBe(403)
+    expect(doors.readPublishing).not.toHaveBeenCalled()
+  })
+
   it('moves nothing for a page of another origin, an engine on a name beside ours included', async () => {
     for (const site of ['same-site', 'cross-site', 'none']) {
       const res = await POST(request('POST', site), params)

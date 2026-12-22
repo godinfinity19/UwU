@@ -49,3 +49,17 @@ export function oneAtATime(): <T>(work: () => Promise<T>) => Promise<T> {
     return mine;
   };
 }
+
+/**
+ * The answer of the last ask alone, for what a page asks again while an earlier ask is still out: requests sent side
+ * by side answer in any order, and an older answer must not stand over a newer one. An ask that another overtook
+ * answers null.
+ */
+export function lastAsked(): <T>(ask: () => Promise<T>) => Promise<T | null> {
+  let last = 0;
+  return async (ask) => {
+    const mine = ++last;
+    const answer = await ask();
+    return mine === last ? answer : null;
+  };
+}

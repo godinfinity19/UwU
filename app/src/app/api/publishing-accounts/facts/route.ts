@@ -1,4 +1,5 @@
 import { readWindowFacts } from '@/app/(dashboard)/workflows/publish-actions'
+import { answerOwnPage } from '@/lib/net/own-page'
 
 /**
  * What a publish window reads of its accounts as it opens (`?account=…`, once for each), as JSON that no cache keeps:
@@ -9,5 +10,5 @@ export const dynamic = 'force-dynamic'
 
 export async function GET(request: Request): Promise<Response> {
   const accounts = new URL(request.url).searchParams.getAll('account')
-  return Response.json(await readWindowFacts(accounts), { headers: { 'Cache-Control': 'private, no-store' } })
+  return answerOwnPage(request, () => readWindowFacts(accounts))
 }

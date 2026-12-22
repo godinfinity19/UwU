@@ -17,4 +17,11 @@ describe('whether clips can be made on a connection, over HTTP', () => {
     expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'private, no-store'])
     expect(await res.json()).toEqual(ok({ ready: true }))
   })
+
+  it('calls no engine for a page of another origin', async () => {
+    doors.checkClipsReady.mockClear()
+    const asked = new Request('https://dashboard.shop.example.com/api/engines/c1/clips', { headers: { 'sec-fetch-site': 'same-site' } })
+    expect((await GET(asked, { params: Promise.resolve({ id: 'c1' }) })).status).toBe(403)
+    expect(doors.checkClipsReady).not.toHaveBeenCalled()
+  })
 })

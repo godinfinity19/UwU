@@ -540,8 +540,8 @@ describe('viewEngineWorkflow', () => {
     for (const role of ['viewer', 'member', 'admin', 'owner'] as const) {
       state.role = role
       const answer = await viewEngineWorkflow(CONN, 'Xy12')
-      expect(answer).toMatchObject({ ok: true, graph: shape })
-      expect(answer.ok && Number.isNaN(Date.parse(answer.readAt))).toBe(false)
+      expect(answer).toMatchObject({ ok: true, value: { graph: shape } })
+      expect(answer.ok && Number.isNaN(Date.parse(answer.value.readAt))).toBe(false)
     }
     expect(state.adapter.getWorkflow).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: 'old-key' }, 'Xy12')
     expect(state.db.queries.filter((q) => q.op !== 'select')).toHaveLength(0)

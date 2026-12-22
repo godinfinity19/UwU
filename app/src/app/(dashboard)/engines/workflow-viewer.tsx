@@ -92,15 +92,16 @@ function ViewerBody({ answer, engine }: { answer: EngineWorkflowViewAnswer | nul
     );
   }
 
-  const outline = outlineOf(answer.graph);
+  const { graph, readAt } = answer.value;
+  const outline = outlineOf(graph);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <p className="text-xs text-ink-600">{t('wf.engine.live', { time: clock(answer.readAt, locale) })}</p>
+        <p className="text-xs text-ink-600">{t('wf.engine.live', { time: clock(readAt, locale) })}</p>
         {outline.stepCount > 0 ? <p className="eyebrow">{t('wf.view.steps', { n: outline.stepCount })}</p> : null}
       </div>
 
-      {answer.graph.truncated ? (
+      {graph.truncated ? (
         <p role="note" className="rounded-in border border-warning-line bg-warning-wash px-3 py-2 text-xs text-warning-ink">
           {t('wf.view.truncated', { max: MAX_GRAPH_STEPS, engine })}
         </p>

@@ -12,6 +12,7 @@ import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
 
+import { readChannelOverHttp } from './channel-read';
 import { startClips } from './clips-actions';
 import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer, type StartRequest } from './clips-model';
 import { readRunOverHttp } from './clips-read';
@@ -21,7 +22,7 @@ import { READ_LIMIT_MS } from './follow-reads';
 import { burnHooks } from './hooks-actions';
 import type { HookLine } from './hooks-model';
 import type { FactsReader } from './publish/account-reads';
-import { readChannelVideos, readFullClips, readFullStoryX, saveFullClips, saveFullStoryX } from './long-to-shorts/automation-actions';
+import { readFullClips, readFullStoryX, saveFullClips, saveFullStoryX } from './long-to-shorts/automation-actions';
 import { cancelPublication, publishClip, readDestinations, readMentions, setAsideDraft, type PublishOutcome, type RunPublishing } from './publish-actions';
 import { advanceOverHttp, askReadyOverHttp, readFactsOverHttp, readPublishingOverHttp } from './publishing-read';
 
@@ -101,7 +102,7 @@ export type ClipsAutomationSource = {
 };
 
 /**
- * Where the channel's videos tab reads a page of a channel's list (`readChannelVideos`) and finds a video's picture:
+ * Where the channel's videos tab reads a page of a channel's list (`readChannelOverHttp`) and finds a video's picture:
  * through the control plane by the video's row, so the browser never talks to the video's platform.
  */
 export type ChannelSource = {
@@ -147,6 +148,14 @@ async function readFacts(accountIds: readonly string[]): Promise<ActionResult<Ac
   }
 }
 
+/** A page of a channel's videos. One that got no answer is told: the person reads that it went wrong, and may ask again. */
+const readChannel = (ask: ChannelAsk): Promise<ActionResult<ChannelPage>> =>
+  readChannelOverHttp(
+    (address, init) => fetch(address, init),
+    ask,
+    (error) => reportTrouble('channel.videos', error, { more: ask.after !== null, online: navigator.onLine }),
+  );
+
 /** The page's asks of the editor. One that got no answer is told: a model may have worked for it, and its work was lost. */
 const EDITOR = editorOverHttp(
   (address, init) => fetch(address, init),
@@ -173,7 +182,7 @@ const LIVE: ClipsSource = {
   hooks: { write: EDITOR.hook, burn: (runId, lines) => burnHooks(runId, lines) },
   automation: { read: readFullStoryX, save: saveFullStoryX },
   clipsAutomation: { read: readFullClips, save: saveFullClips },
-  channel: { read: readChannelVideos, picture: (videoRowId) => `/api/channel-videos/${encodeURIComponent(videoRowId)}/picture` },
+  channel: { read: readChannel, picture: (videoRowId) => `/api/channel-videos/${encodeURIComponent(videoRowId)}/picture` },
 };
 
 const SourceCtx = createContext<ClipsSource>(LIVE);

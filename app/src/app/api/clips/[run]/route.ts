@@ -1,4 +1,5 @@
 import { readClips } from '@/app/(dashboard)/workflows/clips-actions'
+import { answerOwnPage } from '@/lib/net/own-page'
 
 /**
  * Where one content-repost run is and what it made, for a member of the run's organisation: what `readClips`
@@ -12,9 +13,7 @@ import { readClips } from '@/app/(dashboard)/workflows/clips-actions'
  */
 export const dynamic = 'force-dynamic'
 
-const NO_STORE = 'private, no-store'
-
-export async function GET(_request: Request, { params }: { params: Promise<{ run: string }> }): Promise<Response> {
+export async function GET(request: Request, { params }: { params: Promise<{ run: string }> }): Promise<Response> {
   const { run } = await params
-  return Response.json(await readClips(run), { headers: { 'Cache-Control': NO_STORE } })
+  return answerOwnPage(request, () => readClips(run))
 }

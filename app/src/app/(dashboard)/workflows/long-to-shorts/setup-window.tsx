@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { Failure } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
+import { useWork } from '@/lib/use-work';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -124,7 +125,7 @@ export function SetupWindow({
   const [accounts, setAccounts] = useState<AccountsState>({ state: 'reading' });
   const [failure, setFailure] = useState<Failure | null>(null);
   const [started, setStarted] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
   const heading = useRef<HTMLHeadingElement | null>(null);
   const linkField = useRef<HTMLInputElement | null>(null);
   const channelField = useRef<HTMLInputElement | null>(null);

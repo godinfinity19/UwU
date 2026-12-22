@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState, useTransition } from 'react';
+import { useId, useMemo, useState } from 'react';
 
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { nowInstant } from '@/lib/now';
@@ -19,6 +19,7 @@ import {
 } from '@/lib/runs/processing';
 import { failureOf } from '@/lib/templates/content-repost/plain-words';
 import { LONG_TO_SHORTS_PATH } from '@/lib/templates/pages';
+import { useWork } from '@/lib/use-work';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection, WorkflowRun } from '@/lib/workspace/types';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
@@ -66,7 +67,7 @@ export function RunsView({ publishing = null }: { /** the organisation's publish
   const [connectionId, setConnectionId] = useState<string | null>(null);
   const [sort, setSort] = useState<ProcessingSort>('updated');
   const [text, setText] = useState('');
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
   const [syncing, setSyncing] = useState<string | null>(null);
   const viewer = useWorkflowViewer();
 

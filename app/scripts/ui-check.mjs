@@ -55,14 +55,12 @@
  *   UI_CHECK_URL     where the app answers (default http://localhost:3100)
  *   UI_CHECK_CHROME  a Chrome/Chromium executable; without it the installed
  *                    Google Chrome is used (`channel: 'chrome'`, as on GitHub's runners)
- *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets — run one group
+ *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets | waits — run one group
  *   UI_CHECK_DIALOG  words a dialog's name holds (any case): only the dialogs group runs, and only on those
  *                    dialogs, so a change to one window is checked in a minute, not the whole list
  *   UI_CHECK_LANES   how many groups run at once (default 1, one after another; 2 on a machine with room to spare)
  *   UI_CHECK_WIDTHS  the page widths, comma-separated (default 1440,1024,768,390);
  *                    dialogs and menus use the first
- *   UI_CHECK_BUILD   the build id the fake server-action answers carry
- *                    (default: `.next/BUILD_ID`)
  *   GITHUB_ACTIONS   set by GitHub's runners: each group's findings are also
  *                    written as a job annotation, the one output the sandbox can read
  *
@@ -181,7 +179,6 @@ const CLIPPED_TEXT_ATTR = 'data-ui-check-clipped';
 const CONTRAST_STYLE = `html{scroll-snap-type:none!important;scroll-behavior:auto!important}html.${NO_TEXT_CLASS} *,html.${NO_TEXT_CLASS} *::before,html.${NO_TEXT_CLASS} *::after{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;transition:none!important;caret-color:transparent!important}html.${NO_TEXT_CLASS} [${CLIPPED_TEXT_ATTR}]{background-image:none!important}`;
 
 const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
-const BUILD_ID = process.env.UI_CHECK_BUILD ?? readFileSync(`${APP_DIR}/.next/BUILD_ID`, 'utf8').trim();
 
 /** @param {'en' | 'ar'} locale @param {keyof typeof MESSAGES.en} key */
 const label = (locale, key) => MESSAGES[locale][key];
@@ -489,39 +486,35 @@ const SHEETS = [
 /** A phone's width, where both sheets have their button. */
 const SHEET_WIDTH = 390;
 
-// ── answers for the server actions a dialog calls ───────────────────────────
+// ── answers for what a page asks a customer's engine ────────────────────────
 
-/** A connection's workflow list (one argument) or one workflow's steps (two) — what the preview's fixtures cannot answer. */
-function actionAnswer(args) {
-  if (args.length === 1) {
-    return { ok: true, readAt: '2026-10-23T08:15:00.000Z', workflows: [{ id: 'Xy12', name: 'Orders → invoices', active: true, updatedAt: '2026-10-23T07:40:00.000Z' }] };
-  }
-  const steps = [
-    { id: '0', name: 'Every morning', type: 'Schedule Trigger', starts: true, disabled: false },
-    { id: '1', name: 'Low stock?', type: 'If', starts: false, disabled: false },
-    { id: '2', name: 'Email the supplier', type: 'Gmail', starts: false, disabled: false },
-  ];
-  const links = [
-    { from: '0', to: '1', kind: 'next', way: null, condition: null },
-    { from: '1', to: '2', kind: 'next', way: { kind: 'yes' }, condition: null },
-  ];
-  return { ok: true, graph: { steps, links, truncated: false }, readAt: '2026-10-23T08:15:00.000Z' };
-}
+/** A connection's workflows and one workflow's steps: what the preview's fixtures cannot answer. */
+const ENGINE_LIST = {
+  workflows: [{ id: 'Xy12', name: 'Orders → invoices', active: true, updatedAt: '2026-10-23T07:40:00.000Z' }],
+  readAt: '2026-10-23T08:15:00.000Z',
+};
+const ENGINE_WORKFLOW = {
+  graph: {
+    steps: [
+      { id: '0', name: 'Every morning', type: 'Schedule Trigger', starts: true, disabled: false },
+      { id: '1', name: 'Low stock?', type: 'If', starts: false, disabled: false },
+      { id: '2', name: 'Email the supplier', type: 'Gmail', starts: false, disabled: false },
+    ],
+    links: [
+      { from: '0', to: '1', kind: 'next', way: null, condition: null },
+      { from: '1', to: '2', kind: 'next', way: { kind: 'yes' }, condition: null },
+    ],
+    truncated: false,
+  },
+  readAt: '2026-10-23T08:15:00.000Z',
+};
+/** Where a connection's workflows are read; one workflow's steps are one part deeper. */
+const ENGINE_LIST_URL = `${BASE}/api/engines/*/workflows`;
 
 /** @param {import('playwright-core').Page} page */
-async function answerServerActions(page) {
-  await page.route(`${BASE}/design-preview/**`, async (route) => {
-    const request = route.request();
-    if (request.method() !== 'POST' || !request.headers()['next-action']) return route.continue();
-    let args = [];
-    try {
-      args = JSON.parse(request.postData() ?? '[]');
-    } catch {
-      args = [];
-    }
-    const body = `0:{"a":"$@1","f":"","b":"${BUILD_ID}"}\n1:${JSON.stringify(actionAnswer(args))}\n`;
-    return route.fulfill({ status: 200, contentType: 'text/x-component', body });
-  });
+async function answerEngineReads(page) {
+  await page.route(ENGINE_LIST_URL, (route) => route.fulfill({ json: { ok: true, value: ENGINE_LIST } }));
+  await page.route(`${ENGINE_LIST_URL}/*`, (route) => route.fulfill({ json: { ok: true, value: ENGINE_WORKFLOW } }));
 }
 
 // ── browser plumbing ────────────────────────────────────────────────────────
@@ -1614,7 +1607,7 @@ async function checkDialogs(browser) {
       context.setDefaultTimeout(ACTION_TIMEOUT_MS);
       const page = await context.newPage();
       const errors = collectErrors(page);
-      await answerServerActions(page);
+      await answerEngineReads(page);
       try {
         await page.goto(`${BASE}/design-preview/${dialog.page}?state=active&locale=${locale}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
         if (dialog.tab) await locate(page, dialog.tab()).click();
@@ -1790,10 +1783,67 @@ async function checkSheets(browser) {
   return { name: 'sheets', count, failures };
 }
 
+/** How long a press or a change of page may take while an engine says nothing: well past a slow runner, well under the ten seconds an engine is given. */
+const HELD_MS = 5_000;
+
+/**
+ * A customer's engine that says nothing holds nothing else of the page (ISSUES `W-273`, ADR-169): with a connection's
+ * workflows still being read, a press reaches the server and another page comes. Two things held them: Next's one line
+ * of server actions, and React, which shows no other transition until an async one has ended. A read whose request is
+ * lost says so in its own panel, with the page around it. One language: nothing here is about words.
+ *
+ * @param {import('playwright-core').Browser} browser
+ */
+async function checkWaits(browser) {
+  /** @type {string[]} */
+  const failures = [];
+  const page = await (await newContext(browser, 'en', WIDTHS[0])).newPage();
+  const openList = async () => {
+    await page.goto(`${BASE}/design-preview/engines?state=active&locale=en`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+    const asked = page.waitForRequest(ENGINE_LIST_URL, { timeout: ACTION_TIMEOUT_MS });
+    await page.locator('button[aria-controls^="engine-workflows-"]').first().click();
+    await asked;
+  };
+  /** @param {string} what @param {Promise<unknown>} arrives */
+  const inTime = async (what, arrives) => {
+    if (!(await arrives.then(() => true, () => false))) failures.push(`with an engine that says nothing, ${what} did not come within ${HELD_MS / 1000}s`);
+  };
+  try {
+    await page.route(ENGINE_LIST_URL, () => undefined);
+    await openList();
+    const pressed = page.waitForResponse((response) => response.request().headers()['next-action'] !== undefined, { timeout: HELD_MS });
+    await page.getByRole('button', { name: label('en', 'action.test') }).first().click();
+    await inTime('the answer to a press', pressed);
+    // the preview's rail leads out of it, so the app's own router is asked for another of its pages
+    await page.evaluate(() => /** @type {any} */ (window).next.router.push('/design-preview/servers?state=active&locale=en'));
+    await inTime('another page', page.waitForURL('**/design-preview/servers**', { timeout: HELD_MS }));
+
+    await page.unroute(ENGINE_LIST_URL);
+    await page.route(ENGINE_LIST_URL, (route) => route.abort());
+    await openList();
+    const said = await within(page, (words) => document.querySelector('section[id^="engine-workflows-"]')?.textContent?.includes(words) ?? false, label('en', 'err.unexpected'));
+    if (!said) failures.push('a read whose request was lost does not say so in its own panel');
+  } catch (error) {
+    failures.push(String(error).split('\n')[0]);
+  } finally {
+    await page.context().close();
+  }
+  return { name: 'waits', count: 3, failures };
+}
+
 // ── run ─────────────────────────────────────────────────────────────────────
 
 /** Longest first (pages about 990 s on a runner, contrast 730, dialogs 475, the rest under 110), so the lanes end together. */
-const GROUPS = { pages: checkPages, contrast: checkContrast, dialogs: checkDialogs, motion: checkMotion, wide: checkWide, menus: checkMenus, sheets: checkSheets };
+const GROUPS = {
+  pages: checkPages,
+  contrast: checkContrast,
+  dialogs: checkDialogs,
+  motion: checkMotion,
+  wide: checkWide,
+  menus: checkMenus,
+  sheets: checkSheets,
+  waits: checkWaits,
+};
 
 /**
  * On GitHub's runners every group's findings are repeated as a job annotation.

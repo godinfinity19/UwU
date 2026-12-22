@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { joinNames } from '@/lib/engines/names';
@@ -12,6 +12,7 @@ import { facebookDoor } from '@/lib/publishing/options/compose';
 import { shownAccountName } from '@/lib/publishing/platforms';
 import { inPlatformOrder } from '@/lib/publishing/published';
 import type { Publication } from '@/lib/publishing/publications';
+import { useWork } from '@/lib/use-work';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { PublishingPlatform } from '@/types/db';
 import { Button } from '@/components/ui/Button';
@@ -115,7 +116,7 @@ function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publicatio
   const { toast } = useWorkspace();
   const { publishing } = useClipsSource();
   const [asking, setAsking] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
   const opener = useRef<HTMLButtonElement | null>(null);
   const keep = useRef<HTMLButtonElement | null>(null);
   const wasAsking = useRef(false);

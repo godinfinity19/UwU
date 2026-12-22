@@ -11,6 +11,7 @@ import { createOrg, switchOrg } from '@/lib/org/actions';
 import type { OrgSummary } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
 import { initialOf } from '@/lib/text';
+import { useWork } from '@/lib/use-work';
 import { useMenu } from '@/lib/usePopover';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -52,7 +53,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
   const trigger = useRef<HTMLButtonElement>(null);
   const listId = useId();
 

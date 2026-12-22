@@ -2,7 +2,7 @@ import { paintCover, pickCoverMoment, writeHook, writeWords } from '@/app/(dashb
 import { fail, type ActionResult } from '@/lib/action-result'
 import { COVER_FRAME_MAX_BYTES } from '@/lib/editor/cover'
 import { readCappedBytes, readCappedText } from '@/lib/net/capped-body'
-import { isFromOwnPage } from '@/lib/net/own-page'
+import { answerOwnPage } from '@/lib/net/own-page'
 
 /**
  * Where a page asks the editor for something of one clip: its words, its hook line, the moment its cover is painted
@@ -12,7 +12,6 @@ import { isFromOwnPage } from '@/lib/net/own-page'
  */
 export const dynamic = 'force-dynamic'
 
-const HEADERS = { 'Cache-Control': 'private, no-store' }
 /** The largest ask that is not a picture: a clip's number, the platforms named and a language. */
 const ASK_MAX_BYTES = 4 * 1024
 
@@ -47,9 +46,8 @@ const ASKS: ReadonlyMap<string, Answering> = new Map([
 ])
 
 export async function POST(request: Request, { params }: { params: Promise<{ run: string; ask: string }> }): Promise<Response> {
-  if (!isFromOwnPage(request)) return Response.json(fail('err.forbidden'), { status: 403, headers: HEADERS })
   const { run, ask } = await params
   const answering = ASKS.get(ask)
-  if (!answering) return new Response(null, { status: 404, headers: HEADERS })
-  return Response.json(await answering(run, request), { headers: HEADERS })
+  if (!answering) return new Response(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } })
+  return answerOwnPage(request, () => answering(run, request))
 }

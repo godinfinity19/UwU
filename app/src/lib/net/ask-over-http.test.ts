@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { fail, ok } from '@/lib/action-result'
 
-import { askOverHttp, NoAnswerError } from './ask-over-http'
+import { askOnce, askOverHttp, NoAnswerError } from './ask-over-http'
 
 /**
  * A page asking its own server over HTTP (ADR-169), where a server action would hold every later action of the page.
@@ -54,5 +54,32 @@ describe('a page asking its own server over HTTP', () => {
   it("lets the network's own failure through", async () => {
     const dropped = (() => Promise.reject(new TypeError('Failed to fetch'))) as typeof fetch
     await expect(askOverHttp(dropped, '/', {}, isCount)).rejects.toBeInstanceOf(TypeError)
+  })
+})
+
+describe('an ask a person waits on', () => {
+  it('hands back what was answered, a refusal included, and tells nobody', async () => {
+    const tell = vi.fn()
+    for (const answer of [ok(1), fail('err.notFound')]) expect(await askOnce(50, async () => answer, tell)).toEqual(answer)
+    expect(tell).not.toHaveBeenCalled()
+  })
+
+  it('ends in words when no answer came, and tells why', async () => {
+    const tell = vi.fn()
+    const lost = new TypeError('Failed to fetch')
+    expect(await askOnce(50, () => Promise.reject(lost), tell)).toEqual(fail('err.unexpected'))
+    expect(tell).toHaveBeenCalledExactlyOnceWith(lost)
+  })
+
+  it('gives up on an ask that says nothing in its time, and fires the signal it was handed', async () => {
+    const tell = vi.fn()
+    let limit: AbortSignal | undefined
+    const silent = (signal: AbortSignal): Promise<never> => {
+      limit = signal
+      return new Promise(() => undefined)
+    }
+    expect(await askOnce(5, silent, tell)).toEqual(fail('err.unexpected'))
+    expect(limit?.aborted).toBe(true)
+    expect(tell.mock.calls[0]?.[0]).toMatchObject({ name: 'AbortError' })
   })
 })

@@ -9,7 +9,8 @@ vi.mock('@/app/(dashboard)/workflows/publish-actions', () => doors)
 
 const { GET } = await import('./route')
 
-const ask = (query: string): Promise<Response> => GET(new Request(`https://dashboard.shop.example.com/api/publishing-accounts/facts${query}`))
+const ask = (query: string, site = 'same-origin'): Promise<Response> =>
+  GET(new Request(`https://dashboard.shop.example.com/api/publishing-accounts/facts${query}`, { headers: { 'sec-fetch-site': site } }))
 
 describe('a window’s accounts over HTTP', () => {
   beforeEach(() => doors.readWindowFacts.mockReset())
@@ -27,5 +28,10 @@ describe('a window’s accounts over HTTP', () => {
     doors.readWindowFacts.mockResolvedValue(fail('err.invalid'))
     expect(await (await ask('')).json()).toEqual(fail('err.invalid'))
     expect(doors.readWindowFacts).toHaveBeenCalledWith([])
+  })
+
+  it('asks no platform for a page of another origin', async () => {
+    expect((await ask('?account=a1', 'same-site')).status).toBe(403)
+    expect(doors.readWindowFacts).not.toHaveBeenCalled()
   })
 })

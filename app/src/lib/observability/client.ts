@@ -37,16 +37,19 @@ export function reportClientError(error: unknown): void {
  * (`clips.follow`, a warning, since the follow reads again by itself), a run's publishing it could not read or ask to
  * move (`publishing.follow`, a warning for the same reason), what a publish window reads of its accounts that got no
  * answer (`publish.facts`, a warning: opened again, it asks again), an ask of the editor's that got none (`editor.ask`,
- * a warning: the person is told and may ask again), a clip whose send was answered only when sent again
- * (`publish.retried`, a warning), a clip that got no answer at all (`publish.send`), and an account's erasure, the
- * plan before it, or a review's end that got none (`platform.unanswered`, on the platform page: what was asked may
- * have been done).
+ * a warning: the person is told and may ask again), a read of an engine's own workflows or of a channel's videos that
+ * got none (`engine.workflows`, `channel.videos`, warnings for the same reason), a clip whose send was answered only
+ * when sent again (`publish.retried`, a warning), a clip that got no answer at all (`publish.send`), and an account's
+ * erasure, the plan before it, or a review's end that got none (`platform.unanswered`, on the platform page: what was
+ * asked may have been done).
  */
 const TROUBLE_LEVEL = {
   'clips.follow': 'warning',
   'publishing.follow': 'warning',
   'publish.facts': 'warning',
   'editor.ask': 'warning',
+  'engine.workflows': 'warning',
+  'channel.videos': 'warning',
   'publish.retried': 'warning',
   'publish.send': 'error',
   'platform.unanswered': 'error',

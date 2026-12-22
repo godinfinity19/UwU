@@ -1,6 +1,6 @@
 'use server';
 
-import { fail, isFailure, succeed, type ActionResult, type Failure } from '@/lib/action-result';
+import { fail, isFailure, ok, succeed, type ActionResult, type Failure } from '@/lib/action-result';
 import { isEngineWorkflowId, tookNothing, type EngineError, type EngineWorkflowGraph, type EngineWorkflowSummary } from '@/lib/engines';
 import { engineErrorMessage } from '@/lib/engines/errors';
 import { isBuiltEngine, type BuiltEngineId, type EngineId } from '@/lib/engines/registry';
@@ -14,7 +14,8 @@ import { engineFailure, reachConnection, session } from './access';
  *
  * Read live with the stored key and never stored (ADR-069): what the page shows
  * is what the engine said at `readAt`. Switching one on or off is the engine's
- * job; these actions only ask, and answer with what the engine said.
+ * job; these only ask, and answer with what the engine said. A page asks the two
+ * reads through their routes (`workflow-reads.ts`), never as actions (ADR-169).
  */
 
 const WORKFLOW_LIST_LIMIT = 50;
@@ -41,13 +42,11 @@ const VIEW_REFUSED: Record<BuiltEngineId, MessageKey> = {
   make: 'wf.view.err.forbidden.make',
 };
 
-export type EngineWorkflowsAnswer =
-  | { readonly ok: true; readonly workflows: readonly EngineWorkflowSummary[]; readonly readAt: string }
-  | Failure;
+export type EngineWorkflowList = { readonly workflows: readonly EngineWorkflowSummary[]; readonly readAt: string };
+export type EngineWorkflowsAnswer = ActionResult<EngineWorkflowList>;
 
-export type EngineWorkflowViewAnswer =
-  | { readonly ok: true; readonly graph: EngineWorkflowGraph; readonly readAt: string }
-  | Failure;
+export type EngineWorkflowView = { readonly graph: EngineWorkflowGraph; readonly readAt: string };
+export type EngineWorkflowViewAnswer = ActionResult<EngineWorkflowView>;
 
 /** The engine's workflows, now. Any member may look: a viewer "reads everything" (`lib/org/types.ts`). */
 export async function listEngineWorkflows(connectionId: string): Promise<EngineWorkflowsAnswer> {
@@ -59,7 +58,7 @@ export async function listEngineWorkflows(connectionId: string): Promise<EngineW
 
   const res = await reached.adapter.listWorkflows(reached.creds, { limit: WORKFLOW_LIST_LIMIT });
   if (!res.ok) return engineFailure(res.error);
-  return { ok: true, workflows: res.value, readAt: new Date().toISOString() };
+  return ok({ workflows: res.value, readAt: new Date().toISOString() });
 }
 
 /**
@@ -77,7 +76,7 @@ export async function viewEngineWorkflow(connectionId: string, workflowId: strin
   if (isFailure(reached)) return reached;
 
   const res = await reached.adapter.getWorkflow(reached.creds, workflowId);
-  if (res.ok) return { ok: true, graph: res.value, readAt: new Date().toISOString() };
+  if (res.ok) return ok({ graph: res.value, readAt: new Date().toISOString() });
   return refusedView(reached.adapter.engine, res.error);
 }
 

@@ -19,6 +19,9 @@ const ROUTE_OF: Readonly<Record<string, string>> = {
   advancePublications: 'app/api/clips/[run]/publishing/route.ts',
   readWindowFacts: 'app/api/publishing-accounts/facts/route.ts',
   checkClipsReady: 'app/api/engines/[id]/clips/route.ts',
+  listEngineWorkflows: 'app/api/engines/[id]/workflows/route.ts',
+  viewEngineWorkflow: 'app/api/engines/[id]/workflows/[workflow]/route.ts',
+  readChannelVideos: 'app/api/channel-videos/route.ts',
   writeWords: 'app/api/clips/[run]/editor/[ask]/route.ts',
   writeHook: 'app/api/clips/[run]/editor/[ask]/route.ts',
   pickCoverMoment: 'app/api/clips/[run]/editor/[ask]/route.ts',
@@ -40,12 +43,25 @@ function importedNames(text: string): string[] {
 }
 
 describe('what holds nothing else of a page', () => {
-  const importers = new Map<string, string[]>(Object.keys(ROUTE_OF).map((name) => [name, []]))
+  const importers = new Map<string, string[]>([...Object.keys(ROUTE_OF), 'useTransition'].map((name) => [name, []]))
   for (const path of sources(SRC)) {
     for (const name of importedNames(readFileSync(path, 'utf8'))) importers.get(name)?.push(relative(SRC, path).split(sep).join('/'))
   }
 
   it.each(Object.entries(ROUTE_OF))('%s is reached through its route alone', (name, route) => {
     expect(importers.get(name)).toEqual([route])
+  })
+
+  // React shows no other transition, a change of page included, until every async one has ended (ISSUES §3): what a
+  // press waits on goes through `useWork`. A form's action is a transition whatever it calls, so a form keeps the
+  // hook that says it is under way; each of these asks our own database alone.
+  it('a press waits in no React transition, forms aside', () => {
+    expect([...importers.get('useTransition') ?? []].sort()).toEqual([
+      'app/(dashboard)/account/account-form.tsx',
+      'app/(dashboard)/settings/org-form.tsx',
+      'app/(dashboard)/team/team-client.tsx',
+      'components/shell/OrgSwitcher.tsx',
+      'components/shell/Overlays.tsx',
+    ])
   })
 })

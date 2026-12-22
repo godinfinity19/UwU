@@ -1,13 +1,15 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 
 import type { EngineWorkflowSummary } from '@/lib/engines/port';
 import { clock, since } from '@/lib/format';
+import { lastAsked } from '@/lib/net/lanes';
 import { can } from '@/lib/org/types';
 import { useRole } from '@/lib/org/role-context';
 import { useLocale, useT } from '@/lib/prefs';
 import { isolate } from '@/lib/text';
+import { useWork } from '@/lib/use-work';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection } from '@/lib/workspace/types';
 import { Button } from '@/components/ui/Button';
@@ -15,7 +17,8 @@ import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 
 import { useWorkflowViewer } from './use-workflow-viewer';
-import { listEngineWorkflows, setEngineWorkflowActive, type EngineWorkflowsAnswer } from './workflow-actions';
+import { setEngineWorkflowActive, type EngineWorkflowsAnswer } from './workflow-actions';
+import { WORKFLOW_READS } from './workflow-reads';
 
 /**
  * The engine's own workflows, under the connection they live in — the control
@@ -42,10 +45,15 @@ export function EngineWorkflows({ connection }: { connection: EngineConnection }
   const { toast, openOverlay } = useWorkspace();
   const [open, setOpen] = useState(false);
   const [answer, setAnswer] = useState<EngineWorkflowsAnswer | null>(null);
-  const [loading, startLoading] = useTransition();
+  const [loading, startLoading] = useWork();
+  const [latest] = useState(lastAsked);
   const viewer = useWorkflowViewer();
 
-  const load = () => startLoading(async () => setAnswer(await listEngineWorkflows(connection.id)));
+  const load = () =>
+    startLoading(async () => {
+      const read = await latest(() => WORKFLOW_READS.list(connection.id));
+      if (read) setAnswer(read);
+    });
 
   const reveal = (next: boolean) => {
     setOpen(next);
@@ -92,17 +100,17 @@ export function EngineWorkflows({ connection }: { connection: EngineConnection }
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2">
-                <p className="min-w-0 flex-1 text-xs text-ink-600">{t('wf.engine.live', { time: clock(answer.readAt, locale) })}</p>
+                <p className="min-w-0 flex-1 text-xs text-ink-600">{t('wf.engine.live', { time: clock(answer.value.readAt, locale) })}</p>
                 <Button size="sm" variant="ghost" icon="refresh" disabled={loading} onClick={load}>
                   {loading ? t('wf.engine.loading') : t('wf.engine.reload')}
                 </Button>
               </div>
 
-              {answer.workflows.length === 0 ? (
+              {answer.value.workflows.length === 0 ? (
                 <p className="mt-2 text-body text-ink-600">{t('wf.engine.empty')}</p>
               ) : (
                 <ul className="mt-1 flex flex-col">
-                  {answer.workflows.map((w) => (
+                  {answer.value.workflows.map((w) => (
                     // The name wraps rather than truncates: a person finds their workflow by
                     // its name, and an ellipsis on an English name inside a right-to-left row
                     // cuts the beginning — the part they would recognise. The controls drop
@@ -134,7 +142,7 @@ export function EngineWorkflows({ connection }: { connection: EngineConnection }
                 </ul>
               )}
 
-              {answer.workflows.length > 0 && !mayToggle ? (
+              {answer.value.workflows.length > 0 && !mayToggle ? (
                 <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-600">
                   <Icon name="lock" size={12} />
                   {t('wf.engine.readOnly')}
