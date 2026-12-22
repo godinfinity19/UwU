@@ -204,6 +204,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **What goes out to X is counted before it is billed (`W-105`, ADR-205 amended).** X bills the installation for every
+  post, so three counts stand before the call that is billed: ten posts a day for an account, sixty units a month for an
+  organization (five hundred for the operator's own) and five hundred units a day for everyone together. A post is one
+  unit, and thirteen when its words hold a link. Off until `X_POST_LIMITS` is 1, since a refusal has new words.
 - **Rust Agent applies a signed release from its first byte to its health check** (`W-221` (هـ، و، ز), ADR-183 amended).
   It installs from the bytes it checked, on its own disk; goes on where a reboot left it, at any moment; takes back a
   release that does not answer or takes the host down three times; and no longer lets a failed first release block the

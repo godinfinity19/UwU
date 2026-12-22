@@ -22384,3 +22384,42 @@ entries:
     evidence: >-
       ISSUES ME-317.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · What goes out to X is counted before it is billed
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Three counts stand before the one call X bills: an account's ten posts a day, an organization's sixty units a
+      month and five hundred units a day for everyone together. A post with a link is thirteen units.
+    why: >-
+      The owner set the first two on 2026-11-21 and asked for a daily breaker, because a fault in scheduling would repeat
+      a paid call; a month later nothing counted a post. The organization's room already counts what we pay for, exactly
+      and with no migration, so it learned units instead of a second counter being built.
+    evidence: >-
+      app/src/lib/publishing/x-allowance.ts and its test; commit 8a29d18; the amendment in ADR-205; ISSUES W-105.
+  - kind: decision
+    what: >-
+      Built it switched off (X_POST_LIMITS), with the switch written into the owner's step before X's credits are bought.
+    why: >-
+      A refusal shows a customer words the owner has not read, and X publishes nothing for us until it has credits, so
+      nothing is spent meanwhile.
+    evidence: >-
+      docs/OWNER_TASKS.md, the X step.
+  - kind: rejected
+    what: >-
+      Counting the rows of publications, a counter table, and taking the place before the clip is uploaded.
+    why: >-
+      Two sends at once would both read the ninth row; a table waits on a migration; and a count taken before the upload
+      is not the count of what is billed.
+    evidence: >-
+      The amendment in ADR-205.
+  - kind: measurement
+    what: >-
+      Fourteen of fourteen guards turned a test red when broken; 3,416 tests passed, with types and lint clean.
+    why: >-
+      A limit that is never seen to stop anything is a number in a file.
+    evidence: >-
+      npm run guards:break on the plan of fourteen; the runs before commit 8a29d18.
+```

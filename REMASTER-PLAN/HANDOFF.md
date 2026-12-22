@@ -247,6 +247,9 @@
 > - **Since (1:30 Cairo, 2026-12-22):** the lines the Worker's minute reads for every organization are fair (`5f7376b`,
 >   ADR-140 amended): what cannot move is left out or goes to the back, and one that throws is told and passed. The rule
 >   for a new line is in CLAUDE.md's resilience section. `W-275` is the same shape in the drain of managed servers.
+> - **Since (13:43 Cairo, 2026-12-22):** a post to X takes its place in three counts before X is asked (`8a29d18`,
+>   ADR-205 amended, `W-105`), behind `X_POST_LIMITS`, off: its three refusals wait for the owner's word, and the switch
+>   goes on before X's credits are bought (د-٥٠).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The

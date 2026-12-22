@@ -4669,3 +4669,16 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - The window is fixed, as before: an organization can spend twice a limit across the moment a window closes.
   - Rollback: revert the commit. A room left with a ledger and an alarm by the newer build has no `alarm()` to run in
      the older one; the runtime gives up after its retries (six, its alarms page, read 2026-12-22) and the row stays, a few hundred bytes nobody reads.
+- Amendment (2026-12-22, `8a29d18`, `W-105`): **one ask may cost more than one, and what X bills is counted the same
+  way.** `withinAllowance` takes `units` (one unless said); a larger ask that no longer fits is refused and takes
+  nothing, so a smaller one still goes. X bills every post to the installation ($0.015, $0.20 with a link: the page read
+  on 2026-11-21), so `takeXPost` (`lib/publishing/x-allowance.ts`) stands before the one call that is billed, whether
+  the post goes at once, at its time or from an automation: an account's ten posts a day, an organization's sixty units
+  a month (the owner's numbers of 2026-11-21; five hundred for an organization a platform administrator owns), and five
+  hundred units a day for everyone, counted in a room of its own named as no organization is. That last number is this
+  session's, a breaker for a fault that repeats a post. The switch is `X_POST_LIMITS`, off, because the refusals are new
+  words a customer reads. Rejected: counting rows of `publications` (two sends at once both read the ninth, and an
+  account that is disconnected takes its rows with it); a counter table (a migration, as rejected above); asking before
+  the clip is uploaded (the count would then stand before free calls, and a repeated last step would pass it by).
+  Consequence 4 changes: with a month's window a room keeps one row for up to thirty days, an erased organization's
+  too. It holds counts under our own account ids and nothing of a person. A post X refuses stays counted.
