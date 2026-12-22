@@ -230,11 +230,15 @@ async function doorOf(orgId: string, install: Loaded['install']): Promise<Door |
 
 type RunRow = Pick<WorkflowRunRow, 'id' | 'engine_run_id' | 'status' | 'request'>;
 
+/**
+ * A run's row, or null once it is gone. A read the database refused throws, so the job tries again by the policy: a
+ * run nobody could read is not a run that is gone (BUG-69).
+ */
 async function runRow(orgId: string, runId: string | null): Promise<RunRow | null> {
   if (runId === null) return null;
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from('workflow_runs').select('id, engine_run_id, status, request').eq('org_id', orgId).eq('id', runId).maybeSingle();
-  if (error) console.error(`[automation] run ${runId} could not be read: ${error.code ?? ''} ${error.message}`);
+  if (error) throw new Error(`run ${runId} could not be read: ${error.code ?? ''} ${error.message}`);
   return (data as RunRow | null) ?? null;
 }
 

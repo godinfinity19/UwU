@@ -312,6 +312,13 @@ describe('advanceJob: make, write and burn', () => {
     expect(theJob()).toMatchObject({ last_error: 'clips.why.bad-format' });
   });
 
+  it('tries again when the run could not be read: a passing failure of the database is not a run that is gone (BUG-69)', async () => {
+    db.current.tables.automation_jobs = [job({ step: 'make', run_id: RUN })];
+    db.current.failures['workflow_runs:select'] = { code: '57014', message: 'canceling statement due to statement timeout' };
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('make');
+    expect(theJob()).toMatchObject({ step: 'make', attempts: 1, last_error: 'auto.why.unexpected' });
+  });
+
   it('writes each story’s line, burns them, and keeps the burn with how many were written and no word of a line', async () => {
     db.current.tables.automation_jobs = [job({ step: 'write', run_id: RUN })];
     expect(await advanceJob(ORG, JOB, NOW)).toBe('burn');
