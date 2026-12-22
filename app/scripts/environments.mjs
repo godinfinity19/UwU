@@ -92,16 +92,26 @@ const UNSAFE_ENVIRONMENT = [
 const GENERATED_INPUTS = new Set(['app/worker/worker-configuration.d.ts'])
 
 /**
- * A Wrangler configuration file as an object. Parsed as JSON with comments, so
+ * A Wrangler configuration's text as an object. Parsed as JSON with comments, so
  * a route pattern such as `uwumat9.com/*` is not taken for the start of one.
+ * @param {string} path where the text came from, for the message of a failure
+ * @param {string} text
+ * @returns {WranglerConfig}
+ */
+export function parseConfigText(path, text) {
+  const ts = require('typescript')
+  const { config, error } = ts.parseConfigFileTextToJson(path, text)
+  if (error) throw new Error(`${path}: ${ts.flattenDiagnosticMessageText(error.messageText, '\n')}`)
+  return config
+}
+
+/**
+ * A Wrangler configuration file as an object.
  * @param {string} path
  * @returns {WranglerConfig}
  */
 export function readConfig(path) {
-  const ts = require('typescript')
-  const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'))
-  if (error) throw new Error(`${path}: ${ts.flattenDiagnosticMessageText(error.messageText, '\n')}`)
-  return config
+  return parseConfigText(path, readFileSync(path, 'utf8'))
 }
 
 /** Every queue a configuration names: as a producer, as a consumer, and as a consumer's dead-letter queue. @param {WranglerConfig} config */

@@ -17,6 +17,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
 
 ### Fixed
+- **A Deploy whose only fault is the known routes refusal reaches Smoke again (`INF-19`, still open; not run live).**
+  "Deploy the Worker" now asks `app/scripts/deploy-verdict.mjs` about `cf:deploy`'s exit code and log. Exit 0 passes.
+  Exit 1 passes with one `INF-19` warning only when the Worker was uploaded before the refusal, the log holds that
+  refusal (once or repeated) and no other error, and the routes are those of the commit production runs. Everything
+  else stays an error that shows the end of the log without the deploy token, account identifiers or IP addresses. A
+  route change stays red, yet the uploaded commit becomes the next deploy's base, so the routes must then be checked on
+  Cloudflare. `npm run deploy:test` went from 67 to 83 tests, all passing, the command tried on a throwaway git
+  repository; each of the three guards, removed in turn, turned its named test red. The logs of seven real refused
+  deploys (runs 63, 69, 71 to 74 and 76) are all tolerated. Rehearsed: the step's pipeline expression, under Bash
+  5.3.9 with harmless stand-ins for the deploy and for `tee`, gave the right code for eight pairs of exits. Not
+  rehearsed: the whole step. No deploy was run: the next authorised deploy is the first live proof.
 - **The Deploy workflow would have stopped after PR #129's merge (`BUG-67` → `CL-228`).** The Workers AI binding (`ai`,
   YT-6) stood in both Wrangler files with no rule in `app/scripts/environments.mjs`, which refuses a key it does not
   know: 12 of `npm run deploy:test`'s 66 tests failed. The binding is allowed and must be the same in both files; 67
