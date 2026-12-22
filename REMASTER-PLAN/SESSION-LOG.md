@@ -21444,3 +21444,59 @@ entries:
     evidence: >-
       app/vitest.config.ts; app/src/test/sql/harness.ts.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · A clip whose last answer was lost goes up once on YouTube and TikTok
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A last request whose answer never came is asked about before the post is called failed: YouTube at the upload's own
+      session with an empty PUT, TikTok by the publish id, three times over eighteen seconds in the same request.
+    why: >-
+      A failed row may be claimed again, so calling an unknown a failure puts a customer's clip up twice. Both platforms
+      can be asked by something already held, so nothing new is stored and no row waits without an end.
+    evidence: >-
+      ISSUES BUG-72 to CL-245; DECISIONS ADR-118, the amendment of 2026-12-22; commit 7fcef43.
+  - kind: decision
+    what: >-
+      A YouTube upload cut part of the way goes on in its own session from the byte Google holds.
+    why: >-
+      The same ask answers both questions, and a second session would make a second video and spend a second of the
+      project's 100 uploads a day.
+    evidence: >-
+      app/src/lib/youtube/videos.ts, askSession; Google's resumable upload page, read 2026-12-22.
+  - kind: decision
+    what: >-
+      The loop that waits and asks was taken out of Meta's upload into one module that Meta, YouTube and TikTok share.
+    why: >-
+      Three copies of the same waits would drift; Meta's own tests passed unchanged over the shared one.
+    evidence: >-
+      app/src/lib/publishing/lost-answer.ts; app/src/lib/meta/rupload.test.ts.
+  - kind: rejected
+    what: >-
+      Leaving a TikTok post in processing when TikTok could not say, and keeping Google's session address on the row to
+      ask later.
+    why: >-
+      Nothing read says that an unfinished TikTok upload ever ends, so the row could wait for ever; and the session
+      address lets whoever holds it write to the upload, so it would need a sealed column.
+    evidence: >-
+      ISSUES W-270.
+  - kind: deviation
+    what: >-
+      TikTok's own status page was not read; the states come from the repository's research file and a web search's
+      summary of that page.
+    why: >-
+      developers.tiktok.com is not on this session's allowed hosts. The count of bytes is therefore read as a help and
+      never as a must, so an answer without it still says where the post stands.
+    evidence: >-
+      docs/research/content-repost-publishing-apis.md; app/src/lib/tiktok/posting.ts, holdsClip.
+  - kind: measurement
+    what: >-
+      24 new tests, 17 of them red on the code before the fix; 15 guards broken once and 15 red; the whole run passed,
+      3,581 tests in 304 files, 218 seconds. Nothing was asked of a live YouTube or TikTok account.
+    why: >-
+      A test that is green on the old code proves a rule kept and not the defect mended, so the two are counted apart.
+    evidence: >-
+      app/src/lib/youtube/youtube.test.ts; app/src/lib/tiktok/posting.test.ts; app/src/lib/publishing/publisher.test.ts.
+```

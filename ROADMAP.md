@@ -97,6 +97,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | A start whose answer was lost begins no second run: a start's key from the control plane to the media service (`W-63`, `W-229`) | (03:18) (يوم 22 شهر 12) | (03:49) (يوم 22 شهر 12): `CL-240`, ADR-202, media 0.15.0, installed nowhere yet (د-٧٠) |
 | The failures the server handles reach Sentry (`W-200`) | (03:54) (يوم 22 شهر 12) | (04:57) (يوم 22 شهر 12): `CL-241` to `CL-243`, ADR-203; `BUG-71` found |
 | An Instagram post whose last answer was lost goes up once (`BUG-71`) | (05:06) (يوم 22 شهر 12) | (05:18) (يوم 22 شهر 12): `CL-244`; the other platforms' last step is `BUG-72`, open |
+| A clip whose last answer was lost goes up once on YouTube and TikTok (`BUG-72`) | (05:26) (يوم 22 شهر 12) | (05:39) (يوم 22 شهر 12): `CL-245`; Facebook, X, Pinterest and Snapchat stay open in `BUG-72` |
 | The Deploy gate knows the Workers AI binding (`BUG-67`, on PR #129's branch) | (1:10) (يوم 22 شهر 12) | (1:12) (يوم 22 شهر 12) |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
@@ -727,6 +728,11 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-22 — A clip whose last answer was lost goes up once on YouTube and TikTok, on `claude/new-vision-rust`
+  (`BUG-72`'s two parts → `CL-245`; not merged, not deployed).** The platform is asked before the post is called failed:
+  YouTube at the upload's own session, which also lets a cut upload go on where it stopped, and TikTok by the publish id.
+  One asking loop now serves Meta, YouTube and TikTok. 15 guards broken once and 3,581 tests passed. Unmeasured live;
+  what a platform that cannot be asked leaves unknown is `W-270`.
 - **2026-12-22 — An Instagram post whose last answer was lost goes up once, on `claude/new-vision-rust` (`BUG-71` →
   `CL-244`; not merged, not deployed).** A lost answer to `media_publish` leaves the row processing and the container says
   a minute later whether it is up; a refusal is checked with the container before the row is failed. Reels and stories.

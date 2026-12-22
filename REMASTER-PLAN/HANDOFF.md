@@ -192,9 +192,11 @@
 >   tag before anything else: none of the 32 sites is measured live.
 > - **Since (05:18 Cairo, 2026-12-22):** an Instagram container whose publishing got no answer keeps its row, and the next
 >   minute asks it (`publishFinished` in `app/src/lib/publishing/channels/instagram.ts`, `CL-244`, no migration, no
->   setting). `BUG-72` is next: the same lost answer on the other channels, YouTube first (its upload address says whether
->   the video was made) and TikTok (its publish id is held from the first step). `developers.facebook.com` is not on this
->   session's allowed hosts, so Facebook's own part waits.
+>   setting). `developers.facebook.com` is not on this session's allowed hosts, so Facebook's own part of `BUG-72` waits.
+> - **Since (05:39 Cairo, 2026-12-22):** YouTube and TikTok are asked about a last request whose answer was lost
+>   (`askAfterLoss` in `app/src/lib/publishing/lost-answer.ts`, `CL-245`, no migration, no setting). `BUG-72` stays open
+>   for Facebook (one page to read, blocked here) and for X, Pinterest and Snapchat (the owner's answer to the card on what
+>   the window says). `developers.tiktok.com` is blocked here too. `W-250` is next: a time limit on every Supabase call.
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The
