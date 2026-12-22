@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { isFailure, type Failure } from '@/lib/action-result';
+import { engineLine } from '@/lib/engines/log-line';
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
 import { HANDOVER, startFenced, WAIT_HANDOVER_MS } from '@/lib/ops/start-fence';
@@ -8,7 +9,7 @@ import { askAboutRun } from '@/lib/templates/content-repost/engine';
 
 import { reachAccount, type ReachableAccount } from './accounts';
 import { channelFor, keptAsStory, type Clip, type Covers, type Delivery, type PublishOutcome } from './channels';
-import { ended, engineLine, heldSettler, settler, waitAgain } from './channels/shared';
+import { ended, heldSettler, settler, waitAgain } from './channels/shared';
 import { aloneRefusal } from './chosen-by-person';
 import { dropKeptCover, keepCover } from './kept-covers';
 import { scheduleProblem } from './options/compose';

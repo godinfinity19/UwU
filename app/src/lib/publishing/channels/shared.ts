@@ -2,14 +2,13 @@ import 'server-only';
 
 import type { z } from 'zod';
 
-import type { EngineError } from '@/lib/engines/port';
+import { engineLine } from '@/lib/engines/log-line';
 import { metaSettings } from '@/lib/env';
 import type { MessageKey } from '@/lib/messages';
 import type { MetaAuth } from '@/lib/meta/graph';
 import type { MetaSource } from '@/lib/meta/rupload';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { askForClip, MAX_CLIP_BYTES } from '@/lib/templates/content-repost/engine';
-import { oneLine } from '@/lib/text';
 
 import { markExpired, type ReachableAccount } from '../accounts';
 import { clipAddress } from '../clip-address';
@@ -27,13 +26,6 @@ import type { Clip, CoverToKeep, PublishOutcome, SendStep, Settle } from './type
  * The clip opened from the engine for one send, a row settled, a platform's refusal written down, kept options read
  * again. A platform's own words go to the server's log (`platformLogLine`); a publication's row keeps ours.
  */
-
-/** One line for the server's log: why the engine did not hand a clip over, in its kind and its own words. */
-export function engineLine(error: EngineError): string {
-  const status = error.kind === 'rejected' ? ` ${error.status}` : '';
-  const said = 'detail' in error && error.detail ? `: ${oneLine(error.detail)}` : '';
-  return `${error.kind}${status}${said}`;
-}
 
 /** A size a run reported that an upload may declare: a whole number of bytes, more than none, no more than a clip. */
 function declarable(bytes: number): number | null {

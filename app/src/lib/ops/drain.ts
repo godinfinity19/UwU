@@ -1,11 +1,11 @@
 import 'server-only';
 
 import { isFailure, readFailed, type Failure } from '@/lib/action-result';
+import { engineLine } from '@/lib/engines/log-line';
 import { askEngine } from '@/lib/engines/unattended';
 import { isStartFenceOn } from '@/lib/env';
 import { inLanes, LANE_WIDTH } from '@/lib/net/lanes';
 import { reportServerTrouble } from '@/lib/observability/server';
-import { engineLine } from '@/lib/publishing/channels/shared';
 import { CLIP_TICKET_TTL_SECONDS } from '@/lib/publishing/clip-ticket';
 import { unendedRowsOfConnection } from '@/lib/publishing/publications';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';

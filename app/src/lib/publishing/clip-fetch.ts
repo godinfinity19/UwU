@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { isFailure } from '@/lib/action-result';
+import { engineLine } from '@/lib/engines/log-line';
 import { getEncryptionKey } from '@/lib/env';
 import { ENGINE_LIMITER, sharedLimiter } from '@/lib/guardrails/edge-limiter';
 import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
@@ -10,7 +11,6 @@ import { askForClip } from '@/lib/templates/content-repost/engine';
 import { oneLine } from '@/lib/text';
 import type { PublicationStatus } from '@/types/db';
 
-import { engineLine } from './channels/shared';
 import { sized } from './clip-bytes';
 import { verifyClipTicket, type ClipTicketClaims } from './clip-ticket';
 import { UNENDED } from './publications';

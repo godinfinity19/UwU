@@ -119,6 +119,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   silent for six hours goes to a person. `POST /api/internal/handover` now answers `{ freeze, drain }`.
 - **An engine says whether anything is still under way on it (`isIdle` on the engine's port).** n8n is asked for each open
   state by its name, because its list leaves out what is running at that moment; Make answers that it cannot tell.
+  An engine's line for the server's log is `engineLine` in `lib/engines/log-line.ts`, moved out of the publishing channels.
 - **The Worker's minute reports a server's intake frozen (`W-220` (٣) → `CL-231`, ADR-199 amended; says nothing until
   `OPS_START_FENCE` is `1`).** For each server whose handover was asked for, `freezeIntakes` (`lib/ops/freeze.ts`,
   `POST /api/internal/handover`, the minute's fourth lane) reports the freeze at the revision it read; the journal
