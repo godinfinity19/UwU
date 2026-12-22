@@ -199,8 +199,8 @@ function retryOrStop(job: AutomationJobRow, nowMs: number, key: MessageKey, pass
 
 /**
  * What a job does when its server's lease was not given (ADR-199), with nothing started. Once the server's handover has
- * begun it waits an hour and counts no try, since the handover may be called off, and one that goes through ends the
- * jobs that wait on its server; a journal that could not answer is tried again by the policy.
+ * begun it waits an hour and counts no try, since the handover may be called off; a journal that could not answer is
+ * tried again by the policy.
  */
 function heldBack(job: AutomationJobRow, nowMs: number, why: MessageKey): Values {
   if (why === HANDOVER) return { next_at: at(nowMs + WAIT_HANDOVER_MS), last_error: HANDOVER };
@@ -264,19 +264,17 @@ async function keepStatus(orgId: string, run: Pick<WorkflowRunRow, 'id' | 'statu
 /** A run started and kept, or what its job does instead. */
 type KeptRun = Pick<WorkflowRunRow, 'id'> | { readonly instead: Values };
 
+/** What was asked of the engine, as its run's row keeps it, and what the engine answered. */
+type Begun = { readonly request: RunRequest | HooksRequest; readonly started: EngineResult<{ runId: string }> };
+
 /**
  * Start a run on the customer's server and keep its row, or what the job does instead. On a server the company runs
- * it goes under the server's lease (ADR-199).
+ * it goes under the server's lease (ADR-199), with whatever is paid for on the way to it: a server held back costs
+ * nothing (ADR-200).
  */
-async function startAndKeep(
-  job: AutomationJobRow,
-  install: Loaded['install'],
-  request: RunRequest | HooksRequest,
-  nowMs: number,
-  ask: () => Promise<EngineResult<{ runId: string }>>,
-): Promise<KeptRun> {
+async function startAndKeep(job: AutomationJobRow, install: Loaded['install'], nowMs: number, begin: () => Promise<Begun>): Promise<KeptRun> {
   const kept = await startFenced<KeptRun>({ orgId: job.org_id, connectionId: install.connection_id, kind: 'run' }, async () => {
-    const started = await ask();
+    const { request, started } = await begin();
     if (!started.ok) return { answer: { instead: retryOrStop(job, nowMs, 'auto.why.engine', passes(started.error)) }, known: tookNothing(started.error) };
     const row = await keepRunFor(job.org_id, install, started.value.runId, request);
     return isFailure(row) ? { answer: { instead: stop('auto.why.keep') }, known: false } : { answer: row, known: true };
@@ -308,7 +306,7 @@ async function startStep({ job, automation, video, install, plan }: Loaded, nowM
       : { format: 'clips' as const, quality: plan.clips.quality, count: plan.clips.count };
   const destinations = plan.format === 'stories' ? plan.stories.destinations : plan.clips.destinations;
   const request = buildRunRequest({ videoId: video.video_id, facts: { title: video.title, channel: null }, destinations, ...choices });
-  const kept = await startAndKeep(job, install, request, nowMs, () => askToStart(door, video.video_id, choices));
+  const kept = await startAndKeep(job, install, nowMs, async () => ({ request, started: await askToStart(door, video.video_id, choices) }));
   if (!('id' in kept)) return kept.instead;
   await markWorked(job.org_id, video.video_id, kept.id, at(nowMs));
   await publishLive(job.org_id, 'runs');
@@ -354,9 +352,11 @@ async function writeStep(loaded: Loaded, nowMs: number): Promise<Values> {
   const view = await askAboutRun(door, run.engine_run_id);
   if (!view.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(view.error));
 
-  const { lines } = await writeLinesFor(job.org_id, door, run.engine_run_id, view.value.clips, source);
-  const request = buildHooksRequest(run.id, lines.map((line) => ({ written: line.hook !== '' })));
-  const kept = await startAndKeep(job, install, request, nowMs, () => askToBurn(door, run.engine_run_id, lines));
+  const kept = await startAndKeep(job, install, nowMs, async () => {
+    const { lines } = await writeLinesFor(job.org_id, door, run.engine_run_id, view.value.clips, source);
+    const request = buildHooksRequest(run.id, lines.map((line) => ({ written: line.hook !== '' })));
+    return { request, started: await askToBurn(door, run.engine_run_id, lines) };
+  });
   if (!('id' in kept)) return kept.instead;
   await publishLive(job.org_id, 'runs');
   return { step: 'burn', burn_run_id: kept.id, attempts: 0, next_at: at(nowMs + WAIT_BURN_MS), last_error: null };

@@ -362,6 +362,8 @@ describe('advanceJob: on a server the company runs (ADR-199)', () => {
     expect(theJob()).toMatchObject({ attempts: 0, next_at: new Date(NOW + HOUR).toISOString(), last_error: 'err.handover' });
 
     expect(state.start).not.toHaveBeenCalled();
+    // nor is the writer paid each hour for lines that would be thrown away (ADR-200)
+    expect(state.lines).not.toHaveBeenCalled();
     expect(state.burn).not.toHaveBeenCalled();
     expect(leasesTaken(db.current).every((lease) => lease.outcome === null)).toBe(true);
   });
