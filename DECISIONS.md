@@ -4831,3 +4831,50 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     of memory. The unit passes systemd's own checks and the program ran as an unprivileged user behind a linked home,
     never under a real systemd.
   - Rollback: it runs nowhere. `OPS_AGENT_DOOR` unset keeps the door a 404 and an order without a token.
+
+## ADR-208: a host brings the agent from the product, and runs only the bytes its own order named
+
+- Date: 2026-12-22. Status: accepted, built (`5dee1a3`), running nowhere. It settles what ADR-207 left open.
+- Context: the order tells a new server where to ask and with what (ADR-206), and nothing put the agent there. The
+  first boot runs once, with nobody watching, on an image the provider chooses.
+- Decision:
+  1. **Content-addressed, from the product's own Worker.** The program is a static file, `/agent/uwu-agent-<sha256>`,
+     and the order's first-boot document names the digest. A host runs what it brought only if the bytes have it, so a
+     file changed after the order, on our side or on the way, is not run.
+  2. **One file.** `uwu-agent unit` prints the unit, so the digest covers both and they cannot disagree.
+  3. **One command, each step only after the one before it.** cloud-init runs its list in a script without `set -e`, so
+     the steps are joined by `&&`. The download is asked for up to twelve times more, an hour at the most; when all of it
+     fails, the product names the server a day after the order (`ops_agents_unclaimed`).
+  4. **The build writes the digest into the server's code** (`next.config.mjs` `env`, `agentProgram()`), so a version and
+     the program it serves are one thing and no Worker setting can name another. A build that carries none orders
+     nothing while the door is open (`agent-unset`): a server with nothing to run would be paid for and never managed.
+  5. **`npm run agent:build` compiles it before the app's build** and takes the machine's folders out, so two folders
+     gave one digest. It stops on a file that is not for x86-64 Linux or that asks for a C library newer than Ubuntu
+     22.04's.
+  6. **A deploy carries over the programs production serves,** at most two, each checked against its name: a deploy takes
+     the files of the version before it away while a server ordered under that version may still be on its first boot.
+     What cannot be brought is told as a warning and stops nothing, since a deploy may be the repair of that production.
+- Rejected:
+  - **A signature checked at the first boot:** whoever could change the digest in the order already writes what Root runs
+    on that host, so it would add a key to guard and no protection. A signed release is for what is installed later, when
+    the host already holds the owner's public key (ADR-183, R6).
+  - **R2 or an apt repository:** a second store with its own keys and its own outage. **A GitHub release:** the repository
+    is private, so every host would carry a token to it. **An image of ours:** nobody has measured what the provider
+    takes. **The bytes inside the first-boot data:** 1.7 MB where providers count in kilobytes.
+- Consequences:
+  - No monthly cost: requests to static files are free on Workers, 25 MiB a file at the most (developers.cloudflare.com,
+    read 2026-12-22). A deploy takes about a minute longer.
+  - Anyone who knows the address can download the agent. It holds no secret, and whoever is given the server could read it
+    there.
+  - Measured on one machine: two folders gave the digest `e9326290…`, 1,727,632 bytes, highest C library symbol 2.34, 53
+    seconds. The built Worker under workerd served the same bytes. The document is valid to cloud-init's schema, and its
+    command ran in private mounts of its own (`runtime/agent/tests/first-boot.sh`).
+  - Not measured: Contabo's own image (whether it has `curl` and `libssl3`, and takes first-boot data: `W-31`), and the
+    unit under a real systemd.
+  - The Deploy workflow does not run `agent:build` yet: a workflow changes at the owner's word (`OWNER_TASKS` د-٦٦). Until
+    then every build carries no program, which matters only once `OPS_AGENT_DOOR` is `1`.
+  - A runner newer than our hosts may stop the build, and with it the deploy; the message names the C library, and pinning
+    the job to `ubuntu-24.04` ends it.
+  - An agent already installed is not updated until R6, and going back to an older version of the Worker takes the newest
+    program away from a server still on its first boot, which is then named after a day.
+  - Rollback: leave `agent:build` out of the deploy, or `OPS_AGENT_DOOR` unset, and an order goes out as before ADR-206.

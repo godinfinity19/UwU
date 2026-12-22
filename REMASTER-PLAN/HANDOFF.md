@@ -266,6 +266,11 @@
 >   (`179136e`, ADR-206 amended): `ops_agents_unclaimed` in the unapplied `0047`, asked by the handover's minute. A report
 >   its caller hears of once says `everyTime` (`ce83e91`, `ME-321`). Next on the agent: how the binary reaches a host and
 >   is checked there (`W-221` (ح)).
+> - **Since (16:14 Cairo, 2026-12-22):** a new server brings the agent's program and runs only the bytes its order named
+>   (`5dee1a3`, ADR-208): `npm run agent:build` (app/) before the app's build, `startProgram` in `lib/ops/first-boot.ts`,
+>   rehearsed by `runtime/agent/tests/first-boot.sh`. The Deploy does not run `agent:build` until the owner says so
+>   (`OWNER_TASKS` د-٦٦, item 9). Left on R5: a first boot on the provider's own image, and nobody is told of an agent
+>   refused by mistake (`W-221` (ح)).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The

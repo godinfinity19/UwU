@@ -207,6 +207,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **A new server brings its agent and runs only the program its order named** (`W-221`, ADR-208; behind `OPS_AGENT_DOOR`,
+  off, and no deploy builds the program yet). The order's first-boot data now has one command: bring the program from the
+  product's address, check its SHA-256 against the one written in the order, have it print its own unit, and start it. A
+  product that is down is asked again for up to an hour. `npm run agent:build` makes the program, and with the door open a
+  server is not ordered by a build that carries none.
 - **A person is told of a server whose agent never came in** (`W-221`, ADR-206 amended; behind `OPS_AGENT_DOOR`, off, and
   migration `0047` is applied nowhere). A server is ordered with a token good for a day; when the day is over and no host
   was let in, the Worker's minute names the server to the error tracker, once. An order that never went through and a

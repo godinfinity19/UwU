@@ -22668,3 +22668,63 @@ entries:
       npm run guards:break on 2026-12-22; "a host let in while a minute is ending its token" in
       scripts/sql-race/ops-journal.sh.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · A new server brings its agent and runs only the program its order named
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The agent's program is a static file of the product, named by its SHA-256, and the order's first-boot document
+      carries that digest. The host runs what it brought only if the bytes have it.
+    why: >-
+      The order is the one message to a new host that is already trusted, since it writes what Root runs there. Pinning
+      the bytes in it needs no key to guard, and a file changed later on our side or on the way is not run.
+    evidence: >-
+      ADR-208; startProgram in app/src/lib/ops/first-boot.ts; commit 5dee1a39.
+  - kind: decision
+    what: >-
+      The build writes the digest into the server's code, and a build that carries no program orders no server while the
+      agent's door is open.
+    why: >-
+      A setting could name a program the version does not serve. A server with nothing to run would be paid for and never
+      be ours to manage.
+    evidence: >-
+      agentProgram in app/src/lib/env.ts; app/next.config.mjs; "opens nothing when this build carries no program" in
+      app/src/lib/ops/first-boot.test.ts.
+  - kind: rejected
+    what: >-
+      A signature checked at the first boot, R2, an apt repository, a GitHub release, an image of ours, and the program
+      inside the first-boot data.
+    why: >-
+      A signature protects nothing there, because whoever could change the digest could already write the commands. The
+      others add a store, a token on every host, or a size nobody has measured the provider to take.
+    evidence: >-
+      ADR-208, Rejected.
+  - kind: deviation
+    what: >-
+      My design stopped the build when production's earlier programs could not be brought. It warns and goes on instead.
+    why: >-
+      A deploy may be the repair of a production that is down, and a step that asks that production for a file must not
+      be what blocks it. The harm of going on is one server on its first boot, which is named after a day.
+    evidence: >-
+      servedPrograms in app/scripts/agent-programs.mjs and its test "what production cannot hand over whole".
+  - kind: measurement
+    what: >-
+      Two folders, one with a space in its name, gave one digest in 53 seconds, 1,727,632 bytes. The built Worker under
+      workerd served the same bytes. The first boot's command installed, waited out a product that was down, and refused a
+      changed file.
+    why: >-
+      A digest is only useful if the same commit gives it again, and a command for a machine nobody watches has to have
+      run once before it is sent.
+    evidence: >-
+      npm run agent:build and runtime/agent/tests/first-boot.sh on 2026-12-22.
+  - kind: mistake
+    what: >-
+      The rehearsal's check that a changed program is not run passed with the digest check taken out. I had written it as
+      a chain of tests joined by "&&" under "set -e", and bash does not stop on a failure inside such a chain.
+    why: >-
+      I trusted a green line in a script I had just written. Breaking the command by hand before the commit showed it.
+    evidence: >-
+      ISSUES ME-322; the fixed loop in runtime/agent/tests/first-boot.sh.
+```

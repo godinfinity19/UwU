@@ -741,7 +741,11 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   `DoorClient`, which sends it and says what became of it. The agent's program is `uwu-agent run` (ADR-207, its unit in
   `runtime/agent/deploy/`): it hears only an exact answer in a 200, since `refused` ends it, and it keeps under half of
   the door's `limits.json`, which both suites read. A server nobody came in on is named once, when its token's day is
-  over (`ops_agents_unclaimed`, `lib/ops/missing-agents.ts`, in the Worker's minute).
+  over (`ops_agents_unclaimed`, `lib/ops/missing-agents.ts`, in the Worker's minute). The first boot brings the program
+  from the product and runs it only if its bytes have the SHA-256 the order names (ADR-208): `npm run agent:build` (app/)
+  leaves it in `public/agent/` before the app's build, which writes the digest into the server's code. A change to that
+  command (`startProgram`, `lib/ops/first-boot.ts`) changes the fixture and is rehearsed with
+  `bash runtime/agent/tests/first-boot.sh`.
 - **Rust Ops runs as one program, `uwu-ops` (ADR-191, ADR-192):** its work is the allocations' desired states
   (`ops_desires`, written only through `ops_desire` under the generation its writer saw, `0036`), stepped at most 50 a
   minute. Its settings come from the environment through `Config::load`; its two secrets (`command-key`,
