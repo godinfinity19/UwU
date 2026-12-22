@@ -407,7 +407,7 @@ describe('the product’s report that a server is drained', () => {
     await ops(() => db.query(`select public.ops_move($1, 2, 'drained', 'needs_review_draining')`, [server]))
     expect(await drainingFor()).toBeUndefined()
     await longAgo()
-    await ops(() => db.query(`select public.ops_move($1, 3, 'resume_from_review', 'draining')`, [server]))
+    await walk(server, [['resume_from_review', 'draining']], 3)
     expect(await drainingFor()).toBe(0)
   })
 

@@ -235,7 +235,7 @@ impl Authorities for MemoryJournal {
 }
 
 impl MemoryJournal {
-    /// `ops_report`: a fact of the product's part of a handover, written only at the revision its writer saw and only
+    /// `ops_report` and `ops_review`: a fact of the product's part of a handover, written only at the revision its writer saw and only
     /// where the server's stage awaits it, over the fact reported before at that revision.
     pub fn report(&mut self, allocation: &AllocationId, seen: u64, fact: Fact) -> ReportWritten {
         let Some(authority) = self.authorities.get(allocation) else {

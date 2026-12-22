@@ -650,6 +650,7 @@ fn fact_at(row: &Row, first: usize) -> Result<Option<Fact>, JournalFault> {
             unknown_effects: u32::try_from(unknown).map_err(|_| UNREADABLE)?,
             export: Export::named(export).ok_or(UNREADABLE)?,
         })),
+        (Some("reviewed"), None, None) => Ok(Some(Fact::Reviewed)),
         _ => Err(UNREADABLE),
     }
 }

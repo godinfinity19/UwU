@@ -195,22 +195,29 @@ impl Event {
 }
 
 /// What the product reports of its own part of a handover, against the revision it read (migration `0042`, ADR-198):
-/// the two events that stand on its word, since only it knows its intake and its work in flight.
+/// the events that stand on its word, since only it knows its intake and its work in flight, and only a person signed
+/// in to it can say how a post ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fact {
     /// No new work is issued for the server's installations.
     IntakeFrozen,
     /// Work in flight settled: how many effects stayed unknown, and the export.
     Drained { unknown_effects: u32, export: Export },
+    /// A platform administrator looked at what a drain left unknown: the server drains again, and is counted again
+    /// (migration `0045`, ADR-201).
+    Reviewed,
 }
 
 impl Fact {
     /// Whether the product reports this fact where a server stands at `stage`: its intake frozen while a handover is
-    /// asked, its drain while the server drains. Its door refuses any other (migration `0042`).
+    /// asked, its drain while the server drains, a person's word while that drain is reviewed. Its doors refuse any
+    /// other (migrations `0042` and `0045`).
     pub(crate) fn is_awaited_at(self, stage: Stage) -> bool {
         matches!(
             (stage, self),
-            (Stage::HandoverRequested, Fact::IntakeFrozen) | (Stage::Draining, Fact::Drained { .. })
+            (Stage::HandoverRequested, Fact::IntakeFrozen)
+                | (Stage::Draining, Fact::Drained { .. })
+                | (Stage::NeedsReview(Cursor::Draining), Fact::Reviewed)
         )
     }
 
@@ -225,6 +232,7 @@ impl Fact {
                 unknown_effects,
                 export,
             },
+            Fact::Reviewed => Event::ResumeFromReview,
         }
     }
 }

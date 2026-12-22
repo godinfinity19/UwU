@@ -7,7 +7,7 @@
 
 use std::ops::ControlFlow;
 
-use crate::authority::{Authority, Event, Export, Fact, Stage};
+use crate::authority::{Authority, Cursor, Event, Export, Fact, Stage};
 use crate::journal::{Authorities, AuthorityMoved, Handover, Handovers, JournalFault, Reports};
 use crate::runner::{BadPace, Stop, FAULTS_IN_A_ROW};
 use crate::state::AllocationId;
@@ -22,6 +22,8 @@ pub enum Awaited {
     /// The export of the managed server's approved state, built and verified or waived by the owner: the drain left
     /// nothing unknown.
     Export,
+    /// A platform administrator's word that they looked at what the drain left unknown (ADR-201).
+    Review,
 }
 
 /// On whom a server waits where Rust Ops sends nothing.
@@ -30,7 +32,7 @@ pub enum Waiting {
     Product(Awaited),
     /// Only the owner's ask moves the server from here: a handover asked, a restore approved, management resumed.
     Owner,
-    /// A person reviews what a step left.
+    /// A person reviews what one of Rust Ops' own steps left, and moves the server on by hand.
     Person,
     /// The next step is Rust Ops' own and is not conducted yet: the company's access revoked, the customer's host
     /// verified, a reinstall and its checks (`W-220` (٣)). The server stays where it stands.
@@ -66,8 +68,9 @@ fn waiting_at(stage: Stage) -> Waiting {
     match stage {
         Stage::HandoverRequested => Waiting::Product(Awaited::Freeze),
         Stage::Draining => Waiting::Product(Awaited::Drain),
+        Stage::NeedsReview(Cursor::Draining) => Waiting::Product(Awaited::Review),
         Stage::Managed | Stage::SelfManaged | Stage::ReadyPaused => Waiting::Owner,
-        Stage::NeedsReview(_) => Waiting::Person,
+        Stage::NeedsReview(Cursor::CustomerSetup | Cursor::Rebuilding | Cursor::Verifying) => Waiting::Person,
         Stage::Sealed | Stage::CustomerSetup | Stage::RestoreApproved | Stage::Rebuilding | Stage::Verifying => {
             Waiting::Unconducted
         }

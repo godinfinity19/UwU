@@ -8,7 +8,7 @@
 use std::fmt;
 use std::ops::RangeInclusive;
 
-use crate::authority::{apply, Authority, Event, Export, Fact, Refusal, Stage};
+use crate::authority::{apply, Authority, Cursor, Event, Export, Fact, Refusal, Stage};
 use crate::clock::{At, OnController, OnJournal};
 use crate::provider::ProviderRef;
 use crate::state::{AllocationId, CommandKind, Desired, Generation, Intent, Outcome, Pending};
@@ -259,7 +259,8 @@ pub trait Authorities {
     ) -> Result<AuthorityMoved, JournalFault>;
 }
 
-/// How writing the product's report went, the words of `ops_report` (migration `0042`).
+/// How writing the product's report went, the words of `ops_report` (migration `0042`) and of `ops_review`, a
+/// person's (`0045`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReportWritten {
     Written,
@@ -347,8 +348,9 @@ pub(crate) fn judge_move(current: Option<Authority>, seen: u64, event: Event) ->
 }
 
 /// Whether `reported`, the product's latest fact at the revision a server moves from, stands behind its move from
-/// `from` to `to` (migration `0042`): the freeze on its intake frozen, a seal on a drain that left nothing unknown with
-/// the export verified or waived, a review on a drain that left something unknown. Every other move stands on none.
+/// `from` to `to` (migrations `0042` and `0045`): the freeze on its intake frozen, a seal on a drain that left nothing
+/// unknown with the export verified or waived, a review on a drain that left something unknown, and draining again on a
+/// person's word at that review. Every other move stands on none.
 pub(crate) fn reported_behind(from: Stage, to: Stage, reported: Option<Fact>) -> bool {
     match (from, to) {
         (Stage::HandoverRequested, Stage::Draining) => reported == Some(Fact::IntakeFrozen),
@@ -366,6 +368,7 @@ pub(crate) fn reported_behind(from: Stage, to: Stage, reported: Option<Fact>) ->
                 ..
             })
         ),
+        (Stage::NeedsReview(Cursor::Draining), Stage::Draining) => reported == Some(Fact::Reviewed),
         _ => true,
     }
 }

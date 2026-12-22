@@ -895,6 +895,53 @@ describe('the owner’s check after 0044, the product reporting its own part of 
   }, 240_000)
 })
 
+describe('the owner’s check after 0045, a person’s word ending the review of a drain (ADR-201)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0045.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const REVIEW = 'public.ops_review(uuid, uuid, bigint, uuid, uuid[])'
+  const ENDS = '0045 a person ends a drain\'s review, letting go of posts only'
+  const AGAIN = 'a reviewed server drains again on that word alone'
+  const WHO = 'a review keeps who said it'
+  const SERVER = 'the server alone says it'
+  const AS_OWNER = 'the review runs as its owner'
+
+  it('reads true in every column once 0045 has run', async () => {
+    expect(await verdictOf(async () => undefined)).toEqual({ [ENDS]: true, [AGAIN]: true, [WHO]: true, [SERVER]: true, [AS_OWNER]: true })
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0045 has run', async () => {
+    const none = { [ENDS]: false, [AGAIN]: false, [WHO]: false, [SERVER]: false, [AS_OWNER]: false }
+    expect(await verdictOf(async () => undefined, '0044_ops_product_reports.sql')).toEqual(none)
+    expect(await verdictOf(async () => undefined, '0041_ops_authority_settled.sql')).toEqual(none)
+  }, 120_000)
+
+  it('names a door that lets go of runs too, 0042’s answer put back, a review of nobody’s, and a door open to a caller', async () => {
+    const wide = await verdictOf(async (db) => {
+      const { rows } = await db.query<{ def: string }>(`select pg_get_functiondef('${REVIEW}'::regprocedure) as def`)
+      const def = rows[0]?.def ?? ''
+      const without = def.replace(` and s.kind = 'publication'`, '')
+      expect(without).not.toBe(def)
+      await db.exec(without)
+    })
+    expect(wide).toMatchObject({ [ENDS]: false, [AGAIN]: true })
+    const back = await verdictOf((db) => db.exec(`create or replace function public.ops_authority_unreported(p_server uuid, p_revision bigint, p_from text, p_to text)
+      returns text language sql stable set search_path = '' as $$ select null::text $$`))
+    expect(back).toMatchObject({ [ENDS]: true, [AGAIN]: false })
+    const nobody = await verdictOf((db) => db.exec('alter table public.ops_reports drop constraint ops_reports_shape'))
+    expect(nobody).toMatchObject({ [ENDS]: true, [WHO]: false })
+    const open = await verdictOf((db) => db.exec(`grant execute on function ${REVIEW} to authenticated`))
+    expect(open).toMatchObject({ [ENDS]: true, [SERVER]: false })
+    const invoker = await verdictOf((db) => db.exec(`alter function ${REVIEW} security invoker`))
+    expect(invoker).toMatchObject({ [ENDS]: true, [AS_OWNER]: false })
+  }, 240_000)
+})
+
 describe('every owner’s check', () => {
   // Postgres cuts a name past 63 bytes with a notice alone, so a longer column reads under another name (ME-265)
   it('names each column in 63 bytes at most', () => {

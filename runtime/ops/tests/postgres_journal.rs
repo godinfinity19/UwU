@@ -229,53 +229,57 @@ impl AuthoritiesBench for PgServers {
         DesiresBench::stranger(self)
     }
 
-    /// Under the server's own organization, as the product's steps will name it, called as the tables' owner: the
-    /// door's one caller until those steps are granted it (W-220).
     fn report(&mut self, allocation: &AllocationId, seen: u64, fact: Fact) -> ReportWritten {
-        let seen = i64::try_from(seen).unwrap_or(i64::MAX);
-        let (word, unknown, export) = words_of(fact);
-        let answer = self.admin.answer(
-            "select public.ops_report(s.id, s.org_id, $2, $3, $4, $5) from public.managed_servers s
-              where s.id = $1::text::uuid",
-            &[&allocation.0, &seen, &word, &unknown, &export],
-        );
-        match answer.as_deref().map_err(String::as_str) {
+        match said(&self.admin, allocation, seen, fact)
+            .as_deref()
+            .map_err(String::as_str)
+        {
             Ok("written") => ReportWritten::Written,
             Ok("stale") => ReportWritten::Stale,
             Ok("unadopted") => ReportWritten::Unadopted,
             Err("22023") => ReportWritten::Refused,
-            other => panic!("ops_report answered {other:?}"),
+            other => panic!("{fact:?} answered {other:?}"),
         }
     }
 }
 
 /// The product's report of `fact` at revision `seen`, which the journal must take.
 fn product_reports(admin: &Admin, server: &AllocationId, seen: u64, fact: Fact) {
-    let seen = i64::try_from(seen).unwrap_or(i64::MAX);
-    let (word, unknown, export) = words_of(fact);
-    let verdict = admin.text(
-        "select public.ops_report(a.server_id, a.org_id, $2, $3, $4, $5) from public.ops_allocations a
-          where a.server_id = $1::text::uuid",
-        &[&server.0, &seen, &word, &unknown, &export],
-    );
-    assert_eq!(verdict, "written", "{fact:?} at revision {seen}");
+    let answer = said(admin, server, seen, fact);
+    assert_eq!(answer.as_deref(), Ok("written"), "{fact:?} at revision {seen}");
 }
 
-/// A fact as `ops_report` takes it: its word, a drain's count and its export's word.
-fn words_of(fact: Fact) -> (&'static str, Option<i32>, Option<&'static str>) {
+/// The door's answer to `fact`, or the SQLSTATE it raised: the product's own report through `ops_report`, a person's
+/// word through `ops_review` with no post let go of. Under the server's own organization, as the product names it, and
+/// as the tables' owner.
+fn said(admin: &Admin, server: &AllocationId, seen: u64, fact: Fact) -> Result<String, String> {
+    let seen = i64::try_from(seen).unwrap_or(i64::MAX);
     match fact {
-        Fact::IntakeFrozen => ("intake_frozen", None, None),
+        Fact::IntakeFrozen => admin.answer(
+            "select public.ops_report(s.id, s.org_id, $2, 'intake_frozen', null, null) from public.managed_servers s
+              where s.id = $1::text::uuid",
+            &[&server.0, &seen],
+        ),
         Fact::Drained {
             unknown_effects,
             export,
-        } => (
-            "drained",
-            Some(i32::try_from(unknown_effects).unwrap_or(i32::MAX)),
-            Some(match export {
+        } => {
+            let unknown = i32::try_from(unknown_effects).unwrap_or(i32::MAX);
+            let export = match export {
                 Export::Verified => "verified",
                 Export::Waived => "waived",
                 Export::Missing => "missing",
-            }),
+            };
+            admin.answer(
+                "select public.ops_report(s.id, s.org_id, $2, 'drained', $3, $4) from public.managed_servers s
+                  where s.id = $1::text::uuid",
+                &[&server.0, &seen, &unknown, &export],
+            )
+        }
+        Fact::Reviewed => admin.answer(
+            "select public.ops_review(s.id, s.org_id, $2, gen_random_uuid(), '{}') from public.managed_servers s
+              where s.id = $1::text::uuid",
+            &[&server.0, &seen],
         ),
     }
 }

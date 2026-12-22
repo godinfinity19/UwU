@@ -45,6 +45,7 @@ macro_rules! authorities_contract {
             moves_a_server_on_to_draining_only_once_the_product_reports_its_intake_frozen,
             seals_only_on_the_drain_the_product_reported_and_not_on_its_callers_word,
             sends_a_drain_to_a_person_only_on_a_report_that_left_an_effect_unknown,
+            drains_a_server_again_only_on_a_persons_word_at_its_review,
             reads_what_the_product_reported_at_each_revision_the_latest_within_it,
             takes_a_report_only_at_the_revision_its_writer_saw_for_a_fact_its_stage_awaits,
             lists_the_servers_at_the_stages_asked_each_with_the_report_at_its_revision,
@@ -88,9 +89,11 @@ fn walked<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, events:
     walked_from(bench, allocation, MANAGED, events)
 }
 
-/// The fact the product reports for an event that stands on its word: the freeze and the drain.
-fn fact_of(event: Event) -> Option<Fact> {
+/// The fact the product reports for an event that stands on its word: the freeze, the drain, and the end of a drain's
+/// review.
+fn fact_of(stage: Stage, event: Event) -> Option<Fact> {
     match event {
+        Event::ResumeFromReview if stage == Stage::NeedsReview(Cursor::Draining) => Some(Fact::Reviewed),
         Event::IntakeFrozen => Some(Fact::IntakeFrozen),
         Event::Drained {
             unknown_effects,
@@ -103,13 +106,13 @@ fn fact_of(event: Event) -> Option<Fact> {
     }
 }
 
-/// The product reports at `seen` the fact `event` stands on, if it stands on one.
-fn reported_for<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, seen: u64, event: Event) {
-    if let Some(fact) = fact_of(event) {
+/// The product reports, from the authority `seen`, the fact `event` stands on, if it stands on one.
+fn reported_for<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, seen: Authority, event: Event) {
+    if let Some(fact) = fact_of(seen.stage, event) {
         assert_eq!(
-            bench.report(allocation, seen, fact),
+            bench.report(allocation, seen.revision, fact),
             ReportWritten::Written,
-            "{fact:?} at {seen}"
+            "{fact:?} at {seen:?}"
         );
     }
 }
@@ -130,7 +133,7 @@ fn walked_from<B: AuthoritiesBench>(
 ) -> Authority {
     let mut current = from;
     for &event in events {
-        reported_for(bench, allocation, current.revision, event);
+        reported_for(bench, allocation, current, event);
         let AuthorityMoved::Moved(next) = moved(bench, allocation, current.revision, event) else {
             panic!("{event:?} from {current:?} did not move");
         };
@@ -203,7 +206,7 @@ pub fn moves_a_server_along_the_diagram_from_the_revision_it_saw<B: AuthoritiesB
         generation: Generation(2),
         revision: 2,
     };
-    reported_for(&mut bench, &server, 1, Event::IntakeFrozen);
+    reported_for(&mut bench, &server, requested, Event::IntakeFrozen);
     assert_eq!(
         moved(&mut bench, &server, 1, Event::IntakeFrozen),
         AuthorityMoved::Moved(draining)
@@ -311,7 +314,7 @@ pub fn sends_a_drain_that_left_effects_unknown_to_a_person<B: AuthoritiesBench>(
         generation: draining.generation,
         revision: draining.revision + 1,
     };
-    reported_for(&mut bench, &server, draining.revision, with_unknowns);
+    reported_for(&mut bench, &server, draining, with_unknowns);
     assert_eq!(
         moved(&mut bench, &server, draining.revision, with_unknowns),
         AuthorityMoved::Moved(reviewed)
@@ -364,7 +367,7 @@ pub fn seals_a_server_only_once_every_command_reserved_for_it_has_settled<B: Aut
     let ticket = reserved(&mut bench, &server, draining.generation, CommandKind::Create);
     // the product reports nothing unknown, as one that does not see Rust Ops' commands would: the journal counts its
     // own for itself
-    reported_for(&mut bench, &server, draining.revision, DRAINED);
+    reported_for(&mut bench, &server, draining, DRAINED);
     assert_eq!(
         moved(&mut bench, &server, draining.revision, DRAINED),
         AuthorityMoved::Unsettled
@@ -432,7 +435,7 @@ pub fn sends_a_drain_with_a_command_in_flight_to_a_person_or_back_to_the_company
         unknown_effects: 1,
         export: Export::Verified,
     };
-    reported_for(&mut bench, &server, draining.revision, with_an_unknown);
+    reported_for(&mut bench, &server, draining, with_an_unknown);
     let reviewed = Authority {
         stage: Stage::NeedsReview(Cursor::Draining),
         generation: draining.generation,
@@ -555,6 +558,49 @@ pub fn sends_a_drain_to_a_person_only_on_a_report_that_left_an_effect_unknown<B:
     );
 }
 
+pub fn drains_a_server_again_only_on_a_persons_word_at_its_review<B: AuthoritiesBench>(mut bench: B) {
+    let server = bench.adopt();
+    let left = drained(2, Export::Missing);
+    let review = walked(
+        &mut bench,
+        &server,
+        &[Event::RequestHandover, Event::IntakeFrozen, left.event()],
+    );
+    assert_eq!(review.stage, Stage::NeedsReview(Cursor::Draining));
+    assert_eq!(
+        moved(&mut bench, &server, review.revision, Event::ResumeFromReview),
+        AuthorityMoved::Unreported
+    );
+    assert_eq!(authority_of(&mut bench, &server), Some(review));
+    assert_eq!(
+        bench.report(&server, review.revision - 1, Fact::Reviewed),
+        ReportWritten::Stale
+    );
+    // a word said twice is one word
+    for _ in 0..2 {
+        assert_eq!(
+            bench.report(&server, review.revision, Fact::Reviewed),
+            ReportWritten::Written
+        );
+    }
+    assert_eq!(reported(&mut bench, &server, review.revision), Some(Fact::Reviewed));
+    let again = Authority {
+        stage: Stage::Draining,
+        generation: review.generation,
+        revision: review.revision + 1,
+    };
+    assert_eq!(
+        moved(&mut bench, &server, review.revision, Event::ResumeFromReview),
+        AuthorityMoved::Moved(again)
+    );
+    // its word was said at the review: the drain is counted again from nothing
+    assert_eq!(reported(&mut bench, &server, again.revision), None);
+    assert_eq!(
+        bench.report(&server, again.revision, Fact::Reviewed),
+        ReportWritten::Refused
+    );
+}
+
 pub fn reads_what_the_product_reported_at_each_revision_the_latest_within_it<B: AuthoritiesBench>(mut bench: B) {
     let server = bench.adopt();
     let requested = walked(&mut bench, &server, &[Event::RequestHandover]);
@@ -619,7 +665,11 @@ pub fn takes_a_report_only_at_the_revision_its_writer_saw_for_a_fact_its_stage_a
 }
 
 /// The stages a handover waits on the product at.
-const AWAITING: [Stage; 2] = [Stage::HandoverRequested, Stage::Draining];
+const AWAITING: [Stage; 3] = [
+    Stage::HandoverRequested,
+    Stage::Draining,
+    Stage::NeedsReview(Cursor::Draining),
+];
 
 /// Enough to read every row a test run makes in one page.
 const ALL: usize = 100_000;
@@ -660,6 +710,20 @@ pub fn lists_the_servers_at_the_stages_asked_each_with_the_report_at_its_revisio
         bench.report(&draining, draining_at.revision, left),
         ReportWritten::Written
     );
+    let looked_at = bench.adopt();
+    let review_at = walked(
+        &mut bench,
+        &looked_at,
+        &[
+            Event::RequestHandover,
+            Event::IntakeFrozen,
+            drained(1, Export::Missing).event(),
+        ],
+    );
+    assert_eq!(
+        bench.report(&looked_at, review_at.revision, Fact::Reviewed),
+        ReportWritten::Written
+    );
     let sealed = bench.adopt();
     walked(&mut bench, &sealed, &TO_SEALED);
 
@@ -670,6 +734,7 @@ pub fn lists_the_servers_at_the_stages_asked_each_with_the_report_at_its_revisio
         (waiting.clone(), waiting_at, None),
         (frozen.clone(), frozen_at, Some(Fact::IntakeFrozen)),
         (draining.clone(), draining_at, Some(left)),
+        (looked_at.clone(), review_at, Some(Fact::Reviewed)),
     ];
     for (allocation, authority, reported) in expected {
         assert_eq!(

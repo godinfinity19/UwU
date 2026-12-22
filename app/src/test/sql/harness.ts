@@ -86,14 +86,17 @@ export type ProjectDefaults = 'today' | 'announced'
 /**
  * A fresh database with the Supabase baseline and the migrations applied in
  * order — all of them, or those up to and including `through` (a file name),
- * so a test can show a hole before the migration that closes it. With
+ * so a test can show a hole before the migration that closes it; a name no migration
+ * has is refused, or it would run them all and show nothing. With
  * `defaults: 'announced'`, every migration after 0019 meets the default Supabase announced.
  */
 export async function freshDatabase(options: { through?: string; defaults?: ProjectDefaults } = {}): Promise<PGlite> {
+  const names = migrationFiles()
+  if (options.through !== undefined && !names.includes(options.through)) throw new Error(`no migration is named ${options.through}`)
   const db = new PGlite({ extensions: { pgcrypto } })
   await db.exec(SUPABASE_BASELINE)
   let defaultToSwitch = options.defaults === 'announced'
-  for (const name of migrationFiles()) {
+  for (const name of names) {
     if (defaultToSwitch && Number(name.slice(0, 4)) > LAST_MIGRATION_BEFORE_THE_ANNOUNCED_DEFAULT) {
       await db.exec(ANNOUNCED_DEFAULT)
       defaultToSwitch = false

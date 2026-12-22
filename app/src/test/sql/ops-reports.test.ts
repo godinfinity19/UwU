@@ -251,6 +251,7 @@ describe('a move that stands on the product’s report', () => {
     expect(await report(server, 2, 'drained', 3, 'missing')).toBe('written')
     expect(await move(server, 2, 'drained', 'needs_review_draining')).toBe('moved')
     // a person settled what stayed unknown: the server drains again, and the product reports again
+    await reportBehind(db, server, 3, 'resume_from_review', 'draining')
     expect(await move(server, 3, 'resume_from_review', 'draining')).toBe('moved')
     expect(await move(server, 4, 'drained', 'sealed')).toBe('unreported')
   })

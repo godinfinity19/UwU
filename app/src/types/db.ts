@@ -431,9 +431,10 @@ export type OpsStartRow = {
   unknown_at: string | null
 }
 
-/** What the product reports of its part of a server's handover (migration 0042), and the journal's word for it (0043). */
-export type OpsFact = 'intake_frozen' | 'drained'
+/** What the product reports of its part of a server's handover (migration 0042), a person's word at its review (0045), and the journal's word for each (0043). */
+export type OpsFact = 'intake_frozen' | 'drained' | 'reviewed'
 export type OpsReportVerdict = 'written' | 'starting' | 'stale' | 'unadopted'
+export type OpsReviewVerdict = Exclude<OpsReportVerdict, 'starting'>
 /** Whether what a server's owner takes away was verified, given up in writing, or is not there yet. */
 export type OpsExport = 'verified' | 'waived' | 'missing'
 
@@ -445,6 +446,8 @@ export type OpsReportRow = {
   fact: OpsFact
   unknown_effects: number | null
   export: OpsExport | null
+  /** of a review, the platform administrator who looked (0045); null for the product's own facts */
+  reviewed_by: string | null
   reported_at: string
 }
 
@@ -512,11 +515,16 @@ export type Database = {
           p_server: string
           p_org: string
           p_seen: number
-          p_fact: OpsFact
+          p_fact: Exclude<OpsFact, 'reviewed'>
           p_unknown: number | null
           p_export: OpsExport | null
         }
         Returns: OpsReportVerdict
+      }
+      /** a person's word that ends a drain's review, letting go of the posts they looked at — see 0045 */
+      ops_review: {
+        Args: { p_server: string; p_org: string; p_seen: number; p_by: string; p_starts: string[] }
+        Returns: OpsReviewVerdict
       }
       /** what becomes of each organization of an account when it is erased — see 0038 */
       erasure_plan: {

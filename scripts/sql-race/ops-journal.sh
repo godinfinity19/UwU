@@ -7,12 +7,13 @@
 # Ops' own (W-223), the product's server for the hosting door's receipt (0035), or the tables' owner for a desired state
 # (0036, W-236) and for a move made by hand (0040). A generation retires as the diagram retires it, when intake freezes
 # (0039, W-256), a seal counts the commands still open (0041, W-257), the freeze and the seal stand on what the product
-# reported (0042, ADR-198), and the freeze waits for every start of work allowed before it (0043, ADR-199). Six were
-# seen to fail with the allocation locks taken out (W-218, W-256): C then reserved a second order after an accepted
-# one, E dispatched an order under the generation the freeze was retiring, F wrote a desired state under it, O reserved
-# under it, N's twenty failed on the key of the kept moves where each answers `stale` (0039), and S allowed all twenty
-# starts on a server being handed over, then froze its intake over one still on its way (0043). P failed under 0039's
-# own trigger: the second hand took a second revision at the stage the first had left. Q sealed the server over the
+# reported (0042, ADR-198), the freeze waits for every start of work allowed before it (0043, ADR-199), and a person's
+# word at a drain's review lets go of nothing on a server that has moved on (0045, ADR-201). Seven were seen to fail
+# with the allocation locks taken out (W-218, W-256): C then reserved a second order after an accepted one, E dispatched
+# an order under the generation the freeze was retiring, F wrote a desired state under it, O reserved under it, N's
+# twenty failed on the key of the kept moves where each answers `stale` (0039), S allowed all twenty starts on a server
+# being handed over, then froze its intake over one still on its way (0043), and T let go of a post nobody knows on a
+# server the company already managed again (0045). P failed under 0039's own trigger: the second hand took a second revision at the stage the first had left. Q sealed the server over the
 # open reservation without 0041, and with 0041's count out of the trigger and the door's lock out; with only the
 # door's lock out, the trigger refused that seal with its error in place of the door's word. A and D answer the same
 # with their door's lock out: the keys on the intents and on the receipts hold them.
@@ -247,6 +248,39 @@ wait
 expect "S one start asked for twenty times at once" \
   "$(cat "$WORK"/s2.* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -), $("${P[@]}" -c "select count(*) from public.ops_starts where server_id = '$s'") kept" \
   "20 open, 1 kept"
+
+# T: a person's word at a drain's review (0045, ADR-201), as the product's server calls the door. The handover is called
+# off in a transaction held open while the word arrives from the revision both read: it waits for the allocation's
+# lock and is `stale`, and the post it names is still unknown. Then twenty people say it at once at another server:
+# each is heard, one of them is kept, and the post is let go of. Without the lock the first word was written on a
+# server the company already managed again, and the post was forgotten.
+reviewing() { # $1 the server, brought to its review with one post nobody knows; $2 the post's ticket
+  "${P[@]}" -c "$S select public.ops_start_open('$2', s.id, s.org_id, 'publication') from public.managed_servers s where s.id = '$1'" \
+    -c "$S select public.ops_start_close('$2', s.org_id, 'unknown') from public.managed_servers s where s.id = '$1'" \
+    -c "$O select public.ops_move('$1', 0, 'request_handover', 'handover_requested')" >/dev/null
+  report "$1" 1 "'intake_frozen', null, null"
+  "${P[@]}" -c "$O select public.ops_move('$1', 1, 'intake_frozen', 'draining')" >/dev/null
+  report "$1" 2 "'drained', 1, 'missing'"
+  "${P[@]}" -c "$O select public.ops_move('$1', 2, 'drained', 'needs_review_draining')" >/dev/null
+}
+word() { echo "$S select public.ops_review(s.id, s.org_id, 3, gen_random_uuid(), array['$2']::uuid[]) from public.managed_servers s where s.id = '$1'"; }
+s=$(server)
+post=$(node -e "console.log(require('crypto').randomUUID())")
+reviewing "$s" "$post"
+"${P[@]}" -c "$O begin; select public.ops_move('$s', 3, 'cancel', 'managed'); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+expect "T a person's word while the handover is called off" \
+  "$("${P[@]}" -c "$(word "$s" "$post")"), $("${P[@]}" -c "select count(*) from public.ops_starts where server_id = '$s'") unknown" \
+  "stale, 1 unknown"
+wait
+s=$(server)
+post=$(node -e "console.log(require('crypto').randomUUID())")
+reviewing "$s" "$post"
+for i in $(seq 1 20); do "${P[@]}" -c "$(word "$s" "$post")" >"$WORK/t.$i" & done
+wait
+expect "T twenty people end one review at once" \
+  "$(cat "$WORK"/t.* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -), $("${P[@]}" -c "select count(*) from public.ops_reports where server_id = '$s' and fact = 'reviewed'") kept, $("${P[@]}" -c "select count(*) from public.ops_starts where server_id = '$s'") unknown" \
+  "20 written, 1 kept, 0 unknown"
 
 # G: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
 # The test process takes the run's root as its system roots too (`SSL_CERT_FILE`, which OpenSSL and native-tls read),

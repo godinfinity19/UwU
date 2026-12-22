@@ -34,8 +34,8 @@ const fn drained(unknown_effects: u32, export: Export) -> Fact {
 }
 
 /// Nothing reported, and every fact the product's door takes: a drain with and without unknown effects, under each
-/// export.
-const REPORTS: [Option<Fact>; 8] = [
+/// export, and a person's review of what one left.
+const REPORTS: [Option<Fact>; 9] = [
     None,
     Some(Fact::IntakeFrozen),
     Some(drained(0, Export::Verified)),
@@ -44,6 +44,7 @@ const REPORTS: [Option<Fact>; 8] = [
     Some(drained(2, Export::Verified)),
     Some(drained(2, Export::Waived)),
     Some(drained(2, Export::Missing)),
+    Some(Fact::Reviewed),
 ];
 
 fn at(stage: Stage) -> Authority {
@@ -78,6 +79,8 @@ fn expected(stage: Stage, reported: Option<Fact>) -> Next {
         }),
         (Stage::Draining, _) => Next::Wait(Waiting::Product(Awaited::Drain)),
         (Stage::Managed | Stage::SelfManaged | Stage::ReadyPaused, _) => Next::Wait(Waiting::Owner),
+        (Stage::NeedsReview(Cursor::Draining), Some(Fact::Reviewed)) => Next::Move(Event::ResumeFromReview),
+        (Stage::NeedsReview(Cursor::Draining), _) => Next::Wait(Waiting::Product(Awaited::Review)),
         (Stage::NeedsReview(_), _) => Next::Wait(Waiting::Person),
         (Stage::Sealed | Stage::CustomerSetup | Stage::RestoreApproved | Stage::Rebuilding | Stage::Verifying, _) => {
             Next::Wait(Waiting::Unconducted)
@@ -119,8 +122,8 @@ fn never_chooses_a_move_the_machine_refuses() {
     // a drain that left nothing unknown and has no export yet waits for one
     assert_eq!(
         chosen_moves().len(),
-        6,
-        "the freeze, and five of the six drains the product can report"
+        7,
+        "the freeze, five of the six drains the product can report, and the review of a drain"
     );
 }
 
@@ -241,7 +244,7 @@ const fn drained_event(unknown_effects: u32, export: Export) -> Event {
 }
 
 #[test]
-fn sends_a_drain_that_left_an_effect_unknown_to_a_person() {
+fn sends_a_drain_that_left_an_effect_unknown_to_a_person_and_drains_again_on_their_word() {
     let mut handover = Handover::adopted();
     handover.owner(Event::RequestHandover);
     handover.product(Fact::IntakeFrozen);
@@ -251,7 +254,19 @@ fn sends_a_drain_that_left_an_effect_unknown_to_a_person() {
         panic!("the drain did not move");
     };
     assert_eq!(after.stage, Stage::NeedsReview(Cursor::Draining));
-    assert_eq!(handover.conduct(), Conducted::Waits(Waiting::Person));
+    assert_eq!(handover.conduct(), Conducted::Waits(Waiting::Product(Awaited::Review)));
+    handover.product(Fact::Reviewed);
+    let again = Authority {
+        stage: Stage::Draining,
+        generation: after.generation,
+        revision: after.revision + 1,
+    };
+    assert_eq!(
+        handover.conduct(),
+        Conducted::Asked(Event::ResumeFromReview, AuthorityMoved::Moved(again))
+    );
+    // the drain counts again: nothing it said before the review stands at the new revision
+    assert_eq!(handover.conduct(), Conducted::Waits(Waiting::Product(Awaited::Drain)));
 }
 
 #[test]
@@ -323,6 +338,7 @@ struct Reached {
     seals: u32,
     handed_over: u32,
     reviews: u32,
+    resumed: u32,
     held: u32,
     stale_reports: u32,
     retired_refused: u32,
@@ -435,6 +451,10 @@ impl Simulation {
             panic!("seed {}: the report could not be read", self.seed);
         };
         match after.stage {
+            Stage::Draining if before.stage == Stage::NeedsReview(Cursor::Draining) => {
+                assert_eq!(reported, Some(Fact::Reviewed), "seed {}: resumed unreviewed", self.seed);
+                reached.resumed += 1;
+            }
             Stage::Draining => {
                 assert_eq!(
                     reported,
@@ -477,8 +497,8 @@ impl Simulation {
         }
     }
 
-    /// The product's step: it reads the server now, or reports from what it read before, the fact the stage it read
-    /// awaits. However late, it is told the server moved, never refused.
+    /// The product's step, a person's review among them: it reads the server now, or reports from what it read before,
+    /// the fact the stage it read awaits. However late, it is told the server moved, never refused.
     fn product(&mut self, reached: &mut Reached) {
         if self.rng.chance(600) {
             self.product_read = self.handover.authority();
@@ -490,6 +510,7 @@ impl Simulation {
                 unknown_effects: u32::try_from(self.rng.below(3)).unwrap_or(0) * u32::from(self.rng.chance(300)),
                 export: [Export::Verified, Export::Waived, Export::Missing][self.pick(3)],
             },
+            Stage::NeedsReview(Cursor::Draining) => Fact::Reviewed,
             _ => return,
         };
         let current = self.handover.authority().revision;
@@ -512,8 +533,8 @@ impl Simulation {
         }
     }
 
-    /// The owner's step: a handover asked, or cancelled before the irreversible point, or a review a person resumed,
-    /// from what the owner read; a late one is told the server moved.
+    /// The owner's step: a handover asked, or cancelled before the irreversible point, from what the owner read; a late
+    /// one is told the server moved.
     fn owner(&mut self, reached: &mut Reached) {
         if self.rng.chance(700) {
             self.owner_read = self.handover.authority();
@@ -523,7 +544,6 @@ impl Simulation {
             Stage::Managed => Event::RequestHandover,
             Stage::HandoverRequested | Stage::Draining | Stage::Sealed if self.rng.chance(250) => Event::Cancel,
             Stage::NeedsReview(Cursor::Draining) if self.rng.chance(300) => Event::Cancel,
-            Stage::NeedsReview(Cursor::Draining) => Event::ResumeFromReview,
             _ => return,
         };
         let current = self.handover.authority();
@@ -662,6 +682,7 @@ fn hands_a_server_over_only_on_the_products_reports_and_settled_commands_whateve
         ("seals", reached.seals),
         ("handed over", reached.handed_over),
         ("reviews", reached.reviews),
+        ("drained again after a review", reached.resumed),
         ("held for a command", reached.held),
         ("stale reports", reached.stale_reports),
         ("retired reservations refused", reached.retired_refused),
