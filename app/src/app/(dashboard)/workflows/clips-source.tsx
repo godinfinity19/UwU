@@ -12,23 +12,11 @@ import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
 
-import type { PublishingPlatform } from '@/types/db';
-
 import { startClips } from './clips-actions';
 import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer, type StartRequest } from './clips-model';
 import { readRunOverHttp } from './clips-read';
-import {
-  paintCover,
-  pickCoverMoment,
-  readEditor,
-  writeHook,
-  writeWords,
-  type CoverMomentView,
-  type CoverView,
-  type EditorView,
-  type HookView,
-  type WordsView,
-} from './editor-actions';
+import { readEditor, type EditorView } from './editor-actions';
+import { editorOverHttp, type EditorOverHttp } from './editor-over-http';
 import { READ_LIMIT_MS } from './follow-reads';
 import { burnHooks } from './hooks-actions';
 import type { HookLine } from './hooks-model';
@@ -68,13 +56,7 @@ export type PublishingSource = {
  */
 export type EditorSource = {
   readonly read: () => Promise<ActionResult<EditorView>>;
-  /** the clip's words for the platforms named, in the speaker's language or in the language asked (a YouTube video's words in another) */
-  readonly write: (runId: string, clip: number, platforms: readonly PublishingPlatform[], language?: string) => Promise<ActionResult<WordsView>>;
-  /** the moment the clip's cover is painted from: where the speaker smiles */
-  readonly pick: (runId: string, clip: number) => Promise<ActionResult<CoverMomentView>>;
-  /** the cinematic cover painted from the frame the page drew at that moment (`run`, `frame`) */
-  readonly paint: (form: FormData) => Promise<ActionResult<CoverView>>;
-};
+} & Pick<EditorOverHttp, 'write' | 'pick' | 'paint'>;
 
 /**
  * Where the clips panel learns which connections can make clips, reads an open
@@ -135,7 +117,7 @@ export type AutomationSource = {
 
 /** Where a page asks the writer for a story's hook line (`writeHook`) and asks the server to burn the lines (`burnHooks`). */
 export type HooksSource = {
-  readonly write: (runId: string, story: number) => Promise<ActionResult<HookView>>;
+  readonly write: EditorOverHttp['hook'];
   readonly burn: (runId: string, lines: readonly HookLine[]) => Promise<ActionResult<{ hooksRunId: string }>>;
 };
 
@@ -165,6 +147,12 @@ async function readFacts(accountIds: readonly string[]): Promise<ActionResult<Ac
   }
 }
 
+/** The page's asks of the editor. One that got no answer is told: a model may have worked for it, and its work was lost. */
+const EDITOR = editorOverHttp(
+  (address, init) => fetch(address, init),
+  (ask, error) => reportTrouble('editor.ask', error, { ask, online: navigator.onLine }),
+);
+
 const LIVE: ClipsSource = {
   ready: askReady,
   read: (runId, signal) => readRunOverHttp(fetch, runId, signal),
@@ -181,13 +169,8 @@ const LIVE: ClipsSource = {
   start: (installId, request) => startClips(installId, request.link, request),
   destinations: readDestinations,
   picture: videoPicture,
-  editor: {
-    read: readEditor,
-    write: (runId, clip, platforms, language) => writeWords(runId, clip, platforms, language),
-    pick: (runId, clip) => pickCoverMoment(runId, clip),
-    paint: (form) => paintCover(form),
-  },
-  hooks: { write: (runId, story) => writeHook(runId, story), burn: (runId, lines) => burnHooks(runId, lines) },
+  editor: { read: readEditor, write: EDITOR.write, pick: EDITOR.pick, paint: EDITOR.paint },
+  hooks: { write: EDITOR.hook, burn: (runId, lines) => burnHooks(runId, lines) },
   automation: { read: readFullStoryX, save: saveFullStoryX },
   clipsAutomation: { read: readFullClips, save: saveFullClips },
   channel: { read: readChannelVideos, picture: (videoRowId) => `/api/channel-videos/${encodeURIComponent(videoRowId)}/picture` },

@@ -1,7 +1,7 @@
 'use server';
 
 import { fail, isFailure, ok, type ActionResult, type Failure } from '@/lib/action-result';
-import { chooseCoverMoment, paintCinematicCover, type CoverHolding } from '@/lib/editor/cover';
+import { chooseCoverMoment, COVER_FRAME_MAX_BYTES, paintCinematicCover, type CoverHolding } from '@/lib/editor/cover';
 import type { PictureType } from '@/lib/editor/port';
 import { editorFor, editorReady } from '@/lib/editor/router';
 import { writeStoryHook, type HookHolding, type HookLanguage } from '@/lib/editor/story-hook';
@@ -55,8 +55,6 @@ export type CoverView = { readonly image: string } | { readonly held: CoverHoldi
 
 /** The largest small copy heard: about five minutes of one. A longer clip is not heard today. */
 const HEARD_MAX_BYTES = 48 * 1024 * 1024;
-/** The largest frame a cover is painted from: a full-height frame of a clip, as the window draws it, is far smaller. */
-const COVER_FRAME_MAX_BYTES = 1024 * 1024;
 /**
  * How many covers one organisation may have painted in ten minutes, in this isolate (approximate, like every isolate
  * limit): each costs us, and each is up to two paintings and two readings.
@@ -212,24 +210,23 @@ export async function pickCoverMoment(runId: unknown, clip: unknown): Promise<Ac
 }
 
 /** The frame a cover is painted from, as the window sent it: a JPEG or a PNG by its first bytes, and small. */
-async function frameOf(value: FormDataEntryValue | null): Promise<{ readonly frame: Uint8Array; readonly type: PictureType } | null> {
-  if (!(value instanceof Blob) || value.size === 0 || value.size > COVER_FRAME_MAX_BYTES) return null;
-  const frame = new Uint8Array(await value.arrayBuffer());
+function frameOf(frame: Uint8Array | null): { readonly frame: Uint8Array; readonly type: PictureType } | null {
+  if (frame === null || frame.byteLength > COVER_FRAME_MAX_BYTES) return null;
   const type = imageTypeOf(frame);
   return type ? { frame, type } : null;
 }
 
 /**
  * A cinematic cover painted from the frame the window drew at the moment (ADR-151), compared with that frame before it
- * comes back. Only for a run of this organisation's: the painter is never an image service for anything else. The form
- * carries `run` and `frame`; nothing is kept.
+ * comes back. Only for a run of this organisation's: the painter is never an image service for anything else. `sent` is
+ * null when the page sent more than a frame may hold; nothing is kept.
  */
-export async function paintCover(form: FormData): Promise<ActionResult<CoverView>> {
+export async function paintCover(runId: unknown, sent: Uint8Array | null): Promise<ActionResult<CoverView>> {
   const s = await session('publishing.post');
   if (isFailure(s)) return s;
-  const run = await findClipsRun(s, form.get('run'));
+  const run = await findClipsRun(s, runId);
   if (isFailure(run)) return run;
-  const frame = await frameOf(form.get('frame'));
+  const frame = frameOf(sent);
   if (frame === null) return fail('pub.cover.err.frame');
   const model = await editorFor(s.orgId);
   if (model === null) return fail('editor.err.notReady');

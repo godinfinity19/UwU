@@ -35,3 +35,17 @@ export async function inLanes<T, R>(items: readonly T[], width: number, work: (i
   await Promise.all(Array.from({ length: lanes }, lane));
   return answers;
 }
+
+/**
+ * One lane for work asked for as it comes: each piece begins once the one before it has ended, however it ended, and
+ * answers its own asker. For what several parts of a page share: the one video they all read, the one clip a server
+ * can hold for them at a time.
+ */
+export function oneAtATime(): <T>(work: () => Promise<T>) => Promise<T> {
+  let last: Promise<unknown> = Promise.resolve();
+  return (work) => {
+    const mine = last.then(work);
+    last = mine.catch(() => undefined);
+    return mine;
+  };
+}

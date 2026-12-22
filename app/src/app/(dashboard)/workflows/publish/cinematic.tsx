@@ -111,10 +111,7 @@ export function useCinematic({
       const frame = (await preview.current?.frameAt(atMs / 1000)) ?? null;
       if (!current()) return;
       if (!frame) return failed('pub.cover.err.frame');
-      const form = new FormData();
-      form.set('run', runId);
-      form.set('frame', frame, 'frame.jpg');
-      const painted = await editor.paint(form).catch(() => null);
+      const painted = await editor.paint(runId, frame).catch(() => null);
       if (!current()) return;
       if (!painted) return failed('editor.err.unavailable');
       if (!painted.ok) return failed(painted.key);

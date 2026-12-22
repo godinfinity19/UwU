@@ -310,12 +310,6 @@ describe('a clip\'s cinematic cover (ADR-151)', () => {
   const FRAME = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7]);
   const PAINTED = new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 5, 5]);
   const likeness = { same: true, distorted: false, words: false, why: 'ok' };
-  const formOf = (fields: Record<string, string | Blob>): FormData => {
-    const form = new FormData();
-    for (const [name, value] of Object.entries(fields)) form.set(name, value);
-    return form;
-  };
-  const frameBlob = (bytes: Uint8Array = FRAME): Blob => new Blob([bytes], { type: 'image/jpeg' });
 
   it('lets the editor watch the clip\'s small copy for the moment, and hands back only the moment', async () => {
     state.answers.push({ at: 21.5, face: true, smiling: true, why: 'a wide smile' });
@@ -339,7 +333,7 @@ describe('a clip\'s cinematic cover (ADR-151)', () => {
   it('paints from the frame the window sent, compares the cover with it, and hands it back as a picture', async () => {
     state.pictures.push(PAINTED);
     state.answers.push(likeness);
-    const result = await paintCover(formOf({ run: RUN, frame: frameBlob() }));
+    const result = await paintCover(RUN, FRAME);
     expect(result).toEqual({ ok: true, value: { image: `data:image/jpeg;base64,${Buffer.from(PAINTED).toString('base64')}` } });
     expect(state.paints[0]?.parts).toEqual([{ kind: 'picture', bytes: FRAME, type: 'image/jpeg' }]);
     expect(state.asks[0]?.role).toBe('review');
@@ -350,19 +344,21 @@ describe('a clip\'s cinematic cover (ADR-151)', () => {
   it('says the cover was held when it is sent back twice, and never hands back an unread one', async () => {
     state.pictures.push(PAINTED, PAINTED);
     state.answers.push({ ...likeness, same: false, why: 'x' }, { ...likeness, distorted: true, why: 'y' });
-    expect(await paintCover(formOf({ run: RUN, frame: frameBlob() }))).toEqual({ ok: true, value: { held: 'likeness' } });
+    expect(await paintCover(RUN, FRAME)).toEqual({ ok: true, value: { held: 'likeness' } });
     state.pictures.push(PAINTED);
     state.answers.push({ kind: 'unavailable', detail: 'overloaded' });
-    expect(keyOf(await paintCover(formOf({ run: RUN, frame: frameBlob() })))).toBe('editor.err.unavailable');
+    expect(keyOf(await paintCover(RUN, FRAME))).toBe('editor.err.unavailable');
   });
 
   it('paints for no run of another organisation, for nothing that is not a small picture, and for no viewer', async () => {
-    expect(keyOf(await paintCover(formOf({ run: FOREIGN_RUN, frame: frameBlob() })))).toBe('clips.err.notFound');
-    expect(keyOf(await paintCover(formOf({ run: RUN, frame: new Blob(['<svg/>'], { type: 'image/jpeg' }) })))).toBe('pub.cover.err.frame');
-    expect(keyOf(await paintCover(formOf({ run: RUN, frame: frameBlob(new Uint8Array(1024 * 1024 + 1).fill(0xff)) })))).toBe('pub.cover.err.frame');
-    expect(keyOf(await paintCover(formOf({ run: RUN, frame: 'not a file' })))).toBe('pub.cover.err.frame');
+    const tooLarge = new Uint8Array(1024 * 1024 + 1);
+    tooLarge.set(FRAME);
+    expect(keyOf(await paintCover(FOREIGN_RUN, FRAME))).toBe('clips.err.notFound');
+    expect(keyOf(await paintCover(RUN, new TextEncoder().encode('<svg/>')))).toBe('pub.cover.err.frame');
+    expect(keyOf(await paintCover(RUN, tooLarge))).toBe('pub.cover.err.frame');
+    for (const nothing of [new Uint8Array(0), null]) expect(keyOf(await paintCover(RUN, nothing))).toBe('pub.cover.err.frame');
     state.role = 'viewer';
-    expect(keyOf(await paintCover(formOf({ run: RUN, frame: frameBlob() })))).toBe('err.forbidden');
+    expect(keyOf(await paintCover(RUN, FRAME))).toBe('err.forbidden');
     expect(state.paints).toEqual([]);
   });
 
@@ -370,9 +366,9 @@ describe('a clip\'s cinematic cover (ADR-151)', () => {
     for (let i = 0; i < 10; i += 1) {
       state.pictures.push(PAINTED);
       state.answers.push(likeness);
-      expect((await paintCover(formOf({ run: RUN, frame: frameBlob() }))).ok, `cover ${i + 1}`).toBe(true);
+      expect((await paintCover(RUN, FRAME)).ok, `cover ${i + 1}`).toBe(true);
     }
-    expect(keyOf(await paintCover(formOf({ run: RUN, frame: frameBlob() })))).toBe('pub.cover.err.allowance');
+    expect(keyOf(await paintCover(RUN, FRAME))).toBe('pub.cover.err.allowance');
     expect(state.paints).toHaveLength(10);
   });
 });
