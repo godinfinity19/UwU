@@ -204,6 +204,11 @@
 >   used by `supabaseFetch` and the middleware, `CL-246`), and a page's lost read is really asked again (`CL-247`); no
 >   migration, no setting. After the next deploy, read `supabase.unanswered` in Sentry: "no answer in 10 s" or "20 s" is a
 >   limit reached, and many of them say the limit is wrong before they say Supabase is. `BUG-74` waits on the owner's card.
+> - **Since (07:20 Cairo, 2026-12-22):** a run's publishing, a publish window's facts and an engine's readiness are asked
+>   over HTTP beside the page's server actions (`CL-249`, ADR-169 amended: `workflows/publishing-follow.ts` over
+>   `follow-reads.ts`, `publishing-read.ts`, three routes); no migration, no setting. A new read a page repeats or that
+>   waits on a third party gets its route and a name in `app/src/test/page-reads.test.ts`. After the next deploy, read
+>   `publishing.follow` and `publish.facts` in Sentry. The writer's actions still stand in the line (`W-273`).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The

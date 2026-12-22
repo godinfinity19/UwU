@@ -21637,3 +21637,68 @@ entries:
     evidence: >-
       app/src/lib/net/mp4-length.test.ts; app/src/app/api/clips/[run]/[name]/route.test.ts.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · Asking whether a post is up no longer holds the next publish
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A run's publishing and the move of what a platform holds, a publish window's facts and an engine's readiness go
+      over HTTP routes; the page's writes stay server actions.
+    why: >-
+      Next sends a page's actions one at a time and cancels none, so one silent platform held the publish pressed after
+      it. The writes keep the line, since a publish and its cancel must not overtake each other.
+    evidence: >-
+      ADR-169's amendment; app/src/test/page-reads.test.ts keeps the five functions out of the page's code.
+  - kind: decision
+    what: >-
+      Answers are taken in the order that was true, not the order they arrive in: one that another overtook is dropped
+      and one more read settles it.
+    why: >-
+      The line had hidden the race. Side by side, a read asked before a publish could land after it and put the old rows
+      back on the card.
+    evidence: >-
+      app/src/app/(dashboard)/workflows/publishing-follow.ts, and its tests of the two orders.
+  - kind: decision
+    what: >-
+      A move is given up on after 60 seconds and never aborted, and is taken from the dashboard's own origin alone.
+    why: >-
+      Cloudflare may cancel a request's work once its client is gone, and the server may stand between a platform's
+      answer and the row that keeps it. Customers' engines stand on names beside ours, and the cookie goes with them.
+    evidence: >-
+      Cloudflare's limits and context pages, read 2026-12-22; app/src/app/api/clips/[run]/publishing/route.ts.
+  - kind: rejected
+    what: >-
+      A time limit around the actions, and moving the publish itself to a route.
+    why: >-
+      The first frees the page's code and leaves the action in the line. The second gives up the order the writes need.
+    evidence: >-
+      ISSUES, the trap about Next's actions; ADR-169.
+  - kind: measurement
+    what: >-
+      In a real Chromium on a Next dev server, a press after one 3-second read waited 2,988 ms, after three 9,241 ms,
+      and with the page's own modules and a platform silent for 20 seconds 20,064 ms; over HTTP the last scene took 131.
+    why: >-
+      The line was read in Next's code before; what it cost a person had never been timed.
+    evidence: >-
+      ISSUES CL-249; the harness was a throwaway page and is not in the tree.
+  - kind: mistake
+    what: >-
+      The new follow failed in any real browser with its 14 tests green, because clearTimeout was handed over as an
+      object's member. The first measurement read 106 ms, as if it had worked.
+    why: >-
+      The fake timers accept that call and a browser does not. The number was good because nothing was being followed;
+      the empty list of what was heard, printed beside it, is what gave it away.
+    evidence: >-
+      ISSUES ME-308; the test now counts the timers left after a read.
+  - kind: measurement
+    what: >-
+      34 new tests; 28 guards broken once and 28 red, three of them only after their tests were made stronger; the
+      whole run passed, 3,646 tests in 313 files.
+    why: >-
+      No test had an answer arriving while a move hung, nor a follow stopped while something moved, nor looked at what
+      a viewer's page told the tracker.
+    evidence: >-
+      app/src/app/(dashboard)/workflows/publishing-follow.test.ts.
+```

@@ -11,6 +11,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **Asking whether a post is up no longer holds the next publish (`W-192` → `CL-249`, ADR-169 amended).** Following a
+  run's posts, reading a publish window's accounts and asking each engine whether it can make clips stood in the same
+  line as the page's own actions, so one platform that did not answer held the press after it. They go beside that line
+  now: with a platform silent for 20 seconds, a press waited 20,064 ms before and 131 ms after. A read that fails is
+  asked again by itself, and an answer another one overtook is never shown.
 - **A clip's preview starts at once, and going back to it costs nothing (`W-202` → `CL-248`).** The small copy a page
   plays was read whole from the customer's engine before its first byte left, again for every jump and every opening,
   and a gallery opened twice within a minute ran into the limit on engine calls. Its length is now learnt from the
