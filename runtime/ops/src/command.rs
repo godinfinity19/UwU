@@ -23,7 +23,7 @@ use std::time::Duration;
 use serde::{Deserialize, Deserializer, Serialize};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::Agent;
-use uwu_protocol::{RequestKey, SignedWire};
+use uwu_protocol::{Endpoint, RequestKey, SignedWire};
 
 use crate::clock::{At, OnController};
 use crate::http_date;
@@ -54,66 +54,6 @@ const SECOND_MS: u64 = 1_000;
 const REFERENCE_MAX: usize = 200;
 /// `2027-01-31`.
 const DAY_LENGTH: usize = 10;
-/// RFC 1035's limits on a name and on each of its labels.
-const HOST_NAME_MAX: usize = 253;
-const LABEL_MAX: usize = 63;
-
-/// Where the product's door is: an `https://` origin, or `http://127.0.0.1:<port>` for a door on this machine.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Endpoint {
-    origin: String,
-}
-
-/// An address that is not a door's origin.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BadEndpoint;
-
-impl fmt::Display for BadEndpoint {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("the door's address is https://host[:port], or http://127.0.0.1:port for a door on this machine")
-    }
-}
-
-impl std::error::Error for BadEndpoint {}
-
-impl Endpoint {
-    /// The door's origin: `https://` and a host name with an optional port, or `http://127.0.0.1:<port>`. Nothing
-    /// else, so a command never goes in the clear over a network, and no user, path, query or fragment: the path is
-    /// the contract's.
-    pub fn parse(text: &str) -> Result<Self, BadEndpoint> {
-        let is_origin = if let Some(authority) = text.strip_prefix("https://") {
-            match authority.rsplit_once(':') {
-                Some((host, port)) => is_host_name(host) && is_port(port),
-                None => is_host_name(authority),
-            }
-        } else {
-            text.strip_prefix("http://127.0.0.1:").is_some_and(is_port)
-        };
-        if is_origin {
-            Ok(Endpoint {
-                origin: text.to_owned(),
-            })
-        } else {
-            Err(BadEndpoint)
-        }
-    }
-}
-
-/// A DNS name: labels of letters, digits and inner hyphens, 63 characters at most, 253 in all.
-fn is_host_name(host: &str) -> bool {
-    host.len() <= HOST_NAME_MAX
-        && host.split('.').all(|label| {
-            (1..=LABEL_MAX).contains(&label.len())
-                && label.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-        })
-}
-
-/// A TCP port in digits, 1 to 65535.
-fn is_port(text: &str) -> bool {
-    text.bytes().all(|byte| byte.is_ascii_digit()) && text.parse::<u16>().is_ok_and(|port| port > 0)
-}
 
 /// The hosting command's provider (the `Provider` port over the product's hosting door): one signed request per
 /// command, on a connection of its own, its moment read from the clock it was given.
@@ -142,7 +82,7 @@ impl CommandProvider {
     /// Commands signed at the moment `clock` reads: the simulation's clock, or a fixture's moment.
     pub fn with_clock(endpoint: Endpoint, key: RequestKey, clock: impl Fn() -> At<OnController> + 'static) -> Self {
         CommandProvider {
-            door: format!("{}{DOOR_PATH}", endpoint.origin),
+            door: format!("{}{DOOR_PATH}", endpoint.origin()),
             key,
             agent: agent(),
             clock: Box::new(clock),

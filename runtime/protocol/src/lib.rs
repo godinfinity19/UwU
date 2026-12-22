@@ -2,9 +2,13 @@
 //! and its bytes. The doors' half is `app/src/lib/ops/signature.ts`, and both halves are held to one set of fixtures a
 //! door (`runtime/ops/tests/contract/hosting`, ADR-190; `runtime/agent/tests/contract/enrollment`, ADR-206).
 
+mod endpoint;
+
 use std::fmt;
 
 use ed25519_dalek::{Signer, SigningKey};
+
+pub use endpoint::{BadEndpoint, Endpoint};
 
 const BASE64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 

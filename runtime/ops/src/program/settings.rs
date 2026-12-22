@@ -7,10 +7,9 @@ use std::io::{self, Read};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use uwu_protocol::RequestKey;
+use uwu_protocol::{Endpoint, RequestKey};
 
 use crate::clock::{At, OnController};
-use crate::command::Endpoint;
 use crate::journal::Holder;
 use crate::password::JournalPassword;
 
