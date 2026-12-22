@@ -100,6 +100,16 @@ class ApiTest(unittest.TestCase):
         status, body = self.start()
         self.assertEqual((status, body['runId']), (200, '41'))
 
+    def test_a_start_asked_for_again_under_its_key_is_refused_and_the_key_answers_the_run(self) -> None:
+        key = 'start-7b0d6f1e3a524c0f9d3e5f1a2b3c4d5e'
+        asked = lambda run_id: {'kind': 'check', 'run': {'id': run_id, 'workflowId': 'wf-9'}, 'input': {'start': key}}  # noqa: E731
+        self.assertEqual(self.call('GET', f'/v1/runs/{key}'), (404, {'error': 'not-found'}))
+        self.assertEqual(self.call('POST', '/v1/runs', asked('41'))[0], 202)
+        self.assertEqual(self.call('POST', '/v1/runs', asked('42')), (409, {'error': 'already-started'}))
+        status, view = self.call('GET', f'/v1/runs/{key}')
+        self.assertEqual((status, view['runId']), (200, '41'))
+        self.assertTrue(self.ended.wait(5))
+
     def test_nothing_is_done_or_shown_without_the_key(self) -> None:
         self.start()
         for key in (None, '', 'wrong', KEY[:-1], KEY + 'x'):

@@ -32,6 +32,7 @@ from typing import Callable, Collection, Iterator, Mapping, Protocol, TypeVar
 from .engine import is_waiting_address
 from .progress import NAME, Plan, PlanError, Stage
 from .reporting import LOG, utc
+from .starts import START, Starts, is_start_key
 from .steps import ASKED, KNOWN, MOST_TRIES, Steps
 
 Answer = TypeVar('Answer')
@@ -154,6 +155,9 @@ class Run:
     last_try: bool = True
     """Whether the try its workflow asked for last is that stage's last: a failure of it is then the run's,
     whatever it failed for. True until a workflow says otherwise, as one older than tries never does."""
+    start_key: str | None = None
+    """The key its start was asked for under (`starts.py`); None when it was asked for under none, and
+    for a run read back after a restart: its folder still says it."""
     handed: dict[str, dict[str, object]] = field(default_factory=dict)
     """What each stage's ask handed it (`Runs.ask_step`), by the stage's name: what the workflow's own nodes made
     that the stage needs. Forgotten with what was asked when the run ends."""
@@ -382,7 +386,17 @@ def _step_name(value: object) -> str | None:
 def _about(run: Run) -> dict[str, object]:
     """What a run's folder keeps of it (`run.json`), to end it properly if a restart cuts it short. Never what it was asked."""
     return {'id': run.id, 'kind': run.kind, 'workflowId': run.workflow_id, 'workflowName': run.workflow_name,
-            'resumeUrl': run.resume_url, 'acceptedAt': run.accepted_at, 'stepped': run.stepped, 'resumeStep': run.resume_step}
+            'resumeUrl': run.resume_url, 'acceptedAt': run.accepted_at, 'stepped': run.stepped, 'resumeStep': run.resume_step,
+            START: run.start_key}
+
+
+def _about_in(about_file: Path) -> dict[str, object]:
+    """What a run's folder keeps of it, only under its own name; nothing for one that cannot be read."""
+    try:
+        about = json.loads(about_file.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return about if isinstance(about, dict) and about.get('id') == about_file.parent.name else {}
 
 
 def _moment(text: object) -> float | None:
@@ -461,6 +475,7 @@ class Runs:
         self._home, self._kinds, self._tell, self._ended, self._clock = home, kinds, tell, ended, clock
         self._wake = wake
         self._runs: dict[str, Run] = {}
+        self._starts = Starts()
         self._waiting: queue.Queue[Run] = queue.Queue()
         self._lock = threading.Lock()
         self._worker = threading.Thread(target=self._work, name='runs', daemon=True)
@@ -477,17 +492,24 @@ class Runs:
         return data if isinstance(data, dict) else {}
 
     def accept(self, body: object) -> tuple[Run, bool]:
-        """Take a run, or hand back the one already known by that id: starting twice starts once."""
+        """Take a run, or hand back the one already known by that id: starting twice starts once. A start under a key
+        that already began a run is refused, whatever id it comes with (`starts.py`)."""
         if not isinstance(body, dict) or not isinstance(body.get('run'), dict):
             raise Refused('bad-request')
         about, given, stepped = body['run'], body.get('input') or {}, body.get('stepped', False)
         run_id, workflow_id, kind_name = _text(about.get('id'), 64), _text(about.get('workflowId'), 200), _text(body.get('kind'), 40)
         if not run_id or not RUN_ID.fullmatch(run_id) or not workflow_id or not isinstance(given, dict) or not isinstance(stepped, bool):
             raise Refused('bad-request')
+        start_key = given.get(START)
+        if start_key is not None and not is_start_key(start_key):
+            raise Refused('bad-request')
+        given = {name: value for name, value in given.items() if name != START}
         with self._lock:
             known = self._runs.get(run_id)
             if known is not None:
                 return known, False
+            if self._starts.has(start_key):
+                raise Refused('already-started')
             kind = self._kinds.get(kind_name or '')
             if kind is None:
                 raise Refused('unknown-kind')
@@ -503,6 +525,7 @@ class Runs:
                 plan=Plan(kind.plan(given, self.measured()), self._clock),
                 accepted_at=time.time(),
                 stepped=stepped,
+                start_key=start_key,
             )
             if stepped:
                 run.steps = Steps(run.plan.names())
@@ -512,6 +535,7 @@ class Runs:
                 # nothing of the run is kept: the engine asks again and must not be told the run is known
                 raise Refused('unavailable') from None
             self._runs[run_id] = run
+            self._starts.keep(start_key, run_id)
         self._say(run)
         self._waiting.put(run)
         return run, True
@@ -677,16 +701,22 @@ class Runs:
                 shutil.rmtree(folder)
             except OSError:
                 print(f'run {folder.name}: its folder could not be removed', flush=True)
+                continue
+            with self._lock:
+                self._starts.forget(folder.name)
 
     def recover(self) -> int:
         """End, as failed, every run a restart cut short, and say so: nothing is left looking alive.
 
-        Only the folders of runs whose end was never noted are read. Their ends are said here, and their
+        Only the logs of runs whose end was never noted are read; every folder says the key its run was started under,
+        so a start asked for again after a restart is still known. Their ends are said here, and their
         working files removed (a clips run's are hundreds of megabytes); their workflows are woken on a thread
         of their own, so the service can listen at once rather than after the last of them has been woken.
         """
         cut_short, measured = [], self.measured()
         for about_file in sorted((self._home / 'runs').glob('*/run.json')):
+            with self._lock:
+                self._starts.read_back(_about_in(about_file))
             if (about_file.parent / ENDED).exists():
                 continue
             events = _events(about_file.parent)
@@ -710,7 +740,8 @@ class Runs:
         return len(cut_short)
 
     def view(self, run_id: str) -> dict[str, object] | None:
-        """Where a run is, and once it has ended its result; None for a run this service does not know.
+        """Where a run is, and once it has ended its result; None for a run this service does not know. A run is asked
+        about by its id, or by the key it was started under.
 
         A run this service holds in mind is answered from there; one that ended before it last started is read back
         from its folder. The folder is read under the lock a run is taken under, so a run started again under the
@@ -718,6 +749,7 @@ class Runs:
         if not RUN_ID.fullmatch(run_id):
             return None
         with self._lock:
+            run_id = self._starts.run_of(run_id)
             run = self._runs.get(run_id)
             if run is None:
                 return _ended_view(self._home / 'runs' / run_id)

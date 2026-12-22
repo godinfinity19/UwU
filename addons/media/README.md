@@ -37,7 +37,8 @@ ends. Since 0.14.0 (ADR-173) a clips run whose input says `"source": "owner-file
 (`/v1/intake/<id>`): it plans `receive` and `hear` in place of `fetch-info`, lends its sound as `hear-<n>.mp3`, takes back
 what each chunk was heard as (`POST /v1/runs/<id>/hand/heard-<n>`, a JSON object), and cuts its sections from the file;
 YouTube is never asked anything. A section YouTube refused at fetch is asked for once more, alone, 30 s after the others, and ffmpeg's own line
-is kept in its log (`-loglevel error`).
+is kept in its log (`-loglevel error`). Since 0.15.0 (ADR-202) a start may carry a key (`start` in its input): the key
+begins one run, whatever run ids it comes with, and asks about that run as its id does.
 
 ## What is here
 
@@ -45,6 +46,7 @@ is kept in its log (`-loglevel error`).
 |---|---|
 | `uwu_media/progress.py` | A run's stages and the reports about them: the producer's half of the progress contract |
 | `uwu_media/runs.py` | Taking runs and working them, one at a time; ending a run that a restart cut short; keeping the folders of the newest ended runs |
+| `uwu_media/starts.py` | Start keys: which run each key began, so a start asked for again is the run it began the first time |
 | `uwu_media/reporting.py` | Where events go: a log in the run's folder, and signed to the control plane, newest first |
 | `uwu_media/steps.py` | A stepped run's gates: each stage asked for once, in its plan's order, and a gate that waits ten minutes at most |
 | `uwu_media/engine.py` · `token.py` | Waking the waiting workflow, at a stage's own wait or the run's, on the engine's own address only, with a token that expires |
@@ -66,15 +68,23 @@ POST /v1/runs   { "kind": "check", "run": { "id", "workflowId", "workflowName", 
                                                    "seconds": 30-240 }, "stepped": true }
                 { "kind": "hooks", ..., "input": { "of": "<an ended stories run's id>", "lines": [{ "n": 1-9, "hook": "…", "destination": "…" }] } }
   202  { "runId", "status", "stages": ["tools", ...] }      the same run id again answers 200 and starts nothing
+  409  { "error": "already-started" }                       another run id under a start key that already began a run
 POST /v1/runs/<id>/steps/<stage>  { "resumeUrl", "try": 1-6, "last": true | false }
                                                             a stepped run's next stage, asked for: 202 { "runId", "step", "status" },
                                                             200 when that try was asked for before (n8n's retries start nothing twice)
 POST /v1/runs/<id>/abandon        {}                        a stepped run let go: it fails at its next gate and wakes nobody
-GET  /v1/runs/<id>                                          where the run is; once ended, its result (after a restart too)
+GET  /v1/runs/<id>                                          where the run is; once ended, its result (after a restart too).
+                                                            <id> is the run's id, or the key it was started under
 GET  /v1/files/<id>/<name>                                  a file an ended run made: clip-<n>.mp4, its poster clip-<n>.jpg,
                                                             or its small copy clip-<n>-preview.mp4
 GET  /healthz                                               no key; says only that the service is up
 ```
+
+**`start`, a start's key (since 0.15.0, ADR-202)**, is `start-` and 32 hexadecimal digits, inside any kind's input; the kind is
+never handed it, and anything else there is refused. Whoever started a run and had no answer asks `GET /v1/runs/<key>`:
+404 says nothing was begun under it. The key is kept in the run's folder (`run.json`), so a restart keeps it, and it goes
+with the run's folder. It says which start this is, not what is asked: asked for again with other input, it is still the
+first one.
 
 `quality` is how tall a picture the run fetches: `max` (the default, and what any other value means) takes the
 video at up to 2160 lines, so every pixel of a clip's 1080 is the video's own; `fast` takes it at up to 1440 and

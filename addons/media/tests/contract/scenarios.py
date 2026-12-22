@@ -13,6 +13,7 @@ import base64
 import hashlib
 import hmac
 import json
+import secrets
 import sqlite3
 import sys
 import time
@@ -246,6 +247,21 @@ def scenario_burn(key: str, engine: Engine) -> None:
     check(settled(engine, run_id, False) is None, 'and has no line in the ledger')
 
 
+def scenario_started_again(key: str, engine: Engine) -> None:
+    """A start asked for again under its key, as the dashboard asks after an answer was lost (ADR-202)."""
+    for kind in ('clips', 'hooks'):
+        name = f'start-{secrets.token_hex(16)}'
+        given: dict[str, object] = {'stage_seconds': 1, 'start': name}
+        status, answer, _ = start(key, kind, given)
+        run_id = str(answer.get('runId', ''))
+        check(status == 202 and run_id != '', f'a {kind} start under a key begins a run ({status}, run {run_id})')
+        status, answer, _ = start(key, kind, given)
+        check(status == 409 and answer.get('error') == 'already-started', f'the same start again begins none: {status} {answer}')
+        status, body, _ = door(key, '/run', {'runId': name}, 'view')
+        check(status == 200 and said(body).get('runId') == run_id, f'and the run door answers for the key with its run ({status}, {said(body).get("runId")})')
+        check(follow(key, run_id).get('status') == 'succeeded', 'which the refusal left at its work')
+
+
 def scenario_unknown(key: str, engine: Engine) -> None:
     status, answer, _ = start(key, 'nonsense', {})
     check(400 <= status < 500 and answer.get('error') == 'unknown-kind', f'a kind the service does not know is refused: {status} {answer}')
@@ -257,7 +273,7 @@ def main() -> int:
     key = Path(sys.argv[1]).read_text(encoding='ascii').strip()
     engine = Engine(sys.argv[2])
     for scenario in (scenario_succeeds, scenario_fails, scenario_let_go, scenario_quick, scenario_asked_again, scenario_asked_too_often,
-                     scenario_burn, scenario_unknown):
+                     scenario_burn, scenario_started_again, scenario_unknown):
         print(f'== {scenario.__name__.removeprefix("scenario_")}', flush=True)
         scenario(key, engine)
     print(f'{len(failures)} failed' if failures else 'every check passed', flush=True)
