@@ -197,6 +197,9 @@
 >   (`askAfterLoss` in `app/src/lib/publishing/lost-answer.ts`, `CL-245`, no migration, no setting). `BUG-72` stays open
 >   for Facebook (one page to read, blocked here) and for X, Pinterest and Snapchat (the owner's answer to the card on what
 >   the window says). `developers.tiktok.com` is blocked here too.
+> - **Since (06:27 Cairo, 2026-12-22):** a clip's preview starts at once and the person's browser keeps it a day
+>   (`CL-248`: `lib/net/mp4-length.ts`, `partOfStream`, `keptUnder` in the clips route, `pacedFiles`); no migration, no
+>   setting, nothing to install. After the next deploy, time one real clip on the owner's session (`W-272`).
 > - **Since (06:03 Cairo, 2026-12-22):** every call to Supabase has a time limit (`within` in `app/src/lib/net/within.ts`,
 >   used by `supabaseFetch` and the middleware, `CL-246`), and a page's lost read is really asked again (`CL-247`); no
 >   migration, no setting. After the next deploy, read `supabase.unanswered` in Sentry: "no answer in 10 s" or "20 s" is a

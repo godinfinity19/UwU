@@ -21566,3 +21566,74 @@ entries:
     evidence: >-
       app/src/lib/supabase/fetch.test.ts; app/src/middleware.test.ts.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · A clip's preview starts at once and the browser keeps it (W-202)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The clips route learns a small copy's length from the file's own first boxes and relays the part a player asks for,
+      where it used to read the whole copy before its first byte left.
+    why: >-
+      n8n 2.x says no length and an answer in parts names one. The media service writes the index first, so the last box
+      says where the file ends about 100 KB in; that needs nothing installed on a customer's server.
+    evidence: >-
+      app/src/lib/net/mp4-length.ts; ISSUES CL-248; the amendment to ADR-112.
+  - kind: decision
+    what: >-
+      The person's own browser keeps a poster and a small copy for a day, only at the address that names the run whose
+      files they are, and what a gallery shows is counted apart from the other engine calls.
+    why: >-
+      Each asking was a whole reading of the file at the engine, and a gallery opened twice in a minute was refused.
+    evidence: >-
+      app/src/app/api/clips/[run]/[name]/route.ts, keptUnder; app/src/app/(dashboard)/engines/access.ts, pacedFiles.
+  - kind: rejected
+    what: >-
+      A cache at Cloudflare's edge behind the permission check, which the plan of 2026-12-20 named.
+    why: >-
+      The site and the privacy policy say we keep no copy of a clip. That promise is the owner's to change first.
+    evidence: >-
+      app/src/app/_site/content.ts; docs/plans/2026-12-20-youtube-official-source.md, section 9.
+  - kind: rejected
+    what: >-
+      Having the media service report the small copy's size.
+    why: >-
+      It is an install on every customer's server for a number the file already carries.
+    evidence: >-
+      The boxes of a file made with the service's own arguments; ftyp, moov, free, mdat, ending at the file's size.
+  - kind: rejected
+    what: >-
+      Fetching a clip before it is played.
+    why: >-
+      The site says a clip leaves the engine only when it is played, published or asked for its words.
+    evidence: >-
+      app/src/app/_site/content.ts.
+  - kind: measurement
+    what: >-
+      A real Chromium in front of a stand-in engine (400 ms to its first byte, 50 Mbit/s, an 11.6 MB copy). First play
+      2,402 to 571 ms, a jump to 45 s 2,425 to 1,920, the same gallery again 878 to 42, 30 engine calls to 14, 2 refused
+      to none.
+    why: >-
+      The first design, the browser's cache alone, left the first play at 2,396 ms, and the first play is what the owner
+      had complained of. The number sent the work back to the reading of the whole file.
+    evidence: >-
+      ISSUES CL-248 and W-272; the stand-in was a throwaway and is not in the tree.
+  - kind: measurement
+    what: >-
+      On workerd, through FixedLengthStream, the parts and lengths are right, a cancel lets the engine go, a file cut
+      short breaks off, and a reader that took 8.3 MB had 22 MB of 120 leave the engine.
+    why: >-
+      ADR-106 asks that a route relaying a body be tried there with a slow client. It was the relaying alone, in a
+      throwaway Worker, without OpenNext in front of it.
+    evidence: >-
+      app/src/lib/net/byte-range.ts, partOfStream.
+  - kind: measurement
+    what: >-
+      22 of the new and rewritten tests are red on the old code, by name; 22 guards broken once and 22 red, one of them
+      only after a test was added for it; the whole run passed, 3,612 tests in 306 files.
+    why: >-
+      Giving a file up at its first read when it is no MP4 had no test of its own, and breaking the guard showed it.
+    evidence: >-
+      app/src/lib/net/mp4-length.test.ts; app/src/app/api/clips/[run]/[name]/route.test.ts.
+```

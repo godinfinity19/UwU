@@ -11,6 +11,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **A clip's preview starts at once, and going back to it costs nothing (`W-202` → `CL-248`).** The small copy a page
+  plays was read whole from the customer's engine before its first byte left, again for every jump and every opening,
+  and a gallery opened twice within a minute ran into the limit on engine calls. Its length is now learnt from the
+  file's own first bytes and the part asked for is relayed as it comes; the person's own browser keeps a clip's picture
+  and small copy for a day; and what a gallery shows is counted apart, 120 a minute. Measured against a stand-in engine:
+  the first play 2,402 to 571 ms, the same gallery again 878 to 42 ms, 30 engine calls to 14.
 - **A read of Supabase the network lost inside a page is really asked again (`BUG-73` → `CL-247`).** Next hands a page's
   identical reads one answer, a failed one included, so the retries never left: one lost "who is signed in" held a
   signed-in person for six seconds and sent them to the sign-in page. The page now opens after one retry.

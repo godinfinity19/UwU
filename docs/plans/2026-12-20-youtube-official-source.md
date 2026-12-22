@@ -462,7 +462,8 @@ day. No technical detail that is not live yet.
 - **Cold starts** take about 1 s; a warm request takes 50 to 130 ms.
 
 **The work:**
-1. **A fast path for clip files** (W-202):
+1. **A fast path for clip files** (W-202; done on `claude/new-vision-rust` on 2026-12-22, `CL-248`, without the edge
+   cache: the site and the privacy policy say we keep no copy):
    - a browser cache keyed by the versioned URL (`?v=` already changes when a file changes);
    - an edge cache behind the permission check, keyed by organization, run and name;
    - no whole-file re-read on every Range request;
