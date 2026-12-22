@@ -2,6 +2,13 @@
   "extends": "next/core-web-vitals",
   "rules": {
     "no-console": ["warn", { "allow": ["warn", "error"] }],
+    "no-restricted-syntax": [
+      "error",
+      {
+        "selector": "MemberExpression[object.name='console'][property.name='error']",
+        "message": "A failure someone feels is told, not only logged: reportServerTrouble on the server and reportTrouble in a page write their own line. A line nobody has to act on is console.warn (ADR-203)."
+      }
+    ],
     "no-restricted-imports": [
       "error",
       {
@@ -19,6 +26,17 @@
     {
       "files": ["src/components/motion/reduce.ts"],
       "rules": { "no-restricted-imports": "off" }
+    },
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "src/lib/observability/server.ts",
+        "src/lib/live/minute.ts",
+        "src/lib/live/*-dispatch.ts",
+        "src/app/*/error.tsx"
+      ],
+      "rules": { "no-restricted-syntax": "off" }
     }
   ]
 }

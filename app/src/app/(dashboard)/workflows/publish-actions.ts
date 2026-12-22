@@ -121,7 +121,7 @@ export async function publishClip(request: unknown, covers?: FormData, draftId?:
   const fromDraft = z.guid().safeParse(draftId);
   if (fromDraft.success && outcomes.some((outcome) => outcome.status !== 'failed')) {
     const settled = await settleDraft(s.orgId, fromDraft.data, 'sent', new Date(now).toISOString());
-    if (settled !== true && settled !== false) console.error(`[publishing] draft ${fromDraft.data} could not be marked sent: ${settled.key}`);
+    if (settled !== true && settled !== false) console.warn(`[publishing] draft ${fromDraft.data} could not be marked sent: ${settled.key}`);
   }
   // the rows now stand differently: the pages that show them read again
   await publishLive(s.orgId, 'runs');

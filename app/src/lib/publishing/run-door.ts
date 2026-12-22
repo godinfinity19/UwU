@@ -79,7 +79,7 @@ export async function filesRunOf(orgId: string, runId: string, connectionId: str
     .eq('request->>hooksOf', runId)
     .limit(BURNS_READ);
   if (error) {
-    console.error('[publishing] reading a run’s burns failed:', error.code ?? '', error.message);
+    console.warn('[publishing] reading a run’s burns failed:', error.code ?? '', error.message);
     return own;
   }
   return burnsOf(data ?? [], runId).done?.engine_run_id ?? own;

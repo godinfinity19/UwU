@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { serverLog } from '@/test/server-log';
 
 /**
  * The daily sweep of kept covers (ADR-157), at `sweepKeptCovers`: once a day, at its minute, a cover whose publication
@@ -84,9 +85,9 @@ describe('sweepKeptCovers', () => {
   });
 
   it('says in the log what it let go, since every cover it finds is one a path should have let go', async () => {
-    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const logged = serverLog();
     await sweepKeptCovers({ now: DUE });
-    expect(said.mock.calls.map((call) => String(call[0])).join('\n')).toContain(`let go 2 covers nobody waited for in organisation ${ORG}`);
+    expect(logged()).toContain(`let go 2 covers nobody waited for in organisation ${ORG}`);
   });
 });
 

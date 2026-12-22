@@ -46,7 +46,7 @@ async function fetchable(claims: ClipTicketClaims): Promise<Fetchable | null | '
     .eq('id', claims.publicationId)
     .maybeSingle();
   if (error) {
-    console.error('[publishing] a fetched clip’s publication could not be read:', error.code ?? '', error.message);
+    console.warn('[publishing] a fetched clip’s publication could not be read:', error.code ?? '', error.message);
     return 'unread';
   }
   const row = data as Fetchable | null;
@@ -61,12 +61,12 @@ async function fetchable(claims: ClipTicketClaims): Promise<Fetchable | null | '
 async function openFromEngine(orgId: string, row: Fetchable, file: string): Promise<ReadableStream<Uint8Array> | null> {
   const opened = await openRunDoor(orgId, row.run_id);
   if (isFailure(opened)) {
-    console.error(`[publishing] the run of publication ${row.id} could not be opened for a fetch: ${opened.key}`);
+    console.warn(`[publishing] the run of publication ${row.id} could not be opened for a fetch: ${opened.key}`);
     return null;
   }
   const clip = await askForClip(opened.door, opened.engineRunId, file);
   if (!clip.ok) {
-    console.error(`[publishing] clip ${row.clip_number} of publication ${row.id} could not be read from the engine for a fetch: ${engineLine(clip.error)}`);
+    console.warn(`[publishing] clip ${row.clip_number} of publication ${row.id} could not be read from the engine for a fetch: ${engineLine(clip.error)}`);
     return null;
   }
   return clip.value.body;
@@ -115,12 +115,12 @@ function engineBody(orgId: string, row: Fetchable, file: string, part: BytePart)
           return;
         }
       } catch (error) {
-        console.error(`[publishing] the engine’s stream of ${named} failed after ${relayed} bytes of a fetch: ${error instanceof Error ? oneLine(error.message) : 'read failed'}`);
+        console.warn(`[publishing] the engine’s stream of ${named} failed after ${relayed} bytes of a fetch: ${error instanceof Error ? oneLine(error.message) : 'read failed'}`);
         controller.error(error);
       }
     },
     cancel(reason) {
-      console.error(`[publishing] the fetch of ${named} was let go after ${relayed} bytes`);
+      console.warn(`[publishing] the fetch of ${named} was let go after ${relayed} bytes`);
       return reader?.cancel(reason);
     },
   });

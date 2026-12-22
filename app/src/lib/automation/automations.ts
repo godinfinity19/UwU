@@ -235,7 +235,7 @@ async function sourceAccountOf(orgId: string, sourceId: string | null): Promise<
   if (sourceId === null) return null;
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from('source_channels').select('account_id').eq('org_id', orgId).eq('id', sourceId).maybeSingle();
-  if (error) console.error(`[automation] the source ${sourceId} could not be read: ${error.code ?? ''} ${error.message}`);
+  if (error) console.warn(`[automation] the source ${sourceId} could not be read: ${error.code ?? ''} ${error.message}`);
   return (data?.account_id as string | undefined) ?? null;
 }
 
@@ -250,7 +250,7 @@ async function recentVideos(orgId: string, automationId: string): Promise<Recent
     .order('updated_at', { ascending: false })
     .limit(RECENT_JOBS);
   if (error) {
-    console.error(`[automation] the jobs of automation ${automationId} could not be read: ${error.code ?? ''} ${error.message}`);
+    console.warn(`[automation] the jobs of automation ${automationId} could not be read: ${error.code ?? ''} ${error.message}`);
     return [];
   }
   // an automation's jobs are its loop's, each with its listed video (a pasted link's job belongs to no automation)

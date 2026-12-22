@@ -96,7 +96,7 @@ async function readLastServed(): Promise<string | null> {
   const admin = createSupabaseAdminClient();
   // nosemgrep: no-admin-client-query-without-org-filter — one row for every organisation: where the minute stopped
   const { data, error } = await admin.from('automation_watch').select('last_id').eq('id', WATCH_ROW).maybeSingle();
-  if (error) console.error(`[automation] where the watch stopped could not be read, so it starts from the first: ${error.code ?? ''} ${error.message}`);
+  if (error) console.warn(`[automation] where the watch stopped could not be read, so it starts from the first: ${error.code ?? ''} ${error.message}`);
   return (data as { last_id: string } | null)?.last_id ?? null;
 }
 
@@ -110,7 +110,7 @@ async function rememberLastServed(automations: readonly Enabled[]): Promise<void
   const admin = createSupabaseAdminClient();
   // nosemgrep: no-admin-client-query-without-org-filter — one row for every organisation: where the minute stopped
   const { error } = await admin.from('automation_watch').upsert({ id: WATCH_ROW, last_id: last.id, moved_at: new Date().toISOString() }, { onConflict: 'id' });
-  if (error) console.error(`[automation] where the watch stopped could not be kept, so the next minute reads the same automations: ${error.code ?? ''} ${error.message}`);
+  if (error) console.warn(`[automation] where the watch stopped could not be kept, so the next minute reads the same automations: ${error.code ?? ''} ${error.message}`);
 }
 
 /** Look at the first page of the sources whose look is older than six hours, the oldest first; how many were looked at. */
@@ -121,7 +121,7 @@ async function lookAtSources(automations: readonly Enabled[], nowMs: number): Pr
   // nosemgrep: no-admin-client-query-without-org-filter — the sources of the turned-on automations, in every organisation; each is then read within its own
   const { data, error } = await admin.from('source_channels').select('id, org_id, first_page_at').in('id', sourceIds);
   if (error) {
-    console.error(`[automation] the sources could not be read: ${error.code ?? ''} ${error.message}`);
+    console.warn(`[automation] the sources could not be read: ${error.code ?? ''} ${error.message}`);
     return 0;
   }
   const stale = ((data ?? []) as Pick<SourceChannelRow, 'id' | 'org_id' | 'first_page_at'>[])
@@ -132,7 +132,7 @@ async function lookAtSources(automations: readonly Enabled[], nowMs: number): Pr
   if (stale.length > now.length) console.warn(`[automation] the minute looked at ${now.length} of ${stale.length} sources due a look; the rest go first next minute`);
   for (const source of now) {
     const listed = await listSource(source.org_id, source.id, null, nowMs);
-    if (isFailure(listed)) console.error(`[automation] source ${source.id} could not be looked at: ${listed.key}`);
+    if (isFailure(listed)) console.warn(`[automation] source ${source.id} could not be looked at: ${listed.key}`);
   }
   return now.length;
 }
@@ -159,7 +159,7 @@ async function recheckSources(automations: readonly Enabled[], nowMs: number): P
     .order('facts_at', { ascending: true })
     .limit(PENDING_READ);
   if (error) {
-    console.error(`[automation] the waiting videos could not be read: ${error.code ?? ''} ${error.message}`);
+    console.warn(`[automation] the waiting videos could not be read: ${error.code ?? ''} ${error.message}`);
     return 0;
   }
   const due = dueSources((data ?? []) as Waiting[], watched, nowMs);
@@ -170,7 +170,7 @@ async function recheckSources(automations: readonly Enabled[], nowMs: number): P
   for (const source of now) {
     const rechecked = await recheckPending(source.org, source.id, nowMs);
     if (typeof rechecked === 'number') found += rechecked;
-    else console.error(`[automation] the waiting videos of source ${source.id} could not be asked about: ${rechecked.key}`);
+    else console.warn(`[automation] the waiting videos of source ${source.id} could not be asked about: ${rechecked.key}`);
   }
   return found;
 }
@@ -206,7 +206,7 @@ async function queueNewVideos(automation: Enabled): Promise<number> {
     .order('list_key', { ascending: false })
     .limit(NEW_JOBS_PER_AUTOMATION);
   if (error) {
-    console.error(`[automation] the videos of automation ${automation.id} could not be read: ${error.code ?? ''} ${error.message}`);
+    console.warn(`[automation] the videos of automation ${automation.id} could not be read: ${error.code ?? ''} ${error.message}`);
     return 0;
   }
   const since = automation.enabled_at === null ? Number.POSITIVE_INFINITY : Date.parse(automation.enabled_at);
@@ -219,7 +219,7 @@ async function queueNewVideos(automation: Enabled): Promise<number> {
     .from('automation_jobs')
     .upsert(rows, { onConflict: 'automation_id,video_row_id', ignoreDuplicates: true, count: 'exact' });
   if (writeError) {
-    console.error(`[automation] jobs of automation ${automation.id} could not be made: ${saveFailed(writeError).key}`);
+    console.warn(`[automation] jobs of automation ${automation.id} could not be made: ${saveFailed(writeError).key}`);
     return 0;
   }
   return count ?? 0;

@@ -53,7 +53,6 @@ beforeEach(() => {
   state.openRunDoor.mockReset().mockResolvedValue({ door: DOOR, engineRunId: '1126' });
   state.askForClip.mockReset().mockImplementation(async () => ({ ok: true, value: { body: patternedClip(BYTES).body, length: null } }));
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -172,6 +171,6 @@ describe('a clip fetched from its address', () => {
     const res = await fetchOf('clip-1.mp4', await ticketFor());
     expect(res.status).toBe(200);
     await expect(res.arrayBuffer()).rejects.toThrow();
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining(`clip 1 of publication ${PUBLICATION} could not be read from the engine for a fetch: rejected 404: no such file`));
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining(`clip 1 of publication ${PUBLICATION} could not be read from the engine for a fetch: rejected 404: no such file`));
   });
 });

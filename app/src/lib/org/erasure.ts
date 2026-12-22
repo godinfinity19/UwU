@@ -100,7 +100,7 @@ type Outcome<T> = T | { readonly kind: 'stopped'; readonly why: ErasureStop } | 
 export async function planErasure(who: string): Promise<ErasurePlan | NoPlan> {
   const account = await findAccount(who);
   if ('unplanned' in account) return account;
-  const say: Say = (line) => console.error(`[erasure] planning account ${account.id}: ${line}`);
+  const say: Say = (line) => console.warn(`[erasure] planning account ${account.id}: ${line}`);
   const fates = await readFates(account.id, say);
   if (!fates) return { unplanned: 'unread' };
   const names = await namesOf(fates.map((row) => row.org_id), say);
@@ -150,7 +150,7 @@ function finish(job: string, account: string, outcome: Outcome<{ readonly kind: 
   if (outcome.kind === 'erased') note(`${line}: erased ${outcome.erased} organization(s), left ${outcome.left}`);
   if (outcome.kind === 'stopped') console.warn(`${line}: stopped, ${outcome.why}`);
   if (outcome.kind === 'failed') {
-    console.error(`${line}: failed at ${outcome.step}; planned and run again, it goes on from what is left`);
+    console.warn(`${line}: failed at ${outcome.step}; planned and run again, it goes on from what is left`);
     reportServerTrouble('account.erasure', `[erasure] ${job} failed at ${outcome.step}`, 'error', { step: outcome.step });
   }
   return { job, ...outcome };
@@ -311,7 +311,7 @@ async function findAccount(who: string): Promise<Account | NoPlan> {
   // nosemgrep: no-admin-client-query-without-org-filter — an account is found by its address across organisations; only the platform administrator reaches this
   const { data, error } = await admin.from('profiles').select('user_id').eq('email', address.data).limit(2);
   if (error) {
-    console.error(`[erasure] an account could not be looked up by its address: ${error.code ?? ''} ${error.message}`);
+    console.warn(`[erasure] an account could not be looked up by its address: ${error.code ?? ''} ${error.message}`);
     return { unplanned: 'unread' };
   }
   const found = (data ?? []) as Array<{ user_id: string }>;
@@ -324,7 +324,7 @@ async function accountById(id: string): Promise<Account | NoPlan> {
   const { data, error } = await admin.auth.admin.getUserById(id);
   if (error) {
     if (error.status === NOT_FOUND) return { unplanned: 'no-account' };
-    console.error(`[erasure] account ${id} could not be read at Auth: ${error.status ?? ''} ${error.message}`);
+    console.warn(`[erasure] account ${id} could not be read at Auth: ${error.status ?? ''} ${error.message}`);
     return { unplanned: 'unread' };
   }
   return { id, email: data.user?.email ?? null };

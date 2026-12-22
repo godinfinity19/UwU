@@ -69,7 +69,7 @@ async function connectionStands(pass: ModelPass): Promise<boolean> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from('engine_connections').select('engine').eq('org_id', pass.org).eq('id', pass.connection).maybeSingle();
   if (error) {
-    console.error('[engine-model] the pass\'s connection could not be read:', error.code ?? '', error.message);
+    console.warn('[engine-model] the pass\'s connection could not be read:', error.code ?? '', error.message);
     return false;
   }
   return data?.engine === 'n8n';

@@ -5,6 +5,7 @@ import type { MemberRole } from '@/lib/org/types'
 import { isolate } from '@/lib/text'
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit'
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase'
+import { serverLog } from '@/test/server-log'
 import { leasesTaken, runOnOurServer } from '@/test/start-journal'
 
 /**
@@ -651,13 +652,12 @@ describe('removeEngineConnection', () => {
   })
 
   it('removes the connection all the same when its waiting publications cannot be read, and the log says a cover may be left', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const logged = serverLog()
     waitingOn(1, CONN)
     state.db.failures['workflow_runs:select'] = { code: '57014', message: 'canceling statement due to statement timeout' }
 
     expect(await removeEngineConnection(CONN)).toMatchObject({ ok: true })
-    expect(logged.mock.calls.map((call) => String(call[0])).join('\n')).toContain(`a cover kept for engine connection ${CONN}`)
-    logged.mockRestore()
+    expect(logged()).toContain(`a cover kept for engine connection ${CONN}`)
   })
 
   it('finds every waiting publication past the rows one read answers with, and the runs of a hundred and one of them', async () => {
