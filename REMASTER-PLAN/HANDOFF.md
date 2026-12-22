@@ -258,6 +258,10 @@
 >   amended): the hosting door opens it (`prepareHost`), `ops_agent_open` belongs to the product's server, and
 >   `Prepared` in `runtime/agent` reads the file. Next on it: the agent's own client and program, and how it reaches the
 >   host (`W-221` (ح)).
+> - **Since (15:25 Cairo, 2026-12-22):** the agent has its program (`8dff3c5`, ADR-207): `uwu-agent run`, its unit in
+>   `runtime/agent/deploy/`, and one signed client in `runtime/protocol` for it and Rust Ops (`a19dfbf`). Next on it:
+>   how the binary reaches a host and is checked there, and a watch for a server whose agent never came in (`W-221`
+>   (ح)).
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The

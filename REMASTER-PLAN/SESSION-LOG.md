@@ -22544,3 +22544,73 @@ entries:
     evidence: >-
       ISSUES ME-319; points 2 and 7 of ADR-206 as first written, and their amendment.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · the agent has its program
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The agent brings its token at every start and keeps no note of having been let in.
+    why: >-
+      The product already answers held to the key it let in. A second file that says the same could only disagree with
+      it, after a restored disk for one.
+    evidence: >-
+      ADR-207 point 2; Program::turn in runtime/agent/src/program.rs.
+  - kind: decision
+    what: >-
+      Rust Ops and the agent send through one signed client, moved out of Rust Ops into runtime/protocol.
+    why: >-
+      What a lost answer means was read once, from the client's own code, and tested once. A copy in the agent would be
+      a second reading that nobody holds to the first.
+    evidence: >-
+      commit a19dfbf; Rust Ops' tests passed with one expectation of a Debug line changed.
+  - kind: decision
+    what: >-
+      An answer that cannot be read is asked for again, and only the exact word refused ends the program.
+    why: >-
+      The program stops for good on a refusal. A proxy's error page or a cut body taken for one would put a healthy
+      server's agent out until its next boot.
+    evidence: >-
+      an_ask_that_brings_no_answer_says_what_became_of_it in runtime/agent/tests/enrollment.rs.
+  - kind: rejected
+    what: >-
+      Deleting the first boot's file once the token is spent, which the register had listed as left to do.
+    why: >-
+      cloud-init keeps the same data in a folder of its own, and the provider was sent it. The deletion would have
+      hidden one copy of several and made the program remember between starts.
+    evidence: >-
+      _store_rawdata in cloudinit/stages.py, cloud-init 24.4, read on 2026-12-22; ISSUES ME-320.
+  - kind: rejected
+    what: >-
+      Asking on, slowly, after a refusal.
+    why: >-
+      The server may be its owner's by then, and nothing of ours should call from it. The price is that a refusal made
+      by mistake lasts until the next boot, and nobody is told yet.
+    evidence: >-
+      ADR-207, Rejected and Consequences; ISSUES W-221.
+  - kind: measurement
+    what: >-
+      The release program is 1,725,840 bytes and held 4.7 MB of memory with one thread, run as an unprivileged user
+      behind a linked home with an empty environment.
+    why: >-
+      The unit gives it 64 MB, and a customer's server is the smallest machine we rent.
+    evidence: >-
+      a hand run of target/release/uwu-agent on 2026-12-22; systemd-analyze verify passed on the unit.
+  - kind: measurement
+    what: >-
+      Twenty-six guards were broken one at a time and twenty-five turned a test red. The one that did not is the bound on
+      how much of the enrollment file is read, whose size is checked right after.
+    why: >-
+      Without the bound the answer is the same and only memory differs, so no test at the interface can tell.
+    evidence: >-
+      the 26 breaks run in three copies of runtime/ on 2026-12-22; read_prepared in runtime/agent/src/start.rs.
+  - kind: mistake
+    what: >-
+      The register said the program would delete the token's file after use, written before cloud-init's own copy of the
+      data was looked for.
+    why: >-
+      I wrote the step from habit, a secret used is a secret deleted, and did not count the copies first.
+    evidence: >-
+      ISSUES ME-320 and W-221.
+```

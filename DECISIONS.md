@@ -4762,3 +4762,51 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     order's receipt, which adds no protection and shuts out a server that already exists.
   - Not known yet: whether Contabo takes the document as it stands (`W-31`; its pages are closed to this machine), and
     nobody is told when a server came up and its agent never asked (`W-221` (ح)).
+
+## ADR-207: the agent is one service that brings its token and stays in, and what goes to the product's doors is sent by one client
+
+- Date: 2026-12-22. Status: accepted, built (`a19dfbf`, `8dff3c5`), running on no server. It is the program ADR-206 left
+  to build, row R5 of `docs/plans/2026-12-20-v5-rust.md`.
+- Context: a managed server comes up with a file that holds its id, a one-use token and the product's address, and
+  nothing on the host read it. Rust Ops already sends signed requests to the product, with rules about what a lost
+  answer means.
+- Decision:
+  1. **One program, `uwu-agent run`, that only asks.** It brings the token until it is let in, then asks where it stands
+     every few minutes, and ends when it is told no. It installs nothing yet, so it runs as a user systemd makes at each
+     start, with no capability and one folder of its own.
+  2. **It remembers nothing between two starts but its key.** It brings the token at every start, and the product answers
+     `held` to the key it let in, whatever became of the token since (ADR-206, point 5). A second file that says "I am in"
+     could only disagree with the product.
+  3. **Only an exact answer in a 200 is heard.** Silence, a redirect, another status or a body that is none of the three
+     answers leaves the host where it was, and it asks the same again. An unreadable answer is never a refusal, since a
+     refusal ends the program.
+  4. **`refused` ends it well (exit 0), and systemd does not start it again before the next boot,** which asks once more.
+     Something it was handed and will not run with (exit 78) waits for a person; a disk or a log that fails is tried again
+     after 30 seconds, for as long as it takes.
+  5. **Waits:** 5 seconds after the first ask that settled nothing, doubling to 5 minutes, and 5 minutes at most once it is
+     in, each drawn from its upper half by the millisecond the answer came in, so that a thousand hosts turned back by one
+     outage do not return together. The door's limit for one address is a fixture both suites read (`limits.json`), and the
+     agent is held to half of it, restarts included.
+  6. **One signed client, `DoorClient` in `runtime/protocol`, for Rust Ops and the agent.** It says what became of a
+     request (never left, answered with a body, answered with a status, or silent) and each program says what that means
+     for it. No redirect is followed, and an answer is read to 16 KiB and within a minute.
+  7. **Its log says what it learned, never what it holds:** one JSON line for being in, being turned away, or why an ask
+     brought nothing. No token, key or address, and `held` is said once until it is lost.
+- Rejected:
+  - **Deleting the first boot's file once the token is spent,** as `W-221` had planned: cloud-init keeps its own copy of
+    the same data on the host, and the provider was sent it. The token protects itself, since it lets one key in, once.
+  - **A socket held open to the product:** something to wake the host at once is not needed while it only asks whether it
+    is still in, and it would cost a room and a second kind of failure. A release that must arrive at once may bring it.
+  - **Asking on after a refusal, slowly:** the host may be its owner's by then, and nothing of ours should call from it.
+  - **A copy of Rust Ops' client in the agent:** two readings of what a lost answer means.
+- Consequences:
+  - A thousand servers ask about eleven and a half million times a month. Cloudflare bills Workers' requests past ten
+    million at $0.30 a million (its pricing page, read 2026-12-22), so this is about $3.50 a month at most.
+  - A host whose clock is more than a minute off is answered 401 until it is right; it goes on asking, and its log says
+    so.
+  - If the product ever refuses a host by mistake (a database brought back from an older copy), that host stops asking
+    until it boots or a person starts the service. Nobody is told yet (`W-221` (ح)).
+  - Not settled: how the program reaches a host and is checked there. It needs `libssl3`, 1.7 MB on disk, and held 4.7 MB
+    of memory. The unit passes systemd's own checks and the program ran as an unprivileged user behind a linked home,
+    never under a real systemd.
+  - Rollback: it runs nowhere. `OPS_AGENT_DOOR` unset keeps the door a 404 and an order without a token.

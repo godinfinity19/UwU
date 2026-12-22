@@ -135,8 +135,10 @@ runtime/                   Rust (ADR-178), one workspace, `npm run runtime:test`
                            signed bytes, applied through `Home::apply` from an artifact kept on its own disk, resumed
                            after a reboot, taken back when the host does not answer, never one older than the last it
                            began, ADR-183/186; the machine is the port `Host`, its adapter not written; the key it makes
-                           itself, `Home::identity`, and what it asks the product with it, `ask`, ADR-206); protocol/ is
-                           what both sign a request with (`RequestKey`, `SignedWire`). Neither runs anywhere yet.
+                           itself, `Home::identity`, and what it asks the product with it, `ask`, ADR-206; the program
+                           `uwu-agent` that brings the token, stays in and ends when it is turned away, with its unit in
+                           agent/deploy/, ADR-207); protocol/ is what both sign a request with (`RequestKey`,
+                           `SignedWire`) and send it by (`DoorClient`). Neither runs anywhere yet.
                            deny.toml is cargo-deny's configuration; a push of a branch that changed runtime/ runs it
 .agents/skills/            anthropic-batch/ — retired by ADR-160 (no batch API is used); its files leave at the owner's word
                            claude-api-design/ — the house skill for code that calls the Claude API (ADR-092)

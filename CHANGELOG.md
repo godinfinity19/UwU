@@ -204,6 +204,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **The agent of a managed server has its program** (`W-221`, ADR-207; it runs on no server yet, and its door is still
+  shut). `uwu-agent run` reads the one file the server's first boot left, brings the token until the product lets the
+  host in, then asks every few minutes whether it is still in, and stops for good when the server is no longer ours to
+  manage. An answer that is lost or unreadable is asked for again and never taken for a no. It runs as a user of its own
+  with no power over the host, and its log never shows the token, the key or an address. Rust Ops and the agent now send
+  through one signed client.
 - **A server is ordered with the token that lets its agent in** (`W-221`, ADR-206 amended; behind `OPS_AGENT_DOOR`,
   off). The product opens the token right before it sends the order, never when the server is already there, and the
   provider's first boot leaves it in one file only Root reads; the agent reads that file under the fixture both sides
