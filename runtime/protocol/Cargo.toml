@@ -1,7 +1,7 @@
 [package]
 name = "uwu-protocol"
 version = "0.1.0"
-description = "What our programs and the product's doors agree on: how a request is signed (ADR-190, ADR-206)."
+description = "What our programs and the product's doors agree on: how a request is signed and sent (ADR-190, ADR-206)."
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -10,7 +10,12 @@ publish.workspace = true
 [lints]
 workspace = true
 
+# The client that knocks at a door, on native-tls and nothing else: off by default, for a program that only signs.
+[features]
+client = ["dep:ureq"]
+
 # The owner's word (2026-12-20, ADR-186), on a line RustSec lists no advisory against (ADR-187); `zeroize` wipes a key
 # when it is dropped.
 [dependencies]
 ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"], optional = true }

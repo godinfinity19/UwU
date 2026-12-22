@@ -10,8 +10,9 @@ use uwu_protocol::{RequestKey, SignedWire};
 
 use crate::release::{Generation, Malformed, ServerId};
 
-/// What an ask is signed for and the headers it carries.
+/// Where an ask goes on the product's host, what it is signed for and the headers it carries.
 pub const WIRE: SignedWire = SignedWire {
+    path: "/api/ops/agent",
     context: "uwu-agent/v1",
     timestamp_header: "x-uwu-agent-timestamp",
     signature_header: "x-uwu-agent-signature",

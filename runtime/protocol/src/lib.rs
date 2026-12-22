@@ -2,20 +2,25 @@
 //! and its bytes. The doors' half is `app/src/lib/ops/signature.ts`, and both halves are held to one set of fixtures a
 //! door (`runtime/ops/tests/contract/hosting`, ADR-190; `runtime/agent/tests/contract/enrollment`, ADR-206).
 
+#[cfg(feature = "client")]
+mod client;
 mod endpoint;
 
 use std::fmt;
 
 use ed25519_dalek::{Signer, SigningKey};
 
+#[cfg(feature = "client")]
+pub use client::{DoorClient, Reply};
 pub use endpoint::{BadEndpoint, Endpoint};
 
 const BASE64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-/// What a door's requests are signed for, and the headers they carry it in. A signature made for one door opens no
-/// other, so each names its own.
+/// Where a door is on the product's host, what its requests are signed for, and the headers they carry it in. A
+/// signature made for one door opens no other, so each names its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SignedWire {
+    pub path: &'static str,
     /// The purpose the signature covers, ahead of the moment and the body.
     pub context: &'static str,
     pub timestamp_header: &'static str,

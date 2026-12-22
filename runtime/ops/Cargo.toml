@@ -16,7 +16,7 @@ workspace = true
 postgres = ["dep:tokio", "dep:tokio-postgres", "dep:postgres-native-tls", "dep:native-tls"]
 # The provider behind the product's private hosting command (ADR-190): one blocking HTTPS request per command, signed
 # with Rust Ops' key, its JSON parsed by serde. Off by default, like the journal.
-command = ["dep:ureq", "dep:serde", "dep:serde_json", "dep:uwu-protocol"]
+command = ["dep:serde", "dep:serde_json", "dep:uwu-protocol", "uwu-protocol/client"]
 
 # Rust Ops' runner as a service (ADR-192): it needs the journal and the door, so it is built only with both.
 [[bin]]
@@ -34,6 +34,5 @@ tokio-postgres = { version = "0.7", default-features = false, features = ["runti
 # only to build that check.
 postgres-native-tls = { version = "0.5", optional = true }
 native-tls = { version = "0.2", optional = true }
-ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"], optional = true }
 serde = { version = "1", default-features = false, features = ["std", "derive"], optional = true }
 serde_json = { version = "1", default-features = false, features = ["std"], optional = true }

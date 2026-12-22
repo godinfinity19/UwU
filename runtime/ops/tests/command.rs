@@ -459,7 +459,7 @@ fn a_printed_key_or_provider_shows_the_public_half_only() {
     assert_eq!(
         format!("{:?}", provider_at(&origin, &request("lookup"))),
         format!(
-            "CommandProvider {{ door: \"{origin}/api/ops/hosting\", key: RequestKey {{ public: {public:?} }}, .. }}"
+            "CommandProvider {{ door: DoorClient {{ address: \"{origin}/api/ops/hosting\", key: RequestKey {{ public: {public:?} }}, .. }}, .. }}"
         )
     );
 }

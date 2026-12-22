@@ -13,36 +13,26 @@
 //! request was sent, a timeout past the connect) is `Lost`, and the controller sends nothing again without a person.
 //! A lookup is `Unreachable` unless its answer is a readable 200.
 //!
-//! The client takes nothing from its environment: no proxy, no redirect, the host's own TLS roots, one connection per
-//! command (a pooled one the door closed would lose an order that never left), and an answer read to 16 KiB at most.
+//! The request itself is `uwu_protocol::DoorClient`'s, the agent's too.
 
 use std::fmt;
-use std::io::ErrorKind;
-use std::time::Duration;
 
 use serde::{Deserialize, Deserializer, Serialize};
-use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-use ureq::Agent;
-use uwu_protocol::{Endpoint, RequestKey, SignedWire};
+use uwu_protocol::{DoorClient, Endpoint, Reply, RequestKey, SignedWire};
 
 use crate::clock::{At, OnController};
 use crate::http_date;
 use crate::provider::{Answer, Lookup, Provider, ProviderRef, Unreachable};
 use crate::state::{AllocationId, Intent, ServerStatus};
 
-/// What a command is signed for and the headers it carries (the door's `HOSTING_WIRE`).
+/// Where a command goes on the product's dashboard host, what it is signed for and the headers it carries (the door's
+/// `HOSTING_WIRE`).
 const WIRE: SignedWire = SignedWire {
+    path: "/api/ops/hosting",
     context: "uwu-ops-hosting/v1",
     timestamp_header: "x-uwu-ops-timestamp",
     signature_header: "x-uwu-ops-signature",
 };
-/// Where the door answers on the product's dashboard host.
-const DOOR_PATH: &str = "/api/ops/hosting";
-/// The door's answers are under 100 bytes.
-const ANSWER_MAX_BYTES: u64 = 16 * 1024;
-/// A create can take the door four provider calls of ten seconds each (`lib/engines/http.ts`).
-const WHOLE_REQUEST: Duration = Duration::from_secs(60);
-const CONNECT: Duration = Duration::from_secs(5);
 const USER_AGENT: &str = concat!("uwu-ops/", env!("CARGO_PKG_VERSION"));
 /// Half the door's minute (`MOMENT_WINDOW_MS`): clocks farther apart hold every command back.
 const SKEW_MAX_MS: u64 = 30_000;
@@ -58,9 +48,7 @@ const DAY_LENGTH: usize = 10;
 /// The hosting command's provider (the `Provider` port over the product's hosting door): one signed request per
 /// command, on a connection of its own, its moment read from the clock it was given.
 pub struct CommandProvider {
-    door: String,
-    key: RequestKey,
-    agent: Agent,
+    door: DoorClient,
     clock: Box<dyn Fn() -> At<OnController>>,
 }
 
@@ -68,7 +56,6 @@ impl fmt::Debug for CommandProvider {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("CommandProvider")
             .field("door", &self.door)
-            .field("key", &self.key)
             .finish_non_exhaustive()
     }
 }
@@ -82,9 +69,7 @@ impl CommandProvider {
     /// Commands signed at the moment `clock` reads: the simulation's clock, or a fixture's moment.
     pub fn with_clock(endpoint: Endpoint, key: RequestKey, clock: impl Fn() -> At<OnController> + 'static) -> Self {
         CommandProvider {
-            door: format!("{}{DOOR_PATH}", endpoint.origin()),
-            key,
-            agent: agent(),
+            door: DoorClient::new(&endpoint, WIRE, key, USER_AGENT),
             clock: Box::new(clock),
         }
     }
@@ -93,13 +78,9 @@ impl CommandProvider {
     /// without a body, which the door answers without acting, read against the `Date` its answer carries.
     pub fn clock_skew(&self) -> Skew {
         let sent = (self.clock)();
-        let answer = self.agent.get(&self.door).call();
+        let date = self.door.date();
         let answered = (self.clock)();
-        let door_second = answer.ok().and_then(|response| {
-            let date = response.headers().get("date")?.to_str().ok()?;
-            http_date::parse(date)
-        });
-        match door_second {
+        match date.as_deref().and_then(http_date::parse) {
             Some(door_second) if answered.since(sent) <= ROUND_TRIP_MAX_MS => skew(sent, answered, door_second),
             _ => Skew::Unread,
         }
@@ -107,27 +88,7 @@ impl CommandProvider {
 
     /// Sends one signed command and says what came of it.
     fn exchange(&self, body: &[u8]) -> Reply {
-        let timestamp = (self.clock)().ms().to_string();
-        let signature = self.key.sign(&WIRE, &timestamp, body);
-        let sent = self
-            .agent
-            .post(&self.door)
-            .header("content-type", "application/json")
-            .header(WIRE.timestamp_header, &timestamp)
-            .header(WIRE.signature_header, &signature)
-            .send(body);
-        let mut response = match sent {
-            Ok(response) => response,
-            Err(error) if never_left(&error) => return Reply::Unsent,
-            Err(_) => return Reply::Silent,
-        };
-        if response.status().as_u16() != 200 {
-            return Reply::Status(response.status().as_u16());
-        }
-        match response.body_mut().with_config().limit(ANSWER_MAX_BYTES).read_to_vec() {
-            Ok(answer) => Reply::Read(answer),
-            Err(_) => Reply::Silent,
-        }
+        self.door.post((self.clock)().ms(), body)
     }
 }
 
@@ -173,18 +134,6 @@ pub enum Skew {
     Beyond { ms: i64 },
     /// No answer, no `Date` in the door's form, or an answer too slow to say.
     Unread,
-}
-
-/// What came back for one command.
-enum Reply {
-    /// Nothing of the command left this machine: no connection was made, or its TLS failed before a byte of it.
-    Unsent,
-    /// A 200 whose body was read whole.
-    Read(Vec<u8>),
-    /// Any other status.
-    Status(u16),
-    /// The command may have reached the door, and nothing readable came back.
-    Silent,
 }
 
 #[derive(Serialize)]
@@ -286,22 +235,6 @@ fn skew(sent: At<OnController>, answered: At<OnController>, door_second: u64) ->
     }
 }
 
-/// Whether a request that failed certainly wrote nothing of the command. Anything else may have reached the door.
-fn never_left(error: &ureq::Error) -> bool {
-    match error {
-        ureq::Error::HostNotFound | ureq::Error::ConnectionFailed | ureq::Error::BadUri(_) | ureq::Error::Http(_) => {
-            true
-        }
-        ureq::Error::Timeout(timeout) => matches!(timeout, ureq::Timeout::Resolve | ureq::Timeout::Connect),
-        // TCP answers a refusal only to a connect; a connection that drops later is reset
-        ureq::Error::Io(error) => error.kind() == ErrorKind::ConnectionRefused,
-        // the handshake ended on an error of its own, before the request was written: an io error inside it, as a
-        // reset, comes as `Io` instead
-        ureq::Error::NativeTls(_) => true,
-        _ => false,
-    }
-}
-
 /// An order's answer, or None when the body is not exactly one of the door's.
 fn read_order(body: &[u8]) -> Option<Answer> {
     let answer: OrderAnswer = serde_json::from_slice(body).ok()?;
@@ -370,78 +303,4 @@ fn is_day(text: &str) -> bool {
 /// Ops reads that it was refused and leaves why to the door's log, so a reason the door adds later reads the same.
 fn is_why(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_lowercase() || byte == b'-')
-}
-
-fn agent() -> Agent {
-    let tls = TlsConfig::builder()
-        .provider(TlsProvider::NativeTls)
-        .root_certs(RootCerts::PlatformVerifier)
-        .build();
-    Agent::config_builder()
-        .tls_config(tls)
-        .proxy(None)
-        .max_redirects(0)
-        .max_idle_connections(0)
-        .http_status_as_error(false)
-        .timeout_global(Some(WHOLE_REQUEST))
-        .timeout_connect(Some(CONNECT))
-        .user_agent(USER_AGENT)
-        .build()
-        .new_agent()
-}
-
-#[cfg(test)]
-mod tests {
-    use std::io;
-
-    use ureq::{Error, Timeout};
-
-    use super::never_left;
-
-    #[test]
-    fn a_request_is_unsent_only_when_it_never_connected() {
-        let unsent = [
-            Error::HostNotFound,
-            Error::ConnectionFailed,
-            Error::BadUri("no host".to_owned()),
-            Error::Timeout(Timeout::Resolve),
-            Error::Timeout(Timeout::Connect),
-            Error::Io(io::Error::from(io::ErrorKind::ConnectionRefused)),
-        ];
-        for error in &unsent {
-            assert!(never_left(error), "{error:?}");
-        }
-    }
-
-    #[test]
-    fn a_request_that_may_have_reached_the_door_is_never_unsent() {
-        let maybe_sent = [
-            Error::Timeout(Timeout::Global),
-            Error::Timeout(Timeout::PerCall),
-            Error::Timeout(Timeout::PerRead),
-            Error::Timeout(Timeout::PerWrite),
-            Error::Timeout(Timeout::SendRequest),
-            Error::Timeout(Timeout::Await100),
-            Error::Timeout(Timeout::SendBody),
-            Error::Timeout(Timeout::RecvResponse),
-            Error::Timeout(Timeout::RecvBody),
-            Error::Io(io::Error::from(io::ErrorKind::ConnectionReset)),
-            Error::Io(io::Error::from(io::ErrorKind::ConnectionAborted)),
-            Error::Io(io::Error::from(io::ErrorKind::BrokenPipe)),
-            Error::Io(io::Error::from(io::ErrorKind::UnexpectedEof)),
-            Error::Io(io::Error::from(io::ErrorKind::TimedOut)),
-            // a route that went away can fail a write after the request left
-            Error::Io(io::Error::from(io::ErrorKind::HostUnreachable)),
-            Error::Io(io::Error::from(io::ErrorKind::NetworkUnreachable)),
-            Error::BodyExceedsLimit(ANSWER_LIMIT_PAST),
-            Error::LargeResponseHeader(65_536, 65_535),
-            Error::TooManyRedirects,
-            Error::StatusCode(500),
-        ];
-        for error in &maybe_sent {
-            assert!(!never_left(error), "{error:?}");
-        }
-    }
-
-    const ANSWER_LIMIT_PAST: u64 = super::ANSWER_MAX_BYTES + 1;
 }
