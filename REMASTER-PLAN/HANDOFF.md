@@ -227,6 +227,9 @@
 >   `OWNER_TASKS` د-٧٣: the database first (`0033`, `0034`, and with the owner's word `0032`, `0037`, `0038`), the merge by
 >   merge commit and never a squash (38 conflicts), the deploy, `/api/health`, and only then `0046`. `0032` has its check
 >   and its task (د-٧٢, `ME-312`), and a new migration is born with its check (`owner-check.test.ts`).
+> - **Since (11:57 Cairo, 2026-12-22):** a signed release carries `Sequence`, its place among its server's releases;
+>   `next_step` answers `Superseded` for an older one (`W-221` (د), ADR-183 amended). Whoever builds the signer gives each
+>   server's next number once. `W-221` (ز) is new: an unhealthy release with nothing to roll back to blocks its own fix.
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The

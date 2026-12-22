@@ -576,6 +576,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   `ops_advance` itself goes in a migration of its own.
 
 ### Security
+- **Rust Agent never begins an older signed release after a newer one** (`W-221` (د), ADR-183 amended). A signature says
+  who issued a release and not that it is the latest, so one sent again within its day would have put the old version
+  back. Every release now carries its place among its server's releases under the signature, the journal on the host
+  keeps the number of each one it began, and a lower number is refused. Nothing runs the agent yet.
 - **An engine's sealed key answers our server alone** (`SEC-59`, ADR-204). A signed-in member of an organization, a
   viewer included, could read the engine's sealed key, its sealed webhook secret and its address by calling PostgREST
   directly. The dashboard and the engine actions read the connection on the server now, for the organization the person

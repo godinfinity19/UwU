@@ -22057,3 +22057,53 @@ entries:
     evidence: >-
       .github/workflows/deploy.yml.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · Rust Agent refuses an older signed release
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Every signed release carries its place among its server's releases, and the agent never begins one below the last
+      it began.
+    why: >-
+      A signature proves the issuer and says nothing about which release is the latest. Inside the day a release is valid,
+      the older one passed every check the newer one had passed. The register already named the fix and tied it to a
+      protocol that does not exist yet; the manifest and the journal were enough, and both could still change in place.
+    evidence: >-
+      e28f3e6; DECISIONS.md, ADR-183 amended; tuf-spec.md in github.com/theupdateframework/specification, read today.
+  - kind: rejected
+    what: >-
+      The last number as one more fact the caller hands to verify, beside the generation.
+    why: >-
+      The number is on the disk, in the journal next_step always reads. A caller that forgot the fact would have opened
+      the hole again with every test green.
+    evidence: >-
+      runtime/agent/src/install.rs, next_step.
+  - kind: rejected
+    what: >-
+      Carrying on with a half applied release when it arrives signed again under a new number.
+    why: >-
+      The journal counts steps, and a manifest signed again may hold other steps, so step two of one could be taken for
+      step two of the other. It waits, and the manifest that began it finishes it.
+    evidence: >-
+      runtime/agent/tests/install.rs, finishes_a_half_applied_release_only_by_the_manifest_that_began_it.
+  - kind: measurement
+    what: >-
+      The replay was begun again before the change; after it, 5 new tests pass, 10 guards broken once are 10 red, and all
+      290 Rust tests, clippy and rustfmt pass in 28 seconds.
+    why: >-
+      The first test was run on the code as it stood, so the gap was seen and not only read in the register.
+    evidence: >-
+      npm run runtime:test; "left: Begin, right: Begin" in never_begins_an_older_release_again_after_a_newer_one, the
+      test's first name.
+  - kind: deviation
+    what: >-
+      A release that is not healthy and has nothing to roll back to still blocks the release that would fix it. It was
+      registered and not changed.
+    why: >-
+      What settles it is a person's word, and how that word reaches the host belongs with the program that runs the
+      steps, which is not built.
+    evidence: >-
+      ISSUES W-221 (ز).
+```

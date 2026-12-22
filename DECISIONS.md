@@ -2805,6 +2805,25 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   the signature as two opaque fields. 6 tests, two of them over 2,000 drawn manifests and 20,000 respellings; five
   guards broken one at a time each turned a test red, and a sixth, the header check, stayed green because the
   comparison already holds the header, so it was removed.
+- Amended 2026-12-22: **a release has a place among its server's releases, and an older one is never begun** (`W-221`
+  (d)). A signature says who issued a release and not that it is the latest, so one sent again inside its day, for the
+  same server and generation, was begun after a newer one and put the old version back. That is the rollback attack of
+  The Update Framework, whose client refuses metadata with a version number below the one it trusts
+  (https://github.com/theupdateframework/specification, `tuf-spec.md`, "Check for a rollback attack", read on
+  2026-12-22). The manifest carries `sequence` under the signature, the journal keeps the number of every release it
+  began, and `next_step` decides from the two: lower is `Superseded`, higher begins once the last release is settled,
+  the same number on two releases or a journal whose numbers go back or repeat is a person's.
+  - **In `next_step`, not in `verify`:** the number begun last is on the disk, and `next_step` is the one door that
+    always reads the journal. As a fact handed to `verify` beside the generation, a caller could forget it and nothing
+    would say so.
+  - **A half applied release is finished only by the manifest that began it** (`Busy` for the same release signed
+    again): the steps the journal counts are that manifest's.
+  - **Going back on purpose is a new release with a number of its own**, so a downgrade is always somebody's decision.
+  - **Numbers run a server's whole life, across generations.** A clean reinstall empties the journal, and there the new
+    generation refuses what was signed before it; a journal lost any other way leaves the day a signature lasts.
+  - The signer owes one thing: the next number, once. It is not built, and a number given twice is caught on the host.
+  - The format is still `uwu-release 1`: no manifest was ever signed for a server, so it changed in place. 5 tests; ten
+    guards broken one at a time, all ten red.
 
 
 ## ADR-184: Rights are a fold over grant events, and a grant never touches a server
