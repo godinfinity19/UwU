@@ -53,7 +53,7 @@ const fieldsOf = (options: YouTubeOptions): YouTubeVideoFields => ({
 async function upload({ orgId, account, clip, publicationId, settle }: SendStep, options: YouTubeOptions): Promise<PublishOutcome> {
   const bytes = await openClip(clip);
   if (!bytes) return ended(orgId, publicationId, settle('failed', 'pub.err.clip'));
-  const sent = await uploadYouTubeVideo({ token: account.token, clip: bytes, fields: fieldsOf(options) });
+  const sent = await uploadYouTubeVideo({ token: account.token, clip: bytes, reopen: () => openClip(clip), fields: fieldsOf(options) });
   if (!sent.ok) return ended(orgId, publicationId, refused(orgId, account, sent.error, settle));
   return settle('processing', null, { external_id: sent.value.videoId });
 }

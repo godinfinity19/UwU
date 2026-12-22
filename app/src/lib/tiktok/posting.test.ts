@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-const { tiktokChunkPlan, tiktokPostBody, tiktokDraftBody, isTikTokUpload } = await import('./posting');
+const { tiktokChunkPlan, tiktokPostBody, tiktokDraftBody, isTikTokUpload, postTikTokClip, sendTikTokDraft, tiktokProgress } = await import('./posting');
+const { patternedClip } = await import('@/test/patterned-clip');
 
 /**
  * How a clip goes to TikTok (ADR-118, ADR-126), against the media transfer guide's own rules (read 2026-11-18): chunks
@@ -100,5 +101,97 @@ describe('isTikTokUpload', () => {
     expect(isTikTokUpload('https://tiktokapis.com.evil.example/video/')).toBe(false);
     expect(isTikTokUpload('https://evil.example/?u=open-upload.tiktokapis.com')).toBe(false);
     expect(isTikTokUpload(null)).toBe(false);
+  });
+});
+
+/**
+ * An answer lost on a clip's last chunk is not a refusal (ISSUES BUG-72): TikTok may hold the whole clip and post it,
+ * and a post written up as failed is sent again, which puts a second one up. The post's id is held from the first
+ * step, so TikTok is asked where it stands: past its upload, or naming every byte (`uploaded_bytes`), it has the clip.
+ */
+describe('a clip whose last answer from TikTok is lost', () => {
+  const UPLOAD = 'https://open-upload.tiktokapis.com/video/?upload_id=1&upload_token=t';
+  const STATUS = 'https://open.tiktokapis.com/v2/post/publish/status/fetch/';
+  const TOTAL = 21 * MIB;
+  const POSTED = { ok: true, value: { publishId: 'v_pub_file~v2-1.1' } };
+  const FIELDS = { caption: 'c', privacy: 'SELF_ONLY' as const, allowComments: false, allowDuet: false, allowStitch: false, coverAtMs: null, brandContent: false, brandOrganic: false, aiLabel: false };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const status = (data: Record<string, unknown>) => (): Response => json({ data, error: { code: 'ok' } });
+  const lost = (): Response => {
+    throw new TypeError('Network connection lost.');
+  };
+
+  /** A fake TikTok: the upload opened, each chunk answered in turn, then each ask about the post. */
+  function tiktok({ chunks, asks }: { chunks: readonly (() => Response)[]; asks: readonly (() => Response)[] }): { url: string; body: unknown }[] {
+    const calls: { url: string; body: unknown }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const answers = url === UPLOAD ? chunks : asks;
+      const before = calls.filter((call) => call.url === url).length;
+      calls.push({ url, body: init.body });
+      if (url.endsWith('/video/init/')) return json({ data: { publish_id: POSTED.value.publishId, upload_url: UPLOAD }, error: { code: 'ok' } });
+      const answer = answers[before];
+      if (!answer) throw new Error(`no answer for ${url}`);
+      return answer();
+    });
+    return calls;
+  }
+  const taken = (): Response => new Response(null, { status: 206 });
+  const asksOf = (calls: readonly { url: string; body: unknown }[]) => calls.filter((call) => call.url === STATUS).map((call) => JSON.parse(String(call.body)) as unknown);
+  const post = () => postTikTokClip({ token: 'access-1', fields: FIELDS, clip: patternedClip(TOTAL), askWaitsMs: [0, 0, 0] });
+
+  it.each([
+    ['TikTok is already posting it', lost, status({ status: 'PUBLISH_COMPLETE' })],
+    ['TikTok names every byte', lost, status({ status: 'PROCESSING_UPLOAD', uploaded_bytes: TOTAL })],
+    ['TikTok broke on its own answer, and holds the clip', () => json({ error: { code: 'internal_error' } }, 500), status({ status: 'PROCESSING_UPLOAD', uploaded_bytes: TOTAL })],
+  ])('follows the post when %s', async (_, last, ask) => {
+    const calls = tiktok({ chunks: [taken, last], asks: [ask] });
+    expect(await post()).toEqual(POSTED);
+    expect(asksOf(calls)).toEqual([{ publish_id: 'v_pub_file~v2-1.1' }]);
+  });
+
+  it('follows a draft the same way', async () => {
+    tiktok({ chunks: [taken, lost], asks: [status({ status: 'SEND_TO_USER_INBOX' })] });
+    expect(await sendTikTokDraft({ token: 'access-1', clip: patternedClip(TOTAL), askWaitsMs: [0] })).toEqual(POSTED);
+  });
+
+  it('asks again while TikTok does not answer or has not counted the clip yet', async () => {
+    const calls = tiktok({ chunks: [taken, lost], asks: [lost, status({ status: 'PROCESSING_UPLOAD', uploaded_bytes: 10 * MIB }), status({ status: 'PROCESSING_UPLOAD', uploaded_bytes: TOTAL })] });
+    expect(await post()).toEqual(POSTED);
+    expect(asksOf(calls)).toHaveLength(3);
+  });
+
+  it.each([
+    ['holds part of the clip', status({ status: 'PROCESSING_UPLOAD', uploaded_bytes: 10 * MIB })],
+    ['names no count while it is still uploading', status({ status: 'PROCESSING_UPLOAD' })],
+    ['never answers', lost],
+  ])('ends with what the chunk itself met when TikTok %s, after the last wait', async (_, ask) => {
+    const calls = tiktok({ chunks: [taken, lost], asks: [ask, ask, ask] });
+    expect(await post()).toEqual({ ok: false, error: { kind: 'unreachable', detail: 'Network connection lost.' } });
+    expect(asksOf(calls)).toHaveLength(3);
+  });
+
+  it.each([
+    ['a chunk before the last is lost: TikTok cannot have the clip', [lost], 'unreachable'],
+    ['TikTok refuses the last chunk', [taken, () => json({ error: { code: 'invalid_params' } }, 400)], 'rejected'],
+  ])('asks nothing when %s', async (_, chunks, kind) => {
+    const calls = tiktok({ chunks, asks: [] });
+    expect(await post()).toMatchObject({ ok: false, error: { kind } });
+    expect(asksOf(calls)).toHaveLength(0);
+  });
+
+  it('reads where a post stands even when TikTok writes its count another way', async () => {
+    tiktok({ chunks: [], asks: [status({ status: 'PUBLISH_COMPLETE', uploaded_bytes: 'all' })] });
+    expect(await tiktokProgress(POSTED.value.publishId, 'access-1')).toMatchObject({ ok: true, value: { state: 'published' } });
+  });
+
+  it('asks nothing when the engine’s stream is what failed on the last chunk', async () => {
+    const calls = tiktok({ chunks: [taken], asks: [] });
+    expect(await postTikTokClip({ token: 'access-1', fields: FIELDS, clip: patternedClip(TOTAL, { failsAt: 15 * MIB }), askWaitsMs: [0] })).toMatchObject({ ok: false });
+    expect(asksOf(calls)).toHaveLength(0);
   });
 });

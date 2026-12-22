@@ -283,7 +283,7 @@ describe('uploadYouTubeVideo in stretches', () => {
 
   it('stops when Google names what it holds in a way that is not a range of the clip from its first byte', async () => {
     readingFetch([session, () => new Response(null, { status: 308, headers: { range: 'bytes=5-9' } })]);
-    expect(await uploadYouTubeVideo({ token: 'access-1', fields: FIELDS, clip: patternedClip(TOTAL) })).toMatchObject({
+    expect(await uploadYouTubeVideo({ token: 'access-1', fields: FIELDS, clip: patternedClip(TOTAL), askWaitsMs: [0] })).toMatchObject({
       ok: false,
       error: { kind: 'malformed', detail: expect.stringContaining('no range') },
     });
@@ -306,12 +306,113 @@ describe('uploadYouTubeVideo in stretches', () => {
         throw new TypeError('Network connection lost.');
       },
     ]);
-    const uploaded = await uploadYouTubeVideo({ token: 'access-1', fields: FIELDS, clip: patternedClip(TOTAL, { cancel }) });
+    const uploaded = await uploadYouTubeVideo({ token: 'access-1', fields: FIELDS, clip: patternedClip(TOTAL, { cancel }), askWaitsMs: [0] });
     // with where the upload stood when the request was lost (`sendResumable`, BUG-61)
     const where = /^Network connection lost\. \(request 1 from byte 0: \d+ of its \d+ bytes read from the engine in \d+\.\d s\)$/;
     expect(uploaded).toEqual({ ok: false, error: { kind: 'unreachable', detail: expect.stringMatching(where) } });
-    expect(reads).toHaveLength(2);
+    // the session's opening, the stretch, and the one ask about it
+    expect(reads).toHaveLength(3);
     expect(cancel).toHaveBeenCalled();
+  });
+});
+
+/**
+ * An answer lost on the last request of an upload is not a refusal (ISSUES BUG-72): YouTube may have made the video,
+ * and an upload written up as failed is sent again, which puts a second one up. Google's page on resumable uploads
+ * (read 2026-12-22) says how to ask: an empty PUT to the same session, whose finished upload is answered as it was the
+ * first time, and whose unfinished one is answered `308` with what Google holds.
+ */
+describe('uploadYouTubeVideo when Google’s answer is lost', () => {
+  const FIELDS = { title: 'T', description: '', tags: [], privacy: 'public' as const, madeForKids: false, syntheticMedia: false, ...PLAIN };
+  const TOTAL = 12;
+  const VIDEO = { ok: true, value: { videoId: 'dQw4w9WgXcQ' } };
+
+  type Sent = { method: string | undefined; range: string | undefined; bytes: number; first: number | undefined; token: string | undefined; url: string };
+
+  /** A fake Google that reads what it is sent, then answers, loses the request (`throw`) or cuts its answer off. */
+  function google(answers: readonly (() => Response)[]): Sent[] {
+    const sent: Sent[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const headers = init.headers as Record<string, string>;
+      const { bytes, first } = init.body instanceof Uint8Array ? { bytes: init.body.byteLength, first: init.body[0] } : await drained(init.body);
+      sent.push({ url: String(url), method: init.method, range: headers['content-range'], token: headers.authorization, bytes, first });
+      const answer = answers[sent.length - 1];
+      if (!answer) throw new Error(`no answer for request ${sent.length}`);
+      return answer();
+    });
+    return sent;
+  }
+
+  const opened = (): Response => json({}, 200, { location: SESSION });
+  const made = (): Response => json({ id: 'dQw4w9WgXcQ' }, 201);
+  const holding = (last: number | null): Response => new Response(null, { status: 308, headers: last === null ? {} : { range: `bytes=0-${last}` } });
+  const failing = (status: number): Response => json({ error: { code: status, message: 'Backend error', errors: [{ reason: 'backendError' }] } }, status);
+  const lost = (): Response => {
+    throw new TypeError('Network connection lost.');
+  };
+  const cutOff = (): Response =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"id":'));
+          controller.error(new TypeError('Network connection lost.'));
+        },
+      }),
+      { status: 201 },
+    );
+  const upload = (more: { reopen?: () => Promise<ReturnType<typeof patternedClip> | null> } = {}) =>
+    uploadYouTubeVideo({ token: 'access-1', fields: FIELDS, clip: patternedClip(TOTAL), askWaitsMs: [0, 0, 0], ...more });
+
+  it.each([
+    ['never came', lost],
+    ['was cut off', cutOff],
+    ['was an error of Google’s own', () => failing(503)],
+  ])('asks the session whether the video was made when the last answer %s', async (_, answer) => {
+    const sent = google([opened, answer, made]);
+    expect(await upload()).toEqual(VIDEO);
+    // the ask: the same session, no byte of the clip, the whole length named
+    expect(sent.at(-1)).toEqual({ url: SESSION, method: 'PUT', range: `bytes */${TOTAL}`, token: 'Bearer access-1', bytes: 0, first: undefined });
+    expect(sent).toHaveLength(3);
+  });
+
+  it('asks again while Google does not answer, breaks on it, or holds the whole clip and has not finished with it', async () => {
+    const sent = google([opened, lost, lost, () => holding(TOTAL - 1), made]);
+    expect(await upload()).toEqual(VIDEO);
+    expect(sent.slice(2).map((ask) => ask.range)).toEqual([`bytes */${TOTAL}`, `bytes */${TOTAL}`, `bytes */${TOTAL}`]);
+  });
+
+  it('stops asking after its last wait, and says what the request itself met', async () => {
+    const sent = google([opened, lost, () => failing(500), () => holding(TOTAL - 1), () => holding(TOTAL - 1)]);
+    expect(await upload()).toMatchObject({ ok: false, error: { kind: 'unreachable', detail: expect.stringContaining('Network connection lost.') } });
+    expect(sent).toHaveLength(5);
+  });
+
+  it('does not ask a session that is gone again', async () => {
+    const sent = google([opened, lost, () => json({ error: { code: 404, message: 'Not Found' } }, 404)]);
+    expect(await upload()).toMatchObject({ ok: false, error: { kind: 'unreachable' } });
+    expect(sent).toHaveLength(3);
+  });
+
+  it('goes on in the same session from the bytes Google holds, and never opens a second one', async () => {
+    const reopen = vi.fn(async () => patternedClip(TOTAL));
+    const sent = google([opened, lost, () => holding(4), () => holding(4), () => holding(4), made]);
+    expect(await upload({ reopen })).toEqual(VIDEO);
+    expect(sent.at(-1)).toMatchObject({ url: SESSION, range: `bytes 5-${TOTAL - 1}/${TOTAL}`, bytes: 7, first: byteAt(5) });
+    expect(sent.filter((request) => request.method === 'POST')).toHaveLength(1);
+    expect(reopen).toHaveBeenCalledOnce();
+  });
+
+  it('ends with what the request met when Google holds nothing of it: no video was made', async () => {
+    const reopen = vi.fn(async () => patternedClip(TOTAL));
+    google([opened, lost, () => holding(null), () => holding(null), () => holding(null)]);
+    expect(await upload({ reopen })).toMatchObject({ ok: false, error: { kind: 'unreachable' } });
+    expect(reopen).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing after a refusal of Google’s', async () => {
+    const sent = google([opened, () => json({ error: { code: 400, message: 'Bad video', errors: [{ reason: 'invalidVideo' }] } }, 400)]);
+    expect(await upload()).toMatchObject({ ok: false, error: { kind: 'rejected', status: 400 } });
+    expect(sent).toHaveLength(2);
   });
 });
 

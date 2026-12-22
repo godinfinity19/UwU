@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { readCappedText } from '@/lib/net/capped-body';
 import { release, REQUEST_BYTES_MAX, sendResumable, sized, type ClipBytes, type Reopen, type StretchAnswer } from '@/lib/publishing/clip-bytes';
+import { ASK_WAITS_MS, askAfterLoss } from '@/lib/publishing/lost-answer';
 import { oneLine } from '@/lib/text';
 
 import {
@@ -54,9 +55,9 @@ export async function sourceAgain(source: MetaSource): Promise<MetaSource | null
   return clip ? { kind: 'bytes', clip, reopen: source.reopen } : null;
 }
 
-/** How long a lost request waits on Meta: a read of what it holds after each of `readWaitsMs`, until it holds the clip. */
+/** How long a lost request waits on Meta: a read of what it holds after each of `readWaitsMs`, until it holds the clip (`lost-answer.ts`). */
 export type UploadTiming = { readonly readWaitsMs: readonly number[] };
-const UPLOAD_TIMING: UploadTiming = { readWaitsMs: [3_000, 5_000, 10_000] };
+const UPLOAD_TIMING: UploadTiming = { readWaitsMs: ASK_WAITS_MS };
 
 /** The upload's own success, as its pages write it: `{"success":true,"message":"Upload successful."}`. */
 const uploaded = z.object({ success: z.literal(true) });
@@ -91,8 +92,6 @@ const HELD_AT_META: Record<UploadDoor, (id: string, auth: MetaAuth) => Promise<M
     return read.ok ? metaOk({ bytes: phase?.bytes_transfered ?? 0, phase: phase?.status ?? 'unnamed' }) : read;
   },
 };
-
-const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 function jsonOf(text: string): unknown {
   try {
@@ -138,13 +137,13 @@ type Request = { readonly door: UploadDoor; readonly id: string; readonly auth: 
  */
 async function heldAfter(request: Request, timing: UploadTiming, thrown: string): Promise<StretchAnswer<void>> {
   let held: Held = { bytes: 0, phase: 'unread' };
-  for (const wait of timing.readWaitsMs) {
-    await pause(wait);
+  const said = await askAfterLoss<StretchAnswer<void>>(async () => {
     const read = await HELD_AT_META[request.door](request.id, request.auth);
     if (!read.ok) return { kind: 'failed', error: { ...read.error, detail: `Meta’s count could not be read after a request from byte ${request.from}: ${read.error.detail}` } };
     held = read.value;
-    if (held.bytes >= request.total) return { kind: 'done', value: undefined };
-  }
+    return held.bytes >= request.total ? { kind: 'done', value: undefined } : null;
+  }, timing.readWaitsMs);
+  if (said) return said;
   if (held.bytes > request.from) return { kind: 'kept', kept: held.bytes };
   const carried = request.total - request.from;
   return {

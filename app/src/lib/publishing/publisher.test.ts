@@ -370,6 +370,14 @@ describe('a clip on YouTube', () => {
     expect(rows()[0]).toMatchObject({ status: 'processing', external_id: 'dQw4w9WgXcQ', caption: 'Fresh bread every morning.', options: { youtube: youtubeChoices() } });
   });
 
+  it('can open the clip again from the engine, for an upload that was cut to go on in its own session (BUG-72)', async () => {
+    await publishTo(who, youtubeAccount, clip, delivery(), NOW);
+    expect(state.engine.askForClip).toHaveBeenCalledOnce();
+    const again = await state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0].reopen();
+    expect(again).toMatchObject({ length: 5 });
+    expect(state.engine.askForClip.mock.calls[1]).toEqual(state.engine.askForClip.mock.calls[0]);
+  });
+
   it('sends the hashtags inside the description, with the category, the licence, a paid promotion and a quiet upload (ADR-153)', async () => {
     const chosen = youtubeChoices({ hashtags: ['bakery'], category: '26', license: 'creativeCommon', paidPromotion: true, notifySubscribers: false });
     await publishTo(who, youtubeAccount, clip, delivery({ youtube: chosen }), NOW);

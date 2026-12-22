@@ -3,9 +3,10 @@ import 'server-only';
 import { z } from 'zod';
 
 import { isAccountPictureUrl } from '@/lib/publishing/account-picture-url';
-import { release, sendResumable, sized, type ClipBytes, type StretchAnswer } from '@/lib/publishing/clip-bytes';
+import { release, sendResumable, sized, type ClipBytes, type Reopen, type StretchAnswer } from '@/lib/publishing/clip-bytes';
+import { askAfterLoss } from '@/lib/publishing/lost-answer';
 import type { YouTubeLicense, YouTubePrivacy } from '@/lib/publishing/options/limits';
-import { platformFail, platformOk, type PlatformResult } from '@/lib/publishing/platform-error';
+import { platformFail, platformOk, saidNo, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformAnswer, platformCall } from '@/lib/publishing/platform-http';
 import { oneLine } from '@/lib/text';
 
@@ -20,7 +21,8 @@ import { CHANNEL_ID, VIDEO_ID } from './ids';
  *   · an upload: `videos.insert` through the resumable protocol, the metadata first (a session opened at Google's
  *     upload host, its address in `Location`), then the clip's bytes at their declared length, in one request when
  *     they fit in one and in stretches named in `Content-Range` when they do not (BUG-61; the protocol's chunks,
- *     read 2026-12-17);
+ *     read 2026-12-17); a request whose answer was lost is asked about at the same session before anything is sent
+ *     again (BUG-72, read 2026-12-22);
  *     a vertical clip of 3 minutes or less is a Short by itself (there is no flag);
  *   · where a video stands: `videos.list` `part=status` (`uploadStatus`: uploaded, processed, failed, rejected,
  *     deleted);
@@ -163,8 +165,24 @@ export function isUploadSession(location: string | null): location is string {
 
 const insertedAnswer = z.object({ id: z.string().regex(VIDEO_ID) });
 
-/** A clip uploaded as a video with what was chosen: the session opened with its metadata, then its bytes. */
-export async function uploadYouTubeVideo(input: { readonly token: string; readonly fields: YouTubeVideoFields; readonly clip: ClipBytes }): Promise<PlatformResult<{ readonly videoId: string }>> {
+type Inserted = { readonly videoId: string };
+
+export type YouTubeUpload = {
+  readonly token: string;
+  readonly fields: YouTubeVideoFields;
+  readonly clip: ClipBytes;
+  /** the clip opened again, for an upload that was cut to go on from what Google holds */
+  readonly reopen?: Reopen;
+  /** how long Google is given before each ask about a lost answer (`ASK_WAITS_MS`); tests give none */
+  readonly askWaitsMs?: readonly number[];
+};
+
+/**
+ * A clip uploaded as a video with what was chosen: the session opened with its metadata, then its bytes. A session
+ * makes one video however often it is asked, so a cut upload goes on in its own and never opens a second, which would
+ * also spend a second of the project's 100 uploads a day.
+ */
+export async function uploadYouTubeVideo(input: YouTubeUpload): Promise<PlatformResult<Inserted>> {
   let start: Response;
   try {
     start = await fetch(uploadStartUrl(input.fields), {
@@ -195,8 +213,20 @@ export async function uploadYouTubeVideo(input: { readonly token: string; readon
     await release(input.clip);
     return platformFail({ kind: 'malformed', detail: 'Google gave an upload address that is not its own.' });
   }
-  return sendResumable(input.clip, (stretch, from) => putStretch(session, input.token, input.clip.length, stretch, from));
+  const upload: Session = { url: session, token: input.token, total: input.clip.length };
+  return sendResumable(
+    input.clip,
+    async (stretch, from) => {
+      const answer = await putStretch(upload, stretch, from);
+      if (answer.kind !== 'failed' || saidNo(answer.error)) return answer;
+      return (await askSession(upload, from, input.askWaitsMs)) ?? answer;
+    },
+    input.reopen,
+  );
 }
+
+/** An upload under way: Google's address for it, the token, and the clip's whole length. */
+type Session = { readonly url: string; readonly token: string; readonly total: number };
 
 /** Google's answer to a stretch that is not the clip's last: it holds part of the clip, named in `Range`. */
 const RESUME_INCOMPLETE = 308;
@@ -212,19 +242,22 @@ export function keptOf(range: string | null): number | null {
   return match ? Number(match[1]) + 1 : null;
 }
 
-/** One stretch of the clip into the session, its place named in `Content-Range`: `308` with what Google holds, or the video once it has the clip. */
-async function putStretch(session: string, token: string, total: number, stretch: ClipBytes, from: number): Promise<StretchAnswer<{ readonly videoId: string }>> {
+/** A `PUT` to an upload's session: what it carries of the clip, as `Content-Range` names it, and how long it may take. An ask carries none. */
+type SessionPut = { readonly range: string; readonly stretch: ClipBytes | null; readonly timeoutMs: number };
+
+/** One request to an upload's session: `308` with what Google holds of the clip, or the video once it has it all. */
+async function putToSession({ url, token }: Session, { range, stretch, timeoutMs }: SessionPut): Promise<StretchAnswer<Inserted>> {
   let res: Response;
   try {
     const init: RequestInit & { duplex: 'half' } = {
       method: 'PUT',
-      headers: { ...bearer(token), accept: 'application/json', 'content-type': 'video/mp4', 'content-range': `bytes ${from}-${from + stretch.length - 1}/${total}` },
-      body: sized(stretch),
+      headers: { ...bearer(token), accept: 'application/json', ...(stretch ? { 'content-type': 'video/mp4' } : {}), 'content-range': range },
+      body: stretch ? sized(stretch) : new Uint8Array(0),
       redirect: 'manual',
-      signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       duplex: 'half',
     };
-    res = await fetch(session, init);
+    res = await fetch(url, init);
   } catch (error) {
     return { kind: 'failed', error: { kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'upload failed' } };
   }
@@ -235,6 +268,28 @@ async function putStretch(session: string, token: string, total: number, stretch
   }
   const answer = await platformAnswer(res, insertedAnswer, googleErrorOf);
   return answer.ok ? { kind: 'done', value: { videoId: answer.value.id } } : { kind: 'failed', error: answer.error };
+}
+
+/** One stretch of the clip into its session, its place named in `Content-Range`. */
+const putStretch = (session: Session, stretch: ClipBytes, from: number): Promise<StretchAnswer<Inserted>> =>
+  putToSession(session, { range: `bytes ${from}-${from + stretch.length - 1}/${session.total}`, stretch, timeoutMs: UPLOAD_TIMEOUT_MS });
+
+/**
+ * What became of an upload whose request from byte `from` got no answer, or an error of Google's own: the session is
+ * asked with an empty `PUT`, which a finished upload answers as it did the first time, with its video. Holding more
+ * than before, the upload can go on from there; null when Google could not say, or holds nothing of the request, and
+ * then what the request itself met stands.
+ */
+async function askSession(session: Session, from: number, waitsMs?: readonly number[]): Promise<StretchAnswer<Inserted> | null> {
+  let kept = from;
+  const said = await askAfterLoss<StretchAnswer<Inserted>>(async () => {
+    const answer = await putToSession(session, { range: `bytes */${session.total}`, stretch: null, timeoutMs: START_TIMEOUT_MS });
+    if (answer.kind === 'kept') kept = answer.kept;
+    const settled = answer.kind === 'done' || (answer.kind === 'failed' && saidNo(answer.error));
+    return settled ? answer : null;
+  }, waitsMs);
+  if (said) return said.kind === 'done' ? said : null;
+  return kept > from && kept < session.total ? { kind: 'kept', kept } : null;
 }
 
 const UPLOAD_STATES = ['uploaded', 'processed', 'failed', 'rejected', 'deleted'] as const;
