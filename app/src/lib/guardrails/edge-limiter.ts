@@ -19,7 +19,8 @@ export const AUTH_LIMITER = 'AUTH_RATE_LIMITER'
 export const ENGINE_LIMITER = 'ENGINE_RATE_LIMITER'
 
 /**
- * The binding the stretches of a run's own file pass on their way to its engine, keyed per person (`pacedUpload`), and
+ * The binding the stretches of a run's own file pass on their way to its engine, keyed per person (`pacedUpload`), what
+ * a gallery of clips shows, keyed per person apart from them (`pacedFiles`), and
  * Rust Ops' hosting door, keyed per address: its limit is the door's too, which the door's test holds to `limits.json`.
  */
 export const UPLOAD_LIMITER = 'UPLOAD_RATE_LIMITER'

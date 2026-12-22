@@ -94,7 +94,7 @@ export async function publishClip(request: unknown, covers?: FormData, draftId?:
   const opened = await openDoor(s, run.connection_id);
   if (isFailure(opened)) return opened;
   // the clip that goes out is the one the page shows: its newest burn of hook lines, or the run's own (BUG-48)
-  const files = await filesRunOf(s, run);
+  const files = (await filesRunOf(s, run)).engine_run_id;
   const view = await askAboutRun(opened.door, files);
   if (!view.ok) return engineFailure(view.error);
   const facts = view.value.clips.find((made) => made.n === n);

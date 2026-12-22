@@ -377,14 +377,15 @@ export function galleryOf(format: RunFormat, madeAsAsked: boolean): { readonly s
 /**
  * A finished clip's poster, the clip itself, the clip as a download, and its small copy, the one the page plays
  * (`app/api/clips/[run]/[name]`). Only a clip whose run kept a small copy has one to ask for (`Clip.preview`).
- * `version` names the burn of hook lines whose files the route now serves under the same names (ADR-141 #3, ADR-152): it
- * changes every address, so a browser never shows a copy it kept from before; the route reads nothing of it.
+ * `version` names the burn of hook lines whose files the route now serves under the same names (ADR-141 #3, ADR-152),
+ * and is the run itself until there is one. It stands in every address, so a browser never shows a copy it kept from
+ * before, and the route lets a browser keep only what is asked for by the run whose files it serves (W-202).
  */
 export function clipFiles(runId: string, n: number, version: string | null = null): ClipFiles {
   const base = `/api/clips/${encodeURIComponent(runId)}/clip-${n}`;
   const at = (suffix: string, ...more: string[]): string => {
-    const query = [version ? `v=${encodeURIComponent(version)}` : '', ...more].filter(Boolean).join('&');
-    return `${base}${suffix}${query ? `?${query}` : ''}`;
+    const query = [`v=${encodeURIComponent(version ?? runId)}`, ...more].join('&');
+    return `${base}${suffix}?${query}`;
   };
   return { poster: at('.jpg'), watch: at('.mp4'), download: at('.mp4', 'download=1'), preview: at('-preview.mp4') };
 }

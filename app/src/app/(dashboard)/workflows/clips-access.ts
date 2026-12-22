@@ -118,14 +118,13 @@ export async function findVideoRuns(s: Session, connectionId: string, videoId: s
 }
 
 /**
- * The engine's id for the run whose files a run's clips or stories are: its newest burn of hook lines that succeeded
- * (ADR-141 #3, ADR-152), or the run itself. A burn that cannot be read leaves them as they were made, and the
- * server's log says why.
+ * The run whose files a run's clips or stories are: its newest burn of hook lines that succeeded (ADR-141 #3,
+ * ADR-152), or the run itself. A burn that cannot be read leaves them as they were made, and the server's log says
+ * why.
  */
-export async function filesRunOf(s: Session, run: WorkflowRunRow): Promise<string> {
+export async function filesRunOf(s: Session, run: WorkflowRunRow): Promise<WorkflowRunRow> {
   const burns = await findBurns(s, run);
-  if (isFailure(burns)) return run.engine_run_id;
-  return burns.done?.engine_run_id ?? run.engine_run_id;
+  return isFailure(burns) ? run : (burns.done ?? run);
 }
 
 /**

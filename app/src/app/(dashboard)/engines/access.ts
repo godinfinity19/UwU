@@ -77,7 +77,21 @@ export async function pacedUpload(s: Session): Promise<Failure | null> {
   return (await withinLimits(`upload:${s.userId}`, UPLOAD_STRETCHES, sharedLimiter(UPLOAD_LIMITER))) ? null : fail('eng.err.tooMany');
 }
 
-/** How a call to an engine is paced: `paced` for every call, `pacedUpload` for the stretches of a run's file. */
+/**
+ * How many pictures and small copies of a run's clips one person may ask for in a minute (W-202). A run of nine shows
+ * eighteen, so under the 30 engine calls a second gallery opened within the minute had its last pictures refused.
+ */
+const SHOWN_FILES: RateLimitPolicy = { limit: 120, windowMs: 60_000 };
+
+/** Whether this person may be shown one more file now: this isolate's window, then `UPLOAD_RATE_LIMITER`, on a count of its own. */
+export async function pacedFiles(s: Session): Promise<Failure | null> {
+  return (await withinLimits(`files:${s.userId}`, SHOWN_FILES, sharedLimiter(UPLOAD_LIMITER))) ? null : fail('eng.err.tooMany');
+}
+
+/**
+ * How a call to an engine is paced: `paced` for every call, `pacedUpload` for the stretches of a run's file,
+ * `pacedFiles` for what a gallery shows.
+ */
 export type Pace = (s: Session) => Promise<Failure | null>;
 
 /** The caller in their active org — holding `capability` when one is named; any member otherwise. */

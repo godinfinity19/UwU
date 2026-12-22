@@ -657,6 +657,15 @@ describe('askForClip', () => {
     expect(media('clips/hook.py')).toContain("'-map', '[vout]', '-map', '0:a', *burn_encode(length)");
   });
 
+  it('is asked for small copies whose index comes first: the clips route reads a copy’s length off it (W-202)', () => {
+    const media = (path: string): string =>
+      readFileSync(fileURLToPath(new URL(`../../../../../addons/media/uwu_media/${path}`, import.meta.url)), 'utf8');
+    expect(/^PREVIEW_ENCODE = \[[^\]]*'-movflags', '\+faststart'/m.test(media('clips/render.py'))).toBe(true);
+    // both of the service's passes that write a small copy take that encode whole
+    expect(media('clips/render.py')).toContain('*PREVIEW_ENCODE, str(preview)]');
+    expect(media('clips/hook.py')).toContain('*PREVIEW_ENCODE, str(preview)]');
+  });
+
   it('answers a clip the engine did not find, a refused token and a redirect as values', async () => {
     respond(() => json({ error: 'not-found' }, 404));
     expect(await askForClip(door, '42', 'clip-4.mp4')).toEqual({ ok: false, error: { kind: 'rejected', status: 404, detail: '{"error":"not-found"}' } });
