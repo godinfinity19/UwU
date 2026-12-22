@@ -51,12 +51,14 @@ import { n8nGraph } from './graph';
  * work on 2.x but are deprecated there for `publish`/`unpublish`, which 1.x
  * does not have (ISSUES `W-27`).
  * Read on 2026-12-22 in the code n8n publishes (1.120.0, 2.0.0, 2.47.3): `/executions` leaves out what is running
- * unless `status=running` asks for it, so `listRuns` never holds a run at the moment it works.
+ * unless `status=running` asks for it, so `listRuns` asks both questions; and an execution whose workflow keeps none
+ * of its successes is deleted as it succeeds, so `/executions/{id}` answers 404 for it.
  */
 
 const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 250;
 const BAD_REQUEST = 400;
+const NOT_FOUND = 404;
 
 /** Every array an engine answers carries a ceiling (`lib/engines/limits.ts`, `SEC-45`). */
 const listEnvelope = <T extends z.ZodType>(item: T) =>
@@ -88,6 +90,8 @@ const executionItem = z.object({
   startedAt: z.string().nullish(),
   stoppedAt: z.string().nullish(),
 });
+
+type ExecutionItem = z.infer<typeof executionItem>;
 
 const createdWorkflow = z.object({ id: idLike });
 
@@ -139,6 +143,18 @@ function mapRunStatus(status: string | null | undefined, finished: boolean | nul
   return 'queued';
 }
 
+function toRunSummary(e: ExecutionItem, workflowName: string | null): EngineRunSummary {
+  return {
+    id: e.id,
+    workflowId: e.workflowId,
+    workflowName,
+    status: mapRunStatus(e.status, e.finished),
+    startedAt: e.startedAt ?? null,
+    finishedAt: e.stoppedAt ?? null,
+    error: null,
+  };
+}
+
 function clampLimit(limit: number | undefined): number {
   if (limit === undefined || !Number.isFinite(limit)) return DEFAULT_LIST_LIMIT;
   return Math.min(MAX_LIST_LIMIT, Math.max(1, Math.floor(limit)));
@@ -180,6 +196,15 @@ async function call<T>(creds: EngineCredentials, req: Call, schema: z.ZodType<T>
   const url = apiUrl(creds.baseUrl, req.path);
   if (!url) return engineFail({ kind: 'malformed', detail: 'The n8n URL is not an http(s) origin.' });
   return requestEngine({ url, method: req.method, headers: { 'X-N8N-API-KEY': creds.apiKey }, body: req.body, idempotent: req.idempotent }, schema);
+}
+
+/** The executions at work, which n8n lists only when asked for by name; none from one too old to know the word. */
+async function runningNow(creds: EngineCredentials, params: URLSearchParams): Promise<EngineResult<ExecutionItem[]>> {
+  const asked = new URLSearchParams(params);
+  asked.set('status', 'running');
+  const res = await call(creds, { path: `/executions?${asked.toString()}` }, listEnvelope(executionItem));
+  if (res.ok) return engineOk(res.value.data);
+  return res.error.kind === 'rejected' && res.error.status === BAD_REQUEST ? engineOk([]) : res;
 }
 
 export class N8nEngine implements AutomationEnginePort {
@@ -229,26 +254,28 @@ export class N8nEngine implements AutomationEnginePort {
   }
 
   async listRuns(creds: EngineCredentials, opts: ListRunsOptions = {}): Promise<EngineResult<EngineRunSummary[]>> {
-    const params = new URLSearchParams({ limit: String(clampLimit(opts.limit)) });
+    const limit = clampLimit(opts.limit);
+    const params = new URLSearchParams({ limit: String(limit) });
     if (opts.workflowId) params.set('workflowId', opts.workflowId);
     // `includeData` is never sent: payloads stay on the customer's engine.
-    const [runs, workflows] = await Promise.all([
+    const [runs, running, workflows] = await Promise.all([
       call(creds, { path: `/executions?${params.toString()}` }, listEnvelope(executionItem)),
+      runningNow(creds, params),
       call(creds, { path: `/workflows?limit=${MAX_LIST_LIMIT}` }, listEnvelope(workflowItem)),
     ]);
     if (!runs.ok) return runs;
+    if (!running.ok) return running;
     const names = new Map(workflows.ok ? workflows.value.data.map((w) => [w.id, w.name] as const) : []);
-    return engineOk(
-      runs.value.data.map((e) => ({
-        id: e.id,
-        workflowId: e.workflowId,
-        workflowName: names.get(e.workflowId) ?? null,
-        status: mapRunStatus(e.status, e.finished),
-        startedAt: e.startedAt ?? null,
-        finishedAt: e.stoppedAt ?? null,
-        error: null,
-      })),
-    );
+    // one that ended between the two questions is in both: the list knows its end
+    const listed = new Set(runs.value.data.map((e) => e.id));
+    const all = [...running.value.filter((e) => !listed.has(e.id)), ...runs.value.data];
+    return engineOk(all.slice(0, limit).map((e) => toRunSummary(e, names.get(e.workflowId) ?? null)));
+  }
+
+  async findRun(creds: EngineCredentials, runId: string): Promise<EngineResult<EngineRunSummary | null>> {
+    const res = await call(creds, { path: `/executions/${encodeURIComponent(runId)}` }, executionItem);
+    if (res.ok) return engineOk(toRunSummary(res.value, null));
+    return res.error.kind === 'rejected' && res.error.status === NOT_FOUND ? engineOk(null) : res;
   }
 
   /**

@@ -182,7 +182,10 @@ export interface AutomationEnginePort {
   listWorkflows(creds: EngineCredentials, opts?: ListOptions): Promise<EngineResult<EngineWorkflowSummary[]>>;
   /** One workflow's shape — the version the engine runs when it is on, its latest saved one when it is off. */
   getWorkflow(creds: EngineCredentials, workflowId: string): Promise<EngineResult<EngineWorkflowGraph>>;
+  /** The engine's latest runs, the ones at work among them. */
   listRuns(creds: EngineCredentials, opts?: ListRunsOptions): Promise<EngineResult<EngineRunSummary[]>>;
+  /** How one run stands, its workflow unnamed, or null when the engine keeps nothing of it. */
+  findRun(creds: EngineCredentials, runId: string): Promise<EngineResult<EngineRunSummary | null>>;
   /**
    * Whether nothing the engine was asked to run is still under way: queued, waiting or running, in any workflow. A
    * server is handed to its owner on this answer, so an engine that cannot tell says so and never guesses.
