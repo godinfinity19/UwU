@@ -177,6 +177,43 @@ describe('the owner’s check after 0021, a run’s request (ADR-114), run befor
   }, 60_000)
 })
 
+describe('the owner’s check after 0032, where the automation watch stopped reading (W-216)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0032.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const TABLE = '0032 the watch keeps its place, guarded'
+  const ONE = 'one place, never two'
+  const SERVER = 'the server reads and moves it'
+  const CLIENTS = 'no client touches it'
+  const applied = { [TABLE]: true, [ONE]: true, [SERVER]: true, [CLIENTS]: true }
+
+  it('reads true in every column once 0032 has run, over the database as production has it too', async () => {
+    expect(await verdictOf(async () => undefined)).toEqual(applied)
+    expect(await verdictOf((db) => db.exec(readMigration('0032_automation_watch.sql')), '0031_covers.sql')).toEqual(applied)
+  }, 120_000)
+
+  it('reads false in every column, and fails on nothing, before 0032 has run', async () => {
+    const verdict = await verdictOf(async () => undefined, '0031_covers.sql')
+    expect(verdict).toEqual({ [TABLE]: false, [ONE]: false, [SERVER]: false, [CLIENTS]: false })
+  }, 60_000)
+
+  it('names a table without its rows’ guard, a second place, a server that may not move it, and a client that may read it', async () => {
+    const unguarded = await verdictOf((db) => db.exec('alter table public.automation_watch disable row level security'))
+    expect(unguarded).toEqual({ ...applied, [TABLE]: false })
+    const second = await verdictOf((db) => db.exec('alter table public.automation_watch drop constraint automation_watch_one_row'))
+    expect(second).toEqual({ ...applied, [ONE]: false })
+    const stuck = await verdictOf((db) => db.exec('revoke update on public.automation_watch from service_role'))
+    expect(stuck).toEqual({ ...applied, [SERVER]: false })
+    const reader = await verdictOf((db) => db.exec('grant select (last_id) on public.automation_watch to authenticated'))
+    expect(reader).toEqual({ ...applied, [CLIENTS]: false })
+  }, 240_000)
+})
+
 describe('the owner’s check after 0033, Rust Ops’ journal (ADR-180, W-223), the one the agent re-runs read-only', () => {
   const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0033.sql', import.meta.url)), 'utf8')
   const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
@@ -1002,6 +1039,14 @@ describe('the owner’s check after 0046, an engine’s sealed key for the serve
 })
 
 describe('every owner’s check', () => {
+  // production holds 0031 and below; a migration whose check was never written was never asked of the owner either (ME-312)
+  it('is there for each migration production does not hold yet', () => {
+    const named = (folder: string): string[] => readdirSync(new URL(`../../../../supabase/${folder}/`, import.meta.url)).filter((file) => file.endsWith('.sql'))
+    const waiting = named('migrations').map((file) => file.slice(0, 4)).filter((number) => number > '0031')
+    expect(waiting.length).toBeGreaterThan(0)
+    expect(waiting.filter((number) => !named('checks').includes(`after-${number}.sql`))).toEqual([])
+  })
+
   // Postgres cuts a name past 63 bytes with a notice alone, so a longer column reads under another name (ME-265)
   it('names each column in 63 bytes at most', () => {
     const checks = new URL('../../../../supabase/checks/', import.meta.url)
