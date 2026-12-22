@@ -21758,3 +21758,123 @@ entries:
     evidence: >-
       app/src/app/(dashboard)/workflows/editor-over-http.test.ts.
 ```
+
+## 2026-12-22 · claude/new-vision-rust · A customer's silent server no longer holds the dashboard
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      An engine's own workflows, one workflow's steps and a channel's videos are read at routes of their own, each with a
+      time limit and an answer in words when none comes.
+    why: >-
+      They were the last reads of a third party in the line a page's server actions stand in. A silent engine held the
+      next press for ten seconds, and a request the network lost replaced the dashboard with its error page.
+    evidence: >-
+      0f49c09d; ISSUES CL-251; ADR-169's third amendment of 2026-12-22.
+  - kind: decision
+    what: >-
+      A press that waits does so in plain state (useWork), never in an async transition.
+    why: >-
+      React 19 gives every transition begun while an async one is under way the same lane and shows none until the last
+      async one ends. Next's change of page is a transition, so any waiting press held the navigation too.
+    evidence: >-
+      entangleAsyncAction and requestTransitionLane in next/dist/compiled/react-dom (Next 15.5.29);
+      app/src/lib/use-work.ts.
+  - kind: rejected
+    what: >-
+      useWork for the forms as well.
+    why: >-
+      A form's action is a transition whatever it calls, and React empties the fields when it ends. With only plain work
+      begun inside it, it ends at once, so the fields would be emptied as the form is sent. Five files keep React's hooks
+      and a test names them.
+    evidence: >-
+      app/src/test/page-reads.test.ts; ISSUES W-273.
+  - kind: rejected
+    what: >-
+      The writes to an engine (sync, test, start, set up, switch) over HTTP too.
+    why: >-
+      It buys the next press on the same page alone, now that navigation is free, and gives up what a server action
+      brings a write. It waits for someone seen to be held by it.
+    evidence: >-
+      ISSUES W-273.
+  - kind: decision
+    what: >-
+      The UI gate has a group, waits, that asks the real Engines page with an engine held silent for five seconds.
+    why: >-
+      The project has no DOM library, so no unit test can see a transition hold a navigation, and one line would bring
+      the fault back.
+    evidence: >-
+      checkWaits in app/scripts/ui-check.mjs; two findings on a build broken on purpose, none on the good one.
+  - kind: measurement
+    what: >-
+      Real Chromium, the preview's Engines page, an engine silent for ten seconds. The next press went from 9,699 to
+      10,923 ms down to 459 to 469; another page behind the list from 9,516 to 11,405 down to 740 to 1,213; another page
+      behind a press from 10,370 to 11,664 down to 429 to 451.
+    why: >-
+      The slice was for the person whose server went quiet, so the numbers are from their scene, on the machine and not
+      in production.
+    evidence: >-
+      ISSUES CL-251.
+  - kind: measurement
+    what: >-
+      29 new tests; 15 guards broken once and 15 red; the whole run passed, 3,695 tests in 320 files.
+    why: >-
+      Every new protection is broken once before it is believed.
+    evidence: >-
+      npm run guards:break and npx vitest run on 0f49c09d.
+  - kind: measurement
+    what: >-
+      The slice's own run of the UI gate found one window of 92 whose button did not get focus back, a fault older than
+      the slice. Under reduced motion every element carried a transition of 0.01 ms, so hiding a window reached its
+      buttons a tree level a frame; a button took focus while it still looked visible and lost it a frame later. The same
+      probe, three at once, lost focus 17 times of 27 with that rule and none of 27 with a clamp of 0s.
+    why: >-
+      Alone the check passed four times of four, so it could have been called a flake; under load it failed six of
+      twenty, which made it a fault to find.
+    evidence: >-
+      863f9dee; ISSUES CL-252 (BUG-75, W-160).
+  - kind: measurement
+    what: >-
+      The gate's second run found another window, whose focus was not inside it after three seconds. Under load focus
+      came in 60 times of 60, three of them after 3.5 to 3.95 seconds, so the finding was the gate's clock. Every wait on
+      a press is now over once both its time and its frames are out.
+    why: >-
+      The gate stops deploys, and a slow runner is its ordinary machine. The wait for focus to come back was counted in
+      frames already, and the other waits were left on the clock.
+    evidence: >-
+      8ded9d9e; app/scripts/ui-check-waits.mjs and its five tests; a copy of the gate broken on purpose still reports.
+  - kind: mistake
+    what: >-
+      I told the owner on the checklist that a press on the Runs page was lost 6 times of 36. My probe opened the Arabic
+      page without the language cookie the gate sets, so the page turned round under the press; with it, none of 36.
+    why: >-
+      I trusted a probe before checking it stood where the check it repeats stands.
+    evidence: >-
+      ISSUES ME-310.
+  - kind: rejected
+    what: >-
+      Two other repairs of the same fault: hiding the window underneath with content-visibility, and having the code that
+      gives focus back keep watching after the button took it.
+    why: >-
+      Both leave the cause, a transition on every element, for the next part that hides something. One line of the
+      stylesheet removes it, and the window underneath also comes back whole.
+    evidence: >-
+      app/src/app/globals.css, the reduced-motion clamp; app/src/app/globals.test.ts.
+  - kind: mistake
+    what: >-
+      Two slices were closed on "the next press no longer waits" while the change of page still did.
+    why: >-
+      I had measured one thing, on a throwaway page that waited in no transition, and took it for the whole complaint.
+    evidence: >-
+      ISSUES ME-309; CL-249 and CL-250.
+  - kind: measurement
+    what: >-
+      The whole UI gate on the slice's last build, 1,171 checks in eight groups with no finding: pages 704, contrast 352,
+      dialogs 92, motion 6, wide 6, menus 4, sheets 4, waits 3.
+    why: >-
+      The clamp under reduced motion touches every page, so every group was owed a run and not only the two the house
+      asks for.
+    evidence: >-
+      npm run ui:check on the build of 863f9dee with the gate of 8ded9d9e, 2026-12-22.
+```

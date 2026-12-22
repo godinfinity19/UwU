@@ -212,6 +212,10 @@
 > - **Since (07:57 Cairo, 2026-12-22):** the editor is asked over HTTP too (`CL-250`: `workflows/editor-over-http.ts`, the
 >   route `api/clips/[run]/editor/[ask]`); no migration, no setting. A page has one clip heard at a time (`oneAtATime`):
 >   a new ask that hears a clip goes through the same lane. After the next deploy, read `editor.ask` in Sentry.
+> - **Since (10:11 Cairo, 2026-12-22):** an engine's workflows, one's steps and a channel's videos are read over HTTP, and a
+>   press waits through `useWork` (`lib/use-work.ts`), never an async transition, which held the change of page too
+>   (`CL-251`); no migration, no setting. Every route a page asks answers through `answerOwnPage`. The UI gate has a group
+>   `waits` (about five seconds). After the next deploy, read `engine.workflows` and `channel.videos` in Sentry.
 > - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
 >   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
 >   nothing of the export's contents is built). The

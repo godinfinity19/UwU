@@ -11,6 +11,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **The keyboard keeps its place when a window over another is closed quickly, for people who ask for less motion**
+  (`BUG-75`, `W-160` → `CL-252`). The reduced-motion rule gave every element a transition of 0.01 ms, so hiding the
+  window underneath reached its buttons a tree level a frame: a button took focus while it still looked visible and lost
+  it a frame later, 17 times of 27 on a loaded machine. The rule now starts no transition: none of 27, and the window
+  underneath comes back whole. The UI gate now gives a press its frames as well as its time to be answered, so a slow
+  machine no longer turns a window that opens right into a finding.
+- **A customer's silent server no longer holds the dashboard (`W-273`, what waits on an engine or a platform →
+  `CL-251`, ADR-169 amended).** Opening the list of an engine's workflows, one workflow's steps or a channel's videos,
+  or pressing a button that asks the engine, held everything after it: with an engine silent for ten seconds the next
+  press waited 9.7 to 10.9 seconds and another page 9.5 to 11.7. Now about half a second and at most 1.2. A read the
+  network loses says so in its own panel, with a way to try again; before, the whole dashboard became an error page.
+  A page of another site may no longer ask the dashboard's own reads. The UI gate has a group for it, `waits`.
 - **The writer no longer holds the publish pressed while it works (`W-273`, its longest part → `CL-250`, ADR-169
   amended).** A clip's words, its hook line, its cover's moment and the cover each wait on a model, in the line a page's
   own actions stood in: with a model that took 20 seconds, a press waited 19,803 ms, and now 66. A page still has one
