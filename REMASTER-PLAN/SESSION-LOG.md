@@ -17480,3 +17480,159 @@ entries:
     evidence: >-
       ADR-176.
 ```
+
+## 2026-12-22 · delegation worktree · INF-19, the routes refusal becomes a verified warning
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The deploy step tolerates exit 1 only when three guards hold together, namely the Worker was uploaded before the
+      refusal, nothing but the five-line routes refusal is an error, and the routes equal those of the commit
+      production runs.
+    why: >-
+      The token cannot write routes, so every deploy failed after the upload and Smoke never ran. Each guard closes a
+      different way a broken deploy could look like that harmless refusal.
+    evidence: >-
+      app/scripts/deploy-verdict.mjs and app/scripts/deploy-verdict.test.mjs.
+  - kind: rejected
+    what: >-
+      continue-on-error, an unconditional Smoke, and matching the refusal by a substring such as "No access to the
+      specified resource".
+    why: >-
+      Any of them would pass a second refused trigger (cron, queue or domain) or a failed upload as a success.
+    evidence: >-
+      The tests "rejects a second trigger" and "requires worker upload".
+  - kind: decision
+    what: >-
+      The routes are compared between this commit's production configuration and the one git show reads from the
+      commit production runs; an unreadable or absent base stays a failure.
+    why: >-
+      No Cloudflare request is made from the step. The limit is real and written in ISSUES, since a refused route
+      change still uploads the commit, which the next deploy takes as its base.
+    evidence: >-
+      The test "rejects a route change" and the INF-19 row.
+  - kind: decision
+    what: >-
+      A failed tee sets code 2, and the script runs only when realpathSync of argv[1] is its own file.
+    why: >-
+      A log that may be incomplete proves nothing, and a wrong "not the main module" would exit 0 silently and pass a
+      failed deploy as green.
+    evidence: >-
+      The step body in .github/workflows/deploy.yml and the command tests that expect exit 1.
+  - kind: measurement
+    what: >-
+      npm run deploy:test went from 67 tests (all passing before the change) to 82, all passing.
+    why: >-
+      The baseline was recorded before the first edit so that no existing test could be weakened unseen.
+    evidence: >-
+      npm --prefix app run deploy:test, before and after.
+  - kind: measurement
+    what: >-
+      Each guard removed in turn made its named test fail with actual "tolerated", and restoring it made the test
+      pass again; git hash-object of the script matched after each restore.
+    why: >-
+      A negative test that never failed would not prove the guard is what rejects the case.
+    evidence: >-
+      node --test --test-name-pattern on "requires worker upload", "rejects a second trigger" and "rejects a route
+      change".
+  - kind: measurement
+    what: >-
+      The command on the repository's own production configuration with HEAD as base gave exit 0 for a clean log,
+      0 with one warning for run 76, 1 without an upload line, and 1 for code 2.
+    why: >-
+      The throwaway-repository tests use synthetic routes, so the real file and the real Worker name needed a run.
+    evidence: >-
+      node scripts/deploy-verdict.mjs from app/ on four fixture logs.
+  - kind: measurement
+    what: >-
+      npm 11.16.0 adds no "npm error" line when a plain package script exits 1; npm 10 on the runner was not measured.
+    why: >-
+      Guard 2 treats such a line as an error, so if the runner's npm printed one the tolerated path would never be
+      reached and the deploy would stay red.
+    evidence: >-
+      A scratch package whose script exits 1.
+  - kind: deviation
+    what: >-
+      The Bash rehearsal of the edited step body was not run.
+    why: >-
+      The shell allowlist blocks bash and its message forbids routing around it, so the rehearsal stays unverified.
+    evidence: >-
+      The PreToolUse refusal of the bash call.
+  - kind: mistake
+    what: >-
+      Two expectations in my first tests were wrong. A helper with a default parameter replaced an explicit undefined
+      by the configured Worker name, and one annotation assertion expected a trailing newline that the fixture log did
+      not have.
+    why: >-
+      JavaScript applies a default to an explicit undefined, and the fixture was not written the way tee writes a
+      log. Both showed as failing tests and were fixed in the tests. No ME row, because this task forbids new register
+      numbers.
+    evidence: >-
+      The failing runs of node --test on app/scripts/deploy-verdict.test.mjs.
+  - kind: measurement
+    what: >-
+      Review of the same work. The "Deploy the Worker" logs of runs 63, 69, 71, 72, 73, 74 and 76, read with gh, are
+      each tolerated with exit 1 and equal routes, and hold no "npm error" line; each fails once its upload line is
+      removed. This settles the npm 10 question above.
+    why: >-
+      The fixture is built by hand, so only the real logs show that the five lines are matched as the runner prints
+      them. gh writes the escape byte as two characters, so it has to be restored before a saved log is judged.
+    evidence: >-
+      gh run view --log on the seven runs, judged by deployVerdict in memory.
+  - kind: mistake
+    what: >-
+      The annotation test unescaped the message before checking it, so it passed with the percent sign left
+      unescaped. It now checks the raw annotation too.
+    why: >-
+      A check that first applies the inverse of what it checks cannot see that step missing. Sixteen other changes to
+      the script, one at a time, each turned a test red; this one did not until the check was added.
+    evidence: >-
+      errorMessage in app/scripts/deploy-verdict.test.mjs.
+  - kind: mistake
+    what: >-
+      The rule for a second error knew only "TypeError:" and lines ended by LF. An exception with a code, with no
+      message or with no stack, a fatal error, and an error after a bare CR beside the refusal were all tolerated. The
+      rule now covers each, and a CR ends a line.
+    why: >-
+      The first review tried only errors written the way the rule already read them. Node's own output, made by
+      throwing real exceptions, showed the shapes that were missing, and each missing shape was a false green.
+    evidence: >-
+      The test "rejects another refusal, or any other error beside one".
+  - kind: mistake
+    what: >-
+      The end of the log could show the deploy token cut in half, and IPv6 addresses. The token the step holds and
+      IPv6 addresses are now hidden before the cut, like the account identifier.
+    why: >-
+      The runner masks a secret it finds whole, so the half a cut leaves would pass it. None of the seven real logs
+      holds a masked secret; the hole was found with a synthetic one.
+    evidence: >-
+      The test "the error hides the deploy's credential, whole or cut, and every IPv6 address".
+  - kind: mistake
+    what: >-
+      A Node crash whose own words name no error (a rejected string, a thrown object, an exception with a stack of its
+      own) was still tolerated beside the refusal. The rule now also reads the line Node ends every crash with, its
+      version alone on a line. A line that only mentions a Node version stays harmless.
+    why: >-
+      Listing the ways an error can be worded never ends, while the closing line is the same whatever was thrown.
+    evidence: >-
+      Four real crashes from Node 24.18.0 were each tolerated before the change, and the test table was red. The
+      runner's Node 22 was not measured.
+  - kind: mistake
+    what: >-
+      An IPv6 address written as six groups and a dotted IPv4 kept its six groups in the error annotation. They are
+      now hidden before the IPv4 is replaced.
+    why: >-
+      Once the IPv4 has become zeros, six groups alone match neither form of address the mask knows.
+    evidence: >-
+      The same test, red first, with the address bare, after "host:", in brackets and cut through.
+  - kind: measurement
+    what: >-
+      The final review ran the step's pipeline expression under Bash 5.3.9(1) with harmless stand-ins. Deploy exits 0,
+      1, 2 and 130, each with tee succeeding and then failing, gave 0, 2, 1, 2, 2, 2, 130 and 2.
+    why: >-
+      The expression decides which code the verdict is given, and a failed tee must never arrive as the 1 that can be
+      tolerated. The whole step, with npm and the verdict in it, has still not run.
+    evidence: >-
+      The final review's own run; Bash is blocked in the sessions that wrote the code.
+```

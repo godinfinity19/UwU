@@ -279,13 +279,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BASE: ${{ steps.live.outputs.base }}
         run: |
-          set -o pipefail
-          if ! npm run cf:deploy 2>&1 | tee "$RUNNER_TEMP/deploy.log"; then
-            printf '::error title=wrangler deploy failed::%s\n' \
-              "$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/deploy.log" | tail -c 3500 | sed 's/%/%25/g; s/\r/%0D/g' | awk 'BEGIN{ORS="%0A"}{print}')"
-            exit 1
-          fi
+          set -uo pipefail
+          code=0
+          npm run cf:deploy 2>&1 | tee "$RUNNER_TEMP/deploy.log" || code=$(( PIPESTATUS[1] ? 2 : PIPESTATUS[0] ))
+          node scripts/deploy-verdict.mjs "$code" "$RUNNER_TEMP/deploy.log" "$BASE"
 
       # The deploy command succeeding means Cloudflare accepted the upload, not
       # that the site answers. Ask both hosts before calling it done.
