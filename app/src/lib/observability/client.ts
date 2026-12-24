@@ -33,10 +33,11 @@ export function reportClientError(error: unknown): void {
 /**
  * Where a page handled a failure a person still felt, each told as its own issue: a run its page could not read
  * (`clips.follow`, a warning, since the follow reads again by itself), a clip whose send was answered only when sent
- * again (`publish.retried`, a warning), a clip that got no answer at all (`publish.send`), and a search for a file's
- * video that got no answer (`source.find`).
+ * again (`publish.retried`, a warning), a clip that got no answer at all (`publish.send`), a search for a file's
+ * video that got no answer (`source.find`), what waits for Google that could not be read (`google.read`, a warning,
+ * since it is read again) and an end of Google's permission that got no answer (`google.stop`).
  */
-const TROUBLE_LEVEL = { 'clips.follow': 'warning', 'publish.retried': 'warning', 'publish.send': 'error', 'source.find': 'error' } as const
+const TROUBLE_LEVEL = { 'clips.follow': 'warning', 'publish.retried': 'warning', 'publish.send': 'error', 'source.find': 'error', 'google.read': 'warning', 'google.stop': 'error' } as const
 
 export type TroubleSite = keyof typeof TROUBLE_LEVEL
 

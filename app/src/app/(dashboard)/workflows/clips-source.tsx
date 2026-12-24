@@ -29,7 +29,8 @@ import {
   type WordsView,
 } from './editor-actions';
 import { findOwnVideo } from './find-actions';
-import { agreeWithGoogle, readGoogleWay, stopGoogle } from './google-actions';
+import { agreeWithGoogle, stopGoogle } from './google-actions';
+import { readGoogleWayOverHttp } from './google-read';
 import { burnHooks } from './hooks-actions';
 import type { HookLine } from './hooks-model';
 import type { FactsReader } from './publish/account-reads';
@@ -129,7 +130,8 @@ export type ClipsSource = {
 
 /** Where the automatic way is read, started, agreed to and ended (`startFromChannel`, `google-actions.ts`). */
 export type GoogleSource = {
-  readonly read: () => Promise<ActionResult<GoogleView>>;
+  /** read over its own route, never a server action (ADR-169): a read given up through its signal holds nothing */
+  readonly read: (signal?: AbortSignal) => Promise<ActionResult<GoogleView>>;
   readonly start: (installId: string, videoRowId: string, choices: VideoChoices) => Promise<ActionResult<{ jobId: string }>>;
   readonly agree: (videoRowId: string) => Promise<ActionResult<{ url: string }>>;
   readonly stop: (channelId: string) => Promise<ActionResult<GoogleView>>;
@@ -199,7 +201,7 @@ const LIVE: ClipsSource = {
   hooks: { write: (runId, story) => writeHook(runId, story), burn: (runId, lines) => burnHooks(runId, lines) },
   automation: { read: readFullStoryX, save: saveFullStoryX },
   clipsAutomation: { read: readFullClips, save: saveFullClips },
-  google: { read: readGoogleWay, start: startFromChannel, agree: agreeWithGoogle, stop: stopGoogle },
+  google: { read: (signal) => readGoogleWayOverHttp(fetch, signal), start: startFromChannel, agree: agreeWithGoogle, stop: stopGoogle },
   channel: { read: readChannelVideos, picture: (videoRowId) => `/api/channel-videos/${encodeURIComponent(videoRowId)}/picture` },
 };
 
