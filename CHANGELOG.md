@@ -11,6 +11,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **Production runs `2680020f` (2026-12-24, 06:15 UTC), and the reviewer's sample was tried whole on it and on `3de5f354` before it.**
+  Deploys `51510048927` and `51513827673`. In the review workspace two clips runs made three clips each (9 min 14 s and
+  8 min 51 s) and a StoryX run eight stories (9 min 48 s), from a file the server already held; they were looked at
+  quickly, not watched. Customer zero runs media 0.16.0 since 06:07 UTC. Written on production at the owner's word: the
+  sample on the review workspace's install, two failed runs deleted from its history, and five published drafts emptied
+  (`CL-289`).
+- **Four parts for the 29 countries and for Google Takeout, built and called by nothing (ADR-215, `PRD-69`).** An archive
+  reader (`lib/archive/`) lists a zip from its last bytes and gives one file of it as a checked stream, in a browser and in
+  a Worker. `uwu_media/far_archive.py` brings one video out of a far archive by its own byte range. `lib/google-portability/`
+  is the adapter of Google's Data Portability API, with a stand-in that plays whole sequences. `lib/portability/` keeps a
+  person's export grant and its exports (migration `0049`, not applied) and says what comes next. No page, route or run
+  uses any of them, and their ways are still marked "Soon".
 - **The Deploy builds the Worker once and checks it on six runners side by side (ADR-213; not yet run).** Five jobs:
   plan, the gates beside the build, the UI checks in six shares, then the deploy of the same Worker by its artifact id.
   About 17 to 18 minutes are expected against 56. The UI checks can be run one share at a time (`UI_CHECK_ONLY` with
@@ -58,6 +70,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **Two sentences that were not true of a video without a presenter, or of a StoryX start (`BUG-95` → `CL-286`; not
   deployed).** "Customise" says that a clip is framed on its scene when there is nobody to follow, and a start refused
   behind a run of the same video no longer speaks of clips.
+- **The automation's watch asks YouTube nothing while no automatic run can start (`W-299` → `CL-287`, ADR-214; not
+  deployed).** Since the owner-file change the conductor stops every automatic job before it starts, yet the minute
+  still listed each watched channel every six hours and asked again about its videos that were not public yet.
+  `planAutomation` now reads no automation, channel or video then; the jobs made before still come due and end with
+  their reason.
+- **A channel's name, handle and picture are read again a day inside the promise (`W-300` → `CL-288`, ADR-214; not
+  deployed).** The privacy page says "at least every 15 days"; the read was due once 15 days had passed. It is due
+  after 14 (`IDENTITY_DUE_AFTER_MS`), and the page and its test still read the promise (`IDENTITY_EVERY_MS`).
+- **Connecting a YouTube channel asks Google for its own two permissions only (ADR-215; not deployed).** The consent
+  address no longer carries `include_granted_scopes`, so a token never gathers what the person granted elsewhere.
 - **A sample whose file has left the server is no longer offered (`BUG-94` → `CL-285`; not deployed).** The field said it
   was gone and went on showing it, ready to press. It now stands empty under that sentence and asks for a file.
 - **A published draft keeps no words of its own (`PRD-65` → `CL-284`; not deployed).** It is emptied like one set aside:

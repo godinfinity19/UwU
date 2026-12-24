@@ -41,7 +41,7 @@ import type { Database } from '@/types/db'
  */
 
 type Tables = Database['public']['Tables']
-type RotatableTable = 'org_secrets' | 'engine_connections' | 'publishing_accounts' | 'source_channels'
+type RotatableTable = 'org_secrets' | 'engine_connections' | 'publishing_accounts' | 'source_channels' | 'portability_grants' | 'portability_exports'
 
 /** a column of `T` whose NAME says it holds ciphertext — so a typo here is a type error */
 type CiphertextColumn<T extends RotatableTable> = Extract<keyof Tables[T]['Row'], `${string}_ciphertext`>
@@ -76,6 +76,9 @@ export const ROTATION_TARGETS: readonly RotationTarget[] = [
   { table: 'publishing_accounts', columns: ['token_ciphertext', 'refresh_ciphertext'] },
   // the secret YouTube's hub signs a source channel's notifications with (0028); null until the watch subscribes
   { table: 'source_channels', columns: ['websub_secret_ciphertext'] },
+  // a grant to export videos from Google, and a finished export's signed addresses (0049)
+  { table: 'portability_grants', columns: ['token_ciphertext', 'refresh_ciphertext'] },
+  { table: 'portability_exports', columns: ['addresses_ciphertext'] },
 ]
 
 export type RotationFailure = {
@@ -222,6 +225,14 @@ async function writeResealed(
     }
     case 'source_channels': {
       const { error } = await db.from('source_channels').update(pickColumns(target.columns, resealed)).eq('id', id)
+      return error?.message ?? null
+    }
+    case 'portability_grants': {
+      const { error } = await db.from('portability_grants').update(pickColumns(target.columns, resealed)).eq('id', id)
+      return error?.message ?? null
+    }
+    case 'portability_exports': {
+      const { error } = await db.from('portability_exports').update(pickColumns(target.columns, resealed)).eq('id', id)
       return error?.message ?? null
     }
   }

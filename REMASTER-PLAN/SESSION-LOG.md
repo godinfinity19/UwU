@@ -18228,3 +18228,99 @@ entries:
       gh run list, summed per run; ADR-128 for the allowance.
 ```
 
+## 2026-12-24 · leader with subagents · the trial in the review workspace, and the calls nobody starts
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The reviewer's sample ran from one press to three finished clips in 554 seconds, on production.
+    why: >-
+      The reply to Google tells the reviewer how long a run on the sample takes, and the same video had failed at the
+      framing stage the day before (BUG-90).
+    evidence: >-
+      Engine run 250 in the review workspace, 05:23:56 to 05:33:10 UTC: hear 52 s, fetch 27 s, frame 33 s, render 312 s,
+      inspect 10 s. Clips of 84, 64 and 58 seconds. The clips were looked at quickly, not watched: the three covers,
+      the first seconds of the first, and the files of the other two opening as video.
+  - kind: decision
+    what: >-
+      While no automatic run can start, the automation's watch asks YouTube nothing; and a channel's identity is read
+      a day before the 15 days the privacy page promises.
+    why: >-
+      Two readers checked the reply to Google against the code, sentence by sentence. They found the watch still
+      listing channels whose runs the conductor refuses, and a promise the code met only to the minute.
+    evidence: >-
+      ADR-214; workflow run wf_ff52af3a-a87 (48 sentences against the code, 48 items against the pages);
+      watch.test.ts and identity.test.ts, three tests red before the change.
+```
+
+## 2026-12-24 · leader with subagents · the four parts behind the lock
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The ways for the 29 countries and for Google Takeout are built as four parts with one door each, called by
+      nothing, while Google's YouTube review is open.
+    why: >-
+      Their scope cannot be submitted before the review closes, and a reviewer must see nothing unfinished. Parts that
+      know nothing of each other could be built at once and reviewed by another model each.
+    evidence: >-
+      ADR-215; branches claude/archive-reader, claude/far-archive, claude/portability-api and claude/exports-store,
+      joined on claude/parts-behind-the-lock; workflow run wf_ec6f9bea-aed (ten agents, none failed).
+  - kind: mistake
+    what: >-
+      Two builders reported that every guard they broke turned a test red. The reviewers broke others and found 18 of 45
+      and 18 of 68 that did not, with three real faults behind them.
+    why: >-
+      Each builder tried the list it had written itself, so the list proved only itself.
+    evidence: >-
+      ISSUES ME-333; commits 55512d9f, ff38a4d5, 37f31f16 and b8aa9368.
+  - kind: mistake
+    what: >-
+      The export door read only a grant's newest export, which hid a finished one that still served older videos.
+    why: >-
+      Every test of the rule handed it one record, and which record answers depends on the video.
+    evidence: >-
+      ISSUES ME-334; commit 7570cdc3.
+  - kind: measurement
+    what: >-
+      A Worker's DecompressionStream took in a whole 40 MB video after one read of its output.
+    why: >-
+      It has no backpressure in workerd, and an isolate has 128 MB, so the reader feeds it 16 KB at a time.
+    evidence: >-
+      ISSUES §3; app/src/lib/archive/unpack.ts; wrangler dev --local, compatibility date 2025-03-25.
+```
+
+## 2026-12-24 · leader with subagents · the letter to Google settled line by line, and both servers on 0.16.0
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Every sentence of the reply to Google was checked by two readers who had not written it, one against the code and
+      one against the pages, and reworded where it was true only in part.
+    why: >-
+      Google's reviewer compares the letter with the product and the privacy page. The writer of a sentence reads what it
+      meant; fourteen of forty-eight needed another word, and three places of the privacy page say less than the code does.
+    evidence: >-
+      Workflow run wf_ff52af3a-a87; docs/plans/2026-12-20-youtube-google-package.md, "What each line stands on";
+      ISSUES PRD-70.
+  - kind: measurement
+    what: >-
+      The reviewer's sample on production took 9 min 14 s and 8 min 51 s for three clips, and 9 min 48 s for eight stories.
+    why: >-
+      The letter tells the reviewer how long to wait, and the render is five to six of those minutes.
+    evidence: >-
+      Engine runs 250, 320 and 375 in the review workspace. The clips and stories were looked at quickly, not watched, at
+      the owner's word of 05:34 UTC.
+  - kind: decision
+    what: >-
+      Customer zero took media 0.16.0 only after the same files had ended three runs on the review server.
+    why: >-
+      Both stacks stand on one machine and build one image tag, so the proof on one is the proof of the program on the
+      other; what differs is the engine's database, which was copied first.
+    evidence: >-
+      Backup zero-before-d33823fa-20261224-060614 (integrity ok, row counts the same); check.sh clean, 128 of 128 nodes;
+      113 tests green inside the installed image.
+```

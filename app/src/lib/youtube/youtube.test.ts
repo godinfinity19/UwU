@@ -68,6 +68,16 @@ describe('googleAuthorizeUrl', () => {
   });
 });
 
+describe('googleAuthorizeUrl beside the Data Portability consent', () => {
+  // Google adds what `include_granted_scopes` names to what the project was granted before, and refuses the request
+  // once a Data Portability scope is among it
+  it('carries exactly youtube.upload and youtube.readonly, and asks Google to add no earlier grant', () => {
+    const url = new URL(googleAuthorizeUrl({ clientId: APP.clientId, redirectUri: 'https://dashboard.example.com/auth/youtube/callback', state: 's'.repeat(43), challenge: 'c'.repeat(43) }));
+    expect(url.searchParams.getAll('scope')).toEqual(['https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly']);
+    expect(url.searchParams.has('include_granted_scopes')).toBe(false);
+  });
+});
+
 describe('googleErrorOf', () => {
   it('reads an ended grant as expired, a quota as a limit, and a refused scope as a permission', () => {
     expect(googleErrorOf(400, JSON.stringify({ error: 'invalid_grant', error_description: 'Token has been expired or revoked.' }))).toEqual({ kind: 'expired', detail: 'Token has been expired or revoked.' });
