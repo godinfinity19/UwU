@@ -377,11 +377,9 @@ class Intake:
         """A file handed over will not come, for the plain `word`: its workflow is woken with it, and its run ends with it
         (`patience`). A workflow that has not come to its wait yet is told as it does (`out_of_time`)."""
         about = self._change(run_id, lost=word)
-        if not about.get('resumeUrl') or about.get('woken'):
-            return
-        self._change(run_id, woken=True)
-        self._call(run_id, str(about['resumeUrl']), {'runId': run_id, 'step': STEP, 'outcome': 'failed', 'ended': False,
-                                                     'error': word, 'findings': {}})
+        if about.get('resumeUrl'):
+            self._call(run_id, str(about['resumeUrl']), {'runId': run_id, 'step': STEP, 'outcome': 'failed', 'ended': False,
+                                                         'error': word, 'findings': {}})
 
     def _change(self, run_id: str, **said: object) -> dict[str, object]:
         folder = self._folder(run_id)

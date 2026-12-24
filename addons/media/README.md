@@ -80,6 +80,7 @@ POST /v1/runs   { "kind": "check", "run": { "id", "workflowId", "workflowName", 
                                                    "seconds": 30-240 }, "stepped": true }
                 { "kind": "hooks", ..., "input": { "of": "<an ended stories run's id>", "lines": [{ "n": 1-9, "hook": "…", "destination": "…" }] } }
                 { "kind": "clips", ..., "input": { "source": "owner-file", "ready": "<a video's id>", ... }, "stepped": true }
+                { "kind": "clips", ..., "input": { "source": "owner-file", "export": { "url", "pass" }, ... }, "stepped": true }
   202  { "runId", "status", "stages": ["tools", ...] }      the same run id again answers 200 and starts nothing
   410  { "error": "no-sample" }                             the ready sample a start names is not kept here: nothing is started
 POST /v1/runs/<id>/steps/<stage>  { "resumeUrl", "try": 1-6, "last": true | false }
@@ -151,6 +152,16 @@ as it was: it is written over itself, and the last one of a file is taken when i
 **The file and a restart.** A run's file goes when the run ends, however it ends. The whole file of a run a restart cut short
 goes at that restart (since 0.16.0), once the run's end is noted; a file whose run is not known to be over stays, and wakes
 its wait if nothing has. A file never finished goes after two days (`UNFINISHED_SECONDS`).
+
+**A file Google hands over (since 0.17.0).** A start whose input holds `"export": { "url", "pass" }`, beside
+`"source": "owner-file"`, needs no upload either. The service asks that https address, the control plane's gateway, where
+the one video lies (a form of `pass` and `shape=file`), and fetches those bytes alone from Google's storage
+(`handover.py`, `far_archive.py`), from the moment the run is taken. Only the pass is in the start, since the engine keeps
+what a start held: the archive's signed address is asked for, held in memory and written nowhere. How much is in is read at
+`GET /v1/intake/<id>` as an upload's is, `File sent` wakes with `done` once the file is whole, and a stretch sent for such a
+run is answered `409 conflict`. A fetch is given up after 6600 s (`FETCH_SECONDS`), ten minutes before its workflow stops
+waiting. One that fails wakes `File sent` with `failed` and its word, and the run ends as `receive: <word>`. A restart starts
+no fetch again: its run is over, as every run a restart cut short is.
 
 **A ready sample (since 0.16.0).** A start whose input names one (`"ready": "<video id>"`, beside `"source": "owner-file"`)
 needs no upload: the run is given the sample as its whole file before it is taken, by a hard link, so nothing is copied and
