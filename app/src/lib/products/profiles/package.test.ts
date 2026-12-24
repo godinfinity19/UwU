@@ -33,6 +33,11 @@ describe('the portable package', () => {
     expect(portablePackage(SOURCE, document).files[SETUP_FILE]).toEqual({ connections: [{ type: 'key', name: 'Your key', nodes: ['One', 'Two'] }] });
   });
 
+  it('leaves a credential it cannot read where it is, for the scan to refuse, and never drops it unsaid', () => {
+    const document = { ...SOURCE.document, nodes: [{ ...SOURCE.document.nodes[0]!, credentials: { key: 'k-1' } }] };
+    expect(portablePackage(SOURCE, document).files).toMatchObject({ 'steps.json': { nodes: [{ credentials: { key: 'k-1' } }] } });
+  });
+
   it('leaves the engine’s own webhook id out', () => {
     const document = { ...SOURCE.document, nodes: SOURCE.document.nodes.map((node) => ({ ...node, webhookId: 'w-1' })) };
     expect(JSON.stringify(portablePackage(SOURCE, document))).not.toContain('w-1');

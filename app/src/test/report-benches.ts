@@ -89,7 +89,13 @@ export async function managedBench(vault = functionWorld()) {
     journal: kept,
     destination: companys,
   }
-  const copy: Side = { ...company, journal: memoryJournal(), destination: own }
+  // ready to run at any time, so that turning to it would show
+  const copy: Side = {
+    dayDue: async () => DUE.day,
+    leave: async () => ({ org: ORG_A, release: artifact.release, through: [] }),
+    journal: memoryJournal(),
+    destination: own,
+  }
   return {
     identity,
     /** what the managed build must never use, though it stands beside it */

@@ -34,6 +34,7 @@ export const PLANTED = {
     'a long random text': noise(44, 11),
     'a long random text with a dash in it': joined('-', noise(21, 11), noise(21, 13)),
     'a long random number': 'a9f3'.repeat(12),
+    'a long random text in small letters': noise(40, 17).toLowerCase(),
   },
   credentialIds: { 'the id an engine stores a credential under': `uwuPlanted${'Key'}001` },
   hosts: {
@@ -41,6 +42,7 @@ export const PLANTED = {
     'an address inside a network': joined('', 'http://10.20.', '30.40:5678/'),
     'a bare address': joined('.', '10', '20', '30', '40'),
     'a bare host': joined('.', 'gateway', 'example', 'internal'),
+    'a mailbox': joined('@', 'someone', 'example.com'),
     'a host under another scheme': joined('', 'postgres://', 'db.example.net/main'),
     'a host only a run would know': joined('', 'https://{{ $json.', 'host }}/v1'),
   },

@@ -17,13 +17,13 @@ const PATTERNS: readonly (readonly [FindingKind, RegExp])[] = [
   ['credential', /\b(?:sk|pk|rk)[-_][\w-]{16,}|\bgh[pousr]_\w{20,}|\bgithub_pat_\w{20,}|\bxox[abprs]-[\w-]{10,}|\bAKIA[0-9A-Z]{16}|\bAIza[\w-]{30,}/],
   ['credential', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
   ['credential', /(?:pass(?:word|wd|phrase)?|secret|token|api[-_ ]?key|authorization)["']?\s*[:=]\s*["']?[^\s"'`{}$(),;]{8,}(?=["'`\s,.;]|$)/i],
-  // long and random: letters of both cases with digits, or a long number in hex
+  // long and random: letters of both cases with digits, or one unbroken run of letters and digits
   ['credential', /(?<![\w+/-])(?=[\w+/-]*[A-Z])(?=[\w+/-]*[a-z])(?=[\w+/-]*\d)[\w+/-]{32,}/],
-  ['credential', /(?<!\w)(?=[a-f]*\d)(?=\d*[a-f])[0-9a-f]{32,}(?!\w)/i],
+  ['credential', /(?<!\w)(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{32,}(?!\w)/i],
   // sixteen letters and digits, as an engine names what it stores
   ['credential-id', /(?<![A-Za-z0-9])(?=[a-z0-9]*[A-Z])(?=[A-Z0-9]*[a-z])(?=[A-Za-z]*\d)[A-Za-z0-9]{16}(?![A-Za-z0-9])/],
   ['private-host', /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.]*\d)/],
-  ['private-host', /\blocalhost\b|(?<![\w.@-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|ai|co|cloud|internal|local|lan)(?![\w-])/i],
+  ['private-host', /\blocalhost\b|(?<![\w.-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|ai|co|cloud|internal|local|lan)(?![\w-])/i],
   ['webhook', /\/webhook(?:-test|-waiting)?\b|\buwu\/[\w-]+/],
   ['run-data', /\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d|\bat \S+ \([^)]*:\d+:\d+\)/],
   ['internal-helper', /\bADR-\d+|\bISSUES\.md\b|\b(?:app|addons|scripts|supabase|runtime|docs)\/[\w./-]+\.(?:tsx?|py|mjs|sql|rs|md|sh|json)\b/],
