@@ -18466,3 +18466,25 @@ entries:
     evidence: >-
       ISSUES PRD-72.
 ```
+
+## 2026-12-24 · leader · the last release of the YouTube work, and two things found while trying it
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Next.js 15.5.31 and React's fix for the page that is drawn twice wait for one small release after 29 December.
+    why: >-
+      None of the eight advisories reaches this deployment, the project takes a release two weeks after it is out, and the
+      framework is not changed while Google's reviewer uses the site.
+    evidence: >-
+      ISSUES SEC-60, W-309; the release page of v15.5.31 and its advisories, read 2026-12-24.
+  - kind: measurement
+    what: >-
+      Dashboard pages are drawn twice in about one load in twenty: React 19.2.0-canary-0bdb9206 loses its place when a
+      script comes late, and react/react#35494 mends it.
+    why: >-
+      Seen in the browser's console while the release was tried; the same error is in the logs of 23 December.
+    evidence: >-
+      On production, in the tester's own browser: 7 of 147 loads with the file as it is, none of 145 with React's fix in it.
+```

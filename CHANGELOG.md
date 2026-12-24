@@ -10,9 +10,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-24, 07:22 UTC).** Production runs `6363dd0c`: every entry below that was on `main` at that
-> commit, whatever "not deployed" beside it still says. Media service 0.16.0 and its workflow run on the review server
-> (04:18 UTC) and on customer zero (06:07 UTC). Migration `0049` is applied nowhere.
+> **What is live (2026-12-24, 09:55 UTC).** Production runs `6637b48a` (Deploy `51557242172`, 17 min 40 s, all jobs
+> green): every entry below that was on `main` at that commit, whatever "not deployed" beside it still says. Media
+> service 0.16.0 and its workflow run on the review server (04:18 UTC) and on customer zero (06:07 UTC); 0.17.0 is in the
+> tree and installed nowhere. Migration `0049` is applied nowhere. Tried after the release: both closed ways say "Soon",
+> the YouTube connection stands, and the sample made three clips in 12 min 6 s (run 853).
 
 ### Added
 - **Production runs `2680020f` (2026-12-24, 06:15 UTC), and the reviewer's sample was tried whole on it and on `3de5f354` before it.**
