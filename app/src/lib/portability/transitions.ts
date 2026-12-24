@@ -23,10 +23,12 @@ export type ExportChange = Partial<Omit<PortabilityExportRow, 'id' | 'org_id' | 
 const TURN_MS = 5 * MINUTE_MS;
 
 /** A worker's turn to call Google. A try is counted here, before its answer: one whose answer was lost was a try. */
-export function taken(call: Call, last: Pick<PortabilityExportRow, 'tries'>, nowMs: number): ExportChange & { readonly held_until: string } {
+export function taken(call: Call, record: Pick<PortabilityExportRow, 'tries' | 'held_until'>, nowMs: number): ExportChange & { readonly held_until: string } {
   const held_until = iso(nowMs + TURN_MS);
-  if (call === 'start') return { held_until, asked_at: iso(nowMs) };
-  return call === 'retry' ? { held_until, tries: last.tries + 1 } : { held_until };
+  // Every answer closes its turn. One still on the row means an ask was never answered: Google may hold its job, which
+  // lacks what was made public since, so that ask's hour stays the one videos are measured against.
+  if (call === 'start') return record.held_until === null ? { held_until, asked_at: iso(nowMs) } : { held_until };
+  return call === 'retry' ? { held_until, tries: record.tries + 1 } : { held_until };
 }
 
 /** Google made a job of it: a first start, which the next export's day is counted from, or a failed one's new try. */
@@ -35,9 +37,14 @@ export function started(last: PortabilityExportRow, jobId: string, nowMs: number
   return last.state === 'asked' ? { ...running, next_start_at: iso(nowMs + BETWEEN_EXPORTS_MS) } : running;
 }
 
-/** Google refused to start one before `againMs`. An instant already past still waits a turn's length. */
+/**
+ * Google refused to start one before `againMs`. Its rule is a day between two, so a later instant, or one that could
+ * not be read, waits a day and no more; an instant already past still waits a turn's length.
+ */
 export function tooSoon(againMs: number, nowMs: number): ExportChange {
-  return { next_start_at: iso(Math.max(againMs, nowMs + TURN_MS)), held_until: null };
+  const latestMs = nowMs + BETWEEN_EXPORTS_MS;
+  const namedMs = Number.isNaN(againMs) ? latestMs : Math.min(againMs, latestMs);
+  return { next_start_at: iso(Math.max(namedMs, nowMs + TURN_MS)), held_until: null };
 }
 
 /** Google said how it is. The addresses themselves are not here: whoever writes the record seals them. */

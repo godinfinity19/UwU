@@ -101,7 +101,7 @@ create trigger trg_set_updated_at
 comment on table public.portability_exports is
   'Each export asked of Google under a grant: its job, how it stands, its tries, when its addresses end and when the next may start. One runs at a time per grant. Signed addresses stored as an AES-256-GCM envelope.';
 comment on column public.portability_exports.asked_at is
-  'When Google was last asked to start it: a video made public later is not in it.';
+  'When Google was asked to start it (the first ask, if one went unanswered): a video made public later is taken not to be in it.';
 comment on column public.portability_exports.next_start_at is
   'Before Google accepted it, when it may be asked to start it; after, when the next export may be asked for.';
 comment on column public.portability_exports.held_until is

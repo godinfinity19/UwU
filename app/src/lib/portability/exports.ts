@@ -50,7 +50,7 @@ export async function takeTurn(orgId: string, grantId: string, { call, last, now
 
 async function addExport(orgId: string, grantId: string, nowMs: number): Promise<PortabilityExportRow | null | Failure> {
   const admin = createSupabaseAdminClient();
-  const values = { org_id: orgId, grant_id: grantId, state: 'asked' as const, tries: 0, next_start_at: iso(nowMs), ...taken('start', { tries: 0 }, nowMs) };
+  const values = { org_id: orgId, grant_id: grantId, state: 'asked' as const, tries: 0, next_start_at: iso(nowMs), ...taken('start', { tries: 0, held_until: null }, nowMs) };
   const { data, error } = await admin.from('portability_exports').insert(values).select('*').maybeSingle();
   if (error?.code === '23505') return null;
   return error ? saveFailed(error) : data;

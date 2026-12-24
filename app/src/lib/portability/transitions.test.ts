@@ -41,11 +41,19 @@ describe('a worker’s turn to call Google', () => {
     const later = at('2026-12-02T12:00:00.000Z');
     expect(taken('ask', RUNNING, later)).toEqual({ held_until: '2026-12-02T12:05:00.000Z' });
     expect(taken('renew', RUNNING, later)).toEqual({ held_until: '2026-12-02T12:05:00.000Z' });
-    expect(taken('start', ROW, later)).toEqual({ held_until: '2026-12-02T12:05:00.000Z', asked_at: '2026-12-02T12:00:00.000Z' });
+    expect(taken('start', { ...ROW, held_until: null }, later)).toEqual({ held_until: '2026-12-02T12:05:00.000Z', asked_at: '2026-12-02T12:00:00.000Z' });
+  });
+
+  it('keeps when Google was first asked if that answer never came, since the job recovered may be that ask’s', () => {
+    // the row still carries the turn of a worker that never wrote what Google said
+    const askedAgain = { ...ROW, ...taken('start', ROW, at('2026-12-01T12:10:00.000Z')) };
+    const recovered = { ...askedAgain, ...started(askedAgain, 'job-of-the-first-ask', at('2026-12-01T12:10:01.000Z')) };
+    expect(recovered.asked_at).toBe(NOON);
+    expect(recovered.held_until).toBeNull();
   });
 
   it('counts a try before Google answers it, so a lost answer is still a try', () => {
-    expect(taken('retry', { tries: 1 }, at(NOON))).toMatchObject({ tries: 2 });
+    expect(taken('retry', { tries: 1, held_until: null }, at(NOON))).toMatchObject({ tries: 2 });
   });
 });
 
@@ -76,6 +84,11 @@ describe('Google says it is too soon', () => {
 
   it('waits five minutes when the instant it named has passed, never asking again at once', () => {
     expect(tooSoon(at('2026-12-01T11:00:00.000Z'), at(NOON))).toEqual({ next_start_at: '2026-12-01T12:05:00.000Z', held_until: null });
+  });
+
+  it('never waits longer than Google’s own 24 hours, whatever instant it was told or could not read', () => {
+    for (const named of [at('2999-01-01T00:00:00.000Z'), Number.NaN])
+      expect(tooSoon(named, at(NOON))).toEqual({ next_start_at: '2026-12-02T12:00:00.000Z', held_until: null });
   });
 });
 

@@ -371,7 +371,7 @@ export type PortabilityExportRow = {
   /** Google's job, and when Google accepted it; a try again is a new job */
   job_id: string | null
   job_at: string | null
-  /** when Google was last asked to start it: a video made public later is not in it */
+  /** when Google was asked to start it (the first ask, if one went unanswered): a video made public later is taken not to be in it */
   asked_at: string
   /** when Google last said how it stands */
   checked_at: string | null
