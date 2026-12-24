@@ -31,6 +31,7 @@ const PROPS: SourceFieldProps = {
   onChannel: none,
   onConnect: none,
   onSampleRemoved: none,
+  onArchive: none,
 };
 
 const file = new File(['bytes'], 'holiday.mp4', { type: 'video/mp4' });
@@ -286,5 +287,34 @@ describe('a way one workspace tries before everyone', () => {
       'en',
     );
     expect(soonCount(tried)).toBeGreaterThan(0);
+  });
+});
+
+describe('the Google Takeout way, once open', () => {
+  const opened = (holds: DoorId, locale: Locale = 'en'): string =>
+    render(
+      <OpenDoors trial={['takeout']}>
+        <Holds holds={holds} shown={holds} view={{ kind: 'idle' }} sample={null} noChannel={false} onShow={none} onFile={none} onArchive={none} onChannel={none} onRemove={none} />
+      </OpenDoors>,
+      locale,
+    );
+
+  it.each(LOCALES)('takes an archive by the field’s own button (%s)', (locale) => {
+    const html = opened('takeout', locale);
+
+    expect(html).toContain(MESSAGES[locale]['lts.field.archive']);
+    expect(html).not.toContain('aria-disabled="true"');
+  });
+
+  it('has a chooser for zip files only, several at once, and only once the way is open', () => {
+    const html = render(
+      <OpenDoors trial={['takeout']}>
+        <SourceField {...PROPS} />
+      </OpenDoors>,
+      'en',
+    );
+
+    expect(markup()).not.toContain('application/zip');
+    expect(html).toMatch(/<input[^>]*accept=".zip,application\/zip"[^>]*multiple/);
   });
 });

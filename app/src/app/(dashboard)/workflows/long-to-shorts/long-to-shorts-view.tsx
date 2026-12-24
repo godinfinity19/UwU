@@ -32,6 +32,7 @@ import { AutomationTab, SettingsTab } from './other-tabs';
 import { Slogan } from './slogan';
 import { focusField, type SourceFieldProps } from './source-field';
 import type { FieldState } from './source-field-model';
+import { TakeoutWindow } from './takeout/takeout-window';
 import { useOneVideo } from './use-one-video';
 
 /**
@@ -120,6 +121,8 @@ export function LongToShortsView({
   const [tourAsked, setTourAsked] = useState(false);
   const [touring, setTouring] = useState(false);
   const [customising, setCustomising] = useState(false);
+  // the zip files of a Takeout export, while their window is open
+  const [archive, setArchive] = useState<readonly File[] | null>(null);
   // the one video being added: which connection it is made on, and what it becomes
   const [chosen, setChosen] = useState<string>(connections[0]?.id ?? '');
   const [mode, setMode] = useState<RunFormat>('clips');
@@ -208,6 +211,7 @@ export function LongToShortsView({
     onChannel: () => setTab('channel'),
     onConnect: () => router.push('/publishing'),
     onSampleRemoved: video.dropSample,
+    onArchive: setArchive,
     // a field mounted afresh after a start is empty
     initial: video.fieldTurn === 0 ? fieldInitial : undefined,
   };
@@ -219,7 +223,7 @@ export function LongToShortsView({
           <WorkflowHeader
             crumbs={{ label: t('lts.crumbs'), parent: { href: '/workflows', label: t('nav.workflows') } }}
             title={t('tpl.content-repost.name')}
-            lede={<Slogan held={touring || details !== null || customising || uploadRun !== null || video.alreadyRunning !== null} />}
+            lede={<Slogan held={touring || details !== null || customising || archive !== null || uploadRun !== null || video.alreadyRunning !== null} />}
             tile={<PlatformTile size={80} pauseLabel={t('lts.platforms.pause')} playLabel={t('lts.platforms.play')} />}
             art={<HeroArt className="w-full" />}
           >
@@ -282,6 +286,7 @@ export function LongToShortsView({
         {customising ? (
           <CustomiseWindow format={mode} draft={video.draft} onChange={video.change} accounts={video.accounts} onClose={() => setCustomising(false)} />
         ) : null}
+        {archive ? <TakeoutWindow {...video.pull} files={archive} onClose={() => setArchive(null)} /> : null}
         <Tour open={touring} steps={tourSteps} onClose={() => setTouring(false)} />
       </RevealGroup>
     </PlatformTheme>

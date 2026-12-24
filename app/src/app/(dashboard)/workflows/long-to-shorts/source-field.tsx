@@ -35,6 +35,7 @@ import {
   type Find,
   type Made,
 } from './source-field-model';
+import { ArchiveInput, areArchives, OpenTakeout } from './takeout/field-face';
 import { ArchiveIcon, CloudIcon, ComputerIcon, PhoneIcon } from './source-icons';
 import { mayTurn, nextFace, restsOnChoice, type TurnState } from './way-picker-model';
 
@@ -107,6 +108,8 @@ export type SourceFieldProps = {
   readonly onChannel: () => void;
   readonly onConnect: () => void;
   readonly onSampleRemoved: () => void;
+  /** the zip files of a Google Takeout export, chosen or dropped, where that way is open */
+  readonly onArchive: (files: File[]) => void;
   /** the design preview only: the state to open on */
   readonly initial?: FieldState;
 };
@@ -125,6 +128,8 @@ export function SourceField(props: SourceFieldProps) {
 
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const archives = useRef<HTMLInputElement>(null);
+  const isOpen = useDoorOpen();
   const list = useRef<HTMLDivElement>(null);
   const search = useRef<AbortController | null>(null);
 
@@ -157,7 +162,7 @@ export function SourceField(props: SourceFieldProps) {
   const turnState: TurnState = { touched: held !== null || choice !== null || open, focused, hovered, onScreen, moving };
   const turning = mayTurn(turnState);
   const shown: DoorId = open ? (held ?? choice ?? ways[at] ?? resting) : restsOnChoice(turnState) ? resting : (ways[at] ?? resting);
-  const takes = !noChannel && takesFile(resting);
+  const takes = !noChannel && (takesFile(resting) || (resting === 'takeout' && isOpen('takeout')));
 
   // one beat of the page's clock, at most one turn; a beat that passes while the face holds is not made up later
   const beat = useRef(current);
@@ -259,6 +264,18 @@ export function SourceField(props: SourceFieldProps) {
     input.current?.click();
   };
 
+  const openArchives = (): void => {
+    setChoice('takeout');
+    setOpen(false);
+    archives.current?.click();
+  };
+  const takeArchives = (files: File[]): void => {
+    release();
+    setChoice('takeout');
+    setOpen(false);
+    props.onArchive(files);
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
     const step = (by: number): void => {
       event.preventDefault();
@@ -290,14 +307,21 @@ export function SourceField(props: SourceFieldProps) {
   const onDrop = (event: DragEvent<HTMLDivElement>): void => {
     event.preventDefault();
     setDragging(false);
-    const file = event.dataTransfer.files[0];
-    if (file && takes) take(file);
+    const files = Array.from(event.dataTransfer.files);
+    const [file] = files;
+    if (!file || noChannel) return;
+    // on its own face the way takes whatever is dropped, and says why it cannot be read
+    if (isOpen('takeout') && (resting === 'takeout' || areArchives(files))) takeArchives(files);
+    else if (takes) take(file);
   };
 
   const holds: Held = view.kind === 'idle' ? (choice ?? 'idle') : view.kind === 'refused' ? 'upload' : 'video';
   const ready = view.kind === 'found' || view.kind === 'sample';
-  const words = sentenceOf({ state: view, failure, inside, noChannel, made });
-  const control = controlOf({ state: view, noChannel, cured: cure !== undefined && cure !== null && cure !== false });
+  const archive = holds === 'takeout' && isOpen('takeout');
+  const words = sentenceOf({ state: view, failure, inside, noChannel, made, archive });
+  const control = controlOf({ state: view, noChannel, cured: cure !== undefined && cure !== null && cure !== false, archive });
+  // a cure can be a whole paragraph, and the way to Google Takeout is a long button: on a narrow field they stack
+  const stacks = control === 'cure' || control === 'takeout';
 
   return (
     // the drop is taken on the whole of it: a file let go over the sentence or the button would open in place of the page
@@ -314,8 +338,7 @@ export function SourceField(props: SourceFieldProps) {
       <div
         className={cn(
           'flex min-h-[80px] [@container(min-width:520px)]:min-h-[56px]',
-          // a cure can be a whole paragraph: on a narrow field it stacks under the sentence
-          control === 'cure'
+          stacks
             ? 'flex-col items-start justify-center gap-1 [@container(min-width:520px)]:flex-row [@container(min-width:520px)]:items-center [@container(min-width:520px)]:justify-between [@container(min-width:520px)]:gap-3'
             : 'items-center justify-between gap-3',
         )}
@@ -327,6 +350,8 @@ export function SourceField(props: SourceFieldProps) {
           <div className={control === 'cure' ? 'min-w-0 max-w-full [@container(min-width:520px)]:max-w-[50%]' : 'shrink-0'}>
             {control === 'cure' ? (
               cure
+            ) : control === 'takeout' ? (
+              <OpenTakeout />
             ) : (
               <Button type="button" variant="paper" size="sm" onClick={control === 'customise' ? props.onCustomise : props.onConnect}>
                 {t(control === 'customise' ? 'lts.customise' : 'lts.field.connect')}
@@ -398,6 +423,7 @@ export function SourceField(props: SourceFieldProps) {
                     noChannel={noChannel}
                     onShow={show}
                     onFile={openFiles}
+                    onArchive={openArchives}
                     onChannel={props.onChannel}
                     onRemove={view.kind === 'sample' ? props.onSampleRemoved : release}
                   />
@@ -418,6 +444,7 @@ export function SourceField(props: SourceFieldProps) {
                 if (file && !noChannel) take(file);
               }}
             />
+            {isOpen('takeout') ? <ArchiveInput ref={archives} onFiles={(files) => !noChannel && takeArchives(files)} /> : null}
           </div>
 
           <motion.div
@@ -569,6 +596,7 @@ export function Holds({
   noChannel,
   onShow,
   onFile,
+  onArchive,
   onChannel,
   onRemove,
 }: {
@@ -579,13 +607,14 @@ export function Holds({
   noChannel: boolean;
   onShow: () => void;
   onFile: () => void;
+  onArchive: () => void;
   onChannel: () => void;
   onRemove: () => void;
 }) {
   if (holds === 'idle') return <Faces shown={shown} onPress={shown === 'upload' && !noChannel ? onFile : onShow} />;
   if (holds === 'video') return <Video view={view} sample={sample} onRemove={onRemove} />;
   if (holds === 'cloud-folder') return <CloudRow />;
-  return <WayRow way={holds} noChannel={noChannel} onPress={holds === 'automatic' ? onChannel : onFile} />;
+  return <WayRow way={holds} noChannel={noChannel} onPress={holds === 'automatic' ? onChannel : holds === 'takeout' ? onArchive : onFile} />;
 }
 
 /** The faces that roll until a way is chosen. A pointer's shortcut: a keyboard and a screen reader use the chooser. */

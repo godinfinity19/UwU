@@ -254,3 +254,20 @@ describe('the control beside the sentence', () => {
     expect(controlOf({ state: IDLE, noChannel: true, cured: false })).toBe('connect');
   });
 });
+
+describe('the Takeout face at rest', () => {
+  const base = { state: IDLE, failure: null, inside: false, noChannel: false, made: { format: 'clips', count: 5 }, archive: true } as const;
+  const control = { state: IDLE, noChannel: false, cured: false, archive: true } as const;
+
+  it('says the clicks left in Google Takeout, beside the button that opens it', () => {
+    expect(sentenceOf(base)).toEqual({ key: 'lts.field.takeoutSteps', failed: false });
+    expect(controlOf(control)).toBe('takeout');
+  });
+
+  it('asks for a channel first, and says a refused start before anything', () => {
+    expect(sentenceOf({ ...base, noChannel: true }).key).toBe('lts.field.noChannel');
+    expect(controlOf({ ...control, noChannel: true })).toBe('connect');
+    expect(sentenceOf({ ...base, failure: fail('err.saveFailed', { detail: 'full' }) }).failed).toBe(true);
+    expect(controlOf({ ...control, cured: true })).toBe('cure');
+  });
+});

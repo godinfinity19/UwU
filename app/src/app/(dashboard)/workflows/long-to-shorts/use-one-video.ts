@@ -157,6 +157,8 @@ export function useOneVideo({ connections, chosen, mode }: { connections: readon
     /** there is something to start on and it cannot start yet: the accounts are being read, or a start is on its way */
     busy: ready !== null && !canProcess(true, accounts, starting),
     process,
+    /** what the runs pulled from an archive are started with: the field's own install and choices */
+    pull: { installId: install?.id ?? null, choices: videoChoices(draft), canStart: canProcess(true, accounts, false) },
     /** the title of a video that already has a run, while the person is asked whether to start another; null otherwise */
     alreadyRunning: question?.title ?? null,
     startAnyway,
