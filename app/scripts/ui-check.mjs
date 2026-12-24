@@ -88,7 +88,7 @@ import { chromium } from 'playwright-core';
 
 import { PREVIEW_PAGE_IDS } from '../src/app/design-preview/[page]/pages.ts';
 import { MESSAGES } from '../src/lib/messages.ts';
-import TAKEOUT_FILES from '../src/app/design-preview/[page]/takeout-files.json' with { type: 'json' };
+import { TAKEOUT_FILES } from '../src/app/design-preview/[page]/takeout-files.ts';
 import { videoBytes, zipOf } from '../src/test/zip-builder.ts';
 import { SITE_PAGES } from '../src/lib/site-paths.ts';
 
@@ -404,7 +404,7 @@ const PUBLISH_FACES = [
   { face: 'the sending', inside: (/** @type {'en' | 'ar'} */ l) => [publishHere(), nextStep(l), nextStep(l), publishAll()] },
 ];
 const zipFile = (/** @type {string} */ name, /** @type {Buffer} */ buffer) => ({ name, mimeType: 'application/zip', buffer });
-/** An archive of the sizes the preview's channel holds (`takeout-files.json`), packed as Google packs one. */
+/** An archive of the sizes the preview's channel holds (`takeout-files.ts`), packed as Google packs one. */
 async function takeoutArchive() {
   const source = zipOf(Object.values(TAKEOUT_FILES).map(({ name, size }) => ({ name: `Takeout/YouTube and YouTube Music/videos/${name}`, bytes: videoBytes(size), deflate: true })));
   return [zipFile('takeout-20261222T101010Z-001.zip', Buffer.from(await source.read(0, source.length)))];

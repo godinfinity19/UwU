@@ -3,13 +3,13 @@ import { fail, ok } from '@/lib/action-result';
 import type { ChannelVideo } from '@/lib/templates/content-repost/find';
 import { FIXTURE_YOUTUBE_ACCOUNT } from '@/lib/workspace/fixtures';
 
-import FILES from './takeout-files.json';
+import { TAKEOUT_FILES as FILES } from './takeout-files';
 
 /**
  * ── The Google Takeout way, answered by the preview ──────────────────────────
  *
  * The window reads a real archive in the browser; only the server is played. The channel holds videos of the very
- * sizes `takeout-files.json` names, which the UI gate packs into the archive it chooses (`scripts/ui-check.mjs`).
+ * sizes `takeout-files.ts` names, which the UI gate packs into the archive it chooses (`scripts/ui-check.mjs`).
  * How the pull goes follows `?field=`: on its way (the preview never sends a byte), paused, or over.
  */
 
