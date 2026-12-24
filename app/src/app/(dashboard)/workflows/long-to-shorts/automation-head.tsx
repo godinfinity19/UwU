@@ -13,7 +13,7 @@ import { ChannelIdentity } from '@/components/ui/ChannelIdentity';
 import { Icon } from '@/components/ui/Icon';
 import { StatusPill, type Tone } from '@/components/ui/Pill';
 import { PlatformLogo } from '@/components/ui/PlatformLogo';
-import { DoorSoonBadge } from '@/components/ui/SoonBadge';
+import { AutomationSoonBadge } from '@/components/ui/SoonBadge';
 import { Switch } from '@/components/ui/Switch';
 
 const PILL: Record<AutomationStanding, { readonly tone: Tone; readonly words: MessageKey }> = {
@@ -86,7 +86,7 @@ export function AutomationHead({
                 <span className="min-w-0 flex-1 truncate text-body text-ink-600">{PLATFORM_REGISTRY.youtube.name}</span>
               </>
             )}
-            <DoorSoonBadge id="automatic" />
+            <AutomationSoonBadge />
           </div>
         ) : (
           // the channel as the band drew it, a control: it opens the window where the channel is chosen
@@ -108,7 +108,7 @@ export function AutomationHead({
                 </span>
               </>
             )}
-            <DoorSoonBadge id="automatic" />
+            <AutomationSoonBadge />
             <Icon name="settings" size={15} className="shrink-0 text-ink-500" />
             <span className="sr-only">{t('auto.fsx.settings')}</span>
           </button>

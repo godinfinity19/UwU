@@ -6,6 +6,7 @@ import { MESSAGES } from '@/lib/messages';
 import { PrefsProvider } from '@/lib/prefs';
 import { automationStanding } from '@/lib/templates/content-repost/automatic';
 import type * as Doors from '@/lib/templates/content-repost/doors';
+import { OpenDoors } from '@/lib/templates/content-repost/open-doors';
 
 import { AutomationHead } from './automation-head';
 
@@ -19,21 +20,23 @@ vi.mock('@/lib/templates/content-repost/doors', async (original) => {
 const en = MESSAGES.en;
 const channel = { id: 'channel', name: 'Nile Kitchen', handle: '@nilekitchen', picture: null, link: null };
 
-function markup(props: Partial<ComponentProps<typeof AutomationHead>>): string {
+function markup(props: Partial<ComponentProps<typeof AutomationHead>>, trial: readonly Doors.DoorId[] = []): string {
   return renderToStaticMarkup(
     <PrefsProvider>
-      <AutomationHead
-        label="Turn it on"
-        standing="locked"
-        busy={false}
-        sources={1}
-        channel={channel}
-        problem={null}
-        onToggle={() => {}}
-        onOpen={() => {}}
-        onChannelVideos={() => {}}
-        {...props}
-      />
+      <OpenDoors trial={trial}>
+        <AutomationHead
+          label="Turn it on"
+          standing="locked"
+          busy={false}
+          sources={1}
+          channel={channel}
+          problem={null}
+          onToggle={() => {}}
+          onOpen={() => {}}
+          onChannelVideos={() => {}}
+          {...props}
+        />
+      </OpenDoors>
     </PrefsProvider>,
   );
 }
@@ -48,6 +51,11 @@ beforeEach(() => {
 });
 
 describe('an automation while the automatic way is shut', () => {
+  it('keeps its Soon in a workspace that tries the way: a video is picked there by hand, none comes in by itself', () => {
+    expect(markup({ standing: automationStanding(false) }, ['automatic'])).toContain(en['cap.soon']);
+    expect(markup({ standing: automationStanding(true) }, ['automatic'])).toContain(en['cap.soon']);
+  });
+
   it('is locked when it is off: nothing to switch, the source marked Soon and not a button', () => {
     const html = markup({ standing: automationStanding(false) });
 
