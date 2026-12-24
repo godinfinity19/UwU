@@ -115,6 +115,19 @@ describe('a delivery whose answer never came', () => {
     expect(destination.taken).toHaveLength(1);
   });
 
+  it('is given its whole time to send again, however long the search for it took', async () => {
+    destination.mood = 'never-sees';
+    await run();
+    destination.mood = 'takes';
+    const heard: unknown[] = [];
+    destination.beforeAnswer = async () => {
+      destination.beforeAnswer = async () => void heard.push(await run());
+      now += SENDING_LEASE_MS;
+    };
+    expect(await run()).toMatchObject({ kind: 'delivered', repeat: false });
+    expect(heard).toEqual([{ kind: 'busy' }]);
+  });
+
   it('left by a sender that died is waited for while it could still be sending, then looked for', async () => {
     destination.mood = 'sender-dies';
     await expect(run()).rejects.toThrow('the sender died');

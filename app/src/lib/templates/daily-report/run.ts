@@ -110,7 +110,8 @@ async function send({ run, report }: Prepared, tools: ReportTools): Promise<Repo
 
 /** Sends again what the destination certainly does not hold, unless another run took it up first. */
 async function sendAgain(held: ReportRun, prepared: Prepared, tools: ReportTools): Promise<ReportOutcome> {
-  const run: ReportRun = { ...prepared.run, revision: held.revision + 1 };
+  // the search before it may have been slow, and the lease of this send begins with the send
+  const run: ReportRun = { ...prepared.run, revision: held.revision + 1, movedAt: tools.clock() };
   return (await tools.journal.replace(held, run)) ? send({ ...prepared, run }, tools) : { kind: 'busy' };
 }
 
