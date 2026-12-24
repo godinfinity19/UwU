@@ -534,4 +534,17 @@ late=$("${P[@]}" -v VERBOSITY=sqlstate -c "$S $(install "$(node -e "console.log(
 wait
 expect "X an install decided before a removal" "$late" "stale"
 
+# Y: twenty releases issued for one server at once (0053, W-221), as Rust Ops takes their numbers. The first holds its
+# transaction open while nineteen others arrive: each waits for it, and each is given a number of its own. Without the
+# allocation's lock the nineteen read the same last number and failed on its key, where each has a release to sign.
+s=$(server)
+reserve="$O select verdict || ' ' || sequence from public.ops_release_reserve('$s', 1)"
+"${P[@]}" -c "begin; $reserve; select pg_sleep(1.5); commit;" >"$WORK/y.0" &
+sleep 0.4
+for i in $(seq 1 19); do "${P[@]}" -c "$reserve" >"$WORK/y.$i" 2>&1 & done
+wait
+expect "Y twenty releases issued at once" \
+  "$(cat "$WORK"/y.* | grep -c '^reserved ') reserved, $(cat "$WORK"/y.* | grep '^reserved ' | sort -u | wc -l) numbers, $("${P[@]}" -c "select max(sequence) from public.ops_releases where server_id = '$s'") the last" \
+  "20 reserved, 20 numbers, 20 the last"
+
 exit "$failed"

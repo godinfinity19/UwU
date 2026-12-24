@@ -271,6 +271,10 @@ describe('who holds the journal', () => {
       'ops_move_by',
       'ops_reclaim',
       'ops_reinstall_found',
+      'ops_release_keep',
+      'ops_release_newest',
+      'ops_release_report',
+      'ops_release_reserve',
       'ops_report',
       'ops_reserve',
       'ops_resume',
@@ -279,6 +283,7 @@ describe('who holds the journal', () => {
       'ops_signed_in_lately',
       'ops_start_close',
       'ops_start_open',
+      'ops_takes_releases',
     ])
     expect(doors.rows.filter((d) => d.anon || d.signed_in)).toEqual([])
   })
@@ -356,6 +361,8 @@ describe('who holds the journal', () => {
       'ops_host_seen',
       'ops_move',
       'ops_reclaim',
+      'ops_release_keep',
+      'ops_release_reserve',
       'ops_reserve',
       'ops_settle',
     ])
@@ -374,6 +381,8 @@ describe('who holds the journal', () => {
       'ops_agents_unclaimed',
       'ops_dispatch_once',
       'ops_reinstall_found',
+      'ops_release_newest',
+      'ops_release_report',
       'ops_report',
       'ops_resume',
       'ops_review',

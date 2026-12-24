@@ -7,9 +7,10 @@ import type { SignedWire } from './signature';
  * ── What an agent asks the product, the wire (ADR-206) ──────────────────────
  *
  * The agent on a server we run asks to be let in, with the token its server was prepared with; where it stands; or for
- * the newest release there is for it. And it tells how a release ended. Every ask names the agent's public key and is signed by it, so what the door knows of a host is that
- * it holds the key, and no secret of the host's is ever sent. Both sides read a version 1 envelope strictly, from the
- * same fixtures (`runtime/agent/tests/contract/enrollment/`). Framework-free.
+ * the newest release there is for it. And it tells how a release ended. Every ask names the agent's public key and is
+ * signed by it, so what the door knows of a host is that it holds the key, and no secret of the host's is ever sent.
+ * Both sides read a version 1 envelope strictly, from the same fixtures (`runtime/agent/tests/contract/enrollment/`).
+ * Framework-free.
  */
 
 export const AGENT_WIRE: SignedWire = {

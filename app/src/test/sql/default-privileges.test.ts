@@ -14,8 +14,8 @@ import { freshDatabase } from './harness'
  * Journals of orders and their authority (0033, ADR-180), the record of grant events (0034, ADR-189), the receipts
  * of the orders passed to a provider (0035, ADR-190), what the product wants of each server (0036, ADR-191), every
  * move of who holds a server (0039, W-220), what the product reported of its handover (0042, ADR-198), which hosts
- * were let in as a server's agent (0047, ADR-206) and what an organization installed under a grant (0052, W-222): even
- * the server may not erase them.
+ * were let in as a server's agent (0047, ADR-206), what an organization installed under a grant (0052, W-222) and what
+ * each managed server was given to run (0053, W-221): even the server may not erase them.
  */
 const KEPT_FOR_GOOD = [
   'grant_events',
@@ -25,6 +25,7 @@ const KEPT_FOR_GOOD = [
   'ops_desires',
   'ops_dispatches',
   'ops_intents',
+  'ops_releases',
   'ops_reports',
   'product_installs',
 ] as const
@@ -43,9 +44,9 @@ const LET_GO_THROUGH_DOORS = ['ops_starts'] as const
  * diagram (0039, W-220), a report of the product's part of a handover only through `ops_report`, against the revision
  * its writer read (0042, ADR-198), a start of work on a server only through `ops_start_open` and `ops_start_close`,
  * under the server's allocation (0043, ADR-199), a host let in as its agent only by the token its server was
- * ordered with (0047, ADR-206), and an install of a product only through `product_install` and `product_uninstall`,
- * against the version of the installs it was decided from (0052, W-222). A direct write would pass every guard the
- * functions hold.
+ * ordered with (0047, ADR-206), an install of a product only through `product_install` and `product_uninstall`,
+ * against the version of the installs it was decided from (0052, W-222), and a release only by its number, then by what
+ * was signed under it, then by its host's word (0053, W-221). A direct write would pass every guard the functions hold.
  */
 const WRITTEN_THROUGH_DOORS = [
   'ops_agents',
@@ -54,6 +55,7 @@ const WRITTEN_THROUGH_DOORS = [
   'ops_desires',
   'ops_dispatches',
   'ops_intents',
+  'ops_releases',
   'ops_reports',
   'ops_starts',
   'product_installs',

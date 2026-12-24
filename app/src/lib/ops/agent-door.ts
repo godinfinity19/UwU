@@ -8,7 +8,7 @@ import { reportServerTrouble } from '@/lib/observability/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
 
-import { AGENT_ANSWERS, AGENT_WIRE, ASK_MAX_BYTES, parseAsk, type AgentAsk, type EnrollAsk } from './agent-ask';
+import { AGENT_ANSWERS, AGENT_WIRE, ASK_MAX_BYTES, parseAsk, type AgentAsk, type EnrollAsk, type ReportAsk } from './agent-ask';
 import { answered, failed, note, readKnock, shut, type DoorBounds } from './door';
 import { checkSigned, openPublicKey } from './signature';
 
@@ -17,8 +17,9 @@ import { checkSigned, openPublicKey } from './signature';
  *
  * A host is let in by the token its server was ordered with (`first-boot.ts`) and known afterwards by the key it made
  * itself. An ask is signed by the very key it names, within the minute, before the database is asked anything; the
- * database alone decides, and the agent hears one of three words. A database that cannot be read is a 503, since a
- * host refused stops asking.
+ * database alone decides, and the agent hears one of four words. A database that cannot be read is a 503, since a
+ * host refused stops asking. A release passes through as it was kept: the door holds no key to sign one with, and the
+ * host checks it against the key it was prepared with (`0053_ops_releases.sql`).
  */
 
 const BOUNDS: DoorBounds = {
@@ -44,6 +45,20 @@ const enrolledSchema = z.tuple([
   ]),
 ]);
 const standingSchema = z.array(z.object({ server_id: z.string(), generation })).max(1);
+const newestSchema = z
+  .array(
+    z.union([
+      z.object({ generation, manifest: z.string(), signature: z.string(), artifact: z.string() }),
+      z.object({ generation, manifest: z.null(), signature: z.null(), artifact: z.null() }),
+    ]),
+  )
+  .max(1);
+const heardSchema = z.tuple([
+  z.discriminatedUnion('verdict', [
+    z.object({ verdict: z.enum(['written', 'settled', 'unknown']), generation }),
+    z.object({ verdict: z.literal('refused') }),
+  ]),
+]);
 
 /** An agent's ask answered, for `POST /api/ops/agent`. */
 export async function answerAgentAsk(request: Request, nowMs: number = Date.now()): Promise<Response> {
@@ -56,7 +71,16 @@ export async function answerAgentAsk(request: Request, nowMs: number = Date.now(
   if (!key) return failed(400, 'key');
   const signed = await checkSigned(AGENT_WIRE, key, request.headers, knock.body, nowMs);
   if (!signed.ok) return failed(401, signed.why);
-  return ask.ask === 'enroll' ? letIn(ask, key.hex) : whereItStands(key.hex);
+  switch (ask.ask) {
+    case 'enroll':
+      return letIn(ask, key.hex);
+    case 'standing':
+      return whereItStands(key.hex);
+    case 'newest':
+      return itsNewest(key.hex);
+    case 'report':
+      return howItEnded(ask, key.hex);
+  }
 }
 
 /** A host that brings its token. Asked twice, as after an answer the network lost, it is let in once and told so again. */
@@ -93,8 +117,39 @@ async function whereItStands(key: string): Promise<Response> {
   const read = standingSchema.safeParse(error ? null : data);
   if (!read.success) return unread('standing', error);
   const [held] = read.data;
-  if (held) return answered(AGENT_ANSWERS.held(held.generation));
-  note('[ops.agent] a key that is not in asked where it stands');
+  return held ? answered(AGENT_ANSWERS.held(held.generation)) : notIn('standing');
+}
+
+/** A host that asks for the newest release of its server's generation, or only where it stands when none waits for it. */
+async function itsNewest(key: string): Promise<Response> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.rpc('ops_release_newest', { p_key: key }).setHeader(IDEMPOTENT.header, IDEMPOTENT.value);
+  const read = newestSchema.safeParse(error ? null : data);
+  if (!read.success) return unread('newest', error);
+  const [found] = read.data;
+  if (!found) return notIn('newest');
+  return answered(found.manifest === null ? AGENT_ANSWERS.held(found.generation) : AGENT_ANSWERS.release(found.generation, found));
+}
+
+/** A host that says how a release ended. Said twice, as after an answer the network lost, it is kept once. */
+async function howItEnded({ release, ended }: ReportAsk, key: string): Promise<Response> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .rpc('ops_release_report', { p_key: key, p_sequence: release, p_ended: ended })
+    .setHeader(IDEMPOTENT.header, IDEMPOTENT.value);
+  const read = heardSchema.safeParse(error ? null : data);
+  if (!read.success) return unread('report', error);
+  const [said] = read.data;
+  if (said.verdict === 'refused') return notIn('report');
+  const line = `[ops.agent] release ${release} ended ${ended}: ${said.verdict}`;
+  if (said.verdict === 'written' && ended !== 'healthy') reportServerTrouble('ops.agent', line, 'error', { ask: 'report', why: ended });
+  else note(line);
+  return answered(AGENT_ANSWERS.held(said.generation));
+}
+
+/** A key that was never let in, or no longer is. Which of the two is not said. */
+function notIn(ask: AgentAsk['ask']): Response {
+  note(`[ops.agent] ${ask}: asked with a key that is not in`);
   return answered(AGENT_ANSWERS.refused);
 }
 

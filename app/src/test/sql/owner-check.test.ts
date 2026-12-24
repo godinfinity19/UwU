@@ -1354,6 +1354,61 @@ describe('the owner’s check after 0052, what an organization has installed (W-
   }, 60_000)
 })
 
+describe('the owner’s check after 0053, what a managed server is to run (W-221)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0053.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const CLOSED = '0053 releases, written by nobody and read by the server'
+  const ONCE = "a server's number is given once, under its lock"
+  const WHOLE = 'what is kept is whole, and names its own row'
+  const BOOKS = 'a server with releases stays in the books'
+  const PRESENT = "only the present generation's are kept, offered or reported"
+  const IN = 'a host that was turned away is offered and heard nothing'
+  const AS_OWNER = 'each release door runs as its owner'
+  const DOORS = 'Rust Ops issues, and the server offers and hears'
+  const applied = { [CLOSED]: true, [ONCE]: true, [WHOLE]: true, [BOOKS]: true, [PRESENT]: true, [IN]: true, [AS_OWNER]: true, [DOORS]: true }
+  const missing = (...columns: string[]) => ({ ...applied, ...Object.fromEntries(columns.map((column) => [column, false])) })
+  const without = (name: string, text: string, by = ''): string => {
+    const body = new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?\\n\\$\\$;`).exec(readMigration('0053_ops_releases.sql'))?.[0] ?? ''
+    return body.includes(text) ? body.replaceAll(text, by) : ''
+  }
+
+  it('reads true in every column once 0053 has run', async () => {
+    expect(await verdictOf(async () => undefined)).toEqual(applied)
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0053 has run', async () => {
+    expect(await verdictOf(async () => undefined, '0052_product_installs.sql')).toEqual(missing(...Object.keys(applied)))
+    expect(await verdictOf(async () => undefined, '0031_covers.sql')).toEqual(missing(...Object.keys(applied)))
+  }, 120_000)
+
+  it.each([
+    ['alter table public.ops_releases disable row level security', [CLOSED]],
+    ['grant select on public.ops_releases to authenticated', [CLOSED]],
+    ['grant update (ended) on public.ops_releases to service_role', [CLOSED]],
+    ['revoke select on public.ops_releases from service_role', [CLOSED]],
+    ['alter table public.ops_releases drop constraint ops_releases_number_once', [ONCE]],
+    [without('ops_release_reserve', 'for no key update'), [ONCE]],
+    ['alter table public.ops_releases drop constraint ops_releases_says_its_row', [WHOLE]],
+    ['alter table public.ops_releases drop constraint ops_releases_allocation', [BOOKS]],
+    [without('ops_release_newest', 'k.generation = a.generation', 'true'), [PRESENT]],
+    [without('ops_release_report', ' and r.generation = v_generation'), [PRESENT]],
+    [without('ops_release_newest', ' and g.ended_at is null'), [IN]],
+    [without('ops_release_report', ' and g.ended_at is null'), [IN]],
+    ['alter function public.ops_release_newest(text) security invoker', [AS_OWNER]],
+    ['grant execute on function public.ops_release_keep(uuid, bigint, bigint, text, text, text) to service_role', [DOORS]],
+    ['revoke execute on function public.ops_release_report(text, bigint, text) from service_role', [DOORS]],
+  ])('names what is not so after: %.90s', async (statement, columns) => {
+    expect(statement).not.toBe('')
+    expect(await verdictOf((db) => db.exec(statement))).toEqual(missing(...columns))
+  }, 60_000)
+})
+
 describe('every owner’s check', () => {
   // production holds 0031 and below; a migration whose check was never written was never asked of the owner either (ME-312)
   it('is there for each migration production does not hold yet', () => {
