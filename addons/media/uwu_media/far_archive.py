@@ -7,8 +7,8 @@ the line breaks. The file is there only once its size and CRC are the ones told.
 The address is signed, so whoever reads it can read the archive: it goes to Google's storage over https and is never put
 in a log. Standard library only, with the service's own certificate check.
 
-Not yet: nothing in the service calls it, and a fetch goes on only within its own call. One that ended, or that a
-restart cut, starts over from the first byte.
+A fetch goes on only within its own call: one that ended, or that a restart cut, starts over from the first byte. How
+long it may take, and when nobody wants it any more, is its caller's to say (`handover.py`), through `moved`.
 """
 
 from __future__ import annotations
@@ -88,7 +88,7 @@ class _Unpacker:
     def __init__(self, video: FarVideo, out: BinaryIO) -> None:
         self._video, self._out = video, out
         self._inflater = zlib.decompressobj(-zlib.MAX_WBITS) if video.method == DEFLATED else None
-        self._written = self._crc = 0
+        self.written = self._crc = 0
 
     def take(self, data: bytes) -> None:
         if self._inflater is None:
@@ -108,14 +108,14 @@ class _Unpacker:
 
     def finish(self) -> None:
         """Refuse what came out unless its size and its CRC are the ones told."""
-        if self._written != self._video.size:
+        if self.written != self._video.size:
             raise Failed('wrong-size')
         if self._crc != self._video.crc:
             raise Failed('wrong-crc')
 
     def _write(self, piece: bytes) -> None:
-        self._written += len(piece)
-        if self._written > self._video.size:  # before the disk has it: a small entry can inflate without end
+        self.written += len(piece)
+        if self.written > self._video.size:  # before the disk has it: a small entry can inflate without end
             raise Failed('wrong-size')
         self._crc = zlib.crc32(piece, self._crc)
         self._out.write(piece)
@@ -186,16 +186,18 @@ def _pieces(connect: Connect, host: str, path: str, first: int, last: int) -> It
 
 
 def _bring(video: FarVideo, place: tuple[str, str], unpacker: _Unpacker, connect: Connect,
-           sleep: Callable[[float], None]) -> None:
+           sleep: Callable[[float], None], moved: Callable[[int], None]) -> None:
     """Hand the unpacker every packed byte once, in order, however often the line breaks."""
     host, path = place
     first, end, breaks, without_one = video.offset, video.offset + video.packed, 0, 0
     while first < end:
         asked_from = first
+        moved(unpacker.written)  # before each ask too: a line that brings nothing must not outlast its caller's patience
         try:
             for data in _pieces(connect, host, path, first, end - 1):
                 first += len(data)
                 unpacker.take(data)
+                moved(unpacker.written)
         except _Broke:
             breaks += 1
             without_one = 1 if first > asked_from else without_one + 1
@@ -205,8 +207,12 @@ def _bring(video: FarVideo, place: tuple[str, str], unpacker: _Unpacker, connect
 
 
 def fetch_video(video: FarVideo, target: Path, *, connect: Connect = _connect,
-                room: Callable[[Path], int] = _free_bytes, sleep: Callable[[float], None] = time.sleep) -> None:
+                room: Callable[[Path], int] = _free_bytes, sleep: Callable[[float], None] = time.sleep,
+                moved: Callable[[int], None] = lambda _written: None) -> None:
     """Make `target` the video that lies where `video` says, or raise `Failed` and leave no part of it.
+
+    `moved` is told how many of the video's own bytes are written, before each request and after each read. It stops the
+    fetch by raising `Failed` with a word of its own.
 
     The words: `bad-address`, `bad-entry`, `no-room`, `line-broke`, `address-refused`, `redirected`, `not-a-range`,
     `bad-data`, `wrong-size`, `wrong-crc`, `disk-failed`."""
@@ -219,7 +225,7 @@ def fetch_video(video: FarVideo, target: Path, *, connect: Connect = _connect,
             raise Failed('no-room')
         with open(partial, 'wb') as out:
             unpacker = _Unpacker(video, out)
-            _bring(video, place, unpacker, connect, sleep)
+            _bring(video, place, unpacker, connect, sleep, moved)
             unpacker.finish()
             out.flush()
             os.fsync(out.fileno())

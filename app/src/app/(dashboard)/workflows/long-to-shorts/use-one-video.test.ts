@@ -22,7 +22,8 @@ const host = vi.hoisted(() => ({
   due: [] as Array<() => void>,
   said: [] as string[],
   installs: [] as unknown[],
-  source: { destinations: vi.fn(), sample: vi.fn(), start: vi.fn(), find: vi.fn() },
+  source: { destinations: vi.fn(), sample: vi.fn(), start: vi.fn(), find: vi.fn(), google: { start: vi.fn() } },
+  waiting: vi.fn(),
   uploads: { start: vi.fn(), show: vi.fn() },
   retry: vi.fn(),
 }));
@@ -76,7 +77,7 @@ const render = (chosen = SECOND) => {
   host.slot = 0;
   host.effect = 0;
   const hook = useOneVideo;
-  const out = hook({ connections: CONNECTIONS, chosen, mode: 'clips' });
+  const out = hook({ connections: CONNECTIONS, chosen, mode: 'clips', onWaiting: host.waiting });
   for (const effect of host.due.splice(0)) effect();
   return out;
 };
@@ -95,6 +96,8 @@ beforeEach(() => {
   host.source.destinations.mockReset().mockResolvedValue(ok({ accounts: [] }));
   host.source.sample.mockReset().mockResolvedValue(ok(null));
   host.source.start.mockReset().mockResolvedValue(ok({ runId: 'run-1' }));
+  host.source.google.start.mockReset().mockResolvedValue(ok({ jobId: 'job-1' }));
+  host.waiting.mockReset();
   host.uploads.start.mockReset().mockImplementation(() => host.said.push('upload'));
   host.uploads.show.mockReset().mockImplementation(() => host.said.push('show'));
   host.retry.mockReset();
@@ -315,5 +318,46 @@ describe('one video, from its file to its run', () => {
     expect(host.source.sample.mock.calls).toEqual([[INSTALL_SECOND]]);
     expect(render(SECOND).sample).toEqual(video);
     expect(render(FIRST).sample).toBeNull();
+  });
+});
+
+describe('a video picked from the channel', () => {
+  const picked = { rowId: 'row-1', videoId: 'dQw4w9WgXcQ', accountId: 'acc', title: 'A talk', picture: null, seconds: 60 };
+  const press = async () => {
+    render().onReady({ kind: 'picked', video: picked });
+    await settle();
+    await render().process();
+    return render();
+  };
+
+  it('is asked of Google by its row, uploads nothing, opens no run, and leaves the field empty', async () => {
+    const after = await press();
+    expect(host.source.google.start.mock.calls).toEqual([[INSTALL_SECOND, 'row-1', { quality: 'max', count: 3, destinations: [] }]]);
+    expect(host.source.start).not.toHaveBeenCalled();
+    expect(host.said).toEqual([]);
+    expect(host.waiting).toHaveBeenCalledOnce();
+    expect([after.fieldTurn, after.consent, after.failure]).toEqual([1, null, null]);
+  });
+
+  it('opens the consent when Google may not hand it over yet, and says no failure', async () => {
+    host.source.google.start.mockResolvedValue(fail('google.why.grant-ended'));
+    const asked = await press();
+    expect([asked.consent, asked.failure, asked.fieldTurn]).toEqual([picked, null, 0]);
+    asked.dismissConsent();
+    expect(render().consent).toBeNull();
+  });
+
+  it('is asked about first when it already waits or has a run, and then started with the person’s word', async () => {
+    host.source.google.start.mockResolvedValueOnce(fail('clips.err.alreadyRunning'));
+    const asked = await press();
+    expect(asked.alreadyRunning).toBe('A talk');
+    await asked.startAnyway();
+    expect(host.source.google.start.mock.calls[1]?.[2]).toMatchObject({ evenIfRunning: true });
+    expect(host.waiting).toHaveBeenCalledOnce();
+  });
+
+  it('says any other refusal in the field', async () => {
+    host.source.google.start.mockResolvedValue(fail('google.why.not-public'));
+    expect((await press()).failure).toEqual(fail('google.why.not-public'));
   });
 });

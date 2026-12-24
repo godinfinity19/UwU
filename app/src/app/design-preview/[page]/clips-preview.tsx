@@ -7,6 +7,7 @@ import type { ClipsAutomationView, SourceChoice, StoryAutomationView } from '@/l
 import type { SourceVideo } from '@/lib/automation/sources';
 import { defaultClipsSettings, defaultStoriesSettings, type ClipsSettings, type StoriesSettings } from '@/lib/automation/settings';
 import type { WrittenWords } from '@/lib/editor/words';
+import type { GoogleView } from '@/lib/google-way/view';
 import { hasFacts, type AccountFacts, type AccountFactsById, type FactPlatform, type FactsFor } from '@/lib/publishing/account-facts';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
@@ -36,6 +37,8 @@ import type { PublishedByRun } from '@/lib/publishing/published';
 import type { DoorId } from '@/lib/templates/content-repost/doors';
 import { OpenDoors } from '@/lib/templates/content-repost/open-doors';
 import type { PublishingPlatform } from '@/types/db';
+
+import { previewTakeout, type PreviewPull } from './takeout-preview';
 
 /**
  * Long to Shorts, the workflow's page (ADR-114), on the fixture's content-repost install
@@ -553,6 +556,30 @@ function previewClipsAutomation(start: AutomationStart<ClipsAutomationView> = { 
   };
 }
 
+const NOTHING_FROM_GOOGLE: GoogleView = { grants: [], waits: [] };
+
+/** One video in each standing a video that waits for Google can have, and one that stopped, under a permission that holds. */
+const WAITING_FOR_GOOGLE: GoogleView = {
+  grants: [{ channelId: `UC${'p'.repeat(22)}`, channel: PREVIEW_CHANNELS[0].name, until: '2027-04-22T12:00:00.000Z' }],
+  waits: [
+    { title: 'A whole year of the podcast', standing: { kind: 'preparing' as const, until: '2026-12-31T12:00:00.000Z' } },
+    { title: 'لقاء مع ضيف من بعيد', standing: { kind: 'next-day' as const, until: '2026-12-25T09:30:00.000Z' } },
+    { title: 'The first episode, recorded again', standing: { kind: 'soon' as const, until: null } },
+    { title: 'Questions from the listeners', standing: { kind: 'ready' as const, until: null } },
+    { title: 'The day we almost stopped', standing: { kind: 'stopped' as const, why: 'google.why.not-in-export' as const } },
+  ].map((wait, n) => ({ ...wait, jobId: `wait-${n}`, picture: STILL })),
+};
+
+/** The automatic way before anyone agreed: a picked video asks for the consent, whose dialog is never opened here. */
+function previewGoogle(view = NOTHING_FROM_GOOGLE): ClipsSource['google'] {
+  return {
+    read: async () => ok(view),
+    start: async () => fail('google.why.grant-ended'),
+    agree: async () => fail('pub.err.notSetUp'),
+    stop: async () => ok({ ...view, grants: [] }),
+  };
+}
+
 function previewSource(writerReady = true): ClipsSource {
   let reads = 0;
   const burned = new Set<string>();
@@ -560,6 +587,7 @@ function previewSource(writerReady = true): ClipsSource {
     automation: previewAutomation(),
     clipsAutomation: previewClipsAutomation(),
     channel: previewChannel(),
+    google: previewGoogle(),
     editor: previewEditor(writerReady),
     hooks: previewHooks((runId) => burned.add(runId)),
     ready: async () => true,
@@ -596,6 +624,7 @@ function previewSource(writerReady = true): ClipsSource {
       mentions: async () => ok({ suggestions: MENTIONS }),
     },
     start: async () => ok({ runId: QUEUED }),
+    takeout: previewTakeout(STILL),
     find: async () =>
       ok({ state: 'found' as const, video: { videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL } }),
     sample: async () => ok(null),
@@ -690,7 +719,7 @@ const PREVIEW_PUBLISHED: PublishedByRun = {
 };
 
 /** A state of the one field, as `?field=` names it. */
-export type PreviewField = 'idle' | 'looking' | 'found' | 'already' | 'refused' | 'nochannel' | 'sample';
+export type PreviewField = 'idle' | 'looking' | 'found' | 'already' | 'refused' | 'nochannel' | 'sample' | 'picked' | 'waits';
 
 const FIELD_FILE = 'a-whole-year-of-the-podcast.mp4';
 const FIELD_SIZE = 1_840_000_000;
@@ -701,12 +730,20 @@ const FIELD_SAMPLE: SampleView = { title: 'A whole year of the podcast', picture
 /**
  * The sources of the states the page reaches by what the server says: no YouTube channel connected, an install that
  * keeps a sample (the page gives the fixture's install one), and a video that already has a run, which starts another
- * only with the person's word.
+ * only with the person's word. `waits` holds videos on their way from Google, drawn where that way is open (`&trial=automatic`).
  */
 const FIELD_SOURCES: Readonly<Partial<Record<PreviewField, ClipsSource>>> = {
   nochannel: { ...previewSource(), destinations: async () => ok({ accounts: PUBLISHING.accounts.filter((account) => account.platform !== 'youtube') }) },
   sample: { ...previewSource(), sample: async () => ok(FIELD_SAMPLE) },
+  waits: { ...previewSource(), google: previewGoogle(WAITING_FOR_GOOGLE) },
   already: { ...previewSource(), start: async (_installId, _video, choices) => (choices.evenIfRunning ? ok({ runId: QUEUED }) : fail('clips.err.alreadyRunning')) },
+};
+
+/** The states of a pull from an archive that are not its way there, as `?pull=` names them. */
+const PULL_SOURCES: Readonly<Record<PreviewPull, ClipsSource>> = {
+  sending: PREVIEW_CLIPS_SOURCE,
+  paused: { ...previewSource(), takeout: previewTakeout(STILL, 'paused') },
+  over: { ...previewSource(), takeout: previewTakeout(STILL, 'over') },
 };
 
 /** What the field holds as the page opens; none where the server's answers say it (`FIELD_SOURCES`). */
@@ -724,6 +761,8 @@ function fieldStateOf(field: PreviewField | null): FieldState | undefined {
         facts: { name: FIELD_FILE, sizeBytes: FIELD_SIZE, durationMs: 2_776_000 },
         video: { videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL },
       };
+    case 'picked':
+      return { kind: 'picked', video: { rowId: 'preview-row', videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL, seconds: 2776 } };
     case 'refused':
       return { kind: 'refused', failure: fail('lts.refuse.none') };
     default:
@@ -732,10 +771,10 @@ function fieldStateOf(field: PreviewField | null): FieldState | undefined {
 }
 
 /** The workflow's page as Workflows opens it, at rest: the tour is taken by hand here, so every check sees the page itself, unless `firstVisit` asks for the one that opens alone. */
-export function ClipsPreview({ inside, field, trial, firstVisit }: { inside: boolean; field: PreviewField | null; trial: readonly DoorId[]; firstVisit: boolean }): JSX.Element {
+export function ClipsPreview({ inside, field, trial, pull, firstVisit }: { inside: boolean; field: PreviewField | null; trial: readonly DoorId[]; pull: PreviewPull | null; firstVisit: boolean }): JSX.Element {
   const [initial] = useState(() => fieldStateOf(field));
   return (
-    <ClipsSourceProvider source={(field && FIELD_SOURCES[field]) || PREVIEW_CLIPS_SOURCE}>
+    <ClipsSourceProvider source={(pull && PULL_SOURCES[pull]) || (field && FIELD_SOURCES[field]) || PREVIEW_CLIPS_SOURCE}>
       <OpenDoors trial={trial}>
         <LongToShortsView openRun={null} autoTour={firstVisit} published={PREVIEW_PUBLISHED} inside={inside} fieldInitial={initial} />
       </OpenDoors>

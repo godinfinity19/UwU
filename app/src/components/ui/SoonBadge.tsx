@@ -5,7 +5,7 @@ import { stateOf, type RegistryItemId } from '@/lib/engines/registry';
 import { useT } from '@/lib/prefs';
 import { platformState, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { templateState, type TemplateId } from '@/lib/templates/catalog';
-import type { DoorId } from '@/lib/templates/content-repost/doors';
+import { doorState, type DoorId } from '@/lib/templates/content-repost/doors';
 import { useDoorOpen } from '@/lib/templates/content-repost/open-doors';
 import { processingOptionState, type ProcessingOptionId } from '@/lib/templates/content-repost/options';
 import { Icon } from '@/components/ui/Icon';
@@ -52,6 +52,15 @@ export function OptionSoonBadge({ id, className }: { id: ProcessingOptionId; cla
 export function DoorSoonBadge({ id, className }: { id: DoorId; className?: string }) {
   const isOpen = useDoorOpen();
   if (isOpen(id)) return null;
+  return <SoonMark className={className} />;
+}
+
+/**
+ * The same badge for videos that come in by themselves: the registry alone answers, since a workspace that tries the
+ * automatic way picks each video by hand (`automationStanding` reads the same).
+ */
+export function AutomationSoonBadge({ className }: { className?: string }) {
+  if (doorState('automatic') === 'built') return null;
   return <SoonMark className={className} />;
 }
 

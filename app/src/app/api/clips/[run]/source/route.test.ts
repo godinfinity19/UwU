@@ -203,8 +203,8 @@ describe('a run started on a file', () => {
     state.db.tables.workflow_runs = [run({ request: { ...request(), ...more } })]
   }
 
-  it('takes no upload for a run whose video the server holds already', async () => {
-    started({ ready: true })
+  it.each([{ ready: true }, { fromGoogle: true }])('takes no upload for a run whose video the server holds already or Google hands over: %o', async (more) => {
+    started(more)
     engineAnswers(() => json({ received: 4, total: 10, complete: false }))
     expect((await send(RUN, '?offset=0&total=10', new Uint8Array(4))).status).toBe(400)
     expect(calls).toHaveLength(0)

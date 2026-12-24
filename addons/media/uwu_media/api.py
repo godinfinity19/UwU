@@ -3,7 +3,8 @@
     GET  /healthz                        is the service up (no key: it says nothing but that)
     POST /v1/runs                        start a run; the same run id again answers the run already known. One whose input
                                          names a ready sample (`ready`, a video's id) has it as its whole file at once, and
-                                         one this server does not keep is answered 410 {"error":"no-sample"}
+                                         one this server does not keep is answered 410 {"error":"no-sample"}. One whose
+                                         input says its file comes from Google (`export`) has it fetched (`handover.py`)
     GET  /v1/runs/<id>                   where a run is
     POST /v1/runs/<id>/steps/<stage>     a stepped run's next stage, and the wait its end wakes (ADR-163)
     POST /v1/runs/<id>/abandon           let a stepped run go: its workflow failed
@@ -47,6 +48,7 @@ from typing import Callable
 from urllib.parse import parse_qs, urlsplit
 
 from .engine import KEY_HEADER, is_waiting_address
+from .handover import Handovers, export_of
 from .intake import STEP, STRETCH_MAX_BYTES, Intake, out_of_time
 from .runs import HANDED_MAX_BYTES, Refused, Runs
 
@@ -75,9 +77,11 @@ REFUSALS = {
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address: tuple[str, int], key: str, runs: Runs, *, intake: Intake | None = None) -> None:
+    def __init__(self, address: tuple[str, int], key: str, runs: Runs, *, intake: Intake | None = None,
+                 handovers: Handovers | None = None) -> None:
         super().__init__(address, Handler)
         self.key, self.runs, self.intake = key, runs, intake
+        self.handovers = handovers or (Handovers(intake) if intake is not None else None)
         self._places = threading.BoundedSemaphore(MAX_CONNECTIONS)
 
     def process_request(self, request: object, client_address: object) -> None:
@@ -307,6 +311,9 @@ class Handler(BaseHTTPRequestHandler):
         return 200, {'runId': run_id, 'waiting': True, **(received.answer() if received else {})}
 
     def _start(self, body: object) -> tuple[int, dict[str, object]]:
+        export = export_of(body.get('input') if isinstance(body, dict) else None)
+        if export is not None and self.server.handovers is None:
+            raise Refused('bad-request')
         linked = self._link_ready(body)
         try:
             run, new = self.server.runs.accept(body)
@@ -314,6 +321,8 @@ class Handler(BaseHTTPRequestHandler):
             if linked is not None and self.server.intake is not None and not self.server.runs.knows(linked):
                 self.server.intake.let_go(linked)  # unless the same start, sent twice, was taken meanwhile
             raise
+        if new and export is not None and self.server.handovers is not None:
+            self.server.handovers.begin(run.id, export, self.server.runs.file_end_check(run.id))
         return 202 if new else 200, {'runId': run.id, 'status': run.status, 'stages': run.plan.names()}
 
     def _link_ready(self, body: object) -> str | None:

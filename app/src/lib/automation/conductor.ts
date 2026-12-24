@@ -18,9 +18,10 @@ import { buildRunRequest } from '@/lib/templates/content-repost/request';
 import { STORY_PLATFORMS } from '@/lib/templates/content-repost/stories';
 import type { AutomationJobRow, AutomationRow, AutomationStep, ChannelVideoRow, WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
 
-import { scheduleClips, writeClips, type ClipsJob, type StepKit } from './clips-steps';
+import { scheduleClips, writeClips, type ClipsJob, type StepKit, type StepValues } from './clips-steps';
+import { startFromGoogle } from './from-google';
 import { writeLinesFor } from './hooks';
-import { readClipsSettings, readJobPlan, readStoriesSettings, slotsFor, type JobPlan, type StoriesSettings } from './settings';
+import { readClipsSettings, readJobPlan, readStoriesSettings, slotsFor, startOf, type JobPlan, type StoriesSettings } from './settings';
 import { markWorked } from './sources';
 
 /**
@@ -30,7 +31,8 @@ import { markWorked } from './sources';
  * it one step and says when it moves next: start the stories run on the customer's server, wait for its stories,
  * write and burn their hook lines, set them on the automation's timeline (or leave them as drafts), done. A clips
  * run goes the same way, its hook lines burned before its words are written and its drafts kept (ADR-143, ADR-152),
- * unless its automation turned the hooks off. What goes out is always the newest burn's files (`filesOf`). No person
+ * unless its automation turned the hooks off. A video a person picked from their channel waits at `start` until Google has
+ * handed over its file (`from-google.ts`). What goes out is always the newest burn's files (`filesOf`). No person
  * is present: every read and write is scoped by the job's own organisation with the service role, and a step that
  * starts something on the server is taken by one delivery at a time (`claimed_until`, with the row's `updated_at`
  * as its version), so a message delivered twice never starts a run twice.
@@ -51,7 +53,7 @@ export const RETRY_AFTER_MS = [10 * 60_000, 60 * 60_000] as const;
 /** How soon a timeline another job holds is tried again. */
 const TIMELINE_BUSY_MS = 60_000;
 
-type Values = Partial<Pick<AutomationJobRow, 'step' | 'run_id' | 'burn_run_id' | 'attempts' | 'next_at' | 'last_error'>>;
+type Values = StepValues;
 
 /**
  * A job as a step reads it: its automation and listed video for a job of the loop (none for a pasted link's), its
@@ -236,8 +238,11 @@ async function keepStatus(orgId: string, run: Pick<WorkflowRunRow, 'id' | 'statu
 // ── the steps ───────────────────────────────────────────────────────────────
 
 /** Start the run of the video on the customer's server, once: its stories or its clips, as the automation makes. */
-async function startStep({ job, automation, video, install, plan }: Loaded, nowMs: number): Promise<Values> {
-  // a pasted link's run was started by the person: its job begins where the run is waited on, never here
+async function startStep(loaded: Loaded, nowMs: number): Promise<Values> {
+  const { job, automation, video, install, plan } = loaded;
+  // a run on a file was started by the person, so its job begins where the run is waited on; one that begins here is
+  // a video picked from the channel, whose file Google hands over (ADR-215)
+  if (job.trigger === 'manual') return startFromGoogle({ job, install, plan }, kitOf(loaded), nowMs);
   if (!automation || !video) return stop('auto.why.settings');
   if (!automation.enabled) return stop('auto.why.off');
   // a person started it by hand meanwhile: it is not made twice
@@ -251,11 +256,7 @@ async function startStep({ job, automation, video, install, plan }: Loaded, nowM
   const door = await doorOf(job.org_id, install);
   if (isFailure(door)) return stop(door.key);
 
-  const choices =
-    plan.format === 'stories'
-      ? { format: 'stories' as const, style: plan.stories.style, quality: plan.stories.quality, count: plan.stories.count }
-      : { format: 'clips' as const, quality: plan.clips.quality, count: plan.clips.count };
-  const destinations = plan.format === 'stories' ? plan.stories.destinations : plan.clips.destinations;
+  const { choices, destinations } = startOf(plan);
   const started = await askToStart(door, video.video_id, choices);
   if (!started.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(started.error));
   const request = buildRunRequest({ videoId: video.video_id, facts: { title: video.title, channel: null }, destinations, ...choices });

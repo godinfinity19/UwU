@@ -3,7 +3,7 @@ import type { MessageKey, Params } from '@/lib/messages';
 import { isFromEarlierBuild } from '@/lib/stale-build';
 import { addLineKey } from '@/lib/templates/content-repost/automatic';
 import { doorState, type DoorId } from '@/lib/templates/content-repost/doors';
-import { REFUSAL_WORDS, type FileFacts, type FindAnswer, type FindCursor, type FoundVideo } from '@/lib/templates/content-repost/find';
+import { REFUSAL_WORDS, type FileFacts, type FindAnswer, type FindCursor, type FoundVideo, type PickedVideo } from '@/lib/templates/content-repost/find';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 
 import { readDurationMs } from './file-length';
@@ -19,6 +19,8 @@ export type FieldState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'looking'; readonly name: string }
   | { readonly kind: 'found'; readonly file: File; readonly facts: FileFacts; readonly video: FoundVideo }
+  /** picked from the channel's list: no file is held, Google hands it over (ADR-215) */
+  | { readonly kind: 'picked'; readonly video: PickedVideo }
   | { readonly kind: 'refused'; readonly failure: Failure }
   | { readonly kind: 'sample' };
 
@@ -28,12 +30,23 @@ export const SAMPLE_STATE: FieldState = { kind: 'sample' };
 /** What the page is told there is to start on. */
 export type FieldReady =
   | { readonly kind: 'file'; readonly file: File; readonly facts: FileFacts; readonly video: FoundVideo }
+  | { readonly kind: 'picked'; readonly video: PickedVideo }
   | { readonly kind: 'sample' };
 
 export function readyOf(state: FieldState): FieldReady | null {
   if (state.kind === 'found') return { kind: 'file', file: state.file, facts: state.facts, video: state.video };
+  if (state.kind === 'picked') return state;
   return state.kind === 'sample' ? { kind: 'sample' } : null;
 }
+
+/** The way a field that holds something holds it by: a file, a refusal and the sample are the upload's. */
+export function wayOf(state: FieldState): DoorId | null {
+  if (state.kind === 'idle') return null;
+  return state.kind === 'picked' ? 'automatic' : 'upload';
+}
+
+/** Whether there is something to start on. */
+export const isSettled = (state: FieldState): boolean => readyOf(state) !== null;
 
 /** The sample follows its prop: in when it arrives and no file is held, out when it goes. A chosen file stays. */
 export function afterSample(state: FieldState, hasSample: boolean): FieldState {
@@ -120,22 +133,26 @@ export function sentenceOf(input: {
   readonly inside: boolean;
   readonly noChannel: boolean;
   readonly made: Made;
+  /** the field rests on the Takeout way, which is open here */
+  readonly archive?: boolean;
 }): FieldSentence {
   const { state, made } = input;
   const failure = state.kind === 'refused' ? state.failure : input.failure;
   if (failure) return { key: failure.key, params: failure.params, failed: true };
-  if (state.kind === 'found' || state.kind === 'sample') {
+  if (isSettled(state)) {
     const key = made.format === 'stories' ? 'lts.field.ready.stories' : 'lts.field.ready.clips';
     return { key, params: { n: made.count }, failed: false };
   }
-  return { key: input.noChannel ? 'lts.field.noChannel' : addLineKey(input.inside), failed: false };
+  if (input.noChannel) return { key: 'lts.field.noChannel', failed: false };
+  return { key: input.archive ? 'lts.field.takeoutSteps' : addLineKey(input.inside), failed: false };
 }
 
-export type FieldControl = 'cure' | 'customise' | 'connect';
+export type FieldControl = 'cure' | 'customise' | 'connect' | 'takeout';
 
 /** The one control beside the sentence; a cure for a refused start stands where "Customise" would. */
-export function controlOf(input: { readonly state: FieldState; readonly noChannel: boolean; readonly cured: boolean }): FieldControl | null {
+export function controlOf(input: { readonly state: FieldState; readonly noChannel: boolean; readonly cured: boolean; readonly archive?: boolean }): FieldControl | null {
   if (input.cured) return 'cure';
-  if (input.state.kind === 'found' || input.state.kind === 'sample') return 'customise';
-  return input.noChannel ? 'connect' : null;
+  if (isSettled(input.state)) return 'customise';
+  if (input.noChannel) return 'connect';
+  return input.archive ? 'takeout' : null;
 }

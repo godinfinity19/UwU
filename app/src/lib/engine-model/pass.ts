@@ -17,18 +17,23 @@ import { dashboardUrl } from '@/lib/urls';
 
 export const PASS_LIFETIME_MS = 3 * 60 * 60 * 1000;
 export const GATEWAY_PATH = '/api/engine-model';
-/** Far longer than a sealed pass, which is about 230 characters. */
+/** Far longer than a sealed pass, which is about 230 characters, or 500 with a file. */
 const SEALED_MAX = 2000;
 
-const passShape = z.object({ v: z.literal(1), org: z.guid(), connection: z.guid(), id: z.guid(), exp: z.number().int() });
+const whole = z.number().int().nonnegative();
+/** The file Google hands over for a run (`file.ts`): the export, which of its archives, and where in it the one entry lies. */
+const handedFile = z.object({ export: z.guid(), at: whole, offset: whole, packed: whole, size: whole, method: z.enum(['stored', 'deflated']), crc: whole });
+export type HandedFile = z.infer<typeof handedFile>;
+
+const passShape = z.object({ v: z.literal(1), org: z.guid(), connection: z.guid(), id: z.guid(), exp: z.number().int(), file: handedFile.optional() });
 export type ModelPass = z.infer<typeof passShape>;
 
 /** What a run is handed to reach the model: the gateway's address and its pass. */
 export type ModelHandoff = { readonly url: string; readonly pass: string };
 
-/** A pass for one run of an organisation's engine connection, taken for three hours from `nowMs`. */
-export function sealPass(org: string, connection: string, nowMs: number = Date.now()): string {
-  return encryptSecret(JSON.stringify({ v: 1, org, connection, id: crypto.randomUUID(), exp: nowMs + PASS_LIFETIME_MS }));
+/** A pass for one run of an organisation's engine connection, taken for three hours from `nowMs`; with the file Google hands over for it, if one does. */
+export function sealPass(org: string, connection: string, nowMs: number = Date.now(), file?: HandedFile): string {
+  return encryptSecret(JSON.stringify({ v: 1, org, connection, id: crypto.randomUUID(), exp: nowMs + PASS_LIFETIME_MS, file }));
 }
 
 /** The pass a request carried, or null for one that is not ours, is damaged, has run out or says it lasts longer than any pass does. */
@@ -50,8 +55,8 @@ export function openPass(sealed: unknown, nowMs: number = Date.now()): ModelPass
  * writer key (`words.ts`), so it needs a pass even while no writer is set. None where this deployment has no address
  * an engine can reach.
  */
-export function hearingHandoff(org: string, connection: string, nowMs: number = Date.now()): ModelHandoff | undefined {
+export function hearingHandoff(org: string, connection: string, nowMs: number = Date.now(), file?: HandedFile): ModelHandoff | undefined {
   const origin = dashboardUrl();
   if (!origin) return undefined;
-  return { url: new URL(GATEWAY_PATH, origin).toString(), pass: sealPass(org, connection, nowMs) };
+  return { url: new URL(GATEWAY_PATH, origin).toString(), pass: sealPass(org, connection, nowMs, file) };
 }

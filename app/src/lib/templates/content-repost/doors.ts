@@ -20,7 +20,9 @@ export type DoorEntry = {
 };
 
 export const DOOR_REGISTRY = {
-  // The automatic way (ADR-173), for channels in the 29 countries, is not built. Whoever builds it marks it 'built'
+  // The automatic way (ADR-173), for channels in the 29 countries. A video picked from the channel goes through it where
+  // a workspace tries it (`lib/google-way/`); a new video that starts by itself is not built. Whoever builds that marks
+  // this 'built'
   // AND lifts the `YOUTUBE_TAKES` stop in `lib/automation/conductor.ts`, or every video of a newly opened
   // automation fails.
   automatic: { id: 'automatic', state: 'soon' },

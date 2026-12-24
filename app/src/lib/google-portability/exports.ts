@@ -13,8 +13,8 @@ import { archiveJobId, portabilityErrorOf, type ExportAccess } from './errors';
  * Started, asked about, tried again after it failed, and the authorization reset (developers.google.com/data-portability,
  * reference, read 2026-12-24), each with the person's access token. A write is never sent twice (`platform-http.ts`).
  * What the pages ask of the caller is not held here: a start within 24 hours of the consent, a state asked every 5 to
- * 60 minutes, addresses that end after 6 hours (asking again gives fresh ones), at most 3 retries. Not here yet:
- * nothing calls this, nothing keeps a job, and Google's `cancel` is not called. Met against `stand-in.ts` alone.
+ * 60 minutes, addresses that end after 6 hours (asking again gives fresh ones), at most 3 retries. Google's `cancel` is
+ * not called. Met against `stand-in.ts` alone.
  */
 
 const API = 'https://dataportability.googleapis.com/v1';

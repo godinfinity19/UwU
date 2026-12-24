@@ -443,3 +443,36 @@ class WhatComesOutTest(FarTest):
         with self.assertRaises(KeyboardInterrupt):
             self.fetch(self.video, sleep=stopped)
         self.assertEqual(list(self.target.parent.glob('*')), [])
+
+
+class MovedTest(FarTest):
+    """What a caller hears of a fetch, and how it stops one."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.data, told = packed_archive(TEN_VIDEOS[:3])
+        self.video = told[1]
+        self.heard: list[int] = []
+
+    def test_the_caller_hears_how_much_is_written_up_to_the_whole_video(self) -> None:
+        self.fetch(self.video, moved=self.heard.append)
+        self.assertEqual(self.heard, sorted(self.heard))
+        self.assertEqual((self.heard[0], self.heard[-1]), (0, len(TEN_VIDEOS[1])))
+
+    def test_a_caller_that_has_waited_enough_stops_the_fetch_with_its_own_word(self) -> None:
+        def enough(written: int) -> None:
+            if written:
+                raise Failed('fetch-slow')
+
+        self.assertEqual(self.refused(self.video, moved=enough), 'fetch-slow')
+
+    def test_a_line_that_brings_nothing_still_asks_the_caller_before_each_try(self) -> None:
+        self.always = {'cut': 0}
+
+        def enough(written: int) -> None:
+            self.heard.append(written)
+            if len(self.heard) == 3:
+                raise Failed('fetch-slow')
+
+        self.assertEqual(self.refused(self.video, moved=enough), 'fetch-slow')
+        self.assertEqual(len(self.asked), 2)

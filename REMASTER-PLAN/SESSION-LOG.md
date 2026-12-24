@@ -18436,3 +18436,33 @@ entries:
     evidence: >-
       ISSUES ME-337. Both builds were cut short and what they left was removed.
 ```
+
+## 2026-12-24 · leader with subagents · the two ways joined, both locked
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Google Takeout is opened in the browser and a tick is the person's word; a video that waits for Google is a job of
+      the control plane, and its run starts when the file can be fetched.
+    why: >-
+      Mostly unpicked files should not travel, and an engine that keeps what its nodes received must never hold a signed
+      address.
+    evidence: >-
+      ADR-218, ADR-219; workflow run wf_7c77abe9-d7c (each way built by one model and reviewed by the other).
+  - kind: mistake
+    what: >-
+      The first build of the Takeout way let a damaged video complete an upload, and the first build of the 29 countries
+      polled a server action.
+    why: >-
+      The first was tested on the failing attempt and not on the one after it; the second forgot a rule already written.
+    evidence: >-
+      ISSUES ME-338, ME-339; both found by the reviewer of the other model and mended before the merge.
+  - kind: deviation
+    what: >-
+      The notice outside the 29 countries and the two-week reminder of the Takeout goal are not built.
+    why: >-
+      They need a place to be kept, so a migration on production, which is the owner's word.
+    evidence: >-
+      ISSUES PRD-72.
+```

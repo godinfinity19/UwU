@@ -80,9 +80,10 @@ RECEIVE = 'receive'
 other here: its workflow waits for the file before it asks for a stage at all (`Runs.note_file_wait`)."""
 Findings = Callable[[], dict[str, object]]
 """What a stage found, in numbers and plain words, for the wait it wakes; asked for only when a wait is woken."""
-UploadState = tuple[Literal['pending', 'whole'], float] | None
+UploadState = tuple[Literal['pending', 'whole'], float] | tuple[Literal['lost'], str] | None
 """How the file a run waits for stands: `pending` with the seconds it may still take, none left at zero or under;
-`whole` with the seconds since its last byte; None while nobody waits for a file."""
+`whole` with the seconds since its last byte; `lost` with the plain word for why it will not come (`handover.py`); None
+while nobody waits for a file."""
 Patience = Callable[[float | None], UploadState]
 """Asks for that at a moment of the wall clock, or now for None (`intake.Intake.patience`)."""
 FINISHED = ('succeeded', 'failed')
@@ -310,27 +311,27 @@ class Work:
         raise Failed('abandoned')
 
     def _wait_turn(self, stage_id: str, patience: Patience | None = None, gates: int = 1) -> None:
-        steps, late = self._run.steps, False
+        steps, lost = self._run.steps, None
         if steps is None:
             return
         if patience is None:
             asked = steps.wait(stage_id, GATE_SECONDS * gates)
         else:
-            asked, late = self._outlast(steps, stage_id, patience)
+            asked, lost = self._outlast(steps, stage_id, patience)
         if asked:
             return
-        if not late:
+        if lost is None:
             # The workflow let the run go, or never asked: the run fails where it stopped, and nothing is woken.
             self._run.abandoned = True
-        # A late file leaves the mark as it is: a workflow still waiting for the file is woken with the run's end, and
-        # one that let the run go first is not.
+        # A late or lost file leaves the mark as it is: a workflow still waiting for the file is woken with the run's
+        # end, and one that let the run go first is not.
         self._plan.start(stage_id)
         self._plan.failed()
-        raise Failed('file-late') if late else Failed('abandoned')
+        raise Failed(lost or 'abandoned')
 
-    def _outlast(self, steps: Steps, stage_id: str, patience: Patience) -> tuple[bool, bool]:
+    def _outlast(self, steps: Steps, stage_id: str, patience: Patience) -> tuple[bool, str | None]:
         """Wait at the gate of a stage that needs a file still coming in: whether the stage was asked for, and when it
-        was not, whether the file was late. The gate is closed before a no is answered, so nobody is let through a
+        was not, the word for a file that was late or lost. The gate is closed before a no is answered, so nobody is let through a
         gate the run has given up on.
 
         While the file is pending its own time is the limit; once it is whole its workflow has an ordinary gate to ask
@@ -340,15 +341,18 @@ class Work:
         while True:
             closed = steps.closed  # read first: `Runs.abandon` notes its moment, then closes, so a closed gate has its moment
             upload, gate = patience(self._run.abandoned_at), GATE_SECONDS
+            if upload is not None and upload[0] == 'lost':
+                steps.close()
+                return False, upload[1]
             left = gate - (time.monotonic() - opened)
             if upload is not None:
                 left = upload[1] if upload[0] == 'pending' else max(left, gate - upload[1])
             # a stage asked for already is let through whatever time is left: its workflow was told it was taken
             if steps.wait(stage_id, max(0.0, min(left, gate))):
-                return True, False
+                return True, None
             if closed or left <= 0:
                 steps.close()
-                return False, left <= 0 and upload is not None and upload[0] == 'pending'
+                return False, 'file-late' if left <= 0 and upload is not None and upload[0] == 'pending' else None
 
     def _say_done(self, stage_id: str, findings: Findings | None) -> None:
         if self._run.steps is None or self._woke is None or self._run.abandoned or stage_id == self._plan.names()[-1]:

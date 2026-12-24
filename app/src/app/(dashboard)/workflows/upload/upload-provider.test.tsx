@@ -123,6 +123,13 @@ describe('the uploads of a tab', () => {
     expect(asksBeforeClosing()).toBe(false);
   });
 
+  it('say how each one ended to whoever waits for it', async () => {
+    host.send.mockResolvedValueOnce({ ok: false, stop: 'no-room' });
+
+    await expect(render('org-1').start('run-1', FILE)).resolves.toEqual({ ok: false, stop: 'no-room' });
+    await expect(render('org-1').start('run-2', FILE, FILE.size + 1)).resolves.toEqual({ ok: false, stop: 'other-file' });
+  });
+
   it('stop and leave with their workspace: nothing of one is sent, listed or held in another', () => {
     render('org-1').start('run-1', FILE);
     const before = render('org-1');

@@ -27,15 +27,18 @@ import {
   SAMPLE_STATE,
   afterSample,
   controlOf,
+  isSettled,
   readyOf,
   searchFor,
   sentenceOf,
   takesFile,
+  wayOf,
   type FieldReady,
   type FieldState,
   type Find,
   type Made,
 } from './source-field-model';
+import { ArchiveInput, areArchives, OpenTakeout } from './takeout/field-face';
 import { ArchiveIcon, CloudIcon, ComputerIcon, PhoneIcon } from './source-icons';
 import { mayTurn, nextFace, restsOnChoice, type TurnState } from './way-picker-model';
 
@@ -108,6 +111,8 @@ export type SourceFieldProps = {
   readonly onChannel: () => void;
   readonly onConnect: () => void;
   readonly onSampleRemoved: () => void;
+  /** the zip files of a Google Takeout export, chosen or dropped, where that way is open */
+  readonly onArchive: (files: File[]) => void;
   /** the design preview only: the state to open on */
   readonly initial?: FieldState;
 };
@@ -126,6 +131,8 @@ export function SourceField(props: SourceFieldProps) {
 
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const archives = useRef<HTMLInputElement>(null);
+  const isOpen = useDoorOpen();
   const list = useRef<HTMLDivElement>(null);
   const search = useRef<AbortController | null>(null);
 
@@ -152,13 +159,12 @@ export function SourceField(props: SourceFieldProps) {
   useEffect(() => report.current(readyOf(view)), [view]);
   useEffect(() => () => search.current?.abort(), []);
 
-  // a file, a refusal or the sample is the upload's
-  const held: DoorId | null = view.kind === 'idle' ? null : 'upload';
+  const held = wayOf(view);
   const resting = held ?? choice ?? firstBuiltDoor(inside);
   const turnState: TurnState = { touched: held !== null || choice !== null || open, focused, hovered, onScreen, moving };
   const turning = mayTurn(turnState);
   const shown: DoorId = open ? (held ?? choice ?? ways[at] ?? resting) : restsOnChoice(turnState) ? resting : (ways[at] ?? resting);
-  const takes = !noChannel && takesFile(resting);
+  const takes = !noChannel && (takesFile(resting) || (resting === 'takeout' && isOpen('takeout')));
 
   // one beat of the page's clock, at most one turn; a beat that passes while the face holds is not made up later
   const beat = useRef(current);
@@ -233,11 +239,11 @@ export function SourceField(props: SourceFieldProps) {
     if (!picked) return;
     setChoice(picked);
     setOpen(false);
-    // choosing a way puts the sample down, and another way than the upload puts the file down
+    // choosing a way puts the sample down, and another way than the one that holds a video puts that one down
     if (view.kind === 'sample') {
       props.onSampleRemoved();
       release();
-    } else if (view.kind !== 'idle' && picked !== 'upload') release();
+    } else if (picked !== held) release();
   };
   const take = (file: File): void => {
     search.current?.abort();
@@ -258,6 +264,18 @@ export function SourceField(props: SourceFieldProps) {
     setChoice('upload');
     setOpen(false);
     input.current?.click();
+  };
+
+  const openArchives = (): void => {
+    setChoice('takeout');
+    setOpen(false);
+    archives.current?.click();
+  };
+  const takeArchives = (files: File[]): void => {
+    release();
+    setChoice('takeout');
+    setOpen(false);
+    props.onArchive(files);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
@@ -291,14 +309,21 @@ export function SourceField(props: SourceFieldProps) {
   const onDrop = (event: DragEvent<HTMLDivElement>): void => {
     event.preventDefault();
     setDragging(false);
-    const file = event.dataTransfer.files[0];
-    if (file && takes) take(file);
+    const files = Array.from(event.dataTransfer.files);
+    const [file] = files;
+    if (!file || noChannel) return;
+    // on its own face the way takes whatever is dropped, and says why it cannot be read
+    if (isOpen('takeout') && (resting === 'takeout' || areArchives(files))) takeArchives(files);
+    else if (takes) take(file);
   };
 
   const holds: Held = view.kind === 'idle' ? (choice ?? 'idle') : view.kind === 'refused' ? 'upload' : 'video';
-  const ready = view.kind === 'found' || view.kind === 'sample';
-  const words = sentenceOf({ state: view, failure, inside, noChannel, made });
-  const control = controlOf({ state: view, noChannel, cured: cure !== undefined && cure !== null && cure !== false });
+  const ready = isSettled(view);
+  const archive = holds === 'takeout' && isOpen('takeout');
+  const words = sentenceOf({ state: view, failure, inside, noChannel, made, archive });
+  const control = controlOf({ state: view, noChannel, cured: cure !== undefined && cure !== null && cure !== false, archive });
+  // a cure can be a whole paragraph, and the way to Google Takeout is a long button: on a narrow field they stack
+  const stacks = control === 'cure' || control === 'takeout';
 
   return (
     // the drop is taken on the whole of it: a file let go over the sentence or the button would open in place of the page
@@ -315,8 +340,7 @@ export function SourceField(props: SourceFieldProps) {
       <div
         className={cn(
           'flex min-h-[80px] [@container(min-width:520px)]:min-h-[56px]',
-          // a cure can be a whole paragraph: on a narrow field it stacks under the sentence
-          control === 'cure'
+          stacks
             ? 'flex-col items-start justify-center gap-1 [@container(min-width:520px)]:flex-row [@container(min-width:520px)]:items-center [@container(min-width:520px)]:justify-between [@container(min-width:520px)]:gap-3'
             : 'items-center justify-between gap-3',
         )}
@@ -328,6 +352,8 @@ export function SourceField(props: SourceFieldProps) {
           <div className={control === 'cure' ? 'min-w-0 max-w-full [@container(min-width:520px)]:max-w-[50%]' : 'shrink-0'}>
             {control === 'cure' ? (
               cure
+            ) : control === 'takeout' ? (
+              <OpenTakeout />
             ) : (
               <Button type="button" variant="paper" size="sm" onClick={control === 'customise' ? props.onCustomise : props.onConnect}>
                 {t(control === 'customise' ? 'lts.customise' : 'lts.field.connect')}
@@ -399,6 +425,7 @@ export function SourceField(props: SourceFieldProps) {
                     noChannel={noChannel}
                     onShow={show}
                     onFile={openFiles}
+                    onArchive={openArchives}
                     onChannel={props.onChannel}
                     onRemove={view.kind === 'sample' ? props.onSampleRemoved : release}
                   />
@@ -419,6 +446,7 @@ export function SourceField(props: SourceFieldProps) {
                 if (file && !noChannel) take(file);
               }}
             />
+            {isOpen('takeout') ? <ArchiveInput ref={archives} onFiles={(files) => !noChannel && takeArchives(files)} /> : null}
           </div>
 
           <motion.div
@@ -570,6 +598,7 @@ export function Holds({
   noChannel,
   onShow,
   onFile,
+  onArchive,
   onChannel,
   onRemove,
 }: {
@@ -580,13 +609,14 @@ export function Holds({
   noChannel: boolean;
   onShow: () => void;
   onFile: () => void;
+  onArchive: () => void;
   onChannel: () => void;
   onRemove: () => void;
 }) {
   if (holds === 'idle') return <Faces shown={shown} onPress={shown === 'upload' && !noChannel ? onFile : onShow} />;
   if (holds === 'video') return <Video view={view} sample={sample} onRemove={onRemove} />;
   if (holds === 'cloud-folder') return <CloudRow />;
-  return <WayRow way={holds} noChannel={noChannel} onPress={holds === 'automatic' ? onChannel : onFile} />;
+  return <WayRow way={holds} noChannel={noChannel} onPress={holds === 'automatic' ? onChannel : holds === 'takeout' ? onArchive : onFile} />;
 }
 
 /** The faces that roll until a way is chosen. A pointer's shortcut: a keyboard and a screen reader use the chooser. */
@@ -620,7 +650,8 @@ function WayRow({ way, noChannel, onPress }: { way: Exclude<DoorId, 'cloud-folde
           !built && 'hidden [@container(min-width:400px)]:block [@container(min-width:400px)]:truncate',
         )}
       >
-        <Said wide={t(line)} phone={way === 'upload' ? t(PHONE_WORDS.line) : null} />
+        {/* a phone has nothing to drop: it says which file the button is for */}
+        <Said wide={t(line)} phone={way === 'upload' ? t(PHONE_WORDS.line) : way === 'takeout' ? t('lts.field.archivePhone') : null} />
       </span>
       <DoorSoonBadge id={way} className="me-auto [@container(min-width:400px)]:me-0" />
       <motion.button
@@ -663,15 +694,26 @@ function CloudRow() {
   );
 }
 
-/** A file being looked for, the video it was found to be, or the sample. */
+/** A file being looked for, the video it was found to be, one picked from the channel, or the sample. */
 function Video({ view, sample, onRemove }: { view: FieldState; sample: SampleVideo | null; onRemove: () => void }) {
   const t = useT();
   const locale = useLocale();
   const found = view.kind === 'found' ? view : null;
+  const picked = view.kind === 'picked' ? view.video : null;
   const offered = view.kind === 'sample' ? sample : null;
-  const title = found ? found.video.title || found.facts.name : offered ? offered.title || offered.fileName : view.kind === 'looking' ? view.name : '';
-  const picture = found?.video.picture ?? offered?.picture ?? null;
-  const settled = found !== null || offered !== null;
+  const title = picked
+    ? picked.title || t('lts.channel.untitled')
+    : found
+      ? found.video.title || found.facts.name
+      : offered
+        ? offered.title || offered.fileName
+        : view.kind === 'looking'
+          ? view.name
+          : '';
+  const picture = (found?.video ?? picked ?? offered)?.picture ?? null;
+  const settled = found !== null || picked !== null || offered !== null;
+  const seconds = picked ? picked.seconds : found && found.facts.durationMs !== null ? found.facts.durationMs / 1000 : null;
+  const remove = t(picked ? 'lts.field.removePicked' : 'lts.field.remove');
   return (
     <div className="flex h-full items-center gap-3 pe-1.5">
       <span className="relative h-10 w-[60px] shrink-0 overflow-hidden rounded-sm bg-ink-100 outline outline-1 -outline-offset-1 outline-black/10 [@container(max-width:300px)]:hidden">
@@ -687,15 +729,15 @@ function Video({ view, sample, onRemove }: { view: FieldState; sample: SampleVid
           {settled ? (
             <motion.span initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop} className="inline-flex min-w-0 items-center gap-1 font-medium text-success-ink">
               <Icon name="check" size={12} strokeWidth={2.6} className="shrink-0" />
-              <span className="truncate">{t(offered ? 'lts.field.sample' : 'lts.field.found')}</span>
+              <span className="truncate">{t(offered ? 'lts.field.sample' : picked ? 'lts.field.picked' : 'lts.field.found')}</span>
             </motion.span>
           ) : (
             <span className="truncate">{t('lts.field.looking')}</span>
           )}
-          {found && found.facts.durationMs !== null ? (
+          {seconds !== null ? (
             <>
               <span aria-hidden>·</span>
-              <bdi dir="ltr">{duration(found.facts.durationMs / 1000)}</bdi>
+              <bdi dir="ltr">{duration(seconds)}</bdi>
             </>
           ) : null}
           {found ? (
@@ -709,8 +751,8 @@ function Video({ view, sample, onRemove }: { view: FieldState; sample: SampleVid
       <button
         type="button"
         onClick={onRemove}
-        aria-label={t('lts.field.remove')}
-        title={t('lts.field.remove')}
+        aria-label={remove}
+        title={remove}
         className="grid size-10 shrink-0 place-items-center rounded-md text-ink-500 outline-none transition-[background-color,color] duration-150 hover:bg-ink-100 hover:text-ink-900 focus-visible:ring-2 focus-visible:ring-brand-500/30"
       >
         <Icon name="close" size={14} strokeWidth={2} />

@@ -5,6 +5,7 @@ import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
 import { refused, SOUND_MAX_BYTES, type GatewayAnswer } from './answer';
+import { answerFile } from './file';
 import { answerHook } from './hook';
 import { openPass, type ModelPass } from './pass';
 import { answerIdea, answerScene, FRAME_MAX_BYTES } from './thumbnail';
@@ -15,7 +16,8 @@ import { answerWords } from './words';
  *
  * The Long to Shorts workflow asks here while its run is worked, in one of four shapes: a clip's hook (`hook.ts`), its
  * thumbnail's idea and its thumbnail's scene (`thumbnail.ts`), a clip at a time, and a chunk's words (`words.ts`), ten
- * minutes of a video on its owner's file at a time. Each request carries the run's
+ * minutes of a video on its owner's file at a time. The media service beside it asks in a fifth, where the file Google
+ * hands over lies (`file.ts`). Each request carries the run's
  * pass and what its own nodes hold or fetched from the media service beside it. Anyone can knock, so every address is
  * counted before a body is read (`withinKnocks`). The gateway is the seat and the room: it opens the pass, keeps every
  * run to an allowance for each shape and every organisation to one for all of them, checks that the pass's engine
@@ -35,7 +37,7 @@ const PASS_WINDOW_MS = 3 * 60 * 60 * 1000;
 type Shape = {
   readonly perPass: RateLimitPolicy;
   readonly pool: { readonly name: string; readonly perOrg: RateLimitPolicy };
-  readonly answer: (form: FormData, pass: ModelPass) => Promise<GatewayAnswer>;
+  readonly answer: (form: FormData, pass: ModelPass, nowMs: number) => Promise<GatewayAnswer>;
 };
 /**
  * A run asks once a clip in each shape, five clips at most (nine for stories); the rest is room for an owner who runs
@@ -45,12 +47,15 @@ const HOUR_MS = 60 * 60 * 1000;
 const CLIPS_POOL = { name: 'org', perOrg: { limit: 60, windowMs: HOUR_MS } } as const;
 /** Two runs of ten hours an hour, each sixty chunks, with room to ask a few again. */
 const WORDS_POOL = { name: 'org-words', perOrg: { limit: 240, windowMs: HOUR_MS } } as const;
+/** A run's file is asked for once as the run is taken, and five times at most while the answer is lost. */
+const FILES_POOL = { name: 'org-files', perOrg: { limit: 60, windowMs: HOUR_MS } } as const;
 const SHAPES: Readonly<Record<string, Shape>> = {
   hook: { perPass: { limit: 20, windowMs: PASS_WINDOW_MS }, pool: CLIPS_POOL, answer: answerHook },
   idea: { perPass: { limit: 12, windowMs: PASS_WINDOW_MS }, pool: CLIPS_POOL, answer: answerIdea },
   scene: { perPass: { limit: 12, windowMs: PASS_WINDOW_MS }, pool: CLIPS_POOL, answer: answerScene },
   // eighty chunks are a video of over thirteen hours, with room to ask a few again
-  words: { perPass: { limit: 80, windowMs: PASS_WINDOW_MS }, pool: WORDS_POOL, answer: answerWords },
+  words: { perPass: { limit: 80, windowMs: PASS_WINDOW_MS }, pool: WORDS_POOL, answer: (form, pass) => answerWords(form, pass) },
+  file: { perPass: { limit: 10, windowMs: PASS_WINDOW_MS }, pool: FILES_POOL, answer: answerFile },
 };
 /** What one address may ask in a minute, pass or none: a run asks five at once, and a server may run two. */
 const PER_ADDRESS: RateLimitPolicy = { limit: 30, windowMs: 60 * 1000 };
@@ -93,5 +98,5 @@ export async function answerModelAsk(form: FormData, nowMs: number = Date.now())
   if (!(await withinLimits(`engine-model:${named}:${pass.id}`, shape.perPass, undefined))) return refused(429, 'allowance');
   if (!(await withinLimits(`engine-model:${shape.pool.name}:${pass.org}`, shape.pool.perOrg, undefined))) return refused(429, 'allowance');
   if (!(await connectionStands(pass))) return refused(403, 'connection');
-  return shape.answer(form, pass);
+  return shape.answer(form, pass, nowMs);
 }

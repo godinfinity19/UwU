@@ -74,6 +74,8 @@ export const runRequestSchema = z.object({
   file: z.object({ name: z.string().max(MAX_KEPT_FILE_NAME_CHARS * 2), sizeBytes: z.number().int().positive() }).optional(),
   // the server held the video's file when the run started, so none is uploaded
   ready: z.literal(true).optional(),
+  // Google hands the video's file over (ADR-215), so none is uploaded
+  fromGoogle: z.literal(true).optional(),
   // the whole upload has arrived (`app/api/clips/[run]/source`)
   fileWhole: z.literal(true).optional(),
 }).superRefine((request, ctx) => {
@@ -119,6 +121,7 @@ export function buildRunRequest(input: {
   readonly owner?: OwnerRecord;
   readonly file?: { readonly name: string; readonly sizeBytes: number };
   readonly ready?: boolean;
+  readonly fromGoogle?: boolean;
 }): RunRequest {
   const stories = input.format === 'stories';
   return {
@@ -136,5 +139,6 @@ export function buildRunRequest(input: {
     ...(input.owner ? { owner: { ...input.owner, fileName: '' } } : {}),
     ...(input.file ? { file: { name: cut(input.file.name, MAX_KEPT_FILE_NAME_CHARS), sizeBytes: input.file.sizeBytes } } : {}),
     ...(input.ready ? { ready: true as const } : {}),
+    ...(input.fromGoogle ? { fromGoogle: true as const } : {}),
   };
 }

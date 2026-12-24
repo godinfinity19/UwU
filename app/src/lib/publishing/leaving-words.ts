@@ -10,7 +10,12 @@ import type { Translator } from '@/lib/i18n';
  */
 
 /** What a removal takes with it: publications waiting here, cancelled; and those a platform holds, which it still publishes. */
-export type Leaving = { readonly cancelled: number; readonly atPlatform: number };
+export type Leaving = {
+  readonly cancelled: number;
+  readonly atPlatform: number;
+  /** Google hands the channel's videos over too, and may end that permission with the connection */
+  readonly endsExport?: boolean;
+};
 
 /**
  * The counts as a removal's question reads them: the action's answer, or nothing counted when it refused, failed or
@@ -32,5 +37,6 @@ export function leavingWords(t: Translator, leaving: Leaving | null): string {
   const said: string[] = [];
   if (leaving.cancelled > 0) said.push(t('leaving.cancelled', { n: leaving.cancelled }));
   if (leaving.atPlatform > 0) said.push(t('leaving.atFacebook', { n: leaving.atPlatform }));
+  if (leaving.endsExport) said.push(t('pub.account.removeExport'));
   return said.join(' ');
 }

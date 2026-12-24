@@ -1,4 +1,5 @@
-import { nextStretch } from '@/lib/templates/content-repost/source-file';
+import { isDamage } from '@/lib/takeout/entry-bytes';
+import { nextStretch, type ByteSource } from '@/lib/templates/content-repost/source-file';
 
 /**
  * ── Sending a run's own file from the page (ADR-173, YT-4) ───────────────────
@@ -14,7 +15,7 @@ import { nextStretch } from '@/lib/templates/content-repost/source-file';
  */
 
 /** Why an upload stopped. */
-export type UploadStop = 'other-file' | 'no-room' | 'refused' | 'unreachable' | 'stopped';
+export type UploadStop = 'other-file' | 'no-room' | 'refused' | 'unreachable' | 'stopped' | 'damaged' | 'unreadable';
 
 export type UploadEnd = { readonly ok: true } | { readonly ok: false; readonly stop: UploadStop };
 
@@ -69,7 +70,7 @@ async function tried(call: () => Promise<WayAnswer>, options: Options): Promise<
 }
 
 /** How much of `file` the run holds, or why it cannot go on: a run that holds part of another file is not this one. */
-async function heldOf(file: Blob, way: SourceWay, options: Options): Promise<number | UploadStop> {
+async function heldOf(file: ByteSource, way: SourceWay, options: Options): Promise<number | UploadStop> {
   const asked = await tried(way.ask, options);
   if (asked === null) return options.signal?.aborted ? 'stopped' : 'unreachable';
   if (asked.status !== 200) return 'refused';
@@ -78,8 +79,17 @@ async function heldOf(file: Blob, way: SourceWay, options: Options): Promise<num
   return held.total === file.size ? held.received : 'other-file';
 }
 
+/** The piece of `file` to send, or why it cannot be had: a video damaged inside its archive, or a disk that went away. */
+const pieceOf = async (file: ByteSource, from: number, to: number): Promise<Blob | UploadStop> => {
+  try {
+    return await file.slice(from, to);
+  } catch (error) {
+    return isDamage(error) ? 'damaged' : 'unreadable';
+  }
+};
+
 /** Send `file` to its run, from what the run holds already, until the run holds all of it. */
-export async function uploadSource(file: Blob, way: SourceWay, options: Options = {}): Promise<UploadEnd> {
+export async function uploadSource(file: ByteSource, way: SourceWay, options: Options = {}): Promise<UploadEnd> {
   let received = await heldOf(file, way, options);
   let resyncs = 0;
   while (typeof received === 'number') {
@@ -87,7 +97,10 @@ export async function uploadSource(file: Blob, way: SourceWay, options: Options 
     const stretch = nextStretch(file.size, received);
     if (stretch === null) return { ok: true };
     const { offset, length } = stretch;
-    const sent = await tried(() => way.send(offset, file.size, file.slice(offset, offset + length)), options);
+    // read once: a send that is tried again sends the same bytes, so nothing is unpacked twice
+    const piece = await pieceOf(file, offset, offset + length);
+    if (typeof piece === 'string') return { ok: false, stop: piece };
+    const sent = await tried(() => way.send(offset, file.size, piece), options);
     if (sent === null) return { ok: false, stop: options.signal?.aborted ? 'stopped' : 'unreachable' };
     if (sent.status === 409) {
       // the run holds what it holds: go on from there, unless it keeps refusing the same place

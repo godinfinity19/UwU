@@ -31,6 +31,7 @@ const PROPS: SourceFieldProps = {
   onChannel: none,
   onConnect: none,
   onSampleRemoved: none,
+  onArchive: none,
 };
 
 const file = new File(['bytes'], 'holiday.mp4', { type: 'video/mp4' });
@@ -144,6 +145,16 @@ describe('the one field', () => {
     expect(markup({ sample: { ...SAMPLE, picture: '/brand/sample.webp' } })).toContain('src="/brand/sample.webp"');
   });
 
+  it('holds a video picked from the channel: its title, its length, where it is from, ready', () => {
+    const picked: FieldState = { kind: 'picked', video: { rowId: 'row-1', videoId: 'abc123def45', accountId: 'account-1', title: 'A day by the sea', picture: null, seconds: 2776 } };
+    for (const locale of LOCALES) {
+      const html = render(<SourceField {...PROPS} inside initial={picked} />, locale);
+      for (const words of ['A day by the sea', '46:16', MESSAGES[locale]['lts.field.picked'], MESSAGES[locale]['lts.field.removePicked']]) expect(html).toContain(words);
+      expect(html).not.toContain(MESSAGES[locale]['lts.field.found']);
+      expect(html).toContain('data-way-face="automatic"');
+    }
+  });
+
   it('waits to be pressed while a start is under way', () => {
     const button = processButton(markup({ initial: FOUND, busy: true }));
 
@@ -225,7 +236,7 @@ describe('the one field', () => {
 
 describe('what a chosen way holds', () => {
   const holds = (way: DoorId, noChannel = false, locale: Locale = 'en'): string =>
-    render(<Holds holds={way} shown={way} view={{ kind: 'idle' }} sample={null} noChannel={noChannel} onShow={none} onFile={none} onChannel={none} onRemove={none} />, locale);
+    render(<Holds holds={way} shown={way} view={{ kind: 'idle' }} sample={null} noChannel={noChannel} onShow={none} onFile={none} onArchive={none} onChannel={none} onRemove={none} />, locale);
   const locked = (html: string): number => (html.match(/<button[^>]*aria-disabled="true"/g) ?? []).length;
 
   it('offers a file for the upload, unless there is no channel to find it on', () => {
@@ -286,5 +297,38 @@ describe('a way one workspace tries before everyone', () => {
       'en',
     );
     expect(soonCount(tried)).toBeGreaterThan(0);
+  });
+});
+
+describe('the Google Takeout way, once open', () => {
+  const opened = (holds: DoorId, locale: Locale = 'en'): string =>
+    render(
+      <OpenDoors trial={['takeout']}>
+        <Holds holds={holds} shown={holds} view={{ kind: 'idle' }} sample={null} noChannel={false} onShow={none} onFile={none} onArchive={none} onChannel={none} onRemove={none} />
+      </OpenDoors>,
+      locale,
+    );
+
+  it.each(LOCALES)('takes an archive by the field’s own button (%s)', (locale) => {
+    const html = opened('takeout', locale);
+
+    expect(html).toContain(MESSAGES[locale]['lts.field.archive']);
+    expect(html).not.toContain('aria-disabled="true"');
+  });
+
+  it.each(LOCALES)('names the file on a phone, where nothing can be dropped (%s)', (locale) => {
+    expect(opened('takeout', locale)).toContain(MESSAGES[locale]['lts.field.archivePhone']);
+  });
+
+  it('has a chooser for zip files only, several at once, and only once the way is open', () => {
+    const html = render(
+      <OpenDoors trial={['takeout']}>
+        <SourceField {...PROPS} />
+      </OpenDoors>,
+      'en',
+    );
+
+    expect(markup()).not.toContain('application/zip');
+    expect(html).toMatch(/<input[^>]*accept=".zip,application\/zip"[^>]*multiple/);
   });
 });

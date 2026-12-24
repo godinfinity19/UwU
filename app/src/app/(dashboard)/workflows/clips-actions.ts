@@ -4,17 +4,20 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { fail, isFailure, ok, readFailed, saveFailed, type ActionResult, type Failure } from '@/lib/action-result';
-import { planForLink, queueManualJob } from '@/lib/automation/jobs';
+import { isPickedWaiting, planForLink, queueManualJob, queuePickedVideo } from '@/lib/automation/jobs';
 import { markWorked } from '@/lib/automation/sources';
 import { editorReady } from '@/lib/editor/router';
 import { hearingHandoff } from '@/lib/engine-model/pass';
+import { readListed } from '@/lib/google-way';
 import { publishLive } from '@/lib/live/publish';
 import { readLocale } from '@/lib/locale-server';
+import { grantHolds, readGrant } from '@/lib/portability';
 import { keepProgress, progressViewOf, type RunProgress } from '@/lib/progress/model';
 import { readRunProgress } from '@/lib/progress/schema';
 import { listAccounts } from '@/lib/publishing/accounts';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { TEMPLATE_REGISTRY } from '@/lib/templates/catalog';
+import { isDoorOpenFor } from '@/lib/templates/content-repost/door-trials';
 import {
   askAboutRun,
   askToStart,
@@ -286,6 +289,59 @@ export async function startFromVideo(installId: string, video: unknown, choices:
 
   const request = buildRunRequest({ videoId, facts, destinations, owner, file: { name: file.name, sizeBytes: file.sizeBytes }, ready, ...told });
   return keepStarted(s, install, started.value.runId, request, planForLink(told, destinations, await readLocale(), editorReady()));
+}
+
+/**
+ * Wait for Google to hand over a video picked from the channel, and start its run then (ADR-215): the same questions
+ * before it as before every start, asked now so a start that cannot be is refused while the person is here, and the
+ * ones that may change meanwhile asked again before the run (`lib/automation/from-google.ts`). Only a video that is
+ * public is taken, since Google hands over no other. Without a grant that still holds, the page asks for the consent.
+ */
+export async function startFromChannel(installId: string, videoRowId: string, choices: VideoChoices): Promise<ActionResult<{ jobId: string }>> {
+  const s = await session('workflows.manage');
+  if (isFailure(s)) return s;
+  if (!isDoorOpenFor(s.orgId, 'automatic')) return fail('google.why.closed');
+
+  const row = z.guid().safeParse(videoRowId);
+  if (!row.success) return fail('err.invalid');
+  const asked: StartChoices = typeof choices === 'object' && choices !== null ? choices : {};
+  const evenIfRunning = asked.evenIfRunning === true;
+
+  const install = await findInstall(s, installId);
+  if (isFailure(install)) return install;
+  const video = await readListed(s.orgId, row.data);
+  if (video === null) return fail('clips.err.notOnChannel');
+  if (isFailure(video)) return video;
+  const opened = await openDoor(s, install.connection_id);
+  if (isFailure(opened)) return opened;
+  const missing = await requireRunWorkflow(opened.reached);
+  if (missing) return missing;
+
+  if (!evenIfRunning) {
+    const queued = (await videoInQueue(s, opened.door, install.connection_id, video.videoId)) ?? (await videoWaiting(s.orgId, row.data));
+    if (queued) return queued;
+  }
+  const destinations = await meantAccounts(s.orgId, asked.destinations);
+  if (isFailure(destinations)) return destinations;
+
+  const grant = await readGrant(s.orgId, video.channelId);
+  if (grant !== null && isFailure(grant)) return grant;
+  if (grant === null || !grantHolds(grant, Date.now())) return fail('google.why.grant-ended');
+  const owned = await checkOwnership(s.orgId, video.accountId, video.videoId);
+  if (isFailure(owned)) return owned;
+  if (owned.record.privacyStatus !== 'public') return fail('google.why.not-public');
+
+  const told = chosen(asked, isClipsQuality(asked.quality) ? asked.quality : DEFAULT_CLIPS_QUALITY);
+  const plan = planForLink(told, destinations, await readLocale(), editorReady());
+  const queued = await queuePickedVideo(s.orgId, { installId: install.id, videoRowId: row.data, plan, evenIfRunning }, Date.now());
+  return isFailure(queued) ? queued : ok(queued);
+}
+
+/** The refusal of a video that already waits for Google: the same question as for one whose run waits. */
+async function videoWaiting(orgId: string, videoRowId: string): Promise<Failure | null> {
+  const waits = await isPickedWaiting(orgId, videoRowId);
+  if (waits !== true) return waits === false ? null : waits;
+  return fail('clips.err.alreadyRunning');
 }
 
 /** The video a start is made on: the one the browser named, or the install's sample; null when it keeps none. */

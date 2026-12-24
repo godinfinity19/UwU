@@ -18,7 +18,7 @@ name: uwu-media
 services:
   media:
     build: .
-    image: uwu-media:0.16.0
+    image: uwu-media:0.17.0
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
@@ -64,7 +64,7 @@ services:
   # but the folder it shares with the service: no network at all, no key, no other volume. A sound file left
   # in that folder comes back cleaned; that is all it can do.
   cleaner:
-    image: uwu-media:0.16.0
+    image: uwu-media:0.17.0
     command: ['python3', '-m', 'uwu_media.cleaner']
     restart: unless-stopped
     depends_on: [media]  # the image is built for `media`

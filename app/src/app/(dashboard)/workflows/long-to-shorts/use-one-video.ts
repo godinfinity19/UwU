@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { fail, type Failure } from '@/lib/action-result';
 import type { MessageKey } from '@/lib/messages';
 import { isFromEarlierBuild } from '@/lib/stale-build';
-import type { StartVideo, VideoChoices } from '@/lib/templates/content-repost/find';
+import type { PickedVideo, StartVideo, VideoChoices } from '@/lib/templates/content-repost/find';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection } from '@/lib/workspace/types';
@@ -22,8 +22,11 @@ const SAMPLE_GONE: MessageKey = 'lts.sample.gone';
 /** What it answers when a run of the video still waits or works: the page asks the person whether to start another. */
 const ALREADY_RUNNING: MessageKey = 'clips.err.alreadyRunning';
 
+/** What it answers when Google may not hand the channel's videos over yet: the page says what that takes, and asks. */
+const NOT_AGREED: MessageKey = 'google.why.grant-ended';
+
 /** One start as it was pressed. Its question holds it whole: the word given for one video never starts another. */
-type Start = { readonly installId: string; readonly video: StartVideo; readonly choices: VideoChoices; readonly file: File | null; readonly title: string };
+type Start = { readonly installId: string; readonly video: StartVideo | { readonly from: 'channel'; readonly picked: PickedVideo }; readonly choices: VideoChoices; readonly file: File | null; readonly title: string };
 
 /**
  * ── One video, from its file to its run ─────────────────────────────────────
@@ -33,7 +36,18 @@ type Start = { readonly installId: string; readonly video: StartVideo; readonly 
  * start. The field reports what there is to start on; this starts it and begins its upload. A video that already has a
  * run is a question the page asks in a window of its own, and only the person's press there starts another.
  */
-export function useOneVideo({ connections, chosen, mode }: { connections: readonly EngineConnection[]; chosen: string; mode: RunFormat }) {
+export function useOneVideo({
+  connections,
+  chosen,
+  mode,
+  onWaiting,
+}: {
+  connections: readonly EngineConnection[];
+  chosen: string;
+  mode: RunFormat;
+  /** a picked video was taken: it waits for Google, and its run starts by itself */
+  onWaiting: () => void;
+}) {
   const source = useClipsSource();
   const { view, retry } = useWorkspace();
   const uploads = useUploads();
@@ -46,6 +60,8 @@ export function useOneVideo({ connections, chosen, mode }: { connections: readon
   const [failure, setFailure] = useState<Failure | null>(null);
   const [starting, setStarting] = useState(false);
   const [question, setQuestion] = useState<Start | null>(null);
+  /** the picked video Google may not hand over yet */
+  const [consent, setConsent] = useState<PickedVideo | null>(null);
   const [sample, setSample] = useState<{ installId: string; video: SampleVideo } | null>(null);
   /** which mounting of the field this is: a started run mounts it afresh, with nothing in it */
   const [fieldTurn, setFieldTurn] = useState(0);
@@ -95,6 +111,7 @@ export function useOneVideo({ connections, chosen, mode }: { connections: readon
     if (!install || !ready || !canProcess(true, accounts, false)) return null;
     const shared = { installId: install.id, choices: videoChoices(draft) };
     if (ready.kind === 'sample') return { ...shared, video: { from: 'sample' }, file: null, title: sample?.video.title || sample?.video.fileName || '' };
+    if (ready.kind === 'picked') return { ...shared, video: { from: 'channel', picked: ready.video }, file: null, title: ready.video.title };
     const { video, facts, file } = ready;
     return { ...shared, video: { from: 'file', videoId: video.videoId, accountId: video.accountId, file: facts }, file, title: video.title || facts.name };
   };
@@ -103,16 +120,26 @@ export function useOneVideo({ connections, chosen, mode }: { connections: readon
     setFailure(null);
     setStarting(true);
     try {
-      const res = await source.start(start.installId, start.video, evenIfRunning ? { ...start.choices, evenIfRunning } : start.choices);
+      const choices = evenIfRunning ? { ...start.choices, evenIfRunning } : start.choices;
+      const res = start.video.from === 'channel' ? await source.google.start(start.installId, start.video.picked.rowId, choices) : await source.start(start.installId, start.video, choices);
       if (!res.ok) {
         // the word was given already: the same answer again is a refusal like any other, never the question again
         if (res.key === ALREADY_RUNNING && !evenIfRunning) {
           setQuestion(start);
           return;
         }
+        if (res.key === NOT_AGREED && start.video.from === 'channel') {
+          setConsent(start.video.picked);
+          return;
+        }
         setFailure(res);
         // the field offers nothing that cannot start: the next press would be refused the same way
         if (res.key === SAMPLE_GONE) setSample(null);
+        return;
+      }
+      if ('jobId' in res.value) {
+        onWaiting();
+        setFieldTurn((turn) => turn + 1);
         return;
       }
       // the upload begins from the file already chosen, before anything that holds it can leave
@@ -157,10 +184,15 @@ export function useOneVideo({ connections, chosen, mode }: { connections: readon
     /** there is something to start on and it cannot start yet: the accounts are being read, or a start is on its way */
     busy: ready !== null && !canProcess(true, accounts, starting),
     process,
+    /** what the runs pulled from an archive are started with: the field's own install and choices */
+    pull: { installId: install?.id ?? null, choices: videoChoices(draft), canStart: canProcess(true, accounts, false) },
     /** the title of a video that already has a run, while the person is asked whether to start another; null otherwise */
     alreadyRunning: question?.title ?? null,
     startAnyway,
     dismissAlreadyRunning: (): void => setQuestion(null),
+    /** the picked video the person is asked to let Google hand over; null otherwise */
+    consent,
+    dismissConsent: (): void => setConsent(null),
     fieldTurn,
     /** how many the run this page started was asked for, until the workspace holds it */
     countOf: (runId: string): number | null => (startedAs.current?.runId === runId ? startedAs.current.count : null),
