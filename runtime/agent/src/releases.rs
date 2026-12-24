@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 use crate::release::{Digest, Manifest, Sequence, Signature};
 use crate::verify::{Hasher, Verified};
 
-const ARTIFACT: &str = "artifact";
-const MANIFEST: &str = "manifest";
-const SIGNATURE: &str = "signature";
+pub(crate) const ARTIFACT: &str = "artifact";
+pub(crate) const MANIFEST: &str = "manifest";
+pub(crate) const SIGNATURE: &str = "signature";
 /// The directory of a release still being written.
 const PARTIAL: &str = "partial";
 

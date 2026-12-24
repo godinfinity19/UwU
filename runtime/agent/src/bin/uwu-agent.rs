@@ -1,8 +1,9 @@
 //! `uwu-agent`, the agent of one managed server as a Linux service (ADR-206).
 //!
 //! ```text
-//! uwu-agent run    asks the product to let this host in, then where it stands, until the product says no
-//! uwu-agent unit   prints the unit its service manager starts it by, so a host is brought one file (ADR-208)
+//! uwu-agent run                  asks the product to let this host in, then where it stands, until it says no
+//! uwu-agent setup                lays the files a host runs it by, so a host is brought one file (ADR-208)
+//! uwu-agent install <component>  Root's one-shot: installs one component of the release the agent handed over
 //! ```
 //!
 //! `run` reads what its service manager hands it (`Start::read`), then turns until it is stopped or turned away. A stop
@@ -11,33 +12,87 @@
 //! away for good, or with sysexits' codes: 64 for a command line it does not know and 78 for something it was handed
 //! and refuses, which a person must look at; 69 for a disk that did not answer and 74 for a line it could not write,
 //! after which its service manager starts it again (`deploy/uwu-agent.service`).
+//!
+//! `setup` and `install` end by the same codes, `install` with 69 for images that could not be brought too.
 
 use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
 
-use uwu_agent::{now_ms, Log, ProductDoor, Program, Start, Turn, Unready};
+use uwu_agent::{
+    lay_host_files, now_ms, Component, Installer, Log, NotInstalled, ProductDoor, Program, Start, Turn, Unready,
+};
 
 const USAGE: u8 = 64;
 const UNAVAILABLE: u8 = 69;
 const IO_ERROR: u8 = 74;
 const CONFIG: u8 = 78;
 
-const UNIT: &[u8] = include_bytes!("../../deploy/uwu-agent.service");
-
 fn main() -> ExitCode {
-    let arguments: Vec<_> = std::env::args_os().skip(1).collect();
-    let ended = if arguments == ["run"] {
-        run()
-    } else if arguments == ["unit"] {
-        io::stdout().write_all(UNIT).map(|()| ExitCode::SUCCESS)
-    } else {
-        // nothing is left to say when standard error is closed
-        let _ = writeln!(io::stderr(), "usage: uwu-agent run|unit");
-        Ok(ExitCode::from(USAGE))
+    let arguments: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect();
+    let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let ended = match words[..] {
+        ["run"] => run(),
+        ["setup"] => setup(),
+        ["install", name] => Component::named(name).map_or_else(|_| usage(), install),
+        _ => usage(),
     };
     ended.unwrap_or_else(|_| ExitCode::from(IO_ERROR))
+}
+
+fn usage() -> io::Result<ExitCode> {
+    // nothing is left to say when standard error is closed
+    let _ = writeln!(
+        io::stderr(),
+        "usage: uwu-agent run|setup|install engine|media|vault-runtime"
+    );
+    Ok(ExitCode::from(USAGE))
+}
+
+fn setup() -> io::Result<ExitCode> {
+    if let Err(error) = lay_host_files(Path::new("/")) {
+        Log::new(io::stdout()).unavailable(now_ms(), error.kind())?;
+        return Ok(ExitCode::from(UNAVAILABLE));
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// An error is a line that could not be written.
+fn install(component: Component) -> io::Result<ExitCode> {
+    let mut log = Log::new(io::stdout());
+    let folder = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|folder| folder.is_absolute())
+    };
+    let (Some(credentials), Some(stacks)) = (folder("CREDENTIALS_DIRECTORY"), folder("STATE_DIRECTORY")) else {
+        log.refused(
+            now_ms(),
+            "install",
+            "the folders the service manager names (uwu-install@.service)",
+        )?;
+        return Ok(ExitCode::from(CONFIG));
+    };
+    let installer = Installer {
+        credentials: &credentials,
+        stacks: &stacks,
+        docker: Path::new("/usr/bin/docker"),
+    };
+    match installer.install(component) {
+        Ok(()) => return Ok(ExitCode::SUCCESS),
+        Err(NotInstalled::Refused(why)) => {
+            log.refused(now_ms(), "install", why)?;
+            return Ok(ExitCode::from(CONFIG));
+        }
+        Err(NotInstalled::NoImages) => log.no_images(now_ms(), component)?,
+        Err(NotInstalled::Disk(error)) => log.unavailable(now_ms(), error.kind())?,
+    }
+    Ok(ExitCode::from(UNAVAILABLE))
 }
 
 /// An error is a line that could not be written.

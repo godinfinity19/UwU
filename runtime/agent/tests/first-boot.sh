@@ -4,7 +4,8 @@
 # By hand, after a change to the command or the program; it needs curl, openssl, python3 and unshare, and no network.
 #
 # Everything it writes lands in private mounts of its own (a user and mount namespace), so nothing of this machine
-# changes. What it cannot show is systemd starting the unit: `systemctl` here only writes down what it was asked.
+# changes. What it cannot show is systemd starting the unit or making its user: both programs here only write down what
+# they were asked.
 #
 # USAGE  bash runtime/agent/tests/first-boot.sh
 set -euo pipefail
@@ -36,8 +37,10 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$HOST" -addext "sub
 printf '127.0.0.1 localhost %s\n' "$HOST" > "$WORK/hosts"
 mount --bind "$WORK/hosts" /etc/hosts
 mkdir "$WORK/bin"
-printf '#!/bin/sh\necho "$@" >> "%s/asked"\n' "$WORK" > "$WORK/bin/systemctl"
-chmod +x "$WORK/bin/systemctl"
+for name in systemctl systemd-sysusers; do
+  printf '#!/bin/sh\necho "${0##*/} $@" >> "%s/asked"\n' "$WORK" > "$WORK/bin/$name"
+  chmod +x "$WORK/bin/$name"
+done
 
 # The product's side: what is under a path, after as many failures as a case asks for.
 serve() {
@@ -74,20 +77,25 @@ boot() {
   rm -f "$WORK/asked" "$WORK/ready"
   # before the mounts, which may hide this machine's own python3
   serve "$2" "$3"
-  for place in /run /usr/local/bin /etc/systemd/system; do mount -t tmpfs tmpfs "$place"; done
+  for place in /run /usr/local/bin /etc/systemd/system /etc/polkit-1 /etc/sysusers.d; do mount -t tmpfs tmpfs "$place"; done
   env -i PATH="$WORK/bin:/usr/sbin:/usr/bin:/sbin:/bin" CURL_CA_BUNDLE="$WORK/cert" sh "$WORK/runcmd" > "$WORK/said" 2>&1 || true
   kill "$SERVER"; wait "$SERVER" 2>/dev/null || true
   if [ "$4" = started ]; then
-    printf 'daemon-reload\nenable --now uwu-agent.service\n' | diff - "$WORK/asked"
+    printf '%s\n' 'systemd-sysusers /etc/sysusers.d/uwu-agent.conf' 'systemctl daemon-reload' \
+      'systemctl enable --now uwu-agent.service' | diff - "$WORK/asked"
     echo "$DIGEST  /usr/local/bin/uwu-agent" | sha256sum --check --quiet
-    diff "$HERE/../deploy/uwu-agent.service" /etc/systemd/system/uwu-agent.service
+    for unit in uwu-agent.service uwu-install@.service uwu-component@.service; do
+      diff "$HERE/../deploy/$unit" "/etc/systemd/system/$unit"
+    done
+    diff "$HERE/../deploy/50-uwu-agent.rules" /etc/polkit-1/rules.d/50-uwu-agent.rules
+    diff "$HERE/../deploy/uwu-agent.sysusers" /etc/sysusers.d/uwu-agent.conf
     [ "$(stat -c '%a %U' /usr/local/bin/uwu-agent)" = '755 root' ]
   else
     for trace in "$WORK/asked" /usr/local/bin/uwu-agent /etc/systemd/system/uwu-agent.service; do
       if [ -e "$trace" ]; then echo "$1: $trace is there" >&2; exit 1; fi
     done
   fi
-  for place in /run /usr/local/bin /etc/systemd/system; do umount "$place"; done
+  for place in /run /usr/local/bin /etc/systemd/system /etc/polkit-1 /etc/sysusers.d; do umount "$place"; done
   echo "ok  $1"
 }
 

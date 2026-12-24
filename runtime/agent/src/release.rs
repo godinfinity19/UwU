@@ -17,6 +17,25 @@ pub(crate) const NONE: &str = "-";
 /// holds 165 actions, where installing and restarting all three components takes 6.
 pub(crate) const MANIFEST_MAX: usize = 4096;
 
+/// The bytes these lowercase hex digits spell, when they spell exactly `N` of them.
+pub(crate) fn bytes_of<const N: usize>(hex: &str) -> Result<[u8; N], Malformed> {
+    if hex.len() != N * 2 {
+        return Err(Malformed);
+    }
+    let mut bytes = [0; N];
+    for (byte, pair) in bytes.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {
+        *byte = pair.iter().try_fold(0, |high, digit| {
+            let value = match digit {
+                b'0'..=b'9' => digit - b'0',
+                b'a'..=b'f' => digit - b'a' + 10,
+                _ => return Err(Malformed),
+            };
+            Ok(high << 4 | value)
+        })?;
+    }
+    Ok(bytes)
+}
+
 /// A text that is not in the field's alphabet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Malformed;
@@ -103,7 +122,7 @@ impl Compat {
 }
 
 /// What the agent may touch on the host. Nothing else can be asked: there is no command, path or address to send.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Component {
     Engine,
     Media,
@@ -111,9 +130,9 @@ pub enum Component {
 }
 
 impl Component {
-    const ALL: [Component; 3] = [Component::Engine, Component::Media, Component::VaultRuntime];
+    pub const ALL: [Component; 3] = [Component::Engine, Component::Media, Component::VaultRuntime];
 
-    fn named(name: &str) -> Result<Component, Malformed> {
+    pub fn named(name: &str) -> Result<Component, Malformed> {
         Component::ALL.into_iter().find(|c| c.name() == name).ok_or(Malformed)
     }
 

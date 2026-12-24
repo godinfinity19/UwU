@@ -20,7 +20,11 @@
 //! `uwu-agent run` is that asking as a service (ADR-207): `Start` reads what the service manager hands it, `Program`
 //! asks the `Product` turn by turn, and `ProductDoor` is the product's door. It applies no release yet.
 //!
-//! The machine itself is a port (`Host`), and its adapter is not written yet (ISSUES `W-221`).
+//! The machine itself is a port (`Host`), and `Systemd` is a real server: the agent has a user of its own there and no
+//! power but six requests of the service manager, by the names of units that were on the host before any release. A
+//! release's artifact is a `Stack`, the images each component runs by their digests; Root's one-shot (`Installer`)
+//! checks it again before a component is told of it. The files a host needs for that are in the program
+//! (`lay_host_files`). How each component's containers are run is not among them yet (ISSUES `W-221`).
 //!
 //! The signature and the digest are ports (`Verifier`, `Hasher`); their adapters are Ed25519 and SHA-256 from reviewed
 //! crates (`Ed25519Verifier`, `Sha256Hasher`, ADR-186).
@@ -29,24 +33,30 @@ mod ask;
 mod crypto;
 mod file_journal;
 mod home;
+mod host_files;
 mod identity;
 mod install;
+mod installer;
 mod log;
 mod prepared;
 mod product;
 mod program;
 mod release;
 mod releases;
+mod stack;
 mod standing;
 mod start;
+mod systemd;
 mod verify;
 
 pub use ask::{read_answer, Answer, Ask, EnrollmentToken};
 pub use crypto::{Ed25519Verifier, KeyRejected, Sha256Hasher};
 pub use file_journal::JournalError;
 pub use home::{Halt, Home, HomeError, Host};
+pub use host_files::lay_host_files;
 pub use identity::IdentityError;
 pub use install::{next_step, Next, Verdict, Work};
+pub use installer::{Installer, NotInstalled};
 pub use log::Log;
 pub use prepared::Prepared;
 pub use product::{now_ms, Product, ProductDoor, Unheard};
@@ -55,7 +65,9 @@ pub use release::{
     Action, Compat, Component, Digest, Generation, Malformed, Manifest, ReleaseId, Sequence, ServerId, Signature,
     Version,
 };
+pub use stack::Stack;
 pub use standing::{Begun, Entry};
 pub use start::{Start, Unready};
+pub use systemd::Systemd;
 pub use uwu_protocol::{Endpoint, RequestKey};
 pub use verify::{open, verify, Hasher, HostFacts, Refusal, Verified, Verifier};

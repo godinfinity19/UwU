@@ -28,9 +28,8 @@ const TOKEN_MINUTES = 24 * 60;
 
 /** Where the program is brought before it is known to be ours, in memory; only Root writes there. */
 const BROUGHT = '/run/uwu-agent.new';
-/** The path `uwu-agent unit` names, and the unit's own. */
+/** The path the agent's units name. */
 const PROGRAM = '/usr/local/bin/uwu-agent';
-const UNIT = '/etc/systemd/system/uwu-agent.service';
 
 type Preparation = { readonly server: string; readonly token: string; readonly door: string; readonly program: string };
 
@@ -52,7 +51,9 @@ function startProgram(door: string, program: string): string {
     `curl ${once} ${again} --output ${BROUGHT} '${door}/agent/uwu-agent-${program}'`,
     `echo '${program}  ${BROUGHT}' | sha256sum --check --strict --status`,
     `install -m 0755 ${BROUGHT} ${PROGRAM}`,
-    `${PROGRAM} unit > ${UNIT}`,
+    // the units, the user they run as and the one rule that user is under, all held in the program (`src/host_files.rs`)
+    `${PROGRAM} setup`,
+    'systemd-sysusers /etc/sysusers.d/uwu-agent.conf',
     'systemctl daemon-reload',
     'systemctl enable --now uwu-agent.service',
   ].join(' && ');

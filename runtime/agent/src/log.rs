@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use serde::Serialize;
 
 use crate::product::Unheard;
-use crate::release::{Generation, ServerId};
+use crate::release::{Component, Generation, ServerId};
 
 /// One JSON object a line, written whole and flushed.
 pub struct Log<W> {
@@ -29,6 +29,8 @@ enum Line<'a> {
     },
     /// The host's disk did not do what was asked of it.
     Unavailable { at: u64, what: &'static str, why: String },
+    /// Docker did not bring the images of this component, whose own lines say why.
+    NoImages { at: u64, component: &'static str },
     /// The product says the host is in, under this generation.
     Held { at: u64, generation: u64 },
     /// The product says not yet.
@@ -66,6 +68,13 @@ impl<W: Write> Log<W> {
             at,
             what: "disk",
             why: why.to_string(),
+        })
+    }
+
+    pub fn no_images(&mut self, at: u64, component: Component) -> io::Result<()> {
+        self.line(&Line::NoImages {
+            at,
+            component: component.name(),
         })
     }
 

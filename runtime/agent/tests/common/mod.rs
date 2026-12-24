@@ -3,7 +3,9 @@
 
 #![allow(dead_code)]
 
+pub mod issued;
 pub mod machine;
+pub mod program;
 
 use std::io::Read;
 
