@@ -70,4 +70,23 @@ MSG
   exit 1
 fi
 
+# TruffleHog's scan on GitHub takes "test_" or "live_" followed by exactly 35 letters, digits or underscores for a
+# working Lob key, reads every pushed branch, and reads each commit by itself: a later rename does not help. The name
+# has to be stopped before it is committed (ISSUES ME-336). The line is never printed, or this output would hold it.
+SHAPED="$(git diff --cached --no-color --unified=0 | grep -E '^\+' | grep -cE '(^|[^A-Za-z0-9_])(test|live)_[A-Za-z0-9_]{35}([^A-Za-z0-9_]|$)' || true)"
+if [ "$SHAPED" != 0 ]; then
+  cat >&2 <<'MSG'
+
+  ✖ COMMIT BLOCKED — a staged line holds a name shaped like a Lob key.
+
+    "test_" or "live_" followed by exactly 35 letters, digits or underscores
+    stops the secrets check of every branch on GitHub. Most often it is the
+    name of a Python test: make it one letter longer or shorter.
+
+    اسم اختبار بشكل مفتاح سري — طوّله أو قصّره حرف واحد وجرّب تاني.
+
+MSG
+  exit 1
+fi
+
 exit 0

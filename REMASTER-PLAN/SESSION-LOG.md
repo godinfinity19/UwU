@@ -18347,3 +18347,64 @@ entries:
     evidence: >-
       ISSUES ME-335; the trap's row in section 3 is corrected.
 ```
+
+## 2026-12-24 · leader · the first whole Deploy on six runners
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Production is 6363dd0c: the window before a second run of one video, the one-workspace lock (set nowhere) and the
+      account panel's own name. The five-job Deploy took 16 minutes and 48 seconds.
+    why: >-
+      The Deploy before it stopped on one share, the English menus: the account panel had no name. The share was right.
+    evidence: >-
+      Runs 51517166906 (stopped, production untouched) and 51532637678 (green); /api/health; ISSUES W-148, CL-291.
+  - kind: measurement
+    what: >-
+      React in the browser can compute another useId than the one the server wrote, when a page's scripts arrive late.
+      The element keeps the server's id, and whatever is drawn later points at the browser's.
+    why: >-
+      Seen twice at the Deploy's gate and taken for a passing fault in November; measured on production this time.
+    evidence: >-
+      /overview with the layout's and the page's scripts held back 1.8 s: DOM id _R_4p5tlb_, React's _R_169fdb_, one load
+      in two. ISSUES W-148.
+  - kind: mistake
+    what: >-
+      Unfinished work was pushed to its branch before the media service's own checks were run on it, and the name of one
+      test stopped the secrets check of another branch.
+    why: >-
+      The guard for such names lives in a suite that takes minutes, and the push was made to save the work quickly.
+    evidence: >-
+      ISSUES ME-336; run 51530939700, attempts 1 and 2; the guard now also stands in scripts/hooks/pre-commit.
+```
+
+## 2026-12-24 · leader · one piece of sound refused
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      A run on the reviewer's sample failed at "Choosing the moments" because the speech model refused one of its five
+      pieces of sound. The next run, eight minutes later, had all five heard.
+    why: >-
+      n8n 2.47.3 tries a node again only when its first item failed; the refused piece was the fourth.
+    evidence: >-
+      Executions 560 and 663 on the review engine (their "Hear the chunk" items, read without a word of the sound);
+      checkFailure in workflow-execute.js of that version; ISSUES CL-292.
+  - kind: rejected
+    what: >-
+      The account's free daily share of the model as the cause. Five runs of the day came to about 232 minutes of sound
+      and the share is about 214, so it fitted; the sixth run was heard whole, which it could not have been.
+    why: >-
+      A number that fits is not yet the cause. One more run told the two apart in two minutes.
+    evidence: >-
+      developers.cloudflare.com/workers-ai/platform/pricing (read 2026-12-24); execution 663.
+  - kind: decision
+    what: >-
+      The piece is asked for again in our own server, where the model is called, and not in the workflow.
+    why: >-
+      It reaches every engine with one Deploy and nothing to install, and a retry belongs in one layer.
+    evidence: >-
+      app/src/lib/engine-model/words.ts, HEARING_PATIENCE; ISSUES W-306 takes the node's own retry out later.
+```
