@@ -2619,3 +2619,34 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   stops the shares from starting, since they run beside it; it still stops the deploy. The limits are per job (plan 5,
   gates 20, build 15, a share 30, deploy 15), the longest chain 65, inside the 75 the owner allowed on 2026-12-05
   (`W-84`). `ui.yml` still runs every group on one runner.
+
+## ADR-214: What nobody starts asks YouTube only for what is used, and inside what the policy promises
+- Date: 2026-12-24
+- Status: accepted (built 2026-12-24, on the owner's standing word of 2026-12-23 to bring the product to the reply to
+  Google; found by the independent check of that reply against the code, workflow run `wf_ff52af3a-a87`).
+- Context: the reply to Google names every call to YouTube and what starts it. Two calls that no person starts did
+  not read as the page and the letter say. (1) The automation's watch (ADR-139) listed each channel of a turned-on
+  automation every six hours (`playlistItems.list`, `videos.list`) and asked again about its videos that were not
+  public yet (`videos.list`, every 15 minutes on the first day), although since the owner-file change (`PRD-59`) the
+  conductor stops every automatic job before it starts: nothing the look found was used. (2) The privacy policy says a
+  connected channel is read "at least every 15 days" and a channel whose access stopped is deleted "within 25 days";
+  the read was due only once 15 days had passed, so both ran over by the minutes the scheduler takes.
+- Decision:
+  - **While a YouTube video is made from its owner's file (`YOUTUBE_TAKES === 'owner-file'`), `planAutomation` watches
+    nothing:** it reads no automation, no channel and no video, asks YouTube nothing and makes no job. It still names
+    the jobs that are due, so each one made before ends with its reason.
+  - **The identity read is due a day before its promise.** `IDENTITY_EVERY_MS` (15 days) stays the promise the privacy
+    page and its test read; `IDENTITY_DUE_AFTER_MS` (14 days) is when the minute reads the channel again. With the ten
+    days of `FORGET_AFTER_MS`, a channel whose access stopped is gone within 24 days and some minutes.
+- Alternatives rejected:
+  - **name the watch's whole schedule in the reply:** true, but it describes calls whose answers nothing uses; not
+    making them is simpler than explaining them;
+  - **turn the remaining automations off in the database:** a write on production for what a guard in code does for
+    every customer, and their owners would find them off on the day the automatic way opens;
+  - **set the promise to 14 days, or say "about every 15 days":** the page's sentence would change, and a legal
+    sentence is the owner's word each time; the second is also a weaker promise than the one approved.
+- Consequences: the list under "Channel videos" is not affected, since it is read when a person opens it
+  (`channel-page.ts`). What was kept from YouTube is still read again or deleted inside 30 days (`kept-facts.ts`, on
+  the publishing minute), whatever the watch does. When the automatic way opens, an automation turned on before the
+  closure would get a job for every video published since (`W-298`): whoever opens it decides that first. A channel
+  costs one more `channels.list` unit in about every fifteen reads.
