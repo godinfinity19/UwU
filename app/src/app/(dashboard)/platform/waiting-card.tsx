@@ -54,6 +54,8 @@ export function WaitingRow({
 }): JSX.Element {
   const [state, action] = useActionState<PlatformAnswer | Unanswered | null, FormData>(send, null)
   const headingId = useSteadyId()
+  // two customers may call their servers the same, so what names a server's buttons is its name with its id
+  const serverId = `${headingId}-server`
   const heading = useRef<HTMLHeadingElement>(null)
   const pressed = useRef<HTMLElement | null>(null)
   const answer: PlatformAnswer | null = state && 'kind' in state ? { ok: false, text: unanswered } : state
@@ -70,7 +72,7 @@ export function WaitingRow({
         {server.name}
       </h3>
       <p className="mt-1 text-mono-xs text-ink-600">
-        <span className="ltr-num break-all font-mono">{server.serverId}</span>
+        <span id={serverId} className="ltr-num break-all font-mono">{server.serverId}</span>
       </p>
       <p className="mt-1.5 text-body text-ink-700">{server.since}</p>
       {children}
@@ -80,7 +82,7 @@ export function WaitingRow({
           onSubmit={(event: SubmitEvent<HTMLFormElement>) => {
             pressed.current = event.nativeEvent.submitter
           }}
-          aria-labelledby={headingId}
+          aria-labelledby={`${headingId} ${serverId}`}
           className="mt-4 flex flex-wrap gap-2"
         >
           <input type="hidden" name="server" value={server.serverId} />
