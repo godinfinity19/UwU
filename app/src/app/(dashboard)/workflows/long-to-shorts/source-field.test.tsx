@@ -226,7 +226,7 @@ describe('the one field', () => {
 
 describe('what a chosen way holds', () => {
   const holds = (way: DoorId, noChannel = false, locale: Locale = 'en'): string =>
-    render(<Holds holds={way} shown={way} view={{ kind: 'idle' }} sample={null} noChannel={noChannel} onShow={none} onFile={none} onChannel={none} onRemove={none} />, locale);
+    render(<Holds holds={way} shown={way} view={{ kind: 'idle' }} sample={null} noChannel={noChannel} onShow={none} onFile={none} onArchive={none} onChannel={none} onRemove={none} />, locale);
   const locked = (html: string): number => (html.match(/<button[^>]*aria-disabled="true"/g) ?? []).length;
 
   it('offers a file for the upload, unless there is no channel to find it on', () => {
