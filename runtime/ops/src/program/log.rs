@@ -1,6 +1,7 @@
 //! The program's log: one JSON line for each thing it does, in the words the journal and the door use.
 
 mod handover;
+mod release;
 mod restore;
 
 use std::io::{self, Write};

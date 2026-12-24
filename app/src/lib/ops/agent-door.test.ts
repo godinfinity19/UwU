@@ -15,10 +15,10 @@ import { signedBytes } from './signature';
 
 /**
  * The door a managed server's agent asks at (ADR-206): a request in, a response out, an in-memory Supabase playing the
- * two functions of `0047`. What is promised: the door is shut unless it is switched on; nothing reaches the database
- * before an ask is signed, within the minute, by the very key it names; what the database says of a host becomes one
- * of three answers, the agent never told which refusal it met; and a token that comes back after it was used is told
- * to a person, without the token or the key.
+ * functions of `0047` and `0053`. What is promised: the door is shut unless it is switched on; nothing reaches the
+ * database before an ask is signed, within the minute, by the very key it names; what the database says of a host
+ * becomes one of four answers, the agent never told which refusal it met; a token that comes back after it was used, and
+ * a release that did not take, are told to a person, without the token or the key.
  */
 
 const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase, troubles: [] as unknown[][] }));
@@ -70,6 +70,9 @@ afterEach(() => {
 const enrollment = (of: Host = host) => ({ v: 1, ask: 'enroll', server: SERVER, token: TOKEN, key: of.key });
 const standing = (of: Host = host) => ({ v: 1, ask: 'standing', key: of.key });
 
+const newest = (of: Host = host) => ({ v: 1, ask: 'newest', key: of.key });
+const report = (ended = 'healthy') => ({ v: 1, ask: 'report', release: 7, ended, key: host.key });
+
 type Sent = { by?: Host; timestamp?: string; signature?: string | null; address?: string; length?: string | null };
 
 /** A request to the door, signed by `host` at `NOW` unless told otherwise. */
@@ -98,6 +101,17 @@ const verdict = (word: string, generation: number | null = null): void => {
 /** What `ops_agent_standing` answers: the rows it returns. */
 const stands = (rows: unknown): void => {
   state.db.functions.ops_agent_standing = () => ({ data: rows, error: null });
+};
+
+const OFFERED = { manifest: 'uwu-release 1\nserver …\n', signature: 'ab'.repeat(64), artifact: 'uwu-stack 1\n' };
+const NONE_OFFERED = { manifest: null, signature: null, artifact: null };
+/** What `ops_release_newest` answers: the rows it returns. */
+const offers = (rows: unknown): void => {
+  state.db.functions.ops_release_newest = () => ({ data: rows, error: null });
+};
+/** What `ops_release_report` answers. */
+const hears = (word: string, generation: number | null = 4): void => {
+  state.db.functions.ops_release_report = () => ({ data: [{ verdict: word, generation }], error: null });
 };
 
 describe('the agent’s door, before an ask is read', () => {
@@ -139,6 +153,8 @@ describe('the agent’s door, before an ask is read', () => {
       [request({ ...standing(), key: 'A'.repeat(43) }), 400],
       [request(standing(another)), 401],
       [request(enrollment(another)), 401],
+      [request(newest(another)), 401],
+      [request({ ...report(), key: another.key }), 401],
       [request(standing(), { signature: null }), 401],
       [request(standing(), { timestamp: String(NOW - 60_001) }), 401],
       [request(standing(), { timestamp: String(NOW + 60_001) }), 401],
@@ -201,6 +217,62 @@ describe('a host that asks where it stands', () => {
   });
 });
 
+describe('a host that asks for its newest release', () => {
+  it('is given the bytes that were signed, their signature and the artifact, as they were kept', async () => {
+    offers([{ generation: 4, ...OFFERED }]);
+    expect(await answered(request(newest()))).toEqual({ status: 200, body: { v: 1, answer: 'release', generation: 4, ...OFFERED } });
+    expect(state.db.calls).toMatchObject([{ fn: 'ops_release_newest', args: { p_key: host.keyHex } }]);
+    expect(state.db.calls[0]?.headers?.[IDEMPOTENT.header]).toBe(IDEMPOTENT.value);
+  });
+
+  it('is told only where it stands when there is none', async () => {
+    offers([{ generation: 4, ...NONE_OFFERED }]);
+    expect(await answered(request(newest()))).toEqual({ status: 200, body: { v: 1, answer: 'held', generation: 4 } });
+  });
+
+  it('is refused, and offered nothing, once its key is not in', async () => {
+    offers([]);
+    expect(await answered(request(newest()))).toEqual({ status: 200, body: { v: 1, answer: 'refused' } });
+  });
+});
+
+describe('a host that says how a release ended', () => {
+  it('is heard by its key, and told where it stands', async () => {
+    hears('written');
+    expect(await answered(request(report()))).toEqual({ status: 200, body: { v: 1, answer: 'held', generation: 4 } });
+    expect(state.db.calls).toMatchObject([{ fn: 'ops_release_report', args: { p_key: host.keyHex, p_sequence: 7, p_ended: 'healthy' } }]);
+    expect(state.db.calls[0]?.headers?.[IDEMPOTENT.header]).toBe(IDEMPOTENT.value);
+    expect(state.troubles).toEqual([]);
+  });
+
+  it('is refused, and not believed, once its key is not in', async () => {
+    hears('refused', null);
+    expect(await answered(request(report('stuck')))).toEqual({ status: 200, body: { v: 1, answer: 'refused' } });
+    expect(state.troubles).toEqual([]);
+  });
+
+  it('tells a person of a release that did not take, when its word was kept', async () => {
+    for (const ended of ['rolled_back', 'stuck']) {
+      hears('written');
+      expect((await answered(request(report(ended)))).body).toEqual({ v: 1, answer: 'held', generation: 4 });
+    }
+    expect(state.troubles.map(([where, , level, tags]) => ({ where, level, tags }))).toEqual([
+      { where: 'ops.agent', level: 'error', tags: { ask: 'report', why: 'rolled_back' } },
+      { where: 'ops.agent', level: 'error', tags: { ask: 'report', why: 'stuck' } },
+    ]);
+  });
+
+  it('is not asked again for a word the journal has no place for, which the log says', async () => {
+    for (const word of ['settled', 'unknown']) {
+      lines = [];
+      hears(word);
+      expect({ word, ...(await answered(request(report('stuck')))) }).toEqual({ word, status: 200, body: { v: 1, answer: 'held', generation: 4 } });
+      expect(lines.join('\n')).toContain(`release 7 ended stuck: ${word}`);
+    }
+    expect(state.troubles).toEqual([]);
+  });
+});
+
 describe('a database that does not answer as it should', () => {
   it('is a 503, never a refusal: a host turned away for good must have been turned away', async () => {
     const wrong: unknown[] = [null, [], [{ verdict: 'enrolled', generation: null }], [{ verdict: 'enrolled', generation: 0 }], [{ verdict: 'perhaps', generation: 3 }]];
@@ -214,12 +286,27 @@ describe('a database that does not answer as it should', () => {
       stands(data);
       expect({ data, ...(await answered(request(standing()))) }).toEqual({ data, status: 503, body: { v: 1, error: 'unread' } });
     }
+    const half = { ...OFFERED, signature: null };
+    for (const data of [null, [{ generation: null, ...NONE_OFFERED }], [{ generation: 4, ...half }], [{ generation: 4, ...OFFERED }, { generation: 4, ...OFFERED }]]) {
+      _clearRateLimits();
+      offers(data);
+      expect({ data, ...(await answered(request(newest()))) }).toEqual({ data, status: 503, body: { v: 1, error: 'unread' } });
+    }
+    for (const data of [null, [], [{ verdict: 'written', generation: null }], [{ verdict: 'perhaps', generation: 4 }]]) {
+      _clearRateLimits();
+      state.db.functions.ops_release_report = () => ({ data, error: null });
+      expect({ data, ...(await answered(request(report()))) }).toEqual({ data, status: 503, body: { v: 1, error: 'unread' } });
+    }
     const down = () => ({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } });
     state.db.functions.ops_agent_enroll = down;
     state.db.functions.ops_agent_standing = down;
+    state.db.functions.ops_release_newest = down;
+    state.db.functions.ops_release_report = down;
     _clearRateLimits();
     expect((await answered(request(enrollment()))).status).toBe(503);
     expect((await answered(request(standing()))).status).toBe(503);
+    expect((await answered(request(newest()))).status).toBe(503);
+    expect((await answered(request(report()))).status).toBe(503);
   });
 
   it('tells a person of an answer no build of ours reads, and leaves a refusal of the database to the door it came in by', async () => {
@@ -248,6 +335,14 @@ describe('what the door writes down', () => {
     for (const rows of [[], [{ server_id: SERVER, generation: 4 }], null]) {
       stands(rows);
       await answered(request(standing()));
+    }
+    for (const rows of [[], [{ generation: 4, ...OFFERED }], null]) {
+      offers(rows);
+      await answered(request(newest()));
+    }
+    for (const word of ['written', 'settled', 'refused']) {
+      hears(word);
+      await answered(request(report('stuck')));
     }
     const said = `${lines.join('\n')}${JSON.stringify(state.troubles)}`;
     expect(said).toContain(SERVER);

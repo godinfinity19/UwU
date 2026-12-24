@@ -9,7 +9,7 @@ use returning::{moved, rebuild_begun};
 use uwu_ops::{
     restore, AllocationId, Answer, At, Authorities, Authority, AuthorityMoved, Controller, Cursor, Event, Handover,
     Holder, HostSeen, Intent, Lookup, ManualClock, MemoryJournal, OnController, Policy, Provider, ProviderRef,
-    RestoreStep, ServerStatus, Stage, Step, Unreachable,
+    ReleaseEnded, ReleaseReserved, Releases, RestoreStep, ServerStatus, SignedRelease, Stage, Step, Unreachable,
 };
 
 const START: u64 = 1_797_750_000_000;
@@ -168,6 +168,45 @@ fn brings_a_rebuilt_server_back_to_its_owner_as_its_new_host_shows_itself() {
     rig.host_asks(HostSeen::LetIn);
     rig.moves(Event::Restored, Stage::ReadyPaused);
     assert_eq!(rig.provider.asked, 1);
+}
+
+/// A release issued to the server under its present generation. Its number.
+fn issued(rig: &mut Rig) -> u64 {
+    let generation = rig.stands().generation;
+    let release = SignedRelease {
+        manifest: "signed".into(),
+        signature: [0; 64],
+        artifact: "stack".into(),
+    };
+    match rig.journal.reserve_release(&server(), generation) {
+        Ok(ReleaseReserved::Reserved { sequence, .. }) => {
+            assert!(rig
+                .journal
+                .keep_release(&server(), generation, sequence, &release)
+                .is_ok());
+            sequence
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn waits_for_the_release_its_new_host_was_given_and_leaves_one_that_never_takes_to_a_person() {
+    let mut rig = Rig::verifying();
+    rig.host_asks(HostSeen::LetIn);
+    let release = issued(&mut rig);
+    assert_eq!(rig.step(), RestoreStep::HostUnseen);
+    rig.clock.advance(LIMIT - 1);
+    assert!(rig.journal.release_ends(&server(), release, ReleaseEnded::RolledBack));
+    assert_eq!(rig.step(), RestoreStep::HostUnseen);
+    rig.clock.advance(1);
+    rig.moves(Event::RestoreFailed, Stage::NeedsReview(Cursor::Verifying));
+
+    let mut rig = Rig::verifying();
+    rig.host_asks(HostSeen::LetIn);
+    let release = issued(&mut rig);
+    assert!(rig.journal.release_ends(&server(), release, ReleaseEnded::Healthy));
+    rig.moves(Event::Restored, Stage::ReadyPaused);
 }
 
 #[test]

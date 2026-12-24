@@ -36,7 +36,8 @@ pub enum RestoreStep {
     /// The server's next move asked of the journal, with its answer: its rebuild begun, verified or failed, or the
     /// server restored or not.
     Asked(Event, AuthorityMoved),
-    /// The host the reinstall installed has not done what the stage waits for. The provider was asked nothing.
+    /// The host the reinstall installed has not done what the stage waits for: shown itself, been let in, or said that its
+    /// newest release is healthy. The provider was asked nothing.
     HostUnseen,
     /// That host was heard, and the provider, asked, does not say yet that it runs the server.
     HostUnready { until: At<OnController> },

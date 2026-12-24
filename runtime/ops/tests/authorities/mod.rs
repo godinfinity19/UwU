@@ -11,7 +11,7 @@
 use uwu_ops::{
     AllocationId, Authorities, Authority, AuthorityMoved, CommandKind, Cursor, Event, Export, Fact, Generation,
     Handover, Handovers, Holder, HostSeen, HostSignal, Intent, Journal, OnJournal, Outcome, Pending, ProviderRef,
-    Rebuild, Rebuilds, Refusal, ReportWritten, Reports, Reservation, Settle, Stage, Ticket,
+    Rebuild, Rebuilds, Refusal, Releases, ReportWritten, Reports, Reservation, Settle, Stage, Ticket,
 };
 
 use crate::persons::Persons;
@@ -19,7 +19,7 @@ use crate::persons::Persons;
 /// A journal that keeps who holds each server, the door that adopts one, and the product's doors that report a fact and
 /// let a host in.
 pub trait AuthoritiesBench {
-    type Store: Persons + Journal + Reports + Handovers + Rebuilds;
+    type Store: Persons + Journal + Reports + Handovers + Rebuilds + Releases;
     fn store(&mut self) -> &mut Self::Store;
     /// A new allocation in the journal: managed, at generation 1 and revision 0.
     fn adopt(&mut self) -> AllocationId;
@@ -96,7 +96,7 @@ fn authority_of<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId) -
 }
 
 /// The move, made by whoever's it is.
-fn moved<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, seen: u64, event: Event) -> AuthorityMoved {
+pub fn moved<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, seen: u64, event: Event) -> AuthorityMoved {
     bench
         .store()
         .moved_by_its_own(allocation, seen, event)
@@ -167,7 +167,7 @@ fn host_of<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId) -> Opt
 
 /// `walked`, from where the server stands, the product reporting each fact a move stands on first, and the new host
 /// doing what one stands on.
-fn walked_from<B: AuthoritiesBench>(
+pub fn walked_from<B: AuthoritiesBench>(
     bench: &mut B,
     allocation: &AllocationId,
     from: Authority,
@@ -710,13 +710,18 @@ pub fn begins_a_rebuild_only_once_the_provider_took_a_reinstall<B: AuthoritiesBe
 }
 
 /// A server its provider reinstalled, its rebuild begun.
-fn rebuilding<B: AuthoritiesBench>(bench: &mut B) -> (AllocationId, Authority) {
+pub fn rebuilding<B: AuthoritiesBench>(bench: &mut B) -> (AllocationId, Authority) {
     let server = bench.adopt();
-    let approved = walked(bench, &server, &TO_APPROVED);
-    let ticket = reserved(bench, &server, approved.generation, CommandKind::Reinstall);
-    settled(bench, ticket, Settle::Accepted(Some(ProviderRef("9002".into()))));
-    let begun = walked_from(bench, &server, approved, &[Event::ReinstallSubmitted]);
+    let begun = rebuild_begun(bench, &server);
     (server, begun)
+}
+
+/// Takes a server that never moved to where its provider reinstalled it and its rebuild began.
+pub fn rebuild_begun<B: AuthoritiesBench>(bench: &mut B, server: &AllocationId) -> Authority {
+    let approved = walked(bench, server, &TO_APPROVED);
+    let ticket = reserved(bench, server, approved.generation, CommandKind::Reinstall);
+    settled(bench, ticket, Settle::Accepted(Some(ProviderRef("9002".into()))));
+    walked_from(bench, server, approved, &[Event::ReinstallSubmitted])
 }
 
 pub fn verifies_a_rebuild_only_once_its_new_host_was_heard<B: AuthoritiesBench>(mut bench: B) {

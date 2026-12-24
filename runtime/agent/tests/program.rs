@@ -12,7 +12,7 @@ use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::Path;
 use std::rc::Rc;
 
-use common::machine::Disk;
+use common::machine::{Disk, Machine};
 use serde_json::{json, Value};
 use uwu_agent::{Answer, Ask, Generation, Prepared, Product, Program, Start, Turn, Unheard, Unready};
 
@@ -48,11 +48,13 @@ impl Product for Scripted {
                 "enroll"
             }
             Ask::Standing => "standing",
+            Ask::Newest => "newest",
+            Ask::Report { .. } => "report",
         });
         let mut answers = self.answers.borrow_mut();
         let answer = answers.pop_front().unwrap_or_else(|| panic!("asked more than told"));
         if answers.is_empty() {
-            answers.push_back(answer);
+            answers.push_back(answer.clone());
         }
         answer
     }
@@ -78,7 +80,8 @@ struct Run {
     now: u64,
     product: Scripted,
     lines: Lines,
-    program: Program<Scripted, Lines>,
+    program: Program<Scripted, Machine, Lines>,
+    _disk: Disk,
 }
 
 impl Run {
@@ -88,11 +91,13 @@ impl Run {
             asked: Rc::default(),
         };
         let lines = Lines::default();
+        let disk = Disk::new();
         Run {
             now: NOW,
-            program: Program::new(prepared(), product.clone(), lines.clone()),
+            program: Program::new(prepared(), product.clone(), disk.open(), Machine::new(), lines.clone()),
             product,
             lines,
+            _disk: disk,
         }
     }
 
@@ -139,7 +144,13 @@ fn a_host_brings_its_token_once_and_then_asks_where_it_stands() {
 
     assert_eq!(run.asked(), ["enroll", "standing", "standing"]);
     // said once, not at every ask
-    assert_eq!(run.said(), [json!({"event": "held", "at": NOW, "generation": 3})]);
+    assert_eq!(
+        run.said(),
+        [
+            json!({"event": "held", "at": NOW, "generation": 3}),
+            json!({"event": "no_signer", "at": NOW}),
+        ]
+    );
 }
 
 #[test]
@@ -150,7 +161,7 @@ fn a_host_the_product_is_not_ready_for_brings_its_token_again() {
 
     assert_eq!(run.asked(), ["enroll", "enroll", "enroll", "standing"]);
     let said: Vec<Value> = run.said().iter().map(|line| line["event"].clone()).collect();
-    assert_eq!(said, ["later", "later", "held"]);
+    assert_eq!(said, ["later", "later", "held", "no_signer"]);
 }
 
 #[test]
@@ -199,6 +210,7 @@ fn a_host_that_hears_nothing_asks_again_and_says_why() {
             json!({"event": "unheard", "why": "unsent"}),
             json!({"event": "unheard", "why": "status", "status": 503}),
             json!({"event": "held", "generation": 3}),
+            json!({"event": "no_signer"}),
             json!({"event": "unheard", "why": "unread"}),
             json!({"event": "unheard", "why": "silent"}),
             json!({"event": "held", "generation": 3}),
@@ -211,7 +223,7 @@ fn a_host_that_hears_nothing_asks_again_and_says_why() {
 #[test]
 fn waits_longer_after_each_ask_that_settled_nothing_and_five_minutes_at_most() {
     for unsettled in [Ok(Answer::Later), Err(Unheard::Silent)] {
-        let mut run = Run::new([unsettled]);
+        let mut run = Run::new([unsettled.clone()]);
         let waits = run.waits(100);
         for (wait, longest) in waits.iter().zip([5_000, 10_000, 20_000, 40_000, 80_000, 160_000]) {
             assert!((longest / 2..=longest).contains(wait), "{wait} is not within {longest}");
@@ -269,7 +281,7 @@ fn door_limit() -> usize {
 fn a_host_never_asks_more_than_half_of_what_the_door_takes_whatever_it_hears() {
     for answer in [Ok(Answer::Later), Err(Unheard::Status(429)), Err(Unheard::Unsent), HELD] {
         for host in 0..1_000 {
-            let mut run = Run::new([answer]);
+            let mut run = Run::new([answer.clone()]);
             run.now = NOW + host;
             let restarted = run.now + RESTART_AFTER;
             let mut asks = 0;
@@ -298,7 +310,9 @@ fn a_line_that_cannot_be_written_ends_the_program() {
         answers,
         asked: Rc::default(),
     };
-    assert!(Program::new(prepared(), product, Full).turn(|| NOW).is_err());
+    let disk = Disk::new();
+    let mut program = Program::new(prepared(), product, disk.open(), Machine::new(), Full);
+    assert!(program.turn(|| NOW).is_err());
 }
 
 /// What the service manager hands the program: a folder of credentials and a home, here two disks of the test's own.

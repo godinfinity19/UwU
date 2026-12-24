@@ -12,8 +12,9 @@ use common::machine::Disk;
 use door::{closed_origin, door, Reply};
 use serde_json::Value;
 use uwu_agent::{
-    read_answer, Answer, Ask, Endpoint, EnrollmentToken, Generation, IdentityError, Malformed, Product, ProductDoor,
-    RequestKey, ServerId, Unheard,
+    open, read_answer, Answer, Ask, Ed25519Verifier, Ended, Endpoint, EnrollmentToken, Envelope, Generation, Hasher,
+    IdentityError, Malformed, Product, ProductDoor, RequestKey, Sequence, ServerId, Sha256Hasher, Signature, Stack,
+    Unheard,
 };
 
 const REQUESTS: &str = include_str!("contract/enrollment/requests.json");
@@ -37,12 +38,19 @@ fn cases<'v>(value: &'v Value, list: &str) -> &'v [Value] {
 /// RFC 8032's first test key, the one every fixture is signed with.
 fn key() -> RequestKey {
     let key = json(KEY);
-    let hex = text(&key, "seedHex");
-    let mut seed = [0u8; 32];
-    for (at, byte) in seed.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&hex[at * 2..at * 2 + 2], 16).unwrap_or_else(|error| panic!("seed: {error}"));
+    RequestKey::from_seed(hex_key(text(&key, "seedHex")))
+}
+
+fn hex_key(hex: &str) -> [u8; 32] {
+    let mut key = [0u8; 32];
+    for (at, value) in key.iter_mut().enumerate() {
+        *value = byte(hex, at);
     }
-    RequestKey::from_seed(seed)
+    key
+}
+
+fn byte(hex: &str, at: usize) -> u8 {
+    u8::from_str_radix(&hex[at * 2..at * 2 + 2], 16).unwrap_or_else(|error| panic!("{hex}: {error}"))
 }
 
 fn token(text: &str) -> EnrollmentToken {
@@ -71,8 +79,16 @@ fn each_ask_is_sent_as_the_door_reads_it_byte_for_byte() {
             ),
             _ => (None, None),
         };
-        let ask = match (&server, &token) {
-            (Some(server), Some(token)) => Ask::Enroll { server, token },
+        let report = |ended| Ask::Report {
+            release: Sequence(body["release"].as_u64().unwrap_or_default()),
+            ended,
+        };
+        let ask = match (&server, &token, text(case, "name")) {
+            (Some(server), Some(token), _) => Ask::Enroll { server, token },
+            (_, _, "newest") => Ask::Newest,
+            (_, _, "report-healthy") => report(Ended::Healthy),
+            (_, _, "report-rolled_back") => report(Ended::RolledBack),
+            (_, _, "report-stuck") => report(Ended::Stuck),
             _ => Ask::Standing,
         };
 
@@ -89,7 +105,17 @@ fn each_ask_is_sent_as_the_door_reads_it_byte_for_byte() {
         assert_eq!(seen.header("x-uwu-agent-signature"), Some(text(case, "signature")));
         sent.push(text(case, "name").to_owned());
     }
-    assert_eq!(sent, ["enroll", "standing"]);
+    assert_eq!(
+        sent,
+        [
+            "enroll",
+            "standing",
+            "newest",
+            "report-healthy",
+            "report-rolled_back",
+            "report-stuck"
+        ]
+    );
 }
 
 /// Only a 200 that is exactly one of the door's answers is heard: a host that took anything else for a refusal would
@@ -127,15 +153,50 @@ fn each_answer_of_the_door_is_read_as_what_it_says() {
             ("held", Some(Answer::Held(Generation(3)))),
             ("later", Some(Answer::Later)),
             ("refused", Some(Answer::Refused)),
+            ("release", Some(Answer::Release(Generation(3), offered()))),
         ]
     );
+}
+
+/// The release in the fixture, as its signer issued it: signed over the manifest's very bytes by the key whose public
+/// half the first boot's fixture brings.
+fn offered() -> Envelope {
+    let answers = json(ANSWERS);
+    let release = cases(&answers, "valid")
+        .iter()
+        .find(|case| text(case, "name") == "release")
+        .map(|case| json(text(case, "body")))
+        .unwrap_or_else(|| panic!("no release"));
+    let hex = text(&release, "signature");
+    Envelope {
+        manifest: text(&release, "manifest").as_bytes().to_vec(),
+        signature: Signature((0..64).map(|at| byte(hex, at)).collect()),
+        artifact: text(&release, "artifact").as_bytes().to_vec(),
+    }
+}
+
+#[test]
+fn a_release_as_the_door_offers_it_is_one_this_host_would_apply() {
+    let offered = offered();
+    let signer = hex_key("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
+    let signer = Ed25519Verifier::from_public_key(&signer).unwrap_or_else(|_| panic!("the RFC's key is valid"));
+
+    let manifest = open(&offered.manifest, &offered.signature, &signer).unwrap_or_else(|e| panic!("{e:?}"));
+
+    let mut artifact = offered.artifact.as_slice();
+    assert_eq!(
+        manifest.digest,
+        Sha256Hasher.digest(&mut artifact).unwrap_or_else(|e| panic!("{e}"))
+    );
+    assert!(Stack::read(&offered.artifact).is_ok());
+    assert_eq!((manifest.generation, manifest.sequence), (Generation(3), Sequence(7)));
 }
 
 #[test]
 fn a_body_that_is_not_exactly_an_answer_says_nothing() {
     let answers = json(ANSWERS);
     let refused = cases(&answers, "refused");
-    assert_eq!(refused.len(), 16);
+    assert_eq!(refused.len(), 24);
     for case in refused {
         assert_eq!(
             read_answer(text(case, "body").as_bytes()),

@@ -147,28 +147,49 @@ fn ends_as_its_service_file_counts_on() {
         .unwrap_or_else(|e| panic!("run: {e}"));
     assert_eq!(status.code(), Some(74));
 
-    for arguments in [&[][..], &["stop"], &["run", "now"], &["unit", "now"]] {
+    for arguments in [
+        &[][..],
+        &["stop"],
+        &["run", "now"],
+        &["setup", "/elsewhere"],
+        &["install"],
+        &["install", "../engine"],
+        &["install", "engine", "media"],
+    ] {
         let output = Command::new(PROGRAM)
             .args(arguments)
             .output()
             .unwrap_or_else(|e| panic!("run: {e}"));
         assert_eq!(output.status.code(), Some(64), "{arguments:?}");
-        assert_eq!(String::from_utf8_lossy(&output.stderr), "usage: uwu-agent run|unit\n");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr),
+            "usage: uwu-agent run|setup|install engine|media|vault-runtime\n"
+        );
     }
 }
 
-/// The server's first boot has the program write the unit it is started by (`app/src/lib/ops/first-boot.ts`).
+/// Root's one-shot, started with nothing it can install from: it says so and ends as a unit that failed.
 #[test]
-fn prints_the_unit_it_is_started_by() {
-    let output = Command::new(PROGRAM)
-        .arg("unit")
-        .env_clear()
-        .output()
-        .unwrap_or_else(|e| panic!("run: {e}"));
+fn installs_nothing_it_was_not_handed() {
+    let install = |credentials: &Disk| {
+        ended(
+            Command::new(PROGRAM)
+                .args(["install", "engine"])
+                .env_clear()
+                .env("CREDENTIALS_DIRECTORY", &credentials.home)
+                .env("STATE_DIRECTORY", &credentials.home),
+        )
+    };
+    let (enrolled, _home) = prepared(&closed_origin());
+    for credentials in [Disk::new(), enrolled] {
+        let (code, said) = install(&credentials);
+        assert_eq!(code, Some(78));
+        assert_eq!(
+            (said[0]["event"].clone(), said[0]["what"].clone()),
+            ("refused".into(), "install".into())
+        );
+    }
 
-    assert_eq!(output.status.code(), Some(0));
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        include_str!("../deploy/uwu-agent.service")
-    );
+    let (code, said) = ended(Command::new(PROGRAM).args(["install", "engine"]).env_clear());
+    assert_eq!((code, said[0]["event"].clone()), (Some(78), "refused".into()));
 }

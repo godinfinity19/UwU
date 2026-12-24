@@ -1,0 +1,35 @@
+# One component of a managed server: `uwu-component@engine.service` and its two siblings, read against systemd 255.
+# Installed as /etc/systemd/system/uwu-component@.service. Two files say what it runs: /var/lib/uwu-stacks/%i.env the
+# images, each by its digest, which only `uwu-install@.service` writes; and /etc/uwu-stacks/%i.yaml how they are run,
+# which no release changes. The second is not brought to a host yet (ISSUES W-221), so nothing starts by this until it is.
+
+[Unit]
+Description=UwUMat9 runs %i
+Requires=docker.service
+After=docker.service
+# a component that is not installed is not started, and that is no failure: this is also how one leaves the host
+ConditionPathExists=/var/lib/uwu-stacks/%i.env
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/docker compose --project-name uwu-%i --env-file /var/lib/uwu-stacks/%i.env --file /etc/uwu-stacks/%i.yaml up --quiet-pull --remove-orphans
+Restart=always
+RestartSec=10s
+# the engine ends the runs it is in the middle of
+TimeoutStopSec=90s
+# a component's own lines may hold a customer's words: they stay with its containers
+StandardOutput=null
+
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+LimitCORE=0

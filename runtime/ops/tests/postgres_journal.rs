@@ -20,6 +20,8 @@ mod contract;
 #[macro_use]
 mod desires;
 mod persons;
+#[macro_use]
+mod releases;
 mod retire;
 
 use std::io::{Read, Write};
@@ -33,13 +35,14 @@ use contract::{Bench, LEASE};
 use desires::DesiresBench;
 use persons::Persons;
 use postgres_native_tls::MakeTlsConnector;
+use releases::ReleasesBench;
 use tokio::runtime::Builder;
 use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::{NoTls, Socket};
 use uwu_ops::{
     apply, AllocationId, At, Authorities, AuthorityMoved, CommandKind, DesireWritten, DesiredState, Desires, Event,
     Export, Fact, Generation, Holder, HostSeen, Intent, Journal, JournalFault, JournalPassword, OnJournal,
-    PostgresJournal, Rebuilds, Refusal, ReportWritten, Reservation, Unanswered,
+    PostgresJournal, Rebuilds, Refusal, ReleaseEnded, ReportWritten, Reservation, Unanswered,
 };
 
 /// A root certificate whose key was thrown away when it was made (2026-12-21): it parses, and signs nothing.
@@ -367,6 +370,32 @@ fn said(admin: &Admin, server: &AllocationId, seen: u64, fact: Fact) -> Result<S
 }
 
 authorities_contract!(postgres_servers());
+
+impl ReleasesBench for PgServers {
+    /// The server's host is let in when none is yet, and says it through the product's door, both as the tables' owner.
+    fn release_ends(&mut self, allocation: &AllocationId, sequence: u64, ended: ReleaseEnded) {
+        let is_in = self
+            .admin
+            .text("select public.ops_host_seen($1::text::uuid)", &[&allocation.0]);
+        if is_in != "let_in" {
+            assert_eq!(self.host_asks(allocation), HostSeen::LetIn, "{allocation:?}");
+        }
+        let sequence = i64::try_from(sequence).unwrap_or(i64::MAX);
+        let word = match ended {
+            ReleaseEnded::Healthy => "healthy",
+            ReleaseEnded::RolledBack => "rolled_back",
+            ReleaseEnded::Stuck => "stuck",
+        };
+        let verdict = self.admin.text(
+            "select r.verdict from public.ops_agents g, lateral public.ops_release_report(g.public_key, $2, $3) r
+              where g.server_id = $1::text::uuid and g.ended_at is null",
+            &[&allocation.0, &sequence, &word],
+        );
+        assert_eq!(verdict, "written", "release {sequence} {word}");
+    }
+}
+
+releases_contract!(postgres_servers());
 
 /// The same rules with every call over TLS, the server's certificate checked against the root it was given.
 mod over_tls {

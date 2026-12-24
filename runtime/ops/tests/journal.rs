@@ -1,5 +1,6 @@
-//! The journal's contract (`tests/contract`), the work list's (`tests/desires`) and who holds each server
-//! (`tests/authorities`) on the memory journal, the dry run's and the simulation's.
+//! The journal's contract (`tests/contract`), the work list's (`tests/desires`), who holds each server
+//! (`tests/authorities`) and what each is to run (`tests/releases`) on the memory journal, the dry run's and the
+//! simulation's.
 
 #[macro_use]
 mod authorities;
@@ -8,14 +9,17 @@ mod contract;
 #[macro_use]
 mod desires;
 mod persons;
+#[macro_use]
+mod releases;
 mod retire;
 
 use authorities::AuthoritiesBench;
 use contract::Bench;
 use desires::DesiresBench;
+use releases::ReleasesBench;
 use uwu_ops::{
     AllocationId, At, DatabaseCode, DesireWritten, DesiredState, Fact, Generation, HostSeen, ManualClock,
-    MemoryJournal, OnJournal, ReportWritten,
+    MemoryJournal, OnJournal, ReleaseEnded, ReportWritten,
 };
 
 struct Memory {
@@ -117,6 +121,17 @@ impl AuthoritiesBench for MemoryServers {
 }
 
 authorities_contract!(memory_servers());
+
+impl ReleasesBench for MemoryServers {
+    fn release_ends(&mut self, allocation: &AllocationId, sequence: u64, ended: ReleaseEnded) {
+        assert!(
+            self.journal.release_ends(allocation, sequence, ended),
+            "release {sequence}"
+        );
+    }
+}
+
+releases_contract!(memory_servers());
 
 /// A database's code is kept only as SQLSTATE spells it, five digits and capital letters: it is the one piece of the
 /// database's own answer a log line carries.

@@ -1,5 +1,6 @@
-//! The program's settings, read from its environment, and its two secrets, read from the files its service manager
-//! hands it. A refusal names the setting or the file and what it should hold, never its value.
+//! The program's settings, read from its environment, and its secrets, read from the files its service manager hands it:
+//! the runner's (`Config`) and those of the one-shot that issues a release (`ReleaseConfig`), which share the way to the
+//! journal and no key. A refusal names the setting or the file and what it should hold, never its value.
 
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -12,6 +13,7 @@ use uwu_protocol::{Endpoint, RequestKey};
 use crate::clock::{At, OnController};
 use crate::journal::Holder;
 use crate::password::JournalPassword;
+use crate::release_key::ReleaseKey;
 
 /// A name of 40 characters keeps the holder (`name-pid-start`) within the journal's 120.
 const NAME_MAX: usize = 40;
@@ -24,7 +26,9 @@ const SECRET_MAX: u64 = 4_096;
 /// over as 0400 and lets the service's user read it through an ACL entry, which shows as the group's read bit.
 const SECRET_MODE_REFUSED: u32 = 0o026;
 const KEY_FILE: &str = "command-key";
+const RELEASE_KEY_FILE: &str = "release-key";
 const PASSWORD_FILE: &str = "journal-password";
+const STACK_FILE: &str = "stack";
 
 /// What the program runs with.
 #[derive(Debug)]
@@ -63,36 +67,17 @@ impl Config {
         if !is_name(&name) {
             return Err(refused("UWU_OPS_NAME", "1 to 40 lowercase letters, digits and hyphens"));
         }
-        let journal_rule = "libpq's settings for the journal, 1 to 4,096 bytes";
-        let journal = text(&variable, "UWU_OPS_JOURNAL", journal_rule)?;
-        if journal.is_empty() || journal.len() > JOURNAL_SETTINGS_MAX {
-            return Err(refused("UWU_OPS_JOURNAL", journal_rule));
-        }
-        let journal_root = match variable("UWU_OPS_JOURNAL_ROOT") {
-            None => None,
-            Some(path) => Some(read_root(Path::new(&path))?),
-        };
         let door_rule = "the dashboard's origin, https://host[:port]";
         let door = Endpoint::parse(&text(&variable, "UWU_OPS_DOOR", door_rule)?)
             .map_err(|_| refused("UWU_OPS_DOOR", door_rule))?;
-        let credentials_rule = "the absolute folder the service manager hands the secrets in";
-        let credentials = variable("CREDENTIALS_DIRECTORY")
-            .map(PathBuf::from)
-            .filter(|folder| folder.is_absolute())
-            .ok_or(refused("CREDENTIALS_DIRECTORY", credentials_rule))?;
+        let credentials = credentials(&variable)?;
+        let journal = JournalAccess::load(&variable, &credentials)?;
         let key = read_command_key(&credentials.join(KEY_FILE))?;
-        let journal_password = read_password(&credentials.join(PASSWORD_FILE))?;
-        if journal_root.is_some() && journal_password.is_none() {
-            return Err(refused(
-                PASSWORD_FILE,
-                "a journal reached over the network signs in with a password (LoadCredentialEncrypted=journal-password)",
-            ));
-        }
         Ok(Config {
             name,
-            journal,
-            journal_root,
-            journal_password,
+            journal: journal.settings,
+            journal_root: journal.root,
+            journal_password: journal.password,
             door,
             key,
         })
@@ -103,6 +88,79 @@ impl Config {
     pub fn holder(&self, pid: u32, started: At<OnController>) -> Holder {
         Holder(format!("{}-{pid}-{}", self.name, started.ms()))
     }
+}
+
+/// What the one-shot that issues a release runs with (`uwu-release@.service`).
+#[derive(Debug)]
+pub struct ReleaseConfig {
+    pub journal: String,
+    pub journal_root: Option<Vec<u8>>,
+    pub journal_password: Option<JournalPassword>,
+    pub key: ReleaseKey,
+    /// The stack document of the server the release is for, as it was handed over.
+    pub stack: Vec<u8>,
+}
+
+impl ReleaseConfig {
+    /// As `Config::load`, for the journal, the release key and the stack.
+    pub fn load(variable: impl Fn(&str) -> Option<OsString>) -> Result<ReleaseConfig, ConfigRefused> {
+        let credentials = credentials(&variable)?;
+        let journal = JournalAccess::load(&variable, &credentials)?;
+        let key = read_release_key(&credentials.join(RELEASE_KEY_FILE))?;
+        let stack = read_secret(&credentials.join(STACK_FILE), STACK_FILE)?.ok_or(refused(
+            STACK_FILE,
+            "the service manager handed no stack document (LoadCredential=stack)",
+        ))?;
+        Ok(ReleaseConfig {
+            journal: journal.settings,
+            journal_root: journal.root,
+            journal_password: journal.password,
+            key,
+            stack,
+        })
+    }
+}
+
+/// The way to the journal, the same for every program of Rust Ops.
+struct JournalAccess {
+    settings: String,
+    root: Option<Vec<u8>>,
+    password: Option<JournalPassword>,
+}
+
+impl JournalAccess {
+    fn load(variable: &impl Fn(&str) -> Option<OsString>, credentials: &Path) -> Result<JournalAccess, ConfigRefused> {
+        let rule = "libpq's settings for the journal, 1 to 4,096 bytes";
+        let settings = text(variable, "UWU_OPS_JOURNAL", rule)?;
+        if settings.is_empty() || settings.len() > JOURNAL_SETTINGS_MAX {
+            return Err(refused("UWU_OPS_JOURNAL", rule));
+        }
+        let root = match variable("UWU_OPS_JOURNAL_ROOT") {
+            None => None,
+            Some(path) => Some(read_root(Path::new(&path))?),
+        };
+        let password = read_password(&credentials.join(PASSWORD_FILE))?;
+        if root.is_some() && password.is_none() {
+            return Err(refused(
+                PASSWORD_FILE,
+                "a journal reached over the network signs in with a password (LoadCredentialEncrypted=journal-password)",
+            ));
+        }
+        Ok(JournalAccess {
+            settings,
+            root,
+            password,
+        })
+    }
+}
+
+/// The folder the service manager hands the secrets in.
+fn credentials(variable: &impl Fn(&str) -> Option<OsString>) -> Result<PathBuf, ConfigRefused> {
+    let rule = "the absolute folder the service manager hands the secrets in";
+    variable("CREDENTIALS_DIRECTORY")
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_absolute())
+        .ok_or(refused("CREDENTIALS_DIRECTORY", rule))
 }
 
 /// A setting that must be set, in UTF-8.
@@ -138,15 +196,22 @@ fn read_root(path: &Path) -> Result<Vec<u8>, ConfigRefused> {
 
 /// The command key in a file: the Ed25519 seed as 64 hex digits, then at most one line end, in a secret file.
 pub fn read_command_key(path: &Path) -> Result<RequestKey, ConfigRefused> {
-    let bytes = read_secret(path, KEY_FILE)?.ok_or(refused(
-        KEY_FILE,
-        "the service manager handed no command key (LoadCredentialEncrypted=command-key)",
-    ))?;
-    let seed = seed_of(&bytes).ok_or(refused(
-        KEY_FILE,
-        "the command key is the Ed25519 seed as 64 hex digits, then at most one line end",
-    ))?;
-    Ok(RequestKey::from_seed(seed))
+    let none = "the service manager handed no command key (LoadCredentialEncrypted=command-key)";
+    read_seed(path, KEY_FILE, none).map(RequestKey::from_seed)
+}
+
+/// The release key in a file, in the form of the command key.
+fn read_release_key(path: &Path) -> Result<ReleaseKey, ConfigRefused> {
+    let none = "the service manager handed no release key (LoadCredentialEncrypted=release-key)";
+    read_seed(path, RELEASE_KEY_FILE, none).map(ReleaseKey::from_seed)
+}
+
+fn read_seed(path: &Path, what: &'static str, none: &'static str) -> Result<[u8; 32], ConfigRefused> {
+    let bytes = read_secret(path, what)?.ok_or(refused(what, none))?;
+    seed_of(&bytes).ok_or(refused(
+        what,
+        "a key is the Ed25519 seed as 64 hex digits, then at most one line end",
+    ))
 }
 
 /// The journal's password, without the one line end a file written by hand ends in; none when no file was handed.
@@ -165,7 +230,7 @@ fn read_password(path: &Path) -> Result<Option<JournalPassword>, ConfigRefused> 
     })
 }
 
-/// A secret file's bytes, none when there is no such file: a regular file of `SECRET_MAX` bytes at most, that others
+/// A file the service manager hands over, none when there is no such file: a regular file of `SECRET_MAX` bytes at most, that others
 /// may not read and only its owner may write.
 fn read_secret(path: &Path, what: &'static str) -> Result<Option<Vec<u8>>, ConfigRefused> {
     let rule =

@@ -14,15 +14,22 @@ use crate::identity::IdentityError;
 use crate::prepared::Prepared;
 
 /// `LoadCredential=`'s name for the file of the first boot.
-const ENROLLMENT: &str = "enrollment";
-/// The product writes under 250 bytes.
-const ENROLLMENT_MAX: u64 = 4_096;
+pub(crate) const ENROLLMENT: &str = "enrollment";
+/// What the file of the first boot should be, said when it is not.
+pub(crate) const ENROLLMENT_IS: &str =
+    "what the product prepared the server with at its first boot (LoadCredential=enrollment)";
+/// The longest file a credential is read from: the product writes under 350 bytes of enrollment, and neither a manifest
+/// nor an artifact is longer.
+const CREDENTIAL_MAX: u64 = 4_096;
 
 /// Everything the program needs before its first ask.
 #[derive(Debug)]
 pub struct Start {
     pub prepared: Prepared,
     pub identity: RequestKey,
+    pub home: Home,
+    /// Where the home is, by its own path.
+    pub home_dir: PathBuf,
 }
 
 /// Why the program cannot start. Neither names an address, a token or a path.
@@ -66,14 +73,19 @@ impl Start {
     /// environment, in the program). On a clean host this makes its key.
     pub fn read(variable: impl Fn(&str) -> Option<OsString>) -> Result<Self, Unready> {
         let credentials = folder(&variable, "CREDENTIALS_DIRECTORY")?;
-        let prepared = read_prepared(&credentials.join(ENROLLMENT)).ok_or(Unready::Refused {
+        let prepared = read_prepared(&credentials).ok_or(Unready::Refused {
             what: ENROLLMENT,
-            why: "what the product prepared the server with at its first boot (LoadCredential=enrollment)",
+            why: ENROLLMENT_IS,
         })?;
-        // the service manager names the home by a link when it makes the agent's user itself (DynamicUser=)
-        let home = fs::canonicalize(folder(&variable, "STATE_DIRECTORY")?).map_err(HomeError::Io)?;
-        let identity = Home::open(&home)?.identity()?;
-        Ok(Start { prepared, identity })
+        // by its own path, whatever link the service manager names it by
+        let home_dir = fs::canonicalize(folder(&variable, "STATE_DIRECTORY")?).map_err(HomeError::Io)?;
+        let home = Home::open(&home_dir)?;
+        Ok(Start {
+            prepared,
+            identity: home.identity()?,
+            home,
+            home_dir,
+        })
     }
 }
 
@@ -87,15 +99,18 @@ fn folder(variable: &impl Fn(&str) -> Option<OsString>, name: &'static str) -> R
         })
 }
 
-fn read_prepared(path: &Path) -> Option<Prepared> {
+/// What the server was prepared with, from the folder of credentials.
+pub(crate) fn read_prepared(credentials: &Path) -> Option<Prepared> {
+    Prepared::read(&read_credential(credentials, ENROLLMENT)?).ok()
+}
+
+/// A credential's bytes, or none when it is not there or longer than any the agent is handed.
+pub(crate) fn read_credential(credentials: &Path, name: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
-    File::open(path)
+    File::open(credentials.join(name))
         .ok()?
-        .take(ENROLLMENT_MAX + 1)
+        .take(CREDENTIAL_MAX + 1)
         .read_to_end(&mut bytes)
         .ok()?;
-    if bytes.len() as u64 > ENROLLMENT_MAX {
-        return None;
-    }
-    Prepared::read(&bytes).ok()
+    (bytes.len() as u64 <= CREDENTIAL_MAX).then_some(bytes)
 }

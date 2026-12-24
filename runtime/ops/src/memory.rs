@@ -1,7 +1,10 @@
 //! A journal held in memory with the rules of migrations `0033_ops_journal.sql`, `0039_ops_authority.sql`,
-//! `0041_ops_authority_settled.sql`, `0042_ops_reports.sql`, `0048_ops_reinstalls.sql`, `0050_ops_rebuilds.sql` and
-//! `0051_ops_asks.sql`, on a clock the caller moves: the dry run's and the simulation's journal, held to the same contracts as Postgres
-//! (`tests/contract`, `tests/desires`, `tests/authorities`). Its hosts bring no token, so none runs out.
+//! `0041_ops_authority_settled.sql`, `0042_ops_reports.sql`, `0048_ops_reinstalls.sql`, `0050_ops_rebuilds.sql`,
+//! `0051_ops_asks.sql` and `0053_ops_releases.sql`, on a clock the caller moves: the dry run's and the simulation's
+//! journal, held to the same contracts as Postgres (`tests/contract`, `tests/desires`, `tests/authorities`,
+//! `tests/releases`). Its hosts bring no token, so none runs out.
+
+mod releases;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -48,6 +51,8 @@ pub struct MemoryJournal {
     hosts: HashMap<AllocationId, (Generation, HostSeen)>,
     /// When each allocation came to where it stands.
     moved_at: HashMap<AllocationId, At<OnJournal>>,
+    /// Every number given to each allocation's releases, in their order.
+    releases: HashMap<AllocationId, Vec<releases::Given>>,
     attempts: Vec<Attempt>,
 }
 
@@ -60,6 +65,7 @@ impl MemoryJournal {
             reports: HashMap::new(),
             hosts: HashMap::new(),
             moved_at: HashMap::new(),
+            releases: HashMap::new(),
             attempts: Vec::new(),
         }
     }
@@ -248,7 +254,8 @@ impl MemoryJournal {
             return AuthorityMoved::Unreported;
         }
         let mine = self.attempts.iter().filter(|a| a.intent.allocation == *allocation);
-        if let Some(held) = held_back(&current, next.stage, mine, self.host_seen(allocation)) {
+        let runs_its_newest = self.runs_its_newest(allocation, current.generation);
+        if let Some(held) = held_back(&current, next.stage, mine, self.host_seen(allocation), runs_its_newest) {
             return held;
         }
         self.stands_at(allocation, next);

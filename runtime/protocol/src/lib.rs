@@ -62,8 +62,8 @@ impl fmt::Debug for RequestKey {
     }
 }
 
-/// Base64url without padding (RFC 4648 §5).
-fn base64url(bytes: &[u8]) -> String {
+/// Base64url without padding (RFC 4648 §5): how a public key or a signature is written for the product.
+pub fn base64url(bytes: &[u8]) -> String {
     let mut text = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
         let group = chunk

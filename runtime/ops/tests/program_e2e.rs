@@ -1,7 +1,8 @@
 //! The program end to end (ADR-192): the built `uwu-ops`, signed in to the race's Postgres over TLS as `uwu_ops` with
 //! the password its credentials folder hands it, compares its clock with a door's on 127.0.0.1, looks up an allocation
 //! the product wants running, orders its server once, and writes what came of it to the journal and to its log; and
-//! hands a server on once the product has reported its part of the handover (ADR-198).
+//! hands a server on once the product has reported its part of the handover (ADR-198). And its one-shot, which issues a
+//! release (W-221).
 //!
 //! `scripts/sql-race/ops-journal.sh` runs it, with the cluster `postgres_journal.rs` reads: its TCP address in
 //! `UWU_OPS_TEST_TLS_DATABASE`, the root that signed its certificate in `UWU_OPS_TEST_ROOT`, and `uwu_ops`' password
@@ -437,11 +438,71 @@ fn ends_with_78_on_a_setting_it_refuses_and_69_on_a_journal_that_does_not_answer
 #[test]
 fn prints_the_public_half_of_a_key_file() {
     let credentials = credentials("public");
-    let output = Command::new(PROGRAM)
-        .arg("public-key")
-        .arg(credentials.join("command-key"))
-        .output()
-        .unwrap_or_else(|e| panic!("{e}"));
-    assert!(output.status.success());
-    assert_eq!(String::from_utf8_lossy(&output.stdout), format!("{PUBLIC}\n"));
+    secret(&credentials.join("release-key"), SEED_HEX.as_bytes());
+    for key in ["command-key", "release-key"] {
+        let output = Command::new(PROGRAM)
+            .arg("public-key")
+            .arg(credentials.join(key))
+            .output()
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8_lossy(&output.stdout), format!("{PUBLIC}\n"));
+    }
+}
+
+/// The one-shot (W-221), as its service manager starts it for one server: two runs give two releases, each kept whole,
+/// and nothing it writes shows the key. A stack no host reads, and a server on its way to its customer, get none.
+#[test]
+fn issues_a_release_for_the_server_it_is_named_for() {
+    let admin = Admin::connect();
+    let server = admin.server();
+    admin.text("select public.ops_adopt($1::text::uuid)::text", &[&server.0]);
+    let handed = |name: &str, stack: &str| {
+        let credentials = credentials(name);
+        secret(&credentials.join("release-key"), SEED_HEX.as_bytes());
+        secret(&credentials.join("stack"), stack.as_bytes());
+        credentials
+    };
+    let run = |credentials: &Path| {
+        let output = Command::new(PROGRAM)
+            .args(["release", &server.0])
+            .env_clear()
+            .env("UWU_OPS_JOURNAL", journal_settings())
+            .env("UWU_OPS_JOURNAL_ROOT", environment("UWU_OPS_TEST_ROOT"))
+            .env("CREDENTIALS_DIRECTORY", credentials)
+            .output()
+            .unwrap_or_else(|e| panic!("{e}"));
+        let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+        assert!(!stdout.contains(SEED_HEX) && output.stderr.is_empty(), "{stdout}");
+        let [line] = &lines(&stdout)[..] else {
+            panic!("{stdout}");
+        };
+        (output.status.code(), line.clone())
+    };
+
+    let good = handed(
+        "release",
+        &format!("uwu-stack 1\nengine app ghcr.io/uwu/app@sha256:{}\n", "4a".repeat(32)),
+    );
+    for number in [1, 2] {
+        let (code, line) = run(&good);
+        assert_eq!((code, &line["event"]), (Some(0), &"release_issued".into()), "{line}");
+        assert_eq!(
+            (&line["allocation"], &line["release"]),
+            (&server.0.as_str().into(), &number.into())
+        );
+    }
+    let kept =
+        "select count(*)::text from public.ops_releases where server_id = $1::text::uuid and kept_at is not null";
+    assert_eq!(admin.text(kept, &[&server.0]), "2");
+
+    let (code, line) = run(&handed("release-bad", "uwu-stack 2\n"));
+    assert_eq!((code, &line["why"]), (Some(65), &"not_a_stack".into()), "{line}");
+    admin.batch(&format!(
+        "update public.ops_allocations set stage = 'handover_requested', revision = 1 where server_id = '{}'",
+        server.0
+    ));
+    let (code, line) = run(&good);
+    assert_eq!((code, &line["why"]), (Some(75), &"held".into()), "{line}");
+    assert_eq!(admin.text(kept, &[&server.0]), "2");
 }

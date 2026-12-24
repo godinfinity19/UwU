@@ -33,7 +33,7 @@ use crate::restore::Restorer;
 use crate::runner::{BadPace, Pace, Runner};
 
 pub use log::Log;
-pub use settings::{read_command_key, Config, ConfigRefused};
+pub use settings::{read_command_key, Config, ConfigRefused, ReleaseConfig};
 
 /// Five refusals at most, a minute doubling to an hour between them, and an hour for an accepted order to show.
 const POLICY: Policy = Policy {

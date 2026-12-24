@@ -16,11 +16,13 @@ vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeCl
 
 const { firstBootDocument, hideTokens, prepareHost } = await import('./first-boot');
 
-type Fixture = { given: { server: string; token: string; door: string; program: string }; document: string };
-const { given, document } = JSON.parse(
+type Fixture = { given: { server: string; token: string; door: string; program: string; signer: string }; document: string; unsigned: string };
+const { given, document, unsigned } = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../../../runtime/agent/tests/contract/first-boot/prepared.json', import.meta.url)), 'utf8'),
 ) as Fixture;
 const GENERATION = 3;
+/** The fixture's signer as `uwu-ops public-key` prints it, which is how the setting holds it. */
+const SIGNER = Buffer.from(given.signer, 'hex').toString('base64url');
 
 /** The journal's function answers `rows` to whoever opens an admission. */
 const opens = (data: unknown): void => void (state.db.functions.ops_agent_open = () => ({ data, error: null }));
@@ -30,6 +32,7 @@ beforeEach(() => {
   vi.stubEnv('OPS_AGENT_DOOR', '1');
   vi.stubEnv('DASHBOARD_URL', given.door);
   vi.stubEnv('AGENT_PROGRAM', given.program);
+  vi.stubEnv('OPS_RELEASE_KEY', SIGNER);
   state.db = fakeDatabase();
   opens([{ verdict: 'opened', token: given.token }]);
 });
@@ -37,6 +40,11 @@ beforeEach(() => {
 describe('the document', () => {
   it('is the one the agent’s tests read, byte for byte', () => {
     expect(firstBootDocument(given)).toBe(document);
+  });
+
+  it('says nothing of a signer while there is none', () => {
+    const written = JSON.parse(firstBootDocument({ ...given, signer: null }).replace('#cloud-config\n', '')) as { write_files: { content: string }[] };
+    expect(written.write_files.map((file) => file.content)).toEqual([unsigned]);
   });
 });
 
@@ -70,6 +78,21 @@ describe('a host prepared for an order', () => {
     for (const program of ['', 'unset', given.program.slice(1), given.program.toUpperCase()]) {
       vi.stubEnv('AGENT_PROGRAM', program);
       expect({ program, prepared: await prepareHost(given.server, GENERATION) }).toEqual({ program, prepared: { ok: false, why: 'agent-unset' } });
+    }
+    expect(state.db.calls).toEqual([]);
+  });
+
+  // the host learns whose releases it applies here or never: a door that answers later is not asked
+  it('brings the host its release signer’s key, or none while none is set', async () => {
+    vi.stubEnv('OPS_RELEASE_KEY', '');
+    const prepared = await prepareHost(given.server, GENERATION);
+    expect(prepared).toEqual({ ok: true, data: { cloudInit: firstBootDocument({ ...given, signer: null }) } });
+  });
+
+  it('opens nothing over a signer’s key that is not one, which the host would refuse whole', async () => {
+    for (const key of ['unset', given.signer, SIGNER.slice(1), Buffer.alloc(32).toString('base64url')]) {
+      vi.stubEnv('OPS_RELEASE_KEY', key);
+      expect({ key, prepared: await prepareHost(given.server, GENERATION) }).toEqual({ key, prepared: { ok: false, why: 'agent-unset' } });
     }
     expect(state.db.calls).toEqual([]);
   });

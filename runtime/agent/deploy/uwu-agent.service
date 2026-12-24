@@ -1,11 +1,13 @@
 # The agent of a managed server (ADR-206), read against systemd 255, Ubuntu 24.04's. Installed as
-# /etc/systemd/system/uwu-agent.service, with the program at /usr/local/bin/uwu-agent. Its one file,
-# /etc/uwu-agent/enrollment.json, is left by the server's first boot (`app/src/lib/ops/first-boot.ts`).
+# /etc/systemd/system/uwu-agent.service, with the program at /usr/local/bin/uwu-agent, by `uwu-agent setup`. What it is
+# prepared with, /etc/uwu-agent/enrollment.json, is left by the server's first boot (`app/src/lib/ops/first-boot.ts`).
 
 [Unit]
 Description=UwUMat9 agent
 Wants=network-online.target
 After=network-online.target
+# whatever is installed runs again after a reboot, whether or not the agent has anything to do
+Wants=uwu-component@engine.service uwu-component@media.service uwu-component@vault-runtime.service
 # a refusal waits for a person (RestartPreventExitStatus=), anything else is tried again every 30 seconds for as long as
 # it takes
 StartLimitIntervalSec=0
@@ -25,9 +27,10 @@ RestartSec=30s
 # could not hand over: starting again changes none of them
 RestartPreventExitStatus=64 78 243
 
-# a user of its own, made at each start: the program only asks the product so far, so it has no power over the host.
-# What installs releases (ISSUES W-221) will need some, and says then which
-DynamicUser=yes
+# a user of its own with no power over the host: no file but its home, no group of Docker's, no capability. What it
+# may ask of the service manager is six requests, by the name of this user (`50-uwu-agent.rules`)
+User=uwu-agent
+Group=uwu-agent
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
@@ -51,7 +54,8 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 RemoveIPC=yes
-# the product's door over TCP and the host's resolver; nothing link-local, so no metadata service
+# the product's door and the components' own answers over TCP, the service manager and the host's resolver; nothing
+# link-local, so no metadata service
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 IPAddressDeny=link-local multicast
 SystemCallArchitectures=native
