@@ -28,79 +28,57 @@ on:
         required: true
         type: string
 
+# FIVE JOBS, ONE WORKER. `plan` reads what production runs; `gates` (what needs
+# no build) and `build` start together; `ui` looks at the built Worker on six
+# runners at once; `deploy` waits for all of them and publishes that same Worker,
+# taken by the id of its upload and never built again. One job did it all one
+# step after another until 2026-12-24, when a deploy took 56 minutes and 46 of
+# them were the UI checks (run 51475898606).
+#
+# EVERY GATE RUNS HERE, ONCE PER DEPLOY (ADR-128). ci.yml no longer runs by
+# itself on a push or a pull request, so this run is the batch: all the work
+# merged since the last deploy is checked together, on the exact commit that
+# ships.
+#
+# `npm run deploy:test` (`app/scripts/deploy-workflow.test.mjs`) reads this file:
+# that the shares are the whole of the UI checks, that nothing ships unless every
+# job is clean, and which job holds which secret.
+
 # One deploy at a time, and a second request waits instead of cancelling the
 # first — cancelling mid-upload is how a half-published Worker happens.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
+# A job is given a right or a secret by name where it needs one; this is what all
+# of them need, to read the commit.
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
+# A job cut off by its limit deploys nothing (ISSUES W-84), so each limit leaves
+# room: the same pages took 648 to 1090 seconds from one runner to the next, and
+# the UI checks grow with every page and dialog. One after another the limits of
+# plan, build, ui and deploy make 65 minutes, inside the 75 the owner allowed the
+# whole deploy on 2026-12-05.
 jobs:
-  deploy:
+  # Every other job waits for this one, so the two conditions stand here alone.
+  plan:
     if: github.ref == 'refs/heads/main' && inputs.confirm == 'deploy'
     runs-on: ubuntu-latest
-    # The UI checks alone took 29 min 52 s on the runner and the whole job
-    # 34 min 36 s of the 40 minutes this used to allow (run 43790747586,
-    # 2026-11-16); they took 16 to 19 minutes when that limit was set (runs
-    # 40225831794, 40276638631). The gate grows with every page and dialog it
-    # is given, and a job cut off by its limit deploys nothing (ISSUES W-84).
-    # 55 minutes from 2026-11-16, at the owner's word; 75 from 2026-12-05, at
-    # his word again, after two runs took 52 of the 55 (runs 47524778644 and
-    # 47533888629: the gate about 44 minutes, pages alone 648 to 1090 s from
-    # one runner to the next).
-    timeout-minutes: 75
-    environment:
-      name: production
-      url: https://uwumat9.com
-
-    env:
-      NEXT_TELEMETRY_DISABLED: '1'
-      # `next build` inlines NEXT_PUBLIC_* into the bundle, so these must be the
-      # REAL public values here — unlike ci.yml, which deliberately uses fakes.
-      # The anon key is public by design (it is sent to every browser); the URL
-      # is public too. Both still live in GitHub secrets so they are set once.
-      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-      # Stamped into the bundle so /api/health can say which commit is live.
-      NEXT_PUBLIC_BUILD_SHA: ${{ github.sha }}
-      # Build-time only: satisfies the 32-byte check while static pages generate.
-      # The Worker's real key is a Worker secret (`wrangler secret put`) and is
-      # never in this file or this repository.
-      TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    timeout-minutes: 5
+    outputs:
+      base: ${{ steps.live.outputs.base }}
+      pages: ${{ steps.pages.outputs.run }}
 
     steps:
-      # The whole history (ADR-128): the secret scan reads every commit,
-      # memory-check counts the commits since a memory file changed, and the
-      # scoped gates compare this commit with the one production runs. A shallow
-      # clone would give each of them one commit and an all-clear.
+      # The whole history: the commit production runs is looked for in it.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-
-      # A bundle built without these would ship the "Supabase is not configured"
-      # setup notice to every visitor and still deploy successfully. Refuse first.
-      - name: Refuse to build without the public Supabase config
-        run: |
-          if [ -z "${NEXT_PUBLIC_SUPABASE_URL}" ] || [ -z "${NEXT_PUBLIC_SUPABASE_ANON_KEY}" ]; then
-            echo "::error::NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY are not set as repository secrets — see docs/OWNER_TASKS.md د-٦"
-            exit 1
-          fi
-          if [ -z "${{ secrets.CLOUDFLARE_API_TOKEN }}" ] || [ -z "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}" ]; then
-            echo "::error::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set as repository secrets — see docs/OWNER_TASKS.md د-٦"
-            exit 1
-          fi
-
-      # EVERY GATE RUNS HERE, ONCE PER DEPLOY (ADR-128). ci.yml no longer runs by
-      # itself on a push or a pull request, so this job is the batch: all the
-      # work merged since the last deploy is checked together, on the exact
-      # commit that ships. The cheap gates go first, so a finding stops the job
-      # before the build and the UI checks spend their minutes.
-      #
       # The commit production runs, read from its own health answer, is the base
       # the scoped gates compare with. If it cannot be read, or is not behind
       # this commit, there is no base, and each scoped gate falls back to its
@@ -118,6 +96,47 @@ jobs:
             echo "base=" >> "$GITHUB_OUTPUT"
             echo "::warning title=No base::the commit production runs could not be read or is not behind this one; the scoped gates run on everything"
           fi
+
+      # ONLY WHEN A PAGE CAN HAVE CHANGED (ADR-128): something under app/ that is
+      # not a test, since the commit production runs. Docs, the memory files,
+      # migrations, the media service and the workflows cannot change a page,
+      # and the UI checks are most of the run's minutes. Without a base, they run.
+      - name: Does this deploy change a page?
+        id: pages
+        env:
+          BASE: ${{ steps.live.outputs.base }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BASE}" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; echo "no base: the UI checks run"; exit 0; fi
+          changed="$(git diff --name-only "${BASE}" HEAD -- app | grep -vE '(\.test\.(ts|tsx|mjs)$|^app/src/test/)' || true)"
+          if [ -n "${changed}" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            # `|| true`: head closing the pipe early is not a failure of this step
+            printf 'app files changed since %s:\n%s\n' "${BASE}" "${changed}" | head -n 60 || true
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=UI checks skipped::nothing under app/ but tests changed since ${BASE}"
+          fi
+
+  gates:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      # The whole history (ADR-128): the secret scan reads every commit,
+      # memory-check counts the commits since a memory file changed, and the
+      # scoped gates compare this commit with the one production runs. A shallow
+      # clone would give each of them one commit and an all-clear.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
 
       # THE ONE GATE THAT GUARDS AN IRREVERSIBLE MISTAKE (it was ci.yml's
       # `secrets` job; its reasons are written there). gitleaks reads the whole
@@ -146,7 +165,7 @@ jobs:
 
       - name: Scan what this deploy brings for LIVE credentials
         env:
-          BASE: ${{ steps.live.outputs.base }}
+          BASE: ${{ needs.plan.outputs.base }}
         run: |
           set -euo pipefail
           if [ -n "${BASE}" ]; then RANGE="--since-commit ${BASE}"; echo "scanning ${BASE}..HEAD"; else RANGE="--max-depth 1"; echo "no base: scanning HEAD only"; fi
@@ -179,7 +198,7 @@ jobs:
 
       - name: Semgrep — findings this deploy brings
         env:
-          BASE: ${{ steps.live.outputs.base }}
+          BASE: ${{ needs.plan.outputs.base }}
         run: |
           set -euo pipefail
           semgrep scan --config .semgrep/rules.yml --error --metrics=off --baseline-commit "${BASE:-$(git rev-parse HEAD~1)}"
@@ -206,6 +225,53 @@ jobs:
         working-directory: app
         run: npm run lint
 
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      worker: ${{ steps.worker.outputs.artifact-id }}
+
+    env:
+      # `next build` inlines NEXT_PUBLIC_* into the bundle, so these must be the
+      # REAL public values here — unlike ci.yml, which deliberately uses fakes.
+      # The anon key is public by design (it is sent to every browser); the URL
+      # is public too. Both still live in GitHub secrets so they are set once.
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      # Stamped into the bundle so /api/health can say which commit is live.
+      NEXT_PUBLIC_BUILD_SHA: ${{ github.sha }}
+      # Build-time only: satisfies the 32-byte check while static pages generate.
+      # The Worker's real key is a Worker secret (`wrangler secret put`) and is
+      # never in this file or this repository.
+      TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+    steps:
+      # A bundle built without these would ship the "Supabase is not configured"
+      # setup notice to every visitor and still deploy successfully. Refuse first.
+      - name: Refuse to build without the public Supabase config
+        run: |
+          if [ -z "${NEXT_PUBLIC_SUPABASE_URL}" ] || [ -z "${NEXT_PUBLIC_SUPABASE_ANON_KEY}" ]; then
+            echo "::error::NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY are not set as repository secrets — see docs/OWNER_TASKS.md د-٦"
+            exit 1
+          fi
+
+      # The whole history: with the error tracker's token set, the build tells it
+      # which commits the release holds.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install
+        working-directory: app
+        run: npm ci
+
       # OpenNext runs `next build` itself and then shapes the output for Workers.
       # ADR-130: with the token, the build uploads this commit's source maps to
       # the error tracker and deletes them from the bundle; without it (until
@@ -221,41 +287,120 @@ jobs:
       - name: Dead classes
         run: node scripts/check-dead-classes.mjs --no-build
 
-      # What the gates above cannot see, on the bundle just built (ADR-076):
-      # workerd serves it on this runner with the design preview switched on for
-      # that process only, and Chrome loads every preview and public page and
-      # opens every dialog — axe-core, page width at 390 px, console errors, and
-      # where focus goes (CL-71), contrast, the stage, the menus and sheets. About
-      # eighteen minutes; a finding stops the deploy before anything is uploaded,
-      # and each group's findings come back as job annotations (the sandbox cannot
-      # read this log).
-      #
-      # ONLY WHEN A PAGE CAN HAVE CHANGED (ADR-128): something under app/ that is
-      # not a test, since the commit production runs. Docs, the memory files,
-      # migrations, the media service and the workflows cannot change a page,
-      # and this step is three quarters of the job's minutes. Without a base,
-      # it runs.
-      - name: Does this deploy change a page?
-        id: pages
-        env:
-          BASE: ${{ steps.live.outputs.base }}
-        run: |
-          set -euo pipefail
-          if [ -z "${BASE}" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; echo "no base: the UI checks run"; exit 0; fi
-          changed="$(git diff --name-only "${BASE}" HEAD -- app | grep -vE '(\.test\.(ts|tsx|mjs)$|^app/src/test/)' || true)"
-          if [ -n "${changed}" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            # `|| true`: head closing the pipe early is not a failure of this step
-            printf 'app files changed since %s:\n%s\n' "${BASE}" "${changed}" | head -n 60 || true
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=UI checks skipped::nothing under app/ but tests changed since ${BASE}"
-          fi
+      # What the next jobs need of the build: `cf:deploy` and `wrangler dev` read
+      # `.open-next` and the checked-out sources, and the UI checks the build's id.
+      # Both folders begin with a dot, which an upload leaves out unless told. The
+      # name carries the attempt, so a run started again uploads beside the first.
+      - name: Hand the Worker over
+        id: worker
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: worker-${{ github.run_attempt }}
+          path: |
+            app/.open-next
+            app/.next/BUILD_ID
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  # What the gates above cannot see, on the bundle just built (ADR-076):
+  # workerd serves it on each share's runner with the design preview switched on for
+  # that process only, and Chrome loads every preview and public page and
+  # opens every dialog — axe-core, page width at 390 px, console errors, and
+  # where focus goes (CL-71), contrast, the stage, the menus and sheets. A
+  # finding stops the deploy before anything is published, and each group's
+  # findings come back as job annotations (the sandbox cannot read this log).
+  #
+  # Skipped only when `plan` said in so many words that no page changed.
+  ui:
+    needs: [plan, build]
+    if: needs.plan.outputs.pages != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # one share's finding does not cut off the others, so a run says all it found
+      fail-fast: false
+      # Every group in every language, once (`npm run deploy:test`). The seconds of
+      # one language, half of run 51475898606's: pages 558, contrast 417, and the
+      # rest together 396. One share a runner: two groups at once on one slowed
+      # both and ran three checks out of time (`LANES` in app/scripts/ui-check.mjs).
+      matrix:
+        groups: [pages, contrast, 'dialogs,motion,wide,menus,sheets']
+        locale: [en, ar]
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install
+        working-directory: app
+        run: npm ci
+
+      - name: Take the Worker that was built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.worker }}
+          path: app
 
       - name: UI checks on the Worker that ships
-        if: steps.pages.outputs.run == 'true'
         working-directory: app
         run: npm run ui:check:worker
+        env:
+          UI_CHECK_ONLY: ${{ matrix.groups }}
+          UI_CHECK_LOCALES: ${{ matrix.locale }}
+
+  # A job that failed, was cut off, was cancelled or never started means no deploy.
+  # The one skip that passes is the UI checks' own, when no page changed.
+  deploy:
+    needs: [plan, gates, build, ui]
+    if: >-
+      ${{ !cancelled()
+      && needs.plan.result == 'success' && needs.gates.result == 'success' && needs.build.result == 'success'
+      && (needs.ui.result == 'success' || (needs.ui.result == 'skipped' && needs.plan.outputs.pages == 'false')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://uwumat9.com
+
+    steps:
+      # Asked here and not at the start: this is the only job that is handed them.
+      - name: Refuse to deploy without Cloudflare's credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set as repository secrets — see docs/OWNER_TASKS.md د-٦"
+            exit 1
+          fi
+
+      # The whole history: the verdict below reads the routes of the commit
+      # production runs.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install
+        working-directory: app
+        run: npm ci
+
+      - name: Take the Worker that was built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.worker }}
+          path: app
 
       # The two Cloudflare steps repeat their output as job ANNOTATIONS, not just
       # log lines. The Actions log store is unreachable from the cloud sandbox this
@@ -279,7 +424,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          BASE: ${{ steps.live.outputs.base }}
+          BASE: ${{ needs.plan.outputs.base }}
         run: |
           set -uo pipefail
           code=0
