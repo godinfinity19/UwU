@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+/**
+ * Turns one of the two settings that move the site: which database it uses (`DATABASE_PHASE`) and where its API runs
+ * (`API_HOME`). Both are Worker secrets, so a change takes a minute and no deploy. Run by the Switch workflow
+ * (`.github/workflows/switch.yml`) only: it asks production first, puts the value, then waits until both hosts say it.
+ */
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+import { CONFIG_FILES, mayPublishProduction } from './environments.mjs'
+
+export const SETTINGS = { DATABASE_PHASE: ['supabase', 'moving', 'own'], API_HOME: ['worker', 'ovh'] }
+
+const HOSTS = { site: 'https://uwumat9.com', dashboard: 'https://dashboard.uwumat9.com' }
+/** A new value spreads over Cloudflare's places in seconds: this many answers in a row say it has arrived. */
+const AGREEMENTS_NEEDED = 5
+const PAUSE_MS = 5_000
+const WAIT_MS = 4 * 60 * 1000
+const ASK_TIMEOUT_MS = 10_000
+
+/** The value goes to wrangler on standard input, so it is not an argument here. */
+export const putArguments = (setting) => ['--no', '--', 'wrangler', 'secret', 'put', setting, '--config', CONFIG_FILES.production]
+
+/** What one host's health answer says of the three fields; a field that is missing or of another kind stays unsaid. */
+function healthOf(body) {
+  const said = {}
+  if (SETTINGS.DATABASE_PHASE.includes(body?.databasePhase)) said.databasePhase = body.databasePhase
+  if (typeof body?.databaseAnswers === 'boolean') said.databaseAnswers = body.databaseAnswers
+  if (SETTINGS.API_HOME.includes(body?.servedBy)) said.servedBy = body.servedBy
+  return said
+}
+
+/** What production says the setting is now: the apex is always the Worker's, the dashboard is wherever the API runs. */
+const currentOf = (setting, { site, dashboard }) => (setting === 'API_HOME' ? dashboard.servedBy : site.databasePhase)
+
+/** Why the change may not be made, or null when it may. */
+function refusal(setting, value, health) {
+  const current = currentOf(setting, health)
+  if (current === value || (setting === 'API_HOME' && value === 'worker')) return null
+  if (setting === 'API_HOME') {
+    return health.site.databasePhase === 'own' ? null : 'API_HOME goes to ovh only while the database is our own, and production does not say it is.'
+  }
+  if (current === undefined) return 'Production does not say which database it uses, so nothing is changed.'
+  if (value === 'moving') {
+    return current === 'own' && health.dashboard.servedBy !== 'worker'
+      ? 'The database is not left while the API may still run on our server: set API_HOME=worker first.'
+      : null
+  }
+  if (current !== 'moving') return `The database goes to ${value} only from moving, and it is at ${current}.`
+  if (value === 'own' && health.site.databaseAnswers !== true) return 'Our own database does not answer (databaseAnswers is not true), so it is not switched to.'
+  return null
+}
+
+function saysNewState(setting, value, { site, dashboard }) {
+  if (setting === 'API_HOME') {
+    if (value === 'worker') return site.servedBy === 'worker' && dashboard.servedBy === 'worker'
+    return site.servedBy === 'worker' && dashboard.servedBy === 'ovh' && dashboard.databaseAnswers === true
+  }
+  return [site, dashboard].every((host) => host.databasePhase === value && (value !== 'own' || host.databaseAnswers === true))
+}
+
+/** The one line that says how to undo: every change the rules allow may be turned back in one step. */
+function goBack(setting, value, previous) {
+  const other = previous ?? SETTINGS[setting].find((one) => one !== value)
+  if (other === value) return 'It said this before the change, so there is nothing to go back to: look at /api/health on both hosts.'
+  return `Go back: run this workflow again with setting ${setting}, value ${other}, and the word switch.`
+}
+
+/** Ask both hosts until they have said the new state several times in a row, or the time is up. */
+async function arrives(setting, value, edges) {
+  const deadline = edges.now() + WAIT_MS
+  let agreements = 0
+  while (edges.now() < deadline) {
+    agreements = saysNewState(setting, value, await edges.ask()) ? agreements + 1 : 0
+    if (agreements >= AGREEMENTS_NEEDED) return true
+    await edges.sleep(PAUSE_MS)
+  }
+  return false
+}
+
+const stopped = (...lines) => ({ ok: false, lines })
+
+export async function switchSetting({ setting, value, env }, edges) {
+  if (!mayPublishProduction(env)) return stopped('This changes PRODUCTION, and only the Switch workflow on GitHub does it, from main.')
+  if (!Object.hasOwn(SETTINGS, setting) || !SETTINGS[setting].includes(value)) return stopped('That setting and value are not a pair this script sets.')
+
+  const health = await edges.ask()
+  const why = refusal(setting, value, health)
+  if (why) return stopped(why, 'Nothing was changed.')
+  const previous = currentOf(setting, health)
+
+  if (!(await edges.put(setting, value))) {
+    return stopped(`Wrangler did not confirm ${setting}=${value}. Look at /api/health on both hosts before trying again.`, goBack(setting, value, previous))
+  }
+  if (!(await arrives(setting, value, edges))) {
+    return stopped(`${setting}=${value} was set, but both hosts did not come to say so in four minutes.`, goBack(setting, value, previous))
+  }
+  const already = previous === value ? ' (it already was)' : ''
+  return { ok: true, lines: [`Both hosts say ${setting}=${value}${already}.`] }
+}
+
+/* ── the edges: wrangler and the two hosts ────────────────────────────────── */
+
+async function healthAt(host) {
+  try {
+    // a redirect is not followed: the other host's answer would pass for this one's
+    const answer = await fetch(`${host}/api/health?switch=${Date.now()}`, { cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(ASK_TIMEOUT_MS) })
+    return healthOf(await answer.json())
+  } catch {
+    return {}
+  }
+}
+
+const edges = {
+  ask: async () => {
+    const [site, dashboard] = await Promise.all([healthAt(HOSTS.site), healthAt(HOSTS.dashboard)])
+    return { site, dashboard }
+  },
+  put: async (setting, value) => spawnSync('npx', putArguments(setting), { input: value, stdio: ['pipe', 'inherit', 'inherit'] }).status === 0,
+  sleep: (milliseconds) => new Promise((done) => setTimeout(done, milliseconds)),
+  now: () => Date.now(),
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const result = await switchSetting({ setting: process.env.SWITCH_SETTING ?? '', value: process.env.SWITCH_VALUE ?? '', env: process.env }, edges)
+  // as annotations too: the run's log cannot be read from everywhere, its annotations can
+  for (const line of result.lines) process.stdout.write(`::${result.ok ? 'notice' : 'error'} title=Switch::${line}\n`)
+  process.exitCode = result.ok ? 0 : 1
+}
