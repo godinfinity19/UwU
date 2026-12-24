@@ -58,8 +58,13 @@ test('the shares together are every group in every language, each once', () => {
   const whole = planOf({})
   assert.ok(whole.includes('pages en') && whole.includes('sheets ar'), whole.join(', '))
 
+  // set anywhere else, or written before the command, another setting narrows the gate and nobody sees what it left out
+  const picked = JSON.stringify({ env: workflow.env, jobs }).match(/UI_CHECK_\w+/g)
+  assert.deepEqual(picked, ['UI_CHECK_ONLY', 'UI_CHECK_LOCALES'], 'a share picks groups and languages, nothing else')
+  assert.equal(share.step.run, 'npm run ui:check:worker', 'the gate’s own failure is the step’s')
+  assert.equal(share.step.if, undefined, 'every share runs the gate')
+
   const settings = share.step.env
-  assert.deepEqual(Object.keys(settings).sort(), ['UI_CHECK_LOCALES', 'UI_CHECK_ONLY'], 'a share picks groups and languages, nothing else')
   const shared = matrixJobs(jobs[share.name].strategy.matrix).flatMap((matrix) =>
     planOf(Object.fromEntries(Object.entries(settings).map(([name, value]) => [name, value.replace(/\$\{\{ matrix\.(\w+) \}\}/g, (_, axis) => matrix[axis])]))),
   )
@@ -152,6 +157,7 @@ test('the Worker is built once, and the one that was checked is the one that shi
   for (const { name, at } of [share, deploy]) {
     const downloads = stepsOf(name).flatMap((step, place) => (step.uses?.startsWith('actions/download-artifact@') ? [{ step, place }] : []))
     assert.equal(downloads.length, 1, name)
+    assert.ok(needsOf(name).includes(build.name), `${name} does not wait for the build whose upload it takes`)
     // by id, which names one upload for good; its folder is the one the upload's two paths share
     assert.deepEqual(downloads[0].step.with, { 'artifact-ids': `\${{ needs.${build.name}.outputs.${handed[0]} }}`, path: 'app' }, name)
     assert.ok(downloads[0].place < at, `${name} takes the build before it uses it`)
