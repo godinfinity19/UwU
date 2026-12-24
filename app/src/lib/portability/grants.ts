@@ -63,6 +63,7 @@ export type GrantPlace = Pick<PortabilityGrantRow, 'org_id' | 'channel_id'>;
 export async function readGrantsLeaving(personId: string, orgIds: readonly string[]): Promise<readonly GrantPlace[] | Failure> {
   const admin = createSupabaseAdminClient();
   const [kept, given] = await Promise.all([
+    // nosemgrep: no-admin-client-query-without-org-filter — `.in('org_id', …)` is the org filter; the organisations are those the erasure's own plan names
     admin.from('portability_grants').select('org_id, channel_id').in('org_id', [...orgIds]),
     // nosemgrep: no-admin-client-query-without-org-filter — a person's own grants leave with their account, whichever organisation keeps them; only the platform administrator's erasure asks
     admin.from('portability_grants').select('org_id, channel_id').eq('granted_by', personId),
