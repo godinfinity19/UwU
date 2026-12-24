@@ -7,6 +7,9 @@
 > - **The order, the way back and what waits for the owner:** `docs/OWNER_TASKS.md` د-٧٣. **What is temporary and has
 >   to go afterwards:** `ISSUES.md` `W-324`, and the 29-country trial's list in
 >   `docs/plans/2026-12-24-country-way-trial.md`.
+> - **The database is done** (19:15 UTC): `0032` to `0045` and `0047` to `0053` are on production, and its schema is the
+>   rehearsal's. The owner ran twenty of them as one file, because the provider's connector asks before every `drop` and
+>   waits one minute (`ISSUES.md` §3, "Supabase DDL").
 > - **`0046` is not part of it.** It goes after the Deploy at the owner's word (د-٧١), and is undone before any older
 >   version is put back.
 > - **Whether it is live:** `https://dashboard.uwumat9.com/api/health` says the commit; the top of `CHANGELOG.md` says

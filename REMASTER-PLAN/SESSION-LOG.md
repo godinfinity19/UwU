@@ -24121,3 +24121,36 @@ entries:
     evidence: >-
       935e5cb0; src/test/copy-rules.test.ts.
 ```
+
+## 2026-12-24 · claude/new-vision-rust · Production's database takes New Vision Rust's schema
+
+```yaml
+entries:
+  - kind: deviation
+    what: >-
+      Twenty of the twenty-one migrations went to production as one file the owner ran in the SQL editor, not one by one
+      through the provider's connector.
+    why: >-
+      The connector asks a person before any statement with a drop in it and gives them one minute. Eleven of the files
+      have one, so the launch would have hung on eleven questions nobody was sitting in front of. One file in one
+      transaction asks once, waits as long as it takes, and leaves nothing half applied.
+    evidence: >-
+      0033 timed out unanswered at 19:01 UTC and left nothing behind; the file ran between 19:06 and 19:15 UTC.
+  - kind: decision
+    what: >-
+      The file holds the schema's rehearsed digest after every step and stops itself at the first one that differs.
+    why: >-
+      Whoever runs a file of 2,700 lines by hand cannot read twenty checks while it runs. A wrong digest planted at the
+      sixteenth step on the local copy kept nothing of the fifteen before it.
+    evidence: >-
+      ISSUES W-324 names what it left behind; all twenty own checks were true on the same local copy.
+  - kind: measurement
+    what: >-
+      Production's schema after it is the rehearsal's in all twelve parts, and no row of the organizations, the profiles
+      or the publications changed.
+    why: >-
+      The version that is live has to run on this schema until the Deploy, so what it reads and writes was looked at
+      again and not assumed.
+    evidence: >-
+      Digest dd6e3e59; the API's log from 18:55 UTC holds no failed read or write of the product.
+```

@@ -13,8 +13,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > **What is live (2026-12-24, 09:55 UTC).** Production runs `6637b48a` (Deploy `51557242172`, 17 min 40 s, all jobs
 > green): every entry below that was on `main` at that commit, whatever "not deployed" beside it still says. Media
 > service 0.16.0 and its workflow run on the review server (04:18 UTC) and on customer zero (06:07 UTC); 0.17.0 is in the
-> tree and installed nowhere. Migration `0049` is applied nowhere. Tried after the release: both closed ways say "Soon",
+> tree and installed nowhere. Migration `0049` was applied nowhere then. Tried after the release: both closed ways say "Soon",
 > the YouTube connection stands, and the sample made three clips in 12 min 6 s (run 853).
+>
+> **The database (2026-12-24, 19:15 UTC).** Production holds `0032` to `0045` and `0047` to `0053`, applied before the
+> branch's own Deploy; `0046` is applied nowhere. Its schema's digest is the rehearsal's in all twelve parts, and
+> `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Changed
 - **The V6 branch holds everything `main` shipped up to `963f27e4`** (135 commits: the one field, the ready sample, the
