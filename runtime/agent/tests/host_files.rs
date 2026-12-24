@@ -1,14 +1,16 @@
-//! The files the program lays on a managed host at its first boot (`uwu-agent setup`), and what each of them counts on
-//! in the others: no systemd and no polkit runs here, so what is held is that they name the same things.
+//! The files the program lays on a managed host at its first boot (`uwu-agent setup`), and what each of them counts on:
+//! in the others, and in the packages that boot brings. No systemd and no polkit runs here, so what is held is that they
+//! name the same things.
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use common::machine::Disk;
+use serde_json::Value;
 use uwu_agent::{lay_host_files, Component};
 
 const AGENT: &str = "etc/systemd/system/uwu-agent.service";
@@ -124,4 +126,67 @@ fn an_installed_component_runs_by_its_images_and_after_every_boot() {
         values(&laid[AGENT], "Wants"),
         ["network-online.target", &every.join(" ")]
     );
+}
+
+/// What the first boot asks Ubuntu's archive for, in the document the product writes (`tests/contract/first-boot`).
+fn brought() -> Vec<String> {
+    let fixture: Value = serde_json::from_str(include_str!("contract/first-boot/prepared.json"))
+        .unwrap_or_else(|e| panic!("a fixture that is not JSON: {e}"));
+    let document = fixture["document"].as_str().unwrap_or_default();
+    let (_, asked) = document
+        .split_once(" install ")
+        .unwrap_or_else(|| panic!("a first boot that installs nothing"));
+    let (packages, _) = asked.split_once(" && ").unwrap_or((asked, ""));
+    packages.split(' ').map(str::to_owned).collect()
+}
+
+/// What the files name that is neither ours nor systemd's, which every host has: programs, Docker's plugins, services
+/// and polkit, which reads the rule.
+fn needed(laid: &BTreeMap<String, String>) -> BTreeSet<String> {
+    let mut needed = BTreeSet::from(["polkit".to_owned()]);
+    for unit in [AGENT, INSTALL, COMPONENT].map(|name| &laid[name]) {
+        for command in unit
+            .lines()
+            .filter(|line| line.starts_with("Exec"))
+            .filter_map(|line| Some(line.split_once('=')?.1))
+        {
+            let mut words = command.trim_start_matches(['-', '+', '!', '@', ':']).split(' ');
+            let program = words.next().unwrap_or_default();
+            if program == "/usr/bin/docker" {
+                needed.insert(format!("docker {}", words.next().unwrap_or_default()));
+            }
+            needed.insert(program.to_owned());
+        }
+        for key in ["Requires", "Requisite", "BindsTo", "Wants"] {
+            needed.extend(values(unit, key).join(" ").split_whitespace().map(str::to_owned));
+        }
+    }
+    needed.retain(|name| {
+        !name.starts_with("uwu-") && !["/usr/local/bin/uwu-agent", "network-online.target"].contains(&name.as_str())
+    });
+    needed
+}
+
+/// A host counts on nothing the provider's image may lack: on the first one that ran, no step of ours had brought Docker.
+#[test]
+fn the_first_boot_brings_whatever_the_files_need_beyond_systemd() {
+    // each in the package of Ubuntu 24.04 that holds it, read from the packages themselves
+    let held_by = BTreeMap::from([
+        ("/usr/bin/docker", "docker.io"),
+        ("docker compose", "docker-compose-v2"),
+        ("docker.service", "docker.io"),
+        ("polkit", "polkitd"),
+    ]);
+    let needed = needed(&laid());
+    assert_eq!(
+        needed.iter().map(String::as_str).collect::<Vec<_>>(),
+        held_by.keys().copied().collect::<Vec<_>>()
+    );
+    let brought = brought();
+    for (need, package) in held_by {
+        assert!(
+            brought.iter().any(|name| name == package),
+            "nobody brings {need}: {brought:?}"
+        );
+    }
 }

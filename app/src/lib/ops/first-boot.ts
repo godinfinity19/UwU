@@ -14,10 +14,10 @@ import { openPublicKey } from './signature';
  * ── What a new server is told at its first boot (ADR-206, ADR-208) ─────────
  *
  * It is told where to ask and with what: a file only Root reads, holding the server's id, a token that lets one host in
- * once, and the product's own address. And it is told to bring the agent: one program from the product's address, run
- * only if its bytes have the digest written here, inside the order itself, so nothing that came to stand at that
- * address since is run. The agent reads the file and asks at the door (`agent-door.ts`), as
- * `runtime/agent/tests/contract/first-boot/` holds both sides to it.
+ * once, and the product's own address. And it is told to bring what the agent's units need, from Ubuntu's own archive,
+ * then the agent: one program from the product's address, run only if its bytes have the digest written here, inside
+ * the order itself, so nothing that came to stand at that address since is run. The agent reads the file and asks at
+ * the door (`agent-door.ts`), as `runtime/agent/tests/contract/first-boot/` holds both sides to it.
  *
  * Whose releases the host applies is in that file too, as the signer's public key. It is said here and never by the
  * door: an answer that carried a release and the key it is checked with would prove nothing.
@@ -34,6 +34,15 @@ const TOKEN_MINUTES = 24 * 60;
 const BROUGHT = '/run/uwu-agent.new';
 /** The path the agent's units name. */
 const PROGRAM = '/usr/local/bin/uwu-agent';
+
+/**
+ * What a host is brought from Ubuntu's own archive, whether or not the provider's image holds it: Docker with Compose,
+ * which run its components, and AppArmor, which Docker confines them with and only recommends; polkit, which reads the
+ * agent's one rule; curl and the roots it and the agent know the product's address by.
+ */
+const PACKAGES = 'apparmor ca-certificates curl docker-compose-v2 docker.io polkitd';
+/** Seconds before each try, as curl waits by itself between the tries of `--retry 12`. */
+const PAUSES = '0 1 2 4 8 16 32 64 128 256 512 600 600';
 
 type Preparation = {
   readonly server: string;
@@ -52,14 +61,32 @@ export function firstBootDocument({ server, token, door, program, signer }: Prep
 }
 
 /**
- * The one command of the first boot, for `sh`: each step runs only if the one before it did. The download is asked for
- * up to twelve times more, curl doubling its wait from a second to ten minutes, for an hour at the most: a first boot
- * comes once, and the network or the product may be down at that moment. `runtime/agent/tests/first-boot.sh` runs it.
+ * Brings `PACKAGES`, nobody asked anything: a file the host has its own way stays its own. The wait for another holder
+ * of dpkg's lock is apt's; an archive that is down, a lock apt does not wait for and a Docker that does not start,
+ * which its package says nothing of, are tried again. The loop ends as its last try did.
+ */
+function bringPackages(): string {
+  const answers = '--yes --option Dpkg::Options::=--force-confold --option DPkg::Lock::Timeout=300';
+  const tried = [
+    'apt-get --quiet update',
+    `DEBIAN_FRONTEND=noninteractive apt-get --quiet ${answers} --no-install-recommends install ${PACKAGES}`,
+    'systemctl enable --now docker.service',
+    'break',
+  ].join(' && ');
+  return `for pause in ${PAUSES}; do sleep $pause; ${tried}; done`;
+}
+
+/**
+ * The one command of the first boot, for `sh`: each step runs only if the one before it did, so a host Docker did not
+ * come to is left with no agent. The download is asked for up to twelve times more, curl doubling its wait from a
+ * second to ten minutes, for an hour at the most: a first boot comes once, and the network or the product may be down
+ * at that moment. `runtime/agent/tests/first-boot.sh` runs it.
  */
 function startProgram(door: string, program: string): string {
   const once = `--fail --silent --show-error --proto '=https' --max-filesize ${PROGRAM_BYTES_MAX} --max-time 300`;
   const again = '--retry 12 --retry-all-errors --retry-max-time 3600';
   return [
+    bringPackages(),
     `curl ${once} ${again} --output ${BROUGHT} '${door}/agent/uwu-agent-${program}'`,
     `echo '${program}  ${BROUGHT}' | sha256sum --check --strict --status`,
     `install -m 0755 ${BROUGHT} ${PROGRAM}`,
