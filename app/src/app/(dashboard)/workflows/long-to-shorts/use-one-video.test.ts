@@ -210,6 +210,97 @@ describe('one video, from its file to its run', () => {
     expect(render().failure).toEqual(fail('engine.err.unreachable'));
   });
 
+  describe('when a run of the video is already there', () => {
+    const ASKED = [INSTALL_SECOND, { from: 'file', videoId: 'dQw4w9WgXcQ', accountId: 'acc', file: FACTS }, { quality: 'max', count: 3, destinations: [] }] as const;
+    const SAID = [ASKED[0], ASKED[1], { ...ASKED[2], evenIfRunning: true }] as const;
+
+    /** The file pressed on, and the server's answer that its video already has a run. */
+    const pressed = async (): Promise<void> => {
+      host.source.start.mockResolvedValueOnce(fail('clips.err.alreadyRunning'));
+      render().onReady(READY);
+      await settle();
+      await render().process();
+    };
+
+    it('asks, naming the video, with no refusal on the field, nothing uploaded and no run shown', async () => {
+      await pressed();
+
+      const page = render();
+      expect([page.alreadyRunning, page.failure, page.busy, page.fieldTurn]).toEqual(['A talk', null, false, 0]);
+      expect(host.source.start.mock.calls).toEqual([ASKED]);
+      expect(host.said).toEqual([]);
+    });
+
+    it('starts nothing when it is dismissed, and asks again on the next press', async () => {
+      await pressed();
+      render().dismissAlreadyRunning();
+
+      const page = render();
+      expect([page.alreadyRunning, page.failure, page.fieldTurn]).toEqual([null, null, 0]);
+      expect(host.source.start).toHaveBeenCalledOnce();
+
+      host.source.start.mockResolvedValueOnce(fail('clips.err.alreadyRunning'));
+      await page.process();
+      expect(render().alreadyRunning).toBe('A talk');
+      // the press on the field never carries the word
+      expect(host.source.start.mock.calls).toEqual([ASKED, ASKED]);
+    });
+
+    it('starts it once with the person’s word, however fast it is pressed, then uploads the file and shows the run', async () => {
+      await pressed();
+      const page = render();
+
+      await Promise.all([page.startAnyway(), page.startAnyway()]);
+
+      expect(host.source.start.mock.calls).toEqual([ASKED, SAID]);
+      expect(host.uploads.start.mock.calls).toEqual([['run-1', FILE]]);
+      expect(host.said).toEqual(['upload', 'show']);
+      const after = render();
+      expect([after.alreadyRunning, after.failure, after.fieldTurn, after.countOf('run-1')]).toEqual([null, null, 1, 3]);
+    });
+
+    it('starts the video the question was about, though the field changed while the server was answering', async () => {
+      let answer: (said: unknown) => void = () => undefined;
+      host.source.start.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      render().onReady(READY);
+      await settle();
+      const press = render().process();
+      render().onReady({ ...READY, file: { name: 'other.mp4', size: 5 } as File, video: { ...READY.video, videoId: 'otherVideo1', title: 'Another talk' } });
+      answer(fail('clips.err.alreadyRunning'));
+      await press;
+
+      expect(render().alreadyRunning).toBe('A talk');
+      await render().startAnyway();
+      expect(host.source.start.mock.calls[1]).toEqual(SAID);
+      expect(host.uploads.start).toHaveBeenCalledWith('run-1', FILE);
+    });
+
+    it('says a refusal of the second call on the field, even the same one, and never asks twice', async () => {
+      for (const refused of [fail('clips.err.notOnChannel'), fail('clips.err.alreadyRunning')]) {
+        await pressed();
+        host.source.start.mockResolvedValueOnce(refused);
+        await render().startAnyway();
+        expect([render().alreadyRunning, render().failure]).toEqual([null, refused]);
+      }
+      expect(host.said).toEqual([]);
+    });
+
+    it('names the sample too, and starts it by its word', async () => {
+      host.installs = [install(INSTALL_SECOND, SECOND, { sample: {} as never })];
+      host.source.sample.mockResolvedValue(ok({ title: '', picture: null, fileName: 'sample.mp4' }));
+      host.source.start.mockResolvedValueOnce(fail('clips.err.alreadyRunning'));
+      render();
+      await settle();
+      render().onReady({ kind: 'sample' });
+      await render().process();
+
+      expect(render().alreadyRunning).toBe('sample.mp4');
+      await render().startAnyway();
+      expect(host.source.start.mock.calls[1]).toEqual([INSTALL_SECOND, { from: 'sample' }, SAID[2]]);
+      expect(host.said).toEqual(['show']);
+    });
+  });
+
   it('asks for a sample only on an install that keeps one, and never shows it for another', async () => {
     const video = { title: 'Sample', picture: '' };
     host.installs = [install(INSTALL_FIRST, FIRST), install(INSTALL_SECOND, SECOND, { sample: {} as never })];

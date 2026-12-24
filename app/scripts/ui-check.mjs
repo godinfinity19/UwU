@@ -423,6 +423,8 @@ const DIALOGS = [
   { name: 'the tour of a workflow’s page', page: 'clips', trigger: (l) => ({ name: label(l, 'lts.how.tour') }) },
   // "Customise" stands beside the field's sentence once the field holds a video
   { name: 'customise a video', page: 'clips', query: '&field=found', trigger: (l) => ({ name: label(l, 'lts.customise'), exact: true }) },
+  // a video whose run still waits or works: the press starts nothing, and asks whether to start another
+  { name: 'a video that already has a run', page: 'clips', query: '&field=already', trigger: (l) => ({ name: label(l, 'lts.manual.go'), exact: true }) },
   // a file on its way or stopped, its window closed: the top bar's control opens it, and closing it goes to History
   // (`closeLastScreen`), where the run waits
   ...['uploading', 'stopped'].map((last) => ({

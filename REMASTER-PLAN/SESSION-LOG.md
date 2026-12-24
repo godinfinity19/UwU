@@ -18291,3 +18291,59 @@ entries:
     evidence: >-
       ISSUES §3; app/src/lib/archive/unpack.ts; wrangler dev --local, compatibility date 2025-03-25.
 ```
+
+## 2026-12-24 · leader with subagents · the letter to Google settled line by line, and both servers on 0.16.0
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Every sentence of the reply to Google was checked by two readers who had not written it, one against the code and
+      one against the pages, and reworded where it was true only in part.
+    why: >-
+      Google's reviewer compares the letter with the product and the privacy page. The writer of a sentence reads what it
+      meant; fourteen of forty-eight needed another word, and three places of the privacy page say less than the code does.
+    evidence: >-
+      Workflow run wf_ff52af3a-a87; docs/plans/2026-12-20-youtube-google-package.md, "What each line stands on";
+      ISSUES PRD-70.
+  - kind: measurement
+    what: >-
+      The reviewer's sample on production took 9 min 14 s and 8 min 51 s for three clips, and 9 min 48 s for eight stories.
+    why: >-
+      The letter tells the reviewer how long to wait, and the render is five to six of those minutes.
+    evidence: >-
+      Engine runs 250, 320 and 375 in the review workspace. The clips and stories were looked at quickly, not watched, at
+      the owner's word of 05:34 UTC.
+  - kind: decision
+    what: >-
+      Customer zero took media 0.16.0 only after the same files had ended three runs on the review server.
+    why: >-
+      Both stacks stand on one machine and build one image tag, so the proof on one is the proof of the program on the
+      other; what differs is the engine's database, which was copied first.
+    evidence: >-
+      Backup zero-before-d33823fa-20261224-060614 (integrity ok, row counts the same); check.sh clean, 128 of 128 nodes;
+      113 tests green inside the installed image.
+```
+
+## 2026-12-24 · leader with subagents · a second run that asks first
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A second run of one video asks the person in a window and then waits its turn; the refusal of November stays for a
+      call that does not carry the person's word.
+    why: >-
+      The owner's order, in answer to a proposal to let the second run wait without asking. They had just started one by
+      accident, so a press that costs the server's hours twice should be meant.
+    evidence: >-
+      ADR-216; ISSUES CL-290; workflow run wf_eaed89d2-490 (one engineer, one reviewer of another model).
+  - kind: mistake
+    what: >-
+      The leader wrote in a permanent trap that the development server works in a checkout whose packages are links to
+      another drive. It does not.
+    why: >-
+      A report spoke of the build alone, and the rest of the sentence was filled in without trying it.
+    evidence: >-
+      ISSUES ME-335; the trap's row in section 3 is corrected.
+```

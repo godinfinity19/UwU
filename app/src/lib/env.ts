@@ -194,14 +194,14 @@ export function platformAdminIds(): ReadonlySet<string> {
 
 /**
  * `DOOR_TRIALS`: which way of adding a video is open for which workspace before it opens for everyone, as
- * `<way>:<workspace id>` pairs, comma- or space-separated. An entry whose id is not a UUID is dropped, so a typo can
- * only shrink the list. Unset means no trial. The names of the ways are `content-repost/door-trials.ts`'s to check.
+ * `<way>:<workspace id>` pairs, comma- or space-separated. Unset means no trial. Whoever reads it compares both parts
+ * whole (`content-repost/door-trials.ts`), so a typo opens nothing.
  */
 export function doorTrials(): ReadonlyArray<{ readonly door: string; readonly orgId: string }> {
   return (process.env.DOOR_TRIALS ?? '')
     .split(/[\s,]+/)
     .map((pair) => pair.toLowerCase().split(':'))
-    .flatMap(([door = '', orgId = '', ...rest]) => (rest.length === 0 && userIdSchema.safeParse(orgId).success ? [{ door, orgId }] : []))
+    .flatMap(([door, orgId]) => (door && orgId ? [{ door, orgId }] : []))
 }
 
 /**

@@ -51,7 +51,10 @@ export type StartVideo =
   | { readonly from: 'file'; readonly videoId: string; readonly accountId: string; readonly file: FileFacts }
   | { readonly from: 'sample' };
 
-/** What a start is told beside its video: the choices of the Customise window, and the accounts the clips are meant for. */
+/**
+ * What a start is told beside its video: the choices of the Customise window, the accounts the clips are meant for, and
+ * the person's word to start it though a run of the video still waits or works.
+ */
 export type VideoChoices = {
   readonly quality: ClipsQuality;
   readonly count: number;
@@ -59,6 +62,7 @@ export type VideoChoices = {
   readonly format?: RunFormat;
   readonly style?: StoryStyle;
   readonly destinations: readonly string[];
+  readonly evenIfRunning?: boolean;
 };
 
 /** The sentence a person reads for each refusal. */
