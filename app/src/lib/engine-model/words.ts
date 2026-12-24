@@ -1,7 +1,8 @@
 import 'server-only';
 
 import { reportServerTrouble } from '@/lib/observability/server';
-import { listen, USD_PER_AUDIO_MINUTE, type Listened, type Listener } from '@/lib/transcription/workers-ai';
+import type { Refusal } from '@/lib/transcription/refusal';
+import { listen, USD_PER_AUDIO_MINUTE, type Listened, type Listener, type ListenerError } from '@/lib/transcription/workers-ai';
 
 import { refused, SOUND_MAX_BYTES, type GatewayAnswer } from './answer';
 import type { ModelPass } from './pass';
@@ -33,30 +34,66 @@ async function chunkSoundOf(form: FormData): Promise<Uint8Array | null> {
 }
 
 /**
- * How long a chunk is worth asking for. The model is shared by everyone on Cloudflare and answers "try again" when it is
- * full (error 3040, developers.cloudflare.com/workers-ai/platform/errors/, read 2026-12-24). The workflow cannot ask
- * again by itself: n8n tries a node again only when its first item failed, and one chunk unheard fails the whole run
- * (ISSUES BUG-96). No try starts after `lastStartMs`: the node that asks waits five minutes in all, and on that day a
- * chunk took up to 110 seconds to be heard.
+ * How long a chunk is worth asking for. The model is shared by everyone on Cloudflare and refuses when it is full
+ * (error 3040, developers.cloudflare.com/workers-ai/platform/errors/, read 2026-12-24). The workflow cannot ask again
+ * by itself: n8n tries a node again only when its first item failed, and one chunk unheard fails the whole run (ISSUES
+ * BUG-96). So the chunk that was refused, and it alone, is asked for again here after a wait that doubles up to
+ * `longestWaitMs`, until `lastStartMs`: the node that asks waits five minutes in all, and on that day a chunk took up
+ * to 110 seconds to be heard. Three tries inside eleven seconds, as it was, ended a run while two minutes were left to
+ * ask in (ISSUES BUG-100).
  */
-export const HEARING_PATIENCE = { waitsMs: [1_500, 6_000], lastStartMs: 150_000 } as const;
+export const HEARING_PATIENCE = { firstWaitMs: 2_000, longestWaitMs: 30_000, lastStartMs: 150_000 } as const;
 
 type Clock = { readonly now: () => number; readonly pause: (ms: number) => Promise<void>; readonly random: () => number };
 const CLOCK: Clock = { now: Date.now, pause: (ms) => new Promise((done) => setTimeout(done, ms)), random: Math.random };
 
-/** A chunk asked for again while the recogniser fails, each wait drawn around its length so a run's chunks spread out. */
-async function hearPatiently(ask: () => Promise<Listened>, who: string, clock: Clock): Promise<Listened> {
+/** Where the asking for a chunk stands: how many times it was asked for, and for how long. */
+type Asking = { readonly tries: number; readonly elapsedMs: number };
+
+/**
+ * The wait before a refused chunk is asked for again, or null when it is not worth asking. It is drawn between half and
+ * one and a half times its length, so a run's chunks do not come back together; it is never shorter than the time the
+ * refusal names, and never past the patience, whose end is one last try.
+ */
+function waitBefore(refusal: Refusal, { tries, elapsedMs }: Asking, chance: number): number | null {
+  const { firstWaitMs, longestWaitMs, lastStartMs } = HEARING_PATIENCE;
+  const leftMs = lastStartMs - elapsedMs;
+  const namedMs = refusal.retryAfterMs ?? 0;
+  if (!refusal.passing || leftMs <= 0 || namedMs > leftMs) return null;
+  const grownMs = Math.min(longestWaitMs, firstWaitMs * 2 ** (tries - 1));
+  return Math.min(leftMs, Math.max(namedMs, grownMs * (0.5 + chance)));
+}
+
+/** What the recogniser said when it did not answer, in one line for the log and the tracker. */
+function saidBy(error: ListenerError): string {
+  if (error.kind !== 'failed') return error.kind;
+  const { detail, status, request } = error;
+  return [detail, status && `status ${status}`, request && `request ${request}`].filter(Boolean).join(', ');
+}
+
+/** A chunk asked for until it is heard, or until asking is no longer worth it. */
+async function hearPatiently(ask: () => Promise<Listened>, who: string, clock: Clock): Promise<{ readonly heard: Listened } & Asking> {
   const startedAt = clock.now();
-  let heard = await ask();
-  for (const wait of HEARING_PATIENCE.waitsMs) {
-    if (heard.ok || heard.error.kind !== 'failed') break;
-    const pauseMs = wait * (0.5 + clock.random());
-    if (clock.now() + pauseMs - startedAt > HEARING_PATIENCE.lastStartMs) break;
-    console.warn(`${who}: asked again in ${Math.round(pauseMs)} ms (${heard.error.detail})`);
-    await clock.pause(pauseMs);
-    heard = await ask();
+  for (let tries = 1; ; tries += 1) {
+    const heard = await ask();
+    const asking: Asking = { tries, elapsedMs: clock.now() - startedAt };
+    const waitMs = !heard.ok && heard.error.kind === 'failed' ? waitBefore(heard.error, asking, clock.random()) : null;
+    if (heard.ok || waitMs === null) return { heard, ...asking };
+    console.warn(`${who}: refused on try ${tries}, asked again in ${Math.round(waitMs)} ms (${saidBy(heard.error)})`);
+    await clock.pause(waitMs);
   }
-  return heard;
+}
+
+/** A chunk nobody heard: told to the log and the tracker with what it was refused with, and answered in one word. */
+function unheard(error: ListenerError, { tries, elapsedMs }: Asking, who: string): GatewayAnswer {
+  const asked = `${tries} ${tries === 1 ? 'try' : 'tries'} in ${Math.round(elapsedMs / 1000)} s`;
+  const { status, code } = error.kind === 'failed' ? error : {};
+  reportServerTrouble('engine-model.words', `${who}: the recogniser did not answer, ${asked} (${saidBy(error)})`, 'error', {
+    kind: error.kind,
+    ...(status ? { status: String(status) } : {}),
+    ...(code ? { code: String(code) } : {}),
+  });
+  return error.kind === 'missing' ? refused(503, 'listener') : refused(502, 'model');
 }
 
 /** One chunk of a run's sound, heard under a pass the gateway has opened. */
@@ -68,12 +105,8 @@ export async function answerWords(form: FormData, pass: ModelPass, listener: Lis
   const n = Number(number);
   const who = `[engine-model] chunk ${n} of pass ${pass.id}`;
 
-  const heard = await hearPatiently(() => listener(sound), who, clock);
-  if (!heard.ok) {
-    const line = `${who}: the recogniser did not answer (${heard.error.kind}${'detail' in heard.error ? `: ${heard.error.detail}` : ''})`;
-    reportServerTrouble('engine-model.words', line, 'error', { kind: heard.error.kind });
-    return heard.error.kind === 'missing' ? refused(503, 'listener') : refused(502, 'model');
-  }
+  const { heard, ...asking } = await hearPatiently(() => listener(sound), who, clock);
+  if (!heard.ok) return unheard(heard.error, asking, who);
   const { words, seconds } = heard.value;
   const usd = (seconds / 60) * USD_PER_AUDIO_MINUTE;
   console.warn(`${who}: ${seconds} s heard, ${words.length} words, about $${usd.toFixed(6)}`);

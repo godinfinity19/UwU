@@ -3,6 +3,8 @@ import 'server-only';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { z } from 'zod';
 
+import { refusalOf, refusalThrown, type Refusal } from './refusal';
+
 /**
  * ── The recogniser: Whisper on Workers AI, through the Worker's own binding (ADR-173, plan decision D2) ─────
  *
@@ -21,13 +23,18 @@ const MOST_SEGMENTS = 5_000;
 /** As long as a word the media service takes (`clips/hear.py` LONGEST_WORD). */
 const LONGEST_WORD = 200;
 
-/** The one method of the Workers AI binding the recogniser calls. */
-export type AiRunner = { run(model: string, input: Record<string, unknown>): Promise<unknown> };
+/**
+ * The one method of the Workers AI binding the recogniser calls. Asked for the raw answer, the binding hands back the
+ * `Response` itself, a refusal's too, with its status and its headers; without that it throws a refusal's words alone
+ * (workerd, `src/cloudflare/internal/ai-api.ts`, and tried on workerd 1.20261023.1).
+ */
+export type AiRunner = { run(model: string, input: Record<string, unknown>, options: Record<string, unknown>): Promise<unknown> };
+const RAW = { returnRawResponse: true } as const;
 
 /** A word on the chunk's own clock, in the media service's shape (`clips/hear.py`). */
 export type HeardWord = { readonly w: string; readonly t0: number; readonly t1: number };
 export type Heard = { readonly words: readonly HeardWord[]; readonly seconds: number };
-export type ListenerError = { readonly kind: 'missing' } | { readonly kind: 'failed'; readonly detail: string } | { readonly kind: 'malformed' };
+export type ListenerError = { readonly kind: 'missing' } | Refusal | { readonly kind: 'malformed' };
 export type Listened = { readonly ok: true; readonly value: Heard } | { readonly ok: false; readonly error: ListenerError };
 export type Listener = (sound: Uint8Array) => Promise<Listened>;
 
@@ -60,17 +67,25 @@ function wordsOf(answer: z.infer<typeof answerShape>): HeardWord[] {
     .map((word) => ({ w: word.word, t0: atMillisecond(word.start), t1: atMillisecond(word.end) }));
 }
 
+/** What Whisper answered, unread, or the refusal in its place. */
+async function askWhisper(ai: AiRunner, sound: Uint8Array): Promise<{ readonly answer: unknown } | { readonly refusal: Refusal }> {
+  try {
+    const raw = await ai.run(LISTENER_MODEL, { audio: Buffer.from(sound).toString('base64') }, RAW);
+    if (!(raw instanceof Response)) return { answer: raw };
+    if (!raw.ok) return { refusal: await refusalOf(raw) };
+    return { answer: await raw.json().catch(() => null) };
+  } catch (error) {
+    return { refusal: refusalThrown(error) };
+  }
+}
+
 /** The recogniser on the given binding; with none, every chunk is answered `missing`. */
 export function listenWith(ai: AiRunner | undefined): Listener {
   return async (sound) => {
     if (!ai) return { ok: false, error: { kind: 'missing' } };
-    let raw: unknown;
-    try {
-      raw = await ai.run(LISTENER_MODEL, { audio: Buffer.from(sound).toString('base64') });
-    } catch (error) {
-      return { ok: false, error: { kind: 'failed', detail: error instanceof Error ? error.message.slice(0, 300) : 'unknown' } };
-    }
-    const answer = answerShape.safeParse(raw);
+    const asked = await askWhisper(ai, sound);
+    if ('refusal' in asked) return { ok: false, error: asked.refusal };
+    const answer = answerShape.safeParse(asked.answer);
     if (!answer.success) return { ok: false, error: { kind: 'malformed' } };
     const words = wordsOf(answer.data);
     const seconds = answer.data.transcription_info?.duration ?? words.at(-1)?.t1 ?? 0;

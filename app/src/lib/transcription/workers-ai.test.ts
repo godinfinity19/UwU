@@ -11,17 +11,23 @@ import { LISTENER_MODEL, listenWith, type AiRunner } from './workers-ai';
 
 const SOUND = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 1, 2, 3]);
 
-function runner(answer: unknown): AiRunner & { readonly asked: { model: string; input: Record<string, unknown> }[] } {
-  const asked: { model: string; input: Record<string, unknown> }[] = [];
+type Asked = { model: string; input: Record<string, unknown>; options: Record<string, unknown> };
+
+function runner(answer: unknown): AiRunner & { readonly asked: Asked[] } {
+  const asked: Asked[] = [];
   return {
     asked,
-    run: async (model, input) => {
-      asked.push({ model, input });
+    run: async (model, input, options) => {
+      asked.push({ model, input, options });
       if (answer instanceof Error) throw answer;
       return answer;
     },
   };
 }
+
+/** A refusal as Workers AI answers one: the binding's own source reads these members (workerd, `ai-api.ts`). */
+const refusalOf = (status: number, internalCode: number, description: string, headers: Record<string, string> = {}) =>
+  Response.json({ name: 'AiError', internalCode, description }, { status, headers: { 'cf-ai-req-id': 'req-7', ...headers } });
 
 const WHISPER = {
   transcription_info: { language: 'ar', duration: 604.2 },
@@ -34,9 +40,9 @@ const WHISPER = {
 
 describe('listenWith (Workers AI)', () => {
   it('sends the chunk to Whisper as base64 and answers its words on the chunk’s clock, in the media service’s shape', async () => {
-    const ai = runner(WHISPER);
+    const ai = runner(Response.json(WHISPER));
     const heard = await listenWith(ai)(SOUND);
-    expect(ai.asked).toEqual([{ model: LISTENER_MODEL, input: { audio: Buffer.from(SOUND).toString('base64') } }]);
+    expect(ai.asked).toEqual([{ model: LISTENER_MODEL, input: { audio: Buffer.from(SOUND).toString('base64') }, options: { returnRawResponse: true } }]);
     expect(heard).toEqual({
       ok: true,
       value: {
@@ -62,12 +68,71 @@ describe('listenWith (Workers AI)', () => {
     expect(heard).toEqual({ ok: true, value: { seconds: 6, words: [{ w: 'ok', t0: 5, t1: 6 }] } });
   });
 
-  it('says so when Whisper failed, answered what is not its schema, or the Worker has no binding', async () => {
-    expect(await listenWith(runner(new Error('AiError: 3010: Invalid or incomplete input')))(SOUND)).toEqual({
+  it('reads an answer the binding has already opened the same way', async () => {
+    expect(await listenWith(runner(WHISPER))(SOUND)).toMatchObject({ ok: true, value: { seconds: 604.2 } });
+  });
+
+  it('says of a refusal its status, its code, Cloudflare’s words and request, and when it may be asked again', async () => {
+    const full = refusalOf(429, 3040, 'Capacity temporarily exceeded, please try again.', { 'retry-after': '7' });
+    expect(await listenWith(runner(full))(SOUND)).toEqual({
       ok: false,
-      error: { kind: 'failed', detail: 'AiError: 3010: Invalid or incomplete input' },
+      error: {
+        kind: 'failed',
+        passing: true,
+        detail: '3040: Capacity temporarily exceeded, please try again.',
+        status: 429,
+        code: 3040,
+        request: 'req-7',
+        retryAfterMs: 7_000,
+      },
     });
-    expect(await listenWith(runner({ segments: 'none' }))(SOUND)).toEqual({ ok: false, error: { kind: 'malformed' } });
+  });
+
+  it('reads a refusal in the shape of Cloudflare’s API, and one in no shape at all', async () => {
+    const shaped = Response.json({ success: false, errors: [{ code: 7502, message: 'Something went wrong' }] }, { status: 500 });
+    expect(await listenWith(runner(shaped))(SOUND)).toEqual({
+      ok: false,
+      error: { kind: 'failed', passing: true, detail: '7502: Something went wrong', status: 500, code: 7502 },
+    });
+    const bare = new Response(`<html>${'x'.repeat(5_000)}`, { status: 502 });
+    const heard = await listenWith(runner(bare))(SOUND);
+    expect(heard).toMatchObject({ ok: false, error: { kind: 'failed', passing: true, status: 502 } });
+    expect(JSON.stringify(heard).length).toBeLessThan(450);
+  });
+
+  it.each([
+    [408, 3007, true],
+    [429, 3040, true],
+    [500, 3043, true],
+    [503, 0, true],
+    // the account's daily share is spent until midnight UTC: the same status as a full model, and no wait helps
+    [429, 3036, false],
+    [400, 5004, false],
+    [403, 5018, false],
+    [413, 3006, false],
+  ])('a refusal with status %i and code %i may pass: %s', async (status, code, passing) => {
+    expect(await listenWith(runner(refusalOf(status, code, 'words')))(SOUND)).toMatchObject({ ok: false, error: { kind: 'failed', passing } });
+  });
+
+  it('takes a call that never reached Cloudflare, or that the binding threw for, as one that may pass, but for a spent daily share', async () => {
+    expect(await listenWith(runner(new Error('Network connection lost.')))(SOUND)).toEqual({
+      ok: false,
+      error: { kind: 'failed', passing: true, detail: 'Network connection lost.' },
+    });
+    expect(await listenWith(runner(new Error('3040: Capacity temporarily exceeded, please try again.')))(SOUND)).toMatchObject({
+      ok: false,
+      error: { kind: 'failed', passing: true, code: 3040 },
+    });
+    expect(await listenWith(runner(new Error('AiError: 3036: You have used up your daily free allocation')))(SOUND)).toMatchObject({
+      ok: false,
+      error: { kind: 'failed', passing: false, code: 3036 },
+    });
+  });
+
+  it('says so when Whisper answered what is not its schema, or the Worker has no binding', async () => {
+    for (const answer of [{ segments: 'none' }, Response.json({ segments: 'none' }), new Response('not json')]) {
+      expect(await listenWith(runner(answer))(SOUND)).toEqual({ ok: false, error: { kind: 'malformed' } });
+    }
     expect(await listenWith(undefined)(SOUND)).toEqual({ ok: false, error: { kind: 'missing' } });
   });
 });
