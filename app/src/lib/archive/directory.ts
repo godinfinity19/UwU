@@ -21,7 +21,7 @@ const ENCRYPTED = 1
 const ZIP64_FIELD = 1
 const U32_MAX = 0xffffffff
 
-/** The ways of packing the format numbers that are read here. */
+/** The ways of packing that are read here, each by the number the format gives it. */
 export const METHODS: ReadonlyMap<number, PackingMethod> = new Map([
   [0, 'stored'],
   [8, 'deflated'],
