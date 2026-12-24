@@ -24,6 +24,8 @@ const PATTERNS: readonly (readonly [FindingKind, RegExp])[] = [
   ['credential-id', /(?<![A-Za-z0-9])(?=[a-z0-9]*[A-Z])(?=[A-Z0-9]*[a-z])(?=[A-Za-z]*\d)[A-Za-z0-9]{16}(?![A-Za-z0-9])/],
   ['private-host', /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.]*\d)/],
   ['private-host', /\blocalhost\b|(?<![\w.-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|ai|co|cloud|internal|local|lan)(?![\w-])/i],
+  // two names and a country's ending; `id` is left out, since a run's own value is read by it (`item.json.id`)
+  ['private-host', /(?<![\w.$-])(?:[a-z0-9-]+\.){2,}(?!id\b)[a-z]{2}(?![\w(-])/i],
   ['webhook', /\/webhook(?:-test|-waiting)?\b|\buwu\/[\w-]+/],
   ['run-data', /\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d|\bat \S+ \([^)]*:\d+:\d+\)/],
   ['internal-helper', /\bADR-\d+|\bISSUES\.md\b|\b(?:app|addons|scripts|supabase|runtime|docs)\/[\w./-]+\.(?:tsx?|py|mjs|sql|rs|md|sh|json)\b/],

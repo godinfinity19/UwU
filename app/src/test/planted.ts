@@ -42,6 +42,7 @@ export const PLANTED = {
     'an address inside a network': joined('', 'http://10.20.', '30.40:5678/'),
     'a bare address': joined('.', '10', '20', '30', '40'),
     'a bare host': joined('.', 'gateway', 'example', 'internal'),
+    'a bare host under a country’s ending': joined('.', 'n8n', 'example', 'eg'),
     'a mailbox': joined('@', 'someone', 'example.com'),
     'a host under another scheme': joined('', 'postgres://', 'db.example.net/main'),
     'a host only a run would know': joined('', 'https://{{ $json.', 'host }}/v1'),
