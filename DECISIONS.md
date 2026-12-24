@@ -5590,3 +5590,30 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     `OPS_AGENT_DOOR`.
   - No systemd, polkit or Docker has run any of it: the units were read by `systemd-analyze verify`, the user by
     `systemd-sysusers --root`, and the host's programs are recorded stand-ins in the tests (`W-221`).
+
+## ADR-228: New Vision Rust is on production before the letter to Google, adds before it takes away, and leaves nothing of a trial behind
+
+- Date: 2026-12-24. Status: accepted, the owner's order (18:39 UTC: "the reviewer cannot review the old system and the
+  old infrastructure, and the whole new plan come down after he reviews") and their yes to `0049`, one trial workspace
+  and one privacy sentence (18:47 UTC). It replaces the line that kept the branch off `main` until the review ends.
+- Context: Google's message of 17 December is answered before the 28th, and what the letter and its recording show has
+  to be the system that stays. Both engines move to a server at OVH in the same days. The Supabase project is on the free
+  plan, so nothing keeps a copy of its database but us.
+- Decision:
+  1. **One thing changes at a time:** the engines move and are checked first, then the database, then the merge and one
+     Deploy, then the media service and Rust Ops on the servers, then the switches. A fault then has one possible cause.
+  2. **The database only grows before the Deploy.** `0032` to `0045` and `0047` to `0053` go first, each followed by its
+     own check; the version that is live runs with them there. `0046`, the one that takes a right away, waits until the
+     new version is live, on a word of its own (`OWNER_TASKS` د-٧١).
+  3. **A copy first, where nobody but the database's owner reads it,** and a comparison after: the schema's fingerprint
+     is the one the same files gave on a machine that began from production's schema.
+  4. **The way back is written before the first step** (د-٧٣) and never needs a migration undone.
+  5. **What exists only for a trial leaves with it, its code included** (`W-324`, and the list in
+     `docs/plans/2026-12-24-country-way-trial.md`). Every door of the new system opens closed: no server is ordered,
+     handed over or wiped, and no release is signed, until its own switch and key are set.
+- Rejected:
+  - **Waiting for the review to end:** the recording would show a system about to be replaced.
+  - **A database branch for the rehearsal:** it is paid by the hour, and a local Postgres that began from production's
+    own schema answered the same question.
+  - **`0046` with the others:** the live version reads that table as the signed-in person, so every engine would vanish
+    from the dashboard until the Deploy ended, and going back to it would need the undo first.

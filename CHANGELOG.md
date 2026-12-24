@@ -25,6 +25,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   `supabase/checks/after-0049.sql`. Found on the way and closed below: `W-310`, `W-311`.
 
 ### Added
+- **The privacy policy says what a consent to Google's own copy of a channel's videos does** (`935e5cb0`, ADR-215; the
+  owner's yes of 2026-12-24, 18:47 UTC). One item of section 5 in both languages, held to its facts by
+  `legal-pages.test.tsx`. The way itself is open to no workspace (`PRD-69`).
 - **A server its customer gave back is checked after its wipe, and only then is it ours again** (ADR-220, `0050`; part of
   `W-220` (٣) → `CL-296`, behind `OPS_REINSTALL` and `OPS_AGENT_DOOR`, both off; no real provider or host was used). The
   journal remembers that the system the reinstall installed brought its token, the provider says it runs one server that

@@ -1,5 +1,17 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
+> ## Update, 2026-12-24 (21:00 Cairo) — New Vision Rust goes to production before the letter to Google; read this first
+>
+> - **The owner's order of 20:39 Cairo (ADR-228)** replaces every older line here that keeps the branch off `main` until
+>   Google's review ends. PR 145 is merged as one merge commit, after the database and before the media service.
+> - **The order, the way back and what waits for the owner:** `docs/OWNER_TASKS.md` د-٧٣. **What is temporary and has
+>   to go afterwards:** `ISSUES.md` `W-324`, and the 29-country trial's list in
+>   `docs/plans/2026-12-24-country-way-trial.md`.
+> - **`0046` is not part of it.** It goes after the Deploy at the owner's word (د-٧١), and is undone before any older
+>   version is put back.
+> - **Whether it is live:** `https://dashboard.uwumat9.com/api/health` says the commit; the top of `CHANGELOG.md` says
+>   what was applied and when.
+
 > ## Update, 2026-12-24 (13:00 Cairo) — `main` is inside `claude/new-vision-rust`; read this first
 >
 > - **State:** the branch holds `main` up to `963f27e4` and is pushed; its pull request is the draft **PR 145**, which

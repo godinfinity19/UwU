@@ -24064,3 +24064,60 @@ entries:
     evidence: >-
       558e34a4; PR 145, "How it was verified"; test_clips_media.NormaliseTest with ffmpeg 6.1.1.
 ```
+
+## 2026-12-24 · claude/new-vision-rust · New Vision Rust is made ready for production, before the letter to Google
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      New Vision Rust goes to production before the letter to Google, and no longer waits for the review to end
+      (ADR-228).
+    why: >-
+      The owner's order. The letter and its recording have to show the system that stays, and a reviewer who sees the
+      old one would be shown something about to be replaced.
+    evidence: >-
+      The owner's words of 2026-12-24, 18:39 UTC; docs/OWNER_TASKS.md, the rewritten order.
+  - kind: decision
+    what: >-
+      Migration 0046 is left out of the launch and waits for a word of its own after the Deploy.
+    why: >-
+      It is the one file that takes a right away from what exists. The launch works without it, the version that is live
+      now does not work with it, and going back to an older version would need its undo first.
+    evidence: >-
+      supabase/migrations/0046_engine_keys_server_only.sql; the rehearsal, where its undo gave the schema back.
+  - kind: measurement
+    what: >-
+      Production's schema is the schema the repository's files make up to 0031, and 0032 to 0045 with 0047 to 0053 went
+      on a copy of it one by one with every check true.
+    why: >-
+      A rehearsal says nothing if it begins from a schema production does not have. Nine digests of the two catalogues
+      were compared before the first file was tried.
+    evidence: >-
+      437 columns, 208 constraints, 105 indexes and 84 policies with equal digests, read on 2026-12-24 after 18:40 UTC. Only three
+      things that exist change, and nothing is removed.
+  - kind: rejected
+    what: >-
+      A database branch at the provider for the rehearsal.
+    why: >-
+      It is paid by the hour, and a payment needs the owner. A local Postgres owned by a role without superuser, as the
+      provider's is, answered the same question.
+    evidence: >-
+      DECISIONS ADR-228.
+  - kind: mistake
+    what: >-
+      I had reported the branch finished with one line in it that would have stopped the Deploy after the merge.
+    why: >-
+      Semgrep is not on this machine, and my report named the checks that ran and not the one that had not. The line was
+      a false alarm, but the Deploy stops on those too.
+    evidence: >-
+      ISSUES ME-353; 8457017d.
+  - kind: decision
+    what: >-
+      The Arabic privacy sentence names the page by its Arabic name, where the approved text had the English one.
+    why: >-
+      An Arabic reader never sees "Long to Shorts" written on the page, and the copy test refuses an English name in
+      Arabic prose. Nothing else of the approved text was changed.
+    evidence: >-
+      935e5cb0; src/test/copy-rules.test.ts.
+```
