@@ -83,8 +83,9 @@ test('pictures, styles, docs and paths that only begin with the words need no ch
   assert.deepEqual(checksFor(branchOf()), { rust: false, types: false, deploy: false })
 })
 
-test('what npm run deploy:test reads needs it: a Wrangler file wherever it is, a script, the packages it is held to', () => {
+test('what npm run deploy:test reads needs it: a Wrangler file wherever it is, a script, the packages it is held to, the workflow', () => {
   for (const path of [
+    '.github/workflows/deploy.yml',
     'app/wrangler.jsonc',
     'app/wrangler.production.jsonc',
     'addons/wrangler.toml',
@@ -445,6 +446,24 @@ test('the deploy’s tests read app/ as the commit holds it, so a setting made r
     assert.deepEqual(seen, ['the same as production\n'])
     assert.match(verdict.refused ?? 'passed', /npm run deploy:test failed on app\/ as HEAD holds it/)
     assert.match(verdict.detail, /shares nothing with production/)
+  } finally {
+    repo.done()
+  }
+})
+
+test('the deploy’s tests find the workflow the commit holds beside the app, not the tree’s', () => {
+  const repo = throwawayRepo('source-check')
+  try {
+    repo.commit('feat(x): an app and its deploy', { 'app/wrangler.jsonc': '{}\n', '.github/workflows/deploy.yml': 'jobs: committed\n' })
+    installModules(repo.dir)
+    writeFileSync(join(repo.dir, '.github/workflows/deploy.yml'), 'jobs: only in the tree\n')
+    const seen = []
+    const test = (app) => {
+      seen.push(readFileSync(join(app, '../.github/workflows/deploy.yml'), 'utf8'))
+      return { ok: true }
+    }
+    assert.ok(judgeDeploy(repo.dir, { test }).passed)
+    assert.deepEqual(seen, ['jobs: committed\n'])
   } finally {
     repo.done()
   }

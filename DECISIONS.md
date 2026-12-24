@@ -1664,6 +1664,9 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Rejected: running it in the working tree (it would read edits the push does not send); rewriting that test to walk
     the disk (it would count files git ignores); a step in a workflow (each run needs the owner's word).
   - Proven on the commit before `BUG-67`'s fix, which it refuses by naming the binding; 5 tests, 11 mutations each red.
+- **Amended a fourth time, 2026-12-24:** the deploy's own tests read one file outside `app/`, the workflow whose shares
+  and waits they check (ADR-213), so the copy they run in holds `.github/workflows/deploy.yml` as HEAD holds it, and a
+  push that changes that file alone runs them.
 
 ## ADR-129: A YouTube video for later waits with the control plane, so calling it off never needs `videos.delete`
 - Date: 2026-11-21

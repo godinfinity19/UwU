@@ -41,8 +41,10 @@ const APP = 'app'
 const RUNTIME = 'runtime'
 /** What `tsc` reads under `app/`: sources, declarations, and the JSON it imports or is configured by. */
 const TYPES_INPUT = /^app\/.+\.(?:[cm]?ts|tsx|jsonc?)$/
+/** The one file outside `app/` that `npm run deploy:test` reads: the workflow whose shares and waits it checks. */
+const DEPLOY_WORKFLOW = '.github/workflows/deploy.yml'
 /**
- * What `npm run deploy:test` reads: the Wrangler files, wherever one may appear, the scripts under test, and the
+ * What else `npm run deploy:test` reads: the Wrangler files, wherever one may appear, the scripts under test, and the
  * packages with the commands they are held to.
  */
 const DEPLOY_INPUT = /^app\/(?:scripts\/|package(?:-lock)?\.json$)|(?:^|\/)wrangler[^/]*\.(?:jsonc?|toml)$/
@@ -105,7 +107,7 @@ export function checksFor(branch) {
   return {
     rust: paths.some((path) => path.startsWith(`${RUNTIME}/`)),
     types: paths.some((path) => TYPES_INPUT.test(path)),
-    deploy: paths.some((path) => DEPLOY_INPUT.test(path)),
+    deploy: paths.some((path) => path === DEPLOY_WORKFLOW || DEPLOY_INPUT.test(path)),
   }
 }
 
@@ -117,10 +119,11 @@ export function checksFor(branch) {
  * @param {string} root the repository's top directory
  * @param {string} folder a folder of the repository
  * @param {(copy: string) => T} work handed the copied folder
+ * @param {string[]} [beside] what else `work` reads, copied to its own place beside the folder where HEAD holds it
  * @returns {T}
  */
-export function withCommitted(root, folder, work) {
-  const copy = exportCommitted(root, folder)
+export function withCommitted(root, folder, work, beside = []) {
+  const copy = exportCommitted(root, folder, beside)
   const modules = join(root, folder, 'node_modules')
   const link = join(copy, folder, 'node_modules')
   let linked = false
@@ -177,7 +180,7 @@ export function judgeDeploy(root, { test = deployTestsIn(root) } = {}) {
   if (!hasModules(root)) return withoutModules('npm run deploy:test')
   let answer
   try {
-    answer = withCommitted(root, APP, test)
+    answer = withCommitted(root, APP, test, [DEPLOY_WORKFLOW])
   } catch (error) {
     return unreadFolder(APP, String(error?.message ?? error))
   }

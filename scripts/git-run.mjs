@@ -95,12 +95,14 @@ export function unreadVerdict(title, error) {
  *
  * @param {string} root the repository's top directory
  * @param {string} path a folder of the repository
+ * @param {string[]} [beside] what else goes into the copy at its own place, where HEAD holds it
  * @returns {string} the new directory, holding `path` inside it
  */
-export function exportCommitted(root, path) {
-  const archive = spawnSync('git', ['archive', '--format=tar', 'HEAD', path], { cwd: root, maxBuffer: ARCHIVE_MAX })
+export function exportCommitted(root, path, beside = []) {
+  const paths = [path, ...beside.filter((other) => isCommitted(root, other))]
+  const archive = spawnSync('git', ['archive', '--format=tar', 'HEAD', ...paths], { cwd: root, maxBuffer: ARCHIVE_MAX })
   if (archive.status !== 0) {
-    throw new Error(`git archive HEAD ${path}: ${String(archive.stderr ?? '').trim() || archive.error}`)
+    throw new Error(`git archive HEAD ${paths.join(' ')}: ${String(archive.stderr ?? '').trim() || archive.error}`)
   }
   const copy = mkdtempSync(join(tmpdir(), 'committed-'))
   const unpack = spawnSync('tar', ['-x', '-m', '-f', '-', '-C', copy], { input: archive.stdout })
@@ -110,3 +112,6 @@ export function exportCommitted(root, path) {
   }
   return copy
 }
+
+/** Whether HEAD holds something at `path`. */
+const isCommitted = (root, path) => spawnSync('git', ['cat-file', '-e', `HEAD:${path}`], { cwd: root }).status === 0

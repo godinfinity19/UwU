@@ -25,6 +25,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   `supabase/checks/after-0049.sql`. Found on the way and still open: `W-310`, `W-311`.
 
 ### Fixed
+- **The push gate finds the Deploy workflow its own tests read** (ADR-128 amended, `ME-341`). The gate runs
+  `npm run deploy:test` in a copy of `app/` as the commit holds it, and one of those tests reads
+  `.github/workflows/deploy.yml`; the copy holds that file too now, as committed.
 - **Looking for a file's video no longer holds the next press** (`W-311` → `CL-294`, ADR-169 amended). The search for
   which video a file is, and the archive way's walk of the connected channels, were server actions that waited on
   YouTube, so a press made meanwhile waited behind them. Each step goes to a route of its own now, and a step that gets
