@@ -372,7 +372,7 @@ const en = {
   'clips.err.connectChannel': 'Connect your YouTube channel under Publishing first.',
   'clips.err.notOnChannel': 'YouTube says this video is not on your channel. Add the file of one of your own videos.',
   'clips.err.ownerUnconfirmed': 'YouTube has not confirmed this video’s file to its owner yet. Try again once YouTube has finished processing it.',
-  'clips.err.alreadyRunning': 'Clips of this video are already being made on this engine. Follow that run on the Processing page, and start again once it ends.',
+  'clips.err.alreadyRunning': 'A run of this video is already waiting or working on this engine. Follow it on the Processing page, and start again once it ends.',
   'clips.err.fileMismatch': 'This file is not the video it was matched to. Bring the original file you uploaded, or the download from YouTube Studio with its name unchanged.',
 
   /* ── clips: the panel that makes them, on the Workflows page ───────────── */
@@ -687,7 +687,7 @@ const en = {
   'runsetup.proc.length.minutes.one': '1 minute',
   'runsetup.proc.length.hint': 'Each clip lasts at least this long, and up to half as long again. A clip longer than 90 seconds goes to Facebook as a video on the Page, not a Reel.',
   'runsetup.proc.frame': 'Framing',
-  'runsetup.proc.frame.now': 'Follows the person speaking',
+  'runsetup.proc.frame.now': 'Follows the person speaking, or frames the scene when there is none',
   'runsetup.proc.frame.soon': 'A second frame for a guest or a screen',
   'runsetup.proc.today': 'Today',
   'runsetup.proc.note': 'Only what your engine can do today is offered here. The rest opens as it is built.',
@@ -2313,7 +2313,7 @@ const ar = {
   'clips.err.connectChannel': 'اربط قناتك على YouTube من «النشر» أولًا.',
   'clips.err.notOnChannel': 'يقول YouTube إن هذا الفيديو ليس على قناتك. أضف ملف أحد فيديوهاتك.',
   'clips.err.ownerUnconfirmed': 'لم يؤكّد YouTube بيانات ملف هذا الفيديو لصاحبه بعد. حاول مرة أخرى بعد أن ينتهي YouTube من معالجته.',
-  'clips.err.alreadyRunning': 'تُصنع مقاطع من هذا الفيديو على هذا المحرّك بالفعل. تابع ذلك التشغيل من صفحة المعالجة، وابدأ من جديد بعد أن ينتهي.',
+  'clips.err.alreadyRunning': 'يوجد تشغيل لهذا الفيديو ينتظر أو يعمل على هذا المحرّك بالفعل. تابعه من صفحة المعالجة، وابدأ من جديد بعد أن ينتهي.',
   'clips.err.fileMismatch': 'هذا الملف ليس الفيديو الذي طابقناه به. أحضر الملف الأصلي الذي رفعته، أو النسخة التي تنزّلها من YouTube Studio دون تغيير اسمها.',
 
   'clips.setUp.needed': 'صناعة المقاطع غير مُعدّة على هذا المحرّك بعد.',
@@ -2640,7 +2640,7 @@ const ar = {
   'runsetup.proc.length.minutes.two': 'دقيقتان',
   'runsetup.proc.length.hint': 'يدوم كل مقطع هذا القدر على الأقل، وحتى مرة ونصف منه. المقطع الأطول من ٩٠ ثانية يذهب إلى Facebook فيديو على الصفحة، لا ريلز.',
   'runsetup.proc.frame': 'الكادر',
-  'runsetup.proc.frame.now': 'يتبع المتحدّث',
+  'runsetup.proc.frame.now': 'يتبع المتحدّث، ويضبط الكادر على المشهد إن لم يوجد',
   'runsetup.proc.frame.soon': 'كادر ثانٍ لضيف أو لشاشة',
   'runsetup.proc.today': 'اليوم',
   'runsetup.proc.note': 'لا يُعرض هنا إلا ما يقدر عليه محرّكك اليوم، والباقي يُفتح كلما بُني.',

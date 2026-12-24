@@ -181,7 +181,7 @@ UwU Technologies LLC
 
 ### To settle before it goes out
 
-Read against this tree on 2026-12-24. The first five are lines the code does not bear out as they stand; their wording is
+Read against this tree on 2026-12-24. The first four are lines the code does not bear out as they stand; their wording is
 the owner's and the leader's.
 
 1. "The line shown on each clip, **its thumbnail**": a clip framed on its scene gets none, and the sample of the test
@@ -191,20 +191,21 @@ the owner's and the leader's.
 3. "**Adding** and checking the file …: no YouTube endpoint": adding a file is what starts the search, which calls
    `videos.list` with `fileDetails` (`app/src/lib/automation/find-video.ts:90`). The letter says so itself, four points
    above.
-4. "YouTube content is not downloaded or streamed": true of the code, but the run's own fourth stage reads "Downloading
-   the moments" on the screen, in this run too (`app/src/lib/messages.ts:356`, `app/src/lib/progress/words.ts:28`,
-   `W-206`). It is the owner's file being cut on the server.
-5. "What is called at each stage" leaves out two calls that no person starts: `channels.list` (`part=snippet`) every 15
+4. "What is called at each stage" leaves out two calls that no person starts: `channels.list` (`part=snippet`) every 15
    days for a connected channel (`app/src/lib/publishing/identity.ts:115`), and `playlistItems.list` with `videos.list`
    for a channel whose automation was on before it was locked (`app/src/lib/automation/watch.ts:57-58`).
-6. "we are building a path with Google's Data Portability API": nothing of it is in this tree (`doors.ts:26` says
+5. "we are building a path with Google's Data Portability API": nothing of it is in this tree (`doors.ts:26` says
    `soon`). True only while that work has begun; otherwise "we are preparing a path". And the field lists that way only to
    a visitor in the 29 countries (`automatic.ts:33-34`), so a reviewer elsewhere sees "Soon" on the cloud and Takeout.
-7. How long a run on the sample takes, from the real run. If it is long, one sentence says so.
-8. The page's names, letter by letter, in the live commit. They match this tree: "Clips from one video", "Process video",
+6. How long a run on the sample takes, from the real run. If it is long, one sentence says so.
+7. The page's names, letter by letter, in the live commit. They match this tree: "Clips from one video", "Process video",
    "Channel videos", "History", "Soon", "Workflows", "Long to Shorts".
-9. The privacy page is live with the seventh change and names every kind of data the letter names (`CL-280`, `CL-282`, `CL-284`).
-10. The sentence "we do not use yt-dlp" is not used.
+8. The privacy page is live with the seventh change and names every kind of data the letter names (`CL-280`, `CL-282`, `CL-284`).
+9. The sentence "we do not use yt-dlp" is not used.
+10. "StoryX follows the same steps, from its own tab" and "press 'Process video'": the two runs of the sample go one
+    after the other. A StoryX start is refused while a clips run of the same video waits or works, and the other way
+    round (`app/src/app/(dashboard)/workflows/clips-actions.ts`, `videoInQueue`, `PRD-67`). Proposed, beside item 6's
+    time: "To try StoryX on it too, wait until the clips run has ended: a video has one run at a time."
 
 Every endpoint the letter names is one the code calls, with the parts it names (read again 2026-12-24:
 `lib/youtube/uploads.ts:99,132,186`, `owned-video.ts:25`, `videos.ts:86,278,283`, `categories.ts:41`, `languages.ts:43`).

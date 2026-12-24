@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
+import { MESSAGES } from '@/lib/messages';
 import type { MemberRole } from '@/lib/org/types';
 import type { ProgressReport } from '@/lib/progress/model';
 import { isolate } from '@/lib/text';
@@ -804,6 +805,16 @@ describe('startFromVideo', () => {
       expect(state.engine.askAboutRun).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, '42');
       expectNothingStarted();
       expectEveryQueryScoped();
+    });
+
+    it('refuses a StoryX start behind a clips run of the video too, in words true of either kind of run', async () => {
+      state.db.tables.workflow_runs = [run({ status: 'running', request: askedFor() })];
+      state.engine.askAboutRun.mockResolvedValueOnce(answer(view({ status: 'running' })));
+      const refused = await startWith({ format: 'stories', style: 'highlights', count: 8 });
+      expect(refused).toEqual({ ok: false, key: 'clips.err.alreadyRunning' });
+      expect(MESSAGES.en['clips.err.alreadyRunning']).not.toMatch(/clip|stor(y|ies)/i);
+      expect(MESSAGES.ar['clips.err.alreadyRunning']).not.toMatch(/مقطع|مقاطع|قصة|قصص/);
+      expectNothingStarted();
     });
 
     it('starts again when the engine says its kept run ended, or no longer knows it', async () => {
