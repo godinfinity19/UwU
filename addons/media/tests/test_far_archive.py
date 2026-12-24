@@ -1,5 +1,7 @@
 """One video out of a far archive: the bytes asked for by range, inflated into one file, over real HTTP."""
 
+import contextlib
+import dataclasses
 import http.client
 import io
 import random
@@ -7,12 +9,15 @@ import shutil
 import struct
 import tempfile
 import threading
+import traceback
 import unittest
 import zipfile
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
+from uwu_media import far_archive
 from uwu_media.far_archive import DEFLATED, STORED, FarVideo, fetch_video
 from uwu_media.runs import Failed
 
@@ -208,3 +213,77 @@ class WrongAnswerTest(FarTest):
 
     def test_a_range_past_the_end_of_the_object_is_not_the_range(self) -> None:
         self.assertEqual(self.answered(status=416), 'not-a-range')
+
+
+class AddressTest(FarTest):
+    def setUp(self) -> None:
+        super().setUp()
+        self.data, told = packed_archive(TEN_VIDEOS[:1])
+        self.video = told[0]
+
+    def at(self, address: object) -> FarVideo:
+        return dataclasses.replace(self.video, address=address)
+
+    def test_only_googles_storage_over_https_is_ever_asked(self) -> None:
+        for address in (
+            'http://storage.googleapis.com/videos.zip',
+            'https://storage.googleapis.com.elsewhere.example/videos.zip',
+            'https://elsewherestorage.googleapis.com/videos.zip',
+            'https://www.googleapis.com/videos.zip',
+            'https://elsewhere.example/storage.googleapis.com',
+            'https://storage.googleapis.com@elsewhere.example/videos.zip',
+            'https://someone@storage.googleapis.com/videos.zip',
+            'https://elsewhere.example\\.storage.googleapis.com/videos.zip',
+            'https://storage.googleapis.com:8443/videos.zip',
+            'https://storage.googleapis.com:port/videos.zip',
+            'https://[storage.googleapis.com/videos.zip',
+            'https://storage.googleapis.com/videos .zip',
+            'https://storage.googleapis.com/videos.zip\r\nx-more: 1',
+            'https://storage.googleapis.com/vidéos.zip',
+            'https://storage.googleapis.com/' + 'a' * 9_000,
+            '',
+            None,
+        ):
+            with self.subTest(address=str(address)[:80]):
+                self.assertEqual(self.refused(self.at(address)), 'bad-address')
+        self.assertEqual(self.hosts, [])
+
+    def test_a_buckets_own_host_is_googles_storage_too(self) -> None:
+        self.fetch(self.at('https://Export.Storage.GoogleAPIs.com:443/videos.zip'))
+        self.assertEqual(self.hosts, ['export.storage.googleapis.com'])
+        self.assertEqual([asked[0] for asked in self.asked], ['/videos.zip'])
+
+    def test_no_failure_puts_the_address_where_it_would_be_logged(self) -> None:
+        def refusing(_host: str) -> http.client.HTTPConnection:
+            raise OSError(f'could not open {ADDRESS}')
+
+        cases = {
+            'line-broke': (self.video, {}, {'connect': refusing}),
+            'not-a-range': (self.video, {'status': 200}, {}),
+            'redirected': (self.video, {'status': 302, 'headers': {'location': ADDRESS}}, {}),
+            'address-refused': (self.video, {'status': 403}, {}),
+            'bad-address': (self.at(f'{ADDRESS} '), {}, {}),
+        }
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed), self.assertNoLogs(level='DEBUG'):
+            for word, (video, told, how) in cases.items():
+                self.always = told
+                with self.subTest(word=word), self.assertRaises(Failed) as caught:
+                    self.fetch(video, **how)
+                self.assertEqual(caught.exception.code, word)
+                self.assertNotIn(MARK, ''.join(traceback.format_exception(caught.exception)))
+        self.assertNotIn(MARK, printed.getvalue())
+        self.assertNotIn(MARK, repr(self.video))
+
+    def test_left_to_itself_it_asks_over_https_with_the_services_certificate_check(self) -> None:
+        opened: list[tuple] = []
+
+        def secure(host: str, *, timeout: float, context: object) -> http.client.HTTPConnection:
+            opened.append((host, timeout, context))
+            return http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+
+        with mock.patch.object(far_archive, 'checked_context', return_value='the check'), \
+                mock.patch.object(far_archive.http.client, 'HTTPSConnection', side_effect=secure):
+            fetch_video(self.video, self.target)
+        self.assertEqual(opened, [('storage.googleapis.com', 60.0, 'the check')])
+        self.assertEqual(self.target.read_bytes(), TEN_VIDEOS[0])

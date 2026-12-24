@@ -2,7 +2,8 @@
 
 The control plane reads the archive's list and says where one video lies (`FarVideo`); `fetch_video` asks for those
 bytes and no others, inflates them as they come into the file it is told to make, and goes on from the next byte when
-the line breaks. Standard library only, with the service's own certificate check.
+the line breaks. The address is signed, so whoever reads it can read the archive: it goes to Google's storage over
+https and is never put in a log. Standard library only, with the service's own certificate check.
 
 Not yet: nothing in the service calls it.
 """
@@ -14,7 +15,7 @@ import os
 import re
 import time
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO, Callable, Iterator
 from urllib.parse import urlsplit
@@ -23,6 +24,12 @@ from .intake import READ_BYTES
 from .reporting import checked_context
 from .runs import Failed
 
+HOSTS = ('storage.googleapis.com',)
+"""Where an address may point: Google Cloud Storage, whose signed addresses an export's are, and its subdomains, the
+other spelling of a bucket's own address. Not all of `googleapis.com`, where every API of Google's answers."""
+ADDRESS = re.compile(r'[!-~]{1,8192}')
+"""Printable ASCII with no space. Nothing else reaches `http.client`, whose refusal of an address repeats it whole."""
+HOST_NAME = re.compile(r'[a-z0-9.-]+')
 STORED, DEFLATED = 0, 8
 """Zip's own numbers for how an entry is packed."""
 QUIET_SECONDS = 60.0
@@ -42,7 +49,7 @@ class FarVideo:
     """Where one video lies in an archive: the archive's signed address, where the video's packed bytes begin and how
     many they are, the video's own size and CRC, and how it is packed."""
 
-    address: str
+    address: str = field(repr=False)
     offset: int
     packed: int
     size: int
@@ -78,6 +85,22 @@ class _Unpacker:
             data = self._inflater.unconsumed_tail
             if not data and len(piece) < READ_BYTES:
                 return
+
+
+def _place_of(address: object) -> tuple[str, str]:
+    """The host an address is on and what is asked of that host; Failed('bad-address') for one that may not be asked."""
+    if not isinstance(address, str) or not ADDRESS.fullmatch(address):
+        raise Failed('bad-address')
+    try:
+        parts = urlsplit(address)
+        port = parts.port
+    except ValueError:
+        raise Failed('bad-address') from None
+    host = parts.hostname or ''
+    if (parts.scheme != 'https' or port not in (None, 443) or '@' in parts.netloc or not HOST_NAME.fullmatch(host)
+            or not any(host == known or host.endswith(f'.{known}') for known in HOSTS)):
+        raise Failed('bad-address')
+    return host, f'{parts.path}?{parts.query}' if parts.query else parts.path or '/'
 
 
 def _refuse_another_answer(answer: http.client.HTTPResponse, first: int, last: int) -> None:
@@ -121,13 +144,12 @@ def _pieces(connect: Connect, host: str, path: str, first: int, last: int) -> It
 
 def _bring(video: FarVideo, unpacker: _Unpacker, connect: Connect, sleep: Callable[[float], None]) -> None:
     """Hand the unpacker every packed byte once, in order, however often the line breaks."""
-    parts = urlsplit(video.address)
-    path, end = f'{parts.path}?{parts.query}', video.offset + video.packed
-    first, breaks, without_one = video.offset, 0, 0
+    host, path = _place_of(video.address)
+    first, end, breaks, without_one = video.offset, video.offset + video.packed, 0, 0
     while first < end:
         asked_from = first
         try:
-            for data in _pieces(connect, parts.hostname, path, first, end - 1):
+            for data in _pieces(connect, host, path, first, end - 1):
                 first += len(data)
                 unpacker.take(data)
         except _Broke:
