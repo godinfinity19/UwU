@@ -18253,3 +18253,41 @@ entries:
       ADR-214; workflow run wf_ff52af3a-a87 (48 sentences against the code, 48 items against the pages);
       watch.test.ts and identity.test.ts, three tests red before the change.
 ```
+
+## 2026-12-24 · leader with subagents · the four parts behind the lock
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The ways for the 29 countries and for Google Takeout are built as four parts with one door each, called by
+      nothing, while Google's YouTube review is open.
+    why: >-
+      Their scope cannot be submitted before the review closes, and a reviewer must see nothing unfinished. Parts that
+      know nothing of each other could be built at once and reviewed by another model each.
+    evidence: >-
+      ADR-215; branches claude/archive-reader, claude/far-archive, claude/portability-api and claude/exports-store,
+      joined on claude/parts-behind-the-lock; workflow run wf_ec6f9bea-aed (ten agents, none failed).
+  - kind: mistake
+    what: >-
+      Two builders reported that every guard they broke turned a test red. The reviewers broke others and found 18 of 45
+      and 18 of 68 that did not, with three real faults behind them.
+    why: >-
+      Each builder tried the list it had written itself, so the list proved only itself.
+    evidence: >-
+      ISSUES ME-333; commits 55512d9f, ff38a4d5, 37f31f16 and b8aa9368.
+  - kind: mistake
+    what: >-
+      The export door read only a grant's newest export, which hid a finished one that still served older videos.
+    why: >-
+      Every test of the rule handed it one record, and which record answers depends on the video.
+    evidence: >-
+      ISSUES ME-334; commit 7570cdc3.
+  - kind: measurement
+    what: >-
+      A Worker's DecompressionStream took in a whole 40 MB video after one read of its output.
+    why: >-
+      It has no backpressure in workerd, and an isolate has 128 MB, so the reader feeds it 16 KB at a time.
+    evidence: >-
+      ISSUES §3; app/src/lib/archive/unpack.ts; wrangler dev --local, compatibility date 2025-03-25.
+```

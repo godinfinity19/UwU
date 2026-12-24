@@ -2650,3 +2650,46 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   the publishing minute), whatever the watch does. When the automatic way opens, an automation turned on before the
   closure would get a job for every video published since (`W-298`): whoever opens it decides that first. A channel
   costs one more `channels.list` unit in about every fifteen reads.
+
+## ADR-215: The 29 countries and Takeout are built as four parts that know nothing of each other, behind the lock
+- Date: 2026-12-24
+- Status: accepted (built and reviewed 2026-12-24; no caller; migration `0049` waits for the owner's word)
+- Context: two ways to the owner's file are still "Soon": Google's Data Portability API for the EU, Switzerland and the
+  UK, and a Google Takeout archive. Both end in a zip of gigabytes of which one video is wanted. The scope cannot be
+  submitted for verification before the YouTube review closes, and nothing unfinished may be seen by a reviewer.
+- Decision:
+  - **Four parts, each with one small door, and no page.** `lib/archive/` lists a zip and opens one file of it.
+    `uwu_media/far_archive.py` brings one video to the customer's server. `lib/google-portability/` speaks to Google.
+    `lib/portability/` keeps the grant and its exports and decides what comes next.
+  - **Our own archive reader, in TypeScript, with no new dependency.** One reader serves the browser (Takeout) and the
+    Worker (Data Portability). It reads the last 64 KB, the list and the header of each file: 68 KB of a real archive
+    of 787 MB. One bad entry refuses the whole archive, since Google makes these and an odd entry means the file is not
+    what it says. The last piece of a file is handed on only once its data has ended with the right size and CRC, so an
+    upload of the listed size never completes with a wrong file.
+  - **One video, by byte range, from Google's storage only.** The control plane reads the list and hands the media
+    service the offset, the sizes, the method, the CRC and a signed address; the customer's server never sees the list
+    or another video. Hosts are `storage.googleapis.com` and its subdomains, no redirect is followed, and a broken line
+    goes on from the next byte inside one call, because Python's zlib cannot save its state.
+  - **The adapter answers in the platforms' shared kinds.** "Too soon" and "a one-time grant is used up" are a `limit`
+    with what Google said beside it, known by Google's reason and domain, never by the status. A wait is 24 hours at
+    most. Only its consent may build an address with a `dataportability` scope, which a test holds, and the YouTube
+    connection stops sending `include_granted_scopes`: Google refuses incremental consent for these scopes.
+  - **The grant lives apart from `publishing_accounts`, one per organization and channel.** Removing either leaves the
+    other. It goes with the person who gave it. One running export per grant is a partial unique index. What to do next
+    is one pure function over the record and the hour, and a finished export goes on serving the videos it holds while a
+    newer one is made.
+- Alternatives rejected:
+  - **a zip package from npm:** none was tried. A new dependency needs the owner's word, and what matters here (one range
+    per file, a stream held to its size and CRC, a word for each refusal) would be written around it all the same; the
+    reader is 574 lines;
+  - **the customer's server reads the archive's list:** the browser would still need a reader of its own, and the server
+    would hold an address to every video of the person;
+  - **the whole archive through the Worker:** a Worker's unpacking has no backpressure (`ISSUES` §3) and its CPU time
+    is counted;
+  - **a grant as a row of `publishing_accounts`:** a consent for exporting is not a place to publish, and its end must
+    not end the other in our records.
+- Consequences: `PRD-69` lists what comes before any page calls these. A revoke at Google probably ends both grants of a
+  person (`ISSUES` §3). Nothing has met a real Google or a real Data Portability archive yet: the form of two fields in
+  Google's refusal, whether a retry counts toward the 24 hours, and when the 14 days begin are still guesses, written
+  as such in the code. Three real Takeout archives were read whole. `0049` sits after a gap that belongs to
+  `claude/new-vision-rust`, and `migrations.test.ts` holds that gap by name until those files arrive.
