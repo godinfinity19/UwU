@@ -46,9 +46,9 @@ is kept in its log (`-loglevel error`).
 | `uwu_media/progress.py` | A run's stages and the reports about them: the producer's half of the progress contract |
 | `uwu_media/runs.py` | Taking runs and working them, one at a time; ending a run that a restart cut short; keeping the folders of the newest ended runs |
 | `uwu_media/reporting.py` | Where events go: a log in the run's folder, and signed to the control plane, newest first |
-| `uwu_media/steps.py` | A stepped run's gates: each stage asked for once, in its plan's order, and a gate that waits ten minutes at most |
+| `uwu_media/steps.py` | A stepped run's gates: each stage asked for once, in its plan's order. A gate waits ten minutes at most, or, for `receive` while its owner's file is still coming in, as long as that file may take |
 | `uwu_media/engine.py` · `token.py` | Waking the waiting workflow, at a stage's own wait or the run's, on the engine's own address only, with a token that expires |
-| `uwu_media/api.py` | The six addresses the engine may call |
+| `uwu_media/api.py` | The addresses the engine may call, listed at its top |
 | `uwu_media/kinds/` | The kinds of run: `check` (the server check), `clips` (a link in, clips or stories out) and `hooks` (a clips or stories run's clips with their lines burned in) |
 | `uwu_media/clips/` | A clips run's steps: YouTube through the bought address (`youtube.py`), the moments (`pick.py`), where a section's file begins in the video's clock (`clock.py`), the edit and its captions (`timeline.py`, `captions.py`, `edl.py`), the frame (`framing.py`), the voice handed to the cleaner and taken back (`voice.py`), the sound's mastering and the render (`render.py`) and the clip's check (`inspect.py`) |
 | `uwu_media/cleaner.py` | The voice cleaner: the other container's whole program, standard library alone. It takes a sound left in the folder the two share and leaves the cleaned one there |
@@ -98,9 +98,38 @@ workflow, `n8n-workflow.json`), never here.
 
 A stage is asked for once, and only next: one asked before it is due is refused `out-of-order` (409), one of
 another kind's plan `unknown-step` (400), and one of a run that has ended, or of a run not opened `stepped`, `ended`
-and `not-stepped` (409). A gate waits ten minutes for its stage (`GATE_SECONDS`): a run whose workflow stopped asking,
-or was let go, fails there as `<stage>: abandoned`. A stepped run keeps its turn while it waits at a gate, so runs are
-still worked one at a time and whole.
+and `not-stepped` (409). A gate waits ten minutes (600 s, `GATE_SECONDS`) for its stage: a run whose workflow stopped
+asking, or was let go, fails there as `<stage>: abandoned`. The one longer wait is for an owner's file (below). A stepped
+run keeps its turn while it waits at a gate, so runs are still worked one at a time and whole.
+
+**Waiting for an owner's file (since 0.15.0).** The workflow of an `owner-file` run registers its waiting address at
+`POST /v1/intake/<id>/wait` and waits at `File sent` while the file's stretches arrive at `POST /v1/intake/<id>`. With a
+wait registered and the file not whole, the gate of `receive` allows 7200 s in all from the first wait
+(`FILE_TOTAL_SECONDS`) and 1800 s with no new byte (`FILE_IDLE_SECONDS`), counted from that first wait or from the last
+newly committed stretch, whichever came later. A later wait or a stretch sent again extends neither limit. With no wait
+registered, or with the file whole and `receive` still to be asked for, the gate is the ordinary 600 s one, and a run not
+asked for the stage in that time fails as `receive: abandoned`; a whole file gets those 600 s from the later of its
+completion and the gate's opening. Other gates, and a link's run, are unchanged.
+
+A file out of time fails its run as `receive: file-late`, and while the workflow has not let the run go, the service
+attempts to wake the newest `File sent` address it was given. After `/abandon` no terminal call is made, unless the
+service restarts before that run has ended: the word is kept in memory only, so the restart calls the run's last wait,
+which nobody waits at any more (ISSUES `W-279`). `File sent` is a two-hour wait on n8n's own clock, so n8n may reach its
+hard deadline before it accepts that call. Once the file is whole the workflow asks for `receive` and waits at
+`File checked`, a separate two-hour wait.
+
+A run in line is not ended the moment its file's time is out: its bytes are refused at once, but it is classified, and
+its file removed, only when the one worker reaches it. An active run waiting for its file still holds that one turn.
+A stretch is answered `409 ended`, none of it kept, when its run has ended or been let go, or a registered wait's time is
+out. `/wait` is answered the same for a run known to have ended or been let go, and for one in memory whose file is out of
+time. An intake id the service does not know is still accepted, since a file may be sent before its run is.
+
+**What the file is held to.** The run's `input.owner` is `{ "fileSizeBytes", "durationMs" }`; either may be null, never
+both. The dashboard takes the length from YouTube's `fileDetails.durationMs`, or, where there is none, from the listed
+`contentDetails.duration` (whole seconds); the payload does not say which. A file passes with the very size, or with a
+length no more than 1000 ms from `durationMs` (1000 ms included); anything else fails as
+`receive: file-does-not-match`. This payload is the one 0.14.0 reads, so a newer dashboard can send it to a 0.14.0
+server, but the longer wait for the upload needs 0.15.0.
 
 **A stage asked for again (since 0.11.0, ADR-165).** An ask may name its try (`try`, 1 to `MOST_TRIES`, 6) and say
 whether it is the workflow's last (`last`). Left out, an ask is the first try and the last, which is how 0.10.0's

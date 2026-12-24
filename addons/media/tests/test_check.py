@@ -65,7 +65,8 @@ class RealCheckTest(unittest.TestCase):
             really_at(work, fraction)
 
         short = (mock.patch.object(check, 'SAMPLE_SECONDS', 2), mock.patch.object(check, 'FRAMES', 60), mock.patch.object(Work, 'at', at))
-        with tempfile.TemporaryDirectory() as folder, short[0], short[1], short[2]:
+        any_room = mock.patch.object(check, 'MIN_FREE_BYTES', 0)  # how full this machine's disk is says nothing of the check
+        with tempfile.TemporaryDirectory() as folder, short[0], short[1], short[2], any_room:
             home = Path(folder)
             events: list[dict[str, object]] = []
             done = threading.Event()

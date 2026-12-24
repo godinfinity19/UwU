@@ -66,7 +66,8 @@ def main() -> int:
     runs = Runs(settings.home, kinds(settings.egress_proxy, intake), tell, ended, wake=stage_done)
     cut_short = runs.recover()  # says their ends at once; their workflows are woken while the service listens
     runs.start()
-    intake.recover()
+    # after the runs, so a run that was just ended is known to be: its workflow hears its end, never that its file came in
+    intake.recover(ended=lambda run_id: runs.file_end_check(run_id)())
     threading.Thread(target=forget_old_uploads, name='intake-forget', daemon=True).start()
     reports_to = 'control-plane' if plane else 'here'
     print(f'uwu-media {VERSION} listening on {settings.port}; reports go to: {reports_to}; runs a restart cut short: {cut_short}', flush=True)

@@ -301,6 +301,22 @@ describe('askToStart', () => {
     expect(verify).toContain("'durationMs'");
   });
 
+  it('sends a length taken from the listing as the same two numbers, never where it came from', async () => {
+    respond(() => json({ runId: '42' }, 202));
+    const owner = {
+      videoId: VIDEO,
+      channelId: 'UC' + 'a'.repeat(22),
+      fileName: 'talk.mp4',
+      fileSizeBytes: 557_527_145,
+      durationMs: 2_777_000,
+      durationSource: 'contentDetails',
+      publishedAt: '2026-12-01T10:00:00.000Z',
+      privacyStatus: 'public',
+    } as const;
+    await askToStart(door, VIDEO, MAX, { owner });
+    expect((bodyOf(calls[0]) as { input: { owner: unknown } }).input.owner).toStrictEqual({ fileSizeBytes: 557_527_145, durationMs: 2_777_000 });
+  });
+
   it('reads the engine’s execution id as text, and refuses one the media service would not take', async () => {
     respond(() => json({ runId: 1234 }, 202));
     expect(await askToStart(door, VIDEO, MAX)).toEqual({ ok: true, value: { runId: '1234' } });

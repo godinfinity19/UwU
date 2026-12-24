@@ -73,6 +73,12 @@ class Steps:
             self._open = (index, self._let[index] + 1)
             return self._let[index] + 1
 
+    @property
+    def closed(self) -> bool:
+        """Whether no stage is let through any more."""
+        with self._turn:
+            return self._closed
+
     def close(self) -> None:
         """Let no stage through from now on, and free whoever waits at a gate."""
         with self._turn:

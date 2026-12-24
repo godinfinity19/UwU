@@ -572,6 +572,7 @@ describe('startClips', () => {
       privacy: 'public',
       publishedAt: '2026-12-01T10:00:00.000Z',
       file: { name: 'episode-12.mp4', sizeBytes: 734_003_200, durationMs: 1_812_345 },
+      contentDurationMs: 1_812_000,
       ...overrides,
     });
     const youtubeAccount = (overrides: Row = {}): Row =>
@@ -606,12 +607,32 @@ describe('startClips', () => {
         fileName: 'episode-12.mp4',
         fileSizeBytes: 734_003_200,
         durationMs: 1_812_345,
+        durationSource: 'fileDetails',
         publishedAt: '2026-12-01T10:00:00.000Z',
         privacyStatus: 'public',
       });
       // the run is handed the same record, which its file is held to
       expect(state.engine.askToStart.mock.calls[0]?.[3]).toMatchObject({ owner: ((insert?.values as Row).request as Row).owner });
       expectEveryQueryScoped();
+    });
+
+    it('keeps the listed length, and says it was listed, when the owner’s details carry only the size', async () => {
+      state.ownedVideo.mockResolvedValue({ ok: true, value: owned({ file: { name: 'talk.mp4', sizeBytes: 557_527_145, durationMs: null }, contentDurationMs: 2_777_000 }) });
+      expect((await startClips(INSTALL, LINK, ON_CHANNEL)).ok).toBe(true);
+      const insert = writes().find((q) => q.table === 'workflow_runs');
+      expect(((insert?.values as Row).request as Row).owner).toMatchObject({ fileSizeBytes: 557_527_145, durationMs: 2_777_000, durationSource: 'contentDetails' });
+    });
+
+    it.each([
+      ['no file details beside a listed length', { file: null }],
+      ['a size of zero and no length', { file: { name: 'a.mp4', sizeBytes: 0, durationMs: null }, contentDurationMs: null }],
+      ['a length of zero and no size', { file: { name: 'a.mp4', sizeBytes: null, durationMs: 0 }, contentDurationMs: 0 }],
+      ['no measurement at all', { file: { name: 'a.mp4', sizeBytes: null, durationMs: null }, contentDurationMs: null }],
+    ])('starts nothing and keeps nothing for %s', async (_name, video) => {
+      state.ownedVideo.mockResolvedValue({ ok: true, value: owned(video) });
+      expect(await startClips(INSTALL, LINK, ON_CHANNEL)).toEqual({ ok: false, key: 'clips.err.ownerUnconfirmed' });
+      expect(state.engine.askToStart).not.toHaveBeenCalled();
+      expect(writes()).toEqual([]);
     });
 
     it('starts nothing and keeps nothing when YouTube does not say the channel owns the video', async () => {

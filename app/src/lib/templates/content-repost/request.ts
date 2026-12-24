@@ -42,6 +42,8 @@ const ownerRecordSchema = z.object({
   fileName: z.string().max(MAX_FILE_NAME_CHARS),
   fileSizeBytes: z.number().int().nonnegative().nullable(),
   durationMs: z.number().int().nonnegative().nullable(),
+  // absent on a record kept before sources were named, and left absent
+  durationSource: z.enum(['fileDetails', 'contentDetails']).nullable().optional(),
   publishedAt: z.iso.datetime({ offset: true }),
   privacyStatus: z.enum(['public', 'unlisted', 'private', 'other']),
 }) satisfies z.ZodType<OwnerRecord>;

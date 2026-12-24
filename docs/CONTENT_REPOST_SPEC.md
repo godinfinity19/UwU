@@ -56,7 +56,7 @@ dashboard ──(1) run key──▶ engine (n8n): Run requested ─▶ Open the
 - The run's id is the engine's own execution id, so a pushed event and a pulled sync land on the same row.
 - Calls 2 and 6 are safe to repeat: the same run id starts nothing twice, and a stage asked for again is answered as known (200) and started once. A stage asked for before it is due is refused (`out-of-order`), so the order is the service's to keep, not the workflow's to remember.
 - Call 4 uses the path of the address the engine gave, and its query when that query is plain (n8n 2.x signs a resume address with `?signature=`, ISSUES §3), with a stage's name added to the path for a stage's own wait (n8n's wait suffix; the signature is the run's, not the path's), on the engine's own address from the service's settings; the host the engine gave is never used.
-- A stepped run waits at a gate before each stage for call 6, ten minutes at most (`GATE_SECONDS`), and keeps its turn meanwhile, so runs are still worked one at a time. A run whose workflow stopped asking, or that call 7 let go, fails at its gate as `<stage>: abandoned` and wakes nobody.
+- A stepped run waits at a gate before each stage for call 6, ten minutes at most (`GATE_SECONDS`), and keeps its turn meanwhile, so runs are still worked one at a time. A run whose workflow stopped asking, or that call 7 let go, fails at its gate as `<stage>: abandoned` and wakes nobody. The one longer gate is `receive`, while the run's owner is still sending its file: two hours in all and half an hour without a new byte, then `receive: file-late`, which wakes the workflow's wait for the file (ADR-173, `addons/media/README.md`).
 - No call carries a customer's media, a transcript, a title or a path. An error is `<stage>: <plain-word>`.
 
 ## 4. Progress
@@ -141,6 +141,7 @@ Per install, in `workflow_installs.config`, edited in the template's settings in
 | The control plane is slow or down | the run is unaffected; only the newest event is retried; the bar goes quiet, then catches up |
 | The service never wakes the workflow | the stage's wait runs out (six hours for the first, which covers a run waiting its turn; from fifteen minutes to three hours for the others) and the engine's run fails |
 | The workflow fails anywhere in a run, or is stopped | its Error Trigger lets the run go; a workflow that stops asking without failing leaves the run at its gate, which fails it after ten minutes, so the next run is never held for long |
+| The owner's file does not arrive in time | the run fails with "The video's file did not arrive in time"; the runs in line waited for it until then (ISSUES `W-211`) |
 | Two reports arrive out of order | the newer stays; the bar never moves back |
 | A clip fails a step of a clips run | it is dropped and named with a plain word; the other clips go on; the run fails only when none is left |
 | The service restarts after a run has ended | the run's clips are still listed and handed out: its result is kept on disk beside them |

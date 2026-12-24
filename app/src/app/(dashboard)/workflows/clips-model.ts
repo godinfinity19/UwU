@@ -349,6 +349,7 @@ const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   // a chunk of the owner's file the recogniser did not hear, or heard as no words (`clips/hear.py`)
   ['no-transcript', 'clips.why.no-transcript'],
   ['no-file', 'clips.why.no-file'],
+  ['file-late', 'clips.why.file-late'],
   ['download-failed', 'clips.why.download-failed'],
   ['yt-dlp-timeout', 'clips.why.download-slow'],
   ['yt-dlp-missing', 'clips.why.tool-missing'],
