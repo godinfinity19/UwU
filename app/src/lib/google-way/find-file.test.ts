@@ -41,7 +41,8 @@ describe('the one file of a person’s export that is a video of theirs', () => 
     expect(await findFile([FIRST], { title: 'x', sizeBytes: 200_007 })).toMatchObject({ ok: true, file: { size: 200_007, packed: 200_007 } });
     // the end of the archive (64 KB and its records), its list, and the header in front of each of the ten
     expect(storage.given()).toBeLessThan(70_000);
-    expect(storage.requests.every((request) => request.redirect === 'manual' && request.range !== null)).toBe(true);
+    // none may hold the read for ever, or follow an answer elsewhere
+    expect(storage.requests.every((request) => request.redirect === 'manual' && request.range !== null && request.isTimed)).toBe(true);
   });
 
   it('is found in whichever archive holds it, and no archive after that one is opened', async () => {
@@ -80,6 +81,7 @@ describe('the one file of a person’s export that is a video of theirs', () => 
     ['another host', 'https://storage.example.com/1.zip'],
     ['a host that only ends like Google’s', 'https://evilstorage.googleapis.com/1.zip'],
     ['no https', 'http://storage.googleapis.com/1.zip'],
+    ['a host that only begins like Google’s', 'https://storage.googleapis.com.example.com/1.zip'],
     ['another port', 'https://storage.googleapis.com:8443/1.zip'],
     ['a name and a password', 'https://a:b@storage.googleapis.com/1.zip'],
     ['no address', 'storage'],

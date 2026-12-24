@@ -8,7 +8,7 @@
 
 import type { ArchiveSource } from '@/lib/archive'
 
-export type FarRequest = { readonly address: string; readonly range: string | null; readonly redirect: RequestRedirect | undefined; readonly given: number }
+export type FarRequest = { readonly address: string; readonly range: string | null; readonly redirect: RequestRedirect | undefined; readonly isTimed: boolean; readonly given: number }
 
 const RANGE = /^bytes=(\d+)-(\d+)$/
 
@@ -39,7 +39,7 @@ export function farStorage(archives: Readonly<Record<string, ArchiveSource>>) {
       const address = String(input)
       const range = new Headers(init.headers).get('range')
       const res = await answer(address, range)
-      requests.push({ address, range, redirect: init.redirect, given: Number(res.headers.get('content-length') ?? 0) })
+      requests.push({ address, range, redirect: init.redirect, isTimed: init.signal != null, given: Number(res.headers.get('content-length') ?? 0) })
       return res
     },
   }

@@ -119,6 +119,14 @@ describe('a video picked from the channel', () => {
     expect(jobs()).toHaveLength(1);
   });
 
+  it('is a second job when the person asks for another within the same minute', async () => {
+    state.db.unique = { automation_jobs: ['id'] };
+    await startFromChannel(INSTALL, ROW, CHOICES);
+    Object.assign(jobs()[0] ?? {}, { video_row_id: ROW, step: 'start' });
+    expect(await startFromChannel(INSTALL, ROW, { ...CHOICES, evenIfRunning: true })).toMatchObject({ ok: true });
+    expect(jobs()).toHaveLength(2);
+  });
+
   it('is asked about when it waits already or a run of it works, and started again only with the person’s word', async () => {
     jobs().push(waiting());
     expect(await startFromChannel(INSTALL, ROW, CHOICES)).toEqual({ ok: false, key: 'clips.err.alreadyRunning' });
@@ -212,6 +220,17 @@ describe('the consent, from the page', () => {
     arrange();
     expect(await agreeWithGoogle(row)).toMatchObject({ ok: false, key });
     expect(state.jar).toEqual([]);
+  });
+
+  it('is not said to have ended when ours could not be removed', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.failures = { 'portability_grants:delete': { code: '57014', message: 'canceling statement' } };
+    const google = vi.fn();
+    vi.stubGlobal('fetch', google);
+    expect(await stopGoogle(CHANNEL)).toMatchObject({ ok: false });
+    expect(state.db.tables.portability_grants).toHaveLength(1);
+    expect(google).not.toHaveBeenCalled();
+    said.mockRestore();
   });
 
   it('is ended for one channel by whoever may give it, and the page is told what is left', async () => {

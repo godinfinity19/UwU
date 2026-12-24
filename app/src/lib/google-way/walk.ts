@@ -73,11 +73,13 @@ async function ask(asking: Asking, call: Call, record: PortabilityExportRow | nu
   const token = await accessToken(asking);
   if (typeof token !== 'string') return token;
   const { orgId, grant, nowMs } = asking;
+  // an ask that was never answered left its turn on the record: read before this walk takes a turn of its own
+  const isUnanswered = record?.state === 'asked' && record.held_until !== null;
   const held = await takeTurn(orgId, grant.id, { call, record, nowMs });
   // another worker moved it first: what it did is read next
   if (held === null) return null;
   if (isFailure(held)) return held;
-  return call === 'start' ? start(asking, token, held, record) : follow(asking, token, held, call);
+  return call === 'start' ? start(asking, token, held, isUnanswered) : follow(asking, token, held, call);
 }
 
 /** An access token good for the next call, renewed when it is about to end. */
@@ -98,14 +100,13 @@ async function accessToken(asking: Asking): Promise<string | Stop> {
   return kept === null ? AGAIN : renewed.value.accessToken;
 }
 
-async function start(asking: Asking, token: string, held: PortabilityExportRow, before: PortabilityExportRow | null): Promise<Stop | null> {
+async function start(asking: Asking, token: string, held: PortabilityExportRow, isUnanswered: boolean): Promise<Stop | null> {
   const { orgId, nowMs } = asking;
   const started = await startExport(token);
   if (started.ok) return kept(keepStarted(orgId, held, started.value.jobId, nowMs));
   const { error } = started;
   if (isExportLimit(error) && error.access === 'time-based') {
-    // an ask that was never answered left its turn on the record: the job Google made of it is the one to follow
-    const isUnanswered = before?.state === 'asked' && before.held_until !== null;
+    // the job Google made of an ask that was never answered is the one to follow
     const made = isUnanswered ? error.previousJobIds.at(-1) : undefined;
     return kept(made ? keepStarted(orgId, held, made, nowMs) : keepTooSoon(orgId, held, error.retryAt ?? Number.NaN, nowMs));
   }

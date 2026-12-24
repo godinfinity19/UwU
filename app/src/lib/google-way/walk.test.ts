@@ -151,6 +151,27 @@ describe('an export walked until its archive can be read', () => {
     expect(kept()).toMatchObject({ state: 'in-progress', job_id: 'job-1' });
   });
 
+  it('follows no job Google names when every ask before was answered', async () => {
+    const tooSoon = (jobs: string) => state.google.answerNext(429, { error: { message: 'Exhausted.', details: [{ reason: 'RESOURCE_EXHAUSTED_TIME_BASED', domain: 'dataportability.googleapis.com', metadata: { previous_job_ids: jobs, timestamp_after_24hrs: iso(START + HOUR) } }] } });
+    tooSoon('job-0');
+    await at(START);
+    tooSoon('job-0');
+    // a job from before this video's ask may not hold it: the next start is waited for instead
+    expect(await at(START + HOUR)).toMatchObject({ kind: 'wait' });
+    expect(kept()).toMatchObject({ state: 'asked', job_id: null });
+  });
+
+  it('uses no token it renewed once a newer consent has taken the old one’s place', async () => {
+    Object.assign(grant(), { token_expires_at: iso(START) });
+    const insert = state.db.beforeWrite;
+    state.db.beforeWrite = (query) => {
+      if (query.table === 'portability_grants') Object.assign(grant(), { refresh_ciphertext: 'sealed(refresh-newer)' });
+      else insert?.(query);
+    };
+    expect(await at(START)).toEqual({ kind: 'again' });
+    expect(asked()).toEqual(['/token']);
+  });
+
   it('has a failed export tried again three times, and then says so', async () => {
     await at(START);
     let now = START;

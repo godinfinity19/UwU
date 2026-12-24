@@ -241,6 +241,13 @@ describe('a video picked from the channel', () => {
     expect(state.start).not.toHaveBeenCalled();
   });
 
+  it('stops at once, with no second try, when the engine refuses the start for good', async () => {
+    await exported();
+    state.start.mockResolvedValue({ ok: false, error: { kind: 'unauthorized', detail: 'x' } });
+    await minute(START + HOUR);
+    expect(theJob()).toMatchObject({ step: 'failed', last_error: 'auto.why.engine' });
+  });
+
   it.each([
     ['Google does not answer', () => google.answerNext(503, {}), 'google.why.no-answer'],
     ['YouTube does not answer', () => state.video.mockResolvedValue(platformFail({ kind: 'unreachable', detail: 'x' })), 'google.why.no-answer'],
