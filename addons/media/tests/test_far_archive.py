@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from uwu_media.far_archive import DEFLATED, STORED, FarVideo, fetch_video
+from uwu_media.runs import Failed
 
 MARK = 'X-Goog-Signature=made-up-for-this-test'
 ADDRESS = f'https://storage.googleapis.com/dataportability-export/videos.zip?X-Goog-Expires=21600&{MARK}'
@@ -46,11 +47,14 @@ class Storage(BaseHTTPRequestHandler):
         far = self.server.far
         first, last = (int(number) for number in self.headers['range'].removeprefix('bytes=').split('-'))
         far.asked.append((self.path, first, last))
+        told = far.script.pop(0) if far.script else far.always
         body = far.data[first:last + 1]
-        self.send_response(206)
-        self.send_header('content-range', f'bytes {first}-{last}/{len(far.data)}')
-        self.send_header('content-length', str(len(body)))
+        headers = {'content-range': f'bytes {first}-{last}/{len(far.data)}', 'content-length': str(len(body))}
+        self.send_response(told.get('status', 206))
+        for name, value in {**headers, **told.get('headers', {})}.items():
+            self.send_header(name, value)
         self.end_headers()
+        body = body[:told.get('cut')]  # fewer bytes than were promised, then the connection closes: a broken line
         far.sent += len(body)
         self.wfile.write(body)
 
@@ -60,7 +64,9 @@ class FarTest(unittest.TestCase):
         self.home = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.home, True)
         self.target = self.home / 'intake' / '1385' / 'file'
-        self.data, self.sent, self.asked, self.hosts = b'', 0, [], []
+        self.data, self.sent, self.asked, self.hosts, self.waits = b'', 0, [], [], []
+        self.script: list[dict] = []  # how the next requests are answered, one each
+        self.always: dict = {}  # and every request after them
         server = ThreadingHTTPServer(('127.0.0.1', 0), Storage)
         server.far = self
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
@@ -74,7 +80,14 @@ class FarTest(unittest.TestCase):
         return http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
 
     def fetch(self, video: FarVideo, **how: object) -> None:
-        fetch_video(video, self.target, connect=self.connect, **how)
+        fetch_video(video, self.target, **{'connect': self.connect, 'sleep': self.waits.append, **how})
+
+    def refused(self, video: FarVideo, **how: object) -> str:
+        """The word a fetch ends with, once it is seen to have left nothing behind."""
+        with self.assertRaises(Failed) as caught:
+            self.fetch(video, **how)
+        self.assertEqual(list(self.target.parent.glob('*')), [])
+        return caught.exception.code
 
 
 class OneVideoTest(FarTest):
@@ -100,3 +113,52 @@ class OneVideoTest(FarTest):
         self.data, told = packed_archive([still])
         self.fetch(told[0])
         self.assertEqual(self.target.read_bytes(), still)
+
+
+class BrokenLineTest(FarTest):
+    def test_a_line_that_breaks_in_the_middle_goes_on_from_the_next_byte(self) -> None:
+        for method in (DEFLATED, STORED):
+            with self.subTest(method=method):
+                self.data, told = packed_archive(TEN_VIDEOS, method)
+                video, self.sent, self.asked = told[2], 0, []
+                self.script = [{'cut': 1_000}, {'cut': 50_000}]
+                self.fetch(video)
+                self.assertEqual(self.target.read_bytes(), TEN_VIDEOS[2])
+                last = video.offset + video.packed - 1
+                self.assertEqual([asked[1:] for asked in self.asked],
+                                 [(video.offset, last), (video.offset + 1_000, last), (video.offset + 51_000, last)])
+                self.assertEqual(self.sent, video.packed)
+
+    def test_a_line_that_brings_nothing_is_given_up_after_longer_and_longer_waits(self) -> None:
+        self.data, told = packed_archive(TEN_VIDEOS[:1])
+        self.always = {'cut': 0}
+        self.assertEqual(self.refused(told[0]), 'line-broke')
+        self.assertEqual(self.waits, [1, 2, 4, 8, 16])
+        self.assertEqual(len(self.asked), 6)
+
+    def test_a_byte_that_comes_starts_the_waits_again(self) -> None:
+        self.data, told = packed_archive(TEN_VIDEOS[:1])
+        self.script = [{'cut': 0}, {'cut': 0}, {'cut': 10}, {'cut': 0}]
+        self.fetch(told[0])
+        self.assertEqual(self.waits, [1, 2, 1, 2])
+
+    def test_a_line_that_breaks_again_and_again_is_given_up_even_while_it_moves(self) -> None:
+        self.data, told = packed_archive(TEN_VIDEOS[:1])
+        self.always = {'cut': 100}
+        self.assertEqual(self.refused(told[0]), 'line-broke')
+        self.assertEqual(len(self.asked), 101)
+
+    def test_an_answer_that_says_later_is_asked_again(self) -> None:
+        self.data, told = packed_archive(TEN_VIDEOS[:1])
+        self.script = [{'status': 503}, {'status': 429}, {'status': 408}]
+        self.fetch(told[0])
+        self.assertEqual(self.target.read_bytes(), TEN_VIDEOS[0])
+        self.assertEqual(self.waits, [1, 2, 4])
+
+    def test_a_server_that_cannot_be_reached_is_a_broken_line(self) -> None:
+        self.data, told = packed_archive(TEN_VIDEOS[:1])
+
+        def nobody(_host: str) -> http.client.HTTPConnection:
+            raise ConnectionRefusedError
+
+        self.assertEqual(self.refused(told[0], connect=nobody), 'line-broke')
