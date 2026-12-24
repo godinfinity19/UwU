@@ -1,6 +1,6 @@
 import type { TemplateId } from '@/lib/templates/catalog';
 
-import { termsAt, type Allowance, type Grant, type Ledger } from './grants';
+import { grantsInForce, termsAt, type Allowance, type Grant, type Ledger } from './grants';
 import { rankOf, TIER_UNITS, type TierId } from './tiers';
 
 /**
@@ -66,10 +66,6 @@ export type AdmissionInput = {
 /** A package and the allowance it gives at the moment asked about. */
 type Package = { readonly grant: Grant; readonly allowance: Allowance };
 
-function isActive(grant: Grant, org: string, now: number): boolean {
-  return grant.org === org && grant.revoked === null && (grant.endsAt === null || now < grant.endsAt);
-}
-
 function louder(a: PackageRefusal | null, b: PackageRefusal): PackageRefusal {
   return a !== null && PACKAGE_REFUSALS.indexOf(a) > PACKAGE_REFUSALS.indexOf(b) ? a : b;
 }
@@ -124,7 +120,7 @@ function admitFromPackage(input: AdmissionInput, grants: readonly Grant[]): Admi
  * from a grant that names the product outranks a package's, since the organisation already holds that product.
  */
 export function admit(input: AdmissionInput): Admission {
-  const grants = [...input.ledger.grants.values()].filter((grant) => isActive(grant, input.org, input.now));
+  const grants = grantsInForce(input.ledger, input.org, input.now);
   const named = admitNamed(input, grants);
   if (named?.admitted === true) return named;
   const chosen = admitFromPackage(input, grants);
