@@ -23,11 +23,13 @@ export function brokenIds() {
   ];
   /** @type {string[]} */
   const found = [];
+  let isReadable = false;
   for (const element of document.querySelectorAll('*')) {
-    // a drawing's gradient and the `url()` that reads it are written together and keep the first id (source-icons.tsx)
-    if (element.closest('defs')) continue;
     const key = Object.keys(element).find((name) => name.startsWith('__reactProps$'));
     if (!key) continue;
+    isReadable = true;
+    // a drawing's gradient and the `url()` that reads it are written together and keep the first id (source-icons.tsx)
+    if (element.closest('defs')) continue;
     const held = /** @type {Record<string, unknown>} */ (/** @type {any} */ (element)[key]);
     for (const [prop, attribute] of links) {
       const own = held[prop];
@@ -36,5 +38,7 @@ export function brokenIds() {
       found.push(`<${element.tagName.toLowerCase()}> has ${attribute}="${written}" in the page while React holds "${own}"`);
     }
   }
+  // the key is React's private name: an upgrade that changes it must not pass every page in silence
+  if (!isReadable) return ['no element holds React\'s own props (__reactProps$), so no id could be compared'];
   return found.length > most ? [...found.slice(0, most), `${found.length - most} more ids like these`] : found;
 }

@@ -43,16 +43,21 @@ describe('the ids of a page against the ids React holds for them', () => {
   });
 
   it('finds the same on an attribute that points at another element', () => {
-    const held = { htmlFor: 'b', 'aria-labelledby': 'b', 'aria-describedby': 'b', 'aria-activedescendant': 'b', name: 'b' };
-    const written = { for: 'a', 'aria-labelledby': 'a', 'aria-describedby': 'a', 'aria-activedescendant': 'a', name: 'a' };
+    const held = { htmlFor: 'b', 'aria-labelledby': 'b', 'aria-describedby': 'b', 'aria-controls': 'b', 'aria-activedescendant': 'b', name: 'b' };
+    const written = { for: 'a', 'aria-labelledby': 'a', 'aria-describedby': 'a', 'aria-controls': 'a', 'aria-activedescendant': 'a', name: 'a' };
 
     assert.deepEqual(look(element('input', written, held)), [
       '<input> has for="a" in the page while React holds "b"',
       '<input> has aria-labelledby="a" in the page while React holds "b"',
       '<input> has aria-describedby="a" in the page while React holds "b"',
+      '<input> has aria-controls="a" in the page while React holds "b"',
       '<input> has aria-activedescendant="a" in the page while React holds "b"',
       '<input> has name="a" in the page while React holds "b"',
     ]);
+  });
+
+  it('says so when no element holds what React keeps on it, rather than finding nothing', () => {
+    assert.deepEqual(look(element('button', { id: 'a' }, null)), ['no element holds React\'s own props (__reactProps$), so no id could be compared']);
   });
 
   it('leaves a drawing alone: its gradient and the url that reads it are written together', () => {
