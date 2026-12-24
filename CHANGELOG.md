@@ -30,6 +30,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Fixed
+- **A piece of sound the speech model refuses is asked for again as long as the engine waits (`BUG-100` → `CL-308`; not
+  deployed).** One of the evening's seven runs on OVH failed at 21:49 UTC because the model refused two of its five
+  pieces; the morning's fix (`CL-292`) asked three times inside eleven seconds, although 150 are allowed. The refused
+  piece alone is now asked for again after waits that double from two seconds to thirty, drawn by chance, never before
+  the time a refusal names, with a last try at 150 seconds. A refusal keeps its status, Cloudflare's code and request id
+  in the log and in Sentry. A model that stays full longer still ends the run (`W-326`).
 - **A link to the other host is left to the browser (`BUG-99` → `CL-307`; not deployed).** The dashboard's billing,
   servers, help and workflows pages fetched `/contact` ahead through the router; it lives on the site's host, so the
   policy refused the fetch and each visit wrote two errors in the console. `ButtonLink` takes `otherHost`, the
