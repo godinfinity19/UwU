@@ -48,7 +48,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **The rules of a paid function's call** (ADR-225): reserved, run and settled once, an unknown one held until it is
   known, and a right of its own that managing a server never gives. No door, no table.
 - **The rules of the workflow builder** (ADR-226): a plan made of a closed catalogue, simulated without reaching anything
-  and approved for exactly what was shown. It deploys nothing, by design.
+  and approved for exactly what was shown. It deploys nothing, by design, and the site still says "Soon" of the builder:
+  what turns a person's words into a plan is not written.
 
 ### Changed
 - **The owner's checks after `0041` and `0042` follow the move to where its body lives since `0051`** (`ME-344`).

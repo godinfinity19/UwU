@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest'
 const NOTHING_TO_LOSE: Readonly<Record<string, string>> = {
   'app/(auth)/_components/AuthBits.tsx': 'a button to Google',
   'app/(dashboard)/platform/platform-tool.tsx': 'a button',
-  'app/(dashboard)/platform/review-tool.tsx': 'hidden fields and a button',
+  'app/(dashboard)/platform/waiting-card.tsx': 'hidden fields and its buttons',
   'app/(dashboard)/platform/erasure-tool.tsx': 'its one field is drawn from state, which a reset does not reach',
   'app/invite/[token]/page.tsx': 'a button',
 }

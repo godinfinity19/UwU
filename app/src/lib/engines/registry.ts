@@ -100,8 +100,10 @@ export const SURFACE_REGISTRY = {
   cloudSlots: { id: 'cloudSlots', state: 'soon', home: 'cloud-slots' },
   // Inbound webhooks and a public API — every `/v2/broker/*` path the site printed.
   webhookApi: { id: 'webhookApi', state: 'soon', home: 'public-api' },
-  // Describe a goal, get a workflow: the RAG workflow builder (ADR-054).
-  aiBuilder: { id: 'aiBuilder', state: 'soon', home: 'workflow-builder' },
+  // Describe a goal, get a workflow: the RAG workflow builder (ADR-054). The rules a plan passes exist
+  // (`lib/workflow-builder`, ADR-226); what turns a person's words into a plan and puts it to work, this
+  // entry's home, does not.
+  aiBuilder: { id: 'aiBuilder', state: 'soon', home: 'ai-builder' },
   // Automatic retries, fault isolation and a named cause for every failed run.
   selfHealing: { id: 'selfHealing', state: 'soon', home: 'self-healing' },
   // Guides and answers people can search, beyond the dashboard's Help page (the support and community centre).
