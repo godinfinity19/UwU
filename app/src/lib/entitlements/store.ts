@@ -2,6 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
+import { areTestGrantsAllowed } from '@/lib/env';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
@@ -18,8 +19,9 @@ import { TIER_ORDER } from './tiers';
  * delivery repeated from two isolates at once is caught by the database, not by a memory; a grant id is one namespace
  * across organisations (ADR-184), so an event that another organisation's grant shows to be misrouted is refused or
  * reported at the door; and an organisation's rights are folded from its own events only, in the order they were
- * recorded. Who may record an event is the caller's to decide: a test today, a provider whose signature, amount and
- * account were checked once a paid source exists.
+ * recorded. A grant from the test source is refused here unless this installation's setting allows it. Who may record
+ * any other event is the caller's to decide: a provider whose signature, amount and account were checked, once a paid
+ * source exists.
  */
 
 /** A key or a grant id is 1 to 200 characters, as the table's own checks say (0034). */
@@ -48,8 +50,11 @@ export type Recording =
   | { readonly kind: 'recorded' }
   /** the same event delivered again under the key it was recorded with: nothing is written twice */
   | { readonly kind: 'repeat' }
-  /** `malformed`: not an event the record keeps; `conflict`: its key names another event, or its grant was granted */
-  | { readonly kind: 'refused'; readonly why: 'malformed' | 'conflict' }
+  /**
+   * `malformed`: not an event the record keeps; `test-source`: a grant nobody paid for, on an installation that does not
+   * allow one; `conflict`: its key names another event, or its grant was granted
+   */
+  | { readonly kind: 'refused'; readonly why: 'malformed' | 'test-source' | 'conflict' }
   /** the database did not answer: the same event may be sent again, since a repeat is recognised */
   | { readonly kind: 'unwritten' };
 
@@ -96,6 +101,11 @@ function reportMisrouted(event: GrantEvent, outcome: 'refused' | 'recorded'): vo
   reportServerTrouble('entitlements.foreign', line, 'error', { kind: event.kind });
 }
 
+/** A test grant where none is allowed. A change or a revoke names no source: a grant already given can still be ended. */
+function isUnpaid(event: GrantEvent): boolean {
+  return event.kind === 'granted' && event.source === 'test' && !areTestGrantsAllowed();
+}
+
 /**
  * Records one grant event, once: an event delivered again is a repeat, a key that names another event is refused, and
  * so is a change or a revoke whose grant another organisation was granted. A grant is recorded even when another
@@ -106,6 +116,10 @@ export async function recordGrant(input: unknown): Promise<Recording> {
   const parsed = eventSchema.safeParse(input);
   if (!parsed.success) return { kind: 'refused', why: 'malformed' };
   const event = parsed.data;
+  if (isUnpaid(event)) {
+    console.warn(`[entitlements] grant event ${event.key} of ${event.org} refused: this installation takes no grant from the test source`);
+    return { kind: 'refused', why: 'test-source' };
+  }
   const claimed = await isClaimedElsewhere(event);
   if (claimed === null) return { kind: 'unwritten' };
   const recording: Recording = claimed && event.kind !== 'granted' ? { kind: 'refused', why: 'conflict' } : await insertOnce(event);

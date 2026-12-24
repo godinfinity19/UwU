@@ -293,6 +293,16 @@ export function areXPostsLimited(): boolean {
   return process.env.X_POST_LIMITS === '1'
 }
 
+/* ── rights (ADR-184, ADR-189) ────────────────────────────────────────────── */
+
+/**
+ * Whether a grant may come from the test source, `ALLOW_TEST_GRANTS`: refused unless it is `1`, since such a grant gives
+ * a product nobody paid for. An installation that sells never sets it.
+ */
+export function areTestGrantsAllowed(): boolean {
+  return process.env.ALLOW_TEST_GRANTS === '1'
+}
+
 /* ── the Meta app publishing goes through (ADR-108) ───────────────────────── */
 
 export type MetaSettings =
