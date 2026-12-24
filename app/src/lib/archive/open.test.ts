@@ -1,3 +1,5 @@
+import { constants, crc32, deflateRawSync } from 'node:zlib'
+
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { videoBytes, zipOf, type CountedSource, type ZipFile } from '@/test/zip-builder'
@@ -107,6 +109,26 @@ describe('a file that is not what its archive said', () => {
 
     expect(problemOf(read.error)).toBe('larger-than-listed')
     expect(read.bytes.byteLength).toBeLessThanOrEqual(100_000)
+  })
+
+  // whoever sends the file on with its size as the length is done the moment the last byte of that size leaves
+  it('keeps back the end of a file that goes on after its size, though the checksum fits', async () => {
+    const start = words.subarray(0, 64 * 1024)
+
+    const read = await readOnly(listedAs({ size: start.byteLength, crc32: crc32(start) }))
+
+    expect(problemOf(read.error)).toBe('larger-than-listed')
+    expect(read.bytes.byteLength).toBeLessThan(start.byteLength)
+  })
+
+  it('keeps back the end of a file whose packed bytes stop before they say they are done', async () => {
+    const unfinished = deflateRawSync(words, { finishFlush: constants.Z_SYNC_FLUSH })
+    const listed = { method: 8, size: words.byteLength, crc32: crc32(words) }
+
+    const read = await readOnly({ name: 'a.csv', bytes: unfinished, ownMethod: 8, listed })
+
+    expect(problemOf(read.error)).toBe('damaged-data')
+    expect(read.bytes.byteLength).toBeLessThan(words.byteLength)
   })
 
   it('refuses a file that ends before its size', async () => {
