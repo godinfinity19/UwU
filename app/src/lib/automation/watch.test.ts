@@ -11,11 +11,17 @@ const AUTOMATION = '33333333-3333-4333-8333-333333333333';
 const NOW = Date.parse('2026-11-28T12:00:00.000Z');
 const HOUR = 3600_000;
 
-const state = vi.hoisted(() => ({ list: vi.fn(), recheck: vi.fn() }));
+const state = vi.hoisted(() => ({ list: vi.fn(), recheck: vi.fn(), takes: 'link' as 'link' | 'owner-file' }));
 const db: { current: FakeDatabase } = { current: fakeDatabase() };
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(db.current, 'admin') }));
 vi.mock('./sources', async (importOriginal) => ({ ...(await importOriginal<typeof import('./sources')>()), listSource: state.list, recheckPending: state.recheck }));
+vi.mock('@/lib/templates/content-repost/sources', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/templates/content-repost/sources')>()),
+  get YOUTUBE_TAKES() {
+    return state.takes;
+  },
+}));
 
 const { planAutomation, DUE_PER_MINUTE, LOOKS_PER_MINUTE } = await import('./watch');
 
@@ -50,6 +56,8 @@ beforeEach(() => {
   state.list.mockResolvedValue({ videos: [], cursor: null, more: false });
   state.recheck.mockReset();
   state.recheck.mockResolvedValue(0);
+  // the watch as it works once a run can start by itself; what it does while none can is the last block
+  state.takes = 'link';
 });
 
 const jobsFor = () => (db.current.tables.automation_jobs ?? []).map((row) => row.video_row_id).sort();
@@ -171,5 +179,42 @@ describe('planAutomation', () => {
     const plan = await planAutomation(NOW);
     expect(state.recheck).not.toHaveBeenCalled();
     expect(plan).toMatchObject({ rechecked: 0 });
+  });
+});
+
+/**
+ * While a YouTube video is made from its owner's file, the conductor stops every automatic job before it starts
+ * (PRD-59), so a look at the channel would ask YouTube for what nothing uses. The watch asks nothing then.
+ */
+describe('planAutomation while no automatic run can start', () => {
+  beforeEach(() => {
+    state.takes = 'owner-file';
+    db.current.tables.source_channels = [{ id: SOURCE, org_id: ORG, first_page_at: new Date(NOW - 7 * HOUR).toISOString() }];
+    db.current.tables.channel_videos = [
+      video('fresh', '2026-11-28T10:00:00.000Z'),
+      video('draft', '2026-11-28T09:00:00.000Z', { eligibility: 'not-public', facts_at: new Date(NOW - 2 * HOUR).toISOString() }),
+    ];
+  });
+
+  it('looks at no source, asks about no waiting video and gives no video a job', async () => {
+    const plan = await planAutomation(NOW);
+    expect(state.list).not.toHaveBeenCalled();
+    expect(state.recheck).not.toHaveBeenCalled();
+    expect(jobsFor()).toEqual([]);
+    expect(plan).toMatchObject({ looked: 0, rechecked: 0, queued: 0 });
+  });
+
+  it('reads no channel and no video of any organisation', async () => {
+    await planAutomation(NOW);
+    const read = db.current.queries.map((query) => query.table);
+    expect(read).not.toContain('source_channels');
+    expect(read).not.toContain('channel_videos');
+    expect(read).not.toContain('automations');
+  });
+
+  it('still names the jobs that are due, so each one made before ends with its reason', async () => {
+    db.current.tables.automation_jobs = [{ id: 'due', org_id: ORG, step: 'start', next_at: new Date(NOW - HOUR).toISOString() }];
+    const plan = await planAutomation(NOW);
+    expect(plan).toMatchObject({ due: [{ org: ORG, id: 'due' }] });
   });
 });

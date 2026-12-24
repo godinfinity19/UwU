@@ -58,6 +58,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **Two sentences that were not true of a video without a presenter, or of a StoryX start (`BUG-95` → `CL-286`; not
   deployed).** "Customise" says that a clip is framed on its scene when there is nobody to follow, and a start refused
   behind a run of the same video no longer speaks of clips.
+- **The automation's watch asks YouTube nothing while no automatic run can start (`W-299` → `CL-287`, ADR-214; not
+  deployed).** Since the owner-file change the conductor stops every automatic job before it starts, yet the minute
+  still listed each watched channel every six hours and asked again about its videos that were not public yet.
+  `planAutomation` now reads no automation, channel or video then; the jobs made before still come due and end with
+  their reason.
+- **A channel's name, handle and picture are read again a day inside the promise (`W-300` → `CL-288`, ADR-214; not
+  deployed).** The privacy page says "at least every 15 days"; the read was due once 15 days had passed. It is due
+  after 14 (`IDENTITY_DUE_AFTER_MS`), and the page and its test still read the promise (`IDENTITY_EVERY_MS`).
 - **A sample whose file has left the server is no longer offered (`BUG-94` → `CL-285`; not deployed).** The field said it
   was gone and went on showing it, ready to press. It now stands empty under that sentence and asks for a file.
 - **A published draft keeps no words of its own (`PRD-65` → `CL-284`; not deployed).** It is emptied like one set aside:

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
 import type { AutomationRow, ChannelVideoRow, SourceChannelRow } from '@/types/db';
 
 import { FIRST_PAGE_EVERY_MS, isRecheckDue, listSource, PENDING_ELIGIBILITY, recheckPending } from './sources';
@@ -24,6 +25,12 @@ import { FIRST_PAGE_EVERY_MS, isRecheckDue, listSource, PENDING_ELIGIBILITY, rec
  * new videos get their jobs, each minute asks YouTube again about the drafts, premieres and unprocessed uploads of the
  * watched sources whose facts are due (`recheckPending`), and one made public since becomes a video the automation
  * takes, published at the moment it went public (BUG-44).
+ *
+ * While a YouTube video is made from its owner's file (`YOUTUBE_TAKES`), the conductor stops every automatic job
+ * before it starts, so nothing a look would find is used: the minute then looks at no source, asks about no waiting
+ * video and gives no video a job, and YouTube is asked for nothing. The jobs made before still come due, and each
+ * ends with its reason. Whoever opens the automatic way decides what the automations turned on before it take up
+ * (`W-298`): as it stands, each would get a job for every video published since it was turned on.
  */
 
 /** The most sources one minute looks at, the least recently looked at first; the rest go first next minute. */
@@ -52,15 +59,25 @@ type Enabled = Pick<AutomationRow, 'id' | 'org_id' | 'source_id' | 'enabled_at'>
 
 /** The minute's plan: sources looked at, waiting videos asked about again, new videos given jobs, and the due jobs named. */
 export async function planAutomation(nowMs: number): Promise<AutomationPlan | Failure> {
+  const watched = YOUTUBE_TAKES === 'owner-file' ? NOTHING_WATCHED : await watchSources(nowMs);
+  if (isFailure(watched)) return watched;
+  const due = await dueJobs(nowMs);
+  if (isFailure(due)) return due;
+  return { ...watched, due };
+}
+
+type Watched = Pick<AutomationPlan, 'looked' | 'rechecked' | 'queued'>;
+const NOTHING_WATCHED: Watched = { looked: 0, rechecked: 0, queued: 0 };
+
+/** The sources looked at, their waiting videos asked about again, and the new videos given their jobs. */
+async function watchSources(nowMs: number): Promise<Watched | Failure> {
   const automations = await enabledAutomations();
   if (isFailure(automations)) return automations;
   const looked = await lookAtSources(automations, nowMs);
   const rechecked = await recheckSources(automations, nowMs);
   let queued = 0;
   for (const automation of automations) queued += await queueNewVideos(automation);
-  const due = await dueJobs(nowMs);
-  if (isFailure(due)) return due;
-  return { looked, rechecked, queued, due };
+  return { looked, rechecked, queued };
 }
 
 async function enabledAutomations(): Promise<Enabled[] | Failure> {

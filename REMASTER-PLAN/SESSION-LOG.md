@@ -18228,3 +18228,28 @@ entries:
       gh run list, summed per run; ADR-128 for the allowance.
 ```
 
+## 2026-12-24 · leader with subagents · the trial in the review workspace, and the calls nobody starts
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The reviewer's sample ran from one press to three finished clips in 554 seconds, on production.
+    why: >-
+      The reply to Google tells the reviewer how long a run on the sample takes, and the same video had failed at the
+      framing stage the day before (BUG-90).
+    evidence: >-
+      Engine run 250 in the review workspace, 05:23:56 to 05:33:10 UTC: hear 52 s, fetch 27 s, frame 33 s, render 312 s,
+      inspect 10 s. Clips of 84, 64 and 58 seconds. The clips were looked at quickly, not watched: the three covers,
+      the first seconds of the first, and the files of the other two opening as video.
+  - kind: decision
+    what: >-
+      While no automatic run can start, the automation's watch asks YouTube nothing; and a channel's identity is read
+      a day before the 15 days the privacy page promises.
+    why: >-
+      Two readers checked the reply to Google against the code, sentence by sentence. They found the watch still
+      listing channels whose runs the conductor refuses, and a promise the code met only to the minute.
+    evidence: >-
+      ADR-214; workflow run wf_ff52af3a-a87 (48 sentences against the code, 48 items against the pages);
+      watch.test.ts and identity.test.ts, three tests red before the change.
+```
