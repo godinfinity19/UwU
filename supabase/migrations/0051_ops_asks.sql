@@ -235,7 +235,8 @@ $$;
 -- What became of a server's reinstall that its provider never answered for, as `p_by` found it there: `written`;
 -- `settled` (nothing is unknown any more: the provider answered meanwhile, or someone said so first); `stale` or
 -- `unadopted`. Taken, the rebuild begins; not taken, the reinstall its owner approved is sent again. Whoever holds the
--- intent loses it, as to any other settle.
+-- intent loses it, as to any other settle. No word says that it did not run once the system it installed was heard, by
+-- the token nothing else was given and though that token's day is over since: a second reinstall would wipe that host.
 create or replace function public.ops_reinstall_found(p_server uuid, p_org uuid, p_seen bigint, p_by uuid, p_taken boolean)
 returns text
 language plpgsql
@@ -261,7 +262,10 @@ begin
   end if;
   update public.ops_intents i
      set outcome = case when p_taken then 'accepted' else 'refused' end, settled_at = clock_timestamp(), found_by = p_by
-   where i.server_id = p_server and i.generation = v_generation and i.kind = 'reinstall' and i.outcome = 'unknown';
+   where i.server_id = p_server and i.generation = v_generation and i.kind = 'reinstall' and i.outcome = 'unknown'
+     and (p_taken or not exists (
+           select 1 from public.ops_agents g
+            where g.server_id = p_server and g.generation = v_generation and g.ended_at is null and g.heard_at is not null));
   return case when found then 'written' else 'settled' end;
 end
 $$;

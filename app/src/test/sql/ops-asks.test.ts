@@ -414,6 +414,18 @@ describe('a reinstall nobody answered for', () => {
     expect(await found(server, true)).toBe('settled')
   })
 
+  it('is never said not to have run once the system it installed was heard, though its token’s day is over', async () => {
+    const { server, sent } = await unanswered()
+    const token = await tokenFor(server)
+    expect(await bring(server, token)).toBe('later')
+    expect(await found(server, false)).toBe('settled')
+    await spendItsDay(server)
+    expect(await found(server, false)).toBe('settled')
+    expect(await intentOf(sent)).toEqual({ outcome: 'unknown', settled: false, found_by: null })
+    expect((await reserveReinstall(server, 2)).verdict).toBe('busy')
+    expect(await found(server, true)).toBe('written')
+  })
+
   it('is said by a name, of the server shown', async () => {
     const { server, sent } = await unanswered()
     await expect(found(server, true, { by: null })).rejects.toMatchObject({ code: INVALID_PARAMETER })
