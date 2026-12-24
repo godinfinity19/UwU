@@ -17,10 +17,12 @@ import type { UploadsInitial } from '@/app/(dashboard)/workflows/upload/upload-p
 import type { PreviewField } from './clips-preview';
 import { isPreviewPage } from './pages';
 import { PreviewPageBody } from './preview-pages';
+import type { PreviewPull } from './takeout-preview';
 
 export const dynamic = 'force-dynamic';
 
 const FIELDS = ['idle', 'looking', 'found', 'already', 'refused', 'nochannel', 'sample'] as const satisfies readonly PreviewField[];
+const PULLS = ['sending', 'paused', 'over'] as const satisfies readonly PreviewPull[];
 const LASTS = ['uploading', 'stopped', 'needsfile', 'unreachable', 'processing', 'sample'] as const;
 type Last = (typeof LASTS)[number];
 
@@ -95,7 +97,8 @@ function lastScreenAt(last: Last): { run: WorkflowRun; uploads: UploadsInitial }
  *     `&country=DE` shows it to a person in one of the automatic way's countries (ADR-173);
  *     `&field=idle|looking|found|refused|nochannel|sample` opens its one field in that state, `&field=already` holds a
  *     video that already has a run, so "Process video" asks first, and
- *     `&last=uploading|stopped|needsfile|unreachable|processing|sample` the last screen of a run made from a file
+ *     `&last=uploading|stopped|needsfile|unreachable|processing|sample` the last screen of a run made from a file,
+ *     and `&trial=takeout&pull=sending|paused|over` how a pull from a Takeout archive goes once one is chosen
  *   /design-preview/platform — the platform page, as a platform administrator sees it
  *
  * `role` shows what a less privileged member sees — controls their role may not
@@ -103,13 +106,14 @@ function lastScreenAt(last: Last): { run: WorkflowRun; uploads: UploadsInitial }
  */
 export default async function DesignPreviewPage(props: {
   params: Promise<{ page: string }>;
-  searchParams: Promise<{ state?: string; locale?: string; role?: string; country?: string; trial?: string; field?: string; last?: string }>;
+  searchParams: Promise<{ state?: string; locale?: string; role?: string; country?: string; trial?: string; field?: string; last?: string; pull?: string }>;
 }) {
   const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   if (!isDesignPreviewEnabled() || !isPreviewPage(params.page)) notFound();
 
   const field = FIELDS.find((name) => name === searchParams.field) ?? null;
   const last = LASTS.find((name) => name === searchParams.last) ?? null;
+  const pull = PULLS.find((name) => name === searchParams.pull) ?? null;
   const lastScreen = last ? lastScreenAt(last) : null;
   const workspace = searchParams.state === 'empty' ? EMPTY_FIXTURE : ACTIVE_FIXTURE;
   const sampled = field === 'sample' ? withSample(workspace) : workspace;
@@ -143,7 +147,7 @@ export default async function DesignPreviewPage(props: {
         {params.page === 'platform' ? (
           <PlatformView copy={platformCopy(locale)} />
         ) : (
-          <PreviewPageBody page={params.page} empty={searchParams.state === 'empty'} inside={inside} field={field} trial={trial} />
+          <PreviewPageBody page={params.page} empty={searchParams.state === 'empty'} inside={inside} field={field} trial={trial} pull={pull} />
         )}
       </DashboardShell>
     </PrefsProvider>

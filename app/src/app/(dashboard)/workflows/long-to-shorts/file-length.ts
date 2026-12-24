@@ -1,10 +1,12 @@
+import type { ByteSource } from '@/lib/templates/content-repost/source-file';
+
 /**
  * ── How long a video file is, read from its header (ADR-173) ────────────────
  *
  * An MP4 (or MOV) file is a row of boxes, each starting with its size and its four-letter name. The length is in the
  * `mvhd` box inside `moov`, wherever `moov` sits (first, or after the media itself), so only the headers on the way
  * are read, a few bytes each, however big the file. Not a `<video>` element: the page's `media-src 'self'` refuses a
- * file's blob address. Client-safe: no import.
+ * file's blob address. Client-safe.
  */
 
 /** A box header: 8 bytes, or 16 when the size is 64 bits wide. */
@@ -17,8 +19,8 @@ const MOST_BOXES = 1000;
 type Range = { readonly from: number; readonly to: number };
 type Walk = { boxes: number };
 
-async function bytesAt(file: Blob, from: number, length: number): Promise<DataView> {
-  return new DataView(await file.slice(from, from + length).arrayBuffer());
+async function bytesAt(file: ByteSource, from: number, length: number): Promise<DataView> {
+  return new DataView(await (await file.slice(from, from + length)).arrayBuffer());
 }
 
 function nameAt(view: DataView, at: number): string {
@@ -26,7 +28,7 @@ function nameAt(view: DataView, at: number): string {
 }
 
 /** Where the first box of this name keeps its content among the boxes in `range`; null when there is none. */
-async function boxNamed(file: Blob, range: Range, name: string, walk: Walk): Promise<Range | null> {
+async function boxNamed(file: ByteSource, range: Range, name: string, walk: Walk): Promise<Range | null> {
   let at = range.from;
   while (at + 8 <= range.to) {
     walk.boxes += 1;
@@ -50,7 +52,7 @@ async function boxNamed(file: Blob, range: Range, name: string, walk: Walk): Pro
 }
 
 /** `mvhd`: version and flags, two dates, the timescale (units a second), the duration. Version 1 has 64-bit fields. */
-async function lengthIn(file: Blob, movie: Range): Promise<number | null> {
+async function lengthIn(file: ByteSource, movie: Range): Promise<number | null> {
   const view = await bytesAt(file, movie.from, Math.min(MOVIE_HEADER, movie.to - movie.from));
   const version = view.getUint8(0);
   if (version > 1) return null;
@@ -65,7 +67,7 @@ async function lengthIn(file: Blob, movie: Range): Promise<number | null> {
 }
 
 /** The file's length in milliseconds, or null when its header does not say it (another container, a damaged file). */
-export async function readDurationMs(file: Blob): Promise<number | null> {
+export async function readDurationMs(file: ByteSource): Promise<number | null> {
   try {
     const walk: Walk = { boxes: 0 };
     const moov = await boxNamed(file, { from: 0, to: file.size }, 'moov', walk);

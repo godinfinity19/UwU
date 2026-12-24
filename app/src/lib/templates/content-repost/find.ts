@@ -37,6 +37,15 @@ export type FindAnswer =
   | { readonly state: 'more'; readonly cursor: FindCursor; readonly busy?: true }
   | { readonly state: 'refused'; readonly why: FindRefusal };
 
+/** A video of a connected channel as an archive is matched with it: what its file measures, and the run it has. */
+export type ChannelVideo = FoundVideo & { readonly sizeBytes: number | null; readonly durationMs: number | null; readonly runId: string | null };
+
+/** Where a walk of the connected channels stands between two requests. */
+export type WalkCursor = Pick<FindCursor, 'channel' | 'after'>;
+
+/** One step of a walk: `cursor` is null once every channel is read, and `busy` as a search's. */
+export type WalkAnswer = { readonly videos: readonly ChannelVideo[]; readonly cursor: WalkCursor | null; readonly busy?: true };
+
 /** Which video a run is started on: the one the file was found to be, or the sample. */
 export type StartVideo =
   | { readonly from: 'file'; readonly videoId: string; readonly accountId: string; readonly file: FileFacts }

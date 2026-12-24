@@ -95,12 +95,15 @@ export function ButtonLink({
   className,
   children,
   ariaLabel,
-}: Common & { href: string; ariaLabel?: string }) {
+  newTab,
+}: Common & { href: string; ariaLabel?: string; newTab?: boolean }) {
   const iconSize = iconSizeOf(size);
   return (
     <Link
       href={href}
       aria-label={ariaLabel}
+      target={newTab ? '_blank' : undefined}
+      rel={newTab ? 'noopener noreferrer' : undefined}
       className={cn(base, shapes[shape], sizes[size], variants[variant], className)}
     >
       {icon ? <Icon name={icon} size={iconSize} /> : null}

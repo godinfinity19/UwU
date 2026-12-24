@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 
 import type { ErrorReader, PlatformCall } from '@/lib/publishing/platform-http';
-import type { FileFacts, FindAnswer, FindCursor } from '@/lib/templates/content-repost/find';
+import type { FileFacts, FindAnswer, FindCursor, WalkAnswer, WalkCursor } from '@/lib/templates/content-repost/find';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
+
 
 /**
  * The search at its seam: the fake Supabase plays the database (the accounts and the kept lists are read by the real
@@ -60,7 +61,7 @@ vi.mock('@/lib/publishing/platform-http', async (importOriginal) => {
   };
 });
 
-const { findVideo } = await import('./find-video');
+const { findVideo, walkVideos } = await import('./find-video');
 
 const channelIdOf = (accountId: string): string => `UC${accountId.slice(0, 1).repeat(22)}`;
 const uploadsOf = (accountId: string): string => `UU${accountId.slice(0, 1).repeat(22)}`;
@@ -547,5 +548,64 @@ describe('what a search leaves behind', () => {
     const kept = JSON.stringify([state.db.tables, written]);
     expect(kept).not.toMatch(/7000000\d\d|1200123|123456/);
     expect(kept).not.toMatch(/size|duration|fileDetails/i);
+  });
+});
+
+describe('the walk of the channels for an archive', () => {
+  /** Every answer of a walk, from the first call to the one that has no cursor. */
+  async function walked(): Promise<WalkAnswer[]> {
+    const answers: WalkAnswer[] = [];
+    let cursor: WalkCursor | null = null;
+    do {
+      const answer = await walkVideos(ORG, cursor, NOW);
+      if (!('videos' in answer)) throw new Error(`refused: ${answer.key}`);
+      answers.push(answer);
+      cursor = answer.cursor;
+    } while (cursor && answers.length < 10);
+    return answers;
+  }
+
+  it('hands out every video of every channel once, with what its file measures and the run it has', async () => {
+    const first = uploads(60, 'a');
+    const second = uploads(1, 'b');
+    state.channels = { [ACCOUNT_A]: first, [ACCOUNT_B]: second };
+    state.db.tables.publishing_accounts = [account(ACCOUNT_A), account(ACCOUNT_B)];
+    state.db.tables.source_channels = [sourceRow()];
+    state.db.tables.channel_videos = [keptRow(first[0]!, { run_id: 'run-made' })];
+
+    const videos = (await walked()).flatMap((answer) => answer.videos);
+
+    expect(videos.map((video) => video.videoId).sort()).toEqual([...first, ...second].map((video) => video.id).sort());
+    expect(videos.find((video) => video.videoId === first[0]!.id)).toMatchObject({
+      accountId: ACCOUNT_A,
+      title: first[0]!.title,
+      sizeBytes: first[0]!.size,
+      durationMs: first[0]!.ms,
+      runId: 'run-made',
+    });
+    expect(videos.find((video) => video.videoId === second[0]!.id)).toMatchObject({ accountId: ACCOUNT_B, runId: null });
+    // 61 videos on two channels: each page and each video is asked for once
+    expect(calls().filter((kind) => kind === 'playlistItems')).toHaveLength(3);
+  });
+
+  it('answers busy, and never that the channel is read, while another request reads its newest page', async () => {
+    state.db.tables.source_channels = [sourceRow({ reading_until: new Date(NOW + 10_000).toISOString() })];
+
+    expect(await walkVideos(ORG, null, NOW)).toEqual({ videos: [], cursor: { channel: 0, after: null }, busy: true });
+  });
+
+  it('names a video kept before it was renamed by the title it has now', async () => {
+    const list = uploads(1);
+    state.channels = { [ACCOUNT_A]: list };
+    state.db.tables.source_channels = [sourceRow({ first_page_at: new Date(NOW).toISOString(), list_complete: true })];
+    state.db.tables.channel_videos = [keptRow(list[0]!, { title: 'An older title' })];
+
+    expect((await walked()).flatMap((answer) => answer.videos)).toMatchObject([{ title: list[0]!.title }]);
+  });
+
+  it('says a channel is needed when none is connected', async () => {
+    state.db.tables.publishing_accounts = [];
+
+    expect(await walkVideos(ORG, null, NOW)).toMatchObject({ key: 'clips.err.connectChannel' });
   });
 });

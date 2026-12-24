@@ -120,6 +120,8 @@ export function sentenceOf(input: {
   readonly inside: boolean;
   readonly noChannel: boolean;
   readonly made: Made;
+  /** the field rests on the Takeout way, which is open here */
+  readonly archive?: boolean;
 }): FieldSentence {
   const { state, made } = input;
   const failure = state.kind === 'refused' ? state.failure : input.failure;
@@ -128,14 +130,16 @@ export function sentenceOf(input: {
     const key = made.format === 'stories' ? 'lts.field.ready.stories' : 'lts.field.ready.clips';
     return { key, params: { n: made.count }, failed: false };
   }
-  return { key: input.noChannel ? 'lts.field.noChannel' : addLineKey(input.inside), failed: false };
+  if (input.noChannel) return { key: 'lts.field.noChannel', failed: false };
+  return { key: input.archive ? 'lts.field.takeoutSteps' : addLineKey(input.inside), failed: false };
 }
 
-export type FieldControl = 'cure' | 'customise' | 'connect';
+export type FieldControl = 'cure' | 'customise' | 'connect' | 'takeout';
 
 /** The one control beside the sentence; a cure for a refused start stands where "Customise" would. */
-export function controlOf(input: { readonly state: FieldState; readonly noChannel: boolean; readonly cured: boolean }): FieldControl | null {
+export function controlOf(input: { readonly state: FieldState; readonly noChannel: boolean; readonly cured: boolean; readonly archive?: boolean }): FieldControl | null {
   if (input.cured) return 'cure';
   if (input.state.kind === 'found' || input.state.kind === 'sample') return 'customise';
-  return input.noChannel ? 'connect' : null;
+  if (input.noChannel) return 'connect';
+  return input.archive ? 'takeout' : null;
 }

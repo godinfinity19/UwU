@@ -29,6 +29,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   differently in the browser than on the server, so a screen reader sometimes heard a window with no name.
 - **A way of adding a video can be opened for one workspace before it opens for everyone (ADR-216).** The Worker variable
   `DOOR_TRIALS` names it; unset, nothing changes for anybody.
+- **Google Takeout from the person's own computer, being built behind the lock (`PRD-72`; not finished, not reviewed,
+  open to nobody).** The archive is read in the browser and matched with the channel in one walk; only the videos the
+  person picks leave the computer, each through the upload that exists.
 - **Four parts for the 29 countries and for Google Takeout, built and called by nothing (ADR-215, `PRD-69`).** An archive
   reader (`lib/archive/`) lists a zip from its last bytes and gives one file of it as a checked stream, in a browser and in
   a Worker. `uwu_media/far_archive.py` brings one video out of a far archive by its own byte range. `lib/google-portability/`

@@ -1,10 +1,10 @@
 import 'server-only';
 
 import { fail, isFailure, type Failure } from '@/lib/action-result';
-import { listSource, openSource, type SourceVideo } from '@/lib/automation/sources';
+import { listSource, openSource, type SourceList, type SourceVideo } from '@/lib/automation/sources';
 import { listAccounts, reachAccount } from '@/lib/publishing/accounts';
 import { platformErrorKey, platformLogLine } from '@/lib/publishing/platform-error';
-import type { FileFacts, FindAnswer, FindCursor, FoundVideo } from '@/lib/templates/content-repost/find';
+import type { ChannelVideo, FileFacts, FindAnswer, FindCursor, FoundVideo, WalkAnswer, WalkCursor } from '@/lib/templates/content-repost/find';
 import { judgePage, matchKind, type PageVerdict } from '@/lib/youtube/match';
 import { readVideoFacts, type VideoFile } from '@/lib/youtube/uploads';
 
@@ -17,6 +17,7 @@ import { readVideoFacts, type VideoFile } from '@/lib/youtube/uploads';
  * as long as the file is measured here, in one call, and compared by the title YouTube gives in that answer: a video is
  * often renamed after it was kept. A size or a length of a file is held for this request only.
  * The cursor says where to go on and nothing more: it comes back from the page, and a start decides again.
+ * An archive of many files walks the same pages once (`walkVideos`) and is judged on the person's own computer.
  */
 
 /** How far a kept length (whole seconds) may be from the file's for the video's file to be asked about. */
@@ -41,15 +42,11 @@ export async function findVideo(orgId: string, file: FileFacts, cursor: FindCurs
   // the cursor is past the last channel (one left since): what was carried decides
   if (accountId === undefined) return answerOf(judgePage<FoundVideo>([], from, true), from);
 
-  const source = await openSource(orgId, accountId);
-  if (isFailure(source)) return source;
   const files = new Map<string, VideoFile>();
-  const list = await listSource(orgId, source.sourceId, from.after, nowMs, { files, firstPageEveryMs: NEWEST_EVERY_MS });
+  const list = await channelPage(orgId, accountId, from.after, nowMs, files);
+  if (list === 'busy') return { state: 'more', cursor: from, busy: true };
+  if (list === 'nothing') return { state: 'more', cursor: from };
   if (isFailure(list)) return list;
-  // judged now, a list another request is reading could miss the newest upload
-  if (list.busy && (from.after === null || list.videos.length === 0)) return { state: 'more', cursor: from, busy: true };
-  // a page was read and brought nothing past the cursor
-  if (list.videos.length === 0 && list.more) return { state: 'more', cursor: from };
 
   const near = list.videos.filter((video) => video.eligibility !== 'gone' && mayBeAsLong(video.seconds, file.durationMs));
   const titles = await measureRest(orgId, accountId, near, files);
@@ -59,6 +56,43 @@ export async function findVideo(orgId: string, file: FileFacts, cursor: FindCurs
   const pageMore = list.more && list.cursor !== null;
   const verdict = judgePage(page, from, !pageMore && from.channel === channels.length - 1);
   return answerOf(verdict, pageMore ? { channel: from.channel, after: list.cursor } : { channel: from.channel + 1, after: null });
+}
+
+/** One step of a walk of every connected channel's videos with what their files measure, from `cursor`. */
+export async function walkVideos(orgId: string, cursor: WalkCursor | null, nowMs: number): Promise<WalkAnswer | Failure> {
+  const from = cursor ?? { channel: 0, after: null };
+  const channels = await youtubeChannels(orgId);
+  if (isFailure(channels)) return channels;
+  if (channels.length === 0) return fail('clips.err.connectChannel');
+
+  const accountId = channels[from.channel];
+  if (accountId === undefined) return { videos: [], cursor: null };
+  const files = new Map<string, VideoFile>();
+  const list = await channelPage(orgId, accountId, from.after, nowMs, files);
+  if (list === 'busy') return { videos: [], cursor: from, busy: true };
+  if (list === 'nothing') return { videos: [], cursor: from };
+  if (isFailure(list)) return list;
+
+  const present = list.videos.filter((video) => video.eligibility !== 'gone');
+  const titles = await measureRest(orgId, accountId, present, files);
+  if (isFailure(titles)) return titles;
+  const videos = present.flatMap((video) => measured(accountId, { ...video, title: titles.get(video.videoId) || video.title }, files.get(video.videoId)));
+  if (list.more && list.cursor !== null) return { videos, cursor: { channel: from.channel, after: list.cursor } };
+  return { videos, cursor: from.channel < channels.length - 1 ? { channel: from.channel + 1, after: null } : null };
+}
+
+/**
+ * A page of a channel's kept list, with what its newly listed videos' files measure put in `files`. `busy`: another
+ * request is reading it, and judged now it could miss the newest upload. `nothing`: a page was read and brought
+ * nothing past the cursor.
+ */
+async function channelPage(orgId: string, accountId: string, after: string | null, nowMs: number, files: Map<string, VideoFile>): Promise<SourceList | 'busy' | 'nothing' | Failure> {
+  const source = await openSource(orgId, accountId);
+  if (isFailure(source)) return source;
+  const list = await listSource(orgId, source.sourceId, after, nowMs, { files, firstPageEveryMs: NEWEST_EVERY_MS });
+  if (isFailure(list)) return list;
+  if (list.busy && (after === null || list.videos.length === 0)) return 'busy';
+  return list.videos.length === 0 && list.more ? 'nothing' : list;
 }
 
 /** The connected YouTube accounts, in one order every request of a search shares. */
@@ -96,13 +130,21 @@ async function measureRest(orgId: string, accountId: string, videos: readonly So
   return new Map(described.value.map((video) => [video.videoId, video.title]));
 }
 
-/** A video with how it fits the file; nothing for one YouTube was asked about and no longer describes. */
-function judged(file: FileFacts, accountId: string, video: SourceVideo, measured: VideoFile | undefined) {
-  if (!measured) return [];
+/** A video with what its file measures; nothing for one YouTube was asked about and no longer describes. */
+function measured(accountId: string, video: SourceVideo, file: VideoFile | undefined): ChannelVideo[] {
+  if (!file) return [];
   // the file's own length first, then the listed one, as `judgeOwnership` takes them
-  const durationMs = measured.durationMs ?? (video.seconds ? video.seconds * 1000 : null);
-  const found: FoundVideo = { videoId: video.videoId, accountId, title: video.title, picture: `/api/channel-videos/${video.id}/picture` };
-  return [{ video: found, match: matchKind(file, { title: video.title, sizeBytes: measured.sizeBytes, durationMs }) }];
+  const durationMs = file.durationMs ?? (video.seconds ? video.seconds * 1000 : null);
+  const picture = `/api/channel-videos/${video.id}/picture`;
+  return [{ videoId: video.videoId, accountId, title: video.title, picture, sizeBytes: file.sizeBytes, durationMs, runId: video.runId }];
+}
+
+/** A video with how it fits the file. */
+function judged(file: FileFacts, accountId: string, video: SourceVideo, facts: VideoFile | undefined) {
+  return measured(accountId, video, facts).map(({ sizeBytes, durationMs, runId: _run, ...found }) => ({
+    video: found as FoundVideo,
+    match: matchKind(file, { title: found.title, sizeBytes, durationMs }),
+  }));
 }
 
 /** A verdict as the search answers it; `next` is where a search that goes on reads. */
