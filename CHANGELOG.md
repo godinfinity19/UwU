@@ -11,6 +11,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **Production runs `2680020f` (2026-12-24, 06:15 UTC), and the reviewer's sample was tried whole on it and on `3de5f354` before it.**
+  Deploys `51510048927` and `51513827673`. In the review workspace two clips runs made three clips each (9 min 14 s and
+  8 min 51 s) and a StoryX run eight stories (9 min 48 s), from a file the server already held; they were looked at
+  quickly, not watched. Customer zero runs media 0.16.0 since 06:07 UTC. Written on production at the owner's word: the
+  sample on the review workspace's install, two failed runs deleted from its history, and five published drafts emptied
+  (`CL-289`).
 - **Four parts for the 29 countries and for Google Takeout, built and called by nothing (ADR-215, `PRD-69`).** An archive
   reader (`lib/archive/`) lists a zip from its last bytes and gives one file of it as a checked stream, in a browser and in
   a Worker. `uwu_media/far_archive.py` brings one video out of a far archive by its own byte range. `lib/google-portability/`
