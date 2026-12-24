@@ -239,6 +239,10 @@ class AddressTest(FarTest):
             'https://storage.googleapis.com:8443/videos.zip',
             'https://storage.googleapis.com:port/videos.zip',
             'https://[storage.googleapis.com/videos.zip',
+            # names no host can have, which the machine's own lookup refuses in its own way
+            'https://.storage.googleapis.com/videos.zip',
+            'https://export..storage.googleapis.com/videos.zip',
+            f'https://{"a" * 64}.storage.googleapis.com/videos.zip',
             'https://storage.googleapis.com/videos .zip',
             'https://storage.googleapis.com/videos.zip\r\nx-more: 1',
             'https://storage.googleapis.com/vidéos.zip',
@@ -254,6 +258,7 @@ class AddressTest(FarTest):
         self.fetch(self.at('https://Export.Storage.GoogleAPIs.com:443/videos.zip'))
         self.assertEqual(self.hosts, ['export.storage.googleapis.com'])
         self.assertEqual([asked[0] for asked in self.asked], ['/videos.zip'])
+        self.fetch(self.at('https://an_export-1.storage.googleapis.com/videos.zip'))  # a bucket's name may hold both
 
     def test_no_failure_puts_the_address_where_it_would_be_logged(self) -> None:
         def refusing(_host: str) -> http.client.HTTPConnection:

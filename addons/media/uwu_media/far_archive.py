@@ -34,7 +34,8 @@ HOSTS = ('storage.googleapis.com',)
 bucket's own host there. Not all of `googleapis.com`, where every API of Google's answers."""
 ADDRESS = re.compile(r'[!-~]{1,8192}')
 """Printable ASCII with no space. Nothing else reaches `http.client`, whose refusal of an address repeats it whole."""
-HOST_NAME = re.compile(r'[a-z0-9.-]+')
+HOST_NAME = re.compile(r'[a-z0-9_-]{1,63}(\.[a-z0-9_-]{1,63})*')
+"""Names a lookup can be asked for. An empty or longer part would end the fetch in Python's own error, not in a word."""
 STORED, DEFLATED = 0, 8
 """Zip's own numbers for how an entry is packed."""
 CRC_MAX = 0xFFFF_FFFF
