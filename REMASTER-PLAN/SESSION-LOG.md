@@ -24210,3 +24210,42 @@ entries:
     evidence: >-
       app/src/app/(site)/legal-pages.test.tsx, the block named for PRD-70.
 ```
+
+## 2026-12-24 · claude/new-vision-rust-live · The second Deploy stops on two checks
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      The form check said the preview has no database behind it, and on the Deploy it had production's.
+    why: >-
+      The Deploy checks the bundle it ships, and the build writes the database's address into it. Here and in ui.yml the
+      address is a stand-in, so the sentence was true everywhere it had been tried. Supabase refuses example.com, which
+      is the one reason no account was made.
+    evidence: >-
+      Production's auth log, 20:06 to 20:07 UTC, six presses; seven users before and after; ISSUES CL-304 and ME-356.
+  - kind: decision
+    what: >-
+      The one fetch both database clients send with refuses everything in a design preview.
+    why: >-
+      It makes the sentence true at the only door out, for every form and page to come. Typing words that each action
+      refuses by itself would have held until the first action changed its rules.
+    evidence: >-
+      Reproduced on a bundle built over a stand-in that answers as Supabase does: three requests and the same finding
+      before, none and nine forms of nine after.
+  - kind: rejected
+    what: >-
+      Building the checks' own bundle with a stand-in address.
+    why: >-
+      The checks are worth their minutes because they look at the very bundle that ships.
+    evidence: >-
+      ADR-076 and ADR-213.
+  - kind: mistake
+    what: >-
+      A test raced two presses with Promise.all and expected one order.
+    why: >-
+      The run key is signed on other threads, so the order is the machine's. It passed here on a busy machine too and
+      failed on the runner once; delaying one signature by sixty milliseconds shows it every time.
+    evidence: >-
+      ISSUES ME-355; the test now holds both presses at YouTube's answer.
+```
