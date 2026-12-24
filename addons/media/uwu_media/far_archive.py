@@ -20,6 +20,7 @@ import re
 import shutil
 import time
 import zlib
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO, Callable, Iterator
@@ -225,4 +226,5 @@ def fetch_video(video: FarVideo, target: Path, *, connect: Connect = _connect,
     except OSError as fault:  # the disk's alone: what the line does is caught where it is asked
         raise Failed('no-room' if fault.errno in NO_ROOM else 'disk-failed') from None
     finally:
-        partial.unlink(missing_ok=True)
+        with suppress(OSError):  # gone once it is the target; and a disk that failed may fail here too, after its word
+            partial.unlink()

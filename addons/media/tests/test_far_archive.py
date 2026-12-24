@@ -384,6 +384,13 @@ class WhatComesOutTest(FarTest):
             with self.subTest(word=word, fault=fault), self.on_a_disk(fault):
                 self.assertEqual(self.refused(told[0]), word)
 
+    def test_a_disk_that_will_not_remove_the_part_either_still_ends_with_its_word(self) -> None:
+        self.data, told = packed_archive([bytes(3 * 1024 * 1024)])
+        stuck = mock.patch.object(Path, 'unlink', side_effect=OSError(errno.EROFS, 'read-only now'))
+        with self.on_a_disk(errno.EIO), stuck, self.assertRaises(Failed) as caught:
+            self.fetch(told[0])
+        self.assertEqual(caught.exception.code, 'disk-failed')
+
     def test_a_fetch_stopped_from_outside_leaves_nothing(self) -> None:
         self.always = {'cut': 10}
 
