@@ -27,6 +27,7 @@ export const REPORT_DOCUMENT = {
   destinations: ['test'],
   approval: 'none',
   export: 'managed-only',
+  limits: [],
   artifacts: [{ name: 'managed', sha256: ABC_SHA256, bytes: 3 }],
   signer: '1f'.repeat(32),
   migratesFrom: [],

@@ -67,9 +67,48 @@ describe('reading a release manifest', () => {
     expect(profile({ memoryMb: Number.POSITIVE_INFINITY })).toBeNull();
   });
 
+  it('says whose key signs it, or that nobody signed it, and never leaves it open', () => {
+    expect(readManifest(withMembers({ signer: 'unsigned' }))?.signer).toBe('unsigned');
+    for (const signer of ['', null, 'none', 'Unsigned', '1f'.repeat(31)]) expect(readManifest(withMembers({ signer })), String(signer)).toBeNull();
+  });
+
+  it('names a function as the vault does, by words joined with dots', () => {
+    expect(readManifest(withMembers({ functions: ['media.analyze', 'clip-words'] }))?.functions).toEqual(['clip-words', 'media.analyze']);
+    for (const name of ['media.', '.media', 'media..analyze', 'vault://media/analyze']) expect(readManifest(withMembers({ functions: [name] })), name).toBeNull();
+  });
+
   it('refuses a release with nothing to run, no way to start or nowhere to deliver', () => {
     for (const list of ['settings', 'engines', 'triggers', 'destinations', 'artifacts']) {
       expect(readManifest(withMembers({ [list]: [] })), list).toBeNull();
     }
+  });
+});
+
+describe('what a portable copy says it cannot do', () => {
+  const PORTABLE = {
+    export: 'portable',
+    functions: ['media.analyze'],
+    limits: [{ feature: 'media.analyze', state: 'unavailable', why: 'function-not-connected' }],
+    artifacts: ['managed', 'portable'].map((name) => ({ name, sha256: ABC_SHA256, bytes: 3 })),
+  };
+
+  it('is read with its reason, one from a closed list', () => {
+    expect(readManifest(withMembers(PORTABLE))?.limits).toEqual(PORTABLE.limits);
+    const [limit] = PORTABLE.limits;
+    for (const change of [{ state: 'soon' }, { why: 'later' }, { why: undefined }, { note: 'ask us' }]) {
+      expect(readManifest(withMembers({ ...PORTABLE, limits: [{ ...limit, ...change }] })), JSON.stringify(change)).toBeNull();
+    }
+  });
+
+  it('covers every function of the company the release calls', () => {
+    expect(readManifest(withMembers({ ...PORTABLE, limits: [] }))).toBeNull();
+    expect(readManifest(withMembers({ ...PORTABLE, functions: ['media.analyze', 'clip-words'] }))).toBeNull();
+  });
+
+  it('is said by a release that has a portable build, and only by one', () => {
+    const [managed, portable] = PORTABLE.artifacts;
+    expect(readManifest(withMembers({ ...PORTABLE, artifacts: [managed] }))).toBeNull();
+    expect(readManifest(withMembers({ artifacts: [managed, portable] }))).toBeNull();
+    expect(readManifest(withMembers({ limits: PORTABLE.limits }))).toBeNull();
   });
 });

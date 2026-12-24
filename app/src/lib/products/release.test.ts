@@ -11,7 +11,7 @@ import { isArtifactOf, openRelease, sealRelease } from './release';
 
 describe('the digest a release is known by', () => {
   /** `REPORT_DOCUMENT` in RFC 8785's canonical form, digested by Python's `hashlib`. */
-  const REPORT_DIGEST = 'b5807271b36fc16c16df1c116c7c9d0d30ad187a411a931395009e665421f10e';
+  const REPORT_DIGEST = 'd822cbeb926f13875eadcb4371aaa0e9beb130455329cda447297a81f91a01f8';
 
   it('is the SHA-256 of its canonical form', async () => {
     expect((await sealRelease(REPORT_DOCUMENT))?.digest).toBe(REPORT_DIGEST);
@@ -27,6 +27,8 @@ describe('the digest a release is known by', () => {
   });
 
   it('changes with every member of the document', async () => {
+    const [managed] = REPORT_DOCUMENT.artifacts;
+    const portable = { ...REPORT_DOCUMENT, export: 'portable', artifacts: [managed, { ...managed, name: 'portable' }] };
     const changes: Record<string, unknown> = {
       product: 'lead-capture',
       version: 2,
@@ -41,7 +43,6 @@ describe('the digest a release is known by', () => {
       triggers: ['manual'],
       destinations: ['youtube'],
       approval: 'each-delivery',
-      export: 'portable',
       artifacts: [{ name: 'managed', sha256: ABC_SHA256, bytes: 4 }],
       signer: '2f'.repeat(32),
     };
@@ -50,6 +51,8 @@ describe('the digest a release is known by', () => {
       [
         REPORT_DOCUMENT,
         ...Object.entries(changes).map(([member, value]) => ({ ...REPORT_DOCUMENT, [member]: value })),
+        portable,
+        { ...portable, limits: [{ feature: 'publishing', state: 'unavailable', why: 'company-side' }] },
         later,
         { ...later, rollback: 1 },
         { ...later, migratesFrom: [1] },
@@ -57,7 +60,7 @@ describe('the digest a release is known by', () => {
     );
     expect(digests).not.toContain(undefined);
     expect(new Set(digests).size).toBe(digests.length);
-    expect([...Object.keys(changes), 'v', 'rollback', 'migratesFrom'].sort()).toEqual(Object.keys(REPORT_DOCUMENT).sort());
+    expect([...Object.keys(changes), 'v', 'export', 'limits', 'rollback', 'migratesFrom'].sort()).toEqual(Object.keys(REPORT_DOCUMENT).sort());
   });
 
   it('opens a release only as the digest it was published under', async () => {

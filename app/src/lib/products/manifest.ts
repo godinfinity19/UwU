@@ -25,6 +25,17 @@ const TRIGGERS = ['manual', 'schedule', 'watch'] as const;
 /** What the company's agent puts on a server for a product, beside the engine. */
 const COMPONENTS = ['agent', 'media', 'vault-runtime'] as const;
 
+/** The two builds every release is made as: run by the company, or handed over. An artifact is known by the build it is. */
+export const PROFILES = ['managed', 'portable'] as const;
+export type Profile = (typeof PROFILES)[number];
+
+/**
+ * Why a portable copy goes without a feature: it is the company's function, and the copy has no connection of its own
+ * to it; the company's own side does it, and a copy has no tie to that side; or the source of the material allows it
+ * by its official way alone.
+ */
+export const LIMIT_REASONS = ['function-not-connected', 'company-side', 'source-policy'] as const;
+
 /** Far above any list a release has a use for: a bound keeps a document from being read without end. */
 const MOST_ENTRIES = 32;
 
@@ -35,6 +46,11 @@ const whole = z.number().int().nonnegative();
 const releaseNumber = z.number().int().min(1);
 const name = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 const version = z.string().regex(VERSION);
+/** A function's id, in the vault's own spelling, or any other feature a person could miss. */
+const feature = z
+  .string()
+  .max(64)
+  .regex(/^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/);
 
 const ascending = (a: string | number, b: string | number): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -61,6 +77,20 @@ const isRange = ({ from, below }: { readonly from: string; readonly below: strin
   below === null || isBefore(from, below);
 const byId = ({ id }: { readonly id: string }): string => id;
 
+type Exported = {
+  readonly export: 'managed-only' | 'portable';
+  readonly functions: readonly string[];
+  readonly limits: readonly { readonly feature: string }[];
+  readonly artifacts: readonly { readonly name: string }[];
+};
+
+/** A portable release has a portable build and a limit for each function it calls; a managed-only one has neither. */
+function isPortableAsSaid({ export: rule, functions, limits, artifacts }: Exported): boolean {
+  const hasBuild = artifacts.some((artifact) => artifact.name === 'portable');
+  if (rule === 'managed-only') return !hasBuild && limits.length === 0;
+  return hasBuild && functions.every((id) => limits.some((limit) => limit.feature === id));
+}
+
 const manifestSchema = z
   .strictObject({
     v: z.literal(1),
@@ -80,25 +110,29 @@ const manifestSchema = z
     /** the capability slots the customer fills with a connection of their own */
     capabilities: setOf(z.enum(NEED_IDS), itself),
     /** the company's own functions it calls, each a right of its own */
-    functions: setOf(name, itself),
+    functions: setOf(feature, itself),
     resources: z.strictObject({ millicpus: whole, memoryMb: whole, scratchMb: whole, stages: whole }) satisfies z.ZodType<Resources>,
     triggers: setOf(z.enum(TRIGGERS), itself),
     destinations: setOf(z.enum(DESTINATIONS), itself),
     /** whether a person approves each delivery, or activating the product is their one approval */
     approval: z.enum(['none', 'each-delivery']),
     export: z.enum(['managed-only', 'portable']),
+    /** what the portable build cannot do, each with its reason: said before it is taken, and what the copy answers when asked */
+    limits: setOf(z.strictObject({ feature, state: z.literal('unavailable'), why: z.enum(LIMIT_REASONS) }), (limit) => limit.feature),
     artifacts: setOf(z.strictObject({ name, sha256: z.string().regex(HEX_64), bytes: whole }), (artifact) => artifact.name),
-    /** the public key its signature is checked with, in hex, as the agent's keys are named */
-    signer: z.string().regex(HEX_64),
+    /** the public key its signature is checked with, in hex, as the agent's keys are named; or that nobody signed it */
+    signer: z.union([z.literal('unsigned'), z.string().regex(HEX_64)]),
     /** the releases whose settings and state this one can take over */
     migratesFrom: setOf(releaseNumber, itself),
     /** the release put back when this one fails, or null when that one could not read what this one wrote */
     rollback: releaseNumber.nullable(),
   })
   .refine((manifest) => [manifest.settings, manifest.engines, manifest.triggers, manifest.destinations, manifest.artifacts].every((list) => list.length > 0))
+  .refine(isPortableAsSaid)
   .refine(({ version: own, rollback, migratesFrom }) => [rollback ?? 0, ...migratesFrom].every((earlier) => earlier < own));
 
 export type Manifest = z.output<typeof manifestSchema>;
+export type Limit = Manifest['limits'][number];
 
 /** The manifest a document holds, or null when it is not exactly a version 1 manifest. */
 export function readManifest(document: unknown): Manifest | null {
