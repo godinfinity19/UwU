@@ -1,5 +1,6 @@
 import type { BuildState, EngineId } from '@/lib/engines/registry';
 import type { WorkflowDefinition } from '@/lib/engines/port';
+import type { TierId } from '@/lib/entitlements/tiers';
 
 /**
  * ── The workflow template catalogue ────────────────────────────────────────
@@ -41,15 +42,20 @@ export type TemplateEntry = {
   readonly engines: readonly EngineId[];
   /** provider families the customer will be asked to connect, for the permissions prompt */
   readonly needs: readonly NeedId[];
+  /**
+   * the owner's rank for it, which sets the units it holds of a package (ADR-185); `undecided` until he gives one, and
+   * then no package takes it, so nothing is sold at a rank nobody set
+   */
+  readonly tier: TierId | 'undecided';
 };
 
 export const TEMPLATE_REGISTRY = {
-  'lead-capture': { id: 'lead-capture', version: 1, state: 'soon', category: 'sales', engines: ['n8n'], needs: ['forms', 'sheets', 'messaging'] },
-  'order-confirmation': { id: 'order-confirmation', version: 1, state: 'soon', category: 'operations', engines: ['n8n'], needs: ['store', 'messaging'] },
-  'daily-report': { id: 'daily-report', version: 1, state: 'soon', category: 'reporting', engines: ['n8n'], needs: ['sheets', 'email'] },
-  'appointment-reminders': { id: 'appointment-reminders', version: 1, state: 'soon', category: 'operations', engines: ['n8n'], needs: ['calendar', 'messaging'] },
-  'content-repost': { id: 'content-repost', version: 1, state: 'soon', category: 'content', engines: ['n8n'], needs: ['video', 'social'] },
-  'support-triage': { id: 'support-triage', version: 1, state: 'soon', category: 'support', engines: ['n8n'], needs: ['inbox', 'ai'] },
+  'lead-capture': { id: 'lead-capture', version: 1, state: 'soon', category: 'sales', engines: ['n8n'], needs: ['forms', 'sheets', 'messaging'], tier: 'undecided' },
+  'order-confirmation': { id: 'order-confirmation', version: 1, state: 'soon', category: 'operations', engines: ['n8n'], needs: ['store', 'messaging'], tier: 'undecided' },
+  'daily-report': { id: 'daily-report', version: 1, state: 'soon', category: 'reporting', engines: ['n8n'], needs: ['sheets', 'email'], tier: 'undecided' },
+  'appointment-reminders': { id: 'appointment-reminders', version: 1, state: 'soon', category: 'operations', engines: ['n8n'], needs: ['calendar', 'messaging'], tier: 'undecided' },
+  'content-repost': { id: 'content-repost', version: 1, state: 'soon', category: 'content', engines: ['n8n'], needs: ['video', 'social'], tier: 'undecided' },
+  'support-triage': { id: 'support-triage', version: 1, state: 'soon', category: 'support', engines: ['n8n'], needs: ['inbox', 'ai'], tier: 'undecided' },
 } as const satisfies Record<TemplateId, TemplateEntry>;
 
 type TemplateState<K extends TemplateId> = (typeof TEMPLATE_REGISTRY)[K]['state'];
@@ -73,6 +79,16 @@ const ENTRIES: Record<TemplateId, TemplateEntry> = TEMPLATE_REGISTRY;
 
 export function templateState(id: TemplateId): BuildState {
   return ENTRIES[id].state;
+}
+
+/** The tiers the owner has decided, the one ranking admission reads: a workflow he has not ranked is missing from it. */
+export function decidedTiers(entries: Readonly<Record<TemplateId, Pick<TemplateEntry, 'tier'>>> = ENTRIES): ReadonlyMap<TemplateId, TierId> {
+  return new Map(
+    TEMPLATE_ORDER.flatMap((id): [TemplateId, TierId][] => {
+      const { tier } = entries[id];
+      return tier === 'undecided' ? [] : [[id, tier]];
+    }),
+  );
 }
 
 export function isTemplateId(value: string): value is TemplateId {

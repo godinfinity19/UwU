@@ -27,6 +27,7 @@ export type ServerTroubleSite =
   | 'engine-model.words'
   | 'entitlements.ledger'
   | 'entitlements.foreign'
+  | 'entitlements.installs'
   | 'ops.hosting'
   | 'ops.agent'
   | 'ops.start'

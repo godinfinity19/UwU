@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
 
@@ -15,7 +15,8 @@ import { rightsFor } from './grants';
  * them (ADR-184): a change or a revoke that names a grant another organisation was granted is refused, and a grant whose
  * id another organisation's events already name is recorded and reported, both as misrouted; and an organisation's
  * rights are folded from its own events in the order they were recorded, at most `MOST_EVENTS` of them, with any row
- * that does not parse failing the whole read, because a skipped revoke would leave a right standing.
+ * that does not parse failing the whole read, because a skipped revoke would leave a right standing. A grant from the
+ * test source is recorded only where a deliberate setting allows it (W-222 (c)), so a build that is sold gives none.
  */
 
 const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase, troubles: [] as unknown[][] }));
@@ -54,7 +55,10 @@ beforeEach(() => {
   state.db = fakeDatabase();
   state.db.unique = { grant_events: ['key'] };
   state.troubles = [];
+  vi.stubEnv('ALLOW_TEST_GRANTS', '1');
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe('recording a grant event', () => {
   it('writes it as a row of its own organisation, the rest of the event its body', async () => {
@@ -186,6 +190,22 @@ describe('recording a grant event', () => {
   });
 });
 
+describe('a grant from the test source, in a build that is sold', () => {
+  it.each([undefined, '', '0', 'true', 'yes'])('is refused while the setting is %j, and nothing is asked or written', async (value) => {
+    vi.stubEnv('ALLOW_TEST_GRANTS', value);
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(await recordGrant(granted)).toEqual({ kind: 'refused', why: 'test-source' });
+    expect(state.db.queries).toEqual([]);
+    expect(log.mock.calls).toEqual([[expect.stringContaining('evt-1')]]);
+    log.mockRestore();
+  });
+
+  it('can still be ended: a revoke is recorded whatever the setting', async () => {
+    vi.stubEnv('ALLOW_TEST_GRANTS', undefined);
+    expect(await recordGrant(refund)).toEqual({ kind: 'recorded' });
+  });
+});
+
 describe('reading an organisation’s rights', () => {
   it('folds its own events in the order they were recorded, and never another organisation’s', async () => {
     state.db.tables.grant_events = [
@@ -231,5 +251,14 @@ describe('reading an organisation’s rights', () => {
   it('says the ledger is unread when the database does not answer', async () => {
     state.db.failures['grant_events:select'] = { code: '08006', message: 'connection failure' };
     expect(await ledgerOf(ORG)).toEqual({ ok: false, why: 'unread' });
+  });
+
+  it.each(['42P01', 'PGRST205'])('says apart that the record is not on this database yet (%s), in one line of the server’s log', async (code) => {
+    const line = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    state.db.failures['grant_events:select'] = { code, message: 'not in the schema cache' };
+    expect(await ledgerOf(ORG)).toEqual({ ok: false, why: 'absent' });
+    expect(line).toHaveBeenCalledTimes(1);
+    expect(state.troubles).toEqual([]);
+    line.mockRestore();
   });
 });

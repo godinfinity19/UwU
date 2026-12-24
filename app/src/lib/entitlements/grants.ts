@@ -12,7 +12,7 @@ import { rankOf, type TierId } from './tiers';
  * grant another organisation holds is refused and recorded, never applied to either.
  */
 
-/** Where a grant came from. Only the test adapter exists; a paid source joins after the owner settles the model. */
+/** Where a grant came from. Only the test source exists, and only where a setting allows it; a paid one joins with its adapter. */
 export type GrantSource = 'test';
 export const REVOKE_REASONS = ['refund', 'chargeback', 'withdrawn'] as const;
 export type RevokeReason = (typeof REVOKE_REASONS)[number];
@@ -253,10 +253,16 @@ export function foldGrants(events: readonly GrantEvent[]): Ledger {
   return fold;
 }
 
+/** The grants of `org` in force at `now`, neither revoked nor ended, in the order they were granted. */
+export function grantsInForce(ledger: Ledger, org: string, now: number): Grant[] {
+  return [...ledger.grants.values()].filter(
+    (grant) => grant.org === org && grant.revoked === null && (grant.endsAt === null || now < grant.endsAt),
+  );
+}
+
 /** The grants that give `org` the use of `product` at `now`, in the order they were granted. */
 export function rightsFor(ledger: Ledger, org: string, product: TemplateId, now: number): Rights {
-  const through = [...ledger.grants.values()]
-    .filter((grant) => grant.org === org && grant.revoked === null && (grant.endsAt === null || now < grant.endsAt))
+  const through = grantsInForce(ledger, org, now)
     .filter((grant) => termsAt(grant, now).products.includes(product))
     .map((grant) => grant.id);
   return { has: through.length > 0, through };

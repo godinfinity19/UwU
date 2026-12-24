@@ -1302,6 +1302,58 @@ describe('the owner’s check after 0051, a person’s moves are a person’s (A
   }, 60_000)
 })
 
+describe('the owner’s check after 0052, what an organization has installed (W-222)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0052.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const CLOSED = '0052 product installs, closed to clients'
+  const ONCE = "each write takes the organization's next version, once"
+  const HOLDS = 'an install holds whole units under a tier, or none'
+  const GOES = 'the installs go with their organization'
+  const RACE = 'a decision made before another write is refused'
+  const AS_OWNER = 'both doors run as their owner'
+  const DOORS = 'the server reads, and writes through the doors alone'
+  const applied = { [CLOSED]: true, [ONCE]: true, [HOLDS]: true, [GOES]: true, [RACE]: true, [AS_OWNER]: true, [DOORS]: true }
+  const missing = (...columns: string[]) => ({ ...applied, ...Object.fromEntries(columns.map((column) => [column, false])) })
+  const installWithout = (line: string): string => {
+    const body = /create or replace function public\.product_install\([\s\S]*?\n\$\$;/.exec(readMigration('0052_product_installs.sql'))?.[0] ?? ''
+    return body.includes(line) ? body.replace(line, '') : ''
+  }
+
+  it('reads true in every column once 0052 has run', async () => {
+    expect(await verdictOf(async () => undefined)).toEqual(applied)
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0052 has run', async () => {
+    expect(await verdictOf(async () => undefined, '0051_ops_asks.sql')).toEqual(missing(...Object.keys(applied)))
+    expect(await verdictOf(async () => undefined, '0031_covers.sql')).toEqual(missing(...Object.keys(applied)))
+  }, 120_000)
+
+  it.each([
+    ['alter table public.product_installs disable row level security', [CLOSED]],
+    ['grant select on public.product_installs to authenticated', [CLOSED]],
+    ['grant select (product) on public.product_installs to anon', [CLOSED]],
+    ['alter table public.product_installs drop constraint product_installs_version', [ONCE]],
+    ['alter table public.product_installs drop constraint product_installs_holding', [HOLDS]],
+    ['alter table public.product_installs drop constraint product_installs_org_id_fkey', [GOES]],
+    [installWithout('for no key update'), [RACE]],
+    [installWithout('if p_seen is distinct from v_version then\n    return \'stale\';\n  end if;'), [RACE]],
+    ['alter function public.product_uninstall(uuid, uuid) security invoker', [AS_OWNER]],
+    ['grant insert on public.product_installs to service_role', [DOORS]],
+    ['revoke select on public.product_installs from service_role', [DOORS]],
+    ['grant execute on function public.product_uninstall(uuid, uuid) to authenticated', [DOORS]],
+    ['revoke execute on function public.product_install(uuid, uuid, bigint, text, text, text, integer) from service_role', [DOORS]],
+  ])('names what is not so after: %.90s', async (statement, columns) => {
+    expect(statement).not.toBe('')
+    expect(await verdictOf((db) => db.exec(statement))).toEqual(missing(...columns))
+  }, 60_000)
+})
+
 describe('every owner’s check', () => {
   // production holds 0031 and below; a migration whose check was never written was never asked of the owner either (ME-312)
   it('is there for each migration production does not hold yet', () => {
