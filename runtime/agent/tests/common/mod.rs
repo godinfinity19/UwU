@@ -6,6 +6,7 @@
 pub mod issued;
 pub mod machine;
 pub mod program;
+pub mod server;
 
 use std::io::Read;
 

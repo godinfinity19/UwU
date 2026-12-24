@@ -1,0 +1,186 @@
+//! A managed server in memory but for its disk: the program on it, its machine and the product it asks. The crypto is
+//! real, and the machine goes down wherever a test says.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::io;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::Path;
+use std::rc::Rc;
+
+use uwu_agent::{
+    Action, Answer, Ask, Component, Ended, Envelope, Generation, Host, Manifest, Prepared, Product, Program, Sequence,
+    Turn, Unheard,
+};
+
+use super::issued::{enrollment, issue, manifest, signer_hex, stack, Issued};
+use super::machine::{Disk, Machine};
+use super::{release, NOW};
+
+pub const BOTH: [Component; 2] = [Component::Engine, Component::Media];
+
+/// The product's side of the door: the newest release of the host's generation while nobody reported it, and each
+/// release's first report.
+#[derive(Default)]
+pub struct Office {
+    pub generation: u64,
+    pub newest: Option<(u64, Issued)>,
+    pub reports: BTreeMap<u64, Ended>,
+    pub turned_away: bool,
+    /// The asks that arrive and whose answers are lost, by their names.
+    pub lost: Vec<&'static str>,
+    pub asked: Vec<String>,
+}
+
+#[derive(Clone)]
+pub struct Door(pub Rc<RefCell<Office>>);
+
+impl Product for Door {
+    fn ask(&mut self, ask: Ask<'_>) -> Result<Answer, Unheard> {
+        let mut office = self.0.borrow_mut();
+        let name = match ask {
+            Ask::Enroll { .. } => "enroll",
+            Ask::Standing => "standing",
+            Ask::Newest => "newest",
+            Ask::Report { .. } => "report",
+        };
+        office.asked.push(name.to_owned());
+        if office.turned_away {
+            return Ok(Answer::Refused);
+        }
+        if let Ask::Report {
+            release: Sequence(sequence),
+            ended,
+        } = ask
+        {
+            office.reports.entry(sequence).or_insert(ended);
+        }
+        if let Some(at) = office.lost.iter().position(|lost| *lost == name) {
+            office.lost.remove(at);
+            return Err(Unheard::Silent);
+        }
+        let generation = Generation(office.generation);
+        let unreported = office
+            .newest
+            .as_ref()
+            .filter(|(sequence, _)| name == "newest" && !office.reports.contains_key(sequence));
+        Ok(match unreported {
+            Some((_, issued)) => Answer::Release(
+                generation,
+                Envelope {
+                    manifest: issued.manifest.clone(),
+                    signature: issued.signature.clone(),
+                    artifact: issued.artifact.clone(),
+                },
+            ),
+            None => Answer::Held(generation),
+        })
+    }
+}
+
+/// The machine the program works on, which outlives the program.
+#[derive(Clone)]
+pub struct Shared(Rc<RefCell<Machine>>);
+
+impl Host for Shared {
+    fn now_ms(&self) -> u64 {
+        self.0.borrow().now_ms()
+    }
+
+    fn run(&mut self, action: Action, artifact: &Path) -> io::Result<()> {
+        self.0.borrow_mut().run(action, artifact)
+    }
+
+    fn is_healthy(&mut self) -> bool {
+        self.0.borrow_mut().is_healthy()
+    }
+}
+
+/// A managed server: its disk, its machine and the product it asks.
+pub struct Server {
+    pub disk: Disk,
+    pub machine: Rc<RefCell<Machine>>,
+    pub office: Rc<RefCell<Office>>,
+    pub prepared: String,
+    pub said: Vec<String>,
+}
+
+impl Server {
+    pub fn new() -> Self {
+        Server::prepared_with(&enrollment(Some(&signer_hex())))
+    }
+
+    pub fn prepared_with(prepared: &str) -> Self {
+        Server {
+            disk: Disk::new(),
+            machine: Rc::new(RefCell::new(Machine::new())),
+            office: Rc::new(RefCell::new(Office {
+                generation: 3,
+                ..Office::default()
+            })),
+            prepared: prepared.to_owned(),
+            said: Vec::new(),
+        }
+    }
+
+    /// Release number `sequence`, issued with images of `version`, going back to the release `back`.
+    pub fn issue(&self, sequence: u64, version: char, back: Option<u64>) {
+        let artifact = stack(version, &BOTH);
+        let back = back.map(|sequence| release(&format!("2026.12.24-{sequence}")));
+        self.offer(&manifest(sequence, back, &artifact), &artifact);
+    }
+
+    pub fn offer(&self, manifest: &Manifest, artifact: &[u8]) {
+        self.office.borrow_mut().newest = Some((manifest.sequence.0, issue(manifest, artifact)));
+    }
+
+    pub fn program<W: io::Write>(&self, out: W) -> Program<Door, Shared, W> {
+        let prepared = Prepared::read(self.prepared.as_bytes()).unwrap_or_else(|_| panic!("not prepared"));
+        let (door, host) = (Door(self.office.clone()), Shared(self.machine.clone()));
+        Program::new(prepared, door, self.disk.open(), host, out)
+    }
+
+    /// One start of the agent, for as many turns; false when the host went down under it.
+    pub fn run(&mut self, turns: usize) -> bool {
+        let mut lines = Vec::new();
+        let run = catch_unwind(AssertUnwindSafe(|| {
+            let mut program = self.program(&mut lines);
+            for _ in 0..turns {
+                if program.turn(|| NOW).unwrap_or_else(|e| panic!("{e}")) == Turn::TurnedAway {
+                    break;
+                }
+            }
+        }));
+        self.said
+            .extend(String::from_utf8_lossy(&lines).lines().map(str::to_owned));
+        run.is_ok()
+    }
+
+    /// The agent started again, as its service manager does, until it stood through a whole start.
+    pub fn run_until_it_stands(&mut self, turns: usize) {
+        for _ in 0..40 {
+            if self.run(turns) {
+                return;
+            }
+        }
+        panic!("the agent never stood: {:?}", self.machine.borrow().asked);
+    }
+
+    pub fn reports(&self) -> Vec<(u64, Ended)> {
+        self.office.borrow().reports.clone().into_iter().collect()
+    }
+
+    pub fn runs(&self, version: char) -> bool {
+        let machine = self.machine.borrow();
+        BOTH.iter()
+            .all(|c| machine.runs(*c) == Some(&stack(version, &BOTH)[..]))
+    }
+
+    pub fn asked_of_the_machine(&self) -> usize {
+        self.machine.borrow().asked.len()
+    }
+
+    pub fn said(&self, what: &str) -> usize {
+        self.said.iter().filter(|line| line.contains(what)).count()
+    }
+}
