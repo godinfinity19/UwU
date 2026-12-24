@@ -3313,7 +3313,7 @@
         -1400
       ],
       "parameters": {
-        "content": "### The file checked\nIts size and length must be what YouTube says of the video on the channel, or the run stops.",
+        "content": "### The file checked\nThe original byte size must match, or the duration must be within one second of YouTube’s. Otherwise the run stops.",
         "height": 600,
         "width": 760,
         "color": 6
@@ -3363,8 +3363,8 @@
         "responseMode": "onReceived",
         "limitWaitTime": true,
         "limitType": "afterTimeInterval",
-        "resumeAmount": 15,
-        "resumeUnit": "minutes",
+        "resumeAmount": 2,
+        "resumeUnit": "hours",
         "options": {
           "webhookSuffix": "receive"
         }
@@ -3420,7 +3420,7 @@
         -1000
       ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'Check the file got no answer within 15 minutes' }}"
+        "errorMessage": "={{ $json.body?.error ?? 'Check the file got no answer within 2 hours' }}"
       }
     },
     {

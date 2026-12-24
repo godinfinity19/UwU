@@ -1,11 +1,14 @@
 """Is the file a run was handed the video its owner put up on YouTube (ADR-173, plan section 5.3)?
 
-Before the run started, YouTube told the control plane, with the channel's own sign-in, what file its owner put up:
-its size in bytes and its length, either of which it may not have had, but never neither (`lib/youtube/ownership.ts`).
-The run carries those two numbers (`owner`), and the file that came in is held to them. The very size is the
-original file (`original`). A file of another size whose length is within a second of it is a copy of the same
-video, as YouTube Studio's download or a new export gives one (`duration`). Anything else is another video, and
-the run stops at `file-does-not-match`, with both sets of numbers in the run's log and never on a screen.
+Before the run started, the control plane asked YouTube, with the channel's own sign-in, about the video's file: its
+size in bytes and its length, either of which may be missing, but never both (`lib/youtube/ownership.ts`). For the
+length it prefers the file's own (`fileDetails.durationMs`), and where YouTube gives none it falls back to the one
+listed for the video (`contentDetails.duration`, whole seconds). The run's `owner` carries the same two
+measurements either way, not where the length was read, and the file that came in is held to them. The very size is
+the original file (`original`). A file of another size whose length is no more than 1000 ms from the record's is a
+copy of the same video, as YouTube Studio's download or a new export gives one (`duration`). Anything else is
+another video, and the run stops at `file-does-not-match`, with both sets of numbers in the run's log and never on a
+screen.
 
 The size is compared first, so the owner's very file is known without a tool reading it.
 """
@@ -27,7 +30,8 @@ Match = Literal['original', 'duration']
 
 @dataclass(frozen=True)
 class Owned:
-    """What YouTube said of the owner's file: its size and its length, each when it had one."""
+    """The run's two measurements of the owner's file, each None where there was none: its size, and its length,
+    which the control plane takes from `fileDetails.durationMs` first and from `contentDetails.duration` otherwise."""
 
     size_bytes: int | None
     duration_ms: int | None

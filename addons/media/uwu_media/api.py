@@ -14,7 +14,9 @@
                                          a chunk was heard as, `heard-<n>`, a JSON object (ADR-173)
     POST /v1/intake/<id>?offset=&total=  one stretch of a run's owner file, the body the bytes themselves (ADR-173)
     GET  /v1/intake/<id>                 how much of it has come in: where an upload that was cut goes on
-    POST /v1/intake/<id>/wait            the wait its workflow waits at, woken once the file is whole
+    POST /v1/intake/<id>/wait            the wait its workflow waits at, woken once the file is whole, or with the run's
+                                         end when the run ends before that; a run that is over takes neither this nor a
+                                         stretch: both are answered 409 {"error":"ended"}, and nothing of them is kept
 
 What this service answers is JSON, but for the files of the two GET addresses before the last, and a body is read
 only up to its limit: a file handed up to HANDED_MAX_BYTES, any other body up to MAX_BODY_BYTES. Without the shared key, every GET
@@ -42,8 +44,8 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import parse_qs, urlsplit
 
-from .engine import KEY_HEADER
-from .intake import STRETCH_MAX_BYTES, Intake
+from .engine import KEY_HEADER, is_waiting_address
+from .intake import STEP, STRETCH_MAX_BYTES, Intake, out_of_time
 from .runs import HANDED_MAX_BYTES, Refused, Runs
 
 MAX_BODY_BYTES = 64 * 1024
@@ -257,7 +259,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _stretch(self, run_id: str, query: str) -> None:
         """Take one stretch of a run's owner file (`Intake.receive`): its place and the file's size in the query, said
-        once each as whole numbers, and its bytes read from the request as they come, never held whole."""
+        once each as whole numbers, and its bytes read from the request as they come, never held whole. The run is
+        looked up once, before the first byte; whether it has ended is asked of it again once the last one is in."""
         asked = parse_qs(query, keep_blank_values=True)
         offset, total = asked.get('offset', []), asked.get('total', [])
         length = self.headers.get('content-length', '')
@@ -272,17 +275,33 @@ class Handler(BaseHTTPRequestHandler):
             self._answer(400, {'error': 'bad-request'})
             return
         assert self.server.intake is not None
+        ended = self.server.runs.file_end_check(run_id)
         try:
-            received = self.server.intake.receive(run_id, int(offset[0]), int(total[0]), self.rfile.read, int(length))
+            received = self.server.intake.receive(run_id, int(offset[0]), int(total[0]), self.rfile.read, int(length), ended=ended)
         except Refused as refusal:
             self._answer(REFUSALS.get(refusal.code, 400), {'error': refusal.code})
             return
         self._answer(200, received.answer())
 
     def _wait_for_file(self, run_id: str, body: object) -> tuple[int, dict[str, object]]:
+        """Have the whole file wake the workflow at its wait (`Intake.wait`), and the run's own end too, should the run
+        end before the file is whole (`Runs.note_file_wait`).
+
+        A run that is over, or known here with its file out of time, is refused as `ended` with nothing kept: nothing
+        would wake that wait, or only a run that has given up on the file. An id nobody knows waits as it always did."""
         assert self.server.intake is not None
-        asked = body if isinstance(body, dict) else {}
-        received = self.server.intake.wait(run_id, asked.get('resumeUrl'))
+        intake, runs = self.server.intake, self.server.runs
+        address = body.get('resumeUrl') if isinstance(body, dict) else None
+        ended = runs.file_end_check(run_id)
+        if is_waiting_address(address) and (ended() or (runs.knows(run_id) and out_of_time(intake.patience(run_id)))):
+            raise Refused('ended')
+        received = intake.wait(run_id, address)  # it refuses an address that is not the engine's
+        if not runs.note_file_wait(run_id, STEP, address) and ended():
+            # The run ended while its wait was being kept, as one that fails at its start does while its workflow asks:
+            # its end no longer looks there. What was kept for the wait alone goes; a file with bytes goes with its run.
+            if received is None:
+                intake.let_go(run_id)
+            raise Refused('ended')
         return 200, {'runId': run_id, 'waiting': True, **(received.answer() if received else {})}
 
     def _start(self, body: object) -> tuple[int, dict[str, object]]:

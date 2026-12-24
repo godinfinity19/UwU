@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import type { OwnerRecord } from '@/lib/youtube/ownership';
+
 import { buildRunRequest, formatOf, MAX_REQUEST_DESTINATIONS, readRunRequest, type RunRequest } from './request';
 
 const PAGE = 'a0000000-0000-4000-8000-000000000001';
@@ -76,6 +78,41 @@ describe('a stories run’s request (StoryX)', () => {
   it('reads a request kept before stories existed as a clips run, and builds a clips request without a format', () => {
     expect(formatOf(request())).toBe('clips');
     expect(Object.keys(buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: null, quality: 'max', count: 3, destinations: [] }))).not.toContain('format');
+  });
+});
+
+describe('the owner record a YouTube run keeps (ADR-173)', () => {
+  const owner: OwnerRecord = {
+    videoId: 'dQw4w9WgXcQ',
+    channelId: 'UC' + 'a'.repeat(22),
+    fileName: 'talk.mp4',
+    fileSizeBytes: 557_527_145,
+    durationMs: 2_777_000,
+    publishedAt: '2026-12-01T10:00:00.000Z',
+    privacyStatus: 'public',
+  };
+  const build = (record: OwnerRecord): RunRequest => buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: null, quality: 'max', count: 3, destinations: [], owner: record });
+  const storedAndRead = (record: OwnerRecord): OwnerRecord | undefined => readRunRequest(JSON.parse(JSON.stringify(build(record))))?.owner;
+
+  it.each(['fileDetails', 'contentDetails'] as const)('keeps a length read from %s with its source', (durationSource) => {
+    expect(storedAndRead({ ...owner, durationSource })).toStrictEqual({ ...owner, durationSource });
+  });
+
+  it('keeps an explicit null source beside no length', () => {
+    const sizeOnly: OwnerRecord = { ...owner, durationMs: null, durationSource: null };
+    expect(storedAndRead(sizeOnly)).toStrictEqual(sizeOnly);
+  });
+
+  it('reads a record kept before sources were named as it was stored: no source invented, its zeros included', () => {
+    for (const old of [owner, { ...owner, durationMs: null }, { ...owner, fileSizeBytes: 0, durationMs: 0 }]) {
+      const read = storedAndRead(old);
+      expect(read).toStrictEqual(old);
+      expect(read).not.toHaveProperty('durationSource');
+    }
+  });
+
+  it('reads no request whose owner record names a source nobody writes', () => {
+    expect(readRunRequest({ ...build(owner), owner: { ...owner, durationSource: 'playlist' } })).toBeNull();
   });
 });
 

@@ -11,12 +11,14 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
+from tests.door import declared
+from tests.run_lifetime import ClosingRuns, release
 from uwu_media import runs as runs_module
 from uwu_media.api import Server
 from uwu_media.engine import KEY_HEADER, ResumeError, is_waiting_address, resume_target
 from uwu_media.progress import Stage
 from uwu_media.reporting import EventLog
-from uwu_media.runs import Failed, Refused, Run, Runs, Work
+from uwu_media.runs import Failed, Refused, Run, Work
 from uwu_media.steps import MOST_TRIES, Steps
 
 ENGINE = 'http://n8n:5678'
@@ -81,19 +83,6 @@ def opening(run_id: str = '41', stepped: object = True) -> dict[str, object]:
                                      'resumeUrl': waiting(run_id)}, 'input': {}, 'stepped': stepped}
 
 
-def release(runs: Runs, *run_ids: str) -> None:
-    """Let a test's stepped runs go and wait for their ends: a run left at its gate would hold its thread for
-    GATE_SECONDS, and one still ending would write into a folder being removed."""
-    for run_id in run_ids:
-        try:
-            runs.abandon(run_id)
-        except Refused:
-            continue
-        deadline = time.monotonic() + 5
-        while (runs.view(run_id) or {}).get('status') not in runs_module.FINISHED and time.monotonic() < deadline:
-            time.sleep(0.01)
-
-
 class SteppedRunsTest(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
@@ -108,7 +97,7 @@ class SteppedRunsTest(unittest.TestCase):
         self.addCleanup(release, self.runs, '41', '42', '77')
         self.addCleanup(self.kind.hold.set)  # first: a held stage ends before its run is let go
 
-    def service(self) -> Runs:
+    def service(self) -> ClosingRuns:
         log = EventLog(self.home)
 
         def wake(run: Run, body: dict[str, object]) -> None:
@@ -121,7 +110,7 @@ class SteppedRunsTest(unittest.TestCase):
                 self.ended.append(run)
                 self.turn.notify_all()
 
-        return Runs(self.home, {'three': self.kind}, lambda run: log.write(run.id, run.event()), ended, wake=wake)
+        return ClosingRuns(self.home, {'three': self.kind}, lambda run: log.write(run.id, run.event()), ended, wake=wake)
 
     def woken_at(self, count: int) -> list[str | None]:
         with self.turn:
@@ -452,6 +441,7 @@ class SteppedRunsTest(unittest.TestCase):
         self.assertEqual((about['stepped'], about['resumeStep'], about['resumeUrl']), (True, 'render', waiting('77', 2)))
 
         restarted = self.service()
+        self.addCleanup(release, restarted, '77')  # it closes the run on its own, whatever the service it replaced does
         self.assertEqual(restarted.recover(), 1)
         ended = self.finish()
         self.assertEqual((ended.id, ended.status, ended.error), ('77', 'failed', 'render: interrupted'))
@@ -530,7 +520,7 @@ class StepAddressesTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.kind = Three()
         self.kind.hold.clear()
-        runs = Runs(Path(folder.name), {'three': self.kind}, lambda run: None, lambda run: None)
+        runs = ClosingRuns(Path(folder.name), {'three': self.kind}, lambda run: None, lambda run: None)
         runs.start()
         self.addCleanup(release, runs, '41')
         self.addCleanup(self.kind.hold.set)
@@ -540,10 +530,8 @@ class StepAddressesTest(unittest.TestCase):
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = f'http://127.0.0.1:{self.server.server_address[1]}'
 
-    def call(self, path: str, body: object, key: str | None = KEY) -> tuple[int, dict]:
-        request = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), method='POST')
-        if key is not None:
-            request.add_header(KEY_HEADER, key)
+    def call(self, path: str, body: object) -> tuple[int, dict]:
+        request = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), headers={KEY_HEADER: KEY}, method='POST')
         try:
             with urllib.request.urlopen(request, timeout=5) as answer:
                 return answer.status, json.loads(answer.read())
@@ -560,7 +548,7 @@ class StepAddressesTest(unittest.TestCase):
         self.assertEqual(self.call('/v1/runs/41/steps/render', {'resumeUrl': 'https://elsewhere.example/steal'}), (400, {'error': 'bad-request'}))
         self.assertEqual(self.call('/v1/runs/41/steps/render', {}), (400, {'error': 'bad-request'}))
         self.assertEqual(self.call('/v1/runs/9/steps/fetch-info', {'resumeUrl': waiting('9')}), (404, {'error': 'not-found'}))
-        self.assertEqual(self.call('/v1/runs/41/steps/render', {'resumeUrl': waiting('41', 4)}, key=None), (401, {'error': 'unauthorized'}))
+        self.assertEqual(declared(self.server, '/v1/runs/41/steps/render', 60, key=None), (401, {'error': 'unauthorized'}))
 
     def test_a_step_names_its_try_and_whether_it_is_the_last(self) -> None:
         self.kind.refusals = [MAY_PASS]
@@ -604,7 +592,7 @@ class StepAddressesTest(unittest.TestCase):
         self.call('/v1/runs', opening())
         self.assertEqual(self.call('/v1/runs/41/abandon', {}), (200, {'runId': '41', 'abandoned': True}))
         self.assertEqual(self.call('/v1/runs/9/abandon', {}), (404, {'error': 'not-found'}))
-        self.assertEqual(self.call('/v1/runs/41/abandon', {}, key=None), (401, {'error': 'unauthorized'}))
+        self.assertEqual(declared(self.server, '/v1/runs/41/abandon', 2, key=None), (401, {'error': 'unauthorized'}))
 
 
 if __name__ == '__main__':

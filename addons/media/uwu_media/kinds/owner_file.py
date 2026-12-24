@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Mapping, Protocol, Sequence
 
 from ..clips import hear, local, media, verify, youtube
-from ..runs import Failed, Findings, Work
+from ..runs import Failed, Findings, Patience, UploadState, Work
 
 if TYPE_CHECKING:
     from .clips import Clip
@@ -33,6 +33,8 @@ class Files(Protocol):
     """Where a run's own file is kept until the run ends (`intake.Intake`)."""
 
     def file(self, run_id: str) -> Path | None: ...
+
+    def patience(self, run_id: str, at: float | None = None) -> UploadState: ...
 
     def let_go(self, run_id: str) -> None: ...
 
@@ -53,11 +55,14 @@ class OwnerFile:
 
     def receive(self) -> None:
         """The run's whole file, matched to the record YouTube gave its owner: Failed('bad-owner-record') without one,
-        Failed('no-file') when the file is not here, Failed('file-does-not-match') when it is another video."""
+        Failed('no-file') when the file is not here, Failed('file-does-not-match') when it is another video. In a
+        stepped run its gate waits for a file still coming in, and fails as `file-late` when it takes too long."""
         found = lambda: {'match': self._match, 'seconds': round(self._duration, 1), 'height': self._height}  # noqa: E731
-        with self._work.stage('receive', found):
+        files, run_id = self._files, self._work.folder.name
+        patience: Patience | None = (lambda at: files.patience(run_id, at)) if files is not None else None
+        with self._work.stage('receive', found, patience=patience):
             owned = verify.owned_of(self._work.given)
-            file = self._files.file(self._work.folder.name) if self._files is not None else None
+            file = files.file(run_id) if files is not None else None
             if file is None:
                 raise Failed('no-file')
             self._match = verify.check(file, owned, log=self._log)

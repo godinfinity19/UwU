@@ -44,6 +44,7 @@ const owned = (overrides: Partial<OwnedVideo> = {}): OwnedVideo => ({
   privacy: 'public',
   publishedAt: '2026-12-01T10:00:00.000Z',
   file: { name: 'episode-12.mp4', sizeBytes: 734_003_200, durationMs: 1_812_345 },
+  contentDurationMs: 1_812_000,
   ...overrides,
 });
 
@@ -64,6 +65,7 @@ describe('checkOwnership', () => {
       fileName: 'episode-12.mp4',
       fileSizeBytes: 734_003_200,
       durationMs: 1_812_345,
+      durationSource: 'fileDetails',
       publishedAt: '2026-12-01T10:00:00.000Z',
       privacyStatus: 'public',
     });

@@ -17,6 +17,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
 
 ### Fixed
+- **A run on its owner's file no longer gives up while the file is still being sent (`BUG-80` → `CL-264`; media service
+  0.15.0, ADR-173 amended; not installed, not deployed).** The `receive` gate now waits as long as the file may take
+  (7200 s from the first wait, 1800 s with no new byte) instead of the ordinary 600 s, a late file fails as `file-late`
+  and wakes the waiting workflow with the run's end, a run that is over refuses its stretches, and the workflow's
+  `File checked` wait is 2 hours. In production on 2026-12-23 at 01:31 UTC the run had ended `receive: abandoned` after
+  600.3 s with 285 of 388 MB sent, before any matching.
+- **A video whose owner file details carry no length is matched by its listed length (`BUG-81` → `CL-265`; not
+  deployed).** `fileDetails.durationMs` comes first, else `contentDetails.duration`; a zero is no measurement. The
+  production check is complete (2026-12-23 02:57 UTC): a listed 2777 s against the owner's 2776.131 s Studio file is
+  869 ms, inside the inclusive 1000 ms. The media service is handed the same two numbers as before.
+- **The owner-file tests no longer delete a run's folder while it is still writing (`BUG-82` → `CL-266`).**
+- **Three more ways the media tests failed by chance are gone, tests only (`BUG-85`…`BUG-87` → `CL-267`…`CL-269`).** The
+  test of a file's whole time moves the intake's clock instead of counting what fits in 1.8 real seconds; a request the
+  service refuses unread is sent without its body (`tests/door.py`); and the server check's test no longer needs 5 GiB
+  free on the machine it runs on.
+- **Not yet proven live:** one approved installation on the review server (media service 0.15.0 and the workflow),
+  then the dashboard Deploy, then a clips run from the owner's file that ends in playable clips, and its recording.
+  Customer zero stays on 0.14.0 until separately authorized; it takes the same two numbers, so the Deploy does not wait
+  for it, but an upload of more than ten minutes still fails there until then. Open: `BUG-83` (a whole file kept after a
+  restart cuts its run), `BUG-84` (a stretch sent again after a failed write is written wrongly), `W-211`, `W-208`, `W-278`, `W-279`.
+- **The reply draft to Google says what the code does at each stage** (`docs/plans/2026-12-20-youtube-google-package.md`,
+  not sent): the public title and picture read from YouTube, the hook and thumbnail every clips run makes, and the
+  status read after an upload (`ME-325`).
 - **A Deploy whose only fault is the known routes refusal reaches Smoke again (`INF-19`, still open; not run live).**
   "Deploy the Worker" now asks `app/scripts/deploy-verdict.mjs` about `cf:deploy`'s exit code and log. Exit 0 passes.
   Exit 1 passes with one `INF-19` warning only when the Worker was uploaded before the refusal, the log holds that

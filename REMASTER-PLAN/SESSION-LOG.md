@@ -17636,3 +17636,238 @@ entries:
     evidence: >-
       The final review's own run; Bash is blocked in the sessions that wrote the code.
 ```
+
+## 2026-12-23 · delegation worktree · run 261223-8587, the owner-file upload, two faults and a test race
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      In production on e5cd9b49 at 2026-12-23 01:31 UTC, review run ea7530bc-9a47-4342-8ab2-ee8a7102efdd on video
+      NCpd1aaZvQ0 passed the ownership check, then ended receive abandoned after 600.3 seconds with 285 of 388 MB sent,
+      and the next stretch was answered 409.
+    why: >-
+      The run never reached matching, so this failure says nothing about whether the file would have matched. The
+      recorded original is 557527145 bytes with no durationMs; the file being sent was a 387627658 byte, 2776.131
+      second Studio download.
+    evidence: >-
+      The incident facts in this run's cards; ISSUES CL-264.
+  - kind: decision
+    what: >-
+      The receive gate waits as long as the file may take (7200 seconds from the first wait, 1800 seconds with no new
+      byte) and /wait registers the address the run's end wakes. A late file fails as file-late.
+    why: >-
+      The workflow waits for the file before it asks for receive at all, so the ordinary 600 second gate measured the
+      upload, not a silent workflow, and the run's end woke nothing.
+    evidence: >-
+      T6 gave 409 out-of-order and receive abandoned before the change; T7 failed 8 of 10, T9 2 of 42; after it
+      ReceiveGateTest passes 16 of 16 and a slow upload of 1.172 seconds under a 0.4 second gate ended in 3 clips.
+  - kind: decision
+    what: >-
+      A video's length is now taken from fileDetails.durationMs first and from contentDetails.duration otherwise. Zero is
+      no measurement, the record keeps which source gave the length, and the media service gets the same two numbers.
+    why: >-
+      The owner's video had no precise length, so only the original file itself could have matched. An unchanged
+      transport lets a 0.14.0 server accept a newer dashboard.
+    evidence: >-
+      T3 failed 30 of 171 before the change, the 2777 second size-only case and the all-zero refusal among them.
+  - kind: measurement
+    what: >-
+      Production check at 2026-12-23 02:57 UTC. The organization-scoped channel_videos.seconds is 2777, the stored
+      request.owner confirms the connected channel, fileSizeBytes 557527145 and durationMs null, and the Studio file is
+      2776131 ms, so the 869 ms gap passes the existing inclusive 1000 ms.
+    why: >-
+      The 2777 is the stored contentDetails.duration from the channel listing, not a value a run read on the new code,
+      so it shows the data would pass and not that a run has passed.
+    evidence: >-
+      The leader's read, and T3 and T10; 2776 and 2778 seconds are neighbouring test values, not measurements.
+  - kind: decision
+    what: >-
+      Kept the inclusive 1000 ms and opened W-278 for YouTube's undocumented rounding direction.
+    why: >-
+      The videos resource, read 2026-12-23, says only that the listed duration might differ slightly, for example by 1
+      second. Widening the tolerance on one example would accept other videos' files.
+    evidence: >-
+      https://developers.google.com/youtube/data/reference/rest/v3/videos and ISSUES W-278.
+  - kind: decision
+    what: >-
+      The run keeps the single worker while it waits for its file, and freeing that turn is deferred.
+    why: >-
+      Releasing the turn changes the queue and the gates, which is more than this fix needs. The cost is that runs in
+      line wait behind an upload, and a queued run is classified late.
+    evidence: >-
+      ADR-173 amendment of 2026-12-23 and ISSUES W-211.
+  - kind: rejected
+    what: >-
+      Pushing each stretch's state into the run, parking the run while its file arrives, and uploading the whole file
+      before the run starts.
+    why: >-
+      The intake already owns the file's state and the gate can ask it; parking changes the queue and gates; uploading
+      first moves the upload out of the run that holds the owner record and its screens.
+    evidence: >-
+      ADR-173 amendment of 2026-12-23.
+  - kind: decision
+    what: >-
+      The test cleanup now abandons its runs and waits until each is closed before it removes their folder.
+    why: >-
+      A run's status says it has ended while its result, log and end mark are still being written, and Windows removes
+      no open file.
+    evidence: >-
+      T2's delayed-write runner gave 3 errors of 26 (WinError 32 on events.jsonl) before and 26 of 26 after, with 28
+      writes held 0.3 seconds.
+  - kind: mistake
+    what: >-
+      The YT-10 draft promised that a Studio copy would match by its length before a real video's duration had been
+      read and before the lane had completed one run.
+    why: >-
+      The owner's record turned out to have no precise length, so the promise was false until the fallback was added.
+      The later passing measurement does not undo that it came before its evidence.
+    evidence: >-
+      Commit 6b8e511e, docs/plans/2026-12-20-youtube-google-package.md; ISSUES ME-324.
+  - kind: measurement
+    what: >-
+      T13 on one tree (8c7e1d0d): npm run media:test three times, 684 tests, 4 skipped, 166.250, 155.244 and 155.563
+      seconds; app 2829 tests in 259 files, typecheck and lint exit 0; the delayed-write runner 26 of 26.
+    why: >-
+      Three separate media runs on one unchanged tree guard against a pass that only happens once, which the cleanup
+      race had made plausible.
+    evidence: >-
+      T13's evidence packet for this run.
+  - kind: deviation
+    what: >-
+      Nothing is installed or deployed, and no clips run from an owner's file has completed on the new code.
+    why: >-
+      Installation on the review server, the Deploy and the recording need the leader and the owner. Customer zero stays
+      on 0.14.0 until separately authorized.
+    evidence: >-
+      ISSUES PRD-58, CL-264 and the CHANGELOG entry of this run.
+```
+
+## 2026-12-23 · delegation worktree · run 261223-8587, the final review
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      A stretch whose write failed is written wrongly when it is sent again. After a failed fsync the file held
+      abcdabcdefgh for abcdefgh; after a failed note of the last stretch it held only efgh. Both were called complete.
+    why: >-
+      T6 had found the first half and called it outside its card, and no register held it. The page sends a stretch again
+      by itself after a server error, so a disk that fills during an upload is enough to reach it.
+    evidence: >-
+      A script over Intake.receive with os.fsync and then _keep made to fail once; ISSUES BUG-84.
+  - kind: rejected
+    what: >-
+      Fixing BUG-84 in this run.
+    why: >-
+      It is older than the run and outside its order, and cutting the file back before each append settles only the first
+      half. The second needs another order of writes and its own tests.
+    evidence: >-
+      The order's line 12, that the diff holds only what its lines need.
+  - kind: decision
+    what: >-
+      The register banner skips PRD-62 and ADR-210 as well, and offers PRD-63 and ADR-211.
+    why: >-
+      The finished page run 261222-d13a had taken both, and the banner written earlier in this run still offered them, so
+      the next session would have used each number twice.
+    evidence: >-
+      git grep of PRD-62 and ADR-210 in ef3626a4, that run's snapshot.
+  - kind: decision
+    what: >-
+      The reply to Google keeps its wording, and its checklist now names three requests to YouTube that it leaves out.
+    why: >-
+      The checklist said playlistItems served only the paused automation, but the Channel videos tab calls it too. How the
+      reply words this is for the owner and the leader, who send it.
+    evidence: >-
+      app/src/lib/automation/sources.ts, and video-facts.ts and video-picture.ts under lib/templates/content-repost.
+  - kind: decision
+    what: >-
+      Uploading the file before the run is opened was set aside because the start is answered from Open the run.
+    why: >-
+      The block above gives another reason, inferred from the name. The order's own is that a refusal would come only after
+      the whole upload, and that the page would ask about a run that does not exist yet.
+    evidence: >-
+      The order's third idea; the ADR-173 amendment of 2026-12-23, corrected in this review.
+  - kind: mistake
+    what: >-
+      This review saw an untrue sentence in the reply to Google and left a note beside it instead of correcting it, and
+      did not check the rest of its paragraph.
+    why: >-
+      The owner's first requirement is that the reply be correct, and only what it chooses to name is his to decide. The
+      reviewers after this one sent it back.
+    evidence: >-
+      ISSUES ME-325; docs/plans/2026-12-20-youtube-google-package.md, the endpoints paragraph.
+  - kind: decision
+    what: >-
+      The endpoints paragraph is corrected in four places, which reverses the entry above that kept its wording. It names
+      the title and picture reads, the hook and thumbnail made without being asked for, what channels.list is for, and
+      the status read after an upload.
+    why: >-
+      Each was read in the code. Whether to name playlistItems.list stays open, since the screencast does not show it.
+    evidence: >-
+      clips-actions.ts:248 and 250, history.tsx:294, recipe.hooks and recipe.thumbnails in n8n-workflow.json,
+      identity.ts:115, sign-in/youtube.ts:40 and channels/youtube.ts:77.
+  - kind: measurement
+    what: >-
+      A queued run its workflow let go is forgotten as let go by a restart, which then calls its dead file wait.
+    why: >-
+      The word is kept in memory only. Nothing waits for that call, so it costs time and a wrong reason, not a clip.
+    evidence: >-
+      A script over two Runs on one home, end_call None before the restart and the file wait after it; ISSUES W-279.
+```
+
+## 2026-12-23 · delegation worktree · run 261223-8587, the media tests that failed by chance
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      The run took three green runs as proof that the media tests could be trusted, after adding one that fails about 6%
+      of the time itself.
+    why: >-
+      Its order named one cause and looked no further. Such a test passes three runs in a row about 82% of the time. Its
+      new tests also repeated a lesson already written, that a body left unread resets the connection on Windows.
+    evidence: >-
+      The final reviewer's 31 failures of 480 runs; ISSUES ME-326 and CL-181.
+  - kind: decision
+    what: >-
+      Each cause is forced on the test instead of waited for, a slow disk, a body nobody reads and a full disk, and the
+      test has to stay green under it.
+    why: >-
+      160 runs on this machine's fast disk never failed the timing test, so a count of green runs measured the disk. With
+      every fsync half a second late it failed each time.
+    evidence: >-
+      The old test failed 3 of 3 with fsync 0.5, 1 and 2.2 seconds late, and the new one passed 3 of 3 and 160 of 160.
+  - kind: decision
+    what: >-
+      The timing test moves the intake's clock by hand, and its run waits behind another so its wait is kept before its
+      gate opens.
+    why: >-
+      The reviewer's version moved the clock too, but left two real seconds for that wait to arrive, and requests of up to
+      2.2 seconds had been measured.
+    evidence: >-
+      Three breakages of the service in scratch copies, one per rule the test holds, were each caught; ISSUES CL-267.
+  - kind: measurement
+    what: >-
+      The reviewer's detector listed 38 requests with a sent body unread, from 23 call chains, over the old tests, and
+      none over the new, with 4.9 GiB of free disk reported and no failure.
+    why: >-
+      The same detector over both trees shows that the requests went, and not that the detector stopped seeing them.
+    evidence: >-
+      unread.py over the staged tests and over this tree; ISSUES CL-268 and CL-269.
+  - kind: measurement
+    what: >-
+      npm run media:test passed three times in a row on the repaired tests, 684 tests and 4 skipped each, in 141.116,
+      141.251 and 147.022 seconds.
+    why: >-
+      The owner asked for it before the merge. It is the last check here and not the proof, which is the entries above.
+    evidence: >-
+      The three summaries of one command that stops at the first failure.
+  - kind: deviation
+    what: >-
+      Two neighbouring tests that fail only when every fsync takes 2.2 seconds were registered and left as they are.
+    why: >-
+      The owner allowed the four named repairs and only those.
+    evidence: >-
+      81 runs of 27 tests on a slowed disk; ISSUES W-280.
+```

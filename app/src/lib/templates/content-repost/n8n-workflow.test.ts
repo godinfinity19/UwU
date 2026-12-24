@@ -66,6 +66,8 @@ const MODEL_CALLS = ['Write the hook', 'Design the idea', 'Paint the scene', 'He
 const SOURCE_SWITCH = 'Where does the video come from?';
 /** The owner's file lane before the moments are chosen, in its order: the file, its check, its sound, each chunk heard. */
 const FILE_WAIT = { ask: 'Wait for the file', wait: 'File sent', goOn: 'Is the file whole?', stopped: 'Stopped at the file' };
+/** The whole file's check (`receive`): its wait, its decision, its stop and the note above them. */
+const FILE_CHECK = { wait: 'File checked', goOn: 'Go on after the file check?', stopped: 'Stopped at the file check', note: 'Note: the file checked' };
 const HEAR_LANE = ['Chunks to hear', 'Lend the chunk', 'Hear the chunk', 'Hand the words', 'Gather the words'];
 /** Whether a run lends what the model hears and sees: the recipe asks for hooks or thumbnails, and the request carried the pass. */
 const LENDS = "($('Recipe').first().json.recipe.hooks === true || $('Recipe').first().json.recipe.thumbnails === true) && typeof $('Run requested').first().json.body.model?.pass === 'string'";
@@ -571,6 +573,12 @@ describe('the owner’s file lane, where a YouTube video comes from its owner (A
     return [...line.matchAll(/'([a-z-]+)'/g)].map((match) => match[1] ?? '');
   };
   const suffixOf = (name: string): string => String((param(byName(name), 'options') as { webhookSuffix?: string }).webhookSuffix);
+  /** A number of seconds the service's intake says outright, read from its source: a line gone or reshaped fails here. */
+  const intakeSeconds = (name: string): number => {
+    const said = new RegExp(`^${name} = (\\d+(?:\\.\\d+)?)$`, 'm').exec(fromRepo('addons/media/uwu_media/intake.py'))?.[1];
+    if (said === undefined) throw new Error(`intake.py says no number for ${name}`);
+    return Number(said);
+  };
 
   it('sends a run whose request names the owner’s file to its lane, and every other to read the video', () => {
     expect(next(LEDGER_OPENED)).toBe(SOURCE_SWITCH);
@@ -589,7 +597,8 @@ describe('the owner’s file lane, where a YouTube video comes from its owner (A
     expect(String(param(byName(FILE_WAIT.ask), 'jsonBody'))).toContain('resumeUrl: $execution.resumeUrl');
     expect(next(FILE_WAIT.ask)).toBe(FILE_WAIT.wait);
     expect(suffixOf(FILE_WAIT.wait)).toBe(/^STEP = '([a-z-]+)'/m.exec(fromRepo('addons/media/uwu_media/intake.py'))?.[1]);
-    // the run's pass lives three hours from its start (W-211): the file has two of them, and the hearing the third
+    // the run's pass lives three hours from its start (W-211): the wait for the file takes two of them at most, and the
+    // wait for its check may take more of what is left when the worker is busy
     expect(byName(FILE_WAIT.wait).parameters).toMatchObject({ resumeAmount: 2, resumeUnit: 'hours' });
     expect(next(FILE_WAIT.wait)).toBe(FILE_WAIT.goOn);
     expect(next(FILE_WAIT.goOn, 1)).toBe(FILE_WAIT.stopped);
@@ -608,6 +617,35 @@ describe('the owner’s file lane, where a YouTube video comes from its owner (A
     }
     expect(at).toBe(HEAR_LANE[0]);
     expect(ownerStages().slice(2)).toEqual(serviceStages().slice(1));
+  });
+
+  it('gives the check as long as the file, the service’s whole-upload total, so a busy worker costs no finished file', () => {
+    const total = intakeSeconds('FILE_TOTAL_SECONDS');
+    expect(total).toBe(7200);
+    expect(intakeSeconds('FILE_IDLE_SECONDS')).toBe(1800);
+    for (const [name, suffix] of [[FILE_WAIT.wait, 'file'], [FILE_CHECK.wait, 'receive']] as const) {
+      expect(byName(name).parameters, name).toMatchObject({ incomingAuthentication: 'jwtAuth', limitWaitTime: true,
+        limitType: 'afterTimeInterval', resumeAmount: expect.any(Number), resumeUnit: 'hours' });
+      expect(Number(param(byName(name), 'resumeAmount')) * 3600, name).toBe(total);
+      expect(suffixOf(name), name).toBe(suffix);
+    }
+    expect(byName(FILE_CHECK.wait)).toMatchObject({ webhookId: '8b3f6d20-1e4a-4c5b-9d7e-00000000000c' });
+  });
+
+  it('goes on only from a file that passed its check, and stops any other with the service’s own words first', () => {
+    expect(next(FILE_CHECK.wait)).toBe(FILE_CHECK.goOn);
+    expect(conditionsOf(FILE_CHECK.goOn)).toMatchObject([
+      { leftValue: "={{ $json.body?.outcome ?? 'no-answer' }}", rightValue: 'done', operator: { operation: 'equals' } },
+    ]);
+    expect(next(FILE_CHECK.goOn, 1)).toBe(FILE_CHECK.stopped);
+    expect(byName(FILE_CHECK.stopped).type).toBe('n8n-nodes-base.stopAndError');
+    expect(param(byName(FILE_CHECK.stopped), 'errorMessage')).toBe("={{ $json.body?.error ?? 'Check the file got no answer within 2 hours' }}");
+    // the note tells the service's rule (`clips/verify.py`): the very size, or a length within a second
+    expect(fromRepo('addons/media/uwu_media/clips/verify.py')).toContain('MOST_DURATION_GAP_MS = 1000');
+    expect(param(byName(FILE_CHECK.note), 'content')).toBe(
+      '### The file checked\nThe original byte size must match, or the duration must be within one second of YouTube’s. Otherwise the run stops.');
+    // an ordinary stage keeps its own wait: the moments' stays at fifteen minutes
+    expect(param(byName('Stopped at the moments'), 'errorMessage')).toBe("={{ $json.body?.error ?? 'Choose the moments got no answer within 15 minutes' }}");
   });
 
   it('hears every chunk the service lent through the model’s gateway, hands back what each was heard as, and goes on to the moments', () => {

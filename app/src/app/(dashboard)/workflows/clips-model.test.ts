@@ -486,6 +486,16 @@ describe('the media service’s plain words', () => {
     }
   });
 
+  it('says a file that did not arrive in time in a sentence of its own, in both languages', () => {
+    expect(failureOf('receive: file-late')).toEqual({ stage: 'receive', word: 'file-late' });
+    expect(plainWords(en, 'file-late')).toBe(
+      'The video’s file did not arrive in time, so your server let the run go. Start again and keep the page open until the whole file is sent.',
+    );
+    expect(plainWords(ar, 'file-late')).toBe(
+      'لم يصل ملف الفيديو في الوقت المحدد، فأنهى خادمك التشغيلة. ابدأ من جديد واترك الصفحة مفتوحة حتى يُرسَل الملف كله.',
+    );
+  });
+
   it('shows a word this build does not know as it came, set apart, never as a message', () => {
     expect(plainWords(en, 'disk-full')).toBe('It stopped: ⁨disk-full⁩');
     expect(plainWords(ar, 'disk-full')).toBe('توقّف: ⁨disk-full⁩');

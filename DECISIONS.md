@@ -2249,7 +2249,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     (`lib/youtube/owned-video.ts`), and the check behind its port (`lib/templates/content-repost/ownership.ts`,
     `OwnershipReads`), which the start calls. A test hands the port its own reads; another platform's check would too.
   - **The parts read are `snippet,status,fileDetails`.** The plan named `contentDetails` too, but nothing reads it, so it
-    is not asked for, and the reply to Google names exactly these.
+    is not asked for, and the reply to Google names exactly these. *(Amended 2026-12-23, below: four parts are read.)*
   - **Absent file details read `owner-unconfirmed`, not "not the owner".** The video is read with the chosen channel's own
     sign-in, and YouTube returns file details in full only once its processing reports them available (the videos
     resource, read 2026-12-20); the refusal is the same, and the words tell the owner to try again later.
@@ -2286,6 +2286,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     waits for its file holds the single turn at its waiting step; the stretches come in beside it, and the whole file
     wakes that step once (suffix `receive`, renamed `file` in YT-9 so it is not taken for the stage). Idempotent by (run, offset): a stretch sent twice is taken once, and other
     bytes at a held offset are a conflict. The room is checked before a byte is kept: the file's size plus 1 GiB.
+    *(Amended 2026-12-23, below: the file's own time limits, the wake and the ended-run refusal.)*
   - **The run's route answers for the person, the door answers for the run.** `api/clips/[run]/source` takes a
     stretch only for a run of the person's organization that holds its owner record and has not ended, at most 120 a
     minute per person (`UPLOAD_RATE_LIMITER`, apart from the 30 engine calls of `paced`: a 2 GB file is 256 stretches, which
@@ -2351,6 +2352,39 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   back what came as `heard-<n>`; a chunk that could not be heard is handed as what came back, and the pick stops as
   `no-transcript`. Two more doors of the same workflow take the file in stretches and say how much came in, each
   answered as the media service answers. Media service 0.14.0.
+
+- Amended 2026-12-23 (run 261223-8587, after an owner's run failed at 01:31 UTC; `BUG-80` → `CL-264`, `BUG-81` → `CL-265`):
+  **the length the file is held to, and the wait for the file.** This replaces "the parts read are
+  `snippet,status,fileDetails`" (YT-2) and adds to the worker discussion of YT-4 and YT-9.
+  - **Four parts are consumed:** `snippet`, `status`, `fileDetails` and `contentDetails`. `fileDetails` stays mandatory
+    (without it the video is `owner-unconfirmed`), and `contentDetails` is never proof of ownership.
+  - **The length:** the positive precise `fileDetails.durationMs` first, else the listed `contentDetails.duration`
+    (whole seconds, turned into milliseconds). A zero, in size or length, is no measurement, and a record needs a
+    usable size or length. The record keeps which source the length came from (`durationSource`), absent on records kept
+    before. **The transport does not change:** the run is still handed `fileSizeBytes` and `durationMs`, so a 0.14.0
+    server reads a newer dashboard's start. Measured on the owner's video on 2026-12-23 at 02:57 UTC: a listed 2777 s
+    against a 2776.131 s Studio file, 869 ms, passes the inclusive 1000 ms, which stays as it is (`W-278`).
+  - **Two clocks for the file, kept by the intake:** 7200 s in all from the workflow's first wait, and 1800 s with no
+    new byte, counted from that wait or from the last newly kept stretch. A later wait or a repeated stretch extends
+    neither. With the file whole and `receive` not yet asked for, the gate is the ordinary 600 s one, from the later of
+    completion and the gate's opening.
+  - **The wake:** `/wait` registers the newest active address, and a late file fails `receive: file-late` and wakes it.
+    A run the workflow abandoned explicitly is not woken; if the file was already late by then it keeps `file-late`.
+    A wait or a stretch for a run that has ended, was let go, or whose registered file is out of time is refused
+    `409 ended`, and nothing of it is kept.
+  - **The queue:** a run waiting for its file keeps the single turn, so the runs behind it wait. A queued run whose time
+    is out refuses bytes at once but is classified only when the worker reaches it. Freeing the turn is deferred
+    (`W-211`).
+  - **Considered and not taken:**
+    - **push-state:** the intake pushing each stretch's state into the run; the gate asks the intake for the state instead,
+      so there is one owner of it;
+    - **parked-run:** letting the run give up its turn while its file comes in and join the line again; it needs a new
+      run state with its own alarm, restart path and words on the page, and is deferred (`W-211`);
+    - **upload-first:** taking the whole file before the run is opened. No turn would be held, but the start is answered
+      from `Open the run`: a refusal would come only after the whole upload, and the page would ask about a run that
+      does not exist yet. Worth weighing again when the held turn is taken up (`W-211`).
+  - **Consequence:** at the two-hour cap the service's `file-late` call can arrive after n8n's own two-hour wait ended, so
+    n8n may show its own message rather than the service's (`W-211`). Media service 0.15.0, not installed anywhere yet.
 
 ## ADR-174: Matt Pocock's skills live in the repository, so every agent on any account has them
 - Date: 2026-12-20

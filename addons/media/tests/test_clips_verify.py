@@ -6,6 +6,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Callable
 from unittest import mock
 
 from uwu_media.clips import media, verify
@@ -13,6 +14,26 @@ from uwu_media.runs import Failed
 
 TOOLS = bool(shutil.which('ffmpeg') and shutil.which('ffprobe'))
 OWNER = {'fileSizeBytes': 1_234_567, 'durationMs': 1_812_345}
+
+# Measured on 2026-12-23: a production video whose kept owner record has this size and no length, and YouTube Studio's
+# download of it, which is another size.
+ORIGINAL_BYTES = 557_527_145
+COPY_BYTES = 387_627_658
+COPY_SECONDS = 2776.131
+COPY_MS = 2_776_131
+LISTED = (  # the length the record holds, how far the copy is from it, what is said of the copy
+    (2_777_000, 869, 'duration'),  # production's own number for the video: 2777 s
+    (2_776_000, 131, 'duration'),  # the second below: a test value, not measured
+    (2_778_000, 1869, 'file-does-not-match'),  # the second above: a test value, not measured
+)
+
+
+def outcome(asked: Callable[[], str]) -> str:
+    """What the matcher said: how the file matches, or the code it refused with."""
+    try:
+        return asked()
+    except Failed as refused:
+        return refused.code
 
 
 class OwnedTest(unittest.TestCase):
@@ -63,6 +84,59 @@ class MatchTest(unittest.TestCase):
                 with self.assertRaises(Failed) as refused:
                     verify.match(self.owned, 999, probed)
                 self.assertEqual(refused.exception.code, 'file-does-not-match')
+
+
+class StudioCopyTest(unittest.TestCase):
+    """The measured copy, by `match` and by `check` on a stand-in file: no ffmpeg runs, so none is skipped."""
+
+    def setUp(self) -> None:
+        held = tempfile.TemporaryDirectory()
+        self.addCleanup(held.cleanup)
+        self.log = Path(held.name) / 'tools.log'
+
+    def owned(self, duration_ms: int | None) -> verify.Owned:
+        return verify.owned_of({'owner': {'fileSizeBytes': ORIGINAL_BYTES, 'durationMs': duration_ms}})
+
+    def checked(self, owned: verify.Owned, *, size: int = COPY_BYTES, seconds: float = COPY_SECONDS) -> tuple[str, mock.Mock]:
+        """What `check` says of a file of `size` that ffprobe would read as `seconds`, and the stand-in for ffprobe."""
+        file = mock.Mock(spec=Path)
+        file.stat.return_value.st_size = size
+        with mock.patch.object(verify.media, 'span', return_value=(0.0, seconds)) as read:
+            return outcome(lambda: verify.check(file, owned, log=self.log)), read
+
+    def test_with_the_size_alone_the_copy_is_refused(self) -> None:
+        owned = self.owned(None)
+        self.assertEqual(outcome(lambda: verify.match(owned, COPY_BYTES, COPY_MS)), 'file-does-not-match')
+        self.assertEqual(self.checked(owned)[0], 'file-does-not-match')
+
+    def test_the_listed_length_decides_the_copy_read_or_handed_in(self) -> None:
+        for listed_ms, gap_ms, said in LISTED:
+            with self.subTest(listed_ms=listed_ms):
+                owned = self.owned(listed_ms)
+                self.assertEqual(abs(COPY_MS - listed_ms), gap_ms)
+                self.assertEqual(outcome(lambda: verify.match(owned, COPY_BYTES, COPY_MS)), said)
+                self.assertEqual(self.checked(owned)[0], said)
+
+    def test_a_probed_mismatch_is_written_down_and_a_match_is_not(self) -> None:
+        self.assertEqual(self.checked(self.owned(2_777_000))[0], 'duration')
+        self.assertFalse(self.log.exists())
+        self.assertEqual(self.checked(self.owned(2_778_000))[0], 'file-does-not-match')
+        self.assertIn(f'the file is {COPY_BYTES} bytes and {COPY_MS} ms; YouTube said {ORIGINAL_BYTES} bytes and 2778000 ms',
+                      self.log.read_text(encoding='utf-8'))
+
+    def test_the_very_size_wins_over_a_length_that_misses_and_nothing_is_probed(self) -> None:
+        owned = self.owned(2_778_000)
+        self.assertEqual(verify.match(owned, ORIGINAL_BYTES, COPY_MS), 'original')
+        said, read = self.checked(owned, size=ORIGINAL_BYTES)
+        self.assertEqual(said, 'original')
+        read.assert_not_called()
+
+    def test_a_probed_length_is_held_to_the_same_inclusive_second(self) -> None:
+        owned = self.owned(2_777_000)
+        for seconds, said in ((2776.0, 'duration'), (2778.0, 'duration'),
+                              (2775.999, 'file-does-not-match'), (2778.001, 'file-does-not-match')):
+            with self.subTest(seconds=seconds):
+                self.assertEqual(self.checked(owned, seconds=seconds)[0], said)
 
 
 @unittest.skipUnless(TOOLS, 'ffmpeg is not installed here')
