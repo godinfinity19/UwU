@@ -9,6 +9,7 @@ import { INVITATION_PROBLEMS, checkInvitation } from '@/lib/org/invitations'
 import { asRole } from '@/lib/org/types'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { dashboardUrl } from '@/lib/urls'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,6 +42,9 @@ type ShownError = (typeof SHOWN_ERRORS)[number]
 function shownError(value: string | undefined): ShownError | null {
   return SHOWN_ERRORS.find((key) => key === value) ?? null
 }
+
+/** The dashboard, named with its host: an invitation opens on either host, and the apex has no overview (ISSUES `BUG-99`). */
+const overviewHref = (): string => `${dashboardUrl()}/overview`
 
 export default async function InvitePage(props: { params: Promise<{ token: string }>; searchParams: Promise<{ e?: string }> }) {
   const [params, searchParams] = await Promise.all([props.params, props.searchParams])
@@ -75,7 +79,7 @@ export default async function InvitePage(props: { params: Promise<{ token: strin
               {t(problem ?? 'invite.err.invalid')}
             </p>
             <Link
-              href="/overview"
+              href={overviewHref()}
               className="mt-4 inline-block text-body font-medium text-brand-600 underline decoration-brand-600/30 underline-offset-[3px]"
             >
               {t('invite.back')}
@@ -103,7 +107,7 @@ export default async function InvitePage(props: { params: Promise<{ token: strin
               action={async () => {
                 'use server'
                 const res = await acceptInvite(params.token)
-                if (res.ok) redirect('/overview')
+                if (res.ok) redirect(overviewHref())
                 redirect(`/invite/${encodeURIComponent(params.token)}?e=${encodeURIComponent(shownError(res.key) ?? 'err.unexpected')}`)
               }}
               className="mt-5"

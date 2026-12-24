@@ -208,7 +208,7 @@ export function WorkflowsView() {
             </div>
             <h2 className="mt-4 text-hero font-semibold tracking-tight text-ink-900">{t('wf.custom.title')}</h2>
             <p className="mt-2 text-body leading-relaxed text-ink-700">{t('wf.custom.body')}</p>
-            <ButtonLink href="/contact" variant="solid" iconAfter="arrow-right" className="mt-5 rtl:[&>svg]:-scale-x-100">
+            <ButtonLink href="/contact" otherHost variant="solid" iconAfter="arrow-right" className="mt-5 rtl:[&>svg]:-scale-x-100">
               {t('action.contactSales')}
             </ButtonLink>
           </Card>

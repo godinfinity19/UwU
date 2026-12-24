@@ -61,7 +61,7 @@ export function BillingView({ rights }: { rights: RightsShown }) {
         </ul>
       </RevealItem>
       <RevealItem>
-        <ButtonLink href="/contact" iconAfter="arrow-right">
+        <ButtonLink href="/contact" otherHost iconAfter="arrow-right">
           {t('action.contactSales')}
         </ButtonLink>
       </RevealItem>

@@ -39,7 +39,7 @@ export function ServersView() {
           title={t('srv.title')}
           lede={t('srv.lede')}
           actions={
-            <ButtonLink href="/contact" variant="solid" iconAfter="arrow-right">
+            <ButtonLink href="/contact" otherHost variant="solid" iconAfter="arrow-right">
               {t('action.contactSales')}
             </ButtonLink>
           }
