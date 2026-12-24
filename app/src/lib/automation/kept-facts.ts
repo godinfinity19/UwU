@@ -141,12 +141,13 @@ async function dueVideos(source: Source, nowMs: number): Promise<DueVideo[]> {
 /** One channel's due videos asked about through its own sign-in, while this delivery holds its reading. */
 async function rereadSource(source: Source, due: readonly DueVideo[], nowMs: number): Promise<Reread> {
   if (!(await takeReading(source.org_id, source, nowMs))) return NOTHING_READ;
-  const token = await tokenFor(source.org_id, source);
-  if (typeof token !== 'string') {
-    console.error(`[automation] source ${source.id} could not be reached to ask again about its videos: ${token.key}`);
+  // the channel's sign-in, or why there is none: a failure's word is logged, a sign-in never
+  const access = await tokenFor(source.org_id, source);
+  if (typeof access !== 'string') {
+    console.error(`[automation] source ${source.id} could not be reached to ask again about its videos: ${access.key}`);
     return releaseAfter(source.org_id, source.id, {}, NOTHING_READ);
   }
-  const described = await readVideoFacts(token, due.map((row) => row.video_id));
+  const described = await readVideoFacts(access, due.map((row) => row.video_id));
   if (!described.ok) {
     console.error(`[automation] YouTube refused asking again about the videos of source ${source.id}: ${platformLogLine(described.error)}`);
     return releaseAfter(source.org_id, source.id, {}, NOTHING_READ);
