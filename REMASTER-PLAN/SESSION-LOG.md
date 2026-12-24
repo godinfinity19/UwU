@@ -18195,3 +18195,36 @@ entries:
     evidence: >-
       The commands of the round's report.
 ```
+
+## 2026-12-24 · leader with subagents · the Deploy in five jobs, and a scan that only the Deploy ran
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Pull request 133 was merged without Semgrep reading it, and the first Deploy of the one field stopped two minutes
+      in on five findings, none of them a fault.
+    why: >-
+      Semgrep does not run on the Windows computer the work is led from, and the crew's last reviewer had said so
+      without anybody running the scan elsewhere. Four addresses of a preview page read as PostgREST queries, and a
+      failure's message key was logged out of a variable called token. They were mended by naming, the rules untouched.
+    evidence: >-
+      Deploy runs 51508456477 (stopped) and 51510048927 (past the scan); pull request 134; ISSUES ME-332.
+  - kind: decision
+    what: >-
+      The Deploy is five jobs, and the Worker that the six shares of the UI checks looked at is the one that is deployed.
+    why: >-
+      Forty-six of a Deploy's fifty-six minutes were the UI checks on one runner. Running the groups at once on one
+      runner had failed on 2026-12-05, and a larger runner is a purchase. Shares on free runners keep every check and
+      the same bar.
+    evidence: >-
+      ADR-213; .github/workflows/deploy.yml; app/scripts/deploy-workflow.test.mjs, 26 breaks each turning a test red.
+  - kind: measurement
+    what: >-
+      December's Actions minutes stood at about 1,000 of 2,000 on the 24th, by the wall clock of its runs.
+    why: >-
+      A Deploy in shares bills about 70 minutes against 57, so the count matters in a week of many Deploys.
+    evidence: >-
+      gh run list, summed per run; ADR-128 for the allowance.
+```
+

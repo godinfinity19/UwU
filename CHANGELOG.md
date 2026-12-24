@@ -11,6 +11,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **The Deploy builds the Worker once and checks it on six runners side by side (ADR-213; not yet run).** Five jobs:
+  plan, the gates beside the build, the UI checks in six shares, then the deploy of the same Worker by its artifact id.
+  About 17 to 18 minutes are expected against 56. The UI checks can be run one share at a time (`UI_CHECK_ONLY` with
+  commas, `UI_CHECK_LOCALES`, `UI_CHECK_PLAN=1`), and `npm run deploy:test` holds the shares to the checks.
 - **Long to Shorts: one field and one button (ADR-211; not merged, not deployed; media service 0.16.0 not installed).**
   Add your video's file; the page finds which video of your connected channel it is (by the exact size, or by the
   length and the title in the file name) and "Process video" starts. A file that is not one of them is refused before
