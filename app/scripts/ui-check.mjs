@@ -12,8 +12,9 @@
  *            public page, the sign-in pages and the 404 — in English and
  *            Arabic, at 1440, 1024, 768 and 390 px: axe-core finds nothing,
  *            nothing is wider than the viewport, no two controls cover each
- *            other, every row of logos draws them at one size, nothing is
- *            logged as an error.
+ *            other, every row of logos draws them at one size, every id in
+ *            the page is the one React holds for it (`ui-check-ids.mjs`,
+ *            W-148), nothing is logged as an error.
  *   dialogs  every dialog the preview can open, in both languages: focus is
  *            inside it once it shows, axe finds nothing with it open, Tab
  *            and Shift+Tab never leave it past either of its ends, and
@@ -90,6 +91,7 @@ import { PREVIEW_PAGE_IDS } from '../src/app/design-preview/[page]/pages.ts';
 import { MESSAGES } from '../src/lib/messages.ts';
 import { SITE_PAGES } from '../src/lib/site-paths.ts';
 
+import { brokenIds } from './ui-check-ids.mjs';
 import { firstLine, measuredOnceMore } from './ui-check-tries.mjs';
 
 const APP_DIR = fileURLToPath(new URL('..', import.meta.url));
@@ -1452,7 +1454,7 @@ async function checkPages(browser) {
               await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
               const unsettled = await revealAll(page);
               const logged = path === NOT_FOUND_PATH ? errors.filter((e) => !/status of 404/.test(e)) : errors;
-              return [...unsettled, ...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await unequalLogos(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page)), ...logged];
+              return [...unsettled, ...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await unequalLogos(page)), ...(await page.evaluate(brokenIds)), ...(await strandedGlass(page)), ...(await fadingGlass(page)), ...logged];
             },
             lines,
           );
