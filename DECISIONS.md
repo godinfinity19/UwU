@@ -2742,3 +2742,47 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Consequences: each server-drawn component that uses it draws once more right after loading; layout shifts measured the
   same with and without it. React's own disagreement still happens (10 loads in 30) and no longer breaks a link. The
   page check reads a private field of React, so an upgrade that renames it would make the check silent: look at it then.
+
+## ADR-218: A Takeout archive is opened on the person's computer, and a tick is their word
+- Date: 2026-12-24
+- Status: accepted (built and reviewed 2026-12-24, over the parts of ADR-215; the way stays "Soon")
+- Context: outside the 29 countries a creator can bring every video of a channel in one Google Takeout archive. An archive
+  can be 50 GB, mostly files nobody picks, and its videos are deflated, so none can be sent as a slice of the file.
+- Decision:
+  - **The browser opens the archive.** It reads the list, walks the connected channels once whatever the number of files,
+    and matches with the judge the one field uses. Nothing but a cursor leaves the computer before the person presses.
+  - **A video is checked whole before its run is made.** The checksum is known only at the last byte, and the media
+    service cannot start a partial file again, so damaged bytes would otherwise stay under a sound file sent later. The
+    price is reading each video twice (73 MB/s measured in Node).
+  - **One video at a time, through the upload that exists.** What can pass pauses the pull with its reason; a video that
+    never can is left and said, and the rest go on. One tab of a browser sends at a time (Web Locks).
+  - **A tick is the person's word.** A video that has a run is listed apart and unticked. Ticking it asks for another run
+    (`evenIfRunning`, ADR-216), so a pull of many never opens the field's window once a video.
+- Alternatives rejected: the whole archive on the customer's server (it would carry and store mostly what nobody picked);
+  the person unzips it (the hard part stays theirs); sending while unpacking, with the server asked to forget a bad file
+  (a change of the media service for something the browser can know first).
+- Consequences: not tried with an export of the test channel or a real server. The notice shown once and the reminder two
+  weeks later need a stored record, so a migration, and are not built (`PRD-72`).
+
+## ADR-219: What waits for Google is a job here, and the run starts when the file can be fetched
+- Date: 2026-12-24
+- Status: accepted (built and reviewed 2026-12-24; amends ADR-215: its parts now have a caller, `lib/google-way/`)
+- Context: Google's Data Portability API makes a copy of all of a channel's public videos in minutes to days, once a day,
+  and hands over signed addresses that live for hours. A run exists once an engine took it, and n8n keeps what its nodes
+  received.
+- Decision:
+  - **A consent of its own.** The page says what Google hands over, why and for how long, and only its button opens
+    Google's dialog, for the one scope. It comes back to the YouTube callback, whose sealed state says which consent it
+    was; neither is ever taken for the other.
+  - **A picked video is a job of the control plane** (`automation_jobs`, step `start`, no migration), moved by the
+    conductor: it starts an export or shares the day's, asks, retries, renews and gives up with a sentence. Whose the
+    video is, is asked at the press and again just before the run.
+  - **The run's pass seals where the file lies** (which export, which archive, the bytes, the method, the checksum). The
+    media service asks the gateway for the signed address with it, in a fifth shape (`file`), and fetches the bytes
+    itself. No address and no token reaches n8n, a log, the browser or a row in the clear.
+- Alternatives rejected: a run that waits for days on the engine; the address in the start (n8n keeps it); a second
+  callback address (it would start Google's brand review again).
+- Consequences: media 0.17.0 has to be installed before a workspace is named, since an older one waits for an upload.
+  Nothing has met a real Google: the order of the job ids it names, how it answers an old job after a new consent, and its
+  24 hours between consent and first export (`W-308`) are for the first real account to say. Reading a far archive's list
+  costs a request a file (`W-307`).
