@@ -27,8 +27,9 @@
 # address takes `uwu_ops` over TLS only, with a certificate for `localhost` from a root made for this run. Then the
 # program itself (`uwu-ops run`, ADR-192) orders a server through a door on 127.0.0.1 with the same journal. Then the
 # command client's minute for a whole command (ADR-190, W-234), a test too slow for `npm run runtime:test`. Last, the
-# races outside the journal: twenty presses of the create dialog at once under one request key (0037, ADR-194), and an
-# organization's owners and members against each other and against an account's erasure (0038).
+# races outside the journal: twenty presses of the create dialog at once under one request key (0037, ADR-194), an
+# organization's owners and members against each other and against an account's erasure (0038), and the installs of one
+# organization, each decided from the installs it read (0053, W-222).
 #
 #   npm run runtime:test:postgres             # needs Postgres 14 or later (initdb, pg_ctl, psql), openssl, node and
 #                                             # cargo; as root, the `postgres` user
@@ -478,5 +479,30 @@ second=$(refused "select public.erase_account('$a', array['$own']::uuid[])" "las
 wait
 expect "M a member joins while the account is erased" "$second refused, $("${P[@]}" -c "select count(*) from public.memberships where org_id = '$own'") members" \
   "1 refused, 2 members"
+
+# W: the installs of one organization (0053, W-222), as the product's server calls the doors. One install holds its
+# transaction open while nineteen others, each decided from the same empty installs, arrive for the units it takes: each
+# is told the installs moved, and one stands. Then a removal holds its transaction open while an install decided before
+# it arrives, which is `stale` too. Without the organization's lock the nineteen failed on the key of the version, and
+# so did the install, where each answers `stale`: the key alone held the units, and the caller had no word to try again on.
+o=$("${P[@]}" -c "insert into public.organizations (name, slug) values ('installs', 'org-race-w') returning id" | head -1)
+"${P[@]}" -c "$S insert into public.grant_events (org_id, key, grant_id, kind, body)
+  values ('$o', 'race-w', 'grant-w', 'granted', '{\"source\": \"test\"}')" >/dev/null
+first=$(node -e "console.log(require('crypto').randomUUID())")
+install() { echo "select public.product_install('$1', '$o', $2, 'daily-report', 'grant-w', 'medium', 3)"; }
+"${P[@]}" -c "$S begin; $(install "$first" 0); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+for i in $(seq 1 19); do
+  "${P[@]}" -c "$S $(install "$(node -e "console.log(require('crypto').randomUUID())")" 0)" >"$WORK/w.$i" &
+done
+wait
+expect "W nineteen installs while the first takes the units" \
+  "$(cat "$WORK"/w.* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -), $("${P[@]}" -c "select count(*) from public.product_installs where org_id = '$o'") kept" \
+  "19 stale, 1 kept"
+"${P[@]}" -c "$S begin; select public.product_uninstall('$o', '$first'); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+late=$("${P[@]}" -v VERBOSITY=sqlstate -c "$S $(install "$(node -e "console.log(require('crypto').randomUUID())")" 1)" 2>&1 || true)
+wait
+expect "W an install decided before a removal" "$late" "stale"
 
 exit "$failed"
