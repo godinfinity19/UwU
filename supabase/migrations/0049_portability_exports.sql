@@ -15,7 +15,8 @@
 --                        `held_until` is one worker's turn to call Google for it, so two never call for the same step.
 --
 -- One export at a time runs under a grant, held by a unique index: of two that ask at the same moment one is written,
--- and the other uses it. What to do next with a record is decided in app/src/lib/portability/next-step.ts.
+-- and the other uses it. A finished export keeps serving its videos while a later one is made.
+-- What to do next with a record is decided in app/src/lib/portability/next-step.ts.
 --
 -- No client role reads or writes either table; every read and write is the server's, filtered by organization
 -- (ADR-066, ADR-068). Row-level security is on with no policy, so a grant added by mistake still opens nothing.

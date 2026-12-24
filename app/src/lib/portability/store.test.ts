@@ -130,38 +130,37 @@ describe('a grant', () => {
 
 describe('a worker’s turn at an export', () => {
   it('writes the first export of a grant, held for the worker that asks for it', async () => {
-    const mine = await door.takeTurn(ORG, GRANT, { call: 'start', last: null, nowMs: NOW });
+    const mine = await door.takeTurn(ORG, GRANT, { call: 'start', record: null, nowMs: NOW });
     expect(mine).toMatchObject({ org_id: ORG, grant_id: GRANT, state: 'asked', asked_at: NOW_ISO, held_until: '2026-12-01T12:05:00.000Z' });
     expect(exportsKept()).toHaveLength(1);
   });
 
   it('is not taken when another worker wrote the running export first', async () => {
     state.db.failures['portability_exports:insert'] = { code: '23505', message: 'duplicate key value' };
-    expect(await door.takeTurn(ORG, GRANT, { call: 'start', last: null, nowMs: NOW })).toBeNull();
+    expect(await door.takeTurn(ORG, GRANT, { call: 'start', record: null, nowMs: NOW })).toBeNull();
   });
 
   it('starts one that Google refused earlier in its own row, and a new one after one that is over', async () => {
     state.db.tables.portability_exports = [exportRow()];
-    expect(await door.takeTurn(ORG, GRANT, { call: 'start', last: exportRow(), nowMs: NOW + 1000 })).toMatchObject({ id: EXPORT, asked_at: '2026-12-01T12:00:01.000Z' });
+    expect(await door.takeTurn(ORG, GRANT, { call: 'start', record: exportRow(), nowMs: NOW + 1000 })).toMatchObject({ id: EXPORT, asked_at: '2026-12-01T12:00:01.000Z' });
     expect(exportsKept()).toHaveLength(1);
 
     const over = exportRow({ state: 'cancelled' });
     state.db.tables.portability_exports = [over];
-    expect(await door.takeTurn(ORG, GRANT, { call: 'start', last: over, nowMs: NOW })).toMatchObject({ state: 'asked', tries: 0 });
+    expect(await door.takeTurn(ORG, GRANT, { call: 'start', record: over, nowMs: NOW })).toMatchObject({ state: 'asked', tries: 0 });
     expect(exportsKept()).toHaveLength(2);
   });
 
   it('is not taken when the record moved since it was read', async () => {
     state.db.tables.portability_exports = [exportRow({ ...RUNNING })];
     movedMeanwhile('portability_exports', { updated_at: 'version-2' });
-    expect(await door.takeTurn(ORG, GRANT, { call: 'ask', last: RUNNING, nowMs: NOW })).toBeNull();
+    expect(await door.takeTurn(ORG, GRANT, { call: 'ask', record: RUNNING, nowMs: NOW })).toBeNull();
     expect(exportsKept()[0]).toMatchObject({ held_until: null });
   });
 
   it('says so when the database refuses, and takes nothing', async () => {
     state.db.failures.portability_exports = { code: '42P01', message: 'relation does not exist' };
-    expect(await door.takeTurn(ORG, GRANT, { call: 'start', last: null, nowMs: NOW })).toMatchObject({ ok: false });
-    expect(await door.readLastExport(ORG, GRANT)).toMatchObject({ ok: false });
+    expect(await door.takeTurn(ORG, GRANT, { call: 'start', record: null, nowMs: NOW })).toMatchObject({ ok: false });
   });
 });
 
@@ -197,13 +196,44 @@ describe('what Google said, kept', () => {
 
   it('nothing in another organization’s record', async () => {
     expect(await door.keepAnswer(OTHER_ORG, RUNNING, { state: 'failed', urls: [] }, NOW)).toBeNull();
-    expect(await door.takeTurn(OTHER_ORG, GRANT, { call: 'ask', last: RUNNING, nowMs: NOW })).toBeNull();
-    expect(await door.readLastExport(OTHER_ORG, GRANT)).toBeNull();
+    expect(await door.takeTurn(OTHER_ORG, GRANT, { call: 'ask', record: RUNNING, nowMs: NOW })).toBeNull();
+    expect(await door.readExportFor(OTHER_ORG, GRANT, { videoPublicAt: NOW_ISO, nowMs: NOW })).toBeNull();
     expect(exportsKept()[0]).toMatchObject({ state: 'in-progress', held_until: null });
   });
 
-  it('the latest export of a grant is the one read', async () => {
-    state.db.tables.portability_exports = [exportRow({ id: 'older', state: 'cancelled' }), exportRow({ id: 'newer', created_at: '2026-12-03T12:00:00.000Z' }), exportRow({ id: 'elsewhere', grant_id: 'another', created_at: '2026-12-04T12:00:00.000Z' })];
-    expect(await door.readLastExport(ORG, GRANT)).toMatchObject({ id: 'newer' });
+});
+
+describe('the export that answers a video', () => {
+  const VIDEO = { videoPublicAt: '2026-11-01T00:00:00.000Z', nowMs: NOW };
+  const LATER = '2026-12-03T12:00:00.000Z';
+  const finished = (values: Partial<PortabilityExportRow> = {}) =>
+    exportRow({ id: 'finished', state: 'complete', job_id: 'job-1', job_at: NOW_ISO, addresses_ciphertext: 'sealed', addresses_end_at: '2026-12-01T18:00:00.000Z', ...values });
+  const next = exportRow({ id: 'next', asked_at: LATER, created_at: LATER });
+
+  it('is the grant’s latest while none has finished', async () => {
+    state.db.tables.portability_exports = [
+      exportRow({ id: 'older', state: 'cancelled' }),
+      exportRow({ id: 'newer', created_at: LATER }),
+      exportRow({ id: 'elsewhere', grant_id: 'another', created_at: '2026-12-04T12:00:00.000Z' }),
+      finished({ id: 'finished-elsewhere', grant_id: 'another' }),
+      finished({ id: 'finished-by-others', org_id: OTHER_ORG }),
+    ];
+    expect(await door.readExportFor(ORG, GRANT, VIDEO)).toMatchObject({ id: 'newer' });
+  });
+
+  it('is the finished one for every video it holds, whatever has been asked for since', async () => {
+    state.db.tables.portability_exports = [finished(), next];
+    expect(await door.readExportFor(ORG, GRANT, VIDEO)).toMatchObject({ id: 'finished' });
+  });
+
+  it('is the latest for a video made public after the finished one was asked for, and once Google let its data go', async () => {
+    state.db.tables.portability_exports = [finished(), next];
+    expect(await door.readExportFor(ORG, GRANT, { ...VIDEO, videoPublicAt: '2026-12-01T12:00:00.001Z' })).toMatchObject({ id: 'next' });
+    expect(await door.readExportFor(ORG, GRANT, { ...VIDEO, nowMs: Date.parse('2026-12-15T12:00:00.000Z') })).toMatchObject({ id: 'next' });
+  });
+
+  it('says so when the database refuses', async () => {
+    state.db.failures.portability_exports = { code: '42P01', message: 'relation does not exist' };
+    expect(await door.readExportFor(ORG, GRANT, VIDEO)).toMatchObject({ ok: false });
   });
 });

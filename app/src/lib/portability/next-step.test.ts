@@ -39,7 +39,7 @@ const complete = (values: Partial<PortabilityExportRow> = {}) =>
 const failed = (values: Partial<PortabilityExportRow> = {}) => running({ state: 'failed', checked_at: '2026-12-01T03:00:00.000Z', ...values });
 
 const step = (last: PortabilityExportRow | null, now: string, more: { grant?: { grant_ends_at: string | null }; videoPublicAt?: string } = {}): NextStep =>
-  nextStep({ grant: more.grant ?? GRANT, last, videoPublicAt: more.videoPublicAt ?? PUBLIC_BEFORE, nowMs: at(now) });
+  nextStep({ grant: more.grant ?? GRANT, record: last, videoPublicAt: more.videoPublicAt ?? PUBLIC_BEFORE, nowMs: at(now) });
 
 const wait = (until: string): NextStep => ({ kind: 'wait', until });
 

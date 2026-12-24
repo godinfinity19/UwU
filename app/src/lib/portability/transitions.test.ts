@@ -34,7 +34,7 @@ const ROW: PortabilityExportRow = {
 const RUNNING: PortabilityExportRow = { ...ROW, ...started(ROW, 'job-1', at(NOON)) };
 
 const next = (last: PortabilityExportRow | null, nowMs: number): NextStep =>
-  nextStep({ grant: { grant_ends_at: '2027-05-30T12:00:00.000Z' }, last, videoPublicAt: '2026-11-01T00:00:00.000Z', nowMs });
+  nextStep({ grant: { grant_ends_at: '2027-05-30T12:00:00.000Z' }, record: last, videoPublicAt: '2026-11-01T00:00:00.000Z', nowMs });
 
 describe('a worker’s turn to call Google', () => {
   it('lasts five minutes, and a turn to start says when Google was asked', () => {

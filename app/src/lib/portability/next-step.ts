@@ -33,8 +33,8 @@ export type NextStep =
 
 export type Waiting = {
   readonly grant: Pick<PortabilityGrantRow, 'grant_ends_at'>;
-  /** the grant's latest export; null before its first */
-  readonly last: PortabilityExportRow | null;
+  /** the export that answers this video (`readExportFor`); null before the grant's first */
+  readonly record: PortabilityExportRow | null;
   /** when the video was made public: an export asked for before that does not hold it */
   readonly videoPublicAt: string;
   readonly nowMs: number;
@@ -42,38 +42,40 @@ export type Waiting = {
 
 const hasCome = (instant: string | null, nowMs: number): boolean => instant !== null && Date.parse(instant) <= nowMs;
 
-export function nextStep({ grant, last, videoPublicAt, nowMs }: Waiting): NextStep {
+export function nextStep({ grant, record, videoPublicAt, nowMs }: Waiting): NextStep {
   if (hasCome(grant.grant_ends_at, nowMs)) return { kind: 'give-up', word: 'grant-ended', again: null };
-  if (last === null) return { kind: 'start' };
-  const serves = last.state === 'complete' && holdsVideo(last, videoPublicAt) && !isDataGone(last, nowMs);
-  if (serves && last.addresses_end_at !== null && !hasCome(last.addresses_end_at, nowMs)) return { kind: 'use', until: last.addresses_end_at };
-  if (last.held_until !== null && !hasCome(last.held_until, nowMs)) return { kind: 'wait', until: last.held_until };
+  if (record === null) return { kind: 'start' };
+  const usable = serves(record, videoPublicAt, nowMs);
+  if (usable && record.addresses_end_at !== null && !hasCome(record.addresses_end_at, nowMs)) return { kind: 'use', until: record.addresses_end_at };
+  if (record.held_until !== null && !hasCome(record.held_until, nowMs)) return { kind: 'wait', until: record.held_until };
 
-  switch (last.state) {
+  switch (record.state) {
     case 'asked':
-      return startFrom(last.next_start_at, nowMs);
+      return startFrom(record.next_start_at, nowMs);
     case 'in-progress':
-      return look(last, nowMs);
+      return look(record, nowMs);
     case 'complete':
-      return serves ? { kind: 'renew' } : startFrom(last.next_start_at, nowMs);
+      return usable ? { kind: 'renew' } : startFrom(record.next_start_at, nowMs);
     case 'failed':
       // Google tries again only what it made a job of
-      return last.job_id !== null && last.tries < TRIES_MAX ? { kind: 'retry' } : rest(last, 'export-failed', nowMs);
+      return record.job_id !== null && record.tries < TRIES_MAX ? { kind: 'retry' } : rest(record, 'export-failed', nowMs);
     case 'cancelled':
-      return rest(last, 'export-cancelled', nowMs);
+      return rest(record, 'export-cancelled', nowMs);
   }
 }
 
-const holdsVideo = (last: PortabilityExportRow, videoPublicAt: string): boolean => Date.parse(videoPublicAt) <= Date.parse(last.asked_at);
-
-const isDataGone = (last: PortabilityExportRow, nowMs: number): boolean => last.job_at === null || dataEndMs(last.job_at) <= nowMs;
+/** Whether a finished export is the one to take this video from: it was asked for after the video was public, and Google still keeps it. */
+export function serves(record: PortabilityExportRow, videoPublicAt: string, nowMs: number): boolean {
+  if (record.state !== 'complete' || record.job_at === null) return false;
+  return Date.parse(videoPublicAt) <= Date.parse(record.asked_at) && nowMs < dataEndMs(record.job_at);
+}
 
 const startFrom = (instant: string, nowMs: number): NextStep => (hasCome(instant, nowMs) ? { kind: 'start' } : { kind: 'wait', until: instant });
 
 /** A look comes a quarter of the export's age after the last one, so a short export is found soon and a long one is not asked about all day. */
-function look(last: PortabilityExportRow, nowMs: number): NextStep {
-  const startedMs = Date.parse(last.job_at ?? last.asked_at);
-  const lookedMs = last.checked_at === null ? startedMs : Date.parse(last.checked_at);
+function look(record: PortabilityExportRow, nowMs: number): NextStep {
+  const startedMs = Date.parse(record.job_at ?? record.asked_at);
+  const lookedMs = record.checked_at === null ? startedMs : Date.parse(record.checked_at);
   // whole milliseconds: an instant is written without its fraction, and a look due after what was written waits again
   const quarterMs = Math.ceil((lookedMs - startedMs) / 4);
   const dueMs = lookedMs + Math.min(Math.max(quarterMs, LOOK_SOONEST_MS), LOOK_LATEST_MS);
@@ -84,7 +86,7 @@ function look(last: PortabilityExportRow, nowMs: number): NextStep {
  * An export that is over without an archive is given up for a day, so whoever waited is told: Google's own 24 hours,
  * counted from the start, may have passed long before a slow export failed, and starting at once would never end.
  */
-function rest(last: PortabilityExportRow, word: GiveUpWord, nowMs: number): NextStep {
-  const again = iso(Math.max(Date.parse(last.next_start_at), Date.parse(last.checked_at ?? last.asked_at) + DAY_MS));
+function rest(record: PortabilityExportRow, word: GiveUpWord, nowMs: number): NextStep {
+  const again = iso(Math.max(Date.parse(record.next_start_at), Date.parse(record.checked_at ?? record.asked_at) + DAY_MS));
   return hasCome(again, nowMs) ? { kind: 'start' } : { kind: 'give-up', word, again };
 }

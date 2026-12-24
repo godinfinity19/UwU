@@ -2,12 +2,13 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { readFailed, saveFailed, type Failure } from '@/lib/action-result';
+import { isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
 import { decryptSecret, encryptSecret } from '@/lib/crypto/encryption';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { PortabilityExportRow } from '@/types/db';
 
 import { iso } from './limits';
+import { serves, type Waiting } from './next-step';
 import { answered, started, taken, tooSoon, type Call, type ExportAnswer, type ExportChange } from './transitions';
 
 /**
@@ -21,31 +22,38 @@ import { answered, started, taken, tooSoon, type Call, type ExportAnswer, type E
 
 const OF = 'an export';
 
-/** The grant's latest export, or null before its first. */
-export async function readLastExport(orgId: string, grantId: string): Promise<PortabilityExportRow | null | Failure> {
+/** A video that waits, and the hour it is asked for. */
+export type VideoWaiting = Pick<Waiting, 'videoPublicAt' | 'nowMs'>;
+
+/**
+ * The export that answers a video, or null before the grant's first: the finished one while it holds the video, though
+ * a later one may be under way for a newer video, and otherwise the latest.
+ */
+export async function readExportFor(orgId: string, grantId: string, { videoPublicAt, nowMs }: VideoWaiting): Promise<PortabilityExportRow | null | Failure> {
+  const finished = await newest(orgId, grantId, 'complete');
+  if (finished !== null && (isFailure(finished) || serves(finished, videoPublicAt, nowMs))) return finished;
+  return newest(orgId, grantId);
+}
+
+/** The newest finished one is enough to look at: one runs at a time, so an older one holds no video it lacks. */
+async function newest(orgId: string, grantId: string, state?: 'complete'): Promise<PortabilityExportRow | null | Failure> {
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin
-    .from('portability_exports')
-    .select('*')
-    .eq('org_id', orgId)
-    .eq('grant_id', grantId)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const mine = admin.from('portability_exports').select('*').eq('org_id', orgId).eq('grant_id', grantId);
+  const { data, error } = await (state ? mine.eq('state', state) : mine).order('created_at', { ascending: false }).limit(1).maybeSingle();
   return error ? readFailed(OF, 'portability_exports', error) : data;
 }
 
 export type Turn = {
   /** the step `nextStep` answered, for the export it was asked about */
   readonly call: Call;
-  readonly last: PortabilityExportRow | null;
+  readonly record: PortabilityExportRow | null;
   readonly nowMs: number;
 };
 
 /** The right to make one call to Google: the export as this worker now holds it, or null when another moved it first. */
-export async function takeTurn(orgId: string, grantId: string, { call, last, nowMs }: Turn): Promise<PortabilityExportRow | null | Failure> {
-  const startsAnother = last === null || (call === 'start' && last.state !== 'asked');
-  return startsAnother ? addExport(orgId, grantId, nowMs) : move(orgId, last, taken(call, last, nowMs));
+export async function takeTurn(orgId: string, grantId: string, { call, record, nowMs }: Turn): Promise<PortabilityExportRow | null | Failure> {
+  const startsAnother = record === null || (call === 'start' && record.state !== 'asked');
+  return startsAnother ? addExport(orgId, grantId, nowMs) : move(orgId, record, taken(call, record, nowMs));
 }
 
 async function addExport(orgId: string, grantId: string, nowMs: number): Promise<PortabilityExportRow | null | Failure> {
