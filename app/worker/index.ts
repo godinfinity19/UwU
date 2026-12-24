@@ -59,7 +59,7 @@ async function internalApp(
 }
 
 const tellOfPhase = (line: string): void => {
-  console.error(line)
+  console.warn(line)
   captureMessage(line, 'error')
 }
 
