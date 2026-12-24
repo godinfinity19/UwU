@@ -305,6 +305,61 @@ describe('disconnecting an account', () => {
   })
 })
 
+describe("what the code reads and deletes of a person's channel, said in full (PRD-70)", () => {
+  /** Each statement by what the code does: where it stands, and its words in both languages. */
+  const SAID: readonly { readonly does: string; readonly on: Prose; readonly words: Prose }[] = [
+    {
+      does: 'asks YouTube again at every start whose the video is, and reads the window’s lists and sets a cover',
+      on: PRIVACY,
+      words: {
+        en: 'to confirm each time you start a run that the video is on your channel, to show them to you, and, when you chose the channel as an automation\'s source, to find the new ones; and, when you publish, to read YouTube\'s categories and languages and to set the cover you chose.',
+        ar: 'ولنتأكد في كل مرة تبدأ فيها تشغيلًا أن الفيديو على قناتك، ولنعرضها لك، ولمعرفة الجديد منها حين تختار القناة مصدرًا لأتمتة؛ وعند النشر لقراءة تصنيفات YouTube ولغاته ووضع الغلاف الذي اخترته.',
+      },
+    },
+    {
+      does: 'hands a video’s public picture on and keeps none of it',
+      on: PRIVACY,
+      words: {
+        en: 'To show you a video\'s picture, our server reads its public thumbnail from YouTube and does not store it.',
+        ar: 'ولنعرض لك صورة الفيديو يقرأ خادمنا صورته المصغّرة العامة من YouTube ولا يخزّنها.',
+      },
+    },
+    {
+      does: 'keeps the video’s id with its run',
+      on: PRIVACY,
+      words: { en: 'we also keep the video\'s id, what you asked of it', ar: 'نحفظ أيضًا رقم الفيديو، وما طلبته فيه' },
+    },
+    {
+      does: 'deletes an account’s row, and all that hangs from a channel, at Disconnect (section 5)',
+      on: PRIVACY,
+      words: {
+        en: 'deletes at once the account\'s tokens, its name and the address of its picture, and the record of what was published to it, and for a YouTube channel also the list of its videos and the automation that takes them;',
+        ar: 'يحذف فورًا رموز الحساب واسمه وعنوان صورته وسجلّ ما نُشر عليه، ومعها في قناة YouTube قائمة فيديوهاتها والأتمتة التي تأخذ منها،',
+      },
+    },
+    {
+      does: 'deletes the same as soon as an account is disconnected (section 7)',
+      on: PRIVACY,
+      words: {
+        en: 'for a YouTube channel, together with the list of its videos and the automation that takes them).',
+        ar: 'وفي قناة YouTube تُحذف معها قائمة فيديوهاتها والأتمتة التي تأخذ منها).',
+      },
+    },
+    {
+      does: 'deletes the same, on the page that says how to delete',
+      on: DELETION,
+      words: {
+        en: 'the account\'s name and the address of its picture, and for a YouTube channel the list of its videos and the automation that takes them.',
+        ar: 'اسم الحساب وعنوان صورته، وفي قناة YouTube قائمة فيديوهاتها والأتمتة التي تأخذ منها.',
+      },
+    },
+  ]
+
+  it.each(SAID)('$does', ({ on, words }) => {
+    for (const version of VERSIONS) expect(on[version], version).toContain(words[version])
+  })
+})
+
 describe("Google's own copy of a channel's videos", () => {
   /** The privacy policy's item on the consent to have Google hand the videos over (ADR-215). */
   const COPY_SAID: Record<Version, RegExp> = {

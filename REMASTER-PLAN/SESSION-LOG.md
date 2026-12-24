@@ -24154,3 +24154,59 @@ entries:
     evidence: >-
       Digest dd6e3e59; the API's log from 18:55 UTC holds no failed read or write of the product.
 ```
+
+## 2026-12-24 · claude/new-vision-rust-live · The first Deploy stops at its build, and why
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      The Deploy's gates were rehearsed with its commands and versions, on a machine that gives Node four times the
+      memory a GitHub runner does.
+    why: >-
+      A rehearsal was taken to mean the same commands. The build died on the runner's two gigabytes after the merge,
+      where it cost a quarter of an hour of a month's short minutes; the same limit set here shows it in ninety seconds.
+    evidence: >-
+      Run 51653339937, job build, 19:34 UTC; ISSUES ME-354.
+  - kind: decision
+    what: >-
+      The three sets of message keys became lists and the lint refuses the shape; the runner's memory limit was left
+      alone.
+    why: >-
+      The trace named one line that took 42 of the check's 70 seconds. TypeScript compares Set with ReadonlySet member
+      by member, and over a union of thousands of keys that is most of a gigabyte. Raising the limit would have paid
+      for that line on every build, and hidden the next one.
+    evidence: >-
+      tsc with generateTrace, 2,518 MB before and 1,701 MB after; main before the merge used 1,501 MB.
+  - kind: rejected
+    what: >-
+      Turning off the type check inside the Worker's build, since the gates job runs the same one beside it.
+    why: >-
+      It would save two minutes a Deploy, but the gates job would have died of the same line, and a build that skips the
+      check is one a development deploy could ship untyped.
+    evidence: >-
+      npx tsc alone ran out of memory under the same two gigabytes.
+```
+
+## 2026-12-24 · claude/new-vision-rust-live · The four sentences the privacy page left out
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Sentences 10 to 13 went onto the privacy policy and the data deletion page word for word, in both languages, and
+      into the Deploy that was still to run.
+    why: >-
+      The owner approved those exact words, and a reviewer reads the page beside the letter. A second Deploy for text
+      alone would have cost another seventy of a month's last minutes.
+    evidence: >-
+      ISSUES CL-303; six tests failed before the words and passed after.
+  - kind: decision
+    what: >-
+      Each sentence is held by a test that names what the code does and carries the words whole, not by a list of
+      fragments.
+    why: >-
+      These are approved legal words. A fragment test would let the rest of the sentence drift from what was approved.
+    evidence: >-
+      app/src/app/(site)/legal-pages.test.tsx, the block named for PRD-70.
+```

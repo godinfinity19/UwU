@@ -58,7 +58,7 @@ export async function startFromGoogle({ job, install, plan }: PickedJob, kit: Ki
   if (walked.kind === 'wait') return { attempts: 0, last_error: null, next_at: walked.until };
 
   const owned = await checkOwnership(job.org_id, video.accountId, video.videoId);
-  if (isFailure(owned)) return MAY_PASS.has(owned.key) ? passing('google.why.no-answer') : kit.stop(owned.key);
+  if (isFailure(owned)) return MAY_PASS.includes(owned.key) ? passing('google.why.no-answer') : kit.stop(owned.key);
   if (owned.record.privacyStatus !== 'public') return kit.stop('google.why.not-public');
   const file = await fileOf(walked.record, owned);
   if (typeof file === 'string') return file === 'unreadable' ? passing('google.why.no-answer') : kit.stop(`google.why.${file}`);
@@ -66,7 +66,7 @@ export async function startFromGoogle({ job, install, plan }: PickedJob, kit: Ki
 }
 
 /** YouTube's refusals of the ownership check that say nothing of the video. */
-const MAY_PASS: ReadonlySet<MessageKey> = new Set(['pub.err.unreachable', 'pub.err.limit']);
+const MAY_PASS: readonly MessageKey[] = ['pub.err.unreachable', 'pub.err.limit'];
 
 async function fileOf(record: PortabilityExportRow, { record: owner, title }: OwnedSource): Promise<HandedFile | NoFile> {
   const found = await findFile(exportAddresses(record), { title, sizeBytes: owner.fileSizeBytes });
