@@ -3,6 +3,7 @@ import 'server-only';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 
 import { readAnswer, type Heard } from './answer';
+import { jsonOf } from './json';
 import { refusalOf, refusalThrown, type Refusal } from './refusal';
 
 /**
@@ -36,14 +37,6 @@ function aiBinding(): AiRunner | undefined {
   try {
     const candidate: unknown = Reflect.get(getCloudflareContext().env, 'AI');
     return typeof candidate === 'object' && candidate !== null && typeof Reflect.get(candidate, 'run') === 'function' ? (candidate as AiRunner) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function jsonOf(body: string): unknown {
-  try {
-    return JSON.parse(body);
   } catch {
     return undefined;
   }

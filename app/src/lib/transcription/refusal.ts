@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 import { retryAfterAt } from '@/lib/net/retry-after';
 
+import { jsonOf } from './json';
+
 /**
  * ── What Workers AI says when it does not answer ────────────────────────────────────────────────────────────────
  *
@@ -41,18 +43,10 @@ const refusalShape = z.union([
 const mayPass = (status: number, code: number | undefined): boolean =>
   code !== DAILY_SHARE_SPENT && (status === REQUEST_TIMEOUT || status === TOO_MANY || status >= 500);
 
-function parsed(body: string): z.infer<typeof refusalShape> | null {
-  try {
-    return refusalShape.safeParse(JSON.parse(body)).data ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /** The refusal an answer that is not `ok` carries. */
 export async function refusalOf(answer: Response, now: number = Date.now()): Promise<Refusal> {
   const body = await answer.text().catch(() => '');
-  const said = parsed(body);
+  const said = refusalShape.safeParse(jsonOf(body)).data;
   const request = answer.headers.get('cf-ai-req-id');
   const comeBackAt = retryAfterAt(answer.headers.get('retry-after') ?? '', now);
   return {
