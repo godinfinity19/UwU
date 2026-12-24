@@ -29,7 +29,15 @@ const page = vi.hoisted(() => ({ path: '/' }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }), usePathname: () => page.path }));
 // a window is a portal, which static markup leaves out: the page's test asks only which run it is drawn for
 vi.mock('./last-screen', () => ({ LastScreen: ({ runId, count }: { runId: string; count: number }) => `last screen ${runId} ${count}` }));
-vi.mock('./already-running', () => ({ AlreadyRunning: ({ video }: { video: string | null }) => (video === null ? null : `already running ${video}`) }));
+// what the page handed the hook and the window, so that the window's buttons can be held to the hook's own answers
+const wired = vi.hoisted(() => ({ hook: null as Ways | null, window: null as { onStart: unknown; onClose: unknown } | null }));
+type Ways = { startAnyway: unknown; dismissAlreadyRunning: unknown };
+vi.mock('./already-running', () => ({
+  AlreadyRunning: (props: { video: string | null; onStart: unknown; onClose: unknown }) => {
+    wired.window = props;
+    return props.video === null ? null : `already running ${props.video}`;
+  },
+}));
 // a refused start, or one that asks first, is state behind a press, which static markup cannot make: the page's test hands
 // the hook one
 const start = vi.hoisted(() => ({ refusal: null as Failure | null, asks: null as string | null }));
@@ -38,6 +46,7 @@ vi.mock('./use-one-video', async (original) => {
   return {
     useOneVideo: (input: Parameters<typeof real.useOneVideo>[0]) => {
       const video = real.useOneVideo(input);
+      wired.hook = video;
       return { ...video, failure: start.refusal ?? video.failure, alreadyRunning: start.asks ?? video.alreadyRunning };
     },
   };
@@ -367,6 +376,12 @@ describe('the page, on a video that already has a run', () => {
     start.asks = null;
 
     expect(html).toContain('already running A talk');
+  });
+
+  it('gives that window the start that carries the person’s word, and the way out that starts nothing', () => {
+    render(<LongToShortsView openRun={null} autoTour={false} />);
+    expect(wired.window?.onStart).toBe(wired.hook?.startAnyway);
+    expect(wired.window?.onClose).toBe(wired.hook?.dismissAlreadyRunning);
   });
 });
 
