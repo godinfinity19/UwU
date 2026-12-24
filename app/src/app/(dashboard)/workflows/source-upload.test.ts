@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { ArchiveError } from '@/lib/archive';
+import { ArchiveError, listArchive } from '@/lib/archive';
+import { entryBytes } from '@/lib/takeout/entry-bytes';
 import { STRETCH_MAX_BYTES } from '@/lib/templates/content-repost/source-file';
+import { zipOf } from '@/test/zip-builder';
 
 import { MOST_TRIES, uploadSource, waitBefore, type Held, type SourceWay, type WayAnswer } from './source-upload';
 
@@ -176,6 +178,28 @@ describe('uploadSource of a video that is unpacked as it goes', () => {
 
     expect(asked).toEqual([0, STRETCH_MAX_BYTES]);
     expect(await sameBytes(run, file)).toBe(true);
+  });
+
+  it('goes back into a deflated video when the run holds less than it said, and the file comes in whole', async () => {
+    const video = new Uint8Array(await fileOf(2 * STRETCH_MAX_BYTES + 5).arrayBuffer());
+    const source = zipOf([{ name: 'a.mp4', bytes: video, deflate: true }]);
+    const listing = await listArchive(source);
+    if (!listing.ok) throw listing.error;
+    const run = new Run();
+    const way = run.way();
+    const lossy: SourceWay = {
+      ask: way.ask,
+      send: (offset, total, bytes) => {
+        // the disk lost the end of what came in before the second stretch
+        if (run.sent.length === 1) run.held = run.held.slice(0, 1_000_003);
+        return way.send(offset, total, bytes);
+      },
+    };
+
+    await expect(uploadSource(entryBytes(source, listing.entries[0]!), lossy, noWait)).resolves.toEqual({ ok: true });
+
+    expect(run.sent.slice(0, 3)).toEqual([0, STRETCH_MAX_BYTES, 1_000_003]);
+    expect(await sameBytes(run, new Blob([video]))).toBe(true);
   });
 
   it('never completes when a piece cannot be read', async () => {

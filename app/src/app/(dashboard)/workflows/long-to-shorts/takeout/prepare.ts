@@ -121,7 +121,10 @@ export async function prepare(files: readonly File[], doors: PrepareDoors, say: 
     if ('key' in walked) return { ok: false, key: walked.key };
     say('matching');
     const rows: Row[] = [];
-    for (const matched of await matchArchive(read.videos, walked.videos, (file) => lengthOf(file, signal))) rows.push(await rowOf(matched, doors));
+    for (const matched of await matchArchive(read.videos, walked.videos, (file) => lengthOf(file, signal))) {
+      signal?.throwIfAborted();
+      rows.push(await rowOf(matched, doors));
+    }
     return { ok: true, rows };
   } catch (error) {
     return { ok: false, key: isFromEarlierBuild(error) ? 'err.stale.body' : 'takeout.err.unreachable' };

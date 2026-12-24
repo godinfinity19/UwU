@@ -60,6 +60,28 @@ describe('prepare', () => {
     expect(steps).toEqual(['reading', 'checking', 'matching']);
   });
 
+  it.each([
+    ['matching', 'Title a.mp4'],
+    ['asking after the runs', 'a.mp4'],
+  ])('reads and asks nothing more once the window is gone while %s', async (_, name) => {
+    const control = new AbortController();
+    const ports = doors(onePage(channel('a', 100)));
+
+    // the first file is matched by its size alone; one named after a title has its length read
+    const file = await archive({ [name]: name === 'a.mp4' ? 100 : 120 });
+    const reads = vi.spyOn(file, 'slice');
+    let before = 0;
+    const stop = (step: PrepareStep): void => {
+      if (step !== 'matching') return;
+      before = reads.mock.calls.length;
+      control.abort();
+    };
+    await prepare([file], ports, stop, control.signal);
+
+    expect(reads).toHaveBeenCalledTimes(before);
+    expect(ports.waitingRun).not.toHaveBeenCalled();
+  });
+
   it('stops walking and unpacking once the window that asked is gone', async () => {
     const control = new AbortController();
     const ports = doors(async () => {

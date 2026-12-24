@@ -76,6 +76,32 @@ describe('the archive way’s actions', () => {
     expect(host.start).toHaveBeenLastCalledWith('install-1', VIDEO, { ...CHOICES, evenIfRunning: false });
   });
 
+  it('take only a true tick for the person’s word, whatever the browser sends', async () => {
+    host.db = dbOf(made(ORG, 'ours'));
+
+    expect(await startFromArchive('install-1', VIDEO, CHOICES, 'yes' as unknown as boolean)).toEqual(fail('takeout.err.already'));
+    expect(host.start).not.toHaveBeenCalled();
+
+    host.db = dbOf(made(ORG, null));
+    await startFromArchive('install-1', VIDEO, CHOICES, 'yes' as unknown as boolean);
+    expect(host.start).toHaveBeenCalledWith('install-1', VIDEO, { ...CHOICES, evenIfRunning: false });
+  });
+
+  it('start nothing while nobody can say whether the video has a run', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    (host.db as FakeDatabase).failures.channel_videos = { code: '57014', message: 'timeout' } as never;
+
+    expect(await startFromArchive('install-1', VIDEO, CHOICES, false)).toMatchObject({ ok: false });
+    expect(host.start).not.toHaveBeenCalled();
+  });
+
+  it('refuse a walk that never ends', async () => {
+    const answers = [];
+    for (let ask = 0; ask < 125; ask += 1) answers.push(await walkChannels(null));
+
+    expect(answers.at(-1)).toEqual(fail('eng.err.tooMany'));
+  });
+
   it('refuse what is not a video from a file', async () => {
     expect(await startFromArchive('install-1', { from: 'sample' }, CHOICES, false)).toEqual(fail('err.invalid'));
   });

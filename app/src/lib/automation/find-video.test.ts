@@ -588,6 +588,21 @@ describe('the walk of the channels for an archive', () => {
     expect(calls().filter((kind) => kind === 'playlistItems')).toHaveLength(3);
   });
 
+  it('answers busy, and never that the channel is read, while another request reads its newest page', async () => {
+    state.db.tables.source_channels = [sourceRow({ reading_until: new Date(NOW + 10_000).toISOString() })];
+
+    expect(await walkVideos(ORG, null, NOW)).toEqual({ videos: [], cursor: { channel: 0, after: null }, busy: true });
+  });
+
+  it('names a video kept before it was renamed by the title it has now', async () => {
+    const list = uploads(1);
+    state.channels = { [ACCOUNT_A]: list };
+    state.db.tables.source_channels = [sourceRow({ first_page_at: new Date(NOW).toISOString(), list_complete: true })];
+    state.db.tables.channel_videos = [keptRow(list[0]!, { title: 'An older title' })];
+
+    expect((await walked()).flatMap((answer) => answer.videos)).toMatchObject([{ title: list[0]!.title }]);
+  });
+
   it('says a channel is needed when none is connected', async () => {
     state.db.tables.publishing_accounts = [];
 
