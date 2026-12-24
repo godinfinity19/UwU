@@ -39,7 +39,6 @@ export function googleAuthorizeUrl(input: { readonly clientId: string; readonly 
     scope: YOUTUBE_SCOPES.join(' '),
     access_type: 'offline',
     prompt: 'consent',
-    include_granted_scopes: 'true',
     state: input.state,
     code_challenge: input.challenge,
     code_challenge_method: 'S256',
