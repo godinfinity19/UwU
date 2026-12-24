@@ -26,8 +26,7 @@ const credentialsSchema = z.record(z.string(), z.object({ name: z.string().min(1
 const packageSchema = z.strictObject({ files: z.record(z.string(), z.unknown()) });
 
 /** A step as any engine could hold it. A reference it cannot read stays where it is, for the scan to refuse. */
-function unbound(step: Step & { readonly webhookId?: unknown }): Step {
-  const { credentials, webhookId: _webhookId, ...free } = step;
+function unbound({ credentials, webhookId: _webhookId, ...free }: Step): Step {
   return credentials === undefined || credentialsSchema.safeParse(credentials).success ? free : { ...free, credentials };
 }
 

@@ -13,7 +13,14 @@ import type { Limit } from '../manifest';
 export const POINTS = ['trigger', 'delivery', 'publisher', 'identity', 'updates'] as const;
 export type Point = (typeof POINTS)[number];
 
-export type Step = { readonly name: string; readonly type: string; readonly parameters: object; readonly credentials?: object };
+/** A step, with whatever else its engine keeps on one. */
+export type Step = {
+  readonly name: string;
+  readonly type: string;
+  readonly parameters: object;
+  readonly credentials?: object;
+  readonly [member: string]: unknown;
+};
 export type Link = { readonly node: string; readonly type: string; readonly index: number };
 /** The steps each step hands on to, an array for each of its outputs, as n8n writes them. */
 export type Connections = { readonly [from: string]: { readonly main: readonly (readonly Link[])[] } };
