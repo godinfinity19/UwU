@@ -4,6 +4,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
+import { moveServer } from './ops-move'
 import { reportBehind } from './ops-report'
 
 /**
@@ -62,8 +63,7 @@ async function walk(server: string, moves: readonly (readonly [string, string])[
   for (const [index, [event, to]] of moves.entries()) {
     const seen = from + index
     await reportBehind(db, server, seen, event, to)
-    const res = await ops(() => db.query<{ verdict: string }>(`select public.ops_move($1, $2, $3, $4) as verdict`, [server, seen, event, to]))
-    const verdict = res.rows[0]?.verdict
+    const verdict = await moveServer(db, server, seen, event, to)
     if (verdict !== 'moved') throw new Error(`${event} to ${to} at revision ${seen}: ${verdict}`)
   }
 }

@@ -4,8 +4,10 @@
 //! lost, or, once the provider took it, moves the server on, and then checks the host it installed (`check`, ADR-220).
 //!
 //! The reinstall is the one command that wipes a server and cannot be taken back, so it is never sent on a guess. The
-//! journal reserves it only at the approval and once in a generation, and an answer lost is settled by the provider's
-//! own record of that reinstall; one the record does not name stays unknown, and is asked about again and never resent.
+//! journal reserves it only at the approval and once in a generation, and an answer lost is settled by the host it
+//! installed, whose token no other host was given, or by the provider's own record of that reinstall. One that neither
+//! speaks for stays unknown: it is asked about again and never resent, until a person who looked says what became of it
+//! (`ops_reinstall_found`, migration `0051`).
 
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
@@ -15,7 +17,8 @@ use crate::check::check;
 use crate::clock::{At, OnController};
 use crate::handover::{stages_waiting, Waiting};
 use crate::journal::{
-    Authorities, AuthorityMoved, Handover, Handovers, Journal, OpenIntent, Rebuilds, Settle, LEASE_MS,
+    Authorities, AuthorityMoved, Handover, Handovers, HostSeen, Journal, OpenIntent, Rebuild, Rebuilds, Settle,
+    LEASE_MS,
 };
 use crate::plan::{backoff, next_attempt, Decision, ReviewReason};
 use crate::provider::{Answer, Provider};
@@ -115,7 +118,7 @@ pub(crate) fn ask<S: Authorities>(listed: &Handover, store: &mut S, event: Event
 
 /// The server's reinstall is in flight, or its answer was lost. The journal lets nobody take it over while its lease
 /// runs, since whoever sent it may still be sending it; once it ended, this controller takes it over, which records it
-/// as unknown, and asks the provider what became of it.
+/// as unknown, and learns what became of it.
 fn settle_open<S, P>(
     open: &OpenIntent<OnController>,
     store: &mut S,
@@ -124,7 +127,7 @@ fn settle_open<S, P>(
     now: At<OnController>,
 ) -> Step
 where
-    S: Journal,
+    S: Journal + Rebuilds,
     P: Provider,
 {
     // each time it was taken over and stayed unknown makes the next question later, however often a controller restarts
@@ -139,17 +142,29 @@ where
         }
         Err(fault) => return Step::JournalDown(fault),
     };
-    let (outcome, settle) = match provider.outcome(&open.intent) {
-        Ok(Answer::Accepted(reference)) => (Outcome::Accepted, Settle::Accepted(Some(reference))),
-        Ok(Answer::Refused) => (Outcome::Refused, Settle::Refused),
-        Ok(Answer::Lost) => {
-            return Step::Planned(Decision::NeedsReview(ReviewReason::UnknownOutcome(open.intent.kind)));
-        }
-        Err(_) => {
-            return Step::ProviderDown {
-                retry_at: now.after(lease_ms),
+    let settle = match store.rebuild(&open.intent.allocation) {
+        // the host stands above the provider's record, which may name the reinstall late: a second one would wipe it
+        Ok(Some(Rebuild {
+            host: HostSeen::Heard, ..
+        })) => Settle::Accepted(None),
+        Ok(_) => match provider.outcome(&open.intent) {
+            Ok(Answer::Accepted(reference)) => Settle::Accepted(Some(reference)),
+            Ok(Answer::Refused) => Settle::Refused,
+            Ok(Answer::Lost) => {
+                return Step::Planned(Decision::NeedsReview(ReviewReason::UnknownOutcome(open.intent.kind)));
             }
-        }
+            Err(_) => {
+                return Step::ProviderDown {
+                    retry_at: now.after(lease_ms),
+                }
+            }
+        },
+        Err(fault) => return Step::JournalDown(fault),
+    };
+    let outcome = if settle == Settle::Refused {
+        Outcome::Refused
+    } else {
+        Outcome::Accepted
     };
     match store.settle(ticket, settle) {
         Ok(true) => Step::Settled {

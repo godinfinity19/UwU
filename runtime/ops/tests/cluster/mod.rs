@@ -83,4 +83,23 @@ impl Admin {
             &[],
         ))
     }
+
+    /// A server whose handover waits on Rust Ops alone, at revision 1: adopted, its owner's ask made and its intake
+    /// reported frozen by the product.
+    pub fn frozen_server(&self) -> AllocationId {
+        let server = self.server();
+        self.run("select public.ops_adopt($1::text::uuid)", &[&server.0]);
+        let moved = self.text(
+            "select public.ops_move_by($1::text::uuid, 0, 'request_handover', 'handover_requested', gen_random_uuid())",
+            &[&server.0],
+        );
+        assert_eq!(moved, "moved");
+        let reported = self.text(
+            "select public.ops_report(a.server_id, a.org_id, 1, 'intake_frozen', null, null) from public.ops_allocations a
+              where a.server_id = $1::text::uuid",
+            &[&server.0],
+        );
+        assert_eq!(reported, "written");
+        server
+    }
 }

@@ -4,6 +4,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
+import { moveServer } from './ops-move'
 import { reportBehind } from './ops-report'
 
 /**
@@ -52,11 +53,8 @@ async function adopted(): Promise<string> {
   return server
 }
 
-/** Rust Ops' door. */
-async function move(server: string, seen: number, event: string, to: string): Promise<string | undefined> {
-  const res = await ops(() => db.query<{ verdict: string }>(`select public.ops_move($1, $2, $3, $4) as verdict`, [server, seen, event, to]))
-  return res.rows[0]?.verdict
-}
+/** The door the move belongs to. */
+const move = (server: string, seen: number, event: string, to: string): Promise<string> => moveServer(db, server, seen, event, to)
 
 async function walk(server: string, moves: readonly (readonly [string, string])[], from = 0): Promise<void> {
   for (const [index, [event, to]] of moves.entries()) {

@@ -4,6 +4,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
+import { moveServer } from './ops-move'
 import { bootHost, hostSeen, reportBehind } from './ops-report'
 
 /**
@@ -49,14 +50,9 @@ async function ops<T>(fn: () => Promise<T>): Promise<T> {
 const authorityOf = async (server: string): Promise<{ stage: string; revision: number } | undefined> =>
   (await db.query<{ stage: string; revision: number }>(`select stage, revision from public.ops_allocations where server_id = $1`, [server])).rows[0]
 
-/** The door, called as Rust Ops from the revision the server stands at. */
-async function move(server: string, event: string, to: string): Promise<string | undefined> {
-  const at = await authorityOf(server)
-  const res = await ops(() =>
-    db.query<{ verdict: string }>(`select public.ops_move($1, $2, $3, $4) as verdict`, [server, at?.revision, event, to]),
-  )
-  return res.rows[0]?.verdict
-}
+/** The door the move belongs to, from the revision the server stands at. */
+const move = async (server: string, event: string, to: string): Promise<string> =>
+  moveServer(db, server, (await authorityOf(server))?.revision ?? null, event, to)
 
 /** A server in the journal, taken along `moves` with what each stands on. */
 async function serverAfter(moves: readonly Move[]): Promise<string> {
@@ -127,7 +123,8 @@ describe('a host is heard', () => {
     expect(await bring(server, replaced)).toBe('ended')
     expect(await hostSeen(db, server)).toBe('unseen')
     await expire(server)
-    expect(await bring(server, token)).toBe('expired')
+    // told to come later, since a person may still give the token its day (0051); never remembered as come
+    expect(await bring(server, token)).toBe('later')
     expect(await hostSeen(db, server)).toBe('unseen')
     expect(await heardAt(server)).toEqual([null, null])
   })

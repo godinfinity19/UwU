@@ -256,6 +256,7 @@ describe('who holds the journal', () => {
       'ops_agent_standing',
       'ops_agents_end_with_authority',
       'ops_agents_unclaimed',
+      'ops_ask',
       'ops_authority_edges',
       'ops_authority_held',
       'ops_authority_moves_forward',
@@ -264,12 +265,18 @@ describe('who holds the journal', () => {
       'ops_dispatch_once',
       'ops_generation_only_grows',
       'ops_host_seen',
+      'ops_is_a_persons',
+      'ops_leads_to',
       'ops_move',
+      'ops_move_by',
       'ops_reclaim',
+      'ops_reinstall_found',
       'ops_report',
       'ops_reserve',
+      'ops_resume',
       'ops_review',
       'ops_settle',
+      'ops_signed_in_lately',
       'ops_start_close',
       'ops_start_open',
     ])
@@ -354,7 +361,7 @@ describe('who holds the journal', () => {
     ])
   })
 
-  it('gives the product’s server its own doors, and none that orders, moves or takes over', async () => {
+  it('gives the product’s server its own doors, and none that orders or takes over, or moves a server in nobody’s name', async () => {
     const doors = await db.query<{ name: string }>(
       `select p.proname as name from pg_proc p
         where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')
@@ -366,7 +373,9 @@ describe('who holds the journal', () => {
       'ops_agent_standing',
       'ops_agents_unclaimed',
       'ops_dispatch_once',
+      'ops_reinstall_found',
       'ops_report',
+      'ops_resume',
       'ops_review',
       'ops_start_close',
       'ops_start_open',

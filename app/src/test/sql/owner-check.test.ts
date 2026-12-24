@@ -702,6 +702,11 @@ describe('the owner’s check after 0041, a server sealed only once its commands
     expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
   }, 60_000)
 
+  it('reads true right after 0041 too, with the move in the door’s own words', async () => {
+    const verdict = await verdictOf(async () => undefined, '0041_ops_authority_settled.sql')
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
   it('reads false in every column, and fails on nothing, before 0041 has run', async () => {
     const verdict = await verdictOf(async () => undefined, '0040_ops_authority_diagram.sql')
     expect(Object.values(verdict)).toHaveLength(3)
@@ -753,6 +758,11 @@ describe('the owner’s check after 0042, a server handed over on the facts the 
     const verdict = await verdictOf(async () => undefined)
     expect(Object.values(verdict)).toHaveLength(11)
     expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('reads true right after 0042 too, with the move in the door’s own words', async () => {
+    const verdict = await verdictOf(async () => undefined, '0042_ops_reports.sql')
+    expect(verdict[BEFORE_A_MOVE]).toBe(true)
   }, 60_000)
 
   it('reads false in every column, and fails on nothing, before 0042 has run', async () => {
@@ -1241,6 +1251,51 @@ describe('the owner’s check after 0050, a rebuilt server waits for its new hos
     ['alter function public.ops_host_seen(uuid) security invoker', [AS_OWNER]],
     ['grant execute on function public.ops_host_seen(uuid) to service_role', [DOORS]],
     ['revoke execute on function public.ops_agent_enroll(uuid, text, text) from service_role', [DOORS]],
+  ])('names what is not so after: %.90s', async (statement, columns) => {
+    expect(statement).not.toBe('')
+    expect(await verdictOf((db) => db.exec(statement))).toEqual(missing(...columns))
+  }, 60_000)
+})
+
+describe('the owner’s check after 0051, a person’s moves are a person’s (ADR-221)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0051.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const KEPT = '0051 whose word it was is kept'
+  const RUST_OPS = "Rust Ops makes none of a person's moves"
+  const OWNER = 'an owner asks, signed in lately'
+  const LATE = "a rebuilt server's late host can still be let in"
+  const AS_OWNER = 'each door runs as its owner'
+  const DOORS = "each door is its caller's alone, the owner's still shut"
+  const applied = { [KEPT]: true, [RUST_OPS]: true, [OWNER]: true, [LATE]: true, [AS_OWNER]: true, [DOORS]: true }
+  const missing = (...columns: string[]) => ({ ...applied, ...Object.fromEntries(columns.map((column) => [column, false])) })
+  const body = (number: string, name: string): string =>
+    new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?\\n\\$\\$;`).exec(readMigration(number))?.[0] ?? ''
+
+  it('reads true in every column once 0051 has run', async () => {
+    expect(await verdictOf(async () => undefined)).toEqual(applied)
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0051 has run', async () => {
+    expect(await verdictOf(async () => undefined, '0050_ops_rebuilds.sql')).toEqual(missing(...Object.keys(applied)))
+    expect(await verdictOf(async () => undefined, '0031_covers.sql')).toEqual(missing(...Object.keys(applied)))
+  }, 120_000)
+
+  it.each([
+    ['alter table public.ops_intents drop column found_by', [KEPT]],
+    [body('0042_ops_reports.sql', 'ops_move'), [RUST_OPS]],
+    [body('0051_ops_asks.sql', 'ops_ask').replace(" and m.role = 'owner'", ''), [OWNER]],
+    [body('0050_ops_rebuilds.sql', 'ops_agent_enroll'), [LATE]],
+    [body('0047_ops_agents.sql', 'ops_agents_unclaimed'), [LATE]],
+    ['alter function public.ops_resume(uuid, uuid, bigint, uuid) security invoker', [AS_OWNER]],
+    ['grant execute on function public.ops_ask(uuid, bigint, text) to authenticated', [DOORS]],
+    ['grant execute on function public.ops_move_by(uuid, bigint, text, text, uuid) to uwu_ops', [DOORS]],
+    ['revoke execute on function public.ops_reinstall_found(uuid, uuid, bigint, uuid, boolean) from service_role', [DOORS]],
   ])('names what is not so after: %.90s', async (statement, columns) => {
     expect(statement).not.toBe('')
     expect(await verdictOf((db) => db.exec(statement))).toEqual(missing(...columns))

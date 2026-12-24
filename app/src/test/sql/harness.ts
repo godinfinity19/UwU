@@ -143,10 +143,10 @@ export async function createUser(db: PGlite, email: string, name = email.split('
 type ApiRole = 'anon' | 'authenticated' | 'service_role'
 
 /** Run `fn` as one of the three API roles, with the JWT settings PostgREST would set for it. */
-async function withRole<T>(db: PGlite, role: ApiRole, user: TestUser | null, fn: () => Promise<T>): Promise<T> {
+async function withRole<T>(db: PGlite, role: ApiRole, user: TestUser | null, fn: () => Promise<T>, claims: object = {}): Promise<T> {
   await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)`, [
     user?.id ?? '',
-    user ? JSON.stringify({ sub: user.id, email: user.email, role }) : '',
+    user ? JSON.stringify({ sub: user.id, email: user.email, role, ...claims }) : '',
   ])
   await db.exec(`set role ${role}`)
   try {
@@ -158,10 +158,11 @@ async function withRole<T>(db: PGlite, role: ApiRole, user: TestUser | null, fn:
 
 /**
  * Run `fn` as `user` through the `authenticated` role — the same role and the
- * same JWT settings PostgREST would use for a request carrying their session.
+ * same JWT settings PostgREST would use for a request carrying their session,
+ * and whatever other claims the case needs of it.
  */
-export function asUser<T>(db: PGlite, user: TestUser, fn: () => Promise<T>): Promise<T> {
-  return withRole(db, 'authenticated', user, fn)
+export function asUser<T>(db: PGlite, user: TestUser, fn: () => Promise<T>, claims: object = {}): Promise<T> {
+  return withRole(db, 'authenticated', user, fn, claims)
 }
 
 /** Run `fn` holding only the public anon key — what anyone who has loaded the site holds. */

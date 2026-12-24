@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asServiceRole, attempt, createUser, freshDatabase, readMigration } from './harness'
+import { moveServer } from './ops-move'
 import { reinstall, reportBehind } from './ops-report'
 
 /**
@@ -55,12 +56,9 @@ const authorityOf = async (server: string): Promise<Authority> => {
   return authority
 }
 
-/** The door, called as Rust Ops from the revision the server stands at. */
-async function move(server: string, event: string, to: string): Promise<string> {
-  const { revision } = await authorityOf(server)
-  const res = await ops(() => db.query<{ verdict: string }>(`select public.ops_move($1, $2, $3, $4) as verdict`, [server, revision, event, to]))
-  return res.rows[0]?.verdict ?? ''
-}
+/** The door the move belongs to, from the revision the server stands at. */
+const move = async (server: string, event: string, to: string): Promise<string> =>
+  moveServer(db, server, (await authorityOf(server)).revision, event, to)
 
 async function walk(server: string, moves: [string, string][]): Promise<void> {
   for (const [event, to] of moves) {

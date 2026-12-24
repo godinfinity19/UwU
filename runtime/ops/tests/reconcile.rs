@@ -1,6 +1,7 @@
 //! One controller step at its public seam, on the dry run's adapters: the provider may lose an answer, refuse, be
 //! unreachable or outlive a lease, and another controller may hold the command; nothing is sent twice.
 
+mod persons;
 mod retire;
 
 use retire::retire;

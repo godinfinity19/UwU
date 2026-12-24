@@ -16,10 +16,15 @@ with reports (tbl) as (
   select to_regprocedure('public.ops_authority_moves_forward()')
 ), ops (role) as (
   select (select oid from pg_roles where rolname = 'uwu_ops')
+), moves (body) as (
+  -- the door's own words, or since 0051 those of the function it hands every move to
+  select case when m.prosrc ~ 'ops_move_by' then b.prosrc else m.prosrc end
+    from pg_proc m
+    left join pg_proc b on b.oid = to_regprocedure('public.ops_move_by(uuid, bigint, text, text, uuid)')
+   where m.oid = to_regprocedure('public.ops_move(uuid, bigint, text, text)')
 )
 select
-  (coalesce((select p.prosrc ~ 'ops_authority_unreported' from pg_proc p
-      where p.oid = to_regprocedure('public.ops_move(uuid, bigint, text, text)')), false)
+  (coalesce((select body ~ 'ops_authority_unreported' from moves), false)
     and coalesce((select p.prosrc ~ 'ops_reports' from pg_proc p where p.oid = (select fn from unreported)), false))
     as "0042 the door reads the product's report before a move",
   (coalesce((select p.prosrc ~ 'ops_authority_unreported' from pg_proc p where p.oid = (select fn from forward)), false)

@@ -2,9 +2,12 @@
 //! product's reports a page at a time, and stepped once a round on the memory journal. A journal that faults is a
 //! wrapper that turns chosen calls into faults.
 
+mod persons;
+
 use std::collections::HashSet;
 use std::ops::ControlFlow;
 
+use persons::Persons;
 use uwu_ops::{
     AllocationId, Authorities, Authority, AuthorityMoved, Awaited, Conducted, Conductor, Event, Export, Fact,
     Generation, Handover, HandoverStep, HandoverTick, Handovers, JournalFault, ManualClock, MemoryJournal, Stage, Stop,
@@ -24,10 +27,10 @@ fn authority_of<S: Authorities>(store: &mut S, server: &AllocationId) -> Authori
     authority
 }
 
-/// The owner's ask, as Rust Ops will send it once it reads the owner's door (`W-220` (١)).
-fn owner(journal: &mut MemoryJournal, server: &AllocationId, event: Event) -> Authority {
+/// The server moved on by `event`, by whoever's move it is.
+fn moved(journal: &mut MemoryJournal, server: &AllocationId, event: Event) -> Authority {
     let seen = authority_of(journal, server).revision;
-    let Ok(AuthorityMoved::Moved(after)) = journal.move_authority(server, seen, event) else {
+    let Ok(AuthorityMoved::Moved(after)) = journal.moved_by_its_own(server, seen, event) else {
         panic!("{event:?} did not move {server:?}");
     };
     after
@@ -47,7 +50,7 @@ fn product(journal: &mut MemoryJournal, server: &AllocationId, fact: Fact) {
 fn asked(journal: &mut MemoryJournal, name: &str) -> AllocationId {
     let server = AllocationId(name.into());
     journal.adopt(&server);
-    owner(journal, &server, Event::RequestHandover);
+    moved(journal, &server, Event::RequestHandover);
     server
 }
 
@@ -87,7 +90,7 @@ fn steps_once_a_round_every_server_whose_handover_waits_on_the_product() {
     journal.adopt(&AllocationId("server-3".into()));
     let sealed = asked(&mut journal, "server-4");
     product(&mut journal, &sealed, Fact::IntakeFrozen);
-    owner(&mut journal, &sealed, Event::IntakeFrozen);
+    moved(&mut journal, &sealed, Event::IntakeFrozen);
     product(
         &mut journal,
         &sealed,

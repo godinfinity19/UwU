@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto'
 
 import type { PGlite } from '@electric-sql/pglite'
 
+import { SOMEONE } from './ops-move'
+
 /**
  * The product's report each move that stands on one needs, by its event and the stage it leads to (migration 0042,
  * ADR-198): its intake frozen for the freeze, a drain that left nothing unknown with its export verified for the seal,
@@ -57,9 +59,6 @@ const SEEN_BEHIND: ReadonlyMap<string, string> = new Map([
   ['reinstall_verified', 'heard'],
   ['restored', 'let_in'],
 ])
-
-/** Nobody's id: who looked, where a test does not ask. */
-const SOMEONE = '00000000-0000-4000-8000-000000000001'
 
 /**
  * Writes, as the tables' owner, what a server's move on `event` to `to` from `revision` stands on: the fact the product

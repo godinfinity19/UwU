@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
+import { moveServer } from './ops-move'
 import { reportBehind } from './ops-report'
 
 /**
@@ -57,13 +58,8 @@ async function adopted(): Promise<string> {
   return server
 }
 
-/** Rust Ops' door. */
-async function move(server: string, seen: number, event: string, to: string): Promise<string> {
-  const res = await ops(() => db.query<{ verdict: string }>(`select public.ops_move($1, $2, $3, $4) as verdict`, [server, seen, event, to]))
-  const verdict = res.rows[0]?.verdict
-  if (!verdict) throw new Error('ops_move returned no verdict')
-  return verdict
-}
+/** The door the move belongs to. */
+const move = (server: string, seen: number, event: string, to: string): Promise<string> => moveServer(db, server, seen, event, to)
 
 /**
  * The moves given, in order, from revision `from`, each from the revision the one before left, the product reporting

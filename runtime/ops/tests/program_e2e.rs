@@ -300,31 +300,12 @@ fn sends_nothing_while_the_doors_clock_is_an_hour_behind() {
     );
 }
 
-/// A server whose handover waits on the product: adopted, its handover asked from revision 0, and its intake reported
-/// frozen at revision 1, as the product's steps will report it (`W-220`).
-fn frozen(admin: &Admin) -> AllocationId {
-    let server = admin.server();
-    admin.run("select public.ops_adopt($1::text::uuid)", &[&server.0]);
-    let moved = admin.text(
-        "select public.ops_move($1::text::uuid, 0, 'request_handover', 'handover_requested')",
-        &[&server.0],
-    );
-    assert_eq!(moved, "moved");
-    let reported = admin.text(
-        "select public.ops_report(a.server_id, a.org_id, 1, 'intake_frozen', null, null) from public.ops_allocations a
-          where a.server_id = $1::text::uuid",
-        &[&server.0],
-    );
-    assert_eq!(reported, "written");
-    server
-}
-
 /// The move is the journal's alone, so the program asks it with its door's clock an hour behind, and the door hears
 /// the comparison and nothing else.
 #[test]
 fn hands_a_server_on_once_the_product_reports_its_intake_frozen() {
     let admin = Admin::connect();
-    let server = frozen(&admin);
+    let server = admin.frozen_server();
     let door = door(vec![Reply::Dated(405, http_date(-3_600))]);
     let credentials = credentials("handover");
     let root = environment("UWU_OPS_TEST_ROOT");

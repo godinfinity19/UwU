@@ -19,6 +19,7 @@ mod cluster;
 mod contract;
 #[macro_use]
 mod desires;
+mod persons;
 mod retire;
 
 use std::io::{Read, Write};
@@ -30,14 +31,15 @@ use authorities::AuthoritiesBench;
 use cluster::{database, environment, Admin};
 use contract::{Bench, LEASE};
 use desires::DesiresBench;
+use persons::Persons;
 use postgres_native_tls::MakeTlsConnector;
 use tokio::runtime::Builder;
 use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::{NoTls, Socket};
 use uwu_ops::{
-    AllocationId, At, Authorities, AuthorityMoved, CommandKind, DesireWritten, DesiredState, Desires, Event, Export,
-    Fact, Generation, Holder, HostSeen, Intent, Journal, JournalFault, JournalPassword, OnJournal, PostgresJournal,
-    Rebuilds, ReportWritten, Reservation, Unanswered,
+    apply, AllocationId, At, Authorities, AuthorityMoved, CommandKind, DesireWritten, DesiredState, Desires, Event,
+    Export, Fact, Generation, Holder, HostSeen, Intent, Journal, JournalFault, JournalPassword, OnJournal,
+    PostgresJournal, Rebuilds, Refusal, ReportWritten, Reservation, Unanswered,
 };
 
 /// A root certificate whose key was thrown away when it was made (2026-12-21): it parses, and signs nothing.
@@ -155,6 +157,38 @@ where
             .and_then(|row| row.try_get(0).ok())
             .unwrap_or_else(|| panic!("no clock"));
         At::from_ms(u64::try_from(now).unwrap_or(0))
+    }
+}
+
+impl<T> Persons for PostgresJournal<T>
+where
+    T: MakeTlsConnect<Socket> + Clone,
+    T::Stream: Send + 'static,
+{
+    /// `ops_move_by`, the body behind `ops_ask` and `ops_resume`, as the tables' owner: who may call those is held by
+    /// `app/src/test/sql/ops-asks.test.ts`.
+    fn person_moves(&mut self, allocation: &AllocationId, seen: u64, event: Event) -> AuthorityMoved {
+        let current = match self.authority(allocation) {
+            Ok(Some(current)) => current,
+            other => panic!("{allocation:?}: {other:?}"),
+        };
+        let (next, word) = match (apply(&current, seen, event), event.recorded_as()) {
+            (Ok(next), Some(word)) => (next, word),
+            (Err(Refusal::StaleRevision { .. }), _) => return AuthorityMoved::Stale,
+            (Err(refusal), _) => return AuthorityMoved::Refused(refusal),
+            (Ok(_), None) => panic!("{event:?} is nobody's move"),
+        };
+        let seen = i64::try_from(seen).unwrap_or(i64::MAX);
+        let verdict = Admin::connect().text(
+            "select public.ops_move_by($1::text::uuid, $2, $3, $4, gen_random_uuid())",
+            &[&allocation.0, &seen, &word, &next.stage.as_str()],
+        );
+        match verdict.as_str() {
+            "moved" => AuthorityMoved::Moved(next),
+            "unsettled" => AuthorityMoved::Unsettled,
+            "sent" => AuthorityMoved::ReinstallSent,
+            other => panic!("{event:?} from {current:?} answered {other}"),
+        }
     }
 }
 
@@ -715,8 +749,7 @@ fn reserves_an_intent_for_one_of_eight_controllers_at_once() {
 #[test]
 fn moves_a_server_for_one_of_eight_controllers_at_once() {
     let admin = Admin::connect();
-    let server = admin.server();
-    assert_eq!(journal("ops-authority-race").adopt(&server), Ok(Some(Generation(1))));
+    let server = admin.frozen_server();
     let start = Barrier::new(8);
     let answers: Vec<_> = std::thread::scope(|scope| {
         let racers: Vec<_> = (0..8)
@@ -725,7 +758,7 @@ fn moves_a_server_for_one_of_eight_controllers_at_once() {
                 scope.spawn(move || {
                     let mut ops = journal("ops-authority-race");
                     start.wait();
-                    ops.move_authority(server, 0, Event::RequestHandover)
+                    ops.move_authority(server, 1, Event::IntakeFrozen)
                 })
             })
             .collect();
@@ -741,10 +774,10 @@ fn moves_a_server_for_one_of_eight_controllers_at_once() {
     let stale = answers.iter().filter(|a| **a == Ok(AuthorityMoved::Stale)).count();
     assert_eq!((moved, stale), (1, 7), "{answers:?}");
     let kept = admin.text(
-        "select count(*)::text from public.ops_authority_moves where server_id = $1::text::uuid",
+        "select string_agg(event, ' ' order by revision) from public.ops_authority_moves where server_id = $1::text::uuid",
         &[&server.0],
     );
-    assert_eq!(kept, "1");
+    assert_eq!(kept, "request_handover intake_frozen");
 }
 
 /// Until a session of `application` waits on a row lock, for at most a second and a half: the door's own wait is two.
@@ -767,20 +800,22 @@ fn until_it_waits_on_a_lock(watcher: &Admin, application: &str) {
 fn answers_stale_when_the_server_moves_between_its_read_and_its_door() {
     let admin = Admin::connect();
     let watcher = Admin::connect();
-    let server = admin.server();
+    let server = admin.frozen_server();
     let mut ops = journal("ops-authority-late");
-    assert_eq!(ops.adopt(&server), Ok(Some(Generation(1))));
+    // connected before the lock, so its door waits on the lock alone
+    assert!(matches!(ops.authority(&server), Ok(Some(_))));
     admin.run("begin", &[]);
     admin.run(
         "select 1 from public.ops_allocations where server_id = $1::text::uuid for update",
         &[&server.0],
     );
     let answer = std::thread::scope(|scope| {
-        // its read of revision 0 does not wait on the lock; its door does
-        let late = scope.spawn(|| ops.move_authority(&server, 0, Event::RequestHandover));
+        // its read of revision 1 does not wait on the lock; its door does
+        let late = scope.spawn(|| ops.move_authority(&server, 1, Event::IntakeFrozen));
         until_it_waits_on_a_lock(&watcher, "ops-authority-late");
+        // its owner calls the handover off meanwhile
         admin.run(
-            "select public.ops_move($1::text::uuid, 0, 'request_handover', 'handover_requested')",
+            "select public.ops_move_by($1::text::uuid, 1, 'cancel', 'managed', gen_random_uuid())",
             &[&server.0],
         );
         admin.run("commit", &[]);
@@ -793,22 +828,25 @@ fn answers_stale_when_the_server_moves_between_its_read_and_its_door() {
 fn answers_unadopted_when_the_server_leaves_the_journal_between_its_read_and_its_door() {
     let admin = Admin::connect();
     let watcher = Admin::connect();
-    let server = admin.server();
+    let server = admin.frozen_server();
     let mut ops = journal("ops-authority-gone");
-    assert_eq!(ops.adopt(&server), Ok(Some(Generation(1))));
+    // connected before the lock, so its door waits on the lock alone
+    assert!(matches!(ops.authority(&server), Ok(Some(_))));
     admin.run("begin", &[]);
     admin.run(
         "select 1 from public.ops_allocations where server_id = $1::text::uuid for update",
         &[&server.0],
     );
     let answer = std::thread::scope(|scope| {
-        let late = scope.spawn(|| ops.move_authority(&server, 0, Event::RequestHandover));
+        let late = scope.spawn(|| ops.move_authority(&server, 1, Event::IntakeFrozen));
         until_it_waits_on_a_lock(&watcher, "ops-authority-gone");
-        // only the tables' owner removes an allocation, by hand: no role's door does
-        admin.run(
-            "delete from public.ops_allocations where server_id = $1::text::uuid",
-            &[&server.0],
-        );
+        // only the tables' owner removes an allocation, by hand, and what was kept of it first: no role's door does
+        for table in ["ops_reports", "ops_authority_moves", "ops_allocations"] {
+            admin.run(
+                &format!("delete from public.{table} where server_id = $1::text::uuid"),
+                &[&server.0],
+            );
+        }
         admin.run("commit", &[]);
         late.join().unwrap_or_else(|_| panic!("the late mover panicked"))
     });
@@ -826,7 +864,7 @@ fn keeps_every_move_in_the_words_the_machine_names_it() {
         if event == Event::IntakeFrozen {
             product_reports(&admin, &server, seen, Fact::IntakeFrozen);
         }
-        let Ok(AuthorityMoved::Moved(next)) = ops.move_authority(&server, seen, event) else {
+        let Ok(AuthorityMoved::Moved(next)) = ops.moved_by_its_own(&server, seen, event) else {
             panic!("{event:?} from revision {seen} did not move");
         };
         seen = next.revision;

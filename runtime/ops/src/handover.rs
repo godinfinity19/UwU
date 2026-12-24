@@ -31,9 +31,10 @@ pub enum Awaited {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Waiting {
     Product(Awaited),
-    /// Only the owner's ask moves the server from here: a handover asked, a restore approved, management resumed.
+    /// Only the owner's ask moves the server from here: a handover asked, a restore approved, management resumed. They
+    /// make it themselves, through a door of theirs in the database (`ops_ask`, ADR-221), and the next round reads it.
     Owner,
-    /// A person reviews what one of Rust Ops' own steps left, and moves the server on by hand.
+    /// A person looks at what one of Rust Ops' own steps left, and sends the server on (`ops_resume`, ADR-221).
     Person,
     /// It is on its way back to the company: another lane sends its reinstall, then checks the host that installs
     /// (`Restorer`, ADR-209 and ADR-220).

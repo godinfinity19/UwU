@@ -3,7 +3,7 @@
 //! (`Reports`, ADR-198), as `app/src/test/sql/ops-reports.test.ts` holds for migration 0042, and the one reinstall that
 //! brings a server back (ADR-209), as `app/src/test/sql/ops-reinstalls.test.ts` holds for migration 0048, and the new
 //! host its rebuild stands on (`Rebuilds`, ADR-220), as `app/src/test/sql/ops-rebuilds.test.ts` holds for migration
-//! 0050, and the list of servers a handover waits on, each with its report (`Handovers`). Each rule is one function over an `AuthoritiesBench`, and
+//! 0050, and whose each move is (ADR-221), as `app/src/test/sql/ops-asks.test.ts` holds for migration 0051, and the list of servers a handover waits on, each with its report (`Handovers`). Each rule is one function over an `AuthoritiesBench`, and
 //! `authorities_contract!` runs every one on an adapter: `tests/journal.rs` on the memory journal,
 //! `tests/postgres_journal.rs` on Postgres. A rule that lists holds whatever else the store lists, since the Postgres one
 //! is shared by every test of its run.
@@ -14,10 +14,12 @@ use uwu_ops::{
     Rebuild, Rebuilds, Refusal, ReportWritten, Reports, Reservation, Settle, Stage, Ticket,
 };
 
+use crate::persons::Persons;
+
 /// A journal that keeps who holds each server, the door that adopts one, and the product's doors that report a fact and
 /// let a host in.
 pub trait AuthoritiesBench {
-    type Store: Authorities + Journal + Reports + Handovers + Rebuilds;
+    type Store: Persons + Journal + Reports + Handovers + Rebuilds;
     fn store(&mut self) -> &mut Self::Store;
     /// A new allocation in the journal: managed, at generation 1 and revision 0.
     fn adopt(&mut self) -> AllocationId;
@@ -42,6 +44,7 @@ macro_rules! authorities_contract {
             answers_stale_from_a_revision_that_moved_and_moves_nothing,
             answers_unadopted_for_a_server_not_in_the_journal,
             refuses_what_the_machine_refuses_and_moves_nothing,
+            makes_none_of_a_persons_moves_for_rust_ops,
             sends_a_drain_that_left_effects_unknown_to_a_person,
             moves_nothing_for_what_a_host_does_on_its_own,
             fences_a_reservation_under_the_generation_a_move_retired,
@@ -92,10 +95,11 @@ fn authority_of<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId) -
         .unwrap_or_else(|fault| panic!("read: {fault:?}"))
 }
 
+/// The move, made by whoever's it is.
 fn moved<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, seen: u64, event: Event) -> AuthorityMoved {
     bench
         .store()
-        .move_authority(allocation, seen, event)
+        .moved_by_its_own(allocation, seen, event)
         .unwrap_or_else(|fault| panic!("move: {fault:?}"))
 }
 
@@ -233,21 +237,22 @@ fn reserved<B: AuthoritiesBench>(
     }
 }
 
-/// A server whose return its owner approved, reinstalled by its provider and taken back; the authority it ends at.
-fn came_back<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, approved: Authority) -> Authority {
+/// A server whose return its owner approved, reinstalled by its provider, its new host let in; it waits for its owner.
+fn restored<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, approved: Authority) -> Authority {
     let ticket = reserved(bench, allocation, approved.generation, CommandKind::Reinstall);
     settled(bench, ticket, Settle::Accepted(Some(ProviderRef("9002".into()))));
     walked_from(
         bench,
         allocation,
         approved,
-        &[
-            Event::ReinstallSubmitted,
-            Event::ReinstallVerified,
-            Event::Restored,
-            Event::Resume,
-        ],
+        &[Event::ReinstallSubmitted, Event::ReinstallVerified, Event::Restored],
     )
+}
+
+/// The same server taken back by its owner; the authority it ends at.
+fn came_back<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, approved: Authority) -> Authority {
+    let ready = restored(bench, allocation, approved);
+    walked_from(bench, allocation, ready, &[Event::Resume])
 }
 
 /// How the command ended, written with its ticket.
@@ -377,6 +382,33 @@ pub fn refuses_what_the_machine_refuses_and_moves_nothing<B: AuthoritiesBench>(m
         AuthorityMoved::Refused(Refusal::PastIrreversiblePoint)
     );
     assert_eq!(authority_of(&mut bench, &handed_over), Some(setting_up));
+}
+
+/// The owner's four asks and an operator's word on a step that failed: each at a server where the machine allows it, so
+/// nothing but whose it is stands in Rust Ops' way.
+pub fn makes_none_of_a_persons_moves_for_rust_ops<B: AuthoritiesBench>(mut bench: B) {
+    let failed = [&TO_APPROVED[..4], &[Event::SetupFailed]].concat();
+    let cases: [(&[Event], Event); 5] = [
+        (&[], Event::RequestHandover),
+        (&TO_SEALED, Event::Cancel),
+        (&TO_APPROVED[..5], Event::ApproveRestore),
+        (&TO_APPROVED, Event::Cancel),
+        (&failed, Event::ResumeFromReview),
+    ];
+    for (way, theirs) in cases {
+        let server = bench.adopt();
+        let at = walked(&mut bench, &server, way);
+        let answer = bench.store().move_authority(&server, at.revision, theirs);
+        assert_eq!(answer, Ok(AuthorityMoved::NotItsCallers), "{theirs:?} from {at:?}");
+        assert_eq!(authority_of(&mut bench, &server), Some(at));
+    }
+
+    let server = bench.adopt();
+    let approved = walked(&mut bench, &server, &TO_APPROVED);
+    let ready = restored(&mut bench, &server, approved);
+    let answer = bench.store().move_authority(&server, ready.revision, Event::Resume);
+    assert_eq!(answer, Ok(AuthorityMoved::NotItsCallers));
+    assert_eq!(authority_of(&mut bench, &server), Some(ready));
 }
 
 pub fn sends_a_drain_that_left_effects_unknown_to_a_person<B: AuthoritiesBench>(mut bench: B) {

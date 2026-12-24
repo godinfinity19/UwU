@@ -9,8 +9,8 @@
 # (0039, W-256), a seal counts the commands still open (0041, W-257), the freeze and the seal stand on what the product
 # reported (0042, ADR-198), the freeze waits for every start of work allowed before it (0043, ADR-199), a person's word
 # at a drain's review lets go of nothing on a server that has moved on (0045, ADR-201), a server's token lets one host
-# in (0047, ADR-206), and a return called off and the reinstall that wipes its server never pass each other (0048,
-# ADR-209). Nine were seen to fail with the allocation locks taken out (W-218, W-256): C then reserved a second order
+# in (0047, ADR-206), a return called off and the reinstall that wipes its server never pass each other (0048,
+# ADR-209), and one of a person's word and the provider's answer settles a reinstall nobody answered for (0051, ADR-221). Nine were seen to fail with the allocation locks taken out (W-218, W-256): C then reserved a second order
 # after an accepted one, E dispatched an order under the generation the freeze was retiring, F wrote a desired state
 # under it, O reserved under it, N's twenty failed on the key of the kept moves where each answers `stale` (0039), S
 # allowed all twenty starts on a server being handed over, then froze its intake over one still on its way (0043), T let
@@ -87,6 +87,10 @@ server() {
   "${P[@]}" -c "$O select public.ops_adopt('$id')" >/dev/null
   echo "$id"
 }
+# A person's move, from the revision they were shown (0051, ADR-221): the owner's asks, as the tables' owner, since who
+# may call `ops_ask` is held by app/src/test/sql/ops-asks.test.ts. Rust Ops' own door makes none of them.
+theirs() { echo "reset role; select public.ops_move_by('$1', $2, '$3', '$4', gen_random_uuid())"; }
+
 # The product's report of its part of a handover at a revision (0042, ADR-198), as the tables' owner: the door's one
 # caller until the product's own steps are granted it. The freeze and the seal stand on one.
 report() {
@@ -122,7 +126,7 @@ expect "D twenty receipts at once, one dispatch" "$(cat "$WORK"/e.* | sort | uni
 # generation before it arrives meanwhile.
 s=$(server)
 "${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 1, 'ops-f', 60)" >/dev/null
-"${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+"${P[@]}" -c "$(theirs $s 0 request_handover handover_requested)" >/dev/null
 report "$s" 1 "'intake_frozen', null, null"
 "${P[@]}" -c "$O begin; select public.ops_move('$s', 1, 'intake_frozen', 'draining'); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
@@ -132,7 +136,7 @@ wait
 # F: intake freezes in a transaction held open; a desired state under the generation before it arrives meanwhile
 # (0036). The door is the owner's alone for now, as this connection is.
 s=$(server)
-"${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+"${P[@]}" -c "$(theirs $s 0 request_handover handover_requested)" >/dev/null
 report "$s" 1 "'intake_frozen', null, null"
 "${P[@]}" -c "$O begin; select public.ops_move('$s', 1, 'intake_frozen', 'draining'); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
@@ -144,9 +148,9 @@ wait
 # error is in this log), so the answers are counted. Twenty launched at once with none held open overlapped inside the
 # door only by chance, and passed with the lock taken out (W-256).
 s=$(server)
-"${P[@]}" -c "$O begin; select public.ops_move('$s', 0, 'request_handover', 'handover_requested'); select pg_sleep(1.5); commit;" >/dev/null &
+"${P[@]}" -c "begin; $(theirs $s 0 request_handover handover_requested); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
-for i in $(seq 1 20); do "${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >"$WORK/n.$i" & done
+for i in $(seq 1 20); do "${P[@]}" -c "$(theirs $s 0 request_handover handover_requested)" >"$WORK/n.$i" & done
 wait
 kept=$("${P[@]}" -c "select count(*) from public.ops_authority_moves where server_id = '$s'")
 expect "N twenty moves while one is in flight" "$(cat "$WORK"/n.* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -), $kept kept" \
@@ -156,7 +160,7 @@ expect "N twenty moves while one is in flight" "$(cat "$WORK"/n.* | sort | uniq 
 # judged once the freeze is done (the fence of 0033, moved by 0039's door; B raced the same against 0033's own
 # advance, which 0040 dropped, W-256).
 s=$(server)
-"${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+"${P[@]}" -c "$(theirs $s 0 request_handover handover_requested)" >/dev/null
 report "$s" 1 "'intake_frozen', null, null"
 "${P[@]}" -c "$O begin; select public.ops_move('$s', 1, 'intake_frozen', 'draining'); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
@@ -180,7 +184,7 @@ expect "P a second hand while the first moves" \
 # (0041, W-257). It waits for the allocation's lock, then counts the command the reservation left: `unsettled`, and the
 # server stays draining.
 s=$(server)
-"${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+"${P[@]}" -c "$(theirs $s 0 request_handover handover_requested)" >/dev/null
 report "$s" 1 "'intake_frozen', null, null"
 "${P[@]}" -c "$O select public.ops_move('$s', 1, 'intake_frozen', 'draining')" >/dev/null
 report "$s" 2 "'drained', 0, 'verified'"
@@ -197,7 +201,7 @@ expect "Q a seal while a command is reserved" \
 # `unreported`, and the server stays draining. Then the other way: a seal holds its transaction open, and a withdrawal
 # from the revision both read waits for it and is told the server moved, so the product knows its word came too late.
 s=$(server)
-"${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+"${P[@]}" -c "$(theirs $s 0 request_handover handover_requested)" >/dev/null
 report "$s" 1 "'intake_frozen', null, null"
 "${P[@]}" -c "$O select public.ops_move('$s', 1, 'intake_frozen', 'draining')" >/dev/null
 report "$s" 2 "'drained', 0, 'verified'"
@@ -226,7 +230,7 @@ expect "R a withdrawal while the server is sealed" \
 # allowed every time and keeps one lease.
 starting() { echo "$S select public.ops_start_open($2, s.id, s.org_id, 'run') from public.managed_servers s where s.id = '$1'"; }
 s=$(server)
-"${P[@]}" -c "$O begin; select public.ops_move('$s', 0, 'request_handover', 'handover_requested'); select pg_sleep(1.5); commit;" >/dev/null &
+"${P[@]}" -c "begin; $(theirs $s 0 request_handover handover_requested); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
 for i in $(seq 1 20); do "${P[@]}" -c "$(starting "$s" 'gen_random_uuid()')" >"$WORK/s.$i" & done
 wait
@@ -240,7 +244,7 @@ sleep 0.4
 expect "S a start while another is being allowed" \
   "$("${P[@]}" -v VERBOSITY=sqlstate -c "set lock_timeout = '200ms'; $(starting "$s" "'$other'")" 2>&1 || true)" "open"
 "${P[@]}" -c "$S select public.ops_start_close('$other', org_id, 'settled') from public.managed_servers where id = '$s'" >/dev/null
-"${P[@]}" -c "$O select public.ops_move('$s', 0, 'request_handover', 'handover_requested')" >/dev/null
+"${P[@]}" -c "$(theirs $s 0 request_handover handover_requested)" >/dev/null
 expect "S a freeze while a start is on its way" \
   "$("${P[@]}" -c "select public.ops_report(a.server_id, a.org_id, 1, 'intake_frozen', null, null) from public.ops_allocations a where a.server_id = '$s'")" \
   "starting"
@@ -260,7 +264,7 @@ expect "S one start asked for twenty times at once" \
 reviewing() { # $1 the server, brought to its review with one post nobody knows; $2 the post's ticket
   "${P[@]}" -c "$S select public.ops_start_open('$2', s.id, s.org_id, 'publication') from public.managed_servers s where s.id = '$1'" \
     -c "$S select public.ops_start_close('$2', s.org_id, 'unknown') from public.managed_servers s where s.id = '$1'" \
-    -c "$O select public.ops_move('$1', 0, 'request_handover', 'handover_requested')" >/dev/null
+    -c "$(theirs $1 0 request_handover handover_requested)" >/dev/null
   report "$1" 1 "'intake_frozen', null, null"
   "${P[@]}" -c "$O select public.ops_move('$1', 1, 'intake_frozen', 'draining')" >/dev/null
   report "$1" 2 "'drained', 1, 'missing'"
@@ -270,7 +274,7 @@ word() { echo "$S select public.ops_review(s.id, s.org_id, 3, gen_random_uuid(),
 s=$(server)
 post=$(node -e "console.log(require('crypto').randomUUID())")
 reviewing "$s" "$post"
-"${P[@]}" -c "$O begin; select public.ops_move('$s', 3, 'cancel', 'managed'); select pg_sleep(1.5); commit;" >/dev/null &
+"${P[@]}" -c "begin; $(theirs $s 3 cancel managed); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
 expect "T a person's word while the handover is called off" \
   "$("${P[@]}" -c "$(word "$s" "$post")"), $("${P[@]}" -c "select count(*) from public.ops_starts where server_id = '$s'") unknown" \
@@ -309,7 +313,7 @@ expect "U nineteen hosts while the token's own is let in" \
   "19 spent, 1 stands"
 s=$(server)
 token=$(opened "$s")
-"${P[@]}" -c "$O begin; select public.ops_move('$s', 0, 'request_handover', 'handover_requested'); select pg_sleep(1.5); commit;" >/dev/null &
+"${P[@]}" -c "begin; $(theirs $s 0 request_handover handover_requested); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
 expect "U a host while the handover is asked for" "$("${P[@]}" -c "$(bring "$s" "$token" "$(key 21)")")" "later"
 wait
@@ -349,16 +353,16 @@ wait
 # for a server its customer holds, the second called the return off with that reinstall on its way, and the third
 # reserved a second wipe after the first was taken.
 returning() { # $1 the server, brought to its owner's approval of its return: generation 3, revision 6
-  "${P[@]}" -c "$O select public.ops_move('$1', 0, 'request_handover', 'handover_requested')" >/dev/null
+  "${P[@]}" -c "$(theirs $1 0 request_handover handover_requested)" >/dev/null
   report "$1" 1 "'intake_frozen', null, null"
   "${P[@]}" -c "$O select public.ops_move('$1', 1, 'intake_frozen', 'draining')" >/dev/null
   report "$1" 2 "'drained', 0, 'waived'"
   "${P[@]}" -c "$O select public.ops_move('$1', 2, 'drained', 'sealed')" \
     -c "$O select public.ops_move('$1', 3, 'access_revoked', 'customer_setup')" \
     -c "$O select public.ops_move('$1', 4, 'customer_host_verified', 'self_managed')" \
-    -c "$O select public.ops_move('$1', 5, 'approve_restore', 'restore_approved')" >/dev/null
+    -c "$(theirs $1 5 approve_restore restore_approved)" >/dev/null
 }
-calloff() { echo "$O select public.ops_move('$1', 6, 'cancel', 'self_managed')"; }
+calloff() { theirs $1 6 cancel self_managed; }
 reinstall() { echo "$O select $3 from public.ops_reserve('$1', 3, 'reinstall', $2, 'ops-v', 60)"; }
 standing() {
   "${P[@]}" -c "select a.stage || ', ' || (select count(*) from public.ops_intents i where i.server_id = a.server_id)
@@ -388,6 +392,31 @@ again=$("${P[@]}" -c "$(reinstall "$s" 2 verdict)")
 wait
 expect "V a call-off and a second attempt while the provider's yes is written" \
   "$(cat "$WORK/v2.off"), $again, $(standing "$s")" "sent, done, restore_approved, 1"
+
+# W: a person's word on a reinstall nobody answered for against the controller that holds it (0051, ADR-221). The
+# controller hears from the provider at last and writes its yes in a transaction held open while the person says it was
+# never taken: their word waits for the allocation's lock and finds nothing unknown. Then the other way: the person's
+# word holds its transaction open, and the controller's settle waits for it and writes nothing.
+unanswered() { # $1 the server, its reinstall sent and its answer lost; the intent's id
+  local id
+  id=$("${P[@]}" -c "$(reinstall "$1" 1 intent_id)")
+  "${P[@]}" -c "$O select public.ops_settle($id, 1, 'unknown', null)" >/dev/null
+  echo "$id"
+}
+never_taken() { echo "$S select public.ops_reinstall_found(a.server_id, a.org_id, 6, gen_random_uuid(), false) from public.ops_allocations a where a.server_id = '$1'"; }
+kept() { "${P[@]}" -c "select outcome from public.ops_intents where server_id = '$1'"; }
+s=$(server) other=$(server)
+returning "$s"
+returning "$other"
+id=$(unanswered "$s") held=$(unanswered "$other")
+"${P[@]}" -c "$O begin; select public.ops_settle($id, 1, 'accepted', 'ref-w'); select pg_sleep(1.5); commit;" >/dev/null &
+"${P[@]}" -c "begin; $(never_taken "$other"); select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+"${P[@]}" -c "$(never_taken "$s")" >"$WORK/w.word" &
+late=$("${P[@]}" -c "$O select public.ops_settle($held, 1, 'accepted', 'ref-w2')")
+wait
+expect "W a person's word while the provider's yes is written" "$(cat "$WORK/w.word"), $(kept "$s")" "settled, accepted"
+expect "W the provider's yes while a person says it never was" "$late, $(kept "$other")" "f, refused"
 
 # G: the contract through the adapter. The role signs in only here: in production that is the owner's step (W-219).
 # The test process takes the run's root as its system roots too (`SSL_CERT_FILE`, which OpenSSL and native-tls read),

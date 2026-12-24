@@ -13,6 +13,7 @@
 //! is raced on a real Postgres (`scripts/sql-race/ops-journal.sh`). An authority moves as the diagram moves it: a
 //! handover asked for and cancelled, which retires the generation (`retire`, W-256).
 
+mod persons;
 mod retire;
 
 use std::cell::RefCell;

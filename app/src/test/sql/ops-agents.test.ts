@@ -4,6 +4,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
+import { moveServer } from './ops-move'
 import { reportBehind } from './ops-report'
 
 /**
@@ -98,8 +99,7 @@ const waiting = async (server: string): Promise<number> =>
 async function walk(server: string, moves: readonly (readonly [string, string])[], from = 0): Promise<void> {
   for (const [index, [event, to]] of moves.entries()) {
     await reportBehind(db, server, from + index, event, to)
-    const res = await ops(() => db.query<{ verdict: string }>(`select public.ops_move($1, $2, $3, $4) as verdict`, [server, from + index, event, to]))
-    const verdict = res.rows[0]?.verdict
+    const verdict = await moveServer(db, server, from + index, event, to)
     if (verdict !== 'moved') throw new Error(`${event} to ${to} at revision ${from + index}: ${verdict}`)
   }
 }
@@ -168,8 +168,8 @@ describe('a server’s admission is opened once, for a short while', () => {
       expect({ minutes, res }).toMatchObject({ minutes, res: { ok: false, code: INVALID_PARAMETER } })
     }
     expect((await open(server, 1, 1440)).verdict).toBe('opened')
-    const longer = await attempt(db, `update public.ops_agents set expires_at = opened_at + interval '25 hours' where server_id = $1`, [server])
-    expect(longer).toMatchObject({ ok: false, code: CHECK_VIOLATION })
+    const none = await attempt(db, `update public.ops_agents set expires_at = opened_at where server_id = $1`, [server])
+    expect(none).toMatchObject({ ok: false, code: CHECK_VIOLATION })
   })
 })
 
@@ -408,7 +408,7 @@ describe('a server whose host never came in is said once', () => {
     expect(await unclaimed()).toEqual([])
   })
 
-  it('names a server only at the stages whose host is the company’s, or is being made', async () => {
+  it('names a server only at the stages whose host is the company’s: one being rebuilt is Rust Ops’ to send to a person', async () => {
     const { rows } = await db.query<{ id: string; stage: string }>(
       `with stages as (select distinct unnest(array[from_stage, to_stage]) as stage from public.ops_authority_edges()),
             servers as (insert into public.managed_servers (org_id, provider) select $1, 'contabo' from stages returning id),
@@ -422,7 +422,7 @@ describe('a server whose host never came in is said once', () => {
     expect(rows).toHaveLength(14)
     const stageOf = new Map(rows.map((row) => [row.id, row.stage]))
     const named = (await unclaimed()).map((server) => stageOf.get(server.server_id))
-    expect(named.sort()).toEqual(['managed', 'ready_paused', 'rebuilding', 'verifying'])
+    expect(named.sort()).toEqual(['managed', 'ready_paused'])
   })
 
   it('reaches a server past a hundred that are on their way to their customers', async () => {

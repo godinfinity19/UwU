@@ -222,8 +222,8 @@ pub trait Desires {
     fn desires(&mut self, after: Option<&AllocationId>, limit: usize) -> Result<Vec<Desired>, JournalFault>;
 }
 
-/// How moving a server's authority went: the words of its door (`ops_move`, migrations `0039`, `0041`, `0048` and
-/// `0050`), and the machine's refusals.
+/// How moving a server's authority went: the words of its door (`ops_move`, migrations `0039`, `0041`, `0048`, `0050`
+/// and `0051`), and the machine's refusals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthorityMoved {
     /// The journal kept the move: the authority as it now stands.
@@ -250,6 +250,9 @@ pub enum AuthorityMoved {
     /// frozen, or a drain that left what the move says it left. The caller waits for the product's report; the
     /// journal reads the report, never the event's own count or export.
     Unreported,
+    /// The move is not its caller's to make, so its door was not asked: a person's asked by Rust Ops, or one of Rust Ops'
+    /// asked by a person (migration `0051`).
+    NotItsCallers,
     /// The machine refuses the event where the server stands, so its door was not asked. Never `StaleRevision`, which
     /// is answered `Stale`.
     Refused(Refusal),
@@ -259,7 +262,7 @@ pub enum AuthorityMoved {
 pub trait Authorities {
     /// None when the allocation is not in the journal.
     fn authority(&mut self, allocation: &AllocationId) -> Result<Option<Authority>, JournalFault>;
-    /// Moves a server by `event` from the revision its caller saw. The machine (`apply`) judges the event against the
+    /// Moves a server by `event`, one of Rust Ops' own, from the revision its caller saw. The machine (`apply`) judges the event against the
     /// authority as the journal holds it, and only a move it allows reaches the door, which moves the server only from
     /// that revision still: a move that lands between the two is answered `Stale`.
     fn move_authority(
@@ -389,8 +392,16 @@ pub(crate) enum Judged {
     Answered(AuthorityMoved),
 }
 
-/// The machine's judgement of `event`, from the revision seen, against the authority the journal holds (`current`).
-pub(crate) fn judge_move(current: Option<Authority>, seen: u64, event: Event) -> Judged {
+/// Who asks for a move: each makes their own alone (`Event::is_a_persons`, ADR-221).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mover {
+    RustOps,
+    Person,
+}
+
+/// The machine's judgement of `event`, asked by `mover` from the revision seen, against the authority the journal holds
+/// (`current`).
+pub(crate) fn judge_move(current: Option<Authority>, seen: u64, event: Event, mover: Mover) -> Judged {
     let Some(current) = current else {
         return Judged::Answered(AuthorityMoved::Unadopted);
     };
@@ -398,6 +409,9 @@ pub(crate) fn judge_move(current: Option<Authority>, seen: u64, event: Event) ->
         (Err(Refusal::StaleRevision { .. }), _) => Judged::Answered(AuthorityMoved::Stale),
         (Err(refusal), _) => Judged::Answered(AuthorityMoved::Refused(refusal)),
         (Ok(_), None) => Judged::Answered(AuthorityMoved::Unmoved(current)),
+        (Ok(_), Some(_)) if event.is_a_persons(current.stage) != (mover == Mover::Person) => {
+            Judged::Answered(AuthorityMoved::NotItsCallers)
+        }
         (Ok(next), Some(word)) => Judged::Door { event: word, next },
     }
 }

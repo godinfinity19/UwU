@@ -2,6 +2,7 @@
 //! only on what the journal saw of the host that reinstall installed, with the provider's word beside it. A host that
 //! never shows goes to a person, and a provider that does not answer proves nothing either way.
 
+mod persons;
 mod returning;
 
 use returning::{moved, rebuild_begun};

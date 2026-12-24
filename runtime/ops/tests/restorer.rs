@@ -1,6 +1,7 @@
 //! The lane that steps every server on its way back to the company (ADR-209): a page of them a round, a few steps each
 //! round, and a server that can only wait takes no place from one that can move.
 
+mod persons;
 mod returning;
 
 use std::ops::ControlFlow;

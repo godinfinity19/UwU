@@ -180,10 +180,10 @@ impl Handover {
         authority
     }
 
-    /// The owner's ask, as Rust Ops will send it once it reads the owner's door (`W-220` (١)).
+    /// The owner's ask, through their own door.
     fn owner(&mut self, event: Event) -> Authority {
         let seen = self.authority().revision;
-        let Ok(AuthorityMoved::Moved(after)) = self.journal.move_authority(&self.server, seen, event) else {
+        let AuthorityMoved::Moved(after) = self.journal.person_moves(&self.server, seen, event) else {
             panic!("{event:?} did not move");
         };
         after
@@ -394,9 +394,9 @@ impl Simulation {
                 let cancel = self
                     .handover
                     .journal
-                    .move_authority(&self.handover.server, seen, Event::Cancel);
+                    .person_moves(&self.handover.server, seen, Event::Cancel);
                 assert!(
-                    matches!(cancel, Ok(AuthorityMoved::Refused(_))),
+                    matches!(cancel, AuthorityMoved::Refused(_)),
                     "seed {}: a cancel past the irreversible point answered {cancel:?}",
                     self.seed
                 );
@@ -549,9 +549,9 @@ impl Simulation {
         let answer = self
             .handover
             .journal
-            .move_authority(&self.handover.server, read.revision, event);
+            .person_moves(&self.handover.server, read.revision, event);
         match answer {
-            Ok(AuthorityMoved::Moved(after)) => {
+            AuthorityMoved::Moved(after) => {
                 assert_eq!(
                     read.revision, current.revision,
                     "seed {}: moved from a late read",
@@ -564,7 +564,7 @@ impl Simulation {
                     reached.cancels += 1;
                 }
             }
-            Ok(AuthorityMoved::Stale) => {
+            AuthorityMoved::Stale => {
                 assert_ne!(
                     read.revision, current.revision,
                     "seed {}: stale on a fresh read",

@@ -2,41 +2,43 @@
 # spells it. Both suites read this file: runtime/ops/tests/authority.rs holds `apply` to it move for move, and
 # app/src/test/sql/ops-authority.test.ts holds migration 0039's `ops_authority_edges` to it, so a stage or an event
 # renamed on one side turns the other's test red. One move a line: the stage it leaves, the event, the stage it
-# reaches, and by how much the generation grows (0 or 1). Every stage appears in some move.
+# reaches, by how much the generation grows (0 or 1), and whose it is to make: a `person`'s (the owner's, or an
+# operator's who looked at a step that failed), through a door of their own (migration 0051, ADR-221), or `ops`, Rust
+# Ops' through `ops_move`. Every stage appears in some move.
 
 # Take Full Control
-managed                      request_handover        handover_requested            0
+managed                      request_handover        handover_requested            0  person
 # the freeze fences every worker of the old generation at once
-handover_requested           intake_frozen           draining                      1
-draining                     drained                 sealed                        0
+handover_requested           intake_frozen           draining                      1  ops
+draining                     drained                 sealed                        0  ops
 # an effect left unknown goes to a person, never on to the seal
-draining                     drained                 needs_review_draining         0
+draining                     drained                 needs_review_draining         0  ops
 # the irreversible point: the company's access is gone, and with it the generation it held
-sealed                       access_revoked          customer_setup                1
-customer_setup               customer_host_verified  self_managed                  0
-customer_setup               setup_failed            needs_review_customer_setup   0
+sealed                       access_revoked          customer_setup                1  ops
+customer_setup               customer_host_verified  self_managed                  0  ops
+customer_setup               setup_failed            needs_review_customer_setup   0  ops
 
 # Restore Managed Mode
-self_managed                 approve_restore         restore_approved              0
-restore_approved             reinstall_submitted     rebuilding                    0
-rebuilding                   reinstall_verified      verifying                     0
-rebuilding                   rebuild_failed          needs_review_rebuilding       0
-verifying                    restored                ready_paused                  0
-verifying                    restore_failed          needs_review_verifying        0
+self_managed                 approve_restore         restore_approved              0  person
+restore_approved             reinstall_submitted     rebuilding                    0  ops
+rebuilding                   reinstall_verified      verifying                     0  ops
+rebuilding                   rebuild_failed          needs_review_rebuilding       0  ops
+verifying                    restored                ready_paused                  0  ops
+verifying                    restore_failed          needs_review_verifying        0  ops
 # a new managed generation only on the owner's explicit resume
-ready_paused                 resume                  managed                       1
+ready_paused                 resume                  managed                       1  person
 
 # A person resumes a review at its cursor, never on to managed or to the customer's control
-needs_review_draining        resume_from_review      draining                      0
-needs_review_customer_setup  resume_from_review      customer_setup                0
-needs_review_rebuilding      resume_from_review      rebuilding                    0
-needs_review_verifying       resume_from_review      verifying                     0
+needs_review_draining        resume_from_review      draining                      0  ops
+needs_review_customer_setup  resume_from_review      customer_setup                0  person
+needs_review_rebuilding      resume_from_review      rebuilding                    0  person
+needs_review_verifying       resume_from_review      verifying                     0  person
 
 # A cancel before the irreversible point issues fresh authority, never the old one back. A restore's is the moment its
 # reinstall is sent: called off before it, the server stays its customer's under a new generation, so a command planned
 # for that return is refused and the next return starts its attempts again
-handover_requested           cancel                  managed                       1
-draining                     cancel                  managed                       1
-sealed                       cancel                  managed                       1
-needs_review_draining        cancel                  managed                       1
-restore_approved             cancel                  self_managed                  1
+handover_requested           cancel                  managed                       1  person
+draining                     cancel                  managed                       1  person
+sealed                       cancel                  managed                       1  person
+needs_review_draining        cancel                  managed                       1  person
+restore_approved             cancel                  self_managed                  1  person

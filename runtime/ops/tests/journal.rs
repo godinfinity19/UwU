@@ -7,6 +7,7 @@ mod authorities;
 mod contract;
 #[macro_use]
 mod desires;
+mod persons;
 mod retire;
 
 use authorities::AuthoritiesBench;

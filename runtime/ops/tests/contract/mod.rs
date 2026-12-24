@@ -1,20 +1,21 @@
 //! The journal's rules at its port, the same as `app/src/test/sql/ops-journal.test.ts` holds for migration 0033. Each
 //! rule is one function over a `Bench`, and `journal_contract!` runs every one on an adapter: `tests/journal.rs` on the
 //! memory journal, `tests/postgres_journal.rs` on Postgres (ADR-188). A generation retires through the diagram
-//! (`retire`), as it does for Rust Ops (W-256).
+//! (`retire`), by its owner's moves (W-256).
 
 use uwu_ops::{
-    AllocationId, At, Authorities, CommandKind, Generation, Holder, Intent, Journal, JournalFault, OnJournal, Outcome,
-    Pending, ProviderRef, Reservation, Settle, Ticket,
+    AllocationId, At, CommandKind, Generation, Holder, Intent, Journal, JournalFault, OnJournal, Outcome, Pending,
+    ProviderRef, Reservation, Settle, Ticket,
 };
 
+use crate::persons::Persons;
 use crate::retire::retire;
 
 pub const LEASE: u64 = 120_000;
 
 /// An adapter with one server adopted at generation 1, and a clock the test can move.
 pub trait Bench {
-    type Journal: Journal + Authorities;
+    type Journal: Journal + Persons;
     fn journal(&mut self) -> &mut Self::Journal;
     fn server(&self) -> AllocationId;
     /// The journal's clock moves forward by this much.

@@ -3,6 +3,7 @@
 //! step did. The program itself, connected to a real journal and door, is run by `program_e2e.rs`.
 #![cfg(feature = "command")]
 
+mod persons;
 mod returning;
 
 use std::cell::RefCell;
@@ -542,11 +543,11 @@ impl Run {
         self.authority(allocation).stage
     }
 
-    /// The owner's ask, as Rust Ops will send it once it reads the owner's door (`W-220` (١)).
+    /// The owner's ask, through their own door.
     fn ask(&self, allocation: &AllocationId, event: Event) {
         let seen = self.authority(allocation).revision;
-        let moved = self.journal.borrow_mut().move_authority(allocation, seen, event);
-        assert!(matches!(moved, Ok(AuthorityMoved::Moved(_))), "{event:?}: {moved:?}");
+        let moved = self.journal.borrow_mut().person_moves(allocation, seen, event);
+        assert!(matches!(moved, AuthorityMoved::Moved(_)), "{event:?}: {moved:?}");
     }
 
     /// A server adopted under `name`, its handover asked.

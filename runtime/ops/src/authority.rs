@@ -192,6 +192,18 @@ impl Event {
         };
         Some(word)
     }
+
+    /// Whether this event, where a server stands at `stage`, is a person's to send and never Rust Ops' own: the owner's
+    /// four asks, and going on from one of our steps that failed, which an operator says. Going on from a drain is Rust
+    /// Ops', on the report a person writes. Their doors are the database's (`ops_ask`, `ops_resume`, migration 0051),
+    /// which holds `ops_move` to the same words (ADR-221).
+    pub fn is_a_persons(self, stage: Stage) -> bool {
+        match self {
+            Event::RequestHandover | Event::Cancel | Event::ApproveRestore | Event::Resume => true,
+            Event::ResumeFromReview => stage != Stage::NeedsReview(Cursor::Draining),
+            _ => false,
+        }
+    }
 }
 
 /// What the product reports of its own part of a handover, against the revision it read (migration `0042`, ADR-198):

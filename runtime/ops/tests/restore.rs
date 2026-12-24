@@ -2,14 +2,15 @@
 //! owner's approval, on the dry run's adapters. Its answer may be lost, its provider down or refusing, its controller
 //! gone, and its owner may change their mind; no server is wiped twice, and none its owner took back.
 
+mod persons;
 mod returning;
 
 use returning::{approve_return, moved};
 use uwu_ops::{
     reconcile, restore, AllocationId, Answer, At, Authorities, Authority, AuthorityMoved, CommandKind, Controller,
-    Decision, Desired, DesiredState, Event, FakeProvider, Faults, Generation, Handover, Holder, Intent, Journal,
-    Lookup, ManualClock, MemoryJournal, Outcome, Policy, Provider, ProviderRef, Reservation, RestoreStep, ReviewReason,
-    Stage, Step, Unreachable, Written,
+    Decision, Desired, DesiredState, Event, FakeProvider, Faults, Generation, Handover, Holder, HostSeen, Intent,
+    Journal, Lookup, ManualClock, MemoryJournal, Outcome, Policy, Provider, ProviderRef, Reservation, RestoreStep,
+    ReviewReason, Stage, Step, Unreachable, Written,
 };
 
 const START: u64 = 1_797_750_000_000;
@@ -289,6 +290,37 @@ fn never_resends_a_reinstall_nobody_can_speak_for_and_asks_about_it_less_and_les
     assert_eq!(rig.stands().stage, Stage::RestoreApproved);
 }
 
+/// The host brought the token only its reinstall carried, so the server was wiped, whatever its provider says or cannot
+/// say of it.
+#[test]
+fn takes_the_new_hosts_word_that_the_reinstall_ran_over_the_providers() {
+    for says in [Ok(Answer::Lost), Ok(Answer::Refused), Err(Unreachable)] {
+        let mut rig = Rig::new();
+        let mut provider = Speechless::saying(says.clone(), &rig.clock);
+        let mut step = |rig: &mut Rig| {
+            let listed = Handover {
+                allocation: server(),
+                authority: rig.stands(),
+                reported: None,
+            };
+            let now = At::from_ms(rig.clock.now_ms());
+            restore(&listed, &mut rig.journal, &mut provider, &controller("ops-a"), now)
+        };
+        assert_eq!(step(&mut rig), sent(1, Answer::Lost));
+        assert_eq!(rig.journal.host_asks(&server()), Some(HostSeen::Heard));
+
+        // whoever sent it may still be sending it
+        assert!(matches!(step(&mut rig), RestoreStep::Reinstall(Step::Occupied { .. })));
+        rig.clock.advance(LEASE);
+        assert_eq!(step(&mut rig), settled(1, Outcome::Accepted), "{says:?}");
+        assert!(matches!(
+            step(&mut rig),
+            RestoreStep::Asked(Event::ReinstallSubmitted, AuthorityMoved::Moved(_))
+        ));
+        assert_eq!((provider.sends, provider.asked_at.len()), (1, 0));
+    }
+}
+
 #[test]
 fn settles_nothing_while_the_provider_cannot_be_asked() {
     let (steps, provider, mut rig) = a_day_of(Err(Unreachable));
@@ -300,8 +332,8 @@ fn settles_nothing_while_the_provider_cannot_be_asked() {
     // what is still open holds the way back to the customer: the server may have been wiped
     let approved = rig.stands();
     assert_eq!(
-        rig.journal.move_authority(&server(), approved.revision, Event::Cancel),
-        Ok(AuthorityMoved::Unsettled)
+        rig.journal.person_moves(&server(), approved.revision, Event::Cancel),
+        AuthorityMoved::Unsettled
     );
 }
 

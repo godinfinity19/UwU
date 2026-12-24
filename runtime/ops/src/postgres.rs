@@ -41,7 +41,7 @@ use crate::clock::{At, OnJournal};
 use crate::journal::{
     check_holder, check_lease, check_outcome, check_reservation, judge_move, snapshot, Attempt, AttemptState,
     Authorities, AuthorityMoved, DatabaseCode, Desires, Handover, Handovers, Holder, HostSeen, Journal, JournalFault,
-    Judged, Rebuild, Rebuilds, Reports, Reservation, Settle, Snapshot, Ticket, Unanswered,
+    Judged, Mover, Rebuild, Rebuilds, Reports, Reservation, Settle, Snapshot, Ticket, Unanswered,
 };
 use crate::password::JournalPassword;
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
@@ -450,7 +450,7 @@ where
         event: Event,
     ) -> Result<AuthorityMoved, JournalFault> {
         let current = self.authority(allocation)?;
-        let (word, next) = match judge_move(current, seen, event) {
+        let (word, next) = match judge_move(current, seen, event, Mover::RustOps) {
             Judged::Answered(answer) => return Ok(answer),
             Judged::Door { event, next } => (event, next),
         };

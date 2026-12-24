@@ -1,14 +1,16 @@
 //! How a test brings a server to the wait for its reinstall, and past it: through the diagram, with the owner's asks
-//! and the product's reports, as Rust Ops and the product will (ADR-197 to ADR-201, ADR-209).
+//! and the product's reports, as they do it (ADR-197 to ADR-201, ADR-209, ADR-221).
 #![allow(
     dead_code,
     reason = "each test file that brings servers back uses its own part of the way"
 )]
 
 use uwu_ops::{
-    AllocationId, Authorities, Authority, AuthorityMoved, CommandKind, Event, Export, Fact, Holder, Intent, Journal,
-    MemoryJournal, ReportWritten, Reservation, Settle,
+    AllocationId, Authority, AuthorityMoved, CommandKind, Event, Export, Fact, Holder, Intent, Journal, MemoryJournal,
+    ReportWritten, Reservation, Settle,
 };
+
+use crate::persons::Persons;
 
 const DRAINED: Event = Event::Drained {
     unknown_effects: 0,
@@ -54,12 +56,12 @@ pub fn rebuild_begun(journal: &mut MemoryJournal, server: &AllocationId) -> Auth
     moved(journal, server, Event::ReinstallSubmitted)
 }
 
-/// The server moved on by `event`, from where it stands: a server that does not move panics with the journal's answer.
-pub fn moved<A: Authorities>(store: &mut A, server: &AllocationId, event: Event) -> Authority {
+/// The server moved on by `event`, from where it stands, by whoever's move it is: a server that does not move panics with the journal's answer.
+pub fn moved<A: Persons>(store: &mut A, server: &AllocationId, event: Event) -> Authority {
     let Ok(Some(before)) = store.authority(server) else {
         panic!("{server:?} is not in the journal");
     };
-    match store.move_authority(server, before.revision, event) {
+    match store.moved_by_its_own(server, before.revision, event) {
         Ok(AuthorityMoved::Moved(after)) => after,
         other => panic!("{event:?} for {server:?} at {before:?}: {other:?}"),
     }

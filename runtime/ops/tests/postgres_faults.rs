@@ -88,13 +88,13 @@ impl<'a> Before<'a> {
 fn gives_up_on_a_statement_past_its_limit_and_keeps_its_connection() {
     let _alone = alone();
     let admin = Admin::connect();
-    let server = admin.server();
+    let server = admin.frozen_server();
     let mut journal = journal(&as_ops("ops-statement-limit"));
-    assert_eq!(journal.adopt(&server), Ok(Some(Generation(1))));
+    assert!(matches!(journal.authority(&server), Ok(Some(_))));
     let backend = backends(&admin, "ops-statement-limit");
     let slow = Before::update(&admin, &server, "perform pg_catalog.pg_sleep(8)");
     let started = Instant::now();
-    let answer = journal.move_authority(&server, 0, Event::RequestHandover);
+    let answer = journal.move_authority(&server, 1, Event::IntakeFrozen);
     let took = started.elapsed();
     slow.remove();
     assert_eq!(answer, Err(JournalFault::Unavailable(Unanswered::StatementLimit)));
@@ -103,14 +103,14 @@ fn gives_up_on_a_statement_past_its_limit_and_keeps_its_connection() {
         took >= Duration::from_millis(4_500) && took < Duration::from_secs(8),
         "{took:?}"
     );
-    let requested = Authority {
-        stage: Stage::HandoverRequested,
-        generation: Generation(1),
-        revision: 1,
+    let draining = Authority {
+        stage: Stage::Draining,
+        generation: Generation(2),
+        revision: 2,
     };
     assert_eq!(
-        journal.move_authority(&server, 0, Event::RequestHandover),
-        Ok(AuthorityMoved::Moved(requested))
+        journal.move_authority(&server, 1, Event::IntakeFrozen),
+        Ok(AuthorityMoved::Moved(draining))
     );
     assert_eq!(
         backends(&admin, "ops-statement-limit"),
@@ -123,15 +123,14 @@ fn gives_up_on_a_statement_past_its_limit_and_keeps_its_connection() {
 fn names_an_error_outside_its_rules_by_the_databases_code() {
     let _alone = alone();
     let admin = Admin::connect();
-    let server = admin.server();
+    let server = admin.frozen_server();
     let mut journal = journal(&as_ops("ops-database-code"));
-    assert_eq!(journal.adopt(&server), Ok(Some(Generation(1))));
     let failing = Before::update(
         &admin,
         &server,
         "raise exception 'held for a test' using errcode = '40001'",
     );
-    let answer = journal.move_authority(&server, 0, Event::RequestHandover);
+    let answer = journal.move_authority(&server, 1, Event::IntakeFrozen);
     failing.remove();
     match answer {
         Err(JournalFault::Unavailable(Unanswered::Database(code))) => assert_eq!(code.as_str(), "40001"),

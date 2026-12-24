@@ -4,6 +4,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
+import { moveServer } from './ops-move'
 import { reportBehind } from './ops-report'
 
 /**
@@ -25,15 +26,17 @@ const UNDEFINED_FUNCTION = '42883'
 const NOT_IN_PREREQUISITE_STATE = '55000'
 
 type Move = { from_stage: string; event: string; to_stage: string; grows: number }
+type Drawn = Move & { whose: string }
 
-const DIAGRAM: Move[] = readFileSync(new URL('../../../../runtime/ops/tests/contract/authority/moves.txt', import.meta.url), 'utf8')
+const DRAWN: Drawn[] = readFileSync(new URL('../../../../runtime/ops/tests/contract/authority/moves.txt', import.meta.url), 'utf8')
   .split('\n')
   .map((line) => line.trim())
   .filter((line) => line !== '' && !line.startsWith('#'))
   .map((line) => {
-    const [from_stage = '', event = '', to_stage = '', grows = ''] = line.split(/\s+/)
-    return { from_stage, event, to_stage, grows: Number(grows) }
+    const [from_stage = '', event = '', to_stage = '', grows = '', whose = ''] = line.split(/\s+/)
+    return { from_stage, event, to_stage, grows: Number(grows), whose }
   })
+const DIAGRAM: Move[] = DRAWN.map(({ from_stage, event, to_stage, grows }) => ({ from_stage, event, to_stage, grows }))
 
 const byWords = (a: Move, b: Move): number =>
   `${a.from_stage} ${a.event} ${a.to_stage}`.localeCompare(`${b.from_stage} ${b.event} ${b.to_stage}`)
@@ -111,13 +114,8 @@ async function adopted(): Promise<string> {
   return server
 }
 
-/** The door, called as Rust Ops. */
-async function move(server: string, seen: number | null, event: string | null, to: string | null): Promise<string> {
-  const res = await ops(() => db.query<{ verdict: string }>(`select public.ops_move($1, $2, $3, $4) as verdict`, [server, seen, event, to]))
-  const verdict = res.rows[0]?.verdict
-  if (!verdict) throw new Error('ops_move returned no verdict')
-  return verdict
-}
+/** The door the move belongs to. */
+const move = (server: string, seen: number | null, event: string | null, to: string | null): Promise<string> => moveServer(db, server, seen, event, to)
 
 /** The moves given, in order, each from the revision the one before left, the product reporting what each stands on first. */
 async function walk(server: string, moves: [string, string][]): Promise<void> {
@@ -197,6 +195,14 @@ describe('the diagram the journal holds', () => {
   it('draws the moves Rust Ops’ machine draws, and no other', async () => {
     const held = await db.query<Move>(`select from_stage, event, to_stage, grows from public.ops_authority_edges()`)
     expect(held.rows.toSorted(byWords)).toEqual(DIAGRAM.toSorted(byWords))
+  })
+
+  it('knows a person’s moves from Rust Ops’ as its machine does (0051)', async () => {
+    const held = await db.query<Drawn>(
+      `select from_stage, event, to_stage, grows, case when public.ops_is_a_persons(from_stage, event) then 'person' else 'ops' end as whose
+         from public.ops_authority_edges()`,
+    )
+    expect(held.rows.toSorted(byWords)).toEqual(DRAWN.toSorted(byWords))
   })
 
   it('names fourteen stages, and a server is at one of them, even by its owner’s direct write', async () => {

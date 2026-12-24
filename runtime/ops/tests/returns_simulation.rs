@@ -11,6 +11,7 @@
 //! of three reasons, each true: its attempts were refused, the door passed its reinstall on and the provider's record
 //! never named it, or its new host did not boot within its three hours.
 
+mod persons;
 mod returning;
 
 use std::cell::RefCell;
@@ -308,11 +309,11 @@ fn owner_acts(journal: &mut MemoryJournal, server: &AllocationId, seen: &mut See
         Stage::RestoreApproved => Event::Cancel,
         _ => return String::new(),
     };
-    let answer = journal.move_authority(server, at.revision, ask);
+    let answer = journal.person_moves(server, at.revision, ask);
     match (&ask, &answer) {
-        (Event::Cancel, Ok(AuthorityMoved::Moved(_))) => seen.called_off += 1,
-        (Event::Cancel, Ok(AuthorityMoved::Unsettled | AuthorityMoved::ReinstallSent)) => seen.called_off_too_late += 1,
-        (Event::ApproveRestore, Ok(AuthorityMoved::Moved(_))) => {}
+        (Event::Cancel, AuthorityMoved::Moved(_)) => seen.called_off += 1,
+        (Event::Cancel, AuthorityMoved::Unsettled | AuthorityMoved::ReinstallSent) => seen.called_off_too_late += 1,
+        (Event::ApproveRestore, AuthorityMoved::Moved(_)) => {}
         other => panic!("{server:?} at {at:?}: {other:?}"),
     }
     format!("  the owner of {} asks {ask:?}: {answer:?}", server.0)

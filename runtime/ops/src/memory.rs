@@ -1,6 +1,6 @@
 //! A journal held in memory with the rules of migrations `0033_ops_journal.sql`, `0039_ops_authority.sql`,
-//! `0041_ops_authority_settled.sql`, `0042_ops_reports.sql`, `0048_ops_reinstalls.sql` and `0050_ops_rebuilds.sql`, on
-//! a clock the caller moves: the dry run's and the simulation's journal, held to the same contracts as Postgres
+//! `0041_ops_authority_settled.sql`, `0042_ops_reports.sql`, `0048_ops_reinstalls.sql`, `0050_ops_rebuilds.sql` and
+//! `0051_ops_asks.sql`, on a clock the caller moves: the dry run's and the simulation's journal, held to the same contracts as Postgres
 //! (`tests/contract`, `tests/desires`, `tests/authorities`). Its hosts bring no token, so none runs out.
 
 use std::cell::Cell;
@@ -12,8 +12,8 @@ use crate::clock::{At, OnJournal};
 use crate::journal::{
     check_holder, check_lease, check_outcome, check_reservation, held_back, judge_move, reported_behind, snapshot,
     still_stands, Attempt, AttemptState, Authorities, AuthorityMoved, DesireWritten, Desires, Handover, Handovers,
-    Holder, HostSeen, Journal, JournalFault, Judged, Rebuild, Rebuilds, ReportWritten, Reports, Reservation, Settle,
-    Snapshot, Ticket,
+    Holder, HostSeen, Journal, JournalFault, Judged, Mover, Rebuild, Rebuilds, ReportWritten, Reports, Reservation,
+    Settle, Snapshot, Ticket,
 };
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
 
@@ -222,30 +222,39 @@ impl Authorities for MemoryJournal {
         seen: u64,
         event: Event,
     ) -> Result<AuthorityMoved, JournalFault> {
-        let Some(current) = self.authorities.get(allocation).copied() else {
-            return Ok(AuthorityMoved::Unadopted);
-        };
-        Ok(match judge_move(Some(current), seen, event) {
-            Judged::Answered(answer) => answer,
-            // one caller at a time: nothing moves the server, reports for it or reserves for it between the judgement
-            // and its door
-            Judged::Door { next, .. } => {
-                let reported = self.reported_at(allocation, seen);
-                let mine = self.attempts.iter().filter(|a| a.intent.allocation == *allocation);
-                if !reported_behind(current.stage, next.stage, reported) {
-                    AuthorityMoved::Unreported
-                } else if let Some(held) = held_back(&current, next.stage, mine, self.host_seen(allocation)) {
-                    held
-                } else {
-                    self.stands_at(allocation, next);
-                    AuthorityMoved::Moved(next)
-                }
-            }
-        })
+        Ok(self.moved_by(Mover::RustOps, allocation, seen, event))
     }
 }
 
 impl MemoryJournal {
+    /// `ops_ask` and `ops_resume`: a move of the owner's, or an operator's word on a step that failed, from the revision
+    /// they were shown. Who they are is the database's to read, so here whoever asks is that person.
+    pub fn person_moves(&mut self, allocation: &AllocationId, seen: u64, event: Event) -> AuthorityMoved {
+        self.moved_by(Mover::Person, allocation, seen, event)
+    }
+
+    /// `ops_move_by`, the one body behind every door that moves a server.
+    fn moved_by(&mut self, mover: Mover, allocation: &AllocationId, seen: u64, event: Event) -> AuthorityMoved {
+        let Some(current) = self.authorities.get(allocation).copied() else {
+            return AuthorityMoved::Unadopted;
+        };
+        // one caller at a time: nothing moves the server, reports for it or reserves for it between the judgement and
+        // its door
+        let next = match judge_move(Some(current), seen, event, mover) {
+            Judged::Answered(answer) => return answer,
+            Judged::Door { next, .. } => next,
+        };
+        if !reported_behind(current.stage, next.stage, self.reported_at(allocation, seen)) {
+            return AuthorityMoved::Unreported;
+        }
+        let mine = self.attempts.iter().filter(|a| a.intent.allocation == *allocation);
+        if let Some(held) = held_back(&current, next.stage, mine, self.host_seen(allocation)) {
+            return held;
+        }
+        self.stands_at(allocation, next);
+        AuthorityMoved::Moved(next)
+    }
+
     /// The server at `next`, from now on.
     fn stands_at(&mut self, allocation: &AllocationId, next: Authority) {
         self.authorities.insert(allocation.clone(), next);

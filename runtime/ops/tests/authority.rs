@@ -278,11 +278,11 @@ fn never_sends_a_second_reinstall_while_the_first_is_unknown() {
 }
 
 /// The diagram as the journal holds it (`ops_authority_edges()`, migration 0039): one move a line, the stage before,
-/// the event, the stage after and how much the generation grows. The SQL harness reads the same file
+/// the event, the stage after, how much the generation grows and whose the move is. The SQL harness reads the same file
 /// (`app/src/test/sql/ops-authority.test.ts`), so the machine and the journal's door cannot draw two diagrams.
 const JOURNAL_MOVES: &str = include_str!("contract/authority/moves.txt");
 
-type Move = (String, String, String, u64);
+type Move = (String, String, String, u64, String);
 
 fn journal_moves() -> HashSet<Move> {
     let mut moves = HashSet::new();
@@ -292,13 +292,13 @@ fn journal_moves() -> HashSet<Move> {
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
     {
         let words: Vec<&str> = line.split_whitespace().collect();
-        let [from, event, to, grows] = words[..] else {
-            panic!("a move is four words: {line}");
+        let [from, event, to, grows, whose] = words[..] else {
+            panic!("a move is five words: {line}");
         };
         let Ok(grows) = grows.parse() else {
             panic!("a move grows the generation by a number: {line}");
         };
-        let fresh = moves.insert((from.to_owned(), event.to_owned(), to.to_owned(), grows));
+        let fresh = moves.insert((from.into(), event.into(), to.into(), grows, whose.into()));
         assert!(fresh, "drawn twice: {line}");
     }
     moves
@@ -318,6 +318,7 @@ fn draws_the_same_moves_as_the_journal_in_the_journals_words() {
                 word.to_owned(),
                 after.stage.as_str().to_owned(),
                 after.generation.0 - before.generation.0,
+                if event.is_a_persons(stage) { "person" } else { "ops" }.to_owned(),
             ));
         }
     }
@@ -356,7 +357,7 @@ fn reads_every_stage_back_from_its_word() {
 
 #[test]
 fn reads_every_stage_the_journals_diagram_names() {
-    for (from, _, to, _) in journal_moves() {
+    for (from, _, to, ..) in journal_moves() {
         for word in [from, to] {
             assert!(Stage::named(&word).is_some(), "{word}");
         }

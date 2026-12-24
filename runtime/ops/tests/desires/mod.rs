@@ -2,10 +2,11 @@
 //! migration 0036's door. Each rule is one function over a `DesiresBench`, and `desires_contract!` runs every one on an
 //! adapter: `tests/journal.rs` on the memory journal, `tests/postgres_journal.rs` on Postgres. A rule holds whatever
 //! else the store lists, since the Postgres one is shared by every test of its run. A generation retires through the
-//! diagram (`retire`), as it does for Rust Ops (W-256).
+//! diagram (`retire`), by its owner's moves (W-256).
 
-use uwu_ops::{AllocationId, Authorities, DesireWritten, Desired, DesiredState, Desires, Generation};
+use uwu_ops::{AllocationId, DesireWritten, Desired, DesiredState, Desires, Generation};
 
+use crate::persons::Persons;
 use crate::retire::retire;
 
 /// Enough to read every row a test run makes in one page.
@@ -14,7 +15,7 @@ const ALL: usize = 100_000;
 /// A store that lists desired states and moves who holds a server, and the doors that adopt one and write its desired
 /// state.
 pub trait DesiresBench {
-    type Store: Desires + Authorities;
+    type Store: Desires + Persons;
     fn store(&mut self) -> &mut Self::Store;
     /// A new allocation in the journal, at generation 1, with no desired state.
     fn adopt(&mut self) -> AllocationId;
