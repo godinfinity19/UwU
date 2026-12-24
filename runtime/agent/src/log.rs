@@ -39,6 +39,9 @@ enum Line<'a> {
     NoSigner { at: u64 },
     /// How a release ended here.
     Release { at: u64, release: u64, ended: Ended },
+    /// A release left half applied under a generation that is over, and where the host was taken back to:
+    /// `healthy_release`, `nothing` (there was none before it) or `stuck` (going back failed too).
+    ReleaseTakenBack { at: u64, release: u64, to: &'static str },
     /// A release offered to this host that is not one it applies, and why: nothing ran for it.
     ReleaseRefused { at: u64, why: &'static str },
     /// A release that stopped before it ended, on a step or the disk: it is tried again.
@@ -100,6 +103,7 @@ impl<W: Write> Log<W> {
         self.line(&match settled {
             Settled::Nothing => return Ok(()),
             Settled::Ended(Sequence(release), ended) => Line::Release { at, release, ended },
+            Settled::TakenBack(Sequence(release), to) => Line::ReleaseTakenBack { at, release, to },
             Settled::Refused(why) => Line::ReleaseRefused { at, why },
             Settled::Halted(why) => Line::ReleaseHalted { at, why },
         })

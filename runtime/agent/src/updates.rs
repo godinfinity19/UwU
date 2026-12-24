@@ -3,13 +3,14 @@
 //!
 //! Every release goes the whole way here, the one from the agent's own disk too: its signature is checked with the key
 //! the host was brought at its first boot, then that it is for this server under the generation the product just said,
-//! and only then does anything run.
+//! and only then does anything run. One left half applied under a generation that is over is the exception: nobody will
+//! ever say more of it, so it is taken back, and the releases of the generation the host is under now find it settled.
 
 use crate::ask::{Ended, Envelope};
 use crate::crypto::{Ed25519Verifier, Sha256Hasher};
 use crate::home::{Halt, Home, Host};
 use crate::install::Verdict;
-use crate::release::{Generation, Sequence, ServerId, Version};
+use crate::release::{Generation, Manifest, Sequence, ServerId, Signature, Version};
 use crate::verify::{open, verify, HostFacts, Refusal};
 
 /// What became of the release at hand. The words are its log's.
@@ -18,6 +19,9 @@ pub(crate) enum Settled {
     /// There was none.
     Nothing,
     Ended(Sequence, Ended),
+    /// It was left half applied and its generation is over: what the host was taken back to. The product is not told,
+    /// since it is no release of the generation it would be told under.
+    TakenBack(Sequence, &'static str),
     /// Not this host's to apply, or not now: nothing ran for it.
     Refused(&'static str),
     /// It stopped before it ended, and goes on when it is tried again.
@@ -40,19 +44,6 @@ impl<H: Host> Updates<H> {
         generation: Generation,
         offered: Option<Envelope>,
     ) -> Settled {
-        let release = match self.home.half_applied() {
-            Ok(Some((manifest, signature))) => Envelope {
-                // on the disk whole before the release was begun
-                artifact: Vec::new(),
-                manifest,
-                signature,
-            },
-            Ok(None) => match offered {
-                Some(offered) => offered,
-                None => return Settled::Nothing,
-            },
-            Err(_) => return Settled::Halted("disk"),
-        };
         let Ok(agent) = Version::of_this_agent() else {
             return Settled::Refused("incompatible");
         };
@@ -61,21 +52,67 @@ impl<H: Host> Updates<H> {
             generation,
             agent,
         };
-        self.apply(signer, &facts, &release).unwrap_or_else(refused)
+        match self.home.half_applied() {
+            Ok(Some((manifest, signature))) => self.finish(signer, &facts, &manifest, &signature),
+            Ok(None) => offered.map_or(Ok(Settled::Nothing), |offered| {
+                self.apply(signer, &facts, &offered.manifest, &offered.signature, &offered.artifact)
+            }),
+            Err(_) => return Settled::Halted("disk"),
+        }
+        .unwrap_or_else(refused)
     }
 
-    fn apply(&mut self, signer: &Ed25519Verifier, facts: &HostFacts, release: &Envelope) -> Result<Settled, Refusal> {
-        let manifest = open(&release.manifest, &release.signature, signer)?;
-        let verified = verify(&manifest, &release.signature, facts, signer)?;
-        let mut artifact = release.artifact.as_slice();
-        let applied = self.home.apply(&verified, &mut artifact, &Sha256Hasher, &mut self.host);
-        Ok(match applied {
-            Ok(verdict) => ended(manifest.sequence, &verdict),
-            Err(Halt::NotTheArtifact) => Settled::Refused("other_artifact"),
-            Err(Halt::Step(_)) => Settled::Halted("step"),
-            Err(Halt::Journal(_) | Halt::Artifact(_)) => Settled::Halted("disk"),
-        })
+    /// Go on with the release a reboot left half applied, or take it back when its generation is over.
+    fn finish(
+        &mut self,
+        signer: &Ed25519Verifier,
+        facts: &HostFacts,
+        manifest: &[u8],
+        signature: &Signature,
+    ) -> Result<Settled, Refusal> {
+        // its artifact was on the disk whole before it was begun
+        match self.apply(signer, facts, manifest, signature, &[]) {
+            Err(Refusal::OtherGeneration { release, host }) if release < host => {
+                let manifest = open(manifest, signature, signer)?;
+                let back = self.home.take_back(&manifest, &Sha256Hasher, &mut self.host);
+                Ok(back.map_or_else(halted, |verdict| taken_back(&manifest, &verdict)))
+            }
+            other => other,
+        }
     }
+
+    fn apply(
+        &mut self,
+        signer: &Ed25519Verifier,
+        facts: &HostFacts,
+        manifest: &[u8],
+        signature: &Signature,
+        mut artifact: &[u8],
+    ) -> Result<Settled, Refusal> {
+        let manifest = open(manifest, signature, signer)?;
+        let verified = verify(&manifest, signature, facts, signer)?;
+        let applied = self.home.apply(&verified, &mut artifact, &Sha256Hasher, &mut self.host);
+        Ok(applied.map_or_else(halted, |verdict| ended(manifest.sequence, &verdict)))
+    }
+}
+
+fn halted(halt: Halt) -> Settled {
+    match halt {
+        Halt::NotTheArtifact => Settled::Refused("other_artifact"),
+        Halt::Step(_) => Settled::Halted("step"),
+        Halt::Journal(_) | Halt::Artifact(_) => Settled::Halted("disk"),
+    }
+}
+
+fn taken_back(manifest: &Manifest, verdict: &Verdict) -> Settled {
+    let to = match verdict {
+        Verdict::RolledBack(_) => "healthy_release",
+        // what it had changed stays, until the next release replaces it
+        Verdict::Stuck if manifest.rollback.is_none() => "nothing",
+        Verdict::Stuck => "stuck",
+        other => return ended(manifest.sequence, other),
+    };
+    Settled::TakenBack(manifest.sequence, to)
 }
 
 fn ended(release: Sequence, verdict: &Verdict) -> Settled {

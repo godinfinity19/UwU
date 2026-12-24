@@ -11,7 +11,7 @@ use uwu_protocol::RequestKey;
 
 use crate::file_journal::{FileJournal, JournalError};
 use crate::identity::{self, IdentityError};
-use crate::install::{next_step, Next, Verdict, Work};
+use crate::install::{next_step, next_step_back, Next, Verdict, Work};
 use crate::release::{Action, Manifest, Signature};
 use crate::releases::{NotKept, Releases};
 use crate::standing::{Begun, Entry, Standing};
@@ -143,7 +143,30 @@ impl Home {
                     self.keep(release, artifact, hasher)?;
                     is_kept = true;
                 }
-                Next::Do(work) => self.work(release, work, hasher, host)?,
+                Next::Do(work) => self.work(release.manifest(), work, hasher, host)?,
+            }
+        }
+    }
+
+    /// Take back the release this host left half applied, until it is settled or must wait (`Halt`): to the healthy one
+    /// before it, or, with none, only the journal closes it and what it changed stays until a newer one replaces it.
+    /// `manifest` is the one kept with that release, whose signature the caller checked.
+    pub(crate) fn take_back<H: Hasher, M: Host>(
+        &mut self,
+        manifest: &Manifest,
+        hasher: &H,
+        host: &mut M,
+    ) -> Result<Verdict, Halt> {
+        loop {
+            let work = match next_step_back(manifest, self.journal.entries()) {
+                Next::Rest(verdict) => return Ok(verdict),
+                Next::Do(work) => work,
+            };
+            if let Err(halt) = self.work(manifest, work, hasher, host) {
+                // The last try that fails settles it, and nobody asks for this release again to hear so.
+                if matches!(next_step_back(manifest, self.journal.entries()), Next::Do(_)) {
+                    return Err(halt);
+                }
             }
         }
     }
@@ -158,12 +181,11 @@ impl Home {
 
     fn work<H: Hasher, M: Host>(
         &mut self,
-        release: &Verified<'_>,
+        manifest: &Manifest,
         work: Work,
         hasher: &H,
         host: &mut M,
     ) -> Result<(), Halt> {
-        let manifest = release.manifest();
         let id = || manifest.release.clone();
         match work {
             Work::Begin => self.journal.append(Entry::Begun(Begun {
@@ -188,6 +210,7 @@ impl Home {
                 self.journal.append(found(id()))?;
             }
             Work::GiveUp => self.journal.append(Entry::Unhealthy(id()))?,
+            Work::Withdraw => self.journal.append(Entry::Withdrawn(id()))?,
             Work::GoBack(healthy) => self.go_back(manifest, healthy, hasher, host)?,
         }
         Ok(())

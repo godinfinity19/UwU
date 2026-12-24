@@ -113,6 +113,8 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
                 AT_ONCE_MS
             }
             Settled::Halted(_) => self.settled_nothing(),
+            // the newest one was not looked at yet
+            Settled::TakenBack(..) => AT_ONCE_MS,
             // it has not asked for a release yet
             Settled::Nothing if was_let_in_now => AT_ONCE_MS,
             Settled::Nothing | Settled::Refused(_) => self.settled(),

@@ -89,6 +89,7 @@ fn line_of(entry: &Entry) -> String {
         Entry::StepDone { release, step } => format!("done {} {step}", release.as_str()),
         Entry::Healthy(r) => format!("healthy {}", r.as_str()),
         Entry::Unhealthy(r) => format!("unhealthy {}", r.as_str()),
+        Entry::Withdrawn(r) => format!("withdrawn {}", r.as_str()),
         Entry::GoingBack(r) => format!("going-back {}", r.as_str()),
         Entry::RolledBack { from, to } => format!("rolled-back {} {}", from.as_str(), to.as_str()),
     }
@@ -114,6 +115,7 @@ fn read_entry(line: &str) -> Option<Entry> {
         }),
         ["healthy", r] => id(r).map(Entry::Healthy),
         ["unhealthy", r] => id(r).map(Entry::Unhealthy),
+        ["withdrawn", r] => id(r).map(Entry::Withdrawn),
         ["going-back", r] => id(r).map(Entry::GoingBack),
         ["rolled-back", from, to] => Some(Entry::RolledBack {
             from: id(from)?,
