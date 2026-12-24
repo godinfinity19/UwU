@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { areTestGrantsAllowed } from '@/lib/env';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
+import { ABSENT_CODES, UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import { TEMPLATE_ORDER } from '@/lib/templates/catalog';
 import type { GrantEventRow } from '@/types/db';
 
@@ -60,8 +60,11 @@ export type Recording =
 
 export type LedgerRead =
   | { readonly ok: true; readonly ledger: Ledger }
-  /** `unread`: the database did not answer; `too-many` and `malformed`: the record cannot be folded, and it is reported */
-  | { readonly ok: false; readonly why: 'unread' | 'too-many' | 'malformed' };
+  /**
+   * `absent`: this database has no such record yet (0034), so nobody was granted anything; `unread`: it did not answer;
+   * `too-many` and `malformed`: the record cannot be folded, and it is reported
+   */
+  | { readonly ok: false; readonly why: 'absent' | 'unread' | 'too-many' | 'malformed' };
 
 function storedOf(event: GrantEvent): StoredEvent {
   const { key, org, grant, kind, ...body } = event;
@@ -175,7 +178,7 @@ export async function ledgerOf(org: string): Promise<LedgerRead> {
     .limit(MOST_EVENTS + 1);
   if (error !== null) {
     console.warn(`[entitlements] the grant events of ${org} could not be read: ${error.code}`);
-    return { ok: false, why: 'unread' };
+    return { ok: false, why: ABSENT_CODES.has(error.code) ? 'absent' : 'unread' };
   }
   if (data.length > MOST_EVENTS) return cannotFold(org, 'too-many', `more than ${MOST_EVENTS} events`);
   const events: GrantEvent[] = [];

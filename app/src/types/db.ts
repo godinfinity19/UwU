@@ -367,6 +367,25 @@ export type GrantEventRow = {
   recorded_at: string
 }
 
+/**
+ * What an organization has installed under which grant (0053, W-222), written only through `product_install` and
+ * `product_uninstall`; a removed one keeps its row. `revision` is the organization's write that touched the row last,
+ * and the highest is the version of its installs.
+ */
+export type ProductInstallRow = {
+  id: string
+  org_id: string
+  product: string
+  grant_id: string
+  tier: string | null
+  units: number
+  revision: number
+  installed_at: string
+  removed_at: string | null
+}
+export type ProductInstallVerdict = 'installed' | 'stale' | 'ungranted' | 'taken'
+export type ProductUninstallVerdict = 'removed' | 'missing'
+
 /* ── the clip era's files (migration 0006), read only by an account's erasure (0038, PRD-61) ── */
 
 /** What an erasure reads of a clip: the files it kept in the private bucket `clips`, deleted before its rows. */
@@ -532,6 +551,7 @@ export type Database = {
       automation_watch: Table<AutomationWatchRow>
       clip_drafts: Table<ClipDraftRow>
       grant_events: Table<GrantEventRow>
+      product_installs: Table<ProductInstallRow>
       ops_allocations: Table<OpsAllocationRow>
       ops_intents: Table<OpsIntentRow>
       ops_starts: Table<OpsStartRow>
@@ -598,6 +618,24 @@ export type Database = {
       ops_agents_unclaimed: {
         Args: Record<string, never>
         Returns: { server_id: string; org_id: string; generation: number }[]
+      }
+      /** one product installed under a grant, while the installs are at the version it was decided from — see 0053 */
+      product_install: {
+        Args: {
+          p_install: string
+          p_org: string
+          p_seen: number
+          p_product: string
+          p_grant: string
+          p_tier: string | null
+          p_units: number
+        }
+        Returns: ProductInstallVerdict
+      }
+      /** an install removed, its row kept and its units given back — see 0053 */
+      product_uninstall: {
+        Args: { p_org: string; p_install: string }
+        Returns: ProductUninstallVerdict
       }
       /** what becomes of each organization of an account when it is erased, and what goes first with it — see 0038 */
       erasure_plan: {

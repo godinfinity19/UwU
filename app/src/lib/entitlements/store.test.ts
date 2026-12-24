@@ -252,4 +252,13 @@ describe('reading an organisation’s rights', () => {
     state.db.failures['grant_events:select'] = { code: '08006', message: 'connection failure' };
     expect(await ledgerOf(ORG)).toEqual({ ok: false, why: 'unread' });
   });
+
+  it.each(['42P01', 'PGRST205'])('says apart that the record is not on this database yet (%s), in one line of the server’s log', async (code) => {
+    const line = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    state.db.failures['grant_events:select'] = { code, message: 'not in the schema cache' };
+    expect(await ledgerOf(ORG)).toEqual({ ok: false, why: 'absent' });
+    expect(line).toHaveBeenCalledTimes(1);
+    expect(state.troubles).toEqual([]);
+    line.mockRestore();
+  });
 });
