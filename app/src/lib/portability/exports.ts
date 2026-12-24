@@ -17,7 +17,7 @@ import { answered, started, taken, tooSoon, type Call, type ExportAnswer, type E
  * The record `nextStep` reads and Google's answers move (`portability_exports`, migration 0049). Before a worker
  * calls Google it takes its turn; what Google said is written only while that turn is still its own. One export runs
  * per grant, held by the database's unique index: of two workers that start one at the same moment, one is told null
- * and reads the other's. Not here yet: nothing calls it, and no call to Google is made here.
+ * and reads the other's. No call to Google is made here (`lib/google-way/walk.ts` makes them).
  */
 
 const OF = 'an export';
@@ -33,6 +33,13 @@ export async function readExportFor(orgId: string, grantId: string, { videoPubli
   const finished = await newest(orgId, grantId, 'complete');
   if (finished !== null && (isFailure(finished) || serves(finished, videoPublicAt, nowMs))) return finished;
   return newest(orgId, grantId);
+}
+
+/** One export of an organization by its id, or null. */
+export async function readExport(orgId: string, id: string): Promise<PortabilityExportRow | null | Failure> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.from('portability_exports').select('*').eq('org_id', orgId).eq('id', id).maybeSingle();
+  return error ? readFailed(OF, 'portability_exports', error) : data;
 }
 
 /** The newest finished one is enough to look at: one runs at a time, so an older one holds no video it lacks. */
@@ -95,6 +102,11 @@ async function move(orgId: string, read: PortabilityExportRow, change: ExportCha
     .select('*')
     .maybeSingle();
   return error ? saveFailed(error) : data;
+}
+
+/** Whether an export's signed addresses can still be read from. */
+export function hasAddresses(kept: Pick<PortabilityExportRow, 'state' | 'addresses_end_at'>, nowMs: number): boolean {
+  return kept.state === 'complete' && kept.addresses_end_at !== null && Date.parse(kept.addresses_end_at) > nowMs;
 }
 
 const addressList = z.array(z.string());
