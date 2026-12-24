@@ -55,7 +55,7 @@ describe('the archive way’s actions', () => {
 
   it('start a video no run of this workspace was made for', async () => {
     expect(await startFromArchive('install-1', VIDEO, CHOICES, false)).toEqual(ok({ runId: 'run-1' }));
-    expect(host.start).toHaveBeenCalledWith('install-1', VIDEO, CHOICES);
+    expect(host.start).toHaveBeenCalledWith('install-1', VIDEO, { ...CHOICES, evenIfRunning: false });
   });
 
   it('start a video made already only on the person’s own press', async () => {
@@ -65,6 +65,15 @@ describe('the archive way’s actions', () => {
     expect(host.start).not.toHaveBeenCalled();
 
     expect(await startFromArchive('install-1', VIDEO, CHOICES, true)).toEqual(ok({ runId: 'run-1' }));
+  });
+
+  it('give the start the person’s word for a second run only when they ticked a video made already', async () => {
+    await startFromArchive('install-1', VIDEO, CHOICES, true);
+    expect(host.start).toHaveBeenLastCalledWith('install-1', VIDEO, { ...CHOICES, evenIfRunning: true });
+
+    // a word slipped into the choices says nothing: the tick is the only one that counts
+    await startFromArchive('install-1', VIDEO, { ...CHOICES, evenIfRunning: true }, false);
+    expect(host.start).toHaveBeenLastCalledWith('install-1', VIDEO, { ...CHOICES, evenIfRunning: false });
   });
 
   it('refuse what is not a video from a file', async () => {

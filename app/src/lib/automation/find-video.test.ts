@@ -2,10 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 
 import type { ErrorReader, PlatformCall } from '@/lib/publishing/platform-http';
-import type { FileFacts, FindAnswer, FindCursor } from '@/lib/templates/content-repost/find';
+import type { FileFacts, FindAnswer, FindCursor, WalkAnswer, WalkCursor } from '@/lib/templates/content-repost/find';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
 
-import type { WalkAnswer, WalkCursor } from './find-video';
 
 /**
  * The search at its seam: the fake Supabase plays the database (the accounts and the kept lists are read by the real

@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 
-import { fail, isFailure, ok, readFailed, type ActionResult } from '@/lib/action-result';
+import { fail, isFailure, ok, readFailed, type ActionResult, type Failure } from '@/lib/action-result';
 import { walkVideos } from '@/lib/automation/find-video';
 import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -28,7 +28,7 @@ const walkCursor = z.object({ channel: z.number().int().min(0).max(50), after: z
 const videoFromFile = z.object({ from: z.literal('file'), videoId: z.string().regex(VIDEO_ID) });
 
 /** The signed-in person who may start runs, where the way is open for their workspace. */
-async function openSession(): Promise<Session | ActionResult<never>> {
+async function openSession(): Promise<Session | Failure> {
   const s = await session('workflows.manage');
   if (isFailure(s)) return s;
   return isDoorOpenFor(s.orgId, 'takeout') ? s : fail('err.invalid');
@@ -48,8 +48,10 @@ export async function walkChannels(cursor: unknown): Promise<ActionResult<WalkAn
 }
 
 /**
- * Start a run on a video of an archive. One made already is started again only when `again` says the person asked
- * for it: a page read before the last start, as a second tab's is, must not make it twice.
+ * Start a run on a video of an archive. One made already is started again only when `again` says the person ticked it:
+ * a page read before the last start, as a second tab's is, must not make it twice. That tick is also the person's word
+ * for a video whose run still waits or works, so a pull of many never opens the field's window once a video; without it
+ * the server refuses as it does everywhere (`startFromVideo`).
  */
 export async function startFromArchive(installId: string, video: unknown, choices: VideoChoices, again: boolean): Promise<ActionResult<{ runId: string }>> {
   const named = videoFromFile.safeParse(video);
@@ -64,5 +66,5 @@ export async function startFromArchive(installId: string, video: unknown, choice
     if (error) return readFailed('takeout start', 'channel_videos', error);
     if (data.some((row) => row.run_id !== null)) return fail('takeout.err.already');
   }
-  return startFromVideo(installId, video, choices);
+  return startFromVideo(installId, video, { ...choices, evenIfRunning: again === true });
 }

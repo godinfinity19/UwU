@@ -8,7 +8,7 @@ import type { ChannelAsk, ChannelPage } from '@/lib/automation/channel-page';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
-import type { StartVideo, VideoChoices } from '@/lib/templates/content-repost/find';
+import type { StartVideo, VideoChoices, WalkAnswer, WalkCursor } from '@/lib/templates/content-repost/find';
 
 import type { PublishingPlatform } from '@/types/db';
 
@@ -34,6 +34,9 @@ import type { FactsReader } from './publish/account-reads';
 import { readChannelVideos, readFullClips, readFullStoryX, saveFullClips, saveFullStoryX } from './long-to-shorts/automation-actions';
 import type { Find } from './long-to-shorts/source-field-model';
 import { readSample, type SampleView } from './sample-actions';
+import { startFromArchive, walkChannels } from './takeout-actions';
+import { neededFrom } from './upload/upload-model';
+import { wayTo } from './upload/way';
 import {
   advancePublications,
   cancelPublication,
@@ -105,6 +108,8 @@ export type ClipsSource = {
   readonly start: (installId: string, video: StartVideo, choices: VideoChoices) => Promise<ActionResult<{ runId: string }>>;
   /** which video of a connected channel a file is, a request at a time (`findOwnVideo`) */
   readonly find: Find;
+  /** what the Google Takeout way asks of the server */
+  readonly takeout: TakeoutSource;
   /** the video a first run of an install can start on with no file; null where it keeps none (`readSample`) */
   readonly sample: (installId: string) => Promise<ActionResult<SampleView | null>>;
   /** the accounts a run's clips can be meant for, read before the run exists (`readDestinations`) */
@@ -121,6 +126,16 @@ export type ClipsSource = {
   readonly channel: ChannelSource;
   /** full automation of clips, read and saved (ADR-143) */
   readonly clipsAutomation: ClipsAutomationSource;
+};
+
+/**
+ * The Google Takeout way (`takeout/`): the connected channels' videos a page at a time, whether a run still waits for
+ * its file, and a start for a video of the archive (`startFromArchive`).
+ */
+export type TakeoutSource = {
+  readonly walk: (cursor: WalkCursor | null) => Promise<ActionResult<WalkAnswer>>;
+  readonly needs: (runId: string) => Promise<'yes' | 'no' | 'unreachable'>;
+  readonly start: (installId: string, video: StartVideo, choices: VideoChoices, again: boolean) => Promise<ActionResult<{ runId: string }>>;
 };
 
 /** Where full automation of clips is read and saved for an install (`readFullClips`, `saveFullClips`). */
@@ -175,6 +190,11 @@ const LIVE: ClipsSource = {
   },
   start: startFromVideo,
   find: findOwnVideo,
+  takeout: {
+    walk: walkChannels,
+    needs: (runId) => wayTo(runId).ask().then(neededFrom, () => 'unreachable' as const),
+    start: startFromArchive,
+  },
   sample: readSample,
   destinations: readDestinations,
   picture: videoPicture,

@@ -37,6 +37,8 @@ import type { DoorId } from '@/lib/templates/content-repost/doors';
 import { OpenDoors } from '@/lib/templates/content-repost/open-doors';
 import type { PublishingPlatform } from '@/types/db';
 
+import { previewTakeout } from './takeout-preview';
+
 /**
  * Long to Shorts, the workflow's page (ADR-114), on the fixture's content-repost install
  * (`lib/workspace/fixtures.ts`), each run answered here instead of by its server: one waiting its turn and one
@@ -596,6 +598,7 @@ function previewSource(writerReady = true): ClipsSource {
       mentions: async () => ok({ suggestions: MENTIONS }),
     },
     start: async () => ok({ runId: QUEUED }),
+    takeout: previewTakeout(STILL),
     find: async () =>
       ok({ state: 'found' as const, video: { videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL } }),
     sample: async () => ok(null),
