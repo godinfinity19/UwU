@@ -5,7 +5,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 
 import { LONG_TO_SHORTS_PATH } from '@/lib/templates/pages';
 
-import { uploadSource } from '../source-upload';
+import type { ByteSource } from '@/lib/templates/content-repost/source-file';
+
+import { uploadSource, type UploadEnd } from '../source-upload';
 import { isSending, uploadsReducer, type Upload } from './upload-model';
 import { wayTo } from './way';
 
@@ -19,6 +21,9 @@ import { wayTo } from './way';
  *
  * With `initial` (the design preview) no network is used.
  */
+
+/** What a tab can send: a file the person picked, or a video unpacked from their archive as it goes. */
+export type UploadFile = ByteSource & { readonly name: string };
 
 export type AskedFile = 'whole' | 'missing' | 'unreachable';
 
@@ -35,7 +40,7 @@ export type Uploads = {
   readonly shown: string | null;
   readonly show: (runId: string | null) => void;
   /** send `file` to its run; a file of another size than `expectedBytes` is said to be another, and nothing is sent */
-  readonly start: (runId: string, file: File, expectedBytes?: number) => void;
+  readonly start: (runId: string, file: UploadFile, expectedBytes?: number) => Promise<UploadEnd>;
   readonly stop: (runId: string) => void;
   readonly resume: (runId: string) => void;
   /** whether this tab has the run's file, so it can go on without the person choosing it again */
@@ -50,7 +55,7 @@ const INERT: Uploads = {
   uploads: [],
   shown: null,
   show: nothing,
-  start: nothing,
+  start: () => Promise.resolve({ ok: false, stop: 'refused' }),
   stop: nothing,
   resume: nothing,
   holds: () => false,
@@ -64,44 +69,43 @@ const NONE_ASKED: Readonly<Record<string, AskedFile>> = {};
 export function UploadProvider({ children, initial, scope }: { children: ReactNode; initial?: UploadsInitial; scope?: string }) {
   const [uploads, dispatch] = useReducer(uploadsReducer, initial?.uploads ?? []);
   const [shown, setShown] = useState<string | null>(initial?.shown ?? null);
-  const files = useRef(new Map<string, File>());
+  const files = useRef(new Map<string, UploadFile>());
   const stoppers = useRef(new Map<string, AbortController>());
   const scoped = useRef(scope);
   const isPreview = initial !== undefined;
 
   const send = useCallback(
-    (runId: string, file: File) => {
+    (runId: string, file: UploadFile): Promise<UploadEnd> => {
       stoppers.current.get(runId)?.abort();
       const stopper = new AbortController();
       stoppers.current.set(runId, stopper);
       files.current.set(runId, file);
       dispatch({ type: 'started', runId, name: file.name, sizeBytes: file.size });
-      if (isPreview) return;
+      if (isPreview) return new Promise(() => undefined);
       // an upload replaced or dropped says nothing more
       const isCurrent = (): boolean => stoppers.current.get(runId) === stopper;
-      void uploadSource(file, wayTo(runId), {
+      return uploadSource(file, wayTo(runId), {
         signal: stopper.signal,
         onProgress: (received) => {
           if (isCurrent()) dispatch({ type: 'progress', runId, received });
         },
       }).then((end) => {
         if (isCurrent()) dispatch({ type: 'ended', runId, stop: end.ok ? null : end.stop });
+        return end;
       });
     },
     [isPreview],
   );
 
   const start = useCallback(
-    (runId: string, file: File, expectedBytes?: number) => {
-      if (expectedBytes === undefined || expectedBytes === file.size) {
-        send(runId, file);
-        return;
-      }
+    (runId: string, file: UploadFile, expectedBytes?: number): Promise<UploadEnd> => {
+      if (expectedBytes === undefined || expectedBytes === file.size) return send(runId, file);
       stoppers.current.get(runId)?.abort();
       stoppers.current.delete(runId);
       files.current.delete(runId);
       dispatch({ type: 'started', runId, name: file.name, sizeBytes: file.size });
       dispatch({ type: 'ended', runId, stop: 'other-file' });
+      return Promise.resolve({ ok: false, stop: 'other-file' });
     },
     [send],
   );
@@ -118,7 +122,7 @@ export function UploadProvider({ children, initial, scope }: { children: ReactNo
   const resume = useCallback(
     (runId: string) => {
       const file = files.current.get(runId);
-      if (file) send(runId, file);
+      if (file) void send(runId, file);
     },
     [send],
   );

@@ -160,3 +160,30 @@ describe('sending a run’s own file from the page (ADR-173)', () => {
     expect(Math.ceil((2048 * MIB) / STRETCH_MAX_BYTES)).toBe(256);
   });
 });
+
+describe('uploadSource of a video that is unpacked as it goes', () => {
+  const noWait = { sleep: async () => {} };
+
+  it('asks for each piece once, and sends that piece again when it was lost', async () => {
+    const file = fileOf(STRETCH_MAX_BYTES + 5);
+    const asked: number[] = [];
+    const bytes = { size: file.size, slice: async (from: number, to: number) => (asked.push(from), file.slice(from, to)) };
+    const run = new Run();
+    run.forced.push({ status: 200, received: null }, 'throw');
+
+    await expect(uploadSource(bytes, run.way(), noWait)).resolves.toEqual({ ok: true });
+
+    expect(asked).toEqual([0, STRETCH_MAX_BYTES]);
+    expect(await sameBytes(run, file)).toBe(true);
+  });
+
+  it('never completes when a piece cannot be read', async () => {
+    const file = fileOf(STRETCH_MAX_BYTES + 5);
+    const bytes = { size: file.size, slice: async (from: number, to: number) => (from === 0 ? file.slice(from, to) : Promise.reject(new Error('wrong checksum'))) };
+    const run = new Run();
+
+    await expect(uploadSource(bytes, run.way(), noWait)).resolves.toEqual({ ok: false, stop: 'damaged' });
+
+    expect(run.held.length).toBe(STRETCH_MAX_BYTES);
+  });
+});

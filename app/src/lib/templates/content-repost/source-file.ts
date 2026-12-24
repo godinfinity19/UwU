@@ -35,3 +35,6 @@ export function nextStretch(total: number, received: number): Stretch | null {
   if (received >= total) return null;
   return { offset: received, length: Math.min(STRETCH_MAX_BYTES, total - received) };
 }
+
+/** What can be sent or measured a piece at a time: a file of the person's, or a video inside an archive of theirs. */
+export type ByteSource = { readonly size: number; readonly slice: (from: number, to: number) => Blob | Promise<Blob> };
