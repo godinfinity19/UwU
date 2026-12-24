@@ -64,6 +64,7 @@ impl Root {
             credentials: &self.disk.home.join("credentials"),
             stacks: &self.stacks(),
             docker: &self.docker.program,
+            disk: &*self.disk.platter,
         }
         .install(component)
     }

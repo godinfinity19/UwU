@@ -4,7 +4,6 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io;
-use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -148,17 +147,20 @@ impl Server {
     /// One start of the agent, for as many turns; false when the host went down under it.
     pub fn run(&mut self, turns: usize) -> bool {
         let mut lines = Vec::new();
-        let run = catch_unwind(AssertUnwindSafe(|| {
+        let run = self.disk.power(|| {
             let mut program = self.program(&mut lines);
             for _ in 0..turns {
                 if program.turn(|| NOW).unwrap_or_else(|e| panic!("{e}")) == Turn::TurnedAway {
                     break;
                 }
             }
-        }));
+        });
         self.said
             .extend(String::from_utf8_lossy(&lines).lines().map(str::to_owned));
-        run.is_ok()
+        if let (None, Some(root)) = (&run, &self.machine.borrow().root) {
+            root.disk.platter.cut(&root.stacks());
+        }
+        run.is_some()
     }
 
     /// The agent started again, as its service manager does, until it stood through a whole start.

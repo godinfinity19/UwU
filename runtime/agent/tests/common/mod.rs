@@ -5,6 +5,7 @@
 
 pub mod issued;
 pub mod machine;
+pub mod platter;
 pub mod program;
 pub mod root;
 pub mod server;

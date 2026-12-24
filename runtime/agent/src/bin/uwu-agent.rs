@@ -22,7 +22,7 @@ use std::thread;
 use std::time::Duration;
 
 use uwu_agent::{
-    lay_host_files, now_ms, Component, Installer, Log, NotInstalled, ProductDoor, Program, Start, Systemd, Turn,
+    lay_host_files, now_ms, Component, Fsync, Installer, Log, NotInstalled, ProductDoor, Program, Start, Systemd, Turn,
     Unready,
 };
 
@@ -83,6 +83,7 @@ fn install(component: Component) -> io::Result<ExitCode> {
         credentials: &credentials,
         stacks: &stacks,
         docker: Path::new("/usr/bin/docker"),
+        disk: &Fsync,
     };
     match installer.install(component) {
         Ok(()) => return Ok(ExitCode::SUCCESS),

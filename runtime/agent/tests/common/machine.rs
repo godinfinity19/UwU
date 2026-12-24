@@ -5,12 +5,13 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
-use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use uwu_agent::{Action, Component, Halt, Home, Host, Verdict};
 
+use super::platter::{go_down, unless_it_goes_down, Platter};
 use super::root::Root;
 use super::{Fnv, Signed, NOW};
 
@@ -40,9 +41,6 @@ pub struct Machine {
     pub root: Option<Root>,
 }
 
-/// The host went down: the agent's process ended there, and only its disk is left.
-struct PowerCut;
-
 impl Machine {
     pub fn new() -> Self {
         Machine {
@@ -68,7 +66,7 @@ impl Machine {
 
     fn cut(&self, at: Cut) {
         if self.cuts.contains(&at) {
-            std::panic::resume_unwind(Box::new(PowerCut));
+            go_down();
         }
     }
 }
@@ -86,7 +84,7 @@ impl Host for Machine {
         let nth = self.asked_for(what.clone());
         self.cut(Cut::Before(nth));
         if self.deadly == Some(what.as_str()) {
-            std::panic::resume_unwind(Box::new(PowerCut));
+            go_down();
         }
         if let Some(left) = self.fails.get_mut(what.as_str()).filter(|left| **left > 0) {
             *left -= 1;
@@ -106,7 +104,7 @@ impl Host for Machine {
         let nth = self.asked_for("health".to_owned());
         self.cut(Cut::Before(nth));
         if self.deadly == Some("health") {
-            std::panic::resume_unwind(Box::new(PowerCut));
+            go_down();
         }
         let answers = !self
             .installed
@@ -120,6 +118,7 @@ impl Host for Machine {
 /// The agent's home, private to it, gone with the test.
 pub struct Disk {
     pub home: PathBuf,
+    pub platter: Rc<Platter>,
 }
 
 static DISKS: AtomicU32 = AtomicU32::new(0);
@@ -132,11 +131,14 @@ impl Disk {
             .mode(0o700)
             .create(&home)
             .unwrap_or_else(|e| panic!("a home: {e}"));
-        Disk { home }
+        Disk {
+            home,
+            platter: Rc::default(),
+        }
     }
 
     pub fn open(&self) -> Home {
-        Home::open(&self.home).unwrap_or_else(|e| panic!("open the home: {e:?}"))
+        Home::open(&self.home, self.platter.clone()).unwrap_or_else(|e| panic!("open the home: {e:?}"))
     }
 
     /// The releases kept, by their numbers.
@@ -150,17 +152,19 @@ impl Disk {
         names
     }
 
+    /// What `run` came to; none when the host went down under it, and it is up again with only what was synced.
+    pub fn power<T>(&self, run: impl FnOnce() -> T) -> Option<T> {
+        let came_to = unless_it_goes_down(run);
+        if came_to.is_none() {
+            self.platter.cut(&self.home);
+        }
+        came_to
+    }
+
     /// One run of the agent from its start: `None` when the host went down under it.
     pub fn boot(&self, machine: &mut Machine, release: &Signed, artifact: &[u8]) -> Option<Result<Verdict, Halt>> {
         let mut source = artifact;
-        let run = catch_unwind(AssertUnwindSafe(|| {
-            self.open().apply(&release.verified(), &mut source, &Fnv, machine)
-        }));
-        match run {
-            Ok(result) => Some(result),
-            Err(end) if end.is::<PowerCut>() => None,
-            Err(end) => std::panic::resume_unwind(end),
-        }
+        self.power(|| self.open().apply(&release.verified(), &mut source, &Fnv, machine))
     }
 
     /// The agent started again, as systemd does, until it comes to rest.

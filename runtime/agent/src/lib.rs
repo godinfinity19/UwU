@@ -33,6 +33,7 @@
 
 mod ask;
 mod crypto;
+mod disk;
 mod file_journal;
 mod home;
 mod host_files;
@@ -55,6 +56,7 @@ mod verify;
 
 pub use ask::{read_answer, Answer, Ask, Ended, EnrollmentToken, Envelope};
 pub use crypto::{Ed25519Verifier, KeyRejected, Sha256Hasher};
+pub use disk::{Durable, Fsync};
 pub use file_journal::JournalError;
 pub use home::{Halt, Home, HomeError, Host};
 pub use host_files::lay_host_files;

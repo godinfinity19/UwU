@@ -6,9 +6,11 @@ use std::fs;
 use std::io::{self, Read};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use uwu_protocol::RequestKey;
 
+use crate::disk::Durable;
 use crate::file_journal::{FileJournal, JournalError};
 use crate::identity::{self, IdentityError};
 use crate::install::{next_step, next_step_back, Next, Verdict, Work};
@@ -82,13 +84,14 @@ impl From<NotKept> for Halt {
 #[derive(Debug)]
 pub struct Home {
     dir: PathBuf,
+    disk: Rc<dyn Durable>,
     journal: FileJournal,
     releases: Releases,
 }
 
 impl Home {
-    /// Open the agent's home, made beforehand by whatever starts the agent. One agent at a time.
-    pub fn open(dir: &Path) -> Result<Self, HomeError> {
+    /// Open the agent's home on `disk`, made beforehand by whatever starts the agent. One agent at a time.
+    pub fn open(dir: &Path, disk: Rc<dyn Durable>) -> Result<Self, HomeError> {
         let found = fs::symlink_metadata(dir)?;
         if !found.is_dir() {
             return Err(HomeError::NotADirectory);
@@ -99,16 +102,21 @@ impl Home {
         if found.mode() & OTHERS != 0 {
             return Err(HomeError::OpenToOthers);
         }
+        let journal = FileJournal::open(&dir.join("journal"), disk.clone()).map_err(HomeError::Journal)?;
+        let releases = Releases::open(dir, disk.clone())?;
+        // at every start, whoever made them: an agent stopped before it came here left names no power cut spares
+        disk.sync_folder(dir)?;
         Ok(Home {
             dir: dir.to_owned(),
-            journal: FileJournal::open(&dir.join("journal")).map_err(HomeError::Journal)?,
-            releases: Releases::open(dir)?,
+            disk,
+            journal,
+            releases,
         })
     }
 
     /// The host's own key: the one kept here, or one made now, on the first boot of a clean host.
     pub fn identity(&self) -> Result<RequestKey, IdentityError> {
-        identity::kept_or_made(&self.dir)
+        identity::kept_or_made(&self.dir, &*self.disk)
     }
 
     pub fn journal(&self) -> &[Entry] {

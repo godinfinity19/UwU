@@ -8,7 +8,9 @@
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
+use crate::disk::{write_whole, Durable, PRIVATE};
 use crate::release::{Digest, Manifest, Sequence, Signature};
 use crate::verify::{Hasher, Verified};
 
@@ -35,17 +37,17 @@ impl From<io::Error> for NotKept {
 #[derive(Debug)]
 pub(crate) struct Releases {
     dir: PathBuf,
+    disk: Rc<dyn Durable>,
 }
 
 impl Releases {
-    pub fn open(home: &Path) -> io::Result<Self> {
+    /// The folder there, or a new one, whose name whoever opened it has yet to sync.
+    pub fn open(home: &Path, disk: Rc<dyn Durable>) -> io::Result<Self> {
         let dir = home.join("releases");
         match fs::create_dir(&dir) {
-            Ok(()) => sync_dir(home)?,
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
+            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => Err(error),
+            _ => Ok(Releases { dir, disk }),
         }
-        Ok(Releases { dir })
     }
 
     pub fn artifact(&self, sequence: Sequence) -> PathBuf {
@@ -77,19 +79,46 @@ impl Releases {
         hasher: &H,
     ) -> Result<(), NotKept> {
         let Manifest { sequence, digest, .. } = release.manifest();
-        if self.is_whole(*sequence, digest, hasher)? {
-            return Ok(());
+        if !self.is_whole(*sequence, digest, hasher)? {
+            self.let_go_of_all_but(needed)?;
+            self.bring(release, source, hasher)?;
         }
-        self.let_go_of_all_but(needed)?;
+        // one found here too: an agent stopped as soon as it had its name left that name for a power cut to take
+        Ok(self.disk.sync_folder(&self.dir)?)
+    }
+
+    fn bring<H: Hasher>(&self, release: &Verified<'_>, source: &mut dyn Read, hasher: &H) -> Result<(), NotKept> {
         let partial = self.dir.join(PARTIAL);
         fs::create_dir(&partial)?;
-        if let Err(error) = fill(&partial, release, source, hasher) {
+        if let Err(error) = self.fill(&partial, release, source, hasher) {
             // Its room on the disk is given back now; were this to fail, the next `keep` does it or says why not.
             let _ = fs::remove_dir_all(&partial);
             return Err(error);
         }
-        fs::rename(&partial, self.dir_of(*sequence))?;
-        Ok(sync_dir(&self.dir)?)
+        Ok(fs::rename(&partial, self.dir_of(release.manifest().sequence))?)
+    }
+
+    /// Write the release's three files into `partial`, whole and synced, or say why they are not.
+    fn fill<H: Hasher>(
+        &self,
+        partial: &Path,
+        release: &Verified<'_>,
+        source: &mut dyn Read,
+        hasher: &H,
+    ) -> Result<(), NotKept> {
+        let (disk, manifest) = (&*self.disk, release.manifest());
+        write_whole(disk, &partial.join(MANIFEST), &manifest.canonical_bytes(), PRIVATE)?;
+        write_whole(disk, &partial.join(SIGNATURE), &release.signature().0, PRIVATE)?;
+        let mut file = File::create_new(partial.join(ARTIFACT))?;
+        let digest = hasher.digest(&mut Copying {
+            from: source.take(manifest.size),
+            to: &mut file,
+        })?;
+        if digest != manifest.digest {
+            return Err(NotKept::OtherBytes);
+        }
+        disk.sync_file(&file)?;
+        Ok(disk.sync_folder(partial)?)
     }
 
     fn dir_of(&self, sequence: Sequence) -> PathBuf {
@@ -106,34 +135,6 @@ impl Releases {
         }
         Ok(())
     }
-}
-
-/// Write the release's three files into `partial`, whole and synced, or say why they are not.
-fn fill<H: Hasher>(partial: &Path, release: &Verified<'_>, source: &mut dyn Read, hasher: &H) -> Result<(), NotKept> {
-    let manifest = release.manifest();
-    write_whole(&partial.join(MANIFEST), &manifest.canonical_bytes())?;
-    write_whole(&partial.join(SIGNATURE), &release.signature().0)?;
-    let mut file = File::create_new(partial.join(ARTIFACT))?;
-    let digest = hasher.digest(&mut Copying {
-        from: source.take(manifest.size),
-        to: &mut file,
-    })?;
-    if digest != manifest.digest {
-        return Err(NotKept::OtherBytes);
-    }
-    file.sync_all()?;
-    Ok(sync_dir(partial)?)
-}
-
-fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut file = File::create_new(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
-}
-
-/// A name made or changed in a directory is only durable once the directory is.
-pub(crate) fn sync_dir(dir: &Path) -> io::Result<()> {
-    File::open(dir)?.sync_all()
 }
 
 /// Writes what passes through it, so the digest is of the very bytes on the disk.

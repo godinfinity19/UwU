@@ -5,9 +5,11 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use uwu_protocol::RequestKey;
 
+use crate::disk::Fsync;
 use crate::file_journal::JournalError;
 use crate::home::{Home, HomeError};
 use crate::identity::IdentityError;
@@ -79,7 +81,7 @@ impl Start {
         })?;
         // by its own path, whatever link the service manager names it by
         let home_dir = fs::canonicalize(folder(&variable, "STATE_DIRECTORY")?).map_err(HomeError::Io)?;
-        let home = Home::open(&home_dir)?;
+        let home = Home::open(&home_dir, Rc::new(Fsync))?;
         Ok(Start {
             prepared,
             identity: home.identity()?,

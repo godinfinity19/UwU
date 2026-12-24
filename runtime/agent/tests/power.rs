@@ -1,0 +1,220 @@
+//! What a host has once the power is back, wherever it went: whatever the agent told, did or was told is still on its
+//! disk. The disk here keeps only what was synced (`Platter`), and of the names changed since, those a test lets it.
+
+mod common;
+
+use std::fs::File;
+use std::io;
+use std::path::Path;
+
+use common::issued::{enrollment, issue, manifest, signer_hex, stack};
+use common::machine::Disk;
+use common::platter::{unless_it_goes_down, Reached};
+use common::root::Root;
+use common::server::{Server, BOTH};
+use common::NOW;
+use uwu_agent::{Component, Durable, Ended, Fsync, NotInstalled};
+
+const NONE: Reached = |_| false;
+const ALL: Reached = |_| true;
+
+/// The one test of the real disk: it asks the kernel, which refuses what cannot be synced.
+#[test]
+fn a_disk_that_cannot_keep_a_file_or_a_folder_says_so() {
+    let nowhere = File::open("/dev/null").unwrap_or_else(|e| panic!("{e}"));
+    let of_the_kernel = Path::new("/proc/self");
+
+    let ended = [Fsync.sync_file(&nowhere), Fsync.sync_folder(of_the_kernel)];
+
+    let refused = ended.map(|ended| ended.map_err(|e| e.kind()));
+    assert_eq!(refused, [Err(io::ErrorKind::InvalidInput); 2]);
+}
+
+fn key_of(disk: &Disk) -> String {
+    let key = disk.open().identity().unwrap_or_else(|e| panic!("{e:?}"));
+    key.public_base64url()
+}
+
+/// The product lets a host in by its key once: one that lost it would be turned away for good.
+#[test]
+fn the_key_the_product_is_told_of_outlives_the_power() {
+    for reached in [NONE, ALL] {
+        for syncs in 0.. {
+            let disk = Disk::new();
+            disk.platter.lasts.set(Some(syncs));
+            disk.platter.reached.set(Some(reached));
+            let told = unless_it_goes_down(|| key_of(&disk));
+            disk.platter.cut(&disk.home);
+
+            // one that nobody was told of may be gone, and is never found damaged
+            let kept = key_of(&disk);
+            if told.is_some() {
+                assert_eq!(told, Some(kept));
+                break;
+            }
+        }
+    }
+}
+
+// ── the agent's release ─────────────────────────────────────────────────────
+
+/// A server that runs release 1 and is offered release 2, in which no host answers when it `is_sick`.
+fn offered_a_second(is_sick: bool) -> Server {
+    let mut server = Server::new();
+    server.issue(1, '1', None);
+    assert!(server.run(4));
+    if is_sick {
+        server.machine.borrow_mut().sick.push(stack('2', &BOTH).leak());
+    }
+    server.issue(2, '2', Some(1));
+    server
+}
+
+/// The power lasts for this many of the agent's syncs, then the host comes back to whatever that left. False when it
+/// went: it outlasts an agent that asks for fewer.
+fn stands_through(server: &mut Server, syncs: u32, reached: Reached) -> bool {
+    server.disk.platter.lasts.set(Some(syncs));
+    server.disk.platter.reached.set(Some(reached));
+    let stood = server.run(4);
+    server.run_until_it_stands(4);
+    stood
+}
+
+fn ended_as_if_it_never_went(server: &Server, is_sick: bool) {
+    assert!(server.runs(if is_sick { '1' } else { '2' }), "{:?}", server.said);
+    let second = if is_sick { Ended::RolledBack } else { Ended::Healthy };
+    assert_eq!(server.reports(), [(1, Ended::Healthy), (2, second)]);
+}
+
+#[test]
+fn a_release_ends_the_same_wherever_the_power_goes() {
+    for is_sick in [false, true] {
+        for reached in [NONE, ALL] {
+            for syncs in 0.. {
+                let mut server = offered_a_second(is_sick);
+
+                let stood = stands_through(&mut server, syncs, reached);
+
+                ended_as_if_it_never_went(&server, is_sick);
+                if stood {
+                    assert!(syncs > 10, "{syncs}");
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/// The agent alone ends at a sync, after this many: all it wrote can be read, and not all of it is on the disk.
+fn is_stopped_after(server: &Server, syncs: u32) -> bool {
+    server.disk.platter.lasts.set(Some(syncs));
+    let stood = unless_it_goes_down(|| {
+        let mut program = server.program(io::sink());
+        for _ in 0..4 {
+            program.turn(|| NOW).unwrap_or_else(|e| panic!("{e}"));
+        }
+    });
+    server.disk.platter.lasts.set(None);
+    stood.is_none()
+}
+
+/// The next start finds what was being written, and does not take it for something a power cut spares.
+#[test]
+fn a_release_ends_the_same_when_the_agent_was_stopped_before_the_power_went() {
+    for stopped in 0.. {
+        // a start syncs its home, then the lines it goes on by
+        for syncs in 0..4 {
+            let mut server = offered_a_second(false);
+            if !is_stopped_after(&server, stopped) {
+                assert!(stopped > 10, "{stopped}");
+                return;
+            }
+
+            stands_through(&mut server, syncs, NONE);
+
+            ended_as_if_it_never_went(&server, false);
+        }
+    }
+}
+
+/// What the journal said was done it says after every power cut, so nothing is done twice: wherever the start that wrote
+/// it was stopped, the next one goes by it and tells the product.
+#[test]
+fn a_release_that_was_reported_is_not_applied_again() {
+    for stopped in 0.. {
+        let mut server = Server::new();
+        server.issue(1, '1', None);
+        let was_stopped = is_stopped_after(&server, stopped);
+        assert!(server.run(4));
+        assert_eq!(server.reports(), [(1, Ended::Healthy)]);
+        let asked = server.asked_of_the_machine();
+
+        server.disk.platter.cut(&server.disk.home);
+        server.office.borrow_mut().reports.clear();
+        assert!(server.run(4));
+
+        assert_eq!(server.reports(), [(1, Ended::Healthy)], "{stopped}");
+        assert_eq!(server.asked_of_the_machine(), asked, "{stopped}");
+        if !was_stopped {
+            assert!(stopped > 10, "{stopped}");
+            break;
+        }
+    }
+}
+
+// ── Root's install ──────────────────────────────────────────────────────────
+
+/// Release `number` of the engine and the media service, which names nothing to go back to.
+fn install(root: &Root, number: u8) -> Result<(), NotInstalled> {
+    let artifact = stack(char::from(b'0' + number), &BOTH);
+    root.hand(&issue(&manifest(number.into(), None, &artifact), &artifact));
+    root.install(Component::Engine)
+}
+
+/// Release 2 is installed over release 1 until the power goes, after `syncs`; before that it was `stopped` once, after
+/// so many. Whether it stood to its end.
+fn is_installed(root: &Root, stopped: Option<u32>, syncs: u32, reached: Reached) -> bool {
+    install(root, 1).unwrap_or_else(|e| panic!("{e:?}"));
+    root.disk.platter.reached.set(Some(reached));
+    let mut stood = false;
+    for lasts in stopped.into_iter().chain([syncs]) {
+        root.disk.platter.lasts.set(Some(lasts));
+        stood = unless_it_goes_down(|| install(root, 2).unwrap_or_else(|e| panic!("{e:?}"))).is_some();
+    }
+    root.disk.platter.cut(&root.stacks());
+    stood
+}
+
+/// The names in its folder reach the disk in no order Root could count on.
+#[test]
+fn a_component_is_installed_whole_or_not_at_all_and_its_number_is_never_behind_it() {
+    let each: [Reached; 6] = [
+        NONE,
+        ALL,
+        |name| name == "engine.env",
+        |name| name == "engine.env.partial",
+        |name| name == "engine.newest",
+        |name| name == "engine.newest.partial",
+    ];
+    for (which, reached) in each.into_iter().enumerate() {
+        for stopped in [None, Some(0), Some(1), Some(2), Some(3)] {
+            for syncs in 0.. {
+                let root = Root::prepared(&enrollment(Some(&signer_hex())));
+                let is_done = is_installed(&root, stopped, syncs, reached);
+
+                let at = format!("names {which}, stopped {stopped:?}, sync {syncs}");
+                let found = root.files();
+                let has_second = found == ["engine.env 2"];
+                assert!(has_second || found == ["engine.env 1"] && !is_done, "{at}: {found:?}");
+                if has_second {
+                    let refused = matches!(install(&root, 1), Err(NotInstalled::Refused(_)));
+                    assert!(refused, "{at}");
+                }
+                install(&root, 2).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+                if is_done {
+                    break;
+                }
+            }
+        }
+    }
+}

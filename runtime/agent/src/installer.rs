@@ -7,15 +7,16 @@
 //! What it cannot hold: whether the signer has issued a newer one since, or taken this one's authority away, which the
 //! product says to the agent alone.
 
-use std::fs::{self, File};
-use std::io::{self, Write};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::crypto::Sha256Hasher;
+use crate::disk::{partial_of, replace, write_whole, Durable, PRIVATE, READABLE};
 use crate::newest::Newest;
 use crate::release::{Component, Manifest, Signature};
-use crate::releases::{sync_dir, ARTIFACT, MANIFEST, SIGNATURE};
+use crate::releases::{ARTIFACT, MANIFEST, SIGNATURE};
 use crate::stack::Stack;
 use crate::start::{read_credential, read_prepared, ENROLLMENT_IS};
 use crate::verify::{open, Hasher};
@@ -47,6 +48,7 @@ pub struct Installer<'a> {
     /// Where the stack files are, which only Root writes.
     pub stacks: &'a Path,
     pub docker: &'a Path,
+    pub disk: &'a dyn Durable,
 }
 
 impl Installer<'_> {
@@ -65,21 +67,23 @@ impl Installer<'_> {
             ));
         }
         let file = self.file(component, "env");
-        let partial = self.file(component, "env.partial");
+        let partial = partial_of(&file);
         let images = stack.file_of(component);
         if let Some(text) = &images {
-            write_whole(&partial, text)?;
+            write_whole(self.disk, &partial, text.as_bytes(), READABLE)?;
             self.bring_images(component, &partial)?;
         }
-        if newest.is_none_or(|newest| newest.is_before(&manifest)) {
-            self.keep_newest(component, &Newest::of(&manifest))?;
+        // the same one again too: an install stopped as it was written left it for a power cut to take
+        if newest.is_none_or(|newest| !newest.is_after(&manifest)) {
+            let line = Newest::of(&manifest).line();
+            replace(self.disk, &self.file(component, "newest"), line.as_bytes(), PRIVATE)?;
         }
         if images.is_some() {
             fs::rename(&partial, &file)?;
         } else {
             remove(&file)?;
         }
-        Ok(sync_dir(self.stacks)?)
+        Ok(self.disk.sync_folder(self.stacks)?)
     }
 
     fn file(&self, component: Component, what: &str) -> PathBuf {
@@ -95,13 +99,6 @@ impl Installer<'_> {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error.into()),
         }
-    }
-
-    fn keep_newest(&self, component: Component, newest: &Newest) -> io::Result<()> {
-        let partial = self.file(component, "newest.partial");
-        write_whole(&partial, &newest.line())?;
-        fs::rename(&partial, self.file(component, "newest"))?;
-        sync_dir(self.stacks)
     }
 
     /// The release handed over and the stack in it: signed by this host's signer, for this server, and whole.
@@ -151,11 +148,4 @@ fn remove(path: &Path) -> io::Result<()> {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
-}
-
-/// Over whatever an install cut short left there.
-fn write_whole(path: &Path, text: &str) -> io::Result<()> {
-    let mut file = File::create(path)?;
-    file.write_all(text.as_bytes())?;
-    file.sync_all()
 }

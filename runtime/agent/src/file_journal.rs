@@ -5,9 +5,10 @@
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::Path;
+use std::rc::Rc;
 
+use crate::disk::Durable;
 use crate::release::{Digest, ReleaseId, Sequence, NONE};
-use crate::releases::sync_dir;
 use crate::standing::{Begun, Entry};
 
 #[derive(Debug)]
@@ -29,18 +30,18 @@ impl From<io::Error> for JournalError {
 #[derive(Debug)]
 pub(crate) struct FileJournal {
     file: File,
+    disk: Rc<dyn Durable>,
     /// How long the file is with nothing but the entries in it.
     whole: u64,
     entries: Vec<Entry>,
 }
 
 impl FileJournal {
-    pub fn open(path: &Path) -> Result<Self, JournalError> {
-        let is_new = !path.exists();
+    /// The journal there, or a new one, whose name whoever opened it has yet to sync.
+    pub fn open(path: &Path, disk: Rc<dyn Durable>) -> Result<Self, JournalError> {
         let mut file = OpenOptions::new().read(true).append(true).create(true).open(path)?;
-        if let (true, Some(dir)) = (is_new, path.parent()) {
-            sync_dir(dir)?;
-        }
+        // a line written by an agent stopped before it synced it is gone by from here on, so it must stay
+        disk.sync_file(&file)?;
         let mut text = String::new();
         file.read_to_string(&mut text)?;
         let whole = text.rfind('\n').map_or(0, |end| end + 1);
@@ -53,6 +54,7 @@ impl FileJournal {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(FileJournal {
             file,
+            disk,
             whole: whole as u64,
             entries,
         })
@@ -65,7 +67,7 @@ impl FileJournal {
         }
         let line = format!("{}\n", line_of(&entry));
         self.file.write_all(line.as_bytes())?;
-        self.file.sync_data()?;
+        self.disk.sync_file(&self.file)?;
         self.whole += line.len() as u64;
         self.entries.push(entry);
         Ok(())

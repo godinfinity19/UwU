@@ -25,8 +25,8 @@ impl Newest {
         manifest.sequence >= self.sequence || self.rollback.as_ref() == Some(&manifest.release)
     }
 
-    pub fn is_before(&self, manifest: &Manifest) -> bool {
-        self.sequence < manifest.sequence
+    pub fn is_after(&self, manifest: &Manifest) -> bool {
+        self.sequence > manifest.sequence
     }
 
     /// What `line` wrote, and no other spelling.
