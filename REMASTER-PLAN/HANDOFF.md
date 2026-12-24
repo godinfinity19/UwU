@@ -1,9 +1,12 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-24 (21:00 Cairo) — New Vision Rust goes to production before the letter to Google; read this first
+> ## Update, 2026-12-24 (22:42 Cairo) — New Vision Rust is on production; read this first
 >
 > - **The owner's order of 20:39 Cairo (ADR-228)** replaces every older line here that keeps the branch off `main` until
->   Google's review ends. PR 145 is merged as one merge commit, after the database and before the media service.
+>   Google's review ends. PR 145 is merged as one merge commit, with PRs 146 and 147 after it, and production runs
+>   `e2ca267d` (Deploy `51661349817`).
+> - **What is left of it:** media 0.18.0 on both engines and Rust Ops installed and stopped (the OVH thread), then one
+>   whole run from the dashboard with a new file. Nobody has seen the signed-in pages of this version on production yet.
 > - **The order, the way back and what waits for the owner:** `docs/OWNER_TASKS.md` د-٧٣. **What is temporary and has
 >   to go afterwards:** `ISSUES.md` `W-324`, and the 29-country trial's list in
 >   `docs/plans/2026-12-24-country-way-trial.md`.

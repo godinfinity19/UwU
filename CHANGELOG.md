@@ -10,10 +10,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-24, 09:55 UTC).** Production runs `6637b48a` (Deploy `51557242172`, 17 min 40 s, all jobs
+> **What is live (2026-12-24, 20:42 UTC).** Production runs `e2ca267d`: New Vision Rust (Deploy `51661349817`, 15 min
+> 31 s, all jobs green; ADR-228), so every entry below that was on `main` at that commit, whatever "not deployed" beside
+> it still says. Checked after it: both hosts name the commit; 100 looks at the public and sign-in pages, two languages
+> and two widths, no finding; the four approved privacy sentences word for word; no refused request at the database. Not
+> checked: the signed-in pages and a whole run on this version. Both engines still run media 0.16.0. Every door of Rust
+> Ops and of a managed server is closed, and the 29-country way is open to no workspace.
+>
+> **Before it (2026-12-24, 09:55 UTC).** Production ran `6637b48a` (Deploy `51557242172`, 17 min 40 s, all jobs
 > green): every entry below that was on `main` at that commit, whatever "not deployed" beside it still says. Media
 > service 0.16.0 and its workflow run on the review server (04:18 UTC) and on customer zero (06:07 UTC); 0.17.0 is in the
-> tree and installed nowhere. Migration `0049` was applied nowhere then. Tried after the release: both closed ways say "Soon",
+> tree and installed nowhere then. Migration `0049` was applied nowhere then. Tried after the release: both closed ways say "Soon",
 > the YouTube connection stands, and the sample made three clips in 12 min 6 s (run 853).
 >
 > **The database (2026-12-24, 19:15 UTC).** Production holds `0032` to `0045` and `0047` to `0053`, applied before the
