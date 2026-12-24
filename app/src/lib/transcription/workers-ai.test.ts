@@ -5,8 +5,8 @@ import { LISTENER_MODEL, listenWith, type AiRunner } from './workers-ai';
 /**
  * The recogniser on Workers AI (ADR-173, plan decision D2): one chunk of a video's sound heard by Whisper through the
  * Worker's own binding. What is promised: the sound goes as base64, as Cloudflare's model page sends it; the answer is
- * read only as far as its schema says (segments with words, each with its start and its end), and the words come back
- * on the chunk's clock in the media service's own shape.
+ * read in `answer.ts`, whose tests hold what is kept of it; and the words come back on the chunk's clock in the media
+ * service's own shape.
  */
 
 const SOUND = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 1, 2, 3]);
@@ -60,12 +60,6 @@ describe('listenWith (Workers AI)', () => {
   it('takes the last word’s end for the length when the answer names none, and a segment without words as silence', async () => {
     const heard = await listenWith(runner({ segments: [{ start: 0, end: 1, text: '' }, { words: [{ word: 'hi', start: 1, end: 1.5 }] }] }))(SOUND);
     expect(heard).toEqual({ ok: true, value: { seconds: 1.5, words: [{ w: 'hi', t0: 1, t1: 1.5 }] } });
-  });
-
-  it('drops a word whose end is before its start, or that is far longer than any word', async () => {
-    const segments = [{ words: [{ word: 'bad', start: 2, end: 1 }, { word: 'x'.repeat(201), start: 3, end: 4 }, { word: 'ok', start: 5, end: 6 }] }];
-    const heard = await listenWith(runner({ segments }))(SOUND);
-    expect(heard).toEqual({ ok: true, value: { seconds: 6, words: [{ w: 'ok', t0: 5, t1: 6 }] } });
   });
 
   it('reads an answer the binding has already opened the same way', async () => {
@@ -129,9 +123,15 @@ describe('listenWith (Workers AI)', () => {
     });
   });
 
+  it('says of an answer that is not JSON what it was and how long, and nothing it held', async () => {
+    const cut = new Response('{"text":"سر","segments":[{"start":NaN', { headers: { 'content-type': 'application/json' } });
+    const heard = await listenWith(runner(cut))(SOUND);
+    expect(heard).toEqual({ ok: false, error: { kind: 'malformed', detail: 'not JSON: application/json, 37 characters' } });
+  });
+
   it('says so when Whisper answered what is not its schema, or the Worker has no binding', async () => {
-    for (const answer of [{ segments: 'none' }, Response.json({ segments: 'none' }), new Response('not json')]) {
-      expect(await listenWith(runner(answer))(SOUND)).toEqual({ ok: false, error: { kind: 'malformed' } });
+    for (const answer of [{ segments: 'none' }, Response.json({ segments: 'none' })]) {
+      expect(await listenWith(runner(answer))(SOUND)).toMatchObject({ ok: false, error: { kind: 'malformed', detail: expect.stringContaining('segments') } });
     }
     expect(await listenWith(undefined)(SOUND)).toEqual({ ok: false, error: { kind: 'missing' } });
   });

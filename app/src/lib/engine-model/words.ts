@@ -1,7 +1,6 @@
 import 'server-only';
 
 import { reportServerTrouble } from '@/lib/observability/server';
-import type { Refusal } from '@/lib/transcription/refusal';
 import { listen, USD_PER_AUDIO_MINUTE, type Listened, type Listener, type ListenerError } from '@/lib/transcription/workers-ai';
 
 import { refused, SOUND_MAX_BYTES, type GatewayAnswer } from './answer';
@@ -34,13 +33,14 @@ async function chunkSoundOf(form: FormData): Promise<Uint8Array | null> {
 }
 
 /**
- * How long a chunk is worth asking for. The model is shared by everyone on Cloudflare and refuses when it is full
- * (error 3040, developers.cloudflare.com/workers-ai/platform/errors/, read 2026-12-24). The workflow cannot ask again
- * by itself: n8n tries a node again only when its first item failed, and one chunk unheard fails the whole run (ISSUES
- * BUG-96). So the chunk that was refused, and it alone, is asked for again here after a wait that doubles up to
- * `longestWaitMs`, until `lastStartMs`: the node that asks waits five minutes in all, and on that day a chunk took up
- * to 110 seconds to be heard. Three tries inside eleven seconds, as it was, ended a run while two minutes were left to
- * ask in (ISSUES BUG-100).
+ * How long a chunk is worth asking for. A try can come back with nothing to use in two ways, and both pass: the model,
+ * shared by everyone on Cloudflare, refuses when it is full (error 3040,
+ * developers.cloudflare.com/workers-ai/platform/errors/, read 2026-12-24), or it answers in a broken shape, which is
+ * that try's fault and not the sound's (three times on 2026-12-24, and the whole of the first one's video was heard
+ * eight minutes later: ISSUES BUG-100). The workflow cannot ask again by itself: n8n tries a node again only when its
+ * first item failed, and one chunk unheard fails the whole run (ISSUES BUG-96). So that chunk, and it alone, is asked
+ * for again here after a wait that doubles up to `longestWaitMs`, until `lastStartMs`: the node that asks waits five
+ * minutes in all, and on that day a chunk took up to 110 seconds to be heard.
  */
 export const HEARING_PATIENCE = { firstWaitMs: 2_000, longestWaitMs: 30_000, lastStartMs: 150_000 } as const;
 
@@ -50,23 +50,30 @@ const CLOCK: Clock = { now: Date.now, pause: (ms) => new Promise((done) => setTi
 /** Where the asking for a chunk stands: how many times it was asked for, and for how long. */
 type Asking = { readonly tries: number; readonly elapsedMs: number };
 
+/** Whether the same ask may be answered on another try, and how long the refusal asks to be left alone. */
+function comeBack(error: ListenerError): { readonly passing: boolean; readonly namedMs: number } {
+  if (error.kind === 'failed') return { passing: error.passing, namedMs: error.retryAfterMs ?? 0 };
+  return { passing: error.kind === 'malformed', namedMs: 0 };
+}
+
 /**
- * The wait before a refused chunk is asked for again, or null when it is not worth asking. It is drawn between half and
+ * The wait before an unheard chunk is asked for again, or null when it is not worth asking. It is drawn between half and
  * one and a half times its length, so a run's chunks do not come back together; it is never shorter than the time the
  * refusal names, and never past the patience, whose end is one last try.
  */
-function waitBefore(refusal: Refusal, { tries, elapsedMs }: Asking, chance: number): number | null {
+function waitBefore(error: ListenerError, { tries, elapsedMs }: Asking, chance: number): number | null {
   const { firstWaitMs, longestWaitMs, lastStartMs } = HEARING_PATIENCE;
   const leftMs = lastStartMs - elapsedMs;
-  const namedMs = refusal.retryAfterMs ?? 0;
-  if (!refusal.passing || leftMs <= 0 || namedMs > leftMs) return null;
+  const { passing, namedMs } = comeBack(error);
+  if (!passing || leftMs <= 0 || namedMs > leftMs) return null;
   const grownMs = Math.min(longestWaitMs, firstWaitMs * 2 ** (tries - 1));
   return Math.min(leftMs, Math.max(namedMs, grownMs * (0.5 + chance)));
 }
 
-/** What the recogniser said when it did not answer, in one line for the log and the tracker. */
+/** Why the recogniser gave nothing to use, in one line for the log and the tracker. */
 function saidBy(error: ListenerError): string {
-  if (error.kind !== 'failed') return error.kind;
+  if (error.kind === 'missing') return error.kind;
+  if (error.kind === 'malformed') return `malformed, ${error.detail}`;
   const { detail, status, request } = error;
   return [detail, status && `status ${status}`, request && `request ${request}`].filter(Boolean).join(', ');
 }
@@ -77,14 +84,14 @@ async function hearPatiently(ask: () => Promise<Listened>, who: string, clock: C
   for (let tries = 1; ; tries += 1) {
     const heard = await ask();
     const asking: Asking = { tries, elapsedMs: clock.now() - startedAt };
-    const waitMs = !heard.ok && heard.error.kind === 'failed' ? waitBefore(heard.error, asking, clock.random()) : null;
+    const waitMs = heard.ok ? null : waitBefore(heard.error, asking, clock.random());
     if (heard.ok || waitMs === null) return { heard, ...asking };
-    console.warn(`${who}: refused on try ${tries}, asked again in ${Math.round(waitMs)} ms (${saidBy(heard.error)})`);
+    console.warn(`${who}: unheard on try ${tries}, asked again in ${Math.round(waitMs)} ms (${saidBy(heard.error)})`);
     await clock.pause(waitMs);
   }
 }
 
-/** A chunk nobody heard: told to the log and the tracker with what it was refused with, and answered in one word. */
+/** A chunk nobody heard: told to the log and the tracker with why, and answered in one word. */
 function unheard(error: ListenerError, { tries, elapsedMs }: Asking, who: string): GatewayAnswer {
   const asked = `${tries} ${tries === 1 ? 'try' : 'tries'} in ${Math.round(elapsedMs / 1000)} s`;
   const { status, code } = error.kind === 'failed' ? error : {};
@@ -107,8 +114,9 @@ export async function answerWords(form: FormData, pass: ModelPass, listener: Lis
 
   const { heard, ...asking } = await hearPatiently(() => listener(sound), who, clock);
   if (!heard.ok) return unheard(heard.error, asking, who);
-  const { words, seconds } = heard.value;
+  const { words, seconds, dropped } = heard.value;
   const usd = (seconds / 60) * USD_PER_AUDIO_MINUTE;
-  console.warn(`${who}: ${seconds} s heard, ${words.length} words, about $${usd.toFixed(6)}`);
+  console.warn(`${who}: ${seconds} s heard on try ${asking.tries}, ${words.length} words, about $${usd.toFixed(6)} a try`);
+  if (dropped) reportServerTrouble('engine-model.words', `${who}: words dropped from what was heard, ${dropped}`, 'warning', { kind: 'dropped' });
   return { status: 200, body: { n, seconds, words } };
 }

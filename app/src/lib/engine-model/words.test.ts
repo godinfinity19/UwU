@@ -44,6 +44,8 @@ const refusal = (rest: Partial<Refusal>): Listened => ({ ok: false, error: { kin
 
 /** What Cloudflare says when the shared model is full (Workers AI errors, 3040, read 2026-12-24). */
 const BUSY = refusal({ detail: '3040: Capacity temporarily exceeded, please try again.', status: 429, code: 3040, request: 'req-7' });
+/** An answer that lost too many words to be used, as `transcription/answer.ts` says it. */
+const MALFORMED: Listened = { ok: false, error: { kind: 'malformed', detail: '6 of 100 words: start: expected number' } };
 const HEARD: Listened = { ok: true, value: { seconds: 604, words: [{ w: 'hi', t0: 1, t1: 2 }] } };
 const HEARD_BODY = { seconds: 604, words: [{ w: 'hi', t0: 1, t1: 2 }] };
 
@@ -158,6 +160,32 @@ describe('answerWords', () => {
     for (const part of ['9 tries', '150 s', 'status 429', '3040']) expect(state.told[0]?.line).toContain(part);
   });
 
+  it('asks again for a chunk answered in a broken shape, since the same sound is answered whole on another try', async () => {
+    const clock = clockOf();
+    const listener = listenerOf(MALFORMED, MALFORMED, HEARD);
+    expect(await answerWords(ask(MP3, '4'), PASS, listener, clock)).toEqual({ status: 200, body: { n: 4, ...HEARD_BODY } });
+    expect(clock.waits).toEqual([2_000, 4_000]);
+    expect(state.told).toEqual([]);
+    expect(String(vi.mocked(console.warn).mock.calls[0]?.[0])).toContain('start: expected number');
+  });
+
+  it('tells the tracker what was wrong with an answer that stayed broken', async () => {
+    const listener = vi.fn<Listener>(async () => MALFORMED);
+    expect(await answerWords(ask(MP3), PASS, listener, clockOf())).toEqual({ status: 502, body: { refused: 'model' } });
+    expect(state.told).toHaveLength(1);
+    expect(state.told[0]).toMatchObject({ where: 'engine-model.words', level: 'error', tags: { kind: 'malformed' } });
+    for (const part of ['9 tries', '6 of 100 words', 'start: expected number']) expect(state.told[0]?.line).toContain(part);
+  });
+
+  it('tells the tracker, as a warning, of words dropped from a chunk it heard, and answers the rest', async () => {
+    const dropped = '1 of 101 words: start: expected number';
+    const listener = listenerOf({ ok: true, value: { ...HEARD_BODY, dropped } });
+    expect(await answerWords(ask(MP3), PASS, listener, clockOf())).toEqual({ status: 200, body: { n: 2, ...HEARD_BODY } });
+    expect(state.told).toHaveLength(1);
+    expect(state.told[0]).toMatchObject({ where: 'engine-model.words', level: 'warning', tags: { kind: 'dropped' } });
+    expect(state.told[0]?.line).toContain(dropped);
+  });
+
   it('starts no try whose answer the workflow would no longer wait for', async () => {
     const clock = clockOf();
     const slow = vi.fn<Listener>(async () => {
@@ -178,12 +206,9 @@ describe('answerWords', () => {
   it('refuses in one word, asked once, what another ask would not change, and tells the tracker', async () => {
     const missing = listenerOf({ ok: false, error: { kind: 'missing' } });
     expect(await answerWords(ask(MP3), PASS, missing, clockOf())).toEqual({ status: 503, body: { refused: 'listener' } });
-    // it answered, and was paid for: an answer that is not its schema is the same the next time
-    const malformed = listenerOf({ ok: false, error: { kind: 'malformed' } });
-    expect(await answerWords(ask(MP3), PASS, malformed, clockOf())).toEqual({ status: 502, body: { refused: 'model' } });
     const lasting = listenerOf(refusal({ passing: false, status: 400, code: 5004 }));
     expect(await answerWords(ask(MP3), PASS, lasting, clockOf())).toEqual({ status: 502, body: { refused: 'model' } });
-    expect([missing, malformed, lasting].map((listener) => listener.mock.calls.length)).toEqual([1, 1, 1]);
-    expect(state.told.map(({ tags }) => tags)).toEqual([{ kind: 'missing' }, { kind: 'malformed' }, { kind: 'failed', status: '400', code: '5004' }]);
+    expect([missing, lasting].map((listener) => listener.mock.calls.length)).toEqual([1, 1]);
+    expect(state.told.map(({ tags }) => tags)).toEqual([{ kind: 'missing' }, { kind: 'failed', status: '400', code: '5004' }]);
   });
 });
