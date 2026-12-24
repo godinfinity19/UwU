@@ -24382,3 +24382,57 @@ entries:
     evidence: >-
       Three of the five pieces were heard in the same minute; the refusal's code is still unread, ISSUES W-326.
 ```
+
+## 2026-12-25 · claude/hearing-patience · the model had answered, and our reader threw the answer away
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The three pieces of sound that failed on 24 December were answered by the speech model, and refused by our own
+      reader.
+    why: >-
+      A refusal by Cloudflare is recorded as failed with its words, and an answer our reader cannot take is recorded as
+      malformed. All three are recorded as malformed.
+    evidence: >-
+      Sentry issue UWUMAT9-APP-D, 07:43:15, 21:50:09 and 21:50:19 UTC, read by the thread that works on YouTube while
+      this session could not reach Sentry.
+  - kind: mistake
+    what: >-
+      The same failure was fixed twice for a cause that had been guessed.
+    why: >-
+      The engine hears one word for both cases, and it was read as a refusal. The other case was even left with one try,
+      beside a comment saying the same answer would come back, which nobody had measured: the same video was heard whole
+      eight minutes after the first failure. The cause was written in a place this session could not open, and nobody
+      was asked to read it before the fix was written.
+    evidence: >-
+      ISSUES ME-358; the correction came minutes before the merge.
+  - kind: decision
+    what: >-
+      The answer is read a word at a time: a broken word is dropped by itself, and an answer that lost more than three
+      words and more than one in twenty is refused.
+    why: >-
+      Cloudflare's schema requires the text and nothing else, so a segment's words and a word's times may be missing by
+      right. A caption that misses a word costs far less than a failed run, and the limit keeps a mostly broken answer
+      from passing as a quiet one.
+    evidence: >-
+      cloudflare-docs, whisper-large-v3-turbo.json, read 2026-12-24; app/src/lib/transcription/answer.test.ts, 26 tests
+      red before the change; 21 guards broken once, each caught.
+  - kind: decision
+    what: >-
+      An answer in a broken shape is asked for again like a refusal, and what was wrong with it is told to Sentry as the
+      field, the rule and the number.
+    why: >-
+      Another try of the same sound was heard whole. The field is needed because which one breaks is still unknown, and
+      a word of a customer's video must never reach a log.
+    evidence: >-
+      app/src/lib/engine-model/words.test.ts; ISSUES W-326 says what to read next.
+  - kind: rejected
+    what: >-
+      Taking a time a little under zero as zero.
+    why: >-
+      It would keep one more word by guessing at a cause nobody has seen. The word is dropped and its number is told, so
+      the next occurrence decides it.
+    evidence: >-
+      ISSUES W-326.
+```
