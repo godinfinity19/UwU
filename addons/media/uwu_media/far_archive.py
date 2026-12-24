@@ -19,6 +19,7 @@ import os
 import re
 import shutil
 import time
+import uuid
 import zlib
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -211,7 +212,7 @@ def fetch_video(video: FarVideo, target: Path, *, connect: Connect = _connect,
     `bad-data`, `wrong-size`, `wrong-crc`, `disk-failed`."""
     place = _place_of(video.address)
     _refuse_impossible(video)
-    partial = target.with_name(f'{target.name}.far')
+    partial = target.with_name(f'{target.name}.{uuid.uuid4().hex}.far')  # its own: two that shared one would mix their bytes
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         if room(target.parent) < video.size + ROOM_MARGIN_BYTES:

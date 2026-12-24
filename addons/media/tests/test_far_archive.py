@@ -391,6 +391,12 @@ class WhatComesOutTest(FarTest):
             self.fetch(told[0])
         self.assertEqual(caught.exception.code, 'disk-failed')
 
+    def test_two_fetches_of_one_video_at_once_never_share_a_part(self) -> None:
+        self.script = [{'cut': 50_000}]
+        self.fetch(self.video, sleep=lambda _seconds: self.fetch(self.video))  # the second, whole, while the first waits
+        self.assertEqual(self.target.read_bytes(), TEN_VIDEOS[1])
+        self.assertEqual([entry.name for entry in self.target.parent.iterdir()], ['file'])
+
     def test_a_fetch_stopped_from_outside_leaves_nothing(self) -> None:
         self.always = {'cut': 10}
 
