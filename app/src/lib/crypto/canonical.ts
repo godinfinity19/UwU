@@ -1,19 +1,21 @@
-import { toHex } from '@/lib/crypto/hex';
+import { sha256Hex } from './sha256';
 
 /**
- * One text for one value: object keys in order, so a digest says the same of the same contents however they were
- * built. For plain JSON values, which is all that a parsed boundary hands on. Framework-free.
+ * One text for one value, in the canonical JSON of RFC 8785: members by their names' code units, no spaces, so a digest
+ * says the same of the same contents however they were built. Built by hand, because an object puts names that look like
+ * numbers first whatever order they are given in. For plain JSON values, which is all that a parsed boundary hands on; a
+ * member that is undefined is left out, as JSON leaves it. Framework-free.
  */
 export function canonicalJson(value: unknown): string {
-  return JSON.stringify(value, (_key, held: unknown) =>
-    held !== null && typeof held === 'object' && !Array.isArray(held)
-      ? Object.fromEntries(Object.entries(held).sort(([a], [b]) => (a < b ? -1 : 1)))
-      : held,
-  );
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (typeof value !== 'object' || value === null) return JSON.stringify(value);
+  const members = Object.entries(value)
+    .filter(([, member]) => member !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+  return `{${members.map(([key, member]) => `${JSON.stringify(key)}:${canonicalJson(member)}`).join(',')}}`;
 }
 
 /** SHA-256 of a value's canonical text, in hex. */
-export async function digestOf(value: unknown): Promise<string> {
-  const bytes = new TextEncoder().encode(canonicalJson(value));
-  return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+export function digestOf(value: unknown): Promise<string> {
+  return sha256Hex(canonicalJson(value));
 }

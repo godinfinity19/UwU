@@ -1,3 +1,4 @@
+import { digestOf } from '@/lib/crypto/canonical';
 import { sha256Hex } from '@/lib/crypto/sha256';
 
 import { readManifest, type Manifest } from './manifest';
@@ -16,19 +17,11 @@ export type Release = { readonly digest: string; readonly manifest: Manifest };
 
 export type Opened = { readonly ok: true; readonly release: Release } | { readonly ok: false; readonly why: 'malformed' | 'digest' };
 
-/** RFC 8785 for what a manifest holds, texts, whole numbers and nulls: members by their names' code units, no spaces. */
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (typeof value !== 'object' || value === null) return JSON.stringify(value);
-  const members = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1));
-  return `{${members.map(([key, member]) => `${JSON.stringify(key)}:${canonicalJson(member)}`).join(',')}}`;
-}
-
 /** The release a document describes, under the digest it is published with; null for a document that is no manifest. */
 export async function sealRelease(document: unknown): Promise<Release | null> {
   const manifest = readManifest(document);
   if (manifest === null) return null;
-  return { digest: await sha256Hex(canonicalJson(manifest)), manifest };
+  return { digest: await digestOf(manifest), manifest };
 }
 
 /** The release a document describes, only when it is the one published under `digest`. */
