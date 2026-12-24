@@ -7,6 +7,6 @@
  */
 
 export { exportAddresses, hasAddresses, keepAnswer, keepStarted, keepTooSoon, readExport, readExportFor, takeTurn, type Turn, type VideoWaiting } from './exports';
-export { endGrant, grantTokens, keepGrant, keepRenewedToken, readGrant, removeGrant, type NewGrant } from './grants';
-export { nextStep, type GiveUpWord, type NextStep, type Waiting } from './next-step';
+export { endGrant, grantTokens, keepGrant, keepRenewedToken, readGrant, readGrants, removeGrant, type NewGrant } from './grants';
+export { holds as grantHolds, nextStep, serves, type GiveUpWord, type NextStep, type Waiting } from './next-step';
 export type { Call, ExportAnswer } from './transitions';

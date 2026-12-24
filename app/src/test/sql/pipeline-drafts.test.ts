@@ -111,6 +111,18 @@ describe('one pipeline, two triggers (0029)', () => {
     expect(await asServiceRole(s.db, () => attempt(s.db, notOurs, [s.orgId, s.installId, s.otherRunId, { destinations: [] }]))).toMatchObject({ ok: false, code: '23514' })
   })
 
+  it('takes a job of a video picked from the channel before it has a run, and lets it go of the video once it has', async () => {
+    const picked = `insert into public.automation_jobs (id, org_id, trigger, install_id, video_row_id, settings) values ($1, $2, 'manual', $3, $4, $5)`
+    const id = '3f2b8c1a-9d4e-8a77-b1c2-0123456789ab'
+    const values = [id, s.orgId, s.installId, s.videoId, { v: 1, format: 'clips' }]
+    expect(await asServiceRole(s.db, () => attempt(s.db, picked, values))).toMatchObject({ ok: true })
+    // the same press delivered twice carries the same id
+    expect(await asServiceRole(s.db, () => attempt(s.db, picked, values))).toMatchObject({ ok: false, code: '23505' })
+    const started = `update public.automation_jobs set step = 'make', run_id = $2, video_row_id = null where id = $1`
+    expect(await asServiceRole(s.db, () => attempt(s.db, started, [id, s.otherRunId]))).toMatchObject({ ok: true })
+    await asServiceRole(s.db, () => attempt(s.db, `delete from public.automation_jobs where id = $1`, [id]))
+  })
+
   it('still asks a job of the loop for its automation and its listed video, and refuses a trigger it does not know', async () => {
     const loop = `insert into public.automation_jobs (org_id, automation_id, video_row_id) values ($1, $2, $3)`
     const loopNoVideo = `insert into public.automation_jobs (org_id, automation_id) values ($1, $2)`

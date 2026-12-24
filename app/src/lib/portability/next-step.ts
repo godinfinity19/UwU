@@ -42,8 +42,11 @@ export type Waiting = {
 
 const hasCome = (instant: string | null, nowMs: number): boolean => instant !== null && Date.parse(instant) <= nowMs;
 
+/** Whether Google still honours a grant, as its last answer said. */
+export const holds = (grant: Waiting['grant'], nowMs: number): boolean => !hasCome(grant.grant_ends_at, nowMs);
+
 export function nextStep({ grant, record, videoPublicAt, nowMs }: Waiting): NextStep {
-  if (hasCome(grant.grant_ends_at, nowMs)) return { kind: 'give-up', word: 'grant-ended', again: null };
+  if (!holds(grant, nowMs)) return { kind: 'give-up', word: 'grant-ended', again: null };
   if (record === null) return { kind: 'start' };
   const usable = serves(record, videoPublicAt, nowMs);
   if (usable && record.addresses_end_at !== null && !hasCome(record.addresses_end_at, nowMs)) return { kind: 'use', until: record.addresses_end_at };

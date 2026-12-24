@@ -1,18 +1,17 @@
 import 'server-only';
 
-import { isFailure, readFailed, type Failure } from '@/lib/action-result';
+import { isFailure } from '@/lib/action-result';
 import { hearingHandoff, type HandedFile } from '@/lib/engine-model/pass';
-import { findFile, walkExport } from '@/lib/google-way';
+import { findFile, readListed, walkExport, type ListedVideo, type NoFile } from '@/lib/google-way';
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
 import { exportAddresses, readGrant } from '@/lib/portability';
 import { keepRunFor } from '@/lib/runs/keep-run';
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isDoorOpenFor } from '@/lib/templates/content-repost/door-trials';
 import { askToStart } from '@/lib/templates/content-repost/engine';
 import { checkOwnership, type OwnedSource } from '@/lib/templates/content-repost/ownership';
 import { buildRunRequest } from '@/lib/templates/content-repost/request';
-import type { AutomationJobRow, ChannelVideoRow, PortabilityExportRow, SourceChannelRow, WorkflowInstallRow } from '@/types/db';
+import type { AutomationJobRow, PortabilityExportRow, WorkflowInstallRow } from '@/types/db';
 
 import type { StepKit, StepValues } from './clips-steps';
 import { startOf, type JobPlan } from './settings';
@@ -40,9 +39,6 @@ export type PickedJob = {
 };
 type Kit = Pick<StepKit, 'stop' | 'retryOrStop' | 'passes' | 'door'>;
 
-/** The video as the workspace's list keeps it, and the channel and account it is on. */
-type Picked = { readonly videoId: string; readonly publicAt: string; readonly channelId: string; readonly accountId: string };
-
 const at = (ms: number): string => new Date(ms).toISOString();
 
 export async function startFromGoogle({ job, install, plan }: PickedJob, kit: Kit, nowMs: number): Promise<StepValues> {
@@ -50,7 +46,7 @@ export async function startFromGoogle({ job, install, plan }: PickedJob, kit: Ki
   if (!plan) return kit.stop('auto.why.settings');
   const passing = (key: MessageKey): StepValues => kit.retryOrStop(job, nowMs, key, true);
 
-  const video = await pickedVideo(job.org_id, job.video_row_id);
+  const video = job.video_row_id === null ? null : await readListed(job.org_id, job.video_row_id);
   if (video === null) return kit.stop('clips.err.notOnChannel');
   if (isFailure(video)) return passing('auto.why.unexpected');
   const grant = await readGrant(job.org_id, video.channelId);
@@ -74,14 +70,14 @@ export async function startFromGoogle({ job, install, plan }: PickedJob, kit: Ki
 /** YouTube's refusals of the ownership check that say nothing of the video. */
 const MAY_PASS: ReadonlySet<MessageKey> = new Set(['pub.err.unreachable', 'pub.err.limit']);
 
-async function fileOf(record: PortabilityExportRow, { record: owner, title }: OwnedSource): Promise<HandedFile | Exclude<Awaited<ReturnType<typeof findFile>>, { ok: true }>['why']> {
+async function fileOf(record: PortabilityExportRow, { record: owner, title }: OwnedSource): Promise<HandedFile | NoFile> {
   const found = await findFile(exportAddresses(record), { title, sizeBytes: owner.fileSizeBytes });
   return found.ok ? { export: record.id, ...found.file } : found.why;
 }
 
 async function startRun(
   { job, install, plan }: PickedJob & { readonly plan: JobPlan },
-  { video, owned, file }: { readonly video: Picked; readonly owned: OwnedSource; readonly file: HandedFile },
+  { video, owned, file }: { readonly video: ListedVideo; readonly owned: OwnedSource; readonly file: HandedFile },
   kit: Kit,
   nowMs: number,
 ): Promise<StepValues> {
@@ -101,19 +97,4 @@ async function startRun(
   await publishLive(job.org_id, 'runs');
   // it is a run like any other now: its job must not go with the channel's list when the channel is disconnected
   return { step: 'make', run_id: kept.id, video_row_id: null, attempts: 0, next_at: at(nowMs + FIRST_LOOK_MS), last_error: null };
-}
-
-/** A listed video of the organization with its channel, or null when the list no longer holds it. */
-async function pickedVideo(orgId: string, rowId: string | null): Promise<Picked | null | Failure> {
-  if (rowId === null) return null;
-  const admin = createSupabaseAdminClient();
-  const { data: video, error } = await admin.from('channel_videos').select('video_id, published_at, source_id').eq('org_id', orgId).eq('id', rowId).maybeSingle();
-  if (error) return readFailed('the automation', 'channel_videos', error);
-  if (!video) return null;
-  const { video_id: videoId, published_at: publicAt, source_id: sourceId } = video as Pick<ChannelVideoRow, 'video_id' | 'published_at' | 'source_id'>;
-  const { data: source, error: sourceError } = await admin.from('source_channels').select('channel_id, account_id').eq('org_id', orgId).eq('id', sourceId).maybeSingle();
-  if (sourceError) return readFailed('the automation', 'source_channels', sourceError);
-  if (!source) return null;
-  const { channel_id: channelId, account_id: accountId } = source as Pick<SourceChannelRow, 'channel_id' | 'account_id'>;
-  return { videoId, publicAt, channelId, accountId };
 }
