@@ -338,7 +338,7 @@ class WhatComesOutTest(FarTest):
             with self.subTest(size=size):
                 self.assertEqual(self.of(size=size), 'wrong-size')
 
-    def test_packed_bytes_that_are_not_one_whole_stream_leave_nothing(self) -> None:
+    def test_packed_bytes_that_are_not_the_videos_stream_leave_nothing(self) -> None:
         for packed in (self.video.packed - 1, self.video.packed + 1, self.video.packed + 100_000):
             with self.subTest(packed=packed):
                 self.assertEqual(self.of(packed=packed), 'wrong-size')
@@ -358,8 +358,9 @@ class WhatComesOutTest(FarTest):
         for changed in (
             {'offset': -1}, {'offset': True}, {'offset': 1.0}, {'offset': (1 << 40) + 1},
             {'packed': 0}, {'size': 0}, {'size': (1 << 40) + 1}, {'crc': -1}, {'crc': 1 << 32},
-            {'method': 1}, {'method': 12}, {'method': '8'}, {'method': False},
             {'method': STORED},  # stored, yet not as many bytes packed as whole
+            # as long packed as whole, so that nothing but the method is wrong with these
+            *({'method': method, 'packed': self.video.size} for method in (1, 12, '8', False)),
         ):
             with self.subTest(changed=changed):
                 self.assertEqual(self.of(**changed), 'bad-entry')

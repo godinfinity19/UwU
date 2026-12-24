@@ -104,9 +104,8 @@ class _Unpacker:
             raise Failed('wrong-size')
 
     def finish(self) -> None:
-        """Refuse what came out unless it is the whole video: its stream ended, its size and its CRC the ones told."""
-        unended = self._inflater is not None and not self._inflater.eof
-        if unended or self._written != self._video.size:
+        """Refuse what came out unless its size and its CRC are the ones told."""
+        if self._written != self._video.size:
             raise Failed('wrong-size')
         if self._crc != self._video.crc:
             raise Failed('wrong-crc')
