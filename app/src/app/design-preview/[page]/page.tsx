@@ -102,6 +102,8 @@ function lastScreenAt(last: Last): { run: WorkflowRun; uploads: UploadsInitial }
  *     `&last=uploading|stopped|needsfile|unreachable|processing|sample` the last screen of a run made from a file,
  *     and `&trial=takeout&pull=sending|paused|over` how a pull from a Takeout archive goes once one is chosen;
  *     `&tour=first` lets the tour open by itself, as on a first visit
+ *   /design-preview/billing-rights — the billing page of an organization that was granted something, its package about to
+ *     shrink; `state=empty` when that part could not be read. `/design-preview/billing` is the page of all the others
  *   /design-preview/platform — the platform page, as a platform administrator sees it; `state=active` with two
  *     handovers waiting and an account's erasure planned, `state=empty` with none and before any plan is read
  *
