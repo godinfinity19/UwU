@@ -24,6 +24,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   `reportServerTrouble` (ADR-203); the owner's task for `0033` is د-٧٤ (`ME-340`); and `0049` has its own check,
   `supabase/checks/after-0049.sql`. Found on the way and closed below: `W-310`, `W-311`.
 
+### Added
+- **A server its customer gave back is checked after its wipe, and only then is it ours again** (ADR-220, `0050`; part of
+  `W-220` (٣) → `CL-296`, behind `OPS_REINSTALL` and `OPS_AGENT_DOOR`, both off; no real provider or host was used). The
+  journal remembers that the system the reinstall installed brought its token, the provider says it runs one server that
+  nothing ends, and the server is verified; once its new host is let in, it is restored, paused until its owner resumes
+  it. Three hours without a sign send it to a person, and it is never wiped again on a guess.
+
 ### Fixed
 - **An account's erasure ends the consents to export its videos from Google** (`W-310` → `CL-295`, ADR-195 and ADR-196
   amended). Their rows left with the organization or the person, and with them the one token that could end the consent

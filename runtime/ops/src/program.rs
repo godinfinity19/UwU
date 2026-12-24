@@ -25,7 +25,7 @@ use std::ops::ControlFlow;
 use crate::clock::{At, OnController};
 use crate::command::{CommandProvider, Skew};
 use crate::handover::Conductor;
-use crate::journal::{Authorities, Desires, Handovers, Holder, Journal};
+use crate::journal::{Authorities, Desires, Handovers, Holder, Journal, Rebuilds};
 use crate::plan::Policy;
 use crate::provider::Provider;
 use crate::reconcile::Controller;
@@ -67,8 +67,8 @@ const TURN_FLOOR_MS: u64 = 1_000;
 const HANDOVERS_EVERY_MS: u64 = 60_000;
 /// Servers in a handover one round reads, with their reports, in one statement; more are read a page a minute.
 const HANDOVER_PAGE: usize = 100;
-/// Servers waiting for their reinstall one round reads. The ones it steps are fewer; a server that can only wait is
-/// passed over, so a page of them still leaves the round to the ones that can move.
+/// Servers on their way back one round reads. The ones it steps are fewer; a server that can only wait is passed over,
+/// so a page of them still leaves the round to the ones that can move.
 const RESTORE_PAGE: usize = 100;
 /// Steps the return of servers takes a minute, one request to the door each. A round whose steps were slow and the one
 /// after it put nine in one minute at most, which with the runner's 102 stays under the 120 the door takes.
@@ -104,7 +104,7 @@ pub struct Program<S, P, W> {
 
 impl<S, P, W> Program<S, P, W>
 where
-    S: Journal + Desires + Authorities + Handovers,
+    S: Journal + Desires + Authorities + Handovers + Rebuilds,
     P: Provider + DoorClock,
     W: Write,
 {

@@ -5342,3 +5342,44 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   Nothing has met a real Google: the order of the job ids it names, how it answers an old job after a new consent, and its
   24 hours between consent and first export (`W-308`) are for the first real account to say. Reading a far archive's list
   costs a request a file (`W-307`).
+
+## ADR-220: a rebuilt server moves on only once the system its reinstall installed has been heard, and then let in
+
+- Date: 2026-12-24. Status: accepted, built, running nowhere. Migration `0050` is applied nowhere and waits on the
+  owner's word (`OWNER_TASKS` د-٦٦); `OPS_REINSTALL` and `OPS_AGENT_DOOR` stay off. It closes the check part of `W-220`
+  (٣) and amends ADR-206 (a host that comes early is remembered) and ADR-209 (what follows the wipe).
+- Context: the provider's "accepted" says it took the reinstall, nothing of the machine: for minutes it may still show
+  the old system running. The plan (`NewVisionRust/MASTER-PLAN.md` §6, steps 5 and 6) lets the company trust a rebuilt
+  server only after a check that does not come from it. Nothing led out of `rebuilding`.
+- Decision:
+  1. **Two witnesses that cannot speak for each other.** The journal: the reinstall carries a one-use token (ADR-206)
+     that nothing but the system it installs is given, so whoever brings it is that system. The provider: it runs one
+     server for the allocation, and nothing ends it. `reinstall_verified` needs both.
+  2. **The journal keeps the first and holds the moves on it (`0050`).** A host that brought its token before its server
+     was the company's again was told `later`, and nothing remembered it came. `ops_agents.heard_at` does now, and
+     `ops_host_seen` answers `unseen`, `heard` or `let_in` of the present generation only. An old host still let in reads
+     `unseen`. `ops_move` answers `unseen` for `rebuilding` to `verifying` before the host is heard, and for `verifying`
+     to `ready_paused` before it is let in; the row's trigger holds a hand to the same.
+  3. **Three hours without a sign send the server to a person** (`rebuild_failed`, `restore_failed`), counted by the
+     journal's clock from the server's last move. The first boot alone tries for an hour. A provider that does not answer
+     is asked again and never counts as a failure.
+  4. **What a person resumes stands on nothing the journal saw,** and begins the time again: their word is a word, not a
+     claim that the host works.
+  5. **One lane for the whole return** (`Restorer`: approved, rebuilding, verifying). A server that has nothing new to
+     say costs none of the round's five steps, so ten that wait never hold back one that can move.
+  6. **`restored` stands on the agent's enrolment alone today,** because no signed release exists. When the releases come
+     (`W-221`), it also needs the agent's report of every approved one, and `OPS_REINSTALL` stays off until then.
+- Rejected:
+  - **The provider's status alone:** the old system and the new one are both `running`. **Its history alone:** it says a
+    request was taken, not that a machine booted.
+  - **Reinstalling again when nothing is heard:** the host may only be slow, and the second wipe would take what the
+    first set up. A person decides.
+  - **Holding the key a host first showed to the key it is let in with:** the token is what proves the system, it is
+    used once, and a host that lost its key before its admission would be locked out for good.
+  - **A column for when a server last moved:** `ops_allocations.moved_at` has said it since `0033` (`ME-342`).
+- Consequences:
+  - A token lives a day. A server a person resumes after that can no longer be heard, and nothing opens a new token for
+    a generation already rebuilt: it goes back to a person every three hours (`W-312`).
+  - `0050` runs before a Rust Ops that reads it, as `0048` did; its header holds its Undo.
+  - Only a fake provider and a simulated host have been through it: 1,200 returns in the simulation, with hosts that boot
+    in time, late or never.

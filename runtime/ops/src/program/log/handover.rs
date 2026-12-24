@@ -116,6 +116,7 @@ pub(super) fn answer_fields(moved: AuthorityMoved) -> Vec<(&'static str, Value)>
         AuthorityMoved::Unsettled => vec![("answer", "unsettled".into())],
         AuthorityMoved::ReinstallSent => vec![("answer", "sent".into())],
         AuthorityMoved::ReinstallUnsent => vec![("answer", "unsent".into())],
+        AuthorityMoved::HostUnseen => vec![("answer", "unseen".into())],
         AuthorityMoved::Unreported => vec![("answer", "unreported".into())],
         AuthorityMoved::Refused(refusal) => {
             vec![("answer", "refused".into()), ("refusal", refusal_word(refusal).into())]
@@ -203,6 +204,7 @@ mod tests {
             (AuthorityMoved::Unsettled, json!({"answer": "unsettled"})),
             (AuthorityMoved::ReinstallSent, json!({"answer": "sent"})),
             (AuthorityMoved::ReinstallUnsent, json!({"answer": "unsent"})),
+            (AuthorityMoved::HostUnseen, json!({"answer": "unseen"})),
             (AuthorityMoved::Unreported, json!({"answer": "unreported"})),
             (
                 AuthorityMoved::Refused(Refusal::OutOfOrder),

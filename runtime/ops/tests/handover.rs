@@ -82,10 +82,8 @@ fn expected(stage: Stage, reported: Option<Fact>) -> Next {
         (Stage::NeedsReview(Cursor::Draining), Some(Fact::Reviewed)) => Next::Move(Event::ResumeFromReview),
         (Stage::NeedsReview(Cursor::Draining), _) => Next::Wait(Waiting::Product(Awaited::Review)),
         (Stage::NeedsReview(_), _) => Next::Wait(Waiting::Person),
-        (Stage::RestoreApproved, _) => Next::Wait(Waiting::Reinstall),
-        (Stage::Sealed | Stage::CustomerSetup | Stage::Rebuilding | Stage::Verifying, _) => {
-            Next::Wait(Waiting::Unconducted)
-        }
+        (Stage::RestoreApproved | Stage::Rebuilding | Stage::Verifying, _) => Next::Wait(Waiting::Return),
+        (Stage::Sealed | Stage::CustomerSetup, _) => Next::Wait(Waiting::Unconducted),
     }
 }
 

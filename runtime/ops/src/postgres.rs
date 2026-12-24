@@ -3,7 +3,7 @@
 //! which that role only reads, and who holds each server (migration `0039`, ADR-197): read, and moved through `ops_move`
 //! once the machine allows the move, with what the product reported of its part of a handover (migration `0042`,
 //! ADR-198), which that role only reads too. A server's reinstall is reserved, and its moves on either side of it held,
-//! by migration `0048` (ADR-209).
+//! by migration `0048` (ADR-209), and what was seen of the host it installed is answered by `0050` (ADR-220) in a word.
 //!
 //! The port stays synchronous, since the controller takes one step at a time: the journal owns a runtime for its one
 //! connection and blocks on each call, so it answers a caller on an async runtime's thread with a refusal instead.
@@ -40,8 +40,8 @@ use crate::authority::{Authority, Event, Export, Fact, Stage};
 use crate::clock::{At, OnJournal};
 use crate::journal::{
     check_holder, check_lease, check_outcome, check_reservation, judge_move, snapshot, Attempt, AttemptState,
-    Authorities, AuthorityMoved, DatabaseCode, Desires, Handover, Handovers, Holder, Journal, JournalFault, Judged,
-    Reports, Reservation, Settle, Snapshot, Ticket, Unanswered,
+    Authorities, AuthorityMoved, DatabaseCode, Desires, Handover, Handovers, Holder, HostSeen, Journal, JournalFault,
+    Judged, Rebuild, Rebuilds, Reports, Reservation, Settle, Snapshot, Ticket, Unanswered,
 };
 use crate::password::JournalPassword;
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
@@ -86,6 +86,13 @@ const MOVE: &str = "select public.ops_move($1::text::uuid, $2, $3, $4)";
 const REPORTED: &str = "select r.fact, r.unknown_effects, r.export
    from public.ops_reports r
   where r.server_id = $1::text::uuid and r.revision = $2";
+
+/// What was seen of the host a server's present generation waits for, and how long the server has stood where it does, in
+/// milliseconds of the database's own clock (0050).
+const REBUILD: &str = "select public.ops_host_seen(a.server_id),
+        greatest(floor(extract(epoch from now() - a.moved_at) * 1000), 0)::bigint
+   from public.ops_allocations a
+  where a.server_id = $1::text::uuid";
 
 /// One page of the servers standing at the stages named, each with the product's report at its own revision when there
 /// is one (0042), in their servers' order after the one named when one is: what a step on each reads, in one statement.
@@ -465,6 +472,7 @@ where
             "unsettled" => Ok(AuthorityMoved::Unsettled),
             "sent" => Ok(AuthorityMoved::ReinstallSent),
             "unsent" => Ok(AuthorityMoved::ReinstallUnsent),
+            "unseen" => Ok(AuthorityMoved::HostUnseen),
             "unreported" => Ok(AuthorityMoved::Unreported),
             _ => Err(UNREADABLE),
         }
@@ -482,6 +490,17 @@ where
         rows.first()
             .map(|row| fact_at(row, 0).and_then(|fact| fact.ok_or(UNREADABLE)))
             .transpose()
+    }
+}
+
+impl<T> Rebuilds for PostgresJournal<T>
+where
+    T: MakeTlsConnect<Socket> + Clone,
+    T::Stream: Send + 'static,
+{
+    fn rebuild(&mut self, allocation: &AllocationId) -> Result<Option<Rebuild>, JournalFault> {
+        let rows = self.call(REBUILD, &[(&allocation.0, Type::TEXT)])?;
+        rows.first().map(rebuild_in).transpose()
     }
 }
 
@@ -665,6 +684,14 @@ fn handover_in(row: &Row) -> Result<Handover, JournalFault> {
         allocation: AllocationId(column(row, 0)?),
         authority: authority_at(row, 1)?,
         reported: fact_at(row, 4)?,
+    })
+}
+
+/// A row of `REBUILD`.
+fn rebuild_in(row: &Row) -> Result<Rebuild, JournalFault> {
+    Ok(Rebuild {
+        host: HostSeen::named(column(row, 0)?).ok_or(UNREADABLE)?,
+        stood_ms: unsigned(column(row, 1)?)?,
     })
 }
 

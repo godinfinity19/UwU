@@ -1,21 +1,23 @@
 //! Who holds each server, at its port (`Authorities`, ADR-197), the same as `app/src/test/sql/ops-authority.test.ts`
 //! holds for the door of migrations 0039 and 0041, and the facts the product reports that its moves stand on
 //! (`Reports`, ADR-198), as `app/src/test/sql/ops-reports.test.ts` holds for migration 0042, and the one reinstall that
-//! brings a server back (ADR-209), as `app/src/test/sql/ops-reinstalls.test.ts` holds for migration 0048, and the list
-//! of servers a handover waits on, each with its report (`Handovers`). Each rule is one function over an `AuthoritiesBench`, and
+//! brings a server back (ADR-209), as `app/src/test/sql/ops-reinstalls.test.ts` holds for migration 0048, and the new
+//! host its rebuild stands on (`Rebuilds`, ADR-220), as `app/src/test/sql/ops-rebuilds.test.ts` holds for migration
+//! 0050, and the list of servers a handover waits on, each with its report (`Handovers`). Each rule is one function over an `AuthoritiesBench`, and
 //! `authorities_contract!` runs every one on an adapter: `tests/journal.rs` on the memory journal,
 //! `tests/postgres_journal.rs` on Postgres. A rule that lists holds whatever else the store lists, since the Postgres one
 //! is shared by every test of its run.
 
 use uwu_ops::{
     AllocationId, Authorities, Authority, AuthorityMoved, CommandKind, Cursor, Event, Export, Fact, Generation,
-    Handover, Handovers, Holder, HostSignal, Intent, Journal, OnJournal, Outcome, Pending, ProviderRef, Refusal,
-    ReportWritten, Reports, Reservation, Settle, Stage, Ticket,
+    Handover, Handovers, Holder, HostSeen, HostSignal, Intent, Journal, OnJournal, Outcome, Pending, ProviderRef,
+    Rebuild, Rebuilds, Refusal, ReportWritten, Reports, Reservation, Settle, Stage, Ticket,
 };
 
-/// A journal that keeps who holds each server, the door that adopts one, and the product's door that reports a fact.
+/// A journal that keeps who holds each server, the door that adopts one, and the product's doors that report a fact and
+/// let a host in.
 pub trait AuthoritiesBench {
-    type Store: Authorities + Journal + Reports + Handovers;
+    type Store: Authorities + Journal + Reports + Handovers + Rebuilds;
     fn store(&mut self) -> &mut Self::Store;
     /// A new allocation in the journal: managed, at generation 1 and revision 0.
     fn adopt(&mut self) -> AllocationId;
@@ -23,6 +25,9 @@ pub trait AuthoritiesBench {
     fn stranger(&mut self) -> AllocationId;
     /// The product's report, against the revision it saw, under the server's own organization.
     fn report(&mut self, allocation: &AllocationId, seen: u64, fact: Fact) -> ReportWritten;
+    /// A host brings the product's server the token its reinstall carried, opened under the server's generation: what
+    /// it is told, heard or let in.
+    fn host_asks(&mut self, allocation: &AllocationId) -> HostSeen;
 }
 
 /// Runs every rule below on the bench the expression builds, one test each.
@@ -48,6 +53,10 @@ macro_rules! authorities_contract {
             leaves_a_server_its_customers_only_while_no_reinstall_may_have_been_sent,
             starts_the_attempts_again_once_a_return_was_called_off,
             begins_a_rebuild_only_once_the_provider_took_a_reinstall,
+            verifies_a_rebuild_only_once_its_new_host_was_heard,
+            restores_a_server_only_once_its_new_host_was_let_in,
+            sends_a_rebuild_to_a_person_and_back_whatever_was_seen_of_its_host,
+            answers_what_was_seen_of_the_host_of_the_present_generation,
             moves_a_server_on_to_draining_only_once_the_product_reports_its_intake_frozen,
             seals_only_on_the_drain_the_product_reported_and_not_on_its_callers_word,
             sends_a_drain_to_a_person_only_on_a_report_that_left_an_effect_unknown,
@@ -130,7 +139,30 @@ fn reported<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, revis
         .unwrap_or_else(|fault| panic!("read the report: {fault:?}"))
 }
 
-/// `walked`, from where the server stands, the product reporting each fact a move stands on first.
+/// The new host does what `event` stands on, if it stands on one.
+fn host_seen_for<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, event: Event) {
+    let expected = match event {
+        Event::ReinstallVerified => HostSeen::Heard,
+        Event::Restored => HostSeen::LetIn,
+        _ => return,
+    };
+    assert_eq!(bench.host_asks(allocation), expected, "for {event:?}");
+}
+
+/// What the journal has seen of the server's new host.
+fn rebuild_of<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId) -> Option<Rebuild> {
+    bench
+        .store()
+        .rebuild(allocation)
+        .unwrap_or_else(|fault| panic!("read the rebuild: {fault:?}"))
+}
+
+fn host_of<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId) -> Option<HostSeen> {
+    rebuild_of(bench, allocation).map(|rebuild| rebuild.host)
+}
+
+/// `walked`, from where the server stands, the product reporting each fact a move stands on first, and the new host
+/// doing what one stands on.
 fn walked_from<B: AuthoritiesBench>(
     bench: &mut B,
     allocation: &AllocationId,
@@ -140,6 +172,7 @@ fn walked_from<B: AuthoritiesBench>(
     let mut current = from;
     for &event in events {
         reported_for(bench, allocation, current, event);
+        host_seen_for(bench, allocation, event);
         let AuthorityMoved::Moved(next) = moved(bench, allocation, current.revision, event) else {
             panic!("{event:?} from {current:?} did not move");
         };
@@ -642,6 +675,93 @@ pub fn begins_a_rebuild_only_once_the_provider_took_a_reinstall<B: AuthoritiesBe
         last_of(&mut bench, &server, CommandKind::Reinstall).map(|last| (last.attempts, last.last)),
         Some((2, Outcome::Accepted))
     );
+}
+
+/// A server its provider reinstalled, its rebuild begun.
+fn rebuilding<B: AuthoritiesBench>(bench: &mut B) -> (AllocationId, Authority) {
+    let server = bench.adopt();
+    let approved = walked(bench, &server, &TO_APPROVED);
+    let ticket = reserved(bench, &server, approved.generation, CommandKind::Reinstall);
+    settled(bench, ticket, Settle::Accepted(Some(ProviderRef("9002".into()))));
+    let begun = walked_from(bench, &server, approved, &[Event::ReinstallSubmitted]);
+    (server, begun)
+}
+
+pub fn verifies_a_rebuild_only_once_its_new_host_was_heard<B: AuthoritiesBench>(mut bench: B) {
+    let (server, begun) = rebuilding(&mut bench);
+    // another server's host is its own
+    let (beside, _) = rebuilding(&mut bench);
+    assert_eq!(bench.host_asks(&beside), HostSeen::Heard);
+    let verified = |bench: &mut B| moved(bench, &server, begun.revision, Event::ReinstallVerified);
+    assert_eq!(verified(&mut bench), AuthorityMoved::HostUnseen);
+    assert_eq!(authority_of(&mut bench, &server), Some(begun));
+    assert_eq!(bench.host_asks(&server), HostSeen::Heard);
+    let verifying = Authority {
+        stage: Stage::Verifying,
+        generation: begun.generation,
+        revision: begun.revision + 1,
+    };
+    assert_eq!(verified(&mut bench), AuthorityMoved::Moved(verifying));
+}
+
+pub fn restores_a_server_only_once_its_new_host_was_let_in<B: AuthoritiesBench>(mut bench: B) {
+    let (server, begun) = rebuilding(&mut bench);
+    let verifying = walked_from(&mut bench, &server, begun, &[Event::ReinstallVerified]);
+    let restored = |bench: &mut B| moved(bench, &server, verifying.revision, Event::Restored);
+    // heard is not let in: it speaks for nobody yet
+    assert_eq!(restored(&mut bench), AuthorityMoved::HostUnseen);
+    assert_eq!(authority_of(&mut bench, &server), Some(verifying));
+    assert_eq!(bench.host_asks(&server), HostSeen::LetIn);
+    let ready = Authority {
+        stage: Stage::ReadyPaused,
+        generation: verifying.generation,
+        revision: verifying.revision + 1,
+    };
+    assert_eq!(restored(&mut bench), AuthorityMoved::Moved(ready));
+}
+
+pub fn sends_a_rebuild_to_a_person_and_back_whatever_was_seen_of_its_host<B: AuthoritiesBench>(mut bench: B) {
+    let (server, begun) = rebuilding(&mut bench);
+    let again = walked_from(
+        &mut bench,
+        &server,
+        begun,
+        &[Event::RebuildFailed, Event::ResumeFromReview],
+    );
+    assert_eq!((again.stage, again.generation), (Stage::Rebuilding, begun.generation));
+    let verifying = walked_from(&mut bench, &server, again, &[Event::ReinstallVerified]);
+    // let in, the new host is past being heard, and the server still goes to a person and back
+    assert_eq!(bench.host_asks(&server), HostSeen::LetIn);
+    let resumed = walked_from(
+        &mut bench,
+        &server,
+        verifying,
+        &[Event::RestoreFailed, Event::ResumeFromReview],
+    );
+    assert_eq!(resumed.stage, Stage::Verifying);
+}
+
+pub fn answers_what_was_seen_of_the_host_of_the_present_generation<B: AuthoritiesBench>(mut bench: B) {
+    let stranger = bench.stranger();
+    assert_eq!(rebuild_of(&mut bench, &stranger), None);
+    let (server, begun) = rebuilding(&mut bench);
+    let fresh = rebuild_of(&mut bench, &server);
+    // a server that just came to its stage has stood there for no time a check would call late
+    assert!(
+        matches!(fresh, Some(Rebuild { host: HostSeen::Unseen, stood_ms }) if stood_ms < 60_000),
+        "{fresh:?}"
+    );
+    assert_eq!(bench.host_asks(&server), HostSeen::Heard);
+    assert_eq!(host_of(&mut bench, &server), Some(HostSeen::Heard));
+    let ready = walked_from(&mut bench, &server, begun, &[Event::ReinstallVerified, Event::Restored]);
+    assert_eq!(host_of(&mut bench, &server), Some(HostSeen::LetIn));
+    // the server's next return waits for a host of its own
+    let managed = walked_from(&mut bench, &server, ready, &[Event::Resume]);
+    let frozen = walked_from(&mut bench, &server, managed, &TO_APPROVED[..2]);
+    assert_eq!(frozen.generation, Generation(managed.generation.0 + 1));
+    assert_eq!(host_of(&mut bench, &server), Some(HostSeen::Unseen));
+    walked_from(&mut bench, &server, frozen, &TO_APPROVED[2..]);
+    assert_eq!(host_of(&mut bench, &server), Some(HostSeen::Unseen));
 }
 
 /// What the journal reads of `kind` for the server, as the planner is given it.

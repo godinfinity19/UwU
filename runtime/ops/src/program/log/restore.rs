@@ -8,7 +8,6 @@ use serde_json::Value;
 
 use super::handover::{answer_fields, move_fields, server_fields};
 use super::{step_fields, stop_fields, Log};
-use crate::authority::Event;
 use crate::clock::{At, OnController};
 use crate::plan::Decision;
 use crate::reconcile::Step;
@@ -43,9 +42,10 @@ fn returning_fields(returning: &Returning) -> Option<Vec<(&'static str, Value)>>
     match &returning.step {
         RestoreStep::Reinstall(Step::Occupied { .. } | Step::Planned(Decision::WaitUntil { .. })) => return None,
         RestoreStep::Reinstall(step) => fields.extend(step_fields(step)),
-        RestoreStep::Began(answer) => {
+        RestoreStep::HostUnseen | RestoreStep::HostUnready { .. } => return None,
+        RestoreStep::Asked(event, answer) => {
             fields.push(("step", "asked".into()));
-            fields.extend(move_fields(Event::ReinstallSubmitted));
+            fields.extend(move_fields(*event));
             fields.extend(answer_fields(*answer));
         }
     }
@@ -56,7 +56,7 @@ fn returning_fields(returning: &Returning) -> Option<Vec<(&'static str, Value)>>
 mod tests {
     use serde_json::{json, Value};
 
-    use crate::authority::{Authority, Stage};
+    use crate::authority::{Authority, Event, Stage};
     use crate::clock::At;
     use crate::journal::{AuthorityMoved, Handover, JournalFault, Unanswered};
     use crate::plan::{Decision, ReviewReason};
@@ -129,7 +129,7 @@ mod tests {
                 json!({"step": "planned", "decision": "review", "review": "unknown_outcome", "kind": "reinstall"}),
             ),
             (
-                RestoreStep::Began(AuthorityMoved::Moved(rebuilding)),
+                RestoreStep::Asked(Event::ReinstallSubmitted, AuthorityMoved::Moved(rebuilding)),
                 json!({"step": "asked", "move": "reinstall_submitted", "answer": "moved", "to": "rebuilding",
                        "to_generation": 3, "to_revision": 7}),
             ),
@@ -146,14 +146,14 @@ mod tests {
 
     #[test]
     fn writes_no_line_for_a_server_that_only_waits_nor_for_a_round_of_them() {
+        let until = At::from_ms(9);
         for step in [
-            Step::Occupied { until: At::from_ms(9) },
-            Step::Planned(Decision::WaitUntil { at: At::from_ms(9) }),
+            RestoreStep::Reinstall(Step::Occupied { until }),
+            RestoreStep::Reinstall(Step::Planned(Decision::WaitUntil { at: until })),
+            RestoreStep::HostUnseen,
+            RestoreStep::HostUnready { until },
         ] {
-            assert_eq!(
-                written(|log| log.returning(&returning(RestoreStep::Reinstall(step)))),
-                None
-            );
+            assert_eq!(written(|log| log.returning(&returning(step))), None);
         }
         let idle = RestoreTick {
             steps: Vec::new(),

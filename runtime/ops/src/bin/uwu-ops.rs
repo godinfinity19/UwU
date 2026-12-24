@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use uwu_ops::{
     read_command_key, At, Authorities, CommandProvider, Config, Desires, Handovers, Holder, Journal, JournalFault, Log,
-    OnController, PostgresJournal, Program,
+    OnController, PostgresJournal, Program, Rebuilds,
 };
 
 const USAGE: u8 = 64;
@@ -93,7 +93,7 @@ fn run() -> ExitCode {
     }
 }
 
-fn serve<S: Journal + Desires + Authorities + Handovers>(
+fn serve<S: Journal + Desires + Authorities + Handovers + Rebuilds>(
     store: S,
     door: CommandProvider,
     holder: Holder,

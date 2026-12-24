@@ -135,6 +135,10 @@ fn settled(attempt: u32, outcome: Outcome) -> RestoreStep {
     })
 }
 
+fn began(answer: AuthorityMoved) -> RestoreStep {
+    RestoreStep::Asked(Event::ReinstallSubmitted, answer)
+}
+
 fn its_server() -> ProviderRef {
     ProviderRef("fake-1".into())
 }
@@ -154,7 +158,7 @@ fn reinstalls_a_server_once_its_owner_approved_its_return_and_begins_the_rebuild
         revision: approved.revision + 1,
         ..approved
     };
-    assert_eq!(rig.step(), RestoreStep::Began(AuthorityMoved::Moved(rebuilding)));
+    assert_eq!(rig.step(), began(AuthorityMoved::Moved(rebuilding)));
 
     assert_eq!(rig.wiped(), [Generation(3)]);
 }
@@ -176,10 +180,13 @@ fn asks_the_provider_what_became_of_a_lost_reinstall_once_its_lease_ended() {
     assert_eq!(rig.step_by("ops-b"), settled(1, Outcome::Accepted));
     assert!(matches!(
         rig.step(),
-        RestoreStep::Began(AuthorityMoved::Moved(Authority {
-            stage: Stage::Rebuilding,
-            ..
-        }))
+        RestoreStep::Asked(
+            Event::ReinstallSubmitted,
+            AuthorityMoved::Moved(Authority {
+                stage: Stage::Rebuilding,
+                ..
+            })
+        )
     ));
     assert_eq!(rig.wiped(), [Generation(3)]);
 }
@@ -326,10 +333,10 @@ fn lets_one_of_two_controllers_begin_the_rebuild_of_one_wipe() {
     assert_eq!(rig.step_on("ops-a", &listed), sent(1, Answer::Accepted(its_server())));
     assert!(matches!(
         rig.step_on("ops-b", &listed),
-        RestoreStep::Began(AuthorityMoved::Moved(_))
+        RestoreStep::Asked(Event::ReinstallSubmitted, AuthorityMoved::Moved(_))
     ));
     // the first controller still holds the server as it read it before the rebuild began
-    assert_eq!(rig.step_on("ops-a", &listed), RestoreStep::Began(AuthorityMoved::Stale));
+    assert_eq!(rig.step_on("ops-a", &listed), began(AuthorityMoved::Stale));
     assert_eq!(rig.wiped(), [Generation(3)]);
 }
 

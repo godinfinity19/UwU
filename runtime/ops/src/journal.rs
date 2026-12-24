@@ -3,7 +3,8 @@
 //! rules that need no row, and what `read` answers from the rows, are written once here for both, as is how a move of
 //! who holds a server is judged before its door (`Authorities`, migration `0039`, ADR-197; `tests/authorities`) and
 //! which of its moves stand on a fact the product reported (`Reports`, migration `0042`, ADR-198), read for every
-//! server a handover waits on as one list (`Handovers`).
+//! server a handover waits on as one list (`Handovers`), and which stand on the new host of a server that comes back
+//! (`Rebuilds`, migration `0050`, ADR-220).
 
 use std::fmt;
 use std::ops::RangeInclusive;
@@ -221,8 +222,8 @@ pub trait Desires {
     fn desires(&mut self, after: Option<&AllocationId>, limit: usize) -> Result<Vec<Desired>, JournalFault>;
 }
 
-/// How moving a server's authority went: the words of its door (`ops_move`, migrations `0039`, `0041` and `0048`), and
-/// the machine's refusals.
+/// How moving a server's authority went: the words of its door (`ops_move`, migrations `0039`, `0041`, `0048` and
+/// `0050`), and the machine's refusals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthorityMoved {
     /// The journal kept the move: the authority as it now stands.
@@ -242,6 +243,9 @@ pub enum AuthorityMoved {
     ReinstallSent,
     /// The provider took no reinstall under the server's generation, so no rebuild has begun.
     ReinstallUnsent,
+    /// The journal has not seen the host the reinstall installed do what the move says it did: heard, for a rebuild
+    /// verified; let in, for a server restored (migration `0050`).
+    HostUnseen,
     /// The move stands on a fact the product has not reported at the revision seen (migration `0042`): its intake
     /// frozen, or a drain that left what the move says it left. The caller waits for the product's report; the
     /// journal reads the report, never the event's own count or export.
@@ -308,6 +312,50 @@ pub trait Handovers {
         after: Option<&AllocationId>,
         limit: usize,
     ) -> Result<Vec<Handover>, JournalFault>;
+}
+
+/// What the journal has seen of the host a server waits for under its present generation, the words of `ops_host_seen`
+/// (migration `0050`): only the system the reinstall installed is given the token it is known by, so it alone can say
+/// that it booted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostSeen {
+    /// Its token has not come back, came back too late, or a host let in before it still stands.
+    Unseen,
+    /// It brought its token while the server was not yet the company's to let it in to.
+    Heard,
+    /// It speaks for the server under a key of its own.
+    LetIn,
+}
+
+impl HostSeen {
+    /// The host's state the journal names `word`; none for a word that names none.
+    #[cfg_attr(
+        not(feature = "postgres"),
+        expect(dead_code, reason = "the words are the Postgres door's")
+    )]
+    pub(crate) fn named(word: &str) -> Option<HostSeen> {
+        match word {
+            "unseen" => Some(HostSeen::Unseen),
+            "heard" => Some(HostSeen::Heard),
+            "let_in" => Some(HostSeen::LetIn),
+            _ => None,
+        }
+    }
+}
+
+/// A server that comes back, as the check of its rebuild reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rebuild {
+    pub host: HostSeen,
+    /// How long the server has stood where it does, on the journal's clock from both ends.
+    pub stood_ms: u64,
+}
+
+/// The new host of a server its provider reinstalled (migration `0050`, ADR-220). The product's server hears it; Rust
+/// Ops only reads.
+pub trait Rebuilds {
+    /// None when the allocation is not in the journal.
+    fn rebuild(&mut self, allocation: &AllocationId) -> Result<Option<Rebuild>, JournalFault>;
 }
 
 /// The journal's clock is its own (the database's in Postgres), never the caller's.
@@ -381,18 +429,22 @@ pub(crate) fn reported_behind(from: Stage, to: Stage, reported: Option<Fact>) ->
 }
 
 /// Why the journal holds a server back from `to`, though the machine allows the move: `ops_authority_held` over the
-/// server's own `attempts` (migrations `0041` and `0048`). An open command may still reach the provider, so it holds
-/// the seal and the customer's own host; a reinstall of this generation, open or taken, holds the way back to the
-/// customer, and one the provider took is what a rebuild begins with. None when nothing holds it.
+/// server's own `attempts` (migrations `0041` and `0048`) and the `host` it waits for (`0050`). An open command may
+/// still reach the provider, so it holds the seal and the customer's own host; a reinstall of this generation, open or
+/// taken, holds the way back to the customer, and one the provider took is what a rebuild begins with. A rebuild is
+/// verified once its new host was heard, and restored once that host was let in; a stage gone back to from a review
+/// claims neither. None when nothing holds it.
 pub(crate) fn held_back<'a>(
-    generation: Generation,
+    from: &Authority,
     to: Stage,
     attempts: impl IntoIterator<Item = &'a Attempt>,
+    host: HostSeen,
 ) -> Option<AuthorityMoved> {
     let (mut any_open, mut reinstall_open, mut reinstalled) = (false, false, false);
     for attempt in attempts {
         let is_open = attempt.state.is_open();
-        let its_reinstall = attempt.intent.kind == CommandKind::Reinstall && attempt.intent.generation == generation;
+        let its_reinstall =
+            attempt.intent.kind == CommandKind::Reinstall && attempt.intent.generation == from.generation;
         any_open |= is_open;
         reinstall_open |= its_reinstall && is_open;
         reinstalled |= its_reinstall && attempt.state == AttemptState::Accepted;
@@ -402,6 +454,10 @@ pub(crate) fn held_back<'a>(
         Stage::SelfManaged if reinstall_open => Some(AuthorityMoved::Unsettled),
         Stage::SelfManaged if reinstalled => Some(AuthorityMoved::ReinstallSent),
         Stage::Rebuilding if !reinstalled => Some(AuthorityMoved::ReinstallUnsent),
+        Stage::Verifying if from.stage == Stage::Rebuilding && host != HostSeen::Heard => {
+            Some(AuthorityMoved::HostUnseen)
+        }
+        Stage::ReadyPaused if host != HostSeen::LetIn => Some(AuthorityMoved::HostUnseen),
         _ => None,
     }
 }

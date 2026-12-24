@@ -13,8 +13,8 @@ use authorities::AuthoritiesBench;
 use contract::Bench;
 use desires::DesiresBench;
 use uwu_ops::{
-    AllocationId, At, DatabaseCode, DesireWritten, DesiredState, Fact, Generation, ManualClock, MemoryJournal,
-    OnJournal, ReportWritten,
+    AllocationId, At, DatabaseCode, DesireWritten, DesiredState, Fact, Generation, HostSeen, ManualClock,
+    MemoryJournal, OnJournal, ReportWritten,
 };
 
 struct Memory {
@@ -106,6 +106,12 @@ impl AuthoritiesBench for MemoryServers {
 
     fn report(&mut self, allocation: &AllocationId, seen: u64, fact: Fact) -> ReportWritten {
         self.journal.report(allocation, seen, fact)
+    }
+
+    fn host_asks(&mut self, allocation: &AllocationId) -> HostSeen {
+        self.journal
+            .host_asks(allocation)
+            .unwrap_or_else(|| panic!("{allocation:?} is not in the journal"))
     }
 }
 

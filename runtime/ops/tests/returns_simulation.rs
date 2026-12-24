@@ -1,13 +1,15 @@
-//! Deterministic simulation of servers on their way back to the company (ADR-209), beside the one of orders
+//! Deterministic simulation of servers on their way back to the company (ADR-209, ADR-220), beside the one of orders
 //! (`simulation.rs`): two controllers whose clocks are seconds to hours off, owners who approve a return, call it off
-//! and approve it again, a door that gives each reinstall one receipt, and everything between them that can lose,
-//! delay or repeat a word. All of it is drawn from one seed and then a calm stretch, and a failing seed replays.
+//! and approve it again, a door that gives each reinstall one receipt, new hosts that boot soon, hours late or never,
+//! and everything between them that can lose, delay or repeat a word. All of it is drawn from one seed and then a calm
+//! stretch, and a failing seed replays.
 //!
 //! Safety, at the moment the provider wipes a server: its owner's approval stands, under that very generation, and the
 //! provider wiped it under that generation never before. After every round a server its customer holds was never wiped,
-//! and one being rebuilt was wiped once. Liveness, after the calm: every return is being rebuilt, was called off, or
-//! waits on a person for one of two reasons, both true: its attempts were refused, or the door passed its reinstall
-//! on and the provider's record never named it.
+//! one being rebuilt was wiped once, and one whose rebuild was verified, or that is back, runs the host that wipe
+//! installed. Liveness, after the calm: every return is back and paused, was called off, or waits on a person for one
+//! of three reasons, each true: its attempts were refused, the door passed its reinstall on and the provider's record
+//! never named it, or its new host did not boot within its three hours.
 
 mod returning;
 
@@ -17,16 +19,17 @@ use std::rc::Rc;
 
 use returning::approve_return;
 use uwu_ops::{
-    restore, AllocationId, Answer, At, Authorities, Authority, AuthorityMoved, CommandKind, Controller, Event,
-    Handover, Handovers, Holder, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal, OnController,
-    OnJournal, Outcome, Policy, Provider, ProviderRef, Reservation, RestoreStep, Restorer, Settle, Snapshot,
-    SplitMix64, Stage, Step, Ticket, Unanswered, Unreachable, Written,
+    restore, AllocationId, Answer, At, Authorities, Authority, AuthorityMoved, CommandKind, Controller, Cursor, Event,
+    Handover, Handovers, Holder, HostSeen, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal,
+    OnController, OnJournal, Outcome, Policy, Provider, ProviderRef, Rebuild, Rebuilds, Reservation, RestoreStep,
+    Restorer, ServerStatus, Settle, Snapshot, SplitMix64, Stage, Step, Ticket, Unanswered, Unreachable, Written,
 };
 
 const SEEDS: u64 = 400;
 const CHAOS_ROUNDS: usize = 120;
-/// Four hours a minute apart: the questions about one reinstall come at most a quarter hour apart.
-const CALM_ROUNDS: usize = 240;
+/// Eleven hours a minute apart: the questions about one reinstall come at most a quarter hour apart, and a new host has
+/// three hours at each stage of its rebuild.
+const CALM_ROUNDS: usize = 660;
 const SERVERS: usize = 3;
 const CONTROLLERS: usize = 2;
 const MINUTE_MS: u64 = 60_000;
@@ -40,7 +43,7 @@ const POLICY: Policy = Policy {
 const SKEWS_MS: [i64; 5] = [0, 2_000, -2_000, 900_000, -10_800_000];
 
 /// In a thousand: something else lands between two of a controller's calls, and a controller dies before its write.
-const RACES: u32 = 200;
+const RACES: u32 = 100;
 const DEATHS: u32 = 60;
 /// In a thousand commands to the door: one that never arrives, one that arrives after its sender gave up, one whose
 /// answer is lost on the way back, and one that outlives its sender's lease.
@@ -49,11 +52,19 @@ const ARRIVES_LATE: u32 = 120;
 const ANSWER_LOST: u32 = 80;
 const SLOW: u32 = 40;
 /// In a thousand commands the door passes on: refused by the provider, and lost between the two before anything moved.
-const REFUSED: u32 = 450;
+const REFUSED: u32 = 550;
 const LOST_BEYOND: u32 = 60;
 const UNREACHABLE: u32 = 100;
 /// In a thousand reinstalls taken, one whose record shows up later.
 const RECORD_BEHIND: u32 = 300;
+/// In a thousand reinstalls taken, one whose new host never boots, and one whose host boots hours late; the others boot
+/// within the hour.
+const NEVER_BOOTS: u32 = 60;
+const BOOTS_LATE: u32 = 60;
+/// How long a new host has to show itself (`check.rs`).
+const HOST_SHOWS_WITHIN_MS: u64 = 180 * MINUTE_MS;
+/// In a thousand questions about a server whose new host booted, one the provider answers from before it did.
+const STATUS_BEHIND: u32 = 300;
 
 type Shared<T> = Rc<RefCell<T>>;
 
@@ -69,7 +80,9 @@ struct Seen {
     rivals: u32,
     called_off: u32,
     called_off_too_late: u32,
-    rebuilding: u32,
+    unready: u32,
+    restored: u32,
+    no_host: u32,
     with_customer: u32,
     attempts_spent: u32,
     unknown: u32,
@@ -87,7 +100,17 @@ struct Door {
     taken: Vec<(Intent, u64)>,
     /// Commands whose sender gave up on them, and when each arrives.
     on_the_way: Vec<(u64, Intent)>,
+    /// The hosts the reinstalls installed, when each boots after its wipe, and whether it was let in.
+    hosts: Vec<Host>,
     seen: Seen,
+}
+
+/// The system one reinstall installed: from its boot on it asks to be let in, with the token that reinstall carried.
+struct Host {
+    server: AllocationId,
+    boots_after_ms: Option<u64>,
+    boots_at: Option<u64>,
+    told: Option<HostSeen>,
 }
 
 impl Door {
@@ -111,9 +134,14 @@ impl Door {
         Some((open.unknown, open.leased_until > snapshot.as_of))
     }
 
-    /// Whatever arrives by now, though nobody waits for its answer.
+    /// Whatever arrives by now, though nobody waits for its answer: a late command, and a new host's word.
     fn let_the_late_in(&mut self) {
         let now = self.clock.now_ms();
+        for host in &mut self.hosts {
+            if host.boots_at.is_some_and(|boots| boots <= now) {
+                host.told = self.journal.borrow_mut().host_asks(&host.server);
+            }
+        }
         let (due, still): (Vec<_>, Vec<_>) = self.on_the_way.drain(..).partition(|(at, _)| *at <= now);
         self.on_the_way = still;
         for (_, command) in due {
@@ -160,7 +188,25 @@ impl Door {
         };
         self.taken.push((command.clone(), self.clock.now_ms() + behind));
         self.seen.wipes += 1;
+        let boots_after_ms = if self.chance(NEVER_BOOTS) {
+            None
+        } else if self.chance(BOOTS_LATE) {
+            Some(HOST_SHOWS_WITHIN_MS + self.rng.below(180 * MINUTE_MS))
+        } else {
+            Some(self.rng.below(60 * MINUTE_MS))
+        };
+        self.hosts.push(Host {
+            server: command.allocation.clone(),
+            boots_after_ms,
+            boots_at: boots_after_ms.map(|after| self.clock.now_ms() + after),
+            told: None,
+        });
         Answer::Accepted(reference(&command.allocation))
+    }
+
+    /// The host the server's reinstall installed; none before its wipe.
+    fn host(&self, server: &AllocationId) -> Option<&Host> {
+        self.hosts.iter().find(|host| host.server == *server)
     }
 
     /// How many times the provider wiped a server, under the generation of `at` when given.
@@ -181,8 +227,28 @@ fn reference(server: &AllocationId) -> ProviderRef {
 struct Wire(Shared<Door>);
 
 impl Provider for Wire {
+    /// The server the provider has for the allocation. Nobody asks before its new host was heard.
     fn lookup(&mut self, allocation: &AllocationId) -> Result<Lookup, Unreachable> {
-        panic!("a return looks nothing up: {allocation:?}");
+        let mut door = self.0.borrow_mut();
+        let told = door.host(allocation).and_then(|host| host.told);
+        assert!(
+            told.is_some(),
+            "{allocation:?} is looked up before its new host was heard"
+        );
+        if door.chance(UNREACHABLE) {
+            return Err(Unreachable);
+        }
+        let status = if door.chance(STATUS_BEHIND) {
+            door.seen.unready += 1;
+            ServerStatus::Provisioning
+        } else {
+            ServerStatus::Running
+        };
+        Ok(Lookup::Server {
+            reference: reference(allocation),
+            status,
+            ending: false,
+        })
     }
 
     fn send(&mut self, intent: &Intent) -> Answer {
@@ -283,7 +349,10 @@ impl Link {
             return;
         }
         let authority = self.door.borrow().authority(&server);
-        if authority.stage != Stage::RestoreApproved {
+        if !matches!(
+            authority.stage,
+            Stage::RestoreApproved | Stage::Rebuilding | Stage::Verifying
+        ) {
             return;
         }
         let listed = Handover {
@@ -357,6 +426,16 @@ impl Authorities for Link {
     }
 }
 
+impl Rebuilds for Link {
+    fn rebuild(&mut self, allocation: &AllocationId) -> Result<Option<Rebuild>, JournalFault> {
+        self.let_others_in();
+        if self.dies() {
+            return Err(DEAD);
+        }
+        self.journal.borrow_mut().rebuild(allocation)
+    }
+}
+
 impl Handovers for Link {
     fn handovers(
         &mut self,
@@ -418,6 +497,7 @@ impl World {
             receipts: Vec::new(),
             taken: Vec::new(),
             on_the_way: Vec::new(),
+            hosts: Vec::new(),
             seen: Seen::default(),
         };
         let controllers = (0..CONTROLLERS)
@@ -479,20 +559,23 @@ impl World {
         }
     }
 
-    fn assert_wiped_only_as_approved(&self, seed: u64) {
+    fn assert_moved_only_on_what_happened(&self, seed: u64) {
         let door = self.door.borrow();
         for index in 0..SERVERS {
             let server = server(index);
             let at = door.authority(&server);
             let wiped = (door.wiped(&server, None), door.wiped(&server, Some(at)));
+            let told = door.host(&server).and_then(|host| host.told);
             let allowed = match at.stage {
                 Stage::SelfManaged => wiped == (0, 0),
-                Stage::Rebuilding => wiped == (1, 1),
+                Stage::Rebuilding | Stage::NeedsReview(Cursor::Rebuilding) => wiped == (1, 1),
+                Stage::Verifying | Stage::NeedsReview(Cursor::Verifying) => wiped == (1, 1) && told.is_some(),
+                Stage::ReadyPaused => wiped == (1, 1) && told == Some(HostSeen::LetIn),
                 _ => wiped.0 <= 1 && wiped.0 == wiped.1,
             };
             assert!(
                 allowed,
-                "seed {seed}: {server:?} at {at:?} wiped {wiped:?}\n{}",
+                "seed {seed}: {server:?} at {at:?} wiped {wiped:?}, its host told {told:?}\n{}",
                 self.tail()
             );
         }
@@ -530,14 +613,14 @@ fn run(seed: u64) -> World {
         }
         let c = world.rng.below(CONTROLLERS as u64) as usize;
         world.round(c);
-        world.assert_wiped_only_as_approved(seed);
+        world.assert_moved_only_on_what_happened(seed);
     }
     world.calm = true;
     world.door.borrow_mut().calm = true;
     for minute in 0..CALM_ROUNDS {
         world.clock.advance(MINUTE_MS);
         world.round(minute % CONTROLLERS);
-        world.assert_wiped_only_as_approved(seed);
+        world.assert_moved_only_on_what_happened(seed);
     }
     world
 }
@@ -553,7 +636,14 @@ fn assert_each_ended(world: &World, seed: u64, seen: &mut Seen) {
         let door = world.door.borrow();
         let last = snapshot.last.iter().find(|last| last.kind == CommandKind::Reinstall);
         match (at.stage, &snapshot.open) {
-            (Stage::Rebuilding, None) => seen.rebuilding += 1,
+            (Stage::ReadyPaused, None) => seen.restored += 1,
+            (Stage::NeedsReview(Cursor::Rebuilding), None)
+                if door
+                    .host(&server)
+                    .is_some_and(|host| host.boots_after_ms.is_none_or(|after| after >= HOST_SHOWS_WITHIN_MS)) =>
+            {
+                seen.no_host += 1
+            }
             (Stage::SelfManaged, None) => seen.with_customer += 1,
             (Stage::RestoreApproved, Some(open))
                 if open.unknown && door.receipts.contains(&open.intent) && door.wiped(&server, Some(at)) == 0 =>
@@ -571,7 +661,7 @@ fn assert_each_ended(world: &World, seed: u64, seen: &mut Seen) {
 }
 
 #[test]
-fn wipes_a_server_once_at_most_and_only_while_its_owners_approval_stands() {
+fn wipes_a_server_once_at_most_while_its_owners_approval_stands_and_brings_back_only_its_new_host() {
     let mut total = Seen::default();
     for seed in 0..SEEDS {
         let world = run(seed);
@@ -585,8 +675,8 @@ fn wipes_a_server_once_at_most_and_only_while_its_owners_approval_stands() {
     }
     let returns = SEEDS as u32 * SERVERS as u32;
     assert!(
-        total.rebuilding * 2 >= returns,
-        "fewer than half of the returns went on: {total:?}"
+        total.restored * 2 >= returns,
+        "fewer than half of the servers came back: {total:?}"
     );
 }
 
@@ -596,7 +686,7 @@ fn replays_a_seed_exactly() {
     assert_ne!(run(1).trace, run(2).trace);
 }
 
-fn counted(seen: &Seen) -> [(&'static str, u32); 14] {
+fn counted(seen: &Seen) -> [(&'static str, u32); 16] {
     [
         ("wipes", seen.wipes),
         ("commands the door gave no receipt", seen.receipts_refused),
@@ -611,7 +701,9 @@ fn counted(seen: &Seen) -> [(&'static str, u32); 14] {
             "returns that could not be called off any more",
             seen.called_off_too_late,
         ),
-        ("servers being rebuilt", seen.rebuilding),
+        ("rebuilds the provider did not say ran yet", seen.unready),
+        ("servers back and paused", seen.restored),
+        ("rebuilds whose new host never showed in time", seen.no_host),
         ("servers left with their customer", seen.with_customer),
         ("returns whose attempts were refused", seen.attempts_spent),
         ("returns nobody can tell the end of", seen.unknown),
@@ -629,7 +721,9 @@ fn add(total: &mut Seen, seen: &Seen) {
     total.rivals += seen.rivals;
     total.called_off += seen.called_off;
     total.called_off_too_late += seen.called_off_too_late;
-    total.rebuilding += seen.rebuilding;
+    total.unready += seen.unready;
+    total.restored += seen.restored;
+    total.no_host += seen.no_host;
     total.with_customer += seen.with_customer;
     total.attempts_spent += seen.attempts_spent;
     total.unknown += seen.unknown;

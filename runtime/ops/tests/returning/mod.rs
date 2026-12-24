@@ -1,8 +1,13 @@
-//! How a test brings a server to the wait for its reinstall: through the diagram, with the owner's asks and the
-//! product's reports, as Rust Ops and the product will (ADR-197 to ADR-201, ADR-209).
+//! How a test brings a server to the wait for its reinstall, and past it: through the diagram, with the owner's asks
+//! and the product's reports, as Rust Ops and the product will (ADR-197 to ADR-201, ADR-209).
+#![allow(
+    dead_code,
+    reason = "each test file that brings servers back uses its own part of the way"
+)]
 
 use uwu_ops::{
-    AllocationId, Authorities, Authority, AuthorityMoved, Event, Export, Fact, MemoryJournal, ReportWritten,
+    AllocationId, Authorities, Authority, AuthorityMoved, CommandKind, Event, Export, Fact, Holder, Intent, Journal,
+    MemoryJournal, ReportWritten, Reservation, Settle,
 };
 
 const DRAINED: Event = Event::Drained {
@@ -28,6 +33,25 @@ pub fn approve_return(journal: &mut MemoryJournal, server: &AllocationId) -> Aut
         moved(journal, server, event);
     }
     moved(journal, server, Event::ApproveRestore)
+}
+
+/// A server new to the journal, handed to its customer and on its way back, whose reinstall the provider took: its
+/// rebuild has begun.
+pub fn rebuild_begun(journal: &mut MemoryJournal, server: &AllocationId) -> Authority {
+    journal.adopt(server);
+    let approved = approve_return(journal, server);
+    let reinstall = Intent {
+        allocation: server.clone(),
+        generation: approved.generation,
+        kind: CommandKind::Reinstall,
+        attempt: 1,
+    };
+    let ticket = match journal.reserve(&reinstall, &Holder("ops-a".into()), 60_000) {
+        Ok(Reservation::Reserved(ticket)) => ticket,
+        other => panic!("{reinstall:?}: {other:?}"),
+    };
+    assert_eq!(journal.settle(ticket, Settle::Accepted(None)), Ok(true));
+    moved(journal, server, Event::ReinstallSubmitted)
 }
 
 /// The server moved on by `event`, from where it stands: a server that does not move panics with the journal's answer.

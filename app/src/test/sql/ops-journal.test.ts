@@ -263,6 +263,7 @@ describe('who holds the journal', () => {
       'ops_desire',
       'ops_dispatch_once',
       'ops_generation_only_grows',
+      'ops_host_seen',
       'ops_move',
       'ops_reclaim',
       'ops_report',
@@ -345,6 +346,7 @@ describe('who holds the journal', () => {
     expect(doors.rows.map((d) => d.name)).toEqual([
       'ops_adopt',
       'ops_agent_end',
+      'ops_host_seen',
       'ops_move',
       'ops_reclaim',
       'ops_reserve',

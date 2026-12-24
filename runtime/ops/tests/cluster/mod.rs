@@ -42,6 +42,13 @@ impl Admin {
             .unwrap_or_else(|e| panic!("{sql}: {e}"))
     }
 
+    /// Several statements in one session, for a change no single statement makes.
+    pub fn batch(&self, sql: &str) {
+        self.runtime
+            .block_on(self.client.batch_execute(sql))
+            .unwrap_or_else(|e| panic!("{sql}: {e}"));
+    }
+
     pub fn text(&self, sql: &str, params: &[&(dyn ToSql + Sync)]) -> String {
         let rows = self.run(sql, params);
         rows.first()

@@ -3,8 +3,8 @@
 //! shows: settings that would reach it over the network without a checked certificate, a connection that drops, a
 //! lock another session holds, and controllers that reserve the same intent at once. The work list's contract
 //! (`tests/desires`) runs on the same database with migration 0036 (ADR-191), and who holds each server
-//! (`tests/authorities`) with migration 0039 (ADR-197), with controllers that move the same server at once, and the
-//! reports a move stands on with migration 0042 (ADR-198).
+//! (`tests/authorities`) with migration 0039 (ADR-197), with controllers that move the same server at once, the reports a
+//! move stands on with migration 0042 (ADR-198), and the new host a rebuild stands on with migration 0050 (ADR-220).
 //!
 //! `scripts/sql-race/ops-journal.sh` runs them: it boots a throwaway cluster and names its socket folder and database
 //! in `UWU_OPS_TEST_DATABASE`; its TCP address, which takes TLS only, in `UWU_OPS_TEST_TLS_DATABASE`; the root that
@@ -36,8 +36,8 @@ use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::{NoTls, Socket};
 use uwu_ops::{
     AllocationId, At, Authorities, AuthorityMoved, CommandKind, DesireWritten, DesiredState, Desires, Event, Export,
-    Fact, Generation, Holder, Intent, Journal, JournalFault, JournalPassword, OnJournal, PostgresJournal,
-    ReportWritten, Reservation, Unanswered,
+    Fact, Generation, Holder, HostSeen, Intent, Journal, JournalFault, JournalPassword, OnJournal, PostgresJournal,
+    Rebuilds, ReportWritten, Reservation, Unanswered,
 };
 
 /// A root certificate whose key was thrown away when it was made (2026-12-21): it parses, and signs nothing.
@@ -241,6 +241,54 @@ impl AuthoritiesBench for PgServers {
             other => panic!("{fact:?} answered {other:?}"),
         }
     }
+
+    /// The product's server opens the admission a reinstall carries, and the host brings it with a key of its own; both
+    /// as the tables' owner.
+    fn host_asks(&mut self, allocation: &AllocationId) -> HostSeen {
+        let verdict = self.admin.text(
+            "with opened as (
+               select o.token from public.ops_allocations a,
+                 lateral public.ops_agent_open(a.server_id, a.generation, 60) o
+                where a.server_id = $1::text::uuid)
+             select e.verdict from opened, lateral public.ops_agent_enroll($1::text::uuid, opened.token,
+               encode(sha256(uuid_send(gen_random_uuid())), 'hex')) e",
+            &[&allocation.0],
+        );
+        match verdict.as_str() {
+            "later" => HostSeen::Heard,
+            "enrolled" => HostSeen::LetIn,
+            other => panic!("the host of {allocation:?} was answered {other}"),
+        }
+    }
+}
+
+/// How long a server has stood where it does is the database's clock at both ends, and a move by hand begins it again,
+/// though no kept move names it.
+#[test]
+fn reads_how_long_a_server_has_stood_from_its_last_move() {
+    let mut servers = postgres_servers();
+    let server = DesiresBench::adopt(&mut servers);
+    let stood = |servers: &mut PgServers| match servers.journal.rebuild(&server) {
+        Ok(Some(rebuild)) => rebuild.stood_ms,
+        other => panic!("{other:?}"),
+    };
+    const HOUR: u64 = 3_600_000;
+
+    // under the table's own trigger any update is a move of now, so the hours are written past it
+    servers.admin.batch(&format!(
+        "set session_replication_role = replica;
+         update public.ops_allocations set moved_at = now() - interval '5 hours' where server_id = '{}';
+         set session_replication_role = origin",
+        server.0
+    ));
+    let after = stood(&mut servers);
+    assert!((5 * HOUR..5 * HOUR + 60_000).contains(&after), "{after}");
+    servers.admin.batch(&format!(
+        "update public.ops_allocations set stage = 'handover_requested', revision = revision + 1 where server_id = '{}'",
+        server.0
+    ));
+    let after = stood(&mut servers);
+    assert!(after < 60_000, "{after}");
 }
 
 /// The product's report of `fact` at revision `seen`, which the journal must take.

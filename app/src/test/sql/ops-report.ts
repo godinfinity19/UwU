@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto'
+
 import type { PGlite } from '@electric-sql/pglite'
 
 /**
@@ -30,16 +32,47 @@ export async function reinstall(db: PGlite, server: string): Promise<number> {
   return intent.intent_id
 }
 
+/** What the journal has seen of the host a server's present generation waits for (migration 0050, ADR-220). */
+export async function hostSeen(db: PGlite, server: string): Promise<string | undefined> {
+  return (await db.query<{ seen: string }>(`select public.ops_host_seen($1) as seen`, [server])).rows[0]?.seen
+}
+
+/**
+ * The host of a server that was rebuilt (ADR-220): an admission is opened under the server's generation, as its
+ * reinstall carries it, and the host brings the token with a key of its own. Answers what the door said of it.
+ */
+export async function bootHost(db: PGlite, server: string): Promise<string | undefined> {
+  const opened = await db.query<{ verdict: string; token: string | null }>(
+    `select o.* from public.ops_allocations a, lateral public.ops_agent_open(a.server_id, a.generation, 60) o where a.server_id = $1`,
+    [server],
+  )
+  const { verdict, token } = opened.rows[0] ?? {}
+  if (!token) throw new Error(`the admission of ${server}: ${verdict}`)
+  const key = randomBytes(32).toString('hex')
+  return (await db.query<{ verdict: string }>(`select verdict from public.ops_agent_enroll($1, $2, $3)`, [server, token, key])).rows[0]?.verdict
+}
+
+/** What the new host must have been seen doing for each move that stands on it (migration 0050). */
+const SEEN_BEHIND: ReadonlyMap<string, string> = new Map([
+  ['reinstall_verified', 'heard'],
+  ['restored', 'let_in'],
+])
+
 /** Nobody's id: who looked, where a test does not ask. */
 const SOMEONE = '00000000-0000-4000-8000-000000000001'
 
 /**
  * Writes, as the tables' owner, what a server's move on `event` to `to` from `revision` stands on: the fact the product
- * reports, or the reinstall its provider took. Nothing for any other move.
+ * reports, the reinstall its provider took, or the host that reinstall installed. Nothing for any other move.
  */
 export async function reportBehind(db: PGlite, server: string, revision: number, event: string, to: string): Promise<void> {
   if (event === 'reinstall_submitted') {
     await reinstall(db, server)
+    return
+  }
+  const seen = SEEN_BEHIND.get(event)
+  if (seen) {
+    if ((await hostSeen(db, server)) !== seen) await bootHost(db, server)
     return
   }
   if (event === 'resume_from_review' && to === 'draining') {

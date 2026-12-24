@@ -315,11 +315,11 @@ describe('a host’s place ends with the company’s', () => {
     expect(await enroll(server, token, key)).toEqual({ verdict: 'enrolled', generation: 3 })
   })
 
-  it('lets a rebuilt host in after its owner resumed, under the generation the resume began', async () => {
+  it('lets a rebuilt server’s next host in after its owner resumed, under the generation the resume began', async () => {
     const server = await adopted()
-    await walk(server, TO_REBUILDING)
+    await walk(server, [...TO_REBUILDING, ['reinstall_verified', 'verifying'], ['restored', 'ready_paused']])
     const token = await tokenFor(server, REBUILT_GENERATION)
-    await walk(server, [['reinstall_verified', 'verifying'], ['restored', 'ready_paused'], ['resume', 'managed']], TO_REBUILDING.length)
+    await walk(server, [['resume', 'managed']], TO_REBUILDING.length + 2)
     expect(await enroll(server, token, newKey())).toEqual({ verdict: 'enrolled', generation: REBUILT_GENERATION + 1 })
   })
 

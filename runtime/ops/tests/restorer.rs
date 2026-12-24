@@ -5,11 +5,11 @@ mod returning;
 
 use std::ops::ControlFlow;
 
-use returning::{approve_return, moved};
+use returning::{approve_return, moved, rebuild_begun};
 use uwu_ops::{
     AllocationId, Answer, At, Authorities, BadPace, CommandKind, Controller, Decision, Event, FakeProvider, Faults,
-    Generation, Holder, Intent, Journal, ManualClock, MemoryJournal, Policy, Provider, Reservation, RestoreStep,
-    RestoreTick, Restorer, ReviewReason, Stage, Step, Stop,
+    Generation, Holder, HostSeen, Intent, Journal, ManualClock, MemoryJournal, Policy, Provider, Reservation,
+    RestoreStep, RestoreTick, Restorer, ReviewReason, Stage, Step, Stop,
 };
 
 const START: u64 = 1_797_750_000_000;
@@ -140,10 +140,64 @@ fn reinstalls_each_server_whose_return_was_approved_and_touches_no_other() {
 
     assert_eq!(stepped(&rounds[0]), ["back-01"]);
     assert_eq!(stepped(&rounds[1]), ["back-01"]);
-    assert_eq!((rounds[2].listed, rounds[2].steps.len()), (0, 0));
+    // its new host has not shown itself, which takes no step
+    assert_eq!((rounds[2].listed, rounds[2].steps.len()), (1, 0));
     assert_eq!(world.stage(&back), Stage::Rebuilding);
     assert_eq!(world.provider.reinstalls(&back), [Generation(3)]);
     assert!(world.provider.reinstalls(&managed).is_empty() && world.provider.reinstalls(&leaving).is_empty());
+}
+
+#[test]
+fn brings_a_server_whose_new_host_shows_itself_back_to_its_owner() {
+    let mut world = World::new();
+    let back = world.returning("back", 1).remove(0);
+    world.rounds(3);
+
+    assert_eq!(world.journal.host_asks(&back), Some(HostSeen::Heard));
+    world.rounds(1);
+    assert_eq!(world.stage(&back), Stage::Verifying);
+    assert_eq!(world.journal.host_asks(&back), Some(HostSeen::LetIn));
+    world.rounds(1);
+
+    // paused, and off the lane: only its owner resumes it
+    assert_eq!(world.stage(&back), Stage::ReadyPaused);
+    assert_eq!(world.rounds(1)[0].listed, 0);
+    assert_eq!(world.provider.reinstalls(&back), [Generation(3)]);
+}
+
+#[test]
+fn servers_whose_new_hosts_are_awaited_take_no_place_from_one_that_can_move() {
+    let mut world = World::new();
+    for n in 1..=20 {
+        rebuild_begun(&mut world.journal, &AllocationId(format!("a-awaited-{n:02}")));
+    }
+    let good = world.returning("z-good", 1).remove(0);
+
+    let round = world.round();
+
+    assert_eq!((round.listed, stepped(&round)), (21, vec!["z-good-01"]));
+    assert_eq!(world.provider.reinstalls(&good), [Generation(3)]);
+}
+
+#[test]
+fn asks_the_provider_of_a_server_not_ready_yet_no_more_than_once_a_minute() {
+    let mut world = World::new();
+    let back = world.returning("back", 1).remove(0);
+    // its provider says that it installs for a minute from its reinstall on
+    world.round();
+    world.round();
+    assert_eq!(world.journal.host_asks(&back), Some(HostSeen::Heard));
+
+    let asked = world.round();
+    assert!(
+        matches!(asked.steps[0].step, RestoreStep::HostUnready { .. }),
+        "{asked:?}"
+    );
+    world.clock.advance(MINUTE / 2);
+    assert_eq!(world.round().steps, []);
+    world.clock.advance(MINUTE / 2);
+    world.round();
+    assert_eq!(world.stage(&back), Stage::Verifying);
 }
 
 #[test]

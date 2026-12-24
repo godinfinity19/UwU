@@ -15,9 +15,10 @@
 //! `apply` is who holds a server, the company or its customer, as one state machine (`authority`), and the journal
 //! keeps where each server stands on it (`Authorities`, ADR-197), moved only once the machine allows the move.
 //! `restore` is one step of a server's way back from its customer: the reinstall that wipes it, sent once and settled
-//! by the provider's own record of it (ADR-209).
+//! by the provider's own record of it (ADR-209), then the check of the host it installed (ADR-220).
 
 mod authority;
+mod check;
 mod clock;
 #[cfg(feature = "command")]
 mod command;
@@ -47,9 +48,9 @@ pub use command::{CommandProvider, Skew};
 pub use fake::{FakeProvider, Faults, SplitMix64};
 pub use handover::{conduct, next, Awaited, Conducted, Conductor, HandoverStep, HandoverTick, Next, Waiting};
 pub use journal::{
-    Authorities, AuthorityMoved, DatabaseCode, DesireWritten, Desires, Handover, Handovers, Holder, Journal,
-    JournalFault, OpenIntent, ReportWritten, Reports, Reservation, Settle, Snapshot, Ticket, Unanswered, ATTEMPTS,
-    LEASE_MS,
+    Authorities, AuthorityMoved, DatabaseCode, DesireWritten, Desires, Handover, Handovers, Holder, HostSeen, Journal,
+    JournalFault, OpenIntent, Rebuild, Rebuilds, ReportWritten, Reports, Reservation, Settle, Snapshot, Ticket,
+    Unanswered, ATTEMPTS, LEASE_MS,
 };
 pub use memory::{ManualClock, MemoryJournal};
 pub use password::JournalPassword;

@@ -103,7 +103,7 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            og-card/ (the share card's template + `npm run og:card`) · eco-factory/ (the
                            hero, ADR-086: factory/ builds it in Blender from code, render.py renders it
                            headless, encode.mjs publishes the still + loop — `npm run eco:hero`; README)
-supabase/migrations/       0001 … 0048 — 0016 is the workspace core (its migration calls them the broker tables), 0033
+supabase/migrations/       0001 … 0050 — 0016 is the workspace core (its migration calls them the broker tables), 0033
                            Rust Ops' journal (ADR-180), 0034 the record of grant events (ADR-189), 0035 the receipt of
                            each order the hosting door passes on (ADR-190), 0036 the desired state of each allocation,
                            Rust Ops' work list (ADR-191), 0037 a new organization once for each request key (ADR-194),
@@ -125,7 +125,8 @@ supabase/migrations/       0001 … 0048 — 0016 is the workspace core (its mig
                            server's agent: one use of one token, ended with the company's hold of it, and the servers
                            nobody came in on named once (ADR-206), 0048 the reinstall of a server that comes back: reserved
                            once in a generation after its owner's approval, with the moves on either side of it held
-                           until it is known (ADR-209), and servers indexed by their stage;
+                           until it is known (ADR-209), and servers indexed by their stage, 0050 a rebuilt server held
+                           until its new host was heard and then let in (ADR-220);
                            checks/ holds the owner's read-only checks of a migration on production
 scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint, skill-gate) · runtime-deny (the
                            Rust lock against RustSec, licences and the two-week rule, ADR-187) · source-check (rustfmt,
@@ -145,7 +146,8 @@ runtime/                   Rust (ADR-178), one workspace, `npm run runtime:test`
                            its contract and the SQL races in `npm run runtime:test:postgres`; the provider behind the
                            feature `command`, one Ed25519-signed command to the product's hosting door, ADR-190; the
                            runner, which steps each allocation the product wants something of at the door's pace,
-                           ADR-191; the lane that reinstalls a server its customer gives back, `restore`, ADR-209; the
+                           ADR-191; the lane of a server its customer gives back, `restore`, ADR-209: it reinstalls
+                           it and checks the rebuilt host, `check`, ADR-220; the
                            program `uwu-ops` that runs them and the handovers, its settings from the environment and its two
                            secrets from systemd, with its unit and the owner's SCRAM verifier script in ops/deploy/,
                            ADR-192); agent/ is Rust Agent on a customer's server (signed releases opened from their
@@ -325,7 +327,7 @@ StoryX (ADR-141) lives beside the clips it shares a workflow with: `lib/template
 
 `publishing_accounts` (0020, ADR-108; unique `(org_id, platform, external_id)`; an Instagram row's `parent_id` is its Page, cascade; since `0030`, ADR-146: `picture_url`, a YouTube channel's picture on YouTube's picture hosts only, and `identity_at` and `error_since` for the 30-day refresh: since `e838721` the publishing plan's minute reads a connected channel again, 14 days after its last read since ADR-214 (a day inside the 15 the privacy policy promises; 15 since `4fe4a3b`), a day after for one kept without a picture, five a minute (`lib/publishing/identity.ts`); since `4fe4a3b` it also forgets a channel ten days after its sign-in stopped working, as Disconnect does, five a minute (`lib/publishing/freshness.ts`, `W-150`)) ← `publications` (unique `(account_id, run_id, clip_number)`, → `workflow_runs`, cascade; since `0023`, ADR-117: `options` per platform, never a token or an image, 16 KB at most; `scheduled_for`, required while `scheduled`; `ab_test_id`; the states `scheduled` · `uploading` · `processing` · `testing` · `published` · `draft` · `failed` · `cancelled`; two partial indexes for the minute's planner). **The server's only:** row-level security on with no policy, and every grant to `anon`/`authenticated` revoked, so not even a member reads them through the API; the actions read and write with the service role, scoped by `org_id`.
 
-`portability_grants` and `portability_exports` (0049, ADR-215; server only; **not applied to production**): one sealed consent per organization and YouTube channel, deleted with the person who gave it, and each export asked for with it. No key joins them to `publishing_accounts`. `0032` to `0048` belong to `claude/new-vision-rust`; `migrations.test.ts` names that gap and turns red once those files arrive, so the exception goes then.
+`portability_grants` and `portability_exports` (0049, ADR-215; server only; **not applied to production**): one sealed consent per organization and YouTube channel, deleted with the person who gave it, and each export asked for with it. No key joins them to `publishing_accounts`.
 
 `engine_connections` (unique `(org_id, engine, base_url)`) ← `workflow_installs` (unique template per install, `engine_workflow_id`) ← `workflow_runs` (unique `(connection_id, engine_run_id)`, `install_id` nullable) · `managed_servers` (→ `connection_id` nullable). All `org_id → organizations`, `updated_at` triggers; RLS lets members read their organization's rows, but for `engine_connections`, whose sealed keys answer the server alone once `0046` is applied (ADR-204). **Writes are server-only since `0018`** (ADR-068): no client role holds `insert/update/delete` on any of them, and the actions write with the service role after `can()`.
 

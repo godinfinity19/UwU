@@ -20,8 +20,9 @@ use serde_json::Value;
 use uwu_ops::{
     AllocationId, Answer, At, Authorities, Authority, AuthorityMoved, CommandKind, Config, DatabaseCode, Desired,
     DesiredState, Desires, DoorClock, Event, Export, Fact, FakeProvider, Faults, Generation, Handover, Handovers,
-    Holder, Intent, Journal, JournalFault, Log, Lookup, ManualClock, MemoryJournal, OnController, OnJournal, Program,
-    Provider, ReportWritten, Reservation, Settle, Skew, Snapshot, Stage, Ticket, Unanswered, Unreachable,
+    Holder, HostSeen, Intent, Journal, JournalFault, Log, Lookup, ManualClock, MemoryJournal, OnController, OnJournal,
+    Program, Provider, Rebuild, Rebuilds, ReportWritten, Reservation, Settle, Skew, Snapshot, Stage, Ticket,
+    Unanswered, Unreachable,
 };
 
 const START_MS: u64 = 1_797_825_579_000;
@@ -458,6 +459,12 @@ impl Authorities for SharedJournal {
     }
 }
 
+impl Rebuilds for SharedJournal {
+    fn rebuild(&mut self, allocation: &AllocationId) -> Result<Option<Rebuild>, JournalFault> {
+        self.0.borrow_mut().rebuild(allocation)
+    }
+}
+
 impl Handovers for SharedJournal {
     fn handovers(
         &mut self,
@@ -727,8 +734,8 @@ fn conducts_a_handover_while_the_clocks_disagree() {
     assert_eq!(run.lines.events(), ["clock", "handover", "handovers"]);
 }
 
-/// A server whose owner approved its return is reinstalled in one round and moved on in the next, and each step is a
-/// line that names the server and the command.
+/// A server whose owner approved its return is reinstalled in one round and moved on in the next, then checked as its
+/// new host shows itself, and each step is a line that names the server and the command or the move.
 #[test]
 fn reinstalls_a_server_whose_return_was_approved_and_moves_it_on() {
     let mut run = Run::new(Vec::new());
@@ -741,6 +748,16 @@ fn reinstalls_a_server_whose_return_was_approved_and_moves_it_on() {
 
     assert_eq!(run.stage(&server), Stage::Rebuilding);
     assert_eq!(run.provider.borrow().reinstalls(&server), [Generation(3)]);
+    for (told, stage) in [
+        (HostSeen::Heard, Stage::Verifying),
+        (HostSeen::LetIn, Stage::ReadyPaused),
+    ] {
+        // the provider needs three minutes to say that it runs
+        run.clock.advance(3 * MINUTE_MS);
+        assert_eq!(run.journal.borrow_mut().host_asks(&server), Some(told));
+        run.turn();
+        assert_eq!(run.stage(&server), stage);
+    }
     let steps: Vec<_> = run
         .lines
         .read()
@@ -756,10 +773,12 @@ fn reinstalls_a_server_whose_return_was_approved_and_moves_it_on() {
         [
             named("sent", "accepted", "server-1:3:reinstall".into(), Value::Null),
             named("asked", "moved", Value::Null, "rebuilding".into()),
+            named("asked", "moved", Value::Null, "verifying".into()),
+            named("asked", "moved", Value::Null, "ready_paused".into()),
         ]
     );
     let rounds = run.lines.events().iter().filter(|event| *event == "restores").count();
-    assert_eq!(rounds, 2);
+    assert_eq!(rounds, 4);
 }
 
 /// A reinstall is a command like any other: the door would turn it away while the clocks disagree, and each time would

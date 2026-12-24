@@ -1,7 +1,7 @@
 //! A journal held in memory with the rules of migrations `0033_ops_journal.sql`, `0039_ops_authority.sql`,
-//! `0041_ops_authority_settled.sql`, `0042_ops_reports.sql` and `0048_ops_reinstalls.sql`, on a clock the caller moves:
-//! the dry run's and the simulation's journal, held to the same contracts as Postgres (`tests/contract`,
-//! `tests/desires`, `tests/authorities`).
+//! `0041_ops_authority_settled.sql`, `0042_ops_reports.sql`, `0048_ops_reinstalls.sql` and `0050_ops_rebuilds.sql`, on
+//! a clock the caller moves: the dry run's and the simulation's journal, held to the same contracts as Postgres
+//! (`tests/contract`, `tests/desires`, `tests/authorities`). Its hosts bring no token, so none runs out.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -12,7 +12,8 @@ use crate::clock::{At, OnJournal};
 use crate::journal::{
     check_holder, check_lease, check_outcome, check_reservation, held_back, judge_move, reported_behind, snapshot,
     still_stands, Attempt, AttemptState, Authorities, AuthorityMoved, DesireWritten, Desires, Handover, Handovers,
-    Holder, Journal, JournalFault, Judged, ReportWritten, Reports, Reservation, Settle, Snapshot, Ticket,
+    Holder, HostSeen, Journal, JournalFault, Judged, Rebuild, Rebuilds, ReportWritten, Reports, Reservation, Settle,
+    Snapshot, Ticket,
 };
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
 
@@ -43,6 +44,10 @@ pub struct MemoryJournal {
     desires: HashMap<AllocationId, (Generation, DesiredState)>,
     /// What the product reported of each allocation's handover, the latest fact at each revision.
     reports: HashMap<AllocationId, HashMap<u64, Fact>>,
+    /// Each allocation's host as it was last seen, and the generation it was seen under.
+    hosts: HashMap<AllocationId, (Generation, HostSeen)>,
+    /// When each allocation came to where it stands.
+    moved_at: HashMap<AllocationId, At<OnJournal>>,
     attempts: Vec<Attempt>,
 }
 
@@ -53,6 +58,8 @@ impl MemoryJournal {
             authorities: HashMap::new(),
             desires: HashMap::new(),
             reports: HashMap::new(),
+            hosts: HashMap::new(),
+            moved_at: HashMap::new(),
             attempts: Vec::new(),
         }
     }
@@ -69,6 +76,8 @@ impl MemoryJournal {
 
     /// `ops_adopt`: the allocation enters managed, at generation 1 and revision 0; its generation as it stands.
     pub fn adopt(&mut self, allocation: &AllocationId) -> Generation {
+        let now = self.now();
+        self.moved_at.entry(allocation.clone()).or_insert(now);
         self.authorities
             .entry(allocation.clone())
             .or_insert(Authority {
@@ -225,10 +234,10 @@ impl Authorities for MemoryJournal {
                 let mine = self.attempts.iter().filter(|a| a.intent.allocation == *allocation);
                 if !reported_behind(current.stage, next.stage, reported) {
                     AuthorityMoved::Unreported
-                } else if let Some(held) = held_back(current.generation, next.stage, mine) {
+                } else if let Some(held) = held_back(&current, next.stage, mine, self.host_seen(allocation)) {
                     held
                 } else {
-                    self.authorities.insert(allocation.clone(), next);
+                    self.stands_at(allocation, next);
                     AuthorityMoved::Moved(next)
                 }
             }
@@ -237,8 +246,34 @@ impl Authorities for MemoryJournal {
 }
 
 impl MemoryJournal {
-    /// `ops_report` and `ops_review`: a fact of the product's part of a handover, written only at the revision its writer saw and only
-    /// where the server's stage awaits it, over the fact reported before at that revision.
+    /// The server at `next`, from now on.
+    fn stands_at(&mut self, allocation: &AllocationId, next: Authority) {
+        self.authorities.insert(allocation.clone(), next);
+        self.moved_at.insert(allocation.clone(), self.now());
+    }
+
+    /// `ops_agent_enroll`, for a host that brings the token opened under the server's present generation: let in where
+    /// the server is the company's alone, and heard anywhere else. What the journal has seen of it; none when the
+    /// allocation is not in the journal.
+    pub fn host_asks(&mut self, allocation: &AllocationId) -> Option<HostSeen> {
+        let Authority { stage, generation, .. } = *self.authorities.get(allocation)?;
+        let seen = match (stage, self.host_seen(allocation)) {
+            (_, HostSeen::LetIn) | (Stage::Managed | Stage::Verifying | Stage::ReadyPaused, _) => HostSeen::LetIn,
+            _ => HostSeen::Heard,
+        };
+        self.hosts.insert(allocation.clone(), (generation, seen));
+        Some(seen)
+    }
+
+    fn host_seen(&self, allocation: &AllocationId) -> HostSeen {
+        match self.hosts.get(allocation) {
+            Some(&(generation, seen)) if Some(generation) == self.generation(allocation) => seen,
+            _ => HostSeen::Unseen,
+        }
+    }
+
+    /// `ops_report` and `ops_review`: a fact of the product's part of a handover, written only at the revision its
+    /// writer saw and only where the server's stage awaits it, over the fact reported before at that revision.
     pub fn report(&mut self, allocation: &AllocationId, seen: u64, fact: Fact) -> ReportWritten {
         let Some(authority) = self.authorities.get(allocation) else {
             return ReportWritten::Unadopted;
@@ -264,6 +299,15 @@ impl MemoryJournal {
 impl Reports for MemoryJournal {
     fn reported(&mut self, allocation: &AllocationId, revision: u64) -> Result<Option<Fact>, JournalFault> {
         Ok(self.reported_at(allocation, revision))
+    }
+}
+
+impl Rebuilds for MemoryJournal {
+    fn rebuild(&mut self, allocation: &AllocationId) -> Result<Option<Rebuild>, JournalFault> {
+        Ok(self.moved_at.get(allocation).map(|since| Rebuild {
+            host: self.host_seen(allocation),
+            stood_ms: self.now().since(*since),
+        }))
     }
 }
 

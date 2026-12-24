@@ -1205,6 +1205,48 @@ describe('the owner’s check after 0049, the grants to export a person’s own 
   }, 60_000)
 })
 
+describe('the owner’s check after 0050, a rebuilt server waits for its new host (ADR-220)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0050.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const REMEMBERED = '0050 a host that comes early is remembered'
+  const PRESENT = "what was seen is of the server's present generation"
+  const MOVES = 'a rebuild and a return wait for the new host'
+  const AS_OWNER = 'both doors run as their owner'
+  const DOORS = 'the server lets a host in, Rust Ops asks what was seen'
+  const applied = { [REMEMBERED]: true, [PRESENT]: true, [MOVES]: true, [AS_OWNER]: true, [DOORS]: true }
+  const missing = (...columns: string[]) => ({ ...applied, ...Object.fromEntries(columns.map((column) => [column, false])) })
+  const body = (number: string, name: string): string =>
+    new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?\\n\\$\\$;`).exec(readMigration(number))?.[0] ?? ''
+
+  it('reads true in every column once 0050 has run', async () => {
+    expect(await verdictOf(async () => undefined)).toEqual(applied)
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0050 has run', async () => {
+    expect(await verdictOf(async () => undefined, '0049_portability_exports.sql')).toEqual(missing(...Object.keys(applied)))
+    expect(await verdictOf(async () => undefined, '0031_covers.sql')).toEqual(missing(...Object.keys(applied)))
+  }, 120_000)
+
+  it.each([
+    [body('0047_ops_agents.sql', 'ops_agent_enroll'), [REMEMBERED]],
+    [body('0048_ops_reinstalls.sql', 'ops_authority_held'), [MOVES]],
+    ['alter table public.ops_allocations disable trigger trg_ops_authority_moves_forward', [MOVES]],
+    [`create or replace function public.ops_host_seen(p_server uuid) returns text language sql stable security definer set search_path = '' as $$ select 'let_in' $$`, [PRESENT]],
+    ['alter function public.ops_host_seen(uuid) security invoker', [AS_OWNER]],
+    ['grant execute on function public.ops_host_seen(uuid) to service_role', [DOORS]],
+    ['revoke execute on function public.ops_agent_enroll(uuid, text, text) from service_role', [DOORS]],
+  ])('names what is not so after: %.90s', async (statement, columns) => {
+    expect(statement).not.toBe('')
+    expect(await verdictOf((db) => db.exec(statement))).toEqual(missing(...columns))
+  }, 60_000)
+})
+
 describe('every owner’s check', () => {
   // production holds 0031 and below; a migration whose check was never written was never asked of the owner either (ME-312)
   it('is there for each migration production does not hold yet', () => {

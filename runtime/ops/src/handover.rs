@@ -35,10 +35,11 @@ pub enum Waiting {
     Owner,
     /// A person reviews what one of Rust Ops' own steps left, and moves the server on by hand.
     Person,
-    /// The provider reinstalls it, which another lane sends and follows (`Restorer`, ADR-209).
-    Reinstall,
+    /// It is on its way back to the company: another lane sends its reinstall, then checks the host that installs
+    /// (`Restorer`, ADR-209 and ADR-220).
+    Return,
     /// The next step is Rust Ops' own and is not conducted yet: the company's access revoked, the customer's host
-    /// verified, a rebuilt server's checks (`W-220` (٣)). The server stays where it stands.
+    /// verified (`W-220`). The server stays where it stands.
     Unconducted,
 }
 
@@ -74,8 +75,8 @@ fn waiting_at(stage: Stage) -> Waiting {
         Stage::NeedsReview(Cursor::Draining) => Waiting::Product(Awaited::Review),
         Stage::Managed | Stage::SelfManaged | Stage::ReadyPaused => Waiting::Owner,
         Stage::NeedsReview(Cursor::CustomerSetup | Cursor::Rebuilding | Cursor::Verifying) => Waiting::Person,
-        Stage::RestoreApproved => Waiting::Reinstall,
-        Stage::Sealed | Stage::CustomerSetup | Stage::Rebuilding | Stage::Verifying => Waiting::Unconducted,
+        Stage::RestoreApproved | Stage::Rebuilding | Stage::Verifying => Waiting::Return,
+        Stage::Sealed | Stage::CustomerSetup => Waiting::Unconducted,
     }
 }
 
@@ -100,7 +101,7 @@ pub fn conduct<S: Authorities + Reports>(
     };
     let reported = match waiting_at(authority.stage) {
         Waiting::Product(_) => store.reported(allocation, authority.revision)?,
-        Waiting::Owner | Waiting::Person | Waiting::Reinstall | Waiting::Unconducted => None,
+        Waiting::Owner | Waiting::Person | Waiting::Return | Waiting::Unconducted => None,
     };
     step(store, allocation, &authority, reported).map(Some)
 }
