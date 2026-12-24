@@ -115,6 +115,16 @@ describe('one export at a time under a grant (0049)', () => {
   })
 })
 
+describe('one worker at a time at a record (0049)', () => {
+  it('a write moves the record’s version, so of two that read the same one only the first writes', async () => {
+    await ask()
+    const { rows } = await db.query<{ version: string }>('select updated_at::text as version from public.portability_exports where grant_id = $1', [grantId])
+    const take = () => server('update public.portability_exports set held_until = now() where grant_id = $1 and updated_at = $2', [grantId, rows[0]?.version])
+    expect(await take()).toMatchObject({ ok: true, rows: 1 })
+    expect(await take()).toMatchObject({ ok: true, rows: 0 })
+  })
+})
+
 describe('what a record may say (0049)', () => {
   it('an export is started again three times at most', async () => {
     await ask()

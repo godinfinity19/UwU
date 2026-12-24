@@ -98,6 +98,19 @@ describe('a grant', () => {
     expect(JSON.stringify(grants())).not.toContain('access-2');
   });
 
+  it('seals a refresh token the renewal replaced', async () => {
+    state.db.tables.portability_grants = [grantRow()];
+    const renewed = await door.keepRenewedToken(ORG, grantRow(), { accessToken: 'access-2', accessExpiresAt: '2026-12-01T14:00:00.000Z', refreshToken: 'refresh-2', refreshExpiresAt: null });
+    expect(JSON.stringify(grants())).not.toContain('refresh-2');
+    expect(door.grantTokens(renewed as PortabilityGrantRow)).toMatchObject({ refreshToken: 'refresh-2' });
+  });
+
+  it('is not renewed or ended through another organization', async () => {
+    state.db.tables.portability_grants = [grantRow()];
+    expect(await door.endGrant(OTHER_ORG, grantRow(), NOW)).toBeNull();
+    expect(grants()[0]).toMatchObject({ grant_ends_at: '2027-05-30T12:00:00.000Z' });
+  });
+
   it('keeps the end it had when a renewal names none', async () => {
     state.db.tables.portability_grants = [grantRow()];
     await door.keepRenewedToken(ORG, grantRow(), { accessToken: 'access-2', accessExpiresAt: '2026-12-01T14:00:00.000Z', refreshToken: null, refreshExpiresAt: null });
