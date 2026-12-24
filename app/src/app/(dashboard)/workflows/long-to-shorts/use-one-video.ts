@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { fail, type Failure } from '@/lib/action-result';
 import type { MessageKey } from '@/lib/messages';
 import { isFromEarlierBuild } from '@/lib/stale-build';
-import type { StartVideo } from '@/lib/templates/content-repost/find';
+import type { StartVideo, VideoChoices } from '@/lib/templates/content-repost/find';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection } from '@/lib/workspace/types';
@@ -19,13 +19,19 @@ import type { FieldReady } from './source-field-model';
 
 /** What a start answers when the server no longer has the sample's file. */
 const SAMPLE_GONE: MessageKey = 'lts.sample.gone';
+/** What it answers when a run of the video still waits or works: the page asks the person whether to start another. */
+const ALREADY_RUNNING: MessageKey = 'clips.err.alreadyRunning';
+
+/** One start as it was pressed. Its question holds it whole: the word given for one video never starts another. */
+type Start = { readonly installId: string; readonly video: StartVideo; readonly choices: VideoChoices; readonly file: File | null; readonly title: string };
 
 /**
  * ── One video, from its file to its run ─────────────────────────────────────
  *
  * What the page knows about the one video being added, kept here by the page so it outlasts the band that draws it:
  * the chosen connection's install, the accounts (read once), the choices, the sample, what the field holds, and the
- * start. The field reports what there is to start on; this starts it and begins its upload.
+ * start. The field reports what there is to start on; this starts it and begins its upload. A video that already has a
+ * run is a question the page asks in a window of its own, and only the person's press there starts another.
  */
 export function useOneVideo({ connections, chosen, mode }: { connections: readonly EngineConnection[]; chosen: string; mode: RunFormat }) {
   const source = useClipsSource();
@@ -39,6 +45,7 @@ export function useOneVideo({ connections, chosen, mode }: { connections: readon
   const [ready, setReady] = useState<FieldReady | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [starting, setStarting] = useState(false);
+  const [question, setQuestion] = useState<Start | null>(null);
   const [sample, setSample] = useState<{ installId: string; video: SampleVideo } | null>(null);
   /** which mounting of the field this is: a started run mounts it afresh, with nothing in it */
   const [fieldTurn, setFieldTurn] = useState(0);
@@ -83,34 +90,57 @@ export function useOneVideo({ connections, chosen, mode }: { connections: readon
     if (!sampleWent) setFailure(null);
   };
 
-  const process = (): Promise<void> =>
-    gate.current.run(async () => {
-      if (!install || !ready || !canProcess(true, accounts, false)) return;
-      setFailure(null);
-      setStarting(true);
-      try {
-        const video: StartVideo =
-          ready.kind === 'sample' ? { from: 'sample' } : { from: 'file', videoId: ready.video.videoId, accountId: ready.video.accountId, file: ready.facts };
-        const res = await source.start(install.id, video, videoChoices(draft));
-        if (!res.ok) {
-          setFailure(res);
-          // the field offers nothing that cannot start: the next press would be refused the same way
-          if (res.key === SAMPLE_GONE) setSample(null);
+  /** What the field holds, as a start; null while there is nothing that can start. */
+  const startOf = (): Start | null => {
+    if (!install || !ready || !canProcess(true, accounts, false)) return null;
+    const shared = { installId: install.id, choices: videoChoices(draft) };
+    if (ready.kind === 'sample') return { ...shared, video: { from: 'sample' }, file: null, title: sample?.video.title || sample?.video.fileName || '' };
+    const { video, facts, file } = ready;
+    return { ...shared, video: { from: 'file', videoId: video.videoId, accountId: video.accountId, file: facts }, file, title: video.title || facts.name };
+  };
+
+  const send = async (start: Start, evenIfRunning: boolean): Promise<void> => {
+    setFailure(null);
+    setStarting(true);
+    try {
+      const res = await source.start(start.installId, start.video, evenIfRunning ? { ...start.choices, evenIfRunning } : start.choices);
+      if (!res.ok) {
+        // the word was given already: the same answer again is a refusal like any other, never the question again
+        if (res.key === ALREADY_RUNNING && !evenIfRunning) {
+          setQuestion(start);
           return;
         }
-        // the upload begins from the file already chosen, before anything that holds it can leave
-        if (ready.kind === 'file') uploads.start(res.value.runId, ready.file);
-        startedAs.current = { runId: res.value.runId, count: draft.count };
-        uploads.show(res.value.runId);
-        retry();
-        setFieldTurn((turn) => turn + 1);
-      } catch (error) {
-        setFailure(fail(isFromEarlierBuild(error) ? 'err.stale.body' : 'clips.err.engine'));
-        // said on the page; thrown on so the error tracker hears of it
-        throw error;
-      } finally {
-        setStarting(false);
+        setFailure(res);
+        // the field offers nothing that cannot start: the next press would be refused the same way
+        if (res.key === SAMPLE_GONE) setSample(null);
+        return;
       }
+      // the upload begins from the file already chosen, before anything that holds it can leave
+      if (start.file) uploads.start(res.value.runId, start.file);
+      startedAs.current = { runId: res.value.runId, count: start.choices.count };
+      uploads.show(res.value.runId);
+      retry();
+      setFieldTurn((turn) => turn + 1);
+    } catch (error) {
+      setFailure(fail(isFromEarlierBuild(error) ? 'err.stale.body' : 'clips.err.engine'));
+      // said on the page; thrown on so the error tracker hears of it
+      throw error;
+    } finally {
+      setStarting(false);
+      // it leaves as the run's window comes, which would open as a window over it otherwise, with a way back to it
+      if (evenIfRunning) setQuestion(null);
+    }
+  };
+
+  const process = (): Promise<void> =>
+    gate.current.run(async () => {
+      const start = startOf();
+      if (start) await send(start, false);
+    });
+
+  const startAnyway = (): Promise<void> =>
+    gate.current.run(async () => {
+      if (question) await send(question, true);
     });
 
   return {
@@ -127,6 +157,10 @@ export function useOneVideo({ connections, chosen, mode }: { connections: readon
     /** there is something to start on and it cannot start yet: the accounts are being read, or a start is on its way */
     busy: ready !== null && !canProcess(true, accounts, starting),
     process,
+    /** the title of a video that already has a run, while the person is asked whether to start another; null otherwise */
+    alreadyRunning: question?.title ?? null,
+    startAnyway,
+    dismissAlreadyRunning: (): void => setQuestion(null),
     fieldTurn,
     /** how many the run this page started was asked for, until the workspace holds it */
     countOf: (runId: string): number | null => (startedAs.current?.runId === runId ? startedAs.current.count : null),

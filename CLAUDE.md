@@ -389,7 +389,7 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   the loads. Revisit only on a release that compares props in the insertion effect (≥ 14.6), and
   verify any change to how motion loads with several fresh loads, not one (`ME-23`).
 - **Long to Shorts is one field and one button (ADR-211, over ADR-210's header).** The slogan plays once and keeps the
-  header's height (`slogan.tsx`: both states in one grid cell, a screen reader hears the sentence). The field's start
+  header's height (`slogan.tsx`: both states in one grid cell, a screen reader hears the sentence). **A video whose run still waits or works is asked about before another starts (ADR-216):** the server refuses without the person's word (`evenIfRunning`, only the boolean `true`), and the window that asks holds the whole start it asked about. The field's start
   chooses the way (`source-field.tsx`); its face turns on the platform clock until touched
   (`way-picker-model.ts`), and a screen reader hears only the choice. The file is matched to a video of the owner's
   channel (`lib/youtube/match.ts`: the exact size, else the length within a second and the title as the file's name;
@@ -400,7 +400,8 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   file on the engine server. The visitor's country (`cf-ipcountry`) only picks words (and, inside the 29, lists the
   automatic way), blocks nothing and is never stored or logged. The `automatic` entry of `content-repost/doors.ts` gates
   full automation, on the page and on the server (`content-repost/automatic.ts`): building it is marking it `built` and
-  lifting the conductor's stop.
+  lifting the conductor's stop. A way is tried by one workspace first (`DOOR_TRIALS`, `door-trials.ts`): the page draws it
+  open there (`useDoorOpen`), and every action and route of that way asks `isDoorOpenFor` itself.
 - **Copy is keys** (`lib/messages.ts`, ADR-057) and counts are plural-aware: `t('runs.count',
   { n })` picks `runs.count.one` / `.two` / `.many` when the table has them. **Every page is
   rendered in the visitor's language on the first byte:** the dashboard layout, `(auth)/layout.tsx`,

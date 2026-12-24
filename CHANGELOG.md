@@ -11,6 +11,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **Production runs `2680020f` (2026-12-24, 06:15 UTC), and the reviewer's sample was tried whole on it and on `3de5f354` before it.**
+  Deploys `51510048927` and `51513827673`. In the review workspace two clips runs made three clips each (9 min 14 s and
+  8 min 51 s) and a StoryX run eight stories (9 min 48 s), from a file the server already held; they were looked at
+  quickly, not watched. Customer zero runs media 0.16.0 since 06:07 UTC. Written on production at the owner's word: the
+  sample on the review workspace's install, two failed runs deleted from its history, and five published drafts emptied
+  (`CL-289`).
+- **A second run of a video asks first, then waits its turn (`PRD-67` → `CL-290`, ADR-216; not deployed).** "Process video"
+  on a video whose run still waits or works opens a window that names the video and says a new run will wait. "Start
+  anyway" starts it; cancel, the close button and Escape start nothing. A StoryX run behind a clips run of the same video
+  is asked about the same way. A long name now breaks inside every confirmation instead of running out of it.
+- **The account panel has a name of its own (`W-148`; not deployed).** It was named by an id that a slow page can compute
+  differently in the browser than on the server, so a screen reader sometimes heard a window with no name.
+- **A way of adding a video can be opened for one workspace before it opens for everyone (ADR-216).** The Worker variable
+  `DOOR_TRIALS` names it; unset, nothing changes for anybody.
 - **Four parts for the 29 countries and for Google Takeout, built and called by nothing (ADR-215, `PRD-69`).** An archive
   reader (`lib/archive/`) lists a zip from its last bytes and gives one file of it as a checked stream, in a browser and in
   a Worker. `uwu_media/far_archive.py` brings one video out of a far archive by its own byte range. `lib/google-portability/`

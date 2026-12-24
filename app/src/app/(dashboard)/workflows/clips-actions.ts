@@ -196,6 +196,8 @@ type StartChoices = {
   readonly style?: unknown;
   /** the publishing accounts the clips are meant for, by id */
   readonly destinations?: unknown;
+  /** the person's word that a run of the video already there does not stop this one: only the boolean `true` is it */
+  readonly evenIfRunning?: unknown;
 };
 
 /** The longest name of a brought file that is read; the run keeps its first 200 characters (`request.ts`). */
@@ -257,8 +259,10 @@ export async function startFromVideo(installId: string, video: unknown, choices:
   const missing = await requireRunWorkflow(opened.reached);
   if (missing) return missing;
 
-  const queued = await videoInQueue(s, opened.door, install.connection_id, brought.videoId);
-  if (queued) return queued;
+  if (asked.evenIfRunning !== true) {
+    const queued = await videoInQueue(s, opened.door, install.connection_id, brought.videoId);
+    if (queued) return queued;
+  }
 
   const destinations = await meantAccounts(s.orgId, asked.destinations);
   if (isFailure(destinations)) return destinations;
@@ -398,8 +402,9 @@ async function findInstall(s: Session, installId: unknown): Promise<(InstallRef 
 }
 
 /**
- * A second start of a video whose run still waits or works on this engine is refused (the owner's order,
- * 2026-11-24): the same clips would take the server's hours and the bought address's requests twice. A kept row
+ * A second start of a video whose run still waits or works on this engine is refused until the person says to start it
+ * anyway (`evenIfRunning`, the owner's order, 2026-12-24): it takes the server's hours a second time, so it is never
+ * started by surprise. Said, nothing is asked here and the media service works the two in turn. A kept row
  * is a claim and the engine is the truth: it is asked about each run of the video kept as waiting or working, and
  * a run it says ended, or no longer knows, refuses nothing. One it cannot be asked about refuses the start with
  * what it said, since a second run could otherwise start beside the first. Null when the video is in no queue.
