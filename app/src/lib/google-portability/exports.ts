@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { platformOk, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformCall, type PlatformCall } from '@/lib/publishing/platform-http';
 
-import { portabilityErrorOf, type ExportAccess } from './errors';
+import { archiveJobId, portabilityErrorOf, type ExportAccess } from './errors';
 
 /**
  * ── An export of a person's public videos, at Google's Data Portability API ──
@@ -22,14 +22,13 @@ const RESOURCE = 'youtube.public_videos';
 const ADDRESSES_MAX = 500;
 const ADDRESS_MAX_LENGTH = 4096;
 
-const jobId = z.string().min(1).max(256);
+const ACCESS_TYPES = { ACCESS_TYPE_TIME_BASED: 'time-based', ACCESS_TYPE_ONE_TIME: 'one-time' } as const satisfies Record<string, ExportAccess>;
 
-const startAnswer = z.object({ archiveJobId: jobId, accessType: z.string().max(64).optional() });
-/** An access the pages do not name reads as unknown, never as a refusal: the job has started and its id must be kept. */
-const ACCESS_TYPES = new Map<string, ExportAccess>([
-  ['ACCESS_TYPE_TIME_BASED', 'time-based'],
-  ['ACCESS_TYPE_ONE_TIME', 'one-time'],
-]);
+const startAnswer = z.object({
+  archiveJobId,
+  // an access the pages do not name is unknown, never a refusal: the job has started and its id must be kept
+  accessType: z.enum(['ACCESS_TYPE_TIME_BASED', 'ACCESS_TYPE_ONE_TIME']).nullable().catch(null),
+});
 
 /** Google's states, a frozen list, in our words. */
 const STATES = { IN_PROGRESS: 'in-progress', COMPLETE: 'complete', FAILED: 'failed', CANCELLED: 'cancelled' } as const;
@@ -39,7 +38,7 @@ const stateAnswer = z.object({
   urls: z.array(z.string().max(ADDRESS_MAX_LENGTH).startsWith('https://')).max(ADDRESSES_MAX).default([]),
 });
 
-/** An export as Google tells it: the signed addresses are there once it is complete. */
+/** An export as Google tells it: the signed addresses are there once it is complete, and a complete one without any is not refused here. */
 export type ExportState = { readonly state: 'in-progress' | 'complete' | 'failed' | 'cancelled'; readonly urls: readonly string[] };
 
 function call<T>(accessToken: string, method: PlatformCall['method'], path: string, schema: z.ZodType<T>, json?: unknown): Promise<PlatformResult<T>> {
@@ -52,7 +51,8 @@ const archiveJob = (id: string): string => `archiveJobs/${encodeURIComponent(id)
 export async function startExport(accessToken: string): Promise<PlatformResult<{ readonly jobId: string; readonly access: ExportAccess | null }>> {
   const answer = await call(accessToken, 'POST', 'portabilityArchive:initiate', startAnswer, { resources: [RESOURCE] });
   if (!answer.ok) return answer;
-  return platformOk({ jobId: answer.value.archiveJobId, access: ACCESS_TYPES.get(answer.value.accessType ?? '') ?? null });
+  const { archiveJobId: jobId, accessType } = answer.value;
+  return platformOk({ jobId, access: accessType && ACCESS_TYPES[accessType] });
 }
 
 /** How an export is; a complete one is answered with fresh addresses every time. */
@@ -63,7 +63,7 @@ export async function readExportState(accessToken: string, id: string): Promise<
 
 /** A failed export started again, as a new job. */
 export async function retryExport(accessToken: string, id: string): Promise<PlatformResult<{ readonly jobId: string }>> {
-  const answer = await call(accessToken, 'POST', `${archiveJob(id)}:retry`, z.object({ archiveJobId: jobId }));
+  const answer = await call(accessToken, 'POST', `${archiveJob(id)}:retry`, z.object({ archiveJobId }));
   return answer.ok ? platformOk({ jobId: answer.value.archiveJobId }) : answer;
 }
 

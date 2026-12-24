@@ -4,8 +4,8 @@
  * A `fetch` for tests, here and in the run that joins these parts: one person's grant and its export jobs, answered as
  * Google's pages describe the token endpoint and the Data Portability API (developers.google.com/data-portability,
  * read 2026-12-24), and every call recorded. It has met no real Google. Where the pages name no status (a job it does
- * not know, a retry it will not make) the 404 and the 400 are its own guess. Any other answer is scripted with
- * `answerNext`.
+ * not know, a retry it will not make) the 404 and the 400 are its own guess, and so is a revoke that leaves the 24
+ * hours running. It does not look at the token a call carries. Any other answer is scripted with `answerNext`.
  */
 
 export type StandInCall = { readonly url: string; readonly init: RequestInit };
@@ -45,10 +45,10 @@ function tokens(grant: Grant, form: URLSearchParams): Response {
   return json(200, renewal ? answer : { ...answer, refresh_token: `refresh-${grant.issued}` });
 }
 
-function addJob(grant: Grant, retries: number): Response {
+function addJob(grant: Grant, retries: number): string {
   const id = `job-${grant.jobs.size + 1}`;
   grant.jobs.set(id, { state: 'IN_PROGRESS', urls: [], retries });
-  return json(200, { archiveJobId: id, accessType: grant.access === 'one-time' ? 'ACCESS_TYPE_ONE_TIME' : 'ACCESS_TYPE_TIME_BASED' });
+  return id;
 }
 
 function tooSoon(grant: Grant, startedBefore: number): Response {
@@ -70,7 +70,7 @@ function initiate(grant: Grant): Response {
   const { startedAt } = grant;
   if (startedAt !== null && (grant.access === 'one-time' || Date.now() < startedAt + DAY_MS)) return tooSoon(grant, startedAt);
   grant.startedAt = Date.now();
-  return addJob(grant, 0);
+  return json(200, { archiveJobId: addJob(grant, 0), accessType: grant.access === 'one-time' ? 'ACCESS_TYPE_ONE_TIME' : 'ACCESS_TYPE_TIME_BASED' });
 }
 
 function onJob(grant: Grant, id: string, action: 'retry' | 'state'): Response {
@@ -78,22 +78,26 @@ function onJob(grant: Grant, id: string, action: 'retry' | 'state'): Response {
   if (!job) return refusal(404, 'NOT_FOUND', 'Archive job not found.');
   if (action === 'state') return json(200, { name: `archiveJobs/${id}/portabilityArchiveState`, state: job.state, ...(job.urls.length > 0 ? { urls: job.urls } : {}) });
   if (job.state !== 'FAILED' || job.retries >= RETRIES_MAX) return refusal(400, 'FAILED_PRECONDITION', 'This archive job cannot be retried.');
-  return addJob(grant, job.retries + 1);
+  return json(200, { archiveJobId: addJob(grant, job.retries + 1) });
 }
 
-/** A reset and a revoke alike: the grant ends, and its exports with it. */
-function end(grant: Grant): Response {
+function revoke(grant: Grant): Response {
   grant.revoked = true;
+  return json(200, {});
+}
+
+/** A reset revokes too, takes the earlier archives away and lets the videos be exported again. */
+function reset(grant: Grant): Response {
   grant.jobs.clear();
   grant.startedAt = null;
-  return json(200, {});
+  return revoke(grant);
 }
 
 function answer(grant: Grant, url: URL, init: RequestInit): Response {
   if (url.pathname === '/token') return tokens(grant, new URLSearchParams(String(init.body)));
-  if (url.pathname === '/revoke') return end(grant);
+  if (url.pathname === '/revoke') return revoke(grant);
   if (grant.revoked) return refusal(401, 'UNAUTHENTICATED', 'Request had invalid authentication credentials.');
-  if (url.pathname === '/v1/authorization:reset') return end(grant);
+  if (url.pathname === '/v1/authorization:reset') return reset(grant);
   if (url.pathname === '/v1/portabilityArchive:initiate') return initiate(grant);
   const [, id = '', retry] = /^\/v1\/archiveJobs\/([^/:]+)(?:(:retry)|\/portabilityArchiveState)$/.exec(url.pathname) ?? [];
   return onJob(grant, decodeURIComponent(id), retry ? 'retry' : 'state');

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-const { startExport, readExportState, retryExport, resetPortabilityAuthorization, isExportLimit } = await import('.');
+const { exchangePortabilityCode, startExport, readExportState, retryExport, resetPortabilityAuthorization, revokePortabilityGrant, isExportLimit } = await import('.');
 const { standInGoogle } = await import('./stand-in');
 
 const NOW = Date.parse('2026-12-24T06:00:00.000Z');
@@ -22,6 +22,9 @@ async function started(options: Parameters<typeof standInGoogle>[0] = {}) {
   await startExport(TOKEN);
   return stand;
 }
+
+/** A new consent of the same person. */
+const exchange = () => exchangePortabilityCode({ app: { clientId: 'id', clientSecret: 'words' }, redirectUri: 'https://dashboard.example.com/back', code: '4/abc', verifier: 'v'.repeat(43), nowMs: Date.now() });
 
 /** The refusal of a repeated export as Google's pages show it. */
 const tooSoon = (status: string, metadata: Record<string, string>, reason = 'RESOURCE_EXHAUSTED_TIME_BASED') => ({
@@ -58,15 +61,16 @@ describe('starting an export', () => {
     expect(await startExport(TOKEN)).toMatchObject({ ok: true, value: { access: 'one-time' } });
   });
 
-  it('keeps the job when Google names an access its pages do not', async () => {
-    google().answerNext(200, { archiveJobId: 'job-7', accessType: 'ACCESS_TYPE_NEW' });
+  it.each(['ACCESS_TYPE_NEW', 'A'.repeat(5000), null, 7])('keeps the job whatever access Google names that its pages do not (%#)', async (accessType) => {
+    google().answerNext(200, { archiveJobId: 'job-7', accessType });
     expect(await startExport(TOKEN)).toEqual({ ok: true, value: { jobId: 'job-7', access: null } });
   });
 
   it.each([
     ['no job', {}],
     ['a job id too long', { archiveJobId: 'j'.repeat(257) }],
-    ['an access too long', { archiveJobId: 'job-7', accessType: 'A'.repeat(65) }],
+    ['a job id that would leave its place in the path', { archiveJobId: '..' }],
+    ['a job id no path can carry', { archiveJobId: 'job-\ud800' }],
   ])('reads %s as a malformed answer', async (_, body) => {
     google().answerNext(200, body);
     expect(await startExport(TOKEN)).toMatchObject({ ok: false, error: { kind: 'malformed' } });
@@ -104,6 +108,42 @@ describe('a start Google refuses', () => {
     expect(await startExport(TOKEN)).toMatchObject({ ok: false, error: { kind: 'limit', retryAt: TOMORROW, previousJobIds: [] } });
   });
 
+  it.each([
+    ['ids too many to read', { previous_job_ids: 'j '.repeat(10_000) }],
+    ['a time too long to read', { timestamp_after_24hrs: '2'.repeat(65) }],
+  ])('is still known with %s', async (_, metadata) => {
+    google().answerNext(429, tooSoon('RESOURCE_EXHAUSTED', metadata));
+    expect(await startExport(TOKEN)).toMatchObject({ ok: false, error: { kind: 'limit', retryAt: TOMORROW, access: 'time-based', previousJobIds: [] } });
+  });
+
+  it('names every job of a grant that exported once a day for its 180 days', async () => {
+    const jobs = Array.from({ length: 180 }, () => crypto.randomUUID());
+    google().answerNext(429, tooSoon('RESOURCE_EXHAUSTED', { previous_job_ids: jobs.join(',') }));
+    expect(await startExport(TOKEN)).toMatchObject({ ok: false, error: { access: 'time-based', previousJobIds: jobs } });
+  });
+
+  it('never waits longer than the page’s 24 hours, whatever time Google names', async () => {
+    google().answerNext(429, tooSoon('RESOURCE_EXHAUSTED', { timestamp_after_24hrs: '9999-12-31T00:00:00Z' }));
+    expect(await startExport(TOKEN)).toMatchObject({ ok: false, error: { kind: 'limit', retryAt: TOMORROW } });
+  });
+
+  it.each([
+    ['in brackets', '[job-1 job-2]'],
+    ['as a JSON list', '["job-1", "job-2"]'],
+    ['beside what is no job id', `.., job-1, ${'j'.repeat(257)}, job-2`],
+  ])('reads the jobs already started %s', async (_, previous_job_ids) => {
+    google().answerNext(429, tooSoon('RESOURCE_EXHAUSTED', { previous_job_ids }));
+    expect(await startExport(TOKEN)).toMatchObject({ ok: false, error: { previousJobIds: ['job-1', 'job-2'] } });
+  });
+
+  it('starts the next one at the time the refusal named, and not a moment before', async () => {
+    await started();
+    vi.setSystemTime(TOMORROW - 1);
+    expect(await startExport(TOKEN)).toMatchObject({ ok: false, error: { kind: 'limit', retryAt: TOMORROW } });
+    vi.setSystemTime(TOMORROW);
+    expect(await startExport(TOKEN)).toMatchObject({ ok: true, value: { jobId: 'job-2' } });
+  });
+
   it('names no time for a one-time grant already used, which only a reset and a new consent can free', async () => {
     await started({ access: 'one-time' });
     vi.setSystemTime(TOMORROW + 60_000);
@@ -128,8 +168,6 @@ describe('a start Google refuses', () => {
     ['another API’s refusal', { details: [{ ...DETAIL, domain: 'googleapis.com' }] }],
     ['a message too long', { message: 'm'.repeat(2001) }],
     ['more details than an answer holds', { details: Array.from({ length: 21 }, () => DETAIL) }],
-    ['job ids too long', { details: [{ ...DETAIL, metadata: { previous_job_ids: 'j'.repeat(4001) } }] }],
-    ['a time too long', { details: [{ ...DETAIL, metadata: { timestamp_after_24hrs: '2'.repeat(65) } }] }],
   ])('does not take %s for this API’s used-up export', async (_, change) => {
     google().answerNext(400, { error: { ...ERROR, ...change } });
     expect(await startExport(TOKEN)).toMatchObject({ ok: false, error: { kind: 'rejected', status: 400 } });
@@ -209,5 +247,15 @@ describe('resetting the authorization', () => {
     expect(stand.calls[1]?.url).toBe('https://dataportability.googleapis.com/v1/authorization:reset');
     expect(stand.calls[1]?.init).toMatchObject({ method: 'POST', body: undefined });
     expect(await readExportState(TOKEN, 'job-1')).toMatchObject({ ok: false, error: { kind: 'expired' } });
+  });
+
+  it('frees the videos for another export after a new consent, which a revoked grant alone does not', async () => {
+    await started();
+    await revokePortabilityGrant('refresh-1');
+    await exchange();
+    expect(await startExport(TOKEN)).toMatchObject({ ok: false, error: { kind: 'limit', access: 'time-based' } });
+    await resetPortabilityAuthorization(TOKEN);
+    await exchange();
+    expect(await startExport(TOKEN)).toMatchObject({ ok: true });
   });
 });

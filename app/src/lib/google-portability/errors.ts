@@ -11,10 +11,14 @@ import { googleErrorOf } from '@/lib/youtube/google';
  * Google's own reader (`googleErrorOf`) reads all of it but the refusal of an export already taken, whose ErrorInfo
  * says which access refused, which jobs exist and when the next may start (developers.google.com/data-portability,
  * user-guide/time-based and quickstart, read 2026-12-24). It is known by that detail, never by the status, which
- * Google's pages give two ways. Not read from a live refusal yet: how `previous_job_ids` separates several ids.
+ * Google's pages give two ways. Not read from a live refusal yet: how `previous_job_ids` separates several ids, so a
+ * list in brackets or quotes is read too.
  */
 
 export type ExportAccess = 'time-based' | 'one-time';
+
+/** A job's id, as far as it can stand in a path as one segment of its own. */
+export const archiveJobId = z.string().max(256).regex(/^(?!\.{1,2}$)[\x21-\x7e]+$/);
 
 /** An export already taken: a time-based grant waits until `retryAt`; a one-time grant needs a reset and a new consent. */
 export type ExportLimit = Extract<PlatformError, { kind: 'limit' }> & {
@@ -28,7 +32,7 @@ const ACCESS_OF_REASON = new Map<string, ExportAccess>([
   ['RESOURCE_EXHAUSTED_TIME_BASED', 'time-based'],
   ['RESOURCE_EXHAUSTED_ONE_TIME', 'one-time'],
 ]);
-/** The window Google's page states, for a refusal whose own time cannot be read (ADR-158). */
+/** The window Google's page states: the longest wait, and the whole of it when the refusal's own time cannot be read (ADR-158). */
 const EXPORT_WINDOW_MS = 24 * 60 * 60_000;
 
 const detailedRefusal = z.object({
@@ -39,7 +43,10 @@ const detailedRefusal = z.object({
         z.object({
           reason: z.string().max(100).optional(),
           domain: z.string().max(100).optional(),
-          metadata: z.object({ timestamp_after_24hrs: z.string().max(64).optional(), previous_job_ids: z.string().max(4000).optional() }).optional(),
+          // a detail of the refusal that cannot be read must not hide the refusal
+          metadata: z
+            .object({ timestamp_after_24hrs: z.string().max(64).optional().catch(undefined), previous_job_ids: z.string().max(16_000).optional().catch(undefined) })
+            .optional(),
         }),
       )
       .max(20),
@@ -59,11 +66,12 @@ function exportLimitOf(text: string): ExportLimit | null {
   const info = details.find((detail) => detail.domain === DOMAIN && ACCESS_OF_REASON.has(detail.reason ?? ''));
   const access = ACCESS_OF_REASON.get(info?.reason ?? '');
   if (!access) return null;
-  const previousJobIds = (info?.metadata?.previous_job_ids ?? '').split(/[\s,]+/).filter(Boolean);
+  const previousJobIds = (info?.metadata?.previous_job_ids ?? '').split(/[\s,[\]"]+/).filter((id) => archiveJobId.safeParse(id).success);
   const limit = { kind: 'limit', detail: oneLine(message), access, previousJobIds } as const;
   if (access === 'one-time') return limit;
   const named = Date.parse(info?.metadata?.timestamp_after_24hrs ?? '');
-  return { ...limit, retryAt: Number.isFinite(named) ? named : Date.now() + EXPORT_WINDOW_MS };
+  const windowEnd = Date.now() + EXPORT_WINDOW_MS;
+  return { ...limit, retryAt: Number.isFinite(named) ? Math.min(named, windowEnd) : windowEnd };
 }
 
 /** The error reader of every Data Portability call. */
