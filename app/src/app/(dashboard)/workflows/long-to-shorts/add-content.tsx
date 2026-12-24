@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 
 import Image from 'next/image';
 
@@ -187,6 +187,8 @@ type OneVideoProps = {
   onMode: (next: RunFormat) => void;
   /** everything the field shows and does */
   field: SourceFieldProps;
+  /** what stands under the field: the videos that wait for Google */
+  below?: ReactNode;
   /** which mounting of the field this is: a new one is empty */
   fieldTurn: number;
 };
@@ -294,7 +296,7 @@ function FullAutomation({ installId, onChannel }: { installId: string | null; on
  * are several. Set up, it is the one field (`source-field.tsx`); otherwise what the server would say and the
  * control that sets it up.
  */
-function OneVideo({ connections, chosen, onChosen, mode, onMode, field, fieldTurn }: OneVideoProps) {
+function OneVideo({ connections, chosen, onChosen, mode, onMode, field, below, fieldTurn }: OneVideoProps) {
   const t = useT();
   const titleId = useId();
   const engineId = useId();
@@ -356,7 +358,7 @@ function OneVideo({ connections, chosen, onChosen, mode, onMode, field, fieldTur
                     />
                   </div>
                 ) : null}
-                <OnConnection connection={connection} field={field} fieldTurn={fieldTurn} onSetUp={() => setJustSetUp(true)} />
+                <OnConnection connection={connection} field={field} below={below} fieldTurn={fieldTurn} onSetUp={() => setJustSetUp(true)} />
               </div>
             )}
           </div>
@@ -374,11 +376,13 @@ function OneVideo({ connections, chosen, onChosen, mode, onMode, field, fieldTur
 function OnConnection({
   connection,
   field,
+  below,
   fieldTurn,
   onSetUp,
 }: {
   connection: EngineConnection;
   field: SourceFieldProps;
+  below: ReactNode;
   fieldTurn: number;
   onSetUp: () => void;
 }) {
@@ -392,7 +396,10 @@ function OnConnection({
       {!isSetUp(install) ? (
         <ClipsSetUp again={install !== null} onSetUp={onSetUp} />
       ) : mayMake ? (
-        <SourceField key={fieldTurn} {...field} />
+        <>
+          <SourceField key={fieldTurn} {...field} />
+          {below}
+        </>
       ) : (
         <p className="flex items-start gap-1.5 text-xs text-ink-600">
           <Icon name="lock" size={12} className="mt-[2px] shrink-0" />

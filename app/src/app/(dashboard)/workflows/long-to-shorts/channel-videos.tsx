@@ -7,6 +7,7 @@ import type { SourceVideo } from '@/lib/automation/sources';
 import { duration, fullDate } from '@/lib/format';
 import type { MessageKey } from '@/lib/messages';
 import { useLocale, useT } from '@/lib/prefs';
+import type { PickedVideo } from '@/lib/templates/content-repost/find';
 import { isolate } from '@/lib/text';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -26,7 +27,8 @@ import { filterCounts, filterVideos, isNewSince, joinPages, rowStateOf, type Cha
  * cards the way a video site lays out a channel: the picture with its length on it and a "New" mark on each one that
  * came out after full automation was turned on, the title, when it came out, and under them what the video offers:
  * the clips made of it, or why it cannot be made. Nothing starts from here: a YouTube video is made from its own file,
- * which is added on the page (ADR-173). One filter above the grid, and nothing else. The list is kept by the control
+ * which is added on the page (ADR-173), or handed over by Google where that way is open, and then the video is taken to
+ * the page's one field. One filter above the grid, and nothing else. The list is kept by the control
  * plane (`readChannelVideos`), so opening the tab asks YouTube nothing it was asked in the last six hours, and a
  * picture comes through the control plane by its row.
  */
@@ -44,7 +46,7 @@ const FILTER_KEY: Record<ChannelFilter, MessageKey> = { all: 'lts.channel.f.all'
 /** The grid's columns: one on a phone, then as many cards of about 16rem as the card holds, up to four. */
 const GRID = 'grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-3 min-[1500px]:grid-cols-4';
 
-export function ChannelVideos({ onOpen }: { onOpen: (runId: string) => void }) {
+export function ChannelVideos({ onOpen, onPick = null }: { onOpen: (runId: string) => void; /** takes a video to the field; null where its file cannot come from Google */ onPick?: ((video: PickedVideo) => void) | null }) {
   const t = useT();
   const { channel } = useClipsSource();
   const [page, setPage] = useState<ChannelPage | null>(null);
@@ -182,7 +184,7 @@ export function ChannelVideos({ onOpen }: { onOpen: (runId: string) => void }) {
           ) : (
             <ul className={GRID}>
               {rows.map((video) => (
-                <VideoTile key={video.id} domId={`${panelId}-${video.id}`} video={video} isNew={isNewSince(video, page.watchedSince)} onOpen={onOpen} />
+                <VideoTile key={video.id} domId={`${panelId}-${video.id}`} video={video} isNew={isNewSince(video, page.watchedSince)} onOpen={onOpen} onPick={onPick && page.accountId ? pickOf(page.accountId, video, onPick) : null} />
               ))}
             </ul>
           )}
@@ -212,21 +214,28 @@ export function ChannelVideos({ onOpen }: { onOpen: (runId: string) => void }) {
   );
 }
 
+/** A listed video as the field holds it. */
+function pickOf(accountId: string, { id, videoId, title, seconds }: SourceVideo, onPick: (video: PickedVideo) => void): () => void {
+  return () => onPick({ rowId: id, videoId, accountId, title, seconds, picture: `/api/channel-videos/${encodeURIComponent(id)}/picture` });
+}
+
 /**
  * One video as a card: its picture with its length and the "New" mark on it, its title, when it came out, and what it
- * offers: the clips made of it, or why it cannot be made. One that could still be made offers nothing here.
+ * offers: the clips made of it, why it cannot be made, or, where Google hands files over, the way to make it.
  */
 function VideoTile({
   domId,
   video,
   isNew,
   onOpen,
+  onPick,
 }: {
   /** the card's id, where the focus goes when it is the first video a last page brought */
   domId: string;
   video: SourceVideo;
   isNew: boolean;
   onOpen: (runId: string) => void;
+  onPick: (() => void) | null;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -277,6 +286,14 @@ function VideoTile({
               <Icon name="info" size={13} className="shrink-0" />
               {t(WHY_KEY[state.why])}
             </p>
+          ) : onPick ? (
+            <Button size="sm" variant="tonal" icon="plus" onClick={onPick}>
+              {t('lts.channel.use')}
+              <span className="sr-only">
+                {' — '}
+                <bdi>{name}</bdi>
+              </span>
+            </Button>
           ) : null}
         </div>
       </div>

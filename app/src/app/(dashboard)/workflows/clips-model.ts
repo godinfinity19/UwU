@@ -331,6 +331,22 @@ const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   // a chunk of the owner's file the recogniser did not hear, or heard as no words (`clips/hear.py`)
   ['no-transcript', 'clips.why.no-transcript'],
   ['no-file', 'clips.why.no-file'],
+  // a file Google hands over (`handover.py`, `far_archive.py`)
+  ['no-address', 'clips.why.google-gone'],
+  ['bad-address', 'clips.why.google-gone'],
+  ['address-refused', 'clips.why.google-gone'],
+  ['redirected', 'clips.why.google-gone'],
+  ['not-a-range', 'clips.why.google-gone'],
+  ['line-broke', 'clips.why.google-line'],
+  ['fetch-slow', 'clips.why.google-slow'],
+  ['bad-entry', 'clips.why.google-damaged'],
+  ['bad-data', 'clips.why.google-damaged'],
+  ['wrong-size', 'clips.why.google-damaged'],
+  ['wrong-crc', 'clips.why.google-damaged'],
+  ['no-room', 'clips.why.no-room'],
+  ['disk-failed', 'clips.why.disk-failed'],
+  // its run was over first, so nobody is told it
+  ['ended', 'clips.why.abandoned'],
   ['file-late', 'clips.why.file-late'],
   ['download-failed', 'clips.why.download-failed'],
   ['yt-dlp-timeout', 'clips.why.download-slow'],
@@ -418,8 +434,12 @@ export function runSteps(status: WorkflowRun['status'], progress: RunProgress | 
 export function mayNeedFile(run: WorkflowRun): boolean {
   if (run.status !== 'queued' && run.status !== 'running') return false;
   const request = run.request;
-  if (!request || !(request.file || request.owner) || request.ready === true || request.fileWhole === true) return false;
-  if (run.status === 'queued') return true;
+  if (!request || !(request.file || request.owner) || request.ready === true || request.fromGoogle === true || request.fileWhole === true) return false;
+  return run.status === 'queued' || isBeforeItsFile(run);
+}
+
+/** Whether a run at work has yet to be let at its file. */
+function isBeforeItsFile(run: WorkflowRun): boolean {
   const first = run.progress?.stages[0];
   return first?.id === 'receive' && first.state === 'pending';
 }
@@ -432,7 +452,9 @@ export function statusKey(run: WorkflowRun, upload?: 'sending' | 'stopped' | 'do
   if (run.status !== 'queued' && run.status !== 'running') return `runs.status.${run.status}`;
   if (upload === 'sending') return 'runs.status.uploading';
   if (upload === 'done') return `runs.status.${run.status}`;
-  return run.status === 'running' && mayNeedFile(run) ? 'runs.status.waitingFile' : `runs.status.${run.status}`;
+  if (run.status !== 'running') return `runs.status.${run.status}`;
+  if (run.request?.fromGoogle && isBeforeItsFile(run)) return 'runs.status.fromGoogle';
+  return mayNeedFile(run) ? 'runs.status.waitingFile' : 'runs.status.running';
 }
 
 /** Whether a run works on nothing yet because its file is not in, as its status says. */

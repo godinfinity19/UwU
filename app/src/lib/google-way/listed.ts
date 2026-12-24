@@ -2,15 +2,13 @@ import 'server-only';
 
 import { readFailed, type Failure } from '@/lib/action-result';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { FoundVideo } from '@/lib/templates/content-repost/find';
+import type { PickedVideo } from '@/lib/templates/content-repost/find';
 
 /** A video of a connected channel as the workspace's list keeps it, with what the automatic way needs of it. */
-export type ListedVideo = FoundVideo & {
-  readonly rowId: string;
+export type ListedVideo = PickedVideo & {
   readonly channelId: string;
   /** when it was made public: an export asked for before that does not hold it */
   readonly publicAt: string;
-  readonly seconds: number | null;
 };
 
 const VIDEO = 'id, video_id, title, published_at, seconds, source_id';

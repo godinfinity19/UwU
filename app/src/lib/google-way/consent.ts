@@ -13,6 +13,8 @@ import { signInRedirectUri } from '@/lib/publishing/sign-in';
 import { isDoorOpenFor } from '@/lib/templates/content-repost/door-trials';
 import { CHANNEL_ID } from '@/lib/youtube/ids';
 
+import type { ConsentOutcome } from './view';
+
 /**
  * ── The consent to have Google hand the videos over, there and back (ADR-215) ─
  *
@@ -30,9 +32,6 @@ const consentState = connectStateSchema.required({ verifier: true }).extend({
 });
 
 const CODE_MAX = 4096;
-
-export const CONSENT_OUTCOMES = ['given', 'denied', 'scope', 'failed'] as const;
-export type ConsentOutcome = (typeof CONSENT_OUTCOMES)[number];
 
 type Who = { readonly orgId: string; readonly userId: string };
 

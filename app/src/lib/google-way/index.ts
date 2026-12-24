@@ -7,7 +7,7 @@
  * caller asks for itself.
  */
 
-export { finishExportConsent, isExportConsent, leaveExport, openExportConsent, type ConsentOutcome } from './consent';
+export { finishExportConsent, isExportConsent, leaveExport, openExportConsent } from './consent';
 export { findFile, type NoFile } from './find-file';
 export { readListed, type ListedVideo } from './listed';
 export { walkExport, type Walked } from './walk';

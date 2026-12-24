@@ -1,4 +1,4 @@
-/** What the page says of the automatic way: who agreed, and the videos that wait for Google. Client-safe: types alone. */
+/** What the page says of the automatic way: who agreed, and the videos that wait for Google. Client-safe. */
 
 import type { MessageKey } from '@/lib/messages';
 
@@ -17,5 +17,9 @@ export type GoogleWait = {
 
 /** A channel Google hands the videos of over, and until when, where Google named an end. */
 export type GoogleGrant = { readonly channelId: string; readonly channel: string; readonly until: string | null };
+
+/** How the person came back from Google's dialog: they agreed, said no, left the permission out, or it failed. */
+export const CONSENT_OUTCOMES = ['given', 'denied', 'scope', 'failed'] as const;
+export type ConsentOutcome = (typeof CONSENT_OUTCOMES)[number];
 
 export type GoogleView = { readonly grants: readonly GoogleGrant[]; readonly waits: readonly GoogleWait[] };

@@ -5,6 +5,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { ActionResult } from '@/lib/action-result';
 import type { ClipsAutomationView, StoryAutomationView } from '@/lib/automation/automations';
 import type { ChannelAsk, ChannelPage } from '@/lib/automation/channel-page';
+import type { GoogleView } from '@/lib/google-way/view';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
@@ -12,7 +13,7 @@ import type { StartVideo, VideoChoices } from '@/lib/templates/content-repost/fi
 
 import type { PublishingPlatform } from '@/types/db';
 
-import { checkClipsReady, startFromVideo } from './clips-actions';
+import { checkClipsReady, startFromChannel, startFromVideo } from './clips-actions';
 import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer } from './clips-model';
 import { readRunOverHttp } from './clips-read';
 import {
@@ -28,6 +29,7 @@ import {
   type WordsView,
 } from './editor-actions';
 import { findOwnVideo } from './find-actions';
+import { agreeWithGoogle, readGoogleWay, stopGoogle } from './google-actions';
 import { burnHooks } from './hooks-actions';
 import type { HookLine } from './hooks-model';
 import type { FactsReader } from './publish/account-reads';
@@ -121,6 +123,16 @@ export type ClipsSource = {
   readonly channel: ChannelSource;
   /** full automation of clips, read and saved (ADR-143) */
   readonly clipsAutomation: ClipsAutomationSource;
+  /** the automatic way: a picked video's file handed over by Google (ADR-215) */
+  readonly google: GoogleSource;
+};
+
+/** Where the automatic way is read, started, agreed to and ended (`startFromChannel`, `google-actions.ts`). */
+export type GoogleSource = {
+  readonly read: () => Promise<ActionResult<GoogleView>>;
+  readonly start: (installId: string, videoRowId: string, choices: VideoChoices) => Promise<ActionResult<{ jobId: string }>>;
+  readonly agree: (videoRowId: string) => Promise<ActionResult<{ url: string }>>;
+  readonly stop: (channelId: string) => Promise<ActionResult<GoogleView>>;
 };
 
 /** Where full automation of clips is read and saved for an install (`readFullClips`, `saveFullClips`). */
@@ -187,6 +199,7 @@ const LIVE: ClipsSource = {
   hooks: { write: (runId, story) => writeHook(runId, story), burn: (runId, lines) => burnHooks(runId, lines) },
   automation: { read: readFullStoryX, save: saveFullStoryX },
   clipsAutomation: { read: readFullClips, save: saveFullClips },
+  google: { read: readGoogleWay, start: startFromChannel, agree: agreeWithGoogle, stop: stopGoogle },
   channel: { read: readChannelVideos, picture: (videoRowId) => `/api/channel-videos/${encodeURIComponent(videoRowId)}/picture` },
 };
 

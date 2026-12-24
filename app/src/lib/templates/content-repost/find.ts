@@ -17,6 +17,9 @@ export type FileFacts = { readonly name: string; readonly sizeBytes: number; rea
 /** A video of a connected account, as a page shows it. */
 export type FoundVideo = { readonly videoId: string; readonly accountId: string; readonly title: string; readonly picture: string | null };
 
+/** A video picked from the channel's list (ADR-215): its file is Google's to hand over, so it is named by its row alone. */
+export type PickedVideo = FoundVideo & { readonly rowId: string; readonly seconds: number | null };
+
 /** Why no video was taken: none fits, only a length does, or more than one. */
 export type FindRefusal = 'none' | 'length' | 'many';
 

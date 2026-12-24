@@ -261,6 +261,8 @@ function pageUrls(locale) {
   const states = [
     ...['idle', 'looking', 'found', 'refused', 'nochannel', 'sample'].map((field) => `field=${field}`),
     ...['uploading', 'stopped', 'needsfile', 'unreachable', 'processing', 'sample'].map((last) => `last=${last}`),
+    // the automatic way, open as for a workspace that tries it: a video picked from the channel, and those on their way
+    ...['picked', 'waits'].map((field) => `country=DE&trial=automatic&field=${field}`),
   ].map((query) => `${clipsPreview(locale)}&${query}`);
   return [...preview, inside, ...states, '/', ...SITE_PAGES, ...authPages(), NOT_FOUND_PATH];
 }
@@ -425,6 +427,9 @@ const DIALOGS = [
   { name: 'customise a video', page: 'clips', query: '&field=found', trigger: (l) => ({ name: label(l, 'lts.customise'), exact: true }) },
   // a video whose run still waits or works: the press starts nothing, and asks whether to start another
   { name: 'a video that already has a run', page: 'clips', query: '&field=already', trigger: (l) => ({ name: label(l, 'lts.manual.go'), exact: true }) },
+  // the automatic way (ADR-215): what Google is asked for before its own dialog opens, and ending that permission
+  { name: 'let Google hand over the videos', page: 'clips', query: '&trial=automatic&field=picked', trigger: (l) => ({ name: label(l, 'lts.manual.go'), exact: true }) },
+  { name: 'stop getting videos from Google', page: 'clips', query: '&trial=automatic&field=waits', trigger: (l) => ({ name: label(l, 'google.grant.stop') }) },
   // a file on its way or stopped, its window closed: the top bar's control opens it, and closing it goes to History
   // (`closeLastScreen`), where the run waits
   ...['uploading', 'stopped'].map((last) => ({

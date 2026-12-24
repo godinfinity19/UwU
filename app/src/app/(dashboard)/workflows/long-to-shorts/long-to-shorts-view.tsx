@@ -4,8 +4,13 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { useRouter } from 'next/navigation';
 
+import type { ConsentOutcome } from '@/lib/google-way/view';
+import { useRole } from '@/lib/org/role-context';
+import { can } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
 import type { PublishedByRun } from '@/lib/publishing/published';
+import type { PickedVideo } from '@/lib/templates/content-repost/find';
+import { useDoorOpen } from '@/lib/templates/content-repost/open-doors';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection, WorkflowRun } from '@/lib/workspace/types';
@@ -25,13 +30,17 @@ import { AlreadyRunning } from './already-running';
 import { HeroArt } from './art';
 import { ChannelVideos } from './channel-videos';
 import { CustomiseWindow } from './customise-window';
+import { GoogleBand } from './google-band';
+import { GoogleConsent } from './google-consent';
 import { History } from './history';
 import { Insights } from './insights';
 import { LastScreen } from './last-screen';
 import { AutomationTab, SettingsTab } from './other-tabs';
+import type { AccountsState } from './setup-parts';
 import { Slogan } from './slogan';
 import { focusField, type SourceFieldProps } from './source-field';
 import type { FieldState } from './source-field-model';
+import { useGoogleWay } from './use-google-way';
 import { useOneVideo } from './use-one-video';
 
 /**
@@ -80,7 +89,13 @@ function rememberTour(): void {
   }
 }
 
+/** The connected channel's name as the page has read it; YouTube's own while it has not. */
+const channelName = (accounts: AccountsState, accountId: string): string =>
+  (accounts.state === 'read' ? accounts.accounts.find((account) => account.id === accountId)?.name : undefined) ?? 'YouTube';
+
 const tourPart = (name: string) => (): HTMLElement | null => document.querySelector<HTMLElement>(`[data-tour="${name}"]`);
+
+export type BackFromGoogle = { readonly outcome: ConsentOutcome; readonly picked: PickedVideo | null };
 
 export function LongToShortsView({
   openRun,
@@ -88,6 +103,7 @@ export function LongToShortsView({
   autoTour = true,
   startTab = 'add',
   inside = false,
+  back = null,
   fieldInitial,
 }: {
   openRun: string | null;
@@ -95,6 +111,8 @@ export function LongToShortsView({
   published?: PublishedByRun | null;
   /** whether the person is in one of the automatic way's countries, read with the page (ADR-173) */
   inside?: boolean;
+  /** how the person came back from Google's consent, and the video it was asked for (ADR-215) */
+  back?: BackFromGoogle | null;
   /** whether the tour opens by itself on a first visit; the design preview shows the page at rest */
   autoTour?: boolean;
   /** the tab the page opens on when no run is asked for; the design preview shows each tab as a page of its own */
@@ -123,7 +141,21 @@ export function LongToShortsView({
   // the one video being added: which connection it is made on, and what it becomes
   const [chosen, setChosen] = useState<string>(connections[0]?.id ?? '');
   const [mode, setMode] = useState<RunFormat>('clips');
-  const video = useOneVideo({ connections, chosen, mode });
+  // a video picked on the channel's tab, until the field lets it go: the field is mounted with its tab
+  const [picked, setPicked] = useState<PickedVideo | null>(back?.picked ?? null);
+  const [said, setSaid] = useState<ConsentOutcome | null>(back?.outcome ?? null);
+  const mayPick = useDoorOpen()('automatic') && can(useRole(), 'workflows.manage');
+  const googleWay = useGoogleWay(library.length);
+  const video = useOneVideo({
+    connections,
+    chosen,
+    mode,
+    onWaiting: () => {
+      setPicked(null);
+      setSaid(null);
+      googleWay.refresh();
+    },
+  });
   const panelId = useId();
   const tabsId = useId();
 
@@ -202,14 +234,17 @@ export function LongToShortsView({
       />
     ) : undefined,
     busy: video.busy,
-    onReady: video.onReady,
+    onReady: (ready) => {
+      if (ready?.kind !== 'picked') setPicked(null);
+      video.onReady(ready);
+    },
     onProcess: () => void video.process(),
     onCustomise: () => setCustomising(true),
     onChannel: () => setTab('channel'),
     onConnect: () => router.push('/publishing'),
     onSampleRemoved: video.dropSample,
     // a field mounted afresh after a start is empty
-    initial: video.fieldTurn === 0 ? fieldInitial : undefined,
+    initial: picked ? { kind: 'picked', video: picked } : video.fieldTurn === 0 ? fieldInitial : undefined,
   };
 
   return (
@@ -219,7 +254,7 @@ export function LongToShortsView({
           <WorkflowHeader
             crumbs={{ label: t('lts.crumbs'), parent: { href: '/workflows', label: t('nav.workflows') } }}
             title={t('tpl.content-repost.name')}
-            lede={<Slogan held={touring || details !== null || customising || uploadRun !== null || video.alreadyRunning !== null} />}
+            lede={<Slogan held={touring || details !== null || customising || uploadRun !== null || video.alreadyRunning !== null || video.consent !== null} />}
             tile={<PlatformTile size={80} pauseLabel={t('lts.platforms.pause')} playLabel={t('lts.platforms.play')} />}
             art={<HeroArt className="w-full" />}
           >
@@ -256,12 +291,26 @@ export function LongToShortsView({
                 mode={mode}
                 onMode={setMode}
                 field={field}
+                below={<GoogleBand way={googleWay} said={said} onAddFile={focusField} />}
                 fieldTurn={video.fieldTurn}
                 onTour={takeTour}
                 onChannel={() => setTab('channel')}
               />
             ) : null}
-            {tab === 'channel' ? <ChannelVideos onOpen={setDetails} /> : null}
+            {tab === 'channel' ? (
+              <ChannelVideos
+                onOpen={setDetails}
+                onPick={
+                  mayPick
+                    ? (chosenVideo) => {
+                        setPicked(chosenVideo);
+                        setTab('add');
+                        requestAnimationFrame(() => requestAnimationFrame(focusField));
+                      }
+                    : null
+                }
+              />
+            ) : null}
             {tab === 'automation' ? <AutomationTab installId={firstSetUp} onChannel={() => setTab('channel')} /> : null}
             {tab === 'history' ? <History library={library} published={published} tab={libraryTab} onTab={setLibraryTab} onOpen={setDetails} /> : null}
             {tab === 'insights' ? <Insights library={library} published={published} /> : null}
@@ -279,6 +328,7 @@ export function LongToShortsView({
           />
         ) : null}
         <AlreadyRunning video={video.alreadyRunning} onStart={video.startAnyway} onClose={video.dismissAlreadyRunning} />
+        {video.consent ? <GoogleConsent video={{ videoRowId: video.consent.rowId, channel: channelName(video.accounts, video.consent.accountId) }} onClose={video.dismissConsent} /> : null}
         {customising ? (
           <CustomiseWindow format={mode} draft={video.draft} onChange={video.change} accounts={video.accounts} onClose={() => setCustomising(false)} />
         ) : null}

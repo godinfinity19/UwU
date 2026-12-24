@@ -26,10 +26,12 @@ import {
   SAMPLE_STATE,
   afterSample,
   controlOf,
+  isSettled,
   readyOf,
   searchFor,
   sentenceOf,
   takesFile,
+  wayOf,
   type FieldReady,
   type FieldState,
   type Find,
@@ -151,8 +153,7 @@ export function SourceField(props: SourceFieldProps) {
   useEffect(() => report.current(readyOf(view)), [view]);
   useEffect(() => () => search.current?.abort(), []);
 
-  // a file, a refusal or the sample is the upload's
-  const held: DoorId | null = view.kind === 'idle' ? null : 'upload';
+  const held = wayOf(view);
   const resting = held ?? choice ?? firstBuiltDoor(inside);
   const turnState: TurnState = { touched: held !== null || choice !== null || open, focused, hovered, onScreen, moving };
   const turning = mayTurn(turnState);
@@ -232,11 +233,11 @@ export function SourceField(props: SourceFieldProps) {
     if (!picked) return;
     setChoice(picked);
     setOpen(false);
-    // choosing a way puts the sample down, and another way than the upload puts the file down
+    // choosing a way puts the sample down, and another way than the one that holds a video puts that one down
     if (view.kind === 'sample') {
       props.onSampleRemoved();
       release();
-    } else if (view.kind !== 'idle' && picked !== 'upload') release();
+    } else if (picked !== held) release();
   };
   const take = (file: File): void => {
     search.current?.abort();
@@ -295,7 +296,7 @@ export function SourceField(props: SourceFieldProps) {
   };
 
   const holds: Held = view.kind === 'idle' ? (choice ?? 'idle') : view.kind === 'refused' ? 'upload' : 'video';
-  const ready = view.kind === 'found' || view.kind === 'sample';
+  const ready = isSettled(view);
   const words = sentenceOf({ state: view, failure, inside, noChannel, made });
   const control = controlOf({ state: view, noChannel, cured: cure !== undefined && cure !== null && cure !== false });
 
@@ -662,15 +663,26 @@ function CloudRow() {
   );
 }
 
-/** A file being looked for, the video it was found to be, or the sample. */
+/** A file being looked for, the video it was found to be, one picked from the channel, or the sample. */
 function Video({ view, sample, onRemove }: { view: FieldState; sample: SampleVideo | null; onRemove: () => void }) {
   const t = useT();
   const locale = useLocale();
   const found = view.kind === 'found' ? view : null;
+  const picked = view.kind === 'picked' ? view.video : null;
   const offered = view.kind === 'sample' ? sample : null;
-  const title = found ? found.video.title || found.facts.name : offered ? offered.title || offered.fileName : view.kind === 'looking' ? view.name : '';
-  const picture = found?.video.picture ?? offered?.picture ?? null;
-  const settled = found !== null || offered !== null;
+  const title = picked
+    ? picked.title || t('lts.channel.untitled')
+    : found
+      ? found.video.title || found.facts.name
+      : offered
+        ? offered.title || offered.fileName
+        : view.kind === 'looking'
+          ? view.name
+          : '';
+  const picture = (found?.video ?? picked ?? offered)?.picture ?? null;
+  const settled = found !== null || picked !== null || offered !== null;
+  const seconds = picked ? picked.seconds : found && found.facts.durationMs !== null ? found.facts.durationMs / 1000 : null;
+  const remove = t(picked ? 'lts.field.removePicked' : 'lts.field.remove');
   return (
     <div className="flex h-full items-center gap-3 pe-1.5">
       <span className="relative h-10 w-[60px] shrink-0 overflow-hidden rounded-sm bg-ink-100 outline outline-1 -outline-offset-1 outline-black/10 [@container(max-width:300px)]:hidden">
@@ -686,15 +698,15 @@ function Video({ view, sample, onRemove }: { view: FieldState; sample: SampleVid
           {settled ? (
             <motion.span initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop} className="inline-flex min-w-0 items-center gap-1 font-medium text-success-ink">
               <Icon name="check" size={12} strokeWidth={2.6} className="shrink-0" />
-              <span className="truncate">{t(offered ? 'lts.field.sample' : 'lts.field.found')}</span>
+              <span className="truncate">{t(offered ? 'lts.field.sample' : picked ? 'lts.field.picked' : 'lts.field.found')}</span>
             </motion.span>
           ) : (
             <span className="truncate">{t('lts.field.looking')}</span>
           )}
-          {found && found.facts.durationMs !== null ? (
+          {seconds !== null ? (
             <>
               <span aria-hidden>·</span>
-              <bdi dir="ltr">{duration(found.facts.durationMs / 1000)}</bdi>
+              <bdi dir="ltr">{duration(seconds)}</bdi>
             </>
           ) : null}
           {found ? (
@@ -708,8 +720,8 @@ function Video({ view, sample, onRemove }: { view: FieldState; sample: SampleVid
       <button
         type="button"
         onClick={onRemove}
-        aria-label={t('lts.field.remove')}
-        title={t('lts.field.remove')}
+        aria-label={remove}
+        title={remove}
         className="grid size-10 shrink-0 place-items-center rounded-md text-ink-500 outline-none transition-[background-color,color] duration-150 hover:bg-ink-100 hover:text-ink-900 focus-visible:ring-2 focus-visible:ring-brand-500/30"
       >
         <Icon name="close" size={14} strokeWidth={2} />

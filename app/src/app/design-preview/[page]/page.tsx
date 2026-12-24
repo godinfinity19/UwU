@@ -20,7 +20,7 @@ import { PreviewPageBody } from './preview-pages';
 
 export const dynamic = 'force-dynamic';
 
-const FIELDS = ['idle', 'looking', 'found', 'already', 'refused', 'nochannel', 'sample'] as const satisfies readonly PreviewField[];
+const FIELDS = ['idle', 'looking', 'found', 'already', 'refused', 'nochannel', 'sample', 'picked', 'waits'] as const satisfies readonly PreviewField[];
 const LASTS = ['uploading', 'stopped', 'needsfile', 'unreachable', 'processing', 'sample'] as const;
 type Last = (typeof LASTS)[number];
 
@@ -94,7 +94,8 @@ function lastScreenAt(last: Last): { run: WorkflowRun; uploads: UploadsInitial }
  *   /design-preview/clips — the clips panel with every run of the fixture open, answered by the preview;
  *     `&country=DE` shows it to a person in one of the automatic way's countries (ADR-173);
  *     `&field=idle|looking|found|refused|nochannel|sample` opens its one field in that state, `&field=already` holds a
- *     video that already has a run, so "Process video" asks first, and
+ *     video that already has a run, so "Process video" asks first; with `&trial=automatic`, `&field=picked` holds a video
+ *     of the channel that Google may not hand over yet, `&field=waits` shows the ones on their way, and
  *     `&last=uploading|stopped|needsfile|unreachable|processing|sample` the last screen of a run made from a file
  *   /design-preview/platform — the platform page, as a platform administrator sees it
  *
