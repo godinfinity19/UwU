@@ -18,21 +18,23 @@ export const dynamic = 'force-dynamic';
 
 const runId = z.guid();
 
-/**
- * Where each of the organisation's runs sent its clips (ADR-148): History's cards and the Insights tab draw it. Null
- * when it cannot be read: a card then says only how its run ended, and the server has logged why.
- */
-async function readPublished(): Promise<PublishedByRun | null> {
-  const s = await session();
-  if (isFailure(s)) return null;
-  const published = await readPublishedByRun(s.orgId);
-  return isFailure(published) ? null : published;
-}
+/** What the page draws of the active organisation beside its workspace. */
+type OfOrg = {
+  /** where each run sent its clips (ADR-148): History's cards and the Insights tab draw it; null when it cannot be read */
+  readonly published: PublishedByRun | null;
+  /** the ways it tries before everyone (`door-trials.ts`) */
+  readonly trial: readonly DoorId[];
+};
 
-/** The ways the active organisation tries before everyone; none for a person whose organisation is not known. */
-async function readTrial(): Promise<readonly DoorId[]> {
+/**
+ * Both in one read of who is asking. An organisation that is not known has neither; a read that fails leaves a card to
+ * say only how its run ended, and the server has logged why.
+ */
+async function readOfOrg(): Promise<OfOrg> {
   const s = await session();
-  return isFailure(s) ? [] : trialDoorsOf(s.orgId);
+  if (isFailure(s)) return { published: null, trial: [] };
+  const published = await readPublishedByRun(s.orgId);
+  return { published: isFailure(published) ? null : published, trial: trialDoorsOf(s.orgId) };
 }
 
 /**
@@ -42,10 +44,9 @@ async function readTrial(): Promise<readonly DoorId[]> {
  * as Cloudflare names it, only picks words and ways (ADR-173): it becomes one yes or no here and goes nowhere else.
  */
 export default async function LongToShortsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [asked, published, trial, requestHeaders] = await Promise.all([
+  const [asked, { published, trial }, requestHeaders] = await Promise.all([
     searchParams.then((params) => runId.safeParse(params.run)),
-    readPublished(),
-    readTrial(),
+    readOfOrg(),
     headers(),
   ]);
   return (
