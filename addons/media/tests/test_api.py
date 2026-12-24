@@ -123,6 +123,16 @@ class ApiTest(unittest.TestCase):
         status, body = self.start()
         self.assertEqual((status, body['runId']), (200, '41'))
 
+    def test_a_start_asked_for_again_under_its_key_is_refused_and_the_key_answers_the_run(self) -> None:
+        key = 'start-7b0d6f1e3a524c0f9d3e5f1a2b3c4d5e'
+        asked = lambda run_id: {'kind': 'check', 'run': {'id': run_id, 'workflowId': 'wf-9'}, 'input': {'start': key}}  # noqa: E731
+        self.assertEqual(self.call('GET', f'/v1/runs/{key}'), (404, {'error': 'not-found'}))
+        self.assertEqual(self.call('POST', '/v1/runs', asked('41'))[0], 202)
+        self.assertEqual(self.call('POST', '/v1/runs', asked('42')), (409, {'error': 'already-started'}))
+        status, view = self.call('GET', f'/v1/runs/{key}')
+        self.assertEqual((status, view['runId']), (200, '41'))
+        self.assertTrue(self.ended.wait(5))
+
     def test_nothing_is_done_or_shown_without_the_key(self) -> None:
         self.start()
         for key in (None, '', 'wrong', KEY[:-1], KEY + 'x'):
@@ -248,7 +258,6 @@ class ApiTest(unittest.TestCase):
                          (200, {'runId': '1385', 'waiting': True}), 'one nobody knows is taken as ever')
         self.assertEqual(self.call('POST', '/v1/intake/1385?offset=0&total=100', raw=b'x' * 10)[0], 200)
 
-
     # ── a run started on a ready sample ─────────────────────────────────────────
 
     VIDEO, SAMPLE = 'NCpd1aaZvQ0', bytes(range(256)) * 30
@@ -319,6 +328,14 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(self.start_ready(), (503, {'error': 'busy'}))
         self.assertFalse((self.home / 'intake' / '71').exists())
         self.assertEqual(sample.read_bytes(), self.SAMPLE)
+
+    def test_a_sample_start_asked_again_under_its_key_is_refused_and_leaves_no_file_of_its_own(self) -> None:
+        sample = self.keep_sample()
+        named = {'ready': self.VIDEO, 'start': 'start-' + '4e' * 16}
+        self.assertEqual(self.start_ready('71', input=named)[0], 202)
+        self.assertEqual(self.start_ready('72', input=named), (409, {'error': 'already-started'}))
+        self.assertFalse((self.home / 'intake' / '72').exists(), 'the sample linked for the refused start is let go')
+        self.assertTrue(os.path.samefile(self.intake.file('71'), sample), 'and the run the key began keeps its own')
 
     def test_a_refused_start_never_takes_the_file_of_a_run_started_beside_it(self) -> None:
         self.keep_sample()

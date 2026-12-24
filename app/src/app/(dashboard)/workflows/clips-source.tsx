@@ -6,60 +6,45 @@ import type { ActionResult } from '@/lib/action-result';
 import type { ClipsAutomationView, StoryAutomationView } from '@/lib/automation/automations';
 import type { ChannelAsk, ChannelPage } from '@/lib/automation/channel-page';
 import type { GoogleView } from '@/lib/google-way/view';
+import { within } from '@/lib/net/within';
+import { reportTrouble } from '@/lib/observability/client';
+import type { AccountFactsById } from '@/lib/publishing/account-facts';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
 import type { StartVideo, VideoChoices, WalkAnswer, WalkCursor } from '@/lib/templates/content-repost/find';
 
-import type { PublishingPlatform } from '@/types/db';
-
-import { checkClipsReady, startFromChannel, startFromVideo } from './clips-actions';
+import { readChannelOverHttp } from './channel-read';
+import { startFromChannel, startFromVideo } from './clips-actions';
 import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer } from './clips-model';
 import { readRunOverHttp } from './clips-read';
-import {
-  paintCover,
-  pickCoverMoment,
-  readEditor,
-  writeHook,
-  writeWords,
-  type CoverMomentView,
-  type CoverView,
-  type EditorView,
-  type HookView,
-  type WordsView,
-} from './editor-actions';
-import { findOwnVideo } from './find-actions';
+import { readEditor, type EditorView } from './editor-actions';
+import { editorOverHttp, type EditorOverHttp } from './editor-over-http';
+import { READ_LIMIT_MS } from './follow-reads';
 import { agreeWithGoogle, stopGoogle } from './google-actions';
 import { readGoogleWayOverHttp } from './google-read';
 import { burnHooks } from './hooks-actions';
 import type { HookLine } from './hooks-model';
 import type { FactsReader } from './publish/account-reads';
-import { readChannelVideos, readFullClips, readFullStoryX, saveFullClips, saveFullStoryX } from './long-to-shorts/automation-actions';
+import { readFullClips, readFullStoryX, saveFullClips, saveFullStoryX } from './long-to-shorts/automation-actions';
 import type { Find } from './long-to-shorts/source-field-model';
+import { findOverHttp, walkOverHttp } from './own-videos-read';
+import { cancelPublication, publishClip, readDestinations, readMentions, setAsideDraft, type PublishOutcome, type RunPublishing } from './publish-actions';
+import { advanceOverHttp, askReadyOverHttp, readFactsOverHttp, readPublishingOverHttp } from './publishing-read';
 import { readSample, type SampleView } from './sample-actions';
-import { startFromArchive, walkChannels } from './takeout-actions';
+import { startFromArchive } from './takeout-actions';
 import { neededFrom } from './upload/upload-model';
 import { wayTo } from './upload/way';
-import {
-  advancePublications,
-  cancelPublication,
-  publishClip,
-  readDestinations,
-  readMentions,
-  readPublishing,
-  readWindowFacts,
-  setAsideDraft,
-  type PublishOutcome,
-  type RunPublishing,
-} from './publish-actions';
 
 /**
  * Where a run's publishing is read, a clip is published with each platform's own fields (its covers as image files
  * beside it), what a platform holds is moved on, a publication waiting for its time is called off, and what a window
- * reads of its accounts as it opens is asked for in one request (ADR-108, ADR-117, ADR-155).
+ * reads of its accounts as it opens is asked for in one request (ADR-108, ADR-117, ADR-155). The page's writes are
+ * server actions, which go one at a time; what it reads or asks again goes over HTTP beside them (ADR-169).
  */
 export type PublishingSource = {
-  readonly read: (runId: string) => Promise<ActionResult<RunPublishing>>;
+  /** one read; it throws when no answer came back, and gives up when its signal is aborted */
+  readonly read: (runId: string, signal: AbortSignal) => Promise<ActionResult<RunPublishing>>;
   /** a request the window opened from a clip's draft names it, and the draft is sent once an account takes the clip */
   readonly publish: (request: PublishRequest, covers?: FormData, draftId?: string) => Promise<ActionResult<{ outcomes: readonly PublishOutcome[] }>>;
   /** a clip's draft set aside, its words dropped with it (ADR-143) */
@@ -82,19 +67,14 @@ export type PublishingSource = {
  */
 export type EditorSource = {
   readonly read: () => Promise<ActionResult<EditorView>>;
-  /** the clip's words for the platforms named, in the speaker's language or in the language asked (a YouTube video's words in another) */
-  readonly write: (runId: string, clip: number, platforms: readonly PublishingPlatform[], language?: string) => Promise<ActionResult<WordsView>>;
-  /** the moment the clip's cover is painted from: where the speaker smiles */
-  readonly pick: (runId: string, clip: number) => Promise<ActionResult<CoverMomentView>>;
-  /** the cinematic cover painted from the frame the page drew at that moment (`run`, `frame`) */
-  readonly paint: (form: FormData) => Promise<ActionResult<CoverView>>;
-};
+} & Pick<EditorOverHttp, 'write' | 'pick' | 'paint'>;
 
 /**
  * Where the clips panel learns which connections can make clips, reads an open
- * run, and finds its files. The page uses the real ones: `checkClipsReady`
- * asks each engine, the run's route asks the run's server (`readClips`, read
- * over HTTP and never as an action, ADR-169), the clips route serves the files.
+ * run, and finds its files. The page uses the real ones: a connection's route
+ * asks its engine (`checkClipsReady`), the run's asks the run's server
+ * (`readClips`), both over HTTP and never as an action (ADR-169), and the clips
+ * route serves the files.
  * The design preview hands in its own, so the card can be shown in every state
  * with no session, no database and no server
  * (`design-preview/[page]/clips-preview.tsx`).
@@ -109,7 +89,7 @@ export type ClipsSource = {
   readonly publishing: PublishingSource;
   /** starts a run through an install on the video a file was found to be, or on the sample (`startFromVideo`) */
   readonly start: (installId: string, video: StartVideo, choices: VideoChoices) => Promise<ActionResult<{ runId: string }>>;
-  /** which video of a connected channel a file is, a request at a time (`findOwnVideo`) */
+  /** which video of a connected channel a file is, a request at a time (`findOverHttp`) */
   readonly find: Find;
   /** what the Google Takeout way asks of the server */
   readonly takeout: TakeoutSource;
@@ -144,7 +124,7 @@ export type GoogleSource = {
 
 /**
  * The Google Takeout way (`takeout/`): the connected channels' videos a page at a time, whether a run still waits for
- * its file, and a start for a video of the archive (`startFromArchive`).
+ * its file, and a start for a video of the archive (`startFromArchive`). The walk goes over its own route (ADR-169).
  */
 export type TakeoutSource = {
   readonly walk: (cursor: WalkCursor | null) => Promise<ActionResult<WalkAnswer>>;
@@ -159,7 +139,7 @@ export type ClipsAutomationSource = {
 };
 
 /**
- * Where the channel's videos tab reads a page of a channel's list (`readChannelVideos`) and finds a video's picture:
+ * Where the channel's videos tab reads a page of a channel's list (`readChannelOverHttp`) and finds a video's picture:
  * through the control plane by the video's row, so the browser never talks to the video's platform.
  */
 export type ChannelSource = {
@@ -175,54 +155,75 @@ export type AutomationSource = {
 
 /** Where a page asks the writer for a story's hook line (`writeHook`) and asks the server to burn the lines (`burnHooks`). */
 export type HooksSource = {
-  readonly write: (runId: string, story: number) => Promise<ActionResult<HookView>>;
+  readonly write: EditorOverHttp['hook'];
   readonly burn: (runId: string, lines: readonly HookLine[]) => Promise<ActionResult<{ hooksRunId: string }>>;
 };
 
 /** What an engine says of a connection, as the card takes it: its yes or its no, and null for what could not be asked. */
 async function askReady(connectionId: string): Promise<boolean | null> {
   try {
-    return readinessOf(await checkClipsReady(connectionId));
+    return readinessOf(await within(READ_LIMIT_MS, (signal) => askReadyOverHttp(fetch, connectionId, signal)));
   } catch {
     // the request never got an answer (the network, a deploy in between): nothing was said either way
     return null;
   }
 }
 
+/**
+ * How long a publish window waits for what it reads of its accounts: the server asks three at a time (`LANE_WIDTH`),
+ * and one whose platform does not answer takes fifteen seconds of it.
+ */
+const FACTS_LIMIT_MS = 60_000;
+
+/** A window's accounts, read over HTTP. One that got no answer is told: the window can offer none of those accounts' own settings. */
+async function readFacts(accountIds: readonly string[]): Promise<ActionResult<AccountFactsById>> {
+  try {
+    return await within(FACTS_LIMIT_MS, () => readFactsOverHttp(fetch, accountIds));
+  } catch (error) {
+    reportTrouble('publish.facts', error, { accounts: accountIds.length, online: navigator.onLine });
+    throw error;
+  }
+}
+
+/** The browser's `fetch`, looked up when an ask is made. */
+const pageFetch: typeof fetch = (address, init) => fetch(address, init);
+
+/** A page of a channel's videos. One that got no answer is told: the person reads that it went wrong, and may ask again. */
+const readChannel = (ask: ChannelAsk): Promise<ActionResult<ChannelPage>> =>
+  readChannelOverHttp(pageFetch, ask, (error) => reportTrouble('channel.videos', error, { more: ask.after !== null, online: navigator.onLine }));
+
+/** The page's asks of the editor. One that got no answer is told: a model may have worked for it, and its work was lost. */
+const EDITOR = editorOverHttp(pageFetch, (ask, error) => reportTrouble('editor.ask', error, { ask, online: navigator.onLine }));
+
 const LIVE: ClipsSource = {
   ready: askReady,
   read: (runId, signal) => readRunOverHttp(fetch, runId, signal),
   files: clipFiles,
   publishing: {
-    read: readPublishing,
+    read: (runId, signal) => readPublishingOverHttp(fetch, runId, signal),
     publish: publishClip,
     setAside: setAsideDraft,
-    advance: advancePublications,
+    advance: (runId) => advanceOverHttp(fetch, runId),
     cancel: cancelPublication,
-    facts: readWindowFacts,
+    facts: readFacts,
     mentions: readMentions,
   },
   start: startFromVideo,
-  find: findOwnVideo,
+  find: findOverHttp(pageFetch),
   takeout: {
-    walk: walkChannels,
+    walk: walkOverHttp(pageFetch),
     needs: (runId) => wayTo(runId).ask().then(neededFrom, () => 'unreachable' as const),
     start: startFromArchive,
   },
   sample: readSample,
   destinations: readDestinations,
   picture: videoPicture,
-  editor: {
-    read: readEditor,
-    write: (runId, clip, platforms, language) => writeWords(runId, clip, platforms, language),
-    pick: (runId, clip) => pickCoverMoment(runId, clip),
-    paint: (form) => paintCover(form),
-  },
-  hooks: { write: (runId, story) => writeHook(runId, story), burn: (runId, lines) => burnHooks(runId, lines) },
+  editor: { read: readEditor, write: EDITOR.write, pick: EDITOR.pick, paint: EDITOR.paint },
+  hooks: { write: EDITOR.hook, burn: (runId, lines) => burnHooks(runId, lines) },
   automation: { read: readFullStoryX, save: saveFullStoryX },
   clipsAutomation: { read: readFullClips, save: saveFullClips },
   google: { read: (signal) => readGoogleWayOverHttp(fetch, signal), start: startFromChannel, agree: agreeWithGoogle, stop: stopGoogle },
-  channel: { read: readChannelVideos, picture: (videoRowId) => `/api/channel-videos/${encodeURIComponent(videoRowId)}/picture` },
+  channel: { read: readChannel, picture: (videoRowId) => `/api/channel-videos/${encodeURIComponent(videoRowId)}/picture` },
 };
 
 const SourceCtx = createContext<ClipsSource>(LIVE);

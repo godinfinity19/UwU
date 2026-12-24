@@ -58,11 +58,11 @@ dashboard ──(1) run key──▶ engine (n8n): Run requested ─▶ Open the
 
 | # | From → to | Carries | Proof |
 |---|---|---|---|
-| 1 | dashboard → engine `POST /webhook/uwu/content-repost` | `{ kind, input }` | a token signed with the run key that expires in a minute; the engine checks it with a stored credential |
+| 1 | dashboard → engine `POST /webhook/uwu/content-repost` | `{ kind, input }`; `input.start` is the start's key (ADR-202) | a token signed with the run key that expires in a minute; the engine checks it with a stored credential |
 | 2 | engine → service `POST /v1/runs` | `{ kind, run: { id, workflowId, workflowName, resumeUrl }, input, stepped }`, `stepped` true for a clips run | the shared key, a header credential in the engine |
 | 3 | service → control plane `POST /api/hooks/runs/<connection>` | the run event of `docs/api.md`, with `progress` | HMAC over `<timestamp>.<body>` with the connection's webhook secret |
 | 4 | service → engine `POST /webhook-waiting/<run>/<stage>` | after each stage of a stepped run but the last, `{ runId, step, outcome: 'done', ended: false, findings }`; at the run's end `{ runId, outcome, error, result }`, with `step` and `ended: true` when stepped, at the wait of the stage it ended at (a single run's wait has no stage in its path) | a token signed with the shared key that expires in a minute |
-| 5 | dashboard → engine `POST /webhook/uwu/content-repost/run` or `/clip` → service `GET /v1/runs/<id>` or `/v1/files/<id>/<name>` | `{ runId }` or `{ runId, name }`; the run's view, or the clip itself | the run-key token, as call 1; the engine reads the service with the stored media key |
+| 5 | dashboard → engine `POST /webhook/uwu/content-repost/run` or `/clip` → service `GET /v1/runs/<id>` or `/v1/files/<id>/<name>` | `{ runId }`, the run's id or since media 0.18.0 the key it was started under, or `{ runId, name }`; the run's view, or the clip itself | the run-key token, as call 1; the engine reads the service with the stored media key |
 | 6 | engine → service `POST /v1/runs/<id>/steps/<stage>` | `{ resumeUrl }`, once per stage, in the plan's order | the shared key, as call 2 |
 | 7 | engine → service `POST /v1/runs/<id>/abandon` | `{}`, from the workflow's Error Trigger | the shared key, as call 2 |
 
@@ -70,6 +70,7 @@ dashboard ──(1) run key──▶ engine (n8n): Run requested ─▶ Open the
 
 - **No key is sent to the engine.** It keeps the headers of calls 1 and 4 in clear in its database for as long as it keeps the run (measured: `W-46`), so they carry a token; the key in call 2 is the engine's own stored credential and that call's headers are not kept.
 - The run's id is the engine's own execution id, so a pushed event and a pulled sync land on the same row.
+- **One run for each start's key** (ADR-202, media 0.18.0): a start whose answer was lost is never sent again blind. Call 5 is asked with its key, and a second start under a key is refused (409, `already-started`) by call 2, whichever execution carries it.
 - Calls 2 and 6 are safe to repeat: the same run id starts nothing twice, and a stage asked for again is answered as known (200) and started once. A stage asked for before it is due is refused (`out-of-order`), so the order is the service's to keep, not the workflow's to remember.
 - Call 4 uses the path of the address the engine gave, and its query when that query is plain (n8n 2.x signs a resume address with `?signature=`, ISSUES §3), with a stage's name added to the path for a stage's own wait (n8n's wait suffix; the signature is the run's, not the path's), on the engine's own address from the service's settings; the host the engine gave is never used.
 - A stepped run waits at a gate before each stage for call 6, ten minutes at most (`GATE_SECONDS`), and keeps its turn meanwhile, so runs are still worked one at a time. Since 0.16.0 the pick of an owner file's run and every store wait two gates, twenty minutes (`LONG_GATES`, ISSUES `BUG-89`). A run whose workflow stopped asking, or that call 7 let go, fails at its gate as `<stage>: abandoned` and wakes nobody. The one longer gate is `receive`, while the run's owner is still sending its file: two hours in all and half an hour without a new byte, then `receive: file-late`, which wakes the workflow's wait for the file (ADR-173, `addons/media/README.md`).

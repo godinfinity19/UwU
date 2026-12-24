@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { TROUBLE_QUIET_MS } from './quiet'
+
 const sdk = vi.hoisted(() => ({ init: vi.fn(), captureException: vi.fn() }))
 vi.mock('@sentry/nextjs', () => sdk)
 
@@ -85,7 +87,18 @@ describe('a failure a page handled and a person felt (ADR-169)', () => {
     expect(sdk.captureException).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ level: 'warning', tags: { where: 'clips.follow' } }))
   })
 
-  it('tells one kind of trouble once in ten minutes, and another kind at once', async () => {
+  it("tells an erasure that got no answer as an error: it may have run in part", async () => {
+    const client = await freshClient()
+    client.startClientReporting(OPTIONS)
+    client.reportTrouble('platform.unanswered', new TypeError('Failed to fetch'), { step: 'erase' })
+    await settle()
+    expect(sdk.captureException).toHaveBeenCalledWith(
+      expect.any(TypeError),
+      expect.objectContaining({ level: 'error', tags: { where: 'platform.unanswered' }, extra: { step: 'erase' } }),
+    )
+  })
+
+  it('tells one kind of trouble once in ten minutes, and another kind at once, and then how many it kept quiet', async () => {
     const client = await freshClient()
     client.startClientReporting(OPTIONS)
     const at = 1_000_000
@@ -96,9 +109,10 @@ describe('a failure a page handled and a person felt (ADR-169)', () => {
     await settle()
     expect(sdk.captureException).toHaveBeenCalledTimes(3)
 
-    client.reportTrouble('clips.follow', new TypeError('Failed to fetch'), {}, at + client.TROUBLE_QUIET_MS)
+    client.reportTrouble('clips.follow', new TypeError('Failed to fetch'), { streak: 9 }, at + TROUBLE_QUIET_MS)
     await settle()
     expect(sdk.captureException).toHaveBeenCalledTimes(4)
+    expect(sdk.captureException).toHaveBeenLastCalledWith(expect.any(TypeError), expect.objectContaining({ extra: { streak: 9, quieted: 1 } }))
   })
 
   it('does not tell of a page from an earlier build: only a reload cures it', async () => {

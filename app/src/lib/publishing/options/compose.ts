@@ -138,6 +138,9 @@ export function xWeight(text: string): number {
   return weight + weighPlain(plain);
 }
 
+/** Whether words hold a link as X counts one, a bare address it may make a link included: the same reading `xWeight` weighs by. */
+export const hasXLink = (text: string): boolean => [X_LINK, X_BARE_ADDRESS].some((link) => text.normalize('NFC').search(link) !== -1);
+
 /** Whether words are a full http(s) address a viewer can open (a Snapchat or Pinterest link): a scheme, a host with a dot. */
 export function isHttpLink(text: string): boolean {
   try {

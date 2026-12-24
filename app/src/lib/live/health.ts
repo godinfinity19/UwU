@@ -1,10 +1,8 @@
 import 'server-only'
 
-import { decryptSecret } from '@/lib/crypto/encryption'
-import { engineFor, isEngineId, type EngineProbe, type EngineResult } from '@/lib/engines'
-import { engineFail } from '@/lib/engines/port'
 import { probeRecord } from '@/lib/engines/probe-record'
-import { assertPublicHttpUrl } from '@/lib/net/safe-url'
+import { askEngine } from '@/lib/engines/unattended'
+import { reportServerTrouble } from '@/lib/observability/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import type { EngineConnectionRow } from '@/types/db'
 
@@ -60,21 +58,6 @@ export async function planHealthChecks(): Promise<string[][]> {
 }
 
 /**
- * Ask the engine, or null for an engine without an adapter. A stored address
- * that no longer passes the network check is answered here, never asked: the
- * key is not sent there, and the card says why (an address whose server is gone
- * stops resolving, which is how such a connection kept reading "connected").
- */
-async function probeRow(row: HealthRow): Promise<EngineResult<EngineProbe> | null> {
-  if (!isEngineId(row.engine)) return null
-  const adapter = engineFor(row.engine)
-  if (!adapter) return null
-  const target = await assertPublicHttpUrl(row.base_url)
-  if (!target.ok) return engineFail({ kind: 'refused', reason: target.reason })
-  return adapter.probe({ baseUrl: row.base_url, apiKey: decryptSecret(row.api_key_ciphertext) })
-}
-
-/**
  * An unchanged answer: record its check only when the last record is a quarter
  * of an hour old. Nothing a page shows changed, so no page is told; an open
  * page re-reads on its own after a quiet quarter of an hour (`LiveUpdates`).
@@ -92,7 +75,7 @@ async function confirmIfDue(row: HealthRow, now: Date): Promise<HealthOutcome> {
 }
 
 async function checkOne(row: HealthRow, now: Date): Promise<HealthOutcome> {
-  const probe = await probeRow(row)
+  const probe = await askEngine(row, (engine, creds) => engine.probe(creds))
   if (!probe) return { id: row.id, result: 'skipped' }
 
   const next = probeRecord(probe, row.workflow_count, now)
@@ -100,16 +83,21 @@ async function checkOne(row: HealthRow, now: Date): Promise<HealthOutcome> {
     next.status === row.status && next.last_error === row.last_error && next.workflow_count === row.workflow_count
   if (unchanged) return confirmIfDue(row, now)
 
+  // told when it stops and not each minute it is down: every run on it waits, whosever server it is
+  const stopped = !probe.ok && row.status === 'connected' ? probe.error.kind : null
   const db = createSupabaseAdminClient()
   const { error } = await db.from('engine_connections').update(next).eq('org_id', row.org_id).eq('id', row.id)
   if (error) throw error
   await publishLive(row.org_id, 'connections')
+  if (stopped !== null) {
+    reportServerTrouble('engine.stopped', `[live] connection ${row.id} stopped answering: ${stopped}`, 'warning', { engine: row.engine, kind: stopped })
+  }
   return { id: row.id, result: 'changed' }
 }
 
 /**
  * Check one batch. Throws only when the batch cannot be read, so the queue
- * retries it; a failure on one connection is logged and the rest carry on.
+ * retries it; a failure on one connection is told and the rest carry on.
  */
 export async function checkConnections(ids: readonly string[]): Promise<HealthOutcome[]> {
   const db = createSupabaseAdminClient()
@@ -123,7 +111,7 @@ export async function checkConnections(ids: readonly string[]): Promise<HealthOu
       try {
         return await checkOne(row, now)
       } catch (failure) {
-        console.error('[live] the health check of one connection failed', row.id, failure)
+        reportServerTrouble('minute.failed', `[live] the health check of connection ${row.id} failed`, 'error', { lane: 'health', op: 'one' }, { cause: failure })
         return { id: row.id, result: 'failed' as const }
       }
     }),

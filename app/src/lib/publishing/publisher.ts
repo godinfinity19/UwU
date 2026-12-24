@@ -1,13 +1,15 @@
 import 'server-only';
 
 import { isFailure, type Failure } from '@/lib/action-result';
+import { engineLine } from '@/lib/engines/log-line';
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
+import { HANDOVER, startFenced, WAIT_HANDOVER_MS } from '@/lib/ops/start-fence';
 import { askAboutRun } from '@/lib/templates/content-repost/engine';
 
 import { reachAccount, type ReachableAccount } from './accounts';
 import { channelFor, keptAsStory, type Clip, type Covers, type Delivery, type PublishOutcome } from './channels';
-import { ended, engineLine, heldSettler, settler } from './channels/shared';
+import { ended, heldSettler, settler, tellCoverLost, waitAgain } from './channels/shared';
 import { aloneRefusal } from './chosen-by-person';
 import { dropKeptCover, keepCover } from './kept-covers';
 import { scheduleProblem } from './options/compose';
@@ -28,12 +30,34 @@ export type { Clip, Covers, Delivery, PublishOutcome };
 
 type Who = { readonly orgId: string; readonly userId: string };
 
+/** Who publishes, and the engine connection whose server the clips are read off. */
+export type PublishFrom = Who & { readonly connectionId: string };
+/** One clip, to one account, with what was chosen for its platform (`publishTo`), under the lease it was handed out with. */
+export type Publish = (account: ReachableAccount, clip: Clip, delivery: Delivery, nowMs: number) => Promise<PublishOutcome>;
+
+/**
+ * Clips published off one engine's server, under one lease of it when the company runs it (ADR-199): `sends` is handed
+ * the one way to publish, so nothing is published beside a lease. A `Failure` when `sends` was never run: the server's
+ * handover has begun (`HANDOVER`), or the journal could not say whether it has.
+ */
+export async function publishFrom<T>({ orgId, userId, connectionId }: PublishFrom, sends: (publish: Publish) => Promise<T>): Promise<T | Failure> {
+  return startFenced<T>({ orgId, connectionId, kind: 'publication' }, async () => {
+    let known = true;
+    const answer = await sends(async (...sent) => {
+      const outcome = await publishTo({ orgId, userId }, ...sent);
+      if (outcome.unsettled) known = false;
+      return outcome;
+    });
+    return { answer, known };
+  });
+}
+
 /**
  * One clip, to one account, with what the person chose for its platform. A clip for later on a platform whose API
  * schedules nothing (Instagram, TikTok) is claimed as `scheduled` and left for the scheduler; everything else is sent
  * now, and a platform that holds a clip for a time (Facebook, YouTube) holds it until then.
  */
-export async function publishTo(who: Who, account: ReachableAccount, clip: Clip, delivery: Delivery, nowMs: number): Promise<PublishOutcome> {
+async function publishTo(who: Who, account: ReachableAccount, clip: Clip, delivery: Delivery, nowMs: number): Promise<PublishOutcome> {
   const failed = (key: MessageKey): PublishOutcome => ({ accountId: account.id, status: 'failed', key });
   const at = delivery.when.mode === 'schedule' ? Date.parse(delivery.when.at) : null;
   if (at !== null && scheduleProblem(at, nowMs)) return failed('pub.err.when');
@@ -67,6 +91,7 @@ export async function publishTo(who: Who, account: ReachableAccount, clip: Clip,
     // a cover the platform can do without is left to its own choice (ADR-151); a publication that cannot go without
     // the one it was to keep ends here, before anything waits for it (ADR-156)
     if (!kept && prepared.cover.needed) return settle('failed', 'pub.err.coverNotKept');
+    if (!kept) tellCoverLost(account, 'unkept', `the cover of publication ${claim.id} could not be kept: ${account.platform} shows one of its own choosing`);
   }
   if (heldHere) return { accountId: account.id, status: 'scheduled', key: null };
   return prepared.send({ orgId: who.orgId, account, clip, publicationId: claim.id, settle }, at);
@@ -75,23 +100,33 @@ export async function publishTo(who: Who, account: ReachableAccount, clip: Clip,
 // ── what a platform holds, moved on ──────────────────────────────────────────
 
 /**
+ * What came of asking about one publication a platform holds: its platform was asked; it is not to be asked yet, or
+ * another call is asking; or its account cannot be used, so nothing can be asked until a person signs in again.
+ */
+export type Asked = 'asked' | 'not-now' | 'unreachable';
+
+/**
  * Where one publication a platform holds stands now, written on its row when it moved. A page's call and the
  * minute's may reach the same row together: only the one that takes its check asks the platform (`claimCheck`).
  */
-export async function advancePublication(orgId: string, item: InFlight, now: number): Promise<void> {
+export async function advancePublication(orgId: string, item: InFlight, now: number): Promise<Asked> {
   const account = await reachAccount(orgId, item.account_id, now);
-  if (isFailure(account)) return;
+  if (isFailure(account)) return 'unreachable';
   const channel = channelFor(account.platform, keptAsStory(item.options));
-  if (!channel || !channel.readyToAsk(item, now)) return;
-  if (!(await askingNow(orgId, item, now))) return;
+  if (!channel || !channel.readyToAsk(item, now)) return 'not-now';
+  if (!(await takeCheck(orgId, item, now))) return 'not-now';
   await channel.advance({ orgId, account, item, now });
+  return 'asked';
 }
 
-/** Whether this call asks the platform now: another call that took the row first, or a refused write, asks nothing. */
-async function askingNow(orgId: string, item: InFlight, now: number): Promise<boolean> {
+/**
+ * Take the row's check, which sends it to the back of the minute's line: true when this call took it, false when
+ * another took it first or the write was refused, and then nothing is asked.
+ */
+export async function takeCheck(orgId: string, item: InFlight, now: number): Promise<boolean> {
   const claimed = await claimCheck(orgId, item, new Date(now).toISOString());
   if (typeof claimed === 'boolean') return claimed;
-  console.error(`[publishing] publication ${item.id} was not asked about: the database refused its check`);
+  console.warn(`[publishing] publication ${item.id} was not asked about: the database refused its check`);
   return false;
 }
 
@@ -125,25 +160,42 @@ async function sendClaimed(row: Scheduled, nowMs: number): Promise<PublishOutcom
   const channel = channelFor(account.platform, keptAsStory(row.options));
   const prepared = channel?.holds === 'control-plane' ? channel.restore(row.options, row.caption) : null;
   if (!prepared) return unsent('pub.err.noOptions');
-  const clip = await scheduledClip(row);
-  if (!clip) return unsent('pub.err.clip');
-  return prepared.send({ orgId: row.org_id, account, clip, publicationId: row.id, settle }, null);
+  const due = await scheduledClip(row);
+  if (!due) return unsent('pub.err.clip');
+  const sent = await startFenced<PublishOutcome>({ orgId: row.org_id, connectionId: due.connectionId, kind: 'publication' }, async () => {
+    const outcome = await prepared.send({ orgId: row.org_id, account, clip: due.clip, publicationId: row.id, settle }, null);
+    return { answer: outcome, known: !outcome.unsettled };
+  });
+  if (!isFailure(sent)) return sent;
+  if (!(await waitForServer(row, sent.key, nowMs))) return unsent(sent.key);
+  return { accountId: row.account_id, status: 'scheduled', key: sent.key };
 }
 
-/** A scheduled clip's run, opened with no person present: where its engine is, and what the run reported for the clip. */
-async function scheduledClip(row: Scheduled): Promise<Clip | null> {
+/**
+ * A due publication its server's lease was not given for (ADR-199), sent back to wait with nothing sent. While the
+ * server is being handed over it waits an hour at a time, however often: the handover may be called off. A journal that
+ * could not answer is asked again once.
+ */
+async function waitForServer(row: Scheduled, why: MessageKey, nowMs: number): Promise<boolean> {
+  if (why === HANDOVER) return waitAgain(row, { why, waitedBefore: false, retryAt: nowMs + WAIT_HANDOVER_MS }, nowMs);
+  return waitAgain(row, { why, waitedBefore: row.error === why, retryAt: null }, nowMs);
+}
+
+/** A scheduled clip's run, opened with no person present: its engine and connection, and what the run reported for the clip. */
+async function scheduledClip(row: Scheduled): Promise<{ readonly clip: Clip; readonly connectionId: string } | null> {
   const opened = await openRunDoor(row.org_id, row.run_id);
   if (isFailure(opened)) {
-    console.error(`[publishing] a scheduled clip's run could not be opened: ${opened.key}`);
+    console.warn(`[publishing] a scheduled clip's run could not be opened: ${opened.key}`);
     return null;
   }
   const facts = await askAboutRun(opened.door, opened.engineRunId);
   const made = facts.ok ? facts.value.clips.find((candidate) => candidate.n === row.clip_number) : undefined;
   if (!made) {
-    if (!facts.ok) console.error(`[publishing] a scheduled clip's run could not be read from the engine: ${engineLine(facts.error)}`);
+    if (!facts.ok) console.warn(`[publishing] a scheduled clip's run could not be read from the engine: ${engineLine(facts.error)}`);
     return null;
   }
-  return { door: opened.door, engineRunId: opened.engineRunId, n: row.clip_number, reportedBytes: made.bytes, seconds: made.seconds };
+  const clip = { door: opened.door, engineRunId: opened.engineRunId, n: row.clip_number, reportedBytes: made.bytes, seconds: made.seconds };
+  return { clip, connectionId: opened.connectionId };
 }
 
 /**

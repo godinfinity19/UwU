@@ -8,10 +8,10 @@ import { dropKeptCover, keptCoverAddress } from '../kept-covers';
 import { withHashtags } from '../options/compose';
 import { instagramOptionsSchema } from '../options/schema';
 import type { InstagramOptions } from '../options/types';
-import { platformErrorKey, platformLogLine } from '../platform-error';
+import { platformLogLine, saidNo } from '../platform-error';
 import { settlePublication } from '../publications';
 
-import { ended, iso, keptUnder, metaAuthFor, metaSourceFor, ONCE_A_MINUTE_MS, optionalCover, refused, restedFor, unread } from './shared';
+import { ended, iso, keptUnder, metaAuthFor, metaSourceFor, ONCE_A_MINUTE_MS, optionalCover, refused, refusedAtPublishing, refusedInProcessing, restedFor, tellCoverLost, unread } from './shared';
 import type { AdvanceStep, Delivery, Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
@@ -30,8 +30,8 @@ import type { AdvanceStep, Delivery, Prepared, PublishingChannel, PublishOutcome
  * decides (BUG-32). A Reel's container and a story's (`stories.ts`) alike.
  */
 export function logRefusals({ containerId, refused: refusals, delivered }: InstagramStart): void {
-  for (const error of refusals) console.error(`[publishing] Instagram container ${containerId} refused a send of its file: ${platformLogLine(error)}`);
-  if (!delivered) console.error(`[publishing] Instagram container ${containerId} took no file; its own status decides`);
+  for (const error of refusals) console.warn(`[publishing] Instagram container ${containerId} refused a send of its file: ${platformLogLine(error)}`);
+  if (!delivered) console.warn(`[publishing] Instagram container ${containerId} took no file; its own status decides`);
 }
 
 /** An Instagram Reel's container, made and sent; publishing it follows once Meta has processed it. */
@@ -67,7 +67,7 @@ async function sendToInstagram(step: SendStep, options: InstagramOptions, words:
 function instagramCover(delivery: Delivery): Uint8Array | null {
   const cover = delivery.covers.instagram ?? null;
   if (cover && imageTypeOf(cover) !== 'image/jpeg') {
-    console.error('[publishing] an Instagram cover that is not a JPEG was left out: Instagram takes a JPEG alone');
+    tellCoverLost({ platform: 'instagram' }, 'not-jpeg', 'an Instagram cover that is not a JPEG was left out: Instagram takes a JPEG alone');
     return null;
   }
   return cover;
@@ -80,27 +80,38 @@ const prepared = (options: InstagramOptions, words: string, cover: Uint8Array | 
   send: (step) => sendToInstagram(step, options, words),
 });
 
-/** A processed Instagram container, published, with its link. */
-async function publishFinished({ orgId, account, item, now }: AdvanceStep, containerId: string, auth: MetaAuth): Promise<void> {
-  const published = await publishInstagramContainer(account.externalId, containerId, auth);
-  if (!published.ok) {
-    console.error(`[publishing] Instagram container ${containerId} was not published by Meta: ${platformLogLine(published.error)}`);
-    await settlePublication(orgId, item.id, { status: 'failed', error: platformErrorKey(published.error) });
-    await dropKeptCover(orgId, item.id);
-    return;
-  }
-  const link = await instagramPermalink(published.value.mediaId, auth);
+/** A Reel or story that is up on Instagram: its id there and its link when Meta's answer to its publishing said which it is. */
+async function writeUpPublished({ orgId, item, now }: AdvanceStep, said: { readonly mediaId: string; readonly auth: MetaAuth } | null): Promise<void> {
+  const link = said ? await instagramPermalink(said.mediaId, said.auth) : null;
   await settlePublication(orgId, item.id, {
     status: 'published',
-    external_id: published.value.mediaId,
-    permalink: link.ok ? link.value : null,
+    external_id: said?.mediaId ?? null,
+    permalink: link?.ok ? link.value : null,
     published_at: iso(now),
   });
   // Meta took the cover while it processed the Reel: nothing reads it again
   await dropKeptCover(orgId, item.id);
 }
 
-/** An Instagram container: published once Meta has processed it, failed when Meta could not process it. */
+/**
+ * A processed Instagram container, published. When no answer comes Meta may have published it all the same: its row
+ * stays, since a failed one may be claimed again and the post go up twice (BUG-71), and the next minute asks the
+ * container, which Meta calls `PUBLISHED` once it is up and `EXPIRED` a day after it was made. A refusal is checked
+ * with the container too: it may be Meta's word on the second asking of one that went up on the first.
+ */
+async function publishFinished(step: AdvanceStep, containerId: string, auth: MetaAuth): Promise<void> {
+  const { orgId, account, item } = step;
+  const published = await publishInstagramContainer(account.externalId, containerId, auth);
+  if (published.ok) return writeUpPublished(step, { mediaId: published.value.mediaId, auth });
+  if (!saidNo(published.error)) return unread(orgId, account, published.error, `Instagram container ${containerId} was asked to be published and may be up`);
+  const container = await instagramContainerStatus(containerId, auth);
+  if (container.ok && container.value.code === 'PUBLISHED') return writeUpPublished(step, null);
+  if (!container.ok && !saidNo(container.error)) return unread(orgId, account, container.error, `Instagram container ${containerId} was refused, and whether it is up could not be read from Meta`);
+  await refusedAtPublishing({ orgId, account, item }, published.error, `Instagram container ${containerId} was not published by Meta`);
+  await dropKeptCover(orgId, item.id);
+}
+
+/** An Instagram container: published once Meta has processed it, written up when it already is, failed when Meta could not process it. */
 async function advanceContainer(step: AdvanceStep): Promise<void> {
   const containerId = step.item.container_id;
   const auth = metaAuthFor(step.account);
@@ -109,11 +120,12 @@ async function advanceContainer(step: AdvanceStep): Promise<void> {
   if (!status.ok) return unread(step.orgId, step.account, status.error, `Instagram container ${containerId} could not be read from Meta`);
   const { code, detail } = status.value;
   if (code === 'ERROR' || code === 'EXPIRED') {
-    // Meta's own words go to the server's log; the page reads ours (ADR-108)
-    console.error(`[publishing] Meta did not process Instagram container ${containerId}: ${code}${detail ? `, ${detail}` : ''}`);
-    await settlePublication(step.orgId, step.item.id, { status: 'failed', error: 'pub.err.rejected' });
+    await refusedInProcessing(step, `Meta did not process Instagram container ${containerId}: ${code}${detail ? `, ${detail}` : ''}`);
     await dropKeptCover(step.orgId, step.item.id);
-  } else if (code === 'FINISHED' || code === 'PUBLISHED') {
+  } else if (code === 'PUBLISHED') {
+    // an earlier asking published it, and its answer or our row was lost: which post it is, a container does not say
+    await writeUpPublished(step, null);
+  } else if (code === 'FINISHED') {
     await publishFinished(step, containerId, auth);
   }
 }

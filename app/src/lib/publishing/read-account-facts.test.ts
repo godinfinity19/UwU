@@ -27,9 +27,11 @@ const state = vi.hoisted(() => ({
   pinterest: { listPinterestBoards: vi.fn() },
   vimeo: { readVimeoRoom: vi.fn() },
   lists: { readYouTubeLists: vi.fn() },
+  told: [] as unknown[][],
 }));
 
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/crypto/encryption', () => ({
   encryptSecret: (plain: string) => `sealed(${plain})`,
@@ -115,14 +117,14 @@ describe('readAccountFacts', () => {
     expect(facts[CREATOR]).toMatchObject({ ok: true, value: { platform: 'tiktok' } });
   });
 
-  it('keeps an account whose reading broke to itself: it says so, the log says how, and the others still answer', async () => {
-    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    state.pinterest.listPinterestBoards.mockRejectedValue(new Error('socket hang up'));
+  it('keeps an account whose reading broke to itself: it says so, what broke is told, and the others still answer', async () => {
+    state.told = [];
+    const broke = new Error('socket hang up');
+    state.pinterest.listPinterestBoards.mockRejectedValue(broke);
     const facts = await readAccountFacts(ORG, [PINNER, CREATOR], 'en', NOW);
     expect(facts[PINNER]).toEqual({ ok: false, key: 'err.unexpected' });
     expect(facts[CREATOR]).toMatchObject({ ok: true, value: { platform: 'tiktok' } });
-    expect(said).toHaveBeenCalledWith(expect.stringContaining(PINNER), expect.any(Error));
-    said.mockRestore();
+    expect(state.told).toEqual([['account.facts', expect.stringContaining(PINNER), 'error', {}, { cause: broke }]]);
   });
 
   it('reads nothing of another organisation’s account, and asks its platform nothing', async () => {
@@ -138,6 +140,23 @@ describe('readAccountFacts', () => {
   it('says why a YouTube account’s lists could not be read, in our words', async () => {
     state.lists.readYouTubeLists.mockResolvedValue({ ok: false, error: { kind: 'limit', detail: 'quotaExceeded' } });
     expect((await readAccountFacts(ORG, [CHANNEL], 'en', NOW))[CHANNEL]).toEqual({ ok: false, key: 'pub.err.limit' });
+  });
+
+  it('tells what a platform said when it would not be read, in its own words, and nothing of a sign-in to renew', async () => {
+    state.told = [];
+    state.tiktok.readTikTokCreator.mockResolvedValue({ ok: false, error: { kind: 'limit', detail: 'spam_risk_too_many_posts' } });
+    state.vimeo.readVimeoRoom.mockResolvedValue({ ok: false, error: { kind: 'malformed', detail: 'no upload_quota' } });
+    state.lists.readYouTubeLists.mockResolvedValue({ ok: false, error: { kind: 'rejected', status: 400, code: 400, detail: 'invalidRegionCode' } });
+    state.pinterest.listPinterestBoards.mockResolvedValue({ ok: false, error: { kind: 'expired', detail: 'invalid_token' } });
+    await readAccountFacts(ORG, [CREATOR, STUDIO, CHANNEL, PINNER], 'en', NOW);
+    expect(state.told).toHaveLength(3);
+    expect(state.told).toEqual(
+      expect.arrayContaining([
+        ['account.facts', expect.stringContaining('spam_risk_too_many_posts'), 'warning', { platform: 'tiktok', kind: 'limit' }],
+        ['account.facts', expect.stringContaining('no upload_quota'), 'error', { platform: 'vimeo', kind: 'malformed' }],
+        ['account.facts', expect.stringContaining('invalidRegionCode'), 'error', { platform: 'youtube', kind: 'rejected' }],
+      ]),
+    );
   });
 
   it('marks a YouTube account whose sign-in ended when its lists are read', async () => {

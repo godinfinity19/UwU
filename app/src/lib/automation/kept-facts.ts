@@ -3,6 +3,7 @@ import 'server-only';
 import { isFailure } from '@/lib/action-result';
 import { publishLive } from '@/lib/live/publish';
 import { inLanes, LANE_WIDTH } from '@/lib/net/lanes';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { forgetRunFacts, RUNS_PER_FORGET, type RunAsAsked } from '@/lib/publishing/accounts';
 import { platformLogLine } from '@/lib/publishing/platform-error';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -70,12 +71,12 @@ export async function keepFactsFresh(options: KeptFactsOptions): Promise<KeptFac
   return { reread, gone, aged, runs, drafts };
 }
 
-/** One part of the minute; when it throws, the log has why and the answer is `nothing`. */
+/** One part of the minute; when it throws, why is told and the answer is `nothing`. */
 async function attempt<T>(what: string, nothing: T, work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
-    console.error(`[automation] ${what} failed; the next minute tries again`, error);
+    reportServerTrouble('automation.source', `[automation] ${what} failed; the next minute tries again`, 'error', { step: 'facts', why: 'thrown' }, { cause: error });
     return nothing;
   }
 }
@@ -83,7 +84,8 @@ async function attempt<T>(what: string, nothing: T, work: () => Promise<T>): Pro
 const iso = (ms: number): string => new Date(ms).toISOString();
 
 type DbError = { readonly code?: string; readonly message: string };
-const logFailure = (what: string, error: DbError): void => console.error(`[automation] ${what}: ${error.code ?? ''} ${error.message}`);
+/** A read or a write the database refused, told at its own door (`supabaseFetch`): the line says what the minute left for the next. */
+const logFailure = (what: string, error: DbError): void => console.warn(`[automation] ${what}: ${error.code ?? ''} ${error.message}`);
 
 // ── asked again ─────────────────────────────────────────────────────────────
 
@@ -144,12 +146,13 @@ async function rereadSource(source: Source, due: readonly DueVideo[], nowMs: num
   // the channel's sign-in, or why there is none: a failure's word is logged, a sign-in never
   const access = await tokenFor(source.org_id, source);
   if (typeof access !== 'string') {
-    console.error(`[automation] source ${source.id} could not be reached to ask again about its videos: ${access.key}`);
+    console.warn(`[automation] source ${source.id} could not be reached to ask again about its videos: ${access.key}`);
     return releaseAfter(source.org_id, source.id, {}, NOTHING_READ);
   }
   const described = await readVideoFacts(access, due.map((row) => row.video_id));
   if (!described.ok) {
-    console.error(`[automation] YouTube refused asking again about the videos of source ${source.id}: ${platformLogLine(described.error)}`);
+    const line = `[automation] YouTube refused asking again about the videos of source ${source.id}: ${platformLogLine(described.error)}`;
+    reportServerTrouble('automation.source', line, 'warning', { kind: described.error.kind });
     return releaseAfter(source.org_id, source.id, {}, NOTHING_READ);
   }
   return releaseAfter(source.org_id, source.id, {}, await keepAnswer(source, due, described.value, nowMs));

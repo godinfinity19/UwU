@@ -59,6 +59,6 @@ export async function readSample(installId: string): Promise<ActionResult<Sample
 async function listedVideo(orgId: string, videoId: string): Promise<{ readonly id: string; readonly title: string } | null> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from('channel_videos').select('id, title').eq('org_id', orgId).eq('video_id', videoId).limit(1).maybeSingle();
-  if (error) console.error(`[clips sample] its video could not be read from the lists: ${error.code ?? ''} ${error.message}`);
+  if (error) console.warn(`[clips sample] its video could not be read from the lists: ${error.code ?? ''} ${error.message}`);
   return data ?? null;
 }

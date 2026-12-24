@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 
 import { cn } from '@/lib/cn';
+import { oneAtATime } from '@/lib/net/lanes';
 import { useT } from '@/lib/prefs';
 import type { SocialPlatformId } from '@/lib/publishing/platforms';
 import { Icon } from '@/components/ui/Icon';
@@ -128,12 +129,7 @@ export function ClipPreview({
   const [reading, setReading] = useState(false);
 
   // one asker at a time: each job starts when the one before it has ended, however it ended
-  const turns = useRef<Promise<unknown>>(Promise.resolve());
-  const inTurn = useCallback(<T,>(job: () => Promise<T>): Promise<T> => {
-    const mine = turns.current.then(job, job);
-    turns.current = mine.catch(() => undefined);
-    return mine;
-  }, []);
+  const [inTurn] = useState(oneAtATime);
 
   const hold = useCallback(
     (moment: number): Promise<void> =>

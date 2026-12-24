@@ -1,5 +1,358 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
+> ## Update, 2026-12-24 (21:00 Cairo) — New Vision Rust goes to production before the letter to Google; read this first
+>
+> - **The owner's order of 20:39 Cairo (ADR-228)** replaces every older line here that keeps the branch off `main` until
+>   Google's review ends. PR 145 is merged as one merge commit, after the database and before the media service.
+> - **The order, the way back and what waits for the owner:** `docs/OWNER_TASKS.md` د-٧٣. **What is temporary and has
+>   to go afterwards:** `ISSUES.md` `W-324`, and the 29-country trial's list in
+>   `docs/plans/2026-12-24-country-way-trial.md`.
+> - **The database is done** (19:15 UTC): `0032` to `0045` and `0047` to `0053` are on production, and its schema is the
+>   rehearsal's. The owner ran twenty of them as one file, because the provider's connector asks before every `drop` and
+>   waits one minute (`ISSUES.md` §3, "Supabase DDL").
+> - **`0046` is not part of it.** It goes after the Deploy at the owner's word (د-٧١), and is undone before any older
+>   version is put back.
+> - **Whether it is live:** `https://dashboard.uwumat9.com/api/health` says the commit; the top of `CHANGELOG.md` says
+>   what was applied and when.
+
+> ## Update, 2026-12-24 (13:00 Cairo) — `main` is inside `claude/new-vision-rust`; read this first
+>
+> - **State:** the branch holds `main` up to `963f27e4` and is pushed; its pull request is the draft **PR 145**, which
+>   holds all of PR 130. The plan is built as code to its end. Nothing of it goes to `main`, to production, to
+>   customer zero's server or to the review server while Google's review is open (the open message is of 17 December).
+> - **Numbers that changed in the join:** the start key is media service **0.18.0**, installed nowhere (OWNER_TASKS
+>   د-٧٠); the owner's task for `0033` is **د-٧٤**; the next migration is `0054`; the next ids are in the banner of
+>   `ISSUES.md`.
+> - **Known red here:** `test_clips_media.NormaliseTest` fails with this container's ffmpeg 6.1.1, on `main` too.
+> - **Next, in order:** (`W-310`, `W-311`, the check of a rebuilt server, ADR-220, the moves that belong to a
+>   person, ADR-221, the installs under a grant with `/billing`, ADR-222, plans D, F and I, ADR-223 to ADR-226, and a
+>   managed server's signed releases, ADR-227, `0053`, are done as code) what a real server still needs before a release
+>   can land on it (`W-221`: the shapes of its containers, the way to a private image, a first run on the provider's own
+>   image), `W-321` to `W-323`, then `W-314` to `W-319`; the owner's decisions that stop a sale are `PRD-73`.
+
+> ## Update, 2026-12-21 (07:00 Cairo) — Rust Ops' runner and its program are built; read this first if you continue V6
+>
+> - **State:** `claude/new-vision-rust`, pushed, stacked on PR #130's branch; not merged, nothing deployed. The runner
+>   (ADR-191), its work list on Postgres (`0036`, applied nowhere) and the program `uwu-ops` with its systemd unit
+>   (ADR-192) are built and tested on the machine; nothing runs anywhere. What is open: `ISSUES.md`, `W-218`…`W-248`.
+> - **Since (07:30 Cairo):** the runner reads its work list a part at a time, on from where the last read stopped, and
+>   steps new work before the list's looks again (`W-241` → `CL-204`, ADR-191 amended; `ME-275`).
+> - **Since (08:07 Cairo):** a journal that did not answer says why in one word, to the step's line, the tick's and the
+>   `unavailable` line, and the journal's limits are tried on PostgreSQL 16 (`W-219` items (٣) and (٤), ADR-192
+>   amended, `tests/postgres_faults.rs`; `ME-276`: the script now runs both Postgres files with `--no-fail-fast`).
+> - **Since (08:22 Cairo):** the command client's two limits are tried: a connect that never completes is refused at
+>   5 seconds, a door that never answers is lost at 60 (`W-234` → `CL-205`, ADR-190 amended; `ME-277`).
+> - **Since (08:40 Cairo):** the push gate fails where git could not answer: SILENCE and STALE MAP are
+>   `judgeSilence` and `judgeGraph`, handed the runner that throws, and a refused read is a FAIL in git's words
+>   (`W-227` → `CL-206`). Found on the way: `BUG-65` (the working tree's check loses the first letter of its first
+>   path) and `W-242` (the skill gate calls origin/main unknown whatever git said).
+> - **Since (08:42 Cairo):** the skill gate says in git's words why it could not look for main; only git's
+>   silent exit 1 reads as an unknown main (`W-242` → `CL-207`).
+> - **Since (08:46 Cairo):** the working tree's warning reads every changed path whole, by name and
+>   NUL-separated (`BUG-65` → `CL-208`); of memory-check's git reads only FAKE DATE's and the header's still answer
+>   nothing when git fails, both advisory.
+> - **Since (9:30 Cairo):** a lookup says the day the provider ends a cancelled server (`endsOn`, from Contabo's
+>   `cancelDate`), and Rust Ops settles a cancel whose answer was lost by it; version 1 of the wire changed in place,
+>   nothing deployed reads it (`W-231` → `CL-209`, ADR-190 amended; `ME-278`). The fake now runs a cancelled server on
+>   for as long as it is told (`running_on_for`), thirty days in the seeded tests.
+> - **Since (9:56 Cairo):** the push runs `cargo fmt --check` for a branch that changed `runtime/` and
+>   `npm run typecheck` for one that changed what `tsc` reads in `app/`, each on HEAD's copy of the folder
+>   (`scripts/source-check.mjs`, `npm run source:check` to run both by hand; `W-235` → `CL-210`, ADR-128 amended). A
+>   tree of `app/` that passed is remembered by its hash in git's folder (`uwu-types-passed`), so the follow-up commit
+>   costs 0.3 s; the first push of a new tree waits about half a minute. Not run on Windows yet (`W-244`).
+> - **Since (10:27 Cairo):** the door's limit and Rust Ops' pace are one number both suites read
+>   (`runtime/ops/tests/contract/hosting/limits.json`). Measured, one runner never sends more than 100 requests in any
+>   minute, so neither changed; the door's test also holds the uploads' counter it borrows to that number, and two
+>   programs on one address are slowed by the door and still order each allocation once (`W-232` → `CL-211`, ADR-191
+>   amended; `ME-279`, `ME-280`). Past about 750 allocations the recheck stretches (`W-245`).
+> - **Since (11:03 Cairo):** both Supabase clients send through `supabaseFetch`: a write leaves once unless its
+>   caller marks that request `IDEMPOTENT` (the door's receipt, a kept cover), a database read is left to postgrest-js'
+>   own retry, Auth's and Storage's reads go through `resilientFetch`, and a write whose answer never came is told to
+>   the log and to Sentry by method and route (`W-230` → `CL-212`, ADR-193; `ME-281`, `ME-282`). Measured: a database
+>   read with the network down 4 tries over 7 s, was 24 over 30. Filed: `W-246`, `W-247`.
+> - **Since (11:19 Cairo):** both reporters ask one quiet window (`lib/observability/quiet.ts`): a kind, the tracker's
+>   whole fingerprint, is told once in ten minutes in an isolate or a page, and the next one told carries how many were
+>   kept quiet (`W-247` → `CL-213`, ADR-169 amended; `ME-283`: the door's bad-key line now reaches the log too).
+>   Forty failures of a kind were forty events, and are one.
+> - **Since (11:52 Cairo):** the create dialog sends a request key with each press, and the database makes one
+>   organization for each person's key (migration `0037`, applied nowhere): a press again after a lost answer chooses
+>   the organization the first press made, where a Latin name was told its address was taken and an Arabic one made a
+>   second (`W-246` → `CL-214`, ADR-194; `ME-284`, `ME-285`). Without `0037` the action asks the unkeyed function once and logs
+>   it; both go with `W-248`. Twenty presses at once under one key make one organization (race J in
+>   `scripts/sql-race/ops-journal.sh`).
+> - **Since (12:06 Cairo):** `W-228`'s guard fix works on PGlite, and an organization the product made still cannot be
+>   deleted after it: 22 tables refuse with RESTRICT (`profiles`, `settings`, `content_profile` and nineteen from the
+>   clip era). The promised account erasure is filed as `PRD-61`, with a card to the owner on building it next.
+> - **Since (12:40 Cairo):** `PRD-61`'s first slice, on the card's recommended option: migration `0038` (applied
+>   nowhere) gives the server `erasure_plan(account)` (each of the account's organizations erased, left or refused)
+>   and `erase_account(account, organizations)`, which locks those organizations, reads the plan again, refuses what
+>   the plan refuses, an organization list that is not the plan's, and anything still connected outside (a publishing
+>   account, an engine, a server not retired, a clip's file), then deletes in a fixed order (ADR-195). The guard lets
+>   an organization's own deletion take its owners and takes the organization's lock, so two owners can no longer
+>   leave at once (`W-228` → `CL-215`, `BUG-66` → `CL-216`; races K, L, M); a profile forgets an erased organization.
+> - **Since (13:38 Cairo):** `PRD-61`'s second slice (ADR-196, ADR-195 and `0038` amended before they were applied
+>   anywhere): `lib/org/erasure.ts` plans an account's erasure (by its id at Auth or the address its profile kept,
+>   `W-249`) and runs it as a saga run forward: the plan read again, each organization's publishing accounts through
+>   `disconnectPublishingAccount` and engines through `removeConnection` (the buttons' own doors, now one function
+>   each), its clip files, then `erase_account`, then Auth. A failed run is planned and run again; every line of a run
+>   names its job and the account. An organization of the account alone with records kept for good is `held`, and
+>   `erase_account` refuses it with `restrict_violation` before anything moves. Reviewed with `saga-orchestration`
+>   (`ME-288`, `W-250`).
+> - **Since (14:40 Cairo):** `PRD-61`'s third slice (ADR-196 amended): `/platform` has a third tool for platform
+>   administrators, the account's address or id, then the plan as rows, then the house's hold under them, which sends
+>   the organizations that reading showed (`planAccountErasureAction`, `eraseAccountAction`, `erasure-plan.ts`,
+>   `erasure-tool.tsx`). The administrator's own account is refused in any spelling; a run's first line names who
+>   asked; a request that never answered says so on the card and reaches Sentry as `erasure.unanswered` (`ME-289`; the
+>   rest of the dashboard is `W-252`); a tool's disabled button no longer drops focus (`CL-217`). The owner's steps for
+>   a request are د-٦٩; an erasure has no record past the logs' seven days (`W-251`), and its plan counts
+>   five things an organization, one organization after another (`W-254`, since done in `0038` itself, `CL-253`).
+> - **Since (15:13 Cairo):** the push runs clippy and the Rust tests too, after rustfmt, on `runtime/` as HEAD holds it
+>   (`W-217` → `CL-218`, ADR-128 amended again), in a build folder of the gate's own (`runtime/target/source-check`)
+>   with the copy's files dated when unpacked: about 15 s a push, 26 s the first time on a machine, nothing for a tree
+>   that passed before (`uwu-runtime-passed`). Built first in the tree's own `runtime/target`, which let the tree's
+>   tests run a binary built from a copy (`ME-290`, found and fixed before the commit). A hung test outlives cargo on
+>   Linux and macOS (`W-255`).
+> - **Since (15:45 Cairo):** `W-220`'s first half (ADR-197, migration `0039`, not applied anywhere): each allocation
+>   carries its stage on the plan's diagram (`managed` from adoption) and the revision of its authority; `ops_move`,
+>   Rust Ops' one door, moves it from the revision its caller saw (`stale`, `unadopted`, or an error for a move the
+>   diagram does not draw), grows the generation in the same statement and keeps the move in `ops_authority_moves`.
+>   The diagram is `runtime/ops/tests/contract/authority/moves.txt`, read by the Rust test (`Stage::as_str`,
+>   `Event::recorded_as`) and the SQL test (`ops_authority_edges()`). Races `N` and `O` in `ops-journal.sh`.
+>   `ops_advance` takes a revision too and should go (`W-256`); the door takes Rust Ops' word for a drain (`W-257`).
+> - **Since (16:11 Cairo):** `W-220`'s second half, Rust Ops' side (`CL-220`, ADR-197 amended): the port
+>   `Authorities` beside `Journal` and `Desires`; `move_authority(server, seen, event)` reads the authority itself,
+>   `judge_move` lets `apply` judge (`Stale`, `Refused`, `Unmoved` for `Event::Host`, `Unadopted`), and only an
+>   allowed move reaches `ops_move`. One contract, `runtime/ops/tests/authorities` (11 rules), on the memory and the
+>   Postgres journal; four Postgres-only tests in `tests/postgres_journal.rs` (eight movers at once, a move or a removed
+>   row between the read and the door, every move kept). Nothing in `uwu-ops` calls it yet.
+> - **Since (16:47 Cairo):** `W-256`'s first half (`CL-221`, ADR-197 amended): every test retires a generation with a
+>   handover asked for and cancelled (`retire`: `runtime/ops/tests/retire`, `app/src/test/sql/ops-retire.ts`), never
+>   `ops_advance`; the memory and Postgres journals lost `advance`. Race `N` holds one move open while twenty arrive
+>   (its old shape passed with its lock out, `ME-291`); `E` and `F` race the intake freeze; `B` is gone.
+> - **Since (17:25 Cairo):** `W-256`'s second half (`CL-222`, ADR-197 amended, migration `0040`, not applied
+>   anywhere): `ops_advance` is dropped, and the trigger on `ops_allocations` takes a change of stage, generation or
+>   revision only as one arrow of the diagram, with its growth and the next revision, whoever writes it; the owner's
+>   hand along an arrow is a last resort the door does not keep. `after-0033.sql` and `after-0039.sql` read true on
+>   either side of `0040`. Race `P` holds one hand open while a second arrives. `0040` refuses to run before `0039`
+>   (`55000`), since run before it, it passed and `0039` undid it (`ME-293`).
+> - **Since (18:12 Cairo):** `W-257`'s first half (`CL-223`, ADR-197 amended, migration `0041`, not applied
+>   anywhere): `ops_move` locks the allocation, counts the server's own intents still `reserved` or `unknown`, and
+>   answers `unsettled` instead of moving it into `sealed` or `customer_setup` (`ops_authority_held`, which only the
+>   door and the trigger call); the trigger holds the owner's hand to the same count (`23514`). Rust Ops reads the word
+>   as `AuthorityMoved::Unsettled` (`waits_for_settled_commands`, `journal.rs`), with three new rules in
+>   `tests/authorities`. Race `Q` holds a reservation open while the seal arrives. `0041` refuses to run before `0040`
+>   (`55000`).
+> - **Since (19:23 Cairo):** `W-257`'s second half and Rust Ops' part of `W-220` (٣) (`CL-224`, ADR-198, migration
+>   `0042`, not applied anywhere): the product reports its part of a handover through `ops_report` (its intake frozen,
+>   or a drain's outcome: how many effects it left unknown and its export, `verified`, `waived` or `missing`), kept in
+>   `ops_reports`, one row per server and revision. `ops_move` answers `unreported`, after the diagram and before
+>   `unsettled`, for a move on to `draining`, `sealed` or `needs_review_draining` that the report at its revision does
+>   not stand behind, and the trigger holds the owner's hand to the same (`23514`): a caller's event no longer decides a
+>   drain's outcome. Until the product's steps are built only the tables' owner may call `ops_report`. Rust Ops reads
+>   the word as `AuthorityMoved::Unreported` and the reports through the port `Reports` (`ReportWritten`);
+>   `handover::next`, which calls nothing, picks a handover's next step from them, and `handover::conduct` takes it. A
+>   simulation over 600 fixed seeds shuffles the product, the owner, Rust Ops and the provider commands against the
+>   memory journal. Race `R` withdraws an export while a seal arrives, both ways round. The Postgres fault tests run one
+>   at a time (`ME-294`). `0042` refuses to run before `0041` (`55000`).
+> - **Since (23:04 Cairo):** the program's part of `W-220` (٣) (`CL-225`, ADR-198 amended, no migration): the journal
+>   lists the servers whose stage awaits the product with the report at each one's revision, in one statement and in
+>   keyset pages (`Handovers`, `tests/authorities`), and `uwu-ops` runs a `Conductor` round every 60 seconds after the
+>   runner's tick, whatever the clocks say (a move sends the door nothing, so it needs no share of the runner's minute):
+>   100 servers a round, on from where a cut round stopped, each stepped once from the revision it read, a `handover`
+>   line for each move asked and a `handovers` line for a round that read a server. A seal that hears `Unsettled` is
+>   asked again each minute while the runner settles the command by a lookup or sends it to a person
+>   (`tests/program.rs`). The listing scans `ops_allocations` (`W-258`, an index with the next migration on it).
+> - **Since (23:45 Cairo):** the start fence of `W-220` (٣) (`CL-226`, ADR-199, migration `0043`, not applied
+>   anywhere): `ops_start_open(ticket, server, org, kind)` answers `open`, `held` or `unadopted` under a shared lock on
+>   the allocation and keeps a lease of fifteen minutes in `ops_starts`; `ops_start_close(ticket, org, outcome)` takes
+>   `settled` (the lease goes) or `unknown` (it stays, marked); the server may call both. `ops_report` answers
+>   `starting` to `intake_frozen` while a lease is on its way, and is still its owner's to call. The door makes the
+>   ticket, so a lost answer is asked for again; kinds are `run`, `publication` and `change`. This replaced the design
+>   written here before it was built (a ticket from the database, the outcomes `started` and `refused`, leases kept
+>   closed). Race `S`. `0043` refuses to run before `0042` (`55000`).
+> - **Since (00:11 Cairo, 2026-12-22):** the start fence's first callers (`CL-227`, ADR-199 amended, no migration):
+>   `startFenced(on, start)` in `app/src/lib/ops/start-fence.ts`, switched on by `OPS_START_FENCE=1` and off today.
+>   `startClips`, `burnHooks`, `setUpClips` (around `setRunKey`), `setEngineWorkflowActive`, and the conductor's
+>   `startStep` and `writeStep` (through `startAndKeep`) go through it. The start returns `{ answer, known }`;
+>   `tookNothing(error)` says whether an engine's error left nothing begun. `src/test/fenced-starts.test.ts` fails on a
+>   start outside it, and `src/test/start-journal.ts` plays the journal's doors in a test.
+> - **Since (01:27 Cairo, 2026-12-22):** publishing's doors take the lease too (`CL-229`, ADR-199 amended, no migration):
+>   `publishFrom(from, sends)` in `app/src/lib/publishing/publisher.ts` hands out the one way to publish, under one lease
+>   of kind `publication`; `publishTo` is private. `publishClip`, the conductor's `scheduleStep` and
+>   `scheduleClips` go through it; a publication whose time has come takes its own lease in `sendClaimed`. A held publication waits an hour and asks again, with
+>   no limit, and keeps its cover; `clip-fetch.ts` takes no lease, so the drain must wait for the server's `uploading`
+>   and `processing` publications. An outcome nobody can vouch for is `unsettled`, and its lease stays unknown.
+>   `npm run guards:break <plan.json>` breaks a change's guards in copies of the tree; its plan is an array of
+>   `{ name, file, find, replace, tests }`, the first guard one known to turn red. `BUG-67`'s fix (the Deploy gate) is
+>   on this branch, on PR #130's (`1a845a60`) and on PR #129's (`3aad9c40`).
+> - **Since (01:48 Cairo, 2026-12-22):** the freeze (`CL-231`, `CL-232`, ADR-199 amended, migration `0044`, not applied
+>   anywhere): `freezeIntakes()` in `app/src/lib/ops/freeze.ts`, asked each minute through `POST /api/internal/handover`
+>   (`lib/live/handover-dispatch.ts`, the `handover` lane of `app/worker/index.ts`), reports `intake_frozen` for every
+>   allocation at `handover_requested`, at most 100, and nothing while `OPS_START_FENCE` is off. `0044` grants the server
+>   `ops_report` and refuses a `drained` that counts fewer than the server's rows in `ops_starts` (`22023`); it refuses to
+>   run before `0043`. The drain goes in the same lane, beside the freeze. The first handover may be asked for only fifteen
+>   minutes after the switch is turned on. The fence knows a server only by `managed_servers.connection_id`, which
+>   nothing writes yet (`W-263`).
+> - **Since (02:17 Cairo, 2026-12-22):** the drain (`CL-233`, `CL-234`, ADR-200, no migration): `drainServers(nowMs)` in
+>   `app/src/lib/ops/drain.ts`, beside the freeze in `POST /api/internal/handover` (it answers `{ freeze, drain }`).
+>   Each server at `draining` with no `drained` report at its revision waits for its leases, for a publication at
+>   `processing` in the drain's first half hour, and for `isIdle` (new on the engine's port; n8n must be asked for
+>   `running` by name). Then its runs and changes are settled, its publications counted unknown, and the export said
+>   `missing`; six hours busy or silent is one unknown more. `lib/ops/report.ts` is the one way to say a fact, and
+>   `lib/engines/unattended.ts` the one way to ask an engine with no person present. The automation writes its hook lines
+>   under the lease (`CL-235`, which reverses a rejection in ADR-199). Not tried on a live n8n with a run at work.
+> - **Since (02:58 Cairo, 2026-12-22):** a person ends a drain's review (`CL-236`, ADR-201, migration `0045`, not applied
+>   anywhere): `ops_review`, the server's alone, lets go of the publications' leases the person was shown and writes the
+>   `reviewed` report at that revision, under the allocation's lock; `Awaited::Review` in `runtime/ops` takes the server
+>   back to `draining` on it. The product's side is `app/src/lib/ops/review.ts` and `review-tool.tsx` on `/platform`,
+>   which read nothing while `OPS_START_FENCE` is off. The SQL harness opens a database it built from a copy (`CL-237`),
+>   so every SQL suite takes about two minutes: run them all when an `ops_` function is added (`ME-304`).
+> - **Since (03:12 Cairo, 2026-12-22):** `syncEngineRuns` reads through `app/src/app/(dashboard)/engines/run-sync.ts`
+>   (`CL-238`, no migration): the engine's list with what runs now, then `findRun` (new on the port; Make answers
+>   `unsupported`, `W-267`) for the runs left open that the list does not hold. The pre-push hook runs
+>   `npm run deploy:test` on HEAD's copy (`CL-239`, ADR-128 amended a third time).
+> - **Since (03:49 Cairo, 2026-12-22):** every start of a run goes through `sendStart` in
+>   `app/src/lib/templates/content-repost/engine.ts` under a `startKey` (`CL-240`, ADR-202, no migration, no change to the
+>   workflow file); the media service 0.18.0 begins one run for each key (`addons/media/uwu_media/starts.py`) and is
+>   installed nowhere yet (OWNER_TASKS د-٧٠), so production behaves as before until then. The contract test runs in the
+>   cloud sandbox with n8n's image from `ghcr.io` (ISSUES §3). Rust Ops' steps after the seal wait (`W-220`).
+> - **Since (04:57 Cairo, 2026-12-22):** a failure the server handles is told through `reportServerTrouble`
+>   (`app/src/lib/observability/server.ts`, `CL-241`, ADR-203, no migration, no setting), which writes the log line itself;
+>   `console.error` elsewhere fails `npm run lint`. After the next deploy, read the new issues in Sentry by their `where`
+>   tag before anything else: none of the 32 sites is measured live.
+> - **Since (05:18 Cairo, 2026-12-22):** an Instagram container whose publishing got no answer keeps its row, and the next
+>   minute asks it (`publishFinished` in `app/src/lib/publishing/channels/instagram.ts`, `CL-244`, no migration, no
+>   setting). `developers.facebook.com` is not on this session's allowed hosts, so Facebook's own part of `BUG-72` waits.
+> - **Since (05:39 Cairo, 2026-12-22):** YouTube and TikTok are asked about a last request whose answer was lost
+>   (`askAfterLoss` in `app/src/lib/publishing/lost-answer.ts`, `CL-245`, no migration, no setting). `BUG-72` stays open
+>   for Facebook (one page to read, blocked here) and for X, Pinterest and Snapchat (the owner's answer to the card on what
+>   the window says). `developers.tiktok.com` is blocked here too.
+> - **Since (06:27 Cairo, 2026-12-22):** a clip's preview starts at once and the person's browser keeps it a day
+>   (`CL-248`: `lib/net/mp4-length.ts`, `partOfStream`, `keptUnder` in the clips route, `pacedFiles`); no migration, no
+>   setting, nothing to install. After the next deploy, time one real clip on the owner's session (`W-272`).
+> - **Since (06:03 Cairo, 2026-12-22):** every call to Supabase has a time limit (`within` in `app/src/lib/net/within.ts`,
+>   used by `supabaseFetch` and the middleware, `CL-246`), and a page's lost read is really asked again (`CL-247`); no
+>   migration, no setting. After the next deploy, read `supabase.unanswered` in Sentry: "no answer in 10 s" or "20 s" is a
+>   limit reached, and many of them say the limit is wrong before they say Supabase is. `BUG-74` waits on the owner's card.
+> - **Since (07:20 Cairo, 2026-12-22):** a run's publishing, a publish window's facts and an engine's readiness are asked
+>   over HTTP beside the page's server actions (`CL-249`, ADR-169 amended: `workflows/publishing-follow.ts` over
+>   `follow-reads.ts`, `publishing-read.ts`, three routes); no migration, no setting. A new read a page repeats or that
+>   waits on a third party gets its route and a name in `app/src/test/page-reads.test.ts`. After the next deploy, read
+>   `publishing.follow` and `publish.facts` in Sentry. What still stands in the line is `W-273`.
+> - **Since (07:57 Cairo, 2026-12-22):** the editor is asked over HTTP too (`CL-250`: `workflows/editor-over-http.ts`, the
+>   route `api/clips/[run]/editor/[ask]`); no migration, no setting. A page has one clip heard at a time (`oneAtATime`):
+>   a new ask that hears a clip goes through the same lane. After the next deploy, read `editor.ask` in Sentry.
+> - **Since (10:11 Cairo, 2026-12-22):** an engine's workflows, one's steps and a channel's videos are read over HTTP, and a
+>   press waits through `useWork` (`lib/use-work.ts`), never an async transition, which held the change of page too
+>   (`CL-251`); no migration, no setting. Every route a page asks answers through `answerOwnPage`. The UI gate has a group
+>   `waits` (about five seconds). After the next deploy, read `engine.workflows` and `channel.videos` in Sentry.
+> - **Since (10:30 Cairo, 2026-12-22):** `0038`'s `erasure_plan` answers with each organization's name and what one it erases
+>   still holds, so an erasure's plan is one read (`CL-253`). The file changed in place, applied nowhere; د-٦٨'s links are
+>   pinned to the new one, its check has seven columns, and it runs over its first draft. No setting.
+> - **Since (10:49 Cairo, 2026-12-22):** `engine_connections` is read by the server alone (`SEC-59`, ADR-204):
+>   `loadWorkspace` by `CONNECTION_COLUMNS`, `locateConnection` and the duplicate check, each under `org_id`. Migration
+>   `0046` takes the clients' read away and is applied **after** the deploy that carries `3d76d81`, never before (د-٧١); going
+>   back to an older build needs its Undo first. `attempt` in the SQL harness counts what a read found (`ME-311`).
+> - **Since (11:48 Cairo, 2026-12-22):** the next deploy was rehearsed on `2616ff64` and its order is one page,
+>   `OWNER_TASKS` د-٧٣: the database first (`0033`, `0034`, and with the owner's word `0032`, `0037`, `0038`), the merge by
+>   merge commit and never a squash (38 conflicts), the deploy, `/api/health`, and only then `0046`. `0032` has its check
+>   and its task (د-٧٢, `ME-312`), and a new migration is born with its check (`owner-check.test.ts`).
+> - **Since (11:57 Cairo, 2026-12-22):** a signed release carries `Sequence`, its place among its server's releases;
+>   `next_step` answers `Superseded` for an older one (`W-221` (د), ADR-183 amended). Whoever builds the signer gives each
+>   server's next number once. `W-221` (ز) is new: an unhealthy release with nothing to roll back to blocks its own fix.
+> - **Since (12:12 Cairo, 2026-12-22):** every ask that costs on the platform's own keys is counted once for the
+>   organization, in its room (`withinAllowance`, ADR-205; `510022d`). It needs no migration and no setting: it goes out
+>   with the next deploy (`OWNER_TASKS` د-٧٣).
+> - **Since (12:35 Cairo, 2026-12-22):** Rust Agent applies a release end to end through `Home::apply` (`8ea84d0`,
+>   ADR-183 amended): from the bytes it checked, across a reboot at any moment, and back to the release before it.
+>   `W-221` keeps what is left: the `Host` adapter (it waits for how a managed server's stack is run), the signer, and
+>   how a host gets the signer's public key.
+> - **Since (12:50 Cairo, 2026-12-22):** the open `BUG-*` rows were read against the code: thirteen, now ten. A page that
+>   needs the organization asks `getPageOrg` (`8f0b0a1`), since Next runs a page beside its layout. A lost answer from a
+>   platform has one row, `BUG-72`, which now holds the owner's decision on X. `BUG-23` waits for a word to delete
+>   `supabase/seed.sql`.
+> - **Since (1:12 Cairo, 2026-12-22):** a form with an `action` and a field a person types in wears `ref={keepTyped}` and
+>   `data-done` (`d29d3e0`), and one that waits on an engine is an `onSubmit` over `useWork`; a new form gets its line in
+>   the UI gate's `FORMS`. `W-274`, a window nothing opens, waits for the same word as `BUG-23`.
+> - **Since (1:30 Cairo, 2026-12-22):** the lines the Worker's minute reads for every organization are fair (`5f7376b`,
+>   ADR-140 amended): what cannot move is left out or goes to the back, and one that throws is told and passed. The rule
+>   for a new line is in CLAUDE.md's resilience section. `W-275` is the same shape in the drain of managed servers.
+> - **Since (13:43 Cairo, 2026-12-22):** a post to X takes its place in three counts before X is asked (`8a29d18`,
+>   ADR-205 amended, `W-105`), behind `X_POST_LIMITS`, off: its three refusals wait for the owner's word, and the switch
+>   goes on before X's credits are bought (د-٥٠).
+> - **Since (14:30 Cairo, 2026-12-22):** a managed server's agent can be let in (`498adb4`, ADR-206): `0047`, the door
+>   `POST /api/ops/agent` behind `OPS_AGENT_DOOR`, the host's key and its two asks in `runtime/agent`, and the signed
+>   request in one crate, `runtime/protocol`. Next on it: the token inside the first-boot data of a create or a
+>   reinstall, Rust Ops' port that opens and ends an admission, then the agent's own client and program (`W-221` (ح)).
+> - **Since (15:00 Cairo, 2026-12-22):** a server is ordered with the token that lets its agent in (`41be38e`, ADR-206
+>   amended): the hosting door opens it (`prepareHost`), `ops_agent_open` belongs to the product's server, and
+>   `Prepared` in `runtime/agent` reads the file. Next on it: the agent's own client and program, and how it reaches the
+>   host (`W-221` (ح)).
+> - **Since (15:25 Cairo, 2026-12-22):** the agent has its program (`8dff3c5`, ADR-207): `uwu-agent run`, its unit in
+>   `runtime/agent/deploy/`, and one signed client in `runtime/protocol` for it and Rust Ops (`a19dfbf`). Next on it:
+>   how the binary reaches a host and is checked there, and a watch for a server whose agent never came in (`W-221`
+>   (ح)).
+> - **Since (15:50 Cairo, 2026-12-22):** a server whose agent never came in is told to Sentry once, a day after its order
+>   (`179136e`, ADR-206 amended): `ops_agents_unclaimed` in the unapplied `0047`, asked by the handover's minute. A report
+>   its caller hears of once says `everyTime` (`ce83e91`, `ME-321`). Next on the agent: how the binary reaches a host and
+>   is checked there (`W-221` (ح)).
+> - **Since (16:14 Cairo, 2026-12-22):** a new server brings the agent's program and runs only the bytes its order named
+>   (`5dee1a3`, ADR-208): `npm run agent:build` (app/) before the app's build, `startProgram` in `lib/ops/first-boot.ts`,
+>   rehearsed by `runtime/agent/tests/first-boot.sh`. The Deploy does not run `agent:build` until the owner says so
+>   (`OWNER_TASKS` د-٦٦, item 9). Left on R5: a first boot on the provider's own image, and nobody is told of an agent
+>   refused by mistake (`W-221` (ح)).
+> - **Since (16:31 Cairo, 2026-12-22):** an agent that had not come in yet is no longer refused when its server's
+>   generation moves (`5295b48`, ADR-206 amended, `ME-323`): it hears `later` until the company is alone on the host,
+>   then comes in. `ops_agents_unclaimed` goes by the server's stage. `0047` was edited in place and is applied nowhere.
+> - **Since (18:04 Cairo, 2026-12-22):** a server whose owner approved its return is reinstalled by one command
+>   (`2ddc822`, ADR-209): `reinstall` and `outcome` on the hosting wire, `0048` in the journal, `Restorer` in `uwu-ops`. It is
+>   behind `OPS_REINSTALL`, and `0048` is applied nowhere. `0039` was edited in place: a return called off grows the
+>   generation. An unknown reinstall the provider never records waits for a person with no page (`W-276`). Nobody can
+>   reach `restore_approved` yet (`W-220` (١)), and the checks after `rebuilding` are next.
+> - **Next task:** the rest of `W-220` (٣), proposed to the owner on 2026-12-21 (`v6/proposal-take-full-control.ar.md`,
+>   with a card on what the export holds; answered on 2026-12-21: put off until pricing, so the button stays "Soon" and
+>   nothing of the export's contents is built). The
+>   start fence is built (`0043`, `CL-226`) and the doors that start a run or change a workflow take its lease
+>   (`CL-227`), and publishing's doors with them (`CL-229`); the Worker's minute reports the freeze (`CL-231`) and drains (`CL-233`).
+>   Waiting, Rust Ops' steps after the seal (revoking our access, the customer's setup): the seal waits on the export and
+>   nothing here knows a reinstall yet. Next, ending what still waits on a
+>   server that has gone (the automation's jobs and the held publications ask again each hour for ever), with its words
+>   proposed first. Each migration waits for the owner's word as `0035`
+>   to `0045` do. The owner's own door for his asks (`can()`, a
+>   fresh sign-in) is a proposal first, since he sees it. `W-245` (past
+>   about 750 allocations the recheck stretches) waits for that size, by its own row. `W-243` (send again a lost cancel the provider never took) waits on a measurement at Contabo
+>   (`W-31`). At the owner's word only: `W-238` (an orderly stop), `W-239`
+>   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
+> - **Waits on the owner:** the account erasure's two questions (`PRD-61`; the owner chose to build it now, and it is
+>   built) (invitations to the person's address elsewhere; an organization with grant
+>   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩), then `0046` (د-٧١, after that deploy and never before); `0039` to `0045` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٧٤)
+>   and `0034` right after it, approved on 2026-12-21 (د-٦٥); `0037` (د-٦٧, a new
+>   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
+>   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.
+> - **Before every commit:** as in the block below; `npm run runtime:test:postgres` also builds `uwu-ops` and runs it
+>   end to end, and the command client's one-minute test, so it runs when the journal, the program or `command.rs`
+>   changes; `tests/program.rs` holds the unit and its example settings to the program. The push now runs
+>   `cargo fmt --check` and `npm run typecheck` on HEAD's copy itself (`W-235`, about half a minute the first time a
+>   tree of `app/` is pushed), so the old block's "the push gate runs neither" no longer holds.
+
+> ## Update, 2026-12-21 (05:20 Cairo) — V6 on `claude/new-vision-rust`, read this first if you continue it
+>
+> - **State:** `claude/new-vision-rust` at `f4f7338`, pushed, stacked on PR #130's branch; not merged, nothing
+>   deployed. What is built and why: `ROADMAP.md` (Current focus, its V6 bullet; the task log; the Done log) and
+>   ADR-180…ADR-190. What is open: `ISSUES.md`, `W-218`…`W-235`.
+> - **Next task:** Rust Ops' runner, `W-219` item (٥): a binary that loads the key, the journal and the door's address
+>   and reconciles each allocation on a clock, measuring its clock against the door's before its first command (item
+>   (٨)). Build it against `runtime/ops/tests/door` and `MemoryJournal`, then the local Postgres of
+>   `npm run runtime:test:postgres`; no real call.
+> - **Waits on the owner:** `0033` in production (د-٧٤) and the decision on running `0034` with it (د-٦٥); later
+>   د-٦٦ (Rust Ops' key, then `0035`).
+> - **Before every commit:** `npm run runtime:test` (it names the `command` feature), `npm run runtime:test:postgres`
+>   when the journal changes, `npm run typecheck` when TypeScript changes; the push gate runs neither (`W-235`).
+>   `graphify update .` after the last code commit, before the push (`ME-129`); a push the gate refuses is fixed, never
+>   retried (`ME-264`).
+> - **Bounds:** no subagents (ADR-176); no production write or migration, purchase, deletion or real provider call
+>   without the owner's word; no crate beyond ADR-186's six and what ADR-187 and ADR-188 record.
+
 > ## Update, 2026-12-20 — read this before anything below
 >
 > **The work is handed to a new agent, possibly on a teammate's Claude account.**

@@ -2,6 +2,7 @@ import { rateLimit } from '@/lib/guardrails/rate-limit'
 import { ingestRunEvent, RUN_EVENT_MAX_BYTES, type RunIngestResult } from '@/lib/live/run-ingest'
 import { RUN_SIGNATURE_HEADER, RUN_TIMESTAMP_HEADER } from '@/lib/live/run-signature'
 import { readCappedText } from '@/lib/net/capped-body'
+import { reportServerTrouble } from '@/lib/observability/server'
 
 /**
  * Where the workflows we install report their runs (ADR-091 rule 6, the
@@ -44,7 +45,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ con
     })
     return answer(ANSWER[outcome])
   } catch (error) {
-    console.error('[live] a run event could not be stored', error)
+    reportServerTrouble('run.unstored', '[live] a run event could not be stored', 'error', {}, { cause: error })
     return answer(503)
   }
 }

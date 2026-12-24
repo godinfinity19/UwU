@@ -5,6 +5,7 @@ import type { JSX } from 'react';
 import { EnginesView } from '@/app/(dashboard)/engines/engines-view';
 import type { EngineWorkflowViewAnswer } from '@/app/(dashboard)/engines/workflow-actions';
 import { WorkflowViewer } from '@/app/(dashboard)/engines/workflow-viewer';
+import { ok } from '@/lib/action-result';
 import type { EngineWorkflowGraph, EngineWorkflowLink, EngineWorkflowStep, EngineWorkflowSummary } from '@/lib/engines/port';
 import { useLocale } from '@/lib/prefs';
 
@@ -109,7 +110,7 @@ const WORKFLOW: EngineWorkflowSummary = { id: 'Xy12', name: 'Orders → invoices
 
 export function WorkflowPreview({ empty }: { empty: boolean }): JSX.Element {
   const locale = useLocale();
-  const answer: EngineWorkflowViewAnswer = { ok: true, graph: fixture(NAMES[locale], empty), readAt: '2026-10-23T08:15:00.000Z' };
+  const answer: EngineWorkflowViewAnswer = ok({ graph: fixture(NAMES[locale], empty), readAt: '2026-10-23T08:15:00.000Z' });
   return (
     <>
       <EnginesView />

@@ -115,6 +115,116 @@ class RunsTest(unittest.TestCase):
         self.assertEqual((new, new_again), (True, False))
         self.assertEqual(len(self.ended), 1)
 
+    # Every execution of the engine has an id of its own, so a start asked for twice comes under two. The key its
+    # caller gave it says the two are one (ADR-202): an answer that was lost is asked for again, never started again.
+
+    KEY = 'start-7b0d6f1e3a524c0f9d3e5f1a2b3c4d5e'
+
+    def test_two_starts_under_one_key_begin_one_run_and_the_key_says_which(self) -> None:
+        self.runs.accept(ask('41', start=self.KEY, clips=2))
+        with self.assertRaises(Refused) as refused:
+            self.runs.accept(ask('42', start=self.KEY, clips=2))
+        self.assertEqual(refused.exception.code, 'already-started')
+        self.finish()
+        self.assertEqual([run.id for run in self.ended], ['41'])
+        by_key = self.runs.view(self.KEY)
+        self.assertEqual((by_key['runId'], by_key['status'], by_key['result']), ('41', 'succeeded', {'clips': 2}))
+        self.assertIsNone(self.runs.view('42'), 'the refused start left no run')
+
+    def test_two_starts_at_the_same_moment_under_one_key_begin_one_run(self) -> None:
+        together, answers = threading.Barrier(8), []
+
+        def start(run_id: str) -> None:
+            together.wait(5)
+            try:
+                answers.append(self.runs.accept(ask(run_id, start=self.KEY))[0].id)
+            except Refused as refusal:
+                answers.append(refusal.code)
+
+        starts = [threading.Thread(target=start, args=(str(n),)) for n in range(41, 49)]
+        for one in starts:
+            one.start()
+        for one in starts:
+            one.join(5)
+        self.finish()
+        self.assertEqual(answers.count('already-started'), 7)
+        self.assertEqual(len(self.ended), 1)
+
+    def test_the_engine_trying_its_own_call_again_is_answered_with_its_run_and_never_refused(self) -> None:
+        self.runs.accept(ask('41', start=self.KEY))
+        self.assertEqual(self.runs.accept(ask('41', start=self.KEY))[1], False)
+        self.finish()
+
+    def test_a_key_is_kept_across_a_restart_for_a_run_that_ended_and_for_one_it_cut_short(self) -> None:
+        other = self.KEY.replace('7b0d', '9c1e')
+        self.runs.accept(ask('41', start=self.KEY, clips=2))
+        self.finish()
+        self.steps.go.clear()
+        self.steps.working.clear()
+        self.runs.accept(ask('42', start=other))
+        self.assertTrue(self.steps.working.wait(5))
+
+        restarted = self.service()
+        self.assertEqual(restarted.recover(), 1)
+        self.assertEqual((restarted.view(self.KEY)['runId'], restarted.view(self.KEY)['result']), ('41', {'clips': 2}))
+        self.assertEqual((restarted.view(other)['runId'], restarted.view(other)['error']), ('42', 'render: interrupted'))
+        for key in (self.KEY, other):
+            with self.assertRaises(Refused):
+                restarted.accept(ask('43', start=key))
+        self.steps.go.set()
+        self.finish(3)  # the service that was cut short is, in this test, still alive: let it finish writing
+
+    def test_a_restart_takes_a_key_only_from_its_runs_own_folder_and_only_one_that_is_a_key(self) -> None:
+        for name, said in (('7', {'id': '41', 'start': self.KEY}), ('8', {'id': '8', 'start': '9'}), ('41', {'id': '41'})):
+            self.folder(name, 1.0, 'succeeded', ended=True)
+            about = self.home / 'runs' / name / 'run.json'
+            about.write_text(json.dumps({**json.loads(about.read_text(encoding='utf-8')), **said}), encoding='utf-8')
+            (self.home / 'runs' / name / runs_module.RESULT).write_text('{}', encoding='utf-8')
+        restarted = self.service()
+        restarted.recover()
+        self.assertEqual(restarted.view('41')['runId'], '41')
+        self.assertEqual([restarted.view(asked) for asked in (self.KEY, '9')], [None, None])
+
+    def test_a_key_goes_with_the_run_it_began(self) -> None:
+        keys = [self.KEY.replace('7b0d', f'000{n}') for n in range(3)]
+        with mock.patch.object(runs_module, 'MAX_REMEMBERED', 2):
+            for n, key in enumerate(keys):
+                self.runs.accept(ask(str(n), start=key))
+            self.finish(3)
+        self.assertEqual([self.runs.view(key) is not None for key in keys], [False, True, True])
+        self.assertTrue(self.runs.accept(ask('9', start=keys[0]))[1], 'a run nobody remembers may be started again')
+        self.finish(4)
+
+    def test_a_key_never_names_a_later_run_that_took_the_id_of_its_own(self) -> None:
+        # an engine installed afresh numbers its runs from the start again
+        self.runs.accept(ask('41', start=self.KEY))
+        self.finish()
+        afresh = self.service()
+        afresh.recover()
+        afresh.start()
+        self.assertTrue(afresh.accept(ask('41'))[1])
+        self.finish(2)
+        self.assertIsNone(afresh.view(self.KEY))
+
+    def test_a_start_that_is_refused_leaves_its_key_free(self) -> None:
+        with self.assertRaises(Refused):
+            self.runs.accept(ask('41', kind='no-such-kind', start=self.KEY))
+        self.assertIsNone(self.runs.view(self.KEY))
+        self.assertTrue(self.runs.accept(ask('42', start=self.KEY))[1])
+        self.finish()
+
+    def test_a_key_that_is_not_one_is_refused_and_a_kind_is_never_handed_it(self) -> None:
+        for wrong in ('', '41', 'start-41', self.KEY + '\n', self.KEY.upper(), 7, [self.KEY], {'key': self.KEY}):
+            with self.subTest(wrong=wrong), self.assertRaises(Refused) as refused:
+                self.runs.accept(ask('41', start=wrong))
+            self.assertEqual(refused.exception.code, 'bad-request')
+        self.steps.go.clear()
+        with mock.patch.object(self.steps, 'plan', wraps=self.steps.plan) as plan:
+            run, _ = self.runs.accept(ask('41', start=self.KEY, clips=2))
+        self.assertEqual((run.given, plan.call_args.args[0]), ({'clips': 2}, {'clips': 2}))
+        self.steps.go.set()
+        self.finish()
+
     def test_a_second_run_waits_its_turn(self) -> None:
         self.steps.go.clear()
         self.runs.accept(ask('41'))

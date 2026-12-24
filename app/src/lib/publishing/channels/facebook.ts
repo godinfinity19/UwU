@@ -9,12 +9,13 @@ import type { MetaAuth, MetaResult } from '@/lib/meta/graph';
 import { pageVideoProgress, publishPageVideo } from '@/lib/meta/page-videos';
 import { deleteReel, pageReelProgress, publishPageReel, reelPermalink, type ReelState } from '@/lib/meta/reels';
 
+import type { ReachableAccount } from '../accounts';
 import { facebookDoor, withHashtags, type FacebookDoor } from '../options/compose';
 import type { FacebookOptions } from '../options/types';
 import { platformLogLine } from '../platform-error';
 import { settlePublication } from '../publications';
 
-import { iso, keptUnder, metaAuthFor, metaSourceFor, notTakenDown, openClip, refused, unread } from './shared';
+import { iso, keptUnder, metaAuthFor, metaSourceFor, notTakenDown, openClip, refused, refusedInProcessing, tellCoverLost, unread } from './shared';
 import type { AdvanceStep, Covers, Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
@@ -49,11 +50,11 @@ type ThroughDoor<S> = {
  * undoes the video: it is up, and the page is told why its cover is not. A Page connected before covers were asked
  * for refuses with a permission (ADR-117): connected again, it takes covers.
  */
-async function applyCover(videoId: string, image: Uint8Array | null, auth: MetaAuth): Promise<MessageKey | null> {
+async function applyCover(account: ReachableAccount, videoId: string, image: Uint8Array | null, auth: MetaAuth): Promise<MessageKey | null> {
   if (!image) return null;
   const set = await setReelCover(videoId, image, auth);
   if (set.ok) return null;
-  console.error(`[publishing] Video ${videoId} on a Page did not take its cover: ${platformLogLine(set.error)}`);
+  tellCoverLost(account, set.error.kind, `video ${videoId} on a Page did not take its cover: ${platformLogLine(set.error)}`);
   return set.error.kind === 'permission' ? 'pub.note.coverReconnect' : 'pub.note.cover';
 }
 
@@ -66,7 +67,7 @@ async function throughPage<S>(step: SendStep, held: boolean, cover: Uint8Array |
   if (!source) return settle('failed', 'pub.err.clip');
   const sent = await door.send(auth, source);
   if (!sent.ok) return refused(orgId, account, sent.error, settle);
-  const note = await applyCover(sent.value.videoId, cover, auth);
+  const note = await applyCover(account, sent.value.videoId, cover, auth);
   return settle(held ? 'scheduled' : 'processing', note, { external_id: sent.value.videoId });
 }
 
@@ -144,11 +145,11 @@ async function testOnPage(step: SendStep, options: FacebookOptions, words: strin
     });
     if (!sent.ok) {
       // the versions already up stay on the Page as drafts: a person may publish or remove them there
-      if (ids.length > 0) console.error(`[publishing] an A/B test stopped after ${ids.length} draft versions were uploaded to Page ${account.externalId}`);
+      if (ids.length > 0) console.warn(`[publishing] an A/B test stopped after ${ids.length} draft versions were uploaded to Page ${account.externalId}`);
       return refused(orgId, account, sent.error, settle);
     }
     ids.push(sent.value.videoId);
-    note = (await applyCover(sent.value.videoId, version.cover, auth)) ?? note;
+    note = (await applyCover(account, sent.value.videoId, version.cover, auth)) ?? note;
   }
   const [controlId] = ids;
   if (!controlId) return settle('failed', 'pub.err.noOptions');
@@ -194,9 +195,7 @@ async function advanceOnPage({ orgId, account, item, now }: AdvanceStep, auth: M
   } else if (state === 'draft') {
     await settlePublication(orgId, item.id, { status: 'draft', error: null });
   } else if (state === 'failed') {
-    // Meta's own words go to the server's log; the page reads ours (ADR-108)
-    console.error(`[publishing] Meta did not publish ${what} ${item.external_id} on its Page: ${reason ?? 'it gave no reason'}`);
-    await settlePublication(orgId, item.id, { status: 'failed', error: 'pub.err.rejected' });
+    await refusedInProcessing({ orgId, account, item }, `Meta did not publish ${what} ${item.external_id} on its Page: ${reason ?? 'it gave no reason'}`);
   }
 }
 

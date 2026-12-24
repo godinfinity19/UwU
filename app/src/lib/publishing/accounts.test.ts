@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { serverLog } from '@/test/server-log';
 
 /**
  * An account's token, kept usable (ADR-118), at `reachAccount`: an in-memory Supabase records every query and the
@@ -18,6 +19,7 @@ const inMinutes = (minutes: number): string => new Date(NOW + minutes * 60_000).
 const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
   renewals: {} as Record<string, unknown>,
+  troubles: [] as unknown[][],
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
@@ -25,6 +27,7 @@ vi.mock('@/lib/crypto/encryption', () => ({
   encryptSecret: (plain: string) => `sealed(${plain})`,
   decryptSecret: (sealed: string) => sealed.replace(/^sealed\((.*)\)$/, '$1'),
 }));
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...told: unknown[]) => state.troubles.push(told) }));
 vi.mock('./renewal', () => ({ renewalFor: (platform: string) => state.renewals[platform] ?? { kind: 'lasting' } }));
 
 const { keepMetaPage, reachAccount, removeAccount } = await import('./accounts');
@@ -52,6 +55,7 @@ beforeEach(() => {
   state.db = fakeDatabase();
   state.db.tables.publishing_accounts = [account()];
   state.renewals = {};
+  state.troubles = [];
 });
 
 describe('reachAccount', () => {
@@ -96,6 +100,14 @@ describe('reachAccount', () => {
     expect(row()).toMatchObject({ status: 'error', last_error: 'Token has been expired or revoked.' });
   });
 
+  it('leaves the account as it is when its platform could not be asked, and tells that its sign-in was not renewed', async () => {
+    state.db.tables.publishing_accounts = [account({ token_expires_at: inMinutes(1) })];
+    state.renewals.youtube = { kind: 'renewable', renew: async () => ({ ok: false, error: { kind: 'unreachable', detail: 'fetch failed' } }) };
+    expect(await reachAccount(ORG, CHANNEL, NOW)).toEqual({ ok: false, key: 'pub.err.unreachable' });
+    expect(row()).toMatchObject({ status: 'connected', last_error: null });
+    expect(state.troubles).toEqual([['publishing.account', expect.stringContaining('fetch failed'), 'warning', { platform: 'youtube', kind: 'unreachable' }]]);
+  });
+
   it('marks the account without asking when its refresh token has ended', async () => {
     const renew = vi.fn();
     state.db.tables.publishing_accounts = [account({ platform: 'tiktok', token_expires_at: inMinutes(-30), refresh_expires_at: inMinutes(-1) })];
@@ -122,10 +134,8 @@ describe('reachAccount', () => {
   it('says publishing is not set up when the platform’s app is missing here', async () => {
     state.db.tables.publishing_accounts = [account({ token_expires_at: inMinutes(1) })];
     state.renewals.youtube = { kind: 'not-set-up', missing: ['YOUTUBE_OAUTH_CLIENT_SECRET'] };
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(await reachAccount(ORG, CHANNEL, NOW)).toEqual({ ok: false, key: 'pub.err.notSetUp' });
-    expect(String(logged.mock.calls[0]?.[0])).toContain('YOUTUBE_OAUTH_CLIENT_SECRET');
-    logged.mockRestore();
+    expect(state.troubles).toEqual([['publishing.setup', expect.stringContaining('YOUTUBE_OAUTH_CLIENT_SECRET'), 'error', { platform: 'youtube' }]]);
   });
 
   it('reads only the organisation’s own account', async () => {
@@ -244,15 +254,14 @@ describe('removeAccount', () => {
   });
 
   it('removes the account all the same when its waiting publications cannot be read, and the log says a cover may be left', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const logged = serverLog();
     state.db.tables.publications = [publication()];
     keep(coverOf(WAITING));
     state.db.failures['publications:select'] = { code: '57014', message: 'canceling statement due to statement timeout' };
 
     expect(await removeAccount(ORG, CHANNEL)).toMatchObject({ name: 'Corner Shop' });
     expect(state.db.tables.publishing_accounts).toEqual([]);
-    expect(logged.mock.calls.map((call) => String(call[0])).join('\n')).toContain(`a cover kept for account ${CHANNEL}`);
-    logged.mockRestore();
+    expect(logged()).toContain(`a cover kept for account ${CHANNEL}`);
   });
 });
 
@@ -330,7 +339,7 @@ describe('removeAccount, for a YouTube channel’s runs', () => {
   });
 
   it.each(['workflow_runs:select', 'workflow_runs:update', 'clip_drafts:update'])('removes the channel all the same when %s fails, and the log says what stays', async (failing) => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const logged = serverLog();
     state.db.tables.workflow_runs = [run('r1')];
     state.db.tables.clip_drafts = [draft('d1', 'r1')];
     state.db.failures[failing] = timedOut;
@@ -338,7 +347,6 @@ describe('removeAccount, for a YouTube channel’s runs', () => {
     expect(await removeAccount(ORG, CHANNEL)).toMatchObject({ platform: 'youtube' });
 
     expect(state.db.tables.publishing_accounts).toEqual([]);
-    expect(logged.mock.calls.map((call) => String(call[0])).join('\n')).toContain(`the runs of channel ${CHANNEL}`);
-    logged.mockRestore();
+    expect(logged()).toContain(`the runs of channel ${CHANNEL}`);
   });
 });

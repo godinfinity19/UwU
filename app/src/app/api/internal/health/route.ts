@@ -3,7 +3,8 @@ import { z } from 'zod'
 
 import { getEncryptionKey } from '@/lib/env'
 import { checkConnections, HEALTH_BATCH_SIZE, planHealthChecks } from '@/lib/live/health'
-import { isInternalCall } from '@/lib/live/internal'
+import { internalBody, isInternalCall } from '@/lib/live/internal'
+import { reportServerTrouble } from '@/lib/observability/server'
 
 /**
  * The minute's health check, called by the Worker's own cron and queue handlers
@@ -18,28 +19,20 @@ const bodySchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('check'), ids: z.array(z.guid()).min(1).max(HEALTH_BATCH_SIZE) }),
 ])
 
-async function readBody(request: Request): Promise<unknown> {
-  try {
-    return await request.json()
-  } catch {
-    // not JSON: the schema refuses it below
-    return null
-  }
-}
-
 export async function POST(request: Request): Promise<Response> {
   // a 404, not a 401: from outside, this route does not exist
   if (!(await isInternalCall(request, new Uint8Array(getEncryptionKey())))) {
     return new Response('not found', { status: 404 })
   }
-  const parsed = bodySchema.safeParse(await readBody(request))
+  const parsed = bodySchema.safeParse(await internalBody(request))
   if (!parsed.success) return NextResponse.json({ error: 'invalid' }, { status: 400 })
 
   try {
     if (parsed.data.op === 'plan') return NextResponse.json({ batches: await planHealthChecks() })
     return NextResponse.json({ outcomes: await checkConnections(parsed.data.ids) })
   } catch (error) {
-    console.error(`[live] the health ${parsed.data.op} failed`, error)
+    const { op } = parsed.data
+    reportServerTrouble('minute.failed', `[live] the health ${op} failed`, 'error', { lane: 'health', op }, { cause: error })
     return NextResponse.json({ error: 'unavailable' }, { status: 503 })
   }
 }

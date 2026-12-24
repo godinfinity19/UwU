@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { readLiveConfig } from './worker-config'
+import { readLiveConfig, requireVaultKey } from './worker-config'
 
 /** What the Worker's entry reads from its bindings before it admits a live socket. */
 
@@ -31,6 +31,18 @@ describe('readLiveConfig', () => {
   it('refuses a missing, short or malformed key', () => {
     for (const key of [undefined, '', base64(new Uint8Array(16)), 'not base64 at all!', 42]) {
       expect(readLiveConfig({ TOKEN_ENCRYPTION_KEY: key }, REQUEST)).toBeNull()
+    }
+  })
+})
+
+describe('requireVaultKey', () => {
+  it('hands over the vault key', () => {
+    expect(requireVaultKey({ TOKEN_ENCRYPTION_KEY: base64(KEY) })).toEqual(KEY)
+  })
+
+  it('stops the minute and the queue without one, saying which secret, so the error tracker is told', () => {
+    for (const env of [{}, { TOKEN_ENCRYPTION_KEY: base64(new Uint8Array(16)) }]) {
+      expect(() => requireVaultKey(env)).toThrow(/TOKEN_ENCRYPTION_KEY is missing or malformed/)
     }
   })
 })

@@ -1,0 +1,127 @@
+//! The files the program lays on a managed host at its first boot (`uwu-agent setup`), and what each of them counts on
+//! in the others: no systemd and no polkit runs here, so what is held is that they name the same things.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+
+use common::machine::Disk;
+use uwu_agent::{lay_host_files, Component};
+
+const AGENT: &str = "etc/systemd/system/uwu-agent.service";
+const INSTALL: &str = "etc/systemd/system/uwu-install@.service";
+const COMPONENT: &str = "etc/systemd/system/uwu-component@.service";
+const RULE: &str = "etc/polkit-1/rules.d/50-uwu-agent.rules";
+const USER: &str = "etc/sysusers.d/uwu-agent.conf";
+
+/// Every file under `dir`, by its path from there.
+fn files(dir: &Path, root: &Path, found: &mut BTreeMap<String, String>) {
+    for entry in fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+        let path = entry.unwrap_or_else(|e| panic!("{e}")).path();
+        if path.is_dir() {
+            files(&path, root, found);
+            continue;
+        }
+        let mode = fs::metadata(&path)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o644, "{}", path.display());
+        let name = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().into_owned();
+        found.insert(name, fs::read_to_string(&path).unwrap_or_else(|e| panic!("{e}")));
+    }
+}
+
+fn laid() -> BTreeMap<String, String> {
+    let disk = Disk::new();
+    // a first boot that was cut short begins again
+    for _ in 0..2 {
+        lay_host_files(&disk.home).unwrap_or_else(|e| panic!("{e}"));
+    }
+    let mut found = BTreeMap::new();
+    files(&disk.home, &disk.home, &mut found);
+    found
+}
+
+fn values<'t>(unit: &'t str, key: &str) -> Vec<&'t str> {
+    unit.lines()
+        .filter_map(|line| line.strip_prefix(key)?.strip_prefix('='))
+        .collect()
+}
+
+#[test]
+fn lays_the_units_the_rule_and_the_user_and_nothing_else() {
+    let laid = laid();
+    assert_eq!(laid.keys().collect::<Vec<_>>(), [RULE, AGENT, COMPONENT, INSTALL, USER]);
+    assert_eq!(laid[AGENT], include_str!("../deploy/uwu-agent.service"));
+}
+
+#[test]
+fn a_disk_that_takes_no_file_says_so() {
+    assert!(lay_host_files(Path::new("/dev/null")).is_err());
+}
+
+#[test]
+fn the_agent_runs_as_the_one_user_the_rule_knows_with_no_other_power() {
+    let laid = laid();
+    let agent = &laid[AGENT];
+    assert_eq!(values(agent, "User"), ["uwu-agent"]);
+    assert_eq!(values(agent, "Group"), ["uwu-agent"]);
+    assert!(laid[USER].contains("\nu uwu-agent "));
+    assert!(laid[RULE].contains(r#"subject.user !== "uwu-agent""#));
+    assert_eq!(values(agent, "CapabilityBoundingSet"), [""]);
+    assert_eq!(values(agent, "NoNewPrivileges"), ["yes"]);
+    // Docker's socket is Root's power, whoever holds it
+    for unit in [AGENT, INSTALL, COMPONENT] {
+        for key in [
+            "SupplementaryGroups",
+            "ReadWritePaths",
+            "BindPaths",
+            "AmbientCapabilities",
+        ] {
+            let given: Vec<&str> = values(&laid[unit], key).into_iter().filter(|v| !v.is_empty()).collect();
+            assert_eq!(given, Vec::<&str>::new(), "{unit} {key}");
+        }
+    }
+}
+
+#[test]
+fn root_s_one_shot_is_handed_what_the_agent_keeps_and_what_the_first_boot_left() {
+    let laid = laid();
+    let install = &laid[INSTALL];
+    assert_eq!(values(install, "ExecStart"), ["/usr/local/bin/uwu-agent install %i"]);
+    assert_eq!(
+        values(install, "LoadCredential"),
+        [
+            values(&laid[AGENT], "LoadCredential")[0],
+            "manifest:/var/lib/uwu-agent/handed/manifest",
+            "signature:/var/lib/uwu-agent/handed/signature",
+            "artifact:/var/lib/uwu-agent/handed/artifact",
+        ]
+    );
+    assert_eq!(values(install, "StateDirectory"), ["uwu-stacks"]);
+    assert_eq!(values(install, "StateDirectoryMode"), ["0755"]);
+}
+
+#[test]
+fn an_installed_component_runs_by_its_images_and_after_every_boot() {
+    let laid = laid();
+    let component = &laid[COMPONENT];
+    let stack = "/var/lib/uwu-stacks/%i.env";
+    assert_eq!(values(component, "ConditionPathExists"), [stack]);
+    let started = values(component, "ExecStart");
+    assert!(
+        started.len() == 1 && started[0].contains(&format!("--env-file {stack} ")),
+        "{started:?}"
+    );
+    let every: Vec<String> = Component::ALL
+        .map(|c| format!("uwu-component@{}.service", c.name()))
+        .to_vec();
+    assert_eq!(
+        values(&laid[AGENT], "Wants"),
+        ["network-online.target", &every.join(" ")]
+    );
+}

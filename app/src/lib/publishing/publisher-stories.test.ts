@@ -4,6 +4,7 @@ import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fa
 
 import type { ReachableAccount } from './accounts';
 import type { InFlight } from './publications';
+import type { Publish } from './publisher';
 
 /**
  * StoryX through the publisher's own interface: an in-memory Supabase records every row, and the engine's doors and
@@ -67,11 +68,13 @@ vi.mock('@/lib/meta/reels', async (importOriginal) => ({
   ...state.reels,
 }));
 
-const { advancePublication, cancelPublication, publishTo, startScheduled } = await import('./publisher');
+const { advancePublication, cancelPublication, publishFrom, startScheduled } = await import('./publisher');
 const { STORY_CHANNELS } = await import('./channels');
 const { STORY_PLATFORMS } = await import('@/lib/templates/content-repost/stories');
 
 const who = { orgId: ORG, userId: 'u-1' };
+/** One send, as a door makes it: off the run's own engine, under whatever lease that takes (none here, ADR-199). */
+const publishTo = (from: typeof who, ...sent: Parameters<Publish>) => publishFrom({ ...from, connectionId: CONN }, (publish) => publish(...sent));
 const reachable = (id: string, platform: ReachableAccount['platform'], externalId: string): ReachableAccount => ({
   id,
   platform,
@@ -184,6 +187,24 @@ describe('a stories run’s clip, published (StoryX)', () => {
     row!.updated_at = minutesFromNow(-5);
     await advancePublication(ORG, inFlight({ ...row! }), NOW);
     expect(publications()[0]).toMatchObject({ status: 'published', external_id: '1790' });
+  });
+
+  it('is published once when Meta’s answer to its publishing is lost', async () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await publishTo(who, instagramAccount, clip(), delivery(), NOW);
+    const [row] = publications();
+    row!.updated_at = minutesFromNow(-5);
+    state.reels.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'FINISHED', detail: null } });
+    state.reels.publishInstagramContainer.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'fetch failed' } });
+    await advancePublication(ORG, inFlight({ ...row! }), NOW);
+    expect(publications()[0]).toMatchObject({ status: 'processing', error: null });
+
+    publications()[0]!.updated_at = minutesFromNow(-5);
+    state.reels.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'PUBLISHED', detail: null } });
+    await advancePublication(ORG, inFlight({ ...publications()[0]! }), NOW);
+    expect(publications()[0]).toMatchObject({ status: 'published', permalink: null });
+    expect(state.reels.publishInstagramContainer).toHaveBeenCalledTimes(1);
+    log.mockRestore();
   });
 
   it('waits with the control plane when it is for later, on both platforms, and goes out at its time as a story', async () => {

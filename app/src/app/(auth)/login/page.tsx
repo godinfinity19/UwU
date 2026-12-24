@@ -8,6 +8,7 @@ import { googleSignInState } from '@/lib/auth/providers';
 import { signInErrorSaying } from '@/lib/auth/sign-in-errors';
 import { isSupabaseConfigured } from '@/lib/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { tellNotConfigured } from '@/lib/supabase/telling';
 import { dashboardUrl } from '@/lib/urls';
 
 export const metadata: Metadata = { title: 'Sign In — UwUMat9' };
@@ -34,7 +35,7 @@ export default async function LoginPage(props: { searchParams: Promise<{ next?: 
   const landing = landingPath(params.next);
   const notice = signInErrorSaying(params.error);
   // the visitor reads only that signing in is unavailable; what is missing is the operator's to read
-  if (!configured) console.error('[auth] sign-in is off: NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY were not set when the app was built.');
+  if (!configured) tellNotConfigured();
 
   if (configured) {
     const supabase = await createSupabaseServerClient();

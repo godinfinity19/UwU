@@ -1,0 +1,119 @@
+{
+  "about": "What the agent’s door answers with a 200 (ADR-206): each valid body is the door’s own bytes, each refused one is a body the agent refuses.",
+  "valid": [
+    {
+      "name": "held",
+      "body": "{\"v\":1,\"answer\":\"held\",\"generation\":3}"
+    },
+    {
+      "name": "later",
+      "body": "{\"v\":1,\"answer\":\"later\"}"
+    },
+    {
+      "name": "refused",
+      "body": "{\"v\":1,\"answer\":\"refused\"}"
+    },
+    {
+      "name": "release",
+      "body": "{\"v\":1,\"answer\":\"release\",\"generation\":3,\"manifest\":\"uwu-release 1\\nrelease 2026.12.24-1\\ntarget 6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\\ngeneration 3\\nsequence 7\\nexpires 1766303600000\\ndigest 07bd39787b8a1ab68d5db32aa0dd791d6dadf7f42a05f78245fff427633dff7b\\nsize 115\\nagent 0.1.0 -\\nrollback -\\ninstall engine\\nrestart engine\\n\",\"signature\":\"2a422003be0eebfee43dcbef97b6ede17192ae25fdefaa5b1e3dffb26069c46e0ae171409d436f11cdfa31d92f4a587140fc33c6ce119eedaad634f10f475e0f\",\"artifact\":\"uwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\n\"}"
+    }
+  ],
+  "refused": [
+    {
+      "name": "version-2",
+      "body": "{\"v\":2,\"answer\":\"refused\"}"
+    },
+    {
+      "name": "unknown-field",
+      "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"spent\"}"
+    },
+    {
+      "name": "another-answer",
+      "body": "{\"v\":1,\"answer\":\"maybe\"}"
+    },
+    {
+      "name": "held-without-generation",
+      "body": "{\"v\":1,\"answer\":\"held\"}"
+    },
+    {
+      "name": "held-under-null",
+      "body": "{\"v\":1,\"answer\":\"held\",\"generation\":null}"
+    },
+    {
+      "name": "held-under-generation-0",
+      "body": "{\"v\":1,\"answer\":\"held\",\"generation\":0}"
+    },
+    {
+      "name": "held-under-a-fraction",
+      "body": "{\"v\":1,\"answer\":\"held\",\"generation\":3.5}"
+    },
+    {
+      "name": "held-under-text",
+      "body": "{\"v\":1,\"answer\":\"held\",\"generation\":\"3\"}"
+    },
+    {
+      "name": "later-with-generation",
+      "body": "{\"v\":1,\"answer\":\"later\",\"generation\":3}"
+    },
+    {
+      "name": "refused-with-generation",
+      "body": "{\"v\":1,\"answer\":\"refused\",\"generation\":3}"
+    },
+    {
+      "name": "refused-with-null",
+      "body": "{\"v\":1,\"answer\":\"refused\",\"generation\":null}"
+    },
+    {
+      "name": "twice",
+      "body": "{\"v\":1,\"answer\":\"refused\",\"answer\":\"held\",\"generation\":3}"
+    },
+    {
+      "name": "trailing",
+      "body": "{\"v\":1,\"answer\":\"refused\"}{}"
+    },
+    {
+      "name": "a-list",
+      "body": "[{\"v\":1,\"answer\":\"refused\"}]"
+    },
+    {
+      "name": "not-json",
+      "body": "<!doctype html>"
+    },
+    {
+      "name": "empty",
+      "body": ""
+    },
+    {
+      "name": "release-without-signature",
+      "body": "{\"v\":1,\"answer\":\"release\",\"generation\":3,\"manifest\":\"uwu-release 1\\nrelease 2026.12.24-1\\ntarget 6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\\ngeneration 3\\nsequence 7\\nexpires 1766303600000\\ndigest 07bd39787b8a1ab68d5db32aa0dd791d6dadf7f42a05f78245fff427633dff7b\\nsize 115\\nagent 0.1.0 -\\nrollback -\\ninstall engine\\nrestart engine\\n\",\"artifact\":\"uwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\n\"}"
+    },
+    {
+      "name": "release-without-artifact",
+      "body": "{\"v\":1,\"answer\":\"release\",\"generation\":3,\"manifest\":\"uwu-release 1\\nrelease 2026.12.24-1\\ntarget 6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\\ngeneration 3\\nsequence 7\\nexpires 1766303600000\\ndigest 07bd39787b8a1ab68d5db32aa0dd791d6dadf7f42a05f78245fff427633dff7b\\nsize 115\\nagent 0.1.0 -\\nrollback -\\ninstall engine\\nrestart engine\\n\",\"signature\":\"2a422003be0eebfee43dcbef97b6ede17192ae25fdefaa5b1e3dffb26069c46e0ae171409d436f11cdfa31d92f4a587140fc33c6ce119eedaad634f10f475e0f\"}"
+    },
+    {
+      "name": "release-under-no-generation",
+      "body": "{\"v\":1,\"answer\":\"release\",\"manifest\":\"uwu-release 1\\nrelease 2026.12.24-1\\ntarget 6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\\ngeneration 3\\nsequence 7\\nexpires 1766303600000\\ndigest 07bd39787b8a1ab68d5db32aa0dd791d6dadf7f42a05f78245fff427633dff7b\\nsize 115\\nagent 0.1.0 -\\nrollback -\\ninstall engine\\nrestart engine\\n\",\"signature\":\"2a422003be0eebfee43dcbef97b6ede17192ae25fdefaa5b1e3dffb26069c46e0ae171409d436f11cdfa31d92f4a587140fc33c6ce119eedaad634f10f475e0f\",\"artifact\":\"uwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\n\"}"
+    },
+    {
+      "name": "release-with-a-short-signature",
+      "body": "{\"v\":1,\"answer\":\"release\",\"generation\":3,\"manifest\":\"uwu-release 1\\nrelease 2026.12.24-1\\ntarget 6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\\ngeneration 3\\nsequence 7\\nexpires 1766303600000\\ndigest 07bd39787b8a1ab68d5db32aa0dd791d6dadf7f42a05f78245fff427633dff7b\\nsize 115\\nagent 0.1.0 -\\nrollback -\\ninstall engine\\nrestart engine\\n\",\"signature\":\"422003be0eebfee43dcbef97b6ede17192ae25fdefaa5b1e3dffb26069c46e0ae171409d436f11cdfa31d92f4a587140fc33c6ce119eedaad634f10f475e0f\",\"artifact\":\"uwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\n\"}"
+    },
+    {
+      "name": "release-signed-in-capitals",
+      "body": "{\"v\":1,\"answer\":\"release\",\"generation\":3,\"manifest\":\"uwu-release 1\\nrelease 2026.12.24-1\\ntarget 6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\\ngeneration 3\\nsequence 7\\nexpires 1766303600000\\ndigest 07bd39787b8a1ab68d5db32aa0dd791d6dadf7f42a05f78245fff427633dff7b\\nsize 115\\nagent 0.1.0 -\\nrollback -\\ninstall engine\\nrestart engine\\n\",\"signature\":\"2A422003BE0EEBFEE43DCBEF97B6EDE17192AE25FDEFAA5B1E3DFFB26069C46E0AE171409D436F11CDFA31D92F4A587140FC33C6CE119EEDAAD634F10F475E0F\",\"artifact\":\"uwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\n\"}"
+    },
+    {
+      "name": "release-with-a-key-of-its-own",
+      "body": "{\"v\":1,\"answer\":\"release\",\"generation\":3,\"manifest\":\"uwu-release 1\\nrelease 2026.12.24-1\\ntarget 6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\\ngeneration 3\\nsequence 7\\nexpires 1766303600000\\ndigest 07bd39787b8a1ab68d5db32aa0dd791d6dadf7f42a05f78245fff427633dff7b\\nsize 115\\nagent 0.1.0 -\\nrollback -\\ninstall engine\\nrestart engine\\n\",\"signature\":\"2a422003be0eebfee43dcbef97b6ede17192ae25fdefaa5b1e3dffb26069c46e0ae171409d436f11cdfa31d92f4a587140fc33c6ce119eedaad634f10f475e0f\",\"artifact\":\"uwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\n\",\"signer\":\"3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c\"}"
+    },
+    {
+      "name": "release-longer-than-any-manifest",
+      "body": "{\"v\":1,\"answer\":\"release\",\"generation\":3,\"manifest\":\"uwu-release 1\\nrelease 2026.12.24-1\\ntarget 6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\\ngeneration 3\\nsequence 7\\nexpires 1766303600000\\ndigest 07bd39787b8a1ab68d5db32aa0dd791d6dadf7f42a05f78245fff427633dff7b\\nsize 115\\nagent 0.1.0 -\\nrollback -\\ninstall engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\nrestart engine\\n\",\"signature\":\"2a422003be0eebfee43dcbef97b6ede17192ae25fdefaa5b1e3dffb26069c46e0ae171409d436f11cdfa31d92f4a587140fc33c6ce119eedaad634f10f475e0f\",\"artifact\":\"uwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\n\"}"
+    },
+    {
+      "name": "release-longer-than-any-artifact",
+      "body": "{\"v\":1,\"answer\":\"release\",\"generation\":3,\"manifest\":\"uwu-release 1\\nrelease 2026.12.24-1\\ntarget 6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\\ngeneration 3\\nsequence 7\\nexpires 1766303600000\\ndigest 07bd39787b8a1ab68d5db32aa0dd791d6dadf7f42a05f78245fff427633dff7b\\nsize 115\\nagent 0.1.0 -\\nrollback -\\ninstall engine\\nrestart engine\\n\",\"signature\":\"2a422003be0eebfee43dcbef97b6ede17192ae25fdefaa5b1e3dffb26069c46e0ae171409d436f11cdfa31d92f4a587140fc33c6ce119eedaad634f10f475e0f\",\"artifact\":\"uwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\nuwu-stack 1\\nengine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\\n\"}"
+    }
+  ]
+}

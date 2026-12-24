@@ -8,6 +8,7 @@ import { forgotPasswordAction, type LoginState } from '../login/actions';
 import { Icon } from '@/components/ui/Icon';
 import { useMascot } from '@/components/uwu/useMascot';
 import { cn } from '@/lib/cn';
+import { keepTyped } from '@/lib/keep-typed';
 import { useT } from '@/lib/prefs';
 
 export function ForgotPasswordForm() {
@@ -35,7 +36,7 @@ export function ForgotPasswordForm() {
         <p className="mx-auto mt-1 max-w-[38ch] text-body leading-relaxed text-ink-600">{t('auth.forgot.lede')}</p>
       </div>
 
-      <form action={formAction} className="mt-5 flex flex-col gap-3.5">
+      <form ref={keepTyped} data-done={state?.ok} action={formAction} className="mt-5 flex flex-col gap-3.5">
         <AuthField label={t('auth.forgot.email')}>
           <input
             name="email"

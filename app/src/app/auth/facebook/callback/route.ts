@@ -3,7 +3,6 @@ import { cookies } from 'next/headers';
 import { session } from '@/app/(dashboard)/engines/access';
 import { isFailure } from '@/lib/action-result';
 import { isProduction, metaSettings } from '@/lib/env';
-import { platformLogLine } from '@/lib/publishing/platform-error';
 import { exchangeCode, listPages, mayPublish } from '@/lib/meta/login';
 import { keepMetaPage } from '@/lib/publishing/accounts';
 import {
@@ -17,6 +16,7 @@ import {
 } from '@/lib/publishing/meta-flow';
 import { sameState } from '@/lib/publishing/connect-state';
 import { seal, unseal } from '@/lib/publishing/sealed';
+import { tellSignInFailed } from '@/lib/publishing/telling';
 import { dashboardUrl } from '@/lib/urls';
 
 /**
@@ -24,7 +24,7 @@ import { dashboardUrl } from '@/lib/urls';
  * the dashboard sealed for this person in this organisation, once: the state's cookie is spent on arrival.
  * One Page they may publish on is connected at once; several wait, with the user token sealed for ten
  * minutes, on the Publishing page. Whatever happens, the person lands on that page with a plain word for it;
- * Meta's own lines go to the server's log.
+ * Meta's own are told to whoever runs the installation (`telling.ts`).
  */
 export const dynamic = 'force-dynamic';
 
@@ -57,12 +57,12 @@ export async function GET(request: Request): Promise<Response> {
 
   const user = await exchangeCode({ appId: settings.appId, appSecret: settings.appSecret, redirectUri: metaRedirectUri(), code });
   if (!user.ok) {
-    console.error(`[publishing] Meta's code was not exchanged: ${platformLogLine(user.error)}`);
+    tellSignInFailed('meta', 'exchanging the code', user.error);
     return landOn('failed');
   }
   const pages = await listPages({ token: user.value.token, appSecret: settings.appSecret });
   if (!pages.ok) {
-    console.error(`[publishing] Meta's Pages were not listed: ${platformLogLine(pages.error)}`);
+    tellSignInFailed('meta', 'listing the Pages', pages.error);
     return landOn('failed');
   }
 

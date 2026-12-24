@@ -7,8 +7,10 @@
  * Legacy tables from the clip-factory era (ideas, clips, posts, sources,
  * platform_accounts, settings, …) still exist in the database and are not
  * typed here on purpose: no code reads them any more (ADR-061; the code that
- * did lives on the `archive/reels-factory` branch). Dropping them is an owner
- * decision recorded in docs/OWNER_TASKS.md, not something a migration here does.
+ * did lives on the `archive/reels-factory` branch), except an account's
+ * erasure, which lets go of a clip's files before its rows (`ClipFileRow`,
+ * 0038). Dropping them is an owner decision recorded in docs/OWNER_TASKS.md,
+ * not something a migration here does.
  *
  * NOTE: row shapes are `type` aliases (not `interface`) on purpose — interfaces
  * are not assignable to `Record<string, unknown>`, which breaks supabase-js
@@ -21,8 +23,9 @@ export type MemberRoleName = 'owner' | 'admin' | 'member' | 'viewer'
 export type Profile = {
   id: string
   /** the user's DEFAULT org. Since 0013 this is a preference, not the tenancy
-      truth — `memberships` decides what a person may reach. */
-  org_id: string
+      truth — `memberships` decides what a person may reach. Null once that
+      organization is erased (0038). */
+  org_id: string | null
   user_id: string
   display_name: string | null
   /** the person's own custom identifier — unique, url-safe, lower-case (0013) */
@@ -54,6 +57,8 @@ export type Organization = {
   slug: string
   avatar_url: string | null
   created_by: string | null
+  /** the key of the request that made it, so that request asked again answers with it — see 0037 */
+  request_key: string | null
   created_at: string
   updated_at: string
 }
@@ -298,6 +303,13 @@ export type AutomationStep = 'start' | 'make' | 'write' | 'burn' | 'schedule' | 
  * listed video) or by a person's pasted link (it carries its install, its run and its own plan); its step, its runs,
  * its attempts, and when it moves next.
  */
+/** Where the automation watch stopped reading (migration 0032, W-216): one row. */
+export type AutomationWatchRow = {
+  id: number
+  last_id: string
+  moved_at: string
+}
+
 export type AutomationJobRow = {
   id: string
   org_id: string
@@ -339,6 +351,134 @@ export type ClipDraftRow = {
   sent_at: string | null
   created_at: string
   updated_at: string
+}
+
+/**
+ * One event of the record rights are folded from (0034, ADR-189): the server adds rows and never changes or erases
+ * one. `body` is the rest of the event, read again with the record's own schema (`lib/entitlements/store.ts`).
+ */
+export type GrantEventRow = {
+  id: number
+  key: string
+  org_id: string
+  grant_id: string
+  kind: 'granted' | 'changed' | 'revoked'
+  body: unknown
+  recorded_at: string
+}
+
+/**
+ * What an organization has installed under which grant (0052, W-222), written only through `product_install` and
+ * `product_uninstall`; a removed one keeps its row. `revision` is the organization's write that touched the row last,
+ * and the highest is the version of its installs.
+ */
+export type ProductInstallRow = {
+  id: string
+  org_id: string
+  product: string
+  grant_id: string
+  tier: string | null
+  units: number
+  revision: number
+  installed_at: string
+  removed_at: string | null
+}
+export type ProductInstallVerdict = 'installed' | 'stale' | 'ungranted' | 'taken'
+export type ProductUninstallVerdict = 'removed' | 'missing'
+
+/* ── the clip era's files (migration 0006), read only by an account's erasure (0038, PRD-61) ── */
+
+/** What an erasure reads of a clip: the files it kept in the private bucket `clips`, deleted before its rows. */
+export type ClipFileRow = {
+  id: string
+  org_id: string
+  /** the 9:16 file's key */
+  storage_path: string | null
+  /** its thumbnail's key */
+  thumb_storage_path: string | null
+}
+
+/** What becomes of one organization of an account when the account is erased (`erasure_plan`, 0038). */
+export type ErasureFate = 'erase' | 'held' | 'leave' | 'refuse'
+
+/* ── Rust Ops' journal (migration 0033, ADR-180): the server reads it, Rust Ops writes it through its doors ── */
+
+export type OpsAllocationRow = {
+  server_id: string
+  org_id: string
+  /** where the server stands between the company and its owner, and the revision each move adds one to (0039) */
+  stage: string
+  revision: number
+  generation: number
+  moved_at: string
+}
+
+export type OpsIntentRow = {
+  id: number
+  org_id: string
+  server_id: string
+  generation: number
+  /** a reinstall is a command of the handover back to the company, under one generation (0048) */
+  kind: 'create' | 'cancel' | 'reinstall'
+  attempt: number
+  outcome: 'reserved' | 'unknown' | 'accepted' | 'refused'
+  /** the provider's own id for the server, once an order was accepted */
+  provider_ref: string | null
+  holder: string
+  claim_version: number
+  leased_until: string
+  reserved_at: string
+  settled_at: string | null
+  /** of a reinstall nobody answered for, the platform administrator who looked at the server (0051) */
+  found_by: string | null
+}
+
+/** What the hosting door's receipt says of a command (`ops_dispatch_once`, migration 0035, ADR-190). */
+export type OpsDispatchVerdict = 'dispatch' | 'repeat' | 'stale' | 'unreserved'
+
+/** Whether a start of work on a managed server may go, and what its lease's end found (migration 0043, ADR-199). */
+export type OpsStartVerdict = 'open' | 'held' | 'unadopted'
+export type OpsStartEnd = 'closed' | 'missing'
+export type OpsStartKind = 'run' | 'publication' | 'change'
+
+/** What becomes of a host that brings its server's token (migration 0047, ADR-206); a generation comes with `enrolled` alone. */
+export type OpsAgentVerdict = 'enrolled' | 'later' | 'unknown' | 'spent' | 'ended' | 'expired' | 'stale' | 'reused'
+
+/** A start's lease: on its way until `expires_at`, and nobody's to know after it (`unknown_at` when its door said so) */
+export type OpsStartRow = {
+  id: string
+  server_id: string
+  org_id: string
+  generation: number
+  kind: OpsStartKind
+  opened_at: string
+  expires_at: string
+  unknown_at: string | null
+}
+
+/** What the product reports of its part of a server's handover (migration 0042), a person's word at its review (0045), and the journal's word for each (0043). */
+export type OpsFact = 'intake_frozen' | 'drained' | 'reviewed'
+export type OpsReportVerdict = 'written' | 'starting' | 'stale' | 'unadopted'
+/** What the journal says to a host's word on how a release ended — see 0053. */
+export type OpsReleaseReportVerdict = 'written' | 'settled' | 'unknown' | 'refused'
+export type OpsReviewVerdict = Exclude<OpsReportVerdict, 'starting'>
+/** The journal's word for an operator's on a step that failed, or on a reinstall nobody answered for (migration 0051, ADR-221) */
+export type OpsResumeVerdict = 'moved' | 'stale' | 'unadopted'
+export type OpsReinstallFoundVerdict = 'written' | 'settled' | 'stale' | 'unadopted'
+/** Whether what a server's owner takes away was verified, given up in writing, or is not there yet. */
+export type OpsExport = 'verified' | 'waived' | 'missing'
+
+/** One fact at one revision of a server; the last two are a drain's alone */
+export type OpsReportRow = {
+  server_id: string
+  org_id: string
+  revision: number
+  fact: OpsFact
+  unknown_effects: number | null
+  export: OpsExport | null
+  /** of a review, the platform administrator who looked (0045); null for the product's own facts */
+  reviewed_by: string | null
+  reported_at: string
 }
 
 /* ── exports of a person's own videos from Google (migration 0049) ─────────── */
@@ -415,16 +555,133 @@ export type Database = {
       channel_videos: Table<ChannelVideoRow>
       automations: Table<AutomationRow>
       automation_jobs: Table<AutomationJobRow>
+      automation_watch: Table<AutomationWatchRow>
       clip_drafts: Table<ClipDraftRow>
+      grant_events: Table<GrantEventRow>
+      product_installs: Table<ProductInstallRow>
+      ops_allocations: Table<OpsAllocationRow>
+      ops_intents: Table<OpsIntentRow>
+      ops_starts: Table<OpsStartRow>
+      ops_reports: Table<OpsReportRow>
+      clips: Table<ClipFileRow>
       portability_grants: Table<PortabilityGrantRow>
       portability_exports: Table<PortabilityExportRow>
     }
     Views: Record<string, never>
     Functions: {
-      /** creates the org and its owner membership — see 0013 §11 */
+      /** creates the org and its owner membership — see 0013 §11 — once for each request key — see 0037 */
       provision_org: {
-        Args: { p_name: string; p_slug: string; p_owner: string }
+        Args: { p_name: string; p_slug: string; p_owner: string; p_request_key?: string }
         Returns: string
+      }
+      /** the hosting door's receipt for one of Rust Ops' commands, added before the provider is called — see 0035 */
+      ops_dispatch_once: {
+        Args: { p_server: string; p_generation: number; p_kind: OpsIntentRow['kind']; p_attempt: number }
+        Returns: { verdict: OpsDispatchVerdict; intent_id: number | null; org_id: string | null }[]
+      }
+      /** a start of work on a managed server, allowed under its door's own ticket or held — see 0043 */
+      ops_start_open: {
+        Args: { p_ticket: string; p_server: string; p_org: string; p_kind: OpsStartKind }
+        Returns: OpsStartVerdict
+      }
+      /** that start's lease let go once it is known what came of it, or kept as unknown — see 0043 */
+      ops_start_close: {
+        Args: { p_ticket: string; p_org: string; p_outcome: 'settled' | 'unknown' }
+        Returns: OpsStartEnd
+      }
+      /** a fact of the product's part of a handover, at the revision its server was read at — see 0044 */
+      ops_report: {
+        Args: {
+          p_server: string
+          p_org: string
+          p_seen: number
+          p_fact: Exclude<OpsFact, 'reviewed'>
+          p_unknown: number | null
+          p_export: OpsExport | null
+        }
+        Returns: OpsReportVerdict
+      }
+      /** a person's word that ends a drain's review, letting go of the posts they looked at — see 0045 */
+      ops_review: {
+        Args: { p_server: string; p_org: string; p_seen: number; p_by: string; p_starts: string[] }
+        Returns: OpsReviewVerdict
+      }
+      /** an operator who looked sends a failed step on, its host waited for a day more — see 0051 */
+      ops_resume: {
+        Args: { p_server: string; p_org: string; p_seen: number; p_by: string }
+        Returns: OpsResumeVerdict
+      }
+      /** what an operator found of a reinstall nobody answered for — see 0051 */
+      ops_reinstall_found: {
+        Args: { p_server: string; p_org: string; p_seen: number; p_by: string; p_taken: boolean }
+        Returns: OpsReinstallFoundVerdict
+      }
+      /** a one-use token for the next host of a server, said this once, or why there is none — see 0047 */
+      ops_agent_open: {
+        Args: { p_server: string; p_generation: number; p_minutes: number }
+        Returns: { verdict: 'opened' | 'stale' | 'held' | 'unadopted'; token: string | null }[]
+      }
+      /** the host that brings a server's token let in by its public key, both in hex, or why not — see 0047 */
+      ops_agent_enroll: {
+        Args: { p_server: string; p_token: string; p_key: string }
+        Returns: { verdict: OpsAgentVerdict; generation: number | null }[]
+      }
+      /** the server a host's public key speaks for and its generation now, or no row — see 0047 */
+      ops_agent_standing: {
+        Args: { p_key: string }
+        Returns: { server_id: string; generation: number }[]
+      }
+      /** the servers whose token ran out with no host let in, each named once — see 0047 */
+      ops_agents_unclaimed: {
+        Args: Record<string, never>
+        Returns: { server_id: string; org_id: string; generation: number }[]
+      }
+      /** a host's generation and the newest release waiting for it, whole or null; no row for a key not in — see 0053 */
+      ops_release_newest: {
+        Args: { p_key: string }
+        Returns: { generation: number; manifest: string | null; signature: string | null; artifact: string | null }[]
+      }
+      /** how a release ended, in the word of the host that is in — see 0053 */
+      ops_release_report: {
+        Args: { p_key: string; p_sequence: number; p_ended: 'healthy' | 'rolled_back' | 'stuck' }
+        Returns: { verdict: OpsReleaseReportVerdict; generation: number | null }[]
+      }
+      /** one product installed under a grant, while the installs are at the version it was decided from — see 0052 */
+      product_install: {
+        Args: {
+          p_install: string
+          p_org: string
+          p_seen: number
+          p_product: string
+          p_grant: string
+          p_tier: string | null
+          p_units: number
+        }
+        Returns: ProductInstallVerdict
+      }
+      /** an install removed, its row kept and its units given back — see 0052 */
+      product_uninstall: {
+        Args: { p_org: string; p_install: string }
+        Returns: ProductUninstallVerdict
+      }
+      /** what becomes of each organization of an account when it is erased, and what goes first with it — see 0038 */
+      erasure_plan: {
+        Args: { p_account: string }
+        Returns: {
+          org_id: string
+          name: string
+          fate: ErasureFate
+          publishing: number | null
+          engines: number | null
+          clip_files: number | null
+          servers: number | null
+          export_grants: number | null
+        }[]
+      }
+      /** the account's organizations erased as the confirmed plan says, in one transaction — see 0038 */
+      erase_account: {
+        Args: { p_account: string; p_erase: string[] }
+        Returns: { erased: string[]; left: string[] }
       }
     }
     Enums: Record<string, never>

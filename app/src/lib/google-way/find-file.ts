@@ -43,10 +43,10 @@ async function listAt(address: string): Promise<readonly ArchiveEntry[] | 'damag
     const listing = await listArchive(await openFarArchive(address));
     if (listing.ok) return listing.entries;
     // the word alone: its cause may hold the address
-    console.error(`[google-way] an archive of an export was refused: ${listing.error.problem}`);
+    console.warn(`[google-way] an archive of an export was refused: ${listing.error.problem}`);
     return listing.error.problem === 'unreadable' ? 'unreadable' : 'damaged';
   } catch (error) {
-    console.error(`[google-way] an archive of an export could not be opened: ${error instanceof Error ? error.message : 'unknown'}`);
+    console.warn(`[google-way] an archive of an export could not be opened: ${error instanceof Error ? error.message : 'unknown'}`);
     return 'unreadable';
   }
 }

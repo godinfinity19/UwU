@@ -3,7 +3,7 @@ import type * as ReactModule from 'react';
 
 import { fail, ok } from '@/lib/action-result';
 
-import { READ_LIMIT_MS } from '../clips-poll';
+import { READ_LIMIT_MS } from '../follow-reads';
 
 import { READ_EVERY_MS, useGoogleWay } from './use-google-way';
 

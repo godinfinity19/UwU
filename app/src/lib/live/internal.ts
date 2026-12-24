@@ -16,6 +16,8 @@ export const INTERNAL_HEALTH_PATH = '/api/internal/health'
 export const INTERNAL_PUBLISHING_PATH = '/api/internal/publishing'
 /** full automation's half of the minute (ADR-139): sources looked at, new videos given jobs, and each due job moved */
 export const INTERNAL_AUTOMATION_PATH = '/api/internal/automation'
+/** the product's part of a server's handover (ADR-199): the intake of a server being handed over reported frozen */
+export const INTERNAL_HANDOVER_PATH = '/api/internal/handover'
 
 const INFO = 'uwumat9 internal calls v1'
 
@@ -32,6 +34,16 @@ export async function internalToken(secret: Uint8Array): Promise<string> {
 /** Whether a request carries the internal token. */
 export async function isInternalCall(request: Request, secret: Uint8Array): Promise<boolean> {
   return sameText(request.headers.get('authorization') ?? '', `Bearer ${await internalToken(secret)}`)
+}
+
+/** An internal call's body, null when it is not JSON: the route's own schema refuses it. */
+export async function internalBody(request: Request): Promise<unknown> {
+  try {
+    return await request.json()
+  } catch {
+    // the caller's schema refuses null, so what was not JSON is answered 400 there
+    return null
+  }
 }
 
 /**

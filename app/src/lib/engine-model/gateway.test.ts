@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EditorAsk, EditorError, EditorModel } from '@/lib/editor/port';
 import { editorFail, editorOk } from '@/lib/editor/port';
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
+import { fakeRooms } from '@/test/fake-rooms';
 import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabase';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -13,6 +14,14 @@ const NOW = Date.UTC(2026, 11, 15, 14, 0, 0);
 type Scripted = EditorModel & { readonly asks: EditorAsk[] };
 const state: { db: FakeDatabase; model: Scripted | null } = { db: fakeDatabase(), model: null };
 
+const { told, worker } = vi.hoisted(() => ({ told: [] as unknown[][], worker: { env: null as Record<string, unknown> | null } }));
+vi.mock('@opennextjs/cloudflare', () => ({
+  getCloudflareContext: () => {
+    if (!worker.env) throw new Error('not running on a Worker');
+    return { env: worker.env };
+  },
+}));
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => told.push(args) }));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/crypto/encryption', () => ({
   encryptSecret: (plain: string) => `sealed(${plain})`,
@@ -25,7 +34,7 @@ vi.mock('@/lib/crypto/encryption', () => ({
 vi.mock('@/lib/editor/router', () => ({ editorFor: async () => state.model, editorReady: () => state.model !== null }));
 vi.mock('@/lib/urls', () => ({ dashboardUrl: () => 'https://dashboard.example.com' }));
 
-const { answerModelAsk, callerAddress, withinKnocks } = await import('./gateway');
+const { answerModelAsk, withinKnocks } = await import('./gateway');
 const { SOUND_MAX_BYTES } = await import('./answer');
 type GatewayAnswer = Awaited<ReturnType<typeof answerModelAsk>>;
 /** The JSON an answer carries: every hook is answered in JSON. */
@@ -74,6 +83,7 @@ function form(fields: { pass?: string; shape?: string; craft?: string; lines?: s
 }
 
 beforeEach(() => {
+  worker.env = null;
   _clearRateLimits();
   state.db = fakeDatabase();
   state.db.tables.engine_connections = [
@@ -142,21 +152,16 @@ describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
   it('says the seat is empty, or that the writer did not answer, and never hands a line nobody wrote', async () => {
     state.model = null;
     expect(await answerModelAsk(form(), NOW)).toEqual({ status: 503, body: { refused: 'seat' } });
+    told.length = 0;
     state.model = scripted([{ kind: 'unauthorized', detail: 'API key not valid' }]);
     expect(await answerModelAsk(form(), NOW)).toEqual({ status: 502, body: { refused: 'model' } });
+    expect(told).toEqual([['writer.refused', expect.stringContaining('unauthorized: API key not valid'), 'error', { kind: 'unauthorized' }]]);
   });
 
   it('keeps every address to its knocks, whatever it carries, and counts another address apart', async () => {
     for (let knock = 0; knock < 30; knock += 1) expect(await withinKnocks('203.0.113.7')).toBe(true);
     expect(await withinKnocks('203.0.113.7')).toBe(false);
     expect(await withinKnocks('198.51.100.9')).toBe(true);
-  });
-
-  it('reads the caller\'s address as Cloudflare writes it, else the last hop Cloudflare appended, else as local', () => {
-    expect(callerAddress(new Headers({ 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '10.0.0.1, 198.51.100.9' }))).toBe('203.0.113.7');
-    expect(callerAddress(new Headers({ 'x-forwarded-for': '10.0.0.1, 198.51.100.9' }))).toBe('198.51.100.9');
-    expect(callerAddress(new Headers({ 'x-forwarded-for': ' ' }))).toBe('local');
-    expect(callerAddress(new Headers())).toBe('local');
   });
 
   it('keeps every run\'s pass to its allowance', async () => {
@@ -166,6 +171,24 @@ describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
     for (let ask = 0; ask < 20; ask += 1) expect((await answerModelAsk(form({ pass: sealed }), NOW)).status).toBe(503);
     expect(await answerModelAsk(form({ pass: sealed }), NOW)).toEqual({ status: 429, body: { refused: 'allowance' } });
     expect((await answerModelAsk(form(), NOW)).status).toBe(503);
+  });
+
+  it('keeps a run and its organisation to one count across the isolates their requests reach (W-183)', async () => {
+    worker.env = { LIVE_ROOM: fakeRooms().binding };
+    state.model = null;
+    /** One ask on an isolate that has counted nothing yet. */
+    const elsewhere = async (sealed: string): Promise<number> => {
+      _clearRateLimits();
+      return (await answerModelAsk(form({ pass: sealed }), NOW)).status;
+    };
+    const runs = [1, 2, 3, 4].map(() => sealPass(ORG, CONN, NOW));
+    for (const sealed of runs.slice(0, 3)) {
+      for (let ask = 0; ask < 20; ask += 1) expect(await elsewhere(sealed)).toBe(503);
+    }
+    // the first run has asked its twenty, and the organisation's sixty are spent for a fourth run too
+    expect(await elsewhere(runs[0] ?? '')).toBe(429);
+    expect(await elsewhere(runs[3] ?? '')).toBe(429);
+    expect(await elsewhere(sealPass(OTHER_ORG, '44444444-4444-4444-8444-444444444444', NOW))).toBe(503);
   });
 
   it('hears a long video’s chunks under allowances of their own, which leave the hooks theirs (ADR-173)', async () => {

@@ -10,6 +10,7 @@ import { challengeOf, CONNECT_COOKIE_TTL_MS, connectStateSchema, newState, newVe
 import { platformLogLine } from '@/lib/publishing/platform-error';
 import { seal, unseal } from '@/lib/publishing/sealed';
 import { signInRedirectUri } from '@/lib/publishing/sign-in';
+import { tellSignInFailed } from '@/lib/publishing/telling';
 import { isDoorOpenFor } from '@/lib/templates/content-repost/door-trials';
 import { CHANNEL_ID } from '@/lib/youtube/ids';
 
@@ -67,7 +68,7 @@ export async function finishExportConsent(input: { readonly url: URL; readonly s
 
   const exchanged = await exchangePortabilityCode({ app, redirectUri: signInRedirectUri('youtube'), code, verifier, nowMs: input.nowMs });
   if (!exchanged.ok) {
-    console.error(`[google-way] exchanging the consent’s code: ${platformLogLine(exchanged.error)}`);
+    tellSignInFailed('youtube', 'exchanging the code of an export’s consent', exchanged.error);
     return { outcome: exchanged.error.kind === 'permission' ? 'scope' : 'failed', videoRowId };
   }
   const kept = await keepGrant(expected.orgId, { channelId, personId: expected.userId, tokens: exchanged.value });
@@ -82,6 +83,6 @@ export async function leaveExport(orgId: string, channelId: string): Promise<tru
   const removed = await removeGrant(orgId, channelId);
   if ('key' in removed) return removed;
   const revoked = await revokePortabilityGrant(removed.refreshToken);
-  if (!revoked.ok) console.error(`[google-way] a grant was not revoked at Google: ${platformLogLine(revoked.error)}`);
+  if (!revoked.ok) console.warn(`[google-way] a grant was not revoked at Google: ${platformLogLine(revoked.error)}`);
   return true;
 }

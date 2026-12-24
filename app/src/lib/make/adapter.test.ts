@@ -306,6 +306,15 @@ describe('getWorkflow', () => {
   })
 })
 
+describe('isIdle', () => {
+  it('says it cannot tell, and asks Make nothing', async () => {
+    respond(() => json({}))
+    const res = await engine.isIdle()
+    expect(!res.ok && res.error.kind).toBe('unsupported')
+    expect(calls).toHaveLength(0)
+  })
+})
+
 describe('installWorkflow / activation / removal', () => {
   const blueprint = { flow: [{ id: 1, module: 'gateway:CustomWebHook' }], metadata: {} }
 

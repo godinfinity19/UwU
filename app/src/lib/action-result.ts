@@ -51,6 +51,6 @@ export function saveFailed(error: { readonly message: string }): Failure {
  * (CLAUDE.md, `/platform`).
  */
 export function readFailed(action: string, table: string, error: { readonly code?: string; readonly message: string }): Failure {
-  console.error(`[${action}] wrote nothing: reading ${table} failed:`, error.code ?? '', error.message);
+  console.warn(`[${action}] wrote nothing: reading ${table} failed:`, error.code ?? '', error.message);
   return fail('err.unexpected');
 }

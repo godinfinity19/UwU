@@ -7,21 +7,30 @@ import { ButtonLink } from '@/components/ui/Button';
 import { Callout } from '@/components/ui/Callout';
 import { Icon } from '@/components/ui/Icon';
 
+import type { RightsShown } from './rights';
+import { RightsSection } from './rights-section';
+
 const PLANS = ['starter', 'business', 'scale'] as const;
 
 /**
  * Billing is not live: no plan is sold, no card is taken, nothing is metered.
  * The page says so first, then shows the planned ladder locked (ADR-058) so a
  * customer can see where the product is going without being asked to pay for
- * something that does not exist yet.
+ * something that does not exist yet. An organization that was granted something
+ * sees what it holds above that (W-222 (h)); one that was not sees no trace of it.
  */
-export function BillingView() {
+export function BillingView({ rights }: { rights: RightsShown }) {
   const t = useT();
   return (
     <RevealGroup className="flex flex-col gap-5">
       <RevealItem>
         <PageHeader title={t('bill.title')} lede={t('bill.lede')} />
       </RevealItem>
+      {rights === null ? null : (
+        <RevealItem>
+          <RightsSection rights={rights} />
+        </RevealItem>
+      )}
       <RevealItem>
         <Callout icon="check-circle" tone="ok" title={t('bill.free')}>
           {t('bill.notice')}

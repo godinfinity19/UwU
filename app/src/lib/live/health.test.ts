@@ -27,9 +27,11 @@ const state = vi.hoisted(() => ({
   refused: new Set<string>(),
   published: [] as Array<{ orgId: string; topic: string }>,
   probe: null as unknown as ReturnType<typeof vi.fn>,
+  told: [] as unknown[][],
 }))
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }))
 vi.mock('@/lib/crypto/encryption', () => ({ decryptSecret: (sealed: string) => sealed.replace(/^sealed\((.*)\)$/, '$1') }))
 vi.mock('@/lib/net/safe-url', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/net/safe-url')>()),
@@ -72,6 +74,7 @@ beforeEach(() => {
   state.probes = new Map()
   state.refused = new Set()
   state.published = []
+  state.told = []
   state.probe = vi.fn(async ({ baseUrl }: { baseUrl: string }) => state.probes.get(baseUrl) ?? up())
 })
 
@@ -127,6 +130,15 @@ describe('checkConnections', () => {
       ['id', 'eq', DOWN],
     ])
     expect(state.published).toEqual([{ orgId: OTHER_ORG, topic: 'connections' }])
+    expect(state.told).toEqual([['engine.stopped', expect.stringContaining(DOWN), 'warning', { engine: 'n8n', kind: 'unreachable' }]])
+  })
+
+  it('tells of an engine once, when it stops: not again while it is down, nor when only the reason changes', async () => {
+    state.db.tables.engine_connections = [connection(DOWN, { status: 'error', last_error: '{"kind":"unauthorized"}' })]
+    state.probes.set(connection(DOWN).base_url as string, down)
+
+    await expect(checkConnections([DOWN])).resolves.toEqual([{ id: DOWN, result: 'changed' }])
+    expect(state.told).toEqual([])
   })
 
   it('records an engine that came back, and a changed number of workflows', async () => {
@@ -146,6 +158,7 @@ describe('checkConnections', () => {
       expect.objectContaining({ status: 'connected', last_error: null, workflow_count: 3 }),
       expect.objectContaining({ status: 'connected', workflow_count: 7 }),
     ])
+    expect(state.told).toEqual([])
   })
 
   it('sends no key to an address that no longer passes the network check, and records why', async () => {
@@ -177,13 +190,13 @@ describe('checkConnections', () => {
     expect(state.probe).not.toHaveBeenCalled()
   })
 
-  it('keeps checking the rest of the batch when one write fails, and says which', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  it('keeps checking the rest of the batch when one write fails, and tells of the one', async () => {
     state.db.tables.engine_connections = [connection(DOWN), connection(UP)]
     state.probes.set(connection(DOWN).base_url as string, down)
     state.probes.set(connection(UP).base_url as string, up(9))
+    const refused = new Error('write refused')
     state.db.beforeWrite = (query) => {
-      if (query.filters.some(([column, , value]) => column === 'id' && value === DOWN)) throw new Error('write refused')
+      if (query.filters.some(([column, , value]) => column === 'id' && value === DOWN)) throw refused
     }
 
     const outcomes = await checkConnections([DOWN, UP])
@@ -193,7 +206,6 @@ describe('checkConnections', () => {
       { id: UP, result: 'changed' },
     ])
     expect(state.published).toEqual([{ orgId: ORG, topic: 'connections' }])
-    expect(logged).toHaveBeenCalled()
-    logged.mockRestore()
+    expect(state.told).toEqual([['minute.failed', expect.stringContaining(DOWN), 'error', { lane: 'health', op: 'one' }, { cause: refused }]])
   })
 })

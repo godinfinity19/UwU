@@ -1,0 +1,60 @@
+# Rust Ops issues one release (W-221): what the managed server %i is to run from now on, read from
+# /etc/uwu-ops/stacks/%i (a `uwu-stack 1` document, `runtime/agent/src/stack.rs`), signed, and kept in the journal for its
+# host to take. A person starts it, `systemctl start uwu-release@<the server's id>`, on the company's own host. Installed as
+# /etc/systemd/system/uwu-release@.service beside uwu-ops.service, whose settings file and password it shares.
+#
+# The release key is a key of its own: whoever holds it can run any image on every managed server. It is encrypted by
+# systemd-creds in /etc/credstore.encrypted/release-key and decrypted for this one-shot alone, never for the runner,
+# whose key signs commands. Its public half (`uwu-ops public-key`) is the product's OPS_RELEASE_KEY.
+
+[Unit]
+Description=UwUMat9 Rust Ops issues a release for %i
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# a run that did not get through leaves a number nobody uses; a person reads why and starts it again
+Type=oneshot
+ExecStart=/usr/local/bin/uwu-ops release %i
+EnvironmentFile=/etc/uwu-ops/uwu-ops.env
+LoadCredential=stack:/etc/uwu-ops/stacks/%i
+LoadCredentialEncrypted=release-key
+LoadCredentialEncrypted=journal-password
+TimeoutStartSec=2min
+
+# a user of its own, made at each start: no capability, no new privilege, nothing on disk it may write
+DynamicUser=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+# the journal alone (TCP, or a Unix socket on this host); nothing link-local, so no metadata service
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=link-local multicast
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# no core file could hold the key; one connection and one runtime fit well inside this
+LimitCORE=0
+MemoryMax=256M
+TasksMax=32

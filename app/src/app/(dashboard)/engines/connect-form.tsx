@@ -1,9 +1,7 @@
 'use client';
 
-import { useActionState, useEffect, useState } from 'react';
-import { useFormStatus } from 'react-dom';
+import { useState } from 'react';
 
-import type { ActionState } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
 import { ENGINE_ORDER, ENGINE_REGISTRY, isBuiltEngine, type BuiltEngineId } from '@/lib/engines/registry';
 import { MAKE_ZONES, makeZoneUrl } from '@/lib/make/zones';
@@ -15,6 +13,7 @@ import { Field, inputClass, Modal } from '@/components/ui/Modal';
 import { SpringSelect } from '@/components/ui/SpringSelect';
 
 import { connectEngine } from './actions';
+import { useEngineForm } from './use-engine-form';
 
 /** The engines a person can connect today, in registry order. */
 export const CONNECTABLE: readonly BuiltEngineId[] = ENGINE_ORDER.filter(isBuiltEngine);
@@ -58,25 +57,18 @@ export function ConnectEngineForm({
   onClose: () => void;
 }) {
   const t = useT();
-  const { toast, retry } = useWorkspace();
-  const [state, action] = useActionState<ActionState, FormData>(connectEngine, null);
+  const { toast } = useWorkspace();
   const [engine, setEngine] = useState<BuiltEngineId>(initial);
   const name = ENGINE_REGISTRY[engine].name;
 
-  useEffect(() => {
-    if (!state) return;
-    toast(state.ok ? 'ok' : 'bad', t(state.key, state.params));
-    if (state.ok) {
-      retry();
-      onClose();
-    }
-    // reason: react to a new server answer only — toast/retry/onClose/t are stable callbacks
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state]);
+  const { answer, trying, submit } = useEngineForm(connectEngine, {
+    onAnswer: (said) => toast(said.ok ? 'ok' : 'bad', t(said.key, said.params)),
+    onClose,
+  });
 
   return (
     <Modal open={open} onClose={onClose} title={choosable ? t('action.connectEngine') : t('eng.form.title', { name })} width={520}>
-      <form action={action} className="flex flex-col gap-4" autoComplete="off">
+      <form onSubmit={submit} className="flex flex-col gap-4" autoComplete="off">
         {choosable && CONNECTABLE.length > 1 ? (
           <EngineChoice value={engine} onChange={setEngine} />
         ) : (
@@ -90,9 +82,9 @@ export function ConnectEngineForm({
           <input name="api_key" type="password" required autoComplete="new-password" dir="ltr" className={inputClass} />
         </Field>
 
-        {state && !state.ok ? (
+        {answer && !answer.ok ? (
           <p role="alert" className="rounded-in border border-critical-line bg-critical-wash/70 px-3 py-2 text-xs text-critical-ink">
-            {t(state.key, state.params)}
+            {t(answer.key, answer.params)}
           </p>
         ) : null}
 
@@ -100,7 +92,9 @@ export function ConnectEngineForm({
           <Button variant="ghost" onClick={onClose}>
             {t('action.cancel')}
           </Button>
-          <Submit label={t('eng.form.submit')} />
+          <Button type="submit" variant="solid" icon="link" disabled={trying}>
+            {trying ? t('action.working') : t('eng.form.submit')}
+          </Button>
         </div>
       </form>
     </Modal>
@@ -145,15 +139,5 @@ function AddressField({ engine }: { engine: BuiltEngineId }) {
         <SpringSelect name="base_url" defaultValue={makeZoneUrl(MAKE_ZONES[0])} dir="ltr" options={MAKE_ZONES.map((zone) => ({ value: makeZoneUrl(zone), label: zone }))} />
       )}
     </Field>
-  );
-}
-
-function Submit({ label }: { label: string }) {
-  const t = useT();
-  const { pending } = useFormStatus();
-  return (
-    <Button type="submit" variant="solid" icon="link" disabled={pending}>
-      {pending ? t('action.working') : label}
-    </Button>
   );
 }

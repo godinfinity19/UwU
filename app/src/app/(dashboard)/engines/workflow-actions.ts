@@ -1,10 +1,11 @@
 'use server';
 
-import { fail, isFailure, succeed, type ActionResult, type Failure } from '@/lib/action-result';
-import { isEngineWorkflowId, type EngineError, type EngineWorkflowGraph, type EngineWorkflowSummary } from '@/lib/engines';
+import { fail, isFailure, ok, succeed, type ActionResult, type Failure } from '@/lib/action-result';
+import { isEngineWorkflowId, tookNothing, type EngineError, type EngineWorkflowGraph, type EngineWorkflowSummary } from '@/lib/engines';
 import { engineErrorMessage } from '@/lib/engines/errors';
 import { isBuiltEngine, type BuiltEngineId, type EngineId } from '@/lib/engines/registry';
 import type { MessageKey } from '@/lib/messages';
+import { startFenced } from '@/lib/ops/start-fence';
 
 import { engineFailure, reachConnection, session } from './access';
 
@@ -13,7 +14,8 @@ import { engineFailure, reachConnection, session } from './access';
  *
  * Read live with the stored key and never stored (ADR-069): what the page shows
  * is what the engine said at `readAt`. Switching one on or off is the engine's
- * job; these actions only ask, and answer with what the engine said.
+ * job; these only ask, and answer with what the engine said. A page asks the two
+ * reads through their routes (`workflow-reads.ts`), never as actions (ADR-169).
  */
 
 const WORKFLOW_LIST_LIMIT = 50;
@@ -40,13 +42,11 @@ const VIEW_REFUSED: Record<BuiltEngineId, MessageKey> = {
   make: 'wf.view.err.forbidden.make',
 };
 
-export type EngineWorkflowsAnswer =
-  | { readonly ok: true; readonly workflows: readonly EngineWorkflowSummary[]; readonly readAt: string }
-  | Failure;
+export type EngineWorkflowList = { readonly workflows: readonly EngineWorkflowSummary[]; readonly readAt: string };
+export type EngineWorkflowsAnswer = ActionResult<EngineWorkflowList>;
 
-export type EngineWorkflowViewAnswer =
-  | { readonly ok: true; readonly graph: EngineWorkflowGraph; readonly readAt: string }
-  | Failure;
+export type EngineWorkflowView = { readonly graph: EngineWorkflowGraph; readonly readAt: string };
+export type EngineWorkflowViewAnswer = ActionResult<EngineWorkflowView>;
 
 /** The engine's workflows, now. Any member may look: a viewer "reads everything" (`lib/org/types.ts`). */
 export async function listEngineWorkflows(connectionId: string): Promise<EngineWorkflowsAnswer> {
@@ -58,7 +58,7 @@ export async function listEngineWorkflows(connectionId: string): Promise<EngineW
 
   const res = await reached.adapter.listWorkflows(reached.creds, { limit: WORKFLOW_LIST_LIMIT });
   if (!res.ok) return engineFailure(res.error);
-  return { ok: true, workflows: res.value, readAt: new Date().toISOString() };
+  return ok({ workflows: res.value, readAt: new Date().toISOString() });
 }
 
 /**
@@ -76,7 +76,7 @@ export async function viewEngineWorkflow(connectionId: string, workflowId: strin
   if (isFailure(reached)) return reached;
 
   const res = await reached.adapter.getWorkflow(reached.creds, workflowId);
-  if (res.ok) return { ok: true, graph: res.value, readAt: new Date().toISOString() };
+  if (res.ok) return ok({ graph: res.value, readAt: new Date().toISOString() });
   return refusedView(reached.adapter.engine, res.error);
 }
 
@@ -97,12 +97,15 @@ export async function setEngineWorkflowActive(connectionId: string, workflowId: 
   const reached = await reachConnection(s, connectionId);
   if (isFailure(reached)) return reached;
 
-  const res = await reached.adapter.setWorkflowActive(reached.creds, workflowId, active);
-  if (res.ok) return succeed(active ? 'wf.engine.activated' : 'wf.engine.deactivated');
+  return startFenced<ActionResult>({ orgId: s.orgId, connectionId: reached.row.id, kind: 'change' }, async () => {
+    const res = await reached.adapter.setWorkflowActive(reached.creds, workflowId, active);
+    if (res.ok) return { answer: succeed(active ? 'wf.engine.activated' : 'wf.engine.deactivated'), known: true };
+    return { answer: switchRefused(reached.adapter.engine, res.error), known: tookNothing(res.error) };
+  });
+}
 
-  const engine = reached.adapter.engine;
-  if (res.error.kind === 'forbidden' && isBuiltEngine(engine)) {
-    return fail(SWITCH_REFUSED[engine], engineErrorMessage(res.error).params);
-  }
-  return engineFailure(res.error);
+/** Why the engine did not switch: a key that may not, in that engine's words for getting one that may, or its error. */
+function switchRefused(engine: EngineId, error: EngineError): Failure {
+  if (error.kind === 'forbidden' && isBuiltEngine(engine)) return fail(SWITCH_REFUSED[engine], engineErrorMessage(error).params);
+  return engineFailure(error);
 }

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
 import { decryptSecret } from '@/lib/crypto/encryption';
 import type { EngineError } from '@/lib/engines';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { readRunProgress } from '@/lib/progress/schema';
 import { hasRunWorkflow, type Door } from '@/lib/templates/content-repost/engine';
 import { burnsOf, type Burns } from '@/lib/templates/content-repost/hooks';
@@ -96,15 +97,34 @@ export async function findBurns(s: Session, run: Pick<WorkflowRunRow, 'id' | 'co
   return burnsOf(data ?? [], run.id);
 }
 
+/** The most runs of one video read before a start: a row can say "running" after its run is gone, so the bound leaves room. */
+const VIDEO_RUNS_READ = 50;
+
+/** A run of one video as a start reads it: which it is, and where it stood when it was last written. */
+export type VideoRun = Pick<WorkflowRunRow, 'id' | 'engine_run_id' | 'status' | 'request'>;
+
+/** The runs of one video known on one connection of the caller's organization, the newest first. */
+export async function findVideoRuns(s: Session, connectionId: string, videoId: string): Promise<VideoRun[] | Failure> {
+  const { data, error } = await s.supabase
+    .from('workflow_runs')
+    .select('id, engine_run_id, status, request')
+    .eq('org_id', s.orgId)
+    .eq('connection_id', connectionId)
+    .eq('request->>videoId', videoId)
+    .order('started_at', { ascending: false })
+    .limit(VIDEO_RUNS_READ);
+  if (error) return readFailed('clips start', 'workflow_runs', error);
+  return data ?? [];
+}
+
 /**
- * The engine's id for the run whose files a run's clips or stories are: its newest burn of hook lines that succeeded
- * (ADR-141 #3, ADR-152), or the run itself. A burn that cannot be read leaves them as they were made, and the
- * server's log says why.
+ * The run whose files a run's clips or stories are: its newest burn of hook lines that succeeded (ADR-141 #3,
+ * ADR-152), or the run itself. A burn that cannot be read leaves them as they were made, and the server's log says
+ * why.
  */
-export async function filesRunOf(s: Session, run: WorkflowRunRow): Promise<string> {
+export async function filesRunOf(s: Session, run: WorkflowRunRow): Promise<WorkflowRunRow> {
   const burns = await findBurns(s, run);
-  if (isFailure(burns)) return run.engine_run_id;
-  return burns.done?.engine_run_id ?? run.engine_run_id;
+  return isFailure(burns) ? run : (burns.done ?? run);
 }
 
 /**
@@ -153,7 +173,7 @@ export async function requireRunWorkflow(reached: Reached): Promise<Failure | nu
  * was asked a moment before, `requireRunWorkflow`) is a workflow that is not listening, turned off in the
  * engine: no key cures that, so it is said for what it is. A run the engine does not know is not found. Any
  * other answer is said in words of our own: what the engine or the media service behind it said goes to the
- * server's log, never to the page. The network's own failures keep their words (`engineFailure`): they are
+ * server's log and the tracker, never to the page. The network's own failures keep their words (`engineFailure`): they are
  * the transport's, not the engine's.
  */
 export function doorFailure(error: EngineError, door: 'start' | 'view'): Failure {
@@ -171,8 +191,8 @@ export function doorFailure(error: EngineError, door: 'start' | 'view'): Failure
   }
 }
 
-/** The door's answer kept for the server's log, one line of it; the page reads only that the engine could not. */
+/** The door's answer told in one line of its own words; the page reads only that the engine could not. */
 function engineSaid(door: 'start' | 'view', answered: string, detail: string): Failure {
-  console.error(`[clips] the ${door} door answered ${answered}:`, oneLine(detail));
+  reportServerTrouble('engine.door', `[clips] the ${door} door answered ${answered}: ${oneLine(detail)}`, 'warning', { door, answered });
   return fail('clips.err.engine');
 }

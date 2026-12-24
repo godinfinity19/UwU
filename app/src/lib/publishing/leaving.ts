@@ -62,7 +62,7 @@ async function holdsExport(orgId: string, accountId: string): Promise<boolean> {
   if (!isDoorOpenFor(orgId, 'automatic')) return false;
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from('publishing_accounts').select('external_id').eq('org_id', orgId).eq('id', accountId).eq('platform', 'youtube').maybeSingle();
-  if (error) console.error(`[publishing] the channel of an account could not be read: ${error.code ?? ''} ${error.message}`);
+  if (error) console.warn(`[publishing] the channel of an account could not be read: ${error.code ?? ''} ${error.message}`);
   if (!data) return false;
   const grant = await readGrant(orgId, data.external_id);
   return grant !== null && !isFailure(grant) && grantHolds(grant, Date.now());

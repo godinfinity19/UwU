@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { inLanes } from './lanes';
+import { inLanes, lastAsked, oneAtATime } from './lanes';
 
 /**
  * Work fanned out with a ceiling (ADR-155): every answer comes back in the order it was asked for, never more than
@@ -76,5 +76,42 @@ describe('inLanes', () => {
     gates[0]?.fail(new Error('the network'));
     gates[1]?.open(1);
     await expect(answers).rejects.toThrow('the network');
+  });
+});
+
+describe('oneAtATime', () => {
+  it('begins each piece of work once the one before it has ended, and hands each its own answer', async () => {
+    const { work, gates } = gated<string>(3);
+    const inTurn = oneAtATime();
+    const answers = [0, 1, 2].map((item) => inTurn(() => work(item)));
+    await settled();
+    expect(started(gates)).toEqual([true, false, false]);
+    gates[0]?.open('first');
+    expect(await answers[0]).toBe('first');
+    await settled();
+    expect(started(gates)).toEqual([true, true, false]);
+    // one that fails tells its own asker alone, and holds nobody
+    gates[1]?.fail(new Error('no'));
+    await expect(answers[1]).rejects.toThrow('no');
+    await settled();
+    gates[2]?.open('third');
+    expect(await answers[2]).toBe('third');
+  });
+});
+
+describe('lastAsked', () => {
+  it('hands on the answer of the last ask alone, whichever comes back first', async () => {
+    const { work, gates } = gated<string>(3);
+    const latest = lastAsked();
+    const older = latest(() => work(0));
+    const newer = latest(() => work(1));
+    gates[1]?.open('newer');
+    expect(await newer).toBe('newer');
+    // the first ask answers last: what the page shows now is the newer one, and stays
+    gates[0]?.open('older');
+    expect(await older).toBeNull();
+    const again = latest(() => work(2));
+    gates[2]?.open('again');
+    expect(await again).toBe('again');
   });
 });

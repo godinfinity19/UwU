@@ -12,9 +12,18 @@ import { INTERNAL_PUBLISHING_PATH, internalToken } from '@/lib/live/internal';
 const KEY = new Uint8Array(32).fill(7);
 const ID = 'b0000000-0000-4000-8000-000000000001';
 
-const state = vi.hoisted(() => ({ plan: vi.fn(), start: vi.fn(), identities: vi.fn(), forget: vi.fn(), sweep: vi.fn(), facts: vi.fn() }));
+const state = vi.hoisted(() => ({
+  plan: vi.fn(),
+  start: vi.fn(),
+  identities: vi.fn(),
+  forget: vi.fn(),
+  sweep: vi.fn(),
+  facts: vi.fn(),
+  told: [] as unknown[][],
+}));
 const NO_FACTS = { reread: 0, gone: 0, aged: 0, runs: 0, drafts: 0 };
 
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
 vi.mock('@/lib/publishing/scheduler', () => ({ planPublishing: (options: unknown) => state.plan(options) }));
 vi.mock('@/lib/publishing/identity', () => ({ refreshIdentities: (options: unknown) => state.identities(options) }));
 vi.mock('@/lib/publishing/freshness', () => ({ forgetFallenChannels: (options: unknown) => state.forget(options) }));
@@ -45,6 +54,7 @@ async function call(body: unknown, proof?: string): Promise<Response> {
 describe('POST /api/internal/publishing', () => {
   beforeEach(() => {
     vi.stubEnv('TOKEN_ENCRYPTION_KEY', Buffer.from(KEY).toString('base64'));
+    state.told = [];
     state.plan.mockReset().mockResolvedValue({ asked: 2, due: [ID] });
     state.identities.mockReset().mockResolvedValue(1);
     state.forget.mockReset().mockResolvedValue(0);
@@ -84,7 +94,6 @@ describe('POST /api/internal/publishing', () => {
   });
 
   it('answers its due publications when keeping the facts fresh fails, database and all', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const real = await vi.importActual<typeof import('@/lib/automation/kept-facts')>('@/lib/automation/kept-facts');
     state.facts.mockImplementation(real.keepFactsFresh);
 
@@ -92,7 +101,9 @@ describe('POST /api/internal/publishing', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ due: [ID], facts: NO_FACTS });
-    expect(logged).toHaveBeenCalled();
+    // the four parts of the minute, each told by itself
+    expect(state.told).toHaveLength(4);
+    for (const [where, , level, tags] of state.told) expect([where, level, tags]).toEqual(['automation.source', 'error', { step: 'facts', why: 'thrown' }]);
   });
 
   it('reads no channel when the plan fails: the queue retries the minute first', async () => {
@@ -146,11 +157,11 @@ describe('POST /api/internal/publishing', () => {
     expect((await call({ op: 'start', id: ID }, await internalToken(KEY))).status).toBe(503);
   });
 
-  it('answers 503 and logs when the plan fails outright', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    state.plan.mockRejectedValue(new Error('database unreachable'));
+  it('answers 503 when the plan fails outright, and tells what broke by its lane', async () => {
+    const broke = new Error('database unreachable');
+    state.plan.mockRejectedValue(broke);
 
     expect((await call({ op: 'plan' }, await internalToken(KEY))).status).toBe(503);
-    expect(logged).toHaveBeenCalled();
+    expect(state.told).toEqual([['minute.failed', expect.any(String), 'error', { lane: 'publishing', op: 'plan' }, { cause: broke }]]);
   });
 });

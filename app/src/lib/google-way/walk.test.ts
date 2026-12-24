@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { standInGoogle } from '@/lib/google-portability/stand-in';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { serverLog } from '@/test/server-log';
 import type { PortabilityGrantRow } from '@/types/db';
 
 /**
@@ -22,7 +23,8 @@ const START = Date.parse('2026-12-24T12:00:00.000Z');
 const ADDRESS = 'https://storage.googleapis.com/export/1.zip?X-Goog-Signature=one';
 const PUBLIC_AT = '2026-12-01T09:00:00.000Z';
 
-const state: { db: FakeDatabase; google: ReturnType<typeof standInGoogle> } = { db: fakeDatabase(), google: standInGoogle() };
+const state: { db: FakeDatabase; google: ReturnType<typeof standInGoogle>; told: unknown[][] } = { db: fakeDatabase(), google: standInGoogle(), told: [] };
+vi.mock('@/lib/observability/server', async (importOriginal: () => Promise<never>) => (await import('@/test/server-log')).reporterHeard(importOriginal, (told) => state.told.push(told)));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/crypto/encryption', () => ({
   encryptSecret: (plain: string) => `sealed(${plain})`,
@@ -45,6 +47,7 @@ beforeEach(() => {
   vi.stubEnv('YOUTUBE_OAUTH_CLIENT_ID', 'client');
   vi.stubEnv('YOUTUBE_OAUTH_CLIENT_SECRET', 'made-up');
   state.google = standInGoogle();
+  state.told = [];
   vi.stubGlobal('fetch', state.google.fetch);
   state.db = fakeDatabase();
   let made = 0;
@@ -235,13 +238,13 @@ describe('an export walked until its archive can be read', () => {
   });
 
   it('writes no token and no address in the log, whatever is refused', async () => {
-    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const said = serverLog();
     await finished();
     await at(START + HOUR);
     state.google.answerNext(403, { error: { code: 403, message: 'No.', status: 'PERMISSION_DENIED' } });
     await at(START + 7 * HOUR);
-    expect(said).toHaveBeenCalled();
-    expect(JSON.stringify(said.mock.calls)).not.toMatch(/Signature|access-|refresh-/);
-    said.mockRestore();
+    expect(state.told).toEqual([['google-way.export', expect.any(String), 'warning', { kind: 'permission' }]]);
+    expect(said()).not.toBe('');
+    expect(said()).not.toMatch(/Signature|access-|refresh-/);
   });
 });

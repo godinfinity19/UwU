@@ -8,13 +8,17 @@ import { isPickedWaiting, planForLink, queueManualJob, queuePickedVideo } from '
 import { markWorked } from '@/lib/automation/sources';
 import { editorReady } from '@/lib/editor/router';
 import { hearingHandoff } from '@/lib/engine-model/pass';
+import { tookNothing, type EngineError } from '@/lib/engines/port';
 import { readListed } from '@/lib/google-way';
 import { publishLive } from '@/lib/live/publish';
 import { readLocale } from '@/lib/locale-server';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { grantHolds, readGrant } from '@/lib/portability';
 import { keepProgress, progressViewOf, type RunProgress } from '@/lib/progress/model';
 import { readRunProgress } from '@/lib/progress/schema';
+import { startFenced } from '@/lib/ops/start-fence';
 import { listAccounts } from '@/lib/publishing/accounts';
+import { tellRunFailed } from '@/lib/runs/run-failed';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { TEMPLATE_REGISTRY } from '@/lib/templates/catalog';
 import { isDoorOpenFor } from '@/lib/templates/content-repost/door-trials';
@@ -34,10 +38,11 @@ import type { FileFacts, StartVideo, VideoChoices } from '@/lib/templates/conten
 import { DEFAULT_CLIPS_COUNT, isClipsCount, isClipsSeconds, secondsToAsk } from '@/lib/templates/content-repost/options';
 import { DEFAULT_CLIPS_QUALITY, isClipsQuality, type ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { DEFAULT_STORY_COUNT, DEFAULT_STORY_STYLE, isStoryCount, isStoryStyle, type RunFormat } from '@/lib/templates/content-repost/stories';
-import { buildRunRequest, formatOf, MAX_REQUEST_DESTINATIONS, readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
+import { buildRunRequest, formatOf, MAX_REQUEST_DESTINATIONS, readRunRequest } from '@/lib/templates/content-repost/request';
 import { checkOwnership } from '@/lib/templates/content-repost/ownership';
 import { sampleOf } from '@/lib/templates/content-repost/sample';
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
+import { startKey } from '@/lib/templates/content-repost/start-key';
 import { oneLine } from '@/lib/text';
 import { VIDEO_ID } from '@/lib/youtube/ids';
 import { DURATION_TOLERANCE_MS, fileTitleKeys, matchKind, titleKey } from '@/lib/youtube/match';
@@ -46,7 +51,7 @@ import type { ChannelVideoRow, WorkflowInstallRow, WorkflowRunRow } from '@/type
 
 import { engineFailure, reachConnection, session, type Session } from '../engines/access';
 
-import { CLIPS_TEMPLATE, doorFailure, findBurns, findClipsRun, openDoor, readerSession, requireRunWorkflow, type Reader } from './clips-access';
+import { CLIPS_TEMPLATE, doorFailure, findBurns, findClipsRun, findVideoRuns, openDoor, readerSession, requireRunWorkflow, type Reader, type VideoRun } from './clips-access';
 import { keepRun, type InstallRef } from './keep-run';
 
 /**
@@ -67,12 +72,6 @@ const CLIPS_VERSION = TEMPLATE_REGISTRY[CLIPS_TEMPLATE].version;
 
 /** The stored report's number, as a PostgREST filter reads it (`run-ingest.ts`). */
 const STORED_SEQ = 'progress->seq';
-
-/**
- * The most kept runs of one engine read before a start. The media service holds twenty runs waiting and works on
- * one (`runs.py`, `MAX_WAITING`); a row can say "running" after its run is gone, so the bound leaves room.
- */
-const QUEUED_RUNS_READ = 50;
 
 /** The statuses of a run that still holds the media service's queue: waiting for its turn, or being worked on. */
 const IN_QUEUE = ['queued', 'running'] as const;
@@ -116,7 +115,8 @@ export type HooksView = {
  * Whether clips can be made on one connection: an n8n engine that holds the run workflow the media add-on
  * installs with its service (ADR-058: the template is `soon`, and the card is offered only where it works).
  * Asked of the engine each time the page asks, and never kept: it decides only what the card shows, and
- * setting up and starting ask again for themselves. Any member: the card is for everyone in the organization.
+ * setting up and starting ask again for themselves. Any member: the card is for everyone in the organization. The page
+ * asks through its route: an engine that does not answer takes its whole time limit, and held every action (ADR-169).
  */
 export async function checkClipsReady(connectionId: string): Promise<ActionResult<{ ready: boolean }>> {
   const s = await session();
@@ -146,8 +146,11 @@ export async function setUpClips(connectionId: string): Promise<ActionResult<{ i
   const missing = await requireRunWorkflow(opened.reached);
   if (missing) return missing;
 
-  const written = await setRunKey(opened.reached.creds, opened.door.runKey);
-  if (!written.ok) return engineFailure(written.error);
+  const refused = await startFenced({ orgId: s.orgId, connectionId: opened.reached.row.id, kind: 'change' }, async () => {
+    const written = await setRunKey(opened.reached.creds, opened.door.runKey);
+    return written.ok ? { answer: null, known: true } : { answer: engineFailure(written.error), known: tookNothing(written.error) };
+  });
+  if (refused) return refused;
 
   const kept = await keepInstall(s, opened.reached.row.id);
   if (isFailure(kept)) return kept;
@@ -262,8 +265,10 @@ export async function startFromVideo(installId: string, video: unknown, choices:
   const missing = await requireRunWorkflow(opened.reached);
   if (missing) return missing;
 
+  const runs = await findVideoRuns(s, install.connection_id, brought.videoId);
+  if (isFailure(runs)) return runs;
   if (asked.evenIfRunning !== true) {
-    const queued = await videoInQueue(s, opened.door, install.connection_id, brought.videoId);
+    const queued = await videoInQueue(opened.door, runs);
     if (queued) return queued;
   }
 
@@ -280,15 +285,24 @@ export async function startFromVideo(installId: string, video: unknown, choices:
   const { videoId, file, ready } = brought;
   const { record: owner, facts } = proven;
   const told = chosen(asked, isClipsQuality(asked.quality) ? asked.quality : DEFAULT_CLIPS_QUALITY);
-  const started = await askToStart(opened.door, videoId, told, { model, owner, ...(ready ? { ready: videoId } : {}) });
-  if (!started.ok) {
-    // only a start on the sample is answered so by the media service: a brought file is never called the sample
-    if (ready && started.error.kind === 'rejected' && started.error.status === SAMPLE_GONE) return fail('lts.sample.gone');
-    return doorFailure(started.error, 'start');
-  }
-
   const request = buildRunRequest({ videoId, facts, destinations, owner, file: { name: file.name, sizeBytes: file.sizeBytes }, ready, ...told });
-  return keepStarted(s, install, started.value.runId, request, planForLink(told, destinations, await readLocale(), editorReady()));
+  // the start after the last run known of this video, so a press whose answer was lost is the same start when it is
+  // pressed again, and one after its run is known is another (ADR-202)
+  const key = startKey('page', s.orgId, install.connection_id, 'run', videoId, told, runs[0]?.id ?? null);
+  const kept = await startFenced({ orgId: s.orgId, connectionId: install.connection_id, kind: 'run' }, async () => {
+    const started = await askToStart(opened.door, key, videoId, told, { model, owner, ...(ready ? { ready: videoId } : {}) });
+    if (!started.ok) return { answer: startFailure(started.error, ready), known: tookNothing(started.error) };
+    const row = await keepRun(s, install, started.value.runId, request);
+    return { answer: row, known: !isFailure(row) };
+  });
+  if (isFailure(kept)) return kept;
+  return followStarted(s, install, kept.id, videoId, planForLink(told, destinations, await readLocale(), editorReady()));
+}
+
+/** Why a start was refused: only one on the sample is answered so by the media service, and a brought file is never called the sample. */
+function startFailure(error: EngineError, ready: boolean): Failure {
+  if (ready && error.kind === 'rejected' && error.status === SAMPLE_GONE) return fail('lts.sample.gone');
+  return doorFailure(error, 'start');
 }
 
 /**
@@ -318,7 +332,9 @@ export async function startFromChannel(installId: string, videoRowId: string, ch
   if (missing) return missing;
 
   if (!evenIfRunning) {
-    const queued = (await videoInQueue(s, opened.door, install.connection_id, video.videoId)) ?? (await videoWaiting(s.orgId, row.data));
+    const runs = await findVideoRuns(s, install.connection_id, video.videoId);
+    if (isFailure(runs)) return runs;
+    const queued = (await videoInQueue(opened.door, runs)) ?? (await videoWaiting(s.orgId, row.data));
     if (queued) return queued;
   }
   const destinations = await meantAccounts(s.orgId, asked.destinations);
@@ -422,23 +438,22 @@ async function refuseTwin(orgId: string, channels: readonly string[], videoId: s
 }
 
 /**
- * What follows the engine's yes: the run kept with what it was asked to do, its video marked worked on, so the source
- * list and the automation read that from one table (ADR-139 amendment #3), its job queued (ADR-143: it writes the words
- * and keeps the drafts) and the open pages told. A job that could not be queued costs the run nothing, and the log says
- * why.
+ * What follows a run started and kept: its video marked worked on, so the source list and the automation read that from
+ * one table (ADR-139 amendment #3), its job queued (ADR-143: it writes the words and keeps the drafts) and the open
+ * pages told. A job that could not be queued costs the run nothing, and is told.
  */
-async function keepStarted(s: Session, install: InstallRef, engineRunId: string, request: RunRequest, plan: ReturnType<typeof planForLink>): Promise<ActionResult<{ runId: string }>> {
-  const kept = await keepRun(s, install, engineRunId, request);
-  if (isFailure(kept)) return kept;
-  await markWorked(s.orgId, request.videoId, kept.id, new Date().toISOString());
-  const queuedJob = await queueManualJob(s.orgId, install.id, kept.id, plan, Date.now());
-  if (queuedJob !== true) console.error(`[clips] the pipeline's job for run ${kept.id} could not be queued: ${queuedJob.key}`);
+async function followStarted(s: Session, install: InstallRef, runId: string, videoId: string, plan: ReturnType<typeof planForLink>): Promise<ActionResult<{ runId: string }>> {
+  await markWorked(s.orgId, videoId, runId, new Date().toISOString());
+  const queuedJob = await queueManualJob(s.orgId, install.id, runId, plan, Date.now());
+  if (queuedJob !== true) {
+    reportServerTrouble('automation.job', `[clips] the pipeline's job for run ${runId} could not be queued: ${queuedJob.key}`, 'error', { step: 'queue', why: queuedJob.key });
+  }
   await publishLive(s.orgId, 'runs');
 
   revalidatePath('/runs');
   revalidatePath('/overview');
   revalidatePath('/workflows');
-  return ok({ runId: kept.id });
+  return ok({ runId });
 }
 
 /** An active install of this template in the caller's organization, with the config its sample is kept in. */
@@ -465,17 +480,9 @@ async function findInstall(s: Session, installId: unknown): Promise<(InstallRef 
  * a run it says ended, or no longer knows, refuses nothing. One it cannot be asked about refuses the start with
  * what it said, since a second run could otherwise start beside the first. Null when the video is in no queue.
  */
-async function videoInQueue(s: Session, door: Door, connectionId: string, videoId: string): Promise<Failure | null> {
-  const { data, error } = await s.supabase
-    .from('workflow_runs')
-    .select('engine_run_id, request')
-    .eq('org_id', s.orgId)
-    .eq('connection_id', connectionId)
-    .in('status', [...IN_QUEUE])
-    .limit(QUEUED_RUNS_READ);
-  if (error) return readFailed('clips start', 'workflow_runs', error);
-  for (const row of data ?? []) {
-    if (readRunRequest(row.request)?.videoId !== videoId) continue;
+async function videoInQueue(door: Door, runs: readonly VideoRun[]): Promise<Failure | null> {
+  for (const row of runs) {
+    if (!isInQueue(row.status) || !readRunRequest(row.request)) continue;
     const asked = await askAboutRun(door, row.engine_run_id);
     if (!asked.ok) {
       const failure = doorFailure(asked.error, 'view');
@@ -634,6 +641,7 @@ async function keepRunView(orgId: string, run: WorkflowRunRow, view: RunView): P
   const error = view.error === null ? null : oneLine(view.error);
   const changed = run.status !== view.status || run.error !== error || !sameMoment(run.finished_at, view.finishedAt);
   if (!changed || (run.finished_at && !view.finishedAt)) return progress;
+  const newlyFailed = view.status === 'failed' && run.status !== 'failed';
 
   const writesProgress = hasProgress && progress !== null && progress !== kept;
   const values = { status: view.status, finished_at: view.finishedAt, error, synced_at: now, ...(writesProgress ? { progress } : {}) };
@@ -645,8 +653,9 @@ async function keepRunView(orgId: string, run: WorkflowRunRow, view: RunView): P
     update = seq === null ? update.is(STORED_SEQ, null) : update.filter(STORED_SEQ, 'eq', seq);
   }
   const { error: writeError, count } = await update;
-  if (writeError) console.error('[clips] keeping what the engine said of a run failed:', writeError.code ?? '', writeError.message);
+  if (writeError) console.warn('[clips] keeping what the engine said of a run failed:', writeError.code ?? '', writeError.message);
   else if (count) {
+    if (newlyFailed) tellRunFailed(run.id, view.error);
     await publishLive(orgId, 'runs');
     revalidatePath('/runs');
     revalidatePath('/overview');

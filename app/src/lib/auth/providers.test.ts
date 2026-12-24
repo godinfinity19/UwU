@@ -22,7 +22,7 @@ const at = (): number => ++minute * 10 * 60_000;
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', URL);
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', KEY);
-  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 
 afterEach(() => {
@@ -39,7 +39,7 @@ describe('googleSignInState', () => {
 
   it('reads off when the provider is switched off, and says so to the server log', async () => {
     expect(await googleSignInState(at(), answering({ external: { google: false, email: true } }))).toBe('off');
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('Google sign-in is switched off'));
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('Google sign-in is switched off'));
   });
 
   it('reads off when the settings do not name Google at all', async () => {

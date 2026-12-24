@@ -15,7 +15,8 @@ vi.mock('@/app/(dashboard)/workflows/clips-actions', () => reader)
 
 const { GET } = await import('./route')
 
-const ask = (run: string): Promise<Response> => GET(new Request(`https://dashboard.shop.example.com/api/clips/${run}`), { params: Promise.resolve({ run }) })
+const ask = (run: string, site = 'same-origin'): Promise<Response> =>
+  GET(new Request(`https://dashboard.shop.example.com/api/clips/${run}`, { headers: { 'sec-fetch-site': site } }), { params: Promise.resolve({ run }) })
 
 describe('the read of a run', () => {
   beforeEach(() => reader.readClips.mockReset())
@@ -37,5 +38,10 @@ describe('the read of a run', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('cache-control')).toBe('private, no-store')
     expect(await res.json()).toEqual(fail('err.signIn'))
+  })
+
+  it('reads nothing for a page of another origin', async () => {
+    expect((await ask(RUN, 'same-site')).status).toBe(403)
+    expect(reader.readClips).not.toHaveBeenCalled()
   })
 })

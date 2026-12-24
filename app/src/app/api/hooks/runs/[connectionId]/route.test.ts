@@ -11,8 +11,12 @@ import { RUN_SIGNATURE_HEADER, RUN_TIMESTAMP_HEADER } from '@/lib/live/run-signa
 
 const CONN = '22222222-2222-4222-8222-222222222222'
 
-const state = vi.hoisted(() => ({ ingest: vi.fn(async (_delivery: unknown): Promise<string> => 'stored') }))
+const state = vi.hoisted(() => ({
+  ingest: vi.fn(async (_delivery: unknown): Promise<string> => 'stored'),
+  told: [] as unknown[][],
+}))
 
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }))
 vi.mock('@/lib/live/run-ingest', () => ({
   RUN_EVENT_MAX_BYTES: 16 * 1024,
   ingestRunEvent: (delivery: unknown) => state.ingest(delivery),
@@ -33,6 +37,7 @@ const send = (body: string, connectionId = CONN): Promise<Response> =>
 describe('POST /api/hooks/runs/[connectionId]', () => {
   beforeEach(() => {
     _clearRateLimits()
+    state.told = []
     state.ingest.mockReset().mockResolvedValue('stored')
   })
   afterEach(() => {
@@ -63,11 +68,11 @@ describe('POST /api/hooks/runs/[connectionId]', () => {
     expect(last).toBe(429)
   })
 
-  it('asks the sender to try again, and logs why, when the run cannot be stored', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    state.ingest.mockRejectedValueOnce(new Error('database unreachable'))
+  it('asks the sender to try again, and tells why, when the run cannot be stored', async () => {
+    const broke = new Error('database unreachable')
+    state.ingest.mockRejectedValueOnce(broke)
 
     expect((await send('{}')).status).toBe(503)
-    expect(logged).toHaveBeenCalled()
+    expect(state.told).toEqual([['run.unstored', expect.any(String), 'error', {}, { cause: broke }]])
   })
 })

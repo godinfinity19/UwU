@@ -5,10 +5,13 @@ import { z } from 'zod';
 
 import { fail, isFailure, ok, type ActionResult, type Failure } from '@/lib/action-result';
 import { burnableHook, destinationOf, HOOK_LANGUAGES } from '@/lib/editor/story-hook';
+import { tookNothing } from '@/lib/engines/port';
 import { publishLive } from '@/lib/live/publish';
+import { startFenced } from '@/lib/ops/start-fence';
 import { askAboutRun, askToBurn, type BurnLine, type ClipFacts, type Door } from '@/lib/templates/content-repost/engine';
 import { buildHooksRequest, hookSourceOf, placeOf, type HookSource } from '@/lib/templates/content-repost/hooks';
 import { formatOf, readRunRequest } from '@/lib/templates/content-repost/request';
+import { startKey } from '@/lib/templates/content-repost/start-key';
 import type { WorkflowRunRow } from '@/types/db';
 
 import { session, type Session } from '../engines/access';
@@ -42,10 +45,7 @@ const IN_QUEUE: readonly string[] = ['queued', 'running'];
  * A second burn of a run while one waits or works is refused: the same clips would be burned twice. The kept row
  * is a claim and the engine is the truth, as a second start of a video is judged (`clips-actions.ts`).
  */
-async function burnInQueue(s: Session, door: Door, run: WorkflowRunRow): Promise<Failure | null> {
-  const burns = await findBurns(s, run);
-  if (isFailure(burns)) return burns;
-  const latest = burns.latest;
+async function burnInQueue(door: Door, latest: WorkflowRunRow | null): Promise<Failure | null> {
   if (!latest || !IN_QUEUE.includes(latest.status)) return null;
   const asked = await askAboutRun(door, latest.engine_run_id);
   if (!asked.ok) {
@@ -93,16 +93,24 @@ export async function burnHooks(runId: unknown, lines: unknown): Promise<ActionR
   const made = view.value.format ?? 'clips';
   if (view.value.status !== 'succeeded' || made !== formatOf(asked) || view.value.clips.length === 0) return fail('hooks.err.nothingToBurn');
 
-  const queued = await burnInQueue(s, opened.door, run);
+  const burns = await findBurns(s, run);
+  if (isFailure(burns)) return burns;
+  const queued = await burnInQueue(opened.door, burns.latest);
   if (queued) return queued;
 
   const burn = linesToBurn(given.data, hookSourceOf(asked), [...view.value.clips].sort((a, b) => a.n - b.n));
   if (burn.length === 0) return fail('hooks.err.nothingToBurn');
-  const started = await askToBurn(opened.door, run.engine_run_id, burn);
-  if (!started.ok) return doorFailure(started.error, 'start');
-
   const request = buildHooksRequest(run.id, burn.map((line) => ({ written: line.hook !== '' })));
-  const kept = await keepRun(s, { id: run.install_id, connection_id: run.connection_id }, started.value.runId, request);
+  const install = { id: run.install_id, connection_id: run.connection_id };
+  // the burn after the last one known of this run: a press whose answer was lost is the same burn when it is pressed
+  // again, whatever its lines, which are written anew at each press (ADR-202)
+  const key = startKey('page', s.orgId, run.connection_id, 'burn', run.id, burns.latest?.id ?? null);
+  const kept = await startFenced({ orgId: s.orgId, connectionId: run.connection_id, kind: 'run' }, async () => {
+    const started = await askToBurn(opened.door, key, run.engine_run_id, burn);
+    if (!started.ok) return { answer: doorFailure(started.error, 'start'), known: tookNothing(started.error) };
+    const row = await keepRun(s, install, started.value.runId, request);
+    return { answer: row, known: !isFailure(row) };
+  });
   if (isFailure(kept)) return kept;
   await publishLive(s.orgId, 'runs');
   revalidatePath('/runs');

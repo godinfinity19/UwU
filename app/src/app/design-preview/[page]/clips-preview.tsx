@@ -423,9 +423,7 @@ function previewEditor(ready: boolean): NonNullable<ClipsSource['editor']> {
       return soon(ok({ words, held: platforms.includes('x') ? { x: 'tooLong' as const } : {}, sensitive: [], language: 'ar-EG' }));
     },
     pick: async () => soon(ok({ atMs: 2_000, face: true, smiling: true })),
-    paint: async (form) => {
-      const frame = form.get('frame');
-      if (!(frame instanceof Blob)) return ok({ held: 'likeness' as const });
+    paint: async (_runId, frame) => {
       const image = await new Promise<string>((resolve) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));

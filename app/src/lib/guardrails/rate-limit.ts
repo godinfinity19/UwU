@@ -10,14 +10,14 @@
  * Off the Worker (local runs, tests) only the first exists.
  */
 
+import { reportServerTrouble } from '@/lib/observability/server'
+
 import type { SharedLimiter } from './edge-limiter'
+import { countOne, type FixedWindow, type RateLimitPolicy } from './window'
 
-interface Bucket {
-  count: number
-  resetAt: number
-}
+export type { RateLimitPolicy } from './window'
 
-const buckets = new Map<string, Bucket>()
+const buckets = new Map<string, FixedWindow>()
 
 export interface RateLimitResult {
   allowed: boolean
@@ -25,20 +25,11 @@ export interface RateLimitResult {
   retryAfterMs: number
 }
 
-/** A limit for one key: `limit` attempts per `windowMs` in this isolate. */
-export type RateLimitPolicy = { readonly limit: number; readonly windowMs: number }
-
-/** This isolate's fixed window for `key`. Counts the attempt. */
-export function rateLimit(key: string, limit: number, windowMs: number): RateLimitResult {
+/** This isolate's fixed window for `key`. Counts the attempt, by the units it costs. */
+export function rateLimit(key: string, limit: number, windowMs: number, units = 1): RateLimitResult {
   const now = Date.now()
-  const bucket = buckets.get(key)
-
-  if (!bucket || bucket.resetAt <= now) {
-    buckets.set(key, { count: 1, resetAt: now + windowMs })
-    return { allowed: true, remaining: limit - 1, retryAfterMs: 0 }
-  }
-
-  bucket.count += 1
+  const bucket = countOne(buckets.get(key), windowMs, now, units)
+  buckets.set(key, bucket)
   const allowed = bucket.count <= limit
   return {
     allowed,
@@ -64,8 +55,8 @@ export async function withinLimits(key: string, policy: RateLimitPolicy, shared:
   try {
     return (await shared.limit({ key })).success
   } catch (error) {
-    // The key names a person and an address; the log gets the failure only.
-    console.error('[rate-limit] the shared limiter failed; the isolate limit still applied:', error instanceof Error ? error.message : String(error))
+    // The key names a person and an address: only the failure is told.
+    reportServerTrouble('worker.binding', '[rate-limit] the shared limiter failed; the isolate limit still applied', 'warning', { binding: 'limiter', why: 'broke' }, { cause: error })
     return true
   }
 }

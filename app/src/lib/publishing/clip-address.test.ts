@@ -22,7 +22,7 @@ const { verifyClipTicket } = await import('./clip-ticket');
 
 beforeEach(() => {
   state.dashboard = 'https://dashboard.example.com/';
-  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -43,6 +43,6 @@ describe('clipAddress', () => {
   it('makes none, and says why in the log, when this deployment names no dashboard address', async () => {
     state.dashboard = '';
     await expect(clipAddress({ orgId: ORG, publicationId: PUBLICATION, n: 1, bytes: 10 }, NOW)).resolves.toBeNull();
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('names no dashboard address'));
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('names no dashboard address'));
   });
 });

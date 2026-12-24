@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { UrlRefusal } from '@/lib/net/safe-url'
 import type { MemberRole } from '@/lib/org/types'
 import { isolate } from '@/lib/text'
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit'
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase'
+import { serverLog } from '@/test/server-log'
+import { leasesTaken, runOnOurServer } from '@/test/start-journal'
 
 /**
  * The engine actions at their boundary: an in-memory Supabase plays the
@@ -33,6 +35,7 @@ const state = vi.hoisted(() => ({
     resolveBaseUrl: vi.fn(),
     probe: vi.fn(),
     listRuns: vi.fn(),
+    findRun: vi.fn(),
     setWorkflowActive: vi.fn(),
     getWorkflow: vi.fn(),
   },
@@ -101,10 +104,14 @@ beforeEach(() => {
     /^https?:\/\//.test(input) ? { ok: true, baseUrl: input.replace(/\/+$/, '') } : { ok: false, reason: 'notHttp' },
   )
 })
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
 
 describe('connectEngine', () => {
   const connect = (fields: Partial<Record<'engine' | 'label' | 'base_url' | 'api_key', string>> = {}) =>
-    connectEngine(null, form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'key-1', ...fields }))
+    connectEngine(form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'key-1', ...fields }))
 
   it('refuses a role that may not manage engines before any query or engine call', async () => {
     state.role = 'member'
@@ -171,7 +178,7 @@ describe('connectEngine', () => {
 })
 
 describe('replaceEngineKey', () => {
-  const replace = (apiKey = 'new-key', connectionId = CONN) => replaceEngineKey(null, form({ connection_id: connectionId, api_key: apiKey }))
+  const replace = (apiKey = 'new-key', connectionId = CONN) => replaceEngineKey(form({ connection_id: connectionId, api_key: apiKey }))
 
   it('refuses a role that may not manage engines before it reads, probes or writes anything', async () => {
     for (const role of ['member', 'viewer'] as const) {
@@ -327,6 +334,123 @@ describe('syncEngineRuns', () => {
     })
   })
 
+  describe('a run kept open that the engine’s list no longer holds (W-264)', () => {
+    const kept = (id: string, more: Row = {}): Row => ({
+      org_id: ORG, connection_id: CONN, engine_run_id: id, engine_workflow_id: 'wf-1', workflow_name: 'Orders',
+      status: 'running', finished_at: null, progress: null, request: null, synced_at: '2026-12-22T01:00:00.000Z', ...more,
+    })
+    const ours = (id: string) => state.db.tables.workflow_runs?.find((r) => r.org_id === ORG && r.engine_run_id === id)
+    const asked = () => state.adapter.findRun.mock.calls.map(([, id]) => id)
+    const GONE = { ok: true, value: null }
+
+    it('is asked for by its id and takes the end the engine kept, under the name it had', async () => {
+      state.db.tables.workflow_runs = [kept('r-1')]
+      state.adapter.listRuns.mockResolvedValue({ ok: true, value: [run('r-9', 'wf-1')] })
+      state.adapter.findRun.mockResolvedValue({ ok: true, value: { ...run('r-1', 'wf-1'), workflowName: null, status: 'failed' } })
+
+      expect(await syncEngineRuns(CONN)).toEqual({ ok: true, key: 'runs.synced', params: { n: 2 } })
+      expect(state.adapter.findRun).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: 'old-key' }, 'r-1')
+      expect(ours('r-1')).toMatchObject({ status: 'failed', finished_at: '2026-10-23T08:00:03.000Z', workflow_name: 'Orders' })
+    })
+
+    it('leaves our page as it left the engine, of this connection only, when the engine kept nothing of it', async () => {
+      const theirs = kept('r-1', { org_id: OTHER_ORG })
+      // an engine numbers its runs from 1, so two engines of one organization share ids
+      const elsewhere = kept('r-1', { connection_id: '33333333-3333-4333-8333-333333333333' })
+      state.db.tables.workflow_runs = [theirs, elsewhere, kept('r-1')]
+      state.adapter.listRuns.mockResolvedValue({ ok: true, value: [] })
+      state.adapter.findRun.mockResolvedValue(GONE)
+
+      expect(await syncEngineRuns(CONN)).toEqual({ ok: true, key: 'runs.synced', params: { n: 0 } })
+      expect(state.db.tables.workflow_runs).toEqual([theirs, elsewhere])
+      expect(state.published.map((p) => p.topic)).toEqual(['runs'])
+    })
+
+    it('stays when the sync’s other writes were refused', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      state.db.tables.workflow_runs = [kept('r-1')]
+      state.db.failures['workflow_runs:upsert'] = { code: '08006', message: 'connection failure' }
+      state.adapter.listRuns.mockResolvedValue({ ok: true, value: [run('r-9', 'wf-1')] })
+      state.adapter.findRun.mockResolvedValue(GONE)
+
+      expect((await syncEngineRuns(CONN)).ok).toBe(false)
+      expect(ours('r-1')).toMatchObject({ status: 'running' })
+    })
+
+    it('stays when it was started from here: only its own report, or an end the engine kept, closes it', async () => {
+      state.db.tables.workflow_runs = [kept('clips', { request: { video: 'v' } })]
+      state.adapter.listRuns.mockResolvedValue({ ok: true, value: [] })
+      state.adapter.findRun.mockResolvedValue(GONE)
+
+      await syncEngineRuns(CONN)
+      expect(ours('clips')).toMatchObject({ status: 'running' })
+      expect(writes()).toHaveLength(0)
+    })
+
+    it('stays when its report landed while the engine was being asked', async () => {
+      state.db.tables.workflow_runs = [kept('ended'), kept('reported'), kept('started')]
+      state.adapter.listRuns.mockResolvedValue({ ok: true, value: [] })
+      state.adapter.findRun.mockResolvedValue(GONE)
+      state.db.beforeWrite = () => {
+        Object.assign(ours('ended') ?? {}, { status: 'succeeded', finished_at: '2026-12-22T01:02:00.000Z' })
+        Object.assign(ours('reported') ?? {}, { progress: { seq: 1 } })
+        Object.assign(ours('started') ?? {}, { request: { video: 'v' } })
+      }
+
+      await syncEngineRuns(CONN)
+      expect(state.db.tables.workflow_runs?.map((r) => r.engine_run_id)).toEqual(['ended', 'reported', 'started'])
+    })
+
+    it('stays as it was when the engine does not answer about it, and the sync still keeps the rest', async () => {
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      state.db.tables.workflow_runs = [kept('r-1'), kept('r-2')]
+      state.adapter.listRuns.mockResolvedValue({ ok: true, value: [run('r-9', 'wf-1')] })
+      state.adapter.findRun.mockImplementation(async (_creds, id) => (id === 'r-1' ? { ok: false, error: { kind: 'forbidden', detail: 'execution:read' } } : GONE))
+
+      expect(await syncEngineRuns(CONN)).toEqual({ ok: true, key: 'runs.synced', params: { n: 1 } })
+      expect(state.db.tables.workflow_runs?.map((r) => [r.engine_run_id, r.status])).toEqual([['r-1', 'running'], ['r-9', 'succeeded']])
+      expect(warned).toHaveBeenCalledWith(expect.stringContaining('forbidden: execution:read'))
+    })
+
+    it('is never asked for when the list holds it, when it has ended or when it reports for itself', async () => {
+      state.db.tables.workflow_runs = [
+        kept('listed'),
+        kept('ended', { status: 'failed', finished_at: '2026-12-22T01:00:00.000Z' }),
+        // Make gives some ended runs no end time
+        kept('no-end-time', { status: 'succeeded' }),
+        kept('reporting', { progress: { seq: 2 } }),
+        kept('theirs', { org_id: OTHER_ORG }),
+        kept('elsewhere', { connection_id: '33333333-3333-4333-8333-333333333333' }),
+      ]
+      state.adapter.listRuns.mockResolvedValue({ ok: true, value: [{ ...run('listed', 'wf-1'), status: 'running', finishedAt: null }] })
+
+      await syncEngineRuns(CONN)
+      expect(asked()).toEqual([])
+    })
+
+    it('is asked for ten at a time at the most, the one heard of longest ago first', async () => {
+      const minute = (n: number) => `2026-10-23T01:${String(n).padStart(2, '0')}:00.000Z`
+      state.db.tables.workflow_runs = Array.from({ length: 12 }, (_, i) => kept(`r-${i}`, { synced_at: minute(30 - i) }))
+      state.adapter.listRuns.mockResolvedValue({ ok: true, value: [] })
+      // still at work: heard of now, so the two left over go first next time
+      state.adapter.findRun.mockImplementation(async (_creds, id) => ({ ok: true, value: { ...run(id, 'wf-1'), status: 'running', finishedAt: null } }))
+
+      await syncEngineRuns(CONN)
+      expect(asked()).toEqual(Array.from({ length: 10 }, (_, i) => `r-${11 - i}`))
+      state.adapter.findRun.mockClear()
+      await syncEngineRuns(CONN)
+      expect(asked().slice(0, 2)).toEqual(['r-1', 'r-0'])
+    })
+
+    it('is not looked for, and nothing is written, when the runs kept open cannot be read', async () => {
+      state.db.failures['workflow_runs:select'] = { code: '08006', message: 'connection failure' }
+      state.adapter.listRuns.mockResolvedValue({ ok: true, value: [] })
+      expect(await syncEngineRuns(CONN)).toEqual({ ok: false, key: 'err.unexpected' })
+      expect(asked()).toEqual([])
+      expect(writes()).toHaveLength(0)
+    })
+  })
+
   it('writes and announces nothing when every run it read is one it must leave alone', async () => {
     state.db.tables.workflow_runs = [{ org_id: ORG, connection_id: CONN, engine_run_id: 'reporting', status: 'running', finished_at: null, progress: { seq: 4 } }]
     state.adapter.listRuns.mockResolvedValue({ ok: true, value: [{ ...run('reporting', 'wf-1'), status: 'queued', finishedAt: null }] })
@@ -386,6 +510,26 @@ describe('setEngineWorkflowActive', () => {
       params: { detail: isolate('Permission denied') },
     })
   })
+
+  it('switches under the server’s lease on a server the company runs, and not at all once its handover has begun', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    runOnOurServer(state.db, ORG, CONN)
+    state.adapter.setWorkflowActive.mockImplementationOnce(async () => {
+      expect(leasesTaken(state.db)).toEqual([{ kind: 'change', outcome: null }])
+      return { ok: true, value: undefined }
+    })
+    expect(await setEngineWorkflowActive(CONN, 'abc', true)).toEqual({ ok: true, key: 'wf.engine.activated' })
+    state.adapter.setWorkflowActive.mockResolvedValueOnce({ ok: false, error: { kind: 'forbidden', detail: 'no scope' } })
+    expect(await setEngineWorkflowActive(CONN, 'abc', true)).toMatchObject({ ok: false, key: 'wf.engine.err.forbidden.n8n' })
+    state.adapter.setWorkflowActive.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'timed out' } })
+    expect((await setEngineWorkflowActive(CONN, 'abc', true)).ok).toBe(false)
+    expect(leasesTaken(state.db).map((lease) => lease.outcome)).toEqual(['settled', 'settled', 'unknown'])
+
+    state.adapter.setWorkflowActive.mockClear()
+    runOnOurServer(state.db, ORG, CONN, 'held')
+    expect(await setEngineWorkflowActive(CONN, 'abc', true)).toEqual({ ok: false, key: 'err.handover' })
+    expect(state.adapter.setWorkflowActive).not.toHaveBeenCalled()
+  })
 })
 
 describe('viewEngineWorkflow', () => {
@@ -396,8 +540,8 @@ describe('viewEngineWorkflow', () => {
     for (const role of ['viewer', 'member', 'admin', 'owner'] as const) {
       state.role = role
       const answer = await viewEngineWorkflow(CONN, 'Xy12')
-      expect(answer).toMatchObject({ ok: true, graph: shape })
-      expect(answer.ok && Number.isNaN(Date.parse(answer.readAt))).toBe(false)
+      expect(answer).toMatchObject({ ok: true, value: { graph: shape } })
+      expect(answer.ok && Number.isNaN(Date.parse(answer.value.readAt))).toBe(false)
     }
     expect(state.adapter.getWorkflow).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: 'old-key' }, 'Xy12')
     expect(state.db.queries.filter((q) => q.op !== 'select')).toHaveLength(0)
@@ -430,6 +574,42 @@ describe('viewEngineWorkflow', () => {
   })
 })
 
+describe('a stored connection is read by the server alone (ADR-204)', () => {
+  const reads = () => state.db.queries.filter((query) => query.table === 'engine_connections' && query.op === 'select')
+
+  it('reads it through the server’s own client, in the caller’s organization, whatever the action', async () => {
+    state.adapter.probe.mockResolvedValue(accepted(1))
+    state.adapter.listRuns.mockResolvedValue({ ok: true, value: [] })
+    state.adapter.getWorkflow.mockResolvedValue({ ok: false, error: { kind: 'unauthorized' } })
+
+    await connectEngine(form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com', api_key: 'key-1' }))
+    await testEngineConnection(CONN)
+    await replaceEngineKey(form({ connection_id: CONN, api_key: 'new-key' }))
+    await syncEngineRuns(CONN)
+    await viewEngineWorkflow(CONN, 'wf-1')
+
+    expect(reads()).toHaveLength(5)
+    for (const query of reads()) {
+      expect(query.client).toBe('admin')
+      expect(query.filters).toContainEqual(['org_id', 'eq', ORG])
+    }
+  })
+
+  it('says a connection could not be read, never that it is missing, and sends no key', async () => {
+    const logged = serverLog()
+    state.db.failures['engine_connections:select'] = { code: '42501', message: 'permission denied for table engine_connections' }
+
+    expect(await testEngineConnection(CONN)).toEqual({ ok: false, key: 'err.unexpected' })
+    expect(await connectEngine(form({ engine: 'n8n', label: '', base_url: 'https://n8n.other.example.com', api_key: 'key-1' }))).toEqual({
+      ok: false,
+      key: 'err.unexpected',
+    })
+    expect(logged()).toContain('reading engine_connections failed: 42501')
+    expect(state.adapter.probe).not.toHaveBeenCalled()
+    expect(writes()).toHaveLength(0)
+  })
+})
+
 describe('pacing — every engine call counts against the person (CL-77)', () => {
   it('refuses the call past the minute’s limit before the engine is asked', async () => {
     state.adapter.getWorkflow.mockResolvedValue({ ok: true, value: { steps: [], links: [], truncated: false } })
@@ -443,7 +623,7 @@ describe('pacing — every engine call counts against the person (CL-77)', () =>
   it('counts a new connection’s first try, too', async () => {
     state.adapter.getWorkflow.mockResolvedValue({ ok: true, value: { steps: [], links: [], truncated: false } })
     for (let i = 0; i < 30; i += 1) await viewEngineWorkflow(CONN, 'Xy12')
-    const res = await connectEngine(null, form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'key-1' }))
+    const res = await connectEngine(form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'key-1' }))
     expect(res).toEqual({ ok: false, key: 'eng.err.tooMany' })
     expect(state.adapter.probe).not.toHaveBeenCalled()
     expect(writes()).toHaveLength(0)
@@ -452,7 +632,7 @@ describe('pacing — every engine call counts against the person (CL-77)', () =>
   it('counts a key being tried before it is stored, too', async () => {
     state.adapter.getWorkflow.mockResolvedValue({ ok: true, value: { steps: [], links: [], truncated: false } })
     for (let i = 0; i < 30; i += 1) await viewEngineWorkflow(CONN, 'Xy12')
-    const res = await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'new-key' }))
+    const res = await replaceEngineKey(form({ connection_id: CONN, api_key: 'new-key' }))
     expect(res).toEqual({ ok: false, key: 'eng.err.tooMany' })
     expect(state.adapter.probe).not.toHaveBeenCalled()
   })
@@ -495,18 +675,25 @@ describe('removeEngineConnection', () => {
     waitingOn(1, CONN)
     state.db.failures['engine_connections:delete'] = { code: '57014', message: 'canceling statement due to statement timeout' }
 
-    expect(await removeEngineConnection(CONN)).toMatchObject({ ok: false })
+    expect(await removeEngineConnection(CONN)).toMatchObject({ ok: false, key: 'err.saveFailed' })
+    expect(kept()).toEqual([coverOf(publicationOf(1))])
+  })
+
+  it('answers not found for a connection that is already gone, and lets no cover go', async () => {
+    waitingOn(1, OTHER_CONN)
+    state.db.tables.engine_connections = (state.db.tables.engine_connections ?? []).filter((row) => row.id !== CONN)
+
+    expect(await removeEngineConnection(CONN)).toMatchObject({ ok: false, key: 'err.notFound' })
     expect(kept()).toEqual([coverOf(publicationOf(1))])
   })
 
   it('removes the connection all the same when its waiting publications cannot be read, and the log says a cover may be left', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const logged = serverLog()
     waitingOn(1, CONN)
     state.db.failures['workflow_runs:select'] = { code: '57014', message: 'canceling statement due to statement timeout' }
 
     expect(await removeEngineConnection(CONN)).toMatchObject({ ok: true })
-    expect(logged.mock.calls.map((call) => String(call[0])).join('\n')).toContain(`a cover kept for engine connection ${CONN}`)
-    logged.mockRestore()
+    expect(logged()).toContain(`a cover kept for engine connection ${CONN}`)
   })
 
   it('finds every waiting publication past the rows one read answers with, and the runs of a hundred and one of them', async () => {
@@ -556,21 +743,21 @@ describe("telling the organisation's open pages, after the write (ADR-091)", () 
 
   it('announces a saved connection once it is written, and nothing when the save was refused', async () => {
     state.adapter.probe.mockResolvedValue(accepted(2))
-    await connectEngine(null, form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'live-key' }))
+    await connectEngine(form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'live-key' }))
     expect(state.published).toEqual([{ orgId: ORG, topic: 'connections', writesBefore: 1 }])
 
     state.published = []
-    await connectEngine(null, form({ engine: 'n8n', label: 'Again', base_url: STORED_HOST, api_key: 'live-key' }))
+    await connectEngine(form({ engine: 'n8n', label: 'Again', base_url: STORED_HOST, api_key: 'live-key' }))
     expect(state.published).toEqual([])
   })
 
   it('announces a re-test, a new key and a removal, and not a key the engine refused', async () => {
     state.adapter.probe.mockResolvedValue({ ok: false, error: { kind: 'unauthorized' } })
-    await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'typo' }))
+    await replaceEngineKey(form({ connection_id: CONN, api_key: 'typo' }))
     expect(state.published).toEqual([])
 
     state.adapter.probe.mockResolvedValue(accepted(3))
-    await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'good' }))
+    await replaceEngineKey(form({ connection_id: CONN, api_key: 'good' }))
     await testEngineConnection(CONN)
     await removeEngineConnection(CONN)
     expect(state.published.map((p) => p.topic)).toEqual(['connections', 'connections', 'connections'])

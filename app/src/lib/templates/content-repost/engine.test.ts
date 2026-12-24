@@ -22,6 +22,7 @@ import {
 } from './engine';
 import runDocument from './n8n-workflow.json';
 import { CLIPS_QUALITIES } from './quality';
+import { startKey } from './start-key';
 
 /**
  * The template's calls to the engine, at their boundary: a fake `fetch` plays the engine, and each assertion
@@ -38,6 +39,8 @@ const RUN_KEY = 'b'.repeat(64);
 const door = { baseUrl: BASE, runKey: RUN_KEY };
 const creds = { baseUrl: BASE, apiKey: 'the-shop-key' }; // made up, short so the secret gate does not take it for a key
 const VIDEO = 'dQw4w9WgXcQ';
+/** The key a start goes under: any one the media service takes. */
+const KEY = startKey('a test');
 
 type Call = { url: string; init: RequestInit | undefined };
 let calls: Call[];
@@ -225,18 +228,18 @@ describe('askToStart', () => {
 
   it('knocks on the start door with a token for a run, and sends the video’s own address, never a key', async () => {
     respond(() => json({ runId: '42', status: 'queued', stages: ['fetch-info', 'pick', 'store'] }, 202));
-    expect(await askToStart(door, VIDEO, MAX)).toEqual({ ok: true, value: { runId: '42' } });
+    expect(await askToStart(door, KEY, VIDEO, MAX)).toEqual({ ok: true, value: { runId: '42' } });
 
     expect(calls[0]?.url).toBe(doorUrl('Run requested'));
     expect(calls[0]?.init?.method).toBe('POST');
-    expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max', count: 3 } });
+    expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max', count: 3, start: KEY } });
     expect(tokenOf(calls[0]).sub).toBe('run');
     expectNoKey(calls[0]);
   });
 
   it('says which picture the run is to fetch and how many clips to make, in the media service’s own words', async () => {
     respond(() => json({ runId: '42' }, 202));
-    await askToStart(door, VIDEO, { quality: 'fast', count: 2 });
+    await askToStart(door, KEY, VIDEO, { quality: 'fast', count: 2 });
     expect(bodyOf(calls[0])).toMatchObject({ input: { quality: 'fast', count: 2 } });
     // the words the service reads a run's quality by (`kinds/clips.py`)
     const kind = readFileSync(fileURLToPath(new URL('../../../../../addons/media/uwu_media/kinds/clips.py', import.meta.url)), 'utf8');
@@ -246,35 +249,35 @@ describe('askToStart', () => {
 
   it('names a stories run’s format and style in the media service’s own words, and a clips run neither', async () => {
     respond(() => json({ runId: '42' }, 202));
-    await askToStart(door, VIDEO, { format: 'stories', style: 'passage', quality: 'max', count: 8 });
+    await askToStart(door, KEY, VIDEO, { format: 'stories', style: 'passage', quality: 'max', count: 8 });
     expect(bodyOf(calls[0])).toEqual({
       kind: 'clips',
-      input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max', count: 8, format: 'stories', style: 'passage' },
+      input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max', count: 8, format: 'stories', style: 'passage', start: KEY },
     });
     // a clips run is told what it was told before stories existed, so an older service reads it as it always did
-    await askToStart(door, VIDEO, MAX);
-    expect(Object.keys((bodyOf(calls[1]) as { input: object }).input)).toEqual(['link', 'quality', 'count']);
+    await askToStart(door, KEY, VIDEO, MAX);
+    expect(Object.keys((bodyOf(calls[1]) as { input: object }).input)).toEqual(['link', 'quality', 'count', 'start']);
   });
 
   it('asks for clips as long as the run was told, in the media service’s own word, and for no length when it was not (ADR-165)', async () => {
     respond(() => json({ runId: '42' }, 202));
-    await askToStart(door, VIDEO, { quality: 'fhd', count: 5, seconds: 180 });
-    expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'fhd', count: 5, seconds: 180 } });
+    await askToStart(door, KEY, VIDEO, { quality: 'fhd', count: 5, seconds: 180 });
+    expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'fhd', count: 5, seconds: 180, start: KEY } });
     // the word the service reads a run's length by (`kinds/clips.py`, `_seconds`)
     const kind = readFileSync(fileURLToPath(new URL('../../../../../addons/media/uwu_media/kinds/clips.py', import.meta.url)), 'utf8');
     expect(kind).toContain("value = given.get('seconds')");
-    await askToStart(door, VIDEO, MAX);
-    expect(Object.keys((bodyOf(calls[1]) as { input: object }).input)).toEqual(['link', 'quality', 'count']);
+    await askToStart(door, KEY, VIDEO, MAX);
+    expect(Object.keys((bodyOf(calls[1]) as { input: object }).input)).toEqual(['link', 'quality', 'count', 'start']);
   });
 
   it('hands a run the model\'s gateway and its pass beside its input, never inside what the media service reads (ADR-166)', async () => {
     respond(() => json({ runId: '42' }, 202));
     const model = { url: 'https://dashboard.example.com/api/engine-model', pass: 'v2.k.iv.tag.data' };
-    await askToStart(door, VIDEO, MAX, { model });
-    expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max', count: 3 }, model });
+    await askToStart(door, KEY, VIDEO, MAX, { model });
+    expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max', count: 3, start: KEY }, model });
     expectNoKey(calls[0]);
     // a run handed no model is told exactly what it was told before
-    await askToStart(door, VIDEO, MAX, {});
+    await askToStart(door, KEY, VIDEO, MAX, {});
     expect(Object.keys(bodyOf(calls[1]) as object)).toEqual(['kind', 'input']);
   });
 
@@ -289,10 +292,10 @@ describe('askToStart', () => {
       publishedAt: '2026-12-01T10:00:00.000Z',
       privacyStatus: 'public',
     } as const;
-    await askToStart(door, VIDEO, MAX, { owner });
+    await askToStart(door, KEY, VIDEO, MAX, { owner });
     expect(bodyOf(calls[0])).toEqual({
       kind: 'clips',
-      input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max', count: 3, source: 'owner-file', owner: { fileSizeBytes: 1_234_567, durationMs: null } },
+      input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max', count: 3, source: 'owner-file', owner: { fileSizeBytes: 1_234_567, durationMs: null }, start: KEY },
     });
     // the words the media service reads the record by (`clips/verify.py`)
     const verify = readFileSync(fileURLToPath(new URL('../../../../../addons/media/uwu_media/clips/verify.py', import.meta.url)), 'utf8');
@@ -313,7 +316,7 @@ describe('askToStart', () => {
       publishedAt: '2026-12-01T10:00:00.000Z',
       privacyStatus: 'public',
     } as const;
-    await askToStart(door, VIDEO, MAX, { owner });
+    await askToStart(door, KEY, VIDEO, MAX, { owner });
     expect((bodyOf(calls[0]) as { input: { owner: unknown } }).input.owner).toStrictEqual({ fileSizeBytes: 557_527_145, durationMs: 2_777_000 });
   });
 
@@ -329,10 +332,10 @@ describe('askToStart', () => {
       privacyStatus: 'public',
     } as const;
     const inputOf = (call: (typeof calls)[number] | undefined) => (bodyOf(call) as { input: Record<string, unknown> }).input;
-    await askToStart(door, VIDEO, MAX, { owner, ready: 'sampleVideo' });
+    await askToStart(door, KEY, VIDEO, MAX, { owner, ready: 'sampleVideo' });
     expect(inputOf(calls[0])).toMatchObject({ source: 'owner-file', ready: 'sampleVideo' });
-    await askToStart(door, VIDEO, MAX, { owner });
-    await askToStart(door, VIDEO, MAX, { ready: 'sampleVideo' });
+    await askToStart(door, KEY, VIDEO, MAX, { owner });
+    await askToStart(door, KEY, VIDEO, MAX, { ready: 'sampleVideo' });
     for (const call of calls.slice(1)) expect(inputOf(call)).not.toHaveProperty('ready');
     expect(calls).toHaveLength(3);
   });
@@ -345,38 +348,38 @@ describe('askToStart', () => {
     const inputOf = (call: (typeof calls)[number] | undefined) => (bodyOf(call) as { input: Record<string, unknown> }).input;
     // in the input itself, since the media service is never told of the model
     const model = { url: 'https://dashboard.example.com/api/engine-model', pass: 'sealed' };
-    await askToStart(door, VIDEO, MAX, { owner, model, fromGoogle: true });
+    await askToStart(door, KEY, VIDEO, MAX, { owner, model, fromGoogle: true });
     expect(inputOf(calls[0])).toMatchObject({ source: 'owner-file', export: model });
-    await askToStart(door, VIDEO, MAX, { owner, model });
-    await askToStart(door, VIDEO, MAX, { owner, fromGoogle: true });
-    await askToStart(door, VIDEO, MAX, { model, fromGoogle: true });
+    await askToStart(door, KEY, VIDEO, MAX, { owner, model });
+    await askToStart(door, KEY, VIDEO, MAX, { owner, fromGoogle: true });
+    await askToStart(door, KEY, VIDEO, MAX, { model, fromGoogle: true });
     for (const call of calls.slice(1)) expect(inputOf(call)).not.toHaveProperty('export');
   });
 
   it('reads the engine’s execution id as text, and refuses one the media service would not take', async () => {
     respond(() => json({ runId: 1234 }, 202));
-    expect(await askToStart(door, VIDEO, MAX)).toEqual({ ok: true, value: { runId: '1234' } });
+    expect(await askToStart(door, KEY, VIDEO, MAX)).toEqual({ ok: true, value: { runId: '1234' } });
 
     respond(() => json({ runId: '../1234' }, 202));
-    expect((await askToStart(door, VIDEO, MAX)).ok).toBe(false);
+    expect((await askToStart(door, KEY, VIDEO, MAX)).ok).toBe(false);
     respond(() => json({ status: 'queued' }, 202));
-    expect((await askToStart(door, VIDEO, MAX)).ok).toBe(false);
+    expect((await askToStart(door, KEY, VIDEO, MAX)).ok).toBe(false);
   });
 
   it('sends nothing for an id that is not a video’s', async () => {
     respond(() => json({ runId: '42' }, 202));
     for (const id of ['dQw4w9WgXc', 'dQw4w9WgXc&', `${VIDEO}&list=x`, '']) {
-      expect((await askToStart(door, id, MAX)).ok).toBe(false);
+      expect((await askToStart(door, KEY, id, MAX)).ok).toBe(false);
     }
     expect(calls).toHaveLength(0);
   });
 
   it('answers a refused token and a missing door as values', async () => {
     respond(() => json({ message: 'Authorization data is wrong!' }, 403));
-    expect(await askToStart(door, VIDEO, MAX)).toEqual({ ok: false, error: { kind: 'forbidden', detail: 'Authorization data is wrong!' } });
+    expect(await askToStart(door, KEY, VIDEO, MAX)).toEqual({ ok: false, error: { kind: 'forbidden', detail: 'Authorization data is wrong!' } });
 
     respond(() => json({ message: 'The requested webhook "POST uwu/content-repost" is not registered.' }, 404));
-    expect(await askToStart(door, VIDEO, MAX)).toMatchObject({ ok: false, error: { kind: 'rejected', status: 404 } });
+    expect(await askToStart(door, KEY, VIDEO, MAX)).toMatchObject({ ok: false, error: { kind: 'rejected', status: 404 } });
   });
 });
 
@@ -388,9 +391,9 @@ describe('askToBurn', () => {
 
   it('knocks on the start door for a hooks run of a stories run, with a token for a run and no key', async () => {
     respond(() => json({ runId: '43' }, 202));
-    expect(await askToBurn(door, '42', LINES)).toEqual({ ok: true, value: { runId: '43' } });
+    expect(await askToBurn(door, KEY, '42', LINES)).toEqual({ ok: true, value: { runId: '43' } });
     expect(calls[0]?.url).toBe(doorUrl('Run requested'));
-    expect(bodyOf(calls[0])).toEqual({ kind: 'hooks', input: { of: '42', lines: LINES } });
+    expect(bodyOf(calls[0])).toEqual({ kind: 'hooks', input: { of: '42', lines: LINES, start: KEY } });
     expect(tokenOf(calls[0]).sub).toBe('run');
     expectNoKey(calls[0]);
     // the run workflow hands a request's kind on as it came, and the input of any run but a clips run too (a clips
@@ -403,9 +406,70 @@ describe('askToBurn', () => {
 
   it('sends nothing for a run id the media service would not take, nor for no line at all', async () => {
     respond(() => json({ runId: '43' }, 202));
-    expect((await askToBurn(door, '../42', LINES)).ok).toBe(false);
-    expect((await askToBurn(door, '42', [])).ok).toBe(false);
+    expect((await askToBurn(door, KEY, '../42', LINES)).ok).toBe(false);
+    expect((await askToBurn(door, KEY, '42', [])).ok).toBe(false);
     expect(calls).toHaveLength(0);
+  });
+});
+
+/** Both kinds of start, each under one key: what becomes of an answer that was lost is one rule for the two (ADR-202). */
+describe.each([
+  ['a run', () => askToStart(door, KEY, VIDEO, { quality: 'max', count: 3 })],
+  ['a burn', () => askToBurn(door, KEY, '42', [{ n: 1, hook: '', destination: 'الحلقة كاملة بالقناة' }])],
+] as const)('%s whose start was not answered', (_kind, start) => {
+  const startDoor = doorUrl('Run requested');
+  const runDoor = doorUrl('Run asked about');
+  /** The start door answers `started` (null is a connection that dropped), and the run door `asked` about the key. */
+  const engineSays = (started: Response | null, asked: Response): void =>
+    respond((url) => {
+      if (url !== startDoor) return asked.clone();
+      if (!started) throw new TypeError('fetch failed');
+      return started.clone();
+    });
+
+  it.each([
+    ['the connection dropped', null],
+    ['the engine broke on it', json({ message: 'Error in workflow' }, 500)],
+    ['the answer could not be read', json({ status: 'queued' }, 202)],
+  ])('is the run its key began, when %s', async (_why, started) => {
+    engineSays(started, json({ ...runningView, runId: '77' }));
+    expect(await start()).toEqual({ ok: true, value: { runId: '77' } });
+    // sent once, then asked about by its key, with a token to look and no key of ours
+    expect(calls.map((call) => call.url)).toEqual([startDoor, runDoor]);
+    expect(bodyOf(calls[1])).toEqual({ runId: KEY });
+    expect(tokenOf(calls[1]).sub).toBe('view');
+    expectNoKey(calls[1]);
+  });
+
+  it('is the run an earlier start under its key began, when the service refuses a second', async () => {
+    engineSays(json({ error: 'already-started' }, 409), json({ ...runningView, runId: '77' }));
+    expect(await start()).toEqual({ ok: true, value: { runId: '77' } });
+  });
+
+  it('is still the failure it was when no run is known under the key: nothing began, or the service is older than keys', async () => {
+    engineSays(json({ message: 'Error in workflow' }, 500), json({ error: 'not-found' }, 404));
+    expect(await start()).toMatchObject({ ok: false, error: { kind: 'rejected', status: 500 } });
+  });
+
+  it('is still the failure it was when the key cannot be asked about either', async () => {
+    engineSays(json({ message: 'Error in workflow' }, 500), json({ message: 'down' }, 503));
+    expect(await start()).toMatchObject({ ok: false, error: { kind: 'rejected', status: 500 } });
+  });
+
+  it('may be tried again when a run is under the key and cannot be asked about', async () => {
+    engineSays(json({ error: 'already-started' }, 409), json({ message: 'down' }, 503));
+    expect(await start()).toMatchObject({ ok: false, error: { kind: 'rejected', status: 503 } });
+  });
+
+  it('is the refusal it was when the run under its key has gone meanwhile, never a door that is not there', async () => {
+    engineSays(json({ error: 'already-started' }, 409), json({ error: 'not-found' }, 404));
+    expect(await start()).toMatchObject({ ok: false, error: { kind: 'rejected', status: 409 } });
+  });
+
+  it('asks nothing more of an engine that took nothing', async () => {
+    engineSays(json({ message: 'Authorization data is wrong!' }, 403), json({ ...runningView, runId: '77' }));
+    expect(await start()).toMatchObject({ ok: false, error: { kind: 'forbidden' } });
+    expect(calls).toHaveLength(1);
   });
 });
 
@@ -643,6 +707,15 @@ describe('askForClip', () => {
     expect(Number(limit[1]) * 1024 * 1024 * containerShare).toBeLessThan(MAX_CLIP_BYTES);
     expect(media('clips/render.py')).toContain("'-map', '[vout]', '-map', '1:a', *encode(length)");
     expect(media('clips/hook.py')).toContain("'-map', '[vout]', '-map', '0:a', *burn_encode(length)");
+  });
+
+  it('is asked for small copies whose index comes first: the clips route reads a copy’s length off it (W-202)', () => {
+    const media = (path: string): string =>
+      readFileSync(fileURLToPath(new URL(`../../../../../addons/media/uwu_media/${path}`, import.meta.url)), 'utf8');
+    expect(/^PREVIEW_ENCODE = \[[^\]]*'-movflags', '\+faststart'/m.test(media('clips/render.py'))).toBe(true);
+    // both of the service's passes that write a small copy take that encode whole
+    expect(media('clips/render.py')).toContain('*PREVIEW_ENCODE, str(preview)]');
+    expect(media('clips/hook.py')).toContain('*PREVIEW_ENCODE, str(preview)]');
   });
 
   it('answers a clip the engine did not find, a refused token and a redirect as values', async () => {

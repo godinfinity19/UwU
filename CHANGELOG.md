@@ -13,8 +13,277 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > **What is live (2026-12-24, 09:55 UTC).** Production runs `6637b48a` (Deploy `51557242172`, 17 min 40 s, all jobs
 > green): every entry below that was on `main` at that commit, whatever "not deployed" beside it still says. Media
 > service 0.16.0 and its workflow run on the review server (04:18 UTC) and on customer zero (06:07 UTC); 0.17.0 is in the
-> tree and installed nowhere. Migration `0049` is applied nowhere. Tried after the release: both closed ways say "Soon",
+> tree and installed nowhere. Migration `0049` was applied nowhere then. Tried after the release: both closed ways say "Soon",
 > the YouTube connection stands, and the sample made three clips in 12 min 6 s (run 853).
+>
+> **The database (2026-12-24, 19:15 UTC).** Production holds `0032` to `0045` and `0047` to `0053`, applied before the
+> branch's own Deploy; `0046` is applied nowhere. Its schema's digest is the rehearsal's in all twelve parts, and
+> `6637b48a` went on answering 200 to every read and write of its minute after them.
+
+### Changed
+- **The V6 branch holds everything `main` shipped up to `963f27e4`** (135 commits: the one field, the ready sample, the
+  second run that asks first, the two closed ways). Not merged the other way, and nothing deployed. What the join
+  settled: a run's start key is media service 0.18.0 (`main` had taken 0.15.0 to 0.17.0); a start from the page, from an
+  automation and from a file Google hands over all go out under their key; a failure on the two new ways is told through
+  `reportServerTrouble` (ADR-203); the owner's task for `0033` is د-٧٤ (`ME-340`); and `0049` has its own check,
+  `supabase/checks/after-0049.sql`. Found on the way and closed below: `W-310`, `W-311`.
+
+### Added
+- **The privacy policy says what a consent to Google's own copy of a channel's videos does** (`935e5cb0`, ADR-215; the
+  owner's yes of 2026-12-24, 18:47 UTC). One item of section 5 in both languages, held to its facts by
+  `legal-pages.test.tsx`. The way itself is open to no workspace (`PRD-69`).
+- **A server its customer gave back is checked after its wipe, and only then is it ours again** (ADR-220, `0050`; part of
+  `W-220` (٣) → `CL-296`, behind `OPS_REINSTALL` and `OPS_AGENT_DOOR`, both off; no real provider or host was used). The
+  journal remembers that the system the reinstall installed brought its token, the provider says it runs one server that
+  nothing ends, and the server is verified; once its new host is let in, it is restored, paused until its owner resumes
+  it. Three hours without a sign send it to a person, and it is never wiped again on a guess.
+- **The moves of a server that belong to a person are made by that person** (ADR-221, `0051`; `W-220` (١) → `CL-297`,
+  `W-276` → `CL-298`, `W-312` → `CL-299`; applied nowhere). An owner asks for a handover, calls one off, approves a
+  return or resumes management through their own session (`ops_ask`, granted to nobody yet), and Rust Ops can make none
+  of them. `/platform` has a card for a server that stopped on its way back, in both languages: the operator looks at
+  the provider and says what they found. Hidden while handovers are off.
+- **What an organization installed is kept under its grant, and two presses cannot spend a package's last units twice**
+  (ADR-222, `0052`; part of `W-222` → `CL-300`; applied nowhere). An install is written only against the installs it was
+  decided from. A grant from the test source needs `ALLOW_TEST_GRANTS`, set in no deployed file. `/billing` shows what an
+  organization holds, only to one that was granted something, and nobody has been.
+- **A product is a release known by its digest, and there is a second product** (ADR-223; pure code, no page): who a
+  release exists for, who may run it and whether a server has room are three answers, and none of them buys anything.
+  The daily operations report is delivered once a day by the customer's own clock, to a test destination alone.
+- **One source makes the build the company runs and the one it hands over** (ADR-224), for Long to Shorts and the daily
+  report. The second is scanned as it would be handed over, says what it goes without, and opens in a test alone until
+  somebody signs it. The n8n workflow file did not change. The portable Long to Shorts cannot make a clip yet (`W-316`).
+- **The rules of a paid function's call** (ADR-225): reserved, run and settled once, an unknown one held until it is
+  known, and a right of its own that managing a server never gives. No door, no table.
+- **The rules of the workflow builder** (ADR-226): a plan made of a closed catalogue, simulated without reaching anything
+  and approved for exactly what was shown. It deploys nothing, by design, and the site still says "Soon" of the builder:
+  what turns a person's words into a plan is not written.
+- **A managed server's own releases: signed, offered, applied and answered for** (ADR-227, `0053`; part of `W-221` →
+  `CL-301`; applied nowhere, and no release key exists). `uwu-ops release <server>` takes a number from the journal and
+  signs one document that names every image by its digest; the agent's door offers the newest to the host that is in; the
+  host checks it with the key its first boot brought, installs it through Root's own one-shot, which checks it again, and
+  says whether it is healthy, was taken back or is stuck. A server that comes back is ready only once its newest release
+  is healthy. Tried on recorded stand-ins of systemd and Docker; what a real server still needs is in `W-221`.
+- **A review of the seven slices before their pull request:** nobody can say any more that a reinstall never ran once its
+  new system was heard (`0051`, `ME-350`); a daily report sent again has its whole time to send (`ME-351`); the scan of a
+  portable package refuses a bare host under a country's ending; two servers of one name keep two names on `/platform`;
+  and on a phone a workflow's name on `/billing` keeps a line of its own.
+
+### Changed
+- **The owner's checks after `0041` and `0042` follow the move to where its body lives since `0051`** (`ME-344`).
+
+### Fixed
+- **An account's erasure ends the consents to export its videos from Google** (`W-310` → `CL-295`, ADR-195 and ADR-196
+  amended). Their rows left with the organization or the person, and with them the one token that could end the consent
+  at Google. The erasure ends them first, through the page's own door: those kept in an organization it erases, and the
+  account's own wherever it gave them. `0038`, applied nowhere yet, counts them and refuses while one is left.
+- **The push gate finds the Deploy workflow its own tests read** (ADR-128 amended, `ME-341`). The gate runs
+  `npm run deploy:test` in a copy of `app/` as the commit holds it, and one of those tests reads
+  `.github/workflows/deploy.yml`; the copy holds that file too now, as committed.
+- **Looking for a file's video no longer holds the next press** (`W-311` → `CL-294`, ADR-169 amended). The search for
+  which video a file is, and the archive way's walk of the connected channels, were server actions that waited on
+  YouTube, so a press made meanwhile waited behind them. Each step goes to a route of its own now, and a step that gets
+  no answer in a minute ends in the words the page already had.
+- **What an organisation asks of YouTube through the field and the archive way is counted once** (ADR-205 amended). The
+  search for a file's video and the walk of the connected channels, 120 steps in five minutes each, were counted in the
+  isolate that answered, so a page whose requests reached another isolate began the count again.
+- **An agent that comes in late to a server the company still holds is let in** (`W-221`, ADR-206 amended; behind
+  `OPS_AGENT_DOOR`, off). A handover its owner cancelled, or a resume pressed before a rebuilt server's agent came in,
+  had it refused for good, and nobody was told. It waits now, and a server whose agent missed its day is named even
+  after a cancelled handover. `0047` was changed in place, since it has been applied nowhere.
+- **Every drained server that waits for a person is told, not only the first in ten minutes** (`ME-321`, ADR-203
+  amended; behind `OPS_START_FENCE`, off). The error tracker hears one kind of trouble once in ten minutes, and the
+  journal gives this word once for each server, so a second server drained in that time was in the log alone.
+- **One customer's stuck row no longer takes the minute's places from everyone else** (`BUG-77` → `CL-260`, ADR-140
+  amended). The Worker's minute serves every organization from a few places. Twenty-five held publications of an
+  account whose sign-in had ended were all it read; five watched channels in that state, or refused by YouTube, stopped
+  new videos and drafts for everyone; one that broke ended the minute. Only a question to a platform takes a place now,
+  what cannot move goes to the back or is left out, one that breaks is told and passed, and a job already in hand is
+  skipped. Found by reading the code; nobody had reported it.
+- **A form the server refuses keeps what was typed in it** (`BUG-76` → `CL-258`). React 19 empties a form once its
+  action has settled, whatever it answered: a mistyped password took the e-mail with it, a refused engine key took the
+  address, and the account and organization pages went back to the old values. Nine forms of nine did; none does now,
+  and a success empties a form as before. The UI gate has a group for it, `forms`.
+- **Connecting an engine or replacing its key no longer holds the dashboard while a silent server is tried** (`W-273`,
+  its second part → `CL-259`). Another page now comes at once behind either window, and an answer that comes after its
+  window was closed says so without closing the one opened since.
+- **A signed-out visit to Team or Settings is no longer told to the error tracker as a fault** (`BUG-42` → `CL-255`).
+  Next runs a page beside its layout: the layout sent the visitor to the sign-in page while the page threw
+  `unauthenticated`. Both pages leave for the sign-in page by themselves now (`getPageOrg`), and a test visits every
+  dashboard page with no session. Seen on a real build before and after: two errors, then none.
+- **What an organization spends on our model key is counted once, whichever isolate answers** (`W-155` → `CL-254`,
+  half of `W-183`, ADR-205). A limit of ten covers was ten for each isolate, since isolates share no memory; the count
+  is in the organization's room now, before its first pause, and holds across a restart of the Worker. A clip's words,
+  its hook line and its cover's moment had no allowance at all and take one together: 60 asks in ten minutes, past
+  which the page says the writer is busy, in the words it already had.
+- **The owner is asked for migration `0032`, and every waiting migration has its check** (`W-216`, `ME-312`). `0032` has
+  waited on the owner's word since 2026-12-20 with no entry in the owner's list and no check to read after it. It has
+  both, and a test holds each migration production does not hold yet to a check of its own. Found by a rehearsal of the
+  next deploy on `2616ff64`: the build, every UI check on the built Worker, the secret scan of the whole history, the
+  merge and the order of the migrations; the order is one page now (`OWNER_TASKS` د-٧٣).
+- **An account's erasure is planned in one read** (`W-254` → `CL-253`, ADR-195 amended). The database now answers, with
+  each organization of the account, its name and how much one it erases still holds outside the database; the server
+  read those with five counts an organization, one organization after another, 252 requests for an account alone in
+  fifty. `0038` was changed in place, since it has been applied nowhere.
+- **The keyboard keeps its place when a window over another is closed quickly, for people who ask for less motion**
+  (`BUG-75`, `W-160` → `CL-252`). The reduced-motion rule gave every element a transition of 0.01 ms, so hiding the
+  window underneath reached its buttons a tree level a frame: a button took focus while it still looked visible and lost
+  it a frame later, 17 times of 27 on a loaded machine. The rule now starts no transition: none of 27, and the window
+  underneath comes back whole. The UI gate now gives a press its frames as well as its time to be answered, so a slow
+  machine no longer turns a window that opens right into a finding.
+- **A customer's silent server no longer holds the dashboard (`W-273`, what waits on an engine or a platform →
+  `CL-251`, ADR-169 amended).** Opening the list of an engine's workflows, one workflow's steps or a channel's videos,
+  or pressing a button that asks the engine, held everything after it: with an engine silent for ten seconds the next
+  press waited 9.7 to 10.9 seconds and another page 9.5 to 11.7. Now about half a second and at most 1.2. A read the
+  network loses says so in its own panel, with a way to try again; before, the whole dashboard became an error page.
+  A page of another site may no longer ask the dashboard's own reads. The UI gate has a group for it, `waits`.
+- **The writer no longer holds the publish pressed while it works (`W-273`, its longest part → `CL-250`, ADR-169
+  amended).** A clip's words, its hook line, its cover's moment and the cover each wait on a model, in the line a page's
+  own actions stood in: with a model that took 20 seconds, a press waited 19,803 ms, and now 66. A page still has one
+  clip heard at a time, so writing words while the hook lines are written waits its turn and holds nothing else. An ask
+  that no answer comes to says so after six minutes, in the words the writer already had; before, it spun for good.
+- **Asking whether a post is up no longer holds the next publish (`W-192` → `CL-249`, ADR-169 amended).** Following a
+  run's posts, reading a publish window's accounts and asking each engine whether it can make clips stood in the same
+  line as the page's own actions, so one platform that did not answer held the press after it. They go beside that line
+  now: with a platform silent for 20 seconds, a press waited 20,064 ms before and 131 ms after. A read that fails is
+  asked again by itself, and an answer another one overtook is never shown.
+- **A clip's preview starts at once, and going back to it costs nothing (`W-202` → `CL-248`).** The small copy a page
+  plays was read whole from the customer's engine before its first byte left, again for every jump and every opening,
+  and a gallery opened twice within a minute ran into the limit on engine calls. Its length is now learnt from the
+  file's own first bytes and the part asked for is relayed as it comes; the person's own browser keeps a clip's picture
+  and small copy for a day; and what a gallery shows is counted apart, 120 a minute. Measured against a stand-in engine:
+  the first play 2,402 to 571 ms, the same gallery again 878 to 42 ms, 30 engine calls to 14.
+- **A read of Supabase the network lost inside a page is really asked again (`BUG-73` → `CL-247`).** Next hands a page's
+  identical reads one answer, a failed one included, so the retries never left: one lost "who is signed in" held a
+  signed-in person for six seconds and sent them to the sign-in page. The page now opens after one retry.
+- **No call to Supabase is waited for without an end (`W-250` → `CL-246`).** A read is given up on after 10 seconds, a
+  write after 20, and the session's refresh in front of every page after 5; nothing asks again after a limit, and a
+  write past it is told to Sentry as one whose answer never came.
+- **A clip on YouTube or TikTok whose last answer was lost no longer goes up twice (`BUG-72` → `CL-245`).** The platform
+  could have the whole clip and its answer not arrive; the post was then called failed, and publishing it again put it
+  up a second time. The platform is now asked first. A YouTube upload cut part of the way goes on from what Google
+  holds instead of failing.
+- **An Instagram post whose last answer was lost no longer goes up twice (`BUG-71` → `CL-244`).** Meta could publish a
+  Reel or a story and its answer not arrive; the post was then called failed, and publishing it again put it up a second
+  time. The post now stays in processing until Instagram says whether it is up, and one found that way reads as
+  published, without its link.
+- **A failure the server handled is told to Sentry, not only written to the Worker's log (`W-200` → `CL-241`,
+  ADR-203).** The database, Auth and Storage from their one door; an automation's job that stopped, a run that failed, a
+  post that never went out or was refused, a cover that was lost, a sign-in that could not be renewed, the minute's work,
+  an engine that stopped answering, the writer and a missing setting. None carries a person's name, a server's address or
+  what a row holds.
+- **An automation no longer gives a video up because its run could not be read once (`BUG-69` → `CL-242`).** The job is
+  tried again instead of ending with "the run is gone".
+- **An Instagram account whose sign-in ends at the last step of a post says so (`BUG-70` → `CL-243`).** The post named
+  the reason and the account still read as connected, so nothing said to connect it again.
+- **A start whose answer was lost no longer works the same video twice (`W-63`, `W-229` → `CL-240`, ADR-202, media
+  0.18.0).** A start carries a key made of what names it, the media service begins one run for each key, and a start
+  that had no answer is asked about by its key before anything else is done. A second press, two presses at once and an
+  automation's next try all find the run the first one began. An engine on an older media service behaves as before.
+- **The Runs page shows what n8n is running now (`W-264` → `CL-238`).** n8n's list leaves out a run at work unless it is
+  asked for by name, so a run appeared only once it had ended. A run left open that n8n's list no longer holds is asked
+  about by its id at the next sync: it gets its end, or leaves the page when n8n kept nothing of it, unless it was
+  started from here.
+- **On the erasure card an id stands beside its name in Arabic (`CL-236`).** It stood at the far side of the row, away
+  from the organization it names.
+- **An automation waiting for a server being handed over no longer pays the writer each hour (`CL-235`, ADR-200).** The
+  hook lines are written under the server's lease, so a server held back costs nothing.
+- **A finished automation job no longer keeps the word of a failure that passed (`BUG-68` → `CL-230`).** A job whose
+  engine did not answer once and then did was shown done with "the engine did not answer". Only a burn that failed, which
+  is still true of what went out, is carried to the end.
+- **The race script's fault tests run one at a time (`ME-294`).** Two of them put a trigger on the journal's table and
+  take it off; on four cores all four ran together, a `drop trigger` waited behind another test's update and queued
+  the broken connection's next read behind it, which met the journal's two-second lock limit (red three runs of
+  three). One lock in `tests/postgres_faults.rs` runs them in turn: green three of three, 20 seconds instead of 15.
+- **A platform tool no longer drops keyboard focus on the page once it answers (`W-253` → `CL-217`).** Its button is
+  disabled while it works, which drops focus to the page's body; the answer now gives it back to the button, and on
+  the erasure card to the field or to the plan's heading, only when it had fallen.
+- **Disconnecting a publishing account answers the disconnect it did when the platform's revoke throws after the row
+  is gone (ADR-196).** The account was already removed and the page answered an error. `disconnectPublishingAccount`
+  (`lib/publishing/disconnect.ts`), the one door the button and an account's erasure go through, logs the throw with
+  the account and the platform and answers the disconnect; an engine's removal is one function too
+  (`lib/engines/removal.ts`), called by its Remove button and by the erasure.
+- **An organization can be deleted with its owners, and two owners who leave at once no longer both leave (`W-228` →
+  `CL-215`, `BUG-66` → `CL-216`, ADR-195, migration `0038`).** The last-owner guard counted an organization's own
+  deletion, which takes its memberships by cascade, as its last owner leaving, so no organization with an owner could
+  be deleted, nor the account of its last owner. And each owner leaving counted the others in its own snapshot, so
+  two who left at once both left, and the organization kept its members and no owner (race K on PostgreSQL 16: `0
+  refused, 0 owner`). The guard now takes the organization's row lock before it counts (`for no key update`, which
+  does not hold up rows that only point at the organization) and lets the membership go when the row is already
+  gone; the last owner still cannot leave or be demoted while the organization stands, and deleting the last owner's
+  account straight from `auth.users` is still refused. Not on production (`OWNER_TASKS` د-٦٨).
+- **A new organization is made once for each request, so a press again after a lost answer chooses it (`W-246` →
+  `CL-214`, ADR-194, migration `0037`).** When the answer to "create organization" was lost after the organization
+  was made, the page said it was not saved, and a press again made a second organization for a name whose Latin
+  letters and digits make fewer than three characters (an Arabic name, which takes a new random address each press)
+  or told any other name its address was taken, by the organization the first press made. The create dialog now
+  sends a request key with each press, the same key for the same name and address in one opening of the dialog;
+  `provision_org` keeps it with the organization under a unique index on (creator, key), claims with the insert
+  itself, answers the same person's key with the organization it made, refuses that key for another name and refuses
+  a call without one. The action requires the key and marks the call idempotent (ADR-193); on a database without
+  `0037` it asks the unkeyed function once and logs it (`W-248` removes both). Twenty presses at once under one key
+  on PostgreSQL 16 made one organization with one owner (race J); `0037` reaches production with the owner's word
+  (`OWNER_TASKS` د-٦٧).
+- **The error tracker hears one kind of trouble once in ten minutes, from the server as from a page (`W-247` →
+  `CL-213`, ADR-169 amended).** The server's reporter sent an event for every failure it was handed, so an outage of
+  something every request uses (Supabase for every write, a platform for every send) would have been one event per
+  failing request: forty failures of one kind in forty seconds were forty events. Both reporters now ask one window
+  (`lib/observability/quiet.ts`): a kind, the tracker's whole fingerprint, is told once in ten minutes in a page or an
+  isolate, and the next one told carries how many were kept quiet since (`quieted`); a window holds 200 kinds, and a
+  clock that went back tells again rather than keep quiet. Forty failures are one event now, and the next, ten minutes
+  on, says 39. The log keeps every line: the hosting door's line for a key it cannot take had reached only the
+  tracker, and now reaches the log first (`ME-283`). Eight new tests, two changed, each red before its code; twelve
+  mutations, twelve red.
+- **A write to Supabase is sent once, and each request is tried again by one layer at most (`W-230` → `CL-212`,
+  ADR-193).** Both clients sent every request through `resilientFetch`, six tries whatever the method, and since
+  supabase-js 2.118 brought postgrest-js 2.x (ADR-064) the database's own retry of reads ran above it, unnoticed
+  (`ME-281`). Measured on the real clients over a fake network, before: a database read with the network down 24
+  tries over 30 s; every write (an insert, an update, a delete, an rpc, a sign-in, an upload) 6 tries, and carried
+  out twice when its first answer was lost; a token refresh 30 tries over 31.75 s. After: the read 4 tries over 7 s;
+  a write once, its error handed back, and the lost answer said to the log and to Sentry (`supabase.unanswered`: its
+  method, its route without the host, and the failure's own words, never a query, an id or an object's name); Auth
+  and Storage reads 6 tries as before; the refresh 8 tries over 25.4 s. Both clients send through `supabaseFetch` (`lib/supabase/fetch.ts`); a caller whose
+  write is done once however often it is sent says so per request (`IDEMPOTENT`, a header taken off before it
+  leaves), as the hosting door's receipt (`ops_dispatch_once`) and a kept cover (an upsert of the same bytes) do.
+  Ten new tests through the real clients, seven red against the old ones, and two from reviewing the first
+  version's diff, red against it (a database read marked by mistake was tried by both layers, and an Auth route could
+  carry an id: `ME-282`); one each in the door's and the publisher's suites; twelve mutations, twelve red. Found on
+  the way, filed: a new organisation's lost answer reads "that name is taken" (`W-246`), and the server's reporter
+  tells the tracker every failure with no quiet window (`W-247`).
+- **The push gate's working-tree warning reads every changed path whole (`BUG-65` → `CL-208`).** It trimmed the
+  whole of `git status --porcelain`, so the first line lost its leading space and then a letter of its path: a lone
+  edited code file went unwarned, and a memory file listed first was not counted, so the warning fired with the
+  records already updated. The check is now `judgeDirtyTree` beside `judgeSilence`, reading names alone,
+  NUL-separated (tracked files against HEAD, new files not ignored), through the runner that throws; a list git
+  refused is a warning in git's words. Three of six tests red first, six mutations red.
+- **The skill gate says why it could not look for main, in git's words (`W-242` → `CL-207`).** It called
+  origin/main unknown in this clone whatever stopped `git rev-parse --verify --quiet origin/main`, and its fix, a
+  fetch, then failed with the real reason. Only exit status 1, which git gives in silence for a missing name, now
+  reads as an unknown main; no repository (128) or no git (`ENOENT`) is said as git said it, with `git status` as
+  the fix. Two tests red first, four mutations red.
+- **The push gate fails where git could not answer, in git's own words (`W-227` → `CL-206`).** Two of memory-check's
+  checks read git through a runner that answered nothing when git failed: SILENCE then called a memory file untouched
+  or caught up, and STALE MAP called the graph current (an empty HEAD passed its prefix test) or its code unchanged.
+  Each check's verdict is now a function with tests, `judgeSilence` and `judgeGraph`, handed the runner that throws;
+  a read that fails is a FAIL that quotes git (`unreadVerdict`, beside `attempt` and `reasonOf` in
+  `scripts/git-run.mjs`), and the swallowing runner is gone. Six tests were red first; two more run the whole gate
+  with git pointed at no repository, and the old gate is red on both (the graph's, in a clone that has a graph). Ten
+  deliberate breaks of eleven turned a test red; the eleventh, the graph handed a swallowing runner, still fails the
+  push, now in the wrong words.
+- **Rust Ops' runner reaches every allocation however long its work list (`W-241` → `CL-204`, ADR-191 amended).** A
+  tick read the list from its start every time and stopped at 1,000 allocations, and the list's rows are never
+  deleted, so once the servers ever made passed it, those after it by id were never stepped. A tick now reads on from
+  where the last stopped, wrapping to the list's start, at most 10,000 (twenty pages); an allocation its read did not
+  reach keeps its schedule, and only what the tick read is stepped, on the desired state it read. A new or changed
+  desired state, and a step whose outcome is to plan again, go before every look again that is due, so a pace that
+  cannot hold everything stretches the rechecks, never the new work. Ten new tests (28 in `tests/runner.rs`); 15 of 17
+  guards broken once turned a test red, and the other two change nothing by construction.
+- **An engine or hosting request that is not a question is sent once (`BUG-64` → `CL-203`).** `requestEngine`
+  (`lib/engines/http.ts`) tried every request up to six times after a network failure, so a Contabo order or cancel
+  whose connection dropped after it left could be made twice. A GET is still tried again; any other request is sent
+  once unless it says `idempotent: true` (a question asked with a POST, or a change that made twice is made once):
+  Contabo's token request, switching and removing an n8n or Make workflow, writing a run's key, asking about a run and
+  the run's file doors say so. Ordering and cancelling a server, installing a workflow and starting a clips or hooks
+  run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
 - **Production runs `2680020f` (2026-12-24, 06:15 UTC), and the reviewer's sample was tried whole on it and on `3de5f354` before it.**
@@ -64,10 +333,454 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   the tile and the name. On a local build the UI checks had no findings (motion 16, dialogs 96, contrast 356, pages 712,
   wide 6, menus 4, sheets 4), and lint, types and 2888 tests passed. The field's UI checks, on a later build, had no
   findings either (pages 808, contrast 404, dialogs 98, motion 16, wide 6, menus 4, sheets 4).
+- **A server its customer gives back can be wiped and set up again** (ADR-209, `0048`; part of `W-220` (٣), behind
+  `OPS_REINSTALL`, off; no real provider was called). The provider reinstalls it by one command, reserved only after its
+  owner approved the return and taken once. A lost answer is asked about by the command's own name in the provider's
+  history, and the command is never sent again. The owner may still call the return off while nothing was sent. Rust Ops
+  steps the returning servers in a lane of its own, five a minute at most, and reads servers through an index
+  (`W-258` → `CL-261`). A server is now ordered on Ubuntu 22.04 by name, not on the provider's default.
+- **A new server brings its agent and runs only the program its order named** (`W-221`, ADR-208; behind `OPS_AGENT_DOOR`,
+  off, and no deploy builds the program yet). The order's first-boot data now has one command: bring the program from the
+  product's address, check its SHA-256 against the one written in the order, have it print its own unit, and start it. A
+  product that is down is asked again for up to an hour. `npm run agent:build` makes the program, and with the door open a
+  server is not ordered by a build that carries none.
+- **A person is told of a server whose agent never came in** (`W-221`, ADR-206 amended; behind `OPS_AGENT_DOOR`, off, and
+  migration `0047` is applied nowhere). A server is ordered with a token good for a day; when the day is over and no host
+  was let in, the Worker's minute names the server to the error tracker, once. An order that never went through and a
+  server that was cancelled are not named.
+- **The agent of a managed server has its program** (`W-221`, ADR-207; it runs on no server yet, and its door is still
+  shut). `uwu-agent run` reads the one file the server's first boot left, brings the token until the product lets the
+  host in, then asks every few minutes whether it is still in, and stops for good when the server is no longer ours to
+  manage. An answer that is lost or unreadable is asked for again and never taken for a no. It runs as a user of its own
+  with no power over the host, and its log never shows the token, the key or an address. Rust Ops and the agent now send
+  through one signed client.
+- **A server is ordered with the token that lets its agent in** (`W-221`, ADR-206 amended; behind `OPS_AGENT_DOOR`,
+  off). The product opens the token right before it sends the order, never when the server is already there, and the
+  provider's first boot leaves it in one file only Root reads; the agent reads that file under the fixture both sides
+  share. With the switch on, a server that no token could be opened for is not ordered, and the reason is told. Rust Ops
+  no longer holds the right to open one.
+- **A managed server's agent is let in once, by a key it made itself** (`W-221`, ADR-206; behind `OPS_AGENT_DOOR`, off,
+  and migration `0047` is applied nowhere). A token is opened for one server under one generation, the host brings
+  it to `POST /api/ops/agent` with a public key of its own, and from then on it signs what it asks. A token lets one key
+  in, once, twenty hosts at the same instant included; the row that hands a server to its customer ends the host in the
+  same transaction, and a key that ended is never let in again. The signed request is one crate now (`runtime/protocol`)
+  and one module of the product, which the hosting door uses too.
+- **What goes out to X is counted before it is billed (`W-105`, ADR-205 amended).** X bills the installation for every
+  post, so three counts stand before the call that is billed: ten posts a day for an account, sixty units a month for an
+  organization (five hundred for the operator's own) and five hundred units a day for everyone together. A post is one
+  unit, and thirteen when its words hold a link. Off until `X_POST_LIMITS` is 1, since a refusal has new words.
+- **Rust Agent applies a signed release from its first byte to its health check** (`W-221` (هـ، و، ز), ADR-183 amended).
+  It installs from the bytes it checked, on its own disk; goes on where a reboot left it, at any moment; takes back a
+  release that does not answer or takes the host down three times; and no longer lets a failed first release block the
+  one that fixes it. It runs on no server yet: the part that touches systemd or Docker is not written.
+- **A push runs the deploy's own tests (`W-261` → `CL-239`, ADR-128 amended).** When a branch touched a Wrangler file,
+  `app/scripts/` or the packages, `scripts/source-check.mjs` runs `npm run deploy:test` on `app/` as HEAD holds it, in
+  1.2 seconds; on the commit before `BUG-67`'s fix it stops the push with that defect's own words.
+- **A person settles, on `/platform`, a post nobody knows the end of on a server being handed over, and the drain goes
+  on (`W-265` → `CL-236`, ADR-201, migration `0045`).** The card names the server, since when it waits, and which posts
+  to look for on which account; one button says they were looked at. `ops_review` lets go of those posts alone and keeps
+  who said so, and Rust Ops drains the server again on that report. Switched off, and applied nowhere.
+- **The SQL suites open a database they already built from a copy (`CL-237`).** 330 seconds became 127 on the same
+  machine, with 32 more tests; and a test that names a migration nobody wrote is refused (`ME-303`).
+- **The Worker's minute drains a server being handed over (`W-220` (٣) → `CL-233`, `W-260` → `CL-234`, ADR-200; says and
+  asks nothing until `OPS_START_FENCE` is `1`).** Once a server's intake is frozen, `drainServers` (`lib/ops/drain.ts`)
+  waits for the leases still open, a clip a platform may still be reading and the engine itself, settles the runs and
+  workflow changes a quiet engine says are over, and reports the publications nobody knows the end of. A server busy or
+  silent for six hours goes to a person. `POST /api/internal/handover` now answers `{ freeze, drain }`.
+- **An engine says whether anything is still under way on it (`isIdle` on the engine's port).** n8n is asked for each open
+  state by its name, because its list leaves out what is running at that moment; Make answers that it cannot tell.
+  An engine's line for the server's log is `engineLine` in `lib/engines/log-line.ts`, moved out of the publishing channels.
+- **The Worker's minute reports a server's intake frozen (`W-220` (٣) → `CL-231`, ADR-199 amended; says nothing until
+  `OPS_START_FENCE` is `1`).** For each server whose handover was asked for, `freezeIntakes` (`lib/ops/freeze.ts`,
+  `POST /api/internal/handover`, the minute's fourth lane) reports the freeze at the revision it read; the journal
+  answers `starting` while a start is on its way, and is asked again the next minute.
+- **A drain never counts fewer unknown effects than the journal holds (`W-259` → `CL-232`, migration `0044`).**
+  `ops_report` refuses a `drained` under the server's own unsettled starts, and only then is it granted to the server. The
+  owner's check is `after-0044.sql`; `after-0042.sql` and `after-0043.sql` no longer say the server may not call it.
+  Applied nowhere.
+- **A clip is published off one of our servers only under that server's lease (`W-220` (٣) → `CL-229`, ADR-199 amended;
+  switched off until `OPS_START_FENCE` is `1`).** The send by hand and an automation's timeline of stories or clips go
+  through `publishFrom` (`lib/publishing/publisher.ts`); a publication whose time has come takes its own lease there. A server being handed over
+  publishes nothing: a press is refused, an automation's step and a held publication wait an hour and ask again.
+- **`npm run guards:break <plan.json>` breaks each guard of a change once and reads its tests' verdict (`ME-299`).** In
+  copies of the working tree, three at a time, judged by vitest's exit code and its JSON count: 30 guards in 35 seconds.
+- **The doors that start a run or change a workflow take the server's lease first, behind a switch that is off
+  (`W-220` (٣) → `CL-227`, ADR-199 amended).** `startFenced` (`lib/ops/start-fence.ts`) is the one place it happens:
+  starting clips, burning hook lines by hand, the automation's start and its burn, setting the clips up and switching
+  an engine's workflow go through it. On a server we run it opens the lease, starts, and settles it once the run's row
+  is kept or the engine refused, or marks it unknown when no answer says; on a server being handed over nothing is
+  called and the person reads why, and an automation's video waits an hour without losing a try. A customer's own
+  engine takes no lease. `OPS_START_FENCE=1` switches it on; unset, nothing is asked of the database. A source test
+  fails on a door that starts work around it. Publishing's doors come next.
+- **No work starts on a server its handover has begun, and its intake is frozen only once every start allowed before it
+  has settled (`W-220` (٣), the product's first step → `CL-226`, ADR-199, migration `0043`).** A door of the product
+  takes a lease before it calls a server's engine: `ops_start_open` reads the server's stage under a shared lock on its
+  allocation and answers `open`, `held` or `unadopted`, and `ops_start_close` lets the lease go once the start is
+  settled, or marks it unknown. `ops_report` answers `starting` to a frozen intake while a start is on its way, for
+  fifteen minutes at most. The door makes the ticket, so an answer lost on its way back is asked for again and is the
+  same start. On PostgreSQL 16, twenty starts that arrive while a handover is asked for are all held; with the lock out
+  all twenty were allowed and the intake was frozen over one still on its way. 27 guards and three locks or keys broken
+  once, each red. The owner's check is `after-0043.sql`. Applied nowhere.
+- **`uwu-ops` conducts every handover that waits on the product, once a minute (`W-220` (٣), the program's part →
+  `CL-225`, ADR-198 amended).** A journal lists the servers at the stages that await the product, each with the report
+  made at its revision, in one statement and in keyset pages (`Handovers`, on both journals under one contract). A
+  `Conductor` reads 100 a round and the next round reads on where a cut one stopped, steps each server once from the
+  revision it read (a move or a report made since answers `stale`), holds back only the server a fault met and ends a
+  round at three in a row. The program runs a round every 60 seconds after the runner's tick, whether or not the
+  clocks agree, and writes a `handover` line for each move it asks and a `handovers` line for a round that read a
+  server. On PostgreSQL 16 the program reads a freeze report and moves the server to `draining`. 31 guards broken once,
+  each red. Nothing runs it in production: Rust Ops has no host yet (د-٦٦), and the product's own report steps are
+  still `W-220`'s.
+- **Rust Ops moves who holds a server through its journal, and the machine judges every move first (`W-220`'s second
+  half, Rust Ops' side → `CL-220`, ADR-197 amended).** A third port, `Authorities`: `move_authority` reads the server's
+  authority itself, hands it to `apply`, and only a move the machine allows reaches `ops_move`, from the revision the
+  caller saw; a moved revision is `Stale`, a refused move `Refused` with the machine's reason, and a host's own signal
+  `Unmoved`, with nothing written. The memory journal and the Postgres journal keep one contract of eleven rules;
+  Postgres adds eight controllers at once (one moved, seven stale, one move kept), a move between its read and its
+  door answered `stale`, a row removed between them `unadopted`, and every move kept in the machine's words. Sixteen
+  mutations, each red. Nothing in `uwu-ops` calls it yet: the owner's asks and the steps are what `W-220` still holds.
+- **The journal keeps who holds each server Rust Ops manages, beside its generation (`W-220`'s first half → `CL-219`,
+  ADR-197, migration `0039`).** A server's allocation now carries its stage on the plan's diagram, `managed` from
+  adoption, and the revision of its authority. One door, `ops_move`, Rust Ops' alone, moves it along the diagram from
+  the revision its caller saw: `stale` when another moved first, an error for a move the diagram does not draw, and
+  otherwise the next revision, the generation grown in the same statement where the diagram grows it (so a
+  reservation under the generation before a freeze is refused by 0033's fence) and the move kept for good in
+  `ops_authority_moves`. The diagram is one file both suites read (`runtime/ops/tests/contract/authority/moves.txt`),
+  against `Stage::as_str` and `Event::recorded_as` in Rust and `ops_authority_edges()` in SQL. A trigger keeps the row
+  moving forward even by hand; `ops_advance` takes a revision too. 16 SQL tests, 3 Rust tests, an owner's check of 11
+  columns, two races on a real Postgres, 23 guards broken once, each red. Not applied anywhere yet; the owner's own
+  asks and Rust Ops' adapter are its second half.
+- **The push runs clippy and the Rust tests on what it sends (`W-217` → `CL-218`, ADR-128 amended again).** For a
+  branch that changed `runtime/`, the pre-push hook's fourth question now runs the three commands `npm run runtime:test`
+  names, rustfmt, clippy with `-D warnings` and the tests, on `runtime/` as HEAD holds it, the first to refuse stopping
+  the push in cargo's words. They build in a folder of the gate's own, `runtime/target/source-check`, and the copy's
+  files carry the time they were unpacked, so no build of the tree stands for the commit's or the other way round
+  (`ME-290`, found by measuring before the commit). About 15 seconds a push, 26 the first time on a machine, nothing
+  when the tree passed before; a command past 20 minutes stops the push. 28 tests, 17 mutations each red, and the real
+  tools in throwaway worktrees. A hung test outlives cargo on Linux and macOS (`W-255`).
+- **A platform administrator erases an account from the platform page, as a "Delete my account" request asks
+  (`PRD-61`, its third slice, ADR-196).** A third card on `/platform`: the address the person signed up with or their
+  account id, then the plan as rows (each organization erased, left, refused or held, in a word and a sentence, and
+  what goes first as counts), then the house's hold-to-confirm button under them, which sends the account and the
+  organizations that reading showed, never a plan read again. A refusal, a held organization, a server still running
+  and the administrator's own account answer a sentence and offer no button, and the server refuses the
+  administrator's own account on its own. A run's first log line names the administrator who asked. A request that
+  gets no answer says so on the card, that the erasure may have run in part or in full and to reload and plan again,
+  and is told to Sentry as `erasure.unanswered`; it used to reach an error page saying nothing was changed. The owner's
+  steps for a request are د-٦٩. 33 tests on the erasure, 37 on the platform actions, 4 on the unanswered request,
+  25 guards broken once and each red; the UI gate's pages and contrast groups found nothing.
+- **The platform administrator's erasure of an account lets go of what lives outside the database through the
+  product's own doors, then erases it (`PRD-61`, its second slice, ADR-196).** `lib/org/erasure.ts`: `planErasure`
+  finds the account by its id or by the address its profile kept, and answers each organization's fate with what one
+  to erase still holds outside the database. `eraseAccount` reads the plan again and stops before anything moves while
+  it refuses or holds an organization, names others than the ones confirmed, or an organization to erase has a server
+  that is not retired; then, for each organization, it disconnects every publishing account through the Disconnect
+  button's own door (the grant revoked, the covers let go), removes every engine through the Remove button's, deletes
+  the clip files from storage a thousand at a time, asks `erase_account`, and deletes the account at Auth, its profile
+  with it. Each step reads what is left, so a run cut by a failure finishes when it is planned and run again (once the
+  database has erased, from a plan that names no organization), and two at once let go of each thing once. Every line
+  the erasure writes in a run carries its job and the account's id, the line of a read that failed under it too, a
+  plan's lines the account's id, none its address, and a failure reaches Sentry with its step. 32 tests on the fake Supabase; 55 guards
+  broken once, each red. Nothing reaches it until the tool on `/platform`, the third slice.
+- **An account is erased in the database as the data-deletion page promises, by one plan of its organizations
+  (`PRD-61`, its first slice, ADR-195, migration `0038`).** The page and the privacy policy promise that "Delete my
+  account" erases the account and its data within 30 days, and the database refused every way to do it: 21 tables of
+  the first schema refuse an organization's deletion on purpose (0013 §6). Two doors for the server alone now do it
+  in order. `erasure_plan(account)` says what becomes of each organization the account belongs to: erased when it is
+  theirs alone, left when another owner stays or they own nothing there, refused while they are the last owner of one
+  others use, held while one of theirs alone keeps a record kept for good (grant events, Rust Ops' journal).
+  `erase_account(account, organizations)` locks those organizations, reads the plan again, and acts only
+  when nothing is refused or held, when the organizations it was asked to erase are the ones the plan erases now, and when
+  none of them still holds a publishing account, an engine, a server not retired or a clip's file in storage; then it
+  deletes the 21 tables' rows by name, the organizations (the rest by cascade) and the account's memberships of the
+  others. The account's profile goes with the account itself, so an erasure run again finds it by its address until
+  then. A profile that names an erased organization now forgets it (`profiles.org_id` nullable, `on
+  delete set null`), and every key into an account deletes or forgets, so Supabase's own deletion of the account is
+  refused by nothing after. A member who joins during an erasure turns it into a refusal (race M). 25 tests on the
+  SQL harness (16 for the doors, three of them holding the refusing keys to the lists, 4 for the guard, 5 for the
+  owner's check `after-0038.sql`); of 47 guards broken once, 44 turned a test red and three change no behaviour, and
+  the 7 the second slice added for `held` each turned one red. The server's erasure below calls the doors; nothing
+  reaches it until the platform tool. Not on production (`OWNER_TASKS` د-٦٨).
+- **Rust Ops' pace is held under the hosting door's limit, measured (`W-232` → `CL-211`, ADR-191 amended).** In the
+  seeded runner, with the program's own pace and policy, one runner never sent the door more than 100 requests in any
+  minute (backlogs of 300 and 2,000, the provider's faults, a 30-minute outage and the rechecks after it), so the
+  door's 120 a minute per address and the 50 steps a minute stay. Both suites read the number from
+  `runtime/ops/tests/contract/hosting/limits.json`: the door's test knocks that many times and is turned away on the
+  next, and holds the uploads' shared counter it borrows (`UPLOAD_RATE_LIMITER`) to the same limit in both Wrangler
+  files; `tests/program.rs` holds one program to two fewer in any minute, and two programs on one address, which the
+  door turns away from, still order every allocation once and bring it where it should be. The door's comment that a
+  lookup goes only with an order whose answer was lost is corrected: every step looks first. Six guards broken once,
+  each red. Past about 750 allocations the rechecks stretch (`W-245`).
+- **The push runs rustfmt and the TypeScript check on what it sends (`W-235` → `CL-210`, ADR-128 amended).**
+  `scripts/source-check.mjs` is the pre-push hook's fourth question: a branch that changed `runtime/` since main gets
+  `cargo fmt --check`, one that changed what `tsc` reads in `app/` gets `npm run typecheck`, each on its folder as HEAD
+  holds it, unpacked apart from the working tree with the tree's `app/node_modules` linked in. A tree of `app/` that
+  passed is remembered by its hash, so the next push of the same tree does not wait 26 seconds again. A missing tool or
+  an unread folder stops the push. `npm run source:check` runs both by hand; `exportCommitted` moved to
+  `scripts/git-run.mjs`. 17 tests, 21 mutations each red, and a committed type error and format fault stopped by the
+  real tools in a throwaway worktree.
+- **A lookup says the day the provider ends a cancelled server, and a cancel whose answer was lost settles on it
+  (`W-231` → `CL-209`, ADR-190 amended).** Contabo runs a cancelled server to the end of its paid term and names that
+  day in `cancelDate`; the adapter reads it as `ProviderServer.endsOn` (a day or `null`, anything else fails the
+  answer), and the door's lookup answers `endsOn` with every server. Rust Ops reads it strictly as `ending`: an open
+  cancel is settled by a server whose end is named as by no server, an ended allocation whose server is ending is done
+  without a second cancel, and a running one whose server is ending goes to a person (`server_ending`). The wire's
+  version 1 changed in place, since neither side has been deployed. The dry run's provider runs a cancelled server on
+  for as long as it is told, and the two seeded tests run it on for 30 days: reviews fell from 108 to 80 of 1,600
+  allocations and from 90 to 52 of 720. 17 refused and 3 valid lookup answers added to the fixtures both languages
+  read; 34 mutations, each red.
+- **The command client's two time limits are tried (`W-234` → `CL-205`, ADR-190 amended).** An order whose connection
+  never opens, to a port whose queue of waiting connections is full, is refused at 5 seconds and sent again as the next
+  attempt, in `npm run runtime:test`; an order the door read and never answered is lost at 60 seconds, in
+  `npm run runtime:test:postgres`, since a minute is too long for the quick suite. Seven mutations of the two limits,
+  each red.
+- **Rust Ops says why its journal did not answer (`W-219` items 3 and 4, ADR-192 amended).** A `journal_down` step, a
+  `list_unread` tick and the `unavailable` line at the start now carry `fault`, `why` and `sqlstate`: one word of the
+  journal's own (`connect`, `tls`, `call_limit`, `statement_limit`, `lock_limit`, `lost`, `database`, `unreadable`,
+  `local`) and the database's SQLSTATE when it gave one, never the database's or the network's message, which may name
+  a host or an address. Four new tests on PostgreSQL 16 hold the limits: a statement past 5 seconds cancelled with its
+  connection kept, a call on a path that stalls given up at 15 seconds with its connection closed, a connection cut
+  during a call read as `lost`, an unknown error named by its code. The race script runs its two Postgres test targets
+  with `--no-fail-fast`, so a failure in one no longer hides the other's results (`ME-276`).
+- **Rust Ops' program, `uwu-ops` (ADR-192), and its service file; it runs nowhere yet.** `uwu-ops run` reads its
+  settings from the environment (`UWU_OPS_NAME`, `UWU_OPS_JOURNAL`, `UWU_OPS_JOURNAL_ROOT`, `UWU_OPS_DOOR`, never a
+  secret) and its command key and the journal's password as files systemd hands it (`LoadCredentialEncrypted=`), each
+  refused unless it is a regular file of 4 KiB at most that no other may read and no one but its owner may write. It
+  signs in to the journal over TLS, compares the door's clock with its own before any command and every hour (more
+  than 30 seconds apart, or unread, and it sends nothing), then runs the runner, writing one JSON line for each thing
+  it does as soon as it is done. `uwu-ops public-key <file>` prints the public half of a key for the Worker's
+  `OPS_COMMAND_KEY`. `runtime/ops/deploy/` holds the hardened unit (a user of its own made at each start, no
+  capability, nothing it may write, no metadata address, a syscall filter, restarted except after a refusal; exposure
+  1.2), an example settings file a test loads, and `scram-verifier.py`, so the database is handed the password's SCRAM
+  verifier and the password never leaves its host. Tested end to end on PostgreSQL 16 with a door on 127.0.0.1; never
+  run under systemd or on its host (`W-237`).
+- **The runner tells each step as it is taken (ADR-191 amended).** A report hears every step before the next begins
+  and may end the tick there (`Stop::Interrupted`), so a stop in the middle of a tick leaves no step untold (ME-274).
+- **The runner's work list on Postgres (ADR-191, migration `0036`, applied nowhere).** `ops_desires` holds what the
+  product wants of each allocation, `running` or `ended`, written only through `ops_desire` and only under the
+  generation its writer saw: a stale or a later one writes nothing, and a server outside the journal or another
+  organization's reads `unadopted`. The door locks the allocation row first, as every door of the journal does, so a
+  desired state that arrives during an advance waits and reads `stale` (a new race in `npm run runtime:test:postgres`).
+  Rust Ops reads the table as `uwu_ops` and the server reads it; neither writes it, and only the tables' owner calls the
+  door until the product's writer comes with a spending cap (`W-236`). `PostgresJournal` lists it in keyset pages, held
+  to the same seven rules as the memory journal. 12 tests on PGlite, the owner's check `supabase/checks/after-0036.sql`
+  (seven columns, five tests), the seven rules on PostgreSQL 16; 16 of 17 guards of the migration and the lock and
+  four guards of the query each turned a test red when broken (the one left is the same number by construction).
+- **Rust Ops' runner (ADR-191).** `Runner` (`runtime/ops/src/runner.rs`) reads the work list, each allocation in the
+  journal with the desired state the product wrote for it (`Desires`, in pages of 500 by id, at most
+  `max_allocations`), and steps each one that is due with `reconcile`, oldest due first and once a tick, at most 50
+  steps in any minute so the hosting door's 120 a minute is never reached. A planner's or a lease's wait is kept, with
+  jitter that only adds; an allocation where it should be is looked at again after `recheck_ms`, and an ended one is
+  retired until its desired state changes. A fault waits for its own allocation alone, doubling while it repeats; three
+  in a row, or a work list that cannot be read, pause the runner for the policy's first wait. The memory journal keeps
+  desired states with the rules of the door that will write them (`tests/desires`). 17 tests, two runners over 120
+  seeds of provider faults among them; 15 guards each broken once turned a test red. Not run anywhere yet (`W-219`).
+- **Rust Ops' provider sends each command to the product's hosting door (ADR-190).** `CommandProvider`
+  (`runtime/ops/src/command.rs`, feature `command`: ureq 3.6.0 on native-tls, serde, serde_json and ed25519-dalek) signs
+  a lookup, a create or a cancel with Rust Ops' key and posts it to `POST /api/ops/hosting`. A readable 200 is the
+  door's answer; a redirect, a 4xx or a request that never left is `Refused`, sent again as the next attempt after its
+  wait; anything that may have reached the door unanswered is `Lost`, settled by a lookup or a person and never sent
+  again. No proxy whatever the environment names, no redirect, a connection of its own for every command, 60 seconds a
+  command and 5 to connect, an answer read to 16 KiB at most, a reference up to the journal's 200 characters; an
+  endpoint is an `https://` origin with a host name or `http://127.0.0.1:<port>`, and the key prints its public half
+  only. 24 tests against a door on the machine, one for the proxy variables, two unit tests on which errors mean a
+  request never left, and three that run `reconcile` through it (`tests/command_reconcile.rs`); 68 mutations of
+  `command.rs`, 64 red (the four left: `W-234` and two equivalents); `npm run runtime:test` runs them, since it names
+  the feature `uwu-ops/command`. serde_json is 1.0.157, taken the hour it turned two weeks old, because 1.0.156 carries
+  RUSTSEC-2026-0649 (`ME-270`); the lock's 130 crates pass cargo-deny and none is younger than two weeks. Nothing runs
+  the adapter yet (`W-219`).
+- **Rust Ops' hosting door, `POST /api/ops/hosting` on the dashboard host (ADR-190).** `app/src/lib/ops/`: a strict
+  version 1 command of 2 KiB at most (`command.ts`), signed with Ed25519 over `uwu-ops-hosting/v1`, its moment and its
+  body (`signature.ts`; a public key of small order is refused, since Web Crypto takes one and under it a signature
+  anyone can write verifies), and answered from the product's own Contabo adapter (`hosting-door.ts`): a 404 with no
+  body while `OPS_COMMAND_KEY` is unset or holds no key; 411, 413, 429 (120 a minute an address) and 401 before the
+  database is read; 400 for a signed body that is not a command; a lookup by the allocation's own name
+  (`uwu-<allocation>`); and an order only past its receipt, always a 200 that says `accepted` with the provider's
+  reference, `refused` with why (nothing was done) or `unknown` (the provider may have acted, the command came twice,
+  or its receipt was not read). A create looks before it orders. The organisation, product, region and server to end
+  are read from the database, never from the request; one log line a command, never its body or signature; an answer
+  a person may need goes to the tracker (`ops.hosting`). The requests and answers both languages read are fixtures
+  (`runtime/ops/tests/contract/hosting/`, signed with RFC 8032's first key): 3 valid and 25 refused requests, 11 valid
+  and 37 refused answers, a lookup answer in each of the hosting port's six statuses. 25 tests; 14 mutations of the
+  wire and 35 of the door each turned one red. The door is closed until the owner sets the key, and orders nothing
+  until the four Contabo credentials exist (`W-31`); what it does not do yet is `W-231`, `W-232` and `W-233`.
+- **A receipt for each order Rust Ops sends the product's hosting door, added before the provider is called (ADR-190).**
+  Migration `0035_ops_dispatches.sql` (not applied to production: the owner applies it, as `0033` and `0034`): the door
+  asks `ops_dispatch_once(server, generation, command, attempt)`, which in one statement and by the database's clock
+  finds the intent in Rust Ops' journal, answers `repeat` once a receipt for it exists, `stale` when the server's
+  generation moved on and `unreserved` when the journal holds it settled, with its lease ended, or not at all, and
+  otherwise adds the receipt and answers `dispatch` with the intent's own organisation, so the provider is called once
+  per intent. It locks the server's allocation row first, as every door of the journal does: on a real Postgres
+  (`npm run runtime:test:postgres`) twenty receipts at once dispatched one, and a receipt sent while an advance held
+  its transaction open answered `stale`, where before the lock it dispatched (`ME-266`). The server reads the receipts
+  and adds them only through that function; no client and no Rust Ops key reaches them; a receipt is kept with its
+  intent and its organisation. Nine tests on the SQL harness, each of eight
+  guards broken once turned its test red; `supabase/checks/after-0035.sql` is the owner's check, proven false before
+  the migration and on each guard broken; and every owner's check now names its columns in 63 bytes at most, since
+  Postgres cuts a longer name with a notice alone (`ME-265`).
+- **The record of grant events: a table the server only adds to, and one door that parses every event (ADR-189;
+  `W-222` (a), (b) and (d)).** Migration `0034_grant_events.sql` (not applied to production: the owner applies it, as
+  `0033`): a key is recorded once and a grant id granted once across organisations, a grant's source is `test`, an
+  event's body is an object of at most 4 KiB, the server may only `SELECT` and `INSERT`, and an organisation with
+  events cannot be deleted. `lib/entitlements/store.ts`: `recordGrant(input)` parses the event with zod, bounded, and
+  answers `recorded`, `repeat`, `refused` (`malformed` or `conflict`) or `unwritten`; a change or a revoke whose grant
+  another organisation was granted is refused, and a grant whose id another organisation's events name is recorded,
+  both reported to Sentry. `ledgerOf(org)` folds one organisation's own events in the order recorded, at most 500,
+  and fails whole, reported, on more or on a row that does not parse. `default-privileges.test.ts` gains
+  `APPENDED_ONLY`, and `supabase/checks/after-0034.sql` is the owner's read-only check after applying it (seven
+  columns, each named false by a test that breaks it). 11 SQL tests of the record, 4 of the check, 34 of the door;
+  29 guards broken one at a time, each turned a test red.
+- **Rust Ops' journal reaches Postgres over TLS with the server's certificate checked (ADR-188, amended with the
+  owner's word; `W-219`).** `PostgresJournal::connect_verified(settings, root)` speaks TLS only, whatever `sslmode` the
+  settings carry, and accepts the server's certificate only when it chains to the one PEM root it is handed (the
+  system's roots switched off) and names the host the settings name, as libpq's `verify-full`; for production the
+  root is Supabase's `prod-ca-2021.crt`. `connect_local(settings)` reaches a database through a Unix socket only. The
+  generic `connect(settings, tls)`, which took any connector, is gone. New crates under the feature `postgres`:
+  `postgres-native-tls` 0.5.3 and `native-tls` 0.2.18, over the system's OpenSSL. `npm run runtime:test:postgres`
+  now runs its cluster with TLS and the journal's contract twice, through the socket and over TLS.
+- **A push of a branch that changed `runtime/` is stopped when its lock breaks RustSec, a licence or the two-week rule
+  (ADR-187, amended; `W-224` → `CL-201`).** `scripts/runtime-deny.mjs` runs from the pre-push hook: cargo-deny 0.22.3
+  with `runtime/deny.toml` (advisories, yanked, unmaintained and unsound crates across the graph, four licences, no
+  wildcard, crates.io only), then each crates.io crate's publish time from the index, refusing any under 14 days that
+  is not a recorded security fix. A branch that never touched `runtime/` needs no Rust tool; one that did needs this
+  cargo-deny. It reads `runtime/` as HEAD holds it, so it checks what the push sends. `npm run runtime:deny` runs
+  the same checks on demand. The git runner the gates share moved to `scripts/git-run.mjs`.
+- **A package that changes at the end of its paid period, and which installed workflows run (ADR-185, amended with
+  the owner's answers).** A grant event `changed` sets a grant's products and allowance from a moment; `termsAt` reads
+  the last change recorded whose moment has come, and `admit` and `rightsFor` read it. `standings` (replacing `holds`)
+  says for every install whether it runs or why it is paused; when a package holds fewer units than its workflows, the
+  oldest keep their places, ties by id. An install records its id, tier and installed time, and `admit` answers the
+  tier. The tiers hold the owner's 1, 3 and 9 units. 53 tests in `lib/entitlements`, and 29 guards broken one at a
+  time, each turning a test red.
+- **Rust Ops' journal runs on Postgres (ADR-188).** `PostgresJournal`, behind the cargo feature `postgres`, calls
+  migration `0033`'s doors as `uwu_ops` over one connection: every call bounded (15 seconds, a statement 5, a lock
+  wait 2), never repeated inside the adapter, a connection the database ended made again on the next call, and
+  settings that would reach the database over a network without `sslmode=require` refused. The memory journal now
+  keeps the same rules (an attempt 1 to 20, a holder 1 to 120 characters, a provider's id 1 to 200, an unknown attempt
+  dated by its reservation): one contract of 18 rules runs on both, and `npm run runtime:test:postgres` runs it with
+  the SQL races on a throwaway PostgreSQL. The planner stops at the journal's twentieth attempt, and the race cluster
+  is UTF-8, as Supabase's databases are (`ME-256`). A snapshot carries the journal's clock as it read (`as_of_ms`)
+  and the controller moves its times onto its own, so a controller whose clock is off the database's neither skips a
+  refusal's wait, holds back a lease that ended, nor retires an allocation whose order may still show; the simulation
+  gives each controller a clock from two seconds to three hours off.
+- **Rust Agent opens a release from the bytes its signer signed (ADR-183, amended).** `open` refuses bytes longer
+  than any manifest before checking a signature, checks the signature over the bytes received before reading any of
+  them, and reads only the one spelling `canonical_bytes` writes, written back and compared, so `+3`, `03` or a CRLF
+  in a signed text is refused and one signed text means one manifest. No new crate. 6 tests, two of them over 2,000
+  drawn manifests and 20,000 respellings.
+- **Rust Agent checks a release with real Ed25519 and SHA-256 (ADR-186).** `Ed25519Verifier` verifies the release
+  signer's signature strictly and refuses a public key that is not a point or is weak; `Sha256Hasher` digests the
+  artifact as it streams. Both come from reviewed crates (`ed25519-dalek` 2.1.1, `sha2` 0.10.9, `std` only) at the
+  newest versions whose Rust version fits the workspace's 1.80. 9 tests on RFC 8032 and FIPS 180-2 vectors, each
+  checked against OpenSSL first, including a small-order signature OpenSSL itself accepts.
+- **A package's allowance and ceiling, and which workflow may be installed next (ADR-185).** Tiers rank the
+  company's workflows (basic, medium, high; a medium workflow holds what three basic ones do). A grant may carry an
+  allowance, a ceiling tier and units, counted in its fingerprint and refused when it is not whole. `admit` takes a
+  grant that names the product first, then the package with the lowest ceiling that opens its tier and still holds its
+  units, and says why it refuses; `holds` says whether an installed workflow keeps its right. Pure code, 37 tests in
+  `lib/entitlements`; no table, adapter or page calls it, and the numbers wait on the owner.
+- **Rights as a fold over grant events, and room on a server as its own check (ADR-184).** `foldGrants` reads grant
+  events in order: a repeated event changes nothing, a key reused for other contents is a conflict, a grant id
+  another organisation holds is refused, a revoked grant never reopens, and a revoke that overtakes its grant is held
+  so the grant is born revoked. `rightsFor` answers through which grants an organisation may use a product, so
+  revoking a bundle keeps a direct grant of the same product. `fitsCapacity` fits a release's profile beside what is
+  installed in whole units and names every resource that would run out. The ledger also lists the revokes still
+  waiting for their grant. Pure code with 18 tests; no table, adapter or
+  page calls it until the owner settles the model.
+- **Rust Agent's core, `runtime/agent` (ADR-183).** A release is begun only when its signature holds over its
+  canonical bytes, it names this server and generation, it has not expired, this agent can run it and its artifact
+  streams to its digest; it is applied by allowlisted actions on named components a step at a time from a journal on
+  the host's disk, so a reboot resumes where it stopped, an unhealthy release rolls back once, and a torn last line is
+  cut off. Only a verified release can be applied, the digest is SHA-256 alone, and a release valid for more than a
+  day is refused. 25 tests; the signature and digest are ports until their crates are approved.
+- **Who holds a server, as one state machine (ADR-182).** `apply` moves a server's authority from managed through a
+  handover to self-managed and back through a verified rebuild, only along the plan's diagram: compare-and-set on a
+  revision, a generation that only grows, cancel refused past the irreversible point, a drain with an unknown effect
+  sent to a person, and a reboot or a logout that changes nothing. 10 tests over every stage and event.
+- **Rust Ops' reconciler and a deterministic simulation of it (ADR-181).** `reconcile` takes one server one step behind
+  two ports (`Journal`, `Provider`): it settles an open intent from a lookup first, never resends an unknown answer,
+  and reserves before it sends. `MemoryJournal` keeps 0033's rules, `FakeProvider` a real provider's faults, and 400
+  seeded worlds of three controllers and four servers (lost answers, refusals, stalls past a lease, late orders, deaths
+  between send and write, rivals mid-step, moving authority) end with no server ordered twice. 43 Rust tests.
+- **Rust Ops' journal in Postgres: the database itself refuses a second order (ADR-180, migration 0033).**
+  `ops_allocations` (a server's generation, which only grows) and `ops_intents` (one per server, generation, command
+  and attempt; one in flight per server; an order or a cancel accepted once per server, whatever generation;
+  outcomes written by the claim's holder before its lease ends), five functions that lock the allocation row first,
+  kept for good. Written only through those functions, which run as their owner, by Rust Ops' own role `uwu_ops`
+  (no sign-in until the owner gives it one); the server's key reads both tables and calls none of the functions, and
+  no other key reaches them (W-223). 21 SQL tests and a race script on a real Postgres
+  (`scripts/sql-race/ops-journal.sh`). The owner's check, `supabase/checks/after-0033.sql`, answers one row of seven
+  columns, all `true` once 0033 has run and all `false` before it (read so on production, read-only, 2026-12-20); its
+  four tests break the journal five ways.
+- **The four design skills are in the repository, and every commit names the skills its work loaded (ADR-179).**
+  `emil-design-eng`, `frontend-design`, `frontend-ui-engineering`, `impeccable` (without its binary launcher), pinned in
+  `.claude/skills/README.md`; when each skill is used, in the order of a task, in `CLAUDE.md` §15; a `Skills:` trailer
+  checked by `scripts/skill-gate.mjs` from `memory-check` before each push (9 tests in `npm run memory:test`).
+- **Rust enters the repository: `runtime/`, and its first crate, Rust Ops' planner (ADR-178).** One next provider
+  command from desired and observed state; once per intent, a lost answer to review, an older generation refused,
+  doubling waits capped. 9 tests, no crate dependencies, `npm run runtime:test`. The plan and the owner's questions:
+  `docs/plans/2026-12-20-v5-rust.md`.
 - **44 upstream skills and the six V5 house skills, routed by the kind of work (ADR-175).** Copied verbatim from
   pinned commits into `.claude/skills/` (the lock record is its `README.md`); the house skills in `.agents/skills/`,
   linked. `CLAUDE.md` §15 routes them; `AGENTS.md` points there.
 - **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
+
+### Changed
+- **A server is frozen, sealed or sent to a review only on what the product reported at the revision it moves from
+  (`W-257`'s second half → `CL-224`, migration `0042`, ADR-198; on the SQL harness and a throwaway Postgres only).**
+  The product writes each fact of its part of a handover through one door, `ops_report(server, org, seen, fact,
+  unknown, export)`: its intake frozen, or its drain with the effects left unknown and the export (`verified`,
+  `waived` or `missing`), kept in `ops_reports` one row per server and revision. `ops_move` answers `unreported`, moving
+  nothing, when the arrow stands on a fact not reported at that revision (to `draining` on the freeze, to `sealed` on
+  a drain with nothing unknown and the export verified or waived, to a review on a drain that left something unknown),
+  and the trigger holds the owner's hand to the same report, so the caller's event no longer decides a drain's
+  outcome. Rust Ops reads the reports (`Reports`, `Fact`, `AuthorityMoved::Unreported`, the memory journal by the same
+  rule) and chooses each step of a handover from them (`handover::next`, pure, and `handover::conduct`, one step: read,
+  decide, move); nothing in `uwu-ops` calls it yet, and nobody but the tables' owner may report until the product's
+  steps are granted the door (`W-220` (٣)). A new owner's check, `supabase/checks/after-0042.sql`, and race `R` on
+  PostgreSQL 16: an export withdrawn while a seal arrives holds the server back (`unreported`), and one withdrawn after
+  the seal is told `stale`. `0042` refuses to run before `0041` (`55000`).
+- **A server is sealed, and handed to its customer, only once every command reserved for it has settled (`W-257`'s
+  first half → `CL-223`, migration `0041`, ADR-197 amended; on the SQL harness and a throwaway Postgres only).**
+  `ops_move` counts the server's own intents still `reserved` or `unknown` and answers `unsettled`, moving nothing,
+  when the server would enter `sealed` or `customer_setup`; the trigger refuses the same move by any other hand. A
+  drain sent to a person or cancelled back to the company is never held. Rust Ops reads the word as
+  `AuthorityMoved::Unsettled`, and the memory journal counts its open attempts the same way. A new owner's check,
+  `supabase/checks/after-0041.sql`, and race `Q`: a seal while a reservation holds the allocation's lock waits, then
+  answers `unsettled`. `0041` refuses to run before `0040` (`55000`). The export, the other half, waits for the drain's
+  step.
+- **Who holds a server moves only along the diagram, whoever writes it, and `ops_advance` is gone (`W-256`'s second
+  half → `CL-222`, migration `0040`, ADR-197 amended; on the SQL harness and a throwaway Postgres only).** The trigger
+  on the allocations takes a change of a server's stage, generation or revision only as one arrow of the diagram, with
+  that arrow's growth and the next revision: the door's moves and the tables' owner's hand alike. `ops_advance`, which
+  grew a generation where it stood and which nothing called any more, is dropped. A new owner's check,
+  `supabase/checks/after-0040.sql`; the checks after `0033` and `0039` read true once the advance is gone. Race `P`: two
+  hands of the owner on one server at once, the second refused once the first is done. `0040` refuses to run before
+  `0039` (`55000`): run before it, every statement passed and `0039` then brought back `ops_advance` (`ME-293`).
+- **Every test retires a server's generation as the diagram does, and race `N` catches a door without its lock
+  (`W-256`'s first half → `CL-221`, ADR-197 amended).** Where a test called `ops_advance`, it now asks for a handover
+  and cancels it through `move_authority` or `ops_move` (`retire`): the journal's, the desired states' and the
+  authorities' contracts on both journals, the reconciler, the simulation, the Postgres faults, the SQL tests and races
+  `E` and `F`; race `B` went, since `O` races the same reservation against the freeze. The memory and Postgres journals
+  lose `advance`. Race `N` passed with its row lock taken out (twenty sessions at once met inside the door only by
+  chance); it now holds one move open while twenty arrive, and without the lock all twenty fail, three runs of three.
+  `ops_advance` itself goes in a migration of its own.
+
+### Security
+- **Rust Agent never begins an older signed release after a newer one** (`W-221` (د), ADR-183 amended). A signature says
+  who issued a release and not that it is the latest, so one sent again within its day would have put the old version
+  back. Every release now carries its place among its server's releases under the signature, the journal on the host
+  keeps the number of each one it began, and a lower number is refused. Nothing runs the agent yet.
+- **An engine's sealed key answers our server alone** (`SEC-59`, ADR-204). A signed-in member of an organization, a
+  viewer included, could read the engine's sealed key, its sealed webhook secret and its address by calling PostgREST
+  directly. The dashboard and the engine actions read the connection on the server now, for the organization the person
+  was just found in, and migration `0046` takes the clients' read away, after the deploy that carries this. A connection
+  that could not be read is no longer said to be gone.
+- **The Rust lock holds no crate with a published advisory or under two weeks old (`SEC-58` → `CL-199`, ADR-187).**
+  The workspace declares Rust 1.87; Rust Agent is on `ed25519-dalek` 3.0.0 (`curve25519-dalek` 5.1.0, past
+  RUSTSEC-2026-0620) and `sha2` 0.11.0 with no feature, its code and nine tests unchanged; `block-buffer`, `cpufeatures`,
+  `hybrid-array` and `libc` are pinned below their releases of the last 14 days. 22 crates, none matched by the RustSec
+  database of 2026-12-20.
 
 ### Fixed
 - **Elements tied by an id stay tied after a slow load (`W-148` → `CL-293`, ADR-217; not deployed).** A screen reader
@@ -168,6 +881,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   deploys (runs 63, 69, 71 to 74 and 76) are all tolerated. Rehearsed: the step's pipeline expression, under Bash
   5.3.9 with harmless stand-ins for the deploy and for `tee`, gave the right code for eight pairs of exits. Not
   rehearsed: the whole step. No deploy was run: the next authorised deploy is the first live proof.
+- **The skill gate stops when it cannot read the branch (`W-226` → `CL-200`, `345c282`, ADR-179; on `claude/new-vision-rust`).**
+  A clone without `origin/main` was a warning, and a `git log` that failed read as a branch with no commits, so a
+  commit without its `Skills:` line went through either way. Both fail the gate now, in git's own words; the fix it
+  prints, `git fetch origin +refs/heads/main:refs/remotes/origin/main`, is the one that works in a single-branch
+  clone (`git fetch origin main` records nothing there); and memory-check reads git with a 64 MiB buffer instead of
+  Node's 1 MiB. The reading and the verdict moved into `scripts/skill-gate.mjs` (`readBranch`, `judgeBranch`), where
+  a test reaches them.
+- **Every turned-on automation is served, however many (`W-216`, ADR-177; on `claude/v5-foundations`).** The minute
+  reads in id order after the last one served and starts over after the last (migration `0032_automation_watch.sql`,
+  not applied).
+- **A delivery that outlived its hold no longer writes over the job (`BUG-63`).** `moveJob` writes only while the job
+  carries the hold its own claim wrote.
+- **A Rust-only change now leaves the graph stale, as it does (`scripts/graph-stamp.mjs`, V5 PR A).** `graphify update` reads `.rs`
+  (probed on graphify 0.9.31: a function, then its renamed copy); the gate's filter did not, so a commit of only Rust
+  would have passed on an old graph.
 - **The Deploy workflow would have stopped after PR #129's merge (`BUG-67` → `CL-228`).** The Workers AI binding (`ai`,
   YT-6) stood in both Wrangler files with no rule in `app/scripts/environments.mjs`, which refuses a key it does not
   know: 12 of `npm run deploy:test`'s 66 tests failed. The binding is allowed and must be the same in both files; 67
@@ -192,6 +920,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **Two stage words of a run made true:** "Downloading the moments" is "Preparing the moments" (a run cuts them from
   the owner's file; nothing is downloaded), and "Framing the speaker" is "Framing the picture" (a video without a
   presenter is framed on its scene, ADR-212).
+- **Every moment in Rust Ops carries its clock (`W-225` → `CL-202`, ADR-188 amended).** `At<OnJournal>` is what the
+  journal stamps, `At<OnController>` what the controller plans and waits on, and comparing the two does not compile;
+  `Snapshot<OnJournal>::on_clock` is the one way between them. `Snapshot`, `OpenIntent` and `Pending` take their
+  clock, `plan` and `reconcile` take the controller's moment, and their fields lost the `_ms` suffix (`as_of`,
+  `leased_until`, `last_at`; `Decision::WaitUntil { at }`, `Step::ProviderDown { retry_at }`, `Step::Occupied { until }`).
+  No behaviour changed.
 - **Privacy policy, both languages, at the owner's word of 2026-12-20 (`PRD-60`; on `claude/youtube-official-source`,
   not deployed).** What passes through our server now names the owner's YouTube file and its sound sent to Cloudflare
   Workers AI, with what is kept and when it is deleted; the YouTube channel item names the video details read for the

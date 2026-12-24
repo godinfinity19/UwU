@@ -1,0 +1,267 @@
+{
+  "about": "Signed with rfc8032-test-1.json, read at `now`. Each side reads every case alike (ADR-190).",
+  "now": 1766300000000,
+  "valid": [
+    {
+      "name": "lookup",
+      "timestamp": "1766299990000",
+      "body": "{\"v\":1,\"command\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\"}",
+      "command": {
+        "v": 1,
+        "command": "lookup",
+        "allocation": "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13"
+      },
+      "signature": "XgS-fH-UYKcQL6eJ7MFdTnKhZE8I63PdzjtSnl98Ym3G51u2MUHqC6OamATSSqlqSprxQkRN0cfN2KZMJsv0AA"
+    },
+    {
+      "name": "create",
+      "timestamp": "1766299940000",
+      "body": "{\"v\":1,\"command\":\"create\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":1}",
+      "command": {
+        "v": 1,
+        "command": "create",
+        "allocation": "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13",
+        "generation": 3,
+        "attempt": 1
+      },
+      "signature": "DzdVKMT5UPu99wPfc1ZnRFGNqM7Ek2qDGbTqZnmwftrOY-J1qHzE_UaIbps2OBugoRVP_DaN4ZQbC700oeUFAw"
+    },
+    {
+      "name": "cancel",
+      "timestamp": "1766300060000",
+      "body": "{\"v\":1,\"command\":\"cancel\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":4,\"attempt\":20}",
+      "command": {
+        "v": 1,
+        "command": "cancel",
+        "allocation": "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13",
+        "generation": 4,
+        "attempt": 20
+      },
+      "signature": "lR9V0gpwgRZTWLfMJiy7b3_tQqGgVy5y5qr_RqhybfYzVn3eljcaVzC_rbKHNjtteVEYEWqAXr9H68JO0T7pAw"
+    },
+    {
+      "name": "reinstall",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"reinstall\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":2}",
+      "command": {
+        "v": 1,
+        "command": "reinstall",
+        "allocation": "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13",
+        "generation": 3,
+        "attempt": 2
+      },
+      "signature": "UJDqRky0HzjpBBclMDGi8ob2j8Z5N3OiVVONZAcMnagspLlaBqkajOvXSWUaGGwEh7beEjyqriTyG4rf2H6CAQ"
+    },
+    {
+      "name": "outcome",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"outcome\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":2}",
+      "command": {
+        "v": 1,
+        "command": "outcome",
+        "allocation": "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13",
+        "generation": 3,
+        "attempt": 2
+      },
+      "signature": "YZyxcyCCLwabAlUUTlkhEWTe-Cjxp-36U4QIWHdn69e6pGpMSV4JNSO6iU80jyhnA29_cuzArKpXNoojyBL5Bg"
+    }
+  ],
+  "refused": [
+    {
+      "name": "unknown-field",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"org\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\"}",
+      "signature": "taNT1Tbuk6y7NEW3GT586SqUWWYIBSXCCDwdKj51RtlNyVgVb0l3edB7gG6DHSjeRhG0NtaPYiihDdyVVMEOBA",
+      "why": "command"
+    },
+    {
+      "name": "version-2",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":2,\"command\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\"}",
+      "signature": "BIbYsbmUNFIJiSaK-8IkkAh9FoSG6wYrVe7kwJeUxg6ExA68N8uqwkTXPNPqMz5r6oCFX8nzgPv_2TYjqPEgCw",
+      "why": "command"
+    },
+    {
+      "name": "order-version-2",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":2,\"command\":\"create\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":1}",
+      "signature": "kZXGcD8SwN1rkmN1o37vmTHjxtbR9JsC1NigSW8pnTRq23mCv0mqcRv8Bk8g44U2bK25u1J4ePbeR_4xD55mBg",
+      "why": "command"
+    },
+    {
+      "name": "attempt-0",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"create\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":0}",
+      "signature": "qSZz9xFbsTHkLSZzqvNcENhjE1AaT2DemX_qOPUtD4o3DSDIlAsMEl2UvPm8c7g3FFbF4rEn5-8kh6lmsJwuDA",
+      "why": "command"
+    },
+    {
+      "name": "attempt-21",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"create\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":21}",
+      "signature": "zstn5yu_eF-czB4oH8K0JFoBPiCrQUkeckhe9fBOmGmifRJy-BtZq0iYgr0jo-LPa3nHSYwgzX278lskV7SdBg",
+      "why": "command"
+    },
+    {
+      "name": "attempt-fraction",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"create\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":1.5}",
+      "signature": "3jThPboOCg8iKU20x6yuNAsUBBC27qEMb0dDeklp9QJsTTSdkp3_7Z8-qFw5gY-f0VrRLdsGfB06efjpiyGICQ",
+      "why": "command"
+    },
+    {
+      "name": "generation-0",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"create\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":0,\"attempt\":1}",
+      "signature": "FUbb2hJhcuvpIkW1ZKBZcdRfin83INdEHuaofCc3jUc9wVmKdw7DWF83Lx4Ze3jCnxhE-jz89rZKXQU2kAkNAQ",
+      "why": "command"
+    },
+    {
+      "name": "generation-past-a-safe-integer",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"create\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":9007199254740992,\"attempt\":1}",
+      "signature": "GcXeqWyNTCytoofLb8Y3-SDf3tjawfjrzfiVz1FNXHHDAOnQK1Y6C38wxH8xVr-AvifBzJQD89EsXQftQEU-Bg",
+      "why": "command"
+    },
+    {
+      "name": "generation-as-text",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"create\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":\"3\",\"attempt\":1}",
+      "signature": "WjKJR49WLdLZRZTQjzfMgDUBzoO3N8ca7d4pTaW5MezBWiQ1NmvygWVi3BEEod1T_jNoCZxAuHvoIlKdA63pBw",
+      "why": "command"
+    },
+    {
+      "name": "order-without-attempt",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"create\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3}",
+      "signature": "wjoF9vFMd1HP-Y7rIWwxATt_1p2GlnJ0Z9-qKvCaa0mIEtOzJ0UEskYaoE8jLkeeKQespqd_uN2tsvezhQmMDg",
+      "why": "command"
+    },
+    {
+      "name": "lookup-with-generation",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3}",
+      "signature": "wfF4fwxPC1Scygz9DDYKGWedl3H7ftCK07rDKK9f_OEwfVnotdpPkQzcIDvXTeUi5-ER4miUOzpopW-8ssZBDQ",
+      "why": "command"
+    },
+    {
+      "name": "reinstall-that-names-a-server",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"reinstall\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":2,\"reference\":\"9002\"}",
+      "signature": "7Fifst-TR05NtTNzNU5ut078_CR02-Cvpcj2RYSH_4q2AGxAPLKgFI81ziAkdwMidqhhM7SwrDP6ofvQG5MRAA",
+      "why": "command"
+    },
+    {
+      "name": "outcome-without-attempt",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"outcome\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3}",
+      "signature": "XrqP0vBvEQLLSYf5svk1THPJ0doPZYEojV-lkLrUzrPCRXjNEVosuz6aPbYbjmQDrAraIfIT9njCucr4c4JJDQ",
+      "why": "command"
+    },
+    {
+      "name": "outcome-that-names-a-server",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"outcome\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":2,\"reference\":\"9002\"}",
+      "signature": "Qe9dxCp2mx4XfEdfQU89g-eiVQL_i6g5XVnS3ljGJ3rwzwKwe1i8yGUkca3npc5RrQL2-k69XBWMr8CAUfZAAw",
+      "why": "command"
+    },
+    {
+      "name": "allocation-in-capitals",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"lookup\",\"allocation\":\"6F1D3C2A-8B4E-4C1F-9A7D-2E5B8C9D0F13\"}",
+      "signature": "Hkf6pgnm89AouNNuuTDZjjpIayR6L9MAqDZhrIp93WZJUHGqB93CZL5ESaDJs2-ZvN0qzQzblhmpXJp6RY1OCg",
+      "why": "command"
+    },
+    {
+      "name": "allocation-not-an-id",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"lookup\",\"allocation\":\"../servers\"}",
+      "signature": "Md5KNgFnXe-bsikt3Mz4JKhk0xK8_KPyDjbI7cR_xIwUzBulsGxabUS1UhTm0bEfWKP1qR7RHjva6eo8GN7mDg",
+      "why": "command"
+    },
+    {
+      "name": "delete",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"delete\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":1}",
+      "signature": "i-Q8Q4eLO8MA3ayzSuE6e5V2Z6Z3vi1izqfzEXYpT5gk9EK3QlxK3o4snTa1S_jnVTdfWKWMgpZ-hN-vSDUoDA",
+      "why": "command"
+    },
+    {
+      "name": "not-json",
+      "timestamp": "1766300000000",
+      "body": "v=1&command=lookup",
+      "signature": "7vRU_4qVMdvqU8Pczw2JcRNC20OJoch30uYFqNQ-3dFGOj7rQ1esiupyiic3rKVdWFWAhjFJRfOmWGX2R2h_Cg",
+      "why": "command"
+    },
+    {
+      "name": "a-list",
+      "timestamp": "1766300000000",
+      "body": "[{\"v\":1,\"command\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\"}]",
+      "signature": "nsLndIFyBQBQ1kpK3VUaSuF7YO97ju0cSzKATb6iNDuPQ6N8LXZ-BhpFsCd8Ux7vOqfpaTd45jea9xgFgpxFAA",
+      "why": "command"
+    },
+    {
+      "name": "tampered",
+      "timestamp": "1766299990000",
+      "body": "{\"v\":1,\"command\":\"create\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\"}",
+      "signature": "XgS-fH-UYKcQL6eJ7MFdTnKhZE8I63PdzjtSnl98Ym3G51u2MUHqC6OamATSSqlqSprxQkRN0cfN2KZMJsv0AA",
+      "why": "signature"
+    },
+    {
+      "name": "another-purpose",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\"}",
+      "signature": "E_R2lfjm6aa3lrsrfEHLFxMhjqESvGqjQtiMjCsWTwvoffWRpzLqLRY-6E13PkS_IERzVUHtJLER3dgspqNVAA",
+      "why": "signature"
+    },
+    {
+      "name": "another-moment",
+      "timestamp": "1766300000001",
+      "body": "{\"v\":1,\"command\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\"}",
+      "signature": "PX6Aq0pRT7WRSla-vi47K_gxyAuHiot09f8A6Rpjy4AKjhk1zuqqXpU0nJ1WGjj2kREitOGLx5zoAbVC97ENCQ",
+      "why": "signature"
+    },
+    {
+      "name": "stale",
+      "timestamp": "1766299939999",
+      "body": "{\"v\":1,\"command\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\"}",
+      "signature": "vqMdoLN72I835xm7UPn2kx8NMkxl-M3tdzmU2RcqKKsnfAb4aDioz-hh7cxeyIO8ZNaEPMxmkvff3I5Lu_HnDA",
+      "why": "moment"
+    },
+    {
+      "name": "ahead",
+      "timestamp": "1766300060001",
+      "body": "{\"v\":1,\"command\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\"}",
+      "signature": "5y50HenoKCRCX6WCYc0Yo0lyAA_Y0UTJHhh_6baNUAnjk49-KxZGeKMTylt9Jfj7yZhNZTNYgh9gWAPPAhDSBw",
+      "why": "moment"
+    },
+    {
+      "name": "unsigned",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\"}",
+      "signature": null,
+      "why": "unsigned"
+    },
+    {
+      "name": "short-signature",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\"}",
+      "signature": "X6Aq0pRT7WRSla-vi47K_gxyAuHiot09f8A6Rpjy4AKjhk1zuqqXpU0nJ1WGjj2kREitOGLx5zoAbVC97ENCQ",
+      "why": "unsigned"
+    },
+    {
+      "name": "signature-of-63-bytes",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\"}",
+      "signature": "PX6Aq0pRT7WRSla-vi47K_gxyAuHiot09f8A6Rpjy4AKjhk1zuqqXpU0nJ1WGjj2kREitOGLx5zoAbVC97EN",
+      "why": "unsigned"
+    },
+    {
+      "name": "moment-in-seconds-text",
+      "timestamp": "1766300000.000",
+      "body": "{\"v\":1,\"command\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\"}",
+      "signature": "Wt4IMiaTzAGXOG4_ciCkwHb8w7Ujw_5AMoNMLctVOlc729HZWuRG3CP1f885mJCvSwkubsekp63TuxwEMva0BQ",
+      "why": "unsigned"
+    }
+  ]
+}

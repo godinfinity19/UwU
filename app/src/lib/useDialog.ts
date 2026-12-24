@@ -10,10 +10,9 @@ const OPEN_DIALOGS = createDialogStack<RefObject<HTMLElement | null>>();
 
 /**
  * How many frames focus keeps trying the element that opened a dialog. Counted in frames, not time: the window under
- * another waits with `visibility: hidden`, and under reduced motion every element carries a 0.01 ms transition
- * (`globals.css`), so when it comes back `visibility` reaches the button one level of the tree a frame, on a slow
- * machine as on a fast one. Measured 2026-12-05, the button took focus on the sixth try; three, the limit before, gave
- * up and focus fell to the page (ISSUES `ME-200`).
+ * another waits hidden and `inert` until the page has drawn it again, and a slow machine takes as many frames for that
+ * as a fast one, each of them longer. The button takes focus within three (measured 2026-12-22); three as the limit
+ * gave up too soon once, and focus fell to the page (ISSUES `ME-200`).
  */
 const GIVE_BACK_FRAMES = 60;
 

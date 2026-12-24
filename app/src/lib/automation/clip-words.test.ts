@@ -6,8 +6,11 @@ const state = vi.hoisted(() => ({
   model: { name: 'writer' } as unknown,
   write: vi.fn(),
   clip: vi.fn(),
+  /** what the error tracker was told, each as where, line, level and tags */
+  told: [] as unknown[][],
 }));
 
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
 vi.mock('@/lib/editor/router', () => ({ editorFor: async () => state.model }));
 vi.mock('@/lib/editor/write-words', () => ({ writeClipWords: state.write }));
 vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
@@ -91,6 +94,14 @@ describe('writeClipsFor', () => {
     const out = await writeClipsFor('org', DOOR, 'run-1', [made(1)], ['instagram'], time);
     expect(time.wait).toHaveBeenCalledWith(CLIP_WRITER_BUSY_WAIT_MS);
     expect(out.byClip.get(1)?.words.instagram?.text).toBe('After a wait');
+  });
+
+  it('tells a writer that refused, once it is not asked again', async () => {
+    state.told = [];
+    state.write.mockResolvedValueOnce({ ok: false, error: { kind: 'billing', detail: 'no credit' } });
+    const out = await writeClipsFor('org', DOOR, 'run-1', [made(1)], ['instagram'], clock());
+    expect(out.byClip.get(1)).toBeNull();
+    expect(state.told).toEqual([['writer.refused', expect.stringContaining('billing: no credit'), 'error', { kind: 'billing' }]]);
   });
 
   it('stops at its budget: the clips left get nothing', async () => {

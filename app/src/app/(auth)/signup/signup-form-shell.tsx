@@ -16,6 +16,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useMascot } from '@/components/uwu/useMascot';
 import { PASSWORD_MIN_LENGTH } from '@/lib/auth/password-rules';
 import { cn } from '@/lib/cn';
+import { keepTyped } from '@/lib/keep-typed';
 import { useT } from '@/lib/prefs';
 
 /**
@@ -56,7 +57,7 @@ export function SignupFormShell({ mainSiteUrl, next, google = true }: { mainSite
           </>
         ) : null}
 
-        <form action={formAction} className="flex flex-col gap-3.5">
+        <form ref={keepTyped} data-done={state?.ok} action={formAction} className="flex flex-col gap-3.5">
           {next ? <input type="hidden" name="next" value={next} /> : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <AuthField label={t('auth.name')}>

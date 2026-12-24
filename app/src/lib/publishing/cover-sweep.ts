@@ -45,7 +45,7 @@ async function sweepOrganisation(orgId: string, now: number): Promise<number> {
     await dropKeptCovers(orgId, unwaited);
     swept += unwaited.length;
   }
-  if (swept > 0) console.error(`[publishing] the daily sweep let go ${swept} covers nobody waited for in organisation ${orgId}`);
+  if (swept > 0) console.warn(`[publishing] the daily sweep let go ${swept} covers nobody waited for in organisation ${orgId}`);
   return swept;
 }
 

@@ -1,0 +1,65 @@
+# Rust Ops' runner on the company's host (ADR-192), read against systemd 255, Ubuntu 24.04's. Installed as
+# /etc/systemd/system/uwu-ops.service, with the program at /usr/local/bin/uwu-ops, its settings in
+# /etc/uwu-ops/uwu-ops.env (uwu-ops.env.example beside this file) and its two secrets encrypted by systemd-creds in
+# /etc/credstore.encrypted/ (docs/OWNER_TASKS.md د-٦٦).
+
+[Unit]
+Description=UwUMat9 Rust Ops runner
+Wants=network-online.target
+After=network-online.target
+# a refusal waits for a person (RestartPreventExitStatus=), anything else is tried again every 30 seconds for as long as
+# it takes: the journal, not this process, holds the work
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/uwu-ops run
+EnvironmentFile=/etc/uwu-ops/uwu-ops.env
+# decrypted for this process alone, into memory no other user may read
+LoadCredentialEncrypted=command-key
+LoadCredentialEncrypted=journal-password
+Restart=on-failure
+RestartSec=30s
+# 64 a command line it does not know, 70 a pace it refuses, 78 a setting or a secret it refuses, 243 a credential the
+# service manager could not hand over: starting again changes none of them
+RestartPreventExitStatus=64 70 78 243
+
+# a user of its own, made at each start: no capability, no new privilege, nothing on disk it may write
+DynamicUser=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+# the journal (TCP, or a Unix socket on this host) and the door (TCP); nothing link-local, so no metadata service
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=link-local multicast
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# no core file could hold the key; one connection and one runtime fit well inside this
+LimitCORE=0
+MemoryMax=256M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

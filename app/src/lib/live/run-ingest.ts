@@ -6,6 +6,7 @@ import { decryptSecret } from '@/lib/crypto/encryption'
 import { ENGINE_RUN_STATUSES } from '@/lib/engines/port'
 import { keepProgress, type RunProgress } from '@/lib/progress/model'
 import { progressReportSchema, readRunProgress } from '@/lib/progress/schema'
+import { tellRunFailed } from '@/lib/runs/run-failed'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate'
 import { oneLine } from '@/lib/text'
@@ -124,7 +125,10 @@ export async function ingestRunEvent(delivery: RunEventDelivery): Promise<RunIng
   for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt += 1) {
     const outcome = await storeRunEvent(connection, run, receivedAt)
     if (outcome === 'changed') continue
-    if (outcome === 'stored') await publishLive(connection.org_id, 'runs')
+    if (outcome === 'stored') {
+      if (run.status === 'failed') tellRunFailed(run.runId, run.error ?? null)
+      await publishLive(connection.org_id, 'runs')
+    }
     return outcome
   }
   throw new Error(`run ${run.runId} changed under each of ${WRITE_ATTEMPTS} writes`)

@@ -4,12 +4,14 @@ import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
 import type { MemberRole } from '@/lib/org/types';
 import { buildRunRequest } from '@/lib/templates/content-repost/request';
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { leasesTaken, runOnOurServer } from '@/test/start-journal';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const OTHER_ORG = '99999999-9999-4999-8999-999999999999';
 const CONN = '22222222-2222-4222-8222-222222222222';
 const INSTALL = '66666666-6666-4666-8666-666666666666';
 const RUN = '77777777-7777-4777-8777-777777777777';
+const ANOTHER_RUN = '77777777-7777-4777-8777-7777777777e9';
 const BURN = '88888888-8888-4888-8888-888888888888';
 const NEXT = 'التكملة في الجاية';
 const FULL = 'الحلقة كاملة بالقناة';
@@ -74,6 +76,7 @@ beforeEach(() => {
   state.engine.askToBurn.mockResolvedValue({ ok: true, value: { runId: '90' } });
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -85,7 +88,7 @@ describe('burnHooks', () => {
     ]);
     expect(result.ok).toBe(true);
     // each line carries its clip's length as the run reported it, which sizes the burn's plan (media 0.7.0)
-    expect(state.engine.askToBurn).toHaveBeenCalledWith(expect.anything(), '42', [
+    expect(state.engine.askToBurn).toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/^start-/), '42', [
       { n: 1, hook: 'ساب شغله ليه', destination: NEXT, seconds: 30 },
       // a story handed no line, and one whose line the room would never burn, take the plain line
       { n: 2, hook: '', destination: NEXT, seconds: 30 },
@@ -99,7 +102,7 @@ describe('burnHooks', () => {
     state.engine.askAboutRun.mockResolvedValue({ ok: true, value: { ...madeStories.value, format: undefined } });
     const result = await burnHooks(RUN, [{ n: 2, hook: 'ساب شغله ليه', language: 'ar' }]);
     expect(result.ok).toBe(true);
-    expect(state.engine.askToBurn).toHaveBeenCalledWith(expect.anything(), '42', [
+    expect(state.engine.askToBurn).toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/^start-/), '42', [
       { n: 1, hook: '', destination: FULL, seconds: 30 },
       { n: 2, hook: 'ساب شغله ليه', destination: FULL, seconds: 30 },
       { n: 3, hook: '', destination: FULL, seconds: 30 },
@@ -116,14 +119,14 @@ describe('burnHooks', () => {
   it('burns no second line over one a render drew: seven of eight drawn sends exactly one, its place among all eight', async () => {
     state.engine.askAboutRun.mockResolvedValue(eight([1, 2, 3, 4, 5, 6, 7]));
     expect((await burnHooks(RUN, everyLine)).ok).toBe(true);
-    expect(state.engine.askToBurn).toHaveBeenLastCalledWith(expect.anything(), '42', [{ n: 8, hook: 'ساب شغله ليه', destination: FULL, seconds: 30 }]);
+    expect(state.engine.askToBurn).toHaveBeenLastCalledWith(expect.anything(), expect.stringMatching(/^start-/), '42', [{ n: 8, hook: 'ساب شغله ليه', destination: FULL, seconds: 30 }]);
     expect(writes().find((query) => query.table === 'workflow_runs')?.values).toMatchObject({ request: { written: 1, plain: 0 } });
 
     // the one left is the fifth of eight, not the only one: it still sends the viewer to the next part
     state.db.tables.workflow_runs = [run()];
     state.engine.askAboutRun.mockResolvedValue(eight([1, 2, 3, 4, 6, 7, 8]));
     expect((await burnHooks(RUN, [])).ok).toBe(true);
-    expect(state.engine.askToBurn).toHaveBeenLastCalledWith(expect.anything(), '42', [{ n: 5, hook: '', destination: NEXT, seconds: 30 }]);
+    expect(state.engine.askToBurn).toHaveBeenLastCalledWith(expect.anything(), expect.stringMatching(/^start-/), '42', [{ n: 5, hook: '', destination: NEXT, seconds: 30 }]);
   });
 
   it('refuses a burn when every story’s line is already drawn, asking the engine for no run and keeping nothing', async () => {
@@ -144,7 +147,7 @@ describe('burnHooks', () => {
   it('sends a highlights run’s every story to the full video, in English for an English line', async () => {
     state.db.tables.workflow_runs = [run({ request: stories('highlights') })];
     await burnHooks(RUN, [{ n: 2, hook: 'She quit suddenly', language: 'en' }]);
-    const sent = state.engine.askToBurn.mock.calls[0]?.[2] as Row[];
+    const sent = state.engine.askToBurn.mock.calls[0]?.[3] as Row[];
     expect(sent.map((line) => line.destination)).toEqual([FULL, 'Watch full episode', FULL]);
   });
 
@@ -170,6 +173,21 @@ describe('burnHooks', () => {
     expect((await burnHooks(RUN, [])).ok).toBe(true);
   });
 
+  it('asks for the same burn when its answer was lost, whatever the lines say now, and for another once that one is known (ADR-202)', async () => {
+    const keys = (): unknown[] => state.engine.askToBurn.mock.calls.map((call) => call[1]);
+    state.engine.askToBurn.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'timed out' } });
+    expect((await burnHooks(RUN, [{ n: 1, hook: 'ساب شغله ليه', language: 'ar' }])).ok).toBe(false);
+    expect((await burnHooks(RUN, [{ n: 1, hook: 'مشي وسابها ليه', language: 'ar' }])).ok).toBe(true);
+    expect(keys()[1]).toBe(keys()[0]);
+    // the burn it began is kept, and has ended: asked for again, it is the burn after it
+    expect((await burnHooks(RUN, [])).ok).toBe(true);
+    expect(keys()[2]).not.toBe(keys()[1]);
+    // and another run's burn is its own, though no burn of either is known
+    state.db.tables.workflow_runs = [run({ id: ANOTHER_RUN, engine_run_id: '43' })];
+    expect((await burnHooks(ANOTHER_RUN, [])).ok).toBe(true);
+    expect(keys()[3]).not.toBe(keys()[0]);
+  });
+
   it('refuses a viewer, lines it cannot read, and another organisation’s run, with nothing asked of the engine', async () => {
     state.role = 'viewer';
     expect(await burnHooks(RUN, [])).toEqual({ ok: false, key: 'err.forbidden' });
@@ -179,6 +197,47 @@ describe('burnHooks', () => {
     state.db.tables.workflow_runs = [run({ org_id: OTHER_ORG })];
     expect((await burnHooks(RUN, [])).ok).toBe(false);
     expect(state.engine.askAboutRun).not.toHaveBeenCalled();
+  });
+
+  describe('on a server the company runs (ADR-199)', () => {
+    beforeEach(() => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      runOnOurServer(state.db, ORG, CONN);
+    });
+
+    it('burns under the server’s lease, settled once the burn’s row is kept', async () => {
+      state.engine.askToBurn.mockImplementation(async () => {
+        expect(leasesTaken(state.db)).toEqual([{ kind: 'run', outcome: null }]);
+        return { ok: true, value: { runId: '90' } };
+      });
+      state.db.functions.ops_start_close = () => {
+        expect(state.db.tables.workflow_runs).toHaveLength(2);
+        return { data: 'closed', error: null };
+      };
+      expect((await burnHooks(RUN, [])).ok).toBe(true);
+      expect(leasesTaken(state.db)).toEqual([{ kind: 'run', outcome: 'settled' }]);
+    });
+
+    it('burns nothing once the server’s handover has begun', async () => {
+      runOnOurServer(state.db, ORG, CONN, 'held');
+      expect(await burnHooks(RUN, [])).toEqual({ ok: false, key: 'err.handover' });
+      expect(state.engine.askToBurn).not.toHaveBeenCalled();
+      expect(writes()).toEqual([]);
+    });
+
+    it('keeps the lease as unknown when the engine never answered, or the burn’s row could not be kept', async () => {
+      state.engine.askToBurn.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'timed out' } });
+      await burnHooks(RUN, []);
+      state.db.failures['workflow_runs:insert'] = { code: '57014', message: 'timed out' };
+      await burnHooks(RUN, []);
+      expect(leasesTaken(state.db).map((lease) => lease.outcome)).toEqual(['unknown', 'unknown']);
+    });
+
+    it('settles the lease of a burn the engine refused', async () => {
+      state.engine.askToBurn.mockResolvedValueOnce({ ok: false, error: { kind: 'forbidden', detail: 'wrong' } });
+      await burnHooks(RUN, []);
+      expect(leasesTaken(state.db).map((lease) => lease.outcome)).toEqual(['settled']);
+    });
   });
 
   it('scopes every query to the caller’s organisation', async () => {

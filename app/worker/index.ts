@@ -23,6 +23,7 @@ import {
   splitAutomation,
   type AutomationMessage,
 } from '../src/lib/live/automation-dispatch'
+import { dispatchHandoverPlan } from '../src/lib/live/handover-dispatch'
 import { dispatchHealthMessages, dispatchHealthPlan, type HealthMessage } from '../src/lib/live/health-dispatch'
 import { INTERNAL_PATH_PREFIX, internalToken } from '../src/lib/live/internal'
 import { runEach } from '../src/lib/live/minute'
@@ -33,7 +34,7 @@ import {
   splitQueued,
   type PublishMessage,
 } from '../src/lib/live/publishing-dispatch'
-import { readVaultKey } from '../src/lib/live/worker-config'
+import { requireVaultKey } from '../src/lib/live/worker-config'
 import { serverReportingOptions } from '../src/lib/observability/error-reporting'
 import { openLiveSocket } from './live'
 
@@ -41,16 +42,12 @@ export { Room } from './room'
 
 const next = nextHandler as Required<Pick<ExportedHandler<Env>, 'fetch'>>
 
-/** The app called in process, with the token its internal route asks for; null without the vault key. */
+/** The app called in process, with the token its internal route asks for; throws without the vault key. */
 async function internalApp(
   env: Env,
   ctx: ExecutionContext,
-): Promise<{ fetch: (request: Request) => Promise<Response>; origin: string; token: string } | null> {
-  const secret = readVaultKey(env)
-  if (!secret) {
-    console.error('[live] TOKEN_ENCRYPTION_KEY is missing or malformed on this Worker; the health check and the scheduler are skipped')
-    return null
-  }
+): Promise<{ fetch: (request: Request) => Promise<Response>; origin: string; token: string }> {
+  const secret = requireVaultKey(env)
   return {
     // made here, not received, so it carries no `cf` details; the app's internal route reads none
     fetch: async (request) => next.fetch(request as Parameters<typeof next.fetch>[0], env, ctx),
@@ -71,16 +68,16 @@ const handler = {
 
   /**
    * Each minute: plan the health sweep, the scheduler's minute and full automation's, side by side, and hand what
-   * they name to the queue (ADR-091 rule 5, ADR-117, ADR-139). None stops the others; a minute in which any failed
-   * still fails.
+   * they name to the queue (ADR-091 rule 5, ADR-117, ADR-139); beside them, the product's part of a server's
+   * handover, which queues nothing (ADR-199). None stops the others; a minute in which any failed still fails.
    */
   async scheduled(_controller, env, ctx) {
     const app = await internalApp(env, ctx)
-    if (!app) return
     await runEach({
       health: () => dispatchHealthPlan(app.fetch, env.ENGINE_HEALTH, app.origin, app.token),
       publishing: () => dispatchPublishingPlan(app.fetch, env.ENGINE_HEALTH, app.origin, app.token),
       automation: () => dispatchAutomationPlan(app.fetch, env.ENGINE_HEALTH, app.origin, app.token),
+      handover: () => dispatchHandoverPlan(app.fetch, app.origin, app.token),
     })
   },
 
@@ -90,10 +87,6 @@ const handler = {
    */
   async queue(batch, env, ctx) {
     const app = await internalApp(env, ctx)
-    if (!app) {
-      batch.retryAll()
-      return
-    }
     const { automation, rest: notAutomation } = splitAutomation(batch.messages)
     const { publishing, rest } = splitQueued(notAutomation)
     await dispatchAutomationMessages(app.fetch, automation, app.origin, app.token)

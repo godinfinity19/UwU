@@ -38,6 +38,8 @@ interface without touching the core.
 
 ## Current focus
 **NOW (2026-12-20): 🔴 YouTube becomes an official source before Google's compliance deadline (about 2026-12-28; ADR-173, `PRD-58`). The plan is `docs/plans/2026-12-20-youtube-official-source.md`, and it is handed to a new agent through `docs/handover/2026-12-20-MASTER-PROMPT.ar.md`.**
+- **2026-12-24, 20:39 Cairo, the owner's order: New Vision Rust is on production before the letter to Google (ADR-228), live and tried by 26 December.** The order and the way back are `OWNER_TASKS` د-٧٣; what the launch leaves behind and takes away after is `W-324`.
+- **2026-12-24, New Vision Rust goes on (`claude/new-vision-rust`, its own thread).** `main` is merged into the branch. The check of a rebuilt server is built (ADR-220, `0050`), and so are the moves that belong to a person (ADR-221, `0051`), what an organization installed under its grants with its part of `/billing` (ADR-222, `0052`), and plans D, F and I as tested code behind no door: releases and a second product (ADR-223), two builds of one source (ADR-224), the calls of paid functions (ADR-225) and the workflow builder (ADR-226). A managed server's releases are signed, offered, applied and answered for (ADR-227, `0053`), on stand-ins of the machine. What is next: a first real server (`W-221`), then what `W-314` to `W-322` name, most of it waiting on the owner's decisions (`PRD-73`).
 - **2026-12-24, 09:55 UTC: the YouTube plan is done as far as it goes without the owner; production runs `6637b48a`.** Both closed ways, Google Takeout and the 29 countries, are joined from the page to the run and open to no workspace (ADR-218, ADR-219). **Left with the owner:** the short message to Google, three scenes of the recording, `PRD-70`'s sentences; then the full letter before 28 December. **Next in the repository:** New Vision Rust on its own branch, in a thread of its own; nothing of it reaches `main`, production or the review server while Google's review is open. After 29 December: the small release of `SEC-60` with `W-309`, at the owner's word.
 - **2026-12-24: Long to Shorts is one field and one button (ADR-211), live on production since 05:22 UTC and tried whole in the reviewer's workspace.** Media 0.16.0 and the workflow are on the review server (04:18 UTC) and on customer zero (06:07 UTC, after its own backup). The sample made three clips twice (9 min 14 s, 8 min 51 s) and eight stories (9 min 48 s). Since 07:22 UTC production is `6363dd0c`: a second run of one video asks first (ADR-216). **Left before the reply to Google (`PRD-58`):** the owner's word on `PRD-70`'s sentences, and the recording. The owner gave the word for the merges, the installs on both servers and the Deploys (2026-12-23 20:26 UTC and 2026-12-24 00:38 UTC). A video without a presenter, as the reviewer's sample is, is framed on its scene (ADR-212). The reply is the new letter in `docs/plans/2026-12-20-youtube-google-package.md`, with the sentences to settle before it goes out.
 - **2026-12-23 (run 261223-8587): the two faults that stopped the owner's file run are fixed in the tree; nothing is installed or deployed.** The `receive` gate waits for the file (`BUG-80` → `CL-264`, media service 0.15.0), and a video whose file details carry no length is matched by its listed length (`BUG-81` → `CL-265`); a test cleanup race is fixed (`BUG-82` → `CL-266`). The production duration check is complete (02:57 UTC: 2777 s against the 2776.131 s Studio file, 869 ms). **Next, in order:** one approved installation on the review server, then the dashboard Deploy, then a clips run from the owner's file that ends in playable clips, then the recording and the reply to Google. Customer zero stays on 0.14.0 until separately authorized: it takes the same two numbers, and an upload of more than ten minutes still fails there until then. **Still open:** `W-211`, `W-278`, `W-279`, `PRD-58` (`BUG-83`, `BUG-84` and `W-208` closed on 2026-12-24).
@@ -50,9 +52,10 @@ interface without touching the core.
 - **2026-12-23, the Long to Shorts page (ADR-210; not merged, not deployed):** the slogan, the way picker, the locked full
   automation and two automation fixes are built and checked on a local build. Before it deploys: the owner's word on the
   privacy lines (`PRD-62`). After: the country header measured (`W-277`).
-- **Phase 2:** WebSub, OneDrive and Dropbox, Takeout, dashboard speed (`W-202`, `W-203`).
+- **Phase 2:** WebSub, OneDrive and Dropbox, Takeout, dashboard speed (`W-202` done as `CL-248`; `W-203`).
 - **Phase 3, after the review closes:** Data Portability, the Drive Picker.
 - **Production state:** `/api/health` answered `6c4e7e3` on both hosts on 2026-12-18.
+- **V6, Rust first (`NewVisionRust/`, branch `claude/new-vision-rust`, 2026-12-20):** reviewed against the code in `docs/research/2026-12-20-v6-review.ar.md`. Build order: (1) the `ops_intents` journal on Postgres, (2) the Rust Ops reconciler with a fake provider and a deterministic simulation, (3) the authority state machine, (4) the Rust Agent core, (5) the rights fold in TypeScript. No crate, production migration or real server without the owner's word. **(1) built (ADR-180):** migration `0033_ops_journal.sql`, 19 SQL tests and a race script on a real Postgres (`W-218`); the owner applies 0033 only when Rust Ops is about to run. **(2) built (ADR-181):** `reconcile` behind the `Journal` and `Provider` ports, an in-memory journal and a fake provider, and a seeded simulation of 400 worlds that found and closed a second-order hole in (1); the journal's Postgres adapter since ADR-188 (one contract of 18 rules on both journals, a real PostgreSQL by `npm run runtime:test:postgres`; a snapshot carries the journal's clock and the controller moves its times onto its own; TLS to one verified root since the owner's word of 2026-12-21; a journal that did not answer says why in a word since ADR-192's amendment), short of a live connection to Supabase itself and a login for `uwu_ops`; the provider's adapter since ADR-190 (`CommandProvider`: one Ed25519-signed command to the product's hosting door, which answers from the Contabo adapter after a receipt, `0035`), and the runner since ADR-191 (the work list from the allocations' desired states, `0036`, at the door's pace) and its program since ADR-192 (`uwu-ops`: settings from the environment, the key and the journal's password from systemd's encrypted credentials, the door's clock compared first, a JSON line a step, a hardened unit); it has run nowhere yet (`W-219`, `W-237`). **(3) built (ADR-182):** the authority state machine in `runtime/ops/src/authority.rs`, every stage against every event; **kept since ADR-197:** the stage and revision on each allocation, moved by Rust Ops through `ops_move` along the same diagram, every move kept (migration `0039`, not applied anywhere), and Rust Ops' side moves it through the journal's `Authorities` port once `apply` allows the move (`CL-220`); **since ADR-198** the product reports its part of a handover (`ops_report`, migration `0042`, applied nowhere), the door moves nothing a report does not stand behind, and Rust Ops picks each step of a handover from those reports (`handover`), and `uwu-ops` conducts every handover that waits on the product once a minute (`CL-225`); **since ADR-199** the database allows a start of work on a server only while the company holds it, under a lease the frozen intake waits for (migration `0043`, applied nowhere, `CL-226`); the doors that start a run or change a workflow take it through one adapter, `startFenced`, behind the switch `OPS_START_FENCE`, off (`CL-227`); publishing's doors, the product's freeze and drain, and the owner's asks wait (`W-220`), and what the export holds waits for pricing (the owner's card, 2026-12-21). **(4) built (ADR-183):** `runtime/agent`, the release check, the allowlisted steps and the journal that outlives a reboot; real Ed25519 and SHA-256 since ADR-186, and a host executor and the signer's key at enrollment still wait (`W-221`). **(5) built (ADR-184):** `app/src/lib/entitlements/`, the rights fold over grant events and the room check on a server, pure TypeScript; tables, the test adapter and a page wait on the owner's entitlement model (`W-222`). **The model, after the owner's answer (ADR-185):** tiers, a package as an allowance of units under a ceiling written into its grant, standalone products beside it, `admit` and `standings`; his four answers of 2026-12-20 are built (units held while installed, 1/3/9, a standalone product outside the ceiling, a smaller package that runs to the end of the period paid for and then pauses what it no longer holds, the oldest first); tables, the paid adapter and a page wait (`W-222`).
 - **The Meta work below** (clip 1 to Instagram) waits behind this.
 
 ### Task log (ADR-176)
@@ -61,14 +64,81 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | Task | Opened | Closed |
 |---|---|---|
 | YouTube official source, Phase 1 (YT-0…YT-10, the contract test, the install on the reviewer's engine and customer zero; PR #129) | (6:08) (يوم 20 شهر 12) | open: the Deploy and the recording wait on the owner |
-| Skills catalogue and the one-thread rule (ADR-175, ADR-176) | (9:52) (يوم 20 شهر 12) | (10:20) (يوم 20 شهر 12) |
-| V5: the company on OVH, Rust Ops and Rust Agent | (10:20) (يوم 20 شهر 12) | open |
+| Skills catalogue and the one-thread rule (ADR-175, ADR-176) | (9:52) (يوم 20 شهر 12) | (9:58) (يوم 20 شهر 12) |
+| V5 first slices: Rust in the graph gate, the 201st automation, the job's hold, Rust Ops' planner (PR #130) | (9:58) (يوم 20 شهر 12) | (10:14) (يوم 20 شهر 12) |
+| V5 next: the journal on Postgres and the runner (R2, R3), after the owner's answers | | waits |
+| NewVisionRust: watch for the plan, the skills gate (ADR-179), then the plan's build with Rust first (branch `claude/new-vision-rust`, stacked on PR #130) | (10:17) (يوم 20 شهر 12) | (11:30) (يوم 20 شهر 12) |
+| V6 next, after the owner's four answers: W-223 closed (CL-198), 0033 handed to the owner for production (د-٧٤), every branch read oldest to newest, the n8n Embed price, the rights model (ADR-185), the six crates (ADR-186, ADR-187), the journal on Postgres (ADR-188) and its two clocks, the branch reviewed inline | (21:15) (يوم 20 شهر 12) | open: 0033 in production and the owner's answers wait on him; the build stopped at (23:40) (يوم 20 شهر 12) |
+| V6 follow-ups from the review while the owner sleeps: the skill gate stops when it cannot read the branch (`W-226` → `CL-200`), then the manifest read with serde and a type for each clock (`W-225`) | (23:42) (يوم 20 شهر 12) | (2:27) (يوم 21 شهر 12): `CL-200`, the manifest by its canonical spelling without serde (`432f838`), and `W-225` → `CL-202` |
+| The owner's six answers: the rights model's four rules (ADR-185), TLS for the journal (`postgres-native-tls`), `cargo-deny` on the lock (`W-224`); then a type for each clock (`W-225`) and the record of grant events (`0034`, ADR-189) | (1:31) (يوم 21 شهر 12) | (2:58) (يوم 21 شهر 12): `0033` and `0034` in production wait on the owner |
+| Rust Ops' provider adapter through the plan's private typed command: a write sent once (`BUG-64` → `CL-203`), the command and its signature (ADR-190), a receipt per command before Contabo is called (`0035`), the Worker's door and the Rust adapter | (3:05) (يوم 21 شهر 12) | (5:11) (يوم 21 شهر 12): `0035` in production and Rust Ops' key wait on the owner (د-٦٦) |
+| Rust Ops' runner (`W-219` item 5): the work list from the allocations' desired states, a pace under the door's limit, a fault that holds back one allocation alone, the program with its key from a file and its clock checked against the door's | (5:16) (يوم 21 شهر 12) | (6:50) (يوم 21 شهر 12): the runner (ADR-191), the work list on Postgres (`0036`, applied nowhere), the program and its unit (ADR-192); nothing runs anywhere until the owner's host and د-٦٦ |
+| Rust Ops' runner after its review: its work list read a part at a time from where the last read stopped, new work before the list's looks again (`W-241` → `CL-204`) | (7:07) (يوم 21 شهر 12) | (7:28) (يوم 21 شهر 12): `CL-204`, ADR-191 amended; next in this thread, `W-219` items (٣) and (٤) |
+| Rust Ops says why its journal did not answer, and the journal's limits tried on Postgres (`W-219` items 3 and 4) | (7:30) (يوم 21 شهر 12) | (8:07) (يوم 21 شهر 12): ADR-192 amended, `ME-276`; next in this thread, `W-234` |
+| The command client's two time limits tried: a connect that never completes, a door that never answers (`W-234` → `CL-205`) | (8:08) (يوم 21 شهر 12) | (8:22) (يوم 21 شهر 12): `CL-205`, ADR-190 amended; next in this thread, `W-227` |
+| The push gate fails where git could not answer: SILENCE and STALE MAP as functions with tests, read through the runner that throws (`W-227` → `CL-206`) | (8:26) (يوم 21 شهر 12) | (8:40) (يوم 21 شهر 12): `CL-206`; `BUG-65` and `W-242` registered; next in this thread, `W-242` |
+| The skill gate says why it could not look for main, in git's words (`W-242` → `CL-207`) | (8:41) (يوم 21 شهر 12) | (8:42) (يوم 21 شهر 12): `CL-207`; next in this thread, `BUG-65` |
+| The working tree's advisory check reads every changed path whole (`BUG-65` → `CL-208`) | (8:43) (يوم 21 شهر 12) | (8:46) (يوم 21 شهر 12): `CL-208`; next in this thread, `W-231` |
+| A lookup says when the provider ends a cancelled server, so a cancel whose answer was lost settles by itself (`W-231` → `CL-209`) | (8:50) (يوم 21 شهر 12) | (9:30) (يوم 21 شهر 12): `CL-209`, ADR-190 amended; `W-243` and `ME-278`; next in this thread, `W-235` |
+| The push gate checks what it sends: rustfmt on `runtime/` and the TypeScript check on `app/` (`W-235`) | (9:36) (يوم 21 شهر 12) | (9:56) (يوم 21 شهر 12): `CL-210`, ADR-128 amended; `W-244`, `ME-278` again; next in this thread, `W-232` |
+| How many commands the hosting door really takes a minute, measured before its limit or the lookups change (`W-232`) | (10:00) (يوم 21 شهر 12) | (10:27) (يوم 21 شهر 12): `CL-211`, ADR-191 amended; `W-245`, `ME-279`, `ME-280`; next in this thread, `W-230` |
+| The database clients send a write once, and each request is retried by one layer at most (`W-230`) | (10:40) (يوم 21 شهر 12) | (11:03) (يوم 21 شهر 12): `CL-212`, ADR-193; `W-246`, `W-247`, `ME-281`, `ME-282`; next in this thread, `W-247` |
+| The server's reporter tells the error tracker one kind of trouble once in ten minutes, the log every line (`W-247`) | (11:07) (يوم 21 شهر 12) | (11:19) (يوم 21 شهر 12): `CL-213`, ADR-169 amended; `ME-283`; next in this thread, `W-246` |
+| A new organisation whose answer was lost is chosen on the next press, not refused as "that address is taken" (`W-246`) | (11:22) (يوم 21 شهر 12) | (11:52) (يوم 21 شهر 12): `CL-214`, ADR-194; `W-248`, `ME-284`, `ME-285`; next in this thread, `W-228` |
+| An organisation with an owner can be deleted: the last-owner guard lets the organisation's own deletion through (`W-228`, its first half) | (11:59) (يوم 21 شهر 12) | (12:06) (يوم 21 شهر 12): not shipped alone, since 22 tables still refuse the deletion; `W-228` updated, `PRD-61` filed, a card to the owner; next in this thread, `PRD-61`'s first slice |
+| An account is erased in the database as the data-deletion page promises: each of its organisations erased, left or refused by one plan, under the organisations' locks (`PRD-61`, its first slice, on the card's recommended option while the owner has not answered) | (12:16) (يوم 21 شهر 12) | (12:43) (يوم 21 شهر 12): ADR-195, migration `0038` (د-٦٨); `W-228` → `CL-215`, `BUG-66` → `CL-216`; `ME-273` repeated; next in this thread, `PRD-61`'s second slice |
+| The platform administrator erases an account through the product's own paths: its publishing accounts and engines disconnected, its clip files deleted, the database erased, then the account itself (`PRD-61`, its second slice, on the card's recommended option while the owner has not answered) | (12:49) (يوم 21 شهر 12) | (13:38) (يوم 21 شهر 12): ADR-196, ADR-195 amended, `0038` amended (د-٦٨); `W-249`, `W-250`, `ME-286`, `ME-287`, `ME-288`; next in this thread, `PRD-61`'s third slice |
+| The platform administrator's tool on `/platform` that plans an account's erasure and runs it, as a deletion request asks (`PRD-61`, its third slice, on the card's recommended option while the owner has not answered) | (13:46) (يوم 21 شهر 12) | (14:40) (يوم 21 شهر 12): ADR-196 amended, `CL-217`; `W-251`, `W-252`, `ME-289`; `0038` and a deploy wait on the owner (د-٦٨, د-٦٩); next in this thread, `W-245` |
+| The push gate runs Rust Ops' and Rust Agent's tests and clippy on `runtime/` as HEAD holds it, as it runs rustfmt (`W-217`; `W-245` waits for about 750 allocations by its own row) | (14:48) (يوم 21 شهر 12) | (15:13) (يوم 21 شهر 12): `CL-218`, ADR-128 amended again; `ME-290`, `W-255`; next in this thread, `W-220` (the authority machine's table and doors, on the SQL harness only) |
+| Who holds each server is kept beside its generation: the authority's stage and revision on its allocation, one door for Rust Ops and a record of every move (`W-220`, its first half, on the SQL harness only) | (15:19) (يوم 21 شهر 12) | (15:51) (يوم 21 شهر 12): `CL-219`, ADR-197, migration `0039` (د-٦٦); `W-256`, `W-257`; next in this thread, `W-220`'s second half (Rust Ops' side first) |
+| Rust Ops moves who holds a server through the journal's one door, its machine judging every move first: `move_authority` on the memory and Postgres journals under one contract (`W-220`'s second half, Rust Ops' side; the owner's own asks and the steps wait) | (15:58) (يوم 21 شهر 12) | (16:12) (يوم 21 شهر 12): `CL-220`, ADR-197 amended; next in this thread, `W-256` (the tests hand over through `ops_move`, then `ops_advance` goes) |
+| Every test retires a generation through the diagram, never `ops_advance`: Rust Ops' benches, the SQL tests and three races hand a server over through `move_authority` and `ops_move` (`W-256`, its first half; the door goes in a later migration) | (16:24) (يوم 21 شهر 12) | (16:48) (يوم 21 شهر 12) |
+| The door outside the diagram goes: `ops_advance` dropped, and the trigger on the allocations holds every move of who holds a server to the diagram (`W-256`'s second half, migration `0040`, on the SQL harness only) | (16:56) (يوم 21 شهر 12) | (17:28) (يوم 21 شهر 12): `CL-222`, ADR-197 amended |
+| A server is sealed for its customer only once every effect of it has settled: the door counts its own journal's unsettled intents, not Rust Ops' word, and holds the owner's hand to the same (`W-257`'s first half, migration `0041`, on the SQL harness only) | (17:45) (يوم 21 شهر 12) | (18:12) (يوم 21 شهر 12): `CL-223`, ADR-197 amended |
+| Rust Ops hands a server over from the product's reports: the product freezes its intake, drains and builds the export and reports each fact to the journal, Rust Ops alone moves who holds the server, and the door moves nothing a report does not stand behind (`W-220` (٣) with `W-257`'s second half; the steps on fakes, migration `0042` on the SQL harness only) | (18:32) (يوم 21 شهر 12) | (19:23) (يوم 21 شهر 12): `CL-224`, ADR-198 |
+| Rust Ops conducts every handover from its program: `uwu-ops` lists the servers whose stage awaits the product, conducts each once a tick beside the runner's steps, and logs every move it asks for (`W-220` (٣), the program's part; on fakes and a throwaway Postgres) | (19:30) (يوم 21 شهر 12) | (23:04) (يوم 21 شهر 12): `CL-225`, ADR-198 amended |
+| A proposal for the product's part of Take Full Control: what the owner sees and confirms, what stops on the server, what the export holds, with the owner's one product decision on a card (`W-220` (١) and (٣); a proposal, no code) | (23:10) (يوم 21 شهر 12) | (23:12) (يوم 21 شهر 12): `/mnt/project-files/v6/proposal-take-full-control.ar.md`, and a card on what the export holds |
+| No new work starts on a server being handed over: every door that starts work on a server's engine opens a short lease under the allocation's lock first, refused once the handover began, and the product reports its intake frozen only once no lease is open (`W-220` (٣), the start fence; migration `0043` on the SQL harness only) | (23:15) (يوم 21 شهر 12) | (23:45) (يوم 21 شهر 12): `CL-226`, ADR-199 |
+| The doors that start a run or change a workflow on one of our servers take their lease first, in one adapter behind a switch that is off (`startClips`, the burn, the automation's start and burn, `setUpClips`, a workflow's switch; publishing next) (`W-220` (٣), the start fence's callers) | (23:55) (يوم 21 شهر 12) | (00:11) (يوم 22 شهر 12): `CL-227`, ADR-199 amended |
+| A clip is read off one of our servers to be published only under that server's lease: a person's "Publish", an automation's timeline and a publication whose time has come (`W-220` (٣), the publishing doors) | (00:18) (يوم 22 شهر 12) | (01:27) (يوم 22 شهر 12): `CL-229`, `CL-230`, ADR-199 amended |
+| The product reports a server's intake frozen from the Worker's minute, once no start is on its way there, and the journal counts a drain's unknown starts itself (`W-220` (٣), the freeze; `W-259`; migration `0044` on the SQL harness only) | (01:31) (يوم 22 شهر 12) | (01:48) (يوم 22 شهر 12): `CL-231`, `CL-232`, ADR-199 amended |
+| The product drains a server being handed over: it waits for the work under way there, settles the starts whose end the engine itself can tell, and reports the rest as unknown (`W-220` (٣), the drain; `W-260`) | (01:50) (يوم 22 شهر 12) | (02:17) (يوم 22 شهر 12): `CL-233` to `CL-235`, ADR-200 |
+| A person settles, on `/platform`, a post nobody knows the end of on a server being handed over, and the drain goes on (`W-265`; migration `0045` on the SQL harness only) | (02:23) (يوم 22 شهر 12) | (02:58) (يوم 22 شهر 12): `CL-236`, `CL-237`, ADR-201 |
+| The Runs page shows what n8n is running now, and the push runs the deploy's own tests (`W-264`, `W-261`) | (02:59) (يوم 22 شهر 12) | (03:12) (يوم 22 شهر 12): `CL-238`, `CL-239`, ADR-128 amended |
+| A start whose answer was lost begins no second run: a start's key from the control plane to the media service (`W-63`, `W-229`) | (03:18) (يوم 22 شهر 12) | (03:49) (يوم 22 شهر 12): `CL-240`, ADR-202, media 0.18.0 (0.15.0 until the merge of 2026-12-24), installed nowhere yet (د-٧٠) |
+| The failures the server handles reach Sentry (`W-200`) | (03:54) (يوم 22 شهر 12) | (04:57) (يوم 22 شهر 12): `CL-241` to `CL-243`, ADR-203; `BUG-71` found |
+| An Instagram post whose last answer was lost goes up once (`BUG-71`) | (05:06) (يوم 22 شهر 12) | (05:18) (يوم 22 شهر 12): `CL-244`; the other platforms' last step is `BUG-72`, open |
+| A clip whose last answer was lost goes up once on YouTube and TikTok (`BUG-72`) | (05:26) (يوم 22 شهر 12) | (05:39) (يوم 22 شهر 12): `CL-245`; Facebook, X, Pinterest and Snapchat stay open in `BUG-72` |
+| No call to Supabase is waited for without an end (`W-250`) | (05:43) (يوم 22 شهر 12) | (06:03) (يوم 22 شهر 12): `CL-246`, and `BUG-73` found by measuring it → `CL-247`; `BUG-74` open |
+| A clip's preview starts at once and the browser keeps it (`W-202`) | (06:06) (يوم 22 شهر 12) | (06:27) (يوم 22 شهر 12): `CL-248`; what is left of it is `W-272` |
+| Asking whether a post is up no longer holds the next publish (`W-192`) | (06:31) (يوم 22 شهر 12) | (07:20) (يوم 22 شهر 12): `CL-249`, ADR-169 amended; what still stands in the line is `W-273` |
+| The writer no longer holds the publish while it works (`W-273`, its longest part) | (07:24) (يوم 22 شهر 12) | (07:57) (يوم 22 شهر 12): `CL-250`, ADR-169 amended again; the one-time reads stay in `W-273` |
+| A customer's silent server no longer holds the dashboard (`W-273`, what waits on an engine or a platform) | (08:01) (يوم 22 شهر 12) | (10:11) (يوم 22 شهر 12): `CL-251`, ADR-169 amended a third time; the next press on the same page after a write to an engine stays in `W-273`. Its gate found an old fault, fixed with it: `BUG-75`, `W-160` → `CL-252` |
+| An account's erasure planned in one read (`W-254`) | (09:27) (يوم 22 شهر 12) | (10:30) (يوم 22 شهر 12): `CL-253`, ADR-195 amended; `0038` was changed in place and is applied nowhere |
+| An engine's sealed key answers our server alone (`R02` of the Rust plan) | (10:36) (يوم 22 شهر 12) | (10:49) (يوم 22 شهر 12): `SEC-59` open until `0046` is applied, after the deploy (د-٧١); ADR-204 |
+| The next deploy rehearsed from the merge to the check after it | (10:56) (يوم 22 شهر 12) | (11:48) (يوم 22 شهر 12): nothing deployed; `0032` was missing from the owner's list (`ME-312`); the order is `OWNER_TASKS` د-٧٣ |
+| Rust Agent refuses an older signed release (`W-221` (د), the rollback attack) | (11:52) (يوم 22 شهر 12) | (11:57) (يوم 22 شهر 12): ADR-183 amended; the signer that gives the numbers is not built |
+| What an organisation spends on our model key is counted once (`W-155`, the counting half of `W-183`) | (11:59) (يوم 22 شهر 12) | (12:12) (يوم 22 شهر 12): `CL-254`, ADR-205; the writer's asks from the pages, which had no allowance, take one of 60 in ten minutes |
+| Rust Agent applies a release end to end, through a reboot and back (`W-221` (هـ، و، ز)) | (12:16) (يوم 22 شهر 12) | (12:35) (يوم 22 شهر 12): ADR-183 amended; the machine's own adapter (systemd or Docker), the signer and the key's way to a host are not built; the code came before its tests (`ME-314`) |
+| The open defects of the register checked against the code (`BUG-*`) | (12:41) (يوم 22 شهر 12) | (12:50) (يوم 22 شهر 12): `CL-255` fixed (`BUG-42`), `CL-256` and `CL-257` closed on evidence (`BUG-36`, `BUG-37`); ten stay, each on the owner's word, a check on production or the next deploy |
+| A form refused keeps what was typed, and a silent engine holds no page (`W-273` (2), `BUG-76`) | (12:55) (يوم 22 شهر 12) | (1:12) (يوم 22 شهر 12): `CL-258` and `CL-259`; `W-274` waits for a word to delete a window nothing opens |
 | The Deploy gate knows the Workers AI binding (`BUG-67`, on PR #129's branch) | (1:10) (يوم 22 شهر 12) | (1:12) (يوم 22 شهر 12) |
+| One customer's stuck row never holds the minute for the others (`BUG-77`) | (1:17) (يوم 22 شهر 12) | (1:30) (يوم 22 شهر 12): `CL-260`, ADR-140 amended; `W-143`'s two open questions answered from the code, and `W-275` found |
+| What goes out to X is counted before it is billed (`W-105`) | (13:34) (يوم 22 شهر 12) | (13:43) (يوم 22 شهر 12): built behind `X_POST_LIMITS`, off until the owner has read its three refusals |
+| A managed server's agent is let in once (R5, `W-221`) | (13:46) (يوم 22 شهر 12) | (14:30) (يوم 22 شهر 12): ADR-206, `0047` and `runtime/protocol`; the token's way to the host and the agent's program are next |
+| The enrollment token reaches the server with its first boot (R5, `W-221` (ح)) | (14:34) (يوم 22 شهر 12) | (15:00) (يوم 22 شهر 12): the hosting door opens it right before the order (ADR-206 amended); the agent's program is next |
+| The agent's own program: it brings its token and stays in (R5, `W-221` (ح)) | (15:05) (يوم 22 شهر 12) | (15:25) (يوم 22 شهر 12): ADR-207; how it reaches a host is next |
+| A person is told of a server whose agent never came in (R5, `W-221` (ح)) | (15:29) (يوم 22 شهر 12) | (15:50) (يوم 22 شهر 12): ADR-206 and ADR-203 amended; found that a word given once could be kept quiet (`ME-321`) |
+| The agent's program reaches a new server and is known by its digest (R5, `W-221` (ح)) | (15:53) (يوم 22 شهر 12) | (16:14) (يوم 22 شهر 12): ADR-208, behind `OPS_AGENT_DOOR`; the Deploy's one step waits for the owner's word (`OWNER_TASKS` د-٦٦) |
+| An agent that comes in late is let in, not refused for good (R5, `W-221` (ح)) | (16:18) (يوم 22 شهر 12) | (16:31) (يوم 22 شهر 12): `5295b48`, ADR-206 amended; `0047` changed in place |
+| A server that comes back is wiped by one command, on a fake provider (R7, `W-220` (٣)) | (16:33) (يوم 22 شهر 12) | (18:04) (يوم 22 شهر 12): `2ddc822`, ADR-209, `0048` applied nowhere, `OPS_REINSTALL` off; next the check of the rebuilt server |
 | The Deploy verifies the live commit after the routes refusal, and keeps every other failure red (`INF-19`) | (21:05) (يوم 22 شهر 12) | (21:14) (يوم 22 شهر 12) |
 | Long to Shorts: the slogan, the way picker, the locked full automation and two automation fixes (ADR-210) | (22:04) (يوم 22 شهر 12) | (3:28) (يوم 23 شهر 12): built and recorded; not merged, not deployed |
 | The owner-file upload: two faults and a test race fixed in the tree (`BUG-80`…`BUG-82`; run 261223-8587, opened at planner snapshot `7ed8e5eb`). The release and the recording stay open | (4:11) (يوم 23 شهر 12) | (7:53) (يوم 23 شهر 12) |
 | Long to Shorts: one field and one button, the file found on the channel, the upload held, the sample and the 30-day clearing (ADR-211; run 261223-a12d). The install and the Deploy stay open | opening time not known to the card that wrote this; the run is dated 23 December | (3:41) (يوم 24 شهر 12): built and recorded; not merged, not deployed |
 | The one field released, a second run that asks first, linked ids that hold, and the two closed ways (ADR-211 to ADR-219; PRs 133 to 143) | (3:51) (يوم 24 شهر 12) | (12:30) (يوم 24 شهر 12): merged and live, `6637b48a`; the reply to Google and the recording stay open with the owner |
+| New Vision Rust, carried to its end: `main` merged into the branch, then the slices that are left | (12:20) (يوم 24 شهر 12) | (15:59) (يوم 24 شهر 12): built as code, ADR-220 to ADR-227, draft PR 145; not merged, not deployed, `0032` to `0053` not applied |
+| New Vision Rust on production before the letter to Google (ADR-228; PR 145, `0032` to `0053` without `0046`) | (20:39) (يوم 24 شهر 12) | open |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 
@@ -731,6 +801,339 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
   - **Two fixes:** a window's Save keeps an automation on, and one can be turned off without a working YouTube sign-in.
   - **Checked on a local build:** the UI checks with no findings, lint, types and 2888 tests. Nothing was run on
     production.
+- **2026-12-22 — A server whose agent never came in is told to a person, on `claude/new-vision-rust` (`W-221` (ح),
+  ADR-206 amended; `0047` applied nowhere, `OPS_AGENT_DOOR` off).** A day after the order, once for each server, from the
+  Worker's minute. The report itself had a gap: a word given once could fall in the tracker's ten quiet minutes, and the
+  drain's had the same one (`ME-321`). 14 new tests and 3 races on a real Postgres; 24 guards and the races' 3 broken, all red.
+- **2026-12-22 — The agent has its program, on `claude/new-vision-rust` (`W-221` (ح), ADR-207; runs on no server).**
+  `uwu-agent run`, with its systemd unit: it brings the first boot's token until the product lets it in, asks every few
+  minutes after that, and ends when it is turned away. Rust Ops and the agent send through one signed client now. 16 new
+  tests; 26 guards broken, 25 red and one whose loss changes nothing a caller can see.
+- **2026-12-22 — A server is ordered with the token that lets its agent in, on `claude/new-vision-rust` (`W-221` (ح),
+  ADR-206 amended; not deployed, `0047` applied nowhere, `OPS_AGENT_DOOR` off).** The product opens it, not Rust Ops,
+  after the look by name and before the order; no token, no order. The document was checked against cloud-init's own
+  schema (0 errors), and never against Contabo. 20 guards broken and all red, and a race of twenty openings: one waits.
+- **2026-12-22 — A managed server's agent is let in once, on `claude/new-vision-rust` (`W-221`, ADR-206; not deployed,
+  `0047` applied nowhere, the door off).** The host makes its own key and brings a one-use token; the server's hand-over
+  ends it in the same transaction. 65 guards broken and all red, and two races on a real Postgres: twenty hosts with one
+  token, and a host against the handover of its server.
+- **2026-12-22 — Rust Agent refuses an older signed release, on `claude/new-vision-rust` (`W-221` (د), ADR-183 amended;
+  runs on no server).** Each release carries a number that only grows, under the signature and in the host's journal; an
+  older one is `Superseded`, and going back on purpose is a new release. 5 tests, 10 guards broken and all red.
+- **2026-12-22 — The next deploy rehearsed, on `claude/new-vision-rust` at `2616ff64` (nothing deployed).** The branch
+  goes into `main` by fast-forward and into a `main` that took #129 or #130 by merge commit with no conflict; a squash of
+  either leaves 38 conflicted files. The build takes 5 min 22 s, the bundle is 23.5 MiB of 64, and all eight groups of
+  the UI gate pass on the built Worker (1,171 checks). `0032` had never been put to the owner (`ME-312`), and it now has
+  its check and its task. Semgrep and TruffleHog are not installed here and run in the Deploy itself.
+- **2026-12-22 — An engine's sealed key answers our server alone, on `claude/new-vision-rust` (`SEC-59`, ADR-204; not
+  deployed, `0046` applied nowhere).** Any member could read the sealed key, the sealed webhook secret and the engine's
+  address straight from PostgREST. The product reads them on the server now, and `0046` closes the table after the
+  deploy that carries it. Lessons: what an ADR records «instead of done» needs a row, or only a later review finds it;
+  a test tool that counts is tried once where there is something to count (`ME-311`).
+- **2026-12-22 — An account's erasure is planned in one read, on `claude/new-vision-rust` (`W-254` → `CL-253`; not
+  deployed).** 252 requests for an account alone in fifty organizations, now one: `erasure_plan` (`0038`, still to be
+  applied) answers with the names and with what each organization it erases still holds. Lesson: a plan the database
+  already works out per organization is the place for what the page says of each; the server had been walking the same
+  list again to ask.
+- **2026-12-22 — A customer's silent server no longer holds the dashboard, on `claude/new-vision-rust` (`W-273`, what
+  waits on an engine or a platform → `CL-251`; not deployed).** With an engine silent for ten seconds the next press
+  waited 9.7 to 10.9 seconds and another page up to 11.7; now half a second and at most 1.2. Lesson: two slices had been
+  closed on "the next press goes" while the change of page still waited, inside React and not in Next's line; ask the
+  real page for everything a person does next (`ME-309`).
+- **2026-12-22 — The writer no longer holds the publish while it works, on `claude/new-vision-rust` (`W-273`, its
+  longest part → `CL-250`; not deployed).** The four asks that wait on a model left the line a page's server actions
+  stand in. With a model that took 20 seconds, a press waited 19,803 ms before and 66 after. Lesson: a line guards
+  things nobody wrote down; this one had kept a page to one clip in the server's memory, so the page keeps that now.
+- **2026-12-22 — Asking whether a post is up no longer holds the next publish, on `claude/new-vision-rust` (`W-192` →
+  `CL-249`; not deployed).** Four reads left the line a page's server actions stand in, each with a route of its own.
+  With a platform silent for 20 seconds, a press waited 20,064 ms before and 131 after. Lesson: every test passed while
+  the new follow failed in any real browser, and the first measurement read as a success (106 ms) because nothing had
+  been followed at all; a measurement prints that its scene took place, not its number alone (`ME-308`).
+- **2026-12-22 — A clip's preview starts at once and the browser keeps it, on `claude/new-vision-rust` (`W-202` →
+  `CL-248`; not deployed).** The owner's complaint of 2026-12-18. The length n8n does not say is read off the file's own
+  first boxes, the part a player asks for is relayed and nothing is held, a poster and a small copy stay in the person's
+  browser for a day, and a gallery has a count of its own. First play 2,402 to 571 ms against a stand-in engine. Lesson:
+  the first design kept files in the browser and left the first play as slow as it was, 2.4 s; measuring the scene the
+  owner complained of, not the one the design was about, is what showed it.
+- **2026-12-22 — No call to Supabase is waited for without an end, on `claude/new-vision-rust` (`W-250` → `CL-246`; not
+  merged, not deployed).** 10 seconds for a read, 20 for a write, 5 for the session's refresh in front of every page.
+  Measuring it on a real Next found that a page's retries of a lost read were never sent (`BUG-73` → `CL-247`): Next
+  joins identical reads, so one lost request sent a signed-in person to the sign-in page. A page still sends as many
+  requests as before. 13 guards broken once and 3,591 tests passed. Open: Auth silent altogether still ends on the
+  sign-in page (`BUG-74`, the owner's word on what is shown instead), and `W-271`.
+- **2026-12-22 — A clip whose last answer was lost goes up once on YouTube and TikTok, on `claude/new-vision-rust`
+  (`BUG-72`'s two parts → `CL-245`; not merged, not deployed).** The platform is asked before the post is called failed:
+  YouTube at the upload's own session, which also lets a cut upload go on where it stopped, and TikTok by the publish id.
+  One asking loop now serves Meta, YouTube and TikTok. 15 guards broken once and 3,581 tests passed. Unmeasured live;
+  what a platform that cannot be asked leaves unknown is `W-270`.
+- **2026-12-22 — An Instagram post whose last answer was lost goes up once, on `claude/new-vision-rust` (`BUG-71` →
+  `CL-244`; not merged, not deployed).** A lost answer to `media_publish` leaves the row processing and the container says
+  a minute later whether it is up; a refusal is checked with the container before the row is failed. Reels and stories.
+  The same question asked of the other channels found the same defect in each (`BUG-72`): YouTube and TikTok can be asked
+  by an id already held, Facebook needs one reading of Meta's page, and X, Pinterest and Snapchat need the owner's word on
+  what the window says.
+- **2026-12-22 — The failures the server handles reach Sentry, on `claude/new-vision-rust` (`W-200` → `CL-241`, ADR-203;
+  not merged, not deployed).** Told once, at the door a failure comes in by or where the work it ended is written: 32
+  sites where there were 11, none carrying a person's name, a server's address or what a row holds. The linter refuses `console.error` outside the
+  reporter. 94 guards broken once and 3,546 tests passed; ten sites had tests that read only the log and were given ones
+  that ask the reporter (`ME-306`). Two defects found on the way are closed (`CL-242`, `CL-243`) and one is open:
+  Instagram's last answer, when it is lost, may put a post up twice (`BUG-71`).
+- **2026-12-22 — A start whose answer was lost begins no second run, on `claude/new-vision-rust` (`W-63`, `W-229` →
+  `CL-240`, ADR-202, media 0.18.0; not merged, installed nowhere).** A start carries a key made of what names it, the
+  media service begins one run for each key, and a start that had no answer is asked about by its key. 43 guards broken
+  once; the whole contract test ran on a throwaway n8n 2.47.3 in the cloud for the first time, and the product's own
+  client got one run for four starts there. It took the place of Rust Ops' steps after the seal, which wait on the
+  export and have no server to act on (`W-220`). Next: the open rows that need neither the owner nor a server.
+- **2026-12-22 — The Runs page shows what n8n is running now, on `claude/new-vision-rust` (`W-264` → `CL-238`; not
+  merged).** n8n names a run at work only when asked for `running`, so `listRuns` asks both questions, and a run left
+  open here that the list no longer holds is asked about by its id: it gets its end, or leaves the page when n8n kept
+  nothing of it. 24 guards broken once; not tried on a live n8n. The push also runs the deploy's own tests now (`W-261`
+  → `CL-239`), and stops the commit `BUG-67` lived in. Next: Rust Ops' steps after the seal.
+- **2026-12-22 — A person settles, on `/platform`, a post nobody knows the end of, on `claude/new-vision-rust` (`W-265`
+  → `CL-236`; ADR-201, migration `0045`; not merged, applied nowhere, switched off).** A drain that leaves such a post
+  waits for a person: the card says whose server, which posts to look for and where, and one button says they were looked
+  at. The word is a report (`reviewed`), kept with who said it, that lets go of the posts shown and of no other, and Rust
+  Ops drains the server again on it. 46 guards broken once, and race T on a real Postgres. The SQL suites open a copy of
+  a database they built (`CL-237`): 330 seconds became 127. Next: Rust Ops' steps after the seal, and ending what waits
+  on a server that has gone.
+- **2026-12-22 — The Worker's minute drains a server being handed over, on `claude/new-vision-rust` (`W-220` (٣), the
+  drain → `CL-233`; `W-260` → `CL-234`; `CL-235`; ADR-200, no migration; not merged, switched off).** `drainServers`
+  (`lib/ops/drain.ts`) waits for the open leases, a clip a platform may still read and the engine's own word (`isIdle`,
+  new on the port), settles what a quiet engine says is over and reports the rest as unknown; six hours of a busy or
+  silent engine go to a person. The automation writes its hook lines under the lease, so a held server costs no call to
+  the writer. 33 guards broken once. Next: Rust Ops' steps after the seal, and ending what waits on a server that has gone.
+- **2026-12-22 — The Worker's minute reports a server's intake frozen, on `claude/new-vision-rust` (`W-220` (٣), the
+  freeze → `CL-231`; `W-259` → `CL-232`; ADR-199 amended, migration `0044`; not merged, applied nowhere, switched
+  off).** `freezeIntakes` (`lib/ops/freeze.ts`), asked by a fourth lane of the minute, calls `ops_report` for each server
+  whose handover was asked for; a start on its way answers `starting`, and the next minute asks again. The journal
+  refuses a drain counted under its own unsettled starts, and the server may call the door since. 21 guards broken once.
+  Next: the drain.
+- **2026-12-22 — A clip is published off one of our servers only under that server's lease, on `claude/new-vision-rust`
+  (`W-220` (٣), the publishing doors → `CL-229`, ADR-199 amended; `BUG-68` → `CL-230`; not merged, switched off).**
+  `publishFrom` (`lib/publishing/publisher.ts`) takes one lease for a press and for an automation's step (its
+  timeline moves inside it) and hands out the only way to publish; a publication whose time has come takes its own. On a server being
+  handed over a press is refused and writes nothing; a step and a held publication wait an hour and ask again. A
+  finished job no longer keeps the word of a failure that passed. 29 guards broken once, by a script the repository now
+  keeps (`npm run guards:break`). The branch also carries `BUG-67`'s fix from PR #129's. Next: the freeze in the Worker's
+  minute, then the drain.
+- **2026-12-22 — The doors that start a run or change a workflow take the server's lease first, on
+  `claude/new-vision-rust` (`W-220` (٣), the start fence's callers → `CL-227`, ADR-199 amended; not merged, switched
+  off).** `startFenced` (`lib/ops/start-fence.ts`) wraps a door's start: the clips' start, the burn by hand, the
+  automation's start and burn, the clips' set-up and an engine workflow's switch. A server being handed over starts
+  nothing; an automation's video waits an hour there and loses no try. A customer's own engine takes no lease, and
+  with `OPS_START_FENCE` unset nothing is asked. A source test fails on a start outside it. 50 guards broken once, each
+  red. Next: publishing's doors, then the freeze and the drain. A start whose answer never came is settled by nobody
+  yet (`W-260`).
+- **2026-12-21 — No work starts on a server its handover has begun, and its intake is frozen only once every start
+  allowed before it has settled, on `claude/new-vision-rust` (`W-220` (٣), the product's first step → `CL-226`,
+  ADR-199, migration `0043`; not merged, applied nowhere).** A door of the product takes a lease under the allocation's
+  shared lock before it calls a server's engine (`ops_start_open`, under a ticket the door makes) and settles it after
+  (`ops_start_close`); `ops_report` answers `starting` to a frozen intake while one is on its way, for fifteen minutes
+  at most. Race `S`: twenty starts while a handover is asked for, all held; with the lock out, all allowed. 27 guards
+  and three locks or keys broken once, each red. No door of the product calls it yet, and a drain's count of unknown
+  effects is still the product's word (`W-259`). The owner put off what the export holds until pricing.
+- **2026-12-21 — `uwu-ops` conducts every handover that waits on the product, once a minute, on
+  `claude/new-vision-rust` (`W-220` (٣), the program's part → `CL-225`, ADR-198 amended; not merged, runs nowhere).**
+  The journal lists the servers whose stage awaits the product, each with the report at its revision, in one statement
+  and in keyset pages (`Handovers`, both journals under one contract); a `Conductor` reads 100 a round, reads on where a
+  cut round stopped, steps each server once from the revision it read, holds back only a faulted server and ends a
+  round at three faults in a row; the program runs it after the runner's tick every 60 seconds whatever the clocks say,
+  with a line for each move it asks. On PostgreSQL 16 the program reads a freeze report and moves the server to
+  `draining`. 31 guards broken once, each red. The listing's index waits for size (`W-258`); the lines' tests were
+  written with the code (`ME-296`). The owner chose two cards the same evening: `0034` right after `0033` (د-٦٥), and
+  the account erasure built now (`PRD-61`, already built).
+- **2026-12-21 — A server is frozen, sealed or sent to a review only on what the product reported at the revision it
+  moves from, and Rust Ops picks a handover's next step from those reports, on `claude/new-vision-rust` (`W-257`'s
+  second half and Rust Ops' part of `W-220` (٣) → `CL-224`, ADR-198, migration `0042`; not merged, applied
+  nowhere).** The product reports its intake frozen, or a drain's outcome (the effects it left unknown and its export),
+  through `ops_report` into `ops_reports`, one row per server and revision; `ops_move` and the trigger answer
+  `unreported` for a move the report at its revision does not stand behind, so a caller's event no longer decides a
+  drain's outcome. Rust Ops reads the reports through the port `Reports`, and `handover::next` and `handover::conduct`
+  choose and take each step; a simulation over 600 fixed seeds handed 459 servers over and sent 217 drains to a review.
+  Race `R` withdraws an export while a seal arrives. Eleven Rust guards, two of the adapter's, eighteen SQL guards and
+  the report's lock broken once, each red. The Postgres fault tests run one at a time (`ME-294`). `0042` refuses to run
+  before `0041`.
+- **2026-12-21 — A server is sealed, and handed to its customer, only once every command reserved for it has settled,
+  on `claude/new-vision-rust` (`W-257`'s first half → `CL-223`, ADR-197 amended, migration `0041`; not merged, applied
+  nowhere).** `ops_move` locks the allocation, then counts the server's own reserved and unknown intents in the
+  journal, and answers `unsettled` instead of moving it into `sealed` or `customer_setup`; the trigger holds the
+  owner's hand to the same count, and a drain with a command in flight still goes to a person or back to the company.
+  Rust Ops reads the word as `AuthorityMoved::Unsettled` on both journals, with three new rules in the authorities
+  contract. Race `Q` holds a reservation open while the seal arrives; without `0041` the seal went through.
+  `after-0041.sql` reads the door, the trigger and who may call the count. Eight SQL guards and four Rust guards
+  broken once, each red. `0041` refuses to run before `0040`.
+- **2026-12-21 — Who holds a server moves only along the diagram, whoever writes it, on `claude/new-vision-rust`
+  (`W-256`'s second half → `CL-222`, ADR-197 amended, migration `0040`; not merged, applied nowhere).** `ops_advance`
+  is dropped, and the trigger on `ops_allocations` takes a change of stage, generation or revision only as one arrow of
+  the diagram, with its growth and the next revision; the owner's hand along an arrow is a last resort the door does
+  not keep. The owner's checks after `0033` and `0039` read true on either side of `0040`, and `after-0040.sql` reads
+  both rules. Race `P` holds one hand open while a second arrives; under `0039`'s trigger the second took another
+  revision. Thirteen guards broken once, each red. `0040` refuses to run before `0039`, which it measured passing
+  silently and being undone (`ME-293`).
+- **2026-12-21 — Every test retires a generation through the diagram, on `claude/new-vision-rust` (`W-256`'s first
+  half → `CL-221`, ADR-197 amended; not merged).** A handover asked for and cancelled, through `move_authority` and
+  `ops_move`, replaces `ops_advance` in the Rust contracts, the reconciler, the simulation, the Postgres faults, the
+  SQL tests and races `E` and `F`; the journals lose `advance`. Race `N` holds one move open while twenty arrive, since
+  its old shape passed with its lock out (`ME-291`). Nine guards broken once, each red. `ops_advance` goes in a
+  migration of its own (`W-256`'s second half).
+- **2026-12-21 — Rust Ops moves who holds a server through its journal, the machine judging first, on
+  `claude/new-vision-rust` (`W-220`'s second half, Rust Ops' side → `CL-220`, ADR-197 amended; not merged).** A third
+  port, `Authorities`: `move_authority` reads the authority itself and lets `apply` judge before `ops_move`, so a
+  refused move sends nothing and a host's own signal writes nothing. One contract of eleven rules on the memory and
+  Postgres journals, four Postgres-only tests (eight movers at once, a move or a removed row between the read and the
+  door, every move kept), sixteen mutations each red. Nothing in `uwu-ops` calls it yet.
+- **2026-12-21 — The journal keeps who holds each server beside its generation, on `claude/new-vision-rust` (`W-220`'s
+  first half → `CL-219`, ADR-197, migration `0039`; not merged, not applied).** Each allocation carries its stage on
+  the plan's diagram and the revision of its authority; `ops_move`, Rust Ops' one door, moves it from the revision its
+  caller saw, grows the generation in the same statement where the diagram does, and keeps every move. The diagram is
+  one file the Rust and SQL suites both read. 16 SQL tests, 3 Rust, 6 for the owner's check, two races on Postgres 16,
+  23 guards broken once, each red. Registered: `W-256` (`ops_advance` moves the generation outside the diagram) and
+  `W-257` (the door takes Rust Ops' word for a drain's outcome).
+- **2026-12-21 — The push runs clippy and the Rust tests on what it sends, on `claude/new-vision-rust` (`W-217` →
+  `CL-218`, ADR-128 amended again; not merged).** No gate had run the Rust tests: the pre-push hook now runs
+  `npm run runtime:test`'s three commands on `runtime/` as HEAD holds it, in a build folder of its own
+  (`runtime/target/source-check`) with the copy's files dated when unpacked, and remembers a tree that passed. About 15
+  seconds a push, 26 the first time on a machine. Built first in the tree's own build folder, which measured unsound
+  before the commit: the tree's tests ran a binary built from a copy, and a copy's run one built from another commit
+  (`ME-290`). 28 tests, 17 mutations red, and the real tools in throwaway worktrees; a hung test outlives cargo on Linux
+  and macOS (`W-255`).
+- **2026-12-21 — An account is erased as the data-deletion page promises, from the platform administrator's page, on
+  `claude/new-vision-rust` (`PRD-61`, its three slices: ADR-195, ADR-196, migration `0038`; `CL-215`, `CL-216`,
+  `CL-217`; not merged, `0038` not applied).** The database plans each of the account's organizations as erased,
+  left, refused or held and erases them under their locks in one transaction (`erasure_plan`, `erase_account`). The
+  server first lets go of what lives outside the database through the product's own doors (publishing accounts
+  disconnected, engines removed, clip files deleted), then erases, then deletes the account at Auth, each step reading
+  what is left, so a cut run is finished by running it again. `/platform` shows the plan as rows and erases only what
+  it showed, after a hold. Measured in the browser with the request cut: the card fell to an error page saying nothing
+  was changed, and now says the erasure may have run in part and to plan again (`ME-289`, `W-252`). 33 tests on the
+  erasure, 37 on the platform actions, 4 on the unanswered request, 25 guards broken once and each red; the UI gate's
+  pages and contrast groups found nothing. Waits on the owner: `0038` (د-٦٨), the card's two questions, and a deploy
+  before the steps for a request apply (د-٦٩).
+- **2026-12-21 — A new organization is made once for each request, so a press again after a lost answer chooses it,
+  on `claude/new-vision-rust` (`W-246` → `CL-214`, ADR-194, migration `0037`; not merged, `0037` not applied).**
+  Measured on the action with a stand-in database that drops the first answer after the commit: a press again told
+  «Acme Studio» its address was taken and made «متجر هشام» twice, and now chooses the organization the first press
+  made. The create dialog sends a request key with each press; `provision_org` keeps it with the organization under a
+  unique index on (creator, key) and claims with the insert itself. Twenty presses at once under one key on
+  PostgreSQL 16 made one organization with one owner (race J); 19 guards broken once, each red, after race J's first
+  count passed a claim read before it was written (`ME-284`). The unkeyed function and its fallback go with `W-248`.
+- **2026-12-21 — The error tracker hears one kind of trouble once in ten minutes, from the server as from a page, on
+  `claude/new-vision-rust` (`W-247` → `CL-213`, ADR-169 amended; not merged).** Measured in the reporter's own test:
+  forty failures of one kind in forty seconds were forty events, and are one; the next one told, ten minutes on,
+  carries `quieted: 39`. Both reporters ask one window (`lib/observability/quiet.ts`): a kind is the tracker's whole
+  fingerprint, a window holds 200 kinds, and a clock that went back tells again. The hosting door's line for a key it
+  cannot take now reaches the log as well as the tracker (`ME-283`). Twelve guards broken once, each red.
+- **2026-12-21 — A write to Supabase is sent once, and each request is tried again by one layer at most, on
+  `claude/new-vision-rust` (`W-230` → `CL-212`, ADR-193; not merged).** Measured on the real clients over a fake
+  network: a database read with the network down went from 24 tries over 30 s to 4 over 7 s (postgrest-js' own retry
+  of reads had run above ours since supabase-js 2.118, `ME-281`); a write went from 6 tries, carried out twice when
+  its first answer was lost, to one try whose loss is told to the log and to Sentry; a token refresh from 30 tries to
+  8. Both clients send through `supabaseFetch`, and a write that is done once however often it is sent says so per
+  request (`IDEMPOTENT`): the hosting door's receipt and a kept cover. Twelve guards broken once, each red; a new
+  organisation's lost answer is `W-246`, the server reporter's missing quiet window `W-247`.
+- **2026-12-21 — Rust Ops' pace is held under the hosting door's limit, measured, on `claude/new-vision-rust`
+  (`W-232` → `CL-211`, ADR-191 amended; not merged).** In the seeded runner, with the program's own pace and policy,
+  one runner never sent the door more than 100 requests in any minute (backlogs, faults, a 30-minute outage and its
+  rechecks), so the limit (120 a minute per address) and the pace (50 steps) stay. Both suites read the number from
+  `runtime/ops/tests/contract/hosting/limits.json`, and the door's test holds the uploads' counter it borrows to it
+  too; two programs on one address are turned away from (21 of about 1,160 knocks) and still order each allocation
+  once. Six guards broken once, each red; the recheck's capacity past about 750 allocations is `W-245`.
+- **2026-12-21 — The push checks what it sends with rustfmt and the TypeScript check, on `claude/new-vision-rust`
+  (`W-235` → `CL-210`, ADR-128 amended; not merged).** Two commits here were pushed with a check red (`ME-267`,
+  `ME-269`); the pre-push hook now runs `cargo fmt --check` for a branch that changed `runtime/` and `npm run
+  typecheck` for one that changed what `tsc` reads in `app/`, each on HEAD's copy of the folder, so an edit left
+  uncommitted neither passes a broken commit nor stops a sound one. About half a minute the first time a tree of
+  `app/` is pushed (26 s, against 8 in the tree), 0.3 s after, since a tree that passed is remembered by its hash.
+  Seventeen tests (thirteen red first), twenty-one mutations red, and a trial with the real tools in a throwaway
+  worktree. Found on the way: `W-244` (not run on Windows; the packages come from the tree) and `ME-278` again.
+- **2026-12-21 — A lookup says the day the provider ends a cancelled server, on `claude/new-vision-rust` (`W-231` →
+  `CL-209`, ADR-190 amended; not merged).** Contabo keeps a cancelled server running to the end of its paid month, so
+  a cancel whose answer was lost waited for a person; the door now reads `cancelDate` and answers `endsOn`, Rust Ops
+  reads that as an ending server and settles the lost cancel by it. Version 1 changed in place (nothing deployed reads
+  it). With a fake that runs a cancelled server on for thirty days: reviews 108 to 80 in the simulation, 90 to 52 in
+  the runner. Three valid and seventeen refused fixtures, twelve new tests (the new behaviour's red first), thirty-four
+  mutations red. Found on the way: `W-243` (a lost cancel the provider never took could be sent again, once measured
+  at Contabo) and `ME-278`.
+- **2026-12-21 — The push gate's working-tree warning reads every changed path whole, on `claude/new-vision-rust`
+  (`BUG-65` → `CL-208`; not merged).** It lost the first letter of the first path, so a lone code edit went unwarned
+  and a memory file listed first did not count; names are now read alone, NUL-separated. Three tests red first, six
+  mutations red.
+- **2026-12-21 — The skill gate says why it could not look for main, on `claude/new-vision-rust` (`W-242` →
+  `CL-207`; not merged).** Only git's silent exit 1 reads as an unknown main; no repository or no git is said in git's
+  words. Two tests red first, four mutations red.
+- **2026-12-21 — The push gate fails where git could not answer, on `claude/new-vision-rust` (`W-227` → `CL-206`; not
+  merged).** SILENCE and STALE MAP are `judgeSilence` and `judgeGraph`, handed the runner that throws, and a read git
+  refused is a FAIL in git's words instead of an untouched file, a current graph or nothing changed. Sixteen new tests
+  (six red first) and two that run the whole gate with git pointed at no repository; ten mutations of eleven red, the
+  eleventh still a FAIL in the wrong words. Found on the way: `BUG-65` and `W-242`.
+- **2026-12-21 — The command client's two time limits are tried, on `claude/new-vision-rust` (`W-234` → `CL-205`,
+  ADR-190 amended; not merged).** An order whose connection never opens is refused at 5 seconds and sent again as the
+  next attempt; an order the door read and never answered is lost at 60, and the controller goes on. The first runs in
+  `runtime:test`, the second, a minute long, in `runtime:test:postgres`. Seven mutations, seven red.
+- **2026-12-21 — Rust Ops says why its journal did not answer, on `claude/new-vision-rust` (`W-219` items 3 and 4,
+  ADR-192 amended, `ME-276`; not merged).** A fault carries its cause as one word of the journal's (`connect`, `tls`,
+  `call_limit`, `statement_limit`, `lock_limit`, `lost`, `database` with its SQLSTATE, `unreadable`, `local`) to the
+  step's line, the tick's and the `unavailable` line at start, never the database's or the network's words. The limits
+  are tried on PostgreSQL 16: a statement stops at 5 seconds and keeps its connection, a call that never ends is left
+  at 15 and its connection dropped, and a connection cut mid-call reads `lost` at once. Measured: `runtime:test` 217
+  tests and `runtime:test:postgres` 72; 25 guards broken once, 25 red.
+- **2026-12-21 — The runner reads its work list a part at a time, on `claude/new-vision-rust` (`W-241` → `CL-204`,
+  ADR-191 amended; not merged).** A tick reads on from where the last read stopped, wrapping to the list's start, at
+  most 10,000; new and changed desired states, and a step's "plan again", go before every look again that is due.
+  Measured: `runtime:test` 213 tests and `runtime:test:postgres` 68; 17 guards broken once, 15 red and 2 equivalent.
+- **2026-12-21 — Rust Ops' runner and its program, on `claude/new-vision-rust` (ADR-191, ADR-192; `0036` applied
+  nowhere; `W-236`…`W-240`; `ME-271`…`ME-274`; not merged).**
+  - **The runner:** each allocation the product wants something of is stepped when it is due, oldest first and once a
+    tick, 50 steps a minute under the door's 120, a fault holding back its allocation alone; it tells each step as
+    soon as it is taken.
+  - **The work list on Postgres:** `ops_desires`, written only through `ops_desire` under the generation its writer
+    saw; the owner's hand alone writes it until the product's writer comes with a spending cap (`W-236`).
+  - **The program:** `uwu-ops run` with its settings from the environment and its two secrets from systemd's
+    encrypted credentials, the door's clock compared before any command, one JSON line a step, exit codes a service
+    manager reads; `uwu-ops public-key` for the Worker's `OPS_COMMAND_KEY`; `runtime/ops/deploy/` with the hardened
+    unit (exposure 1.2), an example settings file a test loads, and the SCRAM verifier the database is handed instead
+    of the password. End to end on PostgreSQL 16 with a door on 127.0.0.1; never under systemd or on its host
+    (`W-237`); the owner's steps are د-٦٦.
+- **2026-12-21 — Rust Ops' provider through the product's hosting door, on `claude/new-vision-rust` (ADR-190;
+  `CL-203`; `W-229`…`W-235`; `ME-265`…`ME-270`; not merged).**
+  - **A write to Contabo is sent once** (`BUG-64` → `CL-203`): the engines' request function tries again only a GET,
+    or a request that says a repeat is one change.
+  - **The door:** `POST /api/ops/hosting` on the dashboard host takes one Ed25519-signed command, keeps a receipt
+    before the provider is called (`0035`, the allocation's row locked first), and answers 4xx only before the
+    receipt. It stays closed until the owner sets the key (د-٦٦).
+  - **The adapter:** `CommandProvider` sends each command on a connection of its own, with no proxy and no redirect; a
+    command turned away before it left is `Refused` and sent again as the next attempt, one that may have reached the
+    door unanswered is `Lost`, settled by a lookup and never sent again. The controller ran through it against a door
+    on the machine: an order sent once, a lost answer settled by a lookup, a 429 sent again after its wait.
+  - **Measured:** the app's tests (273 files, 2,988 tests), lint, and typecheck (red on the door's commit, fixed in
+    `3c7654c`, `ME-269`); `runtime:test` (138 tests, the adapter's 30 among them now that the script names its
+    feature, clippy and rustfmt) and `runtime:test:postgres` (53 tests, races A to E); 68 mutations of the adapter,
+    64 red; the lock's 130 crates pass cargo-deny with serde_json 1.0.157, none younger than two weeks.
+- **2026-12-21 — V6 after the owner's six answers, on `claude/new-vision-rust` (ADR-185, ADR-187 and ADR-188 amended,
+  ADR-189; `CL-201`, `CL-202`; `W-219`, `W-222`, `W-228`; `ME-262`…`ME-264`; not merged).**
+  - **The lock is checked on every push** of a branch that changed `runtime/`: cargo-deny 0.22.3 and the two-week rule.
+  - **Rust Ops reaches Postgres over TLS** with the server's certificate checked against one root, or through a socket;
+    the journal's contract passes both ways (53 tests). **Every moment carries its clock** in its type.
+  - **Rights have their record:** `grant_events` (`0034`), which the server only adds to, and one door that parses
+    every event, records it once and folds one organisation's events (`recordGrant`, `ledgerOf`).
+  - **Measured:** the app's tests (268 files, 2,933 tests, the SQL harness among them), typecheck and lint clean;
+    `runtime:test` and `runtime:test:postgres` green after the last Rust change; `memory:strict` clean; gitleaks clean
+    on every commit; 29 guards of the record broken one at a time, each red.
+- **2026-12-20 — V6, Rust first, on `claude/new-vision-rust` (ADR-180…ADR-188; `CL-198`, `CL-199`; `W-219`…`W-226`; `ME-250`…`ME-258`; not merged).**
+  - **Rust Ops:** the `ops_intents` journal with five doors under its own role (`0033`, approved for production and
+    waiting on the owner's run), a controller that reconciles one server per call and holds a seeded simulation to
+    one order, the authority machine of the managed and self-managed modes, and the journal on Postgres held to one
+    contract with the memory journal. A controller judges the journal's times on its own clock.
+  - **Rust Agent:** applies only a release verified with Ed25519 and SHA-256, by allowlisted steps, from a journal that
+    outlives a reboot.
+  - **Rights:** a fold over grant events, and a package as an allowance under a ceiling tier beside products sold
+    alone; the numbers wait on the owner (`W-222`).
+  - **The lock:** 92 crates on Rust 1.87, none with a RustSec advisory and none under two weeks old.
+  - **Measured:** the app's tests (265 files, 2,867 tests, the SQL harness among them), typecheck and lint clean;
+    `runtime:test` green; `runtime:test:postgres` 28 tests and three races on PostgreSQL 16; `memory:strict` clean;
+    gitleaks clean on every commit.
+  - **Reviewed inline** (`docs/research/2026-12-20-v6-branch-review.md`), by its author: a second reader is owed
+    before a merge.
 - **2026-12-20 — The YouTube official-source plan and the handover to a new agent (ADR-173, ADR-174, `PRD-58`, `INF-40`…`INF-42`, `W-202`, `W-203`, `ME-242`; docs only).**
   - **The plan, the master prompt and the owner's access guide** are written. They follow the owner's decisions of
     2026-12-18 and 2026-12-20, my corrections (no iCloud, no automatic Drive watch, Takeout archives, the country
@@ -980,6 +1383,16 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - 2026-07-09 — Established engineering constitution & project governance (docs + tooling config, no feature code) — CLAUDE.md, ROADMAP.md, DECISIONS.md, CHANGELOG.md, CONVENTIONS.md, ARCHITECTURE.md, README.md, docs/*, tsconfig/eslint/prettier/editorconfig/gitignore/gitattributes/commitlint/.env.example/package.json/Makefile — commit: b903eb4
 
 ## Lessons learned
+- **A build cache two source trees share is sound only if the tool judges it by content.** Cargo judges a workspace
+  crate's build by file times and names it by its path inside the workspace, so the push gate's copy and the tree, one
+  folder between them, ran each other's binaries (`ME-290`). A gate that works where the writer works is measured from
+  the other side too: the tree's own run after the gate, not the gate alone.
+- **A check the push gate does not run is run before every commit of its kind.** Four Rust commits went out with
+  `cargo fmt --check` red because each ran the tests it touched and clippy, not `npm run runtime:test`, and the push
+  gate checks only the lock (`ME-267`); the door's commit went out with `npm run typecheck` red, because vitest strips
+  types (`ME-269`, `W-235`). A crate held back for its age is checked against the advisories in the same moment
+  (`ME-270`). And a number written into a record is pasted from a command that counted the file, never added up from
+  memory (`ME-268`).
 - **A file handed to a fetcher answers `Range` from the first day.** The clip address shipped answering every ask with the whole file, while the clips route beside it already said a player asks for a video in parts; Meta's fetcher asked `bytes=0-0` before each fetch and received 144 MB four times, and the upload was refused (`ME-241`). The code next to what is built is read for what it already learned.
 - **When the evidence fits two readings, both are written, with the observation that tells them apart.** One GET of the clip and no reopen fitted "Meta held the first stretch and the last request was lost" and "Meta held nothing", because the code of the day stopped without a reopen in both; the first was written as what was left, and the fourth failure showed the second (`ME-240`). What told them apart was Meta's count after the cut, which the third fix's words made the log carry: the instrument, not the guess, closed the question.
 - **A live measurement needs every failure path to say where it stood before it is taken.** The second fix for Instagram asked Meta after a request it cut on purpose but failed a lost last request at once, and the log wrote a request that never reached a platform by its kind alone, a rule in ISSUES §3 that kept a token out of the log; so the third failure said `unreachable` and nothing more, and the diagnosis became a choice between three causes and a fourth deploy (`ME-239`). A rule that keeps a secret out of a line cuts the secret (the query), never the line.
@@ -1182,6 +1595,18 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - 2026-07-09 — Governance and the memory loop are set up before any feature code, so every future session starts by reading `CLAUDE.md` + `ROADMAP.md` + `DECISIONS.md` and ends by updating them. Keep this discipline; it is what keeps the codebase coherent.
 
 ## Gotchas & tech debt
+- 2026-12-21 — **A Rust test file behind `#![cfg(feature = …)]` is skipped without a word by a `cargo test` that does
+  not name the feature**: `npm run runtime:test` listed none of the hosting command's tests until it named
+  `uwu-ops/command` (`cargo test -- --list`: 0 of two named tests without it, 2 with it). A new feature's tests go
+  into that script in the commit that adds them; the Postgres journal's run in `runtime:test:postgres`.
+- 2026-12-21 — **ureq 3's defaults panic or reroute unless named** (ADR-190): with `default-features = false` and
+  `native-tls-no-default`, the default TLS provider (Rustls) and roots (WebPki) panic at the first `https://` request,
+  so `CommandProvider` names `TlsProvider::NativeTls` and `RootCerts::PlatformVerifier`; and the default proxy is read
+  from `ALL_PROXY`, `HTTPS_PROXY` and `HTTP_PROXY` in both cases unless `proxy(None)`. A pooled connection is reused
+  after the server may have closed it, so a write that must not be guessed at opens its own (`max_idle_connections(0)`).
+- 2026-12-21 — **Web Crypto on workerd imports an all-zero Ed25519 public key** (measured with wrangler 4.153.0 at the
+  Worker's compatibility date): a key of small order is refused by our own check (`signature.ts`), never left to the
+  runtime.
 - 2026-12-18 — **Meta's fetcher of a hosted clip is `meta-externalagent/1.1`, checks robots.txt as `facebookexternalhit/1.1`, and opens every fetch with `Range: bytes=0-0`** (measured after `24d4150`): an address that hands a file to a fetcher answers a part with 206 from the first day (`ME-241`); and a zone rule that blocks AI crawlers would stop Instagram from taking a large clip, since Cloudflare files `meta-externalagent` among them. An Instagram container for such a clip is made with `video_url`, never the resumable upload's `file_url`, whose processing runs inside the one request (ADR-172 amended).
 - 2026-12-17 — **Meta keeps no byte of a request the Worker cuts** (ADR-171 amended, measured after `b6ee63f`): 0 held and `not_started` 18 s after a request cut at 95 MiB. With a whole short request refused too (below), Meta's rupload cannot take a clip in parts from the Worker; a clip over 95 MiB goes to Meta as an address it fetches itself (`metaSourceFor`, ADR-172), and a new Meta path takes its clip from there. A hosted `file_url` is refused when the host's `robots.txt` keeps `facebookexternalhit/1.1` out (Facebook Reels' page), so the group that lets it reach `/api/clip-fetch/` stays.
 - 2026-12-17 — **Meta answered a request declared shorter than the file with a 2xx and no `success`, and did not hold it (or its count could not be read)** (ADR-171 amended): every request to `rupload.facebook.com` is declared from its `offset` to the clip's end, and a stretch is ended by cutting the request (`endedAfter`), never by declaring it shorter. Meta's upload answers are read with `uploadAnswerOf` in `lib/meta/rupload.ts`, never through a success-only schema. Instagram's file caps (300 MB a Reel, 100 MB a story) are not checked before a send yet (`W-197`).
@@ -1194,7 +1619,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - 2026-12-09 — **A closed `SpringSelect` keeps its options in the page** (`CL-170`): unseen and `aria-hidden`, but each with a box of its own, so Playwright counts them visible, and two lists of one panel may offer the same name. A step of the UI gate that picks an option finds it inside the open list (`openOption` in `scripts/ui-check.mjs`), never by its name alone.
 - 2026-12-09 — **A held Pin goes out after its time, by its upload and its processing** (ADR-156, `W-169`): nothing says how long Pinterest keeps an uploaded video, so the whole send runs at the Pin's time, with up to two minutes of waiting for Pinterest to process it. **The clips automation still offers a board for a Pin it will not send** (`BUG-49`), until the owner chooses what an automation does with one.
 - 2026-12-09 — **A YouTube account costs a window two quota units to open** (ADR-155, `W-166`): its categories and its languages, each `list` call one unit, read every time a window opens. Both lists change rarely; keeping them for a day is a proposal for the owner, not built.
-- 2026-12-05 — **Under reduced motion an inherited `visibility` comes back a tree level a frame** (ISSUES §3, `CL-158`): every element carries a 0.01 ms transition there, so a control inside a window that was just shown refuses `focus()` for several frames. Focus into it is tried each frame (`giveBack`), counted in frames.
+- 2026-12-05 — **Under reduced motion an inherited `visibility` comes back a tree level a frame** (ISSUES §3, `CL-158`): every element carries a 0.01 ms transition there, so a control inside a window that was just shown refuses `focus()` for several frames. Focus into it is tried each frame (`giveBack`), counted in frames. (Since 2026-12-22 the clamp says `0s` and the window comes back whole, `CL-252`; focus is still tried by the frame.)
 - 2026-12-05 — **The UI gate finds a control by a substring of its name unless told `exact`** (ISSUES §3): a new control whose name contains one the gate presses can take its place, as "Published on …" took "Publish". Check `DIALOGS` when a name like that is added.
 - 2026-12-05 — **Insights counts the runs the page loaded** (ADR-148, `W-152`): the workspace reads the organisation's newest 200 runs, so a month with more shows its older days short and says nothing. A server-side count by day and status is the fix when an organisation gets there. **A window opened from another takes its place** (ADR-149): a new window that opens from one passes through `Modal`'s place in `lib/window-stack.ts`, and its line in the UI gate says `over: true`. **`check-dead-classes` without `--no-build` builds into `app/.next` under a running `next dev`** (ISSUES §3, `ME-199`): stop the preview first.
 - 2026-11-18 — **The page carries a clip's sending, account after account** (ADR-122, `W-112`): the window may be closed, but a tab closed or reloaded mid-send leaves the remaining accounts unsent behind the browser's own question. A queue on the server is the way out, when sending to many accounts becomes common. **A cover lives in the page's memory** (`cover-shelf.ts`, `PRD-32`): a reload forgets it. **What open pages hear about publishing is unmeasured on a Worker with a database** (`W-113`): the first deploy of this branch is where it is tried.
@@ -1238,6 +1663,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 ## Open questions
 - ~~Where does `n8n` run?~~ — ADR-056: a server per customer, resold by us, administered by our platform.
 - ~~**Which provider do we resell**, ideally one that accepts a reseller without prepayment?~~ — ADR-081: Contabo, month by month, from the company's own account; a verified Contabo reseller since 2026-11-05 (`W-31`).
+- ~~**A package's numbers** — units held while installed or spent by each run, the units of each tier, a standalone product outside a package's ceiling, a smaller package while workflows above its ceiling run.~~ — the owner's answers of 2026-12-20 (ADR-185, amended): held while installed; 1, 3 and 9; a standalone product installs above the ceiling and holds none; a smaller package runs to the end of the period paid for, then pauses what it no longer holds.
 - **How does a free trial run** — its own small server, or a shared one? The Phase 0 briefs assumed shared; ADR-056 does not settle it, and a shared one keeps `SEC-16` cross-tenant.
 - ~~**Does the customer get root on the server they own**, or only through our platform? (ADR-056)~~ — ADR-080 and ADR-081: in managed mode the server is ours and the customer gets no shell, editor or key; in self-managed mode he installs n8n himself and can revoke our access; a server we order is never handed over as root (`defaultUser: admin`).
 - ~~Arabic-first or bilingual?~~ — ADR-057: English primary, Arabic complete.

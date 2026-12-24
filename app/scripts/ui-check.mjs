@@ -26,6 +26,10 @@
  *   sheets   the phone sheets (the site's links, the dashboard's menu) at 390 px:
  *            Enter puts focus inside, axe finds nothing open, Escape gives focus
  *            back to the button.
+ *   waits    a customer's engine that says nothing holds nothing else: a press is
+ *            answered and another page comes, behind a read and behind a form.
+ *   forms    every form a person types into, refused by the server, still holds
+ *            what was typed.
  *   contrast every page again at the first and last width, in both languages: each
  *            text run's colour against the real pixels behind the middle of its
  *            line box, where the glyphs stand — glass included, where axe can only
@@ -63,7 +67,8 @@
  *   UI_CHECK_URL     where the app answers (default http://localhost:3100)
  *   UI_CHECK_CHROME  a Chrome/Chromium executable; without it the installed
  *                    Google Chrome is used (`channel: 'chrome'`, as on GitHub's runners)
- *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets — run these groups only, comma-separated
+ *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets | waits | forms — run these groups only,
+ *                    comma-separated
  *   UI_CHECK_LOCALES en | ar — look in these languages only, comma-separated. With UI_CHECK_ONLY it is one share of
  *                    the Deploy's checks (the matrix in `.github/workflows/deploy.yml`):
  *                    `UI_CHECK_ONLY=menus UI_CHECK_LOCALES=en npm run ui:check`
@@ -74,8 +79,6 @@
  *   UI_CHECK_LANES   how many groups run at once (default 1, one after another; 2 on a machine with room to spare)
  *   UI_CHECK_WIDTHS  the page widths, comma-separated (default 1440,1024,768,390);
  *                    dialogs and menus use the first
- *   UI_CHECK_BUILD   the build id the fake server-action answers carry
- *                    (default: `.next/BUILD_ID`)
  *   GITHUB_ACTIONS   set by GitHub's runners: each group's findings are also
  *                    written as a job annotation, the one output the sandbox can read
  *
@@ -96,6 +99,7 @@ import { SITE_PAGES } from '../src/lib/site-paths.ts';
 
 import { brokenIds } from './ui-check-ids.mjs';
 import { firstLine, measuredOnceMore } from './ui-check-tries.mjs';
+import { answered } from './ui-check-waits.mjs';
 
 const APP_DIR = fileURLToPath(new URL('..', import.meta.url));
 const BASE = (process.env.UI_CHECK_URL ?? 'http://localhost:3100').replace(/\/+$/, '');
@@ -116,17 +120,6 @@ const PAGE_CONCURRENCY = 4;
  */
 const LANES = wholeFrom(process.env.UI_CHECK_LANES) ?? 1;
 const NAVIGATION_TIMEOUT_MS = 90_000;
-const FOCUS_TIMEOUT_MS = 3_000;
-/**
- * How many frames focus has, after Escape, to come back to what opened a dialog: the 60 the product tries
- * (`GIVE_BACK_FRAMES` in `lib/useDialog.ts`) and 30 for the closing itself. Counted in frames, as the product counts
- * them: a window under another comes back one tree level a frame under reduced motion (ISSUES §3), so a slow runner
- * takes longer for the same frames. Run 47524778644 failed on time alone: focus came back after 3.4 to 3.9 s on a CPU
- * slowed four times, past the 3 s the check gave it, on the frame the product said it would.
- */
-const RETURN_FRAMES = 90;
-/** A page that draws no frame at all still ends the wait. */
-const RETURN_CEILING_MS = 30_000;
 /** How long a hold (`HoldButton`, 1.2 s to fill) is kept down at most for its window to move on: the fill, then the covers drawn before the sending shows. */
 const HOLD_TIMEOUT_MS = 8_000;
 /**
@@ -197,7 +190,6 @@ const CLIPPED_TEXT_ATTR = 'data-ui-check-clipped';
 const CONTRAST_STYLE = `html{scroll-snap-type:none!important;scroll-behavior:auto!important}html.${NO_TEXT_CLASS} *,html.${NO_TEXT_CLASS} *::before,html.${NO_TEXT_CLASS} *::after{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;transition:none!important;caret-color:transparent!important}html.${NO_TEXT_CLASS} [${CLIPPED_TEXT_ATTR}]{background-image:none!important}`;
 
 const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
-const BUILD_ID = process.env.UI_CHECK_BUILD ?? readFileSync(`${APP_DIR}/.next/BUILD_ID`, 'utf8').trim();
 
 /** @param {'en' | 'ar'} locale @param {keyof typeof MESSAGES.en} key */
 const label = (locale, key) => MESSAGES[locale][key];
@@ -584,39 +576,35 @@ const SHEETS = [
 /** A phone's width, where both sheets have their button. */
 const SHEET_WIDTH = 390;
 
-// ── answers for the server actions a dialog calls ───────────────────────────
+// ── answers for what a page asks a customer's engine ────────────────────────
 
-/** A connection's workflow list (one argument) or one workflow's steps (two) — what the preview's fixtures cannot answer. */
-function actionAnswer(args) {
-  if (args.length === 1) {
-    return { ok: true, readAt: '2026-10-23T08:15:00.000Z', workflows: [{ id: 'Xy12', name: 'Orders → invoices', active: true, updatedAt: '2026-10-23T07:40:00.000Z' }] };
-  }
-  const steps = [
-    { id: '0', name: 'Every morning', type: 'Schedule Trigger', starts: true, disabled: false },
-    { id: '1', name: 'Low stock?', type: 'If', starts: false, disabled: false },
-    { id: '2', name: 'Email the supplier', type: 'Gmail', starts: false, disabled: false },
-  ];
-  const links = [
-    { from: '0', to: '1', kind: 'next', way: null, condition: null },
-    { from: '1', to: '2', kind: 'next', way: { kind: 'yes' }, condition: null },
-  ];
-  return { ok: true, graph: { steps, links, truncated: false }, readAt: '2026-10-23T08:15:00.000Z' };
-}
+/** A connection's workflows and one workflow's steps: what the preview's fixtures cannot answer. */
+const ENGINE_LIST = {
+  workflows: [{ id: 'Xy12', name: 'Orders → invoices', active: true, updatedAt: '2026-10-23T07:40:00.000Z' }],
+  readAt: '2026-10-23T08:15:00.000Z',
+};
+const ENGINE_WORKFLOW = {
+  graph: {
+    steps: [
+      { id: '0', name: 'Every morning', type: 'Schedule Trigger', starts: true, disabled: false },
+      { id: '1', name: 'Low stock?', type: 'If', starts: false, disabled: false },
+      { id: '2', name: 'Email the supplier', type: 'Gmail', starts: false, disabled: false },
+    ],
+    links: [
+      { from: '0', to: '1', kind: 'next', way: null, condition: null },
+      { from: '1', to: '2', kind: 'next', way: { kind: 'yes' }, condition: null },
+    ],
+    truncated: false,
+  },
+  readAt: '2026-10-23T08:15:00.000Z',
+};
+/** Where a connection's workflows are read; one workflow's steps are one part deeper. */
+const ENGINE_LIST_URL = `${BASE}/api/engines/*/workflows`;
 
 /** @param {import('playwright-core').Page} page */
-async function answerServerActions(page) {
-  await page.route(`${BASE}/design-preview/**`, async (route) => {
-    const request = route.request();
-    if (request.method() !== 'POST' || !request.headers()['next-action']) return route.continue();
-    let args = [];
-    try {
-      args = JSON.parse(request.postData() ?? '[]');
-    } catch {
-      args = [];
-    }
-    const body = `0:{"a":"$@1","f":"","b":"${BUILD_ID}"}\n1:${JSON.stringify(actionAnswer(args))}\n`;
-    return route.fulfill({ status: 200, contentType: 'text/x-component', body });
-  });
+async function answerEngineReads(page) {
+  await page.route(ENGINE_LIST_URL, (route) => route.fulfill({ json: { ok: true, value: ENGINE_LIST } }));
+  await page.route(`${ENGINE_LIST_URL}/*`, (route) => route.fulfill({ json: { ok: true, value: ENGINE_WORKFLOW } }));
 }
 
 // ── browser plumbing ────────────────────────────────────────────────────────
@@ -1023,8 +1011,8 @@ async function fadingGlass(page) {
     const reveals = Array.from(document.querySelectorAll('[data-reveal]')).filter((el) => el.getClientRects().length > 0);
     const saved = reveals.map((el) => /** @type {const} */ ([el, el.style.getPropertyValue('--reveal'), el.style.getPropertyPriority('--reveal')]));
     for (const el of reveals) /** @type {HTMLElement} */ (el).style.setProperty('--reveal', '0.5', 'important');
-    // the reduced-motion clamp gives every element a 0.01ms transition, and a transition reads its start value
-    // until it has run: finish them, so what is measured is the half-faded page
+    // a transition reads its start value until it has run, and one that waits (a delay) starts even where the
+    // reduced-motion clamp gives it no length: finish them, so what is measured is the half-faded page
     for (const animation of document.getAnimations()) if (animation instanceof CSSTransition) animation.finish();
     const found = [];
     try {
@@ -1133,7 +1121,7 @@ async function pressControl(page, spec) {
 }
 
 /** Polls until `predicate` holds in the page, or the time runs out. @returns {Promise<boolean>} */
-async function within(page, predicate, arg, timeout = FOCUS_TIMEOUT_MS) {
+async function within(page, predicate, arg, timeout) {
   try {
     await page.waitForFunction(predicate, arg, { timeout, polling: 50 });
     return true;
@@ -1142,31 +1130,25 @@ async function within(page, predicate, arg, timeout = FOCUS_TIMEOUT_MS) {
   }
 }
 
-/** Starts counting the page's frames from now, for `focusReturns`. @param {import('playwright-core').Page} page */
-async function countFrames(page) {
-  await page.evaluate(() => {
+/** How many frames the page has drawn since it was first asked. @param {import('playwright-core').Page} page @returns {Promise<number>} */
+function framesDrawn(page) {
+  return page.evaluate(() => {
     const counted = /** @type {Window & { __uiFrames?: number }} */ (window);
-    counted.__uiFrames = 0;
-    const tick = () => {
-      counted.__uiFrames = (counted.__uiFrames ?? 0) + 1;
+    if (counted.__uiFrames === undefined) {
+      counted.__uiFrames = 0;
+      const tick = () => {
+        counted.__uiFrames = (counted.__uiFrames ?? 0) + 1;
+        requestAnimationFrame(tick);
+      };
       requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
+    }
+    return counted.__uiFrames;
   });
 }
 
-/**
- * Whether focus is on `handle` within `RETURN_FRAMES` frames of `countFrames`.
- * @param {import('playwright-core').Page} page @param {import('playwright-core').ElementHandle} handle @returns {Promise<boolean>}
- */
-async function focusReturns(page, handle) {
-  await within(
-    page,
-    ({ el, frames }) => document.activeElement === el || (/** @type {Window & { __uiFrames?: number }} */ (window).__uiFrames ?? 0) > frames,
-    { el: handle, frames: RETURN_FRAMES },
-    RETURN_CEILING_MS,
-  );
-  return page.evaluate((el) => document.activeElement === el, handle);
+/** Whether `predicate` comes to hold after a press, a slow page given its frames as well as its time (`ui-check-waits.mjs`). @returns {Promise<boolean>} */
+function answers(page, predicate, arg) {
+  return answered({ holds: (ms) => within(page, predicate, arg, ms), frames: () => framesDrawn(page) });
 }
 
 /** Where focus is, in words, for a failure message. @param {import('playwright-core').Page} page */
@@ -1929,13 +1911,13 @@ async function checkDialogs(browser) {
       context.setDefaultTimeout(ACTION_TIMEOUT_MS);
       const page = await context.newPage();
       const errors = collectErrors(page);
-      await answerServerActions(page);
+      await answerEngineReads(page);
       try {
         await page.goto(`${BASE}/design-preview/${dialog.page}?state=active&locale=${locale}${dialog.query ?? ''}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
         if (dialog.tab) await locate(page, dialog.tab()).click();
         for (const step of [dialog.before?.(locale) ?? []].flat()) await locate(page, step).click();
         // a window may open from another one, which `before` opened (`over`): it takes its place, and Escape goes back to it (ADR-149)
-        if (dialog.over) await within(page, () => document.querySelector('[role="dialog"]') !== null);
+        if (dialog.over) await answers(page, () => document.querySelector('[role="dialog"]') !== null);
         const under = await page.evaluate(() => document.querySelectorAll('[role="dialog"]').length);
         const trigger = locate(page, dialog.trigger(locale));
         // what focus returns to is held before the trigger opens anything: a window opened from another hides the one
@@ -1947,7 +1929,7 @@ async function checkDialogs(browser) {
           await chooser.setFiles(await dialog.files());
         } else await trigger.click();
         // inside the dialog on top: the last one portalled to the end of <body>
-        const focusedInside = await within(page, (n) => {
+        const focusedInside = await answers(page, (n) => {
           const open = document.querySelectorAll('[role="dialog"]');
           return open.length > n && Boolean(open[open.length - 1]?.contains(document.activeElement));
         }, under);
@@ -1957,11 +1939,10 @@ async function checkDialogs(browser) {
         for (const finding of [...(await axeFindings(page, [], true)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         const escaped = await tabEscapes(page);
         if (escaped) failures.push(`${where}, open: ${escaped}`);
-        await countFrames(page);
         await page.keyboard.press('Escape');
-        const closed = await within(page, (n) => document.querySelectorAll('[role="dialog"]').length === n, under);
+        const closed = await answers(page, (n) => document.querySelectorAll('[role="dialog"]').length === n, under);
         if (!closed) failures.push(`${where}: Escape did not close it`);
-        const returned = handle ? await focusReturns(page, handle) : false;
+        const returned = handle ? await answers(page, (el) => document.activeElement === el, handle) : false;
         if (closed && !returned) failures.push(`${where}: focus did not come back to what opened it — it is on ${await focusNow(page)}`);
         for (const error of errors) failures.push(`${where}: ${error}`);
       } catch (error) {
@@ -2005,19 +1986,19 @@ async function checkMenus(browser) {
         const trigger = menu.find(page, locale);
         await trigger.focus();
         await page.keyboard.press('Enter');
-        const onFirst = await within(page, (items) => document.activeElement === document.querySelector('[role="menu"]')?.querySelector(items), MENU_ITEM);
+        const onFirst = await answers(page, (items) => document.activeElement === document.querySelector('[role="menu"]')?.querySelector(items), MENU_ITEM);
         if (!onFirst) failures.push(`${where}: Enter did not put focus on the first item — it is on ${await focusNow(page)}`);
         await settle(page);
         for (const finding of [...(await axeFindings(page, OPEN_MENU_SKIPS)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         await page.keyboard.press('ArrowUp');
-        const onLast = await within(page, (items) => {
+        const onLast = await answers(page, (items) => {
           const all = document.querySelector('[role="menu"]')?.querySelectorAll(items) ?? [];
           return all.length > 0 && document.activeElement === all[all.length - 1];
         }, MENU_ITEM);
         if (!onLast) failures.push(`${where}: ArrowUp from the first item did not wrap to the last`);
         await page.keyboard.press('Escape');
         const handle = await trigger.elementHandle();
-        const back = handle ? await within(page, (el) => !document.querySelector('[role="menu"]') && document.activeElement === el, handle) : false;
+        const back = handle ? await answers(page, (el) => !document.querySelector('[role="menu"]') && document.activeElement === el, handle) : false;
         if (!back) failures.push(`${where}: Escape did not close it with focus on its button — focus is on ${await focusNow(page)}`);
         for (const error of errors) failures.push(`${where}: ${error}`);
       } catch (error) {
@@ -2047,7 +2028,7 @@ async function checkAccountPanel(browser, locale) {
     const trigger = ACCOUNT_PANEL.find(page, locale);
     await trigger.focus();
     await page.keyboard.press('Enter');
-    const onFirst = await within(page, (panel) => {
+    const onFirst = await answers(page, (panel) => {
       const root = document.querySelector(panel);
       return root !== null && root.contains(document.activeElement) && document.activeElement?.getAttribute('data-row') === 'profile';
     }, PANEL);
@@ -2057,16 +2038,16 @@ async function checkAccountPanel(browser, locale) {
     await page.locator(`${PANEL} [data-row="language"]`).focus();
     await page.keyboard.press('Enter');
     const back = label(locale, 'action.back');
-    const onBack = await within(page, (word) => (document.activeElement?.getAttribute('aria-label') ?? '').startsWith(word), back);
+    const onBack = await answers(page, (word) => (document.activeElement?.getAttribute('aria-label') ?? '').startsWith(word), back);
     if (!onBack) failures.push(`${where}: a row that opens a page did not put focus on Back — it is on ${await focusNow(page)}`);
     await settle(page);
     for (const finding of await axeFindings(page, OPEN_MENU_SKIPS)) failures.push(`${where}, on a page: ${finding}`);
     await page.keyboard.press('Escape');
-    const onOpener = await within(page, () => document.activeElement?.getAttribute('data-row') === 'language' && document.activeElement.closest('[inert]') === null);
+    const onOpener = await answers(page, () => document.activeElement?.getAttribute('data-row') === 'language' && document.activeElement.closest('[inert]') === null);
     if (!onOpener) failures.push(`${where}: Escape on a page did not go back to the row that opened it — focus is on ${await focusNow(page)}`);
     await page.keyboard.press('Escape');
     const handle = await trigger.elementHandle();
-    const closed = handle ? await within(page, (el) => !document.querySelector('[role="dialog"]') && document.activeElement === el, handle) : false;
+    const closed = handle ? await answers(page, (el) => !document.querySelector('[role="dialog"]') && document.activeElement === el, handle) : false;
     if (!closed) failures.push(`${where}: Escape did not close it with focus on its button — focus is on ${await focusNow(page)}`);
     for (const error of errors) failures.push(`${where}: ${error}`);
   } catch (error) {
@@ -2095,7 +2076,7 @@ async function checkSheets(browser) {
         if (!handle) throw new Error('its button is not on the page');
         await trigger.focus();
         await page.keyboard.press('Enter');
-        const inside = await within(page, (el) => {
+        const inside = await answers(page, (el) => {
           const id = el.getAttribute('aria-controls');
           const panel = id ? document.getElementById(id) : null;
           return Boolean(panel && panel !== document.activeElement && panel.contains(document.activeElement));
@@ -2104,7 +2085,7 @@ async function checkSheets(browser) {
         await settle(page);
         for (const finding of [...(await axeFindings(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         await page.keyboard.press('Escape');
-        const back = await within(page, (el) => el.getAttribute('aria-expanded') === 'false' && document.activeElement === el, handle);
+        const back = await answers(page, (el) => el.getAttribute('aria-expanded') === 'false' && document.activeElement === el, handle);
         if (!back) failures.push(`${where}: Escape did not close it with focus on its button — focus is on ${await focusNow(page)}`);
         for (const error of errors) failures.push(`${where}: ${error}`);
       } catch (error) {
@@ -2118,10 +2099,203 @@ async function checkSheets(browser) {
   return { name: 'sheets', count, failures };
 }
 
+/** How long a press or a change of page may take while an engine says nothing: well past a slow runner, well under the ten seconds an engine is given. */
+const HELD_MS = 5_000;
+
+/**
+ * A customer's engine that says nothing holds nothing else of the page (ISSUES `W-273`, ADR-169): with a connection's
+ * workflows still being read, a press reaches the server and another page comes. Two things held them: Next's one line
+ * of server actions, and React, which shows no other transition until an async one has ended. A read whose request is
+ * lost says so in its own panel, with the page around it. A form that waits on the engine holds nothing either. One
+ * language: nothing here is about words.
+ *
+ * @param {import('playwright-core').Browser} browser
+ */
+async function checkWaits(browser) {
+  /** @type {string[]} */
+  const failures = [];
+  const page = await (await newContext(browser, 'en', WIDTHS[0])).newPage();
+  const openList = async () => {
+    await page.goto(`${BASE}/design-preview/engines?state=active&locale=en`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+    const asked = page.waitForRequest(ENGINE_LIST_URL, { timeout: ACTION_TIMEOUT_MS });
+    await page.locator('button[aria-controls^="engine-workflows-"]').first().click();
+    await asked;
+  };
+  /** @param {string} what @param {Promise<unknown>} arrives */
+  const inTime = async (what, arrives) => {
+    if (!(await arrives.then(() => true, () => false))) failures.push(`with an engine that says nothing, ${what} did not come within ${HELD_MS / 1000}s`);
+  };
+  // the preview's rail leads out of it, so the app's own router is asked for another of its pages
+  const leave = async (/** @type {string} */ what) => {
+    await page.evaluate(() => /** @type {any} */ (window).next.router.push('/design-preview/servers?state=active&locale=en'));
+    await inTime(what, page.waitForURL('**/design-preview/servers**', { timeout: HELD_MS }));
+  };
+  try {
+    await page.route(ENGINE_LIST_URL, () => undefined);
+    await openList();
+    const pressed = page.waitForResponse((response) => isServerAction(response.request()), { timeout: HELD_MS });
+    await page.getByRole('button', { name: label('en', 'action.test') }).first().click();
+    await inTime('the answer to a press', pressed);
+    await leave('another page');
+
+    for (const form of FORMS.filter((one) => one.asksEngine)) {
+      await openForm(page, form);
+      await page.route('**', (route) => (isServerAction(route.request()) ? undefined : route.fallback()));
+      const sent = page.waitForRequest(isServerAction, { timeout: ACTION_TIMEOUT_MS });
+      await submitOf(page, form).click();
+      await sent;
+      await leave(`another page behind “${form.name}”`);
+      await page.unroute('**');
+      if (!(await lateAnswerKeepsWindow(page, form))) failures.push(`“${form.name}”: a good answer that came after its window was closed closed the one opened since`);
+    }
+
+    await page.unroute(ENGINE_LIST_URL);
+    await page.route(ENGINE_LIST_URL, (route) => route.abort());
+    await openList();
+    const said = await answers(page, (words) => document.querySelector('section[id^="engine-workflows-"]')?.textContent?.includes(words) ?? false, label('en', 'err.unexpected'));
+    if (!said) failures.push('a read whose request was lost does not say so in its own panel');
+  } catch (error) {
+    failures.push(String(error).split('\n')[0]);
+  } finally {
+    await page.context().close();
+  }
+  return { name: 'waits', count: 3 + 2 * FORMS.filter((one) => one.asksEngine).length, failures };
+}
+
+/**
+ * Every form a person types into, with what is typed: words its own rules take, so the press reaches the server. The
+ * preview has nobody signed in and no database behind it, so each is refused.
+ *
+ * @type {readonly { name: string, path: string, opener?: string, typed: Readonly<Record<string, string>>, tick?: string, asksEngine?: true }[]}
+ */
+const FORMS = [
+  { name: 'sign in', path: '/login', typed: { email: 'someone@example.com', password: 'a long passphrase' } },
+  { name: 'sign up', path: '/signup', typed: { name: 'Some One', email: 'someone@example.com', password: 'a long passphrase' }, tick: 'terms' },
+  { name: 'a forgotten password', path: '/forgot', typed: { email: 'someone@example.com' } },
+  { name: 'a new password', path: previewOf('password'), typed: { password: 'a long passphrase', confirm: 'a long passphrase' } },
+  { name: 'the account', path: previewOf('account'), typed: { handle: 'some_one', avatarUrl: 'https://example.com/me.png' } },
+  { name: 'the organization', path: previewOf('settings'), typed: { name: 'Some Name', slug: 'some-name' } },
+  { name: 'an invitation, on Team', path: previewOf('team'), typed: { email: 'someone@example.com' } },
+  { name: 'connect an engine', path: previewOf('engines'), opener: 'action.connectEngine', typed: { label: 'Mine', base_url: 'https://n8n.example.com', api_key: 'typed' }, asksEngine: true },
+  { name: 'replace key', path: previewOf('engines'), opener: 'eng.key.replace', typed: { api_key: 'typed' }, asksEngine: true },
+];
+
+function previewOf(/** @type {string} */ page) {
+  return `/design-preview/${page}?state=active&locale=en`;
+}
+
+/** Whether the request is a press on one of the page's server actions. @param {import('playwright-core').Request} request */
+function isServerAction(request) {
+  return request.headers()['next-action'] !== undefined;
+}
+
+/** The form that holds the first of what is typed. @param {import('playwright-core').Page} page @param {(typeof FORMS)[number]} form */
+function formOf(page, form) {
+  return page.locator('form').filter({ has: page.locator(`input[name="${Object.keys(form.typed)[0]}"]`) });
+}
+
+/** @param {import('playwright-core').Page} page @param {(typeof FORMS)[number]} form */
+function submitOf(page, form) {
+  return formOf(page, form).locator('button[type="submit"]');
+}
+
+/**
+ * Whether a window opened after the one that asked was closed is still open once that first ask is answered well. The
+ * preview's server refuses everything, so its refusal is held back, and handed on as a success.
+ *
+ * @param {import('playwright-core').Page} page
+ * @param {(typeof FORMS)[number]} form
+ */
+async function lateAnswerKeepsWindow(page, form) {
+  const REFUSED = '"ok":false';
+  let refused = false;
+  /** @type {() => void} */
+  let release = () => undefined;
+  const closedMeanwhile = new Promise((resolve) => {
+    release = () => resolve(undefined);
+  });
+  await openForm(page, form);
+  await page.route('**', async (route) => {
+    if (!isServerAction(route.request())) return route.fallback();
+    const refusal = await route.fetch();
+    const said = await refusal.text();
+    refused = said.includes(REFUSED);
+    await closedMeanwhile;
+    return route.fulfill({ response: refusal, body: said.replace(REFUSED, '"ok":true') });
+  });
+  await submitOf(page, form).click();
+  await page.keyboard.press('Escape');
+  await formOf(page, form).waitFor({ state: 'detached', timeout: ACTION_TIMEOUT_MS });
+  await page.getByRole('button', { name: label('en', form.opener ?? ''), exact: true }).first().click();
+  await formOf(page, form).waitFor({ timeout: ACTION_TIMEOUT_MS });
+  const answer = page.waitForResponse((response) => isServerAction(response.request()), { timeout: ACTION_TIMEOUT_MS });
+  release();
+  await answer;
+  await settle(page);
+  await page.unroute('**');
+  if (!refused) throw new Error(`“${form.name}”: the preview's server no longer refuses it, so its answer cannot be handed on as a success`);
+  return formOf(page, form).isVisible();
+}
+
+/** Opens the form and types into it. @param {import('playwright-core').Page} page @param {(typeof FORMS)[number]} form */
+async function openForm(page, form) {
+  await page.goto(`${BASE}${form.path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+  if (form.opener) await page.getByRole('button', { name: label('en', form.opener), exact: true }).first().click();
+  for (const [name, text] of Object.entries(form.typed)) await formOf(page, form).locator(`input[name="${name}"]`).fill(text);
+  if (form.tick) await formOf(page, form).locator(`input[name="${form.tick}"]`).check();
+}
+
+/**
+ * What a person typed is still there once the server has refused it (ISSUES `BUG-76`): React empties a form whose
+ * action has settled, whatever it answered, so one wrong letter in a password cost the e-mail too. One language:
+ * nothing here is about words.
+ *
+ * @param {import('playwright-core').Browser} browser
+ */
+async function checkForms(browser) {
+  /** @type {string[]} */
+  const failures = [];
+  for (const form of FORMS) {
+    const context = await newContext(browser, 'en', WIDTHS[0]);
+    context.setDefaultTimeout(ACTION_TIMEOUT_MS);
+    const page = await context.newPage();
+    try {
+      await openForm(page, form);
+      const refused = page.waitForResponse((response) => isServerAction(response.request()), { timeout: NAVIGATION_TIMEOUT_MS });
+      await submitOf(page, form).click();
+      await refused;
+      // the button is at work until React has settled the press, and with it whatever it does to the form
+      const settled = await answers(page, (button) => button?.disabled === false, await submitOf(page, form).elementHandle());
+      if (!settled) failures.push(`${form.name}: its button is still at work after the server answered`);
+      await settle(page);
+      for (const [name, text] of Object.entries(form.typed)) {
+        const held = await formOf(page, form).locator(`input[name="${name}"]`).inputValue();
+        if (held !== text) failures.push(`${form.name}: refused by the server, and “${name}” no longer holds what was typed`);
+      }
+      if (form.tick && !(await formOf(page, form).locator(`input[name="${form.tick}"]`).isChecked())) failures.push(`${form.name}: refused by the server, and “${form.tick}” is no longer ticked`);
+    } catch (error) {
+      failures.push(`${form.name}: ${String(error).split('\n')[0]}`);
+    } finally {
+      await context.close();
+    }
+  }
+  return { name: 'forms', count: FORMS.length, failures };
+}
+
 // ── run ─────────────────────────────────────────────────────────────────────
 
 /** Longest first (pages about 990 s on a runner, contrast 730, dialogs 475, motion about 250 on the owner's PC, the rest under 110), so the lanes end together. */
-const GROUPS = { pages: checkPages, contrast: checkContrast, dialogs: checkDialogs, motion: checkMotion, wide: checkWide, menus: checkMenus, sheets: checkSheets };
+const GROUPS = {
+  pages: checkPages,
+  contrast: checkContrast,
+  dialogs: checkDialogs,
+  motion: checkMotion,
+  wide: checkWide,
+  menus: checkMenus,
+  sheets: checkSheets,
+  waits: checkWaits,
+  forms: checkForms,
+};
 
 /**
  * On GitHub's runners every group's findings are repeated as a job annotation.

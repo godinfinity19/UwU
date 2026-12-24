@@ -1,0 +1,44 @@
+# Installs one component of a managed server from the release its agent kept: `uwu-install@engine.service` and its two
+# siblings, read against systemd 255. Installed as /etc/systemd/system/uwu-install@.service. The agent may start these
+# three and hand them nothing but files in its own home (`50-uwu-agent.rules`); what is in them is checked here, against
+# the signer's key Root was brought at the server's first boot (`src/installer.rs`).
+
+[Unit]
+Description=UwUMat9 installs %i
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/uwu-agent install %i
+# read by the service manager and handed over in memory, so this program opens nothing in a folder another user writes
+LoadCredential=enrollment:/etc/uwu-agent/enrollment.json
+LoadCredential=manifest:/var/lib/uwu-agent/handed/manifest
+LoadCredential=signature:/var/lib/uwu-agent/handed/signature
+LoadCredential=artifact:/var/lib/uwu-agent/handed/artifact
+# the stack files: anybody on the host may read which images it runs, and only Root says it
+StateDirectory=uwu-stacks
+StateDirectoryMode=0755
+UMask=0022
+# the images are brought here, before anything stops; a registry that never ends fails the step
+TimeoutStartSec=20min
+
+# Root by its name only, which is what Docker's socket and the stack files ask of it: no capability, and no other file
+# of the host is its to write
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+LimitCORE=0

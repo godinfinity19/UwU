@@ -15,6 +15,7 @@ import {
 import { callbackUrl, landingPath } from '@/lib/auth/landing'
 import { googleSignInState } from '@/lib/auth/providers'
 import { SIGN_IN_ERRORS } from '@/lib/auth/sign-in-errors'
+import { tellGoogleNotSetUp } from '@/lib/auth/telling'
 import { isProduction, youtubeSettings } from '@/lib/env'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordSchema } from '@/lib/auth/password'
 import { AUTH_LIMITER, sharedLimiter } from '@/lib/guardrails/edge-limiter'
@@ -58,7 +59,7 @@ export async function googleOAuthAction(formData: FormData): Promise<void> {
   // one Google client for the company: the sign-in uses YouTube's, on the domain Google verified
   const app = youtubeSettings()
   if (!app.ok) {
-    console.error(`[auth] Google sign-in is not set up on this installation: ${app.missing.join(', ')} missing`)
+    tellGoogleNotSetUp(app.missing)
     redirect(`/login?error=${SIGN_IN_ERRORS.googleOff}`)
   }
   const origin = dashboardUrl() || (await getOrigin())

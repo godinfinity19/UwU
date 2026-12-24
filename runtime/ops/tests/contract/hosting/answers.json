@@ -1,0 +1,291 @@
+{
+  "about": "What the hosting door answers with a 200 (ADR-190): each valid body is the door’s own bytes, each refused one is a body Rust Ops refuses.",
+  "order": {
+    "valid": [
+      {
+        "name": "accepted",
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "refused",
+        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"stale\"}"
+      },
+      {
+        "name": "refused-never-sent",
+        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"never-sent\"}"
+      },
+      {
+        "name": "unknown",
+        "body": "{\"v\":1,\"answer\":\"unknown\"}"
+      }
+    ],
+    "refused": [
+      {
+        "name": "version-2",
+        "body": "{\"v\":2,\"answer\":\"unknown\"}"
+      },
+      {
+        "name": "unknown-field",
+        "body": "{\"v\":1,\"answer\":\"unknown\",\"detail\":\"lost\"}"
+      },
+      {
+        "name": "another-answer",
+        "body": "{\"v\":1,\"answer\":\"maybe\"}"
+      },
+      {
+        "name": "accepted-without-reference",
+        "body": "{\"v\":1,\"answer\":\"accepted\"}"
+      },
+      {
+        "name": "empty-reference",
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"\"}"
+      },
+      {
+        "name": "long-reference",
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\"}"
+      },
+      {
+        "name": "reference-with-a-path",
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"90/02\"}"
+      },
+      {
+        "name": "refused-without-why",
+        "body": "{\"v\":1,\"answer\":\"refused\"}"
+      },
+      {
+        "name": "why-in-capitals",
+        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"STALE\"}"
+      },
+      {
+        "name": "a-lookup",
+        "body": "{\"v\":1,\"lookup\":\"nothing\"}"
+      },
+      {
+        "name": "not-json",
+        "body": "accepted"
+      },
+      {
+        "name": "answer-twice",
+        "body": "{\"v\":1,\"answer\":\"unknown\",\"answer\":\"accepted\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "version-as-a-fraction",
+        "body": "{\"v\":1.0,\"answer\":\"unknown\"}"
+      },
+      {
+        "name": "version-missing",
+        "body": "{\"answer\":\"unknown\"}"
+      },
+      {
+        "name": "why-null",
+        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":null}"
+      },
+      {
+        "name": "accepted-with-why",
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"9002\",\"why\":\"stale\"}"
+      },
+      {
+        "name": "unknown-with-reference",
+        "body": "{\"v\":1,\"answer\":\"unknown\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "reference-with-a-space",
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"90 02\"}"
+      },
+      {
+        "name": "text-after-the-answer",
+        "body": "{\"v\":1,\"answer\":\"unknown\"} {}"
+      },
+      {
+        "name": "refused-with-reference",
+        "body": "{\"v\":1,\"answer\":\"refused\",\"reference\":\"9002\",\"why\":\"stale\"}"
+      },
+      {
+        "name": "empty-why",
+        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"\"}"
+      },
+      {
+        "name": "unknown-with-why",
+        "body": "{\"v\":1,\"answer\":\"unknown\",\"why\":\"stale\"}"
+      },
+      {
+        "name": "accepted-in-version-2",
+        "body": "{\"v\":2,\"answer\":\"accepted\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "accepted-with-another-field",
+        "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"9002\",\"detail\":\"x\"}"
+      }
+    ]
+  },
+  "lookup": {
+    "valid": [
+      {
+        "name": "nothing",
+        "body": "{\"v\":1,\"lookup\":\"nothing\"}"
+      },
+      {
+        "name": "server-provisioning",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"provisioning\",\"endsOn\":null}"
+      },
+      {
+        "name": "server-running",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":null}"
+      },
+      {
+        "name": "server-stopped",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"stopped\",\"endsOn\":null}"
+      },
+      {
+        "name": "server-needsAction",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"needsAction\",\"endsOn\":null}"
+      },
+      {
+        "name": "server-failed",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"failed\",\"endsOn\":null}"
+      },
+      {
+        "name": "server-unknown",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"unknown\",\"endsOn\":null}"
+      },
+      {
+        "name": "server-ending",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"2027-01-31\"}"
+      },
+      {
+        "name": "server-ending-on-a-leap-day",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"2028-02-29\"}"
+      },
+      {
+        "name": "server-ending-on-a-fourth-century-leap-day",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"2400-02-29\"}"
+      },
+      {
+        "name": "several",
+        "body": "{\"v\":1,\"lookup\":\"several\"}"
+      }
+    ],
+    "refused": [
+      {
+        "name": "server-without-status",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"endsOn\":null}"
+      },
+      {
+        "name": "another-status",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"rebooting\",\"endsOn\":null}"
+      },
+      {
+        "name": "nothing-with-a-reference",
+        "body": "{\"v\":1,\"lookup\":\"nothing\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "an-order-answer",
+        "body": "{\"v\":1,\"answer\":\"unknown\"}"
+      },
+      {
+        "name": "version-2",
+        "body": "{\"v\":2,\"lookup\":\"nothing\"}"
+      },
+      {
+        "name": "status-in-snake-case",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"needs_action\",\"endsOn\":null}"
+      },
+      {
+        "name": "server-without-reference",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"status\":\"running\",\"endsOn\":null}"
+      },
+      {
+        "name": "reference-with-a-path",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"../9002\",\"status\":\"running\",\"endsOn\":null}"
+      },
+      {
+        "name": "several-with-a-status",
+        "body": "{\"v\":1,\"lookup\":\"several\",\"status\":\"running\"}"
+      },
+      {
+        "name": "lookup-twice",
+        "body": "{\"v\":1,\"lookup\":\"nothing\",\"lookup\":\"several\"}"
+      },
+      {
+        "name": "several-with-a-reference",
+        "body": "{\"v\":1,\"lookup\":\"several\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "nothing-with-a-status",
+        "body": "{\"v\":1,\"lookup\":\"nothing\",\"status\":\"running\"}"
+      },
+      {
+        "name": "nothing-with-another-field",
+        "body": "{\"v\":1,\"lookup\":\"nothing\",\"detail\":\"x\"}"
+      },
+      {
+        "name": "server-without-endsOn",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\"}"
+      },
+      {
+        "name": "endsOn-not-a-day",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"soon\"}"
+      },
+      {
+        "name": "endsOn-a-day-the-calendar-lacks",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"2027-02-29\"}"
+      },
+      {
+        "name": "endsOn-a-century-day-the-calendar-lacks",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"2100-02-29\"}"
+      },
+      {
+        "name": "endsOn-a-month-the-calendar-lacks",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"2027-13-01\"}"
+      },
+      {
+        "name": "endsOn-day-zero",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"2027-01-00\"}"
+      },
+      {
+        "name": "endsOn-with-a-time",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"2027-01-31T00:00:00Z\"}"
+      },
+      {
+        "name": "endsOn-day-first",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"31-01-2027\"}"
+      },
+      {
+        "name": "endsOn-with-a-slash-after-the-year",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"2027/01-31\"}"
+      },
+      {
+        "name": "endsOn-with-a-slash-after-the-month",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"2027-01/31\"}"
+      },
+      {
+        "name": "endsOn-ten-bytes-with-a-digit-of-another-script",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"2027-1-\u06631\"}"
+      },
+      {
+        "name": "endsOn-empty",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"\"}"
+      },
+      {
+        "name": "endsOn-as-a-number",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":20270131}"
+      },
+      {
+        "name": "endsOn-twice",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":null,\"endsOn\":\"2027-01-31\"}"
+      },
+      {
+        "name": "endsOn-in-snake-case",
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"ends_on\":null}"
+      },
+      {
+        "name": "nothing-with-endsOn",
+        "body": "{\"v\":1,\"lookup\":\"nothing\",\"endsOn\":null}"
+      },
+      {
+        "name": "several-with-endsOn",
+        "body": "{\"v\":1,\"lookup\":\"several\",\"endsOn\":\"2027-01-31\"}"
+      }
+    ]
+  }
+}

@@ -17,6 +17,8 @@ const NOW = Date.UTC(2026, 11, 15, 14, 0, 0);
 type Seat = EditorModel & { readonly asks: EditorAsk[]; readonly paints: PaintAsk[] };
 const state: { db: FakeDatabase; model: Seat | null } = { db: fakeDatabase(), model: null };
 
+const { told } = vi.hoisted(() => ({ told: [] as unknown[][] }));
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => told.push(args) }));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/crypto/encryption', () => ({
   encryptSecret: (plain: string) => `sealed(${plain})`,
@@ -175,6 +177,20 @@ describe('a clip\'s thumbnail scene through the model\'s gateway (ADR-167)', () 
     // what a scene cost is read from the Worker's log by its paintings (W-187), never by a word of the clip
     expect(said.mock.calls.flat().join('\n')).toContain('clip 2: no thumbnail scene (held: likeness), 2 painted');
     said.mockRestore();
+  });
+
+  it('tells a seat that did not answer, for the idea and for the scene', async () => {
+    const pass = sealPass(ORG, CONN, NOW);
+    const seal = await ideaSeal(pass);
+    told.length = 0;
+    state.model = seat([], [{ kind: 'unavailable', detail: 'overloaded' }]);
+    expect(await answerModelAsk(sceneForm(seal, { pass }), NOW)).toEqual({ status: 502, body: { refused: 'model' } });
+    state.model = seat([{ kind: 'rejected', status: 400, code: 'INVALID_ARGUMENT', detail: 'bad request' }]);
+    expect(await answerModelAsk(ideaForm({ pass }), NOW)).toEqual({ status: 502, body: { refused: 'model' } });
+    expect(told).toEqual([
+      ['writer.refused', expect.stringContaining('unavailable: overloaded'), 'warning', { kind: 'unavailable' }],
+      ['writer.refused', expect.stringContaining('bad request'), 'error', { kind: 'rejected' }],
+    ]);
   });
 
   it('paints only an idea the gateway sealed for this pass and this clip, and only from a JPEG frame', async () => {

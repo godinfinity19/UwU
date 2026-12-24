@@ -1,10 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { IDEMPOTENT } from '@/lib/supabase/fetch';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
 
 import type { ReachableAccount } from './accounts';
 import type { TikTokOptions, VimeoOptions, YouTubeOptions } from './options/types';
 import type { InFlight } from './publications';
+import type { Publish } from './publisher';
 
 /**
  * YouTube, TikTok (ADR-118), Snapchat (ADR-119), X (ADR-120), Pinterest (ADR-121) and Vimeo (ADR-136) through the publisher's own
@@ -38,8 +40,10 @@ const IN_AN_HOUR = minutesFromNow(60);
 
 const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
+  /** what the error tracker was told, each as where, line, level and tags */
+  told: [] as unknown[][],
   engine: { askAboutRun: vi.fn(), askForClip: vi.fn() },
-  youtube: { uploadYouTubeVideo: vi.fn(), youtubeProgress: vi.fn() },
+  youtube: { uploadYouTubeVideo: vi.fn(), youtubeProgress: vi.fn(), setYouTubeThumbnail: vi.fn() },
   tiktok: { readTikTokCreator: vi.fn(), postTikTokClip: vi.fn(), sendTikTokDraft: vi.fn(), tiktokProgress: vi.fn() },
   snapchat: { uploadSnapMedia: vi.fn(), postSpotlight: vi.fn(), postStory: vi.fn(), spotlightState: vi.fn() },
   x: { uploadXMedia: vi.fn(), xMediaState: vi.fn(), createXPost: vi.fn() },
@@ -47,6 +51,9 @@ const state = vi.hoisted(() => ({
   vimeo: { readVimeoRoom: vi.fn(), createVimeoVideo: vi.fn(), sendVimeoBytes: vi.fn(), vimeoProgress: vi.fn(), setVimeoThumbnail: vi.fn() },
 }));
 
+vi.mock('@/lib/observability/server', async (importOriginal) =>
+  (await import('@/test/server-log')).reporterHeard(importOriginal, (told) => state.told.push(told)),
+);
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/net/safe-url', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/net/safe-url')>()),
@@ -85,8 +92,10 @@ vi.mock('@/lib/vimeo/videos', async (importOriginal) => ({
   ...state.vimeo,
 }));
 
-const { advancePublication, cancelPublication, publishTo, startScheduled } = await import('./publisher');
+const { advancePublication, cancelPublication, publishFrom, startScheduled } = await import('./publisher');
 const { viewsOf: vimeoViewsOf } = await import('./channels/vimeo');
+const { takeXPost } = await import('./x-allowance');
+const { _clearRateLimits } = await import('@/lib/guardrails/rate-limit');
 
 const youtubeAccount: ReachableAccount = {
   id: CHANNEL,
@@ -260,6 +269,8 @@ const delivery = (overrides: Record<string, unknown> = {}) => ({
 });
 
 const who = { orgId: ORG, userId: USER };
+/** One send, as a door makes it: off the run's own engine, under whatever lease that takes (none here, ADR-199). */
+const publishTo = (from: typeof who, ...sent: Parameters<Publish>) => publishFrom({ ...from, connectionId: CONN }, (publish) => publish(...sent));
 
 const publication = (overrides: Row = {}): Row => ({
   id: PUBLICATION,
@@ -306,6 +317,7 @@ beforeEach(() => {
   vi.stubEnv('META_APP_SECRET', '');
   state.db = fakeDatabase();
   state.db.user = null;
+  state.told = [];
   state.db.tables.engine_connections = [
     { id: CONN, org_id: ORG, engine: 'n8n', base_url: 'https://n8n.shop.example.com', webhook_secret_ciphertext: SEALED_WEBHOOK, status: 'connected' },
   ];
@@ -358,6 +370,14 @@ describe('a clip on YouTube', () => {
     expect(sent).toMatchObject({ token: CHANNEL_ACCESS, clip: { length: 5 } });
     expect(sent.fields).toEqual(sentFields());
     expect(rows()[0]).toMatchObject({ status: 'processing', external_id: 'dQw4w9WgXcQ', caption: 'Fresh bread every morning.', options: { youtube: youtubeChoices() } });
+  });
+
+  it('can open the clip again from the engine, for an upload that was cut to go on in its own session (BUG-72)', async () => {
+    await publishTo(who, youtubeAccount, clip, delivery(), NOW);
+    expect(state.engine.askForClip).toHaveBeenCalledOnce();
+    const again = await state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0].reopen();
+    expect(again).toMatchObject({ length: 5 });
+    expect(state.engine.askForClip.mock.calls[1]).toEqual(state.engine.askForClip.mock.calls[0]);
   });
 
   it('sends the hashtags inside the description, with the category, the licence, a paid promotion and a quiet upload (ADR-153)', async () => {
@@ -415,6 +435,14 @@ describe('a clip on YouTube', () => {
     // YouTube shows the frame it chooses itself: a thumbnail is never a reason to hold a video back
     expect(await publishTo(who, youtubeAccount, clip, delivery(withThumbnail), NOW)).toEqual({ accountId: CHANNEL, status: 'scheduled', key: null });
     expect(Object.keys(state.db.objects)).toEqual([]);
+    expect(state.told).toEqual([['publish.cover', expect.stringContaining('could not be kept'), 'warning', { platform: 'youtube', kind: 'unkept' }]]);
+  });
+
+  it('keeps a cover with an upload that may be sent again, since it replaces its own bytes (ADR-193)', async () => {
+    const withThumbnail = { when: { mode: 'schedule' as const, at: IN_AN_HOUR }, covers: { main: null, versions: [], pinterest: null, youtube: COVER } };
+    await publishTo(who, youtubeAccount, clip, delivery(withThumbnail), NOW);
+    const uploads = state.db.calls.filter((call) => call.fn === 'storage.upload');
+    expect(uploads.map((call) => call.args)).toMatchObject([{ headers: { [IDEMPOTENT.header]: IDEMPOTENT.value } }]);
   });
 
   describe('when YouTube refuses a held video for its daily quota (ADR-158)', () => {
@@ -495,7 +523,7 @@ describe('a clip on YouTube', () => {
 
   it('keeps the visibility chosen for a video for later: an unlisted one goes up unlisted at its time', async () => {
     const outcome = await publishTo(who, youtubeAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, youtube: youtubeChoices({ privacy: 'unlisted' }) }), NOW);
-    expect(outcome.status).toBe('scheduled');
+    expect(outcome).toMatchObject({ status: 'scheduled' });
 
     await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000);
 
@@ -511,6 +539,22 @@ describe('a clip on YouTube', () => {
     expect(outcome).toMatchObject({ status: 'failed', key: 'pub.err.expired' });
     expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.expired' });
     expect(state.db.tables.publishing_accounts?.find((row) => row.id === CHANNEL)).toMatchObject({ status: 'error' });
+  });
+
+  it('publishes a video whose kept thumbnail YouTube refuses all the same, lets the cover go, and tells why', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    state.db.tables.publications = [publication()];
+    const id = String(publication().id);
+    state.db.objects = { [`covers/${ORG}/${id}.jpg`]: { bytes: COVER, contentType: 'image/jpeg' } };
+    state.youtube.youtubeProgress.mockResolvedValueOnce({ ok: true, value: { state: 'published', reason: null } });
+    state.youtube.setYouTubeThumbnail.mockResolvedValueOnce({ ok: false, error: { kind: 'permission', detail: 'The authenticated user does not have permissions to upload and set custom video thumbnails' } });
+
+    await advancePublication(ORG, held(publication()), NOW);
+
+    expect(state.youtube.setYouTubeThumbnail).toHaveBeenCalledWith('dQw4w9WgXcQ', CHANNEL_ACCESS, COVER, 'image/jpeg');
+    expect(rows()[0]).toMatchObject({ status: 'published' });
+    expect(state.db.objects).toEqual({});
+    expect(state.told).toEqual([['publish.cover', expect.stringContaining('thumbnail of video dQw4w9WgXcQ: permission'), 'warning', { platform: 'youtube', kind: 'permission' }]]);
   });
 
   it('writes a processed video up with its link, and leaves one YouTube is still processing as it is', async () => {
@@ -584,6 +628,14 @@ describe('a clip on TikTok', () => {
     expect(state.tiktok.postTikTokClip).not.toHaveBeenCalled();
   });
 
+  it('posts nothing while TikTok will not hand over the creator’s settings, and tells why once, in TikTok’s words', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    state.tiktok.readTikTokCreator.mockResolvedValueOnce({ ok: false, error: { kind: 'limit', detail: 'spam_risk_too_many_posts' } });
+    expect(await publishTo(who, tiktokAccount, clip, delivery(), NOW)).toMatchObject({ status: 'failed', key: 'pub.err.limit' });
+    expect(state.tiktok.postTikTokClip).not.toHaveBeenCalled();
+    expect(state.told).toEqual([['account.facts', expect.stringContaining('spam_risk_too_many_posts'), 'warning', { platform: 'tiktok', kind: 'limit' }]]);
+  });
+
   it('waits with the control plane for its time, then is posted with what was chosen, read again', async () => {
     const outcome = await publishTo(who, tiktokAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR } }), NOW);
     expect(outcome).toEqual({ accountId: CREATOR, status: 'scheduled', key: null });
@@ -620,6 +672,17 @@ describe('a clip on TikTok', () => {
       external_id: '7311111111111111111',
       permalink: 'https://www.tiktok.com/@cornershop/video/7311111111111111111',
     });
+  });
+
+  it('fails a post TikTok did not publish in our words, and tells of TikTok’s', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const processing = publication({ account_id: CREATOR, external_id: null, container_id: 'v_pub_file~v2-1.7' });
+    state.db.tables.publications = [processing];
+    state.tiktok.tiktokProgress.mockResolvedValue({ ok: true, value: { state: 'failed', postId: null, reason: 'frame_rate_check_failed' } });
+
+    await advancePublication(ORG, held(processing), NOW);
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.rejected' });
+    expect(state.told).toEqual([['publish.refused', expect.stringContaining('frame_rate_check_failed'), 'error', { platform: 'tiktok', kind: 'processing' }]]);
   });
 
   it('calls off a post waiting with the control plane without asking TikTok anything', async () => {
@@ -746,6 +809,7 @@ describe('a clip on Snapchat', () => {
     state.snapchat.spotlightState.mockResolvedValueOnce({ ok: true, value: 'rejected' });
     await advancePublication(ORG, held(another), NOW);
     expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.rejected' });
+    expect(state.told).toEqual([['publish.refused', expect.stringContaining('in its review'), 'error', { platform: 'snapchat', kind: 'processing' }]]);
   });
 });
 
@@ -809,6 +873,15 @@ describe('a clip on X', () => {
     expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.unreachable' });
   });
 
+  it('sends no post with a clip X refused as soon as it had it, and tells of it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.x.uploadXMedia.mockResolvedValue({ ok: true, value: { mediaId: X_MEDIA, media: { state: 'failed', reason: 'Unsupported video' } } });
+
+    expect(await publishTo(who, xAccount, clip, delivery({ x: xChoices() }), NOW)).toEqual({ accountId: X_ACCOUNT, status: 'failed', key: 'pub.err.rejected' });
+    expect(state.x.createXPost).not.toHaveBeenCalled();
+    expect(state.told).toEqual([['publish.refused', expect.stringContaining('Unsupported video'), 'error', { platform: 'x', kind: 'processing' }]]);
+  });
+
   it('fails a video X will not process, with its reason in the server’s log', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const waiting = publication({ account_id: X_ACCOUNT, external_id: null, container_id: X_MEDIA, options: { x: xChoices() }, updated_at: minutesFromNow(-2) });
@@ -819,6 +892,36 @@ describe('a clip on X', () => {
     expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.rejected' });
     expect(state.x.createXPost).not.toHaveBeenCalled();
     expect(logged.mock.calls.flat().join(' ')).toContain('Unsupported video');
+  });
+
+  it('is never asked of X past the account’s day, whether its video was ready at once or X was still processing it', async () => {
+    vi.stubEnv('X_POST_LIMITS', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      _clearRateLimits();
+    });
+    for (let post = 0; post < 10; post++) expect(await takeXPost({ orgId: ORG, accountId: X_ACCOUNT, text: 'Fresh bread' })).toBeNull();
+
+    expect(await publishTo(who, xAccount, clip, delivery({ x: xChoices() }), NOW)).toEqual({ accountId: X_ACCOUNT, status: 'failed', key: 'pub.err.xDay' });
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.xDay' });
+
+    const waiting = publication({ account_id: X_ACCOUNT, external_id: null, container_id: X_MEDIA, options: { x: xChoices() }, updated_at: minutesFromNow(-2) });
+    state.db.tables.publications = [waiting];
+    state.x.xMediaState.mockResolvedValue({ ok: true, value: { state: 'ready' } });
+    await advancePublication(ORG, held(waiting), NOW);
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.xDay' });
+    expect(state.x.createXPost).not.toHaveBeenCalled();
+  });
+
+  it('tells the tracker of a pause for everyone as a fault, and of one account’s day as a warning', async () => {
+    vi.stubEnv('X_POST_LIMITS', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      _clearRateLimits();
+    });
+    for (let n = 0; n < 38; n++) await takeXPost({ orgId: `other-${n}`, accountId: `other-${n}`, text: 'shop.com' });
+    expect(await publishTo(who, xAccount, clip, delivery({ x: xChoices({ text: 'shop.com' }) }), NOW)).toMatchObject({ status: 'failed', key: 'pub.err.xPaused' });
+    expect(state.told).toEqual([['publish.failed', expect.stringContaining('pub.err.xPaused'), 'error', { why: 'pub.err.xPaused' }]]);
   });
 
   it('waits with the control plane for its time, then goes up with what was chosen, read again', async () => {
@@ -906,6 +1009,7 @@ describe('a clip on Pinterest', () => {
     expect(later).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.coverNotKept' });
     expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.coverNotKept' });
     expect(keptCovers()).toEqual([]);
+    expect(state.told).toEqual([['publish.failed', expect.anything(), 'error', { why: 'pub.err.coverNotKept' }]]);
   });
 
   it('pins nothing when a held Pin finds no cover at its time, and says so', async () => {
@@ -931,6 +1035,16 @@ describe('a clip on Pinterest', () => {
     expect(await startScheduled(id, AT_ITS_TIME + 16 * 60_000)).toMatchObject({ status: 'published' });
     expect([...(state.pinterest.createPin.mock.calls[1]?.[0].cover ?? [])]).toEqual([...COVER]);
     expect(keptCovers()).toEqual([]);
+  });
+
+  it('makes no Pin of a video Pinterest could not process, and tells of it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.pinterest.awaitPinterestMedia.mockResolvedValue({ ok: true, value: 'failed' });
+
+    const outcome = await publishTo(who, pinterestAccount, clip, delivery({ pinterest: pinChoices(), covers: withCover }), NOW);
+    expect(outcome).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.rejected' });
+    expect(state.pinterest.createPin).not.toHaveBeenCalled();
+    expect(state.told).toEqual([['publish.refused', expect.stringContaining('did not process media'), 'error', { platform: 'pinterest', kind: 'processing' }]]);
   });
 
   it('lets a held Pin’s cover go when the Pin could not be made at its time', async () => {
@@ -1172,8 +1286,8 @@ describe('a clip on Vimeo', () => {
     expect(state.vimeo.setVimeoThumbnail).not.toHaveBeenCalled();
   });
 
-  it('never fails a video over its cover: written up all the same, and the log says why', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('never fails a video over its cover: written up all the same, and why is told', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const withMoment = vimeoPublication({ options: { vimeo: vimeoChoices({ coverAtMs: 12_400 }) } });
     state.db.tables.publications = [withMoment];
     state.vimeo.vimeoProgress.mockResolvedValueOnce({ ok: true, value: { state: 'published', link: null, reason: null } });
@@ -1182,7 +1296,7 @@ describe('a clip on Vimeo', () => {
     await advancePublication(ORG, held(withMoment), NOW);
 
     expect(rows()[0]).toMatchObject({ status: 'published' });
-    expect(logged.mock.calls.flat().join(' ')).toContain(`cover of Vimeo video ${VIMEO_VIDEO}`);
+    expect(state.told).toEqual([['publish.cover', expect.stringContaining(`cover of Vimeo video ${VIMEO_VIDEO}`), 'warning', { platform: 'vimeo', kind: 'permission' }]]);
   });
 
   it('fails a video Vimeo could not take in our words, its quota apart, its status in the server’s log', async () => {

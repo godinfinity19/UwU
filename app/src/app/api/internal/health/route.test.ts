@@ -14,7 +14,10 @@ const IDS = ['22222222-2222-4222-8222-222222222222', '00000000-0000-0000-0000-00
 const state = vi.hoisted(() => ({
   plan: vi.fn(async (): Promise<string[][]> => []),
   check: vi.fn(async (ids: readonly string[]) => ids.map((id) => ({ id, result: 'unchanged' }))),
+  told: [] as unknown[][],
 }))
+
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }))
 
 vi.mock('@/lib/live/health', () => ({
   HEALTH_BATCH_SIZE: 50,
@@ -37,6 +40,7 @@ async function call(body: unknown, token?: string): Promise<Response> {
 describe('POST /api/internal/health', () => {
   beforeEach(() => {
     vi.stubEnv('TOKEN_ENCRYPTION_KEY', Buffer.from(KEY).toString('base64'))
+    state.told = []
     state.plan.mockReset().mockResolvedValue([IDS])
     state.check.mockReset().mockImplementation(async (ids) => ids.map((id) => ({ id, result: 'unchanged' })))
   })
@@ -75,11 +79,11 @@ describe('POST /api/internal/health', () => {
     expect(state.check).not.toHaveBeenCalled()
   })
 
-  it('answers 503 and logs when the database cannot be read, so the queue retries', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    state.check.mockRejectedValue(new Error('database unreachable'))
+  it('answers 503 when the database cannot be read, so the queue retries, and tells what broke by its lane', async () => {
+    const broke = new Error('database unreachable')
+    state.check.mockRejectedValue(broke)
 
     expect((await call({ op: 'check', ids: IDS }, await internalToken(KEY))).status).toBe(503)
-    expect(logged).toHaveBeenCalled()
+    expect(state.told).toEqual([['minute.failed', expect.any(String), 'error', { lane: 'health', op: 'check' }, { cause: broke }]])
   })
 })

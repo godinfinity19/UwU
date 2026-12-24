@@ -11,7 +11,7 @@ import {
   type PinFields,
 } from '@/lib/pinterest/posting';
 
-import { markExpired, type ReachableAccount } from '../accounts';
+import type { ReachableAccount } from '../accounts';
 import { dropKeptCover, readKeptCover } from '../kept-covers';
 import { withHashtags } from '../options/compose';
 import { PINTEREST } from '../options/limits';
@@ -19,7 +19,7 @@ import { pinterestOptionsSchema } from '../options/schema';
 import type { PinterestBoard, PinterestOptions } from '../options/types';
 import { platformErrorKey, platformLogLine } from '../platform-error';
 
-import { iso, keptUnder, openClip, refused } from './shared';
+import { factsUnread, iso, keptUnder, openClip, refused, refusedFile } from './shared';
 import type { Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
@@ -58,15 +58,13 @@ const fieldsOf = (options: PinterestOptions, words: string, boardId: string): Pi
 });
 
 /**
- * A Pinterest account's boards, for the publish window as it opens; our word for why not, Pinterest's in the server's
- * log, and an ended sign-in marks the account. An account with no board cannot take a Pin.
+ * A Pinterest account's boards, for the publish window as it opens, or our word for why not. An account with no board
+ * cannot take a Pin.
  */
 export async function boardsOf(orgId: string, account: ReachableAccount): Promise<readonly PinterestBoard[] | MessageKey> {
   const boards = await listPinterestBoards(account.token);
   if (boards.ok) return boards.value.length > 0 ? boards.value : 'pub.err.pinterestNoBoards';
-  if (boards.error.kind === 'expired') await markExpired(orgId, account.id, boards.error.detail);
-  else console.error(`[publishing] a Pinterest account's boards could not be read: ${platformLogLine(boards.error)}`);
-  return platformErrorKey(boards.error);
+  return factsUnread(orgId, account, boards.error, "a Pinterest account's boards");
 }
 
 /** The clip uploaded, processed and pinned on this account's board, in one send. */
@@ -80,10 +78,8 @@ async function post({ orgId, account, clip, settle }: SendStep, options: Pintere
   const { mediaId } = uploaded.value;
   const media = await awaitPinterestMedia({ token: account.token, mediaId, budgetMs: PROCESSING_BUDGET_MS, everyMs: PROCESSING_EVERY_MS });
   if (!media.ok) return refused(orgId, account, media.error, settle);
-  if (media.value !== 'ready') {
-    console.error(`[publishing] Pinterest media ${mediaId} was ${media.value === 'failed' ? 'refused in processing' : `still processing after ${PROCESSING_BUDGET_MS / 1000} s`}`);
-    return settle('failed', media.value === 'failed' ? 'pub.err.rejected' : 'pub.err.pinterestSlow');
-  }
+  if (media.value === 'failed') return refusedFile(account, `Pinterest did not process media ${mediaId}`, settle);
+  if (media.value !== 'ready') return settle('failed', 'pub.err.pinterestSlow');
   const made = await createPin({ token: account.token, mediaId, cover, fields: fieldsOf(options, words, boardId) });
   if (!made.ok) return refused(orgId, account, made.error, settle);
   const { pinId } = made.value;
@@ -99,7 +95,7 @@ async function boardIsGone({ account }: SendStep, options: PinterestOptions): Pr
   if (!boardId) return false;
   const board = await readPinterestBoard(account.token, boardId);
   if (board.ok) return board.value === 'gone';
-  console.error(`[publishing] a held Pin's board could not be read before its upload: ${platformLogLine(board.error)}`);
+  console.warn(`[publishing] a held Pin's board could not be read before its upload: ${platformLogLine(board.error)}`);
   return false;
 }
 
@@ -110,7 +106,6 @@ async function boardIsGone({ account }: SendStep, options: PinterestOptions): Pr
 async function postHeld(step: SendStep, options: PinterestOptions, words: string): Promise<PublishOutcome> {
   const cover = await readKeptCover(step.orgId, step.publicationId);
   if (!cover) {
-    console.error(`[publishing] held Pin ${step.publicationId} found no cover kept for it at its time`);
     return step.settle('failed', 'pub.err.pinterestCoverLost');
   }
   let outcome: PublishOutcome | null = null;

@@ -51,8 +51,7 @@ function engineRefusal(error: EngineError): number {
  * the page's own way to find where the run stands, and is told to no one; no room is the server's owner's to fix.
  */
 function tellRefused(error: EngineError, line: string): void {
-  console.error(line)
-  if (error.kind === 'rejected' && error.status === 409) return
+  if (error.kind === 'rejected' && error.status === 409) return console.warn(line)
   const status = error.kind === 'rejected' ? String(error.status) : ''
   reportServerTrouble('source.stretch', line, status === '507' ? 'warning' : 'error', status ? { kind: error.kind, status } : { kind: error.kind })
 }
@@ -81,7 +80,7 @@ async function openRun(runParam: string): Promise<OpenRun | number> {
 
 /**
  * Keep with the run that the engine holds its whole file, the first time it says so, and tell the pages. A write that
- * fails is logged and told and changes no answer: the file is in, and the next question tries again. Only while the run
+ * fails is told and changes no answer: the file is in, and the next question tries again. Only while the run
  * still keeps its owner record: a Disconnect may have forgotten it since this request read the run
  * (`publishing/accounts.ts`), and what was forgotten is not written back.
  */
@@ -95,9 +94,7 @@ async function keepWhole(run: OpenRun, received: SourceReceived): Promise<void> 
     .eq('id', run.rowId)
     .not('request->>owner', 'is', null)
   if (error) {
-    const line = `[source] run ${run.runId}: the file is whole but the run could not keep it (${error.code ?? ''} ${error.message})`
-    console.error(line)
-    reportServerTrouble('source.whole', line, 'error')
+    reportServerTrouble('source.whole', `[source] run ${run.runId}: the file is whole but the run could not keep it (${error.code ?? ''} ${error.message})`, 'error')
     return
   }
   await publishLive(run.orgId, 'runs')

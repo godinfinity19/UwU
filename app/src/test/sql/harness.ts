@@ -84,29 +84,47 @@ const LAST_MIGRATION_BEFORE_THE_ANNOUNCED_DEFAULT = 19
 export type ProjectDefaults = 'today' | 'announced'
 
 /**
+ * Databases already built in this file, as Postgres left them on disk, the newest last. Running every migration takes
+ * about 3.5 seconds and opening a copy half a second, and a suite that checks each migration's before and after asks
+ * for dozens. A copy is some 45 MB, so only the last few are kept.
+ */
+type Built = { readonly defaults: ProjectDefaults; readonly migrations: number; readonly files: Blob | File }
+const KEPT = 4
+const built: Built[] = []
+
+/**
  * A fresh database with the Supabase baseline and the migrations applied in
  * order — all of them, or those up to and including `through` (a file name),
- * so a test can show a hole before the migration that closes it. With
+ * so a test can show a hole before the migration that closes it; a name no migration
+ * has is refused, or it would run them all and show nothing. With
  * `defaults: 'announced'`, every migration after 0019 meets the default Supabase announced.
+ * Every call answers a database of its own; one that was built before is opened from a copy
+ * taken before any test touched it, and only the migrations after it are run.
  */
-export async function freshDatabase(options: { through?: string; defaults?: ProjectDefaults } = {}): Promise<PGlite> {
-  const db = new PGlite({ extensions: { pgcrypto } })
-  await db.exec(SUPABASE_BASELINE)
-  let defaultToSwitch = options.defaults === 'announced'
-  for (const name of migrationFiles()) {
-    if (defaultToSwitch && Number(name.slice(0, 4)) > LAST_MIGRATION_BEFORE_THE_ANNOUNCED_DEFAULT) {
-      await db.exec(ANNOUNCED_DEFAULT)
-      defaultToSwitch = false
-    }
-    try {
-      await db.exec(readMigration(name))
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
-      throw new Error(`migration ${name} failed: ${reason}`)
-    }
-    if (name === options.through) break
-  }
+export async function freshDatabase({ through, defaults = 'today' }: { through?: string; defaults?: ProjectDefaults } = {}): Promise<PGlite> {
+  const names = migrationFiles()
+  if (through !== undefined && !names.includes(through)) throw new Error(`no migration is named ${through}`)
+  const wanted = through === undefined ? names.length : names.indexOf(through) + 1
+
+  const start = built.filter((one) => one.defaults === defaults && one.migrations <= wanted).sort((a, b) => b.migrations - a.migrations)[0]
+  const db = await PGlite.create({ extensions: { pgcrypto }, ...(start ? { loadDataDir: start.files } : {}) })
+  if (!start) await db.exec(SUPABASE_BASELINE)
+  if (start?.migrations === wanted) return db
+
+  for (const name of names.slice(start?.migrations ?? 0, wanted)) await apply(db, name, defaults)
+  built.push({ defaults, migrations: wanted, files: await db.dumpDataDir('none') })
+  if (built.length > KEPT) built.shift()
   return db
+}
+
+async function apply(db: PGlite, name: string, defaults: ProjectDefaults): Promise<void> {
+  if (defaults === 'announced' && Number(name.slice(0, 4)) === LAST_MIGRATION_BEFORE_THE_ANNOUNCED_DEFAULT + 1) await db.exec(ANNOUNCED_DEFAULT)
+  try {
+    await db.exec(readMigration(name))
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new Error(`migration ${name} failed: ${reason}`)
+  }
 }
 
 export type TestUser = { readonly id: string; readonly email: string }
@@ -125,10 +143,10 @@ export async function createUser(db: PGlite, email: string, name = email.split('
 type ApiRole = 'anon' | 'authenticated' | 'service_role'
 
 /** Run `fn` as one of the three API roles, with the JWT settings PostgREST would set for it. */
-async function withRole<T>(db: PGlite, role: ApiRole, user: TestUser | null, fn: () => Promise<T>): Promise<T> {
+async function withRole<T>(db: PGlite, role: ApiRole, user: TestUser | null, fn: () => Promise<T>, claims: object = {}): Promise<T> {
   await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)`, [
     user?.id ?? '',
-    user ? JSON.stringify({ sub: user.id, email: user.email, role }) : '',
+    user ? JSON.stringify({ sub: user.id, email: user.email, role, ...claims }) : '',
   ])
   await db.exec(`set role ${role}`)
   try {
@@ -140,10 +158,11 @@ async function withRole<T>(db: PGlite, role: ApiRole, user: TestUser | null, fn:
 
 /**
  * Run `fn` as `user` through the `authenticated` role — the same role and the
- * same JWT settings PostgREST would use for a request carrying their session.
+ * same JWT settings PostgREST would use for a request carrying their session,
+ * and whatever other claims the case needs of it.
  */
-export function asUser<T>(db: PGlite, user: TestUser, fn: () => Promise<T>): Promise<T> {
-  return withRole(db, 'authenticated', user, fn)
+export function asUser<T>(db: PGlite, user: TestUser, fn: () => Promise<T>, claims: object = {}): Promise<T> {
+  return withRole(db, 'authenticated', user, fn, claims)
 }
 
 /** Run `fn` holding only the public anon key — what anyone who has loaded the site holds. */
@@ -163,11 +182,14 @@ function sqlStateOf(error: unknown): string | null {
   return typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : null
 }
 
-/** The outcome of one statement as a value, so a test can assert a refusal without try/catch noise. */
+/**
+ * The outcome of one statement as a value, so a test can assert a refusal without try/catch noise. `rows` is what a
+ * read found or a write touched: PGlite calls a SELECT's `affectedRows` 0 whatever it found, so the rows count first.
+ */
 export async function attempt(db: PGlite, sql: string, params: unknown[] = []): Promise<Attempt> {
   try {
     const res = await db.query(sql, params)
-    return { ok: true, rows: res.affectedRows ?? res.rows.length }
+    return { ok: true, rows: res.rows.length || (res.affectedRows ?? 0) }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error), code: sqlStateOf(error) }
   }

@@ -38,7 +38,7 @@ const FORBIDDEN_WITHOUT_BODY = 'HTTP 403';
 
 export type EngineRequest = {
   readonly url: string;
-  readonly method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   readonly headers: Readonly<Record<string, string>>;
   /** serialised as JSON when present */
   readonly body?: unknown;
@@ -51,6 +51,13 @@ export type EngineRequest = {
   readonly bytes?: Uint8Array;
   /** how long the engine has to answer, when it is not `REQUEST_TIMEOUT_MS`: bytes take longer than a question */
   readonly timeoutMs?: number;
+  /**
+   * The request may be sent again after a network failure: it changes nothing (a question asked with a POST), or
+   * the same change made twice is made once. A GET is taken so by its method; any other request is sent once unless
+   * it says so here, since its connection may drop after it left and a write sent twice is two writes (an order sent
+   * twice is two servers, ISSUES `BUG-64`). `lib/publishing/platform-http.ts` keeps the same rule.
+   */
+  readonly idempotent?: boolean;
 };
 
 /** The body as text, read no further than `MAX_BODY_BYTES` (`lib/net/capped-body.ts`). */
@@ -102,8 +109,9 @@ function encodePayload(req: EngineRequest): { text: string | Uint8Array; type: s
  * engine's own line (the key is, this request is not — a missing scope or a
  * plan without API access, which a "check your key" message would misdirect);
  * any other non-2xx (3xx included) → `rejected`;
- * a network failure after `resilientFetch`'s retries, or a body cut off
- * mid-way → `unreachable`;
+ * a network failure (after `resilientFetch`'s retries for a request that may
+ * be sent again, after its one try for any other), or a body cut off mid-way
+ * → `unreachable`;
  * a 2xx whose body is not JSON, not the expected shape, or larger than
  * `MAX_BODY_BYTES` → `malformed`.
  * An empty 2xx body parses as `null`, which `z.unknown()` accepts.
@@ -113,10 +121,12 @@ export async function requestEngine<T>(
   schema: z.ZodType<T>,
 ): Promise<EngineResult<T>> {
   const payload = encodePayload(req);
+  const method = req.method ?? 'GET';
+  const send = method === 'GET' || req.idempotent === true ? resilientFetch : fetch;
   let res: Response;
   try {
-    res = await resilientFetch(req.url, {
-      method: req.method ?? 'GET',
+    res = await send(req.url, {
+      method,
       headers: {
         ...req.headers,
         accept: 'application/json',

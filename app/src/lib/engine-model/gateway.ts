@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { ENGINE_LIMITER, sharedLimiter } from '@/lib/guardrails/edge-limiter';
+import { withinAllowance } from '@/lib/guardrails/org-allowance';
 import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
@@ -20,7 +21,8 @@ import { answerWords } from './words';
  * hands over lies (`file.ts`). Each request carries the run's
  * pass and what its own nodes hold or fetched from the media service beside it. Anyone can knock, so every address is
  * counted before a body is read (`withinKnocks`). The gateway is the seat and the room: it opens the pass, keeps every
- * run to an allowance for each shape and every organisation to one for all of them, checks that the pass's engine
+ * run to an allowance for each shape and every organisation to one for all of them, both counted in the organisation's
+ * own room so that no isolate counts apart (`org-allowance.ts`), checks that the pass's engine
  * connection still stands, and asks the editor's model on the platform's own key (ADR-150), answering in JSON or
  * refusing in one word. It keeps nothing, and the log keeps no word of a clip.
  */
@@ -61,17 +63,9 @@ const SHAPES: Readonly<Record<string, Shape>> = {
 const PER_ADDRESS: RateLimitPolicy = { limit: 30, windowMs: 60 * 1000 };
 
 /**
- * The caller's address as the knocks are counted by: `cf-connecting-ip`, which Cloudflare writes and a client
- * cannot, else the last hop of `x-forwarded-for` (the one Cloudflare appended to whatever the client sent), else
- * `local`, off the Worker.
- */
-export function callerAddress(headers: Headers): string {
-  return headers.get('cf-connecting-ip') ?? (headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() || 'local');
-}
-
-/**
- * Whether one more request from `address` may be read at all, counted before its body or its pass is: this
- * isolate's window, then the location-wide binding every call to an engine passes (`ENGINE_RATE_LIMITER`).
+ * Whether one more request from `address` (`lib/net/caller-address.ts`) may be read at all, counted before its body
+ * or its pass is: this isolate's window, then the location-wide binding every call to an engine passes
+ * (`ENGINE_RATE_LIMITER`).
  */
 export function withinKnocks(address: string): Promise<boolean> {
   return withinLimits(`engine-model:address:${address}`, PER_ADDRESS, sharedLimiter(ENGINE_LIMITER));
@@ -82,7 +76,7 @@ async function connectionStands(pass: ModelPass): Promise<boolean> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from('engine_connections').select('engine').eq('org_id', pass.org).eq('id', pass.connection).maybeSingle();
   if (error) {
-    console.error('[engine-model] the pass\'s connection could not be read:', error.code ?? '', error.message);
+    console.warn('[engine-model] the pass\'s connection could not be read:', error.code ?? '', error.message);
     return false;
   }
   return data?.engine === 'n8n';
@@ -95,8 +89,8 @@ export async function answerModelAsk(form: FormData, nowMs: number = Date.now())
   const named = form.get('shape');
   const shape = typeof named === 'string' && Object.hasOwn(SHAPES, named) ? SHAPES[named] : undefined;
   if (!shape) return refused(400, 'shape');
-  if (!(await withinLimits(`engine-model:${named}:${pass.id}`, shape.perPass, undefined))) return refused(429, 'allowance');
-  if (!(await withinLimits(`engine-model:${shape.pool.name}:${pass.org}`, shape.pool.perOrg, undefined))) return refused(429, 'allowance');
+  if (!(await withinAllowance(pass.org, `engine-model:${named}:${pass.id}`, shape.perPass))) return refused(429, 'allowance');
+  if (!(await withinAllowance(pass.org, `engine-model:${shape.pool.name}`, shape.pool.perOrg))) return refused(429, 'allowance');
   if (!(await connectionStands(pass))) return refused(403, 'connection');
   return shape.answer(form, pass, nowMs);
 }

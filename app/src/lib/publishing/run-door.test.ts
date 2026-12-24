@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { serverLog } from '@/test/server-log';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const OTHER_ORG = '22222222-2222-4222-8222-222222222222';
@@ -64,10 +65,9 @@ describe('filesRunOf, as full automation reads it with no person present (ADR-15
 
   it('names the run itself when it was never burned, or its burns cannot be read, and the log says why', async () => {
     expect(await filesRunOf(ORG, RUN, CONN, '42')).toBe('42');
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const logged = serverLog();
     state.db.failures = { workflow_runs: { code: '57014', message: 'canceling statement due to statement timeout' } };
     expect(await filesRunOf(ORG, RUN, CONN, '42')).toBe('42');
-    expect(log).toHaveBeenCalled();
-    log.mockRestore();
+    expect(logged()).toContain('reading a run’s burns failed: 57014');
   });
 });

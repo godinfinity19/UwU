@@ -1,10 +1,10 @@
 import type { ActionResult, Failure } from '@/lib/action-result';
-import type { Translator } from '@/lib/i18n';
-import type { MessageKey } from '@/lib/messages';
+import type { MessageKey, Translator } from '@/lib/i18n';
 import { holdsClip } from '@/lib/publishing/reclaim';
 import { keepProgress, STAGE_STATES, type ProgressReport, type RunProgress, type Stage, type StageState } from '@/lib/progress/model';
 import { stageName } from '@/lib/progress/words';
 import type { TemplateId } from '@/lib/templates/catalog';
+import { failureOf, PLAIN_WORDS } from '@/lib/templates/content-repost/plain-words';
 import { CLIPS_STAGES, isClipsProgress } from '@/lib/templates/content-repost/stages';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { isolate } from '@/lib/text';
@@ -306,84 +306,6 @@ export function hear(known: ClipsRead, answer: ClipsAnswer, heardAt: string): Cl
 
 /* ── the media service's plain words, in the reader's language ──────────── */
 
-/**
- * The words a clip is dropped for, a run ends with, or a kept clip carries for the owner to judge
- * (`addons/media/uwu_media`: each `Failed(...)` and `inspect.verdict`). A Map, never an object: a word from
- * outside must not reach a prototype (ISSUES `BUG-6`).
- */
-const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
-  ['bad-link', 'clips.why.bad-link'],
-  ['bad-format', 'clips.why.bad-format'],
-  // a clip length outside what the service makes (`kinds/clips.py`, ADR-165)
-  ['bad-length', 'clips.why.bad-length'],
-  ['video-unavailable', 'clips.why.video-unavailable'],
-  // YouTube's own check of a server, which passes by itself: the workflow has asked again as often as it is set to
-  ['youtube-asked-sign-in', 'clips.why.youtube-not-answering'],
-  ['live-video', 'clips.why.live-video'],
-  ['too-short', 'clips.why.too-short'],
-  ['no-captions', 'clips.why.no-captions'],
-  ['no-egress', 'clips.why.no-egress'],
-  // a YouTube video asked of the link path (ADR-173): its file comes from its owner, never through yt-dlp
-  ['youtube-official-only', 'clips.why.youtube-official-only'],
-  // the owner's file held to what YouTube said of it (`clips/verify.py`): neither its size nor its length
-  ['file-does-not-match', 'clips.why.file-does-not-match'],
-  ['bad-owner-record', 'clips.why.bad-owner-record'],
-  // a chunk of the owner's file the recogniser did not hear, or heard as no words (`clips/hear.py`)
-  ['no-transcript', 'clips.why.no-transcript'],
-  ['no-file', 'clips.why.no-file'],
-  // a file Google hands over (`handover.py`, `far_archive.py`)
-  ['no-address', 'clips.why.google-gone'],
-  ['bad-address', 'clips.why.google-gone'],
-  ['address-refused', 'clips.why.google-gone'],
-  ['redirected', 'clips.why.google-gone'],
-  ['not-a-range', 'clips.why.google-gone'],
-  ['line-broke', 'clips.why.google-line'],
-  ['fetch-slow', 'clips.why.google-slow'],
-  ['bad-entry', 'clips.why.google-damaged'],
-  ['bad-data', 'clips.why.google-damaged'],
-  ['wrong-size', 'clips.why.google-damaged'],
-  ['wrong-crc', 'clips.why.google-damaged'],
-  ['no-room', 'clips.why.no-room'],
-  ['disk-failed', 'clips.why.disk-failed'],
-  // its run was over first, so nobody is told it
-  ['ended', 'clips.why.abandoned'],
-  ['file-late', 'clips.why.file-late'],
-  ['download-failed', 'clips.why.download-failed'],
-  ['yt-dlp-timeout', 'clips.why.download-slow'],
-  ['yt-dlp-missing', 'clips.why.tool-missing'],
-  ['ffmpeg-missing', 'clips.why.tool-missing'],
-  ['opencv-missing', 'clips.why.tool-missing'],
-  ['no-face-model', 'clips.why.tool-missing'],
-  ['no-moments', 'clips.why.no-moments'],
-  ['no-words', 'clips.why.no-words'],
-  ['no-clock', 'clips.why.no-clock'],
-  ['no-picture', 'clips.why.no-picture'],
-  ['no-frame-rate', 'clips.why.no-picture'],
-  ['proxy-unreadable', 'clips.why.no-picture'],
-  ['no-presenter', 'clips.why.no-presenter'],
-  ['nothing-kept', 'clips.why.nothing-kept'],
-  ['ffmpeg-timeout', 'clips.why.render-slow'],
-  ['ffmpeg-stopped', 'clips.why.render-stopped'],
-  ['no-sound', 'clips.why.no-sound'],
-  ['black-picture', 'clips.why.black-picture'],
-  ['frozen-picture', 'clips.why.frozen-picture'],
-  ['loudness-off', 'clips.why.loudness-off'],
-  ['voice-not-cleaned', 'clips.why.voice-not-cleaned'],
-  ['voice-off', 'clips.why.voice-off'],
-  ['interrupted', 'clips.why.interrupted'],
-  // a stepped run (ADR-163) whose workflow failed, or never asked for its next stage
-  ['abandoned', 'clips.why.abandoned'],
-  ['no-clips', 'clips.why.no-clips'],
-  // a burn of a run's hook lines (`kinds/hooks.py`, ADR-141 #3, ADR-152); `not-stories` is a service older than
-  // 0.7.0 asked to burn a clips run's lines
-  ['not-stories', 'clips.why.not-stories'],
-  ['unknown-format', 'clips.why.unknown-format'],
-  ['source-gone', 'clips.why.source-gone'],
-  ['bad-lines', 'clips.why.bad-lines'],
-  ['unexpected', 'clips.why.unexpected'],
-  ['unknown-layout', 'clips.why.unexpected'],
-]);
-
 /** A plain word in a sentence; one this build does not know is shown as it came, set apart from the sentence. */
 export function plainWords(t: Translator, word: string): string {
   const key = PLAIN_WORDS.get(word);
@@ -394,15 +316,6 @@ export function plainWords(t: Translator, word: string): string {
 /** A stage's name by its id, or null for one this build cannot name (`lib/progress/words.ts`). */
 export function stageNamed(t: Translator, id: string): string | null {
   return stageName(t, { id, expected: 0, state: 'failed' });
-}
-
-/** "<stage>: <word>", as the media service ends a failed run (`runs.py`); either part may be missing. */
-export function failureOf(error: string | null): { readonly stage: string | null; readonly word: string | null } {
-  const text = error ?? '';
-  const at = text.indexOf(': ');
-  const stage = at < 0 ? '' : text.slice(0, at).trim();
-  const word = (at < 0 ? text : text.slice(at + 2)).trim();
-  return { stage: stage || null, word: word || null };
 }
 
 /* ── a run's stages, as its details draw them ───────────────────────────── */
@@ -495,14 +408,15 @@ export function galleryOf(format: RunFormat, madeAsAsked: boolean): { readonly s
 /**
  * A finished clip's poster, the clip itself, the clip as a download, and its small copy, the one the page plays
  * (`app/api/clips/[run]/[name]`). Only a clip whose run kept a small copy has one to ask for (`Clip.preview`).
- * `version` names the burn of hook lines whose files the route now serves under the same names (ADR-141 #3, ADR-152): it
- * changes every address, so a browser never shows a copy it kept from before; the route reads nothing of it.
+ * `version` names the burn of hook lines whose files the route now serves under the same names (ADR-141 #3, ADR-152),
+ * and is the run itself until there is one. It stands in every address, so a browser never shows a copy it kept from
+ * before, and the route lets a browser keep only what is asked for by the run whose files it serves (W-202).
  */
 export function clipFiles(runId: string, n: number, version: string | null = null): ClipFiles {
   const base = `/api/clips/${encodeURIComponent(runId)}/clip-${n}`;
   const at = (suffix: string, ...more: string[]): string => {
-    const query = [version ? `v=${encodeURIComponent(version)}` : '', ...more].filter(Boolean).join('&');
-    return `${base}${suffix}${query ? `?${query}` : ''}`;
+    const query = [`v=${encodeURIComponent(version ?? runId)}`, ...more].join('&');
+    return `${base}${suffix}?${query}`;
   };
   return { poster: at('.jpg'), watch: at('.mp4'), download: at('.mp4', 'download=1'), preview: at('-preview.mp4') };
 }

@@ -15,7 +15,7 @@ import { listAccounts, reachAccount, type PublishingAccount } from '@/lib/publis
 import { COVER_UPLOAD_MAX_BYTES, FACEBOOK } from '@/lib/publishing/options/limits';
 import { publishRequestSchema } from '@/lib/publishing/options/schema';
 import type { PublishRequest } from '@/lib/publishing/options/types';
-import { advancePublication, cancelPublication as cancelHeld, publishTo, type Clip, type Covers, type Delivery, type PublishOutcome } from '@/lib/publishing/publisher';
+import { advancePublication, cancelPublication as cancelHeld, publishFrom, type Clip, type Covers, type Delivery, type PublishOutcome } from '@/lib/publishing/publisher';
 import { rankHandles, type MentionSuggestion } from '@/lib/publishing/mention-handles';
 import { publishedTexts } from '@/lib/publishing/mentions';
 import { readAccountFacts } from '@/lib/publishing/read-account-facts';
@@ -94,7 +94,7 @@ export async function publishClip(request: unknown, covers?: FormData, draftId?:
   const opened = await openDoor(s, run.connection_id);
   if (isFailure(opened)) return opened;
   // the clip that goes out is the one the page shows: its newest burn of hook lines, or the run's own (BUG-48)
-  const files = await filesRunOf(s, run);
+  const files = (await filesRunOf(s, run)).engine_run_id;
   const view = await askAboutRun(opened.door, files);
   if (!view.ok) return engineFailure(view.error);
   const facts = view.value.clips.find((made) => made.n === n);
@@ -110,17 +110,18 @@ export async function publishClip(request: unknown, covers?: FormData, draftId?:
   // a person pressed "Publish" for this clip: nothing here goes alone
   const delivery: Delivery = { runId, when, alone: false, ...platforms, stories: stories ? platforms.stories : null, covers: images };
   const now = Date.now();
-  const outcomes = await inLanes(accountIds, CLIP_UPLOADS_AT_ONCE, async (accountId): Promise<PublishOutcome> => {
-    const account = await reachAccount(s.orgId, accountId, now);
-    return isFailure(account)
-      ? { accountId, status: 'failed', key: account.key }
-      : publishTo({ orgId: s.orgId, userId: s.userId }, account, clip, delivery, now);
-  });
+  const outcomes = await publishFrom({ orgId: s.orgId, userId: s.userId, connectionId: run.connection_id }, (publish) =>
+    inLanes(accountIds, CLIP_UPLOADS_AT_ONCE, async (accountId): Promise<PublishOutcome> => {
+      const account = await reachAccount(s.orgId, accountId, now);
+      return isFailure(account) ? { accountId, status: 'failed', key: account.key } : publish(account, clip, delivery, now);
+    }),
+  );
+  if (isFailure(outcomes)) return outcomes;
   // the draft it came from leaves the card once the clip went somewhere: a draft no account took still waits
   const fromDraft = z.guid().safeParse(draftId);
   if (fromDraft.success && outcomes.some((outcome) => outcome.status !== 'failed')) {
     const settled = await settleDraft(s.orgId, fromDraft.data, 'sent', new Date(now).toISOString());
-    if (settled !== true && settled !== false) console.error(`[publishing] draft ${fromDraft.data} could not be marked sent: ${settled.key}`);
+    if (settled !== true && settled !== false) console.warn(`[publishing] draft ${fromDraft.data} could not be marked sent: ${settled.key}`);
   }
   // the rows now stand differently: the pages that show them read again
   await publishLive(s.orgId, 'runs');
@@ -135,7 +136,8 @@ const factsRequest = z.array(z.guid()).min(1).max(FACTS_ACCOUNTS_MAX);
  * they are now (its guidelines ask the post page to read them every time, ADR-118), a Pinterest account's boards
  * (ADR-121), the privacy views a Vimeo account's plan allows (ADR-136), and the categories and languages YouTube
  * offers, named in the reader's language (ADR-153). Each account answers by itself, so one that cannot be read never
- * hides the others. A page's requests to the server go one at a time, which is why this is one request and not four.
+ * hides the others. The window asks through `/api/publishing-accounts/facts`: as a server action it held the page's
+ * other actions, the publish included, for as long as a platform took to answer (ADR-169).
  */
 export async function readWindowFacts(accountIds: unknown): Promise<ActionResult<AccountFactsById>> {
   const s = await session('publishing.post');
@@ -158,7 +160,7 @@ export async function cancelPublication(publicationId: string): Promise<ActionRe
   return isFailure(publications) ? publications : ok({ publications });
 }
 
-/** Moves the run's publications a platform still holds; the page calls this while any is. */
+/** Moves the run's publications a platform still holds; the page asks through its route while any is (ADR-169). */
 export async function advancePublications(runId: string): Promise<ActionResult<{ publications: readonly Publication[] }>> {
   const s = await session('publishing.post');
   if (isFailure(s)) return s;

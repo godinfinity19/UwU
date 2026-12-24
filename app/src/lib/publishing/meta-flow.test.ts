@@ -1,25 +1,26 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { metaFailure } from './meta-flow';
+const { told } = vi.hoisted(() => ({ told: [] as unknown[][] }));
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => told.push(args) }));
 
-/** Meta's refusal at a step of its sign-in: our words for the page, Meta's own in the server's log (ADR-108). */
+const { metaFailure } = await import('./meta-flow');
 
-afterEach(() => {
-  vi.restoreAllMocks();
+/** Meta's refusal at a step of its sign-in: our words for the page, Meta's own for the log and the tracker (ADR-108, ADR-203). */
+
+beforeEach(() => {
+  told.length = 0;
 });
 
 describe('metaFailure', () => {
-  it('hands the page our words, and writes Meta’s own, with the status and the code, to the server’s log', () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('hands the page our words, and tells Meta’s own, with the status and the code', () => {
     const failure = metaFailure({ kind: 'rejected', status: 400, code: 100, detail: 'Unsupported get request' }, 'checking the chosen Page');
     expect(failure).toMatchObject({ ok: false, key: 'pub.err.rejected' });
-    expect(logged.mock.calls.flat().join(' ')).toBe('[publishing] checking the chosen Page: Meta answered rejected (HTTP 400, code 100): Unsupported get request');
+    expect(told).toEqual([['account.sign-in', '[publishing] meta sign-in, checking the chosen Page: rejected (HTTP 400, code 100): Unsupported get request', 'error', { platform: 'meta', kind: 'rejected' }]]);
   });
 
-  it('writes the line of a call that did not reach Meta with every address in it cut at its query, where a token travels', () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('tells of a call that did not reach Meta with every address in it cut at its query, where a token travels', () => {
     const address = 'https://graph.facebook.com/v25.0/me/accounts?access_token=kept-out-of-the-log';
     metaFailure({ kind: 'unreachable', detail: `connection lost: ${address}` }, 'checking the chosen Page');
-    expect(logged.mock.calls.flat().join(' ')).toBe('[publishing] checking the chosen Page: Meta answered unreachable: connection lost: https://graph.facebook.com/v25.0/me/accounts');
+    expect(told).toEqual([['account.sign-in', '[publishing] meta sign-in, checking the chosen Page: unreachable: connection lost: https://graph.facebook.com/v25.0/me/accounts', 'warning', { platform: 'meta', kind: 'unreachable' }]]);
   });
 });

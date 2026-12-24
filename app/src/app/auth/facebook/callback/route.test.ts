@@ -26,7 +26,11 @@ const state = vi.hoisted(() => ({
   exchangeCode: vi.fn(),
   listPages: vi.fn(),
   keepMetaPage: vi.fn(),
+  /** what the error tracker was told, each as where, line, level and tags */
+  told: [] as unknown[][],
 }));
+
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
 
 vi.mock('next/headers', () => ({
   cookies: async () => ({
@@ -149,8 +153,8 @@ describe('GET /auth/facebook/callback', () => {
     expect(landedOn(await call(`code=c&state=${STATE}`))).toBe('https://dashboard.example.com/publishing?meta=failed');
   });
 
-  it('writes Meta’s words for a code or a list of Pages it refused to the server’s log, and a call that did not arrive without its address’s query', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('tells Meta’s words for a code or a list of Pages it refused, and a call that did not arrive without its address’s query', async () => {
+    state.told = [];
     const used = 'This authorization code has been used';
     state.exchangeCode.mockResolvedValueOnce({ ok: false, error: { kind: 'rejected', status: 400, code: 100, detail: used } });
     await call(`code=c&state=${STATE}`);
@@ -159,10 +163,10 @@ describe('GET /auth/facebook/callback', () => {
     const address = 'https://graph.facebook.com/v25.0/me/accounts?access_token=kept-out-of-the-log';
     state.listPages.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: `connection lost: ${address}` } });
     await call(`code=c&state=${STATE}`);
-    const lines = logged.mock.calls.flat().join('\n');
-    expect(lines).toMatch(/code was not exchanged: rejected \(HTTP 400, code 100\): This authorization code has been used/);
-    expect(lines).toMatch(/Pages were not listed: rejected \(HTTP 400, code 100\): Unsupported get request/);
-    expect(lines).toMatch(/Pages were not listed: unreachable: connection lost: https:\/\/graph\.facebook\.com\/v25\.0\/me\/accounts$/m);
-    expect(lines).not.toContain('kept-out-of-the-log');
+    expect(state.told).toEqual([
+      ['account.sign-in', '[publishing] meta sign-in, exchanging the code: rejected (HTTP 400, code 100): This authorization code has been used', 'error', { platform: 'meta', kind: 'rejected' }],
+      ['account.sign-in', '[publishing] meta sign-in, listing the Pages: rejected (HTTP 400, code 100): Unsupported get request', 'error', { platform: 'meta', kind: 'rejected' }],
+      ['account.sign-in', '[publishing] meta sign-in, listing the Pages: unreachable: connection lost: https://graph.facebook.com/v25.0/me/accounts', 'warning', { platform: 'meta', kind: 'unreachable' }],
+    ]);
   });
 });

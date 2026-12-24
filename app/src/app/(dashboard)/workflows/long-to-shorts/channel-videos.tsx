@@ -6,6 +6,7 @@ import type { ChannelPage } from '@/lib/automation/channel-page';
 import type { SourceVideo } from '@/lib/automation/sources';
 import { duration, fullDate } from '@/lib/format';
 import type { MessageKey } from '@/lib/messages';
+import { lastAsked } from '@/lib/net/lanes';
 import { useLocale, useT } from '@/lib/prefs';
 import { useSteadyId } from '@/lib/steady-id';
 import type { PickedVideo } from '@/lib/templates/content-repost/find';
@@ -55,6 +56,7 @@ export function ChannelVideos({ onOpen, onPick = null }: { onOpen: (runId: strin
   const [asked, setAsked] = useState<string | null>(null);
   const [turn, setTurn] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [latest] = useState(lastAsked);
   const [filter, setFilter] = useState<ChannelFilter>('all');
   const titleId = useSteadyId();
   const panelId = useSteadyId();
@@ -74,23 +76,26 @@ export function ChannelVideos({ onOpen, onPick = null }: { onOpen: (runId: strin
   }, [page, panelId, footId]);
 
   // the channel asked for (null: the one full automation watches), read again when it changes or on "Try again";
-  // whoever asks again empties what is shown first, so the effect only reads
+  // whoever asks again empties what is shown first, so the effect only reads. The reads go side by side: only the
+  // last ask's answer is taken, or a page of the channel left behind would land in the one chosen after it
   useEffect(() => {
     let live = true;
-    void channel.read({ accountId: asked, after: null }).then((answer) => {
-      if (!live) return;
+    void latest(() => channel.read({ accountId: asked, after: null })).then((answer) => {
+      if (!live || answer === null) return;
       if (answer.ok) setPage(answer.value);
       else setProblem(answer.key);
     });
     return () => {
       live = false;
     };
-  }, [channel, asked, turn]);
+  }, [channel, latest, asked, turn]);
 
   const loadMore = useCallback(async () => {
     if (!page?.cursor || loadingMore) return;
     setLoadingMore(true);
-    const answer = await channel.read({ accountId: page.accountId, after: page.cursor });
+    const answer = await latest(() => channel.read({ accountId: page.accountId, after: page.cursor }));
+    // another channel was chosen meanwhile, and what is shown is its own
+    if (answer === null) return;
     setLoadingMore(false);
     if (!answer.ok) {
       setProblem(answer.key);
@@ -100,7 +105,7 @@ export function ChannelVideos({ onOpen, onPick = null }: { onOpen: (runId: strin
     const known = new Set(page.videos.map((video) => video.id));
     owed.current = answer.value.videos.find((video) => !known.has(video.id))?.id ?? null;
     setPage((before) => (before ? { ...answer.value, videos: joinPages(before.videos, answer.value.videos) } : answer.value));
-  }, [channel, page, loadingMore]);
+  }, [channel, latest, page, loadingMore]);
 
   const shown = page?.channels.find((c) => c.id === page.accountId) ?? null;
   const counts = page ? filterCounts(page.videos, page.watchedSince) : { all: 0, new: 0, unmade: 0 };
@@ -146,6 +151,7 @@ export function ChannelVideos({ onOpen, onPick = null }: { onOpen: (runId: strin
                 setFilter('all');
                 setPage(null);
                 setProblem(null);
+                setLoadingMore(false);
                 setAsked(accountId);
               }}
               options={channelOptions(page.channels)}

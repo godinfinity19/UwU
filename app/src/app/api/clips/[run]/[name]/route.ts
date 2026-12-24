@@ -1,8 +1,12 @@
 import { isFailure, type Failure } from '@/lib/action-result'
-import { partOf, type BytePart } from '@/lib/net/byte-range'
+import { partOf, partOfStream } from '@/lib/net/byte-range'
+import { measured } from '@/lib/net/mp4-length'
+import { sized } from '@/lib/publishing/clip-bytes'
 import { askForClip, clipTypeOf, type ClipFile } from '@/lib/templates/content-repost/engine'
 
-import { session } from '@/app/(dashboard)/engines/access'
+import type { WorkflowRunRow } from '@/types/db'
+
+import { paced, pacedFiles, session } from '@/app/(dashboard)/engines/access'
 import { filesRunOf, findClipsRun, openDoor } from '@/app/(dashboard)/workflows/clips-access'
 
 /**
@@ -11,20 +15,26 @@ import { filesRunOf, findClipsRun, openDoor } from '@/app/(dashboard)/workflows/
  * and go on as a stream, never held here. Nothing the engine said of the file is passed on but its length: the
  * type is the one the name says, so an engine (an address someone typed) cannot have this origin serve a page.
  *
- * The one file held whole is a small copy. A player asks for a video in parts (`Range`), and one on an iPhone
- * plays nothing it cannot ask for that way; the engine's door hands out whole files only. A small copy is a few
- * megabytes, so the part is cut from it here; one the engine gave no length for (n8n 2.x gives none, ISSUES
- * BUG-30) is read whole first, up to `MAX_HELD_BYTES`, to learn it. The clip itself (60 MB and more) is never
- * held: whatever part of it is asked for, it is answered whole, as a stream.
+ * A small copy is the one file answered in parts. A player asks for a video in parts (`Range`), and one on an iPhone
+ * plays nothing it cannot ask for that way; the engine's door hands out whole files only, so the part is relayed out
+ * of the whole one. An answer in parts names the file's length, which n8n 2.x never gives (ISSUES BUG-30): it is
+ * learnt from the file's own first bytes (`measured`), so a clip begins to play without waiting for its end. The clip
+ * itself (60 MB and more) is answered whole, whatever part of it is asked for.
+ *
+ * What a gallery shows (a poster, a small copy) the person's own browser keeps for a day, so going back to a moment
+ * of a clip or to a gallery costs the engine nothing (W-202): each asking is a whole reading of the file at the
+ * engine. It is kept only under the address that names the run whose files these are (`?v=`, `clipFiles`), a run that
+ * has ended and whose files never change. No copy is kept anywhere of ours.
  */
 export const dynamic = 'force-dynamic'
 
 const NO_STORE = 'private, no-store'
+const KEPT_A_DAY = 'private, max-age=86400, immutable'
 
+/** The clip itself, as it is published and downloaded: every other file of a run is one its gallery shows. */
+const WHOLE_CLIP = /^clip-[1-9]\.mp4$/
 /** A clip's small copy, the one a page plays (`runs.py` `OUT_FILE`). */
 const SMALL_COPY = /-preview\.mp4$/
-/** The largest small copy held to cut a part from: ninety seconds at its ceiling of 1.3 Mbit/s is under 15 MB. */
-const MAX_HELD_BYTES = 20 * 1024 * 1024
 
 const answer = (status: number): Response => new Response(null, { status, headers: { 'Cache-Control': NO_STORE } })
 
@@ -36,131 +46,44 @@ function refusedWith(failure: Failure): number {
   return failure.key.startsWith('url.refused.') ? 502 : 404
 }
 
-/** The whole of a file of `length` bytes, read no further than that; null when it is not that length. */
-async function held(body: ReadableStream<Uint8Array>, length: number): Promise<Uint8Array | null> {
-  const bytes = new Uint8Array(length)
-  const reader = body.getReader()
-  let size = 0
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) return size === length ? bytes : null
-      if (size + value.byteLength > length) {
-        await reader.cancel().catch(() => undefined)
-        return null
-      }
-      bytes.set(value, size)
-      size += value.byteLength
-    }
-  } catch {
-    return null
-  }
+/**
+ * The validator of a file the browser may keep, or null for one it may not. Strong, since a browser joins the parts
+ * of a file it holds under no other kind (RFC 9110, 13.1.5): the run and the name say every byte.
+ */
+function keptUnder(files: Pick<WorkflowRunRow, 'id' | 'status'>, name: string, version: string | null): string | null {
+  const isNamed = version === files.id && files.status === 'succeeded'
+  return isNamed && !WHOLE_CLIP.test(name) ? `"${files.id}/${name}"` : null
 }
+
+/** Whether the browser's `If-None-Match` names `tag`, weakly compared as that header is (RFC 9110, 13.1.2). */
+const isHeld = (header: string | null, tag: string): boolean => (header ?? '').split(',').some((held) => held.trim().replace(/^W\//, '') === tag)
 
 /**
- * A small copy the engine gave no length for, read whole while it is no larger than `MAX_HELD_BYTES`, so its parts
- * can be answered. One that turns out larger goes on as one stream of what was read and what follows. Null when the
- * engine's stream failed.
+ * A clip's small copy, whole or in the one part asked for, so a player can ask for any part of it: relayed from the
+ * engine's stream as the player reads it, never held. One whose length nobody could say goes on whole.
  */
-async function readSmallCopy(
-  body: ReadableStream<Uint8Array>,
-): Promise<{ readonly bytes: Uint8Array } | { readonly rest: ReadableStream<Uint8Array> } | null> {
-  const reader = body.getReader()
-  const read: Uint8Array[] = []
-  let size = 0
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) return { bytes: joined(read, size) }
-      read.push(value)
-      size += value.byteLength
-      if (size > MAX_HELD_BYTES) return { rest: resumed(read, reader) }
-    }
-  } catch {
-    return null
+async function answerSmallCopy(file: ClipFile, range: string | null, headers: Headers): Promise<Response> {
+  const copy = file.length === null ? await measured(file.body) : file
+  if (!copy || copy.length === 0) return answer(502)
+  if (copy.length === null) return new Response(copy.body, { status: 200, headers })
+
+  const asked = partOf(range, copy.length)
+  if (asked === null) {
+    await copy.body.cancel().catch(() => undefined)
+    return new Response(null, { status: 416, headers: { 'Cache-Control': NO_STORE, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes */${copy.length}` } })
   }
-}
-
-/** Pieces of a file laid end to end, `size` bytes in all. */
-function joined(pieces: readonly Uint8Array[], size: number): Uint8Array {
-  const bytes = new Uint8Array(size)
-  let at = 0
-  for (const piece of pieces) {
-    bytes.set(piece, at)
-    at += piece.byteLength
-  }
-  return bytes
-}
-
-/** What was read of a stream, then the rest of it, as one stream; the source is let go of when this one is. */
-function resumed(read: Uint8Array[], reader: ReadableStreamDefaultReader<Uint8Array>): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const next = read.shift()
-      if (next) {
-        controller.enqueue(next)
-        return
-      }
-      const { done, value } = await reader.read()
-      if (done) controller.close()
-      else controller.enqueue(value)
-    },
-    cancel(reason) {
-      return reader.cancel(reason)
-    },
-  })
-}
-
-/** A part asked for past a file's end: 416, naming the file's length. */
-function pastTheEnd(length: number, headers: Headers): Response {
-  headers.set('Content-Range', `bytes */${length}`)
-  return new Response(null, { status: 416, headers })
-}
-
-/** A small copy held whole, answered whole or in the one part asked for, so a player can ask for any part of it. */
-function answerHeld(bytes: Uint8Array, part: BytePart | 'whole' | null, headers: Headers): Response {
+  const part = asked === 'whole' ? { start: 0, end: copy.length - 1 } : asked
+  const length = part.end - part.start + 1
   headers.set('Accept-Ranges', 'bytes')
-  if (part === 'whole') {
-    headers.set('Content-Length', String(bytes.byteLength))
-    return new Response(bytes, { status: 200, headers })
-  }
-  if (part === null) return pastTheEnd(bytes.byteLength, headers)
-  headers.set('Content-Range', `bytes ${part.start}-${part.end}/${bytes.byteLength}`)
-  headers.set('Content-Length', String(part.end - part.start + 1))
-  return new Response(bytes.subarray(part.start, part.end + 1), { status: 206, headers })
+  headers.set('Content-Length', String(length))
+  if (asked !== 'whole') headers.set('Content-Range', `bytes ${part.start}-${part.end}/${copy.length}`)
+  return new Response(sized({ body: partOfStream(copy.body, part), length }), { status: asked === 'whole' ? 200 : 206, headers })
 }
 
-/** A small copy the engine gave no length for (n8n 2.x gives none): learnt by reading it, then answered in parts. */
-async function answerUnsized(body: ReadableStream<Uint8Array>, range: string | null, headers: Headers): Promise<Response> {
-  const read = await readSmallCopy(body)
-  if (!read) return answer(502)
-  if ('rest' in read) return new Response(read.rest, { status: 200, headers })
-  return answerHeld(read.bytes, partOf(range, read.bytes.byteLength), headers)
-}
-
-/**
- * The file the engine handed over, answered: a small copy whole or in the part asked for (held, and read first when
- * the engine gave no length), anything else whole, as a stream, with the length the engine gave if it gave one.
- */
-async function answerFile(file: ClipFile, small: boolean, range: string | null, headers: Headers): Promise<Response> {
-  const { body, length } = file
-  if (small && length === null) return answerUnsized(body, range, headers)
-
-  // the engine gave a length: a small copy within the ceiling is answered in parts, anything else whole
-  const heldLength = small && length !== null && length <= MAX_HELD_BYTES ? length : null
-  const part = heldLength === null ? 'whole' : partOf(range, heldLength)
-  if (heldLength !== null) headers.set('Accept-Ranges', 'bytes')
-
-  if (heldLength === null || part === 'whole') {
-    if (length !== null) headers.set('Content-Length', String(length))
-    return new Response(body, { status: 200, headers })
-  }
-  if (part === null) {
-    await body.cancel().catch(() => undefined)
-    return pastTheEnd(heldLength, headers)
-  }
-  const bytes = await held(body, heldLength)
-  return bytes ? answerHeld(bytes, part, headers) : answer(502)
+/** Any other file of a run: whole, as a stream, with the length the engine gave if it gave one. */
+function answerWhole({ body, length }: ClipFile, headers: Headers): Response {
+  if (length !== null) headers.set('Content-Length', String(length))
+  return new Response(body, { status: 200, headers })
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ run: string; name: string }> }): Promise<Response> {
@@ -174,14 +97,22 @@ export async function GET(request: Request, { params }: { params: Promise<{ run:
   const found = await findClipsRun(s, run)
   if (isFailure(found)) return answer(refusedWith(found))
 
-  const opened = await openDoor(s, found.connection_id)
+  // a run whose hook lines were burned hands out its burned files, under the same names (ADR-141 #3, ADR-152)
+  const [files, opened] = await Promise.all([filesRunOf(s, found), openDoor(s, found.connection_id, WHOLE_CLIP.test(name) ? paced : pacedFiles)])
+  const asked = new URL(request.url).searchParams
+  const tag = keptUnder(files, name, asked.get('v'))
+  const keeping: Record<string, string> = tag ? { 'Cache-Control': KEPT_A_DAY, ETag: tag } : { 'Cache-Control': NO_STORE }
+  if (tag && isHeld(request.headers.get('if-none-match'), tag)) return new Response(null, { status: 304, headers: keeping })
+
   if (isFailure(opened)) return answer(refusedWith(opened))
 
-  // a run whose hook lines were burned hands out its burned files, under the same names (ADR-141 #3, ADR-152)
-  const clip = await askForClip(opened.door, await filesRunOf(s, found), name)
+  const clip = await askForClip(opened.door, files.engine_run_id, name)
   if (!clip.ok) return answer(clip.error.kind === 'rejected' && clip.error.status === 404 ? 404 : 502)
 
-  const headers = new Headers({ 'Content-Type': type, 'Cache-Control': NO_STORE })
-  if (new URL(request.url).searchParams.get('download') === '1') headers.set('Content-Disposition', `attachment; filename="${name}"`)
-  return answerFile(clip.value, SMALL_COPY.test(name), request.headers.get('range'), headers)
+  const headers = new Headers({ 'Content-Type': type, ...keeping })
+  if (asked.get('download') === '1') headers.set('Content-Disposition', `attachment; filename="${name}"`)
+  // a part of another file than the one the browser holds is no part of this one (RFC 9110, 13.1.5)
+  const heldTag = request.headers.get('if-range')
+  const range = heldTag === null || heldTag === tag ? request.headers.get('range') : null
+  return SMALL_COPY.test(name) ? answerSmallCopy(clip.value, range, headers) : answerWhole(clip.value, headers)
 }

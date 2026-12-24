@@ -3,9 +3,10 @@ import 'server-only';
 import { z } from 'zod';
 
 import { partsFailure, partsOf, release, type ClipBytes } from '@/lib/publishing/clip-bytes';
+import { askAfterLoss } from '@/lib/publishing/lost-answer';
 import { TIKTOK_PRIVACY_LEVELS, type TikTokPrivacy } from '@/lib/publishing/options/limits';
 import type { TikTokCreator } from '@/lib/publishing/options/types';
-import { platformFail, platformOk, type PlatformResult } from '@/lib/publishing/platform-error';
+import { platformFail, platformOk, saidNo, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformAnswer } from '@/lib/publishing/platform-http';
 import { oneLine } from '@/lib/text';
 
@@ -21,7 +22,8 @@ import { bearer, TIKTOK_API, tiktokCall, tiktokErrorOf } from './api';
  *   · `video/init` with the post's fields and `source=FILE_UPLOAD`, which answers a publish id and an upload address;
  *   · the bytes in chunks of 5 to 64 MB, in order, each a PUT with its `Content-Range`, the count rounded down so the
  *     last chunk takes the rest (up to 128 MB); 206 until the last, 201 once TikTok has every byte;
- *   · `status/fetch` until the post is complete or failed (moderation can take hours).
+ *   · `status/fetch` until the post is complete or failed (moderation can take hours), and once more, before that,
+ *     when the last chunk's answer was lost: TikTok may hold the whole clip, and post it (BUG-72).
  * Until TikTok has reviewed the app, a post can come only from a private account and is seen by its owner alone
  * (`unaudited_client_can_only_post_to_private_accounts`, ISSUES INF-23). The clip is held one chunk at a time.
  *
@@ -151,38 +153,48 @@ async function openUpload(token: string, url: string, body: Record<string, unkno
   return platformOk({ publishId: answer.value.publish_id, uploadUrl });
 }
 
-/** One chunk sent: its place in the file named in `Content-Range`. */
-async function sendChunk(uploadUrl: string, chunk: Uint8Array, offset: number, total: number): Promise<Response> {
-  return fetch(uploadUrl, {
-    method: 'PUT',
-    headers: { 'content-type': 'video/mp4', 'content-range': `bytes ${offset}-${offset + chunk.byteLength - 1}/${total}` },
-    body: chunk,
-    redirect: 'manual',
-    signal: AbortSignal.timeout(CHUNK_TIMEOUT_MS),
-  });
+/** One chunk sent, its place in the file named in `Content-Range`: 206 until the file's end, then 201 once TikTok has every byte. */
+async function sendChunk(uploadUrl: string, chunk: Uint8Array, offset: number, total: number): Promise<PlatformResult<void>> {
+  const end = offset + chunk.byteLength;
+  let res: Response;
+  try {
+    res = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: { 'content-type': 'video/mp4', 'content-range': `bytes ${offset}-${end - 1}/${total}` },
+      body: chunk,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(CHUNK_TIMEOUT_MS),
+    });
+  } catch (error) {
+    return platformFail(partsFailure(error));
+  }
+  const expected = end === total ? res.status === 201 || res.status === 200 : res.status === 206;
+  if (!expected) {
+    const answer = await platformAnswer(res, z.unknown(), tiktokErrorOf);
+    return answer.ok ? platformFail({ kind: 'malformed', detail: `TikTok answered a chunk with HTTP ${res.status}.` }) : answer;
+  }
+  await res.body?.cancel().catch(() => undefined);
+  return platformOk(undefined);
 }
 
-/** The clip's bytes to TikTok in the plan's chunks, read from the engine one chunk at a time. */
-async function uploadTikTokChunks(uploadUrl: string, clip: ClipBytes, plan: ChunkPlan): Promise<PlatformResult<void>> {
+/**
+ * The clip's bytes to TikTok in the plan's chunks, read from the engine one chunk at a time. The last chunk's answer
+ * can be lost after TikTok took it, so it is a failure only once TikTok, asked, does not hold the clip (`isHeld`).
+ */
+async function uploadTikTokChunks(uploadUrl: string, clip: ClipBytes, plan: ChunkPlan, isHeld: () => Promise<boolean>): Promise<PlatformResult<void>> {
   let offset = 0;
-  let index = 0;
   const parts = partsOf(clip, plan.sizes);
   try {
     for await (const chunk of parts) {
-      const res = await sendChunk(uploadUrl, chunk, offset, clip.length);
+      const sent = await sendChunk(uploadUrl, chunk, offset, clip.length);
       offset += chunk.byteLength;
-      const last = index === plan.sizes.length - 1;
-      index += 1;
-      const expected = last ? res.status === 201 || res.status === 200 : res.status === 206;
-      if (!expected) {
-        const answer = await platformAnswer(res, z.unknown(), tiktokErrorOf);
-        return answer.ok ? platformFail({ kind: 'malformed', detail: `TikTok answered a chunk with HTTP ${res.status}.` }) : answer;
-      }
-      await res.body?.cancel().catch(() => undefined);
+      if (sent.ok) continue;
+      const inDoubt = offset === clip.length && !saidNo(sent.error);
+      return inDoubt && (await isHeld()) ? platformOk(undefined) : sent;
     }
     return platformOk(undefined);
   } catch (error) {
-    // a clip shorter than it declared is the engine's fault; a send that failed is the network's
+    // a chunk that could not be read is the engine's: its stream failed, or ended before the length it declared
     return platformFail(partsFailure(error));
   } finally {
     // leaving the loop early (a refused chunk) lets the engine's read go now
@@ -190,10 +202,12 @@ async function uploadTikTokChunks(uploadUrl: string, clip: ClipBytes, plan: Chun
   }
 }
 
+/** A clip on its way to TikTok. `askWaitsMs`: how long TikTok is given before each ask about a lost answer (`ASK_WAITS_MS`); tests give none. */
+type Sending = { readonly token: string; readonly clip: ClipBytes; readonly askWaitsMs?: readonly number[] };
+
 /** A clip sent: the upload opened at `url` with the body its plan gives, then its bytes; the publish id to follow it by. */
 async function sendClip(
-  token: string,
-  clip: ClipBytes,
+  { token, clip, askWaitsMs }: Sending,
   url: string,
   bodyOf: (plan: ChunkPlan) => Record<string, unknown>,
 ): Promise<PlatformResult<{ readonly publishId: string }>> {
@@ -207,18 +221,19 @@ async function sendClip(
     await release(clip);
     return started;
   }
-  const sent = await uploadTikTokChunks(started.value.uploadUrl, clip, plan);
-  return sent.ok ? platformOk({ publishId: started.value.publishId }) : sent;
+  const { publishId, uploadUrl } = started.value;
+  const sent = await uploadTikTokChunks(uploadUrl, clip, plan, () => holdsClip(publishId, token, clip.length, askWaitsMs));
+  return sent.ok ? platformOk({ publishId }) : sent;
 }
 
 /** A clip posted: the post opened with its fields, then its bytes; the publish id to follow it by. */
-export async function postTikTokClip(input: { readonly token: string; readonly fields: TikTokPostFields; readonly clip: ClipBytes }): Promise<PlatformResult<{ readonly publishId: string }>> {
-  return sendClip(input.token, input.clip, DIRECT_POST_INIT, (plan) => tiktokPostBody(input.fields, plan));
+export async function postTikTokClip(input: Sending & { readonly fields: TikTokPostFields }): Promise<PlatformResult<{ readonly publishId: string }>> {
+  return sendClip(input, DIRECT_POST_INIT, (plan) => tiktokPostBody(input.fields, plan));
 }
 
 /** A clip sent to the creator's inbox as a draft: the file alone, then its bytes; the publish id to follow it by. */
-export async function sendTikTokDraft(input: { readonly token: string; readonly clip: ClipBytes }): Promise<PlatformResult<{ readonly publishId: string }>> {
-  return sendClip(input.token, input.clip, INBOX_INIT, tiktokDraftBody);
+export async function sendTikTokDraft(input: Sending): Promise<PlatformResult<{ readonly publishId: string }>> {
+  return sendClip(input, INBOX_INIT, tiktokDraftBody);
 }
 
 const statusAnswer = z.object({
@@ -226,6 +241,8 @@ const statusAnswer = z.object({
   fail_reason: z.string().max(200).optional(),
   // ids are kept only as text: a post id is longer than a JavaScript number holds exactly
   publicaly_available_post_id: z.array(z.union([z.string().max(64), z.number()])).max(10).optional(),
+  // what TikTok counts of a file it is being sent; one it writes another way counts as none, never as no answer
+  uploaded_bytes: z.number().int().nonnegative().optional().catch(undefined),
 });
 
 /** Where a post stands: still being processed, a draft in the creator's inbox, up, or refused. */
@@ -243,11 +260,30 @@ export function tiktokStateOf(answer: z.infer<typeof statusAnswer>): TikTokProgr
   return { state: 'processing', postId: null, reason: null };
 }
 
+/** A post's status as TikTok gives it. */
+async function readStatus(publishId: string, token: string): Promise<PlatformResult<z.infer<typeof statusAnswer>>> {
+  if (!PUBLISH_ID.test(publishId)) return platformFail({ kind: 'malformed', detail: 'A publish id was not one.' });
+  return tiktokCall({ url: `${TIKTOK_API}/v2/post/publish/status/fetch/`, method: 'POST', headers: bearer(token), json: { publish_id: publishId } }, statusAnswer);
+}
+
 /** Where one post stands on TikTok now. */
 export async function tiktokProgress(publishId: string, token: string): Promise<PlatformResult<TikTokProgress>> {
-  if (!PUBLISH_ID.test(publishId)) return platformFail({ kind: 'malformed', detail: 'A publish id was not one.' });
-  const answer = await tiktokCall({ url: `${TIKTOK_API}/v2/post/publish/status/fetch/`, method: 'POST', headers: bearer(token), json: { publish_id: publishId } }, statusAnswer);
+  const answer = await readStatus(publishId, token);
   return answer.ok ? platformOk(tiktokStateOf(answer.value)) : answer;
+}
+
+/**
+ * Whether TikTok holds the whole clip of a post it gave no answer about: the post is past its upload, or TikTok counts
+ * every byte. One TikTok has refused by then is held too: its status says why at the next ask, as for any post.
+ */
+async function holdsClip(publishId: string, token: string, total: number, waitsMs?: readonly number[]): Promise<boolean> {
+  const held = await askAfterLoss(async () => {
+    const answer = await readStatus(publishId, token);
+    if (!answer.ok) return null;
+    const { status, uploaded_bytes: counted = 0 } = answer.value;
+    return status !== 'PROCESSING_UPLOAD' || counted >= total ? true : null;
+  }, waitsMs);
+  return held !== null;
 }
 
 /** A post's address on TikTok, when its account's name and the post's id are known. */

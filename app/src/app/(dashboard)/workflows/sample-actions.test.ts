@@ -68,7 +68,7 @@ describe('readSample', () => {
   });
 
   it('still shows the sample when the lists cannot be read, and says so in the log', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const logged = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     state.db.failures.channel_videos = { code: '57014', message: 'canceling statement due to statement timeout' };
     expect(await readSample(INSTALL)).toMatchObject({ ok: true, value: { title: 'sample.mp4', picture: null } });
     expect(logged).toHaveBeenCalledTimes(1);

@@ -16,8 +16,10 @@ const KEY = new Uint8Array(32).fill(5)
 
 const state = vi.hoisted(() => ({
   active: (): Promise<unknown> => Promise.reject(new Error('unauthenticated')),
+  told: [] as unknown[][],
 }))
 
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }))
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => ({}) }))
 vi.mock('@/lib/org/active', () => ({ getActiveOrg: () => state.active() }))
 
@@ -34,6 +36,7 @@ const ask = (query = ''): Promise<Response> => GET(new Request(`https://dashboar
 describe('GET /api/live/ticket', () => {
   beforeEach(() => {
     vi.stubEnv('TOKEN_ENCRYPTION_KEY', Buffer.from(KEY).toString('base64'))
+    state.told = []
     signedIn()
   })
   afterEach(() => {
@@ -68,14 +71,15 @@ describe('GET /api/live/ticket', () => {
     state.active = () => Promise.reject(new Error('unauthenticated'))
 
     expect((await ask()).status).toBe(401)
+    expect(state.told).toEqual([])
   })
 
-  it('answers 503 when the memberships cannot be read, and logs why', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    state.active = () => Promise.reject(new Error('database unreachable'))
+  it('answers 503 when the memberships cannot be read, and tells why', async () => {
+    const broke = new Error('database unreachable')
+    state.active = () => Promise.reject(broke)
 
     expect((await ask()).status).toBe(503)
-    expect(logged).toHaveBeenCalled()
+    expect(state.told).toEqual([['live.ticket', expect.any(String), 'error', {}, { cause: broke }]])
   })
 
   it('is never cached', async () => {

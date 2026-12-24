@@ -11,7 +11,7 @@ const ADMIN_ID = '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f'
 const OWNER_OF_AN_ORG = '00000000-0000-4000-8000-000000000001'
 const NOT_FOUND = new Error('not found')
 
-const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase }))
+const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase, reviews: vi.fn(), stops: vi.fn() }))
 
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
 vi.mock('@/lib/locale-server', () => ({ readLocale: async () => 'en' }))
@@ -21,10 +21,17 @@ vi.mock('next/navigation', () => ({
   },
 }))
 
+vi.mock('@/lib/ops/review', () => ({ reviewsWaiting: state.reviews, STARTS_MAX: 500 }))
+vi.mock('@/lib/ops/stops', () => ({ stopsWaiting: state.stops }))
+
 const { default: PlatformPage } = await import('./page')
 
 beforeEach(() => {
   state.db = fakeDatabase()
+  state.reviews.mockReset()
+  state.reviews.mockResolvedValue([])
+  state.stops.mockReset()
+  state.stops.mockResolvedValue([])
   vi.stubEnv('PLATFORM_ADMIN_USER_IDS', ADMIN_ID)
 })
 afterEach(() => {
@@ -46,5 +53,30 @@ describe('the platform page', () => {
     state.db.user = { id: ADMIN_ID }
     const page = await PlatformPage()
     expect(page.props).toMatchObject({ copy: { title: 'Platform' } })
+  })
+
+  it('reads the servers that wait only while servers are handed over at all, and only for an administrator', async () => {
+    state.db.user = { id: ADMIN_ID }
+    expect((await PlatformPage()).props).toMatchObject({ reviews: null, stops: null })
+    expect(state.reviews).not.toHaveBeenCalled()
+    expect(state.stops).not.toHaveBeenCalled()
+    vi.stubEnv('OPS_START_FENCE', '1')
+    expect((await PlatformPage()).props).toMatchObject({ reviews: [], stops: [] })
+    state.db.user = { id: OWNER_OF_AN_ORG }
+    state.reviews.mockClear()
+    state.stops.mockClear()
+    await expect(PlatformPage()).rejects.toBe(NOT_FOUND)
+    expect(state.reviews).not.toHaveBeenCalled()
+    expect(state.stops).not.toHaveBeenCalled()
+  })
+
+  it('opens with a sentence in the place of what it could not read, and the other card and tools beside it', async () => {
+    state.db.user = { id: ADMIN_ID }
+    vi.stubEnv('OPS_START_FENCE', '1')
+    const unread = { unread: expect.stringMatching(/could not be read/) }
+    state.reviews.mockResolvedValueOnce({ ok: false, key: 'err.unexpected' })
+    expect((await PlatformPage()).props).toMatchObject({ reviews: unread, stops: [] })
+    state.stops.mockResolvedValueOnce({ ok: false, key: 'err.unexpected' })
+    expect((await PlatformPage()).props).toMatchObject({ reviews: [], stops: unread })
   })
 })

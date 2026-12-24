@@ -1,0 +1,156 @@
+//! The program that keeps this host in and its releases applied (ADR-206): it brings its token until the product lets it
+//! in, then asks every few minutes for its newest release, applies it and says how it ended, and ends when the product
+//! says no. One ask a turn, whatever it is about.
+//!
+//! It keeps nothing of its own between two starts: what it applied is in the journal on the disk. The product answers
+//! `held` to the key it let in whatever became of the token since, so a program that starts again brings the token
+//! again and hears the same; and it offers a release until it was told how it ended, so a report that was lost is made
+//! again from the journal.
+
+use std::io::{self, Write};
+
+use crate::ask::{Answer, Ask, Ended, Envelope};
+use crate::home::{Home, Host};
+use crate::log::Log;
+use crate::prepared::Prepared;
+use crate::product::{Product, Unheard};
+use crate::release::{Generation, Sequence};
+use crate::updates::{Settled, Updates};
+
+/// The longest wait between two asks, in or not. A thousand servers ask about eleven million times a month.
+const STEADY_MS: u64 = 300_000;
+/// After the first ask that settled nothing, doubling with each one after it.
+const FIRST_WAIT_MS: u64 = 5_000;
+/// Between an ask and the one its answer calls for.
+const AT_ONCE_MS: u64 = 0;
+
+/// What a turn came to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    /// Ask again after this.
+    Again { wait_ms: u64 },
+    /// The host is not its server's agent, or no longer is: it asks nothing more.
+    TurnedAway,
+}
+
+/// The agent with its product, its machine and its log: `turn` until turned away, waiting as long as each turn says.
+pub struct Program<P, H, W> {
+    prepared: Prepared,
+    product: P,
+    updates: Updates<H>,
+    log: Log<W>,
+    /// The generation the host was last heard to be in under.
+    held: Option<Generation>,
+    /// How a release ended, until the product heard it.
+    untold: Option<(Sequence, Ended)>,
+    /// What was last said of a release: a release refused at every ask is said once.
+    said: Settled,
+    /// Asks in a row that settled nothing.
+    unsettled: u32,
+}
+
+impl<P: Product, H: Host, W: Write> Program<P, H, W> {
+    pub fn new(prepared: Prepared, product: P, home: Home, host: H, out: W) -> Self {
+        Program {
+            prepared,
+            product,
+            updates: Updates { home, host },
+            log: Log::new(out),
+            held: None,
+            untold: None,
+            said: Settled::Nothing,
+            unsettled: 0,
+        }
+    }
+
+    /// One ask, what it leads this host to do, and what is said of it. An error is a line that could not be written.
+    pub fn turn(&mut self, clock: impl Fn() -> u64) -> io::Result<Turn> {
+        let heard = self.product.ask(next_ask(&self.prepared, self.held, self.untold));
+        let now = clock();
+        let longest = match heard {
+            Ok(Answer::Held(generation)) => self.is_in(now, generation, None)?,
+            Ok(Answer::Release(generation, offered)) => self.is_in(now, generation, Some(offered))?,
+            Ok(Answer::Refused) => {
+                self.log.turned_away(now)?;
+                return Ok(Turn::TurnedAway);
+            }
+            Ok(Answer::Later) => {
+                self.log.later(now)?;
+                self.settled_nothing()
+            }
+            Err(why) => self.unheard(now, why)?,
+        };
+        Ok(Turn::Again {
+            wait_ms: drawn_from_upper_half(longest, now),
+        })
+    }
+
+    /// The host is in under `generation`: what that asks of its releases, and the longest wait after it.
+    fn is_in(&mut self, now: u64, generation: Generation, offered: Option<Envelope>) -> io::Result<u64> {
+        let was_let_in_now = self.held.is_none();
+        if self.held != Some(generation) || self.unsettled > 0 {
+            self.log.held(now, generation)?;
+        }
+        self.held = Some(generation);
+        // the product heard how the last one ended, and a newer one waits for its next ask
+        if self.untold.take().is_some() {
+            return Ok(self.settled());
+        }
+        let Some(signer) = &self.prepared.signer else {
+            if was_let_in_now {
+                self.log.no_signer(now)?;
+            }
+            return Ok(self.settled());
+        };
+        let settled = self.updates.settle(signer, &self.prepared.server, generation, offered);
+        if settled != self.said {
+            self.log.settled(now, settled)?;
+            self.said = settled;
+        }
+        Ok(match settled {
+            Settled::Ended(release, ended) => {
+                self.untold = Some((release, ended));
+                AT_ONCE_MS
+            }
+            Settled::Halted(_) => self.settled_nothing(),
+            // it has not asked for a release yet
+            Settled::Nothing if was_let_in_now => AT_ONCE_MS,
+            Settled::Nothing | Settled::Refused(_) => self.settled(),
+        })
+    }
+
+    fn unheard(&mut self, now: u64, why: Unheard) -> io::Result<u64> {
+        self.log.unheard(now, why)?;
+        Ok(self.settled_nothing())
+    }
+
+    fn settled(&mut self) -> u64 {
+        self.unsettled = 0;
+        STEADY_MS
+    }
+
+    /// The longest wait after one more ask that settled nothing.
+    fn settled_nothing(&mut self) -> u64 {
+        let doubled = 2u64.saturating_pow(self.unsettled);
+        self.unsettled = self.unsettled.saturating_add(1);
+        FIRST_WAIT_MS.saturating_mul(doubled).min(STEADY_MS)
+    }
+}
+
+fn next_ask(prepared: &Prepared, held: Option<Generation>, untold: Option<(Sequence, Ended)>) -> Ask<'_> {
+    match (held, untold) {
+        (None, _) => Ask::Enroll {
+            server: &prepared.server,
+            token: &prepared.token,
+        },
+        (Some(_), Some((release, ended))) => Ask::Report { release, ended },
+        (Some(_), None) if prepared.signer.is_some() => Ask::Newest,
+        (Some(_), None) => Ask::Standing,
+    }
+}
+
+/// Between half of `longest` and all of it, by the millisecond the answer came in: hosts the product turned back
+/// together, as after it was down, do not come back together.
+fn drawn_from_upper_half(longest: u64, now: u64) -> u64 {
+    longest - now % (longest / 2 + 1)
+}

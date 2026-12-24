@@ -8,7 +8,7 @@ import { snapchatOptionsSchema } from '../options/schema';
 import type { SnapchatOptions } from '../options/types';
 import { settlePublication } from '../publications';
 
-import { iso, keptUnder, openClip, refused, restedFor, unread } from './shared';
+import { iso, keptUnder, openClip, refused, refusedInProcessing, restedFor, unread } from './shared';
 import type { AdvanceStep, Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
@@ -61,8 +61,7 @@ async function advanceSpotlight({ orgId, account, item, now }: AdvanceStep): Pro
   if (state.value === 'live') {
     await settlePublication(orgId, item.id, { status: 'published', published_at: iso(now) });
   } else if (state.value === 'rejected') {
-    console.error(`[publishing] Snapchat rejected Spotlight ${spotlightId} in its review`);
-    await settlePublication(orgId, item.id, { status: 'failed', error: 'pub.err.rejected' });
+    await refusedInProcessing({ orgId, account, item }, `Snapchat rejected Spotlight ${spotlightId} in its review`);
   }
 }
 

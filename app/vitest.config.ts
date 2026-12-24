@@ -27,5 +27,10 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    // an SQL suite applies every migration to a database of its own before its first test: about four seconds alone
+    // for 45 of them, and past Vitest's ten when every core is busy
+    hookTimeout: 30_000,
+    // a test that parses every source file takes two to four seconds alone, and past Vitest's five beside others
+    testTimeout: 30_000,
   },
 })

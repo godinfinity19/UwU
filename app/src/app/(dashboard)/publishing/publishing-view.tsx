@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState, useTransition, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
@@ -14,6 +14,7 @@ import { leavingFrom, leavingWords, type Leaving } from '@/lib/publishing/leavin
 import { PLATFORM_ORDER, PLATFORM_REGISTRY, shownAccountName, standingOf, type PlatformStanding, type SocialPlatformId } from '@/lib/publishing/platforms';
 import type { SignInOutcome, SignInPlatform } from '@/lib/publishing/sign-in';
 import { useSteadyId } from '@/lib/steady-id';
+import { useWork } from '@/lib/use-work';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { Button } from '@/components/ui/Button';
@@ -246,7 +247,7 @@ function useAnswer(): (res: ActionResult) => void {
 function useConnect(app: ConnectApp | null): { readonly connect: () => void; readonly pending: boolean } {
   const t = useT();
   const { toast } = useWorkspace();
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
   const connect = () => {
     if (!app) return;
     start(async () => {
@@ -386,7 +387,7 @@ function ChoiceCard({ pages }: { pages: readonly ShownPage[] }) {
   const t = useT();
   const answer = useAnswer();
   const mayManage = can(useRole(), 'publishing.manage');
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
   const [busy, setBusy] = useState<string | null>(null);
 
   const choose = (id: string) => {
@@ -611,8 +612,8 @@ function AccountRow({ account, pageName }: { account: ShownAccount; pageName: st
   const mayManage = can(useRole(), 'publishing.manage');
   const [asking, setAsking] = useState(false);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
-  const [reading, startReading] = useTransition();
-  const [pending, start] = useTransition();
+  const [reading, startReading] = useWork();
+  const [pending, start] = useWork();
   const shownName = shownAccountName(account);
 
   const ask = () =>

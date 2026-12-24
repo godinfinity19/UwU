@@ -5,16 +5,16 @@ import type { MessageKey } from '@/lib/messages';
 import { readYouTubeLists, type YouTubeLists } from '@/lib/youtube/lists';
 import { setYouTubeThumbnail, uploadYouTubeVideo, youtubeLink, youtubeProgress, type YouTubeVideoFields } from '@/lib/youtube/videos';
 
-import { markExpired, type ReachableAccount } from '../accounts';
+import type { ReachableAccount } from '../accounts';
 import { imageTypeOf } from '../images';
 import { dropKeptCover, readKeptCover } from '../kept-covers';
 import { withHashtags } from '../options/compose';
 import { youtubeOptionsSchema } from '../options/schema';
 import type { YouTubeOptions } from '../options/types';
-import { platformErrorKey, platformLogLine, type PlatformError } from '../platform-error';
+import { platformLogLine } from '../platform-error';
 import { settlePublication } from '../publications';
 
-import { ended, iso, keptUnder, ONCE_A_MINUTE_MS, openClip, optionalCover, refused, restedFor, unread } from './shared';
+import { ended, factsUnread, iso, keptUnder, ONCE_A_MINUTE_MS, openClip, optionalCover, refused, refusedInProcessing, restedFor, tellCoverLost, unread } from './shared';
 import type { AdvanceStep, Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
@@ -53,25 +53,26 @@ const fieldsOf = (options: YouTubeOptions): YouTubeVideoFields => ({
 async function upload({ orgId, account, clip, publicationId, settle }: SendStep, options: YouTubeOptions): Promise<PublishOutcome> {
   const bytes = await openClip(clip);
   if (!bytes) return ended(orgId, publicationId, settle('failed', 'pub.err.clip'));
-  const sent = await uploadYouTubeVideo({ token: account.token, clip: bytes, fields: fieldsOf(options) });
+  const sent = await uploadYouTubeVideo({ token: account.token, clip: bytes, reopen: () => openClip(clip), fields: fieldsOf(options) });
   if (!sent.ok) return ended(orgId, publicationId, refused(orgId, account, sent.error, settle));
   return settle('processing', null, { external_id: sent.value.videoId });
 }
 
 /**
  * The cover kept for a processed video, set as its thumbnail (ADR-151). A thumbnail YouTube would not take leaves the
- * frame YouTube chose, never the video unpublished: the log says why, and the cover is let go either way.
+ * frame YouTube chose, never the video unpublished: that is told, and the cover is let go either way.
  */
-async function setKeptThumbnail(orgId: string, publicationId: string, videoId: string, token: string): Promise<void> {
-  const cover = await readKeptCover(orgId, publicationId);
+async function setKeptThumbnail({ orgId, account, item }: AdvanceStep, videoId: string): Promise<void> {
+  const cover = await readKeptCover(orgId, item.id);
   const type = cover ? imageTypeOf(cover) : null;
   if (!cover || !type) return;
-  const set = await setYouTubeThumbnail(videoId, token, cover, type);
-  if (!set.ok) console.error(`[publishing] YouTube did not take the thumbnail of video ${videoId}: ${platformLogLine(set.error)}`);
+  const set = await setYouTubeThumbnail(videoId, account.token, cover, type);
+  if (!set.ok) tellCoverLost(account, set.error.kind, `YouTube did not take the thumbnail of video ${videoId}: ${platformLogLine(set.error)}`);
 }
 
 /** A video on YouTube: written up once it is published, failed when YouTube kept none. */
-async function advanceVideo({ orgId, account, item, now }: AdvanceStep): Promise<void> {
+async function advanceVideo(step: AdvanceStep): Promise<void> {
+  const { orgId, account, item, now } = step;
   const videoId = item.external_id;
   if (!videoId) return;
   const progress = await youtubeProgress(videoId, account.token);
@@ -79,23 +80,13 @@ async function advanceVideo({ orgId, account, item, now }: AdvanceStep): Promise
   const { state, reason } = progress.value;
   if (state === 'published') {
     // YouTube takes a Short's thumbnail once the video is processed: now, and before the row says it is up
-    await setKeptThumbnail(orgId, item.id, videoId, account.token);
+    await setKeptThumbnail(step, videoId);
     await settlePublication(orgId, item.id, { status: 'published', permalink: youtubeLink(videoId), published_at: iso(now) });
     await dropKeptCover(orgId, item.id);
   } else if (state === 'failed') {
-    // YouTube's own words go to the server's log; the page reads ours (ADR-108)
-    console.error(`[publishing] YouTube did not keep video ${videoId}: ${reason ?? 'it gave no reason'}`);
-    await settlePublication(orgId, item.id, { status: 'failed', error: 'pub.err.rejected' });
+    await refusedInProcessing({ orgId, account, item }, `YouTube did not keep video ${videoId}: ${reason ?? 'it gave no reason'}`);
     await dropKeptCover(orgId, item.id);
   }
-}
-
-/** What YouTube offers a video of an account: the categories it can be put in, and the languages its words can be in. */
-/** Our word for why YouTube's lists could not be read; YouTube's own goes to the server's log, and an ended sign-in marks the account. */
-async function unreadChoices(orgId: string, account: ReachableAccount, error: PlatformError): Promise<MessageKey> {
-  if (error.kind === 'expired') await markExpired(orgId, account.id, error.detail);
-  else console.error(`[publishing] what YouTube offers an account could not be read: ${platformLogLine(error)}`);
-  return platformErrorKey(error);
 }
 
 /**
@@ -106,7 +97,7 @@ async function unreadChoices(orgId: string, account: ReachableAccount, error: Pl
  */
 export async function choicesOf(orgId: string, account: ReachableAccount, language: Locale): Promise<YouTubeLists | MessageKey> {
   const lists = await readYouTubeLists(account.token, language);
-  return lists.ok ? lists.value : unreadChoices(orgId, account, lists.error);
+  return lists.ok ? lists.value : factsUnread(orgId, account, lists.error, 'what YouTube offers a video');
 }
 
 /** What a video is sent with: its description is the words the publication keeps, and its thumbnail a kept cover. */

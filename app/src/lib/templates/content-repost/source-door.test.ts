@@ -74,6 +74,17 @@ describe('the engine’s doors for a run’s own file (ADR-173)', () => {
     }
   });
 
+  it('sends a stretch again when its connection drops: the same stretch twice is written once', async () => {
+    let sent = 0;
+    respond(() => {
+      sent += 1;
+      if (sent === 1) throw new TypeError('fetch failed');
+      return json({ received: 4, total: 10, complete: false });
+    });
+    expect(await sendStretch(door, '1385', 0, 10, new Uint8Array([1, 2, 3, 4]))).toEqual({ ok: true, value: { received: 4, total: 10, complete: false } });
+    expect(sent).toBe(2);
+  });
+
   it('says the refusal by its status: the run goes on from what came in after a 409', async () => {
     respond(() => json({ error: 'out-of-order' }, 409));
     expect(await sendStretch(door, '1385', 0, 10, new Uint8Array(4))).toMatchObject({ ok: false, error: { kind: 'rejected', status: 409 } });

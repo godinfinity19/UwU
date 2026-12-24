@@ -4,7 +4,8 @@ import { z } from 'zod';
 
 import { fail, isFailure, ok, readFailed, type ActionResult, type Failure } from '@/lib/action-result';
 import { walkVideos } from '@/lib/automation/find-video';
-import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
+import { withinAllowance } from '@/lib/guardrails/org-allowance';
+import type { RateLimitPolicy } from '@/lib/guardrails/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isDoorOpenFor } from '@/lib/templates/content-repost/door-trials';
 import type { VideoChoices, WalkAnswer } from '@/lib/templates/content-repost/find';
@@ -21,7 +22,7 @@ import { startFromVideo } from './clips-actions';
  * themselves whether the way is open for the workspace, whatever the page drew.
  */
 
-/** How many steps of a walk one organisation may ask in five minutes, in this isolate (approximate). */
+/** How many steps of a walk one organisation may ask in five minutes. */
 const WALK_ALLOWANCE: RateLimitPolicy = { limit: 120, windowMs: 5 * 60_000 };
 
 const walkCursor = z.object({ channel: z.number().int().min(0).max(50), after: z.string().max(80).nullable() });
@@ -41,7 +42,7 @@ export async function walkChannels(cursor: unknown): Promise<ActionResult<WalkAn
 
   const s = await openSession();
   if (isFailure(s)) return s;
-  if (!(await withinLimits(`takeout-walk:${s.orgId}`, WALK_ALLOWANCE, undefined))) return fail('eng.err.tooMany');
+  if (!(await withinAllowance(s.orgId, 'takeout-walk', WALK_ALLOWANCE))) return fail('eng.err.tooMany');
 
   const answer = await walkVideos(s.orgId, from.data, Date.now());
   return isFailure(answer) ? answer : ok(answer);

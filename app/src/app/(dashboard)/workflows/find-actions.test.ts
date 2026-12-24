@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
 import type { MemberRole } from '@/lib/org/types';
+import { fakeRooms } from '@/test/fake-rooms';
 import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabase';
 
 /**
@@ -18,8 +19,15 @@ const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
   role: 'owner' as MemberRole,
   find: vi.fn(),
+  env: null as Readonly<Record<string, unknown>> | null,
 }));
 
+vi.mock('@opennextjs/cloudflare', () => ({
+  getCloudflareContext: () => {
+    if (!state.env) throw new Error('not running on a Worker');
+    return { env: state.env };
+  },
+}));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }));
 vi.mock('@/lib/org/active', () => ({ getActiveOrg: async () => ({ orgId: ORG, role: state.role }) }));
 vi.mock('@/lib/automation/find-video', () => ({ findVideo: state.find }));
@@ -34,6 +42,7 @@ const FOUND = { state: 'found', video: MATCH } as const;
 beforeEach(() => {
   state.db = fakeDatabase();
   state.role = 'owner';
+  state.env = null;
   state.find.mockReset().mockResolvedValue(FOUND);
   _clearRateLimits();
 });
@@ -82,6 +91,16 @@ describe('findOwnVideo', () => {
     for (let request = 0; request < 120; request += 1) await findOwnVideo(FILE, null);
     expect(await findOwnVideo(FILE, null)).toEqual({ ok: false, key: 'eng.err.tooMany' });
     expect(state.find).toHaveBeenCalledTimes(120);
+  });
+
+  it('counts them once for the organisation, whichever isolate each request reaches', async () => {
+    state.env = { LIVE_ROOM: fakeRooms().binding };
+    for (let request = 0; request < 120; request += 1) {
+      _clearRateLimits();
+      await findOwnVideo(FILE, null);
+    }
+    _clearRateLimits();
+    expect(await findOwnVideo(FILE, null)).toEqual({ ok: false, key: 'eng.err.tooMany' });
   });
 
   it('answers the search’s own refusal as it is', async () => {

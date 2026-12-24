@@ -1,12 +1,13 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState, useTransition, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
 import type { Failure } from '@/lib/action-result';
 import { can } from '@/lib/org/types';
 import { useRole } from '@/lib/org/role-context';
 import { useT } from '@/lib/prefs';
 import { isolate } from '@/lib/text';
+import { useWork } from '@/lib/use-work';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -49,7 +50,7 @@ export function SetUpControl({ again = false, onSetUp }: { again?: boolean; onSe
   const { connectionId, label } = useTarget();
   const mayManage = can(useRole(), 'engines.manage');
   const { toast, retry } = useWorkspace();
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
   const [refusal, setRefusal] = useState<Failure | null>(null);
 
   if (!mayManage) {

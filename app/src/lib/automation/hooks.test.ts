@@ -6,8 +6,11 @@ const state = vi.hoisted(() => ({
   model: { name: 'writer' } as unknown,
   write: vi.fn(),
   clip: vi.fn(),
+  /** what the error tracker was told, each as where, line, level and tags */
+  told: [] as unknown[][],
 }));
 
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
 vi.mock('@/lib/editor/router', () => ({ editorFor: async () => state.model }));
 vi.mock('@/lib/editor/story-hook', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/editor/story-hook')>()),
@@ -109,8 +112,8 @@ describe('writeLinesFor', () => {
     expect(state.write).not.toHaveBeenCalled();
   });
 
-  it('waits once for a busy writer, then gives the plain line; any other refusal gives it at once', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('waits once for a busy writer, then gives the plain line; any other refusal gives it at once, and each is told', async () => {
+    state.told = [];
     const time = clock();
     state.write
       .mockResolvedValueOnce({ ok: false, error: { kind: 'limit', detail: 'busy' } })
@@ -120,7 +123,10 @@ describe('writeLinesFor', () => {
     expect(out.lines.map((line) => line.hook)).toEqual(['', '']);
     expect(time.wait.mock.calls).toEqual([[WRITER_BUSY_WAIT_MS]]);
     expect(state.write).toHaveBeenCalledTimes(3);
-    log.mockRestore();
+    expect(state.told).toEqual([
+      ['writer.refused', expect.stringContaining('limit: busy'), 'warning', { kind: 'limit' }],
+      ['writer.refused', expect.stringContaining('unauthorized: bad key'), 'error', { kind: 'unauthorized' }],
+    ]);
   });
 
   it('stops writing at its budget: the stories left take the plain line', async () => {

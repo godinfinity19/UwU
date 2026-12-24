@@ -1658,7 +1658,9 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* none, not a short one: a transition on every element hands an inherited `visibility` down one level a frame, so
+       a window that came back took a frame for each level, and focus given on the way was lost (`BUG-75`) */
+    transition-duration: 0s !important;
   }
 }
 

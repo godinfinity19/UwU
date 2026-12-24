@@ -19,14 +19,14 @@ export async function clipAddress(
 ): Promise<string | null> {
   const origin = dashboardUrl().replace(/\/+$/, '');
   if (!origin) {
-    console.error('[publishing] no clip address was made: this deployment names no dashboard address');
+    console.warn('[publishing] no clip address was made: this deployment names no dashboard address');
     return null;
   }
   try {
     const ticket = await mintClipTicket(new Uint8Array(getEncryptionKey()), subject, now);
     return `${origin}${CLIP_FETCH_PATH}/clip-${subject.n}.mp4?t=${ticket}`;
   } catch (error) {
-    console.error(`[publishing] no clip address was made: ${error instanceof Error ? oneLine(error.message) : 'the ticket was not signed'}`);
+    console.warn(`[publishing] no clip address was made: ${error instanceof Error ? oneLine(error.message) : 'the ticket was not signed'}`);
     return null;
   }
 }

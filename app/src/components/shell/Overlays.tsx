@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
+import { keepTyped } from '@/lib/keep-typed';
 import { inviteMember } from '@/lib/org/actions';
 import { can, canInviteAs, MEMBER_ROLES, type MemberRole } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
@@ -67,7 +68,7 @@ function InviteDialog({ role, onClose }: { role: MemberRole; onClose: () => void
   return (
     <Modal open onClose={onClose} title={t('action.invite')} width={460}>
       {allowed ? (
-        <form action={submit} className="flex flex-col gap-4">
+        <form ref={keepTyped} action={submit} className="flex flex-col gap-4">
           <Field label={t('team.email')}>
             <input name="email" type="email" required autoComplete="off" className={inputClass} />
           </Field>

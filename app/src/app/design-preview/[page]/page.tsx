@@ -16,6 +16,7 @@ import type { UploadsInitial } from '@/app/(dashboard)/workflows/upload/upload-p
 
 import type { PreviewField } from './clips-preview';
 import { isPreviewPage } from './pages';
+import { previewErasure, previewReviews, previewStops } from './platform-preview';
 import { PreviewPageBody } from './preview-pages';
 import type { PreviewPull } from './takeout-preview';
 
@@ -101,7 +102,10 @@ function lastScreenAt(last: Last): { run: WorkflowRun; uploads: UploadsInitial }
  *     `&last=uploading|stopped|needsfile|unreachable|processing|sample` the last screen of a run made from a file,
  *     and `&trial=takeout&pull=sending|paused|over` how a pull from a Takeout archive goes once one is chosen;
  *     `&tour=first` lets the tour open by itself, as on a first visit
- *   /design-preview/platform — the platform page, as a platform administrator sees it
+ *   /design-preview/billing-rights — the billing page of an organization that was granted something, its package about to
+ *     shrink; `state=empty` when that part could not be read. `/design-preview/billing` is the page of all the others
+ *   /design-preview/platform — the platform page, as a platform administrator sees it; `state=active` with two
+ *     handovers and two stopped returns waiting and an account's erasure planned, `state=empty` with none and before any plan is read
  *
  * `role` shows what a less privileged member sees — controls their role may not
  * use are not offered (the server refuses them regardless).
@@ -147,7 +151,12 @@ export default async function DesignPreviewPage(props: {
         uploadsInitial={lastScreen?.uploads ?? NO_UPLOADS}
       >
         {params.page === 'platform' ? (
-          <PlatformView copy={platformCopy(locale)} />
+          <PlatformView
+            copy={platformCopy(locale)}
+            reviews={searchParams.state === 'empty' ? [] : previewReviews(locale)}
+            stops={searchParams.state === 'empty' ? [] : previewStops(locale)}
+            erasure={searchParams.state === 'empty' ? null : previewErasure(locale)}
+          />
         ) : (
           <PreviewPageBody
             page={params.page}

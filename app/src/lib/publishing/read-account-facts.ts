@@ -4,6 +4,7 @@ import { fail, isFailure, ok, type Failure, type Found } from '@/lib/action-resu
 import type { Locale } from '@/lib/i18n';
 import type { MessageKey } from '@/lib/messages';
 import { inLanes, LANE_WIDTH } from '@/lib/net/lanes';
+import { reportServerTrouble } from '@/lib/observability/server';
 
 import { hasFacts, type AccountFacts, type AccountFactsById, type FactPlatform, type FactsFor } from './account-facts';
 import { reachAccount, type ReachableAccount } from './accounts';
@@ -47,13 +48,13 @@ async function factsOf(orgId: string, accountId: string, language: Locale, nowMs
 
 /**
  * The same, with a reading that broke kept to its own account: the accounts share one request now, so what one
- * throws would otherwise leave every account of the window unread. The log keeps what broke; the page reads our word.
+ * throws would otherwise leave every account of the window unread. What broke is told; the page reads our word.
  */
 async function ownFactsOf(orgId: string, accountId: string, language: Locale, nowMs: number): Promise<Found<AccountFacts> | Failure | null> {
   try {
     return await factsOf(orgId, accountId, language, nowMs);
   } catch (error) {
-    console.error(`[publishing] the reading of account ${accountId} for a publish window broke`, error);
+    reportServerTrouble('account.facts', `[publishing] the reading of account ${accountId} for a publish window broke`, 'error', {}, { cause: error });
     return fail('err.unexpected');
   }
 }

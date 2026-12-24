@@ -1,0 +1,228 @@
+//! The agent's home: the one directory it keeps its key, its journal and its releases in, which nobody else on the host
+//! may open.
+//! Applying a release goes through it (`Home::apply`), from whatever the journal says was done before.
+
+use std::fs;
+use std::io::{self, Read};
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+
+use uwu_protocol::RequestKey;
+
+use crate::file_journal::{FileJournal, JournalError};
+use crate::identity::{self, IdentityError};
+use crate::install::{next_step, Next, Verdict, Work};
+use crate::release::{Action, Manifest, Signature};
+use crate::releases::{NotKept, Releases};
+use crate::standing::{Begun, Entry, Standing};
+use crate::verify::{Hasher, Verified};
+
+/// The bits of a directory's mode that let its group or anybody else in.
+const OTHERS: u32 = 0o077;
+
+/// The machine the agent works on: its clock, the allowlisted actions, and whether its components answer.
+pub trait Host {
+    fn now_ms(&self) -> u64;
+
+    /// Run one allowlisted action, installing from `artifact`. A step that was cut short is run again whole, so doing it
+    /// twice must come to the same.
+    fn run(&mut self, action: Action, artifact: &Path) -> io::Result<()>;
+
+    /// Whether the components answer, once they had the time to start. A host that cannot tell says no.
+    fn is_healthy(&mut self) -> bool;
+}
+
+/// Why a home cannot be used. Nothing is repaired here: whoever made it so may have read or changed what is in it.
+#[derive(Debug)]
+pub enum HomeError {
+    /// Not a directory, or a link to one.
+    NotADirectory,
+    /// Its group or anybody on the host may open it.
+    OpenToOthers,
+    /// It is not the agent's own.
+    OtherOwner,
+    Io(io::Error),
+    Journal(JournalError),
+}
+
+impl From<io::Error> for HomeError {
+    fn from(error: io::Error) -> Self {
+        HomeError::Io(error)
+    }
+}
+
+/// Why `apply` stopped before the release was settled. Called again, it goes on from the journal.
+#[derive(Debug)]
+pub enum Halt {
+    /// The journal could not be written: nothing more is done that it would not know of.
+    Journal(JournalError),
+    /// The bytes that came are not the artifact the manifest names. Nothing was begun with them.
+    NotTheArtifact,
+    /// The artifact could not be read, or not be kept on the disk.
+    Artifact(io::Error),
+    /// A step failed. It is tried three times, then the release is taken back; so is each way back, then it is stuck.
+    Step(io::Error),
+}
+
+impl From<JournalError> for Halt {
+    fn from(error: JournalError) -> Self {
+        Halt::Journal(error)
+    }
+}
+
+impl From<NotKept> for Halt {
+    fn from(error: NotKept) -> Self {
+        match error {
+            NotKept::OtherBytes => Halt::NotTheArtifact,
+            NotKept::Io(error) => Halt::Artifact(error),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Home {
+    dir: PathBuf,
+    journal: FileJournal,
+    releases: Releases,
+}
+
+impl Home {
+    /// Open the agent's home, made beforehand by whatever starts the agent. One agent at a time.
+    pub fn open(dir: &Path) -> Result<Self, HomeError> {
+        let found = fs::symlink_metadata(dir)?;
+        if !found.is_dir() {
+            return Err(HomeError::NotADirectory);
+        }
+        if found.uid() != fs::metadata("/proc/self")?.uid() {
+            return Err(HomeError::OtherOwner);
+        }
+        if found.mode() & OTHERS != 0 {
+            return Err(HomeError::OpenToOthers);
+        }
+        Ok(Home {
+            dir: dir.to_owned(),
+            journal: FileJournal::open(&dir.join("journal")).map_err(HomeError::Journal)?,
+            releases: Releases::open(dir)?,
+        })
+    }
+
+    /// The host's own key: the one kept here, or one made now, on the first boot of a clean host.
+    pub fn identity(&self) -> Result<RequestKey, IdentityError> {
+        identity::kept_or_made(&self.dir)
+    }
+
+    pub fn journal(&self) -> &[Entry] {
+        self.journal.entries()
+    }
+
+    /// The release a reboot left half applied, as it came: opened and verified again, it is finished before any other.
+    pub fn half_applied(&self) -> io::Result<Option<(Vec<u8>, Signature)>> {
+        match Standing::of(self.journal.entries()) {
+            Ok(Standing { last: Some(last), .. }) if !last.is_settled() => {
+                self.releases.signed(last.begun.sequence).map(Some)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Apply a verified release until nothing more is to be done for it, or it must wait (`Halt`). `artifact` is read
+    /// only when the host does not hold it yet.
+    pub fn apply<H: Hasher, M: Host>(
+        &mut self,
+        release: &Verified<'_>,
+        artifact: &mut dyn Read,
+        hasher: &H,
+        host: &mut M,
+    ) -> Result<Verdict, Halt> {
+        let mut is_kept = false;
+        loop {
+            match next_step(release, self.journal.entries(), host.now_ms()) {
+                Next::Rest(verdict) => return Ok(verdict),
+                // Asked again once it is kept: a long download may have outlived the time to begin.
+                Next::Do(Work::Begin | Work::Run { .. }) if !is_kept => {
+                    self.keep(release, artifact, hasher)?;
+                    is_kept = true;
+                }
+                Next::Do(work) => self.work(release, work, hasher, host)?,
+            }
+        }
+    }
+
+    fn keep<H: Hasher>(&self, release: &Verified<'_>, artifact: &mut dyn Read, hasher: &H) -> Result<(), NotKept> {
+        let needed = Standing::of(self.journal.entries())
+            .ok()
+            .and_then(|standing| standing.way_back())
+            .map(|begun| begun.sequence);
+        self.releases.keep(release, needed, artifact, hasher)
+    }
+
+    fn work<H: Hasher, M: Host>(
+        &mut self,
+        release: &Verified<'_>,
+        work: Work,
+        hasher: &H,
+        host: &mut M,
+    ) -> Result<(), Halt> {
+        let manifest = release.manifest();
+        let id = || manifest.release.clone();
+        match work {
+            Work::Begin => self.journal.append(Entry::Begun(Begun {
+                release: id(),
+                sequence: manifest.sequence,
+                digest: manifest.digest.clone(),
+                rollback: manifest.rollback.clone(),
+            }))?,
+            Work::Run { step, action } => {
+                self.journal.append(Entry::Tried { release: id(), step })?;
+                host.run(action, &self.releases.artifact(manifest.sequence))
+                    .map_err(Halt::Step)?;
+                self.journal.append(Entry::StepDone { release: id(), step })?;
+            }
+            Work::CheckHealth { step } => {
+                self.journal.append(Entry::Tried { release: id(), step })?;
+                let found = if host.is_healthy() {
+                    Entry::Healthy
+                } else {
+                    Entry::Unhealthy
+                };
+                self.journal.append(found(id()))?;
+            }
+            Work::GiveUp => self.journal.append(Entry::Unhealthy(id()))?,
+            Work::GoBack(healthy) => self.go_back(manifest, healthy, hasher, host)?,
+        }
+        Ok(())
+    }
+
+    fn go_back<H: Hasher, M: Host>(
+        &mut self,
+        Manifest { release, actions, .. }: &Manifest,
+        healthy: Begun,
+        hasher: &H,
+        host: &mut M,
+    ) -> Result<(), Halt> {
+        self.journal.append(Entry::GoingBack(release.clone()))?;
+        if !self
+            .releases
+            .is_whole(healthy.sequence, &healthy.digest, hasher)
+            .map_err(Halt::Step)?
+        {
+            return Err(Halt::Step(io::Error::other(
+                "the artifact of the release before it is damaged",
+            )));
+        }
+        let artifact = self.releases.artifact(healthy.sequence);
+        for action in actions {
+            host.run(*action, &artifact).map_err(Halt::Step)?;
+        }
+        if !host.is_healthy() {
+            return Err(Halt::Step(io::Error::other(
+                "the host does not answer in the release before it either",
+            )));
+        }
+        self.journal.append(Entry::RolledBack {
+            from: release.clone(),
+            to: healthy.release,
+        })?;
+        Ok(())
+    }
+}

@@ -6,11 +6,11 @@ import { findFile, readListed, walkExport, type ListedVideo, type NoFile } from 
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
 import { exportAddresses, readGrant } from '@/lib/portability';
-import { keepRunFor } from '@/lib/runs/keep-run';
 import { isDoorOpenFor } from '@/lib/templates/content-repost/door-trials';
 import { askToStart } from '@/lib/templates/content-repost/engine';
 import { checkOwnership, type OwnedSource } from '@/lib/templates/content-repost/ownership';
 import { buildRunRequest } from '@/lib/templates/content-repost/request';
+import { startKey } from '@/lib/templates/content-repost/start-key';
 import type { AutomationJobRow, PortabilityExportRow, WorkflowInstallRow } from '@/types/db';
 
 import type { StepKit, StepValues } from './clips-steps';
@@ -35,7 +35,7 @@ export type PickedJob = {
   readonly install: Pick<WorkflowInstallRow, 'id' | 'connection_id'>;
   readonly plan: JobPlan | null;
 };
-type Kit = Pick<StepKit, 'stop' | 'retryOrStop' | 'passes' | 'door'>;
+type Kit = Pick<StepKit, 'stop' | 'retryOrStop' | 'door' | 'startAndKeep'>;
 
 const at = (ms: number): string => new Date(ms).toISOString();
 
@@ -86,11 +86,11 @@ async function startRun(
 
   const { choices, destinations } = startOf(plan);
   const { record: owner, title, channel } = owned;
-  const started = await askToStart(door, video.videoId, choices, { model, owner, fromGoogle: true });
-  if (!started.ok) return kit.retryOrStop(job, nowMs, 'auto.why.engine', kit.passes(started.error));
   const request = buildRunRequest({ videoId: video.videoId, facts: { title, channel }, destinations, owner, fromGoogle: true, ...choices });
-  const kept = await keepRunFor(job.org_id, install, started.value.runId, request);
-  if (isFailure(kept)) return kit.stop('auto.why.keep');
+  // the same key at every try, so a start whose answer was lost is the run it began, not a second one (ADR-202)
+  const key = startKey('job', job.id, 'run', video.videoId, choices);
+  const kept = await kit.startAndKeep(nowMs, async () => ({ request, started: await askToStart(door, key, video.videoId, choices, { model, owner, fromGoogle: true }) }));
+  if (!('id' in kept)) return kept.instead;
   await markWorked(job.org_id, video.videoId, kept.id, at(nowMs));
   await publishLive(job.org_id, 'runs');
   // it is a run like any other now: its job must not go with the channel's list when the channel is disconnected

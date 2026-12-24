@@ -19,7 +19,6 @@ function connection(over: Partial<EngineConnection> = {}): EngineConnection {
     status: 'connected',
     lastTestedAt: NOW.toISOString(),
     lastError: null,
-    hasWebhookSecret: true,
     workflowCount: 3,
     createdAt: NOW.toISOString(),
     updatedAt: NOW.toISOString(),

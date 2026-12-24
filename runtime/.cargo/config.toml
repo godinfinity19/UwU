@@ -1,0 +1,5 @@
+# Pick each dependency at the newest version whose declared rust-version fits the workspace's, so the MSRV the
+# manifests claim holds for the lockfile too (cargo 1.84 and later read this; older ones ignore it). A version this
+# holds back must carry no RustSec advisory; when it would, the workspace's Rust version is raised (ADR-187).
+[resolver]
+incompatible-rust-versions = "fallback"

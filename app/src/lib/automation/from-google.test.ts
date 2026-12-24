@@ -5,6 +5,7 @@ import { MESSAGES } from '@/lib/messages';
 import { platformFail, platformOk } from '@/lib/publishing/platform-error';
 import { farStorage } from '@/test/far-storage';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { serverLog } from '@/test/server-log';
 import { videoBytes, zipOf } from '@/test/zip-builder';
 
 /**
@@ -31,6 +32,8 @@ const HOUR = 60 * MINUTE;
 const START = Date.parse('2026-12-24T12:00:00.000Z');
 const ADDRESS = 'https://storage.googleapis.com/export/1.zip?X-Goog-Signature=one';
 const DOOR = { baseUrl: 'https://n8n.shop.example.com', runKey: 'k' };
+/** What a start is named by (`start-key.ts`, ADR-202). */
+const START_KEY = /^start-[0-9a-f]{32}$/;
 
 const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase, start: vi.fn(), video: vi.fn(), door: vi.fn(), live: vi.fn() }));
 let google = standInGoogle();
@@ -160,8 +163,9 @@ describe('a video picked from the channel', () => {
     google.settle('job-1', 'COMPLETE', [ADDRESS]);
     expect(await minute(START + HOUR)).toBe('make');
     expect(state.start).toHaveBeenCalledTimes(1);
-    const [door, videoId, choices, handoff] = state.start.mock.calls[0] ?? [];
+    const [door, key, videoId, choices, handoff] = state.start.mock.calls[0] ?? [];
     expect([door, videoId, choices]).toEqual([DOOR, VIDEO, { format: 'clips', quality: 'fhd', count: 4 }]);
+    expect(key).toMatch(START_KEY);
     expect(handoff).toMatchObject({ fromGoogle: true, owner: { videoId: VIDEO, fileSizeBytes: 5000 }, model: { url: 'https://dashboard.example.com/api/engine-model' } });
     expect(openPass(handoff.model.pass, START + HOUR)?.file).toMatchObject({ export: state.db.tables.portability_exports?.[0]?.id, at: 0, size: 5000, method: 'stored' });
     expect(runs()).toHaveLength(1);
@@ -175,13 +179,13 @@ describe('a video picked from the channel', () => {
     Object.assign(theJob(), { settings: clips({ seconds: 120 }) });
     await exported();
     await minute(START + HOUR);
-    expect(state.start.mock.calls[0]?.[2]).toEqual({ format: 'clips', quality: 'fhd', count: 4, seconds: 120 });
+    expect(state.start.mock.calls[0]?.[3]).toEqual({ format: 'clips', quality: 'fhd', count: 4, seconds: 120 });
 
     state.db.tables.automation_jobs = [
       waiting({ settings: { v: 1, format: 'stories', stories: { v: 1, style: 'passage', count: 6, quality: 'max', hooks: true, destinations: [], stories: { facebook: { aiLabel: false }, instagram: { aiLabel: false } }, publish: { mode: 'drafts' } } } }),
     ];
     await minute(START + 2 * HOUR);
-    expect(state.start.mock.calls[1]?.[2]).toEqual({ format: 'stories', style: 'passage', quality: 'max', count: 6 });
+    expect(state.start.mock.calls[1]?.[3]).toEqual({ format: 'stories', style: 'passage', quality: 'max', count: 6 });
   });
 
   it('shares one export with a second video of the same day', async () => {
@@ -254,7 +258,7 @@ describe('a video picked from the channel', () => {
     ['the archive does not answer', () => storage.answers(ADDRESS, () => new Response(null, { status: 503 })), 'google.why.no-answer'],
     ['the engine does not answer', () => state.start.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'x' } }), 'auto.why.engine'],
   ])('is tried again after ten minutes and an hour when %s, and then stops', async (_why, arrange, word) => {
-    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const said = serverLog();
     await exported();
     let now = START + HOUR;
     for (const [attempts, wait] of [[1, 10 * MINUTE], [2, HOUR]] as const) {
@@ -266,8 +270,18 @@ describe('a video picked from the channel', () => {
     arrange();
     await minute(now);
     expect(theJob()).toMatchObject({ step: 'failed', last_error: word });
-    expect(JSON.stringify(said.mock.calls)).not.toMatch(/Signature|access-|refresh-/);
-    said.mockRestore();
+    expect(said()).not.toMatch(/Signature|access-|refresh-/);
+  });
+
+  it('asks again under the same key when a start’s answer was lost, so the engine begins one run (ADR-202)', async () => {
+    await exported();
+    state.start.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'x' } });
+    await minute(START + HOUR);
+    expect(theJob()).toMatchObject({ step: 'start', attempts: 1 });
+    await minute(START + HOUR + 10 * MINUTE);
+    const keys = state.start.mock.calls.map((call) => call[1]);
+    expect(keys).toEqual([expect.stringMatching(START_KEY), keys[0]]);
+    expect(runs()).toHaveLength(1);
   });
 
   it('forgets the tries that failed once an answer comes', async () => {

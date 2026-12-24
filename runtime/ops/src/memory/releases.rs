@@ -1,0 +1,117 @@
+//! The releases of the memory journal, by the rules of migration `0053_ops_releases.sql`. It takes a release's word for
+//! what it says: that a manifest names the row it is kept in is the database's to hold.
+
+use crate::journal::JournalFault;
+use crate::releases::{takes_releases, ReleaseEnded, ReleaseKept, ReleaseReserved, Releases, SignedRelease};
+use crate::state::{AllocationId, Generation};
+
+use super::MemoryJournal;
+
+/// One number of a server's, and what became of it. Its place in the list is the number.
+#[derive(Debug)]
+pub(super) struct Given {
+    generation: Generation,
+    signed: Option<SignedRelease>,
+    ended: Option<ReleaseEnded>,
+}
+
+/// Why the journal takes no release for a server now.
+enum NotNow {
+    Stale,
+    Held,
+    Unadopted,
+}
+
+impl MemoryJournal {
+    fn takes_release(&self, allocation: &AllocationId, seen: Generation) -> Result<(), NotNow> {
+        let authority = self.authorities.get(allocation).ok_or(NotNow::Unadopted)?;
+        if authority.generation != seen {
+            Err(NotNow::Stale)
+        } else if takes_releases(authority.stage) {
+            Ok(())
+        } else {
+            Err(NotNow::Held)
+        }
+    }
+
+    /// Whether the server's host said that the newest release kept under `generation` is healthy. True when none was:
+    /// there is nothing to run.
+    pub(super) fn runs_its_newest(&self, allocation: &AllocationId, generation: Generation) -> bool {
+        let mut given = self.releases.get(allocation).into_iter().flatten().rev();
+        given
+            .find(|one| one.generation == generation && one.signed.is_some())
+            .is_none_or(|newest| newest.ended == Some(ReleaseEnded::Healthy))
+    }
+
+    fn given(&mut self, allocation: &AllocationId, sequence: u64) -> Option<&mut Given> {
+        let place = usize::try_from(sequence).ok()?.checked_sub(1)?;
+        self.releases.get_mut(allocation)?.get_mut(place)
+    }
+
+    /// `ops_release_report`, for the host that is in: the first word on a release kept under the server's present
+    /// generation stands. Whether this one does.
+    pub fn release_ends(&mut self, allocation: &AllocationId, sequence: u64, ended: ReleaseEnded) -> bool {
+        let current = self.generation(allocation);
+        match self.given(allocation, sequence) {
+            Some(given) if given.signed.is_some() && Some(given.generation) == current => {
+                *given.ended.get_or_insert(ended) == ended
+            }
+            _ => false,
+        }
+    }
+}
+
+impl Releases for MemoryJournal {
+    fn reserve_release(
+        &mut self,
+        allocation: &AllocationId,
+        seen: Generation,
+    ) -> Result<ReleaseReserved, JournalFault> {
+        match self.takes_release(allocation, seen) {
+            Err(NotNow::Stale) => return Ok(ReleaseReserved::Stale),
+            Err(NotNow::Held) => return Ok(ReleaseReserved::Held),
+            Err(NotNow::Unadopted) => return Ok(ReleaseReserved::Unadopted),
+            Ok(()) => {}
+        }
+        let given = self.releases.entry(allocation.clone()).or_default();
+        let healthy = (1u64..)
+            .zip(given.iter())
+            .filter(|(_, one)| one.generation == seen && one.ended == Some(ReleaseEnded::Healthy))
+            .map(|(sequence, _)| sequence)
+            .last();
+        given.push(Given {
+            generation: seen,
+            signed: None,
+            ended: None,
+        });
+        Ok(ReleaseReserved::Reserved {
+            sequence: given.len() as u64,
+            healthy,
+        })
+    }
+
+    fn keep_release(
+        &mut self,
+        allocation: &AllocationId,
+        seen: Generation,
+        sequence: u64,
+        release: &SignedRelease,
+    ) -> Result<ReleaseKept, JournalFault> {
+        match self.takes_release(allocation, seen) {
+            Err(NotNow::Stale) => return Ok(ReleaseKept::Stale),
+            Err(NotNow::Held) => return Ok(ReleaseKept::Held),
+            Err(NotNow::Unadopted) => return Ok(ReleaseKept::Unadopted),
+            Ok(()) => {}
+        }
+        Ok(match self.given(allocation, sequence) {
+            Some(given) if given.generation == seen => {
+                if given.signed.get_or_insert_with(|| release.clone()) == release {
+                    ReleaseKept::Kept
+                } else {
+                    ReleaseKept::Taken
+                }
+            }
+            _ => ReleaseKept::Unreserved,
+        })
+    }
+}

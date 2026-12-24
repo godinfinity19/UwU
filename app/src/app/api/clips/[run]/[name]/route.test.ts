@@ -29,6 +29,7 @@ const RUN_KEY = createHmac('sha256', WEBHOOK_SECRET).update('uwu content-repost 
 const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase, role: 'viewer' as MemberRole }))
 
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
 vi.mock('@/lib/org/active', () => ({ getActiveOrg: async () => ({ orgId: ORG, role: state.role }) }))
 vi.mock('@/lib/net/safe-url', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/net/safe-url')>()),
@@ -62,6 +63,21 @@ const ask = (run: string, name: string, query = '', headers: Record<string, stri
 const TEN = new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
 const small = (headers: Record<string, string> = {}): Response =>
   new Response(TEN.slice(), { headers: { 'content-type': 'video/mp4', 'content-length': '10', ...headers } })
+/** A small copy as the media service writes one: its index first, then the picture and the sound. */
+const box = (type: string, holds: number): number[] => [0, 0, 0, holds + 8, ...new TextEncoder().encode(type), ...Array.from({ length: holds }, (_, at) => at)]
+const COPY = new Uint8Array([...box('ftyp', 12), ...box('moov', 30), ...box('free', 0), ...box('mdat', 90)])
+/** An engine that sends `first` and then nothing, however long it is waited on. */
+function stalled(first: Uint8Array): { readonly body: ReadableStream<Uint8Array>; readonly wasLetGo: () => boolean } {
+  let letGo = false
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => controller.enqueue(first),
+    pull: () => new Promise(() => undefined),
+    cancel() {
+      letGo = true
+    },
+  })
+  return { body, wasLetGo: () => letGo }
+}
 const bytesOf = async (res: Response): Promise<number[]> => [...new Uint8Array(await res.arrayBuffer())]
 
 const run = (overrides: Row = {}): Row => ({
@@ -217,87 +233,91 @@ describe('GET /api/clips/[run]/[name]', () => {
     }
   })
 
-  it('holds no small copy the engine says is larger than one: it is passed on whole, as a stream', async () => {
-    engineAnswers(() => new Response(TEN.slice(), { headers: { 'content-type': 'video/mp4', 'content-length': String(40 * 1024 * 1024) } }))
-    const res = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-1' })
-    expect(res.status).toBe(200)
-    expect(res.headers.has('content-range')).toBe(false)
-    expect(res.headers.has('accept-ranges')).toBe(false)
-    expect(await bytesOf(res)).toEqual([...TEN])
-  })
-
-  it('reads a small copy the engine sent with no length, and answers it in parts (BUG-30: n8n 2.x never says one)', async () => {
-    // no length at all, as n8n 2.x streams it, and an empty one
-    const shapes: Array<Record<string, string>> = [{ 'content-type': 'video/mp4' }, { 'content-type': 'video/mp4', 'content-length': '' }]
-    for (const headers of shapes) {
-      engineAnswers(() => new Response(TEN.slice(), { headers }))
-      const part = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-1' })
-      expect(part.status).toBe(206)
-      expect(part.headers.get('content-range')).toBe('bytes 0-1/10')
-      expect(part.headers.get('content-length')).toBe('2')
-      expect(part.headers.get('accept-ranges')).toBe('bytes')
-      expect(await bytesOf(part)).toEqual([0, 1])
-
-      engineAnswers(() => new Response(TEN.slice(), { headers }))
-      const whole = await ask(RUN, 'clip-2-preview.mp4')
-      expect(whole.status).toBe(200)
-      expect(whole.headers.get('content-length')).toBe('10')
-      expect(whole.headers.get('accept-ranges')).toBe('bytes')
-      expect(await bytesOf(whole)).toEqual([...TEN])
-
-      engineAnswers(() => new Response(TEN.slice(), { headers }))
-      const past = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=10-' })
-      expect(past.status).toBe(416)
-      expect(past.headers.get('content-range')).toBe('bytes */10')
+  it('begins a small copy the engine sent with no length before the rest of it has come (W-202; n8n 2.x never says one, BUG-30)', async () => {
+    for (const range of [undefined, 'bytes=0-', 'bytes=0-1']) {
+      // the engine sends the index and the first of the picture, and nothing after them until it is let go
+      const engine = stalled(COPY.slice(0, 80))
+      engineAnswers(() => new Response(engine.body, { headers: { 'content-type': 'video/mp4' } }))
+      const res = await ask(RUN, 'clip-2-preview.mp4', '', range ? { range } : {})
+      expect(res.status, range).toBe(range ? 206 : 200)
+      const reader = (res.body as ReadableStream<Uint8Array>).getReader()
+      expect((await reader.read()).value?.[7], range).toBe(range === 'bytes=0-1' ? undefined : 'p'.charCodeAt(0))
+      await reader.cancel()
+      expect(engine.wasLetGo(), range).toBe(true)
     }
   })
 
-  it('passes on whole, as a stream, a small copy with no length that turns out larger than one is held', async () => {
-    const MEGABYTE = 1024 * 1024
-    const CHUNKS = 21
-    engineAnswers(
-      () =>
-        new Response(
-          new ReadableStream<Uint8Array>({
-            start(controller) {
-              for (let n = 0; n < CHUNKS; n += 1) controller.enqueue(new Uint8Array(MEGABYTE).fill(n))
-              controller.close()
-            },
-          }),
-          { headers: { 'content-type': 'video/mp4' } },
-        ),
-    )
+  it('answers a small copy the engine sent with no length in parts, of the length its own first bytes say', async () => {
+    // no length at all, as n8n 2.x streams it, and an empty one
+    const shapes: Array<Record<string, string>> = [{ 'content-type': 'video/mp4' }, { 'content-type': 'video/mp4', 'content-length': '' }]
+    for (const headers of shapes) {
+      engineAnswers(() => new Response(COPY.slice(), { headers }))
+      const part = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=60-' })
+      expect(part.status).toBe(206)
+      expect(part.headers.get('content-range')).toBe(`bytes 60-${COPY.length - 1}/${COPY.length}`)
+      expect(part.headers.get('content-length')).toBe(String(COPY.length - 60))
+      expect(part.headers.get('accept-ranges')).toBe('bytes')
+      expect(await bytesOf(part)).toEqual([...COPY.slice(60)])
+
+      engineAnswers(() => new Response(COPY.slice(), { headers }))
+      const whole = await ask(RUN, 'clip-2-preview.mp4')
+      expect(whole.status).toBe(200)
+      expect(whole.headers.get('content-length')).toBe(String(COPY.length))
+      expect(whole.headers.get('accept-ranges')).toBe('bytes')
+      expect(await bytesOf(whole)).toEqual([...COPY])
+
+      engineAnswers(() => new Response(COPY.slice(), { headers }))
+      const past = await ask(RUN, 'clip-2-preview.mp4', '', { range: `bytes=${COPY.length}-` })
+      expect(past.status).toBe(416)
+      expect(past.headers.get('content-range')).toBe(`bytes */${COPY.length}`)
+    }
+  })
+
+  it('passes on whole, as a stream, a small copy whose length neither the engine nor the file says', async () => {
+    const engine = stalled(TEN.slice())
+    engineAnswers(() => new Response(engine.body, { headers: { 'content-type': 'video/mp4' } }))
     const res = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-1' })
     expect(res.status).toBe(200)
     expect(res.headers.has('accept-ranges')).toBe(false)
     expect(res.headers.has('content-length')).toBe(false)
-    const bytes = new Uint8Array(await res.arrayBuffer())
-    expect(bytes.byteLength).toBe(CHUNKS * MEGABYTE)
-    expect([bytes[0], bytes[MEGABYTE], bytes[20 * MEGABYTE], bytes[bytes.byteLength - 1]]).toEqual([0, 1, 20, 20])
+    const reader = (res.body as ReadableStream<Uint8Array>).getReader()
+    expect((await reader.read()).value).toEqual(TEN)
+    await reader.cancel()
   })
 
-  it('answers 502 for a small copy with no length whose stream breaks before its end', async () => {
-    engineAnswers(
-      () =>
-        new Response(
-          new ReadableStream<Uint8Array>({
-            start(controller) {
-              controller.enqueue(TEN.slice(0, 4))
-              controller.error(new Error('the engine went away'))
-            },
-          }),
-          { headers: { 'content-type': 'video/mp4' } },
-        ),
-    )
-    const res = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-1' })
-    expect(res.status).toBe(502)
+  it('answers 502 for a small copy that breaks before its length is learnt, or that is empty', async () => {
+    for (const sent of [TEN.slice(0, 4), null]) {
+      engineAnswers(
+        () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                if (sent === null) return controller.close()
+                controller.enqueue(sent)
+                controller.error(new Error('the engine went away'))
+              },
+            }),
+            { headers: { 'content-type': 'video/mp4' } },
+          ),
+      )
+      for (const headers of [{}, { range: 'bytes=0-1' }] as Array<Record<string, string>>) {
+        const res = await ask(RUN, 'clip-2-preview.mp4', `?v=${RUN}`, headers)
+        expect([res.status, res.headers.get('cache-control')]).toEqual([502, 'private, no-store'])
+      }
+    }
   })
 
-  it('answers 502 for a small copy that is not the length the engine said', async () => {
-    engineAnswers(() => new Response(TEN.slice(0, 6), { headers: { 'content-type': 'video/mp4', 'content-length': '10' } }))
-    const res = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-1' })
-    expect(res.status).toBe(502)
-    expect(res.body).toBeNull()
+  it('breaks off, never ends quietly, when a small copy stops short of the length it said', async () => {
+    const short: Array<() => Response> = [
+      () => new Response(TEN.slice(0, 6), { headers: { 'content-type': 'video/mp4', 'content-length': '10' } }),
+      () => new Response(COPY.slice(0, COPY.length - 4), { headers: { 'content-type': 'video/mp4' } }),
+    ]
+    for (const engine of short) {
+      engineAnswers(engine)
+      const res = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-' })
+      expect(res.status).toBe(206)
+      await expect(res.arrayBuffer()).rejects.toThrow()
+    }
   })
 
   it('answers the clip itself whole whatever part is asked for: sixty megabytes are never held here', async () => {
@@ -355,5 +375,96 @@ describe('GET /api/clips/[run]/[name]', () => {
     for (let call = 0; call < 30; call += 1) expect((await ask(RUN, 'clip-1.mp4')).status).toBe(200)
     expect((await ask(RUN, 'clip-1.mp4')).status).toBe(429)
     expect(calls).toHaveLength(30)
+  })
+
+  it('gives what a gallery shows a count of its own, 120 a minute, and leaves the engine calls to the rest (W-202)', async () => {
+    engineAnswers(() => small())
+    for (let call = 0; call < 120; call += 1) expect((await ask(RUN, 'clip-1-preview.mp4')).status).toBe(200)
+    expect((await ask(RUN, 'clip-1.jpg')).status).toBe(429)
+    expect(calls).toHaveLength(120)
+
+    engineAnswers(() => video())
+    expect((await ask(RUN, 'clip-1.mp4')).status).toBe(200)
+  })
+})
+
+describe('what the browser keeps of a run’s files (W-202)', () => {
+  const BURN = 'a1a1a1a1-0000-4000-8000-000000000001'
+  const burned = (): Row =>
+    run({ id: BURN, engine_run_id: '50', started_at: '2026-11-28T10:00:00Z', request: { v: 1, hooksOf: RUN, written: 1, plain: 0 } })
+  const kept = (res: Response): string | null => res.headers.get('cache-control')
+  const KEPT = 'private, max-age=86400, immutable'
+
+  it('is a picture and a small copy, for a day, asked for at the address that names the run whose files they are', async () => {
+    engineAnswers(() => small())
+    const whole = await ask(RUN, 'clip-1-preview.mp4', `?v=${RUN}`)
+    const part = await ask(RUN, 'clip-1-preview.mp4', `?v=${RUN}`, { range: 'bytes=2-' })
+    engineAnswers(() => new Response(new Uint8Array([255, 216]), { headers: { 'content-type': 'image/jpeg' } }))
+    const poster = await ask(RUN, 'clip-1.jpg', `?v=${RUN}`)
+
+    expect([whole.status, part.status, poster.status]).toEqual([200, 206, 200])
+    expect([kept(whole), kept(part), kept(poster)]).toEqual([KEPT, KEPT, KEPT])
+    // a browser joins parts of a file only under one strong validator, and never two files' under the same
+    const tags = [whole, part, poster].map((res) => res.headers.get('etag'))
+    expect(tags[0]).toMatch(/^"[^"]+"$/)
+    expect(tags[1]).toBe(tags[0])
+    expect(tags[2]).not.toBe(tags[0])
+  })
+
+  it('is the burned files under the burn’s address alone, once a burn of the hook lines succeeded', async () => {
+    state.db.tables.workflow_runs?.push(burned())
+    engineAnswers(() => small())
+    expect(kept(await ask(RUN, 'clip-1-preview.mp4', `?v=${BURN}`))).toBe(KEPT)
+    // the run's own address no longer names what is served, so nothing is kept under it
+    expect(kept(await ask(RUN, 'clip-1-preview.mp4', `?v=${RUN}`))).toBe('private, no-store')
+  })
+
+  it('is nothing under an address that names no files, or while the run is at work', async () => {
+    engineAnswers(() => small())
+    for (const query of ['', '?v=', '?v=another']) {
+      const res = await ask(RUN, 'clip-1-preview.mp4', query)
+      expect([kept(res), res.headers.get('etag')]).toEqual(['private, no-store', null])
+    }
+    state.db.tables.workflow_runs = [run({ status: 'running', finished_at: null })]
+    expect(kept(await ask(RUN, 'clip-1-preview.mp4', `?v=${RUN}`))).toBe('private, no-store')
+  })
+
+  it('is never the clip itself, a download, or a refusal', async () => {
+    engineAnswers(() => video())
+    expect(kept(await ask(RUN, 'clip-1.mp4', `?v=${RUN}`))).toBe('private, no-store')
+    expect(kept(await ask(RUN, 'clip-1.mp4', `?v=${RUN}&download=1`))).toBe('private, no-store')
+    engineAnswers(() => small())
+    const past = await ask(RUN, 'clip-1-preview.mp4', `?v=${RUN}`, { range: 'bytes=10-' })
+    expect([past.status, kept(past)]).toEqual([416, 'private, no-store'])
+    engineAnswers(() => new Response('{}', { status: 404 }))
+    const gone = await ask(RUN, 'clip-1-preview.mp4', `?v=${RUN}`)
+    expect([gone.status, kept(gone)]).toEqual([404, 'private, no-store'])
+  })
+
+  it('is confirmed with 304 and no word to the engine when the browser asks whether it still stands', async () => {
+    engineAnswers(() => small())
+    const tag = (await ask(RUN, 'clip-1-preview.mp4', `?v=${RUN}`)).headers.get('etag') ?? ''
+    calls = []
+    for (const held of [tag, `"older", W/${tag}`]) {
+      const res = await ask(RUN, 'clip-1-preview.mp4', `?v=${RUN}`, { 'if-none-match': held })
+      expect([res.status, kept(res), res.headers.get('etag')]).toEqual([304, KEPT, tag])
+    }
+    expect(calls).toHaveLength(0)
+    expect((await ask(RUN, 'clip-1-preview.mp4', `?v=${RUN}`, { 'if-none-match': '"older"' })).status).toBe(200)
+  })
+
+  it('is confirmed to a member of the run’s organisation only', async () => {
+    engineAnswers(() => small())
+    const tag = (await ask(RUN, 'clip-1-preview.mp4', `?v=${RUN}`)).headers.get('etag') ?? ''
+    expect((await ask(FOREIGN_RUN, 'clip-1-preview.mp4', `?v=${FOREIGN_RUN}`, { 'if-none-match': tag })).status).toBe(404)
+  })
+
+  it('goes on from the part the browser holds only while it is a part of the same file (`If-Range`)', async () => {
+    engineAnswers(() => small())
+    const tag = (await ask(RUN, 'clip-1-preview.mp4', `?v=${RUN}`)).headers.get('etag') ?? ''
+    const same = await ask(RUN, 'clip-1-preview.mp4', `?v=${RUN}`, { range: 'bytes=8-', 'if-range': tag })
+    expect([same.status, await bytesOf(same)]).toEqual([206, [8, 9]])
+    const other = await ask(RUN, 'clip-1-preview.mp4', `?v=${RUN}`, { range: 'bytes=8-', 'if-range': '"older"' })
+    expect([other.status, await bytesOf(other)]).toEqual([200, [...TEN]])
   })
 })

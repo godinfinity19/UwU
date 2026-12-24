@@ -1,24 +1,28 @@
 import 'server-only';
 
 import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
-import type { EngineError } from '@/lib/engines/port';
+import { tookNothing, type EngineError } from '@/lib/engines/port';
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
+import { reportServerTrouble } from '@/lib/observability/server';
+import { HANDOVER, startFenced, WAIT_HANDOVER_MS } from '@/lib/ops/start-fence';
 import { reachAccount } from '@/lib/publishing/accounts';
 import { fitsStory } from '@/lib/publishing/options/compose';
 import { SCHEDULE_WINDOW } from '@/lib/publishing/options/limits';
-import { publishTo, type Delivery } from '@/lib/publishing/publisher';
+import { publishFrom, type Delivery, type Publish } from '@/lib/publishing/publisher';
 import { filesRunOf, openConnectionDoor } from '@/lib/publishing/run-door';
 import { keepRunFor } from '@/lib/runs/keep-run';
+import { tellRunFailed } from '@/lib/runs/run-failed';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { askAboutRun, askToBurn, askToStart, type Door, type RunView } from '@/lib/templates/content-repost/engine';
 import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
+import { startKey } from '@/lib/templates/content-repost/start-key';
 import { buildHooksRequest } from '@/lib/templates/content-repost/hooks';
 import { buildRunRequest } from '@/lib/templates/content-repost/request';
 import { STORY_PLATFORMS } from '@/lib/templates/content-repost/stories';
 import type { AutomationJobRow, AutomationRow, AutomationStep, ChannelVideoRow, WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
 
-import { scheduleClips, writeClips, type ClipsJob, type StepKit, type StepValues } from './clips-steps';
+import { burnFailedOf, scheduleClips, writeClips, type Begun, type ClipsJob, type KeptRun, type StepKit, type StepValues } from './clips-steps';
 import { startFromGoogle } from './from-google';
 import { writeLinesFor } from './hooks';
 import { readClipsSettings, readJobPlan, readStoriesSettings, slotsFor, startOf, type JobPlan, type StoriesSettings } from './settings';
@@ -76,16 +80,18 @@ export async function advanceJob(orgId: string, jobId: string, nowMs: number): P
   if (loaded === null || isFailure(loaded)) return loaded;
   const { job } = loaded;
   if (job.step === 'done' || job.step === 'failed' || Date.parse(job.next_at) > nowMs) return null;
-  if (!(await claim(orgId, job, nowMs))) return null;
+  const hold = await claim(orgId, job, nowMs);
+  if (hold === null) return null;
 
   let values: Values;
   try {
     values = await STEPS[job.step](loaded, nowMs);
+    if (values.step === 'failed' && values.last_error) tellStopped(job, values.last_error);
   } catch (error) {
-    console.error(`[automation] job ${job.id} failed at ${job.step}:`, error instanceof Error ? error.message : 'unknown');
+    reportServerTrouble('automation.job', `[automation] job ${job.id} broke at ${job.step}`, 'error', { step: job.step, why: 'thrown' }, { cause: error });
     values = retryOrStop(job, nowMs, 'auto.why.unexpected', true);
   }
-  await moveJob(orgId, job.id, values);
+  await moveJob(orgId, job.id, hold, values);
   return values.step ?? job.step;
 }
 
@@ -146,33 +152,60 @@ function planOf(automation: AutomationRow): JobPlan | null {
   return clips ? { v: 1, format: 'clips', clips } : null;
 }
 
-/** Take the job for this delivery: nobody holds it, and its row is still the one read. */
-async function claim(orgId: string, job: AutomationJobRow, nowMs: number): Promise<boolean> {
-  if (job.claimed_until !== null && Date.parse(job.claimed_until) > nowMs) return false;
+/**
+ * Take the job for this delivery: nobody holds it, and its row is still the one read. The hold it wrote, which only
+ * this delivery knows, or null when the job is not ours.
+ */
+async function claim(orgId: string, job: AutomationJobRow, nowMs: number): Promise<string | null> {
+  if (job.claimed_until !== null && Date.parse(job.claimed_until) > nowMs) return null;
+  const hold = new Date(nowMs + CLAIM_MS).toISOString();
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from('automation_jobs')
-    .update({ claimed_until: new Date(nowMs + CLAIM_MS).toISOString() })
+    .update({ claimed_until: hold })
     .eq('org_id', orgId)
     .eq('id', job.id)
     .eq('updated_at', job.updated_at)
     .select('id');
   if (error) {
-    console.error(`[automation] job ${job.id} could not be taken: ${error.code ?? ''} ${error.message}`);
-    return false;
+    console.warn(`[automation] job ${job.id} could not be taken: ${error.code ?? ''} ${error.message}`);
+    return null;
   }
-  return (data ?? []).length === 1;
+  return (data ?? []).length === 1 ? hold : null;
 }
 
-async function moveJob(orgId: string, jobId: string, values: Values): Promise<void> {
+/**
+ * Move the job on, only while it still carries this delivery's hold (BUG-63): a delivery that outlived CLAIM_MS may
+ * have lost the job to another, and its step must not write over the newer one's.
+ */
+async function moveJob(orgId: string, jobId: string, hold: string, values: Values): Promise<void> {
   const admin = createSupabaseAdminClient();
-  const { error } = await admin.from('automation_jobs').update({ ...values, claimed_until: null }).eq('org_id', orgId).eq('id', jobId);
+  const { data, error } = await admin
+    .from('automation_jobs')
+    .update({ ...values, claimed_until: null })
+    .eq('org_id', orgId)
+    .eq('id', jobId)
+    .eq('claimed_until', hold)
+    .select('id');
   // the hold ends by itself (CLAIM_MS) and the next minute moves the job from where it was
-  if (error) console.error(`[automation] job ${jobId} could not be moved on: ${error.code ?? ''} ${error.message}`);
+  if (error) console.warn(`[automation] job ${jobId} could not be moved on: ${error.code ?? ''} ${error.message}`);
+  else if ((data ?? []).length === 0) console.warn(`[automation] job ${jobId} was taken by another delivery while this one worked; its step is not written`);
 }
 
 const at = (ms: number): string => new Date(ms).toISOString();
 const stop = (key: MessageKey): Values => ({ step: 'failed', last_error: key });
+
+/** Why a job stops that is no failure: what its owner turned off, and what the video is or needs. A run that failed is told as the run's own (`tellRunFailed`). */
+const EXPECTED_STOPS: ReadonlySet<string> = new Set<MessageKey>(['auto.why.off', 'auto.why.ownerFile', 'auto.why.notEligible', 'auto.why.runFailed']);
+/** Why a job stops through a fault of ours. */
+const OUR_FAULTS: ReadonlySet<string> = new Set<MessageKey>(['auto.why.unexpected', 'auto.why.settings', 'auto.why.runGone', 'auto.why.keep', 'clips.why.bad-format']);
+
+/** Tell the error tracker of a job that stopped with its video unfinished, unless the reason is an answer (ADR-203). */
+function tellStopped(job: AutomationJobRow, why: string): void {
+  if (EXPECTED_STOPS.has(why)) return;
+  const line = `[automation] job ${job.id} stopped at ${job.step}: ${why}`;
+  reportServerTrouble('automation.job', line, OUR_FAULTS.has(why) ? 'error' : 'warning', { step: job.step, why });
+}
 
 /** A failure tried again by the policy when it may pass, or the job stopped with our word for why. */
 function retryOrStop(job: AutomationJobRow, nowMs: number, key: MessageKey, passing: boolean): Values {
@@ -180,6 +213,16 @@ function retryOrStop(job: AutomationJobRow, nowMs: number, key: MessageKey, pass
   const wait = RETRY_AFTER_MS[attempts - 1];
   if (!passing || wait === undefined) return { ...stop(key), attempts };
   return { attempts, next_at: at(nowMs + wait), last_error: key };
+}
+
+/**
+ * What a job does when its server's lease was not given (ADR-199), with nothing started. Once the server's handover has
+ * begun it waits an hour and counts no try, since the handover may be called off; a journal that could not answer is
+ * tried again by the policy.
+ */
+function heldBack(job: AutomationJobRow, nowMs: number, why: MessageKey): Values {
+  if (why === HANDOVER) return { next_at: at(nowMs + WAIT_HANDOVER_MS), last_error: HANDOVER };
+  return retryOrStop(job, nowMs, 'auto.why.unexpected', true);
 }
 
 /** Whether an engine's refusal may pass: a network failure or the engine's own error, never a refused key. */
@@ -204,17 +247,33 @@ async function doorOf(orgId: string, install: Loaded['install']): Promise<Door |
 
 type RunRow = Pick<WorkflowRunRow, 'id' | 'engine_run_id' | 'status' | 'request'>;
 
+/**
+ * A run's row, or null once it is gone. A read the database refused throws, so the job tries again by the policy: a
+ * run nobody could read is not a run that is gone (BUG-69).
+ */
 async function runRow(orgId: string, runId: string | null): Promise<RunRow | null> {
   if (runId === null) return null;
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from('workflow_runs').select('id, engine_run_id, status, request').eq('org_id', orgId).eq('id', runId).maybeSingle();
-  if (error) console.error(`[automation] run ${runId} could not be read: ${error.code ?? ''} ${error.message}`);
+  if (error) throw new Error(`run ${runId} could not be read: ${error.code ?? ''} ${error.message}`);
   return (data as RunRow | null) ?? null;
 }
 
 /** What the clips branch shares with the stories branch: the same rules for stopping, trying again and the timeline. */
 function kitOf(loaded: Loaded): StepKit {
-  return { stop, retryOrStop, passes, runRow, door: () => doorOf(loaded.job.org_id, loaded.install), holdTimeline, filesOf: (run) => filesOf(loaded, run) };
+  const { job, install } = loaded;
+  return {
+    stop,
+    retryOrStop,
+    heldBack,
+    passes,
+    runRow,
+    connectionId: install.connection_id,
+    door: () => doorOf(job.org_id, install),
+    startAndKeep: (nowMs, begin) => startAndKeep(job, install, nowMs, begin),
+    holdTimeline,
+    filesOf: (run) => filesOf(loaded, run),
+  };
 }
 
 /** The engine's id for the run whose files go out: the run's newest burn of its hook lines that succeeded, or the run. */
@@ -231,8 +290,27 @@ async function keepStatus(orgId: string, run: Pick<WorkflowRunRow, 'id' | 'statu
     .update({ status: view.status, finished_at: view.finishedAt, synced_at: new Date().toISOString(), ...(view.error ? { error: view.error } : {}) })
     .eq('org_id', orgId)
     .eq('id', run.id);
-  if (error) console.error(`[automation] run ${run.id}'s status could not be kept: ${error.code ?? ''} ${error.message}`);
-  else await publishLive(orgId, 'runs');
+  if (error) {
+    console.warn(`[automation] run ${run.id}'s status could not be kept: ${error.code ?? ''} ${error.message}`);
+    return;
+  }
+  if (view.status === 'failed') tellRunFailed(run.id, view.error);
+  await publishLive(orgId, 'runs');
+}
+
+/**
+ * Start a run on the customer's server and keep its row, or what the job does instead. On a server the company runs
+ * it goes under the server's lease (ADR-199), with whatever is paid for on the way to it: a server held back costs
+ * nothing (ADR-200).
+ */
+async function startAndKeep(job: AutomationJobRow, install: Loaded['install'], nowMs: number, begin: () => Promise<Begun>): Promise<KeptRun> {
+  const kept = await startFenced<KeptRun>({ orgId: job.org_id, connectionId: install.connection_id, kind: 'run' }, async () => {
+    const { request, started } = await begin();
+    if (!started.ok) return { answer: { instead: retryOrStop(job, nowMs, 'auto.why.engine', passes(started.error)) }, known: tookNothing(started.error) };
+    const row = await keepRunFor(job.org_id, install, started.value.runId, request);
+    return isFailure(row) ? { answer: { instead: stop('auto.why.keep') }, known: false } : { answer: row, known: true };
+  });
+  return isFailure(kept) ? { instead: heldBack(job, nowMs, kept.key) } : kept;
 }
 
 // ── the steps ───────────────────────────────────────────────────────────────
@@ -257,11 +335,11 @@ async function startStep(loaded: Loaded, nowMs: number): Promise<Values> {
   if (isFailure(door)) return stop(door.key);
 
   const { choices, destinations } = startOf(plan);
-  const started = await askToStart(door, video.video_id, choices);
-  if (!started.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(started.error));
   const request = buildRunRequest({ videoId: video.video_id, facts: { title: video.title, channel: null }, destinations, ...choices });
-  const kept = await keepRunFor(job.org_id, install, started.value.runId, request);
-  if (isFailure(kept)) return stop('auto.why.keep');
+  // the same key at every try, so a start whose answer was lost is the run it began, not a second one (ADR-202)
+  const key = startKey('job', job.id, 'run', video.video_id, choices);
+  const kept = await startAndKeep(job, install, nowMs, async () => ({ request, started: await askToStart(door, key, video.video_id, choices) }));
+  if (!('id' in kept)) return kept.instead;
   await markWorked(job.org_id, video.video_id, kept.id, at(nowMs));
   await publishLive(job.org_id, 'runs');
   return { step: 'make', run_id: kept.id, attempts: 0, next_at: at(nowMs + WAIT_RUN_MS), last_error: null };
@@ -310,12 +388,14 @@ async function writeStep(loaded: Loaded, nowMs: number): Promise<Values> {
     return clips ? writeClips(clips, kitOf(loaded), nowMs) : { step: 'schedule', attempts: 0, next_at: at(nowMs), last_error: null };
   }
 
-  const { lines } = await writeLinesFor(job.org_id, door, run.engine_run_id, view.value.clips, source);
-  const burn = await askToBurn(door, run.engine_run_id, lines);
-  if (!burn.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(burn.error));
-  const request = buildHooksRequest(run.id, lines.map((line) => ({ written: line.hook !== '' })));
-  const kept = await keepRunFor(job.org_id, install, burn.value.runId, request);
-  if (isFailure(kept)) return stop('auto.why.keep');
+  // a job's run is burned once, and its lines are a model's: whatever it writes at the next try, it is the same burn
+  const key = startKey('job', 'burn', run.id);
+  const kept = await startAndKeep(job, install, nowMs, async () => {
+    const { lines } = await writeLinesFor(job.org_id, door, run.engine_run_id, view.value.clips, source);
+    const request = buildHooksRequest(run.id, lines.map((line) => ({ written: line.hook !== '' })));
+    return { request, started: await askToBurn(door, key, run.engine_run_id, lines) };
+  });
+  if (!('id' in kept)) return kept.instead;
   await publishLive(job.org_id, 'runs');
   return { step: 'burn', burn_run_id: kept.id, attempts: 0, next_at: at(nowMs + WAIT_BURN_MS), last_error: null };
 }
@@ -346,7 +426,7 @@ async function scheduleStep(loaded: Loaded, nowMs: number): Promise<Values> {
   const settings = storiesOf(loaded);
   if (!settings) return stop('auto.why.settings');
   // a pasted link's stories, and an automation's on drafts, wait for a person in their gallery
-  if (settings.publish.mode === 'drafts' || !automation) return { step: 'done', last_error: job.last_error };
+  if (settings.publish.mode === 'drafts' || !automation) return { step: 'done', last_error: burnFailedOf(job) };
   const who = automation.rights_by ?? automation.created_by;
   if (!who) return stop('auto.why.noOwner');
 
@@ -365,11 +445,14 @@ async function scheduleStep(loaded: Loaded, nowMs: number): Promise<Values> {
   const last = slots.at(-1) ?? nowMs;
   // a timeline that reaches past what a platform takes waits until its last story fits
   if (last - nowMs > SCHEDULE_WINDOW.maxAheadMs) return { next_at: at(last - SCHEDULE_WINDOW.maxAheadMs + 5 * 60_000) };
-  if (!(await holdTimeline(job.org_id, automation, last))) return { next_at: at(nowMs + TIMELINE_BUSY_MS) };
-
-  const failures = await sendAll({ orgId: job.org_id, userId: who }, settings, { id: run.id, engine_run_id: files }, door, going, slots, nowMs);
-  await publishLive(job.org_id, 'runs');
-  return { step: 'done', last_error: failures > 0 ? 'auto.why.somePublishFailed' : job.last_error };
+  // the timeline moves under the same lease as what goes on it: a server held back leaves both where they were
+  const set = await publishFrom<Values>({ orgId: job.org_id, userId: who, connectionId: install.connection_id }, async (publish) => {
+    if (!(await holdTimeline(job.org_id, automation, last))) return { next_at: at(nowMs + TIMELINE_BUSY_MS) };
+    const failures = await sendAll(publish, job.org_id, settings, { id: run.id, engine_run_id: files }, door, going, slots, nowMs);
+    await publishLive(job.org_id, 'runs');
+    return { step: 'done', last_error: failures > 0 ? 'auto.why.somePublishFailed' : burnFailedOf(job) };
+  });
+  return isFailure(set) ? heldBack(job, nowMs, set.key) : set;
 }
 
 /**
@@ -386,17 +469,16 @@ async function holdTimeline(orgId: string, automation: AutomationRow, lastMs: nu
     .eq('updated_at', automation.updated_at)
     .select('id');
   if (error) {
-    console.error(`[automation] the timeline of automation ${automation.id} could not be moved: ${error.code ?? ''} ${error.message}`);
+    console.warn(`[automation] the timeline of automation ${automation.id} could not be moved: ${error.code ?? ''} ${error.message}`);
     return false;
   }
   return (data ?? []).length === 1;
 }
 
-type Who = { readonly orgId: string; readonly userId: string };
-
 /** Each story to each story account, at its time; how many could not be set. `run` names the run and its files' engine id. */
 async function sendAll(
-  who: Who,
+  publish: Publish,
+  orgId: string,
   settings: StoriesSettings,
   run: Pick<WorkflowRunRow, 'id' | 'engine_run_id'>,
   door: Door,
@@ -406,7 +488,7 @@ async function sendAll(
 ): Promise<number> {
   let failures = 0;
   for (const accountId of settings.destinations) {
-    const account = await reachAccount(who.orgId, accountId, nowMs);
+    const account = await reachAccount(orgId, accountId, nowMs);
     if (isFailure(account)) {
       failures += going.length;
       continue;
@@ -429,7 +511,7 @@ async function sendAll(
         stories: settings.stories,
       };
       const clip = { door, engineRunId: run.engine_run_id, n: story.n, reportedBytes: story.bytes, seconds: story.seconds };
-      const outcome = await publishTo(who, account, clip, delivery, nowMs);
+      const outcome = await publish(account, clip, delivery, nowMs);
       if (outcome.status === 'failed') failures += 1;
     }
   }

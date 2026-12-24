@@ -18,7 +18,8 @@ import { deriveRunKey } from '@/lib/templates/content-repost/run-key';
  * decrypted for the one call that follows and kept nowhere.
  */
 
-export type RunDoor = { readonly door: Door; readonly engineRunId: string };
+/** `connectionId`: the engine connection the run is on, whose server a start asks for its lease (ADR-199). */
+export type RunDoor = { readonly door: Door; readonly engineRunId: string; readonly connectionId: string };
 
 export async function openRunDoor(orgId: string, runId: string): Promise<RunDoor | Failure> {
   const admin = createSupabaseAdminClient();
@@ -33,7 +34,7 @@ export async function openRunDoor(orgId: string, runId: string): Promise<RunDoor
 
   const door = await openConnectionDoor(orgId, run.connection_id);
   if ('key' in door) return door;
-  return { door, engineRunId: await filesRunOf(orgId, runId, run.connection_id, run.engine_run_id) };
+  return { door, connectionId: run.connection_id, engineRunId: await filesRunOf(orgId, runId, run.connection_id, run.engine_run_id) };
 }
 
 /**
@@ -78,7 +79,7 @@ export async function filesRunOf(orgId: string, runId: string, connectionId: str
     .eq('request->>hooksOf', runId)
     .limit(BURNS_READ);
   if (error) {
-    console.error('[publishing] reading a run’s burns failed:', error.code ?? '', error.message);
+    console.warn('[publishing] reading a run’s burns failed:', error.code ?? '', error.message);
     return own;
   }
   return burnsOf(data ?? [], runId).done?.engine_run_id ?? own;

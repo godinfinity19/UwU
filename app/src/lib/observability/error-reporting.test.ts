@@ -162,6 +162,13 @@ describe('a breadcrumb', () => {
     const line = scrubBreadcrumb({ category: 'console', message: `[publishing] read https://graph.facebook.com/v25.0/1?access_token=${TOKEN} failed` })
     expect(line?.message).toBe('[publishing] read https://graph.facebook.com/v25.0/1 failed')
   })
+
+  it('keeps a line of the log as its words, never what was written beside them: a database error quotes the row it refused', () => {
+    const refusal = { code: '23505', message: 'duplicate key value violates unique constraint', details: 'Key (email)=(owner@example.com) already exists.' }
+    const line = scrubBreadcrumb({ category: 'console', level: 'error', message: '[live] a run event could not be stored [object Object]', data: { arguments: ['[live] a run event could not be stored', refusal], logger: 'console' } })
+    expect(line?.message).toBe('[live] a run event could not be stored [object Object]')
+    expect(JSON.stringify(line)).not.toContain('owner@example.com')
+  })
 })
 
 describe('an event', () => {

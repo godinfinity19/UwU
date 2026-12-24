@@ -169,6 +169,8 @@ type Call = {
   path: string;
   query?: Readonly<Record<string, string>>;
   body?: unknown;
+  /** as `EngineRequest` reads it: a request other than a GET that may be sent again after a network failure */
+  idempotent?: boolean;
 };
 
 /** One round-trip with the token — only ever to the connection's own zone. */
@@ -177,7 +179,7 @@ async function call<T>(creds: EngineCredentials, req: Call, schema: z.ZodType<T>
   if (!zone.ok) return engineFail({ kind: 'malformed', detail: 'The stored address is not one of Make’s zones.' });
   const query = req.query ? `?${new URLSearchParams(req.query).toString()}` : '';
   const url = `${makeZoneUrl(zone.zone)}${API_PATH}${req.path}${query}`;
-  return requestEngine({ url, method: req.method, headers: { authorization: `Token ${creds.apiKey}` }, body: req.body }, schema);
+  return requestEngine({ url, method: req.method, headers: { authorization: `Token ${creds.apiKey}` }, body: req.body, idempotent: req.idempotent }, schema);
 }
 
 /** The organizations the token sees in the connection's zone — or `elsewhere`, naming the zones it does see. */
@@ -333,6 +335,16 @@ export class MakeEngine implements AutomationEnginePort {
     return engineOk(runs.sort(newestFirst).slice(0, limit));
   }
 
+  /** Make keeps a run inside its scenario's log, which the run's id alone does not name: not built (ISSUES `W-267`). */
+  async findRun(): Promise<EngineResult<EngineRunSummary | null>> {
+    return engineFail({ kind: 'unsupported', feature: 'finding one run' });
+  }
+
+  /** Make's logs are read a scenario at a time, and none of our servers runs Make: it is not asked for an answer it was never tried for. */
+  async isIdle(): Promise<EngineResult<boolean>> {
+    return engineFail({ kind: 'unsupported', feature: 'saying whether a run is under way' });
+  }
+
   async installWorkflow(creds: EngineCredentials, def: WorkflowDefinition): Promise<EngineResult<{ workflowId: string }>> {
     const doc = makeDocument.safeParse(def.document);
     if (!doc.success) return engineFail({ kind: 'malformed', detail: 'A Make workflow definition needs a blueprint object.' });
@@ -350,12 +362,12 @@ export class MakeEngine implements AutomationEnginePort {
 
   async setWorkflowActive(creds: EngineCredentials, workflowId: string, active: boolean): Promise<EngineResult<void>> {
     const verb = active ? 'start' : 'stop';
-    const res = await call(creds, { method: 'POST', path: `/scenarios/${encodeURIComponent(workflowId)}/${verb}` }, z.unknown());
+    const res = await call(creds, { method: 'POST', path: `/scenarios/${encodeURIComponent(workflowId)}/${verb}`, idempotent: true }, z.unknown());
     return res.ok ? engineOk(undefined) : res;
   }
 
   async removeWorkflow(creds: EngineCredentials, workflowId: string): Promise<EngineResult<void>> {
-    const res = await call(creds, { method: 'DELETE', path: `/scenarios/${encodeURIComponent(workflowId)}` }, z.unknown());
+    const res = await call(creds, { method: 'DELETE', path: `/scenarios/${encodeURIComponent(workflowId)}`, idempotent: true }, z.unknown());
     return res.ok ? engineOk(undefined) : res;
   }
 }

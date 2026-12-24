@@ -2,6 +2,8 @@ import 'server-only'
 
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 
+import { reportServerTrouble } from '@/lib/observability/server'
+
 /**
  * The Workers Rate Limiting binding (`ratelimits` in the Wrangler files), typed
  * by the one method we call. Its counters are shared by every isolate in a
@@ -13,22 +15,27 @@ export type SharedLimiter = { limit(options: { key: string }): Promise<{ success
 /** The binding the sign-in, sign-up and recovery actions share, keyed per action. */
 export const AUTH_LIMITER = 'AUTH_RATE_LIMITER'
 
-/** The binding every call to a customer's engine passes, keyed per person (`engines/access.ts` `paced`). */
+/**
+ * The binding every call to a customer's engine passes, keyed per person (`engines/access.ts` `paced`), and a managed
+ * server's agent, keyed per address: its limit is that door's too, which the door's test holds.
+ */
 export const ENGINE_LIMITER = 'ENGINE_RATE_LIMITER'
 
-/** The binding the stretches of a run's own file pass on their way to its engine, keyed per person (`pacedUpload`). */
+/**
+ * The binding the stretches of a run's own file pass on their way to its engine, keyed per person (`pacedUpload`), what
+ * a gallery of clips shows, keyed per person apart from them (`pacedFiles`), and
+ * Rust Ops' hosting door, keyed per address: its limit is the door's too, which the door's test holds to `limits.json`.
+ */
 export const UPLOAD_LIMITER = 'UPLOAD_RATE_LIMITER'
 
 const isSharedLimiter = (value: unknown): value is SharedLimiter =>
   typeof value === 'object' && value !== null && typeof Reflect.get(value, 'limit') === 'function'
 
-let reportedMissing = false
-
 /**
  * The named binding, or `undefined` off the Worker — `next dev`, `next start`
  * and the tests have no Cloudflare context, and the per-isolate limit alone
  * applies there. On the Worker a missing binding is a deployment mistake, so
- * it is reported once instead of passing quietly.
+ * it is told instead of passing quietly.
  */
 export function sharedLimiter(name: string): SharedLimiter | undefined {
   let env: object
@@ -39,9 +46,6 @@ export function sharedLimiter(name: string): SharedLimiter | undefined {
   }
   const candidate: unknown = Reflect.get(env, name)
   if (isSharedLimiter(candidate)) return candidate
-  if (!reportedMissing) {
-    reportedMissing = true
-    console.error(`[rate-limit] binding ${name} is missing on this Worker; only the per-isolate limit applies`)
-  }
+  reportServerTrouble('worker.binding', `[rate-limit] binding ${name} is missing on this Worker; only the per-isolate limit applies`, 'error', { binding: name, why: 'missing' })
   return undefined
 }

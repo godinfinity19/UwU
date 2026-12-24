@@ -33,8 +33,12 @@ const state = vi.hoisted(() => {
     google: 'on' as 'on' | 'off' | 'unknown',
     /** Cookies the actions set, by name. */
     cookiesSet: new Map<string, { value: string; options: Record<string, unknown> }>(),
+    /** What the error tracker was told, each as where, line, level and tags. */
+    told: [] as unknown[][],
   }
 })
+
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }))
 
 vi.mock('next/headers', () => ({
   headers: async () => state.headers,
@@ -436,10 +440,9 @@ describe('googleOAuthAction', () => {
 
   it('says Google is off when the Google client is not set up on this installation', async () => {
     vi.stubEnv('YOUTUBE_OAUTH_CLIENT_SECRET', '')
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    state.told = []
     await expect(googleOAuthAction(form({}))).rejects.toMatchObject(redirectedTo('/login?error=google_off'))
-    expect(logged).toHaveBeenCalledWith(expect.stringContaining('YOUTUBE_OAUTH_CLIENT_SECRET'))
-    logged.mockRestore()
+    expect(state.told).toEqual([['auth.setup', expect.stringContaining('YOUTUBE_OAUTH_CLIENT_SECRET'), 'error']])
   })
 
   it('still tries when Supabase Auth could not say whether Google is on', async () => {

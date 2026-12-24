@@ -4,10 +4,8 @@ import { triesAgain } from './useDialog';
 
 /**
  * Focus goes back to what opened a dialog. A window opened from another (ADR-149) was opened by a button in the
- * window under it, which waits with `visibility: hidden`. Under reduced motion every element carries a 0.01 ms
- * transition (`globals.css`), so when that window comes back its `visibility` reaches the button one level of the tree
- * a frame: measured 2026-12-05, the button took focus on the sixth try. Tried for three frames only, focus gave up and
- * fell to the page (ISSUES `ME-200`).
+ * window under it, which waits hidden and `inert` until the page has drawn it again after the one over it closed.
+ * Tried for three frames only, focus gave up and fell to the page (ISSUES `ME-200`).
  */
 const at = (frame: number, over: Partial<Parameters<typeof triesAgain>[0]> = {}) =>
   triesAgain({ frame, onOpener: false, connected: true, movedAway: false, ...over });

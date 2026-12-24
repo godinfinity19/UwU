@@ -6,7 +6,7 @@ import { reportTrouble } from '@/lib/observability/client';
 import { isFromEarlierBuild } from '@/lib/stale-build';
 import { useDoorOpen } from '@/lib/templates/content-repost/open-doors';
 
-import { READ_LIMIT_MS } from '../clips-poll';
+import { READ_LIMIT_MS } from '../follow-reads';
 import { useClipsSource } from '../clips-source';
 
 /** What waits for Google moves a step a minute at most (`lib/automation/watch.ts`), so it is read no oftener. */

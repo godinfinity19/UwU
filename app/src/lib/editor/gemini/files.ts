@@ -106,5 +106,5 @@ export async function dropClip(fetcher: Fetch, key: string, name: string): Promi
   if (!FILE_NAME.test(name)) return;
   const sent = await geminiSend(fetcher, key, { url: `${GEMINI_ORIGIN}/v1beta/${name}`, method: 'DELETE', timeoutMs: STATE_TIMEOUT_MS });
   if (sent.ok) await sent.value.body?.cancel().catch(() => undefined);
-  if (!sent.ok || !sent.value.ok) console.error('[editor] a clip uploaded to Gemini could not be deleted now; Google deletes it after 48 hours');
+  if (!sent.ok || !sent.value.ok) console.warn('[editor] a clip uploaded to Gemini could not be deleted now; Google deletes it after 48 hours');
 }

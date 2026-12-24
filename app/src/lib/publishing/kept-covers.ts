@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { IDEMPOTENT } from '@/lib/supabase/fetch';
 
 import { imageTypeOf } from './images';
 
@@ -33,17 +34,20 @@ const bucket = () => createSupabaseAdminClient().storage.from(BUCKET);
 /** Why a storage call did not answer, for the log: its own message, or that it threw. */
 const why = (error: unknown): string => (error instanceof Error ? error.message : typeof error === 'object' && error && 'message' in error ? String(error.message) : 'no reason given');
 
-/** A cover kept for a publication: true once it is in the bucket. */
+/**
+ * A cover kept for a publication: true once it is in the bucket. The upload replaces whatever waits at its path with
+ * the same bytes, so it may be sent again when the network loses it (ADR-193).
+ */
 export async function keepCover(orgId: string, publicationId: string, bytes: Uint8Array): Promise<boolean> {
   const path = pathOf(orgId, publicationId);
   const type = imageTypeOf(bytes);
   if (!path || !type) return false;
   try {
-    const { error } = await bucket().upload(path, bytes, { contentType: type, upsert: true });
+    const { error } = await bucket().upload(path, bytes, { contentType: type, upsert: true, headers: { [IDEMPOTENT.header]: IDEMPOTENT.value } });
     if (!error) return true;
-    console.error(`[publishing] the cover of publication ${publicationId} was not kept: ${why(error)}`);
+    console.warn(`[publishing] the cover of publication ${publicationId} was not kept: ${why(error)}`);
   } catch (error) {
-    console.error(`[publishing] the cover of publication ${publicationId} was not kept: ${why(error)}`);
+    console.warn(`[publishing] the cover of publication ${publicationId} was not kept: ${why(error)}`);
   }
   return false;
 }
@@ -57,7 +61,7 @@ export async function keptCoverAddress(orgId: string, publicationId: string): Pr
     // a publication that kept no cover has no object to sign: that is the ordinary case, not a failure
     return error || !data?.signedUrl ? null : data.signedUrl;
   } catch (error) {
-    console.error(`[publishing] no address could be made for the cover of publication ${publicationId}: ${why(error)}`);
+    console.warn(`[publishing] no address could be made for the cover of publication ${publicationId}: ${why(error)}`);
     return null;
   }
 }
@@ -72,7 +76,7 @@ export async function readKeptCover(orgId: string, publicationId: string): Promi
     const bytes = new Uint8Array(await data.arrayBuffer());
     return imageTypeOf(bytes) ? bytes : null;
   } catch (error) {
-    console.error(`[publishing] the cover of publication ${publicationId} could not be read: ${why(error)}`);
+    console.warn(`[publishing] the cover of publication ${publicationId} could not be read: ${why(error)}`);
     return null;
   }
 }
@@ -94,17 +98,17 @@ async function listFolder(folder: string, max: number): Promise<Listed[] | null>
     for (let offset = 0; offset < max; offset += LIST_PAGE) {
       const { data, error } = await bucket().list(folder, { limit: LIST_PAGE, offset, sortBy: { column: 'name', order: 'asc' } });
       if (error) {
-        console.error(`[publishing] the covers bucket could not be listed: ${why(error)}`);
+        console.warn(`[publishing] the covers bucket could not be listed: ${why(error)}`);
         return null;
       }
       const page = (data ?? []) as Listed[];
       found.push(...page);
       if (page.length < LIST_PAGE) return found;
     }
-    console.error(`[publishing] the covers bucket holds more than ${max} entries in one folder: the rest wait for another day`);
+    console.warn(`[publishing] the covers bucket holds more than ${max} entries in one folder: the rest wait for another day`);
     return found;
   } catch (error) {
-    console.error(`[publishing] the covers bucket could not be listed: ${why(error)}`);
+    console.warn(`[publishing] the covers bucket could not be listed: ${why(error)}`);
     return null;
   }
 }
@@ -132,7 +136,7 @@ export async function keptCoversOf(orgId: string, max: number): Promise<readonly
 }
 
 /** The most objects Supabase Storage removes in one call (its guide "Delete Objects", read 2026-12-09). */
-const LET_GO_AT_ONCE = 1000;
+export const LET_GO_AT_ONCE = 1000;
 
 /** What a log line says stayed behind: one cover by where it waits, or how many. */
 const leftBehind = (paths: readonly string[]): string => (paths.length === 1 ? `the cover ${paths[0]} was not let go` : `${paths.length} covers were not let go`);
@@ -141,9 +145,9 @@ const leftBehind = (paths: readonly string[]): string => (paths.length === 1 ? `
 async function letGo(paths: string[]): Promise<void> {
   try {
     const { error } = await bucket().remove(paths);
-    if (error) console.error(`[publishing] ${leftBehind(paths)}: ${why(error)}`);
+    if (error) console.warn(`[publishing] ${leftBehind(paths)}: ${why(error)}`);
   } catch (error) {
-    console.error(`[publishing] ${leftBehind(paths)}: ${why(error)}`);
+    console.warn(`[publishing] ${leftBehind(paths)}: ${why(error)}`);
   }
 }
 
@@ -168,5 +172,5 @@ export const dropKeptCover = (orgId: string, publicationId: string): Promise<voi
  */
 export async function letLeavingCoversGo(orgId: string, holders: readonly string[] | null, whose: string): Promise<void> {
   if (holders) return dropKeptCovers(orgId, holders);
-  console.error(`[publishing] a cover kept for ${whose} may be left in storage: its publications could not be read before it was removed`);
+  console.warn(`[publishing] a cover kept for ${whose} may be left in storage: its publications could not be read before it was removed`);
 }

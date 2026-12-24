@@ -1,0 +1,43 @@
+[package]
+name = "uwu-ops"
+version = "0.1.0"
+description = "Rust Ops: reconciles each server with its provider once per intent, and keeps who holds it (ADR-178, ADR-181, ADR-182)."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# The Postgres journal (ADR-188) is a feature, off by default: the planner, the simulation and the dry run build
+# without an async runtime, and only a build that talks to the database carries one.
+[features]
+postgres = ["dep:tokio", "dep:tokio-postgres", "dep:postgres-native-tls", "dep:native-tls"]
+# The provider behind the product's private hosting command (ADR-190): one blocking HTTPS request per command, signed
+# with Rust Ops' key, its JSON parsed by serde. Off by default, like the journal. With it what the program signs besides:
+# a release, spelled by the agent's own code so a host reads what was signed (W-221).
+command = [
+    "dep:serde", "dep:serde_json", "dep:uwu-protocol", "uwu-protocol/client", "dep:uwu-agent", "dep:ed25519-dalek",
+]
+
+# Rust Ops' runner as a service (ADR-192): it needs the journal and the door, so it is built only with both.
+[[bin]]
+name = "uwu-ops"
+required-features = ["postgres", "command"]
+
+# Each crate is the owner's word (2026-12-20, ADR-186), on a line RustSec lists no advisory against and at least two
+# weeks old (ADR-187). tokio runs inside the Postgres journal only, on one thread; the controller stays synchronous.
+[dependencies]
+uwu-protocol = { path = "../protocol", optional = true }
+uwu-agent = { path = "../agent", optional = true }
+ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"], optional = true }
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time"], optional = true }
+tokio-postgres = { version = "0.7", default-features = false, features = ["runtime"], optional = true }
+# The owner's word of 2026-12-20 (the night report's question 5): TLS to the journal with the server's certificate
+# checked against the one root it is given. `native-tls` is the crate `postgres-native-tls` is built on, named here
+# only to build that check.
+postgres-native-tls = { version = "0.5", optional = true }
+native-tls = { version = "0.2", optional = true }
+serde = { version = "1", default-features = false, features = ["std", "derive"], optional = true }
+serde_json = { version = "1", default-features = false, features = ["std"], optional = true }

@@ -33,7 +33,7 @@ export async function googleSignInState(nowMs: number = Date.now(), fetcher: Fet
   const google = await readGoogleSetting(fetcher);
   if (google === null) return 'unknown';
   remembered = { atMs: nowMs, google };
-  if (!google) console.error('[auth] Google sign-in is switched off in Supabase Auth, so the sign-in pages do not offer it.');
+  if (!google) console.warn('[auth] Google sign-in is switched off in Supabase Auth, so the sign-in pages do not offer it.');
   return google ? 'on' : 'off';
 }
 
@@ -42,17 +42,17 @@ async function readGoogleSetting(fetcher: Fetcher): Promise<boolean | null> {
     const { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: key } = getClientEnv();
     const response = await fetcher(`${url}/auth/v1/settings`, { headers: { apikey: key }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) {
-      console.error(`[auth] Supabase Auth's settings answered HTTP ${response.status}`);
+      console.warn(`[auth] Supabase Auth's settings answered HTTP ${response.status}`);
       return null;
     }
     const parsed = settingsAnswer.safeParse(await response.json());
     if (!parsed.success) {
-      console.error('[auth] Supabase Auth\'s settings did not have the expected shape');
+      console.warn('[auth] Supabase Auth\'s settings did not have the expected shape');
       return null;
     }
     return parsed.data.external.google === true;
   } catch (error) {
-    console.error(`[auth] Supabase Auth's settings could not be read: ${error instanceof Error ? error.name : 'unknown error'}`);
+    console.warn(`[auth] Supabase Auth's settings could not be read: ${error instanceof Error ? error.name : 'unknown error'}`);
     return null;
   }
 }

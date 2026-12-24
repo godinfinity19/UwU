@@ -325,7 +325,7 @@ jobs:
       # rest together 396. One share a runner: two groups at once on one slowed
       # both and ran three checks out of time (`LANES` in app/scripts/ui-check.mjs).
       matrix:
-        groups: [pages, contrast, 'dialogs,motion,wide,menus,sheets']
+        groups: [pages, contrast, 'dialogs,motion,wide,menus,sheets,waits,forms']
         locale: [en, ar]
 
     steps:

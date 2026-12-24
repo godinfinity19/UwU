@@ -8,6 +8,8 @@ import type { MemberRole } from '@/lib/org/types';
 import type { ProgressReport } from '@/lib/progress/model';
 import { isolate } from '@/lib/text';
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase';
+import { serverLog } from '@/test/server-log';
+import { leasesTaken, runOnOurServer } from '@/test/start-journal';
 
 /**
  * The clips actions at their boundary: an in-memory Supabase plays the database and records every query with
@@ -35,12 +37,14 @@ const WEBHOOK_SECRET = 'the shop webhook secret';
 /** The run key, computed apart from the code under test. */
 const RUN_KEY = createHmac('sha256', WEBHOOK_SECRET).update('uwu content-repost run key v1').digest('hex');
 const VIDEO = 'dQw4w9WgXcQ';
+const ANOTHER_VIDEO = 'aBcDeFgHiJk';
 const LINK = `https://www.youtube.com/watch?v=${VIDEO}`;
 
 const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
   role: 'owner' as MemberRole,
   published: [] as Array<{ orgId: string; topic: string }>,
+  told: vi.fn(),
   revalidated: [] as string[],
   engine: { hasRunWorkflow: vi.fn(), setRunKey: vi.fn(), askToStart: vi.fn(), askAboutRun: vi.fn() },
   /** the pass a run hears its file with (`engine-model/pass.ts`): the dashboard has an address, unless a test says it has none */
@@ -56,6 +60,7 @@ vi.mock('next/cache', () => ({
     state.revalidated.push(path);
   },
 }));
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: state.told }));
 vi.mock('@/lib/live/publish', () => ({
   publishLive: async (orgId: string, topic: string) => {
     state.published.push({ orgId, topic });
@@ -174,6 +179,7 @@ beforeEach(() => {
   ];
   state.db.tables.workflow_installs = [];
   state.db.tables.workflow_runs = [];
+  state.told.mockReset();
   state.db.unique = { workflow_runs: ['connection_id', 'engine_run_id'] };
   state.role = 'owner';
   state.hearing.mockReset().mockReturnValue({ url: 'https://dashboard.example.com/api/engine-model', pass: 'sealed(hearing)' });
@@ -185,6 +191,7 @@ beforeEach(() => {
   state.engine.hasRunWorkflow.mockResolvedValue({ ok: true, value: true });
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -312,6 +319,28 @@ describe('setUpClips', () => {
     expect(await setUpClips(CONN)).toEqual({ ok: false, key: 'engine.err.forbidden', params: { detail: isolate('missing scope credential:update') } });
     expect(writes()).toHaveLength(0);
     expect(state.published).toEqual([]);
+  });
+
+  it('writes the key under the server’s lease on a server the company runs, and nothing once its handover has begun', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    runOnOurServer(state.db, ORG, CONN);
+    state.engine.setRunKey.mockImplementationOnce(async () => {
+      expect(leasesTaken(state.db)).toEqual([{ kind: 'change', outcome: null }]);
+      return { ok: true, value: undefined };
+    });
+    expect((await setUpClips(CONN)).ok).toBe(true);
+    state.engine.setRunKey.mockResolvedValueOnce(refusal({ kind: 'forbidden', detail: 'scope' }));
+    await setUpClips(CONN);
+    state.engine.setRunKey.mockResolvedValueOnce(refusal({ kind: 'unreachable', detail: 'timed out' }));
+    await setUpClips(CONN);
+    expect(leasesTaken(state.db).map((lease) => lease.outcome)).toEqual(['settled', 'settled', 'unknown']);
+
+    state.engine.setRunKey.mockClear();
+    const before = writes().length;
+    runOnOurServer(state.db, ORG, CONN, 'held');
+    expect(await setUpClips(CONN)).toEqual({ ok: false, key: 'err.handover' });
+    expect(state.engine.setRunKey).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(before);
   });
 
   it('writes nothing when the installs cannot be read: a second install would be made beside the one kept', async () => {
@@ -470,6 +499,7 @@ describe('startFromVideo', () => {
     expect(state.engine.askToStart.mock.calls).toEqual([
       [
         { baseUrl: STORED_HOST, runKey: RUN_KEY },
+        expect.stringMatching(/^start-[0-9a-f]{32}$/),
         VIDEO,
         { quality: 'fhd', count: 2 },
         { model: { url: 'https://dashboard.example.com/api/engine-model', pass: 'sealed(hearing)' }, owner: record },
@@ -512,7 +542,7 @@ describe('startFromVideo', () => {
 
   it('makes stories when they are asked for, and leaves the lines of clips to the render when a writer is set', async () => {
     expect((await startFromVideo(INSTALL, brought(ORIGINAL), { ...CHOICES, format: 'stories', style: 'passage', count: 9 })).ok).toBe(true);
-    expect(state.engine.askToStart.mock.calls[0]?.[2]).toEqual({ format: 'stories', style: 'passage', quality: 'fhd', count: 9 });
+    expect(state.engine.askToStart.mock.calls[0]?.[3]).toEqual({ format: 'stories', style: 'passage', quality: 'fhd', count: 9 });
     expect(keptRun().request).toMatchObject({ format: 'stories', style: 'passage', count: 9 });
     expect(writes().find((q) => q.table === 'automation_jobs')?.values).toMatchObject({ settings: { format: 'stories', stories: { hooks: true } } });
 
@@ -520,7 +550,7 @@ describe('startFromVideo', () => {
     state.db.queries.length = 0;
     state.ready = true;
     expect((await startFromVideo(INSTALL, brought(ORIGINAL), null as never)).ok).toBe(true);
-    expect(state.engine.askToStart.mock.calls[1]?.[2]).toEqual({ quality: 'max', count: 3 });
+    expect(state.engine.askToStart.mock.calls[1]?.[3]).toEqual({ quality: 'max', count: 3 });
     expect(writes().find((q) => q.table === 'automation_jobs')?.values).toMatchObject({ settings: { clips: { hooks: false } } });
   });
 
@@ -681,8 +711,8 @@ describe('startFromVideo', () => {
         state.ownedVideo.mockClear();
         expect((await startFromVideo(INSTALL, video, CHOICES)).ok).toBe(true);
         expect(state.ownedVideo.mock.calls).toEqual([['ya29.owner', SAMPLE_VIDEO]]);
-        expect(state.engine.askToStart.mock.calls[0]?.[1]).toBe(SAMPLE_VIDEO);
-        expect(state.engine.askToStart.mock.calls[0]?.[3]).toMatchObject({ ready: SAMPLE_VIDEO, owner: { videoId: SAMPLE_VIDEO } });
+        expect(state.engine.askToStart.mock.calls[0]?.[2]).toBe(SAMPLE_VIDEO);
+        expect(state.engine.askToStart.mock.calls[0]?.[4]).toMatchObject({ ready: SAMPLE_VIDEO, owner: { videoId: SAMPLE_VIDEO } });
         expect(keptRun().request).toMatchObject({
           videoId: SAMPLE_VIDEO,
           title: 'The sample talk',
@@ -723,8 +753,7 @@ describe('startFromVideo', () => {
     });
   });
 
-  it('says what the start door said in words of its own, the engine’s only to the server’s log, and never calls a brought file the sample', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('says what the start door said in words of its own, tells the engine’s, and never calls a brought file the sample', async () => {
     const said: Array<[Row, Row]> = [
       [{ kind: 'forbidden', detail: 'Authorization data is wrong!' }, { ok: false, key: 'clips.err.notSetUp' }],
       [{ kind: 'unauthorized' }, { ok: false, key: 'clips.err.notSetUp' }],
@@ -741,11 +770,11 @@ describe('startFromVideo', () => {
       state.engine.askToStart.mockResolvedValueOnce(refusal(error));
       expect(await startFromVideo(INSTALL, brought(ORIGINAL), CHOICES)).toEqual(expected);
     }
-    expect(logged.mock.calls.map((args) => args.join(' '))).toEqual([
-      expect.stringContaining('HTTP 500: Error in workflow'),
-      expect.stringContaining('HTTP 502'),
-      expect.stringContaining('HTTP 410: Gone'),
-      expect.stringContaining('not JSON'),
+    expect(state.told.mock.calls).toEqual([
+      ['engine.door', expect.stringContaining('HTTP 500: Error in workflow'), 'warning', { door: 'start', answered: 'HTTP 500' }],
+      ['engine.door', expect.stringContaining('HTTP 502'), 'warning', { door: 'start', answered: 'HTTP 502' }],
+      ['engine.door', expect.stringContaining('HTTP 410: Gone'), 'warning', { door: 'start', answered: 'HTTP 410' }],
+      ['engine.door', expect.stringContaining('not JSON'), 'warning', { door: 'start', answered: 'in an unexpected shape' }],
     ]);
     expect(writes()).toEqual([]);
     expect(state.published).toEqual([]);
@@ -765,6 +794,19 @@ describe('startFromVideo', () => {
   /** A start of the original file, with these choices over the usual ones. */
   const startWith = (choices: Row = {}) => startFromVideo(INSTALL, brought(ORIGINAL), { ...CHOICES, ...choices } as never);
 
+  /** What an earlier start of a video kept on its run (`request.ts`). */
+  const askedFor = (over: Row = {}): Row => ({
+    v: 1,
+    source: 'youtube',
+    videoId: VIDEO,
+    title: null,
+    channel: null,
+    quality: 'max',
+    count: 3,
+    destinations: [],
+    ...over,
+  });
+
   it('starts only through an install of this template, on an n8n connection', async () => {
     state.db.tables.workflow_installs = [install({ template_id: 'lead-capture', config: {} })];
     expect(await startWith()).toEqual({ ok: false, key: 'clips.err.notSetUp' });
@@ -774,19 +816,6 @@ describe('startFromVideo', () => {
   });
 
   describe('a video whose run is still in the engine’s queue', () => {
-    /** What an earlier start of a video kept on its run (`request.ts`). */
-    const askedFor = (over: Row = {}): Row => ({
-      v: 1,
-      source: 'youtube',
-      videoId: VIDEO,
-      title: null,
-      channel: null,
-      quality: 'max',
-      count: 3,
-      destinations: [],
-      ...over,
-    });
-
     beforeEach(() => {
       state.engine.askToStart.mockResolvedValue(answer({ runId: '43' }));
     });
@@ -872,7 +901,7 @@ describe('startFromVideo', () => {
 
       it('starts the second run as any other, clips or stories, and keeps nothing of the word itself', async () => {
         const res = await anyway();
-        expect(state.engine.askToStart.mock.calls.map((call) => call.slice(1, 3))).toEqual([[VIDEO, { quality: 'fhd', count: 2 }]]);
+        expect(state.engine.askToStart.mock.calls.map((call) => call.slice(2, 4))).toEqual([[VIDEO, { quality: 'fhd', count: 2 }]]);
         expect(keptRun()).toMatchObject({ org_id: ORG, engine_run_id: '43', request: { videoId: VIDEO, title: TITLE } });
         expect(res).toEqual({ ok: true, value: { runId: keptRun().id } });
         expect(state.db.tables.workflow_runs).toHaveLength(2);
@@ -882,7 +911,7 @@ describe('startFromVideo', () => {
 
         state.engine.askToStart.mockResolvedValue(answer({ runId: '44' }));
         expect((await anyway({ format: 'stories', style: 'passage', count: 9 })).ok).toBe(true);
-        expect(state.engine.askToStart.mock.calls[1]?.[2]).toMatchObject({ format: 'stories', count: 9 });
+        expect(state.engine.askToStart.mock.calls[1]?.[3]).toMatchObject({ format: 'stories', count: 9 });
       });
 
       it('starts it where the engine could not have said whether the first still works', async () => {
@@ -915,6 +944,127 @@ describe('startFromVideo', () => {
     });
   });
 
+  describe('a start whose answer was lost (ADR-202)', () => {
+    /** The media service as it is since 0.18.0: one run for each key, whatever became of the answer. */
+    let begun: Map<unknown, string>;
+    const begin = (key: unknown): string => {
+      const known = begun.get(key) ?? String(100 + begun.size);
+      begun.set(key, known);
+      return known;
+    };
+    const lost = refusal({ kind: 'unreachable', detail: 'timed out' });
+    const rows = (): Row[] => state.db.tables.workflow_runs ?? [];
+
+    beforeEach(() => {
+      begun = new Map();
+      state.engine.askToStart.mockImplementation(async (_door: unknown, key: unknown) => answer({ runId: begin(key) }));
+    });
+    /** The next start begins its run, and its answer never comes. */
+    const loseTheNextAnswer = (): void => {
+      state.engine.askToStart.mockImplementationOnce(async (_door: unknown, key: unknown) => {
+        begin(key);
+        return lost;
+      });
+    };
+    /** Two starts are both sent before either is answered, so neither could have seen the other's run. */
+    const answerOnceBothAreSent = (): void => {
+      let bothSent = (): void => undefined;
+      const both = new Promise<void>((resolve) => (bothSent = resolve));
+      const already = state.engine.askToStart.mock.calls.length;
+      state.engine.askToStart.mockImplementation(async (_door: unknown, key: unknown) => {
+        const runId = begin(key);
+        if (state.engine.askToStart.mock.calls.length === already + 2) bothSent();
+        await both;
+        return answer({ runId });
+      });
+    };
+
+    it('is the same run when the person presses again, kept once with what it was asked', async () => {
+      loseTheNextAnswer();
+      expect((await startWith()).ok).toBe(false);
+      expect(rows()).toEqual([]);
+      expect((await startWith()).ok).toBe(true);
+      expect(begun.size).toBe(1);
+      expect(rows()).toMatchObject([{ org_id: ORG, engine_run_id: '100', request: { videoId: VIDEO } }]);
+    });
+
+    it('is the same run though its own first report reached us meanwhile, which says nothing of its video', async () => {
+      loseTheNextAnswer();
+      await startWith();
+      state.db.tables.workflow_runs = [run({ engine_run_id: '100', request: null })];
+      expect(await startWith()).toEqual({ ok: true, value: { runId: RUN } });
+      expect(begun.size).toBe(1);
+      expect(rows()).toMatchObject([{ id: RUN, engine_run_id: '100', request: { videoId: VIDEO } }]);
+    });
+
+    it('begins one run for two presses at the same moment', async () => {
+      answerOnceBothAreSent();
+      const [first, second] = await Promise.all([startWith(), startWith()]);
+      expect(first).toEqual(second);
+      expect(begun.size).toBe(1);
+      expect(rows()).toHaveLength(1);
+    });
+
+    it('is another run once the video’s last one is known, and for anything else asked of it', async () => {
+      const started = async (choices: Row = {}): Promise<void> => {
+        expect((await startWith(choices)).ok).toBe(true);
+      };
+      await started();
+      state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'succeeded' })));
+      // the same start asked for once more, after the run it began ended: the person means a second one
+      await started();
+      expect(begun.size).toBe(2);
+      for (const choices of [{ count: 1 }, { quality: 'fast' }, { format: 'stories' }]) {
+        const before = begun.size;
+        state.db.tables.workflow_runs = [];
+        await started(choices);
+        expect(begun.size).toBe(before + 1);
+      }
+      state.db.tables.workflow_runs = [];
+      state.ownedVideo.mockResolvedValue({ ok: true, value: owned({ videoId: ANOTHER_VIDEO }) });
+      expect((await startFromVideo(INSTALL, brought(ORIGINAL, { videoId: ANOTHER_VIDEO }), CHOICES)).ok).toBe(true);
+      expect([...begun.values()]).toEqual(['100', '101', '102', '103', '104', '105']);
+    });
+
+    it('is told apart by the video’s newest run, not by its first', async () => {
+      state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'succeeded' })));
+      const request = askedFor();
+      const first = run({ status: 'succeeded', started_at: '2026-11-13T10:00:00+00:00', request });
+      const second = run({ id: '77777777-7777-4777-8777-0000000000d2', engine_run_id: '52', status: 'succeeded', started_at: '2026-11-13T11:00:00+00:00', request });
+      for (const known of [[first], [first, second]]) {
+        state.db.tables.workflow_runs = known;
+        expect((await startWith()).ok).toBe(true);
+      }
+      expect(begun.size).toBe(2);
+    });
+
+    describe('when the person said to start it anyway (ADR-216)', () => {
+      const anyway = () => startWith({ evenIfRunning: true });
+
+      beforeEach(() => {
+        state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'running' })));
+      });
+
+      it('begins a second run beside the first, never the first one again', async () => {
+        const first = await startWith();
+        const second = await anyway();
+        expect([first.ok, second.ok]).toEqual([true, true]);
+        expect(second).not.toEqual(first);
+        expect(begun.size).toBe(2);
+        expect(rows()).toHaveLength(2);
+      });
+
+      it('begins one second run for one press delivered twice', async () => {
+        await startWith();
+        answerOnceBothAreSent();
+        const [once, again] = await Promise.all([anyway(), anyway()]);
+        expect(again).toEqual(once);
+        expect(begun.size).toBe(2);
+        expect(rows()).toHaveLength(2);
+      });
+    });
+  });
+
   it('keeps the run under the engine’s id for it, as running, and queues its job to keep the clips as drafts (ADR-143)', async () => {
     expect((await startWith()).ok).toBe(true);
     expect(keptRun()).toMatchObject({ engine_run_id: '42', engine_workflow_id: 'uwuContentRepost', workflow_name: 'Long-To-Shorts-Workflow', status: 'running' });
@@ -931,7 +1081,7 @@ describe('startFromVideo', () => {
       state.engine.askToStart.mockClear();
       state.db.tables.workflow_runs = [];
       expect((await startFromVideo(INSTALL, brought(ORIGINAL), choices as never)).ok).toBe(true);
-      return state.engine.askToStart.mock.calls[0]?.[2];
+      return state.engine.askToStart.mock.calls[0]?.[3];
     };
     expect(await asked({ quality: 'fast', count: 1 })).toEqual({ quality: 'fast', count: 1 });
     expect(await asked({ quality: 'max', count: 5 })).toEqual({ quality: 'max', count: 5 });
@@ -948,7 +1098,7 @@ describe('startFromVideo', () => {
       state.engine.askToStart.mockClear();
       state.db.tables.workflow_runs = [];
       expect((await startFromVideo(INSTALL, brought(ORIGINAL), choices as never)).ok).toBe(true);
-      return state.engine.askToStart.mock.calls[0]?.[2];
+      return state.engine.askToStart.mock.calls[0]?.[3];
     };
     expect(await asked({ quality: 'fhd', count: 5, seconds: 180 })).toEqual({ quality: 'fhd', count: 5, seconds: 180 });
     expect(keptRun().request).toMatchObject({ quality: 'fhd', count: 5, seconds: 180 });
@@ -963,7 +1113,7 @@ describe('startFromVideo', () => {
       state.engine.askToStart.mockClear();
       state.db.tables.workflow_runs = [];
       expect((await startFromVideo(INSTALL, brought(ORIGINAL), { format: 'stories', ...choices } as never)).ok).toBe(true);
-      return state.engine.askToStart.mock.calls[0]?.[2];
+      return state.engine.askToStart.mock.calls[0]?.[3];
     };
     expect(await asked({ style: 'passage', count: 9 })).toEqual({ format: 'stories', style: 'passage', quality: 'max', count: 9 });
     expect(await asked({})).toEqual({ format: 'stories', style: 'highlights', quality: 'max', count: 8 });
@@ -976,14 +1126,14 @@ describe('startFromVideo', () => {
       state.engine.askToStart.mockClear();
       state.db.tables.workflow_runs = [];
       expect((await startWith({ format: other, style: 'passage' })).ok).toBe(true);
-      expect(state.engine.askToStart.mock.calls[0]?.[2]).toEqual({ quality: 'fhd', count: 2 });
+      expect(state.engine.askToStart.mock.calls[0]?.[3]).toEqual({ quality: 'fhd', count: 2 });
     }
   });
 
   it.each(['clips', 'stories'])('hands a %s run the pass it hears its file with, writer or not', async (format) => {
     expect((await startWith({ format })).ok).toBe(true);
     expect(state.hearing).toHaveBeenCalledWith(ORG, CONN);
-    expect(state.engine.askToStart.mock.calls[0]?.[3]).toMatchObject({ model: { url: 'https://dashboard.example.com/api/engine-model', pass: 'sealed(hearing)' } });
+    expect(state.engine.askToStart.mock.calls[0]?.[4]).toMatchObject({ model: { url: 'https://dashboard.example.com/api/engine-model', pass: 'sealed(hearing)' } });
   });
 
   it('keeps this organisation’s accounts alone, each once, in the order they were named', async () => {
@@ -1014,12 +1164,72 @@ describe('startFromVideo', () => {
     expectEveryQueryScoped();
   });
 
+  it('starts the run and tells of it when the job that follows it could not be queued', async () => {
+    state.db.failures.automation_jobs = { code: '57014', message: 'timed out' };
+    expect((await startWith()).ok).toBe(true);
+    expect(state.told.mock.calls).toEqual([['automation.job', expect.stringContaining('could not be queued'), 'error', { step: 'queue', why: expect.any(String) }]]);
+  });
+
   it('still answers the run when its request cannot be written to the row a report made, and says so in the log', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const logged = serverLog();
     state.db.tables.workflow_runs = [run({ status: 'queued' })];
     state.db.failures['workflow_runs:update'] = { code: '42703', message: 'column "request" does not exist' };
     expect(await startWith()).toEqual({ ok: true, value: { runId: RUN } });
-    expect(logged.mock.calls.map((args) => args.join(' '))).toEqual([expect.stringContaining('what a run was asked to do')]);
+    expect(logged()).toContain('what a run was asked to do');
+  });
+
+  describe('on a server the company runs (ADR-199)', () => {
+    beforeEach(() => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      runOnOurServer(state.db, ORG, CONN);
+    });
+
+    it('starts the run under the server’s lease, and settles it once the run’s row is kept', async () => {
+      state.engine.askToStart.mockImplementation(async () => {
+        expect(leasesTaken(state.db)).toEqual([{ kind: 'run', outcome: null }]);
+        return answer({ runId: '42' });
+      });
+      state.db.functions.ops_start_close = () => {
+        expect(state.db.tables.workflow_runs).toHaveLength(1);
+        return { data: 'closed', error: null };
+      };
+
+      expect((await startWith()).ok).toBe(true);
+
+      expect(leasesTaken(state.db)).toEqual([{ kind: 'run', outcome: 'settled' }]);
+      expectEveryQueryScoped();
+    });
+
+    it('starts nothing once the server’s handover has begun, and says so', async () => {
+      runOnOurServer(state.db, ORG, CONN, 'held');
+
+      expect(await startWith()).toEqual({ ok: false, key: 'err.handover' });
+
+      expect(state.engine.askToStart).not.toHaveBeenCalled();
+      expect(writes()).toHaveLength(0);
+      expect(state.published).toEqual([]);
+    });
+
+    it('settles the lease of a start the engine refused, and keeps as unknown one it never answered', async () => {
+      state.engine.askToStart.mockResolvedValueOnce(refusal({ kind: 'forbidden', detail: 'wrong' }));
+      await startWith();
+      state.engine.askToStart.mockResolvedValueOnce(refusal({ kind: 'unreachable', detail: 'timed out' }));
+      await startWith();
+
+      expect(leasesTaken(state.db)).toEqual([
+        { kind: 'run', outcome: 'settled' },
+        { kind: 'run', outcome: 'unknown' },
+      ]);
+    });
+
+    it('keeps the lease as unknown when the run started and its row could not be kept', async () => {
+      state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+      state.db.failures['workflow_runs:insert'] = { code: '57014', message: 'timed out' };
+
+      expect((await startWith()).ok).toBe(false);
+
+      expect(leasesTaken(state.db)).toEqual([{ kind: 'run', outcome: 'unknown' }]);
+    });
   });
 
   it('keeps the listed length, and says it was listed, when the owner’s details carry only the size', async () => {
@@ -1249,6 +1459,9 @@ describe('readClips', () => {
     expect(res).toMatchObject({ ok: true, value: { status: 'failed', error: 'fetch-info: video-unavailable', progress: { seq: 6 } } });
     expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }]);
     expect(state.revalidated).toEqual(['/runs', '/overview']);
+    // the write that ends it is where its failure is told, once: read again, nothing changed (ADR-203)
+    await readClips(RUN);
+    expect(state.told.mock.calls).toEqual([['run.failed', `[runs] run ${RUN} failed on its server: fetch-info: video-unavailable`, 'warning', { why: 'video-unavailable' }]]);
     expectEveryQueryScoped();
   });
 
@@ -1277,6 +1490,8 @@ describe('readClips', () => {
 
     const [update] = writes();
     expect(update?.values).toMatchObject({ status: 'failed', error: 'render: unexpected' });
+    // its failure was told when it was first known
+    expect(state.told).not.toHaveBeenCalled();
   });
 
   it('never takes a run that ended back to running', async () => {
@@ -1326,18 +1541,17 @@ describe('readClips', () => {
   });
 
   it('still answers the page when the database refuses the write, and says so in the log', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const logged = serverLog();
     state.db.tables.workflow_runs = [run()];
     state.db.failures['workflow_runs:update'] = { code: '23514', message: 'new row violates check constraint' };
     state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'queued' })));
 
     expect(await readClips(RUN)).toMatchObject({ ok: true, value: { status: 'queued' } });
-    expect(logged).toHaveBeenCalled();
+    expect(logged()).toContain('keeping what the engine said of a run failed: 23514');
     expect(state.published).toEqual([]);
   });
 
-  it('says what the run door said in words of its own, the media service’s only to the server’s log, and keeps nothing', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('says what the run door said in words of its own, tells the media service’s, and keeps nothing', async () => {
     state.db.tables.workflow_runs = [run()];
     const said: Array<[Row, Row]> = [
       [{ kind: 'rejected', status: 404, detail: '{"error":"not-found"}' }, { ok: false, key: 'clips.err.notFound' }],
@@ -1350,9 +1564,9 @@ describe('readClips', () => {
       state.engine.askAboutRun.mockResolvedValueOnce(refusal(error));
       expect(await readClips(RUN)).toEqual(expected);
     }
-    expect(logged.mock.calls.map((args) => args.join(' '))).toEqual([
-      expect.stringContaining('/data/runs/42 is not writable'),
-      expect.stringContaining('unexpected shape'),
+    expect(state.told.mock.calls).toEqual([
+      ['engine.door', expect.stringContaining('/data/runs/42 is not writable'), 'warning', { door: 'view', answered: 'HTTP 500' }],
+      ['engine.door', expect.stringContaining('unexpected shape'), 'warning', { door: 'view', answered: 'in an unexpected shape' }],
     ]);
     expect(writes()).toHaveLength(0);
   });

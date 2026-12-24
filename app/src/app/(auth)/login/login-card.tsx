@@ -15,6 +15,7 @@ import { loginAction, type LoginState } from './actions';
 import { Icon } from '@/components/ui/Icon';
 import { useMascot } from '@/components/uwu/useMascot';
 import { cn } from '@/lib/cn';
+import { keepTyped } from '@/lib/keep-typed';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
 
@@ -124,7 +125,7 @@ export function LoginCard({
           </button>
         </div>
 
-        <form action={formAction} className="flex flex-col gap-3.5">
+        <form ref={keepTyped} data-done={state?.ok} action={formAction} className="flex flex-col gap-3.5">
           <input type="hidden" name="mode" value={mode} />
           {next ? <input type="hidden" name="next" value={next} /> : null}
 

@@ -21,7 +21,10 @@ const TS = String(Math.floor(NOW / 1000))
 const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
   published: [] as Array<{ orgId: string; topic: string }>,
+  told: vi.fn(),
 }))
+
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: state.told }))
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
 vi.mock('@/lib/crypto/encryption', () => ({ decryptSecret: (sealed: string) => sealed.replace(/^sealed\((.*)\)$/, '$1') }))
@@ -71,6 +74,7 @@ function meanwhile(change: (runs: Row[]) => void): void {
 beforeEach(() => {
   state.db = fakeDatabase()
   state.published = []
+  state.told.mockReset()
   state.db.unique = { workflow_runs: ['connection_id', 'engine_run_id'] }
   state.db.tables.engine_connections = [{ id: CONN, org_id: ORG, webhook_secret_ciphertext: `sealed(${SECRET})` }]
   state.db.tables.workflow_installs = [
@@ -252,6 +256,8 @@ describe('a run event that carries progress (ADR-098)', () => {
       },
     ])
     expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }])
+    // the event that ends it is where its failure is told (ADR-203)
+    expect(state.told.mock.calls).toEqual([['run.failed', '[runs] run r-1 failed on its server: encode: interrupted', 'warning', { why: 'interrupted' }]])
   })
 
   it('never rewrites a run that has ended with a report that is not newer: a repeated last event changes nothing', async () => {
@@ -261,6 +267,7 @@ describe('a run event that carries progress (ADR-098)', () => {
 
     await expect(deliver(event({ status: 'failed', error: 'encode: interrupted', progress: { seq: 9, stages } }))).resolves.toBe('ignored')
     expect(writes()).toHaveLength(0)
+    expect(state.told).not.toHaveBeenCalled()
     expect(state.db.tables.workflow_runs).toEqual([before])
     expect(state.published).toEqual([])
   })

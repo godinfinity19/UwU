@@ -1,0 +1,22 @@
+// What the agent of a managed server may ask of this host's service manager (`runtime/agent/src/systemd.rs`): these
+// verbs of these units, each by its whole name, and nothing else polkit guards. Installed as
+// /etc/polkit-1/rules.d/50-uwu-agent.rules. The agent's user is a fixed one (`uwu-agent.sysusers`) since polkit knows
+// who asks by the name its user has, which one made at each start may not have for it.
+//
+// The one-shots run as Root, but take no word from whoever starts them: each installs the component it is named for,
+// from a release it checks again by itself.
+polkit.addRule(function (action, subject) {
+  if (subject.user !== "uwu-agent") return polkit.Result.NOT_HANDLED;
+  var granted = [
+    "start uwu-install@engine.service",
+    "start uwu-install@media.service",
+    "start uwu-install@vault-runtime.service",
+    "restart uwu-component@engine.service",
+    "restart uwu-component@media.service",
+    "restart uwu-component@vault-runtime.service",
+  ];
+  var asked = action.lookup("verb") + " " + action.lookup("unit");
+  return action.id === "org.freedesktop.systemd1.manage-units" && granted.indexOf(asked) !== -1
+    ? polkit.Result.YES
+    : polkit.Result.NO;
+});

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { fail, isFailure, type Failure } from '@/lib/action-result';
 import { listSource, openSource, type SourceList, type SourceVideo } from '@/lib/automation/sources';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { listAccounts, reachAccount } from '@/lib/publishing/accounts';
 import { platformErrorKey, platformLogLine } from '@/lib/publishing/platform-error';
 import type { ChannelVideo, FileFacts, FindAnswer, FindCursor, FoundVideo, WalkAnswer, WalkCursor } from '@/lib/templates/content-repost/find';
@@ -123,7 +124,7 @@ async function measureRest(orgId: string, accountId: string, videos: readonly So
   if (isFailure(account)) return account;
   const described = await readVideoFacts(account.token, ids, { files: true });
   if (!described.ok) {
-    console.error(`[find] YouTube refused reading what videos' files measure: ${platformLogLine(described.error)}`);
+    reportServerTrouble('automation.source', `[find] YouTube refused reading what videos' files measure: ${platformLogLine(described.error)}`, 'warning', { kind: described.error.kind });
     return fail(platformErrorKey(described.error));
   }
   for (const video of described.value) files.set(video.videoId, video.file);

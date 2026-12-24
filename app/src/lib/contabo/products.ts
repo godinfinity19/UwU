@@ -35,6 +35,13 @@ export const CLOUD_VPS: readonly ContaboProduct[] = [
 export const CONTABO_REGIONS = ['EU', 'US-central', 'US-east', 'US-west', 'SIN', 'UK', 'AUS', 'JPN', 'IND'] as const
 export type ContaboRegion = (typeof CONTABO_REGIONS)[number]
 
+/**
+ * The system every server runs, ordered or reinstalled: Ubuntu 22.04, the id Contabo's API reference gives as an
+ * order's default (read in its generated client, 2026-12-22). Said outright, so a reinstalled server is the server
+ * that was ordered, and a default Contabo changes refuses an order instead of changing what the agent runs on.
+ */
+export const SYSTEM_IMAGE = 'afecbb85-e2fc-46f0-9684-b46b1faf00bb'
+
 /** Month by month: a customer who leaves never leaves us paying for a year (the owner, 2026-10-24). */
 export const CONTRACT_MONTHS = 1
 

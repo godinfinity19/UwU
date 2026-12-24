@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { farStorage } from '@/test/far-storage';
+import { serverLog } from '@/test/server-log';
 import { videoBytes, zipOf, type ZipFile } from '@/test/zip-builder';
 
 vi.mock('server-only', () => ({}));
@@ -111,11 +112,11 @@ describe('the one file of a person’s export that is a video of theirs', () => 
     ['more than was asked for, without an end', () => new Response(new ReadableStream({ pull: (stream) => stream.enqueue(new Uint8Array(1024)) }), { status: 206, headers: { 'content-range': 'bytes 0-0/100' } })],
     ['no range said', () => new Response('x', { status: 206 })],
   ])('may be read another time after %s, and the address is in no word of ours', async (_what, make) => {
-    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const said = serverLog();
     const storage = store({ [FIRST]: [video('One.mp4', 300)] });
     storage.answers(FIRST, make);
     expect(await findFile([FIRST], { title: 'One', sizeBytes: 300 })).toEqual({ ok: false, why: 'unreadable' });
-    expect(JSON.stringify(said.mock.calls)).not.toContain('Signature');
-    said.mockRestore();
+    expect(said()).not.toBe('');
+    expect(said()).not.toContain('Signature');
   });
 });

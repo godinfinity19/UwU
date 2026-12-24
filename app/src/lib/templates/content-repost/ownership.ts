@@ -44,7 +44,6 @@ export async function checkOwnership(orgId: string, accountId: string, videoId: 
   const video = await reads.read(account.token, videoId);
   if (!video.ok) {
     const line = `[clips] YouTube refused the ownership check: ${platformLogLine(video.error)}`;
-    console.error(line);
     reportServerTrouble('youtube.ownership', line, video.error.kind === 'expired' ? 'warning' : 'error', { kind: video.error.kind });
     return fail(platformErrorKey(video.error));
   }

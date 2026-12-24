@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { rateLimit, withinLimits } from './rate-limit'
+const told: unknown[][] = []
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => told.push(args) }))
+
+const { rateLimit, withinLimits } = await import('./rate-limit')
 
 let keys = 0
 const freshKey = (): string => `test:${++keys}`
@@ -45,11 +48,10 @@ describe('withinLimits', () => {
     expect(shared.limit).toHaveBeenCalledTimes(3)
   })
 
-  it('lets the attempt through when the shared limiter fails, and logs without the key', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  it('lets the attempt through when the shared limiter fails, and tells what broke without the key', async () => {
+    const broke = new Error('unavailable')
     const key = 'login:someone@example.com:198.51.100.7'
-    expect(await withinLimits(key, policy, { limit: async () => Promise.reject(new Error('unavailable')) })).toBe(true)
-    expect(log).toHaveBeenCalledOnce()
-    expect(log.mock.calls.flat().join(' ')).not.toContain('someone@example.com')
+    expect(await withinLimits(key, policy, { limit: async () => Promise.reject(broke) })).toBe(true)
+    expect(told).toEqual([['worker.binding', expect.not.stringContaining('someone@example.com'), 'warning', { binding: 'limiter', why: 'broke' }, { cause: broke }]])
   })
 })

@@ -41,7 +41,9 @@ is kept in its log (`-loglevel error`). Since 0.16.0 such a run may name a sampl
 below), a stretch sent again after a fault of the disk is written over itself, a restart removes the whole files of the runs
 it cut short, and `pick` (of an owner's file) and `store` wait twice as long to be asked for. Since the same version a
 video without a presenter (a table seen from above, a screen, hands at work) is made into clips, framed on its scene;
-until then every clip of it was dropped (`no-presenter`), and the run with them (ADR-212, below).
+until then every clip of it was dropped (`no-presenter`), and the run with them (ADR-212, below). Since 0.18.0 (ADR-202) a
+start may carry a key (`start` in its input): the key begins one run, whatever run ids it comes with, and asks about that
+run as its id does.
 
 ## What is here
 
@@ -49,6 +51,7 @@ until then every clip of it was dropped (`no-presenter`), and the run with them 
 |---|---|
 | `uwu_media/progress.py` | A run's stages and the reports about them: the producer's half of the progress contract |
 | `uwu_media/runs.py` | Taking runs and working them, one at a time; ending a run that a restart cut short; keeping the folders of the newest ended runs |
+| `uwu_media/starts.py` | Start keys: which run each key began, so a start asked for again is the run it began the first time |
 | `uwu_media/reporting.py` | Where events go: a log in the run's folder, and signed to the control plane, newest first |
 | `uwu_media/steps.py` | A stepped run's gates: each stage asked for once, in its plan's order. A gate waits ten minutes, twice that before the two stages a model is asked something for, or, for `receive` while its owner's file is still coming in, as long as that file may take |
 | `uwu_media/engine.py` · `token.py` | Waking the waiting workflow, at a stage's own wait or the run's, on the engine's own address only, with a token that expires |
@@ -82,16 +85,24 @@ POST /v1/runs   { "kind": "check", "run": { "id", "workflowId", "workflowName", 
                 { "kind": "clips", ..., "input": { "source": "owner-file", "ready": "<a video's id>", ... }, "stepped": true }
                 { "kind": "clips", ..., "input": { "source": "owner-file", "export": { "url", "pass" }, ... }, "stepped": true }
   202  { "runId", "status", "stages": ["tools", ...] }      the same run id again answers 200 and starts nothing
+  409  { "error": "already-started" }                       another run id under a start key that already began a run
   410  { "error": "no-sample" }                             the ready sample a start names is not kept here: nothing is started
 POST /v1/runs/<id>/steps/<stage>  { "resumeUrl", "try": 1-6, "last": true | false }
                                                             a stepped run's next stage, asked for: 202 { "runId", "step", "status" },
                                                             200 when that try was asked for before (n8n's retries start nothing twice)
 POST /v1/runs/<id>/abandon        {}                        a stepped run let go: it fails at its next gate and wakes nobody
-GET  /v1/runs/<id>                                          where the run is; once ended, its result (after a restart too)
+GET  /v1/runs/<id>                                          where the run is; once ended, its result (after a restart too).
+                                                            <id> is the run's id, or the key it was started under
 GET  /v1/files/<id>/<name>                                  a file an ended run made: clip-<n>.mp4, its poster clip-<n>.jpg,
                                                             or its small copy clip-<n>-preview.mp4
 GET  /healthz                                               no key; says only that the service is up
 ```
+
+**`start`, a start's key (since 0.18.0, ADR-202)**, is `start-` and 32 hexadecimal digits, inside any kind's input; the kind is
+never handed it, and anything else there is refused. Whoever started a run and had no answer asks `GET /v1/runs/<key>`:
+404 says nothing was begun under it. The key is kept in the run's folder (`run.json`), so a restart keeps it, and it goes
+with the run's folder. It says which start this is, not what is asked: asked for again with other input, it is still the
+first one.
 
 `quality` is how tall a picture the run fetches: `max` (the default, and what any other value means) takes the
 video at up to 2160 lines, so every pixel of a clip's 1080 is the video's own; `fast` takes it at up to 1440 and

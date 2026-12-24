@@ -23,6 +23,8 @@ const state: {
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/crypto/encryption', () => ({ encryptSecret: (plain: string) => `sealed(${plain})`, decryptSecret: (sealed: string) => sealed }));
+const told: unknown[][] = [];
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => told.push(args) }));
 vi.mock('./accounts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./accounts')>()),
   reachAccount: async (orgId: string, id: string) => state.reach(orgId, id),
@@ -94,6 +96,7 @@ describe('refreshIdentities', () => {
     state.db = fakeDatabase();
     state.reach = reachEvery;
     state.expired = [];
+    told.length = 0;
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
@@ -227,6 +230,22 @@ describe('refreshIdentities', () => {
 
     expect(await refreshIdentities({ now: NOW })).toBe(0);
     expect(tokens).toEqual([]);
+  });
+
+  it('never throws: a channel whose read breaks is told and marked tried, and the ones behind it are read (BUG-77)', async () => {
+    state.db.tables.publishing_accounts = [channelRow(1, { identity_at: ago(20 * DAY) }), channelRow(2, { org_id: OTHER_ORG })];
+    const broke = new Error('sealed with a key nobody has');
+    state.reach = (orgId, id) => {
+      if (id === accountId(1)) throw broke;
+      return reachEvery(orgId, id);
+    };
+    youtube({ [`token-${accountId(2)}`]: ok(2) });
+
+    expect(await refreshIdentities({ now: NOW })).toBe(1);
+
+    expect(rowOf(2, OTHER_ORG)).toMatchObject({ name: 'Channel 2 renamed' });
+    expect(rowOf(1)?.updated_at).toBe(new Date(NOW).toISOString());
+    expect(told).toEqual([['minute.failed', expect.any(String), 'error', { lane: 'publishing', op: 'identity' }, { cause: broke }]]);
   });
 });
 

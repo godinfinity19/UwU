@@ -7,8 +7,9 @@ import type { MetaError } from '@/lib/meta/graph';
 import { listPages, mayPublish } from '@/lib/meta/login';
 import { dashboardUrl } from '@/lib/urls';
 
-import { platformErrorKey, platformLogLine } from './platform-error';
+import { platformErrorKey } from './platform-error';
 import { unseal } from './sealed';
+import { tellSignInFailed } from './telling';
 
 /**
  * ── The steps of Meta's sign-in the route and the actions share ──────────────
@@ -34,11 +35,9 @@ export function metaRedirectUri(): string {
   return `${dashboardUrl()}/auth/facebook/callback`;
 }
 
-/** Meta's refusal in our words; its own line goes to the server's log, never to a page (ADR-087). */
+/** Meta's refusal at a step of its sign-in, in our words; its own are told, and never reach a page (ADR-087). */
 export function metaFailure(error: MetaError, where: string): Failure {
-  if (error.kind !== 'expired' && error.kind !== 'permission' && error.kind !== 'limit') {
-    console.error(`[publishing] ${where}: Meta answered ${platformLogLine(error)}`);
-  }
+  tellSignInFailed('meta', where, error);
   return fail(platformErrorKey(error));
 }
 

@@ -27,12 +27,22 @@ function decodeKey(raw: unknown): Uint8Array | null {
 }
 
 /**
- * The vault key alone, for the Worker's own calls into the app; null when missing or malformed.
+ * The vault key alone; null when missing or malformed.
  * Takes any object: a secret is in the generated `Env` only where `wrangler types` found a local
  * env file, so on CI `Env` has no such key and a typed parameter fails the build (ISSUES ME-58).
  */
-export function readVaultKey(env: object): Uint8Array | null {
+function readVaultKey(env: object): Uint8Array | null {
   return decodeKey('TOKEN_ENCRYPTION_KEY' in env ? env.TOKEN_ENCRYPTION_KEY : undefined)
+}
+
+/**
+ * The vault key the Worker's own calls into the app are signed with. Without one no minute runs and no queued message
+ * is moved, so it stops there: what a handler throws reaches the error tracker, and the queue keeps its messages.
+ */
+export function requireVaultKey(env: object): Uint8Array {
+  const secret = readVaultKey(env)
+  if (!secret) throw new Error('TOKEN_ENCRYPTION_KEY is missing or malformed on this Worker: the minute and the queue cannot run')
+  return secret
 }
 
 /** The vault key and the dashboard's origin; null when the key is missing or malformed. */

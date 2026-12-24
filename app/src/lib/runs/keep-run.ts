@@ -59,6 +59,6 @@ export async function keepRunFor(
   if (!stored) return saveFailed(error);
 
   const { error: requestError } = await db.from('workflow_runs').update({ request }).eq('org_id', orgId).eq('id', stored.id);
-  if (requestError) console.error('[clips] keeping what a run was asked to do failed:', requestError.code ?? '', requestError.message);
+  if (requestError) console.warn('[clips] keeping what a run was asked to do failed:', requestError.code ?? '', requestError.message);
   return stored;
 }

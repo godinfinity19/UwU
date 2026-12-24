@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { fail, isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
+import { reportServerTrouble } from '@/lib/observability/server';
 import { reachAccount } from '@/lib/publishing/accounts';
 import { platformErrorKey, platformLogLine, type PlatformError, type PlatformResult } from '@/lib/publishing/platform-error';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -144,7 +145,7 @@ export async function markWorked(orgId: string, videoId: string, runId: string, 
     .eq('video_id', videoId)
     .is('run_id', null);
   // the run is kept either way, and the next list marks the video from the run (`workedBefore`)
-  if (error) console.error(`[automation] a video could not be marked worked on: ${error.code ?? ''} ${error.message}`);
+  if (error) console.warn(`[automation] a video could not be marked worked on: ${error.code ?? ''} ${error.message}`);
 }
 
 /** What a kept video may still grow out of: made public, processed, or a live that ended. */
@@ -206,7 +207,7 @@ export async function recheckPending(orgId: string, sourceId: string, nowMs: num
     const facts = factsById.get(row.video_id) ?? null;
     const moved = factsOf(row.video_id, facts, factsAt);
     const { error: writeError } = await admin.from('channel_videos').update(moved).eq('org_id', orgId).eq('id', row.id);
-    if (writeError) console.error(`[automation] a video's new facts could not be kept: ${writeError.code ?? ''} ${writeError.message}`);
+    if (writeError) console.warn(`[automation] a video's new facts could not be kept: ${writeError.code ?? ''} ${writeError.message}`);
     else if (moved.eligibility === 'eligible') eligible += 1;
   }
   return releaseAfter(orgId, source.id, {}, eligible);
@@ -280,7 +281,7 @@ export async function takeReading(orgId: string, source: Pick<SourceChannelRow, 
     .eq('updated_at', source.updated_at)
     .select('id');
   if (error) {
-    console.error(`[automation] the source list's reading could not be taken: ${error.code ?? ''} ${error.message}`);
+    console.warn(`[automation] the source list's reading could not be taken: ${error.code ?? ''} ${error.message}`);
     return false;
   }
   return (data ?? []).length === 1;
@@ -428,7 +429,7 @@ async function workedBefore(orgId: string, videoIds: readonly string[]): Promise
     .limit(RUNS_READ);
   if (error) {
     // the videos are kept unmarked; a start of one still asks the person first while its run is in the queue (`videoInQueue`)
-    console.error(`[automation] the runs kept before the list could not be read: ${error.code ?? ''} ${error.message}`);
+    console.warn(`[automation] the runs kept before the list could not be read: ${error.code ?? ''} ${error.message}`);
     return new Map();
   }
   const found = new Map<string, { id: string; at: string }>();
@@ -450,11 +451,11 @@ export async function tokenFor(orgId: string, source: Pick<SourceChannelRow, 'ac
 export async function releaseAfter<T>(orgId: string, sourceId: string, moved: Record<string, unknown>, outcome: T): Promise<T> {
   const admin = createSupabaseAdminClient();
   const { error } = await admin.from('source_channels').update({ ...moved, reading_until: null }).eq('org_id', orgId).eq('id', sourceId);
-  if (error) console.error(`[automation] the source list's reading could not be given back: ${error.code ?? ''} ${error.message}`);
+  if (error) console.warn(`[automation] the source list's reading could not be given back: ${error.code ?? ''} ${error.message}`);
   return outcome;
 }
 
 function youtubeFailure(step: string, error: PlatformError): Failure {
-  console.error(`[automation] YouTube refused ${step}: ${platformLogLine(error)}`);
+  reportServerTrouble('automation.source', `[automation] YouTube refused ${step}: ${platformLogLine(error)}`, 'warning', { kind: error.kind });
   return fail(platformErrorKey(error));
 }

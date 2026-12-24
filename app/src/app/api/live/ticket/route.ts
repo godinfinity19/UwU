@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getEncryptionKey } from '@/lib/env'
 import { LIVE_SOCKET_PATH } from '@/lib/live/protocol'
 import { mintLiveTicket } from '@/lib/live/ticket'
+import { reportServerTrouble } from '@/lib/observability/server'
 import { getActiveOrg, type ActiveOrg } from '@/lib/org/active'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
@@ -28,7 +29,7 @@ export async function GET(request: Request): Promise<Response> {
   } catch (error) {
     // `getActiveOrg` says 'unauthenticated' when there is no session; anything else is a failure to read
     if (error instanceof Error && error.message === 'unauthenticated') return answer({ error: 'unauthenticated' }, 401)
-    console.error('[live] the ticket route could not read the memberships', error)
+    reportServerTrouble('live.ticket', '[live] the ticket route could not read the memberships', 'error', {}, { cause: error })
     return answer({ error: 'unavailable' }, 503)
   }
 

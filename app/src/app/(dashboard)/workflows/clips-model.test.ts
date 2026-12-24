@@ -8,6 +8,7 @@ import { fail, ok } from '@/lib/action-result';
 import { translatorFor } from '@/lib/i18n';
 import { keepProgress, type RunProgress, type Stage } from '@/lib/progress/model';
 import { progressReportSchema } from '@/lib/progress/schema';
+import { failureOf } from '@/lib/templates/content-repost/plain-words';
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
 import type { RunRequest } from '@/lib/templates/content-repost/request';
 import { isolate } from '@/lib/text';
@@ -24,7 +25,6 @@ import {
   clipsInstallOf,
   clipsLibrary,
   curedBySetUp,
-  failureOf,
   galleryOf,
   hear,
   isClipNumber,
@@ -559,12 +559,12 @@ describe('what a run’s gallery calls what it made', () => {
 describe('a finished clip’s files', () => {
   it('are the clips route’s, by the run and the clip’s number', () => {
     expect(clipFiles('44444444-4444-4444-8444-000000000013', 2)).toEqual({
-      poster: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2.jpg',
-      watch: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2.mp4',
-      download: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2.mp4?download=1',
-      preview: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2-preview.mp4',
+      poster: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2.jpg?v=44444444-4444-4444-8444-000000000013',
+      watch: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2.mp4?v=44444444-4444-4444-8444-000000000013',
+      download: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2.mp4?v=44444444-4444-4444-8444-000000000013&download=1',
+      preview: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2-preview.mp4?v=44444444-4444-4444-8444-000000000013',
     });
-    expect(clipFiles('a/../b', 1).poster).toBe('/api/clips/a%2F..%2Fb/clip-1.jpg');
+    expect(clipFiles('a/../b', 1).poster).toBe('/api/clips/a%2F..%2Fb/clip-1.jpg?v=a%2F..%2Fb');
   });
 
   it('change every address once a burn of hook lines is shown, so a browser never plays a copy kept from before', () => {
@@ -580,7 +580,7 @@ describe('a finished clip’s files', () => {
   });
 
   it('name the small copy as the media service keeps it and the route serves it', () => {
-    const name = clipFiles('r', 7).preview.split('/').pop() ?? '';
+    const name = clipFiles('r', 7).preview.split('/').pop()?.split('?')[0] ?? '';
     expect(name).toBe('clip-7-preview.mp4');
     expect(new RegExp(`^${/OUT_FILE = re\.compile\(r'([^']+)'\)/.exec(read('runs.py'))?.[1] ?? 'never'}$`).test(name)).toBe(true);
   });

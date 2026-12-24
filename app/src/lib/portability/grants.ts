@@ -56,6 +56,24 @@ export async function readGrants(orgId: string): Promise<readonly PortabilityGra
   return error ? readFailed(OF, 'portability_grants', error) : (data ?? []);
 }
 
+/** A grant by its place: the organization that keeps it and the channel it is for. */
+export type GrantPlace = Pick<PortabilityGrantRow, 'org_id' | 'channel_id'>;
+
+/** Every grant an erased account takes with it (ADR-196): those kept in the organizations it erases, and its own wherever it gave them. */
+export async function readGrantsLeaving(personId: string, orgIds: readonly string[]): Promise<readonly GrantPlace[] | Failure> {
+  const admin = createSupabaseAdminClient();
+  const [kept, given] = await Promise.all([
+    // nosemgrep: no-admin-client-query-without-org-filter — `.in('org_id', …)` is the org filter; the organisations are those the erasure's own plan names
+    admin.from('portability_grants').select('org_id, channel_id').in('org_id', [...orgIds]),
+    // nosemgrep: no-admin-client-query-without-org-filter — a person's own grants leave with their account, whichever organisation keeps them; only the platform administrator's erasure asks
+    admin.from('portability_grants').select('org_id, channel_id').eq('granted_by', personId),
+  ]);
+  const error = kept.error ?? given.error;
+  if (error) return readFailed(OF, 'portability_grants', error);
+  const places = [...(kept.data ?? []), ...(given.data ?? [])];
+  return [...new Map(places.map((place) => [`${place.org_id} ${place.channel_id}`, place])).values()];
+}
+
 /** A grant's tokens, opened for the call that follows. */
 export function grantTokens(grant: PortabilityGrantRow): RenewableTokens {
   return {

@@ -20,10 +20,11 @@
     "og:card": "node scripts/og-card/render.mjs",
     "eco:hero": "node scripts/eco-factory/encode.mjs",
     "eco:test": "node --test scripts/eco-factory/encode.test.mjs",
+    "agent:build": "node scripts/build-agent.mjs",
     "cf:build": "opennextjs-cloudflare build --config wrangler.production.jsonc",
     "cf:deploy": "node scripts/deploy-guard.mjs && opennextjs-cloudflare deploy --config wrangler.production.jsonc",
     "cf:deploy:dev": "node scripts/deploy-dev.mjs",
-    "deploy:test": "node --test scripts/environments.test.mjs scripts/deploy-development.test.mjs scripts/bundle.test.mjs scripts/ui-check-tries.test.mjs scripts/ui-check-ids.test.mjs scripts/lint-ids.test.mjs scripts/deploy-verdict.test.mjs scripts/deploy-workflow.test.mjs"
+    "deploy:test": "node --test scripts/environments.test.mjs scripts/deploy-development.test.mjs scripts/bundle.test.mjs scripts/ui-check-tries.test.mjs scripts/ui-check-waits.test.mjs scripts/ui-check-ids.test.mjs scripts/lint-ids.test.mjs scripts/deploy-verdict.test.mjs scripts/deploy-workflow.test.mjs scripts/agent-programs.test.mjs"
   },
   "dependencies": {
     "@sentry/nextjs": "11.12.0",

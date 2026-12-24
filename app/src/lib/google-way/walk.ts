@@ -3,6 +3,7 @@ import 'server-only';
 import { isFailure, type Failure } from '@/lib/action-result';
 import { youtubeSettings } from '@/lib/env';
 import { isExportLimit, readExportState, renewPortabilityToken, retryExport, startExport } from '@/lib/google-portability';
+import { reportServerTrouble } from '@/lib/observability/server';
 import {
   endGrant,
   grantTokens,
@@ -17,6 +18,7 @@ import {
   type GiveUpWord,
 } from '@/lib/portability';
 import { platformLogLine, type PlatformError } from '@/lib/publishing/platform-error';
+import { tellNotSetUp } from '@/lib/publishing/telling';
 import type { PortabilityExportRow, PortabilityGrantRow } from '@/types/db';
 
 /**
@@ -89,7 +91,7 @@ async function accessToken(asking: Asking): Promise<string | Stop> {
   if (Date.parse(tokens.accessExpiresAt) - nowMs > RENEW_BEFORE_MS) return tokens.accessToken;
   const app = youtubeSettings();
   if (!app.ok) {
-    console.error(`[google-way] Google’s app is not set up on this installation: ${app.missing.join(', ')} missing`);
+    tellNotSetUp('youtube', app.missing);
     return AGAIN;
   }
   const renewed = await renewPortabilityToken(app, tokens.refreshToken, nowMs);
@@ -137,7 +139,7 @@ const failExport = ({ orgId, nowMs }: Asking, held: PortabilityExportRow): Promi
 
 /** What a refusal ends: the grant, the person's account for this, or this walk alone; null when Google will never do what was asked. */
 async function refusedCall({ orgId, grant, nowMs }: Asking, what: string, error: PlatformError): Promise<Stop | null> {
-  console.error(`[google-way] ${what}: ${platformLogLine(error)}`);
+  reportServerTrouble('google-way.export', `[google-way] ${what}: ${platformLogLine(error)}`, 'warning', { kind: error.kind });
   if (error.kind === 'expired' || (isExportLimit(error) && error.access === 'one-time')) {
     const ended = await endGrant(orgId, grant, nowMs);
     if (ended !== null && isFailure(ended)) return ended;

@@ -1,0 +1,2 @@
+# The agent's own user on a managed server, with no way to sign in. Installed as /etc/sysusers.d/uwu-agent.conf.
+u uwu-agent - "UwUMat9 agent" /var/lib/uwu-agent

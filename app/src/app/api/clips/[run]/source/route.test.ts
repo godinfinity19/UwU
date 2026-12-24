@@ -30,6 +30,7 @@ const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
   role: 'member' as MemberRole,
   told: [] as { where: string; level: string; tags: Record<string, string> }[],
+  lines: [] as string[],
   published: [] as { orgId: string; topic: string }[],
 }))
 
@@ -40,12 +41,14 @@ vi.mock('@/lib/live/publish', () => ({
 }))
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
 vi.mock('@/lib/observability/server', () => ({
-  reportServerTrouble: (where: string, _line: string, level: string, tags: Record<string, string> = {}) => {
+  reportServerTrouble: (where: string, line: string, level: string, tags: Record<string, string> = {}) => {
     state.told.push({ where, level, tags })
+    state.lines.push(line)
   },
 }))
 
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
 vi.mock('@/lib/org/active', () => ({ getActiveOrg: async () => ({ orgId: ORG, role: state.role }) }))
 vi.mock('@/lib/net/safe-url', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/net/safe-url')>()),
@@ -118,6 +121,7 @@ beforeEach(() => {
   _clearRateLimits()
   calls = []
   state.told = []
+  state.lines = []
   state.published = []
   state.role = 'member'
   state.db = fakeDatabase()
@@ -225,7 +229,7 @@ describe('a run started on a file', () => {
 describe('a run whose file arrived whole', () => {
   const whole = { received: 10, total: 10, complete: true }
   const part = { received: 8, total: 10, complete: false }
-  const writes = () => queriesBy(state.db, 'admin')
+  const writes = () => queriesBy(state.db, 'admin').filter((query) => query.op !== 'select')
   const storedRequest = (id: string) => state.db.tables.workflow_runs?.find((row) => row.id === id)?.request
 
   it('is told so once, in its organization’s row alone, and the pages are told the runs changed', async () => {
@@ -272,8 +276,7 @@ describe('a run whose file arrived whole', () => {
     expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }])
   })
 
-  it('still answers the engine’s numbers when the run cannot keep it, and says so to the log and the tracker', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  it('still answers the engine’s numbers when the run cannot keep it, and tells of it', async () => {
     state.db.failures['workflow_runs:update'] = { code: '23514', message: 'new row violates a check constraint' }
     engineAnswers(() => json(whole))
     const res = await send(RUN, '?offset=6&total=10', new Uint8Array(4))
@@ -281,8 +284,7 @@ describe('a run whose file arrived whole', () => {
     expect(await res.json()).toEqual(whole)
     expect(state.published).toEqual([])
     expect(state.told).toEqual([{ where: 'source.whole', level: 'error', tags: {} }])
-    expect(logged).toHaveBeenCalledWith(expect.stringContaining('23514'))
-    logged.mockRestore()
+    expect(state.lines).toEqual([expect.stringContaining('23514')])
   })
 })
 

@@ -10,6 +10,7 @@ import {
 } from '@/lib/auth/google-sign-in'
 import { landingPath } from '@/lib/auth/landing'
 import { SIGN_IN_ERRORS } from '@/lib/auth/sign-in-errors'
+import { tellGoogleNotSetUp, tellGoogleRefused } from '@/lib/auth/telling'
 import { youtubeSettings } from '@/lib/env'
 import { platformLogLine } from '@/lib/publishing/platform-error'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -20,7 +21,7 @@ import { dashboardUrl } from '@/lib/urls'
  * sealed cookie is spent on arrival; the code is taken only with its state, exchanged with its verifier for
  * Google's ID token, and that token is handed to Supabase with the nonce (`signInWithIdToken`), which sets the
  * session's cookies. The person lands where the sign-in started, or back on the sign-in page with a reason; what
- * Google or Supabase said goes to the server's log, never a token.
+ * Google or Supabase said is told to whoever runs the installation (`lib/auth/telling`), never a token.
  */
 export const dynamic = 'force-dynamic'
 
@@ -36,19 +37,19 @@ export async function GET(request: Request): Promise<Response> {
   if (answer === null || answer === 'denied') return back(SIGN_IN_ERRORS.callback)
   const app = youtubeSettings()
   if (!app.ok) {
-    console.error(`[auth] Google sign-in is not set up on this installation: ${app.missing.join(', ')} missing`)
+    tellGoogleNotSetUp(app.missing)
     return back(SIGN_IN_ERRORS.googleOff)
   }
-  // named for the exchange, not for what it carries: what is logged on a refusal is Google's error, never a token
+  // named for the exchange, not for what it carries: what is told of a refusal is Google's error, never a token
   const exchanged = await exchangeForIdToken({ app, redirectUri: `${base}${GOOGLE_SIGN_IN_CALLBACK}`, code: answer.code, verifier: answer.verifier })
   if (!exchanged.ok) {
-    console.error(`[auth] Google refused the sign-in's code: ${platformLogLine(exchanged.error)}`)
+    tellGoogleRefused('code', platformLogLine(exchanged.error))
     return back(SIGN_IN_ERRORS.googleStart)
   }
   const supabase = await createSupabaseServerClient()
   const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: exchanged.value, nonce: answer.nonce })
   if (error) {
-    console.error(`[auth] Supabase refused Google's ID token: ${error.message}`)
+    tellGoogleRefused('token', error.message)
     return back(SIGN_IN_ERRORS.googleStart)
   }
   return NextResponse.redirect(`${base}${landingPath(answer.next)}`, 303)

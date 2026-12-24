@@ -4,12 +4,13 @@ import { isFailure } from '@/lib/action-result';
 
 import { keepSignedInAccount, type SignedInAccount } from '../accounts';
 import { platformLogLine, type PlatformError, type PlatformResult } from '../platform-error';
+import { tellSignInFailed } from '../telling';
 
 import type { SignInOutcome, SignInPlatform, Who } from './types';
 
-/** A refusal on the way back, written to the server's log in the platform's own words. */
+/** A refusal on the way back, told in the platform's own words, and what the person reads for it. */
 export function failedAt(platform: SignInPlatform, where: string, error: PlatformError): SignInOutcome {
-  console.error(`[publishing] ${platform} sign-in, ${where}: ${platformLogLine(error)}`);
+  tellSignInFailed(platform, where, error);
   return 'failed';
 }
 
@@ -22,5 +23,5 @@ export async function keptAs(who: Who, account: SignedInAccount): Promise<SignIn
 /** A revoke's refusal written to the server's log; nothing waits on it. */
 export async function revokedOrLogged(platform: SignInPlatform, revoked: Promise<PlatformResult<void>>): Promise<void> {
   const answer = await revoked;
-  if (!answer.ok) console.error(`[publishing] a ${platform} grant was not revoked: ${platformLogLine(answer.error)}`);
+  if (!answer.ok) console.warn(`[publishing] a ${platform} grant was not revoked: ${platformLogLine(answer.error)}`);
 }

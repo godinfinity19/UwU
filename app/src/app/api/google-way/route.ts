@@ -1,4 +1,5 @@
 import { readGoogleWay } from '@/app/(dashboard)/workflows/google-actions'
+import { answerOwnPage } from '@/lib/net/own-page'
 
 /**
  * What waits for Google, for a member of a workspace the way is open for (ADR-215): `readGoogleWay`'s answer as JSON
@@ -7,6 +8,6 @@ import { readGoogleWay } from '@/app/(dashboard)/workflows/google-actions'
  */
 export const dynamic = 'force-dynamic'
 
-export async function GET(): Promise<Response> {
-  return Response.json(await readGoogleWay(), { headers: { 'Cache-Control': 'private, no-store' } })
+export async function GET(request: Request): Promise<Response> {
+  return answerOwnPage(request, readGoogleWay)
 }

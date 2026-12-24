@@ -1,11 +1,13 @@
 """The service's door: eleven addresses, for the engine on the same network and for nobody else.
 
     GET  /healthz                        is the service up (no key: it says nothing but that)
-    POST /v1/runs                        start a run; the same run id again answers the run already known. One whose input
-                                         names a ready sample (`ready`, a video's id) has it as its whole file at once, and
-                                         one this server does not keep is answered 410 {"error":"no-sample"}. One whose
-                                         input says its file comes from Google (`export`) has it fetched (`handover.py`)
-    GET  /v1/runs/<id>                   where a run is
+    POST /v1/runs                        start a run; the same run id again answers the run already known, and another
+                                         id under a start key that already began a run is refused (ADR-202). One whose
+                                         input names a ready sample (`ready`, a video's id) has it as its whole file at
+                                         once, and one this server does not keep is answered 410 {"error":"no-sample"}.
+                                         One whose input says its file comes from Google (`export`) has it fetched
+                                         (`handover.py`)
+    GET  /v1/runs/<id>                   where a run is, asked about by its id or by the key it was started under
     POST /v1/runs/<id>/steps/<stage>     a stepped run's next stage, and the wait its end wakes (ADR-163)
     POST /v1/runs/<id>/abandon           let a stepped run go: its workflow failed
     GET  /v1/files/<id>/<name>           a file an ended run made: `clip-<n>.mp4` or its poster `clip-<n>.jpg`
@@ -70,7 +72,7 @@ CHUNK_BYTES = 1024 * 1024
 REFUSALS = {
     'bad-request': 400, 'unknown-kind': 400, 'unknown-step': 400, 'not-found': 404,
     'not-stepped': 409, 'out-of-order': 409, 'ended': 409, 'busy': 503, 'unavailable': 503,
-    'conflict': 409, 'cut-short': 400, 'no-room': 507, 'no-sample': 410,
+    'conflict': 409, 'cut-short': 400, 'no-room': 507, 'already-started': 409, 'no-sample': 410,
 }
 
 

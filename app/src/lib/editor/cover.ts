@@ -25,6 +25,8 @@ import { editorFail, editorOk, type EditorModel, type EditorPart, type EditorRes
 /** A change to what the painter or the readers are told here: raise it with the change. */
 export const COVER_RULES_VERSION = '2026-12-05.1';
 
+/** The largest frame a cover is painted from: a full-height frame of a clip, as the window draws it, is far smaller. */
+export const COVER_FRAME_MAX_BYTES = 1024 * 1024;
 /** How many covers are painted for one ask: the first, and one more with why when the first is sent back. */
 const PAINT_ATTEMPTS = 2;
 const MOMENT_TOKENS = 4096;

@@ -8,12 +8,14 @@ import { hangBelow, pageDirection, useAnchorRect } from '@/lib/anchor';
 import { cn } from '@/lib/cn';
 import { joinNames } from '@/lib/engines/names';
 import type { Locale } from '@/lib/i18n';
+import { keepTyped } from '@/lib/keep-typed';
 import { EASE } from '@/lib/motion';
 import { createOrg, switchOrg } from '@/lib/org/actions';
 import type { OrgSummary } from '@/lib/org/types';
 import { useLocale, useT } from '@/lib/prefs';
 import { useSteadyId } from '@/lib/steady-id';
 import { initialOf, isolate } from '@/lib/text';
+import { useWork } from '@/lib/use-work';
 import { useMenu } from '@/lib/usePopover';
 import { isSending, type Upload } from '@/app/(dashboard)/workflows/upload/upload-model';
 import { useUploads } from '@/app/(dashboard)/workflows/upload/upload-provider';
@@ -21,6 +23,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Field, inputClass, Modal } from '@/components/ui/Modal';
 import { Portal } from '@/components/ui/Portal';
+import { requestKeyFor } from '@/components/shell/org-request';
 
 /** The menu's width before a phone narrows it. */
 const MENU_WIDTH = 286;
@@ -58,7 +61,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
   /** the workspace chosen while a file is being sent: asked about before it stops the upload */
   const [switching, setSwitching] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useWork();
   const trigger = useRef<HTMLButtonElement>(null);
   const listId = useSteadyId();
   const { uploads } = useUploads();
@@ -267,8 +270,11 @@ function CreateOrgDialog({ onClose }: { onClose: () => void }) {
   const { uploads } = useUploads();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // the keys this opening has sent: read only by the next press, never drawn, so a ref and not state
+  const sent = useRef(new Map<string, string>());
 
   const submit = (fd: FormData) => {
+    fd.set('request', requestKeyFor(sent.current, fd));
     setError(null);
     start(async () => {
       const res = await createOrg(fd);
@@ -279,7 +285,7 @@ function CreateOrgDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal open onClose={onClose} title={t('org.create')} width={440}>
-      <form action={submit} className="flex flex-col gap-4">
+      <form ref={keepTyped} action={submit} className="flex flex-col gap-4">
         <Field label={t('org.form.name')}>
           <input name="name" required minLength={2} maxLength={80} placeholder="Acme Studio" className={inputClass} />
         </Field>

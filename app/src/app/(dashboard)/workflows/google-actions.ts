@@ -9,6 +9,7 @@ import { leaveExport, openExportConsent, readGoogleView, readListed, type Google
 import type { Capability } from '@/lib/org/types';
 import { CONNECT_COOKIE_TTL_MS } from '@/lib/publishing/connect-state';
 import { SIGN_IN_COOKIE, SIGN_IN_PATH } from '@/lib/publishing/sign-in';
+import { tellNotSetUp } from '@/lib/publishing/telling';
 import { isDoorOpenFor } from '@/lib/templates/content-repost/door-trials';
 import { CHANNEL_ID } from '@/lib/youtube/ids';
 
@@ -47,7 +48,7 @@ export async function agreeWithGoogle(videoRowId: string): Promise<ActionResult<
 
   const opened = await openExportConsent(s, video);
   if ('missing' in opened) {
-    console.error(`[google-way] Google’s app is not set up on this installation: ${opened.missing.join(', ')} missing`);
+    tellNotSetUp('youtube', opened.missing);
     return fail('pub.err.notSetUp');
   }
   const jar = await cookies();

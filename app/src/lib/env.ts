@@ -240,6 +240,79 @@ export function contaboSettings(): ContaboSettings {
   }
 }
 
+/* ── Rust Ops' hosting command (ADR-190) ──────────────────────────────────── */
+
+/**
+ * Rust Ops' public key for the hosting door, `OPS_COMMAND_KEY`: Ed25519's 32 bytes in base64url, a Worker secret the
+ * owner sets. Null while it is unset or empty, which keeps the door closed; `lib/ops/signature.ts` reads the text.
+ */
+export function opsCommandKey(): string | null {
+  return process.env.OPS_COMMAND_KEY?.trim() || null
+}
+
+/**
+ * Whether the doors that start work on a managed server take its lease first (ADR-199), `OPS_START_FENCE`: off unless
+ * it is `1`, since the leases live in migration 0043 and mean something only once Rust Ops runs. A step that tells
+ * Rust Ops a server's intake is frozen reads this switch too: with the fence off no door has stopped.
+ */
+export function isStartFenceOn(): boolean {
+  return process.env.OPS_START_FENCE === '1'
+}
+
+/**
+ * Whether the door a managed server's agent asks at is open (ADR-206), `OPS_AGENT_DOOR`: a 404 unless it is `1`, since
+ * the hosts it knows live in migration 0047. An order of a server reads this switch too: a host is prepared to ask only
+ * while somebody would answer it.
+ */
+export function isAgentDoorOpen(): boolean {
+  return process.env.OPS_AGENT_DOOR === '1'
+}
+
+/**
+ * The release signer's public key, `OPS_RELEASE_KEY`: Ed25519's 32 bytes in base64url, as `uwu-ops public-key` prints
+ * it. A server's first boot carries it to its host, which applies no release signed by another; the signing half never
+ * comes near the Worker. Null while it is unset or empty: a host prepared then applies no release until it is prepared
+ * again. `lib/ops/first-boot.ts` reads the text.
+ */
+export function opsReleaseKey(): string | null {
+  return process.env.OPS_RELEASE_KEY?.trim() || null
+}
+
+/**
+ * Whether the hosting door sends a reinstall (ADR-209), `OPS_REINSTALL`: it wipes a customer's server for good, so none
+ * is sent unless it is `1`. What became of one already sent may be asked either way.
+ */
+export function isReinstallOn(): boolean {
+  return process.env.OPS_REINSTALL === '1'
+}
+
+/**
+ * The agent's program this build carries, named by its SHA-256 (ADR-208), or null in a build made without one. Nobody
+ * sets it: `next.config.mjs` writes `AGENT_PROGRAM` into the build from what `npm run agent:build` left in `public/`.
+ */
+export function agentProgram(): string | null {
+  const digest = process.env.AGENT_PROGRAM ?? ''
+  return /^[0-9a-f]{64}$/.test(digest) ? digest : null
+}
+
+/**
+ * Whether posts to X are held to the installation's own limits (`lib/publishing/x-allowance.ts`), `X_POST_LIMITS`: off
+ * unless it is `1`. X bills every post to the installation, so it is switched on before X's credits are (ISSUES `W-105`).
+ */
+export function areXPostsLimited(): boolean {
+  return process.env.X_POST_LIMITS === '1'
+}
+
+/* ── rights (ADR-184, ADR-189) ────────────────────────────────────────────── */
+
+/**
+ * Whether a grant may come from the test source, `ALLOW_TEST_GRANTS`: refused unless it is `1`, since such a grant gives
+ * a product nobody paid for. An installation that sells never sets it.
+ */
+export function areTestGrantsAllowed(): boolean {
+  return process.env.ALLOW_TEST_GRANTS === '1'
+}
+
 /* ── the Meta app publishing goes through (ADR-108) ───────────────────────── */
 
 export type MetaSettings =

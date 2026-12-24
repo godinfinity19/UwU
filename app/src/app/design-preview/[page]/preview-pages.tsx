@@ -15,6 +15,7 @@ import { ServersView } from '@/app/(dashboard)/servers/servers-view';
 import { OrgForm } from '@/app/(dashboard)/settings/org-form';
 import { TeamClient } from '@/app/(dashboard)/team/team-client';
 import { WorkflowsView } from '@/app/(dashboard)/workflows/workflows-view';
+import type { Holding } from '@/lib/entitlements/holdings';
 import type { PendingInvite, RosterMember } from '@/lib/org/roster';
 import { useT } from '@/lib/prefs';
 import { FIXTURE_INSTAGRAM_ACCOUNT, FIXTURE_PAGE_ACCOUNT, FIXTURE_X_ACCOUNT, FIXTURE_YOUTUBE_ACCOUNT, fixtureRunId } from '@/lib/workspace/fixtures';
@@ -182,6 +183,32 @@ function WorkflowsPreview(): JSX.Element {
 }
 
 /**
+ * What the billing page adds for an organization that was granted something (W-222 (h)): a package about to shrink, with
+ * one workflow that stays, one that pauses then and one paused already, beside a product given by name; `?state=empty`
+ * is the part that could not be read.
+ */
+const HOLDINGS: readonly Holding[] = [
+  {
+    grant: 'grant-preview-1',
+    allowance: { ceiling: 'medium', units: 6 },
+    products: [],
+    endsAt: Date.parse('2026-12-31T00:00:00Z'),
+    used: 15,
+    installs: [
+      { id: 'd1000000-0000-4000-8000-000000000001', product: 'content-repost', units: 3, runs: true, pauses: false },
+      { id: 'd1000000-0000-4000-8000-000000000002', product: 'support-triage', units: 9, runs: false, pauses: false },
+      { id: 'd1000000-0000-4000-8000-000000000003', product: 'daily-report', units: 3, runs: true, pauses: true },
+    ],
+    coming: { at: Date.parse('2026-11-01T00:00:00Z'), allowance: { ceiling: 'medium', units: 3 }, products: [] },
+  },
+  { grant: 'grant-preview-2', allowance: null, products: ['lead-capture', 'order-confirmation'], endsAt: null, used: 0, installs: [], coming: null },
+];
+
+function BillingRightsPreview({ empty }: { empty: boolean }): JSX.Element {
+  return <BillingView rights={empty ? 'unread' : HOLDINGS} />;
+}
+
+/**
  * `empty` is the preview's `?state=empty` — the views that read the workspace get it from the fixture instead.
  * `inside` says `?country=` names one of the automatic way's countries (ADR-173), and `field` the state `?field=`
  * opens the clips page's one field in; `pull` how a pull from a Takeout archive goes there. `firstVisit` lets that
@@ -196,7 +223,8 @@ const VIEWS: Record<ClientPreviewPage, (props: ViewProps) => JSX.Element> = {
   publishing: PublishingPreview,
   runs: RunsPreview,
   servers: ServersView,
-  billing: BillingView,
+  billing: () => <BillingView rights={null} />,
+  'billing-rights': BillingRightsPreview,
   team: TeamPreview,
   settings: SettingsPreview,
   account: AccountPreview,

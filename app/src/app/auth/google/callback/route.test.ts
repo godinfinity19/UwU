@@ -18,9 +18,12 @@ const state = vi.hoisted(() => ({
   jar: new Map<string, string>(),
   deleted: [] as { name: string; path?: string }[],
   tokenRequests: [] as URLSearchParams[],
+  /** what the error tracker was told, each as where, line, level and tags */
+  told: [] as unknown[][],
   tokenAnswer: { status: 200, body: { access_token: 'ya29.x', expires_in: 3599, id_token: 'id.token.signature' } as Record<string, unknown> },
 }))
 
+vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }))
 vi.mock('next/headers', () => ({
   cookies: async () => ({
     get: (name: string) => (state.jar.has(name) ? { name, value: state.jar.get(name) } : undefined),
@@ -61,7 +64,7 @@ beforeEach(() => {
     state.tokenRequests.push(new URLSearchParams(String(init.body)))
     return new Response(JSON.stringify(state.tokenAnswer.body), { status: state.tokenAnswer.status, headers: { 'content-type': 'application/json' } })
   })
-  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  state.told = []
 })
 
 afterEach(() => {
@@ -111,16 +114,24 @@ describe('the Google sign-in callback', () => {
     const response = await arrive(`code=the-code&state=${sealedState}`)
     expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_oauth`)
     expect(authCalls(state.db, 'signInWithIdToken')).toHaveLength(0)
+    expect(state.told).toEqual([['auth.sign-in', expect.stringContaining('expired: Bad Request'), 'error', { step: 'code' }]])
   })
 
-  it('says Google sign-in did not go through when Supabase refuses the token, and logs no token', async () => {
+  it('says Google sign-in did not go through when Supabase refuses the token, and tells why without the token', async () => {
     const { state: sealedState } = await opened()
     state.db.auth.signInWithIdToken = { data: { user: null, session: null }, error: { message: 'Unacceptable audience in id_token' } }
     const response = await arrive(`code=the-code&state=${sealedState}`)
     expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_oauth`)
-    const logged = vi.mocked(console.error).mock.calls.flat().join(' ')
-    expect(logged).toContain('Unacceptable audience')
-    expect(logged).not.toContain('id.token.signature')
+    expect(state.told).toEqual([['auth.sign-in', expect.stringContaining('Unacceptable audience'), 'error', { step: 'token' }]])
+    expect(JSON.stringify(state.told)).not.toContain('id.token.signature')
+  })
+
+  it('says Google is off when the company’s Google client is not set up here, and tells which setting is missing', async () => {
+    const { state: sealedState } = await opened()
+    vi.stubEnv('YOUTUBE_OAUTH_CLIENT_SECRET', '')
+    const response = await arrive(`code=the-code&state=${sealedState}`)
+    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_off`)
+    expect(state.told).toEqual([['auth.setup', expect.stringContaining('YOUTUBE_OAUTH_CLIENT_SECRET'), 'error']])
   })
 
   it('never lands outside this site, whatever the sealed landing page says', async () => {

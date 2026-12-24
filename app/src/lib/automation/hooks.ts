@@ -1,8 +1,8 @@
 import 'server-only';
 
-import { editorLogLine } from '@/lib/editor/port';
 import { editorFor } from '@/lib/editor/router';
 import { destinationOf, writeStoryHook } from '@/lib/editor/story-hook';
+import { tellWriterRefused } from '@/lib/editor/telling';
 import { readCappedBytes } from '@/lib/net/capped-body';
 import { askForClip, type BurnLine, type ClipFacts, type Door } from '@/lib/templates/content-repost/engine';
 import { placeOf, type HookSource } from '@/lib/templates/content-repost/hooks';
@@ -40,7 +40,7 @@ const realClock: Clock = { now: Date.now, wait: (ms) => new Promise((resolve) =>
  */
 export async function writeLinesFor(orgId: string, door: Door, engineRunId: string, made: readonly ClipFacts[], source: HookSource, clock: Clock = realClock): Promise<WrittenLines> {
   const numbers = [...made].map((clip) => clip.n).sort((a, b) => a - b);
-  const model = await writerOf(orgId);
+  const model = await editorFor(orgId);
   const started = clock.now();
   const lines: BurnLine[] = [];
   let written = 0;
@@ -61,15 +61,6 @@ export async function writeLinesFor(orgId: string, door: Door, engineRunId: stri
   return { lines, written };
 }
 
-async function writerOf(orgId: string): Promise<Awaited<ReturnType<typeof editorFor>>> {
-  try {
-    return await editorFor(orgId);
-  } catch (error) {
-    console.error('[automation] reading the writer failed; the clips take the plain line:', error instanceof Error ? error.message : 'unknown');
-    return null;
-  }
-}
-
 async function smallCopy(door: Door, engineRunId: string, n: number): Promise<Uint8Array | null> {
   const file = await askForClip(door, engineRunId, smallCopyOf(n));
   if (!file.ok) return null;
@@ -85,7 +76,7 @@ async function askWriter(model: Writer, bytes: Uint8Array, place: ReturnType<typ
     const written = await writeStoryHook(model, { clip: { bytes }, place });
     if (written.ok) return written.value;
     if (written.error.kind !== 'limit' || attempt === 2) {
-      console.error(`[automation] a clip's hook could not be written; it takes the plain line: ${editorLogLine(written.error)}`);
+      tellWriterRefused("[automation] a clip's hook could not be written; it takes the plain line", written.error);
       return null;
     }
     await clock.wait(WRITER_BUSY_WAIT_MS);

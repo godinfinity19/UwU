@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
@@ -13,6 +13,7 @@ import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { useLocale, useT } from '@/lib/prefs';
 import { leavingFrom, leavingWords } from '@/lib/publishing/leaving-words';
+import { useWork } from '@/lib/use-work';
 import type { EngineView } from '@/lib/workspace/derive';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection } from '@/lib/workspace/types';
@@ -151,8 +152,8 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
   const locale = useLocale();
   const role = useRole();
   const { toast, retry, openOverlay } = useWorkspace();
-  const [pending, start] = useTransition();
-  const [reading, startReading] = useTransition();
+  const [pending, start] = useWork();
+  const [reading, startReading] = useWork();
   const [busy, setBusy] = useState<'test' | 'sync' | null>(null);
   const [replacingKey, setReplacingKey] = useState(false);
   const mayManage = can(role, 'engines.manage');
