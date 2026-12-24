@@ -2,16 +2,19 @@
 //! host's files, so it is Root that writes what a component runs, and Root takes nothing on the agent's word: the
 //! release handed over is checked again here, against the signer's key the server's first boot brought to Root.
 //!
-//! What it holds: whatever becomes of the agent, a host runs only images its signer named for this server. What it
-//! cannot hold: which of that signer's releases is the newest, since the agent's journal is what knows it.
+//! What it holds: whatever becomes of the agent, a host runs only images its signer named for this server, and no
+//! component goes back to a release before the newest it had, but the one that release itself goes back to (`Newest`).
+//! What it cannot hold: whether the signer has issued a newer one since, or taken this one's authority away, which the
+//! product says to the agent alone.
 
 use std::fs::{self, File};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::crypto::Sha256Hasher;
-use crate::release::{Component, Signature};
+use crate::newest::Newest;
+use crate::release::{Component, Manifest, Signature};
 use crate::releases::{sync_dir, ARTIFACT, MANIFEST, SIGNATURE};
 use crate::stack::Stack;
 use crate::start::{read_credential, read_prepared, ENROLLMENT_IS};
@@ -50,25 +53,59 @@ impl Installer<'_> {
     /// Make the component's stack file what the release says, once its images are on the host: a component whose images
     /// cannot be brought stays as it was, and still runs. A component the release does not name leaves the host, which
     /// is how the first install of one is taken back.
+    ///
+    /// The release's number is kept before the component is told of its images: a host that goes down between the two
+    /// goes on with that release or back from it, and never forgets that it had it.
     pub fn install(&self, component: Component) -> Result<(), NotInstalled> {
-        let file = self.stacks.join(format!("{}.env", component.name()));
-        match self.handed()?.file_of(component) {
-            Some(text) => {
-                let partial = file.with_extension("env.partial");
-                write_whole(&partial, &text)?;
-                self.bring_images(component, &partial)?;
-                fs::rename(&partial, &file)?;
-            }
-            None => match fs::remove_file(&file) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
-                _ => {}
-            },
+        let (manifest, stack) = self.handed()?;
+        let newest = self.newest(component)?;
+        if newest.as_ref().is_some_and(|newest| !newest.admits(&manifest)) {
+            return Err(NotInstalled::Refused(
+                "a release no older than the newest installed here, or the one that goes back to",
+            ));
+        }
+        let file = self.file(component, "env");
+        let partial = self.file(component, "env.partial");
+        let images = stack.file_of(component);
+        if let Some(text) = &images {
+            write_whole(&partial, text)?;
+            self.bring_images(component, &partial)?;
+        }
+        if newest.is_none_or(|newest| newest.is_before(&manifest)) {
+            self.keep_newest(component, &Newest::of(&manifest))?;
+        }
+        if images.is_some() {
+            fs::rename(&partial, &file)?;
+        } else {
+            remove(&file)?;
         }
         Ok(sync_dir(self.stacks)?)
     }
 
-    /// The stack in the release handed over: signed by this host's signer, for this server, and whole.
-    fn handed(&self) -> Result<Stack, NotInstalled> {
+    fn file(&self, component: Component, what: &str) -> PathBuf {
+        self.stacks.join(format!("{}.{what}", component.name()))
+    }
+
+    /// What the component was last installed from; none on a host it was never on.
+    fn newest(&self, component: Component) -> Result<Option<Newest>, NotInstalled> {
+        match fs::read_to_string(self.file(component, "newest")) {
+            Ok(text) => Newest::read(&text).map(Some).ok_or(NotInstalled::Refused(
+                "the newest release installed here, as Root wrote it down",
+            )),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn keep_newest(&self, component: Component, newest: &Newest) -> io::Result<()> {
+        let partial = self.file(component, "newest.partial");
+        write_whole(&partial, &newest.line())?;
+        fs::rename(&partial, self.file(component, "newest"))?;
+        sync_dir(self.stacks)
+    }
+
+    /// The release handed over and the stack in it: signed by this host's signer, for this server, and whole.
+    fn handed(&self) -> Result<(Manifest, Stack), NotInstalled> {
         let refused = NotInstalled::Refused;
         let read = |name, what| read_credential(self.credentials, name).ok_or(refused(what));
         let prepared = read_prepared(self.credentials).ok_or(refused(ENROLLMENT_IS))?;
@@ -86,7 +123,8 @@ impl Installer<'_> {
         if Sha256Hasher.digest(&mut artifact.as_slice())? != manifest.digest {
             return Err(refused("the artifact its manifest names"));
         }
-        Stack::read(&artifact).map_err(|_| refused("a stack document"))
+        let stack = Stack::read(&artifact).map_err(|_| refused("a stack document"))?;
+        Ok((manifest, stack))
     }
 
     /// Every word asked of Docker is written here but the two paths, which are Root's own.
@@ -104,6 +142,14 @@ impl Installer<'_> {
         } else {
             Err(NotInstalled::NoImages)
         }
+    }
+}
+
+/// A file that may not be there.
+fn remove(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 

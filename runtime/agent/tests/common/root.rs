@@ -1,7 +1,8 @@
 //! The folders the service manager gives Root's one-shot, with a release in the agent's hand, and a stand-in for Docker.
 
 use std::fs;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use uwu_agent::{Component, Installer, NotInstalled};
 
@@ -17,6 +18,12 @@ pub struct Root {
 impl Root {
     /// Handed `release` on a host prepared with `enrollment`.
     pub fn handed(enrollment: &str, release: &Issued) -> Self {
+        let root = Root::prepared(enrollment);
+        root.hand(release);
+        root
+    }
+
+    pub fn prepared(enrollment: &str) -> Self {
         let disk = Disk::new();
         for folder in ["credentials", "stacks"] {
             fs::create_dir(disk.home.join(folder)).unwrap_or_else(|e| panic!("{folder}: {e}"));
@@ -26,7 +33,6 @@ impl Root {
             disk,
         };
         root.credential("enrollment", enrollment.as_bytes());
-        root.hand(release);
         root
     }
 
@@ -38,6 +44,15 @@ impl Root {
         self.credential("manifest", &release.manifest);
         self.credential("signature", &release.signature.0);
         self.credential("artifact", &release.artifact);
+    }
+
+    /// Handed the release the agent keeps in `folder`, as `uwu-install@.service` is.
+    pub fn install_from(&self, folder: &Path, component: Component) -> io::Result<()> {
+        for name in ["manifest", "signature", "artifact"] {
+            fs::copy(folder.join(name), self.disk.home.join("credentials").join(name))?;
+        }
+        self.install(component)
+            .map_err(|error| io::Error::other(format!("{error:?}")))
     }
 
     pub fn stacks(&self) -> PathBuf {

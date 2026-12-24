@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use uwu_agent::{Action, Component, Halt, Home, Host, Verdict};
 
+use super::root::Root;
 use super::{Fnv, Signed, NOW};
 
 /// When the power goes, counted in what the agent asks of the machine.
@@ -35,6 +36,8 @@ pub struct Machine {
     /// Asked of the machine, it takes the whole host down, every time.
     pub deadly: Option<&'static str>,
     pub cuts: Vec<Cut>,
+    /// Root's half of each install, where the releases are really signed.
+    pub root: Option<Root>,
 }
 
 /// The host went down: the agent's process ended there, and only its disk is left.
@@ -50,6 +53,7 @@ impl Machine {
             fails: BTreeMap::new(),
             deadly: None,
             cuts: Vec::new(),
+            root: None,
         }
     }
 
@@ -89,6 +93,9 @@ impl Host for Machine {
             return Err(io::Error::other(format!("{what} failed")));
         }
         if matches!(action, Action::Install(_)) {
+            if let (Some(root), Some(folder)) = (&self.root, artifact.parent()) {
+                root.install_from(folder, component)?;
+            }
             self.installed.insert(component.name(), fs::read(artifact)?);
         }
         self.cut(Cut::After(nth));

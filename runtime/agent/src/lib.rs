@@ -40,6 +40,7 @@ mod identity;
 mod install;
 mod installer;
 mod log;
+mod newest;
 mod prepared;
 mod product;
 mod program;

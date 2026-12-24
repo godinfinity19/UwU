@@ -1,5 +1,5 @@
-//! A managed server in memory but for its disk: the program on it, its machine and the product it asks. The crypto is
-//! real, and the machine goes down wherever a test says.
+//! A managed server in memory but for its disk: the program on it, its machine and the product it asks. The crypto and
+//! Root's half of an install are real, and the machine goes down wherever a test says.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -15,6 +15,7 @@ use uwu_agent::{
 
 use super::issued::{enrollment, issue, manifest, signer_hex, stack, Issued};
 use super::machine::{Disk, Machine};
+use super::root::Root;
 use super::{release, NOW};
 
 pub const BOTH: [Component; 2] = [Component::Engine, Component::Media];
@@ -111,9 +112,13 @@ impl Server {
     }
 
     pub fn prepared_with(prepared: &str) -> Self {
+        let machine = Machine {
+            root: Some(Root::prepared(prepared)),
+            ..Machine::new()
+        };
         Server {
             disk: Disk::new(),
-            machine: Rc::new(RefCell::new(Machine::new())),
+            machine: Rc::new(RefCell::new(machine)),
             office: Rc::new(RefCell::new(Office {
                 generation: 3,
                 ..Office::default()
