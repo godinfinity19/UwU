@@ -109,7 +109,7 @@ class OneVideoTest(FarTest):
         self.assertEqual(self.hosts, ['storage.googleapis.com'])
         self.assertEqual([entry.name for entry in self.target.parent.iterdir()], ['file'])
 
-    def test_a_stored_video_comes_out_as_it_lies(self) -> None:
+    def test_a_stored_video_comes_out_just_as_it_lies(self) -> None:
         self.data, told = packed_archive(TEN_VIDEOS[:3], STORED)
         self.fetch(told[1])
         self.assertEqual(self.target.read_bytes(), TEN_VIDEOS[1])
