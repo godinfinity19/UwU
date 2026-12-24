@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import Link from 'next/link';
 
@@ -13,6 +13,7 @@ import { EASE, T } from '@/lib/motion';
 import { ACCOUNT, HELP, NAV, PLATFORM, isActive, titleKeyFor } from '@/lib/nav';
 import type { OrgSummary } from '@/lib/org/types';
 import { usePrefs, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { LONG_TO_SHORTS_PATH } from '@/lib/templates/pages';
 import { isolate } from '@/lib/text';
 import { usePopover } from '@/lib/usePopover';
@@ -178,7 +179,7 @@ function MobileMenu({ platformAdmin }: { platformAdmin: boolean }) {
   const reduce = useReduce();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const sheetId = useId();
+  const sheetId = useSteadyId();
   const { panelRef, onPanelKey } = usePopover({ open, onClose: () => setOpen(false), trigger });
   const rect = useAnchorRect(trigger, open);
   const items = [...(NAV[1]?.items ?? []), HELP, ACCOUNT, ...(platformAdmin ? [PLATFORM] : [])];

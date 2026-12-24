@@ -1,12 +1,13 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { pageDirection } from '@/lib/anchor';
 import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
 import { useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { useDialog } from '@/lib/useDialog';
 import { useReduce } from '@/components/motion/reduce';
 import { Button } from '@/components/ui/Button';
@@ -55,8 +56,8 @@ function Running({ steps, onClose }: { steps: readonly TourStep[]; onClose: () =
   const reduce = useReduce();
   const note = useRef<HTMLDivElement | null>(null);
   const primary = useRef<HTMLButtonElement | null>(null);
-  const titleId = useId();
-  const bodyId = useId();
+  const titleId = useSteadyId();
+  const bodyId = useSteadyId();
   const [shown] = useState(() => steps.filter((step) => step.find() !== null));
   const [index, setIndex] = useState(0);
   const [lit, setLit] = useState<Box | null>(null);

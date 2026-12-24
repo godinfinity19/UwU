@@ -1,8 +1,9 @@
 'use client';
 
-import { useId, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
+import { useSteadyId } from '@/lib/steady-id';
 
 /**
  * One choice among a few, as capsules: the Customise window's choices and the publish window's (ADR-114, ADR-117). Native
@@ -23,8 +24,8 @@ export function Pills<V extends string | number>({
   onChange: (next: V) => void;
   hint?: string;
 }) {
-  const name = useId();
-  const hintId = useId();
+  const name = useSteadyId();
+  const hintId = useSteadyId();
   return (
     <fieldset aria-describedby={hint ? hintId : undefined} className="min-w-0">
       <legend className="eyebrow mb-2">{legend}</legend>

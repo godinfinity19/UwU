@@ -1,10 +1,11 @@
 'use client';
 
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'framer-motion';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { springOf } from '@/lib/motion';
+import { useSteadyId } from '@/lib/steady-id';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon } from '@/components/ui/Icon';
 
@@ -110,7 +111,7 @@ export function SpringSelect<V extends string>({
   ...aria
 }: SpringSelectProps<V>) {
   const reduce = useReduce();
-  const ownId = useId();
+  const ownId = useSteadyId();
   const fieldId = id ?? `${ownId}-field`;
   const listId = `${ownId}-list`;
   const optionId = (index: number): string => `${ownId}-option-${index}`;

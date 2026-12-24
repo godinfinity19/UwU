@@ -13,12 +13,13 @@
  */
 
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'framer-motion';
-import { createContext, useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { springOf } from '@/lib/motion';
 import { insertMention, matching, mentionAt, type MentionSuggestion } from '@/lib/publishing/mention-handles';
 import { useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { initialOf } from '@/lib/text';
 import { useReduce } from '@/components/motion/reduce';
 
@@ -48,7 +49,7 @@ export function useMentionPicker({ field, value, onChange }: { field: { readonly
   const t = useT();
   const reduce = useReduce();
   const suggestions = useContext(MentionContext);
-  const listId = useId();
+  const listId = useSteadyId();
   const [open, setOpen] = useState<Open | null>(null);
   const [active, setActive] = useState(0);
   const top = useMotionValue(PAD);
