@@ -5,7 +5,8 @@ import { stateOf, type RegistryItemId } from '@/lib/engines/registry';
 import { useT } from '@/lib/prefs';
 import { platformState, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { templateState, type TemplateId } from '@/lib/templates/catalog';
-import { doorState, type DoorId } from '@/lib/templates/content-repost/doors';
+import type { DoorId } from '@/lib/templates/content-repost/doors';
+import { useDoorOpen } from '@/lib/templates/content-repost/open-doors';
 import { processingOptionState, type ProcessingOptionId } from '@/lib/templates/content-repost/options';
 import { Icon } from '@/components/ui/Icon';
 
@@ -47,9 +48,10 @@ export function OptionSoonBadge({ id, className }: { id: ProcessingOptionId; cla
   return <SoonMark className={className} />;
 }
 
-/** The same badge for a way a YouTube video's own file reaches its run: `content-repost/doors` answers. */
+/** The same badge for a way a YouTube video's own file reaches its run: `content-repost/open-doors` answers. */
 export function DoorSoonBadge({ id, className }: { id: DoorId; className?: string }) {
-  if (doorState(id) === 'built') return null;
+  const isOpen = useDoorOpen();
+  if (isOpen(id)) return null;
   return <SoonMark className={className} />;
 }
 
