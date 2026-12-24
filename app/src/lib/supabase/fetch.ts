@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { keptOnItsHost } from '@/lib/database/door'
 import { isDesignPreviewEnabled } from '@/lib/env'
 import { resilientFetch } from '@/lib/net/resilient-fetch'
 import { GaveUp, within } from '@/lib/net/within'
@@ -55,8 +56,7 @@ const ASKED_AGAIN_AFTER: ReadonlySet<number> = new Set([503, 520])
 /** What a design preview is answered: a no that no library asks again after. */
 const PREVIEW_REFUSAL = { code: 'preview', message: 'a design preview has no database behind it' } as const
 
-/** The fetch both Supabase clients send with: `global.fetch` in `admin.ts` and `server.ts`. */
-export const supabaseFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+async function send(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   if (isDesignPreviewEnabled()) return Response.json(PREVIEW_REFUSAL, { status: 403 })
   const url = new URL(input instanceof Request ? input.url : String(input))
   const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
@@ -69,7 +69,10 @@ export const supabaseFetch = (async (input: RequestInfo | URL, init?: RequestIni
   }
   if (unmarked) return told(within(WRITE_LIMIT_MS, (limit) => resilientFetch(input, endedBy(limit, unmarked))), asked, 'every-try')
   return told(within(WRITE_LIMIT_MS, (limit) => fetch(input, endedBy(limit, init))), asked, 'sent-once')
-}) as typeof fetch
+}
+
+/** The fetch both Supabase clients send with: `global.fetch` in `admin.ts` and `server.ts`. */
+export const supabaseFetch = keptOnItsHost(send as typeof fetch)
 
 /** A request that its limit cancels, and its caller too when it brought a signal of its own. */
 const endedBy = (limit: AbortSignal, init: RequestInit | undefined): RequestInit => ({

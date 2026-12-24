@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { middleware } from './middleware'
+import { SESSION_COOKIE_NAME } from '@/lib/supabase/session-cookie'
 
 /**
  * The middleware on the hosts the two environments answer on (ADR-101): what
@@ -33,10 +34,10 @@ afterEach(() => {
 })
 
 describe('a signed-in person’s page while Auth says nothing', () => {
-  /** The cookie `@supabase/ssr` keeps a session in: its JSON in base64url, named after the project. */
+  /** The cookie `@supabase/ssr` keeps a session in: its JSON in base64url, under the name both databases share. */
   const signedIn = (expiresAt: number): string => {
     const session = { access_token: 'header.payload.signature', refresh_token: 'refresh-1', token_type: 'bearer', expires_in: 3600, expires_at: expiresAt, user: { id: 'u-1' } }
-    return `sb-project-auth-token=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`
+    return `${SESSION_COOKIE_NAME}=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`
   }
 
   it.each([
