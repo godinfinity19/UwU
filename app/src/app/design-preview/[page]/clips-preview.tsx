@@ -688,7 +688,7 @@ const PREVIEW_PUBLISHED: PublishedByRun = {
 };
 
 /** A state of the one field, as `?field=` names it. */
-export type PreviewField = 'idle' | 'looking' | 'found' | 'refused' | 'nochannel' | 'sample';
+export type PreviewField = 'idle' | 'looking' | 'found' | 'already' | 'refused' | 'nochannel' | 'sample';
 
 const FIELD_FILE = 'a-whole-year-of-the-podcast.mp4';
 const FIELD_SIZE = 1_840_000_000;
@@ -697,12 +697,14 @@ const FIELD_SIZE = 1_840_000_000;
 const FIELD_SAMPLE: SampleView = { title: 'A whole year of the podcast', picture: STILL, fileName: FIELD_FILE, sizeBytes: FIELD_SIZE };
 
 /**
- * The sources of the two states the field reaches by what the server says: no YouTube channel connected, and an
- * install that keeps a sample (the page gives the fixture's install one).
+ * The sources of the states the page reaches by what the server says: no YouTube channel connected, an install that
+ * keeps a sample (the page gives the fixture's install one), and a video that already has a run, which starts another
+ * only with the person's word.
  */
 const FIELD_SOURCES: Readonly<Partial<Record<PreviewField, ClipsSource>>> = {
   nochannel: { ...previewSource(), destinations: async () => ok({ accounts: PUBLISHING.accounts.filter((account) => account.platform !== 'youtube') }) },
   sample: { ...previewSource(), sample: async () => ok(FIELD_SAMPLE) },
+  already: { ...previewSource(), start: async (_installId, _video, choices) => (choices.evenIfRunning ? ok({ runId: QUEUED }) : fail('clips.err.alreadyRunning')) },
 };
 
 /** What the field holds as the page opens; none where the server's answers say it (`FIELD_SOURCES`). */
@@ -713,6 +715,7 @@ function fieldStateOf(field: PreviewField | null): FieldState | undefined {
     case 'looking':
       return { kind: 'looking', name: FIELD_FILE };
     case 'found':
+    case 'already':
       return {
         kind: 'found',
         file: new File([], FIELD_FILE),
