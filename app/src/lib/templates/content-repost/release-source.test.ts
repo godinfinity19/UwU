@@ -165,6 +165,22 @@ describe('a run of the portable build', () => {
     expect(named('Ask for a run').parameters).toMatchObject({ authentication: 'basicAuth' });
   });
 
+  it('calls a clip refused only when the other side said no: a server that broke may have kept it', () => {
+    const { columns } = named('Keep the receipt').parameters as { columns: { value: { outcome: string } } };
+    const said = new Function('$json', `return ${columns.value.outcome.replace(/^=\{\{ | \}\}$/g, '')}`) as (answer: object) => string;
+    const outcomes = [200, 204, 401, 413, 500, 502, 504, undefined].map((statusCode) => [statusCode, said({ statusCode })]);
+    expect(outcomes).toEqual([
+      [200, 'delivered'],
+      [204, 'delivered'],
+      [401, 'refused'],
+      [413, 'refused'],
+      [500, 'unknown'],
+      [502, 'unknown'],
+      [504, 'unknown'],
+      [undefined, 'unknown'],
+    ]);
+  });
+
   it('is laid out so that every step is seen, none on another', () => {
     const at = document.nodes.filter((step) => !isNote(step)).map(({ position }) => (position as [number, number]).join());
     expect(new Set(at).size).toBe(at.length);

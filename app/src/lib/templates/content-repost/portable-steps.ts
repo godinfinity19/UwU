@@ -139,7 +139,7 @@ export const DELIVERY_STEPS: readonly Step[] = [
     'Note: where clips go',
     [10_000, 300],
     [2060, 580],
-    '### Where clips go\nType the address that takes your clips into **Where clips go**, and give **Send the clip** a key of your own for it. With no address, the clips stay on this server.\nEach clip is sent once. The data table "long to shorts receipts" gets a line when a clip is started and another with what came of it: delivered, refused, or unknown when no answer came. A clip that is unknown, or started and nothing more, is yours to look into: it may have arrived, so nothing here sends it again.',
+    '### Where clips go\nType the address that takes your clips into **Where clips go**, and give **Send the clip** a key of your own for it. With no address, the clips stay on this server.\nEach clip is sent once. The data table "long to shorts receipts" gets a line when a clip is started and another with what came of it: delivered, refused, or unknown when no answer came or the other side broke. A clip that is unknown, or started and nothing more, is yours to look into: it may have arrived, so nothing here sends it again.',
   ),
   step(22, 'Open the receipts', 'dataTable', 1.1, [10_080, 660], {
     resource: 'table',
@@ -193,7 +193,8 @@ export const DELIVERY_STEPS: readonly Step[] = [
     },
     { ...keyed('Your delivery key'), onError: 'continueRegularOutput' },
   ),
-  receiptLine(33, 'Keep the receipt', [11_840, 660], "={{ !$json.statusCode ? 'unknown' : $json.statusCode < 300 ? 'delivered' : 'refused' }}", '={{ $json.statusCode ?? null }}'),
+  // a side that broke or timed out may have kept the clip, so only its own no is a refusal
+  receiptLine(33, 'Keep the receipt', [11_840, 660], "={{ !$json.statusCode || $json.statusCode >= 500 ? 'unknown' : $json.statusCode < 300 ? 'delivered' : 'refused' }}", '={{ $json.statusCode ?? null }}'),
 ];
 
 const IN_ORDER = DELIVERY_STEPS.filter(({ type }) => type !== 'n8n-nodes-base.stickyNote').map(({ name }) => name);
