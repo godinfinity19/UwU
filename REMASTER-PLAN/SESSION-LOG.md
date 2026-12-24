@@ -24249,3 +24249,33 @@ entries:
     evidence: >-
       ISSUES ME-355; the test now holds both presses at YouTube's answer.
 ```
+
+## 2026-12-24 · claude/new-vision-rust-live · New Vision Rust is on production
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The third Deploy shipped e2ca267d at 20:42 UTC, and a hundred looks at the public pages found nothing.
+    why: >-
+      The owner judges the launch by the health answer and a real pass over the pages, not by a green run.
+    evidence: >-
+      Run 51661349817, 15 minutes 31 seconds; /api/health on both hosts; the same pass on 6637b48a had missed only the
+      new privacy item, four times.
+  - kind: decision
+    what: >-
+      The launch is written as live and still open.
+    why: >-
+      No one has opened the signed-in pages of this version on production, and both engines run media 0.16.0. This
+      session holds no account and no server access, so it says so instead of calling the pass complete.
+    evidence: >-
+      OWNER_TASKS د-٧٣, steps 7 and 8.
+  - kind: measurement
+    what: >-
+      The Deploy's token writes the routes, and has for at least the last three releases.
+    why: >-
+      The register still warned that the last step may end red, which would have hidden a real failure behind an
+      expected one.
+    evidence: >-
+      The logs of runs 51475898606, 51557242172 and 51661349817 list the three routes and hold no refusal; ISSUES CL-305.
+```
