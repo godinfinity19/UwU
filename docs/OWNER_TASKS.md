@@ -1604,8 +1604,8 @@ rm -r "$V/ready/<video id>"
 **إمتى؟** مع النشر اللي فيه أداة المسح (المرحلة التالتة من `PRD-61`)، أو قبله. مش مربوط بـ`0033` لحد `0037`: بيلمس الحارس، ومفتاح المنظمة في `profiles`، ودالتين جداد، وبيقرا جداول السجلات المحفوظة (`grant_events` وسجل Rust Ops) وأذونات التصدير من Google (`0049`) بس لو موجودة. الأداة نفسها محتاجة `0049` متركّبة قبل أول مسح. لو شغّلت نسخته الأولى قبل 2026-12-22، شغّل دي فوقها عادي.
 
 **الخطوات:**
-1. محرّر SQL جديد: `https://supabase.com/dashboard/project/tzdrfyzlnicpwawgdtxv/sql/new`، والصق `https://github.com/godinfinity19/UwU/blob/e498a5b3b7ecbc8501682d19934777b8e352f2e5/supabase/migrations/0038_account_erasure.sql` (زرار **Copy raw file**)، و**Run**. لازم **Success. No rows returned**.
-2. محرّر جديد: `https://github.com/godinfinity19/UwU/blob/e498a5b3b7ecbc8501682d19934777b8e352f2e5/supabase/checks/after-0038.sql`، و**Run**. لازم **صف واحد بسبع عواميد كلهم `true`**.
+1. محرّر SQL جديد: `https://supabase.com/dashboard/project/tzdrfyzlnicpwawgdtxv/sql/new`، والصق `https://github.com/godinfinity19/UwU/blob/9d6a35bfdccb264ec31c33b9484651e7ad03a6b8/supabase/migrations/0038_account_erasure.sql` (زرار **Copy raw file**)، و**Run**. لازم **Success. No rows returned**.
+2. محرّر جديد: `https://github.com/godinfinity19/UwU/blob/9d6a35bfdccb264ec31c33b9484651e7ad03a6b8/supabase/checks/after-0038.sql`، و**Run**. لازم **صف واحد بسبع عواميد كلهم `true`**.
 3. قولّي «تم»، وأنا أقرا القاعدة read-only وأتأكد.
 
 **بعده:** `0038` يتقفل (أي تعديل يبقى migration جديدة).
