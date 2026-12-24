@@ -48,6 +48,7 @@ export function planForLink(started: StartChoices, destinations: readonly string
       v: CLIPS_SETTINGS_VERSION,
       count: started.count,
       quality: started.quality,
+      ...(started.seconds !== undefined ? { seconds: started.seconds } : {}),
       hooks: !drawn,
       destinations: [...destinations],
       youtubePrivacy: 'public',

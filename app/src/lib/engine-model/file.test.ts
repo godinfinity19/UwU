@@ -1,3 +1,7 @@
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
@@ -96,5 +100,26 @@ describe('where a run’s file lies, asked for by its media service', () => {
     const pass = sealPass(ORG, CONN, NOW, FILE);
     for (let n = 0; n < 10; n += 1) expect((await ask(pass)).status).toBe(200);
     expect(await ask(pass)).toEqual({ status: 429, body: { refused: 'allowance' } });
+  });
+});
+
+describe('what the media service asks with and reads (`uwu_media/handover.py`)', () => {
+  const source = readFileSync(fileURLToPath(new URL('../../../../addons/media/uwu_media/handover.py', import.meta.url)), 'utf8');
+
+  it('names this shape, and every way of packing and every number the answer says', async () => {
+    expect(source).toContain("SHAPE = 'file'");
+    expect(/^METHODS = \{(.*)\}$/m.exec(source)?.[1]?.match(/'(\w+)'/g)).toEqual(["'stored'", "'deflated'"]);
+    const read = [...source.matchAll(/said\['(\w+)'\]/g)].map((match) => match[1]);
+    expect(read.sort()).toEqual(Object.keys((await ask() as { body: object }).body).sort());
+  });
+
+  it('takes a pass as long as one with a file is', async () => {
+    vi.resetModules();
+    vi.doUnmock('@/lib/crypto/encryption');
+    vi.stubEnv('TOKEN_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
+    const { sealPass: sealed } = await import('./pass');
+    const largest = Number.MAX_SAFE_INTEGER;
+    const taken = Number(/^LONGEST_URL, LONGEST_PASS = \d+, (\d+)$/m.exec(source)?.[1]);
+    expect(sealed(ORG, CONN, NOW, { ...FILE, at: 499, offset: largest, packed: largest, size: largest, crc: 0xffffffff }).length).toBeLessThan(taken);
   });
 });

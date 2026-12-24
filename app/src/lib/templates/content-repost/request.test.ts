@@ -129,11 +129,13 @@ describe('the file a run was started on', () => {
     expect(built.file).toStrictEqual(file);
     expect(built.ready).toBe(true);
     expect(readRunRequest(JSON.parse(JSON.stringify(built)))).toEqual(built);
+    const handedOver = buildRunRequest({ ...choices, fromGoogle: true });
+    expect(readRunRequest(JSON.parse(JSON.stringify(handedOver)))).toMatchObject({ fromGoogle: true });
   });
 
   it('keeps none of it for a run started without, as every request stored before', () => {
     for (const built of [buildRunRequest(choices), buildRunRequest({ ...choices, ready: false })]) {
-      for (const member of ['file', 'ready', 'fileWhole']) expect(built).not.toHaveProperty(member);
+      for (const member of ['file', 'ready', 'fromGoogle', 'fileWhole']) expect(built).not.toHaveProperty(member);
     }
     expect(readRunRequest(request())).toEqual(request());
   });

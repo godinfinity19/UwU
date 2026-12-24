@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { standInGoogle } from '@/lib/google-portability/stand-in';
@@ -73,6 +76,13 @@ async function finished(urls: readonly string[] = [ADDRESS]): Promise<void> {
   await at(START);
   state.google.settle('job-1', 'COMPLETE', urls);
 }
+
+it('hands over addresses that outlast the media service’s own time for a file', () => {
+  const read = (file: string): string => readFileSync(fileURLToPath(new URL(`../../../../addons/media/uwu_media/${file}`, import.meta.url)), 'utf8');
+  const total = Number(/^FILE_TOTAL_SECONDS = ([\d.]+)$/m.exec(read('intake.py'))?.[1]);
+  const less = Number(/^FETCH_SECONDS = FILE_TOTAL_SECONDS - ([\d.]+)$/m.exec(read('handover.py'))?.[1]);
+  expect(READING_MS / 1000).toBeGreaterThan(total - less);
+});
 
 describe('an export walked until its archive can be read', () => {
   it('is asked for once, looked at later, and read once Google has finished it', async () => {
