@@ -707,6 +707,9 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
     of the privacy page (`CL-280`; its last sentence went in with `CL-284`); the new letter to Google in the package; and
     `main`'s round of media tests merged in. On that tree 3213 app tests in 282 files and 733 media tests (4 skipped) pass, and
     the UI checks have no findings (pages 808, contrast 404, dialogs 100).
+  - **Two reviews before the release (pull request 133):** a published draft keeps no words of its own (`CL-284`), a sample
+    that left the server is put down (`CL-285`), two sentences made true (`CL-286`), and tests for the tab's warning and the
+    workspace switch. Waiting on the owner: `PRD-66`…`PRD-68`. Registered: `W-294`…`W-297`.
   - **Not done:** no installation, no Deploy, no live run, no recording (`PRD-58`). The privacy page names the file's name
     and size and the cookie page the browser's storage, at the owner's word of the same day (`CL-282`, `CL-283`). Next, in `OWNER_TASKS` د-٦٤'s order.
 - **2026-12-23 — The owner-file upload fixed in the tree (ADR-173 amended; `CL-264`…`CL-266`; not installed, not deployed).**

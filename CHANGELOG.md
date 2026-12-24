@@ -94,7 +94,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   then the dashboard Deploy, then a clips run from the owner's file that ends in playable clips, and its recording.
   Customer zero stays on 0.14.0 until separately authorized; it takes the same two numbers, so the Deploy does not wait
   for it, but an upload of more than ten minutes still fails there until then. Open: `W-211`, `W-278`, `W-279`, and
-  since 2026-12-24 `PRD-66`, `PRD-67`, `W-284`…`W-293`. The installation is now 0.16.0, not 0.15.0 (`OWNER_TASKS`
+  since 2026-12-24 `PRD-66`…`PRD-68`, `W-284`…`W-297`. The installation is now 0.16.0, not 0.15.0 (`OWNER_TASKS`
   د-٦٤).
 - **The reply draft to Google says what the code does at each stage** (`docs/plans/2026-12-20-youtube-google-package.md`,
   not sent): the public title and picture read from YouTube, the hook and thumbnail every clips run makes, and the
