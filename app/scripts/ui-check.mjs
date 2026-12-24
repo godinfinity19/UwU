@@ -88,6 +88,8 @@ import { chromium } from 'playwright-core';
 
 import { PREVIEW_PAGE_IDS } from '../src/app/design-preview/[page]/pages.ts';
 import { MESSAGES } from '../src/lib/messages.ts';
+import TAKEOUT_FILES from '../src/app/design-preview/[page]/takeout-files.json' with { type: 'json' };
+import { videoBytes, zipOf } from '../src/test/zip-builder.ts';
 import { SITE_PAGES } from '../src/lib/site-paths.ts';
 
 import { firstLine, measuredOnceMore } from './ui-check-tries.mjs';
@@ -282,7 +284,8 @@ function pageUrls(locale) {
  * that is not shown first (a platform's panel in the publish window); the dialog is measured after them. A control
  * marked `hold` is held down, not clicked (`pressControl`).
  *
- * @typedef {{ name: string, page: string, query?: string, over?: boolean, tab?: () => Locate, before?: (l: 'en' | 'ar') => Locate, trigger: (l: 'en' | 'ar') => Locate, inside?: (l: 'en' | 'ar') => Locate[], returnsTo?: (l: 'en' | 'ar') => Locate }} DialogCheck
+ * @typedef {{ name: string, page: string, query?: string, over?: boolean, tab?: () => Locate, before?: (l: 'en' | 'ar') => Locate | Locate[], trigger: (l: 'en' | 'ar') => Locate, files?: () => Promise<Chosen[]>, inside?: (l: 'en' | 'ar') => Locate[], returnsTo?: (l: 'en' | 'ar') => Locate }} DialogCheck
+ * @typedef {{ name: string, mimeType: string, buffer: Buffer }} Chosen a file handed to the chooser the trigger opens
  * @typedef {{ role?: 'button' | 'menuitem' | 'switch', name?: string, exact?: boolean, expanded?: boolean, css?: string, hold?: boolean }} Locate
  */
 
@@ -400,8 +403,32 @@ const PUBLISH_FACES = [
   // Facebook turned on first (clip 1 is up on the Page, so it opens off), then held to send
   { face: 'the sending', inside: (/** @type {'en' | 'ar'} */ l) => [publishHere(), nextStep(l), nextStep(l), publishAll()] },
 ];
+const zipFile = (/** @type {string} */ name, /** @type {Buffer} */ buffer) => ({ name, mimeType: 'application/zip', buffer });
+/** An archive of the sizes the preview's channel holds (`takeout-files.json`), packed as Google packs one. */
+async function takeoutArchive() {
+  const source = zipOf(Object.values(TAKEOUT_FILES).map(({ name, size }) => ({ name: `Takeout/YouTube and YouTube Music/videos/${name}`, bytes: videoBytes(size), deflate: true })));
+  return [zipFile('takeout-20261222T101010Z-001.zip', Buffer.from(await source.read(0, source.length)))];
+}
+/** The field's way picker, turned to Google Takeout; the way's window opens from the files its button is given. */
+const takeoutWay = () => [{ css: '[data-tour="lts-field"] [role="combobox"]' }, { css: '[data-tour="lts-field"] [role="option"][data-way="takeout"]' }];
+const chooseArchive = (/** @type {'en' | 'ar'} */ l) => ({ name: label(l, 'lts.field.archive'), exact: true });
+const archivePicked = (/** @type {string} */ name, /** @type {string} */ query, /** @type {boolean} */ pressed) => ({
+  name,
+  page: 'clips',
+  query: `&trial=takeout${query}`,
+  before: takeoutWay,
+  trigger: chooseArchive,
+  files: takeoutArchive,
+  inside: () => (pressed ? [{ css: '[role="dialog"] button.brand-fill' }] : []),
+});
+
 /** @type {DialogCheck[]} */
 const DIALOGS = [
+  archivePicked('a Takeout archive, what was found in it', '', false),
+  archivePicked('a Takeout archive, being sent', '', true),
+  archivePicked('a Takeout archive, paused', '&pull=paused', true),
+  archivePicked('a Takeout archive, over', '&pull=over', true),
+  { ...archivePicked('a Takeout archive that is no zip', '', false), files: async () => [zipFile('holiday.zip', Buffer.from('not a zip at all, only some words'))] },
   { name: 'connect an engine', page: 'engines', trigger: (l) => ({ name: label(l, 'action.connectEngine'), exact: true }) },
   { name: 'replace key', page: 'engines', trigger: (l) => ({ name: label(l, 'eng.key.replace'), exact: true }) },
   {
@@ -1879,7 +1906,7 @@ async function checkDialogs(browser) {
       try {
         await page.goto(`${BASE}/design-preview/${dialog.page}?state=active&locale=${locale}${dialog.query ?? ''}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
         if (dialog.tab) await locate(page, dialog.tab()).click();
-        if (dialog.before) await locate(page, dialog.before(locale)).click();
+        for (const step of [dialog.before?.(locale) ?? []].flat()) await locate(page, step).click();
         // a window may open from another one, which `before` opened (`over`): it takes its place, and Escape goes back to it (ADR-149)
         if (dialog.over) await within(page, () => document.querySelector('[role="dialog"]') !== null);
         const under = await page.evaluate(() => document.querySelectorAll('[role="dialog"]').length);
@@ -1888,7 +1915,10 @@ async function checkDialogs(browser) {
         // under it, the trigger with it, so a visible match taken later is nothing, or another control with that name
         const owner = dialog.returnsTo ? locate(page, dialog.returnsTo(locale)) : trigger;
         const handle = await owner.elementHandle();
-        await trigger.click();
+        if (dialog.files) {
+          const [chooser] = await Promise.all([page.waitForEvent('filechooser'), trigger.click()]);
+          await chooser.setFiles(await dialog.files());
+        } else await trigger.click();
         // inside the dialog on top: the last one portalled to the end of <body>
         const focusedInside = await within(page, (n) => {
           const open = document.querySelectorAll('[role="dialog"]');

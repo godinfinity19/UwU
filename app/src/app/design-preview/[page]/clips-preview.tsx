@@ -37,7 +37,7 @@ import type { DoorId } from '@/lib/templates/content-repost/doors';
 import { OpenDoors } from '@/lib/templates/content-repost/open-doors';
 import type { PublishingPlatform } from '@/types/db';
 
-import { previewTakeout } from './takeout-preview';
+import { previewTakeout, type PreviewPull } from './takeout-preview';
 
 /**
  * Long to Shorts, the workflow's page (ADR-114), on the fixture's content-repost install
@@ -712,6 +712,13 @@ const FIELD_SOURCES: Readonly<Partial<Record<PreviewField, ClipsSource>>> = {
   already: { ...previewSource(), start: async (_installId, _video, choices) => (choices.evenIfRunning ? ok({ runId: QUEUED }) : fail('clips.err.alreadyRunning')) },
 };
 
+/** The states of a pull from an archive that are not its way there, as `?pull=` names them. */
+const PULL_SOURCES: Readonly<Record<PreviewPull, ClipsSource>> = {
+  sending: PREVIEW_CLIPS_SOURCE,
+  paused: { ...previewSource(), takeout: previewTakeout(STILL, 'paused') },
+  over: { ...previewSource(), takeout: previewTakeout(STILL, 'over') },
+};
+
 /** What the field holds as the page opens; none where the server's answers say it (`FIELD_SOURCES`). */
 function fieldStateOf(field: PreviewField | null): FieldState | undefined {
   switch (field) {
@@ -735,10 +742,10 @@ function fieldStateOf(field: PreviewField | null): FieldState | undefined {
 }
 
 /** The workflow's page as Workflows opens it, at rest: the tour is taken by hand here, so every check sees the page itself. */
-export function ClipsPreview({ inside, field, trial }: { inside: boolean; field: PreviewField | null; trial: readonly DoorId[] }): JSX.Element {
+export function ClipsPreview({ inside, field, trial, pull }: { inside: boolean; field: PreviewField | null; trial: readonly DoorId[]; pull: PreviewPull | null }): JSX.Element {
   const [initial] = useState(() => fieldStateOf(field));
   return (
-    <ClipsSourceProvider source={(field && FIELD_SOURCES[field]) || PREVIEW_CLIPS_SOURCE}>
+    <ClipsSourceProvider source={(pull && PULL_SOURCES[pull]) || (field && FIELD_SOURCES[field]) || PREVIEW_CLIPS_SOURCE}>
       <OpenDoors trial={trial}>
         <LongToShortsView openRun={null} autoTour={false} published={PREVIEW_PUBLISHED} inside={inside} fieldInitial={initial} />
       </OpenDoors>

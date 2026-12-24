@@ -26,6 +26,7 @@ import { ClipsSourceProvider } from '@/app/(dashboard)/workflows/clips-source';
 import { AutomationPreview, ChannelVideosPreview, ClipsPreview, HistoryPreview, InsightsPreview, PREVIEW_CLIPS_SOURCE, WriterPreview, type PreviewField } from './clips-preview';
 import type { ClientPreviewPage } from './pages';
 import { ProgressPreview } from './progress-preview';
+import type { PreviewPull } from './takeout-preview';
 import { WorkflowPreview } from './workflow-preview';
 
 /** A roster as an owner sees it: every member, every pending invitation with its link. */
@@ -183,9 +184,9 @@ function WorkflowsPreview(): JSX.Element {
 /**
  * `empty` is the preview's `?state=empty` — the views that read the workspace get it from the fixture instead.
  * `inside` says `?country=` names one of the automatic way's countries (ADR-173), and `field` the state `?field=`
- * opens the clips page's one field in.
+ * opens the clips page's one field in; `pull` how a pull from a Takeout archive goes there.
  */
-type ViewProps = { empty: boolean; inside: boolean; field: PreviewField | null; trial: readonly DoorId[] };
+type ViewProps = { empty: boolean; inside: boolean; field: PreviewField | null; trial: readonly DoorId[]; pull: PreviewPull | null };
 
 const VIEWS: Record<ClientPreviewPage, (props: ViewProps) => JSX.Element> = {
   overview: OverviewView,
