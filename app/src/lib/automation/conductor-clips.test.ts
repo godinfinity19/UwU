@@ -226,6 +226,18 @@ describe('an automation’s clips on a timeline', () => {
     expect(db.current.tables.automations?.[0]?.last_slot_at).toBe('2026-11-29T18:00:00.000Z');
   });
 
+  it('leaves a draft no account took waiting with its words, since no publication holds them', async () => {
+    state.publish.mockResolvedValue({ accountId: 'x', status: 'failed', key: 'pub.err.network' });
+    await advanceJob(ORG, JOB, NOW);
+    db.current.tables.automation_jobs = [{ ...theJob(), step: 'schedule', next_at: new Date(NOW - MINUTE).toISOString() }];
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('done');
+
+    const first = drafts().find((row) => row.clip === 1);
+    expect(first).toMatchObject({ status: 'ready' });
+    expect((first?.request as { facebook: { title: string } }).facebook.title).toBe('Title First');
+    expect(theJob()).toMatchObject({ last_error: 'auto.why.somePublishFailed' });
+  });
+
   // Pinterest asks that a person chooses each Pin (its developer guidelines, ADR-156): the timeline sends the rest
   describe('with a Pinterest account among its destinations (BUG-49)', () => {
     const withPin = (text: string) => ({

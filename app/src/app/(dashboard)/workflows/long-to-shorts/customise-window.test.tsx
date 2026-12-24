@@ -61,6 +61,11 @@ describe('the Customise window', () => {
     }
   });
 
+  it('says a clip is framed on its scene when nobody is there to follow (ADR-212)', () => {
+    expect(markup('clips')).toContain('Follows the person speaking, or frames the scene when there is none');
+    expect(markup('clips', 'ar')).toContain('يتبع المتحدّث، ويضبط الكادر على المشهد إن لم يوجد');
+  });
+
   it('holds a stories run’s own choices for StoryX', () => {
     const html = markup('stories');
 

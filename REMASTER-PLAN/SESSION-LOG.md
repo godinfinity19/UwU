@@ -18158,3 +18158,40 @@ entries:
     evidence: >-
       The commands of the round's report.
 ```
+
+## 2026-12-24 · delegation worktree · pull request 133, the repairs after two reviews before the release
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A published draft is emptied as one set aside is, and a timeline marks a draft sent only once an account took it.
+    why: >-
+      The words stand in the publication and must go with it. Emptying alone would have destroyed the words of a draft
+      that every account refused, since the timeline marked those sent too; the publish window already kept them.
+    evidence: >-
+      ISSUES CL-284; lib/automation/clip-drafts.ts, settleDraft; lib/automation/clips-steps.ts, scheduleClips.
+  - kind: decision
+    what: >-
+      A sample the server no longer has is dropped by the page, and the sentence that says so stays.
+    why: >-
+      The field clears a refusal whenever what it holds changes, so dropping the sample alone would have erased the
+      reason with it.
+    evidence: >-
+      ISSUES CL-285; long-to-shorts/use-one-video.ts.
+  - kind: rejected
+    what: >-
+      Letting a StoryX run of a video wait behind a clips run of the same video, by asking the format in videoInQueue.
+    why: >-
+      Both reviewers offered it, and it changes the owner's order of 2026-11-24 that a video starts once. Only the
+      words were mended; the choice and the letter's sentence wait for the owner.
+    evidence: >-
+      ISSUES PRD-67, CL-286, CL-141; docs/plans/2026-12-20-youtube-google-package.md, "To settle before it goes out".
+  - kind: measurement
+    what: >-
+      3221 app tests in 283 files pass, types and lint clean. The media service did not change and was not run again.
+    why: >-
+      They stand for this tree, not for a server; nothing was installed, deployed or run against YouTube here.
+    evidence: >-
+      The commands of the round's report.
+```

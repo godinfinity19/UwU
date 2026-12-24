@@ -145,7 +145,8 @@ function whyDone(job: AutomationJobRow, failures: number, drafts: readonly ClipD
 /**
  * The drafts that may go alone, on the automation's timeline; the rest wait for a person. A draft one of whose
  * platforms asks that a person chooses each post is sent everywhere else and stays a draft for its owner, who
- * publishes it from the clip: the accounts the timeline set answer "already" there (BUG-49).
+ * publishes it from the clip: the accounts the timeline set answer "already" there (BUG-49). So does a draft no account
+ * took: marked sent it would be emptied, and no publication holds its words.
  */
 export async function scheduleClips(clips: ClipsJob, kit: StepKit, nowMs: number): Promise<StepValues> {
   const { job, automation, settings } = clips;
@@ -182,12 +183,14 @@ export async function scheduleClips(clips: ClipsJob, kit: StepKit, nowMs: number
       covers: { main: null, versions: [], pinterest: null },
     };
     const clip = { door: seen.door, engineRunId: seen.files, n: draft.clip, reportedBytes: facts.bytes, seconds: facts.seconds };
+    let taken = false;
     for (const accountId of alone) {
       const account = await reachAccount(job.org_id, accountId, nowMs);
       const outcome = isFailure(account) ? null : await publishTo({ orgId: job.org_id, userId: who }, account, clip, delivery, nowMs);
       if (!outcome || outcome.status === 'failed') failures += 1;
+      else taken = true;
     }
-    if (forOwner.length === 0) await settleDraft(job.org_id, draft.id, 'sent', at(nowMs));
+    if (taken && forOwner.length === 0) await settleDraft(job.org_id, draft.id, 'sent', at(nowMs));
   }
   await publishLive(job.org_id, 'runs');
   return { step: 'done', last_error: whyDone(job, failures, drafts, splits) };

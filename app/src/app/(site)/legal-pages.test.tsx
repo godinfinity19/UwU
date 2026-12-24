@@ -200,6 +200,13 @@ describe('what YouTube tells us, on the privacy policy', () => {
   })
 })
 
+describe('a clip’s draft', () => {
+  it('is said to go when it is set aside, and to stay with its publication alone once published, as `settleDraft` leaves it', () => {
+    expect(PRIVACY.en).toContain('When you set a draft aside, we delete its words and options. When you publish it, it is kept with that publication.</li>')
+    expect(PRIVACY.ar).toContain('وحين تستبعد مسودة نحذف كلماتها وخياراتها. وحين تنشرها تُحفظ مع ذلك المنشور.</li>')
+  })
+})
+
 describe('the visitor’s country', () => {
   it('is read by the one page the privacy policy says uses it, and by nothing that could keep it', () => {
     const src = path.resolve(__dirname, '../..')
