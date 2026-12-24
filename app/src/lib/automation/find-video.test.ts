@@ -5,6 +5,8 @@ import type { ErrorReader, PlatformCall } from '@/lib/publishing/platform-http';
 import type { FileFacts, FindAnswer, FindCursor } from '@/lib/templates/content-repost/find';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
 
+import type { WalkAnswer, WalkCursor } from './find-video';
+
 /**
  * The search at its seam: the fake Supabase plays the database (the accounts and the kept lists are read by the real
  * modules) and a faked `platformCall` plays the Data API, counting every call, since each one is a unit of quota.
@@ -60,7 +62,7 @@ vi.mock('@/lib/publishing/platform-http', async (importOriginal) => {
   };
 });
 
-const { findVideo } = await import('./find-video');
+const { findVideo, walkVideos } = await import('./find-video');
 
 const channelIdOf = (accountId: string): string => `UC${accountId.slice(0, 1).repeat(22)}`;
 const uploadsOf = (accountId: string): string => `UU${accountId.slice(0, 1).repeat(22)}`;
@@ -547,5 +549,49 @@ describe('what a search leaves behind', () => {
     const kept = JSON.stringify([state.db.tables, written]);
     expect(kept).not.toMatch(/7000000\d\d|1200123|123456/);
     expect(kept).not.toMatch(/size|duration|fileDetails/i);
+  });
+});
+
+describe('the walk of the channels for an archive', () => {
+  /** Every answer of a walk, from the first call to the one that has no cursor. */
+  async function walked(): Promise<WalkAnswer[]> {
+    const answers: WalkAnswer[] = [];
+    let cursor: WalkCursor | null = null;
+    do {
+      const answer = await walkVideos(ORG, cursor, NOW);
+      if (!('videos' in answer)) throw new Error(`refused: ${answer.key}`);
+      answers.push(answer);
+      cursor = answer.cursor;
+    } while (cursor && answers.length < 10);
+    return answers;
+  }
+
+  it('hands out every video of every channel once, with what its file measures and the run it has', async () => {
+    const first = uploads(60, 'a');
+    const second = uploads(1, 'b');
+    state.channels = { [ACCOUNT_A]: first, [ACCOUNT_B]: second };
+    state.db.tables.publishing_accounts = [account(ACCOUNT_A), account(ACCOUNT_B)];
+    state.db.tables.source_channels = [sourceRow()];
+    state.db.tables.channel_videos = [keptRow(first[0]!, { run_id: 'run-made' })];
+
+    const videos = (await walked()).flatMap((answer) => answer.videos);
+
+    expect(videos.map((video) => video.videoId).sort()).toEqual([...first, ...second].map((video) => video.id).sort());
+    expect(videos.find((video) => video.videoId === first[0]!.id)).toMatchObject({
+      accountId: ACCOUNT_A,
+      title: first[0]!.title,
+      sizeBytes: first[0]!.size,
+      durationMs: first[0]!.ms,
+      runId: 'run-made',
+    });
+    expect(videos.find((video) => video.videoId === second[0]!.id)).toMatchObject({ accountId: ACCOUNT_B, runId: null });
+    // 61 videos on two channels: each page and each video is asked for once
+    expect(calls().filter((kind) => kind === 'playlistItems')).toHaveLength(3);
+  });
+
+  it('says a channel is needed when none is connected', async () => {
+    state.db.tables.publishing_accounts = [];
+
+    expect(await walkVideos(ORG, null, NOW)).toMatchObject({ key: 'clips.err.connectChannel' });
   });
 });
