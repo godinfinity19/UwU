@@ -22,7 +22,10 @@ export function TakeoutList({ rows, picked, onToggle }: { rows: readonly Row[]; 
   const t = useT();
   return (
     <div className="flex flex-col gap-5">
-      <p className="text-body text-ink-700">{t('takeout.found', { n: rows.length })}</p>
+      <div className="flex flex-col gap-1">
+        <p className="text-body text-ink-700">{t('takeout.found', { n: rows.length })}</p>
+        <p className="text-xs text-ink-600">{t('takeout.parts')}</p>
+      </div>
       {GROUPS.map(({ group, head, hint }) => {
         const held = rows.filter((row) => row.group === group);
         if (held.length === 0) return null;
