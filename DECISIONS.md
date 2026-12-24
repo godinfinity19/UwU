@@ -2612,10 +2612,11 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - **a larger runner:** it is paid for, and a purchase is the owner's word each time;
   - **fewer checks, or a sample of the pages:** the bar is zero findings on everything, and it stays;
   - **five runners:** a minute or two of billing less, and one share past ten minutes.
-- Consequences: a Deploy with page checks should take about 17 to 18 minutes from its start to the green smoke test
-  (pages about 10.5 minutes a share, the longest), against 56: an estimate from the one run above, until a real Deploy
-  gives the times. It uses more billed minutes, about 70 against 57, since each job is rounded up and installs for
-  itself; the month's allowance is 2,000 (ADR-128), and December stood at about 1,000 on the 24th. A red gate no longer
+- Consequences: a Deploy with page checks takes about 17 minutes from its start to the green smoke test, against 57.
+  Measured on 2026-12-24, run `51532637678`: 16 min 48 s (gates 6:11 and build 3:27 side by side, the shares from 6:57
+  to 11:19 with the English pages the longest, deploy and smoke test 1:19). The run before it, `51517166906`, was
+  stopped by one share, as meant: `deploy` was skipped and production stayed as it was. It uses more billed minutes,
+  about 69 against 57, since each job is rounded up and installs for itself; the month's allowance is 2,000 (ADR-128), and December stood at about 1,000 on the 24th. A red gate no longer
   stops the shares from starting, since they run beside it; it still stops the deploy. The limits are per job (plan 5,
   gates 20, build 15, a share 30, deploy 15), the longest chain 65, inside the 75 the owner allowed on 2026-12-05
   (`W-84`). `ui.yml` still runs every group on one runner.
