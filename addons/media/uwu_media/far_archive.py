@@ -30,8 +30,8 @@ from .reporting import checked_context
 from .runs import Failed
 
 HOSTS = ('storage.googleapis.com',)
-"""Where an address may point: Google Cloud Storage, whose signed addresses an export's are, and its subdomains, the
-other spelling of a bucket's own address. Not all of `googleapis.com`, where every API of Google's answers."""
+"""Where an address may point: Google Cloud Storage, where an export's signed addresses are, and its subdomains, a
+bucket's own host there. Not all of `googleapis.com`, where every API of Google's answers."""
 ADDRESS = re.compile(r'[!-~]{1,8192}')
 """Printable ASCII with no space. Nothing else reaches `http.client`, whose refusal of an address repeats it whole."""
 HOST_NAME = re.compile(r'[a-z0-9.-]+')
