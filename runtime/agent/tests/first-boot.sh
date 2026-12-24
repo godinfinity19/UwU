@@ -34,8 +34,11 @@ HOST=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["given"][
 
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$HOST" -addext "subjectAltName=DNS:$HOST" \
   -keyout "$WORK/key" -out "$WORK/cert" 2>/dev/null
-printf '127.0.0.1 localhost %s\n' "$HOST" > "$WORK/hosts"
-mount --bind "$WORK/hosts" /etc/hosts
+# an /etc of its own, since this machine may lack a folder a mount below needs; what it may not read stays behind
+cp -r /etc "$WORK/etc" 2>/dev/null || true
+mount --bind "$WORK/etc" /etc
+mkdir -p /etc/polkit-1 /etc/sysusers.d
+printf '127.0.0.1 localhost %s\n' "$HOST" > /etc/hosts
 mkdir "$WORK/bin"
 for name in systemctl systemd-sysusers; do
   printf '#!/bin/sh\necho "${0##*/} $@" >> "%s/asked"\n' "$WORK" > "$WORK/bin/$name"
