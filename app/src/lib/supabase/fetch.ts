@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { isDesignPreviewEnabled } from '@/lib/env'
 import { resilientFetch } from '@/lib/net/resilient-fetch'
 import { GaveUp, within } from '@/lib/net/within'
 
@@ -25,6 +26,9 @@ import { DATABASE_PATH, tellRefused, tellUnanswered, type Asked } from './tellin
  *
  * A failure goes back to its caller, told to the log and the tracker on its way (`telling.ts`, ADR-203): once, when
  * the last of its tries has failed.
+ *
+ * Nothing leaves a design preview. The Deploy looks at the bundle it ships, which holds production's address, so a
+ * form pressed there asked production's own sign-in for an account and a new password (`BUG-98`).
  */
 
 /** The mark a caller sets on a write that, sent twice, is done once (RFC 9110 §9.2.2). It never leaves the Worker. */
@@ -48,8 +52,12 @@ const LAST_RETRY = '3'
 /** The answers postgrest-js asks a read again after. */
 const ASKED_AGAIN_AFTER: ReadonlySet<number> = new Set([503, 520])
 
+/** What a design preview is answered: a no that no library asks again after. */
+const PREVIEW_REFUSAL = { code: 'preview', message: 'a design preview has no database behind it' } as const
+
 /** The fetch both Supabase clients send with: `global.fetch` in `admin.ts` and `server.ts`. */
 export const supabaseFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  if (isDesignPreviewEnabled()) return Response.json(PREVIEW_REFUSAL, { status: 403 })
   const url = new URL(input instanceof Request ? input.url : String(input))
   const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
   const unmarked = withoutMark(init)
