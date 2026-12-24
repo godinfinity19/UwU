@@ -10,6 +10,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+> **What is live (2026-12-24, 07:22 UTC).** Production runs `6363dd0c`: every entry below that was on `main` at that
+> commit, whatever "not deployed" beside it still says. Media service 0.16.0 and its workflow run on the review server
+> (04:18 UTC) and on customer zero (06:07 UTC). Migration `0049` is applied nowhere.
+
 ### Added
 - **Production runs `2680020f` (2026-12-24, 06:15 UTC), and the reviewer's sample was tried whole on it and on `3de5f354` before it.**
   Deploys `51510048927` and `51513827673`. In the review workspace two clips runs made three clips each (9 min 14 s and
@@ -31,9 +35,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   is the adapter of Google's Data Portability API, with a stand-in that plays whole sequences. `lib/portability/` keeps a
   person's export grant and its exports (migration `0049`, not applied) and says what comes next. No page, route or run
   uses any of them, and their ways are still marked "Soon".
-- **The Deploy builds the Worker once and checks it on six runners side by side (ADR-213; not yet run).** Five jobs:
+- **The Deploy builds the Worker once and checks it on six runners side by side (ADR-213).** Five jobs:
   plan, the gates beside the build, the UI checks in six shares, then the deploy of the same Worker by its artifact id.
-  About 17 to 18 minutes are expected against 56. The UI checks can be run one share at a time (`UI_CHECK_ONLY` with
+  The first whole one took 16 min 48 s against 57 (run `51532637678`). The UI checks can be run one share at a time (`UI_CHECK_ONLY` with
   commas, `UI_CHECK_LOCALES`, `UI_CHECK_PLAN=1`), and `npm run deploy:test` holds the shares to the checks.
 - **Long to Shorts: one field and one button (ADR-211; not merged, not deployed; media service 0.16.0 not installed).**
   Add your video's file; the page finds which video of your connected channel it is (by the exact size, or by the

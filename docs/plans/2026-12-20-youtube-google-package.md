@@ -13,9 +13,8 @@ clips runs, three clips each, in 9 min 14 s and 8 min 51 s, and one StoryX run, 
 1. **Done:** the merges, the installation on the review server after a backup of its n8n database, the Deploy, and a whole
    run seen in the review workspace. The production measurement of 2026-12-23 stands: 2777 s on YouTube against 2776.131 s
    in the Studio file, 869 ms apart, inside the one-second limit.
-2. **The release that carries the last four changes is live:** the mends of the two reviews (`CL-284` to `CL-286`), the
+2. **Done (07:22 UTC, `6363dd0c`): the release that carries the last four changes is live.** The mends of the two reviews (`CL-284` to `CL-286`), the
    watch that asks YouTube nothing while automation is closed (ADR-214), and the window before a second run (ADR-216).
-   Sentences of the letter are true only with them.
 3. **The owner's word on the privacy sentences** of section 6, then they go live.
 4. **The screencast** recorded on production (section 4).
 5. The letter read once more against the live commit, its link and times filled in, and sent by the owner.

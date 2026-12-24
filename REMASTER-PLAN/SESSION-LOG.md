@@ -18347,3 +18347,34 @@ entries:
     evidence: >-
       ISSUES ME-335; the trap's row in section 3 is corrected.
 ```
+
+## 2026-12-24 · leader · the first whole Deploy on six runners
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Production is 6363dd0c: the window before a second run of one video, the one-workspace lock (set nowhere) and the
+      account panel's own name. The five-job Deploy took 16 minutes and 48 seconds.
+    why: >-
+      The Deploy before it stopped on one share, the English menus: the account panel had no name. The share was right.
+    evidence: >-
+      Runs 51517166906 (stopped, production untouched) and 51532637678 (green); /api/health; ISSUES W-148, CL-291.
+  - kind: measurement
+    what: >-
+      React in the browser can compute another useId than the one the server wrote, when a page's scripts arrive late.
+      The element keeps the server's id, and whatever is drawn later points at the browser's.
+    why: >-
+      Seen twice at the Deploy's gate and taken for a passing fault in November; measured on production this time.
+    evidence: >-
+      /overview with the layout's and the page's scripts held back 1.8 s: DOM id _R_4p5tlb_, React's _R_169fdb_, one load
+      in two. ISSUES W-148.
+  - kind: mistake
+    what: >-
+      Unfinished work was pushed to its branch before the media service's own checks were run on it, and the name of one
+      test stopped the secrets check of another branch.
+    why: >-
+      The guard for such names lives in a suite that takes minutes, and the push was made to save the work quickly.
+    evidence: >-
+      ISSUES ME-336; run 51530939700, attempts 1 and 2; the guard now also stands in scripts/hooks/pre-commit.
+```
