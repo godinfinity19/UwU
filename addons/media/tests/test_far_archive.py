@@ -20,7 +20,7 @@ from unittest import mock
 
 from uwu_media import far_archive
 from uwu_media.far_archive import DEFLATED, STORED, FarVideo, fetch_video
-from uwu_media.intake import ROOM_MARGIN_BYTES
+from uwu_media.intake import READ_BYTES, ROOM_MARGIN_BYTES
 from uwu_media.runs import Failed
 
 MARK = 'X-Goog-Signature=made-up-for-this-test'
@@ -55,15 +55,22 @@ class Storage(BaseHTTPRequestHandler):
         first, last = (int(number) for number in self.headers['range'].removeprefix('bytes=').split('-'))
         far.asked.append((self.path, first, last))
         told = far.script.pop(0) if far.script else far.always
-        body = far.data[first:last + 1]
+        if told.get('garbled'):
+            self.wfile.write(b'no answer HTTP knows\r\n')
+            return
+        body = far.data[first:last + 1 + told.get('beyond', 0)]
         headers = {'content-range': f'bytes {first}-{last}/{len(far.data)}', 'content-length': str(len(body))}
         self.send_response(told.get('status', 206))
         for name, value in {**headers, **told.get('headers', {})}.items():
-            self.send_header(name, value)
+            if value is not None:
+                self.send_header(name, value)
         self.end_headers()
         body = body[:told.get('cut')]  # fewer bytes than were promised, then the connection closes: a broken line
         far.sent += len(body)
         self.wfile.write(body)
+        if told.get('silent'):  # the connection stays, and nothing more comes until the other end leaves
+            with contextlib.suppress(ConnectionError):
+                self.rfile.read(1)
 
 
 class FarTest(unittest.TestCase):
@@ -121,6 +128,12 @@ class OneVideoTest(FarTest):
         self.fetch(told[0])
         self.assertEqual(self.target.read_bytes(), still)
 
+    def test_what_is_left_inside_the_inflater_when_the_packed_bytes_end_is_written_too(self) -> None:
+        still = bytes(READ_BYTES + 100)  # its last packed byte is read while the last hundred have not come out
+        self.data, told = packed_archive([still])
+        self.fetch(told[0])
+        self.assertEqual(self.target.read_bytes(), still)
+
 
 class BrokenLineTest(FarTest):
     def test_a_line_that_breaks_in_the_middle_goes_on_from_the_next_byte(self) -> None:
@@ -135,6 +148,25 @@ class BrokenLineTest(FarTest):
                 self.assertEqual([asked[1:] for asked in self.asked],
                                  [(video.offset, last), (video.offset + 1_000, last), (video.offset + 51_000, last)])
                 self.assertEqual(self.sent, video.packed)
+
+    def test_a_line_gone_silent_is_broken_and_what_it_had_brought_is_kept(self) -> None:
+        self.data, told = packed_archive(TEN_VIDEOS[:1])
+        self.script = [{'cut': 1_000, 'silent': True}]
+        self.fetch(told[0], connect=lambda _host: http.client.HTTPConnection('127.0.0.1', self.port, timeout=0.3))
+        self.assertEqual(self.target.read_bytes(), TEN_VIDEOS[0])
+        self.assertEqual([asked[1] - told[0].offset for asked in self.asked], [0, 1_000])
+
+    def test_an_answer_nobody_can_read_is_a_broken_line(self) -> None:
+        self.data, told = packed_archive(TEN_VIDEOS[:1])
+        self.script = [{'garbled': True}]
+        self.fetch(told[0])
+        self.assertEqual((self.target.read_bytes(), self.waits), (TEN_VIDEOS[0], [1]))
+
+    def test_an_answer_that_does_not_say_its_length_is_read_to_the_ranges_end(self) -> None:
+        self.data, told = packed_archive(TEN_VIDEOS[:2], STORED)
+        self.script = [{'headers': {'content-length': None}, 'beyond': 500}]
+        self.fetch(told[0])
+        self.assertEqual(self.target.read_bytes(), TEN_VIDEOS[0])
 
     def test_a_line_that_brings_nothing_is_given_up_after_longer_and_longer_waits(self) -> None:
         self.data, told = packed_archive(TEN_VIDEOS[:1])
@@ -157,10 +189,10 @@ class BrokenLineTest(FarTest):
 
     def test_an_answer_that_says_later_is_asked_again(self) -> None:
         self.data, told = packed_archive(TEN_VIDEOS[:1])
-        self.script = [{'status': 503}, {'status': 429}, {'status': 408}]
+        self.script = [{'status': 500}, {'status': 503}, {'status': 429}, {'status': 408}]
         self.fetch(told[0])
         self.assertEqual(self.target.read_bytes(), TEN_VIDEOS[0])
-        self.assertEqual(self.waits, [1, 2, 4])
+        self.assertEqual(self.waits, [1, 2, 4, 8])
 
     def test_a_server_that_cannot_be_reached_is_a_broken_line(self) -> None:
         self.data, told = packed_archive(TEN_VIDEOS[:1])
@@ -201,7 +233,7 @@ class WrongAnswerTest(FarTest):
                 self.assertEqual(self.answered(headers=headers), 'not-a-range')
 
     def test_a_redirect_is_followed_nowhere(self) -> None:
-        for status in (301, 302, 303, 307, 308):
+        for status in (300, 301, 302, 303, 307, 308):
             with self.subTest(status=status):
                 self.hosts = []
                 elsewhere = {'location': 'https://elsewhere.example/videos.zip'}
@@ -362,7 +394,7 @@ class WhatComesOutTest(FarTest):
     def test_numbers_no_entry_has_are_refused_before_anything_is_asked(self) -> None:
         for changed in (
             {'offset': -1}, {'offset': True}, {'offset': 1.0}, {'offset': (1 << 40) + 1},
-            {'packed': 0}, {'size': 0}, {'size': (1 << 40) + 1}, {'crc': -1}, {'crc': 1 << 32},
+            {'packed': 0}, {'packed': (1 << 40) + 1}, {'size': 0}, {'size': (1 << 40) + 1}, {'crc': -1}, {'crc': 1 << 32},
             {'method': STORED},  # stored, yet not as many bytes packed as whole
             # as long packed as whole, so that nothing but the method is wrong with these
             *({'method': method, 'packed': self.video.size} for method in (1, 12, '8', False)),
@@ -377,6 +409,11 @@ class WhatComesOutTest(FarTest):
         self.assertEqual(self.asked, [])
         self.fetch(self.video, room=lambda _folder: enough)
         self.assertEqual(self.target.read_bytes(), TEN_VIDEOS[1])
+
+    def test_left_to_itself_it_counts_the_room_that_is_free(self) -> None:
+        nearly_full = mock.Mock(total=1 << 50, used=1 << 50, free=self.video.size)
+        with mock.patch.object(far_archive.shutil, 'disk_usage', return_value=nearly_full):
+            self.assertEqual(self.refused(self.video), 'no-room')
 
     def test_a_disk_that_fails_while_the_video_is_written_leaves_nothing(self) -> None:
         self.data, told = packed_archive([bytes(3 * 1024 * 1024)])
