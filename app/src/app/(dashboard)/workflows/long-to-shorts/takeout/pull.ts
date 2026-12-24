@@ -1,4 +1,5 @@
 import { fail, type ActionResult, type Failure } from '@/lib/action-result';
+import { ArchiveError } from '@/lib/archive';
 import type { StartVideo } from '@/lib/templates/content-repost/find';
 import type { EntryBytes } from '@/lib/takeout/entry-bytes';
 
@@ -10,7 +11,9 @@ import type { UploadFile } from '../../upload/upload-provider';
  *
  * One after another: a run is started for a video, and its file is sent whole before the next run is made, so the
  * server never holds more than one unfinished upload. What can pass by itself or by the person (no room, no answer,
- * a refusal) pauses the pull with its reason; a video that cannot ever be sent is left and said, and the rest go on.
+ * a refusal) pauses the pull with its reason; a video that cannot ever be sent, or that a run was started for
+ * meanwhile, is left and said, and the rest go on. A video the computer will not give gets no run at all: its first
+ * byte is asked for before the start.
  */
 
 export type FileVideo = Extract<StartVideo, { from: 'file' }>;
@@ -25,7 +28,7 @@ export type PullVideo = {
   readonly bytes: EntryBytes;
 };
 
-export type PullStep = 'waiting' | 'starting' | 'sending' | 'sent' | 'damaged' | 'other-file';
+export type PullStep = 'waiting' | 'starting' | 'sending' | 'sent' | 'damaged' | 'other-file' | 'already';
 
 export type Pause = { readonly key: string } & ({ readonly failure: Failure } | { readonly stop: UploadStop });
 
@@ -35,6 +38,30 @@ export type PullDoors = {
 };
 
 type Said = (key: string, step: PullStep, runId: string | null) => void;
+
+/** A video that got no run: left and said where it never can or need not be, and a pause for anything else. */
+function noRun(one: PullVideo, why: 'damaged' | Failure, said: Said): Pause | null {
+  one.bytes.close();
+  if (why === 'damaged' || HAS_A_RUN.has(why.key)) {
+    said(one.key, why === 'damaged' ? 'damaged' : 'already', null);
+    return null;
+  }
+  said(one.key, 'waiting', null);
+  return { key: one.key, failure: why };
+}
+
+/** The two answers that say this video has its run: from the Takeout start, and from the start every way shares. */
+const HAS_A_RUN: ReadonlySet<string> = new Set(['takeout.err.already', 'clips.err.alreadyRunning']);
+
+/** Why this video's bytes cannot be had, or null. Asked before a run is made, so none is made for nothing. */
+async function unread(bytes: EntryBytes): Promise<'damaged' | Failure | null> {
+  try {
+    await bytes.slice(0, 1);
+    return null;
+  } catch (error) {
+    return error instanceof ArchiveError && error.problem !== 'unreadable' ? 'damaged' : fail('takeout.bad.unreadable');
+  }
+}
 
 async function runOf(one: PullVideo, doors: PullDoors, said: Said): Promise<string | Failure> {
   if (one.runId) return one.runId;
@@ -48,11 +75,10 @@ async function runOf(one: PullVideo, doors: PullDoors, said: Said): Promise<stri
 }
 
 async function sendOne(one: PullVideo, doors: PullDoors, said: Said): Promise<Pause | null> {
+  const bad = await unread(one.bytes);
+  if (bad) return noRun(one, bad, said);
   const runId = await runOf(one, doors, said);
-  if (typeof runId !== 'string') {
-    said(one.key, 'waiting', null);
-    return { key: one.key, failure: runId };
-  }
+  if (typeof runId !== 'string') return noRun(one, runId, said);
   said(one.key, 'sending', runId);
   const { bytes, video } = one;
   const end = await doors.upload(runId, { name: video.file.name, size: bytes.size, slice: bytes.slice });

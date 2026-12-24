@@ -69,9 +69,14 @@ export function TakeoutWindow({
       ) : !sending ? (
         <TakeoutList rows={rows} picked={picked} onToggle={toggle} />
       ) : sending.elsewhere ? (
-        <p role="alert" className="note-attention p-3 text-body text-ink-900">
-          {t('takeout.elsewhere')}
-        </p>
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="note-attention p-3 text-body text-ink-900">
+            {t('takeout.elsewhere')}
+          </p>
+          <Button variant="outline" size="sm" onClick={goOn}>
+            {t('action.retry')}
+          </Button>
+        </div>
       ) : sending.running ? (
         <Progress sending={sending} rows={rows} uploadOf={uploadOf} />
       ) : sending.pause ? (

@@ -66,12 +66,21 @@ export function Paused({ sending, rows, onGoOn, onSkip }: { sending: Sending; ro
   );
 }
 
-/** How it ended: how many went, and the ones that could not. */
+/** Why a picked video was left, said beside its title once the pull is over. */
+const WHY_LEFT: Readonly<Record<string, MessageKey>> = {
+  damaged: 'source.why.damaged',
+  'other-file': 'source.why.other-file',
+  already: 'takeout.err.already',
+};
+
+/** How it ended: how many went, and the ones that were left. */
 export function Done({ sending, rows }: { sending: Sending; rows: readonly Row[] }) {
   const t = useT();
   const sent = sending.queue.filter((one) => sending.steps[one.key] === 'sent').length;
-  const left = sending.queue.filter((one) => sending.steps[one.key] === 'damaged' || sending.steps[one.key] === 'other-file');
-  const why = (key: string): MessageKey => (sending.steps[key] === 'damaged' ? 'source.why.damaged' : 'source.why.other-file');
+  const left = sending.queue.flatMap((one) => {
+    const why = WHY_LEFT[sending.steps[one.key] ?? ''];
+    return why ? [{ key: one.key, why }] : [];
+  });
   return (
     <div className="flex flex-col gap-4">
       <p role="status" className="text-body font-semibold text-ink-900">
@@ -82,7 +91,7 @@ export function Done({ sending, rows }: { sending: Sending; rows: readonly Row[]
           {left.map((one) => (
             <li key={one.key} className="note-attention p-3">
               <Title row={rows.find((row) => row.key === one.key)} />
-              <p className="text-body text-ink-900">{t(why(one.key))}</p>
+              <p className="text-body text-ink-900">{t(one.why)}</p>
             </li>
           ))}
         </ul>

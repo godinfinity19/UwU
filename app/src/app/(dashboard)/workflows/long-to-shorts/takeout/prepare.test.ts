@@ -3,8 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { fail, ok, type ActionResult } from '@/lib/action-result';
 import type { ChannelVideo, WalkAnswer, WalkCursor } from '@/lib/templates/content-repost/find';
 import { videoBytes, zipOf } from '@/test/zip-builder';
+import type { WorkflowRun } from '@/lib/workspace/types';
 
-import { prepare, type PrepareStep } from './prepare';
+import { askWhereOpen, prepare, type PrepareStep } from './prepare';
 
 async function archive(files: Record<string, number>): Promise<File> {
   const source = zipOf(Object.entries(files).map(([name, size]) => ({ name: `Takeout/YouTube/${name}`, bytes: videoBytes(size), deflate: true })));
@@ -94,5 +95,22 @@ describe('prepare', () => {
     const result = await prepare([await archive({ 'a.mp4': 100 })], doors(walk as Walk), () => undefined);
 
     expect(result).toMatchObject({ ok: false, key });
+  });
+});
+
+describe('asking whether a run still waits for its file', () => {
+  const run = (id: string, over: Partial<WorkflowRun>): WorkflowRun =>
+    ({ id, status: 'queued', request: { v: 1, file: { name: 'a.mp4' } }, progress: null, ...over }) as WorkflowRun;
+
+  it('asks the server only where the page’s own record leaves it open', async () => {
+    const ask = vi.fn(async () => 'yes' as const);
+    const needs = askWhereOpen([run('over', { status: 'succeeded' }), run('open', {})], ask);
+
+    expect(await needs('over')).toBe('no');
+    expect(ask).not.toHaveBeenCalled();
+    expect(await needs('open')).toBe('yes');
+    // one the page does not hold is asked about: it may be older than what the page holds
+    expect(await needs('unheard-of')).toBe('yes');
+    expect(ask.mock.calls).toEqual([['open'], ['unheard-of']]);
   });
 });

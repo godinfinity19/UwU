@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fail, ok } from '@/lib/action-result';
+import { ArchiveError } from '@/lib/archive';
 
 import type { UploadEnd } from '../../source-upload';
 import { alone, pull, type PullStep, type PullVideo } from './pull';
@@ -89,6 +90,42 @@ describe('pull', () => {
 
     expect(seen).toContainEqual(['a', stop, 'run-a']);
     expect(seen).toContainEqual(['b', 'sent', 'run-b']);
+  });
+
+  it.each(['takeout.err.already', 'clips.err.alreadyRunning'] as const)('leaves a video a run was started for meanwhile (%s) and goes on', async (key) => {
+    const { seen, onStep } = steps();
+    const doors = ports();
+    doors.start.mockResolvedValueOnce(fail(key) as never);
+
+    expect(await pull([video('a'), video('b')], doors, onStep)).toBeNull();
+
+    expect(seen).toContainEqual(['a', 'already', null]);
+    expect(seen).toContainEqual(['b', 'sent', 'run-b']);
+  });
+
+  const unreadable = (key: string, problem: 'unreadable' | 'damaged-data'): PullVideo => {
+    const one = video(key);
+    return { ...one, bytes: { ...one.bytes, slice: () => Promise.reject(new ArchiveError(problem, 'no')) } };
+  };
+
+  it('makes no run for a video the computer will not let it read, and says why', async () => {
+    const doors = ports();
+    const first = unreadable('a', 'unreadable');
+
+    expect(await pull([first, video('b')], doors, steps().onStep)).toEqual({ key: 'a', failure: fail('takeout.bad.unreadable') });
+
+    expect(doors.start).not.toHaveBeenCalled();
+    expect(first.bytes.close).toHaveBeenCalled();
+  });
+
+  it('makes no run for a video that is damaged from its first bytes, and goes on', async () => {
+    const { seen, onStep } = steps();
+    const doors = ports();
+
+    expect(await pull([unreadable('a', 'damaged-data'), video('b')], doors, onStep)).toBeNull();
+
+    expect(seen).toContainEqual(['a', 'damaged', null]);
+    expect(doors.start).toHaveBeenCalledOnce();
   });
 
   it('starts nothing more once it is told to stop', async () => {

@@ -5,7 +5,9 @@ import { entryBytes } from '@/lib/takeout/entry-bytes';
 import { matchArchive, type Matched } from '@/lib/takeout/match-archive';
 import { readArchives, type ArchiveVideo } from '@/lib/takeout/read-archives';
 import type { ChannelVideo, WalkAnswer, WalkCursor } from '@/lib/templates/content-repost/find';
+import type { WorkflowRun } from '@/lib/workspace/types';
 
+import { mayNeedFile } from '../../clips-model';
 import { readDurationMs } from '../file-length';
 
 /**
@@ -38,6 +40,14 @@ export type PrepareDoors = {
   readonly needs: (runId: string) => Promise<'yes' | 'no' | 'unreachable'>;
   readonly sleep: (ms: number) => Promise<void>;
 };
+
+/** Ask the server about a run only where the page's own record of it leaves the question open: the ask is paced. */
+export function askWhereOpen(runs: readonly WorkflowRun[], ask: PrepareDoors['needs']): PrepareDoors['needs'] {
+  return async (runId) => {
+    const run = runs.find((one) => one.id === runId);
+    return run && !mayNeedFile(run) ? 'no' : ask(runId);
+  };
+}
 
 /** How long to wait while another request reads a channel's list, and how many times. */
 const BUSY_WAIT_MS = 1500;

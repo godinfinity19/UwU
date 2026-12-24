@@ -6,7 +6,7 @@ import { useWorkspace } from '@/lib/workspace/provider';
 
 import { useClipsSource } from '../../clips-source';
 import { useUploads } from '../../upload/upload-provider';
-import { prepare, type Prepared, type PrepareStep, type Row } from './prepare';
+import { askWhereOpen, prepare, type Prepared, type PrepareStep, type Row } from './prepare';
 import { alone, pull, type Pause, type PullStep, type PullVideo } from './pull';
 
 /**
@@ -29,7 +29,7 @@ export type Sending = {
 };
 
 /** What a video is after a step that ends it: nothing is sent for it again. */
-const OVER: ReadonlySet<PullStep | 'skipped'> = new Set(['sent', 'damaged', 'other-file', 'skipped']);
+const OVER: ReadonlySet<PullStep | 'skipped'> = new Set(['sent', 'damaged', 'other-file', 'already', 'skipped']);
 
 const PICKED_AT_FIRST: ReadonlySet<Row['group']> = new Set(['waiting', 'ready']);
 
@@ -41,7 +41,9 @@ export const isLeft = (sending: Pick<Sending, 'steps'>, key: string): boolean =>
 export function useTakeout(files: readonly File[], installId: string | null, choices: VideoChoices) {
   const { takeout } = useClipsSource();
   const uploads = useUploads();
-  const { retry } = useWorkspace();
+  const { view, retry } = useWorkspace();
+  // as the window opened: a later read of the page must not start the reading of the archive again
+  const [runsAtOpen] = useState(() => view.data.runs);
   const [step, setStep] = useState<PrepareStep>('reading');
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -50,7 +52,7 @@ export function useTakeout(files: readonly File[], installId: string | null, cho
 
   useEffect(() => {
     let wanted = true;
-    const doors = { walk: takeout.walk, needs: takeout.needs, sleep: (ms: number) => new Promise<void>((done) => setTimeout(done, ms)) };
+    const doors = { walk: takeout.walk, needs: askWhereOpen(runsAtOpen, takeout.needs), sleep: (ms: number) => new Promise<void>((done) => setTimeout(done, ms)) };
     void prepare(files, doors, (next) => wanted && setStep(next)).then((result) => {
       if (!wanted) return;
       setPrepared(result);
@@ -59,7 +61,7 @@ export function useTakeout(files: readonly File[], installId: string | null, cho
     return () => {
       wanted = false;
     };
-  }, [files, takeout]);
+  }, [files, takeout, runsAtOpen]);
 
   useEffect(() => () => control.current?.abort(), []);
 
@@ -71,7 +73,12 @@ export function useTakeout(files: readonly File[], installId: string | null, cho
     setSending({ ...from, running: true, pause: null, elsewhere: false });
     const left = from.queue.filter((one) => isLeft(from, one.key)).map((one) => ({ ...one, runId: from.runIds[one.key] ?? one.runId }));
     const doors = {
-      start: (one: PullVideo) => takeout.start(installId, one.video, choices, one.again),
+      start: async (one: PullVideo) => {
+        const made = await takeout.start(installId, one.video, choices, one.again);
+        // read into the workspace at once, so the run stands under Processing while its file is still going
+        if (made.ok) retry();
+        return made;
+      },
       upload: uploads.start,
     };
     let pause: Pause | null = null;
@@ -83,7 +90,7 @@ export function useTakeout(files: readonly File[], installId: string | null, cho
           setSending((was) => was && { ...was, steps: { ...was.steps, [key]: next }, runIds: runId ? { ...was.runIds, [key]: runId } : was.runIds }),
         stopper.signal,
       );
-      // the runs made are read into the workspace, so they stand under Processing
+      // and once more at the end: each run now has its file
       retry();
     });
     if (!stopper.signal.aborted) setSending((was) => was && { ...was, running: false, pause, elsewhere: !ran });
