@@ -156,7 +156,8 @@ function HeldWorkflow({ install, pausesAt, onRemove }: { install: HeldInstall; p
   const name = t(`tpl.${install.product}.name`);
   return (
     <li className="rule-dotted flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-      <div className="min-w-0 flex-1">
+      {/* a line of its own on a phone: a long state beside it would leave the name a letter wide */}
+      <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
         <p className="break-words text-body font-medium text-ink-900">{name}</p>
         {install.units > 0 ? <p className="text-xs text-ink-600">{t('bill.rights.holds', { units: install.units })}</p> : null}
       </div>
