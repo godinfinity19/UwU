@@ -110,6 +110,12 @@ const reinstallSchema = z.object({
   data: z.array(z.object({ instanceId: z.number().int().nonnegative() })).max(MAX_LIST_ITEMS),
 })
 
+/** Contabo's images, its own and the account's: `standardImage` tells them apart, since both may carry one name. */
+const imagesSchema = z.object({
+  data: z.array(z.object({ imageId: z.string().min(1), name: z.string(), standardImage: z.boolean() })).max(MAX_LIST_ITEMS),
+  _pagination: z.object({ totalElements: z.number().int().nonnegative() }).partial().nullish(),
+})
+
 /** Contabo's history of its servers: each change with the id of the request that made it. */
 const historySchema = z.object({
   data: z.array(z.object({ instanceId: z.number().int().nonnegative(), requestId: z.string() })).max(MAX_LIST_ITEMS),
@@ -144,6 +150,14 @@ function toServer(instance: Instance): ProviderServer {
   }
 }
 
+const NO_SERVER = 'Contabo answered without a server.'
+
+/** The server an answer is about, or `without` when it names none. */
+function firstServer({ data }: z.infer<typeof instancesSchema>, without: HostingError): HostingResult<ProviderServer> {
+  const [instance] = data
+  return instance ? hostingOk(toServer(instance)) : hostingFail(without)
+}
+
 /** The request layer speaks the engine vocabulary; a provider can only fail in its network part. */
 function hostingError(error: EngineError): HostingError {
   switch (error.kind) {
@@ -173,6 +187,8 @@ const refused = (detail: string): HostingError => ({ kind: 'rejected', status: 4
 
 /** How many servers one search reads: one name is one server, and more than a page is already more than one. */
 const SEARCH_PAGE = 10
+/** How many images one search reads, as many as Contabo's own command line asks for: one name may begin many others. */
+const IMAGE_PAGE = 100
 
 /** Builds the provider. Stateless: the credentials are read for each call and never kept elsewhere. */
 export function contaboHosting(credentials: ContaboCredentials): HostingProvider {
@@ -206,14 +222,12 @@ export function contaboHosting(credentials: ContaboCredentials): HostingProvider
    */
   type ApiRequest = { path: string; method?: 'GET' | 'POST' | 'PUT'; body?: unknown; write?: boolean; requestId?: string }
 
-  async function call<T>(request: ApiRequest, schema: z.ZodType<T>): Promise<HostingResult<T>> {
-    const token = await signIn()
-    if (!token.ok) return token
+  async function send<T>(token: string, request: ApiRequest, schema: z.ZodType<T>): Promise<HostingResult<T>> {
     const result = await requestEngine(
       {
         url: `${CONTABO_API}${request.path}`,
         method: request.method ?? 'GET',
-        headers: { authorization: `Bearer ${token.value}`, 'x-request-id': request.requestId ?? crypto.randomUUID() },
+        headers: { authorization: `Bearer ${token}`, 'x-request-id': request.requestId ?? crypto.randomUUID() },
         body: request.body,
       },
       schema,
@@ -222,13 +236,43 @@ export function contaboHosting(credentials: ContaboCredentials): HostingProvider
     return hostingFail(request.write ? writeError(result.error) : hostingError(result.error))
   }
 
-  async function oneServer(request: ApiRequest): Promise<HostingResult<ProviderServer>> {
-    const result = await call(request, instancesSchema)
+  async function call<T>(request: ApiRequest, schema: z.ZodType<T>): Promise<HostingResult<T>> {
+    const token = await signIn()
+    return token.ok ? send(token.value, request, schema) : token
+  }
+
+  /**
+   * The id Contabo lists `SYSTEM_IMAGE` under, and only when it is certain: the filters may match a name in part, and
+   * an image of ours may carry the same one, so one standard image of exactly that name is looked for here.
+   */
+  async function systemImage(token: string): Promise<HostingResult<string>> {
+    const query = new URLSearchParams({ standardImage: 'true', name: SYSTEM_IMAGE, page: '1', size: String(IMAGE_PAGE) })
+    const result = await send(token, { path: `/v1/compute/images?${query.toString()}` }, imagesSchema)
     if (!result.ok) return result
-    const instance = result.value.data[0]
-    if (instance) return hostingOk(toServer(instance))
-    const detail = 'Contabo answered without a server.'
-    return hostingFail(request.write ? { kind: 'unknown', detail } : { kind: 'malformed', detail })
+    const { data, _pagination } = result.value
+    if ((_pagination?.totalElements ?? data.length) > data.length) {
+      return hostingFail(refused(`Contabo lists more images for ${SYSTEM_IMAGE} than one page holds, so which one is it is not known.`))
+    }
+    const named = data.filter((image) => image.standardImage && image.name === SYSTEM_IMAGE)
+    const [only] = named
+    if (only && named.length === 1) return hostingOk(only.imageId)
+    return hostingFail(refused(`Contabo lists ${named.length} standard images named ${SYSTEM_IMAGE}, and a server needs exactly 1.`))
+  }
+
+  /** A write that puts the system on a server: what it asks for besides, and the document the first boot runs. */
+  type Installed = Omit<ApiRequest, 'body' | 'write'> & { body?: Record<string, unknown>; cloudInit: string | undefined }
+
+  /**
+   * Sends such a write, once the image's id was read under the same sign-in. A failure before the write is never
+   * `unknown`: nothing was ordered and nothing wiped.
+   */
+  async function install<T>({ cloudInit, body, ...request }: Installed, schema: z.ZodType<T>): Promise<HostingResult<T>> {
+    const token = await signIn()
+    if (!token.ok) return token
+    const image = await systemImage(token.value)
+    if (!image.ok) return image
+    const system = { imageId: image.value, defaultUser: DEFAULT_USER, ...(cloudInit ? { userData: cloudInit } : {}) }
+    return send(token.value, { ...request, write: true, body: { ...body, ...system } }, schema)
   }
 
   return {
@@ -243,25 +287,17 @@ export function contaboHosting(credentials: ContaboCredentials): HostingProvider
       if (!isContaboRegion(server.region)) return hostingFail(refused('Not a region this adapter orders in.'))
       const displayName = server.name.trim().slice(0, MAX_NAME_LENGTH)
       if (!displayName) return hostingFail(refused('A server needs a name.'))
-      return oneServer({
-        path: '/v1/compute/instances',
-        method: 'POST',
-        write: true,
-        body: {
-          productId: server.productId,
-          region: server.region,
-          period: CONTRACT_MONTHS,
-          displayName,
-          imageId: SYSTEM_IMAGE,
-          defaultUser: DEFAULT_USER,
-          ...(server.cloudInit ? { userData: server.cloudInit } : {}),
-        },
-      })
+      const body = { productId: server.productId, region: server.region, period: CONTRACT_MONTHS, displayName }
+      const result = await install({ path: '/v1/compute/instances', method: 'POST', body, cloudInit: server.cloudInit }, instancesSchema)
+      if (!result.ok) return result
+      return firstServer(result.value, { kind: 'unknown', detail: NO_SERVER })
     },
 
     async getServer(providerId: string): Promise<HostingResult<ProviderServer>> {
       if (!INSTANCE_ID.test(providerId)) return hostingFail(refused('Not a Contabo server id.'))
-      return oneServer({ path: `/v1/compute/instances/${providerId}` })
+      const result = await call({ path: `/v1/compute/instances/${providerId}` }, instancesSchema)
+      if (!result.ok) return result
+      return firstServer(result.value, { kind: 'malformed', detail: NO_SERVER })
     },
 
     async findServer(name: string): Promise<HostingResult<ServerByName>> {
@@ -289,16 +325,7 @@ export function contaboHosting(credentials: ContaboCredentials): HostingProvider
     async reinstallServer(providerId: string, { requestId, cloudInit }: Reinstall): Promise<HostingResult<null>> {
       if (!INSTANCE_ID.test(providerId)) return hostingFail(refused('Not a Contabo server id.'))
       if (!REQUEST_ID.test(requestId)) return hostingFail(refused('Not a name Contabo keeps a request under.'))
-      const result = await call(
-        {
-          path: `/v1/compute/instances/${providerId}`,
-          method: 'PUT',
-          write: true,
-          requestId,
-          body: { imageId: SYSTEM_IMAGE, defaultUser: DEFAULT_USER, ...(cloudInit ? { userData: cloudInit } : {}) },
-        },
-        reinstallSchema,
-      )
+      const result = await install({ path: `/v1/compute/instances/${providerId}`, method: 'PUT', requestId, cloudInit }, reinstallSchema)
       if (!result.ok) return result
       const named = result.value.data.some((instance) => String(instance.instanceId) === providerId)
       return named ? hostingOk(null) : hostingFail({ kind: 'unknown', detail: 'Contabo answered a reinstall without its server.' })

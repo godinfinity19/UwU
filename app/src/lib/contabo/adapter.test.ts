@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { HostingResult } from '@/lib/hosting/port'
+
 import { CONTABO_API, CONTABO_TOKEN_URL, contaboHosting } from './adapter'
 
-/** Ubuntu 22.04, the image Contabo's reference names as its default: a server is ordered and reinstalled on the same one. */
-const UBUNTU_22_04 = 'afecbb85-e2fc-46f0-9684-b46b1faf00bb'
+/** The id this Contabo lists Ubuntu 24.04 under, made up: the real one is Contabo's to say and is typed nowhere. */
+const UBUNTU_24_04 = '0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9'
 
 /**
  * Tested at its boundary: a fake `fetch` plays Contabo's identity server and
@@ -22,17 +24,27 @@ let calls: Call[]
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
 const instance = (id: number, status: string, ip?: string) => ({ instanceId: id, status, ...(ip ? { ipConfig: { v4: { ip } } } : {}) })
+const image = (over: Record<string, unknown> = {}) => ({ imageId: UBUNTU_24_04, name: 'ubuntu-24.04', standardImage: true, ...over })
+const listed = (...data: unknown[]) => json({ data, _pagination: { totalElements: data.length } })
 
-/** A Contabo that issues a token and answers the API with `api`. */
-function contabo(api: (url: URL, init: RequestInit | undefined) => Response, token: () => Response = () => json({ access_token: 'tok-abc', expires_in: 300 })) {
+/** A Contabo that issues a token, answers the API with `api`, and lists `images`: Ubuntu 24.04 unless told otherwise. */
+function contabo(
+  api: (url: URL, init: RequestInit | undefined) => Response,
+  token: () => Response = () => json({ access_token: 'tok-abc', expires_in: 300 }),
+  images: () => Response = () => listed(image()),
+) {
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
     calls.push({ url, init })
-    return Promise.resolve(url.href === CONTABO_TOKEN_URL ? token() : api(url, init))
+    if (url.href === CONTABO_TOKEN_URL) return Promise.resolve(token())
+    return Promise.resolve(url.pathname === IMAGES ? images() : api(url, init))
   })
 }
 
-const apiCalls = () => calls.filter((c) => c.url.origin === CONTABO_API)
+const IMAGES = '/v1/compute/images'
+const imageCalls = () => calls.filter((c) => c.url.pathname === IMAGES)
+/** Every request to the API but the ones that ask which image to install. */
+const apiCalls = () => calls.filter((c) => c.url.origin === CONTABO_API && c.url.pathname !== IMAGES)
 const header = (call: Call | undefined, name: string) => new Headers(call?.init?.headers).get(name)
 const sentBody = (call: Call | undefined) => JSON.parse(String(call?.init?.body ?? 'null'))
 
@@ -94,7 +106,7 @@ describe('ordering a server', () => {
     const order = apiCalls()[0]
     expect(order?.url.pathname).toBe('/v1/compute/instances')
     expect(order?.init?.method).toBe('POST')
-    expect(sentBody(order)).toEqual({ productId: 'V153', region: 'EU', period: 1, displayName: 'acme-bakery', imageId: UBUNTU_22_04, defaultUser: 'admin', userData: '#cloud-config\n' })
+    expect(sentBody(order)).toEqual({ productId: 'V153', region: 'EU', period: 1, displayName: 'acme-bakery', imageId: UBUNTU_24_04, defaultUser: 'admin', userData: '#cloud-config\n' })
   })
 
   it('sends no user data when there is none, and cuts a long name at Contabo’s limit', async () => {
@@ -199,7 +211,7 @@ describe('installing a server anew', () => {
     expect(call?.url.pathname).toBe('/v1/compute/instances/42')
     expect(call?.init?.method).toBe('PUT')
     expect(header(call, 'x-request-id')).toBe(REQUEST)
-    expect(sentBody(call)).toEqual({ imageId: UBUNTU_22_04, defaultUser: 'admin', userData: '#cloud-config\n' })
+    expect(sentBody(call)).toEqual({ imageId: UBUNTU_24_04, defaultUser: 'admin', userData: '#cloud-config\n' })
     expect(apiCalls()).toHaveLength(1)
   })
 
@@ -265,6 +277,91 @@ describe('installing a server anew', () => {
     contabo(() => json({ data: [{ id: 'seven' }] }))
     const unread = await provider.tookReinstall('42', REQUEST)
     expect(unread.ok ? null : unread.error.kind).toBe('malformed')
+  })
+})
+
+describe('the system every server runs', () => {
+  const REQUEST = '3f2b8c1e-5d4a-4b6f-9e7c-0a1b2c3d4e5f'
+  const order = () => provider.createServer({ productId: 'V153', region: 'EU', name: 'uwu-1' })
+  const reinstall = () => provider.reinstallServer('42', { requestId: REQUEST })
+  const acts: readonly (() => Promise<HostingResult<unknown>>)[] = [order, reinstall]
+  const done = () => json({ data: [instance(42, 'installing')] }, 201)
+
+  it('is asked for by its name right before a server is ordered or installed anew, under the same sign-in', async () => {
+    for (const act of acts) {
+      calls = []
+      contabo(done)
+      expect((await act()).ok).toBe(true)
+      expect(calls.map((call) => `${call.init?.method} ${call.url.pathname}`)).toEqual([
+        'POST /auth/realms/contabo/protocol/openid-connect/token',
+        `GET ${IMAGES}`,
+        act === order ? 'POST /v1/compute/instances' : 'PUT /v1/compute/instances/42',
+      ])
+      const [asked] = imageCalls()
+      expect(Object.fromEntries(asked?.url.searchParams ?? [])).toEqual({ standardImage: 'true', name: 'ubuntu-24.04', page: '1', size: '100' })
+      expect(header(asked, 'authorization')).toBe('Bearer tok-abc')
+      // a reinstall is asked about later by its request's name, which is the wipe's alone
+      expect(header(asked, 'x-request-id')).not.toBe(header(apiCalls()[0], 'x-request-id'))
+      expect(sentBody(apiCalls()[0]).imageId).toBe(UBUNTU_24_04)
+    }
+  })
+
+  it('is the one standard image of exactly that name, whatever else Contabo’s filter let through', async () => {
+    const others = [
+      image({ imageId: 'ours', standardImage: false }),
+      image({ imageId: 'longer', name: 'ubuntu-24.04-docker' }),
+      image({ imageId: 'louder', name: 'Ubuntu-24.04' }),
+    ]
+    for (const data of [[image(), ...others], [...others, image()]]) {
+      calls = []
+      contabo(done, undefined, () => listed(...data))
+      expect((await order()).ok).toBe(true)
+      expect(sentBody(apiCalls()[0]).imageId).toBe(UBUNTU_24_04)
+    }
+  })
+
+  const lost = (): Response => {
+    throw new TypeError('fetch failed')
+  }
+  /** What `act` came to, without waiting out the pauses between the tries of a lost read. */
+  async function hurried<T>(act: () => Promise<T>): Promise<T> {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    try {
+      const acting = act()
+      await vi.runAllTimersAsync()
+      return await acting
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  it.each<[string, () => Response, string]>([
+    ['two standard images carry the name', () => listed(image(), image({ imageId: 'another' })), 'rejected'],
+    ['only an image of ours carries it', () => listed(image({ standardImage: false })), 'rejected'],
+    ['a name only begins with it', () => listed(image({ name: 'ubuntu-24.04-docker' })), 'rejected'],
+    ['nothing is listed', () => listed(), 'rejected'],
+    ['the list goes on past its page', () => json({ data: [image()], _pagination: { totalElements: 101 } }), 'rejected'],
+    ['the list is refused', () => json({ message: 'Forbidden' }, 403), 'forbidden'],
+    ['Contabo fails', () => json({ message: 'Service unavailable' }, 503), 'rejected'],
+    ['the list is another shape', () => json({ data: [{ name: 'ubuntu-24.04', standardImage: true }] }), 'malformed'],
+    ['the list is longer than any we read', () => listed(...Array.from({ length: 1_001 }, () => image())), 'malformed'],
+    ['the connection is lost', lost, 'unreachable'],
+  ])('orders nothing and installs nothing when %s: no answer was lost, since nothing was sent', async (_when, images, kind) => {
+    for (const act of acts) {
+      calls = []
+      contabo(done, undefined, images)
+      const result = await hurried(act)
+      expect(result.ok ? null : result.error.kind).toBe(kind)
+      expect(apiCalls()).toEqual([])
+    }
+  })
+
+  it('says in the operator’s line which image was not found, and how many carry its name', async () => {
+    contabo(done, undefined, () => listed())
+    expect(await order()).toEqual({ ok: false, error: { kind: 'rejected', status: 400, detail: 'Contabo lists 0 standard images named ubuntu-24.04, and a server needs exactly 1.' } })
+    contabo(done, undefined, () => json({ data: [image()], _pagination: { totalElements: 101 } }))
+    const cut = await reinstall()
+    expect(cut.ok ? null : 'detail' in cut.error && cut.error.detail).toBe('Contabo lists more images for ubuntu-24.04 than one page holds, so which one is it is not known.')
   })
 })
 

@@ -11,8 +11,8 @@ import { join } from 'node:path'
 const LIST = 'programs.json'
 const KEPT = 3
 const DIGEST = /^[0-9a-f]{64}$/
-/** The C library of Ubuntu 22.04, the oldest a server of ours is given (its cloud image's manifest, 2026-12-22). */
-const OLDEST_GLIBC = { major: 2, minor: 35 }
+/** The C library of Ubuntu 24.04, which every server of ours runs (`SYSTEM_IMAGE`; its cloud image's manifest, 2026-12-24). */
+const HOST_GLIBC = { major: 2, minor: 39 }
 const ANSWER_MS = 60_000
 
 const digestOf = (/** @type {Uint8Array} */ bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -28,8 +28,8 @@ export function unfitReason(bytes) {
   const isElf64 = bytes.length > 20 && bytes.toString('latin1', 0, 5) === '\x7fELF\x02'
   if (!isElf64 || bytes.readUInt16LE(18) !== 0x3e) return 'it is not a Linux program for x86-64'
   for (const [version, major, minor] of bytes.toString('latin1').matchAll(/GLIBC_(\d+)\.(\d+)/g)) {
-    const isNewer = Number(major) > OLDEST_GLIBC.major || (Number(major) === OLDEST_GLIBC.major && Number(minor) > OLDEST_GLIBC.minor)
-    if (isNewer) return `it asks for ${version}, and the oldest host has GLIBC_${OLDEST_GLIBC.major}.${OLDEST_GLIBC.minor}`
+    const isNewer = Number(major) > HOST_GLIBC.major || (Number(major) === HOST_GLIBC.major && Number(minor) > HOST_GLIBC.minor)
+    if (isNewer) return `it asks for ${version}, and a host has GLIBC_${HOST_GLIBC.major}.${HOST_GLIBC.minor}`
   }
   return null
 }
