@@ -3,11 +3,13 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { managedPackage, portablePackage, readSetup, SETUP_FILE, type ProductPackage } from '@/lib/products/profiles/package';
+import { buildRelease } from '@/lib/products/profiles/build';
+import { managedPackage, portablePackage, readPackage, readSetup, SETUP_FILE, type ProductPackage } from '@/lib/products/profiles/package';
 import { portableDocument } from '@/lib/products/profiles/profile';
 import { scanPackage } from '@/lib/products/profiles/scan';
 import { POINTS, type ProductDocument, type Step } from '@/lib/products/profiles/source';
 import { PLANTED } from '@/test/planted';
+import { SHORTS_DOCUMENT } from '@/test/releases';
 
 import { SHORTS_SOURCE } from './release-source';
 
@@ -112,6 +114,27 @@ describe('the portable build, step by step', () => {
       ['jwtAuth', 'UwU resume key'],
     ]);
     expect(setup?.connections.flatMap(({ nodes }) => nodes).sort()).toEqual(signsIn.map(({ name }) => name).sort());
+  });
+});
+
+describe('a release of it', () => {
+  it('holds both builds, and says of each thing a copy goes without exactly why', async () => {
+    const functions = ['clip-hook', 'clip-words', 'thumbnail-idea', 'thumbnail-scene'];
+    const built = await buildRelease(SHORTS_SOURCE, { ...SHORTS_DOCUMENT, functions, signer: 'unsigned' });
+    if (!built.ok) throw new Error(built.why);
+    const { manifest } = built.release;
+    expect(manifest.artifacts.map(({ name }) => name)).toEqual(['managed', 'portable']);
+    expect(readPackage(built.artifacts.managed)?.files['workflow.json']).toEqual(FILE);
+    expect(readPackage(built.artifacts.portable)).toEqual(pack);
+    expect(Object.fromEntries(manifest.limits.map(({ feature, why }) => [feature, why]))).toEqual({
+      'channel-watch': 'company-side',
+      dashboard: 'company-side',
+      'managed-updates': 'company-side',
+      publishing: 'company-side',
+      'own-file': 'function-not-connected',
+      ...Object.fromEntries(functions.map((id) => [id, 'function-not-connected'])),
+      'youtube-link': 'source-policy',
+    });
   });
 });
 
