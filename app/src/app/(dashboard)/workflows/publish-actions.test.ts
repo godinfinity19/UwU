@@ -897,11 +897,13 @@ describe('a clip’s draft, sent or set aside (ADR-143)', () => {
   const DRAFT = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
   const waiting = () => ({ id: DRAFT, org_id: ORG, run_id: RUN, job_id: null, clip: 1, request: request({ clip: 1, accountIds: [PAGE], caption: 'hello' }), written: true, sensitive: [], status: 'ready', sent_at: null });
 
-  it('is sent once an account took the clip the window sent from it', async () => {
+  it('is sent once an account took the clip the window sent from it, its words then kept with the publication alone', async () => {
     state.db.tables.clip_drafts = [waiting()];
     const res = await publishClip(request({ clip: 1, accountIds: [PAGE], caption: 'hello' }), undefined, DRAFT);
     expect(res.ok).toBe(true);
     expect(rowsOf('clip_drafts')[0]).toMatchObject({ status: 'sent' });
+    expect(rowsOf('clip_drafts')[0]?.request).toEqual({});
+    expect(rowsOf('publications')[0]).toMatchObject({ account_id: PAGE, caption: 'hello' });
   });
 
   it('is set aside by a role that may publish, its words dropped, and never by a viewer', async () => {

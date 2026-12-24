@@ -203,7 +203,7 @@ the owner's and the leader's.
 7. How long a run on the sample takes, from the real run. If it is long, one sentence says so.
 8. The page's names, letter by letter, in the live commit. They match this tree: "Clips from one video", "Process video",
    "Channel videos", "History", "Soon", "Workflows", "Long to Shorts".
-9. The privacy page is live with the seventh change and names every kind of data the letter names (`CL-282`, `PRD-65`).
+9. The privacy page is live with the seventh change and names every kind of data the letter names (`CL-280`, `CL-282`, `CL-284`).
 10. The sentence "we do not use yt-dlp" is not used.
 
 Every endpoint the letter names is one the code calls, with the parts it names (read again 2026-12-24:

@@ -704,7 +704,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
   - **The last round, at the leader's list:** a video without a presenter is framed on its scene (ADR-212, `CL-276`); the
     kept list no longer loses videos after more than a page of uploads (`CL-277`); the Workflows page counts a run once its
     file is in (`CL-281`); a refused file's log line holds no number of YouTube's (`CL-279`); the approved seventh change
-    of the privacy page (`CL-280`, one sentence held back in `PRD-65`); the new letter to Google in the package; and
+    of the privacy page (`CL-280`; its last sentence went in with `CL-284`); the new letter to Google in the package; and
     `main`'s round of media tests merged in. On that tree 3213 app tests in 282 files and 733 media tests (4 skipped) pass, and
     the UI checks have no findings (pages 808, contrast 404, dialogs 100).
   - **Not done:** no installation, no Deploy, no live run, no recording (`PRD-58`). The privacy page names the file's name

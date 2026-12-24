@@ -50,8 +50,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **A refused file's line in the media service's log carries no number of YouTube's (`W-283` → `CL-279`; media service
   0.16.0, not installed).** It says what the file itself measures, and that it is not the video the run was started for.
 - **The privacy page says that the writer works on every clip and story a run makes (`PRD-57` → `CL-280`; not deployed).**
-  Sections 2 and 8, in both languages, at the owner's word of 2026-12-23; the drafts kept for clips are named too. One
-  approved sentence was left out: a published draft does not go with its publication (`PRD-65`).
+  Sections 2 and 8, in both languages, at the owner's word of 2026-12-23; the drafts kept for clips are named too.
+- **A published draft keeps no words of its own (`PRD-65` → `CL-284`; not deployed).** It is emptied like one set aside:
+  its words stand in the publication and go with it. The privacy page's approved sentence that says so, held back until
+  now, is in, in both languages. A draft that no account took on a timeline waits for its owner with its words, where it
+  was marked sent. Drafts published before this still hold theirs on production (`PRD-66`).
 - **"Add the hooks" and full automation no longer burn a second line over a clip whose line was already drawn
   (`BUG-88` → `CL-274`; on `main` since ADR-166; not deployed).** Drawn clips are skipped; when every clip is drawn,
   the burn is refused.
@@ -86,7 +89,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   then the dashboard Deploy, then a clips run from the owner's file that ends in playable clips, and its recording.
   Customer zero stays on 0.14.0 until separately authorized; it takes the same two numbers, so the Deploy does not wait
   for it, but an upload of more than ten minutes still fails there until then. Open: `W-211`, `W-278`, `W-279`, and
-  since 2026-12-24 `PRD-65`, `W-284`…`W-293`. The installation is now 0.16.0, not 0.15.0 (`OWNER_TASKS`
+  since 2026-12-24 `PRD-66`, `W-284`…`W-293`. The installation is now 0.16.0, not 0.15.0 (`OWNER_TASKS`
   د-٦٤).
 - **The reply draft to Google says what the code does at each stage** (`docs/plans/2026-12-20-youtube-google-package.md`,
   not sent): the public title and picture read from YouTube, the hook and thumbnail every clips run makes, and the

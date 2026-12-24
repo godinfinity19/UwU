@@ -1768,6 +1768,9 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   4. **May go alone** = every platform's words are the writer's, passed by its second reader, on a clip it found nothing sensitive in. TikTok always goes as a draft for the creator's inbox (a post needs a person's choice of who can watch it, each time, under TikTok's guidelines). A Pin needs its board, and takes the clip's own poster as its cover until the cinematic cover is built.
 - Alternatives considered: **a publication status `awaiting`** (every place that reads a publication's status would learn a state that belongs to no account yet); **the platforms' own drafts** (Instagram has none, and the person would finish each clip in up to eight apps); **a second machine for pasted links** (the owner's own words make the loop the only difference); **the composed requests kept on the job between steps** (the drafts table is that store, and the page reads it too).
 - Consequences: migration `0029` is applied before the deploy that reads it, at the owner's word. The clips gallery shows a clip's draft with "Review and publish"; full automation of clips is unlocked with its own settings window (the destinations, a YouTube video's visibility, each Pin's board, a timeline or drafts). The cinematic cover is phase 3 (`docs/research/clip-covers.md`).
+- Amendment (2026-12-24, ISSUES `CL-284`): a published draft is emptied as one set aside is, since its words are the
+  publication's from then on and go with it. So a draft is marked sent only once an account took the clip, on the
+  timeline as in the window: one that no account took keeps its words and waits for its owner.
 
 ## ADR-146: A connected YouTube channel is shown by its face, its name and its handle, its picture read through the control plane, and Google's sign-in keeps both scopes or nothing
 - Date: 2026-12-04

@@ -88,17 +88,19 @@ export async function listDrafts(orgId: string, runId: string): Promise<ClipDraf
 }
 
 /**
- * A draft set aside: its request is emptied, since the writer's words are kept only as a publication's (ADR-138,
- * ADR-143), and the row stays so the clip is never prepared again.
+ * A draft that no longer waits holds no request: the writer's words are kept only as a publication's (ADR-138, ADR-143),
+ * which goes with its account, and a draft would outlive it. The row stays so the clip is never prepared again.
  */
-const SET_ASIDE = { status: 'discarded', sent_at: null, request: {} } as const;
+const EMPTIED = { request: {} } as const;
+
+const SET_ASIDE = { status: 'discarded', sent_at: null, ...EMPTIED } as const;
 
 /** A draft sent or set aside, in its own organisation, only while it still waits; whether it moved. */
 export async function settleDraft(orgId: string, draftId: string, status: Exclude<ClipDraftStatus, 'ready'>, atIso: string): Promise<boolean | Failure> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from('clip_drafts')
-    .update(status === 'sent' ? { status, sent_at: atIso } : SET_ASIDE)
+    .update(status === 'sent' ? { status, sent_at: atIso, ...EMPTIED } : SET_ASIDE)
     .eq('org_id', orgId)
     .eq('id', draftId)
     .eq('status', 'ready')
