@@ -117,3 +117,22 @@ describe('production, two hosts', () => {
     }
   })
 })
+
+describe('while the data moves', () => {
+  it('renews no session on any page it still serves: a renewed token would be written where the last copy no longer looks', async () => {
+    deployedAs(PRODUCTION)
+    vi.stubEnv('DATABASE_PHASE', 'moving')
+    vi.stubEnv('OWN_DATABASE', JSON.stringify({ url: 'https://data.example.com', anonKey: 'a', serviceKey: 's', doorKey: 'd' }))
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://project.supabase.co')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key')
+    const asked = vi.fn(async () => new Response('{}'))
+    vi.stubGlobal('fetch', asked)
+    const stale = { access_token: 'h.p.s', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: 1, user: { id: 'u' } }
+    const cookie = `${SESSION_COOKIE_NAME}=base64-${Buffer.from(JSON.stringify(stale)).toString('base64url')}`
+    for (const url of ['https://uwumat9.com/', 'https://uwumat9.com/pricing', 'https://dashboard.uwumat9.com/api/health', 'https://dashboard.uwumat9.com/overview']) {
+      const response = await middleware(new NextRequest(url, { headers: { host: new URL(url).host, cookie } }))
+      expect(response.headers.get('set-cookie'), url).toBeNull()
+    }
+    expect(asked).not.toHaveBeenCalled()
+  })
+})
