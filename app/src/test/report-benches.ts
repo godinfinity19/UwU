@@ -9,7 +9,7 @@ import { nextDue } from '@/lib/templates/daily-report/calendar'
 import { askFunction, copySide, wakeReport, type FunctionAnswer, type Side, type Woken } from '@/lib/templates/daily-report/installed'
 import type { ReportRun } from '@/lib/templates/daily-report/ports'
 import { REMARK, REPORT_SOURCE } from '@/lib/templates/daily-report/release-source'
-import { ANALYZE, CONSUMER, GRANT, world, type World } from '@/lib/vault-functions/fixtures'
+import { ANALYZE, CONSUMER, GRANT, world, type World } from './vault-world'
 import { invokeFunction } from '@/lib/vault-functions/invoke'
 
 import { ORG_A, REPORT_DOCUMENT } from './releases'

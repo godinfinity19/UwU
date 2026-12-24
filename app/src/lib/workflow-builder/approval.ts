@@ -1,4 +1,4 @@
-import { digestOf } from '@/lib/crypto/canonical';
+import { byCodeUnits, digestOf } from '@/lib/crypto/canonical';
 
 import { checkPlan, type BuilderContext } from './check';
 import type { Plan } from './plan';
@@ -41,15 +41,13 @@ export type DeployRefusal =
   | { readonly ok: false; readonly why: 'approval-void'; readonly voided: readonly Voided[] }
   | { readonly ok: false; readonly why: 'target-not-licensed' | 'simulator-only' };
 
-const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
 /** The plan with its steps and links in one order: their order in the text says nothing. */
 function canonicalPlan(plan: Plan): Plan {
   const linkName = (link: Plan['links'][number]) => `${link.from}>${link.to}:${link.input}`;
   return {
     ...plan,
-    steps: [...plan.steps].sort((a, b) => byName(a.id, b.id)),
-    links: [...plan.links].sort((a, b) => byName(linkName(a), linkName(b))),
+    steps: [...plan.steps].sort((a, b) => byCodeUnits(a.id, b.id)),
+    links: [...plan.links].sort((a, b) => byCodeUnits(linkName(a), linkName(b))),
   };
 }
 

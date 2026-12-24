@@ -1,5 +1,5 @@
-import type { Address, ConsumerGrant, Invocation, Step, View } from './ledger';
-import type { VaultStore } from './store';
+import type { Address, ConsumerGrant, Invocation, Step, View } from '@/lib/vault-functions/ledger';
+import type { VaultStore } from '@/lib/vault-functions/store';
 
 /**
  * The ledger's store in memory, for the suites. One call's work reads and writes without a pause between, which is

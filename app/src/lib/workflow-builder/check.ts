@@ -1,4 +1,4 @@
-import type { Capability } from './catalog';
+import { capabilityOf, isCapabilityId, type Capability, type CapabilityId } from './catalog';
 import type { Finding, FindingCode } from './findings';
 import { runOrder } from './graph';
 import type { Plan, PlanLink, PlanStep } from './plan';
@@ -7,11 +7,11 @@ import { capabilityFor, stepFindings, type BuilderContext } from './step-checks'
 export type { Finding, FindingCode } from './findings';
 export type { BuilderContext } from './step-checks';
 
-export const MOST_STEPS = 20;
-export const MOST_FAN_OUT = 4;
+const MOST_STEPS = 20;
+const MOST_FAN_OUT = 4;
 
 /** A step that passed, with its capability, in the order it runs. */
-export type CheckedStep = PlanStep & { readonly does: Capability };
+export type CheckedStep = PlanStep & { readonly capability: CapabilityId; readonly does: Capability };
 
 export type Checked =
   | { readonly ok: true; readonly plan: Plan; readonly steps: readonly CheckedStep[]; readonly worstCaseUnits: number }
@@ -54,6 +54,16 @@ function graphFindings(plan: Plan): Finding[] {
   return findings;
 }
 
+/** The steps as `order` names them, each known by the catalogue: a plan with no finding has no step that is not. */
+function inOrder(steps: readonly PlanStep[], order: readonly string[]): CheckedStep[] {
+  const named = new Map(steps.map((step) => [step.id, step]));
+  return order.flatMap((id) => {
+    const step = named.get(id);
+    if (step === undefined || !isCapabilityId(step.capability)) return [];
+    return [{ ...step, capability: step.capability, does: capabilityOf(step.capability) }];
+  });
+}
+
 /** Every step runs once a run, so the worst case is the sum. A ceiling that is not a number admits nothing. */
 function costOf(plan: Plan): number {
   return plan.steps.reduce((sum, step) => sum + (capabilityFor(step)?.worstCaseUnits ?? 0), 0);
@@ -67,6 +77,5 @@ export function checkPlan(plan: Plan, context: BuilderContext): Checked {
   const worstCaseUnits = costOf(plan);
   if (!(worstCaseUnits <= context.ceilingUnits)) findings.push({ code: 'over-ceiling' });
   if (findings.length > 0 || order === null) return { ok: false, findings };
-  const steps = order.map((id) => plan.steps.find((step) => step.id === id)!);
-  return { ok: true, plan, worstCaseUnits, steps: steps.map((step) => ({ ...step, does: capabilityFor(step)! })) };
+  return { ok: true, plan, worstCaseUnits, steps: inOrder(plan.steps, order) };
 }

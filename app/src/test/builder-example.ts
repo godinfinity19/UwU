@@ -1,13 +1,13 @@
-import type { BuilderContext } from './check';
-import type { Plan } from './plan';
-import type { Fixtures } from './simulate';
+import type { BuilderContext } from '@/lib/workflow-builder/check';
+import type { Plan } from '@/lib/workflow-builder/plan';
+import type { Fixtures } from '@/lib/workflow-builder/simulate';
 
 /**
  * The one private example (`NewVisionRust/MASTER-PLAN.md` §9, journey 3): the daily report with an approval step added
  * before it is sent. Every identifier is synthetic, and nothing here is offered to a customer.
  */
 
-export const EXAMPLE_ORG = '00000000-0000-4000-8000-000000000001';
+const EXAMPLE_ORG = '00000000-0000-4000-8000-000000000001';
 
 export const EXAMPLE_CONTEXT: BuilderContext = {
   org: EXAMPLE_ORG,

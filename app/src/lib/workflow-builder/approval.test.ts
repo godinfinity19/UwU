@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { approvePlan, MOST_LIFETIME_MS, requestDeploy, verifyApproval, type Approval, type Candidate } from './approval';
 import { checkPlan } from './check';
-import { EXAMPLE_CONTEXT, EXAMPLE_PLAN } from './example';
+import { EXAMPLE_CONTEXT, EXAMPLE_PLAN } from '@/test/builder-example';
 import { runOrder } from './graph';
 import type { Plan, PlanStep } from './plan';
 

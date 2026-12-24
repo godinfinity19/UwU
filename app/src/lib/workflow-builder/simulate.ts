@@ -1,4 +1,6 @@
-import type { CapabilityId } from './catalog';
+import type { z } from 'zod';
+
+import { CAPABILITIES, type CapabilityId, type ValueType } from './catalog';
 import type { CheckedStep } from './check';
 import type { CheckedPlan } from './preview';
 
@@ -25,29 +27,48 @@ export type Simulation =
 
 type Run = { readonly fixtures: Fixtures; readonly wouldWaitFor: string[]; readonly wouldSend: WouldSend[] };
 
-/** The one value a step is given: every capability so far has at most one input. */
-type Behaviour = (step: CheckedStep, input: unknown, run: Run) => unknown;
+/** What stands for each type of the catalogue in a simulation. */
+type Values = {
+  readonly tick: 'tick';
+  readonly rows: Fixtures['rows'];
+  readonly summary: readonly (readonly [field: string, total: number])[];
+  readonly document: string;
+  readonly receipt: 'would-send';
+} & Readonly<Record<ValueType, unknown>>;
 
-const BEHAVIOUR: Readonly<Record<CapabilityId, Behaviour>> = {
+type Entry<Id extends CapabilityId> = (typeof CAPABILITIES)[Id];
+type InputOf<Id extends CapabilityId> = Values[Extract<Entry<Id>['inputs'][keyof Entry<Id>['inputs']], ValueType>];
+
+type Given<Id extends CapabilityId> = {
+  readonly step: CheckedStep;
+  readonly settings: z.output<Entry<Id>['settings']>;
+  /** the one value a step is given: every capability so far has at most one input */
+  readonly input: InputOf<Id>;
+  readonly run: Run;
+};
+
+const BEHAVIOUR: { readonly [Id in CapabilityId]: (given: Given<Id>) => Values[Entry<Id>['output']] } = {
   'schedule.daily': () => 'tick',
-  'rows.read': (step, _input, run) => run.fixtures.rows.slice(0, step.settings.maxRows as number),
-  'report.summarise': (step, input) => {
-    const rows = input as Fixtures['rows'];
-    const fields = step.settings.fields as string[];
-    return fields.map((field) => [field, rows.reduce((sum, row) => sum + (row[field] ?? 0), 0)] as const);
-  },
+  'rows.read': ({ settings, run }) => run.fixtures.rows.slice(0, settings.maxRows),
+  'report.summarise': ({ settings, input }) =>
+    settings.fields.map((field) => [field, input.reduce((sum, row) => sum + (row[field] ?? 0), 0)] as const),
   // the fixture renders both formats as the same lines: what is checked is what would leave, not how it looks
-  'report.render': (_step, input) => (input as [string, number][]).map(([field, total]) => `${field}: ${total}`).join('\n'),
-  'approval.request': (step, input, run) => {
+  'report.render': ({ input }) => input.map(([field, total]) => `${field}: ${total}`).join('\n'),
+  'approval.request': ({ step, input, run }) => {
     run.wouldWaitFor.push(step.id);
     return input;
   },
-  'email.send': (step, input, run) => {
-    const subject = step.settings.subject as string;
-    run.wouldSend.push({ step: step.id, destination: step.destination!, subject, body: input as string });
+  'email.send': ({ step, settings, input, run }) => {
+    run.wouldSend.push({ step: step.id, destination: step.destination!, subject: settings.subject, body: input });
     return 'would-send';
   },
 };
+
+/** One step's work. `checkPlan` held its settings to the catalogue's shape and its input's type to its link's source. */
+function behave<Id extends CapabilityId>(id: Id, step: CheckedStep, input: unknown, run: Run): unknown {
+  const settings = CAPABILITIES[id].settings.parse(step.settings) as Given<Id>['settings'];
+  return BEHAVIOUR[id]({ step, settings, input: input as InputOf<Id>, run });
+}
 
 export function simulate(checked: CheckedPlan, fixtures: Fixtures): Simulation {
   if (fixtures.rows.length > MOST_FIXTURE_ROWS) return { ok: false, why: 'fixtures-too-large' };
@@ -55,8 +76,7 @@ export function simulate(checked: CheckedPlan, fixtures: Fixtures): Simulation {
   const outputs = new Map<string, unknown>();
   for (const step of checked.steps) {
     const feed = checked.plan.links.find((link) => link.to === step.id);
-    const behave = BEHAVIOUR[step.capability as CapabilityId];
-    outputs.set(step.id, behave(step, feed && outputs.get(feed.from), run));
+    outputs.set(step.id, behave(step.capability, step, feed && outputs.get(feed.from), run));
   }
   return { ok: true, ran: checked.steps.map((step) => step.id), wouldWaitFor: run.wouldWaitFor, wouldSend: run.wouldSend };
 }

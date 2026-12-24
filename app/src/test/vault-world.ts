@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-import type { Caller, VaultDeps } from './invoke';
-import type { ExecuteAsk, ExecuteOutcome, ConsumerGrant, VaultFunction } from './ledger';
-import { memoryStore, type MemoryStore } from './memory-store';
+import type { Caller, VaultDeps } from '@/lib/vault-functions/invoke';
+import type { ExecuteAsk, ExecuteOutcome, ConsumerGrant, VaultFunction } from '@/lib/vault-functions/ledger';
+import { memoryStore, type MemoryStore } from './vault-memory-store';
 
 /** A synthetic function, consumer and executor for the suites. */
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { checkPlan, type BuilderContext, type FindingCode } from './check';
-import { EXAMPLE_CONTEXT, EXAMPLE_PLAN } from './example';
+import { EXAMPLE_CONTEXT, EXAMPLE_PLAN } from '@/test/builder-example';
 import { MOST_PLAN_LENGTH, readPlan, type Plan, type PlanStep } from './plan';
 
 /** A plan is what a model wrote: it is read as untrusted text, and every refusal is a finding, never an exception. */

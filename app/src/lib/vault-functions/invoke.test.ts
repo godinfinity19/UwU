@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { ANALYZE, call, CONSUMER, DONE, GRANT, world, type World } from './fixtures';
+import { ANALYZE, call, CONSUMER, DONE, GRANT, world, type World } from '@/test/vault-world';
 import { invokeFunction, RESERVATION_MS, type Caller } from './invoke';
 import type { ExecuteOutcome } from './ledger';
 

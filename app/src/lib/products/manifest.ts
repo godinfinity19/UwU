@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { byCodeUnits } from '@/lib/crypto/canonical';
 import { ENGINE_ORDER } from '@/lib/engines/registry';
 import type { Resources } from '@/lib/entitlements/capacity';
 import { PLATFORM_ORDER } from '@/lib/publishing/platforms';
@@ -26,7 +27,7 @@ const TRIGGERS = ['manual', 'schedule', 'watch'] as const;
 const COMPONENTS = ['agent', 'media', 'vault-runtime'] as const;
 
 /** The two builds every release is made as: run by the company, or handed over. An artifact is known by the build it is. */
-export const PROFILES = ['managed', 'portable'] as const;
+const PROFILES = ['managed', 'portable'] as const;
 export type Profile = (typeof PROFILES)[number];
 
 /**
@@ -34,7 +35,7 @@ export type Profile = (typeof PROFILES)[number];
  * to it; the company's own side does it, and a copy has no tie to that side; or the source of the material allows it
  * by its official way alone.
  */
-export const LIMIT_REASONS = ['function-not-connected', 'company-side', 'source-policy'] as const;
+const LIMIT_REASONS = ['function-not-connected', 'company-side', 'source-policy'] as const;
 
 /** Far above any list a release has a use for: a bound keeps a document from being read without end. */
 const MOST_ENTRIES = 32;
@@ -52,15 +53,13 @@ const feature = z
   .max(64)
   .regex(/^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/);
 
-const ascending = (a: string | number, b: string | number): number => (a < b ? -1 : a > b ? 1 : 0);
-
 /** A list where each entry is known by its key once, kept in the keys' order whatever order it was written in. */
 function setOf<Entry extends z.ZodType>(entry: Entry, keyOf: (value: z.output<Entry>) => string | number) {
   return z
     .array(entry)
     .max(MOST_ENTRIES)
     .refine((entries) => new Set(entries.map(keyOf)).size === entries.length)
-    .transform((entries) => [...entries].sort((a, b) => ascending(keyOf(a), keyOf(b))));
+    .transform((entries) => [...entries].sort((a, b) => byCodeUnits(keyOf(a), keyOf(b))));
 }
 
 const itself = <T extends string | number>(value: T): T => value;

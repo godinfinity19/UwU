@@ -47,6 +47,11 @@ export function releasesSeenBy(releases: readonly Release[], org: string): reado
   return releases.filter((release) => existsFor(release, org));
 }
 
+/** The release `org` names by its digest; one that is another's is undefined, as one nobody has. */
+export function releaseSeenBy(releases: readonly Release[], org: string, digest: string): Release | undefined {
+  return releasesSeenBy(releases, org).find((release) => release.digest === digest);
+}
+
 /** The packages an install of the product runs under now: a package gives a right to what was chosen from it only. */
 function packagesRunning(input: AccessInput, release: Release): readonly string[] {
   return standings(input)
@@ -56,7 +61,7 @@ function packagesRunning(input: AccessInput, release: Release): readonly string[
 
 /** The pass to run a release: it exists for the organisation, and a grant in force gives the organisation its product. */
 export function passFor(input: AccessInput): Access {
-  const release = releasesSeenBy(input.releases, input.org).find(({ digest }) => digest === input.release);
+  const release = releaseSeenBy(input.releases, input.org, input.release);
   if (release === undefined) return { ok: false, why: 'unknown' };
   const named = rightsFor(input.ledger, input.org, release.manifest.product, input.now).through;
   const through = [...new Set([...named, ...packagesRunning(input, release)])];

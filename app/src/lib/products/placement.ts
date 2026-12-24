@@ -4,7 +4,7 @@ import type { Ledger } from '@/lib/entitlements/grants';
 import type { TierId } from '@/lib/entitlements/tiers';
 import type { TemplateId } from '@/lib/templates/catalog';
 
-import { releasesSeenBy } from './access';
+import { releaseSeenBy } from './access';
 import type { Release } from './release';
 
 /**
@@ -56,7 +56,7 @@ export type Placing =
 /** Installs one more release for `org` on `allocation` at `now`, or says what stands in the way. */
 export function placeInstall(input: PlacementInput): Placing {
   const { org, now, installed, allocation } = input;
-  const release = releasesSeenBy(input.releases, org).find(({ digest }) => digest === input.release);
+  const release = releaseSeenBy(input.releases, org, input.release);
   if (release === undefined) return { placed: false, why: 'unknown-release' };
   if (allocation.org !== org) return { placed: false, why: 'unknown-allocation' };
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { checkPlan } from './check';
-import { EXAMPLE_CONTEXT, EXAMPLE_FIXTURES, EXAMPLE_PLAN } from './example';
+import { EXAMPLE_CONTEXT, EXAMPLE_FIXTURES, EXAMPLE_PLAN } from '@/test/builder-example';
 import { previewOf } from './preview';
 import { MOST_FIXTURE_ROWS, simulate, type Fixtures } from './simulate';
 

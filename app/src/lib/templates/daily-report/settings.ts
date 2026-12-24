@@ -9,7 +9,7 @@ import { LOCALES } from '@/lib/i18n';
  */
 
 /** The version of the settings below, which a release's manifest names among those it reads. */
-export const SETTINGS_VERSION = 1;
+const SETTINGS_VERSION = 1;
 
 /** The counts a report can sum, in the order it writes them. */
 export const SUMMARY_FIELDS = ['orders', 'items', 'returns', 'messages'] as const;
