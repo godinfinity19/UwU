@@ -1,12 +1,9 @@
 'use client';
 
-import { useSyncExternalStore, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-/** Nothing to subscribe to: whether this is the browser never changes after the page is live. */
-const noSubscription = () => () => {};
-const inBrowser = () => true;
-const onServer = () => false;
+import { useTakenOver } from '@/lib/steady-id';
 
 /**
  * Render children at the end of `<body>`, outside whatever tree asked for them.
@@ -28,7 +25,7 @@ const onServer = () => false;
  * ## SSR, and why not an effect
  *
  * `document` does not exist on the server, so the server and the hydrating
- * render return null (`onServer`), which keeps hydration exact. Every later
+ * render return null (`useTakenOver`), which keeps hydration exact. Every later
  * render is in the browser, so an overlay opened on a live page portals its
  * children in the same commit as the state that opened it.
  *
@@ -38,7 +35,6 @@ const onServer = () => false;
  * dialog, behind the backdrop, or fell to `<body>` (ISSUES `CL-71`).
  */
 export function Portal({ children }: { children: ReactNode }) {
-  const live = useSyncExternalStore(noSubscription, inBrowser, onServer);
-  if (!live) return null;
+  if (!useTakenOver()) return null;
   return createPortal(children, document.body);
 }
