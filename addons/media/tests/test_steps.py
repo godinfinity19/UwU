@@ -48,6 +48,8 @@ class Three:
         self.in_render = threading.Event()
         self.fail_with: Exception | None = None
         self.refusals: list[str] = []
+        self.gates = 1
+        """How many gates its second stage waits to be asked for."""
         self.handed: dict[str, dict] = {}
         """What each stage was handed by its ask, as the stage read it once it was let through."""
         self.scene: bytes | None = None
@@ -64,7 +66,7 @@ class Three:
     def do(self, work: Work) -> dict[str, object]:
         work.tried('fetch-info', self._read, again={MAY_PASS}, findings=lambda video: {'video': dict(video)})
         self.handed['fetch-info'] = dict(work.handed('fetch-info'))
-        with work.stage('render', findings=lambda: {'clips': [{'n': 1, 'dropped': None}]}):
+        with work.stage('render', findings=lambda: {'clips': [{'n': 1, 'dropped': None}]}, gates=self.gates):
             self.handed['render'] = dict(work.handed('render'))
             (work.lent() / LENT_NAME).write_bytes(LENT_BYTES)
             self.in_render.set()
@@ -204,6 +206,30 @@ class SteppedRunsTest(unittest.TestCase):
         self.assertEqual([stage['state'] for stage in self.runs.view('41')['progress']['stages']], ['done', 'failed', 'pending'])
         self.runs.accept(opening('42', stepped=False))
         self.assertEqual(self.finish(2).id, '42')
+
+    def test_a_stage_given_two_gates_is_still_asked_for_after_one(self) -> None:
+        self.kind.gates = 2
+        with mock.patch.object(runs_module, 'GATE_SECONDS', 1.0):
+            self.runs.accept(opening())
+            self.runs.ask_step('41', 'fetch-info', waiting('41', 1))
+            self.woken_at(1)
+            time.sleep(1.2)
+            self.assertEqual(self.runs.view('41')['status'], 'running')
+            self.runs.ask_step('41', 'render', waiting('41', 2))
+            self.assertTrue(self.kind.in_render.wait(5))
+            self.runs.ask_step('41', 'store', waiting('41', 3))
+            self.assertEqual(self.finish().status, 'succeeded')
+
+    def test_a_stage_given_two_gates_is_let_go_after_both_and_the_next_stage_has_one(self) -> None:
+        self.kind.gates = 2
+        with mock.patch.object(runs_module, 'GATE_SECONDS', 0.3):
+            self.runs.accept(opening())
+            self.runs.ask_step('41', 'fetch-info', waiting('41', 1))
+            self.woken_at(1)
+            began = time.monotonic()
+            ended = self.finish()
+        self.assertEqual((ended.status, ended.error, ended.end_call()), ('failed', 'render: abandoned', None))
+        self.assertGreaterEqual(time.monotonic() - began, 0.6 - 0.05)
 
     def test_a_run_abandoned_at_its_gate_ends_at_once_and_wakes_nobody(self) -> None:
         self.runs.accept(opening())

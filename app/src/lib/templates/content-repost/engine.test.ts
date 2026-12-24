@@ -317,6 +317,26 @@ describe('askToStart', () => {
     expect((bodyOf(calls[0]) as { input: { owner: unknown } }).input.owner).toStrictEqual({ fileSizeBytes: 557_527_145, durationMs: 2_777_000 });
   });
 
+  it('names the video whose file the server already holds, and only for a run on its owner’s file', async () => {
+    respond(() => json({ runId: '42' }, 202));
+    const owner = {
+      videoId: VIDEO,
+      channelId: 'UC' + 'a'.repeat(22),
+      fileName: '',
+      fileSizeBytes: 10,
+      durationMs: 1_000,
+      publishedAt: '2026-12-01T10:00:00.000Z',
+      privacyStatus: 'public',
+    } as const;
+    const inputOf = (call: (typeof calls)[number] | undefined) => (bodyOf(call) as { input: Record<string, unknown> }).input;
+    await askToStart(door, VIDEO, MAX, { owner, ready: 'sampleVideo' });
+    expect(inputOf(calls[0])).toMatchObject({ source: 'owner-file', ready: 'sampleVideo' });
+    await askToStart(door, VIDEO, MAX, { owner });
+    await askToStart(door, VIDEO, MAX, { ready: 'sampleVideo' });
+    for (const call of calls.slice(1)) expect(inputOf(call)).not.toHaveProperty('ready');
+    expect(calls).toHaveLength(3);
+  });
+
   it('reads the engine’s execution id as text, and refuses one the media service would not take', async () => {
     respond(() => json({ runId: 1234 }, 202));
     expect(await askToStart(door, VIDEO, MAX)).toEqual({ ok: true, value: { runId: '1234' } });

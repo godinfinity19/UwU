@@ -19,6 +19,10 @@ export type OwnedFile = { readonly name: string; readonly sizeBytes: number | nu
 export type OwnedVideo = {
   readonly videoId: string;
   readonly channelId: string;
+  /** the channel's name in the same answer, null when it carries none: a run keeps this one, as old as its title */
+  readonly channelTitle: string | null;
+  /** one line of at most 200 characters: a Studio download is matched by it, and the run is named by it */
+  readonly title: string;
   readonly live: SourceLive;
   readonly privacy: SourcePrivacy;
   readonly publishedAt: string;

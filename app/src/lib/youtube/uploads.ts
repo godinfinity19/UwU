@@ -152,25 +152,39 @@ const factsAnswer = z.object({
         snippet: z.object({ title: z.string().max(TITLE_MAX * 4), publishedAt: z.iso.datetime({ offset: true }), liveBroadcastContent: z.string().max(40) }),
         contentDetails: z.object({ duration: z.string().max(40) }),
         status: z.object({ uploadStatus: z.string().max(40), privacyStatus: z.string().max(40) }),
+        // asked for only with `files`; only the video's owner is told, and both numbers come as strings
+        fileDetails: z.object({ fileSize: z.string().max(40).optional(), durationMs: z.string().max(40).optional() }).optional(),
       }),
     )
     .max(UPLOADS_PAGE_SIZE)
     .optional(),
 });
 
+/** A whole number YouTube writes as a string, below `Number.MAX_SAFE_INTEGER`: bytes or milliseconds. */
+const WHOLE = /^\d{1,15}$/;
+/** A file's size or length as a number; "0" says nothing about the file, so it reads as none. */
+const measureOf = (text: string | undefined): number | null => (text !== undefined && WHOLE.test(text) ? Number(text) || null : null);
+
 /** What decides whether a video is worked on, with its title and publication time. */
 export type VideoFacts = ListedVideo & VideoGate;
+/** The original file of a video as YouTube measured it, each number null where it gave none. */
+export type VideoFile = { readonly sizeBytes: number | null; readonly durationMs: number | null };
+export type VideoFactsWithFile = VideoFacts & { readonly file: VideoFile };
 
 /**
  * The facts of up to fifty videos, in one call. A video YouTube no longer returns (removed, or made private for
- * everyone but its owner) is simply absent; the caller marks what it asked about and did not get back.
+ * everyone but its owner) is simply absent; the caller marks what it asked about and did not get back. With
+ * `files` each also says what its file measures, which only the channel's own sign-in is told.
  */
-export async function readVideoFacts(token: string, videoIds: readonly string[]): Promise<PlatformResult<VideoFacts[]>> {
+export function readVideoFacts(token: string, videoIds: readonly string[], options: { files: true }): Promise<PlatformResult<VideoFactsWithFile[]>>;
+export function readVideoFacts(token: string, videoIds: readonly string[], options?: { files?: boolean }): Promise<PlatformResult<VideoFacts[]>>;
+export async function readVideoFacts(token: string, videoIds: readonly string[], options: { files?: boolean } = {}): Promise<PlatformResult<VideoFacts[]>> {
   if (videoIds.length === 0) return platformOk([]);
   if (videoIds.length > UPLOADS_PAGE_SIZE || !videoIds.every((id) => VIDEO_ID.test(id))) {
     return platformFail({ kind: 'malformed', detail: 'A list of video ids was not one.' });
   }
-  const query = new URLSearchParams({ part: 'snippet,contentDetails,status', id: videoIds.join(','), maxResults: String(UPLOADS_PAGE_SIZE) });
+  const part = options.files ? 'snippet,contentDetails,status,fileDetails' : 'snippet,contentDetails,status';
+  const query = new URLSearchParams({ part, id: videoIds.join(','), maxResults: String(UPLOADS_PAGE_SIZE) });
   const answer = await platformCall({ url: `${YOUTUBE_API}/videos?${query}`, method: 'GET', headers: bearer(token) }, factsAnswer, googleErrorOf);
   if (!answer.ok) return answer;
   return platformOk(
@@ -182,6 +196,7 @@ export async function readVideoFacts(token: string, videoIds: readonly string[])
       privacy: privacyOf(item.status.privacyStatus),
       uploadStatus: known(UPLOAD_STATUSES, item.status.uploadStatus),
       live: liveOf(item.snippet.liveBroadcastContent),
+      ...(options.files ? { file: { sizeBytes: measureOf(item.fileDetails?.fileSize), durationMs: measureOf(item.fileDetails?.durationMs) } } : {}),
     })),
   );
 }

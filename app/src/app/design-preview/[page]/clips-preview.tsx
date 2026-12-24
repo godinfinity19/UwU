@@ -1,6 +1,6 @@
 'use client';
 
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
 
 import { fail, ok, type Found } from '@/lib/action-result';
 import type { ClipsAutomationView, SourceChoice, StoryAutomationView } from '@/lib/automation/automations';
@@ -29,7 +29,9 @@ import type { ClipsRunView } from '@/app/(dashboard)/workflows/clips-actions';
 import { clipFiles, type ClipsAnswer } from '@/app/(dashboard)/workflows/clips-model';
 import { ClipsSourceProvider, type ClipsSource } from '@/app/(dashboard)/workflows/clips-source';
 import { LongToShortsView } from '@/app/(dashboard)/workflows/long-to-shorts/long-to-shorts-view';
+import type { FieldState } from '@/app/(dashboard)/workflows/long-to-shorts/source-field-model';
 import type { RunPublishing } from '@/app/(dashboard)/workflows/publish-actions';
+import type { SampleView } from '@/app/(dashboard)/workflows/sample-actions';
 import type { PublishedByRun } from '@/lib/publishing/published';
 import type { PublishingPlatform } from '@/types/db';
 
@@ -42,7 +44,8 @@ import type { PublishingPlatform } from '@/types/db';
  * kept neither. Both n8n connections answer that their engines hold the workflow; the other one is not set up.
  * The fixture's two server checks are linked to the same install, as they would be, and are not listed.
  * `?role=viewer` shows what a viewer gets; `?state=empty` is an organization with no engine clips can be made
- * on. A start answers with the fixture's waiting run, so the window shows a run with one ahead of it.
+ * on. A file is always found to be one video of the fixture's channel, no install has a sample, and a start answers
+ * with the fixture's waiting run, so the last screen shows a run with one ahead of it.
  */
 
 const QUEUED = fixtureRunId(12);
@@ -97,7 +100,7 @@ function answerFor(runId: string, read: number): ClipsAnswer {
             { n: 1, seconds: 84.6, bytes: 18_430_000, checks: [], preview: true },
             { n: 3, seconds: 184.2, bytes: 36_840_000, checks: ['loudness-off', 'voice-not-cleaned'], preview: false },
           ],
-          dropped: [{ n: 2, stage: 'frame', why: 'no-presenter' }],
+          dropped: [{ n: 2, stage: 'inspect', why: 'black-picture' }],
         }),
       );
     case STORIES:
@@ -591,6 +594,9 @@ function previewSource(writerReady = true): ClipsSource {
       mentions: async () => ok({ suggestions: MENTIONS }),
     },
     start: async () => ok({ runId: QUEUED }),
+    find: async () =>
+      ok({ state: 'found' as const, video: { videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL } }),
+    sample: async () => ok(null),
     destinations: async () => ok({ accounts: PUBLISHING.accounts }),
     picture: () => STILL,
   };
@@ -681,11 +687,51 @@ const PREVIEW_PUBLISHED: PublishedByRun = {
   [STORIES]: { went: ['facebook'], waiting: [], failed: 0 },
 };
 
+/** A state of the one field, as `?field=` names it. */
+export type PreviewField = 'idle' | 'looking' | 'found' | 'refused' | 'nochannel' | 'sample';
+
+const FIELD_FILE = 'a-whole-year-of-the-podcast.mp4';
+const FIELD_SIZE = 1_840_000_000;
+
+/** The video the install keeps on its server, for `?field=sample`. */
+const FIELD_SAMPLE: SampleView = { title: 'A whole year of the podcast', picture: STILL, fileName: FIELD_FILE, sizeBytes: FIELD_SIZE };
+
+/**
+ * The sources of the two states the field reaches by what the server says: no YouTube channel connected, and an
+ * install that keeps a sample (the page gives the fixture's install one).
+ */
+const FIELD_SOURCES: Readonly<Partial<Record<PreviewField, ClipsSource>>> = {
+  nochannel: { ...previewSource(), destinations: async () => ok({ accounts: PUBLISHING.accounts.filter((account) => account.platform !== 'youtube') }) },
+  sample: { ...previewSource(), sample: async () => ok(FIELD_SAMPLE) },
+};
+
+/** What the field holds as the page opens; none where the server's answers say it (`FIELD_SOURCES`). */
+function fieldStateOf(field: PreviewField | null): FieldState | undefined {
+  switch (field) {
+    case 'idle':
+      return { kind: 'idle' };
+    case 'looking':
+      return { kind: 'looking', name: FIELD_FILE };
+    case 'found':
+      return {
+        kind: 'found',
+        file: new File([], FIELD_FILE),
+        facts: { name: FIELD_FILE, sizeBytes: FIELD_SIZE, durationMs: 2_776_000 },
+        video: { videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL },
+      };
+    case 'refused':
+      return { kind: 'refused', failure: fail('lts.refuse.none') };
+    default:
+      return undefined;
+  }
+}
+
 /** The workflow's page as Workflows opens it, at rest: the tour is taken by hand here, so every check sees the page itself. */
-export function ClipsPreview(): JSX.Element {
+export function ClipsPreview({ inside, field }: { inside: boolean; field: PreviewField | null }): JSX.Element {
+  const [initial] = useState(() => fieldStateOf(field));
   return (
-    <ClipsSourceProvider source={PREVIEW_CLIPS_SOURCE}>
-      <LongToShortsView openRun={null} autoTour={false} published={PREVIEW_PUBLISHED} />
+    <ClipsSourceProvider source={(field && FIELD_SOURCES[field]) || PREVIEW_CLIPS_SOURCE}>
+      <LongToShortsView openRun={null} autoTour={false} published={PREVIEW_PUBLISHED} inside={inside} fieldInitial={initial} />
     </ClipsSourceProvider>
   );
 }

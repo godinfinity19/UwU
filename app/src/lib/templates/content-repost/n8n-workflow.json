@@ -1052,7 +1052,7 @@
         "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/words",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lend: ($('Recipe').first().json.recipe.hooks === true || $('Recipe').first().json.recipe.thumbnails === true) && typeof $('Run requested').first().json.body.model?.pass === 'string' } }) }}",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lend: ($('Recipe').first().json.recipe.hooks === true || $('Recipe').first().json.recipe.thumbnails === true) && $('Run requested').first().json.body.input?.format !== 'stories' && typeof $('Run requested').first().json.body.model?.pass === 'string' } }) }}",
         "options": {
           "timeout": 10000
         }
@@ -1195,6 +1195,15 @@
                 "type": "string",
                 "operation": "notEmpty",
                 "singleValue": true
+              }
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000c9",
+              "leftValue": "={{ $('Run requested').first().json.body.input?.format ?? '' }}",
+              "rightValue": "stories",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
               }
             }
           ],
@@ -2736,6 +2745,15 @@
                 "type": "string",
                 "operation": "notEmpty",
                 "singleValue": true
+              }
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000ca",
+              "leftValue": "={{ $('Run requested').first().json.body.input?.format ?? '' }}",
+              "rightValue": "stories",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
               }
             }
           ],

@@ -63,7 +63,7 @@ export function PublishStories({
     );
   }
   if (stories.length === 0) return null;
-  // the accounts chosen in the setup window, kept with the run (ADR-114 #9)
+  // the accounts the run was started for ("Customise"), kept with it (ADR-114 #9)
   const meant = view.data.runs.find((run) => run.id === runId)?.request?.destinations ?? [];
   const theirs = state.publications.filter((publication) => going.includes(publication.clipNumber));
 

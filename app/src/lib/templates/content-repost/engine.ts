@@ -272,8 +272,11 @@ export type StartChoices =
   | { readonly quality: ClipsQuality; readonly count: number; readonly format?: 'clips'; readonly seconds?: number }
   | { readonly quality: ClipsQuality; readonly count: number; readonly format: 'stories'; readonly style: StoryStyle };
 
-/** What a start hands its run beside the choices: the model's gateway (ADR-166), and what YouTube said of the file. */
-export type StartHandoff = { readonly model?: ModelHandoff; readonly owner?: OwnerRecord };
+/**
+ * What a start hands its run beside the choices: the model's gateway (ADR-166), what YouTube said of the file, and
+ * the video whose file the server holds already, so none is sent for it.
+ */
+export type StartHandoff = { readonly model?: ModelHandoff; readonly owner?: OwnerRecord; readonly ready?: string };
 
 /**
  * Start a run of one YouTube video. The engine is sent the video's own address, never what was pasted, and the
@@ -285,7 +288,8 @@ export type StartHandoff = { readonly model?: ModelHandoff; readonly owner?: Own
  * for its own hook nodes, and the media service is never told of it. A workflow older than its hook nodes ignores it.
  *
  * A run on its owner's file (ADR-173) is told so (`source`), with the two numbers YouTube gave of that file and
- * nothing else of the record: the file that comes in is held to them (`clips/verify.py`).
+ * nothing else of the record: the file that comes in is held to them (`clips/verify.py`). Only such a run is told
+ * the video whose file is on the server already (`ready`).
  */
 export async function askToStart(door: Door, videoId: string, choices: StartChoices, handoff: StartHandoff = {}): Promise<EngineResult<{ runId: string }>> {
   const link = `${WATCH_LINK}${videoId}`;
@@ -298,8 +302,10 @@ export async function askToStart(door: Door, videoId: string, choices: StartChoi
     choices.format === 'stories'
       ? { link, quality, count, format: 'stories', style: choices.style }
       : { link, quality, count, ...(choices.seconds !== undefined ? { seconds: choices.seconds } : {}) };
-  const { model, owner } = handoff;
-  const input = owner ? { ...chosen, source: 'owner-file', owner: { fileSizeBytes: owner.fileSizeBytes, durationMs: owner.durationMs } } : chosen;
+  const { model, owner, ready } = handoff;
+  const input = owner
+    ? { ...chosen, source: 'owner-file', owner: { fileSizeBytes: owner.fileSizeBytes, durationMs: owner.durationMs }, ...(ready ? { ready } : {}) }
+    : chosen;
   const body = model ? { kind: 'clips', input, model: { url: model.url, pass: model.pass } } : { kind: 'clips', input };
   return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body }, startAnswer);
 }

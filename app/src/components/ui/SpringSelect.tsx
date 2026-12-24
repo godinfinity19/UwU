@@ -41,9 +41,9 @@ const TYPE_AHEAD_MS = 600;
 /**
  * A value the list offers; a `disabled` one is shown and said, and cannot be picked. `leading` is a small picture drawn
  * before its words, in the list and in the field once it is chosen (a channel's face); it is decoration, the label
- * names the value.
+ * names the value. `note` is drawn after its words in the list (a badge).
  */
-export type SpringOption<V extends string> = { readonly value: V; readonly label: string; readonly disabled?: boolean; readonly leading?: ReactNode };
+export type SpringOption<V extends string> = { readonly value: V; readonly label: string; readonly disabled?: boolean; readonly leading?: ReactNode; readonly note?: ReactNode };
 
 type SpringSelectProps<V extends string> = {
   readonly options: readonly SpringOption<V>[];
@@ -71,6 +71,17 @@ type SpringSelectProps<V extends string> = {
   /** `sm` is a toolbar's 32-high field */
   readonly size?: 'md' | 'sm';
   readonly className?: string;
+  /** a row's height, for rows that hold more than one line */
+  readonly rowHeight?: number;
+  /** a row's words wrap instead of being cut */
+  readonly wrap?: boolean;
+  /**
+   * The caller's own content in the closed field, rolled over when `id` changes, in place of the chosen words; the field
+   * grows to the largest of `sizers`. It is seen and never said: a screen reader is given the chosen value.
+   */
+  readonly face?: { readonly id: string; readonly shown: ReactNode; readonly sizers: readonly ReactNode[] };
+  /** the list has just been opened */
+  readonly onOpen?: () => void;
 };
 
 /**
@@ -92,6 +103,10 @@ export function SpringSelect<V extends string>({
   float = false,
   size = 'md',
   className,
+  rowHeight,
+  wrap = false,
+  face,
+  onOpen,
   ...aria
 }: SpringSelectProps<V>) {
   const reduce = useReduce();
@@ -108,25 +123,26 @@ export function SpringSelect<V extends string>({
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
+  const row = rowHeight ?? ROW;
   const visible = Math.min(options.length, MOST_ROWS);
-  const listHeight = visible * ROW + PAD * 2;
+  const listHeight = visible * row + PAD * 2;
 
   const scale = useMotionValue(1);
-  const top = useMotionValue(PAD + active * ROW);
-  const bottom = useMotionValue(PAD + (active + 1) * ROW);
-  const highlightHeight = useTransform([top, bottom], ([a = 0, b = 0]: number[]) => Math.max(ROW - 16, b - a));
+  const top = useMotionValue(PAD + active * row);
+  const bottom = useMotionValue(PAD + (active + 1) * row);
+  const highlightHeight = useTransform([top, bottom], ([a = 0, b = 0]: number[]) => Math.max(row - 16, b - a));
 
   // the highlight's two edges: the one facing the move leads on a stiff spring, the other trails on a soft one
   const moveTo = (index: number, snap = false): void => {
     if (index < 0 || index >= options.length) return;
-    const nextTop = PAD + index * ROW;
+    const nextTop = PAD + index * row;
     if (snap || reduce) {
       top.jump(nextTop);
-      bottom.jump(nextTop + ROW);
+      bottom.jump(nextTop + row);
     } else {
       const down = index > active;
       animate(top, nextTop, down ? TRAIL : LEAD);
-      animate(bottom, nextTop + ROW, down ? LEAD : TRAIL);
+      animate(bottom, nextTop + row, down ? LEAD : TRAIL);
     }
     setActive(index);
     list.current?.querySelector<HTMLElement>(`#${CSS.escape(optionId(index))}`)?.scrollIntoView({ block: 'nearest' });
@@ -141,6 +157,7 @@ export function SpringSelect<V extends string>({
   const show = (): void => {
     if (disabled) return;
     setOpen(true);
+    onOpen?.();
     moveTo(Math.max(chosenIndex, 0), true);
   };
 
@@ -213,7 +230,10 @@ export function SpringSelect<V extends string>({
     const order = options.map((_, offset) => (from + (text.length === 1 ? 1 : 0) + offset) % options.length);
     const found = order.find((index) => options[index]?.label.toLocaleLowerCase().startsWith(text));
     if (found === undefined) return;
-    if (!open) setOpen(true);
+    if (!open) {
+      setOpen(true);
+      onOpen?.();
+    }
     moveTo(found, !open);
   };
 
@@ -242,31 +262,57 @@ export function SpringSelect<V extends string>({
         className={cn(
           // the stamp's field (`inputClass`): a block on its holder, radius 12, the same hairline and focus ring
           'flex w-full items-center gap-2 rounded-in border border-ink-200 bg-white text-start text-ink-900 outline-none transition-[border-color,box-shadow] duration-150 ease-brand hover:border-ink-300 focus-visible:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500/20 disabled:cursor-not-allowed disabled:opacity-60',
-          size === 'sm' ? 'h-8 pe-2 ps-3 text-sm' : 'h-[38px] pe-2.5 ps-3 text-body',
+          face ? 'h-auto min-h-[38px] py-2 pe-2.5 ps-3 text-body' : size === 'sm' ? 'h-8 pe-2 ps-3 text-sm' : 'h-[38px] pe-2.5 ps-3 text-body',
           className,
         )}
         {...aria}
       >
         {chosenIndex >= 0 ? options[chosenIndex]?.leading : null}
-        <span className="relative h-5 min-w-0 flex-1 overflow-hidden">
-          {/* the longest value, unseen, gives a field that sizes to its words their width; the shown one rolls over it */}
-          <span aria-hidden className="invisible block truncate leading-5">
-            {longest}
+        {face ? (
+          <span className="relative grid min-w-0 flex-1 overflow-hidden">
+            {/* every face the caller may show, unseen in one cell, holds the field still while they take turns */}
+            {face.sizers.map((sizer, i) => (
+              <span key={i} aria-hidden className="invisible [grid-area:1/1]">
+                {sizer}
+              </span>
+            ))}
+            <AnimatePresence initial={false}>
+              <motion.span
+                key={face.id}
+                aria-hidden
+                // as tall as the cell, so the roll travels the whole field; a face shorter than the longest stands in its middle
+                className="flex flex-col justify-center [grid-area:1/1]"
+                initial={reduce ? false : { y: '100%', opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { y: '-100%', opacity: 0 }}
+                transition={ROLL}
+              >
+                {face.shown}
+              </motion.span>
+            </AnimatePresence>
+            <span className="sr-only">{label}</span>
           </span>
-          <AnimatePresence initial={false}>
-            <motion.span
-              key={chosen || '—'}
-              dir={dir}
-              initial={reduce ? false : { y: 20, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { y: -20, opacity: 0 }}
-              transition={ROLL}
-              className={cn('absolute inset-0 truncate leading-5', chosenIndex < 0 && 'text-ink-600')}
-            >
-              {label}
-            </motion.span>
-          </AnimatePresence>
-        </span>
+        ) : (
+          <span className="relative h-5 min-w-0 flex-1 overflow-hidden">
+            {/* the longest value, unseen, gives a field that sizes to its words their width; the shown one rolls over it */}
+            <span aria-hidden className="invisible block truncate leading-5">
+              {longest}
+            </span>
+            <AnimatePresence initial={false}>
+              <motion.span
+                key={chosen || '—'}
+                dir={dir}
+                initial={reduce ? false : { y: 20, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { y: -20, opacity: 0 }}
+                transition={ROLL}
+                className={cn('absolute inset-0 truncate leading-5', chosenIndex < 0 && 'text-ink-600')}
+              >
+                {label}
+              </motion.span>
+            </AnimatePresence>
+          </span>
+        )}
         <motion.span animate={{ rotate: open ? 180 : 0 }} transition={reduce ? { duration: 0 } : TURN} className="grid shrink-0 place-items-center text-ink-600">
           <Icon name="chevron-down" size={14} />
         </motion.span>
@@ -303,12 +349,13 @@ export function SpringSelect<V extends string>({
                 'relative flex items-center gap-2.5 rounded-md px-3 text-body',
                 option.disabled ? 'cursor-not-allowed text-ink-600' : 'cursor-pointer text-ink-900',
               )}
-              style={{ height: ROW }}
+              style={{ height: row }}
             >
               {option.leading}
-              <span dir={dir} className="min-w-0 flex-1 truncate">
+              <span dir={dir} className={cn('min-w-0 flex-1', wrap ? 'break-words leading-snug' : 'truncate')}>
                 {option.label}
               </span>
+              {option.note}
               <svg aria-hidden viewBox="0 0 24 24" className="size-4 shrink-0 text-brand-600" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                 <motion.path d="M5 12.5 10 17 19 7.5" initial={false} animate={{ pathLength: index === chosenIndex ? 1 : 0 }} transition={reduce ? { duration: 0 } : TICK} />
               </svg>

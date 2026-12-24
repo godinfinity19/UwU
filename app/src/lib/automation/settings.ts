@@ -97,7 +97,7 @@ export const clipsSettingsSchema = z.strictObject({
 
 export type ClipsSettings = z.infer<typeof clipsSettingsSchema>;
 
-/** A new automation of clips: the setup window's own count and picture, the hooks on, public on YouTube, drafts until a timeline is set. */
+/** A new automation of clips: the count and the picture "Customise" opens on, the hooks on, public on YouTube, drafts until a timeline is set. */
 export function defaultClipsSettings(): ClipsSettings {
   return {
     v: CLIPS_SETTINGS_VERSION,

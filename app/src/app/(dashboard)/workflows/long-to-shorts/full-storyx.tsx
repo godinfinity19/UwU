@@ -8,16 +8,14 @@ import { defaultStoriesSettings, type StoriesSettings } from '@/lib/automation/s
 import type { MessageKey } from '@/lib/messages';
 import { fullDate } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
+import { automationStanding } from '@/lib/templates/content-repost/automatic';
 import { CLIPS_QUALITIES, type ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { STORY_COUNTS, STORY_GAP, STORY_STYLES } from '@/lib/templates/content-repost/stories';
-import { isolate } from '@/lib/text';
 import type { AutomationStep } from '@/types/db';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
-import { StatusPill } from '@/components/ui/Pill';
-import { ChannelIdentity, channelOptions } from '@/components/ui/ChannelIdentity';
-import { PlatformLogo } from '@/components/ui/PlatformLogo';
+import { channelOptions } from '@/components/ui/ChannelIdentity';
 import { Segmented } from '@/components/ui/Segmented';
 import { SpringSelect } from '@/components/ui/SpringSelect';
 import { Switch } from '@/components/ui/Switch';
@@ -29,6 +27,7 @@ import { gapMinutesOf, type GapDraft } from '../publish/story-model';
 import { StoryPanel } from '../publish/story-panel';
 
 import { useClipsSource } from '../clips-source';
+import { AutomationHead, Note } from './automation-head';
 
 /**
  * ── Full StoryX, working (ADR-139, ADR-141) ──────────────────────────────────
@@ -75,7 +74,7 @@ export function useTellHeard(view: ActivityView | null, problem: MessageKey | nu
   }, [view, problem]);
 }
 
-/** The picture a run fetches, as the setup window offers it: the three choices and the line that says what each costs. */
+/** The picture a run fetches, as a choice: the three pictures and the line that says what each costs. */
 export function QualityField({ value, onChange }: { value: ClipsQuality; onChange: (quality: ClipsQuality) => void }) {
   const t = useT();
   return (
@@ -177,47 +176,21 @@ export function FullStoryXControls({
     else if (ready) void save(current, true);
     else setWindowFor('turn-on');
   };
+  const standing = automationStanding(on);
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-sub font-semibold text-ink-900">{t('auto.fsx.enable')}</span>
-        <div className="flex items-center gap-2.5">
-          <StatusPill tone={on ? 'ok' : 'muted'}>{t(on ? 'auto.fsx.on' : 'auto.fsx.off')}</StatusPill>
-          <Switch checked={on} onCheckedChange={toggle} disabled={busy || view.sources.length === 0} aria-label={t('auto.fsx.enable')} />
-        </div>
-      </div>
-      <div>
-        <span className="mb-2 block text-card font-semibold text-ink-900">{t('auto.fsx.source')}</span>
-        {/* the channel as the band drew it, now a control: it opens the window where the channel is chosen */}
-        <button
-          type="button"
-          onClick={() => setWindowFor('edit')}
-          disabled={view.sources.length === 0}
-          className="flex h-12 w-full items-center gap-3 rounded-in bg-white px-3.5 text-start ring-1 ring-ink-150 transition-[box-shadow] duration-150 ease-brand hover:ring-ink-200 disabled:cursor-not-allowed"
-        >
-          {channel ? (
-            // the channel as YouTube shows it; not a link here, since the button opens the settings window
-            <ChannelIdentity channel={channel} size="sm" linked={false} className="flex-1" />
-          ) : (
-            <>
-              <PlatformLogo id="youtube" box="size-8 shrink-0 rounded-full ring-1 ring-ink-150" />
-              <span className="min-w-0 flex-1 truncate text-body text-ink-600">
-                {view.sources.length === 0 ? t('auto.fsx.source.none') : t('auto.fsx.source.pick')}
-              </span>
-            </>
-          )}
-          <Icon name="settings" size={15} className="shrink-0 text-ink-500" />
-          <span className="sr-only">{t('auto.fsx.settings')}</span>
-        </button>
-        {channel && onChannel ? (
-          <Button variant="ghost" size="sm" icon="play" className="mt-2" onClick={onChannel}>
-            {t('auto.fsx.channelVideos')}
-          </Button>
-        ) : null}
-      </div>
-      {problem ? <Note words={t(problem)} tone="bad" /> : null}
-      {on && channel ? <Note words={t('auto.fsx.watching', { channel: isolate(channel.name) })} /> : null}
+      <AutomationHead
+        label={t('auto.fsx.enable')}
+        standing={standing}
+        busy={busy}
+        sources={view.sources.length}
+        channel={channel}
+        problem={problem}
+        onToggle={toggle}
+        onOpen={() => setWindowFor('edit')}
+        onChannelVideos={onChannel}
+      />
       <SettingsWindow
         open={windowFor !== null}
         turningOn={windowFor === 'turn-on' || (windowFor === 'edit' && !on)}
@@ -230,15 +203,6 @@ export function FullStoryXControls({
         }}
       />
     </div>
-  );
-}
-
-export function Note({ words, tone = 'quiet' }: { words: string; tone?: 'quiet' | 'bad' }) {
-  return (
-    <p role={tone === 'bad' ? 'alert' : undefined} className={tone === 'bad' ? 'text-xs leading-relaxed text-critical-ink' : 'flex items-start gap-2 text-xs leading-relaxed text-ink-600'}>
-      {tone === 'quiet' ? <Icon name="info" size={13} className="mt-[2px] shrink-0" /> : null}
-      {words}
-    </p>
   );
 }
 
@@ -305,7 +269,7 @@ function StepMark({ step }: { step: AutomationStep }) {
   );
 }
 
-function SettingsWindow({
+export function SettingsWindow({
   open,
   turningOn,
   view,
@@ -339,7 +303,6 @@ function SettingsWindow({
   const firstLocal = publish.mode === 'timeline' ? toLocalInput(Date.parse(publish.firstAt)) : toLocalInput(nowMs + 3600_000);
   const toggleAccount = (id: string, on: boolean): void =>
     set({ destinations: on ? [...settings.destinations, id] : settings.destinations.filter((chosen) => chosen !== id) });
-  const enabled = turningOn ? true : undefined;
 
   return (
     <Modal
@@ -353,7 +316,8 @@ function SettingsWindow({
           <Button variant="outline" onClick={onClose}>
             {t('action.cancel')}
           </Button>
-          <Button onClick={() => void onSave(draft, enabled ?? false)} disabled={busy || (turningOn && !draft.rights)}>
+          {/* a window turns the automation on or keeps it on; only the switch turns it off */}
+          <Button onClick={() => void onSave(draft, true)} disabled={busy || (turningOn && !draft.rights)}>
             {t(turningOn ? 'auto.fsx.saveOn' : 'auto.fsx.save')}
           </Button>
         </div>

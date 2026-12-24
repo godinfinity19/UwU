@@ -23,8 +23,9 @@ import { keepRun } from './keep-run';
  * action starts the burn, a run of its own on the engine's server (`askToBurn`), and keeps it beside the clips or
  * stories it burns (`hooks.ts`). Every clip the run made gets a line: the one the page handed, as the room would
  * burn it (`burnableHook`, checked again here where no client can skip it), or the plain line, and the room's own
- * words for where the viewer goes are made here from the clip's place, never taken from the page. No word of a line
- * is kept in the workspace (ADR-138): only how many the writer wrote.
+ * words for where the viewer goes are made here from the clip's place, never taken from the page. The one exception
+ * is a clip whose render already drew its line (ADR-166): it is given none, so it never carries two. No word of a
+ * line is kept in the workspace (ADR-138): only how many the writer wrote.
  *
  * `workflows.manage`, as a start asks: a burn is a run on the customer's server.
  */
@@ -54,11 +55,14 @@ async function burnInQueue(s: Session, door: Door, run: WorkflowRunRow): Promise
   return IN_QUEUE.includes(asked.value.status) ? fail('hooks.err.alreadyBurning') : null;
 }
 
-/** Each clip's line to burn, in the order the run made them, with its length for the burn's plan. */
+/**
+ * Each clip's line to burn, in the order the run made them, with its length for the burn's plan. A clip its render
+ * drew gets none, whatever the page sent for it; places are still counted among all the clips the run made.
+ */
 function linesToBurn(given: z.infer<typeof linesGiven>, source: HookSource, made: readonly ClipFacts[]): BurnLine[] {
   const byClip = new Map(given.map((line) => [line.n, line]));
   const numbers = made.map((clip) => clip.n);
-  return made.map(({ n, seconds }) => {
+  return made.filter((clip) => clip.hooked !== true).map(({ n, seconds }) => {
     const line = byClip.get(n);
     const language = line?.language ?? 'ar';
     return { n, hook: line ? (burnableHook(line.hook) ?? '') : '', destination: destinationOf(placeOf(source, n, numbers), language), seconds };
@@ -93,6 +97,7 @@ export async function burnHooks(runId: unknown, lines: unknown): Promise<ActionR
   if (queued) return queued;
 
   const burn = linesToBurn(given.data, hookSourceOf(asked), [...view.value.clips].sort((a, b) => a.n - b.n));
+  if (burn.length === 0) return fail('hooks.err.nothingToBurn');
   const started = await askToBurn(opened.door, run.engine_run_id, burn);
   if (!started.ok) return doorFailure(started.error, 'start');
 

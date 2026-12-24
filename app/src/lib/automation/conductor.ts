@@ -290,7 +290,8 @@ async function makeStep({ job, install, plan }: Loaded, nowMs: number): Promise<
 /**
  * Write each clip's hook line and start the burn. A clips run's lines come first when its automation burns them
  * (ADR-152), so its words are written, and its drafts kept, once the burn has ended (`burnStep` comes back here);
- * without hooks, or once burned, its words and drafts go to the clips branch.
+ * without hooks, or once burned, its words and drafts go to the clips branch. A run whose every clip had its line
+ * drawn in its render (ADR-166) has nothing to burn, and goes on as if burned.
  */
 async function writeStep(loaded: Loaded, nowMs: number): Promise<Values> {
   const clips = clipsOf(loaded);
@@ -304,6 +305,9 @@ async function writeStep(loaded: Loaded, nowMs: number): Promise<Values> {
   if (isFailure(door)) return stop(door.key);
   const view = await askAboutRun(door, run.engine_run_id);
   if (!view.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(view.error));
+  if (view.value.clips.every((clip) => clip.hooked === true)) {
+    return clips ? writeClips(clips, kitOf(loaded), nowMs) : { step: 'schedule', attempts: 0, next_at: at(nowMs), last_error: null };
+  }
 
   const { lines } = await writeLinesFor(job.org_id, door, run.engine_run_id, view.value.clips, source);
   const burn = await askToBurn(door, run.engine_run_id, lines);

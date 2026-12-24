@@ -18,10 +18,11 @@ export type CardState = { readonly tone: CardTone; readonly word: MessageKey };
 
 /**
  * `published` is undefined for a run none of whose clips was sent, and null when the page could not read where any
- * went: a run that succeeded then says only that, never that it waits for a review nobody can be sure of.
+ * went: a run that succeeded then says only that, never that it waits for a review nobody can be sure of. `liveWord`
+ * is the word for a run that waits or works, when something says more than its status does (`statusKey`).
  */
-export function cardStateOf(status: RunStatus, published: RunPublished | undefined | null): CardState {
-  if (status === 'queued' || status === 'running') return { tone: 'working', word: `runs.status.${status}` };
+export function cardStateOf(status: RunStatus, published: RunPublished | undefined | null, liveWord?: MessageKey): CardState {
+  if (status === 'queued' || status === 'running') return { tone: 'working', word: liveWord ?? `runs.status.${status}` };
   if (status === 'failed') return { tone: 'bad', word: 'runs.status.failed' };
   if (status === 'cancelled') return { tone: 'quiet', word: 'runs.status.cancelled' };
   if (published === null) return { tone: 'ok', word: 'runs.status.succeeded' };

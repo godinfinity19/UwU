@@ -76,7 +76,9 @@ export function shareWords(status: RunStatus, picture: ProgressPicture | null): 
 type StageLine = { readonly icon: IconName; readonly words: string; readonly tone: 'quiet' | 'bad' | 'ok'; readonly spins?: boolean };
 
 /** What the line above the track says, and the glyph beside it. */
-function stageLine(t: ReturnType<typeof useT>, status: RunStatus, picture: ProgressPicture | null): StageLine {
+function stageLine(t: ReturnType<typeof useT>, status: RunStatus, picture: ProgressPicture | null, waitingFile: boolean): StageLine {
+  // no stage and no spinner: nothing is being made until the file is in
+  if (waitingFile && isLive(status)) return { icon: 'clock', words: t('runs.progress.waitingFile'), tone: 'quiet' };
   switch (status) {
     case 'queued':
       return { icon: 'clock', words: t('runs.progress.queued'), tone: 'quiet' };
@@ -107,12 +109,25 @@ function metaWords(t: ReturnType<typeof useT>, status: RunStatus, picture: Progr
 
 /**
  * The stage, the track and the figures of one run. `name` is the run's own name, as it is: the track's
- * accessible name. `elapsed` is how long it has taken, in seconds, when that can be told.
+ * accessible name. `elapsed` is how long it has taken, in seconds, when that can be told. `waitingFile` says the
+ * run waits for its video's file, so its line says that and nothing about stages or time left.
  */
-export function RunTrack({ status, picture, name, elapsed }: { status: RunStatus; picture: ProgressPicture | null; name: string; elapsed: number | null }) {
+export function RunTrack({
+  status,
+  picture,
+  name,
+  elapsed,
+  waitingFile = false,
+}: {
+  status: RunStatus;
+  picture: ProgressPicture | null;
+  name: string;
+  elapsed: number | null;
+  waitingFile?: boolean;
+}) {
   const t = useT();
-  const line = stageLine(t, status, picture);
-  const meta = metaWords(t, status, picture);
+  const line = stageLine(t, status, picture, waitingFile);
+  const meta = waitingFile ? [] : metaWords(t, status, picture);
   return (
     <div className="min-w-0">
       <p className={cn('flex min-w-0 items-center gap-1.5 text-sm font-medium', line.tone === 'bad' ? 'text-critical-ink' : line.tone === 'ok' ? 'text-success-ink' : 'text-ink-800')}>

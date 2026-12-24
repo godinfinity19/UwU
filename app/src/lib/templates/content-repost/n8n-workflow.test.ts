@@ -69,8 +69,14 @@ const FILE_WAIT = { ask: 'Wait for the file', wait: 'File sent', goOn: 'Is the f
 /** The whole file's check (`receive`): its wait, its decision, its stop and the note above them. */
 const FILE_CHECK = { wait: 'File checked', goOn: 'Go on after the file check?', stopped: 'Stopped at the file check', note: 'Note: the file checked' };
 const HEAR_LANE = ['Chunks to hear', 'Lend the chunk', 'Hear the chunk', 'Hand the words', 'Gather the words'];
-/** Whether a run lends what the model hears and sees: the recipe asks for hooks or thumbnails, and the request carried the pass. */
-const LENDS = "($('Recipe').first().json.recipe.hooks === true || $('Recipe').first().json.recipe.thumbnails === true) && typeof $('Run requested').first().json.body.model?.pass === 'string'";
+/**
+ * Whether a run lends what the model hears and sees: the recipe asks for hooks or thumbnails, it is not a stories
+ * run, and the request carried the pass. A stories run on its owner's file carries the pass only to hear the file:
+ * its lines are burned after it.
+ */
+const LENDS = "($('Recipe').first().json.recipe.hooks === true || $('Recipe').first().json.recipe.thumbnails === true) && $('Run requested').first().json.body.input?.format !== 'stories' && typeof $('Run requested').first().json.body.model?.pass === 'string'";
+/** The gates' third condition: a stories run passes by the hook and thumbnail lanes. */
+const NOT_STORIES = { leftValue: "={{ $('Run requested').first().json.body.input?.format ?? '' }}", rightValue: 'stories', operator: { type: 'string', operation: 'notEquals' } };
 /** The model's gateway as the app holds it: what it reads of a request is read in these four. */
 const gatewaySource = (): string => ['gateway', 'answer', 'hook', 'thumbnail'].map((name) => fromRepo(`app/src/lib/engine-model/${name}.ts`)).join('\n');
 
@@ -413,6 +419,7 @@ describe('the hook lane, where the model writes each clip\'s hook (ADR-166)', ()
     expect(conditionsOf(HOOK_GATE)).toMatchObject([
       { leftValue: "={{ $('Recipe').first().json.recipe.hooks }}", operator: { type: 'boolean', operation: 'true' } },
       { leftValue: "={{ $('Run requested').first().json.body.model?.pass ?? '' }}", operator: { type: 'string', operation: 'notEmpty' } },
+      NOT_STORIES,
     ]);
     expect(next(HOOK_GATE, 1)).toBe('Find the presenter');
     // every node of the lane leads to the next, and the last to the presenter
@@ -431,6 +438,26 @@ describe('the hook lane, where the model writes each clip\'s hook (ADR-166)', ()
     expect(kind).toContain("work.handed('words').get('lend') is True");
     expect(kind).toContain("work.handed('render')");
     expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("LENT_FILE = re.compile(r'clip-[1-9]-(?:sound\\.ogg|words\\.json|frame\\.jpg)|hear-[1-9]\\d{0,2}\\.mp3')");
+  });
+
+  it('lets a stories run pass by the hook lane, the thumbnail lane and the lending, and leaves a clips run as it was', () => {
+    /** Every other value as a run that asked for both, was handed the model, and named `format` in its input. */
+    const runOf = (format?: string) => (name: string) => ({
+      first: () => ({
+        json: name === 'Recipe' ? { recipe: { hooks: true, thumbnails: true } } : { body: { input: format ? { format } : {}, model: { url: 'u', pass: 'p' } } },
+      }),
+    });
+    const evaluate = (expression: string, format?: string): unknown => new Function('$', `return ${expression}`)(runOf(format));
+    const holds = (name: string, format?: string): boolean =>
+      conditionsOf(name).every(({ leftValue, rightValue, operator }) => {
+        const value = evaluate(leftValue.replace(/^=\{\{ /, '').replace(/ \}\}$/, ''), format);
+        if (operator.type === 'boolean') return value === true;
+        return (operator as { operation?: string }).operation === 'notEquals' ? value !== rightValue : value !== '';
+      });
+    const lend = /lend: (.*) \} \}\) \}\}$/.exec(String(param(byName('Read the words'), 'jsonBody')))?.[1] ?? 'no lend';
+    const saidBy = (format?: string): unknown[] => [holds(HOOK_GATE, format), holds(THUMB_GATE, format), evaluate(lend, format)];
+    expect(saidBy('stories')).toEqual([false, false, false]);
+    expect(saidBy()).toEqual([true, true, true]);
   });
 
   it('carries the craft word for word as the room keeps it, and hands the gateway each standing clip\'s sound and lines', () => {
@@ -482,6 +509,7 @@ describe('the thumbnail lane, where the model designs and paints each clip\'s th
     expect(conditionsOf(THUMB_GATE)).toMatchObject([
       { leftValue: "={{ $('Recipe').first().json.recipe.thumbnails }}", operator: { type: 'boolean', operation: 'true' } },
       { leftValue: "={{ $('Run requested').first().json.body.model?.pass ?? '' }}", operator: { type: 'string', operation: 'notEmpty' } },
+      NOT_STORIES,
     ]);
     expect(next(THUMB_GATE, 1)).toBe('Keep the clips');
     // every node of the lane leads to the next, and the last to keeping the clips

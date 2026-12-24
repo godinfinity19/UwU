@@ -255,3 +255,90 @@ describe('removeAccount', () => {
     logged.mockRestore();
   });
 });
+
+/**
+ * What YouTube said of a channel's videos leaves the runs with the channel (YouTube's policies III.E.4), on Disconnect
+ * and when a fallen channel is forgotten: the drafts still in our plain words, which carry a video's title, are set
+ * aside, then the runs lose the title, the channel and the owner record they were found by. The runs stay.
+ */
+describe('removeAccount, for a YouTube channel’s runs', () => {
+  const OTHER_ORG = '22222222-2222-4222-8222-222222222222';
+  const CHANNEL_ID = 'UCa1b2c3d4e5f6g7h8i9j0kL';
+  const FILE = { name: 'talk.mp4', sizeBytes: 5000 };
+  const told = (channelId = CHANNEL_ID) => ({ v: 1, source: 'youtube', videoId: 'v1aaaaaaaaa', title: 'A talk', channel: 'Corner Shop', quality: 'max', count: 3, destinations: [], owner: { videoId: 'v1aaaaaaaaa', channelId }, file: FILE });
+  const FORGOTTEN = { v: 1, source: 'youtube', videoId: 'v1aaaaaaaaa', title: null, channel: null, quality: 'max', count: 3, destinations: [], file: FILE };
+  const run = (id: string, overrides: Row = {}): Row => ({ id, org_id: ORG, started_at: '2026-11-17T09:00:00.000Z', request: told(), ...overrides });
+  const draft = (id: string, runId: string, overrides: Row = {}): Row => ({ id, org_id: ORG, run_id: runId, request: { youtube: { title: 'A talk' } }, written: false, status: 'ready', sent_at: null, ...overrides });
+  const requests = (): unknown[] => (state.db.tables.workflow_runs ?? []).map((kept) => kept.request);
+  const timedOut = { code: '57014', message: 'canceling statement due to statement timeout' };
+
+  it('forgets what its runs were told and sets their plain drafts aside, and touches no other channel’s, no other organisation’s and no written draft', async () => {
+    const elsewhere = told('UCzzzzzzzzzzzzzzzzzzzzzz');
+    state.db.tables.workflow_runs = [run('r1'), run('r2', { request: elsewhere }), run('r3', { org_id: OTHER_ORG }), run('r4', { request: null })];
+    const stays = [draft('written', 'r1', { written: true }), draft('sent', 'r1', { status: 'sent' }), draft('other', 'r2'), draft('theirs', 'r3', { org_id: OTHER_ORG })];
+    state.db.tables.clip_drafts = [draft('d1', 'r1'), ...stays.map((kept) => ({ ...kept }))];
+
+    expect(await removeAccount(ORG, CHANNEL)).toMatchObject({ name: 'Corner Shop', platform: 'youtube' });
+
+    expect(requests()).toEqual([FORGOTTEN, elsewhere, told(), null]);
+    expect(state.db.tables.clip_drafts?.[0]).toMatchObject({ status: 'discarded', request: {} });
+    expect(state.db.tables.clip_drafts?.slice(1)).toEqual(stays);
+    for (const query of state.db.queries) expect(query.filters).toContainEqual(['org_id', 'eq', ORG]);
+  });
+
+  it('forgets every run of a channel that has more than one read answers with', async () => {
+    state.db.maxRows = 100;
+    state.db.tables.workflow_runs = Array.from({ length: 230 }, (_, n) => run(`r${String(n).padStart(3, '0')}`));
+
+    await removeAccount(ORG, CHANNEL);
+
+    expect(requests()).toEqual(Array.from({ length: 230 }, () => FORGOTTEN));
+  });
+
+  it('reads no run for an account that is not a YouTube channel, and none for one of another organisation', async () => {
+    state.db.tables.publishing_accounts = [account({ platform: 'facebook', token_expires_at: null, refresh_ciphertext: null })];
+    state.db.tables.workflow_runs = [run('r1')];
+    await removeAccount(ORG, CHANNEL);
+    state.db.tables.publishing_accounts = [account()];
+    expect(await removeAccount(OTHER_ORG, CHANNEL)).toEqual({ ok: false, key: 'err.notFound' });
+
+    expect(requests()).toEqual([told()]);
+    expect(state.db.queries.filter((query) => query.table === 'workflow_runs')).toEqual([]);
+  });
+
+  it('takes in a request that changed meanwhile, and what was added to it', async () => {
+    state.db.tables.workflow_runs = [run('r1')];
+    state.db.beforeWrite = (query) => {
+      if (query.table !== 'workflow_runs') return;
+      Object.assign(state.db.tables.workflow_runs?.[0] ?? {}, { request: { ...told(), fileWhole: true } });
+      state.db.beforeWrite = undefined;
+    };
+
+    await removeAccount(ORG, CHANNEL);
+
+    expect(requests()).toEqual([{ ...FORGOTTEN, fileWhole: true }]);
+  });
+
+  it('finishes on a second press what a first one could not: the runs are forgotten before the account goes', async () => {
+    state.db.tables.workflow_runs = [run('r1')];
+    state.db.failures['publishing_accounts:delete'] = timedOut;
+    expect(await removeAccount(ORG, CHANNEL)).toMatchObject({ ok: false });
+    expect(requests()).toEqual([FORGOTTEN]);
+
+    state.db.failures = {};
+    expect(await removeAccount(ORG, CHANNEL)).toMatchObject({ platform: 'youtube' });
+  });
+
+  it.each(['workflow_runs:select', 'workflow_runs:update', 'clip_drafts:update'])('removes the channel all the same when %s fails, and the log says what stays', async (failing) => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.workflow_runs = [run('r1')];
+    state.db.tables.clip_drafts = [draft('d1', 'r1')];
+    state.db.failures[failing] = timedOut;
+
+    expect(await removeAccount(ORG, CHANNEL)).toMatchObject({ platform: 'youtube' });
+
+    expect(state.db.tables.publishing_accounts).toEqual([]);
+    expect(logged.mock.calls.map((call) => String(call[0])).join('\n')).toContain(`the runs of channel ${CHANNEL}`);
+    logged.mockRestore();
+  });
+});

@@ -4,7 +4,7 @@ import { TEMPLATE_ORDER, type TemplateId } from '@/lib/templates/catalog';
 import { LONG_TO_SHORTS_PATH } from '@/lib/templates/pages';
 import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
 
-import { enabledCount, shownRows, workflowRows, type WorkflowRow } from './workflow-list';
+import { enabledCount, shownRows, workflowRows, workingCount, type WorkflowRow } from './workflow-list';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const CONNECTION = '22222222-2222-4222-8222-222222222222';
@@ -78,6 +78,28 @@ describe('the rows of the Workflows list', () => {
     });
     // the run of another workflow, one we did not install, is not this one's
     expect(rowOf(running, 'content-repost')).toMatchObject({ state: 'running', working: 2 });
+  });
+
+  it('is not running for a run whose file is not in, whether it waits in line, works or is being sent to', () => {
+    const file = { v: 1, source: 'youtube', videoId: 'dQw4w9WgXcQ', title: null, channel: null, quality: 'max', count: 3, destinations: [], file: { name: 'talk.mp4', sizeBytes: 100 } } as const;
+    const waiting = { seq: 1, stages: [{ id: 'receive', expected: 5, state: 'pending' as const }], receivedAt: '2026-11-14T17:05:00.000Z', floor: 0 };
+    const queued = run(1, 'queued', { request: { ...file, destinations: [] } });
+    const working = run(2, 'running', { request: { ...file, destinations: [] }, progress: waiting });
+    const runs = [queued, working];
+    const uploadOf = (uploads: Record<string, 'sending' | 'stopped' | 'done'>) => (id: string) => uploads[id];
+
+    const alone = { installs: [install()], runs, available: CLIPS };
+    expect(rowOf(workflowRows(alone), 'content-repost')).toMatchObject({ state: 'enabled', working: 0 });
+    expect(workingCount(runs)).toBe(0);
+    for (const upload of ['sending', 'stopped'] as const) expect(workingCount(runs, uploadOf({ [queued.id]: upload, [working.id]: upload })), upload).toBe(0);
+
+    // in: from this tab, by the server's word, or because the server held it from the start
+    const done = uploadOf({ [queued.id]: 'done' });
+    expect(rowOf(workflowRows({ ...alone, uploadOf: done }), 'content-repost')).toMatchObject({ state: 'running', working: 1 });
+    expect(workingCount(runs, done)).toBe(1);
+    expect(workingCount([run(3, 'queued', { request: { ...file, destinations: [], fileWhole: true } }), run(4, 'running', { request: { ...file, destinations: [], ready: true }, progress: waiting })])).toBe(2);
+    // a run of any other kind needs no file
+    expect(workingCount([run(5, 'queued'), run(6, 'running'), run(7, 'succeeded')])).toBe(2);
   });
 
   it('takes a removed install for none, and an install that is not active for one to set up again', () => {

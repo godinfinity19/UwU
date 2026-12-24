@@ -8,15 +8,18 @@ import { useLocale, useT } from '@/lib/prefs';
 import { elapsedSeconds } from '@/lib/runs/processing';
 import { isolate } from '@/lib/text';
 import type { EngineConnection, RunStatus, WorkflowRun } from '@/lib/workspace/types';
+import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
 import { Segmented } from '@/components/ui/Segmented';
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 
-import { failureOf, newerProgress, plainWords, runSteps, shownStatus } from './clips-model';
+import { failureOf, newerProgress, plainWords, runSteps, shownStatus, statusKey, waitsForFile } from './clips-model';
 import { ClipsDropped, ClipsSteps, RunOutcome } from './clips-run';
 import { ClipsTarget } from './clips-set-up';
 import { RunOrigin, RunState } from './run-origin';
+import { useUploads } from './upload/upload-provider';
+import { useFileNeeded } from './upload/use-file-needed';
 import { useClipsRun } from './use-clips-run';
 
 /**
@@ -45,9 +48,9 @@ export function sentWhen(t: Translator, run: WorkflowRun | null, locale: Locale)
   return t('clips.lib.when', { day: shortDate(at, locale), time: isolate(clock(at, locale)) });
 }
 
-/** What a video is called: its own title where the run kept one (ADR-114 #10), otherwise when it was sent. */
+/** What a video is called: its own title where the run kept one (ADR-114 #10), its file's name, or when it was sent. */
 export function videoName(t: Translator, run: WorkflowRun | null, locale: Locale): string {
-  return run?.request?.title ?? t('clips.lib.row', { when: sentWhen(t, run, locale) });
+  return run?.request?.title ?? run?.request?.file?.name ?? t('clips.lib.row', { when: sentWhen(t, run, locale) });
 }
 
 export function ClipsDetails({
@@ -76,6 +79,11 @@ export function ClipsDetails({
   const took = run ? elapsedSeconds({ ...run, status }, Date.parse(run.syncedAt)) : null;
   const error = known.view?.error ?? run?.error ?? null;
   const label = connection ? connection.label || ENGINE_REGISTRY[connection.engine].name : '';
+  const { uploadOf, show } = useUploads();
+  const current = run ? { ...run, status, progress } : null;
+  const needed = useFileNeeded(current);
+  const word = current ? statusKey(current, uploadOf(runId)?.state) : undefined;
+  const isWaitingFile = current ? waitsForFile(current, uploadOf(runId)?.state) : false;
 
   return (
     <Modal open onClose={onClose} title={title} width={1000} tall fit>
@@ -99,7 +107,7 @@ export function ClipsDetails({
               <div className="flex items-center gap-2">
                 <dt className="sr-only">{t('runs.col.status')}</dt>
                 <dd>
-                  <RunState status={status} />
+                  <RunState status={status} word={word} />
                 </dd>
               </div>
               <div className="flex items-center gap-1.5 text-ink-700">
@@ -132,6 +140,22 @@ export function ClipsDetails({
             </dl>
           </div>
 
+          {needed.state === 'yes' ? (
+            <Button size="sm" variant="tonal" icon="upload" className="self-start" onClick={() => show(runId)}>
+              {t('source.add')}
+            </Button>
+          ) : null}
+          {needed.state === 'unreachable' ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p role="status" className="text-body text-ink-700">
+                {t('upload.ask.failed')}
+              </p>
+              <Button size="sm" variant="ghost" icon="refresh" onClick={needed.retry}>
+                {t('action.retry')}
+              </Button>
+            </div>
+          ) : null}
+
           <div role="tabpanel" id={panelId} aria-labelledby={`${tabsId}-${tab}`}>
             {tab === 'clips' ? (
               <RunOutcome
@@ -143,6 +167,7 @@ export function ClipsDetails({
                 reading={reading}
                 onAgain={again}
                 onSetUp={again}
+                waitingFile={isWaitingFile}
               />
             ) : (
               <div className="flex flex-col gap-4">

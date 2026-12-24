@@ -11,19 +11,24 @@ import { RUN_FORMATS, STORY_COUNT_MAX, STORY_STYLES, type RunFormat, type StoryS
  * ── What a clips run was asked to do, kept with the run (ADR-114 #10) ───────
  *
  * `workflow_runs.request` (migration `0021`): the video by its public id, its
- * title and channel as the platform's public listing gave them, the choices
- * made in the setup window, and the publishing accounts its clips are meant
+ * title as YouTube gave it to its owner's sign-in and its channel's name, the
+ * choices made in "Customise", and the publishing accounts its clips are meant
  * for. The library names a video by it, and a clip's publish window ticks
  * those accounts. Nothing of the video's content is kept, and never the link
  * as it was pasted: a share link can carry a tracker.
  *
- * Written by `startClips` from checked values and read back through the
+ * Written by `startFromVideo` from checked values and read back through the
  * schema, so a stored value of any other shape is no request, never a failed
  * page.
  *
  * A stories run (StoryX, `stories.ts`) also keeps its format and its style; a
  * request with no format is a clips run, as every one kept before stories
  * existed, and the count's ceiling is the format's own.
+ *
+ * A run started on a file keeps that file's name and size (an upload must be
+ * of that size), and whether the server holds the video already (`ready`) or
+ * the whole upload has arrived (`fileWhole`, written by the upload's route).
+ * The column takes 4,096 bytes (migration `0021`): the largest request fits.
  */
 
 export const RUN_REQUEST_VERSION = 1;
@@ -32,6 +37,7 @@ export const MAX_REQUEST_DESTINATIONS = 20;
 const MAX_TITLE_CHARS = 200;
 const MAX_CHANNEL_CHARS = 100;
 const MAX_FILE_NAME_CHARS = 1024;
+const MAX_KEPT_FILE_NAME_CHARS = 200;
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
@@ -64,6 +70,12 @@ export const runRequestSchema = z.object({
   destinations: z.array(z.guid()).max(MAX_REQUEST_DESTINATIONS),
   // a run whose video YouTube said the chosen channel owns (ADR-173); none for a run started on the person's word
   owner: ownerRecordSchema.optional(),
+  // the file the run was started on: an upload of any other size is not it
+  file: z.object({ name: z.string().max(MAX_KEPT_FILE_NAME_CHARS * 2), sizeBytes: z.number().int().positive() }).optional(),
+  // the server held the video's file when the run started, so none is uploaded
+  ready: z.literal(true).optional(),
+  // the whole upload has arrived (`app/api/clips/[run]/source`)
+  fileWhole: z.literal(true).optional(),
 }).superRefine((request, ctx) => {
   const stories = request.format === 'stories';
   if (request.count > (stories ? STORY_COUNT_MAX : CLIPS_COUNT_MAX)) ctx.addIssue({ code: 'custom', path: ['count'], message: 'count' });
@@ -105,6 +117,8 @@ export function buildRunRequest(input: {
   readonly style?: StoryStyle;
   readonly seconds?: number;
   readonly owner?: OwnerRecord;
+  readonly file?: { readonly name: string; readonly sizeBytes: number };
+  readonly ready?: boolean;
 }): RunRequest {
   const stories = input.format === 'stories';
   return {
@@ -118,6 +132,9 @@ export function buildRunRequest(input: {
     count: input.count,
     ...(!stories && input.seconds !== undefined ? { seconds: input.seconds } : {}),
     destinations: [...input.destinations],
-    ...(input.owner ? { owner: input.owner } : {}),
+    // without the file's name: nothing reads it, and a long one would not fit the column
+    ...(input.owner ? { owner: { ...input.owner, fileName: '' } } : {}),
+    ...(input.file ? { file: { name: cut(input.file.name, MAX_KEPT_FILE_NAME_CHARS), sizeBytes: input.file.sizeBytes } } : {}),
+    ...(input.ready ? { ready: true as const } : {}),
   };
 }

@@ -9,6 +9,8 @@ import { since, shortDate } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
 import type { SetupStepId } from '@/lib/workspace/derive';
 import { useWorkspace } from '@/lib/workspace/provider';
+import { statusKey } from '@/app/(dashboard)/workflows/clips-model';
+import { useUploads } from '@/app/(dashboard)/workflows/upload/upload-provider';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { ButtonLink } from '@/components/ui/Button';
@@ -31,6 +33,7 @@ export function OverviewView() {
   const t = useT();
   const locale = useLocale();
   const { view, stateOf } = useWorkspace();
+  const { uploadOf } = useUploads();
   const { setup } = view;
   const firstServer = view.servers.all[0];
 
@@ -154,7 +157,7 @@ export function OverviewView() {
                 {view.runs.recent.slice(0, 8).map((r) => (
                   <li key={r.id} className="rule-dotted col-span-3 grid grid-cols-subgrid items-center py-[9px]">
                     <StatusPill tone={RUN_TONE[r.status]} className="justify-self-start">
-                      {t(`runs.status.${r.status}`)}
+                      {t(statusKey(r, uploadOf(r.id)?.state))}
                     </StatusPill>
                     <span dir="auto" className="min-w-0 flex-1 truncate text-body text-ink-900 align-page">{r.workflowName ?? t('runs.unnamed')}</span>
                     <span className="ltr-num shrink-0 font-mono text-mono-sm text-ink-600">

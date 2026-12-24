@@ -8,11 +8,12 @@ import type { ChannelAsk, ChannelPage } from '@/lib/automation/channel-page';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
+import type { StartVideo, VideoChoices } from '@/lib/templates/content-repost/find';
 
 import type { PublishingPlatform } from '@/types/db';
 
-import { checkClipsReady, startClips } from './clips-actions';
-import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer, type StartRequest } from './clips-model';
+import { checkClipsReady, startFromVideo } from './clips-actions';
+import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer } from './clips-model';
 import { readRunOverHttp } from './clips-read';
 import {
   paintCover,
@@ -26,10 +27,13 @@ import {
   type HookView,
   type WordsView,
 } from './editor-actions';
+import { findOwnVideo } from './find-actions';
 import { burnHooks } from './hooks-actions';
 import type { HookLine } from './hooks-model';
 import type { FactsReader } from './publish/account-reads';
 import { readChannelVideos, readFullClips, readFullStoryX, saveFullClips, saveFullStoryX } from './long-to-shorts/automation-actions';
+import type { Find } from './long-to-shorts/source-field-model';
+import { readSample, type SampleView } from './sample-actions';
 import {
   advancePublications,
   cancelPublication,
@@ -97,8 +101,12 @@ export type ClipsSource = {
   /** a clip's files; `version` names the burn of hook lines whose stories are shown (ADR-141 #3) */
   readonly files: (runId: string, n: number, version?: string | null) => ClipFiles;
   readonly publishing: PublishingSource;
-  /** starts a run for one video through an install, with what the setup window chose (`startClips`) */
-  readonly start: (installId: string, request: StartRequest) => Promise<ActionResult<{ runId: string }>>;
+  /** starts a run through an install on the video a file was found to be, or on the sample (`startFromVideo`) */
+  readonly start: (installId: string, video: StartVideo, choices: VideoChoices) => Promise<ActionResult<{ runId: string }>>;
+  /** which video of a connected channel a file is, a request at a time (`findOwnVideo`) */
+  readonly find: Find;
+  /** the video a first run of an install can start on with no file; null where it keeps none (`readSample`) */
+  readonly sample: (installId: string) => Promise<ActionResult<SampleView | null>>;
   /** the accounts a run's clips can be meant for, read before the run exists (`readDestinations`) */
   readonly destinations: () => Promise<ActionResult<{ accounts: RunPublishing['accounts'] }>>;
   /** where a run's video picture is read: the run's own video, through the control plane */
@@ -165,7 +173,9 @@ const LIVE: ClipsSource = {
     facts: readWindowFacts,
     mentions: readMentions,
   },
-  start: (installId, request) => startClips(installId, request.link, request),
+  start: startFromVideo,
+  find: findOwnVideo,
+  sample: readSample,
   destinations: readDestinations,
   picture: videoPicture,
   editor: {

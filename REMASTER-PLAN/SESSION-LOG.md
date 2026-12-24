@@ -17637,6 +17637,93 @@ entries:
       The final review's own run; Bash is blocked in the sessions that wrote the code.
 ```
 
+## 2026-12-23 · delegation/261222-d13a · Long to Shorts, the slogan, the way picker and the locked full automation
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The header's sentence becomes the slogan once, by measured words, in one grid cell; a screen reader hears the
+      sentence alone.
+    why: >-
+      The header keeps its height while the words travel, and a reader who cannot see the move loses nothing.
+    evidence: >-
+      slogan.tsx and slogan-model.ts with their tests; ADR-210.
+  - kind: decision
+    what: >-
+      The way picker's face turns on the platform clock until touched, rests on the choice when motion is stopped, and
+      a screen reader hears only the choice.
+    why: >-
+      One clock means the header's pause stops both, and a turning face must never be read out as the person's choice.
+    evidence: >-
+      way-picker.tsx and way-picker-model.ts with their tests; ADR-210.
+  - kind: decision
+    what: >-
+      The country header only picks words and whether the automatic way is listed; it is never stored or logged.
+    why: >-
+      It is a guess about a visitor, fit for what a page says and not for what a person may do.
+    evidence: >-
+      page.tsx and page.test.tsx; unmeasured on production and development (W-277).
+  - kind: decision
+    what: >-
+      The automatic entry of doors.ts gates full automation on the page and on the server; building it means marking it
+      built and lifting the conductor's stop.
+    why: >-
+      Every automatic job stops at the conductor, so a switch that turns one on promises a run that fails.
+    evidence: >-
+      content-repost/automatic.ts, lib/automation/automations.ts and their tests; doors.test.ts holds the two changes
+      together.
+  - kind: rejected
+    what: A looping slogan.
+    why: >-
+      The header's one sentence has to stay readable, and a loop keeps it moving.
+    evidence: ADR-210.
+  - kind: rejected
+    what: A row of tiles for the ways on the page.
+    why: >-
+      It is taller than one field and shows four things to read where the page needs the choice.
+    evidence: ADR-210.
+  - kind: rejected
+    what: Hiding the ways that are not built.
+    why: >-
+      What is not built is shown, locked, with "Soon".
+    evidence: ADR-058.
+  - kind: rejected
+    what: Collapsing the leaving words' width in CSS.
+    why: >-
+      The line would reflow and the header's height would change.
+    evidence: ADR-210.
+  - kind: rejected
+    what: View Transitions for the slogan.
+    why: >-
+      Motion here is framer-motion with the house springs, and a second mechanism would be a second place to keep them.
+    evidence: ADR-122, ADR-210.
+  - kind: decision
+    what: >-
+      Save in the window of an automation that was on turned it off (BUG-78), and one could not be turned off once the
+      YouTube sign-in had ended (BUG-79); both are fixed, BUG-78 with its test seen red first.
+    why: >-
+      A saved automation that is on now stays paused, so its Save must keep it on and its switch must turn it off
+      without a working sign-in.
+    evidence: >-
+      settings-window-save.test.tsx, automations.test.ts; CL-262 and CL-263.
+  - kind: measurement
+    what: >-
+      On a local build the UI checks had no findings and lint, types and 2888 tests passed; a mutated build failed the
+      motion group with 12 findings; the picker's face, seen 9.3 px high at 390 px in English from Germany, was fixed.
+    why: >-
+      A check that has never been seen to fail proves nothing, and one defect was only visible in the screenshots.
+    evidence: >-
+      ui-check.mjs groups motion, dialogs, contrast, pages, wide, menus and sheets; nothing was run on production.
+  - kind: decision
+    what: >-
+      The new ids are numbered after the last ones on claude/new-vision-rust, not after this branch's banner.
+    why: >-
+      An id is never used twice, and that branch holds the newer numbers until it is merged.
+    evidence: >-
+      The banner of ISSUES.md on origin/claude/new-vision-rust, read with git grep.
+```
+
 ## 2026-12-23 · delegation worktree · run 261223-8587, the owner-file upload, two faults and a test race
 
 ```yaml
@@ -17870,4 +17957,204 @@ entries:
       The owner allowed the four named repairs and only those.
     evidence: >-
       81 runs of 27 tests on a slowed disk; ISSUES W-280.
+```
+
+## 2026-12-24 · delegation worktree · run 261223-a12d, Long to Shorts becomes one field and one button
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      One field takes the video's file, finds which video of the connected channel it is, and one button starts
+      (ADR-211). The link, the channel choice and the five setup steps are gone.
+    why: >-
+      The page asked for a link, a channel and then a file, and refused a wrong file only after the whole upload. The
+      file and the channel already answer what those steps asked.
+    evidence: >-
+      DECISIONS ADR-211; app/src/app/(dashboard)/workflows/long-to-shorts/source-field.tsx and find-video.ts.
+  - kind: decision
+    what: >-
+      A video is recognised by the exact file size, or by a length within one second together with its title in the
+      file name. A length alone is never taken.
+    why: >-
+      A YouTube Studio download is another encode, so its size differs; many videos share a length.
+    evidence: >-
+      app/src/lib/youtube/match.ts and its tests.
+  - kind: rejected
+    what: >-
+      Asking the person whether the found video is theirs.
+    why: >-
+      The check decides, and a yes from a person proves nothing.
+    evidence: >-
+      ADR-211, the ways that lost.
+  - kind: rejected
+    what: >-
+      Uploading first and recognising after.
+    why: >-
+      A wrong file would be refused only after the whole upload, and a run that could not go on would exist.
+    evidence: >-
+      ADR-211, the ways that lost.
+  - kind: rejected
+    what: >-
+      Skipping the ownership check for Google's reviewer, or keeping a customer's file as the sample.
+    why: >-
+      The reviewer must see what every customer gets. A run's file is deleted when it ends, as the privacy policy says,
+      so a sample is a file the server's operator puts there.
+    evidence: >-
+      addons/media/uwu_media/intake.py (take_ready); ADR-211.
+  - kind: decision
+    what: >-
+      The upload lives in the dashboard shell, above the pages.
+    why: >-
+      Closing a window or changing a page used to stop it; a closed tab still does, and nothing can change that in a
+      browser.
+    evidence: >-
+      app/src/app/(dashboard)/workflows/upload/upload-provider.tsx; read in code and tests, not tried in a browser.
+  - kind: decision
+    what: >-
+      The pass lifetime joins the existing weak-logic row W-211 instead of a new one.
+    why: >-
+      One finding, one id (ADR-047). The new part is that owner-file clips and stories now get a pass with no writer
+      key, so an upload near two hours leaves one hour for hearing, hooks and covers.
+    evidence: >-
+      lib/engine-model/pass.ts, PASS_LIFETIME_MS; clips-actions.ts, hearingHandoff.
+  - kind: decision
+    what: >-
+      The double hook line, already on main, is registered as BUG-88 and closed as CL-274 in one go.
+    why: >-
+      A fault the run fixed and nobody had written down would repeat.
+    evidence: >-
+      The hooked fact exists since 04cb31df and no burn read it; hooks-actions.ts, linesToBurn.
+  - kind: mistake
+    what: >-
+      The first version of the new search took a kept length of zero for a measurement, and did not read the next page
+      when nothing was kept at the top of a list.
+    why: >-
+      The rule moved from the ownership check to the search without its guard, the same kind as BUG-81, which the run
+      before this one had fixed. Found before any install, by the next card.
+    evidence: >-
+      ISSUES ME-329; lib/automation/find-video.ts, mayBeAsLong.
+  - kind: measurement
+    what: >-
+      The last cards report 3200 app tests in 282 files, types, lint and the production build green, 720 media tests
+      (4 skipped) run one module at a time, and the UI checks with no findings.
+    why: >-
+      These stand for the tree, not for a server; nothing was installed, deployed or tried against YouTube.
+    evidence: >-
+      The run's card replies, T3 and T11.
+  - kind: decision
+    what: >-
+      The privacy page is left as the approved texts have it, and the missing line about the file's name and size is a
+      register row for the owner (PRD-63).
+    why: >-
+      A legal page changes only at the owner's word.
+    evidence: >-
+      app/src/app/(site)/privacy/page.tsx; lib/templates/content-repost/request.ts.
+```
+
+## 2026-12-24 · delegation worktree · run 261223-a12d, the final review
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      A note the leader signed on the plan (a 404 from the file route says nothing of the file) never reached the card
+      that built it, whose own text said the opposite, and the card was passed against its text.
+    why: >-
+      A connection whose key was refused, or a workflow switched off, would have been read as a file already in. The
+      review of a card compared the code with the card alone.
+    evidence: >-
+      ISSUES ME-330; workflows/upload/upload-model.ts, neededFrom; api/clips/[run]/source/route.ts.
+  - kind: decision
+    what: >-
+      A search reads a channel's newest page again once its last look is a minute old, and compares names with the title
+      YouTube gives now.
+    why: >-
+      Within six hours of a look a new upload was refused as not on the channel, and the refusal itself tells the person
+      to publish the video and try again. It costs one unit a search.
+    evidence: >-
+      lib/automation/find-video.ts, NEWEST_EVERY_MS; two tests in find-video.test.ts, red first.
+  - kind: decision
+    what: >-
+      A run's channel name comes from the start's own videos.list answer, not from the account.
+    why: >-
+      The account's name may be 15 days old when a run copies it and keeps it 29 more, which passes YouTube's 30 days.
+    evidence: >-
+      lib/youtube/owned-video.ts, channelTitle; clips-actions.ts, provenVideo.
+  - kind: decision
+    what: >-
+      The check mark of the last screen is drawn only over a run that goes.
+    why: >-
+      It stood over "The upload stopped" and "Your video's file is still needed".
+    evidence: >-
+      long-to-shorts/started.tsx, StartedMark; a test in started.test.tsx, red first.
+  - kind: rejected
+    what: >-
+      Correcting the cookie policy's sentence about browser storage here.
+    why: >-
+      A legal page changes only at the owner's word; it is a register row for him.
+    evidence: >-
+      ISSUES PRD-64; app/(site)/cookies/cookies-view.tsx.
+```
+
+## 2026-12-24 · delegation worktree · run 261223-a12d, the round after the final review
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A picture without a presenter is framed on its scene (ADR-212), from a patch written outside the run and read
+      here as a stranger's work before it went in.
+    why: >-
+      The video Google's reviewer is given shows a table from above; every clip of it was dropped and its run failed.
+      The patch held as written. It said it touched the media service alone, yet a suite of the app reads the service's
+      words from its source and failed, so that suite was mended here.
+    evidence: >-
+      DECISIONS ADR-212; ISSUES CL-276; clips-model.test.ts, the media service's plain words.
+  - kind: mistake
+    what: >-
+      The final review before this one saw that a list with aged videos deleted may keep a hole, called it rare and
+      wrote it nowhere. It also read one page of new uploads where more may stand, and left the Workflows page's count
+      of running runs alone.
+    why: >-
+      Each was judged on the likely case. A look after more than 50 uploads lost videos for good, and the page said
+      "running" before the file was in, which was the owner's first request of this work.
+    evidence: >-
+      ISSUES ME-331, CL-277, CL-281, W-292; five tests in find-video.test.ts and one in workflow-list.test.ts, red
+      first.
+  - kind: decision
+    what: >-
+      New uploads are kept from the oldest page up, after reading down to the first page that holds a kept video.
+    why: >-
+      A look cut short then leaves the newest videos out, which the next look reads again. Keeping the newest first
+      would leave a hole under them that nothing goes back to.
+    evidence: >-
+      lib/automation/sources.ts, readNewestPages.
+  - kind: decision
+    what: >-
+      The approved seventh change of the privacy page went in word for word, but for one sentence, on what becomes of a
+      published draft.
+    why: >-
+      The sentence says a published draft is kept with its publication. The draft belongs to its run, and Disconnect
+      deletes the publication and leaves the draft. The leader's rule was to leave out what the code does not bear out
+      and never to reword it.
+    evidence: >-
+      ISSUES PRD-65; lib/automation/clip-drafts.ts, settleDraft; lib/publishing/accounts.ts, removeAccount.
+  - kind: rejected
+    what: >-
+      Mending in this round the words "Downloading the moments", which a run on an owner's file shows while it cuts from
+      that file.
+    why: >-
+      The round was closed to the leader's list. The words contradict the letter to Google on the same screen, so they
+      are reported first and written into the row that already named them.
+    evidence: >-
+      ISSUES W-206; lib/messages.ts, stage.fetch; docs/plans/2026-12-20-youtube-google-package.md, section 5.
+  - kind: measurement
+    what: >-
+      3213 app tests in 282 files and 733 media tests (4 skipped) pass on the tree of this round, types and lint clean.
+    why: >-
+      They stand for the tree with main's round and the presenter patch in it, not for a server; nothing was installed,
+      deployed or run against YouTube here.
+    evidence: >-
+      The commands of the round's report.
 ```

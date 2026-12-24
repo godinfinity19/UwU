@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState, type FormEvent, type RefObject } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import Image from 'next/image';
 
@@ -12,16 +12,13 @@ import { can } from '@/lib/org/types';
 import { PLATFORM_IDS, PLATFORMS } from '@/lib/platforms/brand';
 import { useT } from '@/lib/prefs';
 import { isolate } from '@/lib/text';
-import { MAX_LINK_LENGTH, youtubeVideoId } from '@/lib/templates/content-repost/link';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection } from '@/lib/workspace/types';
 import { PlatformMark, usePlatformCycle } from '@/components/platforms/PlatformTheme';
 import { Button } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
-import { tallInputClass } from '@/components/ui/Modal';
 import { Segmented } from '@/components/ui/Segmented';
-import { TemplateSoonBadge } from '@/components/ui/SoonBadge';
 import { SpringSelect } from '@/components/ui/SpringSelect';
 import { Empty } from '@/components/ui/States';
 
@@ -30,27 +27,16 @@ import { ClipsSetUp, ClipsTarget } from '../clips-set-up';
 import { ScreenArt, StackArt } from './art';
 import { FullClipsControls } from './full-clips';
 import { FullStoryXControls } from './full-storyx';
+import { FIELD_PARTS, focusField, SourceField, type SourceFieldProps } from './source-field';
 import { ModeSwap, StoryBars } from './storyx-bands';
 
 /**
  * ── Add content (ADR-114 #3 and #4; the owner's frame-14 design, 2026-11-16) ──
  *
  * The design's three bands, in its order and shape: full automation, drawn in its place and locked (its plates in
- * the page's colour, the platform's own logo on them); one video by its link, which is what works today and holds
+ * the page's colour, the platform's own logo on them); one video by its file, which is what works today and holds
  * the page's one ink control; and how a video goes, with the way to the tour.
  */
-
-/**
- * What a video was asked to be processed with: the install it goes through, the connection that holds it, and what
- * it becomes, clips or StoryX's stories, as the tab its link was typed in (ADR-141).
- */
-export type ProcessRequest = {
-  readonly installId: string;
-  readonly connectionId: string;
-  readonly label: string;
-  readonly link: string;
-  readonly format: RunFormat;
-};
 
 /** A band's two tabs, clips or StoryX: the same workflow, the band's words and choices for each. */
 type BandTab = { readonly key: RunFormat; readonly label: MessageKey; readonly icon: IconName };
@@ -118,7 +104,7 @@ function BandTabs({
 }
 
 const HOW_STEPS = [
-  { title: 'lts.how.1', icon: 'link' },
+  { title: 'lts.how.1', icon: 'upload' },
   { title: 'lts.how.2', icon: 'layers' },
   { title: 'lts.how.3', icon: 'send' },
 ] as const satisfies readonly { title: MessageKey; icon: IconName }[];
@@ -188,30 +174,31 @@ function PlatformLine({ words }: { words: MessageKey }) {
 }
 
 /** Where the tour finds the parts of this tab it speaks of. */
-export const TOUR_PARTS = { link: 'lts-link', go: 'lts-go', publish: 'lts-how-3' } as const;
+export const TOUR_PARTS = { link: FIELD_PARTS.field, go: FIELD_PARTS.go, publish: 'lts-how-3' } as const;
 
-export function AddContent({
-  connections,
-  linkField,
-  onProcess,
-  onTour,
-  onChannel,
-}: {
+/** What the one-video band is handed by the page, which holds it so it outlasts the band. */
+type OneVideoProps = {
   connections: readonly EngineConnection[];
-  /** the link field, so the page can hand it back to the person after a run starts */
-  linkField: RefObject<HTMLInputElement | null>;
-  onProcess: (request: ProcessRequest) => void;
-  onTour: () => void;
-  /** opens the channel's videos tab */
-  onChannel: () => void;
-}) {
+  /** the connection chosen for this video; the first where none was */
+  chosen: string;
+  onChosen: (connectionId: string) => void;
+  /** what the video becomes: clips, or StoryX's stories (ADR-141) */
+  mode: RunFormat;
+  onMode: (next: RunFormat) => void;
+  /** everything the field shows and does */
+  field: SourceFieldProps;
+  /** which mounting of the field this is: a new one is empty */
+  fieldTurn: number;
+};
+
+export function AddContent({ onTour, onChannel, ...oneVideo }: OneVideoProps & { onTour: () => void; /** opens the channel's videos tab */ onChannel: () => void }) {
   const { view } = useWorkspace();
   // the install full automation runs on: the first connection where the workflow is set up
-  const installId = connections.map((connection) => clipsInstallOf(view.data.installs, connection.id)).find((install) => isSetUp(install))?.id ?? null;
+  const installId = oneVideo.connections.map((connection) => clipsInstallOf(view.data.installs, connection.id)).find((install) => isSetUp(install))?.id ?? null;
   return (
     <div className="flex flex-col gap-6 lg:gap-8">
       <FullAutomation installId={installId} onChannel={onChannel} />
-      <OneVideo connections={connections} linkField={linkField} onProcess={onProcess} />
+      <OneVideo {...oneVideo} />
       <HowItWorks onTour={onTour} />
     </div>
   );
@@ -221,7 +208,7 @@ export function AddContent({
  * Full automation and Full StoryX in their place. Full automation of clips is still drawn and locked: its two
  * controls stand as they will and are offered to nobody. Full StoryX works (ADR-139, ADR-141): its switch, its
  * channel, its last videos and its settings are the real controls (`full-storyx.tsx`). On a phone only the name and
- * the sentence of the locked one are kept, so the link field under it is not a screen away.
+ * the sentence of the locked one are kept, so the field under it is not a screen away.
  */
 function FullAutomation({ installId, onChannel }: { installId: string | null; onChannel: () => void }) {
   const t = useT();
@@ -303,34 +290,27 @@ function FullAutomation({ installId, onChannel }: { installId: string | null; on
 }
 
 /**
- * One video, by its link, on one of the connections clips can be made on: the engine is chosen first when there
- * are several. Set up, it is the link field and "Process video"; otherwise what the server would say and the
+ * One video, by its file, on one of the connections clips can be made on: the engine is chosen first when there
+ * are several. Set up, it is the one field (`source-field.tsx`); otherwise what the server would say and the
  * control that sets it up.
  */
-function OneVideo({
-  connections,
-  linkField,
-  onProcess,
-}: {
-  connections: readonly EngineConnection[];
-  linkField: RefObject<HTMLInputElement | null>;
-  onProcess: (request: ProcessRequest) => void;
-}) {
+function OneVideo({ connections, chosen, onChosen, mode, onMode, field, fieldTurn }: OneVideoProps) {
   const t = useT();
   const titleId = useId();
   const engineId = useId();
   const panelId = useId();
-  const [chosen, setChosen] = useState<string>(connections[0]?.id ?? '');
+  const { view } = useWorkspace();
   const [justSetUp, setJustSetUp] = useState(false);
-  // what the link becomes: clips, or StoryX's stories (ADR-141); the same field and the same workflow
-  const [mode, setMode] = useState<RunFormat>('clips');
   const stories = mode === 'stories';
   const connection = connections.find((c) => c.id === chosen) ?? connections[0];
+  const isReady = connection !== undefined && isSetUp(clipsInstallOf(view.data.installs, connection.id));
 
-  // just set up: the field the person came for takes the focus the vanished button had
+  // just set up: once the field is there it takes the focus the vanished button had
   useEffect(() => {
-    if (justSetUp) linkField.current?.focus();
-  }, [justSetUp, linkField]);
+    if (!justSetUp || !isReady) return;
+    setJustSetUp(false);
+    focusField();
+  }, [justSetUp, isReady]);
 
   return (
     <section
@@ -344,19 +324,18 @@ function OneVideo({
       <div className="grid items-center gap-6 lg:grid-cols-[180px_minmax(0,1fr)] xl:grid-cols-[210px_minmax(0,1fr)]">
         <ScreenArt className="hidden w-full lg:block" />
         <div className="min-w-0">
-          <BandTabs tabs={MANUAL_TABS} value={mode} onChange={setMode} label="lts.mode.tabs" panelId={panelId} />
+          <BandTabs tabs={MANUAL_TABS} value={mode} onChange={onMode} label="lts.mode.tabs" panelId={panelId} />
           <div id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${mode}`}>
           <ModeSwap mode={mode}>
             <div className="flex items-center gap-4">
-              <TitleTile icon={stories ? 'film' : 'link'} />
+              <TitleTile icon={stories ? 'film' : 'layers'} />
               <h2 id={titleId} className="text-tile font-bold tracking-tight text-ink-900 sm:text-hero">
                 {t(stories ? 'lts.storyx.title' : 'lts.manual.title')}
               </h2>
             </div>
-            <p className="mt-3 max-w-prose text-sub leading-relaxed text-ink-600">{t(stories ? 'lts.storyx.body' : 'lts.manual.body')}</p>
             {stories ? <StoryBars className="mt-4" /> : null}
           </ModeSwap>
-          <div className="mt-5">
+          <div className="mt-5 flex flex-col gap-3">
             {!connection ? (
               <Empty icon="server" headline={t('clips.err.notInstalled')} action={{ label: t('nav.engines'), href: '/engines' }} compact />
             ) : (
@@ -372,12 +351,12 @@ function OneVideo({
                       size="sm"
                       className="w-auto"
                       value={connection.id}
-                      onChange={setChosen}
+                      onChange={onChosen}
                       options={connections.map((c) => ({ value: c.id, label: c.label || ENGINE_REGISTRY[c.engine].name }))}
                     />
                   </div>
                 ) : null}
-                <OnConnection connection={connection} format={mode} linkField={linkField} onSetUp={() => setJustSetUp(true)} onProcess={onProcess} />
+                <OnConnection connection={connection} field={field} fieldTurn={fieldTurn} onSetUp={() => setJustSetUp(true)} />
               </div>
             )}
           </div>
@@ -388,118 +367,39 @@ function OneVideo({
   );
 }
 
-/** What one connection offers: the link form where clips are set up on it, the control that sets them up where they are not. */
+/**
+ * What one connection offers: the field where clips are set up on it, the control that sets them up where they are
+ * not. The field is not keyed on the tab or the connection, so a file found in it survives a change of either.
+ */
 function OnConnection({
   connection,
-  format,
-  linkField,
+  field,
+  fieldTurn,
   onSetUp,
-  onProcess,
 }: {
   connection: EngineConnection;
-  /** what the link becomes: the band's open tab */
-  format: RunFormat;
-  linkField: RefObject<HTMLInputElement | null>;
+  field: SourceFieldProps;
+  fieldTurn: number;
   onSetUp: () => void;
-  onProcess: (request: ProcessRequest) => void;
 }) {
+  const t = useT();
+  const mayMake = can(useRole(), 'workflows.manage');
   const { view } = useWorkspace();
   const install = clipsInstallOf(view.data.installs, connection.id);
   const label = connection.label || ENGINE_REGISTRY[connection.engine].name;
   return (
     <ClipsTarget connectionId={connection.id} label={label}>
-      {isSetUp(install) ? (
-        <LinkForm linkField={linkField} onProcess={(link) => onProcess({ installId: install.id, connectionId: connection.id, label, link, format })} />
-      ) : (
+      {!isSetUp(install) ? (
         <ClipsSetUp again={install !== null} onSetUp={onSetUp} />
+      ) : mayMake ? (
+        <SourceField key={fieldTurn} {...field} />
+      ) : (
+        <p className="flex items-start gap-1.5 text-xs text-ink-600">
+          <Icon name="lock" size={12} className="mt-[2px] shrink-0" />
+          {t('clips.readOnly')}
+        </p>
       )}
     </ClipsTarget>
-  );
-}
-
-/**
- * The link field and "Process video". The link is checked as it is typed, by the rule the server and the media
- * service use, and the button waits for a video's link: until then it is the quiet capsule and does nothing,
- * then it is the page's one filled control. It opens the setup window; nothing starts here. The field is
- * emptied by the page once a run has started (the form is mounted afresh), never by the opening itself.
- *
- * The button is held back with `aria-disabled`, never `disabled`: a disabled `Button` fades to 45% and its words
- * with it, and a button that disables itself under the finger drops focus to the page.
- */
-function LinkForm({ linkField, onProcess }: { linkField: RefObject<HTMLInputElement | null>; onProcess: (link: string) => void }) {
-  const t = useT();
-  const mayMake = can(useRole(), 'workflows.manage');
-  const [link, setLink] = useState('');
-  const fieldId = useId();
-  const hintId = useId();
-
-  if (!mayMake) {
-    return (
-      <p className="flex items-start gap-1.5 text-xs text-ink-600">
-        <Icon name="lock" size={12} className="mt-[2px] shrink-0" />
-        {t('clips.readOnly')}
-      </p>
-    );
-  }
-
-  // read as pasted: `youtubeVideoId` takes off the spaces the media service takes off, and no others
-  const isVideo = youtubeVideoId(link) !== null;
-  const wrong = link.trim() !== '' && !isVideo;
-
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!isVideo) return;
-    // the link stays in the field: a window closed without a start leaves the person where they were
-    onProcess(link);
-  };
-
-  return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-2">
-      <label htmlFor={fieldId} className="sr-only">
-        {t('clips.link.label')}
-      </label>
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="relative min-w-0 flex-1">
-          <span className="pointer-events-none absolute inset-y-0 start-4 grid place-items-center">
-            <YouTubeIcon width={26} />
-          </span>
-          <input
-            ref={linkField}
-            id={fieldId}
-            data-tour={TOUR_PARTS.link}
-            value={link}
-            onChange={(event) => setLink(event.target.value)}
-            // text, not url: a link pasted without its https:// is still a video's link
-            type="text"
-            inputMode="url"
-            // a link reads left to right; the empty field keeps the page's direction, so its hint does too
-            dir={link ? 'ltr' : undefined}
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={MAX_LINK_LENGTH}
-            placeholder={t('lts.manual.placeholder')}
-            aria-invalid={wrong || undefined}
-            aria-describedby={hintId}
-            className={cn(tallInputClass, 'ps-14')}
-          />
-        </div>
-        <Button
-          type="submit"
-          data-tour={TOUR_PARTS.go}
-          variant="platform"
-          size="xl"
-          shape="tile"
-          icon="sparkles"
-          aria-disabled={!isVideo || undefined}
-          className="shrink-0 aria-disabled:cursor-not-allowed aria-disabled:text-ink-500 aria-disabled:[--edge-face:theme(colors.ink.50)]"
-        >
-          {t('lts.manual.go')}
-        </Button>
-      </div>
-      <p id={hintId} className={cn('text-xs', wrong ? 'text-critical-ink' : 'sr-only')}>
-        {wrong ? t('clips.link.invalid') : t('clips.link.hint')}
-      </p>
-    </form>
   );
 }
 

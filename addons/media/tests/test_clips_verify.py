@@ -121,8 +121,10 @@ class StudioCopyTest(unittest.TestCase):
         self.assertEqual(self.checked(self.owned(2_777_000))[0], 'duration')
         self.assertFalse(self.log.exists())
         self.assertEqual(self.checked(self.owned(2_778_000))[0], 'file-does-not-match')
-        self.assertIn(f'the file is {COPY_BYTES} bytes and {COPY_MS} ms; YouTube said {ORIGINAL_BYTES} bytes and 2778000 ms',
-                      self.log.read_text(encoding='utf-8'))
+        said = self.log.read_text(encoding='utf-8')
+        self.assertIn(f'the file is {COPY_BYTES} bytes and {COPY_MS} ms, and is not the video', said)
+        for theirs in (str(ORIGINAL_BYTES), '2778000'):
+            self.assertNotIn(theirs, said, "this log has no age limit, and YouTube's numbers may be kept 30 days")
 
     def test_the_very_size_wins_over_a_length_that_misses_and_nothing_is_probed(self) -> None:
         owned = self.owned(2_778_000)
@@ -166,14 +168,14 @@ class FileTest(unittest.TestCase):
         file = self.video(2)
         self.assertEqual(verify.check(file, verify.Owned(size_bytes=1, duration_ms=2000), log=self.log), 'duration')
 
-    def test_another_video_is_refused_and_what_was_compared_is_written_down(self) -> None:
+    def test_another_video_is_refused_and_what_the_file_measures_is_written_down(self) -> None:
         file = self.video(2)
         with self.assertRaises(Failed) as refused:
-            verify.check(file, verify.Owned(size_bytes=1, duration_ms=9000), log=self.log)
+            verify.check(file, verify.Owned(size_bytes=1, duration_ms=987_654), log=self.log)
         self.assertEqual(refused.exception.code, 'file-does-not-match')
         said = self.log.read_text(encoding='utf-8')
-        self.assertIn('9000', said)
         self.assertIn(str(file.stat().st_size), said)
+        self.assertNotIn('987654', said)
 
     def test_a_file_that_is_no_video_is_refused_as_not_the_video(self) -> None:
         file = self.folder / 'file'

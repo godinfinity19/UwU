@@ -15,7 +15,7 @@ import { StoryReelNote } from '../publish/story-panel';
 import { takesFormat, type SetupDraft } from './setup-model';
 import { ROW, TileIcon, type Account, type AccountsState, type Change } from './setup-parts';
 
-/* ── The setup window's fourth step: the publishing (ADR-114 #8 and #9) ────── */
+/* ── Where the clips are meant to go, in the Customise window (ADR-114 #8 and #9) ── */
 
 /**
  * Where the clips are meant to go: every platform the product means to publish to, the organization's accounts

@@ -3,7 +3,6 @@ import 'server-only';
 import { z } from 'zod';
 
 import { decryptSecret, encryptSecret } from '@/lib/crypto/encryption';
-import { editorReady } from '@/lib/editor/router';
 import { dashboardUrl } from '@/lib/urls';
 
 /**
@@ -47,12 +46,12 @@ export function openPass(sealed: unknown, nowMs: number = Date.now()): ModelPass
 }
 
 /**
- * What a run of this connection is handed: the gateway on the dashboard's own address and a fresh pass. None while
- * the editor's seat is empty or this deployment has no address an engine can reach, and the run then makes its
- * clips without hook lines, as it always did.
+ * The gateway on the dashboard's own address and a fresh pass, for a run that must hear a file. Hearing uses no
+ * writer key (`words.ts`), so it needs a pass even while no writer is set. None where this deployment has no address
+ * an engine can reach.
  */
-export function modelHandoff(org: string, connection: string, nowMs: number = Date.now()): ModelHandoff | undefined {
+export function hearingHandoff(org: string, connection: string, nowMs: number = Date.now()): ModelHandoff | undefined {
   const origin = dashboardUrl();
-  if (!origin || !editorReady()) return undefined;
+  if (!origin) return undefined;
   return { url: new URL(GATEWAY_PATH, origin).toString(), pass: sealPass(org, connection, nowMs) };
 }

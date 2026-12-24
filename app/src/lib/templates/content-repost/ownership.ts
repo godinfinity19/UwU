@@ -14,7 +14,8 @@ import { judgeOwnership, type OwnedVideo, type OwnerRecord, type OwnershipRefusa
  * The person names the channel the video is on (one of the organization's connected YouTube accounts). The account
  * is reached in the caller's organization, so another organization's account is not found, and the video is read
  * with that account's own sign-in. YouTube's answer decides (`judgeOwnership`): the person's word is not asked.
- * What passes is the owner record the run keeps, which the file the owner brings is matched against.
+ * What passes is the owner record the run keeps, which the file the owner brings is matched against, and beside it the
+ * video's title and its channel's name from the same answer, so a start asks YouTube once.
  */
 
 /** What the check reads: the port. The YouTube adapters fill it; a test hands its own. */
@@ -32,8 +33,11 @@ const REFUSAL_KEYS: Readonly<Record<OwnershipRefusal, MessageKey>> = {
   live: 'clips.why.live-video',
 };
 
-/** The owner record of `videoId` on the channel of `accountId`, or what stops it, in words the person can act on. */
-export async function checkOwnership(orgId: string, accountId: string, videoId: string, reads: OwnershipReads = YOUTUBE_READS): Promise<OwnerRecord | Failure> {
+/** A video YouTube says the channel owns: the record its file is held to, its title and its channel's name. */
+export type OwnedSource = { readonly record: OwnerRecord; readonly title: string; readonly channel: string | null };
+
+/** The owner record and the names of `videoId` on the channel of `accountId`, or what stops it, in words the person can act on. */
+export async function checkOwnership(orgId: string, accountId: string, videoId: string, reads: OwnershipReads = YOUTUBE_READS): Promise<OwnedSource | Failure> {
   const account = await reads.reach(orgId, accountId);
   if (isFailure(account)) return account;
   if (account.platform !== 'youtube') return fail(REFUSAL_KEYS['no-channel']);
@@ -45,5 +49,7 @@ export async function checkOwnership(orgId: string, accountId: string, videoId: 
     return fail(platformErrorKey(video.error));
   }
   const verdict = judgeOwnership(account.externalId, video.value);
-  return verdict.ok ? verdict.record : fail(REFUSAL_KEYS[verdict.refusal]);
+  if (!verdict.ok) return fail(REFUSAL_KEYS[verdict.refusal]);
+  // a video YouTube did not return was refused just above, so the title is always there
+  return { record: verdict.record, title: video.value?.title ?? '', channel: video.value?.channelTitle ?? null };
 }

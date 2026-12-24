@@ -29,8 +29,9 @@ import { EngineWorkflows } from '../engines';
 import { useWorkflowViewer } from '../engines/use-workflow-viewer';
 
 import { CLIPS_TEMPLATE } from './clips-model';
+import { useUploads } from './upload/upload-provider';
 import { useClipsConnections } from './use-clips-connections';
-import { enabledCount, shownRows, workflowRows, type WorkflowFilter, type WorkflowRow, type WorkflowRowState } from './workflow-list';
+import { enabledCount, shownRows, workflowRows, workingCount, type WorkflowFilter, type WorkflowRow, type WorkflowRowState } from './workflow-list';
 
 /**
  * ── My workflows: the list (ADR-114, the owner's Miro board, frame 01) ──────
@@ -69,6 +70,7 @@ export function WorkflowsView() {
   const [text, setText] = useState('');
   const listId = useId();
 
+  const { uploadOf } = useUploads();
   const worksHere = clipsConnections.length > 0;
   const rows = useMemo(
     () =>
@@ -76,14 +78,15 @@ export function WorkflowsView() {
         installs: view.data.installs,
         runs: view.data.runs,
         available: new Set<TemplateId>(worksHere ? [CLIPS_TEMPLATE] : []),
+        uploadOf: (runId) => uploadOf(runId)?.state,
       }),
-    [view.data.installs, view.data.runs, worksHere],
+    [view.data.installs, view.data.runs, worksHere, uploadOf],
   );
   const nameOf = (row: WorkflowRow): string => (row.kind === 'template' ? t(`tpl.${row.id}.name`) : row.install.templateId);
   const shown = shownRows(rows, { filter, text }, nameOf);
   const open = rows.filter((row) => row.href !== null);
   const onlyOpen = open.length === 1 ? open[0] : undefined;
-  const working = view.runs.counts.queued + view.runs.counts.running;
+  const working = workingCount(view.data.runs, (runId) => uploadOf(runId)?.state);
   const connectionOf = (install: WorkflowInstall | null): EngineConnection | null =>
     install ? (view.data.connections.find((c) => c.id === install.connectionId) ?? null) : null;
 

@@ -5,6 +5,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { joinNames } from '@/lib/engines/names';
 import { duration } from '@/lib/format';
+import { useRole } from '@/lib/org/role-context';
+import { can } from '@/lib/org/types';
 import { useLocale, useT } from '@/lib/prefs';
 import type { PublishedByRun, RunPublished } from '@/lib/publishing/published';
 import { elapsedSeconds } from '@/lib/runs/processing';
@@ -20,9 +22,10 @@ import { PlatformStack } from '@/components/ui/PlatformStack';
 import { Segmented } from '@/components/ui/Segmented';
 
 import { sentWhen, videoName } from '../clips-details';
-import { libraryTabOf, newerProgress, shownStatus, type ClipsRead, type LibraryTab } from '../clips-model';
+import { libraryTabOf, mayNeedFile, newerProgress, shownStatus, statusKey, waitsForFile, type ClipsRead, type LibraryTab } from '../clips-model';
 import { useClipsSource } from '../clips-source';
 import { RunOrigin } from '../run-origin';
+import { useUploads } from '../upload/upload-provider';
 import { useFollowedRuns } from '../use-followed-runs';
 import { cardStateOf, type CardTone } from './history-model';
 
@@ -129,7 +132,14 @@ function VideoCard({ run, heard, published, onOpen }: { run: WorkflowRun; heard:
   const engine = view.data.connections.find((connection) => connection.id === run.connectionId)?.engine ?? null;
   const channel = run.request?.channel ?? null;
   const format = run.request?.format ?? 'clips';
-  const state = cardStateOf(status, published);
+  const { uploadOf, show } = useUploads();
+  const role = useRole();
+  const upload = uploadOf(run.id)?.state;
+  const current = { ...run, status, progress };
+  const word = statusKey(current, upload);
+  const state = cardStateOf(status, published, word);
+  // told from the run's own data: no row asks its server
+  const offersFile = upload === undefined && mayNeedFile(current) && can(role, 'workflows.manage');
   const [peek, setPeek] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const canPeek = status === 'succeeded' && run.request !== null && !reduce;
@@ -171,7 +181,7 @@ function VideoCard({ run, heard, published, onOpen }: { run: WorkflowRun; heard:
             ) : null}
           </div>
           {/* when it was sent, on its own: a titled video still says it, one without a title is named by it already */}
-          {run.request?.title ? (
+          {run.request?.title || run.request?.file?.name ? (
             <div className="flex shrink-0 flex-col items-end gap-0.5 text-end">
               <span className="text-xs text-ink-600">{sentWhen(t, run, locale)}</span>
               {took !== null ? (
@@ -197,7 +207,13 @@ function VideoCard({ run, heard, published, onOpen }: { run: WorkflowRun; heard:
 
         {live ? (
           <div className="max-w-xl">
-            <RunTrack status={status} picture={moment.picture} name={name} elapsed={elapsedSeconds({ ...run, status }, moment.now)} />
+            <RunTrack
+              status={status}
+              picture={moment.picture}
+              name={name}
+              elapsed={elapsedSeconds({ ...run, status }, moment.now)}
+              waitingFile={waitsForFile(current, upload)}
+            />
           </div>
         ) : null}
 
@@ -206,7 +222,18 @@ function VideoCard({ run, heard, published, onOpen }: { run: WorkflowRun; heard:
             <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[state.tone])} />
             {t(state.word)}
           </span>
-          <OpenButton status={status} stories={format === 'stories'} name={name} onOpen={onOpen} />
+          <span className="flex flex-wrap items-center justify-end gap-2">
+            {offersFile ? (
+              <Button size="sm" variant="paper" icon="upload" onClick={() => show(run.id)}>
+                {t('source.add')}
+                <span className="sr-only">
+                  {' — '}
+                  <bdi>{name}</bdi>
+                </span>
+              </Button>
+            ) : null}
+            <OpenButton status={status} stories={format === 'stories'} name={name} onOpen={onOpen} />
+          </span>
         </div>
       </div>
     </li>

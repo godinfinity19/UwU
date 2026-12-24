@@ -7,8 +7,9 @@ listed for the video (`contentDetails.duration`, whole seconds). The run's `owne
 measurements either way, not where the length was read, and the file that came in is held to them. The very size is
 the original file (`original`). A file of another size whose length is no more than 1000 ms from the record's is a
 copy of the same video, as YouTube Studio's download or a new export gives one (`duration`). Anything else is
-another video, and the run stops at `file-does-not-match`, with both sets of numbers in the run's log and never on a
-screen.
+another video, and the run stops at `file-does-not-match`. The run's log then says what the file measures and never what
+YouTube said: that log goes with its run's folder, which has no age limit, and what YouTube's API says may be kept 30
+days (its developer policies, III.E.4).
 
 The size is compared first, so the owner's very file is known without a tool reading it.
 """
@@ -91,6 +92,5 @@ def check(file: Path, owned: Owned, *, log: Path) -> Match:
         return match(owned, size, probed)
     except Failed:
         with open(log, 'a', encoding='utf-8') as out:
-            out.write(f'--- verify: the file is {size} bytes and {probed} ms; YouTube said {owned.size_bytes} bytes '
-                      f'and {owned.duration_ms} ms\n')
+            out.write(f'--- verify: the file is {size} bytes and {probed} ms, and is not the video the run was started for\n')
         raise

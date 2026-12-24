@@ -14,6 +14,8 @@ const OTHER_CHANNEL = 'UC' + 'b'.repeat(22);
 const video = (overrides: Partial<OwnedVideo> = {}): OwnedVideo => ({
   videoId: 'dQw4w9WgXcQ',
   channelId: CHANNEL,
+  channelTitle: 'The shop',
+  title: 'Episode 12: the shop',
   live: 'none',
   privacy: 'public',
   publishedAt: '2026-12-01T10:00:00.000Z',

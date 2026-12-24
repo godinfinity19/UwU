@@ -5,6 +5,7 @@ import { progressViewOf } from '@/lib/progress/model';
 import { readRunProgress } from '@/lib/progress/schema';
 import { readHooksRequest } from '@/lib/templates/content-repost/hooks';
 import { readRunRequest } from '@/lib/templates/content-repost/request';
+import { sampleOf } from '@/lib/templates/content-repost/sample';
 import {
   engineConnectionSchema,
   managedServerSchema,
@@ -51,6 +52,8 @@ const installRow = z.object({
   last_error: z.string().nullable(),
   installed_at: z.string(),
   updated_at: z.string(),
+  /** only its sample is read, and an install read without the column has none */
+  config: z.unknown().optional(),
 });
 
 const runRow = z.object({
@@ -118,18 +121,23 @@ export const mapConnection = mapWith(
 
 export const mapInstall = mapWith(
   installRow,
-  (r) => ({
-    id: r.id,
-    orgId: r.org_id,
-    connectionId: r.connection_id,
-    templateId: r.template_id,
-    templateVersion: r.template_version,
-    engineWorkflowId: r.engine_workflow_id,
-    status: r.status,
-    lastError: r.last_error,
-    installedAt: r.installed_at,
-    updatedAt: r.updated_at,
-  }),
+  (r) => {
+    // a sample that cannot be read never costs the page its install: the install is then one without a sample
+    const sample = sampleOf(r.config);
+    return {
+      id: r.id,
+      orgId: r.org_id,
+      connectionId: r.connection_id,
+      templateId: r.template_id,
+      templateVersion: r.template_version,
+      engineWorkflowId: r.engine_workflow_id,
+      status: r.status,
+      lastError: r.last_error,
+      installedAt: r.installed_at,
+      updatedAt: r.updated_at,
+      ...(sample ? { sample } : {}),
+    };
+  },
   workflowInstallSchema satisfies z.ZodType<WorkflowInstall>,
 );
 
