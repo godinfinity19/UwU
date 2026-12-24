@@ -22,8 +22,8 @@ use uwu_ops::{
     AllocationId, Answer, At, Authorities, Authority, AuthorityMoved, CommandKind, Config, DatabaseCode, Desired,
     DesiredState, Desires, DoorClock, Event, Export, Fact, FakeProvider, Faults, Generation, Handover, Handovers,
     Holder, HostSeen, Intent, Journal, JournalFault, Log, Lookup, ManualClock, MemoryJournal, OnController, OnJournal,
-    Program, Provider, Rebuild, Rebuilds, ReportWritten, Reservation, Settle, Skew, Snapshot, Stage, Ticket,
-    Unanswered, Unreachable,
+    Program, Provider, Rebuild, Rebuilds, ReleaseConfig, ReportWritten, Reservation, Settle, Skew, Snapshot, Stage,
+    Ticket, Unanswered, Unreachable,
 };
 
 const START_MS: u64 = 1_797_825_579_000;
@@ -103,6 +103,70 @@ impl Host {
     fn load(&self) -> Result<Config, &'static str> {
         Config::load(|name| self.variables.get(name).cloned()).map_err(|refused| refused.what)
     }
+
+    /// A host as the one-shot that issues a release should find it: no key for commands, one for releases, and the
+    /// stack document of the server it is for.
+    fn issuing() -> Host {
+        Host::new()
+            .unset("UWU_OPS_DOOR")
+            .unset("UWU_OPS_NAME")
+            .without_secret("command-key")
+            .secret("release-key", format!("{SEED_HEX}\n").as_bytes(), 0o400)
+            .secret("stack", STACK.as_bytes(), 0o400)
+    }
+
+    fn load_release(&self) -> Result<ReleaseConfig, &'static str> {
+        ReleaseConfig::load(|name| self.variables.get(name).cloned()).map_err(|refused| refused.what)
+    }
+}
+
+const STACK: &str = "uwu-stack 1\n";
+
+#[test]
+fn issues_with_the_journal_a_release_key_and_a_stack_it_is_handed_and_no_command_key() {
+    let config = Host::issuing()
+        .load_release()
+        .unwrap_or_else(|what| panic!("refused {what}"));
+    assert_eq!(config.key.public_base64url(), PUBLIC);
+    assert_eq!(config.stack, STACK.as_bytes());
+    assert_eq!(config.journal, "host=db.example.com dbname=postgres user=uwu_ops");
+    assert!(config.journal_root.is_some() && config.journal_password.is_some());
+}
+
+#[test]
+fn issues_nothing_without_its_key_its_stack_or_its_way_to_the_journal() {
+    for name in ["release-key", "stack", "journal-password"] {
+        let host = Host::issuing().without_secret(name);
+        assert_eq!(host.load_release().err(), Some(name));
+    }
+    let host = Host::issuing().unset("UWU_OPS_JOURNAL");
+    assert_eq!(host.load_release().err(), Some("UWU_OPS_JOURNAL"));
+    let host = Host::issuing().secret("release-key", SEED_HEX.as_bytes(), 0o444);
+    assert_eq!(host.load_release().err(), Some("release-key"));
+    let host = Host::issuing().secret("release-key", &SEED_HEX.as_bytes()[1..], 0o400);
+    assert_eq!(host.load_release().err(), Some("release-key"));
+    let host = Host::issuing().secret("stack", &[b's'; 4_097], 0o400);
+    assert_eq!(host.load_release().err(), Some("stack"));
+}
+
+/// Beside the command key, which only the runner is handed: whoever holds one of the two never holds the other.
+#[test]
+fn its_one_shot_is_handed_the_release_key_and_the_stack_of_the_server_it_is_named_for() {
+    let unit = Path::new(env!("CARGO_MANIFEST_DIR")).join("deploy/uwu-release@.service");
+    let unit = fs::read_to_string(unit).unwrap_or_else(|e| panic!("{e}"));
+    let handed: Vec<&str> = unit
+        .lines()
+        .filter(|line| line.starts_with("LoadCredential") || line.starts_with("ExecStart="))
+        .collect();
+    assert_eq!(
+        handed,
+        [
+            "ExecStart=/usr/local/bin/uwu-ops release %i",
+            "LoadCredential=stack:/etc/uwu-ops/stacks/%i",
+            "LoadCredentialEncrypted=release-key",
+            "LoadCredentialEncrypted=journal-password",
+        ]
+    );
 }
 
 #[test]

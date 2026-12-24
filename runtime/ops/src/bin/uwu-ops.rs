@@ -4,7 +4,10 @@
 //! uwu-ops run                 steps every allocation the product wants something of, every server whose handover
 //!                             waits on the product's report, and every server that waits for its reinstall, until
 //!                             it is stopped
-//! uwu-ops public-key <file>   prints the public half of the command key in <file>, for the Worker's OPS_COMMAND_KEY
+//! uwu-ops release <server>    issues one release for a managed server: the stack document it is handed, signed with
+//!                             the release key it is handed (`deploy/uwu-release@.service`)
+//! uwu-ops public-key <file>   prints the public half of the key in <file>, for the Worker: the command key's is its
+//!                             OPS_COMMAND_KEY, the release key's its OPS_RELEASE_KEY
 //! ```
 //!
 //! `run` reads its settings and secrets (`Config::load`), makes its first connection to the journal, then turns until
@@ -12,7 +15,9 @@
 //! by itself. It writes one JSON line to standard output for each thing it does, and exits with sysexits' codes: 64
 //! for a command line it does not know, 70 for a pace of its own build it refuses and 78 for a setting, a secret or a
 //! journal that refused it, which a person must look at; 69 for a journal that did not answer and 74 for a line it
-//! could not write, after which its service manager starts it again (`deploy/uwu-ops.service`).
+//! could not write, after which its service manager starts it again (`deploy/uwu-ops.service`). `release` writes one
+//! line and exits with the same codes, 65 for a stack or a server's id no host would take, and 75 when the journal takes
+//! no release for the server now.
 
 use std::ffi::OsStr;
 use std::io::{self, Stdout, Write};
@@ -22,14 +27,17 @@ use std::thread;
 use std::time::Duration;
 
 use uwu_ops::{
-    read_command_key, At, Authorities, CommandProvider, Config, Desires, Handovers, Holder, Journal, JournalFault, Log,
-    OnController, PostgresJournal, Program, Rebuilds,
+    issue, read_command_key, AllocationId, At, Authorities, CommandProvider, Config, Desires, Handovers, Holder,
+    Journal, JournalFault, Log, NotIssued, OnController, Order, PostgresJournal, Program, Rebuilds, ReleaseConfig,
+    ReleaseKey, ReleaseReserved, Releases,
 };
 
 const USAGE: u8 = 64;
+const DATA: u8 = 65;
 const UNAVAILABLE: u8 = 69;
 const SOFTWARE: u8 = 70;
 const IO_ERROR: u8 = 74;
+const NOT_NOW: u8 = 75;
 const CONFIG: u8 = 78;
 
 fn main() -> ExitCode {
@@ -37,17 +45,21 @@ fn main() -> ExitCode {
     let (command, file, rest) = (arguments.next(), arguments.next(), arguments.next());
     match (command.as_deref().and_then(OsStr::to_str), file, rest) {
         (Some("run"), None, None) => run(),
+        (Some("release"), Some(server), None) => release(AllocationId(server.to_string_lossy().into_owned())),
         (Some("public-key"), Some(file), None) => public_key(Path::new(&file)),
         _ => {
             // nothing is left to say when standard error is closed
-            let _ = writeln!(io::stderr(), "usage: uwu-ops run | uwu-ops public-key <file>");
+            let _ = writeln!(
+                io::stderr(),
+                "usage: uwu-ops run | uwu-ops release <server> | uwu-ops public-key <file>"
+            );
             ExitCode::from(USAGE)
         }
     }
 }
 
-/// The public half of the key in `file`, as the Worker's `OPS_COMMAND_KEY` holds it. The file passes the rules the
-/// key `run` is handed passes, so the half of a key others could read is never shown.
+/// The public half of the key in `file`, as the Worker holds it: the command key and the release key are in one form. The
+/// file passes the rules a key handed to `run` or `release` passes, so the half of a key others could read is never shown.
 fn public_key(file: &Path) -> ExitCode {
     match read_command_key(file) {
         Ok(key) => match writeln!(io::stdout(), "{}", key.public_base64url()) {
@@ -112,6 +124,75 @@ fn serve<S: Journal + Desires + Authorities + Handovers + Rebuilds>(
             Ok(wait) => thread::sleep(Duration::from_millis(wait)),
             Err(_) => return ExitCode::from(IO_ERROR),
         }
+    }
+}
+
+fn release(server: AllocationId) -> ExitCode {
+    let mut log = Log::new(io::stdout());
+    let config = match ReleaseConfig::load(|name| std::env::var_os(name)) {
+        Ok(config) => config,
+        Err(refused) => {
+            return told(
+                log.refused(At::<OnController>::now(), refused.what, refused.why),
+                CONFIG,
+            )
+        }
+    };
+    let ReleaseConfig {
+        journal,
+        journal_root,
+        journal_password,
+        key,
+        stack,
+    } = config;
+    match journal_root {
+        Some(root) => match PostgresJournal::connect_verified(&journal, journal_password, &root) {
+            Ok(store) => issue_for(&server, &stack, store, key, log),
+            Err(fault) => journal_refused(log, fault),
+        },
+        None => match PostgresJournal::connect_local(&journal, journal_password) {
+            Ok(store) => issue_for(&server, &stack, store, key, log),
+            Err(fault) => journal_refused(log, fault),
+        },
+    }
+}
+
+/// One release for `server`, under the generation the journal holds for it now.
+fn issue_for<S: Authorities + Releases>(
+    server: &AllocationId,
+    stack: &[u8],
+    mut store: S,
+    mut key: ReleaseKey,
+    mut log: Log<Stdout>,
+) -> ExitCode {
+    let now = At::<OnController>::now();
+    let issued = match store.authority(server) {
+        Ok(Some(authority)) => {
+            let order = Order {
+                allocation: server,
+                generation: authority.generation,
+                stack,
+            };
+            issue(&order, now, &mut store, &mut key)
+        }
+        Ok(None) => Err(NotIssued::NotTaken(ReleaseReserved::Unadopted)),
+        Err(fault) => Err(NotIssued::Journal(fault)),
+    };
+    match issued {
+        Ok(sequence) => match log.release_issued(now, server, sequence) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::from(IO_ERROR),
+        },
+        Err(why) => told(log.release_refused(now, server, why), code_of(why)),
+    }
+}
+
+fn code_of(why: NotIssued) -> u8 {
+    match why {
+        NotIssued::NotAStack | NotIssued::NotAServer => DATA,
+        NotIssued::Journal(JournalFault::Unavailable(_)) => UNAVAILABLE,
+        NotIssued::Journal(JournalFault::Refused(_)) => CONFIG,
+        NotIssued::NotTaken(_) | NotIssued::NotKept(_) | NotIssued::Unsigned => NOT_NOW,
     }
 }
 

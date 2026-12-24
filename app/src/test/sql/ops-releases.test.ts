@@ -108,6 +108,20 @@ describe('a release’s number', () => {
     expect(await reserve(server)).toEqual({ verdict: 'reserved', sequence: 2 })
   })
 
+  it('comes with the last its host said is healthy under this generation, the one to go back to', async () => {
+    const server = await newServer()
+    const healthy = async (generation = 1): Promise<number | null | undefined> =>
+      (await ops(() => db.query<{ healthy: number | null }>(`select healthy from public.ops_release_reserve($1, $2)`, [server, generation]))).rows[0]?.healthy
+    const key = await letIn(server)
+    expect(await healthy()).toBeNull()
+    const first = await issueRelease(db, server)
+    await report(key, first, 'healthy')
+    await report(key, await issueRelease(db, server), 'rolled_back')
+    await issueRelease(db, server)
+    expect(await healthy()).toBe(first)
+    expect(await healthy(await retire(db, server))).toBeNull()
+  })
+
   it('is given under the server’s present generation only, while the company runs it', async () => {
     const server = await newServer()
     const generation = await retire(db, server)

@@ -26,6 +26,8 @@ mod fake;
 mod handover;
 #[cfg(feature = "command")]
 mod http_date;
+#[cfg(feature = "command")]
+mod issue;
 mod journal;
 mod memory;
 mod password;
@@ -36,6 +38,9 @@ mod postgres;
 mod program;
 mod provider;
 mod reconcile;
+#[cfg(feature = "command")]
+mod release_key;
+mod releases;
 mod restore;
 mod rounds;
 mod runner;
@@ -47,6 +52,8 @@ pub use clock::{At, OnController, OnJournal};
 pub use command::{CommandProvider, Skew};
 pub use fake::{FakeProvider, Faults, SplitMix64};
 pub use handover::{conduct, next, Awaited, Conducted, Conductor, HandoverStep, HandoverTick, Next, Waiting};
+#[cfg(feature = "command")]
+pub use issue::{issue, NotIssued, Order, Signer, Unsigned};
 pub use journal::{
     Authorities, AuthorityMoved, DatabaseCode, DesireWritten, Desires, Handover, Handovers, Holder, HostSeen, Journal,
     JournalFault, OpenIntent, Rebuild, Rebuilds, ReportWritten, Reports, Reservation, Settle, Snapshot, Ticket,
@@ -58,9 +65,12 @@ pub use plan::{plan, Decision, Policy, ReviewReason};
 #[cfg(feature = "postgres")]
 pub use postgres::PostgresJournal;
 #[cfg(feature = "command")]
-pub use program::{read_command_key, Config, ConfigRefused, DoorClock, Log, Program};
+pub use program::{read_command_key, Config, ConfigRefused, DoorClock, Log, Program, ReleaseConfig};
 pub use provider::{Answer, Lookup, Provider, ProviderRef, Unreachable};
 pub use reconcile::{reconcile, Controller, Step, Written};
+#[cfg(feature = "command")]
+pub use release_key::ReleaseKey;
+pub use releases::{ReleaseEnded, ReleaseKept, ReleaseReserved, Releases, SignedRelease};
 pub use restore::{restore, RestoreStep, RestoreTick, Restorer, Returning};
 pub use rounds::Round;
 pub use runner::{BadPace, Pace, Runner, Stepped, Stop, Tick};

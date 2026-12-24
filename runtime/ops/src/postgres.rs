@@ -4,6 +4,7 @@
 //! once the machine allows the move, with what the product reported of its part of a handover (migration `0042`,
 //! ADR-198), which that role only reads too. A server's reinstall is reserved, and its moves on either side of it held,
 //! by migration `0048` (ADR-209), and what was seen of the host it installed is answered by `0050` (ADR-220) in a word.
+//! What a server is to run is numbered and kept through the doors of `0053`.
 //!
 //! The port stays synchronous, since the controller takes one step at a time: the journal owns a runtime for its one
 //! connection and blocks on each call, so it answers a caller on an async runtime's thread with a refusal instead.
@@ -20,6 +21,8 @@
 //! it through a Unix socket only, the one way without TLS. Either takes the role's password apart from the settings
 //! (`JournalPassword`), and refuses settings that carry one: the settings name where and who, and may be written in
 //! a unit file, an environment or a log, where a secret must never be.
+
+mod releases;
 
 use std::fmt;
 use std::future::Future;

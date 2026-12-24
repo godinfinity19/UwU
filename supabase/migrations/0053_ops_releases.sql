@@ -93,10 +93,12 @@ $$;
 
 -- ── Rust Ops issues it ───────────────────────────────────────────────────────────
 
--- A server's next number, under the generation the caller saw: `reserved` with it, or none and why: `stale` (the
--- generation moved), `held` (the server is its customer's, or on its way there or back) or `unadopted`.
+-- A server's next number, under the generation the caller saw: `reserved` with it, and with the number its host goes
+-- back to if this one does not take, the last it said is healthy under this generation, when there is one. Or no number
+-- and why: `stale` (the generation moved), `held` (the server is its customer's, or on its way there or back) or
+-- `unadopted`.
 create or replace function public.ops_release_reserve(p_server uuid, p_generation bigint)
-returns table (verdict text, sequence bigint)
+returns table (verdict text, sequence bigint, healthy bigint)
 language plpgsql
 security definer
 set search_path = ''
@@ -106,27 +108,31 @@ declare
   v_generation  bigint;
   v_stage       text;
   v_sequence    bigint;
+  v_healthy     bigint;
 begin
   -- The allocation row first, as every door of the journal: two signers wait for each other here, and the second reads
   -- the number the first was given.
   select a.org_id, a.generation, a.stage into v_org, v_generation, v_stage
     from public.ops_allocations a where a.server_id = p_server for no key update;
   if not found then
-    return query select 'unadopted'::text, null::bigint;
+    return query select 'unadopted'::text, null::bigint, null::bigint;
     return;
   end if;
   if p_generation is distinct from v_generation then
-    return query select 'stale'::text, null::bigint;
+    return query select 'stale'::text, null::bigint, null::bigint;
     return;
   end if;
   if not public.ops_takes_releases(v_stage) then
-    return query select 'held'::text, null::bigint;
+    return query select 'held'::text, null::bigint, null::bigint;
     return;
   end if;
-  select coalesce(max(r.sequence), 0) + 1 into v_sequence from public.ops_releases r where r.server_id = p_server;
+  select coalesce(max(r.sequence), 0) + 1,
+         max(r.sequence) filter (where r.generation = v_generation and r.ended = 'healthy')
+    into v_sequence, v_healthy
+    from public.ops_releases r where r.server_id = p_server;
   insert into public.ops_releases (server_id, org_id, sequence, generation)
   values (p_server, v_org, v_sequence, v_generation);
-  return query select 'reserved'::text, v_sequence;
+  return query select 'reserved'::text, v_sequence, v_healthy;
 end
 $$;
 

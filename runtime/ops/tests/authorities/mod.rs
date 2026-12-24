@@ -11,7 +11,7 @@
 use uwu_ops::{
     AllocationId, Authorities, Authority, AuthorityMoved, CommandKind, Cursor, Event, Export, Fact, Generation,
     Handover, Handovers, Holder, HostSeen, HostSignal, Intent, Journal, OnJournal, Outcome, Pending, ProviderRef,
-    Rebuild, Rebuilds, Refusal, ReportWritten, Reports, Reservation, Settle, Stage, Ticket,
+    Rebuild, Rebuilds, Refusal, Releases, ReportWritten, Reports, Reservation, Settle, Stage, Ticket,
 };
 
 use crate::persons::Persons;
@@ -19,7 +19,7 @@ use crate::persons::Persons;
 /// A journal that keeps who holds each server, the door that adopts one, and the product's doors that report a fact and
 /// let a host in.
 pub trait AuthoritiesBench {
-    type Store: Persons + Journal + Reports + Handovers + Rebuilds;
+    type Store: Persons + Journal + Reports + Handovers + Rebuilds + Releases;
     fn store(&mut self) -> &mut Self::Store;
     /// A new allocation in the journal: managed, at generation 1 and revision 0.
     fn adopt(&mut self) -> AllocationId;
