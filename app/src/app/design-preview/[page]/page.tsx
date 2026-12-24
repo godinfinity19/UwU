@@ -95,7 +95,8 @@ function lastScreenAt(last: Last): { run: WorkflowRun; uploads: UploadsInitial }
  *     `&country=DE` shows it to a person in one of the automatic way's countries (ADR-173);
  *     `&field=idle|looking|found|refused|nochannel|sample` opens its one field in that state, `&field=already` holds a
  *     video that already has a run, so "Process video" asks first, and
- *     `&last=uploading|stopped|needsfile|unreachable|processing|sample` the last screen of a run made from a file
+ *     `&last=uploading|stopped|needsfile|unreachable|processing|sample` the last screen of a run made from a file;
+ *     `&tour=first` lets the tour open by itself, as on a first visit
  *   /design-preview/platform — the platform page, as a platform administrator sees it
  *
  * `role` shows what a less privileged member sees — controls their role may not
@@ -103,7 +104,7 @@ function lastScreenAt(last: Last): { run: WorkflowRun; uploads: UploadsInitial }
  */
 export default async function DesignPreviewPage(props: {
   params: Promise<{ page: string }>;
-  searchParams: Promise<{ state?: string; locale?: string; role?: string; country?: string; trial?: string; field?: string; last?: string }>;
+  searchParams: Promise<{ state?: string; locale?: string; role?: string; country?: string; trial?: string; field?: string; last?: string; tour?: string }>;
 }) {
   const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   if (!isDesignPreviewEnabled() || !isPreviewPage(params.page)) notFound();
@@ -143,7 +144,7 @@ export default async function DesignPreviewPage(props: {
         {params.page === 'platform' ? (
           <PlatformView copy={platformCopy(locale)} />
         ) : (
-          <PreviewPageBody page={params.page} empty={searchParams.state === 'empty'} inside={inside} field={field} trial={trial} />
+          <PreviewPageBody page={params.page} empty={searchParams.state === 'empty'} inside={inside} field={field} trial={trial} firstVisit={searchParams.tour === 'first'} />
         )}
       </DashboardShell>
     </PrefsProvider>

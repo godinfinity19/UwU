@@ -25,6 +25,9 @@ export function useTakenOver(): boolean {
  * or changes afterwards, so the link breaks: a window with no name, a list that never says which option is active
  * (W-148). So once the page is taken over the id changes, and React writes the new one on every element that carries
  * it, whatever the server had said. The server's page is exactly `useId`'s.
+ *
+ * What looks such an element up in the document as the page opens waits for `useTakenOver()`: in the render that brings
+ * the second id, the page still holds the first.
  */
 export function useSteadyId(): string {
   const id = useId();
