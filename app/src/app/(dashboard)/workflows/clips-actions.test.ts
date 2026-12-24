@@ -861,6 +861,58 @@ describe('startFromVideo', () => {
       expect(await startWith()).toEqual({ ok: false, key: 'err.unexpected' });
       expectNothingStarted();
     });
+
+    describe('once the person has said to start it anyway', () => {
+      const anyway = (choices: Row = {}) => startWith({ ...choices, evenIfRunning: true });
+
+      beforeEach(() => {
+        state.db.tables.workflow_runs = [run({ status: 'running', request: askedFor() })];
+        state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'running' })));
+      });
+
+      it('starts the second run as any other, clips or stories, and keeps nothing of the word itself', async () => {
+        const res = await anyway();
+        expect(state.engine.askToStart.mock.calls.map((call) => call.slice(1, 3))).toEqual([[VIDEO, { quality: 'fhd', count: 2 }]]);
+        expect(keptRun()).toMatchObject({ org_id: ORG, engine_run_id: '43', request: { videoId: VIDEO, title: TITLE } });
+        expect(res).toEqual({ ok: true, value: { runId: keptRun().id } });
+        expect(state.db.tables.workflow_runs).toHaveLength(2);
+        expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }]);
+        expect(JSON.stringify(state.db.queries)).not.toContain('evenIfRunning');
+        expectEveryQueryScoped();
+
+        state.engine.askToStart.mockResolvedValue(answer({ runId: '44' }));
+        expect((await anyway({ format: 'stories', style: 'passage', count: 9 })).ok).toBe(true);
+        expect(state.engine.askToStart.mock.calls[1]?.[2]).toMatchObject({ format: 'stories', count: 9 });
+      });
+
+      it('starts it where the engine could not have said whether the first still works', async () => {
+        state.engine.askAboutRun.mockResolvedValue(refusal({ kind: 'unreachable', detail: 'fetch failed' }));
+        expect((await anyway()).ok).toBe(true);
+      });
+
+      it('takes nothing but the boolean for that word', async () => {
+        for (const word of [false, 'true', 'yes', 1, {}, [true], null, undefined]) {
+          expect(await startWith({ evenIfRunning: word }), JSON.stringify(word)).toEqual({ ok: false, key: 'clips.err.alreadyRunning' });
+        }
+        expectNothingStarted();
+      });
+
+      it('still holds the start to every other check', async () => {
+        state.role = 'viewer';
+        expect(await anyway()).toEqual({ ok: false, key: 'err.forbidden' });
+        state.role = 'member';
+        state.engine.hasRunWorkflow.mockResolvedValueOnce({ ok: true, value: false });
+        expect(await anyway()).toEqual({ ok: false, key: 'clips.err.notInstalled' });
+        state.ownedVideo.mockResolvedValueOnce({ ok: true, value: owned({ channelId: SECOND_CHANNEL }) });
+        expect(await anyway()).toEqual({ ok: false, key: 'clips.err.notOnChannel' });
+        const another = { name: 'holiday.mp4', sizeBytes: 5, durationMs: 60_000 };
+        expect(await startFromVideo(INSTALL, brought(another), { ...CHOICES, evenIfRunning: true })).toEqual({ ok: false, key: 'clips.err.fileMismatch' });
+        expect(await startFromVideo(INSTALL, { from: 'sample' }, { ...CHOICES, evenIfRunning: true })).toEqual({ ok: false, key: 'lts.sample.gone' });
+        state.db.tables.workflow_installs = [install({ status: 'removed', config: {} })];
+        expect(await anyway()).toEqual({ ok: false, key: 'clips.err.notSetUp' });
+        expectNothingStarted();
+      });
+    });
   });
 
   it('keeps the run under the engine’s id for it, as running, and queues its job to keep the clips as drafts (ADR-143)', async () => {
