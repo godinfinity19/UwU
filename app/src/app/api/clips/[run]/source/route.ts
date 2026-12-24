@@ -1,8 +1,10 @@
 import { isFailure, type Failure } from '@/lib/action-result'
 import type { EngineError } from '@/lib/engines/port'
+import { publishLive } from '@/lib/live/publish'
 import { readCappedBytes } from '@/lib/net/capped-body'
 import { reportServerTrouble } from '@/lib/observability/server'
-import { readRunRequest } from '@/lib/templates/content-repost/request'
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request'
 import { askAboutSource, sendStretch } from '@/lib/templates/content-repost/source-door'
 import { isStretchOf, STRETCH_MAX_BYTES, type SourceReceived } from '@/lib/templates/content-repost/source-file'
 
@@ -16,6 +18,8 @@ import { isEnded } from '@/app/(dashboard)/workflows/clips-model'
  * runs, and only a run of their organisation whose video YouTube said the chosen channel owns (`request.owner`),
  * while it works. A stretch is read whole (8 MiB at most) and handed to the engine's door as its bytes; nothing the
  * engine said is passed on but the numbers. Each stretch is paced on its own (`pacedUpload`), not as an engine call.
+ * A run started on a file takes only an upload of its size, and none where the server holds the video already; once
+ * the engine says the file is whole, the run's request says so too (`fileWhole`).
  */
 export const dynamic = 'force-dynamic'
 
@@ -53,16 +57,50 @@ function tellRefused(error: EngineError, line: string): void {
   reportServerTrouble('source.stretch', line, status === '507' ? 'warning' : 'error', status ? { kind: error.kind, status } : { kind: error.kind })
 }
 
+/** A run that waits for a file: its door, the engine's id for it, and its own row as it was asked. */
+type OpenRun = {
+  readonly opened: Opened
+  readonly runId: string
+  readonly orgId: string
+  readonly rowId: string
+  readonly request: RunRequest
+}
+
 /** The run's door, for a run of the caller's organisation that waits for its owner's file; or the status that refuses. */
-async function openRun(runParam: string): Promise<{ readonly opened: Opened; readonly runId: string } | number> {
+async function openRun(runParam: string): Promise<OpenRun | number> {
   const s = await session('workflows.manage')
   if (isFailure(s)) return refusedWith(s)
   const run = await findClipsRun(s, runParam)
   if (isFailure(run)) return refusedWith(run)
-  if (!readRunRequest(run.request)?.owner) return 404
+  const request = readRunRequest(run.request)
+  if (!request?.owner) return 404
   if (isEnded(run.status)) return 409
   const opened = await openDoor(s, run.connection_id, pacedUpload)
-  return isFailure(opened) ? refusedWith(opened) : { opened, runId: run.engine_run_id }
+  return isFailure(opened) ? refusedWith(opened) : { opened, runId: run.engine_run_id, orgId: s.orgId, rowId: run.id, request }
+}
+
+/**
+ * Keep with the run that the engine holds its whole file, the first time it says so, and tell the pages. A write that
+ * fails is logged and told and changes no answer: the file is in, and the next question tries again. Only while the run
+ * still keeps its owner record: a Disconnect may have forgotten it since this request read the run
+ * (`publishing/accounts.ts`), and what was forgotten is not written back.
+ */
+async function keepWhole(run: OpenRun, received: SourceReceived): Promise<void> {
+  if (!received.complete || run.request.fileWhole) return
+  const db = createSupabaseAdminClient()
+  const { error } = await db
+    .from('workflow_runs')
+    .update({ request: { ...run.request, fileWhole: true } })
+    .eq('org_id', run.orgId)
+    .eq('id', run.rowId)
+    .not('request->>owner', 'is', null)
+  if (error) {
+    const line = `[source] run ${run.runId}: the file is whole but the run could not keep it (${error.code ?? ''} ${error.message})`
+    console.error(line)
+    reportServerTrouble('source.whole', line, 'error')
+    return
+  }
+  await publishLive(run.orgId, 'runs')
 }
 
 /** The stretch a request names: one offset and one size, each a whole number, and nothing else in its query. */
@@ -84,6 +122,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ run
 
   const reached = await openRun((await params).run)
   if (typeof reached === 'number') return answer(reached)
+  // no upload where the server holds the video already, and none of another size than the file the run was started on
+  const { ready, file } = reached.request
+  if (ready || (file && stretch.total !== file.sizeBytes)) return answer(400)
   const bytes = await readCappedBytes(request, STRETCH_MAX_BYTES)
   if (!bytes || bytes.byteLength !== Number(length)) return answer(400)
 
@@ -92,6 +133,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ run
     tellRefused(sent.error, `[source] run ${reached.runId}: a stretch at ${stretch.offset} of ${stretch.total} was refused (${sent.error.kind})`)
     return answer(engineRefusal(sent.error))
   }
+  await keepWhole(reached, sent.value)
   return answer(200, sent.value)
 }
 
@@ -99,9 +141,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ run
   const reached = await openRun((await params).run)
   if (typeof reached === 'number') return answer(reached)
   const asked = await askAboutSource(reached.opened.door, reached.runId)
-  if (asked.ok) return answer(200, asked.value)
-  // the media service knows no file for a run that has sent none yet
-  if (asked.error.kind === 'rejected' && asked.error.status === 404) {
+  if (asked.ok) {
+    await keepWhole(reached, asked.value)
+    return answer(200, asked.value)
+  }
+  // the media service knows no file for a run that has sent none yet, and says so in its own word: a workflow switched
+  // off answers 404 too, and that says nothing of the file
+  if (asked.error.kind === 'rejected' && asked.error.status === 404 && asked.error.detail.includes('not-found')) {
     const none: Omit<SourceReceived, 'total'> & { readonly total: null } = { received: 0, total: null, complete: false }
     return answer(200, none)
   }

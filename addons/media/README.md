@@ -37,7 +37,11 @@ ends. Since 0.14.0 (ADR-173) a clips run whose input says `"source": "owner-file
 (`/v1/intake/<id>`): it plans `receive` and `hear` in place of `fetch-info`, lends its sound as `hear-<n>.mp3`, takes back
 what each chunk was heard as (`POST /v1/runs/<id>/hand/heard-<n>`, a JSON object), and cuts its sections from the file;
 YouTube is never asked anything. A section YouTube refused at fetch is asked for once more, alone, 30 s after the others, and ffmpeg's own line
-is kept in its log (`-loglevel error`).
+is kept in its log (`-loglevel error`). Since 0.16.0 such a run may name a sample kept on the server as its file (`ready`,
+below), a stretch sent again after a fault of the disk is written over itself, a restart removes the whole files of the runs
+it cut short, and `pick` (of an owner's file) and `store` wait twice as long to be asked for. Since the same version a
+video without a presenter (a table seen from above, a screen, hands at work) is made into clips, framed on its scene;
+until then every clip of it was dropped (`no-presenter`), and the run with them (ADR-212, below).
 
 ## What is here
 
@@ -46,7 +50,7 @@ is kept in its log (`-loglevel error`).
 | `uwu_media/progress.py` | A run's stages and the reports about them: the producer's half of the progress contract |
 | `uwu_media/runs.py` | Taking runs and working them, one at a time; ending a run that a restart cut short; keeping the folders of the newest ended runs |
 | `uwu_media/reporting.py` | Where events go: a log in the run's folder, and signed to the control plane, newest first |
-| `uwu_media/steps.py` | A stepped run's gates: each stage asked for once, in its plan's order. A gate waits ten minutes at most, or, for `receive` while its owner's file is still coming in, as long as that file may take |
+| `uwu_media/steps.py` | A stepped run's gates: each stage asked for once, in its plan's order. A gate waits ten minutes, twice that before the two stages a model is asked something for, or, for `receive` while its owner's file is still coming in, as long as that file may take |
 | `uwu_media/engine.py` · `token.py` | Waking the waiting workflow, at a stage's own wait or the run's, on the engine's own address only, with a token that expires |
 | `uwu_media/api.py` | The addresses the engine may call, listed at its top |
 | `uwu_media/kinds/` | The kinds of run: `check` (the server check), `clips` (a link in, clips or stories out) and `hooks` (a clips or stories run's clips with their lines burned in) |
@@ -55,6 +59,16 @@ is kept in its log (`-loglevel error`).
 | `stages.json` | The names a stage may have, per kind: the list this service and the control plane both read |
 | `Dockerfile`, `compose.yaml` | The image and how it sits beside an engine |
 | `install/` | The operator's interim install and run tools (ISSUES `INF-13`) |
+
+## Where a clip's picture is cropped
+
+`framing.py` looks for a face in two small frames a second. A face in at least half of them is a presenter, and the clip is
+cropped 9:16 around it, as always. When there is none, the clip is framed on its scene: the narrowest run of the picture's
+columns that holds 90% of its detail, with a margin of 3% of the width on each side. A scene no wider than 9:16 fills the
+clip. A wider one takes the `panel` layout: that part whole, as wide as the clip, over a soft and slightly darker copy of
+the same picture. It starts under the platforms' own top bar, and a short one ends where the captions begin. A clip framed
+on its scene lends its workflow's painter no frame, so no thumbnail is painted for it and its poster stands. The run's
+`clips.json` says which it was (`frame`: `scene`, `stationary` or `moving`).
 
 ## The contract
 
@@ -65,7 +79,9 @@ POST /v1/runs   { "kind": "check", "run": { "id", "workflowId", "workflowName", 
                 { "kind": "clips", ..., "input": { "link": "<a YouTube link>", "count": 1-5, "quality": "max" | "fast" | "fhd",
                                                    "seconds": 30-240 }, "stepped": true }
                 { "kind": "hooks", ..., "input": { "of": "<an ended stories run's id>", "lines": [{ "n": 1-9, "hook": "…", "destination": "…" }] } }
+                { "kind": "clips", ..., "input": { "source": "owner-file", "ready": "<a video's id>", ... }, "stepped": true }
   202  { "runId", "status", "stages": ["tools", ...] }      the same run id again answers 200 and starts nothing
+  410  { "error": "no-sample" }                             the ready sample a start names is not kept here: nothing is started
 POST /v1/runs/<id>/steps/<stage>  { "resumeUrl", "try": 1-6, "last": true | false }
                                                             a stepped run's next stage, asked for: 202 { "runId", "step", "status" },
                                                             200 when that try was asked for before (n8n's retries start nothing twice)
@@ -99,8 +115,11 @@ workflow, `n8n-workflow.json`), never here.
 A stage is asked for once, and only next: one asked before it is due is refused `out-of-order` (409), one of
 another kind's plan `unknown-step` (400), and one of a run that has ended, or of a run not opened `stepped`, `ended`
 and `not-stepped` (409). A gate waits ten minutes (600 s, `GATE_SECONDS`) for its stage: a run whose workflow stopped
-asking, or was let go, fails there as `<stage>: abandoned`. The one longer wait is for an owner's file (below). A stepped
-run keeps its turn while it waits at a gate, so runs are still worked one at a time and whole.
+asking, or was let go, fails there as `<stage>: abandoned`. Two stages wait two gates, 1200 s (since 0.16.0, `LONG_GATES`),
+since their workflow asks a model for something first: the `pick` of an owner's file, whose chunks are heard before it
+(1,004 s when every request takes its whole limit), and every `store`, before which the thumbnails are designed and painted
+(724 s). The one longer wait is for an owner's file (below). A stepped run keeps its turn while it waits at a gate, so runs
+are still worked one at a time and whole.
 
 **Waiting for an owner's file (since 0.15.0).** The workflow of an `owner-file` run registers its waiting address at
 `POST /v1/intake/<id>/wait` and waits at `File sent` while the file's stretches arrive at `POST /v1/intake/<id>`. With a
@@ -109,7 +128,7 @@ wait registered and the file not whole, the gate of `receive` allows 7200 s in a
 newly committed stretch, whichever came later. A later wait or a stretch sent again extends neither limit. With no wait
 registered, or with the file whole and `receive` still to be asked for, the gate is the ordinary 600 s one, and a run not
 asked for the stage in that time fails as `receive: abandoned`; a whole file gets those 600 s from the later of its
-completion and the gate's opening. Other gates, and a link's run, are unchanged.
+completion and the gate's opening. No other gate looks at the file, and a link's run waits for none.
 
 A file out of time fails its run as `receive: file-late`, and while the workflow has not let the run go, the service
 attempts to wake the newest `File sent` address it was given. After `/abandon` no terminal call is made, unless the
@@ -123,6 +142,25 @@ its file removed, only when the one worker reaches it. An active run waiting for
 A stretch is answered `409 ended`, none of it kept, when its run has ended or been let go, or a registered wait's time is
 out. `/wait` is answered the same for a run known to have ended or been let go, and for one in memory whose file is out of
 time. An intake id the service does not know is still accepted, since a file may be sent before its run is.
+
+**A stretch sent again (since 0.16.0).** The record (`about.json`) says where the next stretch goes, never the length of
+what is on the disk. A stretch answered with an error, because its bytes or its record did not reach the disk, is sent again
+as it was: it is written over itself, and the last one of a file is taken when its bytes are the ones the file holds
+(`409 conflict` otherwise, nothing written).
+
+**The file and a restart.** A run's file goes when the run ends, however it ends. The whole file of a run a restart cut short
+goes at that restart (since 0.16.0), once the run's end is noted; a file whose run is not known to be over stays, and wakes
+its wait if nothing has. A file never finished goes after two days (`UNFINISHED_SECONDS`).
+
+**A ready sample (since 0.16.0).** A start whose input names one (`"ready": "<video id>"`, beside `"source": "owner-file"`)
+needs no upload: the run is given the sample as its whole file before it is taken, by a hard link, so nothing is copied and
+its `File sent` wait wakes at once. The sample is matched to `input.owner` like any other file. The run's end removes the
+run's own name for the file and never the sample, and starting a known run again links nothing. A sample that is not here is
+answered `410 no-sample`, and no run is started. The operator puts each one on the service's own volume, at
+`/var/lib/uwu-media/ready/<video id>/file`: the same volume, since a hard link cannot leave it, and owned by the service's
+user, 10001 (`Dockerfile`), or Linux may refuse the link (`fs.protected_hardlinks`), which is answered `no-sample` too with
+the reason in the service's log. Write it there under another name and rename it once it is whole: a start links whatever
+`file` is at that moment.
 
 **What the file is held to.** The run's `input.owner` is `{ "fileSizeBytes", "durationMs" }`; either may be null, never
 both. The dashboard takes the length from YouTube's `fileDetails.durationMs`, or, where there is none, from the listed

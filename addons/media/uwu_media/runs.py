@@ -71,7 +71,10 @@ is let go, failed as `abandoned`, so the next run in line is not held behind it.
 One gate may be waited at for longer: the first of a run whose file is still coming in (`Work.stage`, `patience`).
 Its workflow is not silent, it waits for that file, so the run keeps the one turn for as long as the intake says a file
 may take (`intake.FILE_TOTAL_SECONDS`, `intake.FILE_IDLE_SECONDS`), the runs in line behind it, and then fails as
-`file-late`. Once the file is whole its workflow has this gate again to ask in."""
+`file-late`. Once the file is whole its workflow has this gate again to ask in.
+
+A stage whose workflow has long work of its own to do before it asks is given more than one gate (`Work.stage`,
+`gates`), and is let go in the same words once they are over."""
 RECEIVE = 'receive'
 """The first stage of a run made from its owner's own file (`kinds/owner_file.py`), and what tells such a run from any
 other here: its workflow waits for the file before it asks for a stage at all (`Runs.note_file_wait`)."""
@@ -243,13 +246,15 @@ class Work:
         return folder
 
     @contextmanager
-    def stage(self, stage_id: str, findings: Findings | None = None, *, patience: Patience | None = None) -> Iterator[None]:
+    def stage(self, stage_id: str, findings: Findings | None = None, *, patience: Patience | None = None,
+              gates: int = 1) -> Iterator[None]:
         """Work one stage: it is running inside the block, done after it, failed when the block raises.
 
         In a stepped run the stage first waits until its workflow asks for it, and once done it wakes that stage's
         wait with `findings` (the run's last stage leaves that to the run's end, which carries its result). With
-        `patience` it waits for as long as the file it needs may still take (`_outlast`)."""
-        self._wait_turn(stage_id, patience)
+        `patience` it waits for as long as the file it needs may still take (`_outlast`), and otherwise for `gates`
+        times GATE_SECONDS."""
+        self._wait_turn(stage_id, patience, gates)
         self._plan.start(stage_id)
         self._tell()
         try:
@@ -304,12 +309,12 @@ class Work:
         run.abandoned = True  # the workflow let the run go, or never asked: nothing is woken
         raise Failed('abandoned')
 
-    def _wait_turn(self, stage_id: str, patience: Patience | None = None) -> None:
+    def _wait_turn(self, stage_id: str, patience: Patience | None = None, gates: int = 1) -> None:
         steps, late = self._run.steps, False
         if steps is None:
             return
         if patience is None:
-            asked = steps.wait(stage_id, GATE_SECONDS)
+            asked = steps.wait(stage_id, GATE_SECONDS * gates)
         else:
             asked, late = self._outlast(steps, stage_id, patience)
         if asked:

@@ -1,12 +1,15 @@
 import 'server-only';
 
 import { fail, isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
+import { discardPlainDrafts } from '@/lib/automation/clip-drafts';
 import { decryptSecret, encryptSecret } from '@/lib/crypto/encryption';
+import { publishLive } from '@/lib/live/publish';
 import type { MetaPage } from '@/lib/meta/login';
+import { inLanes, LANE_WIDTH } from '@/lib/net/lanes';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { oneLine } from '@/lib/text';
 import { youtubeChannelLink } from '@/lib/youtube/ids';
-import type { PublishingAccountRow, PublishingAccountStatus, PublishingPlatform } from '@/types/db';
+import type { PublishingAccountRow, PublishingAccountStatus, PublishingPlatform, WorkflowRunRow } from '@/types/db';
 
 import { accountPictureRoute, isAccountPictureUrl } from './account-picture-url';
 import { letLeavingCoversGo } from './kept-covers';
@@ -236,13 +239,80 @@ async function coverHolders(orgId: string, leaving: readonly string[] | null): P
   return isFailure(waiting) ? null : waiting;
 }
 
+/** The most runs whose facts are forgotten in one go: a hundred ids keep an address a few kilobytes long. */
+export const RUNS_PER_FORGET = 100;
+
+/** A run as forgetting what it was told of its video needs it: its id, and what it was asked to do. */
+export type RunAsAsked = Pick<WorkflowRunRow, 'id' | 'request'>;
+
+/**
+ * What YouTube said of these runs' videos, forgotten in their organisation (YouTube's policies III.E.4); how many runs
+ * forgot it. The drafts still in our plain words go first, since they carry the title and are found by their run; then
+ * each run loses the title, the channel and the owner record it was started with. Its video's id, its file and its
+ * choices stay: "already worked on" is read from them. A run that could not be written, or whose request changed since
+ * it was read, is as it was, for the next try to find. At most `RUNS_PER_FORGET` runs.
+ */
+export async function forgetRunFacts(orgId: string, runs: readonly RunAsAsked[]): Promise<number> {
+  const discarded = await discardPlainDrafts(orgId, runs.map((run) => run.id));
+  if (typeof discarded !== 'number') return 0;
+  const written = await inLanes(runs, LANE_WIDTH, (run) => forgetOneRun(orgId, run));
+  const forgotten = written.filter(Boolean).length;
+  if (discarded + forgotten > 0) await publishLive(orgId, 'runs');
+  return forgotten;
+}
+
+async function forgetOneRun(orgId: string, run: RunAsAsked): Promise<boolean> {
+  const { owner: _owner, ...asked } = run.request as Record<string, unknown>;
+  const admin = createSupabaseAdminClient();
+  let update = admin.from('workflow_runs').update({ request: { ...asked, title: null, channel: null } }).eq('org_id', orgId).eq('id', run.id);
+  // the one thing added to a kept request: its upload arrived whole (`api/clips/[run]/source`); it is not written over
+  if (asked.fileWhole === undefined) update = update.is('request->>fileWhole', null);
+  const { data, error } = await update.select('id');
+  if (error) console.error(`[publishing] what run ${run.id} was told of its video could not be forgotten: ${error.code ?? ''} ${error.message}`);
+  return (data ?? []).length === 1;
+}
+
+/**
+ * What the organisation's runs were told of a YouTube channel's videos, forgotten before the channel goes: a Disconnect
+ * cut in the middle leaves the channel there, and a second press finishes it. Disconnect is never refused for it: what
+ * could not be forgotten is in the log, and goes with its age (`lib/automation/kept-facts.ts`).
+ */
+async function forgetChannelRuns(orgId: string, accountId: string): Promise<void> {
+  const admin = createSupabaseAdminClient();
+  const { data: account, error } = await admin.from('publishing_accounts').select('platform, external_id').eq('org_id', orgId).eq('id', accountId).maybeSingle();
+  if (error) readFailed('publishing', 'publishing_accounts', error);
+  else if (account?.platform !== 'youtube') return;
+  if (account && (await forgetRunsOf(orgId, account.external_id))) return;
+  console.error(`[publishing] the runs of channel ${accountId} may keep what YouTube said of its videos until they are 29 days old`);
+}
+
+/** Every run whose owner record names the channel, forgotten a page at a time; false when some could not be. */
+async function forgetRunsOf(orgId: string, channelId: string): Promise<boolean> {
+  const admin = createSupabaseAdminClient();
+  // a run forgotten is not found again; a page that moves nothing is read once more, since its requests may have changed
+  for (let stalled = false; ; ) {
+    const { data, error } = await admin.from('workflow_runs').select('id, request').eq('org_id', orgId).eq('request->owner->>channelId', channelId).limit(RUNS_PER_FORGET);
+    if (error) {
+      readFailed('publishing', 'workflow_runs', error);
+      return false;
+    }
+    const runs = (data ?? []) as RunAsAsked[];
+    if (runs.length === 0) return true;
+    const moved = (await forgetRunFacts(orgId, runs)) > 0;
+    if (!moved && stalled) return false;
+    stalled = !moved;
+  }
+}
+
 /**
  * One account removed, with the Instagram account that hangs from it and every publication of both (0020's cascade),
  * and the covers kept for those publications let go once the account is gone. A person's Disconnect is never refused
  * for a picture: when the publications could not be read first, the account goes all the same, and the log says so.
+ * A YouTube channel takes with it what the runs were told of its videos (`forgetChannelRuns`).
  */
 export async function removeAccount(orgId: string, accountId: string): Promise<Removed | Failure> {
   const holders = await coverHolders(orgId, await accountsLeavingWith(orgId, accountId));
+  await forgetChannelRuns(orgId, accountId);
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from('publishing_accounts')

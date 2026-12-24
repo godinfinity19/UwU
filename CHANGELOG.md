@@ -11,12 +11,62 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **Long to Shorts: one field and one button (ADR-211; not merged, not deployed; media service 0.16.0 not installed).**
+  Add your video's file; the page finds which video of your connected channel it is (by the exact size, or by the
+  length and the title in the file name) and "Process video" starts. A file that is not one of them is refused before
+  anything is sent; a video published or renamed a minute ago is found. "Customise" sets the processing and the publishing in one window. The upload goes on after the
+  window is closed or the page changed, a chip in the top bar leads back to it, and the last screen says whether it is
+  sending, stopped, still needed or going; lists say "Uploading" and "Waiting for your file". The five-step setup
+  window and the link field are gone.
+- **A sample video for a first run with no upload (ADR-211).** An operator puts its file on the media server at
+  `ready/<video id>/file` and names it in the install's `config.sample` (`OWNER_TASKS` د-٦٤).
+- **Long to Shorts: the header's sentence becomes the slogan once, and the way a video's file arrives is one picker
+  (ADR-210; not merged, not deployed; the picker was replaced before release by the field of ADR-211).** The sentence is now "Pick your long videos, convert them to clips,
+  distribute"; after 2.4 seconds it becomes "Pick, convert, distribute" and the header keeps its height. A picker above
+  the link lists the ways: automatic (shown only to visitors from the EU, Switzerland and the UK, locked "Soon"), from
+  your computer, a cloud folder and Google Takeout (both "Soon"). On a phone the sentence takes the band's width under
+  the tile and the name. On a local build the UI checks had no findings (motion 16, dialogs 96, contrast 356, pages 712,
+  wide 6, menus 4, sheets 4), and lint, types and 2888 tests passed. The field's UI checks, on a later build, had no
+  findings either (pages 808, contrast 404, dialogs 98, motion 16, wide 6, menus 4, sheets 4).
 - **44 upstream skills and the six V5 house skills, routed by the kind of work (ADR-175).** Copied verbatim from
   pinned commits into `.claude/skills/` (the lock record is its `README.md`); the house skills in `.agents/skills/`,
   linked. `CLAUDE.md` §15 routes them; `AGENTS.md` points there.
 - **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
 
 ### Fixed
+- **A video without a presenter is made into clips (`BUG-90` → `CL-276`, ADR-212; media service 0.16.0, not installed).**
+  A table of cards seen from above, a screen, hands at work: every clip of such a video was dropped for having no speaker
+  to frame, and the run failed. Its clips are now framed on what there is to see, whole and as wide as the clip. A face
+  counts as a presenter from half of the frames, where a quarter was enough. Such a clip gets no painted thumbnail
+  (`W-287`).
+- **The kept list of a channel's videos no longer loses the ones between two looks (`BUG-91` → `CL-277`; on `main` since
+  ADR-142; not deployed).** After more than 50 uploads since the last look, the ones past the first page were never kept,
+  and their own file was refused. A look now reads down to the first page that holds a kept video and keeps the oldest
+  page first. Lists kept in production may already miss some (`W-293`).
+- **StoryX starts on an owner's file (`BUG-92` → `CL-278`; on `main` since 2026-12-20; not deployed).** Its run was started
+  without the pass its workflow hears the file with.
+- **"Working now" and "running" on the Workflows page no longer count a run whose file is not in yet (`BUG-93` →
+  `CL-281`; not deployed).**
+- **A refused file's line in the media service's log carries no number of YouTube's (`W-283` → `CL-279`; media service
+  0.16.0, not installed).** It says what the file itself measures, and that it is not the video the run was started for.
+- **The privacy page says that the writer works on every clip and story a run makes (`PRD-57` → `CL-280`; not deployed).**
+  Sections 2 and 8, in both languages, at the owner's word of 2026-12-23; the drafts kept for clips are named too. One
+  approved sentence was left out: a published draft does not go with its publication (`PRD-65`).
+- **"Add the hooks" and full automation no longer burn a second line over a clip whose line was already drawn
+  (`BUG-88` → `CL-274`; on `main` since ADR-166; not deployed).** Drawn clips are skipped; when every clip is drawn,
+  the burn is refused.
+- **A restart no longer leaves a customer's whole file on the server (`BUG-83` → `CL-270`), and a stretch sent again
+  after a failed write is no longer appended twice (`BUG-84` → `CL-271`). Media service 0.16.0, not installed.**
+- **A run is no longer let go as `abandoned` while its workflow is still hearing an owner's chunks or painting
+  thumbnails (`BUG-89` → `CL-275`; media service 0.16.0, not installed).** The `pick` and `store` stages waited one
+  600 s gate for their ask, while at their own limits the requests before an owner run's `pick` may take 1,004 s and
+  those before `store` 724 s. Both now wait two gates (`LONG_GATES`), and `media-gates.test.ts` counts the two from the
+  workflow document.
+- **What YouTube's API said of a channel is read again or deleted within 30 days (`W-150` → `CL-273`; not deployed).**
+  Channel lists, a run's title, channel and owner record, and unwritten drafts; disconnecting a channel clears the
+  same.
+- **The upload of an owner's file no longer stops when its window closes or the page changes (`W-208` → `CL-272`;
+  closing the tab still stops it).**
 - **A run on its owner's file no longer gives up while the file is still being sent (`BUG-80` → `CL-264`; media service
   0.15.0, ADR-173 amended; not installed, not deployed).** The `receive` gate now waits as long as the file may take
   (7200 s from the first wait, 1800 s with no new byte) instead of the ordinary 600 s, a late file fails as `file-late`
@@ -35,11 +85,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **Not yet proven live:** one approved installation on the review server (media service 0.15.0 and the workflow),
   then the dashboard Deploy, then a clips run from the owner's file that ends in playable clips, and its recording.
   Customer zero stays on 0.14.0 until separately authorized; it takes the same two numbers, so the Deploy does not wait
-  for it, but an upload of more than ten minutes still fails there until then. Open: `BUG-83` (a whole file kept after a
-  restart cuts its run), `BUG-84` (a stretch sent again after a failed write is written wrongly), `W-211`, `W-208`, `W-278`, `W-279`.
+  for it, but an upload of more than ten minutes still fails there until then. Open: `W-211`, `W-278`, `W-279`, and
+  since 2026-12-24 `PRD-65`, `W-284`…`W-293`. The installation is now 0.16.0, not 0.15.0 (`OWNER_TASKS`
+  د-٦٤).
 - **The reply draft to Google says what the code does at each stage** (`docs/plans/2026-12-20-youtube-google-package.md`,
   not sent): the public title and picture read from YouTube, the hook and thumbnail every clips run makes, and the
-  status read after an upload (`ME-325`).
+  status read after an upload (`ME-325`). Since 2026-12-24 the reply is the new letter, written for the one field of
+  ADR-211, and the test kit and the screencast's steps follow it.
+- **Save in the window of an automation that was on turned it off (`BUG-78` → `CL-262`).** A window's Save now keeps it
+  on; only the switch turns one off.
+- **An automation could not be turned off once the YouTube sign-in had ended (`BUG-79` → `CL-263`).** Turning one off
+  writes only `enabled: false` and asks YouTube nothing; no other save writes `enabled` unless it turns the automation
+  on.
 - **A Deploy whose only fault is the known routes refusal reaches Smoke again (`INF-19`, still open; not run live).**
   "Deploy the Worker" now asks `app/scripts/deploy-verdict.mjs` about `cf:deploy`'s exit code and log. Exit 0 passes.
   Exit 1 passes with one `INF-19` warning only when the Worker was uploaded before the refusal, the log holds that
@@ -60,6 +117,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   reviewer's engine and on customer zero, each after a checked backup of its n8n database (`CL-197`).
 
 ### Changed
+- **Full automation and Full StoryX are locked while the automatic way is not built (ADR-210).** One that is off shows
+  "Soon" and cannot be turned on, by the page or by the server (`auto.err.notOpen`); one that was on reads "Paused" with
+  the reason and can be turned off. The lines about adding a video now say to add it "your way" instead of offering a
+  pasted link as the whole job (the link still says which video it is), and the pause button is now "Pause the motion".
+  The privacy policy is unchanged (`PRD-62`).
+- **Privacy policy, both languages, 23 December, the approved texts (not deployed).** The channel's videos are listed
+  to find the file and read again or deleted within 30 days; a channel whose access stopped is forgotten after 10 days;
+  the visitor's country only picks the ways shown.
+- **Two more legal sentences, at the owner's word of 24 December (`PRD-63` → `CL-282`, `PRD-64` → `CL-283`; not deployed).**
+  The privacy page says that a clips run keeps what was asked of it and the name and size of the file added, and that
+  they go with the run. The cookie page names the three things the browser's local storage remembers (the folded menu,
+  the tour seen, the last choices under "Customise") in place of "keeps nothing else", and its date is 24 December.
+- **Two stage words of a run made true:** "Downloading the moments" is "Preparing the moments" (a run cuts them from
+  the owner's file; nothing is downloaded), and "Framing the speaker" is "Framing the picture" (a video without a
+  presenter is framed on its scene, ADR-212).
 - **Privacy policy, both languages, at the owner's word of 2026-12-20 (`PRD-60`; on `claude/youtube-official-source`,
   not deployed).** What passes through our server now names the owner's YouTube file and its sound sent to Cloudflare
   Workers AI, with what is kept and when it is deleted; the YouTube channel item names the video details read for the

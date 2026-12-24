@@ -93,19 +93,21 @@ describe('the owner record a YouTube run keeps (ADR-173)', () => {
   };
   const build = (record: OwnerRecord): RunRequest => buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: null, quality: 'max', count: 3, destinations: [], owner: record });
   const storedAndRead = (record: OwnerRecord): OwnerRecord | undefined => readRunRequest(JSON.parse(JSON.stringify(build(record))))?.owner;
+  /** The record as a run keeps it: nothing reads the file's name, and a long one could not fit the column. */
+  const kept = (record: OwnerRecord): OwnerRecord => ({ ...record, fileName: '' });
 
   it.each(['fileDetails', 'contentDetails'] as const)('keeps a length read from %s with its source', (durationSource) => {
-    expect(storedAndRead({ ...owner, durationSource })).toStrictEqual({ ...owner, durationSource });
+    expect(storedAndRead({ ...owner, durationSource })).toStrictEqual(kept({ ...owner, durationSource }));
   });
 
   it('keeps an explicit null source beside no length', () => {
     const sizeOnly: OwnerRecord = { ...owner, durationMs: null, durationSource: null };
-    expect(storedAndRead(sizeOnly)).toStrictEqual(sizeOnly);
+    expect(storedAndRead(sizeOnly)).toStrictEqual(kept(sizeOnly));
   });
 
   it('reads a record kept before sources were named as it was stored: no source invented, its zeros included', () => {
     for (const old of [owner, { ...owner, durationMs: null }, { ...owner, fileSizeBytes: 0, durationMs: 0 }]) {
-      const read = storedAndRead(old);
+      const read = readRunRequest({ ...build(owner), owner: old })?.owner;
       expect(read).toStrictEqual(old);
       expect(read).not.toHaveProperty('durationSource');
     }
@@ -113,6 +115,70 @@ describe('the owner record a YouTube run keeps (ADR-173)', () => {
 
   it('reads no request whose owner record names a source nobody writes', () => {
     expect(readRunRequest({ ...build(owner), owner: { ...owner, durationSource: 'playlist' } })).toBeNull();
+  });
+});
+
+describe('the file a run was started on', () => {
+  const file = { name: 'talk.mp4', sizeBytes: 557_527_145 };
+  const choices = { videoId: 'dQw4w9WgXcQ', facts: null, quality: 'max', count: 3, destinations: [] } as const;
+
+  it('keeps the file’s name and size, and that the server already holds it, and comes back as it was stored', () => {
+    // what the page read of the file has a length too, which is not kept
+    const read = { ...file, durationMs: 1 };
+    const built = buildRunRequest({ ...choices, file: read, ready: true });
+    expect(built.file).toStrictEqual(file);
+    expect(built.ready).toBe(true);
+    expect(readRunRequest(JSON.parse(JSON.stringify(built)))).toEqual(built);
+  });
+
+  it('keeps none of it for a run started without, as every request stored before', () => {
+    for (const built of [buildRunRequest(choices), buildRunRequest({ ...choices, ready: false })]) {
+      for (const member of ['file', 'ready', 'fileWhole']) expect(built).not.toHaveProperty(member);
+    }
+    expect(readRunRequest(request())).toEqual(request());
+  });
+
+  it('keeps a name no longer than 200 characters, cut at a whole character', () => {
+    const built = buildRunRequest({ ...choices, file: { name: '🎬'.repeat(300), sizeBytes: 1 } });
+    expect(Array.from(built.file?.name ?? '')).toHaveLength(200);
+    expect(readRunRequest(built)).toEqual(built);
+  });
+
+  it('reads that the server holds the whole file, with or without a file member, and no other value of these', () => {
+    expect(readRunRequest({ ...request(), fileWhole: true })).toEqual(request({ fileWhole: true }));
+    for (const wrong of [{ fileWhole: false }, { ready: 'yes' }, { file: { name: 'a.mp4', sizeBytes: 0 } }, { file: { name: 'a.mp4', sizeBytes: 1.5 } }]) {
+      expect(readRunRequest({ ...request(), ...wrong }), JSON.stringify(wrong)).toBeNull();
+    }
+  });
+
+  it('stays under 3,800 bytes at its largest, well inside the column’s 4,096 (migration 0021)', () => {
+    const wide = '🎬'.repeat(1024);
+    const largest: RunRequest = {
+      ...buildRunRequest({
+        videoId: 'dQw4w9WgXcQ',
+        facts: { title: wide, channel: wide },
+        quality: 'max',
+        count: 9,
+        destinations: Array.from({ length: MAX_REQUEST_DESTINATIONS }, () => PAGE),
+        format: 'stories',
+        style: 'highlights',
+        owner: {
+          videoId: 'dQw4w9WgXcQ',
+          channelId: 'UC' + 'a'.repeat(22),
+          fileName: wide,
+          fileSizeBytes: Number.MAX_SAFE_INTEGER,
+          durationMs: Number.MAX_SAFE_INTEGER,
+          durationSource: 'contentDetails',
+          publishedAt: '2026-12-01T10:00:00.000+02:00',
+          privacyStatus: 'unlisted',
+        },
+        file: { name: wide, sizeBytes: Number.MAX_SAFE_INTEGER },
+        ready: true,
+      }),
+      fileWhole: true,
+    };
+    expect(readRunRequest(largest)).toEqual(largest);
+    expect(Buffer.byteLength(JSON.stringify(largest), 'utf8')).toBeLessThan(3800);
   });
 });
 

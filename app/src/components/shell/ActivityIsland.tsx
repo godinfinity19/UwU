@@ -10,7 +10,10 @@ import { EASE } from '@/lib/motion';
 import { useT } from '@/lib/prefs';
 import { usePopover } from '@/lib/usePopover';
 import { useWorkspace } from '@/lib/workspace/provider';
+import type { WorkflowRun } from '@/lib/workspace/types';
 import { ENGINE_REGISTRY, type EngineId } from '@/lib/engines/registry';
+import { statusKey, waitsForFile } from '@/app/(dashboard)/workflows/clips-model';
+import { useUploads } from '@/app/(dashboard)/workflows/upload/upload-provider';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
@@ -23,17 +26,22 @@ const PANEL_WIDTH = 380;
  * The one place the product reports what is running and what is blocked.
  * At rest it is a quiet capsule — "All quiet" — because a header that carries
  * live readouts competes with the page. Open, it lists the derived alerts
- * (each a link to where it is fixed) and the runs in flight.
+ * (each a link to where it is fixed) and the runs in flight. A run whose file
+ * is not in is in flight and listed, but never counted or drawn as running.
  */
 export function ActivityIsland() {
   const { view, activityOpen, setActivityOpen } = useWorkspace();
+  const { uploadOf } = useUploads();
   const reduce = useReduce();
   const t = useT();
   const trigger = useRef<HTMLButtonElement>(null);
 
-  const running = view.runs.running.length;
+  const inFlight = view.runs.running;
+  const waiting = inFlight.filter((run) => waitsForFile(run, uploadOf(run.id)?.state));
+  const wordOf = (run: WorkflowRun) => statusKey(run, uploadOf(run.id)?.state);
+  const running = inFlight.length - waiting.length;
   const attention = view.alerts.length;
-  const quiet = running === 0 && attention === 0;
+  const quiet = inFlight.length === 0 && attention === 0;
 
   /*
    * A non-modal panel: focus in as it opens, Escape back to the button, closed
@@ -44,11 +52,14 @@ export function ActivityIsland() {
   const { panelRef, onPanelKey } = usePopover({ open: activityOpen, onClose: () => setActivityOpen(false), trigger });
   const rect = useAnchorRect(trigger, activityOpen);
 
+  const [firstWaiting] = waiting;
   const label = quiet
     ? t('act.quiet')
     : attention > 0
       ? t('act.attention', { n: attention })
-      : t('act.running', { n: running });
+      : running === 0 && firstWaiting
+        ? t(wordOf(firstWaiting))
+        : t('act.running', { n: running });
 
   return (
     <>
@@ -123,18 +134,26 @@ export function ActivityIsland() {
                       </Link>
                     </li>
                   ))}
-                  {view.runs.running.slice(0, 6).map((r) => (
-                    <li key={r.id} className="flex items-center gap-3 px-3 py-2">
-                      <motion.span
-                        aria-hidden
-                        className="h-2 w-2 shrink-0 rounded-full bg-brand-500"
-                        animate={reduce ? {} : { opacity: [1, 0.35, 1] }}
-                        transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
-                      />
-                      <span dir="auto" className="min-w-0 flex-1 truncate text-body text-ink-900 align-page">{r.workflowName ?? t('runs.unnamed')}</span>
-                      <EngineName engine={view.data.connections.find((c) => c.id === r.connectionId)?.engine} />
-                    </li>
-                  ))}
+                  {inFlight.slice(0, 6).map((r) => {
+                    const isWaiting = waiting.includes(r);
+                    return (
+                      <li key={r.id} className="flex items-center gap-3 px-3 py-2">
+                        {isWaiting ? (
+                          <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-ink-300" />
+                        ) : (
+                          <motion.span
+                            aria-hidden
+                            className="h-2 w-2 shrink-0 rounded-full bg-brand-500"
+                            animate={reduce ? {} : { opacity: [1, 0.35, 1] }}
+                            transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                          />
+                        )}
+                        <span dir="auto" className="min-w-0 flex-1 truncate text-body text-ink-900 align-page">{r.workflowName ?? t('runs.unnamed')}</span>
+                        {isWaiting ? <span className="shrink-0 text-xs text-ink-600">{t(wordOf(r))}</span> : null}
+                        <EngineName engine={view.data.connections.find((c) => c.id === r.connectionId)?.engine} />
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
 

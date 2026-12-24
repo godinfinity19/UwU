@@ -33,7 +33,7 @@ const TOKEN = 'ya29.token';
 
 const item = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
   id: VIDEO,
-  snippet: { channelId: CHANNEL, title: 'Episode 12', publishedAt: '2026-12-01T10:00:00Z', liveBroadcastContent: 'none' },
+  snippet: { channelId: CHANNEL, channelTitle: 'The shop', title: 'Episode 12', publishedAt: '2026-12-01T10:00:00Z', liveBroadcastContent: 'none' },
   status: { privacyStatus: 'public', uploadStatus: 'processed' },
   fileDetails: { fileName: 'episode-12.mp4', fileSize: '734003200', durationMs: '1812345' },
   contentDetails: { duration: 'PT30M12S' },
@@ -69,6 +69,8 @@ describe('readOwnedVideo', () => {
       value: {
         videoId: VIDEO,
         channelId: CHANNEL,
+        channelTitle: 'The shop',
+        title: 'Episode 12',
         live: 'none',
         privacy: 'public',
         publishedAt: '2026-12-01T10:00:00.000Z',
@@ -76,6 +78,35 @@ describe('readOwnedVideo', () => {
         contentDurationMs: 1_812_000,
       },
     });
+  });
+
+  /** The snippet of a video titled `title`; `undefined` is an answer that carries none. */
+  const titled = (title: string | undefined): Record<string, unknown> =>
+    item({ snippet: { channelId: CHANNEL, title, publishedAt: '2026-12-01T10:00:00Z', liveBroadcastContent: 'none' } });
+
+  it.each([
+    ['Episode 12: the shop', 'Episode 12: the shop'],
+    ['Episode 12\nand a second line', 'Episode 12'],
+    ['x'.repeat(300), 'x'.repeat(200)],
+  ])('takes the title from the same answer, one line of at most 200 characters (%#)', async (written, kept) => {
+    const calls = fakeFetch(() => json({ items: [titled(written)] }));
+    const answer = await readOwnedVideo(TOKEN, VIDEO);
+    expect(answer.ok && answer.value?.title).toBe(kept);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('reads an answer that names no channel as one without a name, and does not refuse it', async () => {
+    fakeFetch(() => json({ items: [titled('Episode 12')] }));
+    const answer = await readOwnedVideo(TOKEN, VIDEO);
+    expect(answer.ok && answer.value).toMatchObject({ title: 'Episode 12', channelTitle: null });
+  });
+
+  it.each([
+    ['no title', undefined],
+    ['a title longer than any YouTube takes', 'x'.repeat(401)],
+  ])('refuses an answer with %s: a file is matched by it', async (_name, title) => {
+    fakeFetch(() => json({ items: [titled(title)] }));
+    expect(await readOwnedVideo(TOKEN, VIDEO)).toMatchObject({ ok: false, error: { kind: 'malformed' } });
   });
 
   // Production, read 2026-12-23: a stored owner record held this size and no length, for a video listed at 2777 s.

@@ -22,7 +22,7 @@ import { PageHeader } from '@/components/shell/PageHeader';
 
 import { ClipsSourceProvider } from '@/app/(dashboard)/workflows/clips-source';
 
-import { AutomationPreview, ChannelVideosPreview, ClipsPreview, HistoryPreview, InsightsPreview, PREVIEW_CLIPS_SOURCE, WriterPreview } from './clips-preview';
+import { AutomationPreview, ChannelVideosPreview, ClipsPreview, HistoryPreview, InsightsPreview, PREVIEW_CLIPS_SOURCE, WriterPreview, type PreviewField } from './clips-preview';
 import type { ClientPreviewPage } from './pages';
 import { ProgressPreview } from './progress-preview';
 import { WorkflowPreview } from './workflow-preview';
@@ -179,8 +179,14 @@ function WorkflowsPreview(): JSX.Element {
   );
 }
 
-/** `empty` is the preview's `?state=empty` — the views that read the workspace get it from the fixture instead. */
-const VIEWS: Record<ClientPreviewPage, (props: { empty: boolean }) => JSX.Element> = {
+/**
+ * `empty` is the preview's `?state=empty` — the views that read the workspace get it from the fixture instead.
+ * `inside` says `?country=` names one of the automatic way's countries (ADR-173), and `field` the state `?field=`
+ * opens the clips page's one field in.
+ */
+type ViewProps = { empty: boolean; inside: boolean; field: PreviewField | null };
+
+const VIEWS: Record<ClientPreviewPage, (props: ViewProps) => JSX.Element> = {
   overview: OverviewView,
   engines: EnginesView,
   workflows: WorkflowsPreview,
@@ -203,7 +209,7 @@ const VIEWS: Record<ClientPreviewPage, (props: { empty: boolean }) => JSX.Elemen
   insights: InsightsPreview,
 };
 
-export function PreviewPageBody({ page, empty }: { page: ClientPreviewPage; empty: boolean }) {
+export function PreviewPageBody({ page, ...props }: ViewProps & { page: ClientPreviewPage }) {
   const View = VIEWS[page];
-  return <View empty={empty} />;
+  return <View {...props} />;
 }

@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import type { SourceVideo } from '@/lib/automation/sources';
-import { youtubeVideoId } from '@/lib/templates/content-repost/link';
 
-import { filterCounts, filterVideos, isNewSince, joinPages, rowStateOf, watchLink } from './channel-model';
+import { filterCounts, filterVideos, isNewSince, joinPages, rowStateOf } from './channel-model';
 
 /**
  * The channel's videos tab, its rules: a video published after full automation began watching is new; a video made
  * already shows its run, one YouTube calls a Short, a live stream, not public or still processing says so and offers
- * nothing, one that left the channel is gone, and one YouTube has not described yet can still be asked for; each
- * filter holds what it names; a page loaded after another never shows a video twice; and a video's address is one the
- * link field takes.
+ * nothing, one that left the channel is gone, and one YouTube has not described yet can still be made; each filter
+ * holds what it names; and a page loaded after another never shows a video twice.
  */
 
 const WATCHED = '2026-11-28T17:00:00.000Z';
@@ -82,11 +80,5 @@ describe('a page loaded after another', () => {
     const first = [video('a', '2026-11-29T00:00:00.000Z'), video('b', '2026-11-28T00:00:00.000Z')];
     const next = [video('b', '2026-11-28T00:00:00.000Z'), video('c', '2026-11-27T00:00:00.000Z')];
     expect(joinPages(first, next).map((v) => v.id)).toEqual(['a', 'b', 'c']);
-  });
-});
-
-describe('a video’s address', () => {
-  it('is one the link field takes, naming the same video', () => {
-    expect(youtubeVideoId(watchLink('dQw4w9WgXcQ'))).toBe('dQw4w9WgXcQ');
   });
 });

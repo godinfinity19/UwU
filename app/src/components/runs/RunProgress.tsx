@@ -51,9 +51,20 @@ function useProgressPicture(progress: RunProgress, clock: () => number): Progres
  * costs no layout. Under reduced motion the fill steps instead of gliding.
  *
  * `clock` is the control plane's clock as the page heard it; the preview passes
- * its own to hold a state still.
+ * its own to hold a state still. `waitingFile` says the run waits for its
+ * video's file, so the line says that and not that it waits for its turn.
  */
-export function RunProgressBar({ progress, name, clock = runningNow }: { progress: RunProgress; name: string; clock?: () => number }) {
+export function RunProgressBar({
+  progress,
+  name,
+  clock = runningNow,
+  waitingFile = false,
+}: {
+  progress: RunProgress;
+  name: string;
+  clock?: () => number;
+  waitingFile?: boolean;
+}) {
   const t = useT();
   const { dir } = usePrefs();
   const reduce = useReduce();
@@ -68,7 +79,7 @@ export function RunProgressBar({ progress, name, clock = runningNow }: { progres
   const x = useTransform(reduce ? target : followed, (share) => `${(1 - share) * away}%`);
 
   const percent = pct(Math.floor(picture.share * 100));
-  const words = progressWords(t, picture);
+  const words = waitingFile ? [t('runs.progress.waitingFile')] : progressWords(t, picture);
   return (
     <div className="mt-2 max-w-md">
       <div

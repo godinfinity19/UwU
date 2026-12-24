@@ -5,20 +5,19 @@ import type { RunPublishing } from '../publish-actions';
 import type { SetupDraft } from './setup-model';
 
 /**
- * ── What the setup window's steps share ─────────────────────────────────────
+ * ── What the Customise window's steps share ─────────────────────────────────
  *
  * The types a step reads the draft and the accounts through, and the small
  * parts the steps are drawn from. The steps themselves are `setup-steps.tsx`
- * (the mode, the source, the processing), `setup-publishing-step.tsx` and
- * `setup-review-step.tsx`; none of them reads another.
+ * (the processing) and `setup-publishing-step.tsx`; neither reads the other.
  */
 
 export type Account = RunPublishing['accounts'][number];
 
-/** The organization's publishing accounts, as the window knows them: being read, read, or not readable just now. */
+/** The organization's publishing accounts, as the page knows them: being read, read, or not readable just now. */
 export type AccountsState = { readonly state: 'reading' } | { readonly state: 'read'; readonly accounts: readonly Account[] } | { readonly state: 'unread' };
 
-/** A step says what changed; the window owns the draft. */
+/** A step says what changed; whoever holds the choices owns the draft (`customise-model.ts`). */
 export type Change = (patch: Partial<SetupDraft>) => void;
 
 export const TILE = 'glass-tile flex h-full flex-col gap-2 rounded-in p-4';

@@ -2,6 +2,7 @@
 
 import { cn } from '@/lib/cn';
 import type { EngineId } from '@/lib/engines/registry';
+import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import type { RunStatus } from '@/lib/workspace/types';
@@ -37,14 +38,18 @@ const DOT: Record<Tone, string> = {
   muted: 'bg-ink-300',
 };
 
-/** How a run stands: the state's dot, breathing while it works, beside its word, so it never rests on colour alone. */
-export function RunState({ status, className }: { status: RunStatus; className?: string }) {
+/**
+ * How a run stands: the state's dot, breathing while it works, beside its word, so it never rests on colour alone.
+ * `word` says more than the status does, when something does (`statusKey`); a run waiting for its file does not breathe.
+ */
+export function RunState({ status, word, className }: { status: RunStatus; word?: MessageKey; className?: string }) {
   const t = useT();
   const tone = RUN_TONE[status];
+  const isWorking = status === 'running' && word !== 'runs.status.waitingFile';
   return (
     <span className={cn('inline-flex items-center gap-1.5 font-medium text-ink-900', className)}>
-      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[tone], status === 'running' && 'motion-safe:animate-pulse')} />
-      {t(`runs.status.${status}`)}
+      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[tone], isWorking && 'motion-safe:animate-pulse')} />
+      {t(word ?? `runs.status.${status}`)}
     </span>
   );
 }

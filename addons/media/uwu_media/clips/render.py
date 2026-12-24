@@ -26,8 +26,13 @@ from .edl import Interval, cut_times, select_expression, total_length
 from .framing import OUT_H, OUT_W
 from .media import FFMPEG, TIMEOUT_SECONDS, limit, run  # every other call: to its end, with a time limit
 
-LAYOUTS = ('follow', 'dynamic', 'stack')
+LAYOUTS = ('follow', 'dynamic', 'stack', 'panel')
 PANEL_H = OUT_H // 2
+TOP_BAR = 0.14  # of the clip's height, the platforms' own top bar: the `panel` layout's picture starts under it,
+CAPTIONS_FROM = 0.53  # and one that is short sits lower, its foot here, where the captions' rows begin
+BACKDROP = f'scale={OUT_W // 10}:{OUT_H // 10}:flags=area,gblur=sigma=7,scale={OUT_W}:{OUT_H}:flags=bicubic,eq=brightness=-0.08:saturation=0.85'
+"""What the `panel` layout shows above and below its picture: the same picture, too soft to read and a little darker.
+It is blurred at a tenth of the clip's size, where the blur costs a render nothing that can be measured."""
 FFMPEG_INFO = ['ffmpeg', '-nostdin', '-hide_banner']
 """ffmpeg as `media.FFMPEG` starts it, less `-loglevel error`: loudnorm and the picture and sound detectors say
 what they measured at ffmpeg's informational level, which that level silences."""
@@ -182,6 +187,14 @@ def _full(rect: Sequence[int], hdr: str | None = None) -> str:
     return f'{_crop_toned(rect, hdr)},scale={OUT_W}:{OUT_H}:flags=lanczos'
 
 
+def panel_rows(panel: Sequence[int]) -> tuple[int, int]:
+    """The first row and the height of a panel drawn as wide as the clip. One too tall to start under the platforms'
+    top bar and end in the clip is centred."""
+    height = min(OUT_H, round(OUT_W * panel[3] / panel[2] / 2) * 2)
+    top = min((OUT_H - height) / 2, max(TOP_BAR * OUT_H, CAPTIONS_FROM * OUT_H - height))
+    return int(top / 2) * 2, height
+
+
 def _framed(layout: str, framing: Mapping[str, Any], source: str, tight: Sequence[Interval], hdr: str | None = None) -> str:
     """A layout's crop, scale and grade. `source` is the chain so far, ending in a label or a comma.
     `tight` are the output-time stretches the `dynamic` layout shows in its closer shot. `hdr`, the section's HDR
@@ -201,6 +214,14 @@ def _framed(layout: str, framing: Mapping[str, Any], source: str, tight: Sequenc
             f'[upper]{_crop_toned(top, hdr)},scale={OUT_W}:{PANEL_H}:flags=lanczos[top];'
             f'[lower]{_crop_toned(bottom, hdr)},scale={OUT_W}:{PANEL_H}:flags=lanczos[bottom];'
             f'[top][bottom]vstack=inputs=2,{LOOK}'
+        )
+    if layout == 'panel':
+        first, height = panel_rows(framing['panel'])
+        return (
+            f'{source}split=2[behind][front];'
+            f'[behind]{_crop_toned(framing["follow"], hdr)},{BACKDROP}[backdrop];'
+            f'[front]{_crop_toned(framing["panel"], hdr)},scale={OUT_W}:{height}:flags=lanczos[panel];'
+            f'[backdrop][panel]overlay=0:{first},{LOOK}'
         )
     raise Failed('unknown-layout')
 

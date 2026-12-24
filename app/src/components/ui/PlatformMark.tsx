@@ -5,7 +5,7 @@ import { PlatformLogo } from '@/components/ui/PlatformLogo';
 /**
  * A platform's mark as a square tile: its own logo where its file is in the project, its initial until then
  * (`PlatformLogo`). Decorative: the platform's name is written beside it. One mark for the Publishing page and the
- * setup window, so a platform looks the same wherever it is named.
+ * Customise window, so a platform looks the same wherever it is named.
  */
 export function PlatformMark({ id, size = 'md' }: { id: SocialPlatformId; size?: 'md' | 'sm' }) {
   return (

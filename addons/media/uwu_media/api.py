@@ -1,7 +1,9 @@
 """The service's door: eleven addresses, for the engine on the same network and for nobody else.
 
     GET  /healthz                        is the service up (no key: it says nothing but that)
-    POST /v1/runs                        start a run; the same run id again answers the run already known
+    POST /v1/runs                        start a run; the same run id again answers the run already known. One whose input
+                                         names a ready sample (`ready`, a video's id) has it as its whole file at once, and
+                                         one this server does not keep is answered 410 {"error":"no-sample"}
     GET  /v1/runs/<id>                   where a run is
     POST /v1/runs/<id>/steps/<stage>     a stepped run's next stage, and the wait its end wakes (ADR-163)
     POST /v1/runs/<id>/abandon           let a stepped run go: its workflow failed
@@ -66,7 +68,7 @@ CHUNK_BYTES = 1024 * 1024
 REFUSALS = {
     'bad-request': 400, 'unknown-kind': 400, 'unknown-step': 400, 'not-found': 404,
     'not-stepped': 409, 'out-of-order': 409, 'ended': 409, 'busy': 503, 'unavailable': 503,
-    'conflict': 409, 'cut-short': 400, 'no-room': 507,
+    'conflict': 409, 'cut-short': 400, 'no-room': 507, 'no-sample': 410,
 }
 
 
@@ -305,8 +307,32 @@ class Handler(BaseHTTPRequestHandler):
         return 200, {'runId': run_id, 'waiting': True, **(received.answer() if received else {})}
 
     def _start(self, body: object) -> tuple[int, dict[str, object]]:
-        run, new = self.server.runs.accept(body)
+        linked = self._link_ready(body)
+        try:
+            run, new = self.server.runs.accept(body)
+        except Exception:
+            if linked is not None and self.server.intake is not None and not self.server.runs.knows(linked):
+                self.server.intake.let_go(linked)  # unless the same start, sent twice, was taken meanwhile
+            raise
         return 202 if new else 200, {'runId': run.id, 'status': run.status, 'stages': run.plan.names()}
+
+    def _link_ready(self, body: object) -> str | None:
+        """Give a run about to start the ready sample its input names (`Intake.take_ready`), before the run is taken: a
+        sample that is not here then refuses the start, and a run taken finds its file whole. The run's id when it was
+        given now; None when none is named, when the run is known already, and when it has a whole file of its own.
+
+        No lock of the registry's is held here: the intake asks it about runs under its own (`Intake.receive`)."""
+        asked = body if isinstance(body, dict) else {}
+        about, given = asked.get('run'), asked.get('input')
+        ready = given.get('ready') if isinstance(about, dict) and isinstance(given, dict) else None
+        if ready is None:
+            return None
+        run_id, intake = about.get('id'), self.server.intake
+        if isinstance(run_id, str) and self.server.runs.knows(run_id):
+            return None
+        if intake is None or not isinstance(run_id, str):
+            raise Refused('bad-request')
+        return run_id if intake.take_ready(run_id, ready) else None
 
     def _step(self, run_id: str, step: str, body: object) -> tuple[int, dict[str, object]]:
         asked = body if isinstance(body, dict) else {}

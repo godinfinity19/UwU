@@ -2,6 +2,8 @@ import { TEMPLATE_ORDER, isTemplateId, type TemplateId } from '@/lib/templates/c
 import { workflowPageOf } from '@/lib/templates/pages';
 import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
 
+import { lacksItsFile } from './clips-model';
+
 /**
  * ── The Workflows list, as rows (ADR-114, the owner's Miro board, frame 01) ──
  *
@@ -23,7 +25,7 @@ type Standing = {
   readonly state: WorkflowRowState;
   /** the workflow's own page; null for a locked row and for a workflow that has none */
   readonly href: string | null;
-  /** its runs that wait or work */
+  /** its runs that wait or work, their files in */
   readonly working: number;
   /** when one of its runs last ended or started */
   readonly lastAt: string | null;
@@ -40,9 +42,21 @@ export type WorkflowListInput = {
   readonly runs: readonly WorkflowRun[];
   /** the catalogue workflows that work for this organization today, whatever the catalogue says of them at large */
   readonly available: ReadonlySet<TemplateId>;
+  /** where this tab's upload of a run's file stands; nothing is being sent where it is left out */
+  readonly uploadOf?: UploadOf;
 };
 
-const isWorking = (run: WorkflowRun): boolean => run.status === 'queued' || run.status === 'running';
+/** How the upload of a run's file stands in this tab, by the run's id. */
+type UploadOf = (runId: string) => Parameters<typeof lacksItsFile>[1];
+
+/** Whether a run waits or works with all it needs: one whose file is not in yet is neither (ADR-211). */
+const isWorking = (run: WorkflowRun, uploadOf?: UploadOf): boolean =>
+  (run.status === 'queued' || run.status === 'running') && !lacksItsFile(run, uploadOf?.(run.id));
+
+/** How many runs wait or work, whatever workflow they are of: the list's second figure. */
+export function workingCount(runs: readonly WorkflowRun[], uploadOf?: UploadOf): number {
+  return runs.filter((run) => isWorking(run, uploadOf)).length;
+}
 
 /** The install a workflow runs through: an active one where there is one, otherwise the first kept. */
 function chosenInstall(installs: readonly WorkflowInstall[]): WorkflowInstall | null {
@@ -50,13 +64,13 @@ function chosenInstall(installs: readonly WorkflowInstall[]): WorkflowInstall | 
 }
 
 /** How the runs of some installs stand: how many wait or work, and the newest end or start among them. */
-function runsOf(runs: readonly WorkflowRun[], installs: readonly WorkflowInstall[]): Pick<Standing, 'working' | 'lastAt'> {
+function runsOf(runs: readonly WorkflowRun[], installs: readonly WorkflowInstall[], uploadOf?: UploadOf): Pick<Standing, 'working' | 'lastAt'> {
   const ids = new Set(installs.map((install) => install.id));
   let working = 0;
   let lastAt: string | null = null;
   for (const run of runs) {
     if (run.installId === null || !ids.has(run.installId)) continue;
-    if (isWorking(run)) working += 1;
+    if (isWorking(run, uploadOf)) working += 1;
     const at = run.finishedAt ?? run.startedAt;
     if (at !== null && (lastAt === null || Date.parse(at) > Date.parse(lastAt))) lastAt = at;
   }
@@ -74,7 +88,7 @@ function stateOf(install: WorkflowInstall | null, working: number): Exclude<Work
  * catalogue's order, then the installs the catalogue does not know. A workflow is open where the page says it
  * works, and stays open while an install of it is kept: its past runs and what they made are still there.
  */
-export function workflowRows({ installs, runs, available }: WorkflowListInput): WorkflowRow[] {
+export function workflowRows({ installs, runs, available, uploadOf }: WorkflowListInput): WorkflowRow[] {
   const kept = installs.filter((install) => install.status !== 'removed');
   const open: TemplateRow[] = [];
   const locked: TemplateRow[] = [];
@@ -87,14 +101,14 @@ export function workflowRows({ installs, runs, available }: WorkflowListInput): 
       locked.push({ kind: 'template', id, install: null, state: 'soon', href: null, working: 0, lastAt: null });
       continue;
     }
-    const stood = runsOf(runs, mine);
+    const stood = runsOf(runs, mine, uploadOf);
     open.push({ kind: 'template', id, install, state: stateOf(install, stood.working), href: page, ...stood });
   }
 
   const strangers: InstallRow[] = kept
     .filter((install) => !isTemplateId(install.templateId))
     .map((install) => {
-      const stood = runsOf(runs, [install]);
+      const stood = runsOf(runs, [install], uploadOf);
       return { kind: 'install', install, state: stateOf(install, stood.working), href: null, ...stood };
     });
 

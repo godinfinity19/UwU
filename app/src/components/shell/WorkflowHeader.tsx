@@ -21,7 +21,7 @@ export function WorkflowHeader({
 }: {
   crumbs: { label: string; parent: { href: string; label: string } };
   title: string;
-  lede: string;
+  lede: ReactNode;
   tile: ReactNode;
   art?: ReactNode;
   /** the page's tabs, under the name */
@@ -57,12 +57,13 @@ export function WorkflowHeader({
             enough to hold it beside the tabs in one row (they are about 600 pixels), and the tabs keep the room */}
         {art ? <div className="absolute inset-y-0 end-6 hidden w-[300px] items-center min-[1400px]:flex 2xl:end-10 2xl:w-[330px]">{art}</div> : null}
         <div className="relative">
-          <div className="flex items-center gap-4 sm:gap-5">
-            {tile}
-            <div className="min-w-0">
-              <h1 className="text-page font-bold tracking-tight text-ink-900 sm:text-kpi xl:text-display">{title}</h1>
-              <p className="mt-1.5 max-w-prose text-sub leading-relaxed text-ink-600 sm:text-lead">{lede}</p>
-            </div>
+          {/* on a phone the sentence takes the band's width under the tile and the name; wider, it sits under the name */}
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 sm:gap-x-5">
+            <div className="sm:row-span-2">{tile}</div>
+            <h1 className="text-page font-bold tracking-tight text-ink-900 sm:self-end sm:text-kpi xl:text-display">{title}</h1>
+            <p className="col-span-2 mt-3 max-w-prose text-sub leading-relaxed text-ink-600 sm:col-span-1 sm:col-start-2 sm:mt-1.5 sm:self-start sm:text-lead">
+              {lede}
+            </p>
           </div>
           {children ? <div className="mt-6">{children}</div> : null}
         </div>

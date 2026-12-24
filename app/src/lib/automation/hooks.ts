@@ -34,7 +34,9 @@ const realClock: Clock = { now: Date.now, wait: (ms) => new Promise((resolve) =>
 
 /**
  * Each clip's line to burn, in the order the run made them, and how many the writer wrote. `source` says what the
- * run made: clips, or stories of one style, which is what tells the writer where each one stands.
+ * run made: clips, or stories of one style, which is what tells the writer where each one stands. A clip whose
+ * render already drew its line (ADR-166) is given none, so the burn keeps it as it is; it still counts in the others'
+ * places.
  */
 export async function writeLinesFor(orgId: string, door: Door, engineRunId: string, made: readonly ClipFacts[], source: HookSource, clock: Clock = realClock): Promise<WrittenLines> {
   const numbers = [...made].map((clip) => clip.n).sort((a, b) => a - b);
@@ -43,8 +45,9 @@ export async function writeLinesFor(orgId: string, door: Door, engineRunId: stri
   const lines: BurnLine[] = [];
   let written = 0;
   for (const n of numbers) {
-    const place = placeOf(source, n, numbers);
     const facts = made.find((clip) => clip.n === n);
+    if (facts?.hooked === true) continue;
+    const place = placeOf(source, n, numbers);
     const plain = { n, hook: '', destination: destinationOf(place, 'ar'), seconds: facts?.seconds ?? null };
     if (!model || !facts?.preview || clock.now() - started > WRITE_BUDGET_MS) {
       lines.push(plain);

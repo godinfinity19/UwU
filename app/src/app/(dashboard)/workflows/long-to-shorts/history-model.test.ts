@@ -17,6 +17,12 @@ describe('cardStateOf', () => {
     expect(cardStateOf('cancelled', undefined)).toEqual({ tone: 'quiet', word: 'runs.status.cancelled' });
   });
 
+  it('wears the word it is handed while the run waits or works, and none once it ended', () => {
+    expect(cardStateOf('running', undefined, 'runs.status.waitingFile')).toEqual({ tone: 'working', word: 'runs.status.waitingFile' });
+    expect(cardStateOf('queued', undefined, 'runs.status.uploading')).toEqual({ tone: 'working', word: 'runs.status.uploading' });
+    expect(cardStateOf('failed', nothing, 'runs.status.waitingFile')).toEqual({ tone: 'bad', word: 'runs.status.failed' });
+  });
+
   it('asks for the person’s review when the clips are made and none was sent, or one did not go out', () => {
     expect(cardStateOf('succeeded', undefined)).toEqual({ tone: 'review', word: 'lts.card.review' });
     expect(cardStateOf('succeeded', nothing)).toEqual({ tone: 'review', word: 'lts.card.review' });

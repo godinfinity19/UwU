@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit'
 import type { MemberRole } from '@/lib/org/types'
 import { STRETCH_MAX_BYTES } from '@/lib/templates/content-repost/source-file'
-import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase'
+import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase'
 
 /**
  * A run's own file, sent in stretches by a member who may start runs (ADR-173, YT-4): an in-memory Supabase plays
@@ -30,8 +30,15 @@ const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
   role: 'member' as MemberRole,
   told: [] as { where: string; level: string; tags: Record<string, string> }[],
+  published: [] as { orgId: string; topic: string }[],
 }))
 
+vi.mock('@/lib/live/publish', () => ({
+  publishLive: async (orgId: string, topic: string) => {
+    state.published.push({ orgId, topic })
+  },
+}))
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
 vi.mock('@/lib/observability/server', () => ({
   reportServerTrouble: (where: string, _line: string, level: string, tags: Record<string, string> = {}) => {
     state.told.push({ where, level, tags })
@@ -111,6 +118,7 @@ beforeEach(() => {
   _clearRateLimits()
   calls = []
   state.told = []
+  state.published = []
   state.role = 'member'
   state.db = fakeDatabase()
   state.db.tables.engine_connections = [
@@ -190,6 +198,94 @@ describe('POST /api/clips/[run]/source', () => {
   })
 })
 
+describe('a run started on a file', () => {
+  const started = (more: Row): void => {
+    state.db.tables.workflow_runs = [run({ request: { ...request(), ...more } })]
+  }
+
+  it('takes no upload for a run whose video the server holds already', async () => {
+    started({ ready: true })
+    engineAnswers(() => json({ received: 4, total: 10, complete: false }))
+    expect((await send(RUN, '?offset=0&total=10', new Uint8Array(4))).status).toBe(400)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('takes only an upload of the very size of the file the run was started on', async () => {
+    started({ file: { name: 'talk.mp4', sizeBytes: 10 } })
+    engineAnswers(() => json({ received: 4, total: 10, complete: false }))
+    for (const total of [9, 11]) {
+      expect((await send(RUN, `?offset=0&total=${total}`, new Uint8Array(4))).status, `total ${total}`).toBe(400)
+    }
+    expect(calls).toHaveLength(0)
+    expect((await send(RUN, '?offset=0&total=10', new Uint8Array(4))).status).toBe(200)
+    expect(calls).toHaveLength(1)
+  })
+})
+
+describe('a run whose file arrived whole', () => {
+  const whole = { received: 10, total: 10, complete: true }
+  const part = { received: 8, total: 10, complete: false }
+  const writes = () => queriesBy(state.db, 'admin')
+  const storedRequest = (id: string) => state.db.tables.workflow_runs?.find((row) => row.id === id)?.request
+
+  it('is told so once, in its organization’s row alone, and the pages are told the runs changed', async () => {
+    engineAnswers(() => json(whole))
+    for (let sent = 0; sent < 2; sent += 1) {
+      const res = await send(RUN, '?offset=6&total=10', new Uint8Array(4))
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual(whole)
+    }
+    expect(writes()).toHaveLength(1)
+    expect(writes()[0]).toMatchObject({ table: 'workflow_runs', op: 'update', values: { request: { ...request(), fileWhole: true } } })
+    expect(writes()[0]?.filters).toEqual([
+      ['org_id', 'eq', ORG],
+      ['id', 'eq', RUN],
+      ['request->>owner', 'not.is', null],
+    ])
+    expect(storedRequest(RUN)).toEqual({ ...request(), fileWhole: true })
+    expect(storedRequest(FOREIGN_RUN)).toEqual(request())
+    expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }])
+  })
+
+  it('never gives back what a Disconnect forgot while the last stretch was on its way', async () => {
+    const forgotten = { ...request(null), title: null, channel: null }
+    engineAnswers(() => {
+      state.db.tables.workflow_runs = [run({ request: forgotten })]
+      return json(whole)
+    })
+    expect((await send(RUN, '?offset=6&total=10', new Uint8Array(4))).status).toBe(200)
+    expect(storedRequest(RUN)).toEqual(forgotten)
+  })
+
+  it('is told nothing while bytes are still to come', async () => {
+    engineAnswers(() => json(part))
+    await send(RUN, '?offset=0&total=10', new Uint8Array(4))
+    await ask(RUN)
+    expect(writes()).toHaveLength(0)
+    expect(state.published).toEqual([])
+  })
+
+  it('is told so when a question finds the file whole, as after an answer that was lost', async () => {
+    engineAnswers(() => json(whole))
+    expect((await ask(RUN)).status).toBe(200)
+    expect(storedRequest(RUN)).toMatchObject({ fileWhole: true })
+    expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }])
+  })
+
+  it('still answers the engine’s numbers when the run cannot keep it, and says so to the log and the tracker', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    state.db.failures['workflow_runs:update'] = { code: '23514', message: 'new row violates a check constraint' }
+    engineAnswers(() => json(whole))
+    const res = await send(RUN, '?offset=6&total=10', new Uint8Array(4))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual(whole)
+    expect(state.published).toEqual([])
+    expect(state.told).toEqual([{ where: 'source.whole', level: 'error', tags: {} }])
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('23514'))
+    logged.mockRestore()
+  })
+})
+
 describe('GET /api/clips/[run]/source', () => {
   it('says how much of the run’s file came in, so an upload that was cut goes on from there', async () => {
     engineAnswers(() => json({ received: 8, total: 10, complete: false }))
@@ -204,6 +300,11 @@ describe('GET /api/clips/[run]/source', () => {
     const res = await ask(RUN)
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ received: 0, total: null, complete: false })
+  })
+
+  it('says nothing of the file when the workflow is switched off, whose missing door is a 404 as well', async () => {
+    engineAnswers(() => json({ code: 404, message: 'The requested webhook "POST uwu/content-repost/source/state" is not registered.' }, 404))
+    expect((await ask(RUN)).status).toBe(404)
   })
 
   it('answers for no other organisation’s run', async () => {

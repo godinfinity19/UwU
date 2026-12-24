@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { z } from 'zod';
 
 import { isFailure } from '@/lib/action-result';
 import type { PublishedByRun } from '@/lib/publishing/published';
 import { readPublishedByRun } from '@/lib/publishing/run-publishing';
+import { inAutomaticCountries } from '@/lib/templates/content-repost/automatic';
 
 import { session } from '../../engines/access';
 import { LongToShortsView } from './long-to-shorts-view';
@@ -27,9 +29,20 @@ async function readPublished(): Promise<PublishedByRun | null> {
 /**
  * Long to Shorts, the workflow's own page (ADR-114). `?run=` opens one video's details at once: the Processing
  * page links a run of this workflow here. Only an id of the right shape is passed on; whether the run is this
- * organisation's is the server's question each time the details read it (`readClips`).
+ * organisation's is the server's question each time the details read it (`readClips`). The visitor's country,
+ * as Cloudflare names it, only picks words and ways (ADR-173): it becomes one yes or no here and goes nowhere else.
  */
 export default async function LongToShortsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [asked, published] = await Promise.all([searchParams.then((params) => runId.safeParse(params.run)), readPublished()]);
-  return <LongToShortsView openRun={asked.success ? asked.data : null} published={published} />;
+  const [asked, published, requestHeaders] = await Promise.all([
+    searchParams.then((params) => runId.safeParse(params.run)),
+    readPublished(),
+    headers(),
+  ]);
+  return (
+    <LongToShortsView
+      openRun={asked.success ? asked.data : null}
+      published={published}
+      inside={inAutomaticCountries(requestHeaders.get('cf-ipcountry'))}
+    />
+  );
 }

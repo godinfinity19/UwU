@@ -29,6 +29,7 @@ import { ClipWent, DraftNote, draftAccountsOf, useRunPublishing, type RunPublish
 import { SetUpControl } from './clips-set-up';
 import { useClipsSource } from './clips-source';
 import { PublishStories, storyClipOf } from './clips-stories';
+import { undrawn } from './hooks-model';
 import { useObjectUrl } from './publish/object-url';
 import { useClipCovers } from './publish/cover-shelf';
 import { PublishDialog } from './publish/publish-dialog';
@@ -62,6 +63,7 @@ export function RunOutcome({
   reading,
   onAgain,
   onSetUp,
+  waitingFile = false,
 }: {
   runId: string;
   name: string;
@@ -71,13 +73,15 @@ export function RunOutcome({
   reading: boolean;
   onAgain: () => void;
   onSetUp: () => void;
+  /** the run waits for its video's file: its bar and its waiting line say so */
+  waitingFile?: boolean;
 }) {
   const t = useT();
   const { view, failure } = known;
   const refused = failure ? <ReadFailure failure={failure} reading={reading} onAgain={onAgain} onSetUp={onSetUp} /> : null;
   if (!view) {
     if (refused) return refused;
-    if (progress && progressViewOf(status) === 'bar') return <RunProgressBar progress={progress} name={name} />;
+    if (progress && progressViewOf(status) === 'bar') return <RunProgressBar progress={progress} name={name} waitingFile={waitingFile} />;
     return (
       <p role="status" className="text-body text-ink-600">
         {t('clips.run.reading')}
@@ -92,9 +96,11 @@ export function RunOutcome({
       ) : view.status === 'failed' ? (
         <ClipsStopped view={view} progress={progress} />
       ) : progress ? (
-        <RunProgressBar progress={progress} name={name} />
+        <RunProgressBar progress={progress} name={name} waitingFile={waitingFile} />
       ) : (
-        <p className="text-body text-ink-600">{view.status === 'queued' ? t('runs.progress.queued') : t('clips.run.starting')}</p>
+        <p className="text-body text-ink-600">
+          {t(waitingFile ? 'runs.progress.waitingFile' : view.status === 'queued' ? 'runs.progress.queued' : 'clips.run.starting')}
+        </p>
       )}
       {view.status !== 'succeeded' && view.dropped.length > 0 ? <ClipsDropped dropped={view.dropped} /> : null}
       {refused}
@@ -175,6 +181,7 @@ function ClipsMade({
   const version = hooks?.shown ?? null;
   // the clips route serves clip-1 to clip-9; a number outside them has no file to show
   const shown = clips.filter((clip) => isClipNumber(clip.n));
+  const toHook = undrawn(shown);
   if (shown.length === 0 && dropped.length === 0) return <p className="text-body text-ink-600">{t('clips.run.none')}</p>;
   const slots: Slot[] = [...shown.map((clip) => ({ n: clip.n, clip, dropped: null })), ...dropped.map((left) => ({ n: left.n, clip: null, dropped: left }))].sort(
     (a, b) => a.n - b.n,
@@ -187,10 +194,8 @@ function ClipsMade({
         </p>
         {publishable && shown.length > 0 ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {/* a run whose workflow drew every clip's hook in its render is offered no second line (ADR-166) */}
-            {shown.every((clip) => clip.hooked === true) ? null : (
-              <HookLines runId={runId} noun={stories ? 'story' : 'clip'} made={shown.map((clip) => clip.n)} hooks={hooks} reload={reload} />
-            )}
+            {/* a clip whose workflow drew its hook in the render is offered no second line (ADR-166) */}
+            {toHook.length === 0 ? null : <HookLines runId={runId} noun={stories ? 'story' : 'clip'} made={toHook} hooks={hooks} reload={reload} />}
             {stories ? <PublishStories runId={runId} clips={shown} publishing={publishing} version={version} /> : null}
           </div>
         ) : null}
@@ -270,7 +275,7 @@ function ClipCard({
   const file = files(runId, clip.n, version);
   const { state } = publishing;
   const accounts = state ? (story ? storyAccountsOf(draftAccountsOf(state, clip.seconds), clip.seconds) : draftAccountsOf(state, clip.seconds)) : [];
-  // the accounts chosen in the setup window, kept with the run (ADR-114 #9)
+  // the accounts the run was started for ("Customise"), kept with it (ADR-114 #9)
   const meant = view.data.runs.find((run) => run.id === runId)?.request?.destinations ?? [];
   const mine = state?.publications.filter((publication) => publication.clipNumber === clip.n) ?? [];
   // the clip's draft, as the pipeline prepared it (ADR-143); a stories run's stories are published from their own window

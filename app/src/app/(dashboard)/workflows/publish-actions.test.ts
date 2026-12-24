@@ -273,7 +273,7 @@ afterEach(() => {
 });
 
 describe('publishClip, for a stories run (StoryX)', () => {
-  /** The run as `startClips` kept a stories run, and the engine's answer: a thirty-second story, said to be one or not. */
+  /** The run as `startFromVideo` kept a stories run, and the engine's answer: a thirty-second story, said to be one or not. */
   const storiesRun = (made: 'stories' | null = 'stories') => {
     const [run] = rowsOf('workflow_runs');
     state.db.tables.workflow_runs = [

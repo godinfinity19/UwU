@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { platformFail, platformOk, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformCall } from '@/lib/publishing/platform-http';
+import { oneLine } from '@/lib/text';
 
 import { googleErrorOf } from './google';
 import { CHANNEL_ID, VIDEO_ID } from './ids';
@@ -14,8 +15,8 @@ import { durationSeconds, liveOf, privacyOf } from './uploads';
  * ── One video, as its owner's sign-in reads it (ADR-173) ─────────────────────
  *
  * `videos.list` for one id with the parts the ownership check reads (`ownership.ts`), at 1 unit: `snippet` (the
- * channel and whether it is a broadcast), `status` (who may watch), `fileDetails`, which "can only be retrieved by
- * the video owner" and writes its size and length as strings (the videos resource, read 2026-12-20), and
+ * channel and its name, the title and whether it is a broadcast), `status` (who may watch), `fileDetails`, which "can only be retrieved
+ * by the video owner" and writes its size and length as strings (the videos resource, read 2026-12-20), and
  * `contentDetails`, whose listed length stands in when the file details carry none. The token travels in a header,
  * never in an address, and nothing here logs an address, a token or a body.
  */
@@ -23,6 +24,9 @@ import { durationSeconds, liveOf, privacyOf } from './uploads';
 const YOUTUBE_API = 'https://www.googleapis.com/youtube/v3';
 const PARTS = 'snippet,status,fileDetails,contentDetails';
 const FILE_NAME_MAX = 1024;
+/** The longest title an answer may carry, and the most of one kept: YouTube's own limit is 100 characters. */
+const TITLE_READ_MAX = 400;
+const TITLE_MAX = 200;
 /** A whole number YouTube writes as a string, below `Number.MAX_SAFE_INTEGER`: bytes or milliseconds. */
 const WHOLE = /^\d{1,15}$/;
 
@@ -31,7 +35,13 @@ const answerSchema = z.object({
     .array(
       z.object({
         id: z.string().regex(VIDEO_ID),
-        snippet: z.object({ channelId: z.string().regex(CHANNEL_ID), publishedAt: z.iso.datetime({ offset: true }), liveBroadcastContent: z.string().max(40) }),
+        snippet: z.object({
+          channelId: z.string().regex(CHANNEL_ID),
+          channelTitle: z.string().max(TITLE_READ_MAX).optional(),
+          title: z.string().max(TITLE_READ_MAX),
+          publishedAt: z.iso.datetime({ offset: true }),
+          liveBroadcastContent: z.string().max(40),
+        }),
         status: z.object({ privacyStatus: z.string().max(40) }),
         fileDetails: z
           .object({ fileName: z.string().max(FILE_NAME_MAX).optional(), fileSize: z.string().max(40).optional(), durationMs: z.string().max(40).optional() })
@@ -83,6 +93,8 @@ export async function readOwnedVideo(token: string, videoId: string): Promise<Pl
   return platformOk({
     videoId: item.id,
     channelId: item.snippet.channelId,
+    channelTitle: oneLine(item.snippet.channelTitle ?? '').slice(0, TITLE_MAX) || null,
+    title: oneLine(item.snippet.title).slice(0, TITLE_MAX),
     live: liveOf(item.snippet.liveBroadcastContent),
     privacy: privacyOf(item.status.privacyStatus),
     publishedAt: new Date(item.snippet.publishedAt).toISOString(),

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { fail, ok, type ActionResult } from '@/lib/action-result';
 
-import { HOOK_WAITS_MS, writeHooks, type HookAnswer } from './hooks-model';
+import { HOOK_WAITS_MS, undrawn, writeHooks, type HookAnswer } from './hooks-model';
 
 /** A writer that answers from a script for each story, in order, and keeps which story it was asked for. */
 function scripted(answers: Record<number, Array<ActionResult<HookAnswer>>>) {
@@ -17,6 +17,13 @@ function scripted(answers: Record<number, Array<ActionResult<HookAnswer>>>) {
 }
 
 const line = (hook: string | null, writer = true): ActionResult<HookAnswer> => ok({ hook, language: 'ar', writer });
+
+describe('undrawn', () => {
+  it('names the clips whose render drew no line, by their numbers, and none when every one did', () => {
+    expect(undrawn([{ n: 1, hooked: true }, { n: 2 }, { n: 3, hooked: true }, { n: 4 }])).toEqual([2, 4]);
+    expect(undrawn([{ n: 1, hooked: true }])).toEqual([]);
+  });
+});
 
 describe('writeHooks', () => {
   it('asks the writer for each story, one at a time in the run’s order, and keeps its lines', async () => {

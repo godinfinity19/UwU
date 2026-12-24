@@ -5,7 +5,7 @@ import { useId, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 /**
- * One choice among a few, as capsules: the setup window's steps and the publish window's (ADR-114, ADR-117). Native
+ * One choice among a few, as capsules: the Customise window's choices and the publish window's (ADR-114, ADR-117). Native
  * radios: the arrow keys, the focus and the group's name come from the platform. The line under them says what the
  * chosen one does. `value` may be null where nothing is chosen until the person chooses (TikTok asks a post's
  * visibility to have no default, ADR-118); an option that cannot be chosen now is disabled, and the hint says why.

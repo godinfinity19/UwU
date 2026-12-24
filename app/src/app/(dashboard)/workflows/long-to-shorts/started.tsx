@@ -1,36 +1,45 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { useEffect, useId, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 import { cn } from '@/lib/cn';
+import { fileSize } from '@/lib/format';
+import type { MessageKey } from '@/lib/messages';
 import { T } from '@/lib/motion';
 import { useLocale, useT } from '@/lib/prefs';
 import { elapsedSeconds } from '@/lib/runs/processing';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { RunStatus, WorkflowRun } from '@/lib/workspace/types';
-import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
 import { useReduce } from '@/components/motion/reduce';
 import { RUN_TONE } from '@/components/runs/run-tone';
 import { RunTrack, useRunMoment } from '@/components/runs/RunTrack';
+import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 
 import { videoName } from '../clips-details';
-import { clipsInstallIds, clipsLibrary, newerProgress, shownStatus } from '../clips-model';
+import { clipsInstallIds, clipsLibrary, newerProgress, shownStatus, statusKey, waitsForFile } from '../clips-model';
+import { sentShare, type Upload } from '../upload/upload-model';
+import { useUploads } from '../upload/upload-provider';
+import { useFileNeeded, type FileNeeded } from '../upload/use-file-needed';
 import { useFollowedRuns } from '../use-followed-runs';
 import { queueAhead } from './setup-model';
-import { SourcePanel } from './source-panel';
 
 /**
  * ── A run just started (ADR-114 #11) ─────────────────────────────────────────
  *
- * The setup window turns into the run's first minutes: that it started, where
- * it stands in the queue with the videos ahead of it, and its stage and track,
+ * The run's first minutes, in the last screen (`last-screen.tsx`): that it started,
+ * where it stands in the queue with the videos ahead of it, and its stage and track,
  * followed from here while the window is open (`useFollowedRuns`). The run is
  * told apart from the workspace's copy of it, which arrives a moment later: a
  * run the workspace does not hold yet is the newest, and waits behind every
- * other. A run that waits for its owner's file (ADR-173) asks for it here, the first thing under the heading.
+ * other.
+ *
+ * A run made from its owner's file (ADR-173) is one thing at a time (`phaseOf`):
+ * the file on its way, its upload stopped, the file still needed, or the run
+ * going. Nothing says processing before the file is in, and a run whose file is
+ * in, or that needs none, is never asked for one.
  */
 
 /** The most videos the queue lists: the ones nearest to this one. */
@@ -38,15 +47,24 @@ const QUEUE_SHOWN = 4;
 
 const isWorking = (status: RunStatus): boolean => status === 'queued' || status === 'running';
 
-/** Every run the window starts is a YouTube run; it waits for its owner's file while YouTube takes one. */
-const isFileAsked = YOUTUBE_TAKES === 'owner-file';
+/** What the screen is about. */
+type Phase = 'sending' | 'stopped' | 'needsFile' | 'asking' | 'unreachable' | 'going';
+
+function phaseOf(upload: Upload | undefined, needed: FileNeeded['state'], isLoaded: boolean): Phase {
+  if (upload?.state === 'sending') return 'sending';
+  if (upload?.state === 'stopped') return 'stopped';
+  if (needed === 'yes') return 'needsFile';
+  if (needed === 'unreachable') return 'unreachable';
+  // a run not read yet: what it needs is not known yet
+  if (needed === 'asking' || (!isLoaded && !upload)) return 'asking';
+  return 'going';
+}
 
 export function Started({ runId, count }: { runId: string; count: number }) {
   const t = useT();
   const locale = useLocale();
   const { view } = useWorkspace();
   const heading = useRef<HTMLHeadingElement | null>(null);
-  const fileHeading = useId();
   const followed = useMemo(() => [runId], [runId]);
   const heard = useFollowedRuns(followed).get(runId);
   const installIds = useMemo(() => clipsInstallIds(view.data.installs), [view.data.installs]);
@@ -56,55 +74,178 @@ export function Started({ runId, count }: { runId: string; count: number }) {
   const progress = newerProgress(heard?.progress ?? null, run?.progress ?? null);
   const moment = useRunMoment(status, progress);
   const ahead = queueAhead(library, runId).length;
-  const name = run?.request?.title ?? t('runsetup.started.video');
+  const name = run?.request?.title ?? run?.request?.file?.name ?? t('runsetup.started.video');
+
+  const { uploadOf } = useUploads();
+  const upload = uploadOf(runId);
+  // the run as this window sees it: its server's status and progress, which are fresher than the workspace's
+  const seen = run ? { ...run, status, progress } : null;
+  const needed = useFileNeeded(seen);
+  const phase = phaseOf(upload, needed.state, run !== null);
+  const word: MessageKey = seen ? statusKey(seen, upload?.state) : `runs.status.${status}`;
 
   // the window's words changed under the person: the new heading takes the focus, and is read out
   useEffect(() => {
     heading.current?.focus();
   }, []);
 
+  // a control that left with its state took the focus with it: back to the heading
+  useEffect(() => {
+    if (document.activeElement === document.body) heading.current?.focus();
+  }, [phase]);
+
   const place = status === 'running' ? t('runsetup.started.working') : ahead === 0 ? t('runsetup.started.next') : t('runsetup.started.ahead', { n: ahead });
+  const isUnknown = phase === 'asking' || phase === 'unreachable';
 
   return (
     <div className="flex flex-col items-center gap-5 py-2 text-center">
-      <StartedMark count={count} />
+      <StartedMark count={count} isGoing={phase === 'going'} />
       <div>
-        <h3 ref={heading} tabIndex={-1} className="text-tile font-semibold text-ink-900 outline-none">
-          {t('runsetup.started.title')}
+        <h3 ref={heading} tabIndex={-1} dir="auto" className="text-tile font-semibold text-ink-900 outline-none">
+          {isUnknown ? name : t(TITLE[phase])}
         </h3>
-        <p className="mx-auto mt-1.5 max-w-prose text-body text-ink-700">{t(isFileAsked ? 'runsetup.started.body.file' : 'runsetup.started.body')}</p>
+        <Words phase={phase} stop={upload?.stop ?? null} />
+        {phase === 'unreachable' ? (
+          <Button variant="ghost" size="sm" icon="refresh" className="mt-3" onClick={needed.retry}>
+            {t('action.retry')}
+          </Button>
+        ) : null}
       </div>
 
-      <div className="w-full max-w-xl text-start">
-        {isFileAsked ? (
-          <section aria-labelledby={fileHeading} className="glass-tile mb-3 rounded-in p-4">
-            <h4 id={fileHeading} className="mb-2 text-body font-semibold text-ink-900">
-              {t('runsetup.review.file')}
-            </h4>
-            <SourcePanel runId={runId} />
-          </section>
-        ) : null}
-        <div className="glass-tile rounded-in p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p dir="auto" className="align-page min-w-0 flex-1 truncate text-body font-semibold text-ink-900">
-              {name}
-            </p>
-            <StatusPill tone={RUN_TONE[status]}>{t(`runs.status.${status}`)}</StatusPill>
-          </div>
-          {isWorking(status) ? (
-            <>
-              <p role="status" className="mt-1 text-xs text-ink-700">
-                {place}
+      {isUnknown ? null : (
+        <div className="w-full max-w-xl text-start">
+          <div className="glass-tile rounded-in p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p dir="auto" className="align-page min-w-0 flex-1 truncate text-body font-semibold text-ink-900">
+                {name}
               </p>
-              <div className="mt-3">
-                <RunTrack status={status} picture={moment.picture} name={name} elapsed={run ? elapsedSeconds({ ...run, status }, moment.now) : null} />
-              </div>
-            </>
-          ) : null}
+              <StatusPill tone={RUN_TONE[status]}>{t(word)}</StatusPill>
+            </div>
+            {phase === 'sending' && upload ? <Sending upload={upload} /> : null}
+            {phase === 'stopped' || phase === 'needsFile' ? <FileControls runId={runId} upload={upload} expectedBytes={run?.request?.file?.sizeBytes} /> : null}
+            {phase === 'going' && isWorking(status) ? (
+              <>
+                <p role="status" className="mt-1 text-xs text-ink-700">
+                  {place}
+                </p>
+                <div className="mt-3">
+                  <RunTrack
+                    status={status}
+                    picture={moment.picture}
+                    name={name}
+                    elapsed={run ? elapsedSeconds({ ...run, status }, moment.now) : null}
+                    waitingFile={seen ? waitsForFile(seen, upload?.state) : false}
+                  />
+                </div>
+              </>
+            ) : null}
+          </div>
+          {phase === 'going' && isWorking(status) ? <Queue library={library} locale={locale} mine={{ id: runId, name, status, word }} /> : null}
         </div>
-        {isWorking(status) ? <Queue library={library} runId={runId} status={status} mine={name} locale={locale} /> : null}
+      )}
+    </div>
+  );
+}
+
+const TITLE = {
+  sending: 'upload.title.sending',
+  stopped: 'upload.title.stopped',
+  needsFile: 'upload.title.needsFile',
+  going: 'runsetup.started.title',
+} as const satisfies Record<Exclude<Phase, 'asking' | 'unreachable'>, MessageKey>;
+
+const BODY = {
+  sending: 'upload.body.sending',
+  asking: 'clips.run.reading',
+  unreachable: 'upload.ask.failed',
+  going: 'runsetup.started.body',
+} as const satisfies Record<Exclude<Phase, 'stopped' | 'needsFile'>, MessageKey>;
+
+/** The sentence under the heading: what is happening, or why the upload stopped. */
+function Words({ phase, stop }: { phase: Phase; stop: Upload['stop'] }) {
+  const t = useT();
+  if (phase === 'needsFile') return null;
+  if (phase === 'stopped') {
+    // the person's own stop is no failure: said plainly, not as an alarm
+    if (!stop || stop === 'stopped') {
+      return (
+        <p role="status" className="mx-auto mt-1.5 max-w-prose text-body text-ink-700">
+          {t('source.why.stopped')}
+        </p>
+      );
+    }
+    return (
+      <p role="alert" className="mx-auto mt-1.5 max-w-prose rounded-in border border-critical-line bg-critical-wash/70 px-3 py-2 text-body text-critical-ink">
+        {t(`source.why.${stop}`)}
+      </p>
+    );
+  }
+  return (
+    <p role="status" className="mx-auto mt-1.5 max-w-prose text-body text-ink-700">
+      {t(BODY[phase])}
+    </p>
+  );
+}
+
+/** How much of the file is in, and the way to stop it. */
+function Sending({ upload }: { upload: Upload }) {
+  const t = useT();
+  const locale = useLocale();
+  const { stop } = useUploads();
+  const share = sentShare(upload);
+  return (
+    <div className="mt-3 flex flex-col gap-2">
+      <div
+        role="progressbar"
+        aria-label={t('upload.title.sending')}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={share}
+        className="h-1.5 overflow-hidden rounded-full bg-ink-900/10"
+      >
+        <span className="bg-brand-mark block h-full rounded-full transition-[width] motion-reduce:transition-none" style={{ width: `${share}%` }} />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="tnum text-xs text-ink-700">{t('source.sending', { sent: fileSize(upload.received, locale), total: fileSize(upload.sizeBytes, locale) })}</p>
+        <button type="button" onClick={() => stop(upload.runId)} className="rounded-sm text-xs font-medium text-brand-700 hover:underline">
+          {t('source.stop')}
+        </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The file's own control: "Go on" while this tab holds the file, the picker otherwise, and always after a file that was
+ * another one, which going on would only send again.
+ */
+function FileControls({ runId, upload, expectedBytes }: { runId: string; upload: Upload | undefined; expectedBytes: number | undefined }) {
+  const t = useT();
+  const { start, resume, holds } = useUploads();
+  if (upload && upload.stop !== 'other-file' && holds(runId)) {
+    return (
+      <Button variant="tonal" size="sm" icon="upload" className="mt-3" onClick={() => resume(runId)}>
+        {t('upload.goOn')}
+      </Button>
+    );
+  }
+  return (
+    // the picker wears the window's paper capsule (as the cover's does): the input lies over its own words
+    <label className="relative mt-3 inline-flex h-[38px] w-fit cursor-pointer items-center gap-2 rounded-full border border-ink-200 bg-white px-5 text-body font-medium text-ink-800 transition-colors duration-150 ease-brand hover:border-ink-300 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500/40">
+      <input
+        type="file"
+        accept="video/*"
+        className="absolute inset-0 cursor-pointer opacity-0"
+        onChange={(event) => {
+          const chosen = event.target.files?.[0];
+          // the same file chosen twice still answers
+          event.target.value = '';
+          if (chosen) start(runId, chosen, expectedBytes);
+        }}
+      />
+      <Icon name="upload" size={15} />
+      {t(upload ? 'source.again' : 'source.add')}
+    </label>
   );
 }
 
@@ -114,23 +255,20 @@ export function Started({ runId, count }: { runId: string; count: number }) {
  */
 function Queue({
   library,
-  runId,
-  status,
   mine,
   locale,
 }: {
   library: readonly WorkflowRun[];
-  runId: string;
-  status: RunStatus;
-  mine: string;
+  mine: { readonly id: string; readonly name: string; readonly status: RunStatus; readonly word: MessageKey };
   locale: ReturnType<typeof useLocale>;
 }) {
   const t = useT();
-  const before = queueAhead(library, runId);
+  const { uploadOf } = useUploads();
+  const before = queueAhead(library, mine.id);
   if (before.length === 0) return null;
   const rows = [
-    ...before.map((run, i) => ({ id: run.id, place: i + 1, name: videoName(t, run, locale), status: run.status, isMine: false })),
-    { id: runId, place: before.length + 1, name: mine, status, isMine: true },
+    ...before.map((run, i) => ({ id: run.id, place: i + 1, name: videoName(t, run, locale), status: run.status, word: statusKey(run, uploadOf(run.id)?.state), isMine: false })),
+    { ...mine, place: before.length + 1, isMine: true },
   ];
   const shown = rows.slice(-QUEUE_SHOWN);
 
@@ -147,7 +285,7 @@ function Queue({
           <span dir="auto" className={cn('align-page min-w-0 flex-1 truncate text-sm', row.isMine ? 'font-semibold text-ink-900' : 'text-ink-700')}>
             {row.name}
           </span>
-          <StatusPill tone={RUN_TONE[row.status]}>{t(`runs.status.${row.status}`)}</StatusPill>
+          <StatusPill tone={RUN_TONE[row.status]}>{t(row.word)}</StatusPill>
         </li>
       ))}
     </ol>
@@ -156,9 +294,10 @@ function Queue({
 
 /**
  * The mark of a start: as many clip frames as the run was asked for, rising into a fan, and a check drawn over
- * them. It plays once; under reduced motion it is drawn as it ends.
+ * them once the run goes: never over an upload on its way or stopped, or a file still missing. Each plays once; under
+ * reduced motion it is drawn as it ends.
  */
-function StartedMark({ count }: { count: number }) {
+function StartedMark({ count, isGoing }: { count: number; isGoing: boolean }) {
   const reduce = useReduce();
   const middle = (count - 1) / 2;
   return (
@@ -179,14 +318,17 @@ function StartedMark({ count }: { count: number }) {
           </motion.span>
         );
       })}
-      <motion.span
-        initial={reduce ? false : { scale: 0.4, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ ...T.enter, delay: 0.08 * count + 0.12 }}
-        className="bg-brand-mark absolute -bottom-2 grid h-10 w-10 place-items-center rounded-full text-ink-900 shadow-card ring-4 ring-white"
-      >
-        <Icon name="check" size={18} strokeWidth={2.5} />
-      </motion.span>
+      {isGoing ? (
+        <motion.span
+          data-mark="going"
+          initial={reduce ? false : { scale: 0.4, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ ...T.enter, delay: 0.08 * count + 0.12 }}
+          className="bg-brand-mark absolute -bottom-2 grid h-10 w-10 place-items-center rounded-full text-ink-900 shadow-card ring-4 ring-white"
+        >
+          <Icon name="check" size={18} strokeWidth={2.5} />
+        </motion.span>
+      ) : null}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 """The service's door, over a real socket: the key, the limits, and the three addresses."""
 
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -8,6 +9,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Callable
+from unittest import mock
 
 from tests import door
 from tests.run_lifetime import ClosingRuns, release
@@ -15,7 +17,7 @@ from uwu_media.api import MAX_BODY_BYTES, Server
 from uwu_media.engine import KEY_HEADER
 from uwu_media.intake import STRETCH_MAX_BYTES, Intake
 from uwu_media.progress import Stage
-from uwu_media.runs import ENDED, HANDED_MAX_BYTES, Run, Work
+from uwu_media.runs import ENDED, HANDED_MAX_BYTES, Failed, Refused, Run, Work
 
 KEY = 'the-shared-key-between-engine-and-service-0001'
 
@@ -59,6 +61,8 @@ class Owned(Quick):
 
     def do(self, work: Work) -> dict[str, object]:
         try:
+            if work.given.get('fails'):
+                raise Failed('no-file')
             return super().do(work)
         finally:
             self._files().let_go(work.folder.name)
@@ -74,7 +78,7 @@ class ApiTest(unittest.TestCase):
                            lambda run: None, lambda run: self.ended.set())
         runs.start()
         # Every id a test here starts: its run is closed after the door is shut and before the folder goes.
-        self.addCleanup(release, runs, '41', '44', '51', '52', '61')
+        self.addCleanup(release, runs, '41', '44', '51', '52', '61', '71', '72', '73')
         self.woken: list[tuple[str, dict]] = []
         self.intake = Intake(Path(folder.name), lambda address, body: self.woken.append((address, body)), room=lambda _p: 1 << 40,
                              wake_later=lambda work: work())
@@ -243,6 +247,104 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/v1/intake/1385/wait', {'resumeUrl': 'https://e.example/webhook-waiting/1385'}),
                          (200, {'runId': '1385', 'waiting': True}), 'one nobody knows is taken as ever')
         self.assertEqual(self.call('POST', '/v1/intake/1385?offset=0&total=100', raw=b'x' * 10)[0], 200)
+
+
+    # ── a run started on a ready sample ─────────────────────────────────────────
+
+    VIDEO, SAMPLE = 'NCpd1aaZvQ0', bytes(range(256)) * 30
+
+    def keep_sample(self) -> Path:
+        sample = self.home / 'ready' / self.VIDEO / 'file'
+        sample.parent.mkdir(parents=True)
+        sample.write_bytes(self.SAMPLE)
+        return sample
+
+    def start_ready(self, run_id: object = '71', ready: object = VIDEO, **asked: object) -> tuple[int, dict]:
+        body = {'kind': 'owned', 'run': {'id': run_id, 'workflowId': 'wf-9'}, 'input': {'ready': ready}, 'stepped': True}
+        return self.call('POST', '/v1/runs', {**body, **asked})
+
+    def test_a_start_that_names_a_ready_sample_has_its_file_whole_and_its_wait_wakes_at_once(self) -> None:
+        sample = self.keep_sample()
+        self.assertEqual(self.start_ready()[0], 202)
+        size = len(self.SAMPLE)
+        self.assertEqual(self.call('GET', '/v1/intake/71'), (200, {'received': size, 'total': size, 'complete': True}))
+        self.assertTrue(os.path.samefile(self.intake.file('71'), sample))
+        wait = 'https://e.example/webhook-waiting/71'
+        self.assertEqual(self.call('POST', '/v1/intake/71/wait', {'resumeUrl': wait}),
+                         (200, {'runId': '71', 'waiting': True, 'received': size, 'total': size, 'complete': True}))
+        self.assertEqual([(address, body['outcome'], body['findings']) for address, body in self.woken], [(wait, 'done', {'bytes': size})])
+
+    def test_a_sample_that_is_not_here_is_said_and_no_run_is_known(self) -> None:
+        self.keep_sample()
+        for ready in ('aaaaaaaaaaa', '../../etc/x', '', 42, [self.VIDEO]):
+            self.assertEqual(self.start_ready(ready=ready), (410, {'error': 'no-sample'}), ready)
+        self.assertEqual(self.call('GET', '/v1/runs/71'), (404, {'error': 'not-found'}))
+        self.assertFalse((self.home / 'intake').exists())
+        self.assertEqual(self.start_ready()[0], 202, 'and the same run may still be started on one that is')
+
+    def test_a_start_with_no_ready_sample_named_is_the_start_it_always_was(self) -> None:
+        self.assertEqual(self.start_ready('71', ready=None)[0], 202)
+        self.assertEqual(self.start_ready('72', input={})[0], 202)
+        self.assertEqual(self.start_ready('73', input=None)[0], 202)
+        self.assertFalse((self.home / 'intake').exists())
+
+    def test_a_second_start_of_a_known_run_links_nothing(self) -> None:
+        sample = self.keep_sample()
+        self.assertEqual(self.start_ready()[0], 202)
+        with mock.patch.object(self.intake, 'take_ready', side_effect=AssertionError('the run is known')):
+            self.assertEqual(self.start_ready()[0], 200)
+        self.assertEqual(self.call('POST', '/v1/runs/71/abandon', {})[0], 200)
+        self.assertTrue(self.ended.wait(5))
+        sample.unlink()  # a known run is answered as itself, whatever became of the sample since
+        self.assertEqual(self.start_ready()[0], 200)
+        self.assertFalse((self.home / 'intake' / '71').exists(), 'and no file is made for a run that is over')
+
+    def test_the_sample_stays_when_its_run_succeeds_fails_or_is_let_go(self) -> None:
+        sample = self.keep_sample()
+        ends = [('71', {'stepped': False}), ('72', {'stepped': False, 'input': {'ready': self.VIDEO, 'fails': True}}), ('73', {})]
+        for run_id, asked in ends:
+            self.ended.clear()
+            self.assertEqual(self.start_ready(run_id, **asked)[0], 202)
+            if run_id == '73':
+                self.assertEqual(self.call('POST', '/v1/runs/73/abandon', {})[0], 200)
+            self.assertTrue(self.ended.wait(5))
+            self.assertFalse((self.home / 'intake' / run_id).exists(), run_id)
+            self.assertEqual(sample.read_bytes(), self.SAMPLE, run_id)
+        self.assertEqual([self.call('GET', f'/v1/runs/{run_id}')[1]['status'] for run_id, _ in ends], ['succeeded', 'failed', 'failed'])
+
+    def test_a_start_that_is_refused_keeps_nothing_of_the_sample_for_its_run(self) -> None:
+        sample = self.keep_sample()
+        self.assertEqual(self.start_ready(kind='nothing'), (400, {'error': 'unknown-kind'}))
+        with mock.patch.object(self.server.runs, 'accept', side_effect=Refused('busy')):
+            self.assertEqual(self.start_ready(), (503, {'error': 'busy'}))
+        self.assertFalse((self.home / 'intake' / '71').exists())
+        self.assertEqual(sample.read_bytes(), self.SAMPLE)
+
+    def test_a_refused_start_never_takes_the_file_of_a_run_started_beside_it(self) -> None:
+        self.keep_sample()
+        accept = self.server.runs.accept
+
+        def taken_meanwhile(body: object) -> None:
+            accept(body)  # the same start, sent twice: the other one took the last place in line
+            raise Refused('busy')
+
+        with mock.patch.object(self.server.runs, 'accept', taken_meanwhile):
+            self.assertEqual(self.start_ready()[0], 503)
+        self.assertIsNotNone(self.intake.file('71'))
+
+    def test_a_file_the_owner_already_sent_is_kept_by_a_refused_start(self) -> None:
+        self.keep_sample()
+        self.assertEqual(self.call('POST', '/v1/intake/71?offset=0&total=10', raw=b'x' * 10)[0], 200)
+        self.assertEqual(self.start_ready(kind='nothing')[0], 400)
+        self.assertEqual(self.intake.file('71').read_bytes(), b'x' * 10)
+
+    def test_a_ready_start_that_names_no_run_is_refused_and_so_is_one_with_no_intake(self) -> None:
+        self.keep_sample()
+        for run in ({'workflowId': 'w'}, {'id': 42, 'workflowId': 'w'}, {'id': ['71'], 'workflowId': 'w'}, {'id': '../x', 'workflowId': 'w'}, None, 'x'):
+            self.assertEqual(self.start_ready(run=run), (400, {'error': 'bad-request'}), run)
+        self.server.intake = None
+        self.assertEqual(self.start_ready(), (400, {'error': 'bad-request'}))
+        self.assertFalse((self.home / 'intake').exists())
 
 
 class FileEndCheckTest(unittest.TestCase):

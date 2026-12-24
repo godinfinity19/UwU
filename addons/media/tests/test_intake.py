@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import os
 import shutil
 import tempfile
 import threading
@@ -541,8 +542,227 @@ class EndedTest(IntakeTest):
         self.assertEqual(list(self.home.rglob('*.stretch')), [])
 
 
+class FaultTest(IntakeTest):
+    """A disk that fails while a stretch is kept, and the same stretch sent again: the file is the one that was sent,
+    each byte of it once, wherever the fault fell between the bytes, the file's own name and the record of both."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.now = 0.0
+        self.folder = self.home / 'intake' / RUN
+        self.intake = Intake(self.home, self.woken, room=lambda _path: self.free, wake_later=lambda work: work(), clock=lambda: self.now)
+
+    def fails_once(self, owner: object, name: str, offset: int, data: bytes) -> None:
+        """One stretch sent while `owner.name` fails, as on a disk that is full for that moment alone."""
+        with mock.patch.object(owner, name, side_effect=OSError('the disk is full')), self.assertRaises(OSError):
+            self.send(offset, data)
+
+    def test_a_stretch_whose_bytes_were_not_known_to_be_on_disk_is_written_over_and_never_after_itself(self) -> None:
+        for failing in (0, 4096, 8192):
+            with self.subTest(failing=failing):
+                self.intake.let_go(RUN)
+                for offset in range(0, len(FILE), 4096):
+                    if offset == failing:
+                        self.fails_once(intake_module.os, 'fsync', offset, FILE[offset:offset + 4096])
+                    self.assertEqual(self.send(offset, FILE[offset:offset + 4096]).received, min(offset + 4096, len(FILE)))
+                self.assertEqual(self.intake.file(RUN).read_bytes(), FILE)
+
+    def test_a_shorter_stretch_after_one_that_failed_leaves_none_of_the_longer_one_behind_it(self) -> None:
+        self.send(0, FILE[:4096])
+        self.fails_once(intake_module.os, 'fsync', 4096, FILE[4096:8192])
+        self.assertEqual(self.send(4096, FILE[4096:5000]).received, 5000)
+        self.assertEqual((self.folder / 'file.part').read_bytes(), FILE[:5000])
+        self.send(5000, FILE[5000:])
+        self.assertEqual(self.intake.file(RUN).read_bytes(), FILE)
+
+    def test_a_stretch_whose_record_was_not_kept_is_written_once_when_it_comes_again(self) -> None:
+        for failing in (0, 4096):
+            with self.subTest(failing=failing):
+                self.intake.let_go(RUN)
+                for offset in range(0, len(FILE), 4096):
+                    if offset == failing:
+                        self.fails_once(Intake, '_keep', offset, FILE[offset:offset + 4096])
+                    self.send(offset, FILE[offset:offset + 4096])
+                self.assertEqual(self.intake.file(RUN).read_bytes(), FILE)
+
+    def whole_with_no_record_of_it(self) -> None:
+        """The last stretch placed, the file given its own name, and the record of it lost."""
+        self.intake.wait(RUN, WAIT)
+        self.send(0, FILE[:4096])
+        self.send(4096, FILE[4096:8192])
+        self.fails_once(Intake, '_keep', 8192, FILE[8192:])
+        self.assertEqual((self.intake.state(RUN).received, self.woken.calls), (8192, []))
+
+    def test_the_last_stretch_sent_again_after_its_record_was_lost_makes_the_file_whole_and_says_so(self) -> None:
+        self.whole_with_no_record_of_it()
+        self.now = 60.0
+        self.assertTrue(self.send(8192, FILE[8192:]).complete)
+        self.assertEqual(self.intake.file(RUN).read_bytes(), FILE)
+        self.assertTrue(self.intake.state(RUN).complete)
+        self.assertFalse((self.folder / 'file.part').exists())
+        self.assertEqual(self.intake.patience(RUN), ('whole', 0.0), 'whole from the moment it could be said')
+        self.assertEqual(len(self.woken.calls), 1)
+        self.send(8192, FILE[8192:])
+        self.assertEqual((self.intake.file(RUN).read_bytes(), len(self.woken.calls)), (FILE, 1))
+
+    def test_that_stretch_may_come_again_in_smaller_ones(self) -> None:
+        self.whole_with_no_record_of_it()
+        self.assertFalse(self.send(8192, FILE[8192:9000]).complete)
+        self.assertEqual(self.woken.calls, [])
+        self.assertTrue(self.send(9000, FILE[9000:]).complete)
+        self.assertEqual((self.intake.file(RUN).read_bytes(), len(self.woken.calls)), (FILE, 1))
+
+    def test_other_bytes_in_its_place_are_refused_and_nothing_is_written(self) -> None:
+        self.whole_with_no_record_of_it()
+        before = (self.folder / 'about.json').read_bytes()
+        with self.assertRaises(Refused) as caught:
+            self.send(8192, b'\0' * (len(FILE) - 8192))
+        self.assertEqual(caught.exception.code, 'conflict')
+        self.assertEqual((self.intake.file(RUN).read_bytes(), (self.folder / 'about.json').read_bytes()), (FILE, before))
+        self.assertEqual(sorted(path.name for path in self.folder.iterdir()), ['about.json', 'file'])
+        self.assertEqual(self.woken.calls, [])
+
+    def test_a_file_of_one_stretch_whose_record_was_lost_is_taken_when_it_comes_again(self) -> None:
+        self.fails_once(Intake, '_keep', 0, FILE)
+        self.assertIsNone(self.intake.state(RUN))
+        self.assertTrue(self.send(0, FILE).complete)
+        self.assertEqual(self.intake.file(RUN).read_bytes(), FILE)
+
+    def test_a_restart_wakes_the_wait_of_a_whole_file_whose_record_was_lost(self) -> None:
+        self.intake.wait(RUN, WAIT)
+        self.fails_once(Intake, '_keep', 0, FILE)
+        self.assertEqual(self.intake.recover(), 1)
+        self.assertEqual([body['findings'] for _, body in self.woken.calls], [{'bytes': len(FILE)}])
+
+    def test_bytes_the_record_names_and_the_disk_no_longer_holds_are_never_made_up(self) -> None:
+        self.send(0, FILE[:4096])
+        part = self.folder / 'file.part'
+        part.write_bytes(FILE[:1000])
+        with self.assertRaises(OSError):
+            self.send(4096, FILE[4096:])
+        part.unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.send(4096, FILE[4096:])
+        self.assertIsNone(self.intake.file(RUN), 'a file with a hole in it is not a whole one')
+        self.assertEqual(self.intake.state(RUN).received, 4096)
+
+
+VIDEO = 'NCpd1aaZvQ0'
+
+
+class ReadyTest(IntakeTest):
+    """A sample kept on the server, given to a run as its file: at once, with no byte of it copied, and never lost to it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.now = 500.0
+        self.folder = self.home / 'intake' / RUN
+        self.intake = self.service()
+        self.sample = self.home / 'ready' / VIDEO / 'file'
+        self.sample.parent.mkdir(parents=True)
+        self.sample.write_bytes(FILE)
+
+    def service(self) -> Intake:
+        return Intake(self.home, self.woken, room=lambda _path: self.free, wake_later=lambda work: work(), clock=lambda: self.now)
+
+    def refused(self, run_id: object, video_id: object) -> str:
+        with self.assertRaises(Refused) as caught:
+            self.intake.take_ready(run_id, video_id)
+        return caught.exception.code
+
+    def test_the_sample_is_the_runs_whole_file_at_once_and_the_same_bytes_on_the_disk(self) -> None:
+        self.assertIs(self.intake.take_ready(RUN, VIDEO), True)
+        self.assertTrue(os.path.samefile(self.intake.file(RUN), self.sample), 'one file under two names, never a copy')
+        state = self.intake.state(RUN)
+        self.assertEqual((state.received, state.total, state.complete), (len(FILE), len(FILE), True))
+        self.assertEqual(self.woken.calls, [], 'nobody waits for it yet')
+        self.intake.wait(RUN, WAIT)
+        self.assertEqual(self.woken.calls, [(WAIT, {'runId': RUN, 'step': 'file', 'outcome': 'done', 'ended': False,
+                                                    'findings': {'bytes': len(FILE)}})])
+        self.assertEqual(self.intake.patience(RUN), ('whole', 0.0))
+
+    def test_a_disk_with_no_room_for_a_copy_still_gives_it(self) -> None:
+        self.free = 0
+        self.assertIs(self.intake.take_ready(RUN, VIDEO), True)
+
+    def test_an_id_that_is_no_run_is_refused_and_so_is_a_sample_that_is_not_here(self) -> None:
+        for run_id in ('../x', '', 'a' * 65, None, 42):
+            self.assertEqual(self.refused(run_id, VIDEO), 'bad-request', run_id)
+        (self.home / 'ready' / 'aaaaaaaaaaa').mkdir()
+        (self.home / 'ready' / 'bbbbbbbbbbb' / 'file').mkdir(parents=True)
+        for video_id in ('aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc', f'{VIDEO}/../{VIDEO}', '../intake/x', '', VIDEO + '\n', VIDEO + 'x', None, 42,
+                         [VIDEO], {}):
+            self.assertEqual(self.refused(RUN, video_id), 'no-sample', video_id)
+        self.assertFalse((self.home / 'intake').exists(), 'and nothing is made for either')
+
+    def test_a_run_that_has_its_whole_file_keeps_it(self) -> None:
+        sent = bytes(reversed(FILE))
+        self.send(0, sent)
+        before = (self.folder / 'about.json').read_bytes()
+        self.assertIs(self.intake.take_ready(RUN, VIDEO), False)
+        self.assertEqual((self.intake.file(RUN).read_bytes(), (self.folder / 'about.json').read_bytes()), (sent, before))
+
+    def test_a_link_the_system_refuses_is_said_as_no_sample_and_leaves_no_file(self) -> None:
+        with mock.patch.object(intake_module.os, 'link', side_effect=PermissionError('protected_hardlinks')):
+            self.assertEqual(self.refused(RUN, VIDEO), 'no-sample')
+        self.assertEqual((self.intake.file(RUN), self.intake.state(RUN)), (None, None))
+        self.assertIs(self.intake.take_ready(RUN, VIDEO), True, 'and it is given once the system allows it')
+
+    def test_one_whose_record_was_not_kept_is_told_whole_when_it_is_asked_for_again(self) -> None:
+        with mock.patch.object(Intake, '_keep', side_effect=OSError('the disk is full')), self.assertRaises(OSError):
+            self.intake.take_ready(RUN, VIDEO)
+        self.intake.take_ready(RUN, VIDEO)
+        self.assertTrue(self.intake.state(RUN).complete)
+        self.intake.wait(RUN, WAIT)
+        self.assertEqual(len(self.woken.calls), 1)
+
+    def test_it_takes_the_place_of_a_file_begun_and_never_finished(self) -> None:
+        self.send(0, b'x' * 100, total=50_000)
+        self.now = 900.0
+        self.assertIs(self.intake.take_ready(RUN, VIDEO), True)
+        kept = json.loads((self.folder / 'about.json').read_text(encoding='utf-8'))
+        self.assertEqual({name: kept[name] for name in ('received', 'total', 'startedAt', 'lastByteAt')},
+                         {'received': len(FILE), 'total': len(FILE), 'startedAt': 500.0, 'lastByteAt': 900.0})
+        self.assertEqual(self.intake.file(RUN).read_bytes(), FILE)
+
+    def test_asked_for_twice_at_once_it_is_given_once(self) -> None:
+        start, answers = threading.Barrier(2), []
+
+        def take() -> None:
+            start.wait(5)
+            answers.append(self.intake.take_ready(RUN, VIDEO))
+
+        threads = [threading.Thread(target=take) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(5)
+        self.assertEqual(sorted(answers), [False, True])
+        self.assertTrue(self.intake.state(RUN).complete)
+
+    def test_a_stretch_sent_to_a_run_that_has_it_changes_nothing_of_the_sample(self) -> None:
+        self.intake.take_ready(RUN, VIDEO)
+        with self.assertRaises(Refused) as caught:
+            self.send(0, b'\0' * 4096)
+        self.assertEqual(caught.exception.code, 'conflict')
+        self.assertEqual(self.sample.read_bytes(), FILE)
+
+    def test_the_sample_outlives_the_run_the_cleaning_and_a_restart(self) -> None:
+        self.intake.take_ready(RUN, VIDEO)
+        self.intake.let_go(RUN)
+        self.assertFalse(self.folder.exists())
+        self.assertEqual(self.sample.read_bytes(), FILE, 'a run that ends, however it ends, lets go of its own name for it')
+        self.intake.take_ready(RUN, VIDEO)
+        self.now += 10 * intake_module.UNFINISHED_SECONDS
+        self.assertEqual(self.intake.forget_old(), 0)
+        self.assertEqual(self.sample.read_bytes(), FILE)
+        self.assertEqual(self.service().recover(ended=lambda run_id: True), 0)
+        self.assertFalse(self.folder.exists())
+        self.assertEqual(self.sample.read_bytes(), FILE)
+
+
 class RecoverTest(IntakeTest):
-    """A restart with whole files whose waits were never woken."""
+    """A restart with whole files whose waits were never woken, and with those of runs it cut short."""
 
     def whole(self, *run_ids: str) -> None:
         silent = Intake(self.home, self.woken, room=lambda _path: self.free, wake_later=lambda work: None)
@@ -568,7 +788,21 @@ class RecoverTest(IntakeTest):
         self.assertEqual(self.intake.recover(ended=ended), 2)
         self.assertEqual((sorted(asked), self.woken_runs()), (['1385', '1386', '1387'], ['1385', '1387']))
         self.assertEqual(self.intake.recover(ended=ended), 0, 'and it is not kept for the next restart to wake')
-        self.assertIsNotNone(self.intake.file('1386'), 'its file is not this function\'s to remove')
+
+    def test_the_whole_file_of_a_run_that_has_ended_goes_and_that_of_one_that_has_not_stays(self) -> None:
+        self.whole('1385', '1386', '1387', '1388')
+        for run, change in (('1385', {'woken': True}), ('1388', {'resumeUrl': None})):  # cut short at work, and never waited for
+            about = self.home / 'intake' / run / 'about.json'
+            about.write_text(json.dumps({**json.loads(about.read_text(encoding='utf-8')), **change}), encoding='utf-8')
+        self.send(0, FILE[:4096], run='1389')
+        self.assertEqual(self.intake.recover(ended=lambda run_id: run_id != '1387'), 1)
+        self.assertEqual(sorted(folder.name for folder in (self.home / 'intake').iterdir()), ['1387', '1389'])
+        self.assertEqual((self.intake.file('1387').read_bytes(), self.woken_runs()), (FILE, ['1387']))
+
+    def test_with_nothing_said_of_any_run_no_file_goes(self) -> None:
+        self.whole('1385')
+        self.intake.recover()
+        self.assertIsNotNone(self.intake.file('1385'))
 
     def test_with_nothing_said_of_any_run_every_whole_file_wakes_its_wait(self) -> None:
         self.whole('1385', '1386')

@@ -112,6 +112,11 @@ the server (ISSUES W-172)."""
 MEASURED_CLIP_SECONDS = 65.0
 """How long the clips EXPECTED_PER_CLIP was measured on ran: a story's stages are expected to take its share."""
 STAGES = ('fetch-info', 'pick', 'fetch', 'words', 'frame', 'render', 'inspect', 'store')
+LONG_GATES = 2
+"""How many gates (`runs.GATE_SECONDS`) a stage waits for its ask when the workflow asks a model for something first.
+The longest it may take, every request to its own limit: 1,004 s to hear an owner's chunks before the `pick`, and 724 s
+to design and paint the thumbnails before the `store`. A gate of ten minutes let such a run go as `abandoned` while its
+workflow was still at work. The app's `media-gates.test.ts` counts both from the workflow document."""
 
 Progress = Callable[[float], None]
 
@@ -317,7 +322,7 @@ class Clips:
                 style, floor = _asked_length(work.given)
                 owner.receive()
                 owner.lend_chunks()
-            with work.stage('pick', lambda: {'moments': _moment_findings(moments)}):
+            with work.stage('pick', lambda: {'moments': _moment_findings(moments)}, gates=LONG_GATES if owner is not None else 1):
                 if owner is not None:
                     facts = owner.facts()
                 moments = _moments(work.given, facts, style, floor)
@@ -340,7 +345,7 @@ class Clips:
             _each(work, 'render', clips, lambda clip, at: _render(clip, at, log, ready[clip.n], work.handed('render')),
                   findings=found)
             _each(work, 'inspect', clips, lambda clip, at: _inspect(clip, out, log, _lending(work)), LIGHT_AT_ONCE, found)
-            with work.stage('store'):
+            with work.stage('store', gates=LONG_GATES):
                 _dress(work, clips, out, log)
                 return _result(clips, FORMATS[0] if style is None else 'stories')
         finally:
@@ -607,7 +612,8 @@ def _cleaned_voice(clip: Clip, jobs: voice.Jobs, ended: threading.Event, wait: f
 def _frame(clip: Clip, log: Path) -> None:
     """Where the picture is cropped. The presenter is looked for on the clip's small copy, the same stretch of the
     same video in a file of its own, whose clock starts where its own first packet fell. A small copy that cannot
-    be read, or shows no presenter, decides nothing: the section itself is then looked at, as it always was."""
+    be read, or shows no presenter, decides nothing: the section itself is then looked at, as it always was, and a
+    section without one either is framed on its scene (`framing.plan`)."""
     assert clip.plan is not None and clip.origin is not None
     start, end, width, height = clip.plan.start, clip.plan.end, clip.facts['width'], clip.facts['height']
     if clip.small is not None:
@@ -615,13 +621,19 @@ def _frame(clip: Clip, log: Path) -> None:
             shift = clip.origin - clock.origin(*media.span(clip.small, log=log), clip.file_start, clip.file_end)
             on_zero = clip.small.with_name('src.mkv')
             media.normalise(clip.small, on_zero, sound=False, log=log)
-            clip.framing = framing.plan(on_zero, start + shift, end + shift, width, height, clip.folder, log=log)
-            clip.framed_on = 'small-copy'
-            return
+            found = framing.plan(on_zero, start + shift, end + shift, width, height, clip.folder, log=log)
+            if found['mode'] != 'scene':
+                clip.framing, clip.framed_on = found, 'small-copy'
+                return
         except Failed:
             pass
     clip.framing = framing.plan(clip.folder / 'src.mkv', start, end, width, height, clip.folder, log=log)
     clip.framed_on = 'section'
+
+
+def _layout(clip: Clip) -> str:
+    """The clips' one layout, or the panel its framing gave a scene wider than a clip."""
+    return 'panel' if 'panel' in clip.framing else LAYOUT
 
 
 def _small_copy(clip: Clip) -> Path:
@@ -639,7 +651,7 @@ def _render(clip: Clip, at: Progress, log: Path, sound: Future[Path], handed: Ma
     if clip.n in lines:
         drawn = clip.folder / 'hook.ass'
         drawn.write_text(hook.hook_ass(*lines[clip.n], float(clip.plan.output_length)), encoding='utf-8')
-    render.render(clip.folder / 'src.mkv', target, LAYOUT, clip.framing, clip.plan.intervals, clip.folder / 'captions.ass',
+    render.render(clip.folder / 'src.mkv', target, _layout(clip), clip.framing, clip.plan.intervals, clip.folder / 'captions.ass',
                   clip.folder, [], sound=sound.result(), preview=_small_copy(clip), progress=at, log=log,
                   hdr=clip.facts.get('hdr') if clip.facts else None, hook=drawn)
     clip.file = target
@@ -650,7 +662,9 @@ def _inspect(clip: Clip, out: Path, log: Path, lent: Path | None = None) -> None
     """The clip's check, then its poster, taken at the moment its presenter looks best (`poster.py`), chosen on
     the frames the check's own decode left. The picture is looked at in the clip's small copy when its encode
     wrote one. Only a clip that passed, and has its poster, is moved into `out`, the clip itself last: a clip
-    found there is whole. With `lent`, the same moment is lent to its workflow's painter (`_lend_frame`)."""
+    found there is whole. With `lent`, the same moment is lent to its workflow's painter (`_lend_frame`), but for a
+    scene: the painter is told to keep the speaker large, and a picture with nobody in it has none to keep. That
+    clip's poster stands."""
     assert clip.file is not None
     preview = _small_copy(clip)
     small = preview if preview.is_file() and preview.stat().st_size > 0 else None
@@ -669,7 +683,7 @@ def _inspect(clip: Clip, out: Path, log: Path, lent: Path | None = None) -> None
     if not still.is_file() or still.stat().st_size == 0:
         raise Failed('no-picture')  # ffmpeg found no frame to make it from, and said nothing went wrong
     os.replace(still, out / still.name)
-    if lent is not None:
+    if lent is not None and clip.framing.get('mode') != 'scene':
         _lend_frame(clip, lent, log)
     if small is not None:
         os.replace(small, out / small.name)

@@ -61,6 +61,3 @@ export function joinPages(before: readonly SourceVideo[], page: readonly SourceV
   const seen = new Set(before.map((video) => video.id));
   return [...before, ...page.filter((video) => !seen.has(video.id))];
 }
-
-/** A video's public address, as the link field takes it. */
-export const watchLink = (videoId: string): string => `https://www.youtube.com/watch?v=${videoId}`;

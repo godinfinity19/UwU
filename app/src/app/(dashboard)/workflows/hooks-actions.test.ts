@@ -106,6 +106,33 @@ describe('burnHooks', () => {
     ]);
   });
 
+  /** Eight stories, those named already carrying the line their render drew. */
+  const eight = (drawn: readonly number[]) => ({
+    ok: true,
+    value: { ...madeStories.value, clips: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => (drawn.includes(n) ? { ...clip(n), hooked: true } : clip(n))) },
+  });
+  const everyLine = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ n, hook: 'ساب شغله ليه', language: 'ar' }));
+
+  it('burns no second line over one a render drew: seven of eight drawn sends exactly one, its place among all eight', async () => {
+    state.engine.askAboutRun.mockResolvedValue(eight([1, 2, 3, 4, 5, 6, 7]));
+    expect((await burnHooks(RUN, everyLine)).ok).toBe(true);
+    expect(state.engine.askToBurn).toHaveBeenLastCalledWith(expect.anything(), '42', [{ n: 8, hook: 'ساب شغله ليه', destination: FULL, seconds: 30 }]);
+    expect(writes().find((query) => query.table === 'workflow_runs')?.values).toMatchObject({ request: { written: 1, plain: 0 } });
+
+    // the one left is the fifth of eight, not the only one: it still sends the viewer to the next part
+    state.db.tables.workflow_runs = [run()];
+    state.engine.askAboutRun.mockResolvedValue(eight([1, 2, 3, 4, 6, 7, 8]));
+    expect((await burnHooks(RUN, [])).ok).toBe(true);
+    expect(state.engine.askToBurn).toHaveBeenLastCalledWith(expect.anything(), '42', [{ n: 5, hook: '', destination: NEXT, seconds: 30 }]);
+  });
+
+  it('refuses a burn when every story’s line is already drawn, asking the engine for no run and keeping nothing', async () => {
+    state.engine.askAboutRun.mockResolvedValue(eight([1, 2, 3, 4, 5, 6, 7, 8]));
+    expect(await burnHooks(RUN, everyLine)).toEqual({ ok: false, key: 'hooks.err.nothingToBurn' });
+    expect(state.engine.askToBurn).not.toHaveBeenCalled();
+    expect(writes()).toEqual([]);
+  });
+
   it('keeps the burn beside the stories it burns, with how many lines the writer wrote and never a word of one', async () => {
     const result = await burnHooks(RUN, [{ n: 1, hook: 'ساب شغله ليه', language: 'ar' }]);
     const inserted = writes().find((query) => query.op === 'insert' && query.table === 'workflow_runs');

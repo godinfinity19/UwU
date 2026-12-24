@@ -8,6 +8,7 @@ run is over (`OverTest`), and what a restart wakes (`RestartTest`).
 """
 import http.client
 import json
+import os
 import tempfile
 import threading
 import time
@@ -200,6 +201,30 @@ class OwnerFileLaneTest(OwnerFileFakes):
             self.assertFalse(LENT_FILE.fullmatch(name), name)
         self.assertEqual(api.FILE_TYPES['.mp3'], 'audio/mpeg')
 
+    def gates(self, given: dict) -> dict[str, float]:
+        """How many gates each stage of a stepped run is waited for, its workflow asking for each as soon as it may."""
+        waited: dict[str, float] = {}
+
+        class Asked(Gates):
+            def wait(self, name: str, seconds: float, attempt: int = 1) -> bool:
+                waited[name] = seconds / runs_module.GATE_SECONDS
+                self.ask(name, attempt)
+                return super().wait(name, 0.0, attempt)
+
+        clips, run, folder, work = self.start(Steps(), given)
+        run.stepped, run.steps = True, Asked(run.plan.names())
+        clips.do(work)
+        return {name: round(gates, 1) for name, gates in waited.items()}
+
+    def test_an_owner_files_pick_and_every_store_wait_two_gates_and_no_other_stage_does(self):
+        self.assertEqual(self.gates(GIVEN), {'receive': 1, 'hear': 1, 'pick': 2, 'fetch': 1, 'words': 1, 'frame': 1, 'render': 1,
+                                             'inspect': 1, 'store': 2})
+
+    def test_a_links_pick_waits_one_gate_since_nothing_is_heard_before_it(self):
+        with mock.patch.object(OwnerFileFakes, 'patches', lambda *_: []):  # the link's own fakes alone
+            self.assertEqual(self.gates({'link': GIVEN['link']}), {'fetch-info': 1, 'pick': 1, 'fetch': 1, 'words': 1, 'frame': 1, 'render': 1,
+                                                                   'inspect': 1, 'store': 2})
+
     def test_a_run_without_the_owners_record_fails_before_the_file_is_read(self):
         given = {k: v for k, v in GIVEN.items() if k != 'owner'}
         clips, run, folder, work = self.start(Steps(), given)
@@ -387,6 +412,24 @@ class ReceiveGateTest(OwnerFileService):
         self.assertFalse((self.home / 'intake' / '41').exists(), 'the file goes as the run ends')
         self.assertEqual([(run_id, address, step, body['outcome']) for run_id, address, step, body in self.end_calls],
                          [('41', waiting('41', 9), 'store', 'succeeded')])
+
+    def test_a_run_on_a_ready_sample_needs_no_upload_and_leaves_the_sample_where_it_is(self) -> None:
+        sample = self.home / 'ready' / 'abcdefghijk' / 'file'
+        sample.parent.mkdir(parents=True)
+        sample.write_bytes(FILE_BYTES)
+        self.open_run(ready='abcdefghijk')
+        self.until_running()
+        self.assertEqual(self.file_wakes, [])
+        self.wait_for_file()
+        self.assertEqual([(address, body['findings']) for address, body in self.file_wakes], [(waiting('41', 1), {'bytes': 12})])
+        self.ask('receive', 2)
+        self.woken_with(1)
+        self.assertEqual(self.checked, [self.file], 'the sample is matched to its record like any other file')
+        self.assertTrue(os.path.samefile(self.file, sample))
+        self.assertEqual(self.call('POST', '/v1/runs/41/abandon', {})[0], 200)
+        self.closed()
+        self.assertFalse(self.file.parent.exists())
+        self.assertEqual(sample.read_bytes(), FILE_BYTES)
 
     # ── when the file does not come, or nobody asks ─────────────────────────────
 
@@ -774,6 +817,19 @@ class RestartTest(OwnerFileService):
                 done = (waiting('77', 1), 'file', {'runId': '77', 'step': 'file', 'outcome': 'done', 'ended': False, 'findings': {'bytes': 12}})
                 failed = self.interrupted_at(1)[1:]
                 self.assertCountEqual(calls, [failed, done] if start.startswith('the restart') else [])
+                self.assertFalse((self.home / 'intake' / '41').exists(), 'the owner\'s file goes with the run that was cut short')
+                self.assertEqual(self.intake.file('77').read_bytes(), FILE_BYTES, 'and one whose run is not known to be over stays')
+
+    def test_a_restart_leaves_no_file_of_a_run_whose_wait_was_woken_long_ago_and_never_takes_the_sample(self) -> None:
+        sample = self.home / 'ready' / 'abcdefghijk' / 'file'
+        sample.parent.mkdir(parents=True)
+        sample.write_bytes(FILE_BYTES)
+        self.open_run(ready='abcdefghijk')
+        self.assertEqual(self.call('POST', '/v1/intake/41/wait', {'resumeUrl': waiting('41', 1)})[0], 200)
+        self.assertEqual(len(self.file_wakes), 1)
+        self.assertEqual(self.started(), [self.interrupted_at(1)[1:]])
+        self.assertFalse((self.home / 'intake' / '41').exists())
+        self.assertEqual(sample.read_bytes(), FILE_BYTES)
 
     def started(self) -> list[tuple[str, str | None, dict]]:
         """What the service wakes as it starts over this home, by its own entry point: the address, the wait and the body."""

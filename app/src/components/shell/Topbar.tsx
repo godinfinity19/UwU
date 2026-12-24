@@ -1,18 +1,23 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import Link from 'next/link';
 
 import { cn } from '@/lib/cn';
+import { pct } from '@/lib/format';
 import { LOCALE_META, LOCALES } from '@/lib/i18n';
 import { EASE, T } from '@/lib/motion';
 import { ACCOUNT, HELP, NAV, PLATFORM, isActive, titleKeyFor } from '@/lib/nav';
 import type { OrgSummary } from '@/lib/org/types';
 import { usePrefs, useT } from '@/lib/prefs';
+import { LONG_TO_SHORTS_PATH } from '@/lib/templates/pages';
+import { isolate } from '@/lib/text';
 import { usePopover } from '@/lib/usePopover';
+import { sentShare } from '@/app/(dashboard)/workflows/upload/upload-model';
+import { useAskedFiles, useUploads } from '@/app/(dashboard)/workflows/upload/upload-provider';
 import { useReduce } from '@/components/motion/reduce';
 import { ActivityIsland } from '@/components/shell/ActivityIsland';
 import { condensedAfter } from '@/components/shell/condense';
@@ -24,6 +29,8 @@ import { hangBelow, pageDirection, useAnchorRect } from '@/lib/anchor';
 
 /** The phone menu's width. */
 const SHEET_WIDTH = 240;
+/** How many uploads the bar offers at once; a phone's has room for the first alone. */
+const MOST_UPLOADS_SHOWN = 2;
 
 /**
  * The chrome. A frosted bar that condenses past eighteen pixels of scroll and
@@ -96,8 +103,9 @@ export function Topbar({
 
       <SearchField onOpen={onOpenPalette} label={t('action.search')} />
 
-      <div className="ms-auto flex shrink-0 items-center gap-2">
+      <div className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2">
         <IconButton name="search" label={t('action.search')} onClick={onOpenPalette} className="sm:hidden" />
+        <UploadControls />
         <ActivityIsland />
         <LocaleSwitch />
         <OrgSwitcher active={activeOrg} orgs={orgs} />
@@ -105,6 +113,54 @@ export function Topbar({
       </div>
     </header>
   );
+}
+
+/**
+ * An upload on its way, or stopped, whose window is not open: how far it is, and the way back to it. The eye sees the
+ * glyph and the figure, on a phone the glyph alone; a screen reader hears the whole sentence.
+ */
+function UploadControls() {
+  const t = useT();
+  const pathname = usePathname();
+  const router = useRouter();
+  const { uploads, shown, show } = useUploads();
+  // the design preview draws the window on its own page, and a move away would lose it
+  const inPreview = useAskedFiles() !== undefined;
+
+  const open = (runId: string): void => {
+    show(runId);
+    if (pathname !== LONG_TO_SHORTS_PATH && !inPreview) router.push(LONG_TO_SHORTS_PATH);
+  };
+
+  // `shown` outlives the page that draws the window, and only Long to Shorts draws it: elsewhere it is not open
+  const isWindowOpen = (runId: string): boolean => shown === runId && pathname === LONG_TO_SHORTS_PATH;
+
+  // a stopped upload waits for the person, so it comes first
+  const offered = uploads.filter((upload) => upload.state !== 'done' && !isWindowOpen(upload.runId));
+  const inOrder = [...offered.filter((upload) => upload.state === 'stopped'), ...offered.filter((upload) => upload.state === 'sending')];
+
+  return inOrder.slice(0, MOST_UPLOADS_SHOWN).map((upload, index) => {
+    const share = sentShare(upload);
+    const name = isolate(upload.name);
+    const isStopped = upload.state === 'stopped';
+    return (
+      <button
+        key={upload.runId}
+        type="button"
+        onClick={() => open(upload.runId)}
+        className={cn(
+          'glass-tile glass-tile-hover h-[34px] w-[34px] shrink-0 items-center justify-center gap-1 rounded-full text-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 sm:w-auto sm:px-2',
+          index === 0 ? 'flex' : 'hidden sm:flex',
+        )}
+      >
+        <Icon name={isStopped ? 'alert' : 'upload'} size={14} />
+        <span aria-hidden className="ltr-num tnum hidden font-mono text-mono-lg sm:inline">
+          {pct(share)}
+        </span>
+        <span className="sr-only">{isStopped ? t('upload.chip.stopped', { name }) : t('upload.chip', { name, share })}</span>
+      </button>
+    );
+  });
 }
 
 /**
@@ -185,7 +241,7 @@ function SearchField({ onOpen, label }: { onOpen: () => void; label: string }) {
       type="button"
       onClick={onOpen}
       className={cn(
-        'glass-tile hidden h-[36px] w-[240px] shrink-0 items-center gap-2 rounded-full px-3.5 text-xs text-ink-600 sm:flex lg:w-[320px]',
+        'glass-tile hidden h-[36px] w-[240px] min-w-0 items-center gap-2 rounded-full px-3.5 text-xs text-ink-600 sm:flex lg:w-[320px]',
         'transition-[background-color,color,box-shadow] duration-240 ease-brand hover:bg-white/85 hover:text-ink-900',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
       )}

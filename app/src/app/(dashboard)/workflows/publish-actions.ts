@@ -230,7 +230,7 @@ export async function setAsideDraft(draftId: unknown): Promise<ActionResult<{ re
 }
 
 /**
- * The organisation's accounts on their own, for the setup window's publishing step (ADR-114 #9): the accounts a
+ * The organisation's accounts on their own, for the page a run starts from and its "Customise" (ADR-114 #9): the accounts a
  * run's clips can be meant for are chosen before the run exists. For anyone in the organisation, as the
  * accounts are on the Publishing page; an account is its name and state, never its token (`listAccounts`).
  */

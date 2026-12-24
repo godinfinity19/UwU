@@ -2455,3 +2455,123 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   text himself; until then this ADR is what holds.
 - Consequences: research that a subagent ran in parallel now runs in the thread, so a long task takes longer in wall
   time and keeps its evidence in one context.
+
+## ADR-210: Long to Shorts says a slogan from its own words, picks the file's way in one picker, and locks full automation until the automatic way is built
+- Date: 2026-12-22
+- Status: accepted. Built from `main`; not merged and not deployed when this was written. Numbered after
+  `claude/new-vision-rust`, which holds ADR-177 to ADR-209.
+- Context: since ADR-173 a YouTube run takes its owner's file, and the conductor stops every automatic job
+  (`PRD-59`). The Long to Shorts page still asked for a link to paste and still let a person turn full automation on.
+- Decision:
+  - **The slogan is made by measured words, once.** The header's sentence stands for 2.4 seconds, then the words that
+    make the slogan travel to their places from the size they had (`slogan.tsx` over `slogan-model.ts`). Both states
+    share one grid cell, so the header keeps its height; a screen reader hears the sentence alone. It stays a sentence
+    while motion is paused or reduced, the window is hidden, or the tour or a window holds the reader.
+  - **The picker's face turns on the platform clock.** One labelled picker lists the ways a file arrives
+    (`way-picker.tsx` over `way-picker-model.ts`). Until it is touched its closed face turns on the same clock as the
+    platform colours, so the header's pause stops it; it holds under the pointer and off screen, and rests on the
+    choice once touched, focused or with motion stopped. A screen reader hears only the choice.
+  - **The country header picks words only.** `cf-ipcountry` becomes one yes or no on the server: inside the EU's 27,
+    Switzerland and the United Kingdom the automatic way is also listed. It blocks nothing, is never stored or logged,
+    and an unknown country counts as outside (`W-277`).
+  - **The `automatic` door gates full automation, on the page and on the server.** It is a `soon` entry in `doors.ts`,
+    read through `content-repost/automatic.ts`. While it is shut, an automation that is off is locked, one that is on
+    reads as paused and can still be turned off, and both saves refuse to turn one on (`auto.err.notOpen`).
+  - **Building the automatic way is two changes together:** mark the door `built`, and lift the conductor's
+    `YOUTUBE_TAKES` stop (`lib/automation/conductor.ts`). `doors.test.ts` fails on the first without the second.
+- Alternatives rejected:
+  - a looping slogan: the header's one sentence must stay readable, and a loop keeps it moving;
+  - a row of tiles for the ways: taller than one field, with four things to read where the page needs the choice;
+  - hiding the ways that are not built: they are shown, locked, with "Soon" (ADR-058);
+  - collapsing the leaving words' width in CSS: the line would reflow and the header's height would change;
+  - View Transitions: motion here is framer-motion with the house springs (ADR-122), and a second mechanism would be a
+    second place to keep them.
+- Consequences: the registry is the one switch for the page's words, the automation's lock and the server's refusal.
+  An automation saved on before this stays on, paused, until someone turns it off or the way is built. The privacy
+  policy still describes automations publishing by themselves (`PRD-62`).
+- Amended 2026-12-24 (ADR-211): the separate picker is gone; its ways are the start of the one field. The slogan, the
+  country and the `automatic` gate stand.
+
+## ADR-211: One video comes in by one field and one button: it is recognised on the owner's channel, made as Customise says, and the last screen tells the truth about the upload
+- Date: 2026-12-24
+- Status: accepted (the owner's design, 2026-12-23). Built from `main` in delegation run `261223-a12d`; not merged, not
+  deployed, and media service 0.16.0 not installed on any server when this was written. Amends ADR-210's picker.
+- Context: since ADR-173 a YouTube run takes its owner's file. The page still asked for a link to name the video, then
+  for the channel, then for the file after the run had started, through a five-step window. A wrong file was refused
+  only after the whole upload, the last screen could not say whether the upload was still going, and a reviewer with no
+  video file of their own could not try the product (`INF-36`, `PRD-58`).
+- Decision:
+  - **One field, one button.** The field takes a file (dropped or chosen), says which video it found, and "Process
+    video" starts. Its start is the way chooser: the file from this device is built; the cloud and Takeout are shown
+    locked, and the automatic way is listed, locked, inside the 29 countries. No link, no channel choice, no rights
+    box: the ownership check answers all three (ADR-173).
+  - **Recognition by exact size, or by length and title.** The browser reads the file's name, size and length.
+    `findOwnVideo` walks the connected channels' kept lists a page a request and asks `videos.list` with `fileDetails`
+    about the videos whose length is near (2 s) in one call. `lib/youtube/match.ts` decides: the very size wins at once
+    (two of them refuse); otherwise a length within 1 s **and** the title's letters and digits equal to the file name's
+    stem, with or without a copy number (YouTube Studio's download); a length alone is never taken, and two such refuse.
+    The list's newest page is read again once its last look is a minute old, where the list itself waits six hours: a
+    person told that only published videos are searched publishes theirs and tries again. A kept video is compared by the
+    title in the same answer, since videos are renamed after they are kept.
+    The search is only a claim: the start asks YouTube again and decides again (`startFromVideo`).
+  - **The search keeps no sizes.** What `fileDetails` says of each video is used for that request and dropped. Only the
+    matched video's record is kept with its run, for the server to check the file against; the run also keeps the
+    brought file's own name and size, which the privacy page names (`CL-282`).
+  - **Customise** is one window of two sections, processing and publishing; a change is kept as it is made.
+  - **The upload is held in the dashboard shell** (`UploadProvider`), above the pages: closing the window or changing
+    page does not stop it; closing the tab or switching workspace does, after asking. The last screen says which it is:
+    sending, stopped, file still needed, or going. Lists say "Uploading" and "Waiting for your file".
+  - **A sample is a hard link.** An install may keep `config.sample`: a video of its own channel whose file its media
+    server already holds at `ready/<video id>/file`, linked into the run by media 0.16.0. No code writes it; the operator
+    does. A start on it passes the same ownership and match checks as a brought file.
+  - **What YouTube's API said is gone within 30 days** (`lib/automation/kept-facts.ts`): channel lists are read again
+    from day 25 or deleted at day 29, and runs forget the title, channel and owner record; a run's title and channel name
+    come from the start's own answer, never from the account, whose name may be 15 days old already. The video id and the file's
+    name and size stay with the run.
+- Alternatives rejected:
+  - **a picker of icons beside the field** (ADR-210's shape): two controls where one answers; the icons became the
+    field's own start;
+  - **asking "is this your video?"**: the check decides, and a person's yes proves nothing;
+  - **the five steps**: four of them asked what the file or the defaults already answer;
+  - **uploading first and recognising after**: a wrong file would be refused only after the whole upload, and a run
+    that could not go on would exist;
+  - **skipping the check for the reviewer**: the reviewer must see what every customer gets; the sample passes it;
+  - **keeping a customer's file as the sample**: a run's file is deleted when it ends, as the privacy policy says; a
+    sample is a file its operator puts there.
+- Consequences: a first run on the review workspace needs no upload once a sample is set (`OWNER_TASKS` د-٦٤). A file that
+  is neither the original nor an untouched Studio download is refused before anything is sent. A search costs YouTube
+  units: 3 the first time for 50 videos, about 41 for 1,000, then 1 to look for
+  newer uploads (none within a minute of the last look), 1 for the facts of any it finds, and 1 for each page that holds a
+  video as long as the file. The run's model pass lives 3 hours from the start (`W-211`).
+
+## ADR-212: A picture without a presenter is framed on its scene
+- Date: 2026-12-24
+- Status: accepted. Built in media service 0.16.0 in delegation run `261223-a12d`; not installed on any server when this
+  was written. Amends ADR-105's framing, which knew one kind of picture: a person who speaks.
+- Context: a clip was cropped around its presenter's face, and a section without one was dropped (`no-presenter`). The
+  video Google's reviewer is given is 46 minutes of a table seen from above, with cards and hands. On 2026-12-24 its run
+  went through the upload, the check, the hearing and the choice of moments on the live site, then lost all three clips
+  to `no-presenter` and failed (ISSUES `BUG-90`). A quarter of the frames with a face was enough for a presenter, and on
+  that video a hand or a painted card passed for one in 18% of its minutes.
+- Decision:
+  - **A presenter is a face in at least half of the frames looked at** (`has_presenter`), not a quarter. On 504 key frames
+    of the video, false presenters fall from 18% of its minutes to 2%.
+  - **Without one, the clip is framed on its scene** (`busiest`): the narrowest run of columns that holds 90% of the detail
+    above the picture's own calm (the 20th percentile of its columns, read 160 wide), with 3% of the width on each side.
+  - **A fourth layout, `panel`**, for a scene wider than 9:16: that part at full height, as wide as the clip, over a soft
+    and slightly darker copy of the same picture. It starts under the platforms' own top bar, and a short one ends where
+    the captions begin. A scene no wider than 9:16 fills the clip and needs no panel.
+  - **The clip's small copy still decides only for a presenter.** When it shows none, the section itself is looked at, and
+    a scene is always read from the section.
+  - **Such a clip lends its painter no frame.** The painter is told to keep the speaker large, and there is nobody to
+    keep. No thumbnail is painted, the clip's poster stands, and the workflow goes on as it does for a frame that could
+    not be made.
+- Alternatives rejected:
+  - **the plain 9:16 crop at the busiest place**: it cuts five of the video's eight cards;
+  - **motion as a second measure**: the reach of the hands widened the crop until the cards were small;
+  - **a detector for hands or cards**: another model to pin, load and answer for, for one kind of video.
+- Consequences: a video with nobody in it is made into clips instead of a failed run. Three clips of that video (84, 87
+  and 58.5 seconds) pass the service's own check, and the owner has seen the picture of all three and one whole clip. A
+  presenter seen in fewer than half of a clip's frames is now framed on the scene. A thumbnail for such a clip is open
+  (`W-287`). `no-presenter` stays among the words the app knows, since services before 0.16.0 and past runs still say it.
+  The detector runs in the image only, so `RealDetectorTest` is part of the check after the install.

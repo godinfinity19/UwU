@@ -63,7 +63,7 @@ describe('how long a run’s clips last at least', () => {
   });
 });
 
-describe('the choices the setup window lists at its processing step, checked against the media service', () => {
+describe('the choices the Customise window lists for the processing, checked against the media service', () => {
   it('has something the engine takes and something it does not yet (so neither check below is vacuous)', () => {
     expect(ENTRIES.some((entry) => entry.state === 'built')).toBe(true);
     expect(ENTRIES.some((entry) => entry.state === 'soon')).toBe(true);

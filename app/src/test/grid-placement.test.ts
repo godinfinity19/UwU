@@ -128,7 +128,8 @@ describe('grid placement', () => {
     expect(placementConflicts('lg:col-start-2 group-hover:col-span-2')).toEqual([])
   })
 
-  it('holds for every className in the app', () => {
+  // it parses every .tsx file of the tree, so its time grows with it: on a loaded machine it passes vitest's 5 s
+  it('holds for every className in the app', { timeout: 20_000 }, () => {
     const found = sourceFiles(SRC).flatMap(conflictsIn)
     expect(found.map(({ where, conflict }) => `${where}: ${conflict.start}:${conflict.axis}-start-*, then ${conflict.span}:${conflict.axis}-span-* with no start at ${conflict.span}`)).toEqual([])
   })

@@ -28,6 +28,7 @@ const state = vi.hoisted(() => ({
   door: vi.fn(),
   files: vi.fn(),
   live: vi.fn(),
+  writeClips: vi.fn(),
   accounts: {} as Record<string, unknown>,
   takes: 'link' as 'link' | 'owner-file',
 }));
@@ -45,6 +46,8 @@ vi.mock('@/lib/publishing/publisher', () => ({ publishTo: state.publish }));
 vi.mock('@/lib/publishing/accounts', () => ({ reachAccount: async (_org: string, id: string) => state.accounts[id] ?? { ok: false, key: 'err.notFound' } }));
 vi.mock('@/lib/live/publish', () => ({ publishLive: state.live }));
 vi.mock('./hooks', () => ({ writeLinesFor: state.lines }));
+// the clips branch is tested at this seam in `conductor-clips.test.ts`; here only whether a job reaches it
+vi.mock('./clips-steps', () => ({ writeClips: state.writeClips, scheduleClips: vi.fn() }));
 vi.mock('@/lib/templates/content-repost/sources', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/templates/content-repost/sources')>()),
   get YOUTUBE_TAKES() {
@@ -120,7 +123,7 @@ beforeEach(() => {
   db.current.tables.channel_videos = [{ id: VIDEO_ROW, org_id: ORG, video_id: 'v1aaaaaaaaa', title: 'A long talk', eligibility: 'eligible', run_id: null, worked_at: null }];
   db.current.tables.workflow_installs = [{ id: INSTALL, org_id: ORG, connection_id: CONN }];
   db.current.tables.workflow_runs = [];
-  for (const fn of [state.start, state.view, state.burn, state.publish, state.lines, state.door, state.files, state.live]) fn.mockReset();
+  for (const fn of [state.start, state.view, state.burn, state.publish, state.lines, state.door, state.files, state.live, state.writeClips]) fn.mockReset();
   state.door.mockResolvedValue(DOOR);
   // no burn of hook lines succeeded: the run's own files go out
   state.files.mockImplementation(async (_org: string, _run: string, _connection: string, own: string) => own);
@@ -286,6 +289,30 @@ describe('advanceJob: make, write and burn', () => {
     expect(burn?.request).toEqual({ v: 1, hooksOf: RUN, written: 1, plain: 1 });
     expect(JSON.stringify(db.current.tables)).not.toContain('سطر');
     expect(theJob()).toMatchObject({ step: 'burn', burn_run_id: burn?.id, next_at: new Date(NOW + WAIT_BURN_MS).toISOString() });
+  });
+
+  /** A clip whose render already drew its hook line (ADR-166). */
+  const drawn = (n: number) => ({ n, seconds: 30, bytes: 1000, checks: [], preview: true, hooked: true });
+
+  it('burns nothing when every story’s line is already drawn, and goes on to the timeline', async () => {
+    db.current.tables.automation_jobs = [job({ step: 'write', run_id: RUN, attempts: 1, last_error: 'auto.why.engine' })];
+    state.view.mockResolvedValue(view({ clips: [drawn(1), drawn(2)] }));
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('schedule');
+    expect(theJob()).toMatchObject({ step: 'schedule', attempts: 0, next_at: new Date(NOW).toISOString(), last_error: null });
+    expect(state.lines).not.toHaveBeenCalled();
+    expect(state.burn).not.toHaveBeenCalled();
+  });
+
+  it('burns nothing when every clip’s line is already drawn, and goes on to write the clips’ words', async () => {
+    const clips = { v: 1, count: 2, quality: 'fast', hooks: true, destinations: [PAGE], youtubePrivacy: 'public', pinterestBoards: {}, locale: 'ar', publish: { mode: 'drafts' } };
+    Object.assign(db.current.tables.automations?.[0] as Row, { format: 'clips', settings: clips });
+    db.current.tables.automation_jobs = [job({ step: 'write', run_id: RUN })];
+    state.view.mockResolvedValue(view({ format: 'clips', clips: [drawn(1), drawn(2)] }));
+    state.writeClips.mockResolvedValue({ step: 'done', attempts: 0, next_at: new Date(NOW).toISOString(), last_error: null });
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('done');
+    expect(state.writeClips).toHaveBeenCalledWith(expect.objectContaining({ settings: expect.objectContaining({ hooks: true }) }), expect.anything(), NOW);
+    expect(state.lines).not.toHaveBeenCalled();
+    expect(state.burn).not.toHaveBeenCalled();
   });
 
   it('waits for the burn, then sets the stories on the timeline; a failed burn sends them without their lines', async () => {

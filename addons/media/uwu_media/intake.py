@@ -4,12 +4,18 @@ A YouTube video comes from its owner's file, never from its link, and a file of 
 stretch says where it starts and how long the whole file is; it is written only right after every byte before it,
 so the file is never written out of order and a stretch sent again is written once (an upload that was cut asks
 where to go on, and the browser may send the last stretch twice). A stretch is read in full before any of it is
-kept: one cut short keeps nothing, and the same stretch is sent again.
+kept: one cut short keeps nothing, and the same stretch is sent again. The record says where the next stretch goes, never
+the length of what is on the disk: a stretch whose bytes, or whose record, a fault of the disk lost is written over
+itself when it comes again.
+
+A file may be here already: a sample kept in `ready/<video id>/file`, which a run names as it starts (`take_ready`). The
+run is given a hard link to it, so nothing is copied, and the run's end removes the run's own name for the file alone.
 
 The file is kept apart from the runs, in `intake/<run id>/`: its stretches are taken whether the run is at work, still
 in line or not known here. The run's workflow waits for the whole file (`wait`), and is woken at the wait named `file`
-once the last byte is in; its stages then read the file (`file`) and let it go when the run ends (`let_go`). What is
-never finished is removed after `UNFINISHED_SECONDS`. Standard library only.
+once the last byte is in; its stages then read the file (`file`) and let it go when the run ends (`let_go`). The whole file
+of a run a restart cut short goes at that restart (`recover`). What is never finished is removed after
+`UNFINISHED_SECONDS`. Standard library only.
 
 A run whose turn has come holds the one turn runs are worked in (`runs.py`) while its file comes in, so the runs in
 line wait behind the upload. How long that may last is said here (`patience`): `FILE_TOTAL_SECONDS` from the
@@ -24,12 +30,14 @@ made again and its workflow is never told of a whole file by a run that is over.
     intake/<run id>/about.json    the declared size, the bytes received, the three moments, the wait to wake, whether it was woken
     intake/<run id>/file.part     the bytes received so far, in order
     intake/<run id>/file          the whole file, once its last byte is in
+    ready/<video id>/file         a sample its operator put here; read and linked to, never written or removed
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import threading
 import time
@@ -43,7 +51,9 @@ from typing import Callable, Mapping
 from .engine import is_waiting_address
 from .runs import RUN_ID, Refused, UploadState
 
-INTAKE = 'intake'
+INTAKE, READY = 'intake', 'ready'
+VIDEO_ID = re.compile(r'[A-Za-z0-9_-]{11}')
+"""A YouTube video's id, matched whole: the name of a ready sample's folder, so no name reaches another folder."""
 STRETCH_MAX_BYTES = 8 * 1024 * 1024
 """The most one stretch carries. It passes the engine's webhook whole, and n8n's own limit on a request it reads is
 16 MiB unless its server says otherwise (`N8N_PAYLOAD_SIZE_MAX`, docs.n8n.io, read 2026-12-20): so a stretch fits any
@@ -142,7 +152,7 @@ class Intake:
     ) -> None:
         """`wake` calls the engine's wait at its address with a body; `wake_later` runs it away from the request,
         since the engine may take a while to reach its wait."""
-        self._root = home / INTAKE
+        self._root, self._ready = home / INTAKE, home / READY
         self._wake, self._room, self._later, self._clock = wake, room, wake_later, clock
         self._lock = threading.Lock()
 
@@ -257,7 +267,8 @@ class Intake:
                 left -= len(data)
 
     def _place(self, folder: Path, about: dict[str, object], stretch: Path, offset: int, total: int) -> Received:
-        """Write a stretch read in full where it goes: after the last byte, or nowhere when it was written before."""
+        """Write a stretch read in full where it goes: after the last byte the record names, over whatever a try that failed
+        left there, or nowhere when it was written before."""
         received = int(about.get('received', 0))
         length = stretch.stat().st_size
         if offset + length <= received:
@@ -266,18 +277,31 @@ class Intake:
             return Received(received, total)
         if offset != received:
             raise Refused('out-of-order')  # a stretch that overlaps the end is not one this side sends
-        with open(folder / PART, 'ab') as part, open(stretch, 'rb') as source:
-            shutil.copyfileobj(source, part, READ_BYTES)
-            part.flush()
-            os.fsync(part.fileno())
+        whole = (folder / WHOLE).exists()
+        if not whole:
+            self._write(folder / PART, stretch, received)
+        elif not self._same_bytes(folder, stretch, offset):  # the last stretch was placed, and its record not kept
+            raise Refused('conflict')
         received += length
         now = self._clock()  # once the bytes are on disk; the last stretch's moment is the file's completion
         about.update(total=total, received=received, lastByteAt=now)
         about.setdefault('startedAt', now)
-        if received == total:
+        if received == total and not whole:
             os.replace(folder / PART, folder / WHOLE)
         self._keep(folder, about)
         return Received(received, total)
+
+    def _write(self, part: Path, stretch: Path, received: int) -> None:
+        """Write a stretch right after the first `received` bytes of the file, and nothing after it. Bytes the record names
+        and the disk no longer holds are a fault of the disk: the gap is never filled in."""
+        with open(part, 'r+b' if received else 'w+b') as written, open(stretch, 'rb') as source:
+            if written.seek(0, os.SEEK_END) < received:
+                raise OSError(f'the file holds fewer bytes than the {received} its record names')
+            written.seek(received)
+            written.truncate()
+            shutil.copyfileobj(source, written, READ_BYTES)
+            written.flush()
+            os.fsync(written.fileno())
 
     def _same_bytes(self, folder: Path, stretch: Path, offset: int) -> bool:
         kept = folder / WHOLE if (folder / WHOLE).is_file() else folder / PART
@@ -287,6 +311,35 @@ class Intake:
                 if written.read(len(chunk)) != chunk:
                     return False
         return True
+
+    # ── a sample kept here ──────────────────────────────────────────────────────
+
+    def take_ready(self, run_id: str, video_id: object) -> bool:
+        """Give a run the ready sample of `video_id` as its whole file, by a hard link: True when it was given now, False for
+        a run whose whole file is here already. Refused('no-sample') when there is none, or when the system does not let
+        this service link to it (Linux may not, for a file of another user)."""
+        folder = self._folder(run_id)
+        if folder is None:
+            raise Refused('bad-request')
+        sample = self._ready / video_id / WHOLE if isinstance(video_id, str) and VIDEO_ID.fullmatch(video_id) else None
+        if sample is None or not sample.is_file():
+            raise Refused('no-sample')
+        with self._lock:
+            whole = folder / WHOLE
+            given = not whole.exists()
+            if given:
+                folder.mkdir(parents=True, exist_ok=True)
+                try:
+                    os.link(sample, whole)
+                except OSError:
+                    traceback.print_exc()  # why is the operator's to put right, and is said in this service's log alone
+                    raise Refused('no-sample') from None
+            about, size, now = self._about(folder) or {}, whole.stat().st_size, self._clock()
+            if given or about.get('received') != size:  # or here since before, and its record not kept
+                about.update(total=size, received=size, lastByteAt=now)
+                about.setdefault('startedAt', now)
+                self._keep(folder, about)
+        return given
 
     # ── the workflow's wait ─────────────────────────────────────────────────────
 
@@ -319,10 +372,10 @@ class Intake:
             about = self._about(folder) if folder else None
             if not about or not about.get('resumeUrl') or about.get('woken') or not (folder / WHOLE).is_file():
                 return False
+            size = (folder / WHOLE).stat().st_size  # the file's own: its record may be the one thing a fault lost
             about['woken'] = True
             self._keep(folder, about)
-        body: dict[str, object] = {'runId': run_id, 'step': STEP, 'outcome': 'done', 'ended': False,
-                                   'findings': {'bytes': int(about['total'])}}
+        body: dict[str, object] = {'runId': run_id, 'step': STEP, 'outcome': 'done', 'ended': False, 'findings': {'bytes': size}}
         address = str(about['resumeUrl'])
 
         def call() -> None:
@@ -340,22 +393,25 @@ class Intake:
         return True
 
     def recover(self, *, ended: Callable[[str], bool] | None = None) -> int:
-        """Wake every whole file whose wait was not woken: a restart, or an engine that was down when it came in. How
-        many were woken.
+        """Let go of every whole file whose run is over, then wake every other one whose wait was not woken: a restart, or
+        an engine that was down when it came in. How many were woken.
 
         `ended` says which runs are known to be over, those the restart itself cut short among them (`Runs.recover`,
-        which comes first): that run's end is what its workflow hears, never that its file came in well."""
+        which comes first): nothing is left to let their files go, whether their waits were woken or not, and the run's
+        end is what its workflow hears, never that its file came in well."""
         if not self._root.is_dir():
             return 0
-        waiting = [folder.name for folder in self._root.iterdir() if (folder / WHOLE).is_file()
-                   and (about := self._about(folder)) and about.get('resumeUrl') and not about.get('woken')
-                   and not (ended is not None and ended(folder.name))]
-        return sum(self._wake_when_whole(run_id) for run_id in waiting)
+        whole = [folder.name for folder in self._root.iterdir() if (folder / WHOLE).is_file()]
+        over = [run_id for run_id in whole if ended is not None and ended(run_id)]
+        for run_id in over:
+            self.let_go(run_id)
+        return sum(self._wake_when_whole(run_id) for run_id in whole if run_id not in over)
 
     # ── letting go ──────────────────────────────────────────────────────────────
 
     def let_go(self, run_id: str) -> None:
-        """Remove a run's file and all that came with it: the run has ended, and the file was the owner's."""
+        """Remove a run's file and all that came with it: the run has ended, and the file was the owner's. A ready sample
+        loses the run's name for it and nothing else."""
         folder = self._folder(run_id)
         if folder is not None and folder.exists():
             with self._lock:

@@ -11,7 +11,7 @@ import { PLATFORM_REGISTRY, type SocialPlatformId } from '@/lib/publishing/platf
  * The platform's own file, as its owner publishes it (`lib/platforms/brand.ts`), on the ground that file is meant
  * for (white, or Snap's yellow under its Ghost); a platform no workflow page themes is drawn inline from its owner's own
  * mark (`lib/platforms/marks.ts`, ADR-135); one with neither wears its initial, since a logo is never redrawn by hand
- * (ISSUES `W-38`). The caller sizes and shapes the box. One component for the Publishing page, the setup window and the
+ * (ISSUES `W-38`). The caller sizes and shapes the box. One component for the Publishing page, the Customise window and the
  * publish window, so a platform looks the same wherever it is named. Decorative: the platform's name is written beside
  * it, or the control that holds it is named.
  */

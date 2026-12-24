@@ -1,0 +1,194 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
+
+import { fail, ok } from '@/lib/action-result';
+import type { EngineConnection, WorkflowInstall } from '@/lib/workspace/types';
+
+import type * as Choices from './customise-model';
+import { EMPTY_DRAFT } from './setup-model';
+import { useOneVideo } from './use-one-video';
+
+/**
+ * The hook that takes one video from its file to its run. The repo has no DOM test library, so React's `useState`,
+ * `useRef` and `useEffect` are kept here by hand: `render` calls the hook again and runs the effects whose
+ * dependencies changed.
+ */
+
+const host = vi.hoisted(() => ({
+  slots: [] as unknown[],
+  slot: 0,
+  deps: [] as (readonly unknown[])[],
+  effect: 0,
+  due: [] as Array<() => void>,
+  said: [] as string[],
+  installs: [] as unknown[],
+  source: { destinations: vi.fn(), sample: vi.fn(), start: vi.fn(), find: vi.fn() },
+  uploads: { start: vi.fn(), show: vi.fn() },
+  retry: vi.fn(),
+}));
+
+vi.mock('react', async (original) => ({
+  ...(await original<typeof ReactModule>()),
+  useState: (initial: unknown) => {
+    const at = host.slot++;
+    if (!(at in host.slots)) host.slots[at] = initial;
+    return [
+      host.slots[at],
+      (next: unknown) => {
+        host.slots[at] = typeof next === 'function' ? (next as (was: unknown) => unknown)(host.slots[at]) : next;
+      },
+    ];
+  },
+  useRef: (initial: unknown) => {
+    const at = host.slot++;
+    if (!(at in host.slots)) host.slots[at] = { current: initial };
+    return host.slots[at];
+  },
+  useEffect: (effect: () => void, deps: readonly unknown[]) => {
+    const at = host.effect++;
+    const was = host.deps[at];
+    if (!was || deps.some((dep, i) => !Object.is(dep, was[i]))) host.due.push(effect);
+    host.deps[at] = deps;
+  },
+}));
+vi.mock('../clips-source', () => ({ useClipsSource: () => host.source }));
+vi.mock('../upload/upload-provider', () => ({ useUploads: () => host.uploads }));
+vi.mock('@/lib/workspace/provider', () => ({ useWorkspace: () => ({ view: { data: { installs: host.installs } }, retry: host.retry }) }));
+vi.mock('./customise-model', async (original) => ({
+  ...(await original<typeof Choices>()),
+  useChoices: () => [EMPTY_DRAFT, vi.fn()],
+}));
+
+const FIRST = 'a0000000-0000-4000-8000-000000000001';
+const SECOND = 'a0000000-0000-4000-8000-000000000002';
+const INSTALL_FIRST = 'b0000000-0000-4000-8000-000000000001';
+const INSTALL_SECOND = 'b0000000-0000-4000-8000-000000000002';
+const CONNECTIONS = [{ id: FIRST }, { id: SECOND }] as EngineConnection[];
+
+const install = (id: string, connectionId: string, rest: Partial<WorkflowInstall> = {}): WorkflowInstall =>
+  ({ id, connectionId, templateId: 'content-repost', status: 'active', ...rest }) as WorkflowInstall;
+
+const FILE = { name: 'talk.mp4', size: 100 } as File;
+const FACTS = { name: 'talk.mp4', sizeBytes: 100, durationMs: 60_000 };
+const READY = { kind: 'file', file: FILE, facts: FACTS, video: { videoId: 'dQw4w9WgXcQ', accountId: 'acc', title: 'A talk', picture: '' } } as const;
+
+const render = (chosen = SECOND) => {
+  host.slot = 0;
+  host.effect = 0;
+  const hook = useOneVideo;
+  const out = hook({ connections: CONNECTIONS, chosen, mode: 'clips' });
+  for (const effect of host.due.splice(0)) effect();
+  return out;
+};
+
+/** Lets what the effects asked for answer. */
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 5; i += 1) await Promise.resolve();
+};
+
+beforeEach(() => {
+  host.slots = [];
+  host.deps = [];
+  host.due = [];
+  host.said = [];
+  host.installs = [install(INSTALL_FIRST, FIRST), install(INSTALL_SECOND, SECOND)];
+  host.source.destinations.mockReset().mockResolvedValue(ok({ accounts: [] }));
+  host.source.sample.mockReset().mockResolvedValue(ok(null));
+  host.source.start.mockReset().mockResolvedValue(ok({ runId: 'run-1' }));
+  host.uploads.start.mockReset().mockImplementation(() => host.said.push('upload'));
+  host.uploads.show.mockReset().mockImplementation(() => host.said.push('show'));
+  host.retry.mockReset();
+});
+
+describe('one video, from its file to its run', () => {
+  it('starts on the chosen connection’s install, then uploads the chosen file before the run is shown', async () => {
+    render().onReady(READY);
+    await settle();
+
+    await render().process();
+
+    expect(host.source.start.mock.calls).toEqual([
+      [INSTALL_SECOND, { from: 'file', videoId: 'dQw4w9WgXcQ', accountId: 'acc', file: FACTS }, { quality: 'max', count: 3, destinations: [] }],
+    ]);
+    expect(host.uploads.start).toHaveBeenCalledWith('run-1', FILE);
+    expect(host.said).toEqual(['upload', 'show']);
+    expect(host.retry).toHaveBeenCalledOnce();
+    const after = render();
+    expect([after.fieldTurn, after.countOf('run-1'), after.countOf('another')]).toEqual([1, 3, null]);
+  });
+
+  it('waits for the accounts to be read', async () => {
+    host.source.destinations.mockReturnValue(new Promise(() => undefined));
+    render().onReady(READY);
+
+    const reading = render();
+    expect(reading.busy).toBe(true);
+    await reading.process();
+
+    expect(host.source.start).not.toHaveBeenCalled();
+  });
+
+  it('takes one press: a second one while the start is on its way does nothing', async () => {
+    render().onReady(READY);
+    await settle();
+    const page = render();
+
+    await Promise.all([page.process(), page.process()]);
+
+    expect(host.source.start).toHaveBeenCalledOnce();
+    expect(host.uploads.start).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the whole refusal for the field, uploads nothing, and drops it when the next press starts', async () => {
+    const refused = fail('engine.err.unreachable', { detail: 'down' });
+    host.source.start.mockResolvedValueOnce(refused);
+    render().onReady(READY);
+    await settle();
+
+    await render().process();
+    expect(render().failure).toEqual(refused);
+    expect(host.uploads.start).not.toHaveBeenCalled();
+    expect(render().fieldTurn).toBe(0);
+
+    await render().process();
+    expect(render().failure).toBeNull();
+  });
+
+  it('drops a refusal when the file changes', async () => {
+    host.source.start.mockResolvedValueOnce(fail('clips.err.notSetUp'));
+    render().onReady(READY);
+    await settle();
+    await render().process();
+
+    render().onReady(null);
+
+    expect(render().failure).toBeNull();
+  });
+
+  it('starts the sample by its word alone, and uploads nothing', async () => {
+    render().onReady({ kind: 'sample' });
+    await settle();
+
+    await render().process();
+
+    expect(host.source.start.mock.calls[0]?.[1]).toEqual({ from: 'sample' });
+    expect(host.uploads.start).not.toHaveBeenCalled();
+    expect(host.said).toEqual(['show']);
+  });
+
+  it('asks for a sample only on an install that keeps one, and never shows it for another', async () => {
+    const video = { title: 'Sample', picture: '' };
+    host.installs = [install(INSTALL_FIRST, FIRST), install(INSTALL_SECOND, SECOND, { sample: {} as never })];
+    host.source.sample.mockResolvedValue(ok(video));
+
+    render(FIRST);
+    await settle();
+    expect(host.source.sample).not.toHaveBeenCalled();
+
+    render(SECOND);
+    await settle();
+    expect(host.source.sample.mock.calls).toEqual([[INSTALL_SECOND]]);
+    expect(render(SECOND).sample).toEqual(video);
+    expect(render(FIRST).sample).toBeNull();
+  });
+});
