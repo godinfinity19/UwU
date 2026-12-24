@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fail, ok } from '@/lib/action-result';
-import { ArchiveError } from '@/lib/archive';
+import { ArchiveError, type ArchiveProblem } from '@/lib/archive';
 
 import type { UploadEnd } from '../../source-upload';
 import { alone, pull, type PullStep, type PullVideo } from './pull';
@@ -11,7 +11,7 @@ const video = (key: string, runId: string | null = null): PullVideo => ({
   runId,
   again: false,
   video: { from: 'file', videoId: key, accountId: 'account-1', file: { name: `${key}.mp4`, sizeBytes: 5, durationMs: null } },
-  bytes: { size: 5, slice: () => new Blob(['bytes']), close: vi.fn() },
+  bytes: { size: 5, slice: () => new Blob(['bytes']), check: async () => undefined, close: vi.fn() },
 });
 
 /** The pull's two doors, writing down what happened in order. */
@@ -103,9 +103,9 @@ describe('pull', () => {
     expect(seen).toContainEqual(['b', 'sent', 'run-b']);
   });
 
-  const unreadable = (key: string, problem: 'unreadable' | 'damaged-data'): PullVideo => {
+  const unreadable = (key: string, problem: ArchiveProblem): PullVideo => {
     const one = video(key);
-    return { ...one, bytes: { ...one.bytes, slice: () => Promise.reject(new ArchiveError(problem, 'no')) } };
+    return { ...one, bytes: { ...one.bytes, check: () => Promise.reject(new ArchiveError(problem, 'no')) } };
   };
 
   it('makes no run for a video the computer will not let it read, and says why', async () => {
@@ -118,7 +118,7 @@ describe('pull', () => {
     expect(first.bytes.close).toHaveBeenCalled();
   });
 
-  it('makes no run for a video that is damaged from its first bytes, and goes on', async () => {
+  it('makes no run for a damaged video, and goes on', async () => {
     const { seen, onStep } = steps();
     const doors = ports();
 
@@ -126,6 +126,37 @@ describe('pull', () => {
 
     expect(seen).toContainEqual(['a', 'damaged', null]);
     expect(doors.start).toHaveBeenCalledOnce();
+  });
+
+  it('sends nothing of a damaged video to a run that waits for it, so a sound download can still be that run’s file', async () => {
+    const doors = ports();
+
+    await pull([{ ...unreadable('a', 'wrong-checksum'), runId: 'run-before' }], doors, steps().onStep);
+
+    expect(doors.upload).not.toHaveBeenCalled();
+  });
+
+  it('pauses on a file that can no longer be read half way, and never calls it damaged', async () => {
+    const doors = ports({ 'run-a': { ok: false, stop: 'unreadable' } });
+
+    expect(await pull([video('a'), video('b')], doors, steps().onStep)).toEqual({ key: 'a', stop: 'unreadable' });
+  });
+
+  it('makes no run once it is told to stop while a video is checked', async () => {
+    const control = new AbortController();
+    const doors = ports();
+    const one = video('a');
+
+    expect(await pull([{ ...one, bytes: { ...one.bytes, check: async () => control.abort() } }], doors, steps().onStep, control.signal)).toBeNull();
+
+    expect(doors.start).not.toHaveBeenCalled();
+  });
+
+  it('says a page from an earlier build has to be loaded again', async () => {
+    const doors = ports();
+    doors.start.mockRejectedValueOnce(Object.assign(new Error('Loading chunk 9 failed.'), { name: 'ChunkLoadError' }));
+
+    expect(await pull([video('a')], doors, steps().onStep)).toEqual({ key: 'a', failure: fail('err.stale.body') });
   });
 
   it('starts nothing more once it is told to stop', async () => {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ArchiveError, listArchive, type ArchiveEntry } from '@/lib/archive'
 import { videoBytes, zipOf, type CountedSource, type ZipFile } from '@/test/zip-builder'
 
-import { entryBytes } from './entry-bytes'
+import { entryBytes, isDamage } from './entry-bytes'
 
 const VIDEO = videoBytes(9 * 1024 * 1024)
 
@@ -46,6 +46,31 @@ describe('entryBytes', () => {
     const bytes = entryBytes(source, entry)
 
     await expect(read(bytes.slice(0, VIDEO.length))).rejects.toBeInstanceOf(ArchiveError)
+  })
+
+  it('reads a video whole to say it is sound, once, and refuses one that is damaged only at its end', async () => {
+    const sound = await opened()
+    const bytes = entryBytes(sound.source, sound.entry)
+    await bytes.check()
+    await bytes.check()
+    expect(readFromTheStart(sound.source, sound.entry)).toBe(1)
+
+    const damaged = await opened({ listed: { crc32: 1 } })
+    const error: unknown = await entryBytes(damaged.source, damaged.entry).check().catch((thrown: unknown) => thrown)
+    expect(error).toBeInstanceOf(ArchiveError)
+    expect(isDamage(error)).toBe(true)
+    expect(isDamage(new ArchiveError('unreadable', 'the disk went away'))).toBe(false)
+  })
+
+  it('stops reading a video whole once told to, and does not call it sound', async () => {
+    const { source, entry } = await opened()
+    const bytes = entryBytes(source, entry)
+
+    await expect(bytes.check(AbortSignal.abort())).rejects.toBeDefined()
+    expect(readFromTheStart(source, entry)).toBe(0)
+
+    await bytes.check()
+    expect(readFromTheStart(source, entry)).toBe(1)
   })
 
   it('reads again from the start once closed', async () => {

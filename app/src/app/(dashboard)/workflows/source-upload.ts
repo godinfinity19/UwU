@@ -1,3 +1,4 @@
+import { isDamage } from '@/lib/takeout/entry-bytes';
 import { nextStretch, type ByteSource } from '@/lib/templates/content-repost/source-file';
 
 /**
@@ -14,7 +15,7 @@ import { nextStretch, type ByteSource } from '@/lib/templates/content-repost/sou
  */
 
 /** Why an upload stopped. */
-export type UploadStop = 'other-file' | 'no-room' | 'refused' | 'unreachable' | 'stopped' | 'damaged';
+export type UploadStop = 'other-file' | 'no-room' | 'refused' | 'unreachable' | 'stopped' | 'damaged' | 'unreadable';
 
 export type UploadEnd = { readonly ok: true } | { readonly ok: false; readonly stop: UploadStop };
 
@@ -78,12 +79,12 @@ async function heldOf(file: ByteSource, way: SourceWay, options: Options): Promi
   return held.total === file.size ? held.received : 'other-file';
 }
 
-/** The piece of `file` to send, or null when it cannot be read: a damaged video inside an archive. */
-const pieceOf = async (file: ByteSource, from: number, to: number): Promise<Blob | null> => {
+/** The piece of `file` to send, or why it cannot be had: a video damaged inside its archive, or a disk that went away. */
+const pieceOf = async (file: ByteSource, from: number, to: number): Promise<Blob | UploadStop> => {
   try {
     return await file.slice(from, to);
-  } catch {
-    return null;
+  } catch (error) {
+    return isDamage(error) ? 'damaged' : 'unreadable';
   }
 };
 
@@ -98,7 +99,7 @@ export async function uploadSource(file: ByteSource, way: SourceWay, options: Op
     const { offset, length } = stretch;
     // read once: a send that is tried again sends the same bytes, so nothing is unpacked twice
     const piece = await pieceOf(file, offset, offset + length);
-    if (piece === null) return { ok: false, stop: 'damaged' };
+    if (typeof piece === 'string') return { ok: false, stop: piece };
     const sent = await tried(() => way.send(offset, file.size, piece), options);
     if (sent === null) return { ok: false, stop: options.signal?.aborted ? 'stopped' : 'unreachable' };
     if (sent.status === 409) {

@@ -7,16 +7,20 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 
 import { sentShare, type Upload } from '../../upload/upload-model';
 import type { Row } from './prepare';
-import type { Sending } from './use-takeout';
+import { isLeft, type Sending } from './use-takeout';
+
+/** What a video is in while it is this one's turn. */
+const AT_WORK: ReadonlySet<string> = new Set(['checking', 'starting', 'sending']);
 
 /** The video being sent, or about to be, by its place among all that were picked. */
 export function Progress({ sending, rows, uploadOf }: { sending: Sending; rows: readonly Row[]; uploadOf: (runId: string) => Upload | undefined }) {
   const t = useT();
   const locale = useLocale();
-  const current = sending.queue.find((one) => ['starting', 'sending'].includes(sending.steps[one.key] ?? '')) ?? null;
-  const done = sending.queue.filter((one) => sending.steps[one.key] && !['starting', 'sending', 'waiting'].includes(sending.steps[one.key]!)).length;
+  const current = sending.queue.find((one) => AT_WORK.has(sending.steps[one.key] ?? '')) ?? null;
+  const done = sending.queue.filter((one) => !isLeft(sending, one.key)).length;
   const runId = current ? (sending.runIds[current.key] ?? current.runId) : null;
-  const upload = runId ? uploadOf(runId) : undefined;
+  const isChecking = current !== null && sending.steps[current.key] === 'checking';
+  const upload = runId && !isChecking ? uploadOf(runId) : undefined;
   const share = upload ? sentShare(upload) : 0;
   return (
     <div className="flex flex-col gap-3">
@@ -34,7 +38,9 @@ export function Progress({ sending, rows, uploadOf }: { sending: Sending; rows: 
       >
         <span className="bg-brand-mark block h-full rounded-full transition-[width] motion-reduce:transition-none" style={{ width: `${share}%` }} />
       </div>
-      {upload ? (
+      {isChecking ? (
+        <p className="text-xs text-ink-700">{t('takeout.checking')}</p>
+      ) : upload ? (
         <p className="tnum text-xs text-ink-700">{t('source.sending', { sent: fileSize(upload.received, locale), total: fileSize(upload.sizeBytes, locale) })}</p>
       ) : null}
       <p className="sheet-note rounded-in p-3 text-body text-ink-700">{t('takeout.keepOpen')}</p>

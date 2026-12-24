@@ -1,7 +1,7 @@
 import { fail, type ActionResult, type Failure } from '@/lib/action-result';
-import { ArchiveError } from '@/lib/archive';
+import { isFromEarlierBuild } from '@/lib/stale-build';
 import type { StartVideo } from '@/lib/templates/content-repost/find';
-import type { EntryBytes } from '@/lib/takeout/entry-bytes';
+import { isDamage, type EntryBytes } from '@/lib/takeout/entry-bytes';
 
 import type { UploadEnd, UploadStop } from '../../source-upload';
 import type { UploadFile } from '../../upload/upload-provider';
@@ -12,8 +12,8 @@ import type { UploadFile } from '../../upload/upload-provider';
  * One after another: a run is started for a video, and its file is sent whole before the next run is made, so the
  * server never holds more than one unfinished upload. What can pass by itself or by the person (no room, no answer,
  * a refusal) pauses the pull with its reason; a video that cannot ever be sent, or that a run was started for
- * meanwhile, is left and said, and the rest go on. A video the computer will not give gets no run at all: its first
- * byte is asked for before the start.
+ * meanwhile, is left and said, and the rest go on. Each video is unpacked once and checked before anything of it is
+ * sent: a damaged one gets no run, and leaves no part of itself on a server that would add a sound download's end to it.
  */
 
 export type FileVideo = Extract<StartVideo, { from: 'file' }>;
@@ -28,7 +28,7 @@ export type PullVideo = {
   readonly bytes: EntryBytes;
 };
 
-export type PullStep = 'waiting' | 'starting' | 'sending' | 'sent' | 'damaged' | 'other-file' | 'already';
+export type PullStep = 'waiting' | 'checking' | 'starting' | 'sending' | 'sent' | 'damaged' | 'other-file' | 'already';
 
 export type Pause = { readonly key: string } & ({ readonly failure: Failure } | { readonly stop: UploadStop });
 
@@ -53,13 +53,13 @@ function noRun(one: PullVideo, why: 'damaged' | Failure, said: Said): Pause | nu
 /** The two answers that say this video has its run: from the Takeout start, and from the start every way shares. */
 const HAS_A_RUN: ReadonlySet<string> = new Set(['takeout.err.already', 'clips.err.alreadyRunning']);
 
-/** Why this video's bytes cannot be had, or null. Asked before a run is made, so none is made for nothing. */
-async function unread(bytes: EntryBytes): Promise<'damaged' | Failure | null> {
+/** Why this video cannot be sent, or null: asked before a run is made, so none is made for nothing. */
+async function unfit(bytes: EntryBytes, signal?: AbortSignal): Promise<'damaged' | Failure | null> {
   try {
-    await bytes.slice(0, 1);
+    await bytes.check(signal);
     return null;
   } catch (error) {
-    return error instanceof ArchiveError && error.problem !== 'unreadable' ? 'damaged' : fail('takeout.bad.unreadable');
+    return isDamage(error) ? 'damaged' : fail('takeout.bad.unreadable');
   }
 }
 
@@ -69,13 +69,15 @@ async function runOf(one: PullVideo, doors: PullDoors, said: Said): Promise<stri
   try {
     const started = await doors.start(one);
     return started.ok ? started.value.runId : started;
-  } catch {
-    return fail('clips.err.engine');
+  } catch (error) {
+    return fail(isFromEarlierBuild(error) ? 'err.stale.body' : 'clips.err.engine');
   }
 }
 
-async function sendOne(one: PullVideo, doors: PullDoors, said: Said): Promise<Pause | null> {
-  const bad = await unread(one.bytes);
+async function sendOne(one: PullVideo, doors: PullDoors, said: Said, signal?: AbortSignal): Promise<Pause | null> {
+  said(one.key, 'checking', one.runId);
+  const bad = await unfit(one.bytes, signal);
+  if (signal?.aborted) return null;
   if (bad) return noRun(one, bad, said);
   const runId = await runOf(one, doors, said);
   if (typeof runId !== 'string') return noRun(one, runId, said);
@@ -96,7 +98,7 @@ async function sendOne(one: PullVideo, doors: PullDoors, said: Said): Promise<Pa
 export async function pull(videos: readonly PullVideo[], doors: PullDoors, said: Said, signal?: AbortSignal): Promise<Pause | null> {
   for (const one of videos) {
     if (signal?.aborted) return null;
-    const pause = await sendOne(one, doors, said);
+    const pause = await sendOne(one, doors, said, signal);
     if (pause) return pause;
   }
   return null;

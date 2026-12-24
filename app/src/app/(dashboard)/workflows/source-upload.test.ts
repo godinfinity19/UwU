@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { ArchiveError } from '@/lib/archive';
 import { STRETCH_MAX_BYTES } from '@/lib/templates/content-repost/source-file';
 
 import { MOST_TRIES, uploadSource, waitBefore, type Held, type SourceWay, type WayAnswer } from './source-upload';
@@ -179,11 +180,18 @@ describe('uploadSource of a video that is unpacked as it goes', () => {
 
   it('never completes when a piece cannot be read', async () => {
     const file = fileOf(STRETCH_MAX_BYTES + 5);
-    const bytes = { size: file.size, slice: async (from: number, to: number) => (from === 0 ? file.slice(from, to) : Promise.reject(new Error('wrong checksum'))) };
+    const bytes = { size: file.size, slice: async (from: number, to: number) => (from === 0 ? file.slice(from, to) : Promise.reject(new ArchiveError('wrong-checksum', 'not the listed one'))) };
     const run = new Run();
 
     await expect(uploadSource(bytes, run.way(), noWait)).resolves.toEqual({ ok: false, stop: 'damaged' });
 
     expect(run.held.length).toBe(STRETCH_MAX_BYTES);
+  });
+
+  it('calls a file the computer stops giving unreadable, not damaged', async () => {
+    const run = new Run();
+    const bytes = { size: 5, slice: () => Promise.reject(new ArchiveError('unreadable', 'the disk went away')) };
+
+    await expect(uploadSource(bytes, run.way(), noWait)).resolves.toEqual({ ok: false, stop: 'unreadable' });
   });
 });
