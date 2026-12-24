@@ -2107,7 +2107,7 @@ async function main() {
   const chosen = Object.entries(GROUPS).filter(([name]) => asked.includes(name));
   // words that name no dialog are said before a browser starts
   chosenDialogs();
-  if (process.env.UI_CHECK_PLAN) {
+  if (process.env.UI_CHECK_PLAN === '1') {
     for (const name of asked) for (const locale of LOCALES) console.log(`${name} ${locale}`);
     return;
   }

@@ -77,6 +77,12 @@ test('a group or a language that does not exist is refused, never left out in si
   }
 })
 
+test('only `UI_CHECK_PLAN=1` plans: with any other value the run looks, so it is never clean for having looked at nothing', () => {
+  // a browser that is not there: a run that looks fails on it, and a plan never asks for one
+  const looking = { UI_CHECK_PLAN: '0', UI_CHECK_ONLY: 'menus', UI_CHECK_CHROME: 'no-such-browser' }
+  assert.throws(() => planOf(looking), (error) => /no-such-browser/.test(error.stderr))
+})
+
 test('only `main` with the typed word starts anything, and no other job starts before that one', () => {
   const [first, ...others] = Object.keys(jobs)
   const starts = (ref, confirm) => holds(jobs[first].if, { github: { ref }, inputs: { confirm } })
