@@ -33,6 +33,8 @@ import type { FieldState } from '@/app/(dashboard)/workflows/long-to-shorts/sour
 import type { RunPublishing } from '@/app/(dashboard)/workflows/publish-actions';
 import type { SampleView } from '@/app/(dashboard)/workflows/sample-actions';
 import type { PublishedByRun } from '@/lib/publishing/published';
+import type { DoorId } from '@/lib/templates/content-repost/doors';
+import { OpenDoors } from '@/lib/templates/content-repost/open-doors';
 import type { PublishingPlatform } from '@/types/db';
 
 /**
@@ -727,11 +729,13 @@ function fieldStateOf(field: PreviewField | null): FieldState | undefined {
 }
 
 /** The workflow's page as Workflows opens it, at rest: the tour is taken by hand here, so every check sees the page itself. */
-export function ClipsPreview({ inside, field }: { inside: boolean; field: PreviewField | null }): JSX.Element {
+export function ClipsPreview({ inside, field, trial }: { inside: boolean; field: PreviewField | null; trial: readonly DoorId[] }): JSX.Element {
   const [initial] = useState(() => fieldStateOf(field));
   return (
     <ClipsSourceProvider source={(field && FIELD_SOURCES[field]) || PREVIEW_CLIPS_SOURCE}>
-      <LongToShortsView openRun={null} autoTour={false} published={PREVIEW_PUBLISHED} inside={inside} fieldInitial={initial} />
+      <OpenDoors trial={trial}>
+        <LongToShortsView openRun={null} autoTour={false} published={PREVIEW_PUBLISHED} inside={inside} fieldInitial={initial} />
+      </OpenDoors>
     </ClipsSourceProvider>
   );
 }

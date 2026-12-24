@@ -18,6 +18,7 @@ import { WorkflowsView } from '@/app/(dashboard)/workflows/workflows-view';
 import type { PendingInvite, RosterMember } from '@/lib/org/roster';
 import { useT } from '@/lib/prefs';
 import { FIXTURE_INSTAGRAM_ACCOUNT, FIXTURE_PAGE_ACCOUNT, FIXTURE_X_ACCOUNT, FIXTURE_YOUTUBE_ACCOUNT, fixtureRunId } from '@/lib/workspace/fixtures';
+import type { DoorId } from '@/lib/templates/content-repost/doors';
 import { PageHeader } from '@/components/shell/PageHeader';
 
 import { ClipsSourceProvider } from '@/app/(dashboard)/workflows/clips-source';
@@ -184,7 +185,7 @@ function WorkflowsPreview(): JSX.Element {
  * `inside` says `?country=` names one of the automatic way's countries (ADR-173), and `field` the state `?field=`
  * opens the clips page's one field in.
  */
-type ViewProps = { empty: boolean; inside: boolean; field: PreviewField | null };
+type ViewProps = { empty: boolean; inside: boolean; field: PreviewField | null; trial: readonly DoorId[] };
 
 const VIEWS: Record<ClientPreviewPage, (props: ViewProps) => JSX.Element> = {
   overview: OverviewView,

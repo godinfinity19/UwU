@@ -5,6 +5,7 @@ import { isLocale, type Locale } from '@/lib/i18n';
 import { MEMBER_ROLES, type MemberRole } from '@/lib/org/types';
 import { PrefsProvider } from '@/lib/prefs';
 import { inAutomaticCountries } from '@/lib/templates/content-repost/automatic';
+import { DOOR_ORDER } from '@/lib/templates/content-repost/doors';
 import { OWNER_FILE_STAGES } from '@/lib/templates/content-repost/stages';
 import { ACTIVE_FIXTURE, EMPTY_FIXTURE, FIXTURE_YOUTUBE_ACCOUNT, fixtureRunId } from '@/lib/workspace/fixtures';
 import type { WorkflowRun, WorkspaceData } from '@/lib/workspace/types';
@@ -101,7 +102,7 @@ function lastScreenAt(last: Last): { run: WorkflowRun; uploads: UploadsInitial }
  */
 export default async function DesignPreviewPage(props: {
   params: Promise<{ page: string }>;
-  searchParams: Promise<{ state?: string; locale?: string; role?: string; country?: string; field?: string; last?: string }>;
+  searchParams: Promise<{ state?: string; locale?: string; role?: string; country?: string; trial?: string; field?: string; last?: string }>;
 }) {
   const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   if (!isDesignPreviewEnabled() || !isPreviewPage(params.page)) notFound();
@@ -115,6 +116,8 @@ export default async function DesignPreviewPage(props: {
   const locale: Locale = isLocale(searchParams.locale) ? searchParams.locale : 'en';
   const role: MemberRole = MEMBER_ROLES.find((r) => r === searchParams.role) ?? 'owner';
   const inside = inAutomaticCountries(searchParams.country);
+  // `?trial=takeout` draws the way open, as for a workspace that tries it (`door-trials.ts`)
+  const trial = DOOR_ORDER.filter((id) => id === searchParams.trial);
   const org = { id: '11111111-1111-4111-8111-111111111111', name: 'Acme Trading', slug: 'acme', avatarUrl: null, role, memberCount: data.memberCount };
 
   return (
@@ -139,7 +142,7 @@ export default async function DesignPreviewPage(props: {
         {params.page === 'platform' ? (
           <PlatformView copy={platformCopy(locale)} />
         ) : (
-          <PreviewPageBody page={params.page} empty={searchParams.state === 'empty'} inside={inside} field={field} />
+          <PreviewPageBody page={params.page} empty={searchParams.state === 'empty'} inside={inside} field={field} trial={trial} />
         )}
       </DashboardShell>
     </PrefsProvider>

@@ -193,6 +193,18 @@ export function platformAdminIds(): ReadonlySet<string> {
 }
 
 /**
+ * `DOOR_TRIALS`: which way of adding a video is open for which workspace before it opens for everyone, as
+ * `<way>:<workspace id>` pairs, comma- or space-separated. An entry whose id is not a UUID is dropped, so a typo can
+ * only shrink the list. Unset means no trial. The names of the ways are `content-repost/door-trials.ts`'s to check.
+ */
+export function doorTrials(): ReadonlyArray<{ readonly door: string; readonly orgId: string }> {
+  return (process.env.DOOR_TRIALS ?? '')
+    .split(/[\s,]+/)
+    .map((pair) => pair.toLowerCase().split(':'))
+    .flatMap(([door = '', orgId = '', ...rest]) => (rest.length === 0 && userIdSchema.safeParse(orgId).success ? [{ door, orgId }] : []))
+}
+
+/**
  * The design preview route (`/design-preview/*`) renders the dashboard on
  * fixture data with no session. It is a development tool and exists only
  * where this is set at runtime; the production Worker never sets it.

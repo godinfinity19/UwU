@@ -6,6 +6,9 @@ import { isFailure } from '@/lib/action-result';
 import type { PublishedByRun } from '@/lib/publishing/published';
 import { readPublishedByRun } from '@/lib/publishing/run-publishing';
 import { inAutomaticCountries } from '@/lib/templates/content-repost/automatic';
+import { trialDoorsOf } from '@/lib/templates/content-repost/door-trials';
+import type { DoorId } from '@/lib/templates/content-repost/doors';
+import { OpenDoors } from '@/lib/templates/content-repost/open-doors';
 
 import { session } from '../../engines/access';
 import { LongToShortsView } from './long-to-shorts-view';
@@ -26,6 +29,12 @@ async function readPublished(): Promise<PublishedByRun | null> {
   return isFailure(published) ? null : published;
 }
 
+/** The ways the active organisation tries before everyone; none for a person whose organisation is not known. */
+async function readTrial(): Promise<readonly DoorId[]> {
+  const s = await session();
+  return isFailure(s) ? [] : trialDoorsOf(s.orgId);
+}
+
 /**
  * Long to Shorts, the workflow's own page (ADR-114). `?run=` opens one video's details at once: the Processing
  * page links a run of this workflow here. Only an id of the right shape is passed on; whether the run is this
@@ -33,16 +42,19 @@ async function readPublished(): Promise<PublishedByRun | null> {
  * as Cloudflare names it, only picks words and ways (ADR-173): it becomes one yes or no here and goes nowhere else.
  */
 export default async function LongToShortsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [asked, published, requestHeaders] = await Promise.all([
+  const [asked, published, trial, requestHeaders] = await Promise.all([
     searchParams.then((params) => runId.safeParse(params.run)),
     readPublished(),
+    readTrial(),
     headers(),
   ]);
   return (
-    <LongToShortsView
-      openRun={asked.success ? asked.data : null}
-      published={published}
-      inside={inAutomaticCountries(requestHeaders.get('cf-ipcountry'))}
-    />
+    <OpenDoors trial={trial}>
+      <LongToShortsView
+        openRun={asked.success ? asked.data : null}
+        published={published}
+        inside={inAutomaticCountries(requestHeaders.get('cf-ipcountry'))}
+      />
+    </OpenDoors>
   );
 }

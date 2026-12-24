@@ -6,6 +6,7 @@ import { fail } from '@/lib/action-result';
 import { MESSAGES } from '@/lib/messages';
 import { PrefsProvider } from '@/lib/prefs';
 import { DOOR_ORDER, doorState, type DoorId } from '@/lib/templates/content-repost/doors';
+import { OpenDoors } from '@/lib/templates/content-repost/open-doors';
 import { PlatformTheme } from '@/components/platforms/PlatformTheme';
 
 import { Holds, SourceField, type SourceFieldProps } from './source-field';
@@ -257,5 +258,33 @@ describe('what a chosen way holds', () => {
     expect(html).not.toContain('<img');
     // the only drawing is the lock of the "Soon" badge
     expect(html.match(/<svg/g)).toHaveLength(1);
+  });
+});
+
+describe('a way one workspace tries before everyone', () => {
+  const soonCount = (html: string): number => html.split(EN['cap.soon']).length - 1;
+
+  it.each(LOCALES)('loses its lock in that workspace, and keeps it everywhere else (%s)', (locale) => {
+    const said = MESSAGES[locale]['cap.soon'];
+    const count = (html: string): number => html.split(said).length - 1;
+    const locked = markup({}, locale);
+    const tried = render(
+      <OpenDoors trial={['takeout']}>
+        <SourceField {...PROPS} />
+      </OpenDoors>,
+      locale,
+    );
+    expect(count(locked)).toBeGreaterThan(0);
+    expect(count(tried)).toBe(count(locked) - 1);
+  });
+
+  it('opens nothing else with it', () => {
+    const tried = render(
+      <OpenDoors trial={['takeout']}>
+        <SourceField {...PROPS} />
+      </OpenDoors>,
+      'en',
+    );
+    expect(soonCount(tried)).toBeGreaterThan(0);
   });
 });
