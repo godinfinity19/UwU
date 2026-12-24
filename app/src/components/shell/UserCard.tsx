@@ -1,7 +1,7 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { cn } from '@/lib/cn';
 import { LOCALES, LOCALE_META } from '@/lib/i18n';
@@ -66,7 +66,6 @@ export function UserCard({
   const [signingOut, setSigningOut] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const triggerId = useId();
 
   /*
    * Focus on the first row as it appears, Escape and Tab back to the button, a
@@ -168,7 +167,6 @@ export function UserCard({
     <>
       <button
         ref={trigger}
-        id={triggerId}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
@@ -203,7 +201,7 @@ export function UserCard({
             <motion.div
               ref={panelRef}
               role="dialog"
-              aria-labelledby={triggerId}
+              aria-label={t('nav.account')}
               onKeyDown={onPanelKey}
               initial={{ opacity: 0, x: 10, scale: 0.98 }}
               animate={{ opacity: 1, x: 0, scale: 1 }}
