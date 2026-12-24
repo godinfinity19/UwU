@@ -731,13 +731,13 @@ function fieldStateOf(field: PreviewField | null): FieldState | undefined {
   }
 }
 
-/** The workflow's page as Workflows opens it, at rest: the tour is taken by hand here, so every check sees the page itself. */
-export function ClipsPreview({ inside, field, trial }: { inside: boolean; field: PreviewField | null; trial: readonly DoorId[] }): JSX.Element {
+/** The workflow's page as Workflows opens it, at rest: the tour is taken by hand here, so every check sees the page itself, unless `firstVisit` asks for the one that opens alone. */
+export function ClipsPreview({ inside, field, trial, firstVisit }: { inside: boolean; field: PreviewField | null; trial: readonly DoorId[]; firstVisit: boolean }): JSX.Element {
   const [initial] = useState(() => fieldStateOf(field));
   return (
     <ClipsSourceProvider source={(field && FIELD_SOURCES[field]) || PREVIEW_CLIPS_SOURCE}>
       <OpenDoors trial={trial}>
-        <LongToShortsView openRun={null} autoTour={false} published={PREVIEW_PUBLISHED} inside={inside} fieldInitial={initial} />
+        <LongToShortsView openRun={null} autoTour={firstVisit} published={PREVIEW_PUBLISHED} inside={inside} fieldInitial={initial} />
       </OpenDoors>
     </ClipsSourceProvider>
   );

@@ -1,11 +1,12 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
 import { useLocale, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { useDialog } from '@/lib/useDialog';
 import { createWindowStack, placeOf, type WindowEntry, type WindowPlace } from '@/lib/window-stack';
 import { playGenie, pointOf, type GenieRun } from '@/components/motion/genie';
@@ -115,7 +116,7 @@ export function Modal({
   aside?: ReactNode;
 }) {
   const t = useT();
-  const titleId = useId();
+  const titleId = useSteadyId();
   const panel = useRef<HTMLDivElement | null>(null);
   const reduce = useReduce();
   const folds = genie && !reduce;

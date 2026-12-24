@@ -1,11 +1,12 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { SPRING } from '@/lib/motion';
 import { useT } from '@/lib/prefs';
 import type { Publication } from '@/lib/publishing/publications';
+import { useSteadyId } from '@/lib/steady-id';
 import { STORY_PLATFORMS } from '@/lib/templates/content-repost/stories';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { Button } from '@/components/ui/Button';
@@ -82,8 +83,8 @@ export function StoryDialog({
   const t = useT();
   const { toast } = useWorkspace();
   const { publishing } = useClipsSource();
-  const panelId = useId();
-  const holdHintId = useId();
+  const panelId = useSteadyId();
+  const holdHintId = useSteadyId();
   const gate = useRef(pressGate());
   const [chosen, setChosen] = useState<readonly string[]>(() =>
     tickedAtOpen(

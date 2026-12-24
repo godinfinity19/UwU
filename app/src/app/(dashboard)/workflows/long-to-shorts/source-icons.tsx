@@ -1,5 +1,6 @@
 'use client';
 
+// eslint-disable-next-line no-restricted-syntax -- reason: a gradient and the url() that reads it are drawn together and nothing else points at them, so the first id does
 import { useId, type ReactNode } from 'react';
 
 /**

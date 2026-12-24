@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { ChannelPage } from '@/lib/automation/channel-page';
 import type { SourceVideo } from '@/lib/automation/sources';
 import { duration, fullDate } from '@/lib/format';
 import type { MessageKey } from '@/lib/messages';
 import { useLocale, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { isolate } from '@/lib/text';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -53,10 +54,10 @@ export function ChannelVideos({ onOpen }: { onOpen: (runId: string) => void }) {
   const [turn, setTurn] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [filter, setFilter] = useState<ChannelFilter>('all');
-  const titleId = useId();
-  const panelId = useId();
-  const tabsId = useId();
-  const footId = useId();
+  const titleId = useSteadyId();
+  const panelId = useSteadyId();
+  const tabsId = useSteadyId();
+  const footId = useSteadyId();
   /** the first video the last page brought, while the focus is owed to it (the button that loaded it went away) */
   const owed = useRef<string | null>(null);
 

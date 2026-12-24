@@ -1,11 +1,10 @@
 'use client';
 
-import { useId } from 'react';
-
 import { PLATFORMS } from '@/lib/platforms/brand';
 import { useT } from '@/lib/prefs';
 import { TIKTOK, TIKTOK_PRIVACY_LEVELS, type TikTokPrivacy } from '@/lib/publishing/options/limits';
 import type { TikTokCreator } from '@/lib/publishing/options/types';
+import { useSteadyId } from '@/lib/steady-id';
 import { Icon } from '@/components/ui/Icon';
 import { SpringSelect } from '@/components/ui/SpringSelect';
 
@@ -57,8 +56,8 @@ export function TikTokAgreement({ branded }: { branded: boolean }) {
 /** Who can watch: TikTok's dropdown, the account's own visibilities, nothing chosen until the person chooses. */
 function PrivacyField({ creator, options, onChange }: Options & { creator: TikTokCreator }) {
   const t = useT();
-  const id = useId();
-  const hintId = useId();
+  const id = useSteadyId();
+  const hintId = useSteadyId();
   const branded = options.disclose && options.brandContent;
   const offered = TIKTOK_PRIVACY_LEVELS.filter((level) => creator.privacyOptions.includes(level));
   return (

@@ -3,13 +3,14 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { hangUnder, useAnchorRect } from '@/lib/anchor';
 import { cn } from '@/lib/cn';
 import { LOCALES, type Locale } from '@/lib/i18n';
 import { EASE } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { usePopover } from '@/lib/usePopover';
 import { useReduce } from '@/components/motion/reduce';
 import { ButtonLink, IconButton } from '@/components/ui/Button';
@@ -144,7 +145,7 @@ function MobileMenu({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
   const reduce = useReduce();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const sheetId = useId();
+  const sheetId = useSteadyId();
   const { panelRef, onPanelKey } = usePopover({ open, onClose: () => setOpen(false), trigger });
   const rect = useAnchorRect(bar, open);
 

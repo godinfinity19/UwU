@@ -1,12 +1,13 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { cn } from '@/lib/cn';
 import { EASE } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { Glint } from '@/components/motion/Glint';
 import { useReduce } from '@/components/motion/reduce';
 import { EngineMark } from '@/components/ui/EngineMark';
@@ -29,7 +30,7 @@ export function ExampleWorkspace({ className }: { className?: string }) {
   const { locale, dir } = usePrefs();
   const copy = siteCopy(locale).example;
   const reduce = useReduce();
-  const base = useId();
+  const base = useSteadyId();
   const [current, setCurrent] = useState<ExampleId>('store');
   const tabs = useRef(new Map<ExampleId, HTMLButtonElement>());
 

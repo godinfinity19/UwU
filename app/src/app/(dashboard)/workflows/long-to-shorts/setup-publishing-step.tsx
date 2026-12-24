@@ -1,11 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useId } from 'react';
 
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
 import { PLATFORM_ORDER, PLATFORM_REGISTRY, shownAccountName, type SocialPlatformId } from '@/lib/publishing/platforms';
+import { useSteadyId } from '@/lib/steady-id';
 import { Icon } from '@/components/ui/Icon';
 import { PlatformMark } from '@/components/ui/PlatformMark';
 import { PlatformSoonBadge } from '@/components/ui/SoonBadge';
@@ -76,7 +76,7 @@ function PlatformRow({
   onToggle: (accountId: string) => void;
 }) {
   const t = useT();
-  const nameId = useId();
+  const nameId = useSteadyId();
   const entry = PLATFORM_REGISTRY[id];
   const soon = entry.state === 'soon';
   const mine = accounts?.filter((account) => account.platform === id) ?? [];

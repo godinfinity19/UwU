@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useRouter } from 'next/navigation';
 
 import { useT } from '@/lib/prefs';
 import type { PublishedByRun } from '@/lib/publishing/published';
+import { useSteadyId, useTakenOver } from '@/lib/steady-id';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection, WorkflowRun } from '@/lib/workspace/types';
@@ -124,8 +125,9 @@ export function LongToShortsView({
   const [chosen, setChosen] = useState<string>(connections[0]?.id ?? '');
   const [mode, setMode] = useState<RunFormat>('clips');
   const video = useOneVideo({ connections, chosen, mode });
-  const panelId = useId();
-  const tabsId = useId();
+  const panelId = useSteadyId();
+  const tabsId = useSteadyId();
+  const takenOver = useTakenOver();
 
   const setUp = connections.some((c) => isSetUp(clipsInstallOf(view.data.installs, c.id)));
   // the install full automation runs on: the first connection set up
@@ -137,14 +139,15 @@ export function LongToShortsView({
   const connectionOf = (run: WorkflowRun | null): EngineConnection | null =>
     run ? (view.data.connections.find((c) => c.id === run.connectionId) ?? null) : (connections[0] ?? null);
 
-  // the first visit: walked once, where the page holds the tour's first part (a workflow not set up has none yet)
+  // the first visit: walked once, where the page holds the tour's first part (a workflow not set up has none yet), and
+  // only once the page holds its second ids: a step whose tab is looked for before that is left out of the tour
   useEffect(() => {
-    if (!autoTour || openRun || !setUp || tourSeen()) return;
+    if (!takenOver || !autoTour || openRun || !setUp || tourSeen()) return;
     // the field of the chosen connection is the tour's first part: none where that one is not set up
     if (!tourPart(TOUR_PARTS.link)()) return;
     rememberTour();
     setTouring(true);
-  }, [autoTour, openRun, setUp]);
+  }, [takenOver, autoTour, openRun, setUp]);
 
   // asked for by hand: the tour opens once the tab it walks is on the page
   useEffect(() => {

@@ -183,9 +183,9 @@ function WorkflowsPreview(): JSX.Element {
 /**
  * `empty` is the preview's `?state=empty` — the views that read the workspace get it from the fixture instead.
  * `inside` says `?country=` names one of the automatic way's countries (ADR-173), and `field` the state `?field=`
- * opens the clips page's one field in.
+ * opens the clips page's one field in. `firstVisit` lets that page's tour open by itself (`?tour=first`).
  */
-type ViewProps = { empty: boolean; inside: boolean; field: PreviewField | null; trial: readonly DoorId[] };
+type ViewProps = { empty: boolean; inside: boolean; field: PreviewField | null; trial: readonly DoorId[]; firstVisit: boolean };
 
 const VIEWS: Record<ClientPreviewPage, (props: ViewProps) => JSX.Element> = {
   overview: OverviewView,

@@ -1,7 +1,7 @@
 'use client';
 
 import { AnimatePresence } from 'framer-motion';
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import type { MessageKey } from '@/lib/messages';
@@ -9,6 +9,7 @@ import { useT } from '@/lib/prefs';
 import { PUBLISH_FIELDS, type FieldState } from '@/lib/publishing/options/catalogue';
 import { isHttpLink } from '@/lib/publishing/options/compose';
 import { PLATFORM_REGISTRY, type SocialPlatformId } from '@/lib/publishing/platforms';
+import { useSteadyId } from '@/lib/steady-id';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { inputClass, textareaClass } from '@/components/ui/Modal';
@@ -86,10 +87,10 @@ export function CountedField({
   rows?: number;
 }) {
   const t = useT();
-  const id = useId();
-  const hintId = useId();
-  const countId = useId();
-  const statusId = useId();
+  const id = useSteadyId();
+  const hintId = useSteadyId();
+  const countId = useSteadyId();
+  const statusId = useSteadyId();
   const fieldRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const [refusals, setRefusals] = useState(0);
   const { layer, throwOut } = useLetterThrow(fieldRef);
@@ -200,10 +201,10 @@ export function TagsField({
   max: number;
 }) {
   const t = useT();
-  const id = useId();
-  const hintId = useId();
-  const countId = useId();
-  const statusId = useId();
+  const id = useSteadyId();
+  const hintId = useSteadyId();
+  const countId = useSteadyId();
+  const statusId = useSteadyId();
   const [typed, setTyped] = useState('');
   const [refused, setRefused] = useState<TagRefusal | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -295,9 +296,9 @@ export function TagsField({
 /** A web address a viewer opens from a post (Snapchat, Pinterest): empty for none, otherwise a full http(s) address. */
 export function LinkField({ label, hint, value, onChange, max }: { label: string; hint: string; value: string; onChange: (next: string) => void; max: number }) {
   const t = useT();
-  const id = useId();
-  const hintId = useId();
-  const statusId = useId();
+  const id = useSteadyId();
+  const hintId = useSteadyId();
+  const statusId = useSteadyId();
   const invalid = value !== '' && !isHttpLink(value);
   return (
     <Labelled id={id} label={label} hint={hint} hintId={hintId}>
@@ -337,8 +338,8 @@ export function SwitchField({
   disabled?: boolean;
   onColor?: string;
 }) {
-  const id = useId();
-  const hintId = useId();
+  const id = useSteadyId();
+  const hintId = useSteadyId();
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
@@ -381,8 +382,8 @@ export function SelectField<V extends string>({
   /** the choice as it stands cannot be sent: the hint says why */
   invalid?: boolean;
 }) {
-  const id = useId();
-  const hintId = useId();
+  const id = useSteadyId();
+  const hintId = useSteadyId();
   return (
     <Labelled id={id} label={label} hint={hint} hintId={hintId}>
       <SpringSelect id={id} value={value} onChange={onChange} options={options} aria-describedby={hint ? hintId : undefined} aria-invalid={invalid || undefined} />

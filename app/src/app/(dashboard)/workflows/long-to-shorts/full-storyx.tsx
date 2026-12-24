@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { cn } from '@/lib/cn';
 import type { RecentVideo, StoryAutomationView } from '@/lib/automation/automations';
@@ -8,6 +8,7 @@ import { defaultStoriesSettings, type StoriesSettings } from '@/lib/automation/s
 import type { MessageKey } from '@/lib/messages';
 import { fullDate } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { automationStanding } from '@/lib/templates/content-repost/automatic';
 import { CLIPS_QUALITIES, type ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { STORY_COUNTS, STORY_GAP, STORY_STYLES } from '@/lib/templates/content-repost/stories';
@@ -289,9 +290,9 @@ export function SettingsWindow({
   const t = useT();
   const [draft, setDraft] = useState<Draft>(initial);
   const [nowMs] = useState(() => Date.now());
-  const rightsId = useId();
-  const firstId = useId();
-  const firstNote = useId();
+  const rightsId = useSteadyId();
+  const firstId = useSteadyId();
+  const firstNote = useSteadyId();
   // a window opened again starts from what is saved
   useEffect(() => {
     if (open) setDraft(initial);

@@ -1,12 +1,11 @@
 'use client';
 
-import { useId } from 'react';
-
 import type { SourceChoice } from '@/lib/automation/automations';
 import { cn } from '@/lib/cn';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
 import { PLATFORM_REGISTRY } from '@/lib/publishing/platforms';
+import { useSteadyId } from '@/lib/steady-id';
 import type { AutomationStanding } from '@/lib/templates/content-repost/automatic';
 import { isolate } from '@/lib/text';
 import { Button } from '@/components/ui/Button';
@@ -56,7 +55,7 @@ export function AutomationHead({
   onChannelVideos?: () => void;
 }) {
   const t = useT();
-  const sourceLabelId = useId();
+  const sourceLabelId = useSteadyId();
   const locked = standing === 'locked';
 
   return (

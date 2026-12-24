@@ -1,10 +1,11 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { CLIPS_STAGES } from '@/lib/templates/content-repost/stages';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection } from '@/lib/workspace/types';
@@ -59,7 +60,7 @@ export function AutomationTab({ installId, onChannel }: { installId: string | nu
  */
 function AutomationPanel({ kind, installId, onChannel }: { kind: AutomationKind; installId: string | null; onChannel: () => void }) {
   const t = useT();
-  const recentId = useId();
+  const recentId = useSteadyId();
   const [heard, setHeard] = useState<AutomationHeard | null>(null);
   const words = PANELS[kind];
   const listed = installId !== null && heard?.kind !== 'failed';
