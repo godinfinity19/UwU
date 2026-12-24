@@ -882,6 +882,10 @@ class PatientGateTest(unittest.TestCase):
         self.assertEqual((word, run.abandoned, run.steps.closed), ('abandoned', True, True))
         self.assertGreaterEqual(time.monotonic() - began, 0.2 - TICK)
 
+    def test_a_lost_file_ends_the_wait_with_its_word_and_the_gate_is_closed_behind_it(self) -> None:
+        run, word = self.wait(lambda at: ('lost', 'no-room'))
+        self.assertEqual((word, run.abandoned, run.steps.closed), ('no-room', False, True))
+
     def test_a_stage_asked_for_already_is_let_through_whatever_time_is_left(self) -> None:
         for state in (None, ('pending', 5.0), ('pending', -5.0), ('whole', 9.0)):
             self.assertEqual(self.wait(lambda at: state, before=lambda run: run.steps.ask('receive'))[1], None, state)

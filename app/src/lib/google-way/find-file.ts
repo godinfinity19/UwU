@@ -68,6 +68,7 @@ export async function findFile(addresses: readonly string[], { title, sizeBytes 
     }
     const sized = entries.filter((entry) => entry.size === sizeBytes && !NOT_A_VIDEO.test(entry.name));
     const [only, second] = sized.length > 1 ? sized.filter((entry) => isNamed(title, entry)) : sized;
+    // one of the very size, to the byte, is proof enough: the archives after it are not asked
     if (only && !second) return farFile(at, only);
     if (sized.length > 0) return { ok: false, why: 'several' };
     named.push(...entries.filter((entry) => isNamed(title, entry)).map((entry) => farFile(at, entry)));
