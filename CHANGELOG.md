@@ -20,6 +20,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > branch's own Deploy; `0046` is applied nowhere. Its schema's digest is the rehearsal's in all twelve parts, and
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
+### Fixed
+- **The type check fits the Deploy's machine again** (`BUG-97` → `CL-302`). Three constants typed `ReadonlySet<MessageKey>`
+  are plain lists, and the lint refuses the shape: 2,518 MB and 70 s became 1,701 MB and 24 s, where a GitHub runner
+  gives Node 2 GB. The first Deploy of New Vision Rust (`51653339937`) stopped at its build on this; nothing of it
+  reached production.
+
 ### Changed
 - **The V6 branch holds everything `main` shipped up to `963f27e4`** (135 commits: the one field, the ready sample, the
   second run that asks first, the two closed ways). Not merged the other way, and nothing deployed. What the join

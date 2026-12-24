@@ -24154,3 +24154,36 @@ entries:
     evidence: >-
       Digest dd6e3e59; the API's log from 18:55 UTC holds no failed read or write of the product.
 ```
+
+## 2026-12-24 · claude/new-vision-rust-live · The first Deploy stops at its build, and why
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      The Deploy's gates were rehearsed with its commands and versions, on a machine that gives Node four times the
+      memory a GitHub runner does.
+    why: >-
+      A rehearsal was taken to mean the same commands. The build died on the runner's two gigabytes after the merge,
+      where it cost a quarter of an hour of a month's short minutes; the same limit set here shows it in ninety seconds.
+    evidence: >-
+      Run 51653339937, job build, 19:34 UTC; ISSUES ME-354.
+  - kind: decision
+    what: >-
+      The three sets of message keys became lists and the lint refuses the shape; the runner's memory limit was left
+      alone.
+    why: >-
+      The trace named one line that took 42 of the check's 70 seconds. TypeScript compares Set with ReadonlySet member
+      by member, and over a union of thousands of keys that is most of a gigabyte. Raising the limit would have paid
+      for that line on every build, and hidden the next one.
+    evidence: >-
+      tsc with generateTrace, 2,518 MB before and 1,701 MB after; main before the merge used 1,501 MB.
+  - kind: rejected
+    what: >-
+      Turning off the type check inside the Worker's build, since the gates job runs the same one beside it.
+    why: >-
+      It would save two minutes a Deploy, but the gates job would have died of the same line, and a build that skips the
+      check is one a development deploy could ship untyped.
+    evidence: >-
+      npx tsc alone ran out of memory under the same two gigabytes.
+```
