@@ -62,6 +62,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
 
 ### Fixed
+- **A run no longer fails because the speech model was too busy for one piece of its sound (`BUG-96` → `CL-292`; not
+  deployed).** Our server asks for that piece twice more, a little later each time, and never past what the workflow
+  waits for. Nothing is installed on an engine for it.
 - **A video without a presenter is made into clips (`BUG-90` → `CL-276`, ADR-212; media service 0.16.0, not installed).**
   A table of cards seen from above, a screen, hands at work: every clip of such a video was dropped for having no speaker
   to frame, and the run failed. Its clips are now framed on what there is to see, whole and as wide as the clip. A face

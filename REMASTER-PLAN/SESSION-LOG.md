@@ -18378,3 +18378,33 @@ entries:
     evidence: >-
       ISSUES ME-336; run 51530939700, attempts 1 and 2; the guard now also stands in scripts/hooks/pre-commit.
 ```
+
+## 2026-12-24 · leader · one piece of sound refused
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      A run on the reviewer's sample failed at "Choosing the moments" because the speech model refused one of its five
+      pieces of sound. The next run, eight minutes later, had all five heard.
+    why: >-
+      n8n 2.47.3 tries a node again only when its first item failed; the refused piece was the fourth.
+    evidence: >-
+      Executions 560 and 663 on the review engine (their "Hear the chunk" items, read without a word of the sound);
+      checkFailure in workflow-execute.js of that version; ISSUES CL-292.
+  - kind: rejected
+    what: >-
+      The account's free daily share of the model as the cause. Five runs of the day came to about 232 minutes of sound
+      and the share is about 214, so it fitted; the sixth run was heard whole, which it could not have been.
+    why: >-
+      A number that fits is not yet the cause. One more run told the two apart in two minutes.
+    evidence: >-
+      developers.cloudflare.com/workers-ai/platform/pricing (read 2026-12-24); execution 663.
+  - kind: decision
+    what: >-
+      The piece is asked for again in our own server, where the model is called, and not in the workflow.
+    why: >-
+      It reaches every engine with one Deploy and nothing to install, and a retry belongs in one layer.
+    evidence: >-
+      app/src/lib/engine-model/words.ts, HEARING_PATIENCE; ISSUES W-306 takes the node's own retry out later.
+```
