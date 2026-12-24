@@ -1,6 +1,9 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
+import { answered, started, taken, tooSoon, type ExportChange } from '@/lib/portability/transitions'
+import type { PortabilityExportRow } from '@/types/db'
+
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, type Attempt, type TestUser } from './harness'
 
 /**
@@ -131,6 +134,33 @@ describe('what a record may say (0049)', () => {
       `state = 'in-progress', job_id = '', job_at = now()`,
     ]
     for (const values of contradictions) expect(await change(values), values).toMatchObject(REFUSED)
+  })
+
+  it('takes every record the server writes, from a start that was too soon to addresses renewed and lost', async () => {
+    await ask()
+    const now = Date.parse('2026-12-01T12:00:00.000Z')
+    const sealed = { addresses_ciphertext: SEALED }
+    const unsealed = { addresses_ciphertext: null }
+    const steps: readonly ((row: PortabilityExportRow) => ExportChange)[] = [
+      () => tooSoon(now, now),
+      (row) => taken('start', row, now),
+      (row) => started(row, 'job-1', now),
+      (row) => ({ ...answered(row, { state: 'failed', urls: [] }, now), ...unsealed }),
+      (row) => taken('retry', row, now),
+      (row) => started(row, 'job-2', now),
+      (row) => ({ ...answered(row, { state: 'in-progress', urls: [] }, now), ...unsealed }),
+      (row) => ({ ...answered(row, { state: 'complete', urls: ['https://storage.googleapis.com/a'] }, now), ...sealed }),
+      (row) => taken('renew', row, now),
+      (row) => ({ ...answered(row, { state: 'cancelled', urls: [] }, now), ...unsealed }),
+    ]
+    for (const [at, change] of steps.entries()) {
+      const { rows } = await db.query<PortabilityExportRow>('select * from public.portability_exports where grant_id = $1', [grantId])
+      if (!rows[0]) throw new Error('the export is gone')
+      const values = Object.entries(change(rows[0]))
+      const set = values.map(([column], i) => `${column} = $${i + 2}`).join(', ')
+      const written = await server(`update public.portability_exports set ${set} where grant_id = $1`, [grantId, ...values.map(([, value]) => value)])
+      expect(written, `step ${at}`).toMatchObject({ ok: true })
+    }
   })
 
   it('a grant is one per channel in an organization, and names a channel by its id', async () => {
