@@ -13,6 +13,30 @@
       "timestamp": "1766300060000",
       "body": "{\"v\":1,\"ask\":\"standing\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
       "signature": "jnRSm0FIdd3Fm6Vpz2la_i1sXppSca8Ae8nsgB0gZnmt-936VQmxYcsDL-LxH63En07wp1OjBnB41kVZAEQzCg"
+    },
+    {
+      "name": "newest",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"newest\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "gFeEJIl0ajQGsJFEIhsgKC51qJS7hRg4WkEIp68DRH1sdfjjZBB0rI0KcGMJYt3tjqEWSVA20iWRNc8ObYW2Bg"
+    },
+    {
+      "name": "report-healthy",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"healthy\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "1zQwfczkFb4o9SM9laaEvAcL3IiRspzElSHefUxZSHaiEKmOaGxAX2Kg17BxclH7ntts2ytiybqCLDDVo_itCg"
+    },
+    {
+      "name": "report-rolled_back",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"rolled_back\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "sS4h5EE58IJMee0BkDV00nIdkiE3kZWmOZWJLymMH1aogKKJRDRxhDzqRhs6SqlY6pXqIIbrE_4m4oifkCFrDQ"
+    },
+    {
+      "name": "report-stuck",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"stuck\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "RSiAczl_ybqwOWTwDEEQBewTtRgsRgy_Bob0MwQSCsodzKP5nrePGpdFff-k-rUEY6rUHHFSS7fKj_O-m3_JAQ"
     }
   ],
   "refused": [
@@ -155,6 +179,55 @@
       "body": "{\"v\":1,\"ask\":\"standing\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
       "signature": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
       "why": "unsigned"
+    },
+    {
+      "name": "newest-of-a-server",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"newest\",\"server\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "xhlLc3qC3EcsEdGb5gQJiq87e6vHZnnkSqjq28UPKOEnnlASePOzux20CQdO91sMLTY2baPHmmn4UKNNQm9qCQ",
+      "why": "ask"
+    },
+    {
+      "name": "report-of-no-release",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"ended\":\"healthy\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "auRpgYgODCGI9ceiBfOTshEqvaxgvHHRzhy8VP3TXMtQbvvs2zCXDFp-IPVZYU4nBJmq-ac-elUXubWHXuDKDA",
+      "why": "ask"
+    },
+    {
+      "name": "report-of-release-0",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":0,\"ended\":\"healthy\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "M2XHhtAeCMgoDTbWqORcVWQkeDir_LbCzT37ENDS5l-bsbr2ubvwPSy5qsRuuG_rcIG87tL6XIEerV9jnIk8Bg",
+      "why": "ask"
+    },
+    {
+      "name": "report-of-a-fraction",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7.5,\"ended\":\"healthy\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "G81ur8dNBsuLGMAnjQv4TQY0h14WClWunHe2NWJZzh5NLNYdgYIRhPu99JXxfblfEnGUAi_UR5Fmp8BN9GmzCQ",
+      "why": "ask"
+    },
+    {
+      "name": "report-past-what-a-number-holds",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":9007199254740993,\"ended\":\"healthy\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "e7Q24TvLV8Xg4VtdNbOMKzNJiD9vIlM6gVuWZKVM5B_UCS_y2T0S2nxsmjDQqRvnV8G2nwAJ7O0JPn4JlsAbCA",
+      "why": "ask"
+    },
+    {
+      "name": "report-in-another-word",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"applied\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "0GwxpX0_ZwZTk2dH0X1Vtf2fAlS0CpfURtu36cdVtigURSQjQgdU1Ka7FWvRePOdZw5D3m0lC0pXUHRD8Y8LCg",
+      "why": "ask"
+    },
+    {
+      "name": "report-with-a-reason",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"healthy\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\",\"why\":\"n8n did not answer\"}",
+      "signature": "IHVYe9WEUeX3NDqHZRqCH_cU0cWrSz_g-Y9nbMBwqsmx8EioitLJE5Y2-GOoa5CH7mY-TyAgf-dJfB0INcWgCA",
+      "why": "ask"
     }
   ]
 }

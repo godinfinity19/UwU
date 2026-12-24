@@ -5,8 +5,10 @@ use std::io::{self, Write};
 
 use serde::Serialize;
 
+use crate::ask::Ended;
 use crate::product::Unheard;
-use crate::release::{Component, Generation, ServerId};
+use crate::release::{Component, Generation, Sequence, ServerId};
+use crate::updates::Settled;
 
 /// One JSON object a line, written whole and flushed.
 pub struct Log<W> {
@@ -33,6 +35,14 @@ enum Line<'a> {
     NoImages { at: u64, component: &'static str },
     /// The product says the host is in, under this generation.
     Held { at: u64, generation: u64 },
+    /// The host was brought no release signer's key at its first boot: it stays in and applies nothing.
+    NoSigner { at: u64 },
+    /// How a release ended here.
+    Release { at: u64, release: u64, ended: Ended },
+    /// A release offered to this host that is not one it applies, and why: nothing ran for it.
+    ReleaseRefused { at: u64, why: &'static str },
+    /// A release that stopped before it ended, on a step or the disk: it is tried again.
+    ReleaseHalted { at: u64, why: &'static str },
     /// The product says not yet.
     Later { at: u64 },
     /// The product says no, for good: the program ends.
@@ -80,6 +90,19 @@ impl<W: Write> Log<W> {
 
     pub(crate) fn held(&mut self, at: u64, Generation(generation): Generation) -> io::Result<()> {
         self.line(&Line::Held { at, generation })
+    }
+
+    pub(crate) fn no_signer(&mut self, at: u64) -> io::Result<()> {
+        self.line(&Line::NoSigner { at })
+    }
+
+    pub(crate) fn settled(&mut self, at: u64, settled: Settled) -> io::Result<()> {
+        self.line(&match settled {
+            Settled::Nothing => return Ok(()),
+            Settled::Ended(Sequence(release), ended) => Line::Release { at, release, ended },
+            Settled::Refused(why) => Line::ReleaseRefused { at, why },
+            Settled::Halted(why) => Line::ReleaseHalted { at, why },
+        })
     }
 
     pub(crate) fn later(&mut self, at: u64) -> io::Result<()> {

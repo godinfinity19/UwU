@@ -18,7 +18,9 @@
 //! signs every `Ask`. A customer's own server has no agent, so a host the product refuses asks nothing more.
 //!
 //! `uwu-agent run` is that asking as a service (ADR-207): `Start` reads what the service manager hands it, `Program`
-//! asks the `Product` turn by turn, and `ProductDoor` is the product's door. It applies no release yet.
+//! asks the `Product` turn by turn, and `ProductDoor` is the product's door. The product offers the newest release of the
+//! host's generation until it was told how it ended. Whose signature makes one good the product does not say: the
+//! signer's key came with the token, at the server's first boot, and a host brought none applies nothing.
 //!
 //! The machine itself is a port (`Host`), and `Systemd` is a real server: the agent has a user of its own there and no
 //! power but six requests of the service manager, by the names of units that were on the host before any release. A
@@ -47,9 +49,10 @@ mod stack;
 mod standing;
 mod start;
 mod systemd;
+mod updates;
 mod verify;
 
-pub use ask::{read_answer, Answer, Ask, EnrollmentToken};
+pub use ask::{read_answer, Answer, Ask, Ended, EnrollmentToken, Envelope};
 pub use crypto::{Ed25519Verifier, KeyRejected, Sha256Hasher};
 pub use file_journal::JournalError;
 pub use home::{Halt, Home, HomeError, Host};

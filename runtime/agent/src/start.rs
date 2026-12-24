@@ -27,6 +27,9 @@ const CREDENTIAL_MAX: u64 = 4_096;
 pub struct Start {
     pub prepared: Prepared,
     pub identity: RequestKey,
+    pub home: Home,
+    /// Where the home is, by its own path.
+    pub home_dir: PathBuf,
 }
 
 /// Why the program cannot start. Neither names an address, a token or a path.
@@ -74,10 +77,15 @@ impl Start {
             what: ENROLLMENT,
             why: ENROLLMENT_IS,
         })?;
-        // the service manager names the home by a link when it makes the agent's user itself (DynamicUser=)
-        let home = fs::canonicalize(folder(&variable, "STATE_DIRECTORY")?).map_err(HomeError::Io)?;
-        let identity = Home::open(&home)?.identity()?;
-        Ok(Start { prepared, identity })
+        // by its own path, whatever link the service manager names it by
+        let home_dir = fs::canonicalize(folder(&variable, "STATE_DIRECTORY")?).map_err(HomeError::Io)?;
+        let home = Home::open(&home_dir)?;
+        Ok(Start {
+            prepared,
+            identity: home.identity()?,
+            home,
+            home_dir,
+        })
     }
 }
 

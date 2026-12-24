@@ -1,7 +1,7 @@
 //! `uwu-agent`, the agent of one managed server as a Linux service (ADR-206).
 //!
 //! ```text
-//! uwu-agent run                  asks the product to let this host in, then where it stands, until it says no
+//! uwu-agent run                  asks the product to let this host in, then for its releases, until it says no
 //! uwu-agent setup                lays the files a host runs it by, so a host is brought one file (ADR-208)
 //! uwu-agent install <component>  Root's one-shot: installs one component of the release the agent handed over
 //! ```
@@ -22,7 +22,8 @@ use std::thread;
 use std::time::Duration;
 
 use uwu_agent::{
-    lay_host_files, now_ms, Component, Installer, Log, NotInstalled, ProductDoor, Program, Start, Turn, Unready,
+    lay_host_files, now_ms, Component, Installer, Log, NotInstalled, ProductDoor, Program, Start, Systemd, Turn,
+    Unready,
 };
 
 const USAGE: u8 = 64;
@@ -98,7 +99,7 @@ fn install(component: Component) -> io::Result<ExitCode> {
 /// An error is a line that could not be written.
 fn run() -> io::Result<ExitCode> {
     let mut log = Log::new(io::stdout());
-    let Start { prepared, identity } = match Start::read(|name| std::env::var_os(name)) {
+    let start = match Start::read(|name| std::env::var_os(name)) {
         Ok(start) => start,
         Err(Unready::Refused { what, why }) => {
             log.refused(now_ms(), what, why)?;
@@ -109,9 +110,10 @@ fn run() -> io::Result<ExitCode> {
             return Ok(ExitCode::from(UNAVAILABLE));
         }
     };
-    log.started(now_ms(), &prepared.server)?;
-    let product = ProductDoor::new(&prepared.door, identity);
-    let mut program = Program::new(prepared, product, io::stdout());
+    log.started(now_ms(), &start.prepared.server)?;
+    let product = ProductDoor::new(&start.prepared.door, start.identity);
+    let host = Systemd::new(start.home_dir);
+    let mut program = Program::new(start.prepared, product, start.home, host, io::stdout());
     loop {
         match program.turn(now_ms)? {
             Turn::Again { wait_ms } => thread::sleep(Duration::from_millis(wait_ms)),

@@ -81,10 +81,14 @@ pub fn manifest(sequence: u64, rollback: Option<ReleaseId>, artifact: &[u8]) -> 
 }
 
 pub fn issue(manifest: &Manifest, artifact: &[u8]) -> Issued {
-    let bytes = manifest.canonical_bytes();
+    sign(manifest.canonical_bytes(), artifact)
+}
+
+/// Signed whatever they say, as a signer that was fooled would.
+pub fn sign(manifest: Vec<u8>, artifact: &[u8]) -> Issued {
     Issued {
-        signature: Signature(signer().sign(&bytes).to_bytes().to_vec()),
-        manifest: bytes,
+        signature: Signature(signer().sign(&manifest).to_bytes().to_vec()),
+        manifest,
         artifact: artifact.to_vec(),
     }
 }

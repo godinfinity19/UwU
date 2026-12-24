@@ -269,6 +269,16 @@ export function isAgentDoorOpen(): boolean {
 }
 
 /**
+ * The release signer's public key, `OPS_RELEASE_KEY`: Ed25519's 32 bytes in base64url, as `uwu-ops public-key` prints
+ * it. A server's first boot carries it to its host, which applies no release signed by another; the signing half never
+ * comes near the Worker. Null while it is unset or empty: a host prepared then applies no release until it is prepared
+ * again. `lib/ops/first-boot.ts` reads the text.
+ */
+export function opsReleaseKey(): string | null {
+  return process.env.OPS_RELEASE_KEY?.trim() || null
+}
+
+/**
  * Whether the hosting door sends a reinstall (ADR-209), `OPS_REINSTALL`: it wipes a customer's server for good, so none
  * is sent unless it is `1`. What became of one already sent may be asked either way.
  */

@@ -2,12 +2,13 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { agentProgram, isAgentDoorOpen } from '@/lib/env';
+import { agentProgram, isAgentDoorOpen, opsReleaseKey } from '@/lib/env';
 import type { NewServer } from '@/lib/hosting/port';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { dashboardUrl } from '@/lib/urls';
 
 import type { Refusal } from './command';
+import { openPublicKey } from './signature';
 
 /**
  * ── What a new server is told at its first boot (ADR-206, ADR-208) ─────────
@@ -17,6 +18,9 @@ import type { Refusal } from './command';
  * only if its bytes have the digest written here, inside the order itself, so nothing that came to stand at that
  * address since is run. The agent reads the file and asks at the door (`agent-door.ts`), as
  * `runtime/agent/tests/contract/first-boot/` holds both sides to it.
+ *
+ * Whose releases the host applies is in that file too, as the signer's public key. It is said here and never by the
+ * door: an answer that carried a release and the key it is checked with would prove nothing.
  */
 
 /** Where the agent finds what its server was prepared with. */
@@ -31,11 +35,19 @@ const BROUGHT = '/run/uwu-agent.new';
 /** The path the agent's units name. */
 const PROGRAM = '/usr/local/bin/uwu-agent';
 
-type Preparation = { readonly server: string; readonly token: string; readonly door: string; readonly program: string };
+type Preparation = {
+  readonly server: string;
+  readonly token: string;
+  readonly door: string;
+  readonly program: string;
+  /** the release signer's public key in hex, or null while there is none: the host then applies no release */
+  readonly signer: string | null;
+};
 
 /** The provider's first-boot data for a host: a cloud-config in JSON, which YAML reads as it stands. */
-export function firstBootDocument({ server, token, door, program }: Preparation): string {
-  const file = { path: ENROLLMENT_FILE, owner: 'root:root', permissions: '0600', content: JSON.stringify({ v: 1, server, token, door }) };
+export function firstBootDocument({ server, token, door, program, signer }: Preparation): string {
+  const content = JSON.stringify({ v: 1, server, token, door, ...(signer ? { signer } : {}) });
+  const file = { path: ENROLLMENT_FILE, owner: 'root:root', permissions: '0600', content };
   return `#cloud-config\n${JSON.stringify({ write_files: [file], runcmd: [startProgram(door, program)] })}\n`;
 }
 
@@ -81,7 +93,9 @@ export async function prepareHost(server: string, generation: number): Promise<P
   if (!isAgentDoorOpen()) return { ok: true, data: {} };
   const door = ownAddress();
   const program = agentProgram();
-  if (!door || !program) return { ok: false, why: 'agent-unset' };
+  const release = opsReleaseKey();
+  const signer = release ? await openPublicKey(release) : null;
+  if (!door || !program || (release && !signer)) return { ok: false, why: 'agent-unset' };
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.rpc('ops_agent_open', { p_server: server, p_generation: generation, p_minutes: TOKEN_MINUTES });
   if (error) return { ok: false, why: 'unread', detail: `${error.code ?? ''} ${error.message}`.trim() };
@@ -89,7 +103,7 @@ export async function prepareHost(server: string, generation: number): Promise<P
   if (!read.success) return { ok: false, why: 'unread', detail: 'ops_agent_open answered what the door cannot read' };
   const [said] = read.data;
   if (said.verdict !== 'opened') return { ok: false, why: said.verdict };
-  return { ok: true, data: { cloudInit: firstBootDocument({ server, token: said.token, door, program }) } };
+  return { ok: true, data: { cloudInit: firstBootDocument({ server, token: said.token, door, program, signer: signer?.hex ?? null }) } };
 }
 
 /** This deployment's dashboard origin, or null when it is not an https address a host may be sent to. */

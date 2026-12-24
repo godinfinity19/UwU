@@ -6,8 +6,8 @@ import type { SignedWire } from './signature';
 /**
  * ── What an agent asks the product, the wire (ADR-206) ──────────────────────
  *
- * The agent on a server we run asks one of two things: to be let in, with the token its server was prepared with, or
- * where it stands. Every ask names the agent's public key and is signed by it, so what the door knows of a host is that
+ * The agent on a server we run asks to be let in, with the token its server was prepared with; where it stands; or for
+ * the newest release there is for it. And it tells how a release ended. Every ask names the agent's public key and is signed by it, so what the door knows of a host is that
  * it holds the key, and no secret of the host's is ever sent. Both sides read a version 1 envelope strictly, from the
  * same fixtures (`runtime/agent/tests/contract/enrollment/`). Framework-free.
  */
@@ -33,25 +33,48 @@ const askSchema = z.discriminatedUnion('ask', [
     key,
   }),
   z.strictObject({ v: z.literal(1), ask: z.literal('standing'), key }),
+  z.strictObject({ v: z.literal(1), ask: z.literal('newest'), key }),
+  z.strictObject({
+    v: z.literal(1),
+    ask: z.literal('report'),
+    /** its number among its server's releases */
+    release: z.number().int().min(1),
+    ended: z.enum(['healthy', 'rolled_back', 'stuck']),
+    key,
+  }),
 ]);
 
 export type AgentAsk = z.infer<typeof askSchema>;
 export type EnrollAsk = Extract<AgentAsk, { ask: 'enroll' }>;
+export type ReportAsk = Extract<AgentAsk, { ask: 'report' }>;
 
 /** The ask a body holds, or null when it is not exactly a version 1 ask. */
 export const parseAsk = (body: Uint8Array): AgentAsk | null => parseBody(askSchema, body);
 
 /**
  * What the door answers: this key is in, under its server's generation now; not yet, and the token is still good; or
- * no, for good. Why is never said, since whoever asks may not be the host.
+ * no, for good. Why is never said, since whoever asks may not be the host. A key that is in may be offered a release
+ * with it: the bytes its signer signed, that signature in hex, and the artifact those bytes name by its digest. The
+ * agent believes the signature and not the door.
  */
 export type AgentAnswer =
   | { readonly v: 1; readonly answer: 'held'; readonly generation: number }
+  | ({ readonly v: 1; readonly answer: 'release'; readonly generation: number } & OfferedRelease)
   | { readonly v: 1; readonly answer: 'later' }
   | { readonly v: 1; readonly answer: 'refused' };
+
+export type OfferedRelease = { readonly manifest: string; readonly signature: string; readonly artifact: string };
 
 export const AGENT_ANSWERS = {
   held: (generation: number): AgentAnswer => ({ v: 1, answer: 'held', generation }),
   later: { v: 1, answer: 'later' },
   refused: { v: 1, answer: 'refused' },
-} as const satisfies Record<string, AgentAnswer | ((generation: number) => AgentAnswer)>;
+  release: (generation: number, { manifest, signature, artifact }: OfferedRelease): AgentAnswer => ({
+    v: 1,
+    answer: 'release',
+    generation,
+    manifest,
+    signature,
+    artifact,
+  }),
+} as const;

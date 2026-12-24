@@ -102,6 +102,13 @@ pub struct Sequence(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Version(pub u32, pub u32, pub u32);
 
+impl Version {
+    /// The agent this program is.
+    pub(crate) fn of_this_agent() -> Result<Version, Malformed> {
+        version(env!("CARGO_PKG_VERSION"))
+    }
+}
+
 impl fmt::Display for Version {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}.{}.{}", self.0, self.1, self.2)
