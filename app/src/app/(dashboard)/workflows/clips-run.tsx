@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
 import type { Failure } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
@@ -11,6 +11,7 @@ import { can } from '@/lib/org/types';
 import { useLocale, useT } from '@/lib/prefs';
 import { drawProgress, progressViewOf, type RunProgress, type StageState } from '@/lib/progress/model';
 import { stoppedWords } from '@/lib/progress/words';
+import { useSteadyId } from '@/lib/steady-id';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { RunStatus } from '@/lib/workspace/types';
@@ -174,7 +175,7 @@ function ClipsMade({
   reload: () => void;
 }) {
   const t = useT();
-  const countId = useId();
+  const countId = useSteadyId();
   const publishing = useRunPublishing(runId);
   // named by what the server made: a server older than stories makes clips of a stories run (BUG-43)
   const { stories, publishable, cameAsClips } = galleryOf(format, madeAsAsked);
@@ -263,7 +264,7 @@ function ClipCard({
   const [covers, onCovers] = useClipCovers(runId, clip.n);
   const locale = useLocale();
   const reduce = useReduce();
-  const notesId = useId();
+  const notesId = useSteadyId();
   const { files, publishing: sending } = useClipsSource();
   const { view, toast } = useWorkspace();
   const mayPost = can(useRole(), 'publishing.post') && publishable;
@@ -529,7 +530,7 @@ function ClipPlayer({
 /** The clips a run left out: which, at which stage, and why, in plain words. */
 export function ClipsDropped({ dropped }: { dropped: readonly DroppedClip[] }) {
   const t = useT();
-  const titleId = useId();
+  const titleId = useSteadyId();
   return (
     <div>
       <p id={titleId} className="eyebrow">

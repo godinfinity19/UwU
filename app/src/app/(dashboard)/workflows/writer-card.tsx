@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { Card } from '@/components/ui/Card';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
@@ -31,7 +32,7 @@ export function WriterCard() {
   const t = useT();
   const { editor } = useClipsSource();
   const [ready, setReady] = useState<boolean | null>(null);
-  const sentId = useId();
+  const sentId = useSteadyId();
 
   useEffect(() => {
     if (!editor) return;

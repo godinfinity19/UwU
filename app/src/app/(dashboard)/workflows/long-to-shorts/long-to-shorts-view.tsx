@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useRouter } from 'next/navigation';
 
 import { useT } from '@/lib/prefs';
 import type { PublishedByRun } from '@/lib/publishing/published';
+import { useSteadyId } from '@/lib/steady-id';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection, WorkflowRun } from '@/lib/workspace/types';
@@ -124,8 +125,8 @@ export function LongToShortsView({
   const [chosen, setChosen] = useState<string>(connections[0]?.id ?? '');
   const [mode, setMode] = useState<RunFormat>('clips');
   const video = useOneVideo({ connections, chosen, mode });
-  const panelId = useId();
-  const tabsId = useId();
+  const panelId = useSteadyId();
+  const tabsId = useSteadyId();
 
   const setUp = connections.some((c) => isSetUp(clipsInstallOf(view.data.installs, c.id)));
   // the install full automation runs on: the first connection set up

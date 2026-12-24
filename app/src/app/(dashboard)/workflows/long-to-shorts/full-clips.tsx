@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import type { ClipAccount, ClipsAutomationView } from '@/lib/automation/automations';
 import { defaultClipsSettings, type ClipsSettings } from '@/lib/automation/settings';
@@ -9,6 +9,7 @@ import { YOUTUBE_PRIVACY } from '@/lib/publishing/options/limits';
 import type { PinterestBoard } from '@/lib/publishing/options/types';
 import { PLATFORM_REGISTRY } from '@/lib/publishing/platforms';
 import { useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { automationStanding } from '@/lib/templates/content-repost/automatic';
 import { CLIPS_COUNTS } from '@/lib/templates/content-repost/options';
 import { STORY_GAP } from '@/lib/templates/content-repost/stories';
@@ -160,8 +161,8 @@ export function ClipsSettingsWindow({
   const t = useT();
   const [draft, setDraft] = useState<Draft>(initial);
   const [nowMs] = useState(() => Date.now());
-  const rightsId = useId();
-  const firstId = useId();
+  const rightsId = useSteadyId();
+  const firstId = useSteadyId();
   // a window opened again starts from what is saved
   useEffect(() => {
     if (open) setDraft(initial);

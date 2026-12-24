@@ -1,9 +1,8 @@
 'use client';
 
-import { useId } from 'react';
-
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { CLIPS_COUNTS, CLIPS_LENGTHS, PROCESSING_OPTION_ORDER, processingOptionState, type ProcessingOptionId } from '@/lib/templates/content-repost/options';
 import { CLIPS_QUALITIES } from '@/lib/templates/content-repost/quality';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -44,7 +43,7 @@ export function ProcessingStep({ draft, onChange }: { draft: SetupDraft; onChang
  */
 function ClipProcessing({ draft, onChange }: { draft: SetupDraft; onChange: Change }) {
   const t = useT();
-  const base = useId();
+  const base = useSteadyId();
   const waiting = PROCESSING_OPTION_ORDER.filter(isLocked).filter((id) => processingOptionState(id) === 'soon');
 
   return (

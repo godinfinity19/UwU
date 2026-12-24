@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { cn } from '@/lib/cn';
 import { joinNames } from '@/lib/engines/names';
@@ -10,6 +10,7 @@ import { can } from '@/lib/org/types';
 import { useLocale, useT } from '@/lib/prefs';
 import type { PublishedByRun, RunPublished } from '@/lib/publishing/published';
 import { elapsedSeconds } from '@/lib/runs/processing';
+import { useSteadyId } from '@/lib/steady-id';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { RunStatus, WorkflowRun } from '@/lib/workspace/types';
 import { useReduce } from '@/components/motion/reduce';
@@ -54,8 +55,8 @@ export function History({
   onOpen: (runId: string) => void;
 }) {
   const t = useT();
-  const panelId = useId();
-  const tabsId = useId();
+  const panelId = useSteadyId();
+  const tabsId = useSteadyId();
   const rows = library.filter((run) => libraryTabOf(run.status) === tab);
   const queue = useMemo(() => library.filter((run) => libraryTabOf(run.status) === 'queue').map((run) => run.id), [library]);
   const heard = useFollowedRuns(queue);

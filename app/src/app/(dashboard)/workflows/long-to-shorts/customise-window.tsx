@@ -1,8 +1,7 @@
 'use client';
 
-import { useId } from 'react';
-
 import { useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -33,8 +32,8 @@ export function CustomiseWindow({
   onClose: () => void;
 }) {
   const t = useT();
-  const madeId = useId();
-  const goId = useId();
+  const madeId = useSteadyId();
+  const goId = useSteadyId();
   const stories = format === 'stories';
 
   return (
