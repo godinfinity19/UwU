@@ -8,6 +8,7 @@ import { GOOGLE_SIGN_IN_COOKIE } from '@/lib/auth/google-sign-in'
 import { DELETE_AFTER_MS } from '@/lib/automation/kept-facts'
 import { factsOf } from '@/lib/automation/sources'
 import { EDITOR_PROVIDERS, type EditorProvider } from '@/lib/editor/port'
+import { portabilityConsentUrl } from '@/lib/google-portability'
 import { LOCALE_COOKIE } from '@/lib/i18n'
 import { ORG_COOKIE } from '@/lib/org/active'
 import { CHANNELS } from '@/lib/publishing/channels'
@@ -300,6 +301,28 @@ describe('disconnecting an account', () => {
         const named = PUBLISHED_TO.filter((brand) => names(said[0] ?? '', brand))
         expect(sorted(named), `${page} ${version}`).toEqual(sorted(WITHDRAWN))
       }
+    }
+  })
+})
+
+describe("Google's own copy of a channel's videos", () => {
+  /** The privacy policy's item on the consent to have Google hand the videos over (ADR-215). */
+  const COPY_SAID: Record<Version, RegExp> = {
+    en: /<li><strong>Your videos from Google:<\/strong>([\s\S]*?)<\/li>/,
+    ar: /<li><strong>فيديوهاتك من Google:<\/strong>([\s\S]*?)<\/li>/,
+  }
+  /** What the code does with it: whose copy, which videos, where they go, how long, how the grant is kept and ended. */
+  const FACTS: Record<Version, readonly string[]> = {
+    en: ['all the public videos', 'only the videos you pick', 'to your own server', 'deleted from your server when its run ends', 'encrypted', 'delete it and end it at Google'],
+    ar: ['كل الفيديوهات العامة', 'الفيديوهات التي تختارها', 'إلى خادمك أنت', 'يُحذف الملف من خادمك عند انتهاء تشغيله', 'مشفّرًا', 'فنحذفه وننهيه عند Google'],
+  }
+
+  it('is described once in each language, for the one scope the consent asks for', () => {
+    const asked = new URL(portabilityConsentUrl({ clientId: 'id', redirectUri: 'https://dashboard.example.com/cb', state: 's', challenge: 'c' })).searchParams.get('scope')
+    expect(asked).toBe('https://www.googleapis.com/auth/dataportability.youtube.public_videos')
+    for (const version of VERSIONS) {
+      const said = PRIVACY[version].match(COPY_SAID[version])?.[1] ?? ''
+      expect(FACTS[version].filter((fact) => !said.includes(fact)), version).toEqual([])
     }
   })
 })
