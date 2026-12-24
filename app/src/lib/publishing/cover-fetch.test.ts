@@ -102,6 +102,9 @@ describe('a cover fetched from its address', () => {
     expect((await fetchOf(`${ticket}x`)).status).toBe(404)
     state.db.objects[PATH] = { bytes: new Uint8Array([1, 2, 3]), contentType: 'image/jpeg' }
     expect((await fetchOf(ticket)).status).toBe(404)
+    // a PNG is a picture the bucket may hold, and still not what this address hands out
+    state.db.objects[PATH] = { bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), contentType: 'image/png' }
+    expect((await fetchOf(ticket)).status).toBe(404)
     state.db.objects = {}
     expect((await fetchOf(ticket)).status).toBe(404)
   })

@@ -199,4 +199,11 @@ describe('the admin client', () => {
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'another')
     expect(await adminClient()).not.toBe(second)
   })
+
+  it.each(['url', 'doorKey'] as const)('is made again when the %s alone changes', async (part) => {
+    const first = await adminClient()
+    const changed = { ...OWN, [part]: part === 'url' ? 'https://data2.example.com' : 'another-door' }
+    vi.stubEnv('OWN_DATABASE', JSON.stringify(changed))
+    expect(await adminClient()).not.toBe(first)
+  })
 })
