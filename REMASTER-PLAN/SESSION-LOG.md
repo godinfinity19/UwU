@@ -23898,3 +23898,169 @@ entries:
     evidence: >-
       ISSUES ME-340; docs/OWNER_TASKS.md.
 ```
+
+## 2026-12-24 · claude/new-vision-rust · Persons' moves, rights in use, two products with two builds, and the builder
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A rebuilt server moves on only once the system its reinstall installed has been heard, and is ours again only once
+      that host was let in (ADR-220, migration 0050).
+    why: >-
+      A provider that says "accepted" says nothing of the machine, and for minutes it may still show the old system
+      running. The journal and the provider are two witnesses that cannot speak for each other.
+    evidence: >-
+      runtime/ops/src/check.rs; app/src/test/sql/ops-rebuilds.test.ts; returns_simulation.rs, 1,200 returns.
+  - kind: decision
+    what: >-
+      A person's move of a server is made through that person's own database call, and Rust Ops loses all five of those
+      moves (ADR-221, migration 0051).
+    why: >-
+      The plan since ADR-182 was a box of asks that Rust Ops reads. An ask waits, so a wipe or a move can overtake it, and
+      it then needs a life, a way to lapse and a lane of its own. The direct call has none of these states, and Postgres
+      reads who asks from the session itself.
+    evidence: >-
+      supabase/migrations/0051_ops_asks.sql; runtime/ops/tests/contract/authority/moves.txt, fifth column.
+  - kind: rejected
+    what: >-
+      Granting ops_move to the server so that a page could hand a server over for its owner.
+    why: >-
+      Any key of the Worker could then hand over any server with no person behind it, which is the one thing the door is
+      there to prevent.
+    evidence: >-
+      ADR-221, Rejected.
+  - kind: decision
+    what: >-
+      An install is written only against the installs it was decided from, and the grant source "test" is refused unless a
+      setting no deployed file carries allows it (ADR-222, migration 0052).
+    why: >-
+      Admission is pure, so two decisions made from the same installs could both take a package's last units; and nothing
+      but care kept a test grant out of a build that sells.
+    evidence: >-
+      app/src/test/sql/product-installs.test.ts; app/src/lib/entitlements/installs.test.ts.
+  - kind: decision
+    what: >-
+      Releases, their two builds, the calls of a Vault function and the builder's plan are pure code with no table, no
+      door and no page (ADR-223 to ADR-226).
+    why: >-
+      Each has a decision only the owner can take in front of it: the tiers, the bundle's terms, the signing key, the
+      n8n licence. The rules can be proven without them, and a table made before them would have to change with them.
+    evidence: >-
+      app/src/lib/products, vault-functions, workflow-builder; ISSUES PRD-73, W-314 to W-319.
+  - kind: measurement
+    what: >-
+      The portable build of Long to Shorts cannot make a clip today, and its manifest says why.
+    why: >-
+      The media service refuses YouTube links (ADR-173) and hears an owner's file through a function of the company that a
+      handed-over copy has no connection to. Better written in the release than found by its buyer.
+    evidence: >-
+      app/src/lib/templates/content-repost/portable-steps.ts, its limits; ISSUES W-316. Read in the code, not run.
+  - kind: deviation
+    what: >-
+      Slices were built side by side by helpers in worktrees of their own, one writer kept for the memory files and the
+      push, although CLAUDE.md §15 and ADR-176 say no subagents.
+    why: >-
+      The owner's word of 2026-12-24 replaced the rule: at most four helpers, two of each model, so that the plan is
+      finished fast.
+    evidence: >-
+      the project's memory, 2026-12-24 5:51 and 5:59 AM; branches work/plan-d, merged as bf355f9f.
+  - kind: measurement
+    what: >-
+      The whole tree passes 4,770 tests of the app and 545 of the database on the branch after slices 1, 2, 4, 5, 6, 7.
+    why: >-
+      Slices tested apart are not a tree tested together: two tests that look at the whole tree were red and nobody had
+      seen it (ME-349).
+    evidence: >-
+      npx vitest run --exclude 'src/test/sql/**'; npx vitest run src/test/sql.
+  - kind: mistake
+    what: >-
+      Two slices were written down as done while two of the project's own tests were red.
+    why: >-
+      I ran the tests of the folders I had touched, and the two that failed read the whole tree: the list of forms, and
+      the registry that refuses a "Soon" engine whose folder has appeared.
+    evidence: >-
+      ISSUES ME-349; ab796829.
+  - kind: mistake
+    what: >-
+      The receipt of a handed-over Long to Shorts said "refused" for a server that fell while it took the clip.
+    why: >-
+      Every answer of 300 and more was read as a refusal, and a 502 or a 504 may come after the clip was kept, so its owner
+      would have sent it twice.
+    evidence: >-
+      ISSUES ME-348; b2d2cb31.
+  - kind: mistake
+    what: >-
+      A column was added that the table already had, and "if not exists" kept quiet about it.
+    why: >-
+      I wrote the column from what I needed and did not read the table first.
+    evidence: >-
+      ISSUES ME-342.
+  - kind: mistake
+    what: >-
+      Moving the body of ops_move made two older checks of the owner call a sound database wrong.
+    why: >-
+      The checks read the text of the function, and I looked for its callers and not for its readers.
+    evidence: >-
+      ISSUES ME-344; supabase/checks/after-0041.sql and after-0042.sql.
+  - kind: mistake
+    what: >-
+      A name on the billing page was drawn a letter a line on a phone, in Arabic.
+    why: >-
+      A long state stood beside it in one row, and no test measures that. A photograph at 390 pixels showed it.
+    evidence: >-
+      90e9df00; app/src/app/(dashboard)/billing/rights-section.tsx.
+  - kind: decision
+    what: >-
+      A managed server runs only what its signer named for it, and its agent has no power of its own there (ADR-227,
+      migration 0053).
+    why: >-
+      Installing containers is Root's power, and the agent is the one program on the host that speaks to the network. So
+      it may ask systemd for six fixed things, and Root's own one-shot checks the whole release again before it writes.
+    evidence: >-
+      runtime/agent/deploy/50-uwu-agent.rules; runtime/agent/src/installer.rs; runtime/agent/tests/installer.rs.
+  - kind: rejected
+    what: >-
+      Letting the door that offers a release also say whose signature to believe.
+    why: >-
+      An answer that carries a release and the key to check it with proves nothing. The key goes to the host once, with
+      its first boot, and a host prepared without one applies nothing.
+    evidence: >-
+      app/src/lib/ops/first-boot.ts; DECISIONS ADR-227.
+  - kind: decision
+    what: >-
+      Three limits of the releases were left open and written down. Root cannot tell which signed release is the newest,
+      a release that a host refuses is told to that host's log alone, and a release half applied when its server's
+      authority moves holds every newer one until a person looks.
+    why: >-
+      None can hurt anyone while no managed server and no release key exist, and each has its fix named.
+    evidence: >-
+      ISSUES W-321, W-322, W-323.
+  - kind: mistake
+    what: >-
+      Two rules were written for one side of a door and not for the other. An operator could call a reinstall "never
+      ran" after its new system was heard, and a daily report counted its sending time from before it had asked.
+    why: >-
+      I wrote each new door from what it does, and did not read what the older door that settles the same row refuses.
+      The review of the slices found both before anything was applied.
+    evidence: >-
+      ISSUES ME-350 and ME-351; b20a8cd9 and 76987a13.
+  - kind: mistake
+    what: >-
+      The interface gate was stopped half way by its own time limit, and one group had never run.
+    why: >-
+      I started it in the background with the default limit of thirty minutes, and its groups take longer than that
+      together. The groups that had not ended were run again with a longer limit.
+    evidence: >-
+      ISSUES ME-352. The first run's contrast log ends in closed-browser errors and no measurement.
+  - kind: measurement
+    what: >-
+      The finished branch passes 4,795 tests of the app, 588 of the database, 444 of the Rust workspace, 126 of the
+      memory tools and 118 of the Deploy, the interface gate in both languages with no finding, and a security review
+      with nothing of high or medium severity. One of 807 media tests fails, the one that fails on main too.
+    why: >-
+      The slices were tested as they were built, and the plan is called done only on what the whole tree says after its
+      last code commit. What no test here can say is how it behaves on a real server.
+    evidence: >-
+      558e34a4; PR 145, "How it was verified"; test_clips_media.NormaliseTest with ffmpeg 6.1.1.
+```

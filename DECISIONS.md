@@ -5175,6 +5175,9 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   stops the shares from starting, since they run beside it; it still stops the deploy. The limits are per job (plan 5,
   gates 20, build 15, a share 30, deploy 15), the longest chain 65, inside the 75 the owner allowed on 2026-12-05
   (`W-84`). `ui.yml` still runs every group on one runner.
+- Amended 2026-12-24: the third set also holds the two groups `claude/new-vision-rust` brought, `waits` and `forms`; the
+  test that holds the shares to the checks asked for them when `main` was merged into it. No Deploy has timed that
+  share with them.
 
 ## ADR-214: What nobody starts asks YouTube only for what is used, and inside what the policy promises
 - Date: 2026-12-24

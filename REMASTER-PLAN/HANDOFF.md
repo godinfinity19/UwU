@@ -2,7 +2,8 @@
 
 > ## Update, 2026-12-24 (13:00 Cairo) — `main` is inside `claude/new-vision-rust`; read this first
 >
-> - **State:** the branch holds `main` up to `963f27e4` and is pushed. Nothing of it goes to `main`, to production, to
+> - **State:** the branch holds `main` up to `963f27e4` and is pushed; its pull request is the draft **PR 145**, which
+>   holds all of PR 130. The plan is built as code to its end. Nothing of it goes to `main`, to production, to
 >   customer zero's server or to the review server while Google's review is open (the open message is of 17 December).
 > - **Numbers that changed in the join:** the start key is media service **0.18.0**, installed nowhere (OWNER_TASKS
 >   د-٧٠); the owner's task for `0033` is **د-٧٤**; the next migration is `0054`; the next ids are in the banner of
@@ -12,7 +13,7 @@
 >   person, ADR-221, the installs under a grant with `/billing`, ADR-222, plans D, F and I, ADR-223 to ADR-226, and a
 >   managed server's signed releases, ADR-227, `0053`, are done as code) what a real server still needs before a release
 >   can land on it (`W-221`: the shapes of its containers, the way to a private image, a first run on the provider's own
->   image), `W-321` and `W-322`, then `W-314` to `W-319`; the owner's decisions that stop a sale are `PRD-73`.
+>   image), `W-321` to `W-323`, then `W-314` to `W-319`; the owner's decisions that stop a sale are `PRD-73`.
 
 > ## Update, 2026-12-21 (07:00 Cairo) — Rust Ops' runner and its program are built; read this first if you continue V6
 >
