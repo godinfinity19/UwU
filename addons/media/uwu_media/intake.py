@@ -11,6 +11,10 @@ itself when it comes again.
 A file may be here already: a sample kept in `ready/<video id>/file`, which a run names as it starts (`take_ready`). The
 run is given a hard link to it, so nothing is copied, and the run's end removes the run's own name for the file alone.
 
+A file may also be handed over by Google, fetched here and sent by nobody (`handover.py`): its folder says so from the
+start (`expect`), takes no stretch, and is told of as an upload is, how much of it is in (`note`), that it is whole
+(`keep_whole`) or that it will not come (`lose`).
+
 The file is kept apart from the runs, in `intake/<run id>/`: its stretches are taken whether the run is at work, still
 in line or not known here. The run's workflow waits for the whole file (`wait`), and is woken at the wait named `file`
 once the last byte is in; its stages then read the file (`file`) and let it go when the run ends (`let_go`). The whole file
@@ -28,6 +32,7 @@ a stretch is then refused as `ended`, looked at before it is read and once more 
 made again and its workflow is never told of a whole file by a run that is over.
 
     intake/<run id>/about.json    the declared size, the bytes received, the three moments, the wait to wake, whether it was woken
+                                  and of a file handed over, that it is one, and the word for one that will not come
     intake/<run id>/file.part     the bytes received so far, in order
     intake/<run id>/file          the whole file, once its last byte is in
     ready/<video id>/file         a sample its operator put here; read and linked to, never written or removed
@@ -111,6 +116,8 @@ def _patience(about: Mapping[str, object] | None, now: float) -> UploadState:
 
     What a service older than `waitedAt` and `lastByteAt` kept is read by what it did keep: a wait then began when
     the file was first heard of, and a file already whole counts as whole since its wait."""
+    if about and about.get('lost'):
+        return 'lost', str(about['lost'])
     if not about or not about.get('resumeUrl'):
         return None
     waited = _moment(about, 'waitedAt')
@@ -127,16 +134,16 @@ def _patience(about: Mapping[str, object] | None, now: float) -> UploadState:
 
 
 def out_of_time(upload: UploadState) -> bool:
-    """Whether a file still coming in has had all the time it may take; never so for a whole one, nor for one nobody
-    waits for. The limit itself is out of time, as it is for the run that waits (`runs.Work._outlast`)."""
-    return upload is not None and upload[0] == 'pending' and upload[1] <= 0
+    """Whether a file still coming in has had all the time it may take, or will not come; never so for a whole one, nor
+    for one nobody waits for. The limit itself is out of time, as it is for the run that waits (`runs.Work._outlast`)."""
+    return upload is not None and (upload[0] == 'lost' or (upload[0] == 'pending' and upload[1] <= 0))
 
 
 def _not_ended() -> bool:
     return False
 
 
-def _run_later(work: Callable[[], None]) -> None:
+def run_later(work: Callable[[], None]) -> None:
     threading.Thread(target=work, name='intake-wake', daemon=True).start()
 
 
@@ -147,7 +154,7 @@ class Intake:
         wake: Wake,
         *,
         room: Callable[[Path], int] = lambda path: shutil.disk_usage(path).free,
-        wake_later: Callable[[Callable[[], None]], None] = _run_later,
+        wake_later: Callable[[Callable[[], None]], None] = run_later,
         clock: Callable[[], float] = time.time,
     ) -> None:
         """`wake` calls the engine's wait at its address with a body; `wake_later` runs it away from the request,
@@ -189,7 +196,8 @@ class Intake:
 
     def patience(self, run_id: str, at: float | None = None) -> UploadState:
         """How a run's file stands at `at`, or now: `pending` with the seconds it may still take, none left at zero or
-        under; `whole` with the seconds since its last byte; None while no workflow waits for it."""
+        under; `whole` with the seconds since its last byte; `lost` with the word for why it will not come; None while
+        no workflow waits for it."""
         folder = self._folder(run_id)
         if folder is None:
             return None
@@ -244,6 +252,8 @@ class Intake:
         about = self._about(folder) or {}
         if ended() or out_of_time(_patience(about, self._clock())):
             raise Refused('ended')
+        if about.get('handover'):
+            raise Refused('conflict')  # Google hands this one over: nobody sends it
         known = about.get('total')
         if known is None:
             if self._room(self._root if self._root.exists() else self._root.parent) < total + ROOM_MARGIN_BYTES:
@@ -341,6 +351,49 @@ class Intake:
                 self._keep(folder, about)
         return given
 
+    # ── a file handed over ──────────────────────────────────────────────────────
+
+    def expect(self, run_id: str) -> None:
+        """Say that a run's file is handed over by Google: nobody sends it, and `place` is where it goes."""
+        self._change(run_id, handover=True)
+
+    def place(self, run_id: str) -> Path:
+        """Where the file handed over for a run goes, once all of it is in."""
+        folder = self._folder(run_id)
+        assert folder is not None  # only a run that was taken is handed a file
+        return folder / WHOLE
+
+    def note(self, run_id: str, received: int, total: int) -> None:
+        """How much of a file handed over is in. Never all of it: it is whole once it is checked (`keep_whole`)."""
+        self._change(run_id, received=min(received, total - 1), total=total, lastByteAt=self._clock())
+
+    def keep_whole(self, run_id: str) -> None:
+        """A file handed over is whole and in its place: its workflow is woken, as for the last stretch of an upload."""
+        size = self.place(run_id).stat().st_size
+        self._change(run_id, received=size, total=size, lastByteAt=self._clock())
+        self._wake_when_whole(run_id)
+
+    def lose(self, run_id: str, word: str) -> None:
+        """A file handed over will not come, for the plain `word`: its workflow is woken with it, and its run ends with it
+        (`patience`). A workflow that has not come to its wait yet is told as it does (`out_of_time`)."""
+        about = self._change(run_id, lost=word)
+        if not about.get('resumeUrl') or about.get('woken'):
+            return
+        self._change(run_id, woken=True)
+        self._call(run_id, str(about['resumeUrl']), {'runId': run_id, 'step': STEP, 'outcome': 'failed', 'ended': False,
+                                                     'error': word, 'findings': {}})
+
+    def _change(self, run_id: str, **said: object) -> dict[str, object]:
+        folder = self._folder(run_id)
+        assert folder is not None
+        with self._lock:
+            folder.mkdir(parents=True, exist_ok=True)
+            about = self._about(folder) or {}
+            about.setdefault('startedAt', self._clock())
+            about.update(said)
+            self._keep(folder, about)
+        return about
+
     # ── the workflow's wait ─────────────────────────────────────────────────────
 
     def wait(self, run_id: str, address: object) -> Received | None:
@@ -376,7 +429,11 @@ class Intake:
             about['woken'] = True
             self._keep(folder, about)
         body: dict[str, object] = {'runId': run_id, 'step': STEP, 'outcome': 'done', 'ended': False, 'findings': {'bytes': size}}
-        address = str(about['resumeUrl'])
+        self._call(run_id, str(about['resumeUrl']), body)
+        return True
+
+    def _call(self, run_id: str, address: str, body: dict[str, object]) -> None:
+        folder = self._folder(run_id)
 
         def call() -> None:
             try:
@@ -390,7 +447,6 @@ class Intake:
                         self._keep(folder, kept)
 
         self._later(call)
-        return True
 
     def recover(self, *, ended: Callable[[str], bool] | None = None) -> int:
         """Let go of every whole file whose run is over, then wake every other one whose wait was not woken: a restart, or
@@ -403,6 +459,9 @@ class Intake:
             return 0
         whole = [folder.name for folder in self._root.iterdir() if (folder / WHOLE).is_file()]
         over = [run_id for run_id in whole if ended is not None and ended(run_id)]
+        # a file on its way from Google goes with its run: the thread that brought it ended with the service
+        over += [folder.name for folder in self._root.iterdir()
+                 if folder.name not in whole and (self._about(folder) or {}).get('handover') and ended is not None and ended(folder.name)]
         for run_id in over:
             self.let_go(run_id)
         return sum(self._wake_when_whole(run_id) for run_id in whole if run_id not in over)
