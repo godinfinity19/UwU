@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import http.client
 import os
+import re
 import time
 import zlib
 from dataclasses import dataclass
@@ -33,6 +34,7 @@ MOST_BREAKS = 100
 that breaks more than this brings too little at a time to ever end."""
 ASK_LATER = (408, 429)
 """With any 5xx, the answers that say the same request may be taken later."""
+CONTENT_RANGE = re.compile(r'bytes (\d{1,19})-(\d{1,19})/(\d{1,19}|\*)')
 
 
 @dataclass(frozen=True)
@@ -78,6 +80,23 @@ class _Unpacker:
                 return
 
 
+def _refuse_another_answer(answer: http.client.HTTPResponse, first: int, last: int) -> None:
+    """Go on only with an answer that carries the bytes `first` to `last` as they lie. No redirect is followed: the
+    address was signed for one host, and what another would send is not what was asked for."""
+    status = answer.status
+    if status in ASK_LATER or status >= 500:
+        raise _Broke
+    if 300 <= status < 400:
+        raise Failed('redirected')
+    if status >= 400 and status != 416:  # a signed address past its hours, or one Google no longer serves
+        raise Failed('address-refused')
+    told = CONTENT_RANGE.fullmatch(answer.headers.get('content-range', ''))
+    if (status != 206 or told is None or (int(told[1]), int(told[2])) != (first, last)
+            or answer.headers.get('content-encoding', 'identity') != 'identity'
+            or answer.headers.get('content-length', str(last - first + 1)) != str(last - first + 1)):
+        raise Failed('not-a-range')
+
+
 def _pieces(connect: Connect, host: str, path: str, first: int, last: int) -> Iterator[bytes]:
     """The object's bytes `first` to `last`, as one answer brings them; `_Broke` when it ends short of them."""
     connection = None
@@ -85,8 +104,7 @@ def _pieces(connect: Connect, host: str, path: str, first: int, last: int) -> It
         connection = connect(host)
         connection.request('GET', path, headers={'range': f'bytes={first}-{last}'})
         answer = connection.getresponse()
-        if answer.status in ASK_LATER or answer.status >= 500:
-            raise _Broke
+        _refuse_another_answer(answer, first, last)
         left = last - first + 1
         while left:
             data = answer.read1(min(READ_BYTES, left))  # what has come is kept, even from a line about to break

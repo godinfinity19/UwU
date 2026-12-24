@@ -162,3 +162,49 @@ class BrokenLineTest(FarTest):
             raise ConnectionRefusedError
 
         self.assertEqual(self.refused(told[0], connect=nobody), 'line-broke')
+
+
+class WrongAnswerTest(FarTest):
+    def setUp(self) -> None:
+        super().setUp()
+        self.data, told = packed_archive(TEN_VIDEOS[:3])
+        self.video = told[1]
+
+    def answered(self, **told: object) -> str:
+        """The word a fetch ends with when Google answers so, after asking once and waiting for nothing."""
+        self.script, self.asked = [told], []
+        word = self.refused(self.video)
+        self.assertEqual((len(self.asked), self.waits), (1, []))
+        return word
+
+    def test_the_whole_object_in_place_of_the_range_is_refused(self) -> None:
+        self.assertEqual(self.answered(status=200), 'not-a-range')
+
+    def test_a_range_that_is_not_the_one_asked_for_is_refused(self) -> None:
+        first, last = self.video.offset, self.video.offset + self.video.packed - 1
+        for headers in (
+            {'content-range': f'bytes 0-{self.video.packed - 1}/{len(self.data)}'},
+            {'content-range': f'bytes {first}-{last - 1}/{len(self.data)}'},
+            {'content-range': f'bytes */{len(self.data)}'},
+            {'content-range': ''},
+            {'content-length': str(self.video.packed + 5)},
+            {'content-encoding': 'gzip'},
+        ):
+            with self.subTest(headers=headers):
+                self.assertEqual(self.answered(headers=headers), 'not-a-range')
+
+    def test_a_redirect_is_followed_nowhere(self) -> None:
+        for status in (301, 302, 303, 307, 308):
+            with self.subTest(status=status):
+                self.hosts = []
+                elsewhere = {'location': 'https://elsewhere.example/videos.zip'}
+                self.assertEqual(self.answered(status=status, headers=elsewhere), 'redirected')
+                self.assertEqual(self.hosts, ['storage.googleapis.com'])
+
+    def test_an_address_that_is_no_longer_taken_says_so(self) -> None:
+        for status in (400, 403, 404, 410):
+            with self.subTest(status=status):
+                self.assertEqual(self.answered(status=status), 'address-refused')
+
+    def test_a_range_past_the_end_of_the_object_is_not_the_range(self) -> None:
+        self.assertEqual(self.answered(status=416), 'not-a-range')
