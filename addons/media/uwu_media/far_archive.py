@@ -2,17 +2,22 @@
 
 The control plane reads the archive's list and says where one video lies (`FarVideo`); `fetch_video` asks for those
 bytes and no others, inflates them as they come into the file it is told to make, and goes on from the next byte when
-the line breaks. The address is signed, so whoever reads it can read the archive: it goes to Google's storage over
-https and is never put in a log. Standard library only, with the service's own certificate check.
+the line breaks. The file is there only once its size and CRC are the ones told.
 
-Not yet: nothing in the service calls it.
+The address is signed, so whoever reads it can read the archive: it goes to Google's storage over https and is never put
+in a log. Standard library only, with the service's own certificate check.
+
+Not yet: nothing in the service calls it, and a fetch goes on only within its own call. One that ended, or that a
+restart cut, starts over from the first byte.
 """
 
 from __future__ import annotations
 
+import errno
 import http.client
 import os
 import re
+import shutil
 import time
 import zlib
 from dataclasses import dataclass, field
@@ -20,7 +25,7 @@ from pathlib import Path
 from typing import BinaryIO, Callable, Iterator
 from urllib.parse import urlsplit
 
-from .intake import READ_BYTES
+from .intake import FILE_MAX_BYTES, READ_BYTES, ROOM_MARGIN_BYTES, _whole_number
 from .reporting import checked_context
 from .runs import Failed
 
@@ -32,6 +37,8 @@ ADDRESS = re.compile(r'[!-~]{1,8192}')
 HOST_NAME = re.compile(r'[a-z0-9.-]+')
 STORED, DEFLATED = 0, 8
 """Zip's own numbers for how an entry is packed."""
+CRC_MAX = 0xFFFF_FFFF
+NO_ROOM = (errno.ENOSPC, errno.EDQUOT)
 QUIET_SECONDS = 60.0
 """How long the line may give nothing before it is taken for broken."""
 WAITS_SECONDS = (1, 2, 4, 8, 16)
@@ -68,23 +75,57 @@ def _connect(host: str) -> http.client.HTTPSConnection:
     return http.client.HTTPSConnection(host, timeout=QUIET_SECONDS, context=checked_context())
 
 
+def _free_bytes(folder: Path) -> int:
+    return shutil.disk_usage(folder).free
+
+
 class _Unpacker:
-    """A video's packed bytes taken as they come, and its own bytes written."""
+    """A video's packed bytes taken as they come, its own bytes written, counted and summed."""
 
     def __init__(self, video: FarVideo, out: BinaryIO) -> None:
-        self._out = out
+        self._video, self._out = video, out
         self._inflater = zlib.decompressobj(-zlib.MAX_WBITS) if video.method == DEFLATED else None
+        self._written = self._crc = 0
 
     def take(self, data: bytes) -> None:
         if self._inflater is None:
-            self._out.write(data)
+            self._write(data)
             return
         while True:  # a little packed can be a lot unpacked: one read's worth is written at a time
-            piece = self._inflater.decompress(data, READ_BYTES)
-            self._out.write(piece)
+            try:
+                piece = self._inflater.decompress(data, READ_BYTES)
+            except zlib.error:
+                raise Failed('bad-data') from None
+            self._write(piece)
             data = self._inflater.unconsumed_tail
             if not data and len(piece) < READ_BYTES:
-                return
+                break
+        if self._inflater.unused_data:  # the stream ended before the packed bytes did: the rest would pile up in memory
+            raise Failed('wrong-size')
+
+    def finish(self) -> None:
+        """Refuse what came out unless it is the whole video: its stream ended, its size and its CRC the ones told."""
+        unended = self._inflater is not None and not self._inflater.eof
+        if unended or self._written != self._video.size:
+            raise Failed('wrong-size')
+        if self._crc != self._video.crc:
+            raise Failed('wrong-crc')
+
+    def _write(self, piece: bytes) -> None:
+        self._written += len(piece)
+        if self._written > self._video.size:  # before the disk has it: a small entry can inflate without end
+            raise Failed('wrong-size')
+        self._crc = zlib.crc32(piece, self._crc)
+        self._out.write(piece)
+
+
+def _refuse_impossible(video: FarVideo) -> None:
+    """Failed('bad-entry') for numbers no entry of an archive has."""
+    method_known = _whole_number(video.method, STORED, DEFLATED) and video.method in (STORED, DEFLATED)
+    if not (method_known and _whole_number(video.offset, 0, FILE_MAX_BYTES)
+            and _whole_number(video.packed, 1, FILE_MAX_BYTES) and _whole_number(video.size, 1, FILE_MAX_BYTES)
+            and _whole_number(video.crc, 0, CRC_MAX) and (video.method == DEFLATED or video.packed == video.size)):
+        raise Failed('bad-entry')
 
 
 def _place_of(address: object) -> tuple[str, str]:
@@ -126,15 +167,15 @@ def _pieces(connect: Connect, host: str, path: str, first: int, last: int) -> It
     try:
         connection = connect(host)
         connection.request('GET', path, headers={'range': f'bytes={first}-{last}'})
-        answer = connection.getresponse()
-        _refuse_another_answer(answer, first, last)
-        left = last - first + 1
-        while left:
-            data = answer.read1(min(READ_BYTES, left))  # what has come is kept, even from a line about to break
-            if not data:
-                raise _Broke
-            left -= len(data)
-            yield data
+        with connection.getresponse() as answer:
+            _refuse_another_answer(answer, first, last)
+            left = last - first + 1
+            while left:
+                data = answer.read1(min(READ_BYTES, left))  # what has come is kept, even from a line about to break
+                if not data:
+                    raise _Broke
+                left -= len(data)
+                yield data
     except (OSError, http.client.HTTPException):
         raise _Broke from None
     finally:
@@ -142,9 +183,10 @@ def _pieces(connect: Connect, host: str, path: str, first: int, last: int) -> It
             connection.close()
 
 
-def _bring(video: FarVideo, unpacker: _Unpacker, connect: Connect, sleep: Callable[[float], None]) -> None:
+def _bring(video: FarVideo, place: tuple[str, str], unpacker: _Unpacker, connect: Connect,
+           sleep: Callable[[float], None]) -> None:
     """Hand the unpacker every packed byte once, in order, however often the line breaks."""
-    host, path = _place_of(video.address)
+    host, path = place
     first, end, breaks, without_one = video.offset, video.offset + video.packed, 0, 0
     while first < end:
         asked_from = first
@@ -161,13 +203,26 @@ def _bring(video: FarVideo, unpacker: _Unpacker, connect: Connect, sleep: Callab
 
 
 def fetch_video(video: FarVideo, target: Path, *, connect: Connect = _connect,
-                sleep: Callable[[float], None] = time.sleep) -> None:
-    """Make `target` the video that lies where `video` says, or raise `Failed` and leave nothing behind."""
+                room: Callable[[Path], int] = _free_bytes, sleep: Callable[[float], None] = time.sleep) -> None:
+    """Make `target` the video that lies where `video` says, or raise `Failed` and leave no part of it.
+
+    The words: `bad-address`, `bad-entry`, `no-room`, `line-broke`, `address-refused`, `redirected`, `not-a-range`,
+    `bad-data`, `wrong-size`, `wrong-crc`, `disk-failed`."""
+    place = _place_of(video.address)
+    _refuse_impossible(video)
     partial = target.with_name(f'{target.name}.far')
-    target.parent.mkdir(parents=True, exist_ok=True)
     try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if room(target.parent) < video.size + ROOM_MARGIN_BYTES:
+            raise Failed('no-room')
         with open(partial, 'wb') as out:
-            _bring(video, _Unpacker(video, out), connect, sleep)
+            unpacker = _Unpacker(video, out)
+            _bring(video, place, unpacker, connect, sleep)
+            unpacker.finish()
+            out.flush()
+            os.fsync(out.fileno())
         os.replace(partial, target)
+    except OSError as fault:  # the disk's alone: what the line does is caught where it is asked
+        raise Failed('no-room' if fault.errno in NO_ROOM else 'disk-failed') from None
     finally:
         partial.unlink(missing_ok=True)

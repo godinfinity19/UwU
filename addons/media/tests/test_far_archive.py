@@ -2,6 +2,7 @@
 
 import contextlib
 import dataclasses
+import errno
 import http.client
 import io
 import random
@@ -19,6 +20,7 @@ from unittest import mock
 
 from uwu_media import far_archive
 from uwu_media.far_archive import DEFLATED, STORED, FarVideo, fetch_video
+from uwu_media.intake import ROOM_MARGIN_BYTES
 from uwu_media.runs import Failed
 
 MARK = 'X-Goog-Signature=made-up-for-this-test'
@@ -287,3 +289,101 @@ class AddressTest(FarTest):
             fetch_video(self.video, self.target)
         self.assertEqual(opened, [('storage.googleapis.com', 60.0, 'the check')])
         self.assertEqual(self.target.read_bytes(), TEN_VIDEOS[0])
+
+
+class Disk:
+    """A file being written, as `open` gives it: every write counted, and one of them refused when `fault` is set."""
+
+    def __init__(self, path: Path, mode: str, fault: int | None) -> None:
+        self.file, self.fault, self.written = open(path, mode), fault, 0
+
+    def write(self, data: bytes) -> int:
+        if self.fault is not None and self.written:
+            raise OSError(self.fault, 'the disk says no')
+        self.written += len(data)
+        return self.file.write(data)
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self.file, name)
+
+    def __enter__(self) -> 'Disk':
+        return self
+
+    def __exit__(self, *_fault: object) -> None:
+        self.file.close()
+
+
+class WhatComesOutTest(FarTest):
+    def setUp(self) -> None:
+        super().setUp()
+        self.data, told = packed_archive(TEN_VIDEOS[:3])
+        self.video = told[1]
+        self.disks: list[Disk] = []
+
+    def of(self, **changed: object) -> str:
+        return self.refused(dataclasses.replace(self.video, **changed))
+
+    def on_a_disk(self, fault: int | None = None) -> mock._patch:
+        def opened(path: Path, mode: str) -> Disk:
+            self.disks.append(Disk(path, mode, fault))
+            return self.disks[-1]
+
+        return mock.patch.object(far_archive, 'open', opened, create=True)
+
+    def test_a_crc_that_is_not_the_told_one_leaves_nothing(self) -> None:
+        self.assertEqual(self.of(crc=self.video.crc ^ 1), 'wrong-crc')
+
+    def test_a_size_that_is_not_the_told_one_leaves_nothing(self) -> None:
+        for size in (self.video.size - 1, self.video.size + 1):
+            with self.subTest(size=size):
+                self.assertEqual(self.of(size=size), 'wrong-size')
+
+    def test_packed_bytes_that_are_not_one_whole_stream_leave_nothing(self) -> None:
+        for packed in (self.video.packed - 1, self.video.packed + 1, self.video.packed + 100_000):
+            with self.subTest(packed=packed):
+                self.assertEqual(self.of(packed=packed), 'wrong-size')
+
+    def test_no_more_than_the_told_size_ever_reaches_the_disk(self) -> None:
+        self.data, told = packed_archive([bytes(5 * 1024 * 1024)])  # a few kilobytes that inflate to megabytes
+        self.video = told[0]
+        with self.on_a_disk():
+            self.assertEqual(self.of(size=2 * 1024 * 1024 + 5), 'wrong-size')
+        self.assertEqual([disk.written for disk in self.disks], [2 * 1024 * 1024])
+
+    def test_bytes_that_are_no_deflate_stream_leave_nothing(self) -> None:
+        self.data = self.data[:self.video.offset] + b'\x07' + self.data[self.video.offset + 1:]  # a block type zip has not
+        self.assertEqual(self.of(), 'bad-data')
+
+    def test_numbers_no_entry_has_are_refused_before_anything_is_asked(self) -> None:
+        for changed in (
+            {'offset': -1}, {'offset': True}, {'offset': 1.0}, {'offset': (1 << 40) + 1},
+            {'packed': 0}, {'size': 0}, {'size': (1 << 40) + 1}, {'crc': -1}, {'crc': 1 << 32},
+            {'method': 1}, {'method': 12}, {'method': '8'}, {'method': False},
+            {'method': STORED},  # stored, yet not as many bytes packed as whole
+        ):
+            with self.subTest(changed=changed):
+                self.assertEqual(self.of(**changed), 'bad-entry')
+        self.assertEqual(self.asked, [])
+
+    def test_a_disk_with_no_room_is_found_before_anything_is_asked(self) -> None:
+        enough = self.video.size + ROOM_MARGIN_BYTES
+        self.assertEqual(self.refused(self.video, room=lambda _folder: enough - 1), 'no-room')
+        self.assertEqual(self.asked, [])
+        self.fetch(self.video, room=lambda _folder: enough)
+        self.assertEqual(self.target.read_bytes(), TEN_VIDEOS[1])
+
+    def test_a_disk_that_fails_while_the_video_is_written_leaves_nothing(self) -> None:
+        self.data, told = packed_archive([bytes(3 * 1024 * 1024)])
+        for fault, word in ((errno.ENOSPC, 'no-room'), (errno.EDQUOT, 'no-room'), (errno.EIO, 'disk-failed')):
+            with self.subTest(word=word, fault=fault), self.on_a_disk(fault):
+                self.assertEqual(self.refused(told[0]), word)
+
+    def test_a_fetch_stopped_from_outside_leaves_nothing(self) -> None:
+        self.always = {'cut': 10}
+
+        def stopped(_seconds: float) -> None:
+            raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            self.fetch(self.video, sleep=stopped)
+        self.assertEqual(list(self.target.parent.glob('*')), [])
