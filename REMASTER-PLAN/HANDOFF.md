@@ -5,13 +5,14 @@
 > - **State:** the branch holds `main` up to `963f27e4` and is pushed. Nothing of it goes to `main`, to production, to
 >   customer zero's server or to the review server while Google's review is open (the open message is of 17 December).
 > - **Numbers that changed in the join:** the start key is media service **0.18.0**, installed nowhere (OWNER_TASKS
->   د-٧٠); the owner's task for `0033` is **د-٧٤**; the next migration is `0053`; the next ids are in the banner of
+>   د-٧٠); the owner's task for `0033` is **د-٧٤**; the next migration is `0054`; the next ids are in the banner of
 >   `ISSUES.md`.
 > - **Known red here:** `test_clips_media.NormaliseTest` fails with this container's ffmpeg 6.1.1, on `main` too.
 > - **Next, in order:** (`W-310`, `W-311`, the check of a rebuilt server, ADR-220, the moves that belong to a
->   person, ADR-221, the installs under a grant with `/billing`, ADR-222, and plans D, F and I, ADR-223 to ADR-226, are
->   done as code) the agent's adapter for the machine and signed releases (`W-221`, `0053`), then `W-314` to `W-319`; the
->   owner's decisions that stop a sale are `PRD-73`.
+>   person, ADR-221, the installs under a grant with `/billing`, ADR-222, plans D, F and I, ADR-223 to ADR-226, and a
+>   managed server's signed releases, ADR-227, `0053`, are done as code) what a real server still needs before a release
+>   can land on it (`W-221`: the shapes of its containers, the way to a private image, a first run on the provider's own
+>   image), `W-321` and `W-322`, then `W-314` to `W-319`; the owner's decisions that stop a sale are `PRD-73`.
 
 > ## Update, 2026-12-21 (07:00 Cairo) — Rust Ops' runner and its program are built; read this first if you continue V6
 >

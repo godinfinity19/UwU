@@ -5369,6 +5369,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
      say costs none of the round's five steps, so ten that wait never hold back one that can move.
   6. **`restored` stands on the agent's enrolment alone today,** because no signed release exists. When the releases come
      (`W-221`), it also needs the agent's report of every approved one, and `OPS_REINSTALL` stays off until then.
+     *(Amended the same day by ADR-227: `0053` holds it to the newest release kept under the present generation; with
+     none kept it stands on the enrolment as before.)*
 - Rejected:
   - **The provider's status alone:** the old system and the new one are both `running`. **Its history alone:** it says a
     request was taken, not that a machine booted.
@@ -5543,3 +5545,45 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   **an approval by plan id**, which an edit after it would inherit.
 - Consequences: an approval carries no signature, so it is kept on the server when it is kept at all; who approved is not
   recorded, and no rule asks for a person's step before an external send (`W-319`).
+
+## ADR-227: a managed server runs only what its signer named for it, and neither its agent nor the product can say otherwise
+
+- Date: 2026-12-24. Status: accepted, built, running nowhere. Migration `0053` is applied nowhere and waits on the
+  owner's word (`OWNER_TASKS` د-٦٦); no release key exists, and who holds it is the owner's to say (`PRD-73` (٦)). It
+  gives ADR-183 its machine and its signer, and amends ADR-206 (the first boot also brings the signer's public key),
+  ADR-207 (the agent is a fixed user, no longer one made at each start) and ADR-220 (what `restored` stands on).
+- Context: the agent could check a release and had nobody to issue one, no way to be handed one, and no hands on the
+  host. Installing containers is Root's power, and the agent is the one program there that listens to the network.
+- Decision:
+  1. **A release is the whole of what one server runs:** a `uwu-stack 1` document that names each component's images by
+     digest. A component it does not name leaves the host. How a component's containers are run (ports, volumes, limits)
+     is the host's own file, which no release writes.
+  2. **The agent has no power of its own.** One polkit rule grants its user six requests, by fixed names: start or
+     restart three component units, start three installs. Root's one-shot does the install, and takes nothing on the
+     agent's word: it checks the signature, the server and the digest again, against the key the first boot brought to
+     Root.
+  3. **Whose releases a host believes is said once, at its first boot** (`OPS_RELEASE_KEY`), never by the door that
+     offers one: an answer that carried a release and the key to check it with would prove nothing.
+  4. **The release key signs nothing else and nothing else holds it.** It is not Rust Ops' command key, the runner is
+     never handed it, and systemd decrypts it for `uwu-release@.service` alone, a run a person starts. Signing is a port
+     (`Signer`), so it can move to a machine of its own.
+  5. **The number comes before the signature** (`ops_release_reserve`), so a run that stops half way burns a number and
+     two releases never share one. What is signed is kept once, only for the server's present generation.
+  6. **The newest is offered until its host says how it ended** (`healthy`, `rolled_back`, `stuck`), and the first word
+     stands. An older one is never offered in its place. Its way back is the last release the host called healthy.
+  7. **A server that comes back is restored only once its newest release is healthy** (`unapplied` until then, held by
+     `ops_move` and by the row's trigger), and after three hours it goes to a person, as ADR-220 says.
+- Rejected:
+  - **The agent in the `docker` group:** that is Root by another name, on the program that speaks to the network.
+  - **The runner signing releases with the key it already holds:** the process that runs all day would hold the power to
+    run any image on every managed server.
+  - **The database checking the signature:** it would need no more than the public key, and would prove nothing to a
+    host, which checks it anyway.
+- Consequences:
+  - Whoever holds the database or the Worker can keep a host from a release, and cannot make it run one.
+  - Root cannot tell which signed release is the newest, so a taken agent could put back an older one of the same server
+    (`W-322`); and a release a host refuses is told to its own log alone (`W-321`).
+  - A host prepared with no release key is let in and applies nothing until it is reinstalled, so the key is set before
+    `OPS_AGENT_DOOR`.
+  - No systemd, polkit or Docker has run any of it: the units were read by `systemd-analyze verify`, the user by
+    `systemd-sysusers --root`, and the host's programs are recorded stand-ins in the tests (`W-221`).

@@ -50,6 +50,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **The rules of the workflow builder** (ADR-226): a plan made of a closed catalogue, simulated without reaching anything
   and approved for exactly what was shown. It deploys nothing, by design, and the site still says "Soon" of the builder:
   what turns a person's words into a plan is not written.
+- **A managed server's own releases: signed, offered, applied and answered for** (ADR-227, `0053`; part of `W-221` →
+  `CL-301`; applied nowhere, and no release key exists). `uwu-ops release <server>` takes a number from the journal and
+  signs one document that names every image by its digest; the agent's door offers the newest to the host that is in; the
+  host checks it with the key its first boot brought, installs it through Root's own one-shot, which checks it again, and
+  says whether it is healthy, was taken back or is stuck. A server that comes back is ready only once its newest release
+  is healthy. Tried on recorded stand-ins of systemd and Docker; what a real server still needs is in `W-221`.
 - **A review of the seven slices before their pull request:** nobody can say any more that a reinstall never ran once its
   new system was heard (`0051`, `ME-350`); a daily report sent again has its whole time to send (`ME-351`); the scan of a
   portable package refuses a bare host under a country's ending; two servers of one name keep two names on `/platform`;

@@ -116,6 +116,14 @@ _Avoid_: reboot, reset, rebuild (that is the company's setup after it)
 The company's own program on a managed server: it asks the product what the server should run and applies it, and answers no one who calls. It is gone once the server passes to self-managed mode.
 _Avoid_: daemon, worker, bot
 
+**Server release**:
+The whole of what one managed server is to run from now on, signed for that server alone under a number of its own; a product's Release is another thing.
+_Avoid_: update, deployment
+
+**Stack document**:
+What a server release holds: each component's images, each named by its digest, and nothing of how they are run.
+_Avoid_: compose file, manifest
+
 **Admission**:
 One host let in as a server's agent, opened by a token good for one use and ended when the server passes to its customer or another host takes its place.
 _Avoid_: registration, pairing, login

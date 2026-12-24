@@ -32,7 +32,8 @@ pub enum Awaited {
 pub enum Waiting {
     Product(Awaited),
     /// Only the owner's ask moves the server from here: a handover asked, a restore approved, management resumed. They
-    /// make it themselves, through a door of theirs in the database (`ops_ask`, ADR-221), and the next round reads it.
+    /// make it themselves, through a door of theirs in the database (`ops_ask`, ADR-221, granted to nobody until their
+    /// page exists), and the next round reads it.
     Owner,
     /// A person looks at what one of Rust Ops' own steps left, and sends the server on (`ops_resume`, ADR-221).
     Person,
