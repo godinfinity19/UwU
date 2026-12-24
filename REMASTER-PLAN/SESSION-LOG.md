@@ -24279,3 +24279,54 @@ entries:
     evidence: >-
       The logs of runs 51475898606, 51557242172 and 51661349817 list the three routes and hold no refusal; ISSUES CL-305.
 ```
+
+## 2026-12-24 · claude/contact-link-host · the servers' result, and a link that crossed the two hosts
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The contact link fails on four dashboard pages, and it is the fetch before the press that fails.
+    why: >-
+      The report named two pages. A production build served under two hosts shows the router asking the dashboard for
+      /contact, the middleware answering with the site's address, and connect-src refusing the fetch; the press itself
+      worked, because the browser then navigates by itself.
+    evidence: >-
+      Two console errors on each of billing, servers, help and workflows before; none after, and none on 52 pages.
+  - kind: decision
+    what: >-
+      Such a link is the browser's: ButtonLink takes otherHost and draws a plain anchor to the same path.
+    why: >-
+      The middleware's redirect stays the one place that knows which host answers which page, and a browser follows it
+      freely. A test that reads the source fails on the next one, since neither next dev nor the interface gate can show
+      it: the first fetches nothing ahead and the second runs on one host.
+    evidence: >-
+      app/src/test/cross-host-links.test.ts was red on the four pages and the invitation page before the change.
+  - kind: rejected
+    what: >-
+      Turning the router's early fetch off for these links, or letting the policy reach the other host.
+    why: >-
+      Without the early fetch the router still asks for the page at the press, is refused, and only then leaves it to
+      the browser, so the errors would move from the visit to the press. A wider connect-src would open every page's
+      requests to a second host for the sake of one link.
+    evidence: >-
+      Read in Next 15.5's fetch-server-response.js and lib/net/csp.ts; not tried in a browser.
+  - kind: decision
+    what: >-
+      The fix is merged and its Deploy is held.
+    why: >-
+      The owner films on the live version tonight and the month's Actions minutes are short; the fault shows nothing on
+      the page.
+    evidence: >-
+      The coordinator's note of 21:02 UTC.
+  - kind: measurement
+    what: >-
+      The servers' part of the launch is finished, as reported by the thread that installs them.
+    why: >-
+      It closes the owner's task for the start key and removes what W-268 was waiting for. This session has no access to
+      the servers, so it records the report and says whose it is.
+    evidence: >-
+      Media 0.18.0 on both engines after a backup of each; Rust Ops installed and stopped; three clips in 6 min 22 s on
+      the review sample; nine signed-in pages opened; the database reached from OVH over TLS 1.3 with a verified
+      certificate and no sign-in. OWNER_TASKS د-٧٣.
+```

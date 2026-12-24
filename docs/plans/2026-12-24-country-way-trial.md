@@ -7,7 +7,7 @@ approved, and once its result is known it must be "as if it had never been there
 ## With the launch (approved by the owner)
 
 1. Migration `0049_portability_exports.sql`: two new tables, expand only. They are the product and stay.
-2. Media service 0.18.0 on the engine the trial uses. An older one waits for an upload that never comes (`file-late`).
+2. Media service 0.18.0 on the engine the trial uses: done on both engines on 2026-12-24. One older than 0.17.0 waits for an upload that never comes (`file-late`).
 3. The privacy sentence, in section 5 of `app/src/app/(site)/privacy/page.tsx` in both languages (`935e5cb0`), read against the code first. It is the product's and stays.
 4. **Later, not with the launch:** the Worker setting `DOOR_TRIALS=automatic:<id of the trial workspace>`, once that workspace exists. No code is needed: the switch is in the product already (`door-trials.ts`, ADR-215), and unset it opens nothing.
 

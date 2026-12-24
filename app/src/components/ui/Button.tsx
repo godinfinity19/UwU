@@ -85,6 +85,11 @@ export function Button({
   );
 }
 
+/**
+ * A link drawn as a button. `otherHost` is for a page the other of our two hosts answers (`lib/site-paths.ts`: a public
+ * page named in the dashboard): the browser opens it and follows the middleware's redirect. The router would fetch it
+ * ahead, and the policy refuses a fetch that leaves the host (ISSUES `BUG-99`, `src/test/cross-host-links.test.ts`).
+ */
 export function ButtonLink({
   href,
   variant = 'outline',
@@ -96,10 +101,12 @@ export function ButtonLink({
   children,
   ariaLabel,
   newTab,
-}: Common & { href: string; ariaLabel?: string; newTab?: boolean }) {
+  otherHost,
+}: Common & { href: string; ariaLabel?: string; newTab?: boolean; otherHost?: boolean }) {
   const iconSize = iconSizeOf(size);
+  const Anchor = otherHost ? 'a' : Link;
   return (
-    <Link
+    <Anchor
       href={href}
       aria-label={ariaLabel}
       target={newTab ? '_blank' : undefined}
@@ -109,7 +116,7 @@ export function ButtonLink({
       {icon ? <Icon name={icon} size={iconSize} /> : null}
       {children}
       {iconAfter ? <Icon name={iconAfter} size={iconSize} /> : null}
-    </Link>
+    </Anchor>
   );
 }
 

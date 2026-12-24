@@ -5,8 +5,9 @@ rule holds: the reply goes only once every sentence in it is live on production 
 visible in the screencast. The owner sends; the agent drafts.
 
 **Where it stands (2026-12-24).** The one field is live on production since 05:22 UTC, and the window before a second
-run since 07:22 UTC. Eight of the eleven scenes are filmed on that release; scenes 1, 8 and 9 wait for the owner. The review server runs media 0.16.0
-and the workflow, and the review workspace holds the sample. Three runs on it ended well there the same morning: two
+run since 07:22 UTC. Eight of the eleven scenes are filmed on that release; scenes 1, 8 and 9 wait for the owner. The review server ran media 0.16.0
+then, and runs 0.18.0 since that evening (the sample again: three clips in 6 min 22 s, on `e2ca267d`); it holds
+the workflow, and the review workspace holds the sample. Three runs on it ended well there the same morning: two
 clips runs, three clips each, in 9 min 14 s and 8 min 51 s, and one StoryX run, eight stories in 9 min 48 s.
 
 ## 1. What has to happen before anything is sent
