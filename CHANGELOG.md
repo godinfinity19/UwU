@@ -62,8 +62,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **One thread per task, no subagents, and a task log in `ROADMAP.md` (ADR-176).**
 
 ### Fixed
-- **A run no longer fails because the speech model was too busy for one piece of its sound (`BUG-96` → `CL-292`; not
-  deployed).** Our server asks for that piece twice more, a little later each time, and never past what the workflow
+- **Elements tied by an id stay tied after a slow load (`W-148` → `CL-293`, ADR-217; not deployed).** A screen reader
+  no longer meets a field without its label, a panel without its tab or a list that never says which option is active
+  because the page's scripts came late. On a held-back page 11 loads in 30 broke before, none in 30 after.
+- **A run no longer fails because the speech model was too busy for one piece of its sound (`BUG-96` → `CL-292`; live
+  since 2026-12-24, 08:20 UTC, `b3418588`).** Our server asks for that piece twice more, a little later each time, and never past what the workflow
   waits for. Nothing is installed on an engine for it.
 - **A video without a presenter is made into clips (`BUG-90` → `CL-276`, ADR-212; media service 0.16.0, not installed).**
   A table of cards seen from above, a screen, hands at work: every clip of such a video was dropped for having no speaker
