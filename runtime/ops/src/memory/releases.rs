@@ -34,6 +34,15 @@ impl MemoryJournal {
         }
     }
 
+    /// Whether the server's host said that the newest release kept under `generation` is healthy. True when none was:
+    /// there is nothing to run.
+    pub(super) fn runs_its_newest(&self, allocation: &AllocationId, generation: Generation) -> bool {
+        let mut given = self.releases.get(allocation).into_iter().flatten().rev();
+        given
+            .find(|one| one.generation == generation && one.signed.is_some())
+            .is_none_or(|newest| newest.ended == Some(ReleaseEnded::Healthy))
+    }
+
     fn given(&mut self, allocation: &AllocationId, sequence: u64) -> Option<&mut Given> {
         let place = usize::try_from(sequence).ok()?.checked_sub(1)?;
         self.releases.get_mut(allocation)?.get_mut(place)

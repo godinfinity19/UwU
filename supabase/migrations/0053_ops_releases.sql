@@ -13,13 +13,15 @@
 --   · `ops_release_newest` is what a host is offered: the newest release kept under its server's present generation,
 --     until that host says how it ended. An older one is never offered in its place;
 --   · `ops_release_report` keeps how it ended, in the word of the host that is in now: `healthy`, `rolled_back` or
---     `stuck`. The first word stands.
+--     `stuck`. The first word stands;
+--   · `ops_move` answers `unapplied`, and moves nothing, for `verifying` to `ready_paused` before the host said that the
+--     newest release it was given is healthy. The row's trigger holds a hand to the same.
 -- The database checks no signature, and holds no key to make one: the agent does, with a key its server's first boot
 -- brought it. Whoever can write here can keep a host from a release, and cannot make it run one.
 --
--- Expand only: a table and five functions. Nothing calls them while `OPS_AGENT_DOOR` is unset and Rust Ops has no
--- release key.
--- Undo:
+-- Expand only: a table, five functions, and two bodies replaced. Nothing calls the new ones while `OPS_AGENT_DOOR` is
+-- unset and Rust Ops has no release key, and with no release kept the two bodies answer as 0050's.
+-- Undo: `ops_authority_held` and `ops_authority_moves_forward` back to 0050's bodies, then
 --   drop function public.ops_release_report(text, bigint, text), public.ops_release_newest(text),
 --     public.ops_release_keep(uuid, bigint, bigint, text, text, text), public.ops_release_reserve(uuid, bigint),
 --     public.ops_takes_releases(text);
@@ -28,6 +30,7 @@
 
 begin;
 
+-- 0050 writes the two bodies this file replaces, and would put its own back if it ran after it.
 do $$
 begin
   if to_regprocedure('public.ops_ask(uuid, bigint, text)') is null then
@@ -246,12 +249,93 @@ begin
 end
 $$;
 
+-- ── a restored server waits for it ───────────────────────────────────────────────
+
+-- 0050's answer, with the release: `unapplied` when the server would be called restored before its host said that the
+-- newest release kept under its present generation is healthy. The newest alone: an older one is offered to nobody any
+-- more, so one that was replaced or did not take could never be said to be healthy. With none kept, the server stands
+-- on its host as before.
+create or replace function public.ops_authority_held(p_server uuid, p_to text) returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select case
+           when p_to in ('sealed', 'customer_setup') and held.any_open then 'unsettled'
+           when p_to = 'self_managed' and held.reinstall_open then 'unsettled'
+           when p_to = 'self_managed' and held.reinstalled then 'sent'
+           when p_to = 'rebuilding' and not held.reinstalled then 'unsent'
+           when p_to = 'verifying' and public.ops_host_seen(p_server) <> 'heard'
+             and exists (select 1 from public.ops_allocations a where a.server_id = p_server and a.stage = 'rebuilding')
+             then 'unseen'
+           when p_to = 'ready_paused' and public.ops_host_seen(p_server) <> 'let_in' then 'unseen'
+           when p_to = 'ready_paused' and exists (
+             select 1 from (
+               select r.ended from public.ops_releases r
+                 join public.ops_allocations a on a.server_id = r.server_id and a.generation = r.generation
+                where r.server_id = p_server and r.kept_at is not null
+                order by r.sequence desc limit 1
+             ) newest where newest.ended is distinct from 'healthy') then 'unapplied'
+         end
+    from (
+      select coalesce(bool_or(i.open), false) as any_open,
+             coalesce(bool_or(i.open and i.its_reinstall), false) as reinstall_open,
+             coalesce(bool_or(i.outcome = 'accepted' and i.its_reinstall), false) as reinstalled
+        from (
+          select c.outcome, c.outcome in ('reserved', 'unknown') as open,
+                 c.kind = 'reinstall' and c.generation = a.generation as its_reinstall
+            from public.ops_allocations a join public.ops_intents c on c.server_id = a.server_id
+           where a.server_id = p_server
+        ) i
+    ) held;
+$$;
+
+-- 0050's trigger body, with a word for the release not applied.
+create or replace function public.ops_authority_moves_forward() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_held text;
+begin
+  if new.stage = old.stage and new.generation = old.generation and new.revision = old.revision then
+    return new;
+  end if;
+  if new.revision = old.revision + 1 and exists (
+       select 1 from public.ops_authority_edges() e
+        where e.from_stage = old.stage and e.to_stage = new.stage and e.grows = new.generation - old.generation) then
+    if public.ops_authority_unreported(old.server_id, old.revision, old.stage, new.stage) is not null then
+      raise exception 'server %: % before the product reports what it stands on at revision %',
+        old.server_id, new.stage, old.revision
+        using errcode = 'check_violation';
+    end if;
+    v_held := public.ops_authority_held(old.server_id, new.stage);
+    if v_held is null then
+      return new;
+    end if;
+    raise exception 'server %: % %', old.server_id, new.stage, case v_held
+        when 'unsent' then 'before its provider took a reinstall under this generation'
+        when 'sent' then 'after its provider took the reinstall that wipes it'
+        when 'unseen' then 'before the host its reinstall installed was seen'
+        when 'unapplied' then 'before its host said that its newest release is healthy'
+        else 'while a command reserved for it may still reach its provider'
+      end
+      using errcode = 'check_violation';
+  end if;
+  raise exception 'server %: the diagram draws no move from % (revision %, generation %) to % (revision %, generation %)',
+    old.server_id, old.stage, old.revision, old.generation, new.stage, new.revision, new.generation
+    using errcode = 'check_violation';
+end
+$$;
+
 revoke execute on function
   public.ops_takes_releases(text),
   public.ops_release_reserve(uuid, bigint),
   public.ops_release_keep(uuid, bigint, bigint, text, text, text),
   public.ops_release_newest(text),
-  public.ops_release_report(text, bigint, text)
+  public.ops_release_report(text, bigint, text),
+  public.ops_authority_held(uuid, text),
+  public.ops_authority_moves_forward()
 from public, anon, authenticated, service_role, uwu_ops;
 grant execute on function
   public.ops_release_reserve(uuid, bigint),

@@ -476,6 +476,7 @@ where
             "sent" => Ok(AuthorityMoved::ReinstallSent),
             "unsent" => Ok(AuthorityMoved::ReinstallUnsent),
             "unseen" => Ok(AuthorityMoved::HostUnseen),
+            "unapplied" => Ok(AuthorityMoved::Unapplied),
             "unreported" => Ok(AuthorityMoved::Unreported),
             _ => Err(UNREADABLE),
         }

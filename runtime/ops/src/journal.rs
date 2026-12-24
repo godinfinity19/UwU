@@ -222,8 +222,8 @@ pub trait Desires {
     fn desires(&mut self, after: Option<&AllocationId>, limit: usize) -> Result<Vec<Desired>, JournalFault>;
 }
 
-/// How moving a server's authority went: the words of its door (`ops_move`, migrations `0039`, `0041`, `0048`, `0050`
-/// and `0051`), and the machine's refusals.
+/// How moving a server's authority went: the words of its door (`ops_move`, migrations `0039`, `0041`, `0048`, `0050`,
+/// `0051` and `0053`), and the machine's refusals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthorityMoved {
     /// The journal kept the move: the authority as it now stands.
@@ -246,6 +246,9 @@ pub enum AuthorityMoved {
     /// The journal has not seen the host the reinstall installed do what the move says it did: heard, for a rebuild
     /// verified; let in, for a server restored (migration `0050`).
     HostUnseen,
+    /// The server's host has not said that the newest release issued under its present generation is healthy, so it is
+    /// not restored (migration `0053`).
+    Unapplied,
     /// The move stands on a fact the product has not reported at the revision seen (migration `0042`): its intake
     /// frozen, or a drain that left what the move says it left. The caller waits for the product's report; the
     /// journal reads the report, never the event's own count or export.
@@ -446,13 +449,14 @@ pub(crate) fn reported_behind(from: Stage, to: Stage, reported: Option<Fact>) ->
 /// server's own `attempts` (migrations `0041` and `0048`) and the `host` it waits for (`0050`). An open command may
 /// still reach the provider, so it holds the seal and the customer's own host; a reinstall of this generation, open or
 /// taken, holds the way back to the customer, and one the provider took is what a rebuild begins with. A rebuild is
-/// verified once its new host was heard, and restored once that host was let in; a stage gone back to from a review
-/// claims neither. None when nothing holds it.
+/// verified once its new host was heard, and restored once that host was let in and `runs_its_newest` release (`0053`);
+/// a stage gone back to from a review claims none of these. None when nothing holds it.
 pub(crate) fn held_back<'a>(
     from: &Authority,
     to: Stage,
     attempts: impl IntoIterator<Item = &'a Attempt>,
     host: HostSeen,
+    runs_its_newest: bool,
 ) -> Option<AuthorityMoved> {
     let (mut any_open, mut reinstall_open, mut reinstalled) = (false, false, false);
     for attempt in attempts {
@@ -472,6 +476,7 @@ pub(crate) fn held_back<'a>(
             Some(AuthorityMoved::HostUnseen)
         }
         Stage::ReadyPaused if host != HostSeen::LetIn => Some(AuthorityMoved::HostUnseen),
+        Stage::ReadyPaused if !runs_its_newest => Some(AuthorityMoved::Unapplied),
         _ => None,
     }
 }

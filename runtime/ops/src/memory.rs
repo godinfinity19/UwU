@@ -254,7 +254,8 @@ impl MemoryJournal {
             return AuthorityMoved::Unreported;
         }
         let mine = self.attempts.iter().filter(|a| a.intent.allocation == *allocation);
-        if let Some(held) = held_back(&current, next.stage, mine, self.host_seen(allocation)) {
+        let runs_its_newest = self.runs_its_newest(allocation, current.generation);
+        if let Some(held) = held_back(&current, next.stage, mine, self.host_seen(allocation), runs_its_newest) {
             return held;
         }
         self.stands_at(allocation, next);

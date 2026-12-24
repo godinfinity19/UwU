@@ -1371,7 +1371,8 @@ describe('the owner’s check after 0053, what a managed server is to run (W-221
   const IN = 'a host that was turned away is offered and heard nothing'
   const AS_OWNER = 'each release door runs as its owner'
   const DOORS = 'Rust Ops issues, and the server offers and hears'
-  const applied = { [CLOSED]: true, [ONCE]: true, [WHOLE]: true, [BOOKS]: true, [PRESENT]: true, [IN]: true, [AS_OWNER]: true, [DOORS]: true }
+  const WAITS = 'a server that comes back waits for its newest release'
+  const applied = { [CLOSED]: true, [ONCE]: true, [WHOLE]: true, [BOOKS]: true, [PRESENT]: true, [IN]: true, [WAITS]: true, [AS_OWNER]: true, [DOORS]: true }
   const missing = (...columns: string[]) => ({ ...applied, ...Object.fromEntries(columns.map((column) => [column, false])) })
   const without = (name: string, text: string, by = ''): string => {
     const body = new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?\\n\\$\\$;`).exec(readMigration('0053_ops_releases.sql'))?.[0] ?? ''
@@ -1400,6 +1401,8 @@ describe('the owner’s check after 0053, what a managed server is to run (W-221
     [without('ops_release_report', ' and r.generation = v_generation'), [PRESENT]],
     [without('ops_release_newest', ' and g.ended_at is null'), [IN]],
     [without('ops_release_report', ' and g.ended_at is null'), [IN]],
+    [without('ops_authority_held', "newest.ended is distinct from 'healthy'", 'false'), [WAITS]],
+    [without('ops_authority_moves_forward', "        when 'unapplied' then 'before its host said that its newest release is healthy'\n"), [WAITS]],
     ['alter function public.ops_release_newest(text) security invoker', [AS_OWNER]],
     ['grant execute on function public.ops_release_keep(uuid, bigint, bigint, text, text, text) to service_role', [DOORS]],
     ['revoke execute on function public.ops_release_report(text, bigint, text) from service_role', [DOORS]],

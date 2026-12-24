@@ -2,15 +2,15 @@
 //! reinstall, which says nothing of the machine: a provider may still show the old one running. Two that cannot speak
 //! for each other must agree that a new one stands. The journal heard the system the reinstall installed, by the token
 //! nothing else was given, and holds no host let in before it; and the provider says that it runs one server for the
-//! allocation, which nothing ends. Then the server is verified, its new host is let in, and the server is restored,
-//! paused until its owner resumes it.
+//! allocation, which nothing ends. Then the server is verified, its new host is let in and says that the release it was
+//! given is healthy, when it was given one, and the server is restored, paused until its owner resumes it.
 //!
 //! The evidence is waited for, never guessed, and a server that shows none in time goes to a person: wiping it again
 //! could wipe a host that was only slow. A provider that does not answer is never evidence that a rebuild failed.
 
 use crate::authority::{Event, Stage};
 use crate::clock::{At, OnController};
-use crate::journal::{Authorities, Handover, HostSeen, Rebuild, Rebuilds};
+use crate::journal::{Authorities, AuthorityMoved, Handover, HostSeen, Rebuild, Rebuilds};
 use crate::provider::{Lookup, Provider};
 use crate::reconcile::{Controller, Step};
 use crate::restore::{ask, RestoreStep};
@@ -48,7 +48,11 @@ where
             Ok(_) => RestoreStep::HostUnready { until: again },
             Err(_) => RestoreStep::Reinstall(Step::ProviderDown { retry_at: again }),
         },
-        (Stage::Verifying, HostSeen::LetIn) => ask(listed, store, Event::Restored),
+        (Stage::Verifying, HostSeen::LetIn) => match ask(listed, store, Event::Restored) {
+            RestoreStep::Asked(_, AuthorityMoved::Unapplied) if is_late => ask(listed, store, Event::RestoreFailed),
+            RestoreStep::Asked(_, AuthorityMoved::Unapplied) => RestoreStep::HostUnseen,
+            step => step,
+        },
         (Stage::Rebuilding, _) if is_late => ask(listed, store, Event::RebuildFailed),
         (Stage::Verifying, _) if is_late => ask(listed, store, Event::RestoreFailed),
         _ => RestoreStep::HostUnseen,

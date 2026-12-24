@@ -42,6 +42,12 @@ select
   coalesce((select src ~ 'g\.ended_at is null' from body where name = 'newest'), false)
     and coalesce((select src ~ 'g\.ended_at is null' from body where name = 'report'), false)
     as "a host that was turned away is offered and heard nothing",
+  coalesce((select p.prosrc ~ 'newest\.ended is distinct from ''healthy''' from pg_proc p
+      where p.oid = to_regprocedure('public.ops_authority_held(uuid, text)')), false)
+    and exists (select 1 from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+      where t.tgrelid = to_regclass('public.ops_allocations') and t.tgname = 'trg_ops_authority_moves_forward'
+        and t.tgenabled in ('O', 'A') and p.prosrc ~ 'when ''unapplied''')
+    as "a server that comes back waits for its newest release",
   (select count(*) = 4 and bool_and(p.prosecdef and coalesce('search_path=""' = any (p.proconfig), false))
      from doors d join pg_proc p on p.oid = d.fn)
     as "each release door runs as its owner",

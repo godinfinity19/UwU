@@ -2,9 +2,12 @@
 //! holds for the doors of migration 0053. Each rule is one function over a `ReleasesBench`, and `releases_contract!` runs
 //! every one on an adapter: `tests/journal.rs` on the memory journal, `tests/postgres_journal.rs` on Postgres.
 
-use uwu_ops::{AllocationId, Event, Generation, ReleaseEnded, ReleaseKept, ReleaseReserved, Releases, SignedRelease};
+use uwu_ops::{
+    AllocationId, AuthorityMoved, Event, Generation, HostSeen, ReleaseEnded, ReleaseKept, ReleaseReserved, Releases,
+    SignedRelease, Stage,
+};
 
-use crate::authorities::AuthoritiesBench;
+use crate::authorities::{moved, rebuild_begun, rebuilding, walked_from, AuthoritiesBench};
 use crate::persons::Persons;
 use crate::retire::retire;
 
@@ -23,6 +26,8 @@ macro_rules! releases_contract {
             keeps_what_was_signed_once_under_its_number,
             keeps_nothing_under_a_number_it_did_not_give_for_the_generation,
             takes_no_release_for_a_server_on_its_way_to_its_customer,
+            restores_a_server_only_once_its_newest_release_is_healthy,
+            restores_a_server_whatever_its_earlier_generations_were_given,
         );
     };
     (@each $bench:expr; $($rule:ident),+ $(,)?) => {
@@ -154,4 +159,36 @@ pub fn takes_no_release_for_a_server_on_its_way_to_its_customer<B: ReleasesBench
     assert_eq!(reserved(&mut bench, &server, first), ReleaseReserved::Held);
     let release = signed(&server, first, 1, 1);
     assert_eq!(kept(&mut bench, &server, first, 1, &release), ReleaseKept::Held);
+}
+
+/// The rest of what a return waits for is held in `authorities`: with no release issued it stands on the host's
+/// enrollment alone.
+pub fn restores_a_server_only_once_its_newest_release_is_healthy<B: ReleasesBench>(mut bench: B) {
+    let (server, begun) = rebuilding(&mut bench);
+    let verifying = walked_from(&mut bench, &server, begun, &[Event::ReinstallVerified]);
+    assert_eq!(bench.host_asks(&server), HostSeen::LetIn);
+    let restored = |bench: &mut B| moved(bench, &server, verifying.revision, Event::Restored);
+    let failed = issued(&mut bench, &server, verifying.generation);
+    assert_eq!(restored(&mut bench), AuthorityMoved::Unapplied);
+    bench.release_ends(&server, failed, ReleaseEnded::RolledBack);
+    assert_eq!(restored(&mut bench), AuthorityMoved::Unapplied);
+    let newest = issued(&mut bench, &server, verifying.generation);
+    assert_eq!(restored(&mut bench), AuthorityMoved::Unapplied);
+    bench.release_ends(&server, newest, ReleaseEnded::Healthy);
+    // a number nothing was signed under is no release
+    let burned = reserved(&mut bench, &server, verifying.generation);
+    assert_eq!(burned, number(newest + 1, Some(newest)));
+    let AuthorityMoved::Moved(ready) = restored(&mut bench) else {
+        panic!("{server:?} runs what it was given");
+    };
+    assert_eq!(ready.stage, Stage::ReadyPaused);
+}
+
+/// What an earlier generation was given to run died with its host.
+pub fn restores_a_server_whatever_its_earlier_generations_were_given<B: ReleasesBench>(mut bench: B) {
+    let server = bench.adopt();
+    issued(&mut bench, &server, Generation(1));
+    let begun = rebuild_begun(&mut bench, &server);
+    let back = walked_from(&mut bench, &server, begun, &[Event::ReinstallVerified, Event::Restored]);
+    assert_eq!(back.stage, Stage::ReadyPaused);
 }

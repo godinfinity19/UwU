@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type Attempt, type TestUser } from './harness'
 import { moveServer } from './ops-move'
 import { issueRelease, release, type Written } from './ops-release'
+import { bootHost, reportBehind } from './ops-report'
 import { retire } from './ops-retire'
 
 /**
@@ -315,6 +316,69 @@ describe('who holds the releases', () => {
     ]) {
       expect(refused).toMatchObject({ ok: false, code: PERMISSION_DENIED })
     }
+  })
+})
+
+describe('a server that comes back', () => {
+  const TO_VERIFYING = [
+    ['request_handover', 'handover_requested'],
+    ['intake_frozen', 'draining'],
+    ['drained', 'sealed'],
+    ['access_revoked', 'customer_setup'],
+    ['customer_host_verified', 'self_managed'],
+    ['approve_restore', 'restore_approved'],
+    ['reinstall_submitted', 'rebuilding'],
+    ['reinstall_verified', 'verifying'],
+  ] as const
+  const READY = TO_VERIFYING.length
+
+  /** A server whose rebuild was verified and whose new host is in. */
+  async function comingBack(server?: string): Promise<string> {
+    server ??= await newServer()
+    for (const [revision, [event, to]] of TO_VERIFYING.entries()) {
+      await reportBehind(db, server, revision, event, to)
+      const verdict = await moveServer(db, server, revision, event, to)
+      if (verdict !== 'moved') throw new Error(`${event} to ${to}: ${verdict}`)
+    }
+    if ((await bootHost(db, server)) !== 'enrolled') throw new Error(`the host of ${server} is not in`)
+    return server
+  }
+  const keyOf = async (server: string): Promise<string> =>
+    (await db.query<{ public_key: string }>(`select public_key from public.ops_agents where server_id = $1 and ended_at is null`, [server])).rows[0]?.public_key ?? ''
+  const restored = (server: string): Promise<string> => moveServer(db, server, READY, 'restored', 'ready_paused')
+
+  it('waits until its host says that the newest release it was given is healthy', async () => {
+    const server = await comingBack()
+    const key = await keyOf(server)
+    const failed = await issueRelease(db, server)
+    expect(await restored(server)).toBe('unapplied')
+    await report(key, failed, 'rolled_back')
+    expect(await restored(server)).toBe('unapplied')
+    const next = await issueRelease(db, server)
+    expect(await restored(server)).toBe('unapplied')
+    await report(key, next, 'healthy')
+    expect(await restored(server)).toBe('moved')
+  })
+
+  it('stands on its host alone while no release was kept for it', async () => {
+    const server = await comingBack()
+    await reserve(server, 3)
+    expect(await restored(server)).toBe('moved')
+  })
+
+  it('waits for nothing an earlier generation was given: that host is gone', async () => {
+    const server = await newServer()
+    await issueRelease(db, server)
+    expect(await restored(await comingBack(server))).toBe('moved')
+  })
+
+  it('holds the owner’s hand to the same', async () => {
+    const server = await comingBack()
+    const byHand = () => attempt(db, `update public.ops_allocations set stage = 'ready_paused', revision = revision + 1 where server_id = $1`, [server])
+    const release = await issueRelease(db, server)
+    expect(await byHand()).toMatchObject({ ok: false, code: CHECK_VIOLATION, error: expect.stringContaining('before its host said that its newest release is healthy') })
+    await report(await keyOf(server), release, 'healthy')
+    expect(await byHand()).toMatchObject({ ok: true })
   })
 })
 
