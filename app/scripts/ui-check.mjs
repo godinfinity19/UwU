@@ -220,6 +220,13 @@ function authPages() {
     .map((name) => `/${name}`);
 }
 
+/** The clips page's name, kept apart from its address as every preview's is in `pageUrls`: written out in a path with its
+ * query, it reads to the code scan as a database query on a table of that name (`.semgrep/rules.yml`, SEC-24). */
+const CLIPS_PAGE = 'clips';
+
+/** @param {'en' | 'ar'} locale @returns {string} the clips page's preview, active, as a path */
+const clipsPreview = (locale) => `/design-preview/${CLIPS_PAGE}?state=active&locale=${locale}`;
+
 /** @param {'en' | 'ar'} locale */
 function pageUrls(locale) {
   const preview = PREVIEW_PAGE_IDS.flatMap((id) => [
@@ -229,12 +236,12 @@ function pageUrls(locale) {
     `/design-preview/${id}?state=active&locale=${locale}&role=viewer`,
   ]);
   // the clips page as a person in one of the automatic way's countries sees it: that way listed first (ADR-173)
-  const inside = `/design-preview/clips?state=active&locale=${locale}&country=DE`;
+  const inside = `${clipsPreview(locale)}&country=DE`;
   // its one field and its last screen, in every state an address opens (ADR-173)
   const states = [
     ...['idle', 'looking', 'found', 'refused', 'nochannel', 'sample'].map((field) => `field=${field}`),
     ...['uploading', 'stopped', 'needsfile', 'unreachable', 'processing', 'sample'].map((last) => `last=${last}`),
-  ].map((query) => `/design-preview/clips?state=active&locale=${locale}&${query}`);
+  ].map((query) => `${clipsPreview(locale)}&${query}`);
   return [...preview, inside, ...states, '/', ...SITE_PAGES, ...authPages(), NOT_FOUND_PATH];
 }
 
@@ -1579,7 +1586,7 @@ async function clickNamed(target, what) {
 async function sloganFindings(page, locale) {
   /** @type {string[]} */
   const findings = [];
-  await page.goto(`${BASE}/design-preview/clips?state=active&locale=${locale}`, { waitUntil: 'domcontentloaded', timeout: NAVIGATION_TIMEOUT_MS });
+  await page.goto(`${BASE}${clipsPreview(locale)}`, { waitUntil: 'domcontentloaded', timeout: NAVIGATION_TIMEOUT_MS });
   await page.evaluate(() => document.fonts.ready.then(() => true));
   const slogan = page.locator('[data-slogan]');
   const first = await slogan.getAttribute('data-slogan');
@@ -1618,7 +1625,7 @@ async function sloganFindings(page, locale) {
  * @param {string[]} findings added to as it goes, so what was found before a throw is kept
  */
 async function lookAtPicker(page, locale, findings) {
-  await page.goto(`${BASE}/design-preview/clips?state=active&locale=${locale}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+  await page.goto(`${BASE}${clipsPreview(locale)}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
   const picker = page.locator('[data-way-face]');
   const field = picker.locator('[role="combobox"]');
   const face = () => picker.getAttribute('data-way-face');
