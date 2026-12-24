@@ -181,7 +181,8 @@ describe('what the page is told', () => {
   });
 
   it('is of this workspace alone, holds no token and no address, and is nothing while the way is shut', async () => {
-    jobs().push(waiting({ org_id: OTHER_ORG }));
+    // nor is a video an automation found a video a person picked
+    jobs().push(waiting({ org_id: OTHER_ORG }), waiting({ trigger: 'loop' }));
     state.db.tables.portability_exports = [exportOf({ state: 'complete', addresses_ciphertext: 'sealed(["https://storage.googleapis.com/x?Signature"])' })];
     const view = await read();
     expect(view.waits).toEqual([]);
@@ -219,6 +220,7 @@ describe('the consent, from the page', () => {
     state.role = 'member';
     expect(await stopGoogle(CHANNEL)).toMatchObject({ ok: false, key: 'err.forbidden' });
     state.role = 'admin';
+    expect(await stopGoogle('UC')).toMatchObject({ ok: false, key: 'err.invalid' });
     expect(await stopGoogle(CHANNEL)).toEqual({ ok: true, value: { grants: [], waits: [] } });
     expect(google.calls.map(({ url }) => url)).toEqual(['https://oauth2.googleapis.com/revoke']);
     vi.stubEnv('DOOR_TRIALS', '');

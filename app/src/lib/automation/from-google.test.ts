@@ -263,6 +263,12 @@ describe('a video picked from the channel', () => {
     said.mockRestore();
   });
 
+  it('forgets the tries that failed once an answer comes', async () => {
+    Object.assign(theJob(), { attempts: 2, last_error: 'google.why.no-answer' });
+    await minute(START);
+    expect(theJob()).toMatchObject({ step: 'start', attempts: 0, last_error: null });
+  });
+
   it('keeps no token and no address in the clear in any row, and none in what the engine is sent', async () => {
     await exported();
     await minute(START + HOUR);

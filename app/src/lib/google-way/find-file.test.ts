@@ -24,13 +24,13 @@ afterEach(() => vi.unstubAllGlobals());
 describe('the one file of a person’s export that is a video of theirs', () => {
   it('is found by its size, with the numbers its bytes are fetched by', async () => {
     const shop = videoBytes(5000, 9);
-    store({ [FIRST]: [video('Opening day.mp4', 4000), { name: `${FOLDER}The shop.mp4`, bytes: shop, deflate: true }, video('videos.csv', 5001)] });
+    store({ [FIRST]: [video('Opening day.mp4', 4000), { name: `${FOLDER}The shop.mp4`, bytes: shop, deflate: true }, video('videos.csv', 5000)] });
     const found = await findFile([FIRST], { title: 'Another title now', sizeBytes: 5000 });
     expect(found).toMatchObject({ ok: true, file: { at: 0, size: 5000, method: 'deflated' } });
     if (!found.ok) return;
     const { offset, packed, crc } = found.file;
     const { inflateRawSync, crc32 } = await import('node:zlib');
-    const whole = zipOf([video('Opening day.mp4', 4000), { name: `${FOLDER}The shop.mp4`, bytes: shop, deflate: true }, video('videos.csv', 5001)]);
+    const whole = zipOf([video('Opening day.mp4', 4000), { name: `${FOLDER}The shop.mp4`, bytes: shop, deflate: true }, video('videos.csv', 5000)]);
     expect(new Uint8Array(inflateRawSync(await whole.read(offset, packed)))).toEqual(shop);
     expect(crc).toBe(crc32(shop));
   });
@@ -95,6 +95,8 @@ describe('the one file of a person’s export that is a video of theirs', () => 
     ['a redirect, which is not followed', () => new Response(null, { status: 302, headers: { location: FIRST } })],
     ['the whole archive in place of a range', () => new Response('x'.repeat(100), { status: 200 })],
     ['another range than was asked for', () => new Response('x', { status: 206, headers: { 'content-range': 'bytes 5-5/100' } })],
+    ['the range said of the whole archive', () => new Response('x', { status: 200, headers: { 'content-range': 'bytes 0-0/100' } })],
+    ['more than was asked for, without an end', () => new Response(new ReadableStream({ pull: (stream) => stream.enqueue(new Uint8Array(1024)) }), { status: 206, headers: { 'content-range': 'bytes 0-0/100' } })],
     ['no range said', () => new Response('x', { status: 206 })],
   ])('may be read another time after %s, and the address is in no word of ours', async (_what, make) => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);

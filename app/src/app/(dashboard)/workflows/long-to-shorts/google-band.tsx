@@ -110,7 +110,7 @@ function Grant({ grant, onStop }: { grant: GoogleGrant; onStop: (() => void) | n
         {grant.until ? t('google.grant.until', { channel, when: isolate(fullDate(grant.until, locale)) }) : t('google.grant.open', { channel })}
       </p>
       {onStop ? (
-        <Button size="sm" variant="ghost" onClick={onStop}>
+        <Button size="sm" variant="ghost" data-opens="google-stop" onClick={onStop}>
           {t('google.grant.stop')}
           <span className="sr-only">
             {' — '}

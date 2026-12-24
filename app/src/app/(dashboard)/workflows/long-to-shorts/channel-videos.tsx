@@ -184,7 +184,7 @@ export function ChannelVideos({ onOpen, onPick = null }: { onOpen: (runId: strin
           ) : (
             <ul className={GRID}>
               {rows.map((video) => (
-                <VideoTile key={video.id} domId={`${panelId}-${video.id}`} video={video} isNew={isNewSince(video, page.watchedSince)} onOpen={onOpen} onPick={onPick && page.accountId ? pickOf(page.accountId, video, onPick) : null} />
+                <VideoTile key={video.id} domId={`${panelId}-${video.id}`} video={video} isNew={isNewSince(video, page.watchedSince)} onOpen={onOpen} onPick={onPick && page.accountId ? pickOf(page.accountId, video, channel.picture(video.id), onPick) : null} />
               ))}
             </ul>
           )}
@@ -215,8 +215,8 @@ export function ChannelVideos({ onOpen, onPick = null }: { onOpen: (runId: strin
 }
 
 /** A listed video as the field holds it. */
-function pickOf(accountId: string, { id, videoId, title, seconds }: SourceVideo, onPick: (video: PickedVideo) => void): () => void {
-  return () => onPick({ rowId: id, videoId, accountId, title, seconds, picture: `/api/channel-videos/${encodeURIComponent(id)}/picture` });
+function pickOf(accountId: string, { id, videoId, title, seconds }: SourceVideo, picture: string, onPick: (video: PickedVideo) => void): () => void {
+  return () => onPick({ rowId: id, videoId, accountId, title, seconds, picture });
 }
 
 /**

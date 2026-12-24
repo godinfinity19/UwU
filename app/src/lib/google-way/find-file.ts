@@ -34,8 +34,7 @@ const NOT_A_VIDEO = /\.(?:csv|json|html?|txt|jpe?g|png|webp|srt|vtt|sbv)$/i;
 const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
 function isNamed(title: string, entry: ArchiveEntry): boolean {
-  const key = titleKey(title);
-  return key !== '' && !NOT_A_VIDEO.test(entry.name) && fileTitleKeys(fileName(entry.name)).includes(key);
+  return !NOT_A_VIDEO.test(entry.name) && fileTitleKeys(fileName(entry.name)).includes(titleKey(title));
 }
 
 async function listAt(address: string): Promise<readonly ArchiveEntry[] | 'damaged' | 'unreadable'> {

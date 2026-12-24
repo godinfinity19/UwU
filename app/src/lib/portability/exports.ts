@@ -104,9 +104,9 @@ async function move(orgId: string, read: PortabilityExportRow, change: ExportCha
   return error ? saveFailed(error) : data;
 }
 
-/** Whether an export's signed addresses can still be read from. */
-export function hasAddresses(kept: Pick<PortabilityExportRow, 'state' | 'addresses_end_at'>, nowMs: number): boolean {
-  return kept.state === 'complete' && kept.addresses_end_at !== null && Date.parse(kept.addresses_end_at) > nowMs;
+/** Whether an export's signed addresses can still be read from: it has none, and no end of them, until it is complete (0049). */
+export function hasAddresses(kept: Pick<PortabilityExportRow, 'addresses_end_at'>, nowMs: number): boolean {
+  return kept.addresses_end_at !== null && Date.parse(kept.addresses_end_at) > nowMs;
 }
 
 const addressList = z.array(z.string());

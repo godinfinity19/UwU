@@ -29,8 +29,6 @@ import { markWorked } from './sources';
 
 /** How long after its start a run is first looked at (`conductor.ts` waits the same between two looks). */
 const FIRST_LOOK_MS = 3 * 60_000;
-/** A wait's hour that has just come is still a minute away: the next one that hands out jobs. */
-const SOONEST_MS = 60_000;
 
 export type PickedJob = {
   readonly job: AutomationJobRow;
@@ -57,7 +55,7 @@ export async function startFromGoogle({ job, install, plan }: PickedJob, kit: Ki
   if (isFailure(walked)) return passing('auto.why.unexpected');
   if (walked.kind === 'again') return passing('google.why.no-answer');
   if (walked.kind === 'give-up') return kit.stop(`google.why.${walked.word}`);
-  if (walked.kind === 'wait') return { attempts: 0, last_error: null, next_at: at(Math.max(Date.parse(walked.until), nowMs + SOONEST_MS)) };
+  if (walked.kind === 'wait') return { attempts: 0, last_error: null, next_at: walked.until };
 
   const owned = await checkOwnership(job.org_id, video.accountId, video.videoId);
   if (isFailure(owned)) return MAY_PASS.has(owned.key) ? passing('google.why.no-answer') : kit.stop(owned.key);

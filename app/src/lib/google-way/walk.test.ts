@@ -115,6 +115,13 @@ describe('an export walked until its archive can be read', () => {
     expect(await at(end - READING_MS + 1)).toMatchObject({ kind: 'ready', record: { addresses_ciphertext: `sealed(${JSON.stringify([fresh])})` } });
   });
 
+  it('is still read in the last hours Google keeps it, when no fresh address can last longer', async () => {
+    Object.assign(grant(), { grant_ends_at: null });
+    await finished();
+    const lastHour = START + 14 * 24 * HOUR - HOUR;
+    expect(await at(lastHour)).toMatchObject({ kind: 'ready', record: { addresses_end_at: iso(lastHour + HOUR) } });
+  });
+
   it('renews a sign-in that is about to end before it asks anything, and keeps the new one', async () => {
     Object.assign(grant(), { token_expires_at: iso(START + MINUTE) });
     await at(START);

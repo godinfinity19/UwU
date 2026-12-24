@@ -104,6 +104,7 @@ describe('back from the consent to have videos handed over', () => {
     ['they said no', 'denied', async () => (await opened('export')).state, 'error=access_denied'],
     ['they left the permission out', 'scope', async () => { google.answerNext(200, { access_token: 'a', expires_in: 3599, refresh_token: 'r', scope: 'openid' }); return (await opened('export')).state; }, 'code=abc'],
     ['Google would not take the code', 'failed', async () => { google.answerNext(400, { error: 'invalid_request' }); return (await opened('export')).state; }, 'code=abc'],
+    ['the code is no code', 'failed', async () => (await opened('export')).state, `code=${'x'.repeat(4097)}`],
     ['no code came', 'failed', async () => (await opened('export')).state, 'x=1'],
     ['another person is signed in', 'failed', async () => { const { state: sent } = await opened('export'); state.db.user = { id: 'someone-else' }; return sent; }, 'code=abc'],
     ['another workspace is open', 'failed', async () => { const { state: sent } = await opened('export'); state.orgId = '22222222-2222-4222-8222-222222222222'; return sent; }, 'code=abc'],

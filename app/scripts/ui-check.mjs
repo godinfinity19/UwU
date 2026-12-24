@@ -429,7 +429,7 @@ const DIALOGS = [
   { name: 'a video that already has a run', page: 'clips', query: '&field=already', trigger: (l) => ({ name: label(l, 'lts.manual.go'), exact: true }) },
   // the automatic way (ADR-215): what Google is asked for before its own dialog opens, and ending that permission
   { name: 'let Google hand over the videos', page: 'clips', query: '&trial=automatic&field=picked', trigger: (l) => ({ name: label(l, 'lts.manual.go'), exact: true }) },
-  { name: 'stop getting videos from Google', page: 'clips', query: '&trial=automatic&field=waits', trigger: (l) => ({ name: label(l, 'google.grant.stop') }) },
+  { name: 'stop getting videos from Google', page: 'clips', query: '&trial=automatic&field=waits', trigger: () => ({ css: 'button[data-opens="google-stop"]' }) },
   // a file on its way or stopped, its window closed: the top bar's control opens it, and closing it goes to History
   // (`closeLastScreen`), where the run waits
   ...['uploading', 'stopped'].map((last) => ({
