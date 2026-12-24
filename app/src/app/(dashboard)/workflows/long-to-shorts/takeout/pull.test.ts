@@ -1,0 +1,106 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { fail, ok } from '@/lib/action-result';
+
+import type { UploadEnd } from '../../source-upload';
+import { pull, type PullStep, type PullVideo } from './pull';
+
+const video = (key: string, runId: string | null = null): PullVideo => ({
+  key,
+  runId,
+  again: false,
+  video: { from: 'file', videoId: key, accountId: 'account-1', file: { name: `${key}.mp4`, sizeBytes: 5, durationMs: null } },
+  bytes: { size: 5, slice: () => new Blob(['bytes']), close: vi.fn() },
+});
+
+/** The pull's two doors, writing down what happened in order. */
+function ports(ends: Partial<Record<string, UploadEnd>> = {}) {
+  const said: string[] = [];
+  return {
+    said,
+    start: vi.fn(async (one: PullVideo) => {
+      said.push(`start ${one.key}`);
+      return ok({ runId: `run-${one.key}` });
+    }),
+    upload: vi.fn(async (runId: string) => {
+      said.push(`send ${runId}`);
+      await Promise.resolve();
+      said.push(`sent ${runId}`);
+      return ends[runId] ?? ({ ok: true } as const);
+    }),
+  };
+}
+
+const steps = () => {
+  const seen: [string, PullStep, string | null][] = [];
+  return { seen, onStep: (key: string, step: PullStep, runId: string | null) => void seen.push([key, step, runId]) };
+};
+
+describe('pull', () => {
+  it('makes a run of each video and sends one at a time, letting each go once sent', async () => {
+    const doors = ports();
+    const videos = [video('a'), video('b')];
+
+    expect(await pull(videos, doors, steps().onStep)).toBeNull();
+
+    expect(doors.said).toEqual(['start a', 'send run-a', 'sent run-a', 'start b', 'send run-b', 'sent run-b']);
+    for (const one of videos) expect(one.bytes.close).toHaveBeenCalled();
+  });
+
+  it('sends a video that already has its run to that run, and starts nothing', async () => {
+    const doors = ports();
+
+    await pull([video('a', 'run-before')], doors, steps().onStep);
+
+    expect(doors.start).not.toHaveBeenCalled();
+    expect(doors.upload).toHaveBeenCalledWith('run-before', expect.objectContaining({ name: 'a.mp4', size: 5 }));
+  });
+
+  it('pauses with the server’s reason when there is no room, keeping the run it made', async () => {
+    const { seen, onStep } = steps();
+    const doors = ports({ 'run-a': { ok: false, stop: 'no-room' } });
+
+    expect(await pull([video('a'), video('b')], doors, onStep)).toEqual({ key: 'a', stop: 'no-room' });
+
+    expect(doors.start).toHaveBeenCalledOnce();
+    expect(seen.at(-1)).toEqual(['a', 'waiting', 'run-a']);
+  });
+
+  it('pauses on a refused start, with what was refused', async () => {
+    const doors = ports();
+    doors.start.mockResolvedValueOnce(fail('clips.err.engine') as never);
+
+    expect(await pull([video('a'), video('b')], doors, steps().onStep)).toEqual({ key: 'a', failure: fail('clips.err.engine') });
+    expect(doors.upload).not.toHaveBeenCalled();
+  });
+
+  it('says a start that never got an answer', async () => {
+    const doors = ports();
+    doors.start.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    expect(await pull([video('a')], doors, steps().onStep)).toEqual({ key: 'a', failure: fail('clips.err.engine') });
+  });
+
+  it.each(['damaged', 'other-file'] as const)('leaves a video that is %s and goes on to the next', async (stop) => {
+    const { seen, onStep } = steps();
+    const doors = ports({ 'run-a': { ok: false, stop } });
+
+    expect(await pull([video('a'), video('b')], doors, onStep)).toBeNull();
+
+    expect(seen).toContainEqual(['a', stop, 'run-a']);
+    expect(seen).toContainEqual(['b', 'sent', 'run-b']);
+  });
+
+  it('starts nothing more once it is told to stop', async () => {
+    const control = new AbortController();
+    const doors = ports();
+    doors.upload.mockImplementationOnce(async () => {
+      control.abort();
+      return { ok: true } as const;
+    });
+
+    await pull([video('a'), video('b')], doors, steps().onStep, control.signal);
+
+    expect(doors.start).toHaveBeenCalledOnce();
+  });
+});
