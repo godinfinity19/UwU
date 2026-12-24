@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { reportTrouble } from '@/lib/observability/client';
 import { entryBytes } from '@/lib/takeout/entry-bytes';
-import type { VideoChoices } from '@/lib/templates/content-repost/find';
+import type { VideoChoices, WalkCursor } from '@/lib/templates/content-repost/find';
 import { useWorkspace } from '@/lib/workspace/provider';
 
 import { useClipsSource } from '../../clips-source';
 import { useUploads } from '../../upload/upload-provider';
-import { askWhereOpen, prepare, type Prepared, type PrepareStep, type Row } from './prepare';
+import { prepare, type Prepared, waitingRunAmong, type PrepareStep, type Row } from './prepare';
 import { alone, pull, type Pause, type PullStep, type PullVideo } from './pull';
 
 /**
@@ -31,6 +32,16 @@ export type Sending = {
 /** What a video is after a step that ends it: nothing is sent for it again. */
 const OVER: ReadonlySet<PullStep | 'skipped'> = new Set(['sent', 'damaged', 'other-file', 'already', 'skipped']);
 
+/** An ask of the server that got no answer is worded where it was asked, and told to the error tracker from here. */
+async function heard<T>(asked: Promise<T>): Promise<T> {
+  try {
+    return await asked;
+  } catch (error) {
+    reportTrouble('source.takeout', error, { online: navigator.onLine });
+    throw error;
+  }
+}
+
 const PICKED_AT_FIRST: ReadonlySet<Row['group']> = new Set(['waiting', 'ready']);
 
 export const isLeft = (sending: Pick<Sending, 'steps'>, key: string): boolean => {
@@ -43,7 +54,10 @@ export function useTakeout(files: readonly File[], installId: string | null, cho
   const uploads = useUploads();
   const { view, retry } = useWorkspace();
   // as the window opened: a later read of the page must not start the reading of the archive again
-  const [runsAtOpen] = useState(() => view.data.runs);
+  const [atOpen] = useState(() => ({
+    runs: view.data.runs,
+    sending: new Set(uploads.uploads.filter((upload) => upload.state === 'sending').map((upload) => upload.runId)),
+  }));
   const [step, setStep] = useState<PrepareStep>('reading');
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -51,17 +65,20 @@ export function useTakeout(files: readonly File[], installId: string | null, cho
   const control = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    let wanted = true;
-    const doors = { walk: takeout.walk, needs: askWhereOpen(runsAtOpen, takeout.needs), sleep: (ms: number) => new Promise<void>((done) => setTimeout(done, ms)) };
-    void prepare(files, doors, (next) => wanted && setStep(next)).then((result) => {
-      if (!wanted) return;
+    const stopper = new AbortController();
+    const { signal } = stopper;
+    const doors = {
+      walk: (cursor: WalkCursor | null) => heard(takeout.walk(cursor)),
+      waitingRun: waitingRunAmong(atOpen.runs, atOpen.sending, takeout.needs),
+      sleep: (ms: number) => new Promise<void>((done) => setTimeout(done, ms)),
+    };
+    void prepare(files, doors, (next) => !signal.aborted && setStep(next), signal).then((result) => {
+      if (signal.aborted) return;
       setPrepared(result);
       if (result.ok) setPicked(new Set(result.rows.filter((row) => PICKED_AT_FIRST.has(row.group)).map((row) => row.key)));
     });
-    return () => {
-      wanted = false;
-    };
-  }, [files, takeout, runsAtOpen]);
+    return () => stopper.abort();
+  }, [files, takeout, atOpen]);
 
   useEffect(() => () => control.current?.abort(), []);
 
@@ -74,7 +91,7 @@ export function useTakeout(files: readonly File[], installId: string | null, cho
     const left = from.queue.filter((one) => isLeft(from, one.key)).map((one) => ({ ...one, runId: from.runIds[one.key] ?? one.runId }));
     const doors = {
       start: async (one: PullVideo) => {
-        const made = await takeout.start(installId, one.video, choices, one.again);
+        const made = await heard(takeout.start(installId, one.video, choices, one.again));
         // read into the workspace at once, so the run stands under Processing while its file is still going
         if (made.ok) retry();
         return made;
@@ -128,7 +145,7 @@ function queued(row: Row): PullVideo[] {
     {
       key: row.key,
       again: row.group === 'started',
-      runId: row.group === 'waiting' ? video.runId : null,
+      runId: row.runId,
       video: { from: 'file', videoId: video.videoId, accountId: video.accountId, file: facts },
       bytes: entryBytes(file.source, file.entry),
     },

@@ -5,7 +5,7 @@ import type { ChannelVideo, WalkAnswer, WalkCursor } from '@/lib/templates/conte
 import { videoBytes, zipOf } from '@/test/zip-builder';
 import type { WorkflowRun } from '@/lib/workspace/types';
 
-import { askWhereOpen, prepare, type PrepareStep } from './prepare';
+import { prepare, waitingRunAmong, type PrepareStep } from './prepare';
 
 async function archive(files: Record<string, number>): Promise<File> {
   const source = zipOf(Object.entries(files).map(([name, size]) => ({ name: `Takeout/YouTube/${name}`, bytes: videoBytes(size), deflate: true })));
@@ -26,9 +26,10 @@ type Walk = (cursor: WalkCursor | null) => Promise<ActionResult<WalkAnswer>>;
 
 const onePage = (...videos: ChannelVideo[]): Walk => async () => ok({ videos, cursor: null });
 
-const doors = (walk: Walk, needs: Record<string, 'yes' | 'no' | 'unreachable'> = {}) => ({
+/** The doors, with the runs that wait for a file. */
+const doors = (walk: Walk, ...waiting: string[]) => ({
   walk: vi.fn(walk),
-  needs: vi.fn(async (runId: string) => needs[runId] ?? 'no'),
+  waitingRun: vi.fn(async ({ runId }: ChannelVideo) => (runId !== null && waiting.includes(runId) ? runId : null)),
   sleep: vi.fn(async () => undefined),
 });
 
@@ -44,26 +45,32 @@ describe('prepare', () => {
       { videos: [channel('new', 100), channel('waiting', 200, 'run-waiting')], cursor: { channel: 0, after: 'a' } },
       { videos: [channel('made', 300, 'run-made')], cursor: null },
     ];
-    const ports = doors(async (cursor) => ok(pages[cursor ? 1 : 0]!), { 'run-waiting': 'yes' });
+    const ports = doors(async (cursor) => ok(pages[cursor ? 1 : 0]!), 'run-waiting');
     const { steps, say } = said();
 
     const result = await prepare([file], ports, say);
 
-    expect(result.ok && result.rows.map((row) => [row.name, row.group, row.video?.videoId ?? null])).toEqual([
-      ['new.mp4', 'ready', 'new'],
-      ['waiting.mp4', 'waiting', 'waiting'],
-      ['made.mp4', 'started', 'made'],
-      ['other.mp4', 'unmatched', null],
+    expect(result.ok && result.rows.map((row) => [row.name, row.group, row.video?.videoId ?? null, row.runId])).toEqual([
+      ['new.mp4', 'ready', 'new', null],
+      ['waiting.mp4', 'waiting', 'waiting', 'run-waiting'],
+      ['made.mp4', 'started', 'made', null],
+      ['other.mp4', 'unmatched', null, null],
     ]);
     expect(ports.walk).toHaveBeenCalledTimes(2);
-    expect(ports.needs.mock.calls.flat().sort()).toEqual(['run-made', 'run-waiting']);
     expect(steps).toEqual(['reading', 'checking', 'matching']);
   });
 
-  it('calls a run whose need cannot be asked started, never waiting', async () => {
-    const result = await prepare([await archive({ 'a.mp4': 100 })], doors(onePage(channel('a', 100, 'run-a')), { 'run-a': 'unreachable' }), () => undefined);
+  it('stops walking and unpacking once the window that asked is gone', async () => {
+    const control = new AbortController();
+    const ports = doors(async () => {
+      control.abort();
+      return ok({ videos: [channel('a', 100)], cursor: { channel: 0, after: 'a' } });
+    });
 
-    expect(result.ok && result.rows[0]?.group).toBe('started');
+    await prepare([await archive({ 'a.mp4': 100 })], ports, () => undefined, control.signal);
+
+    expect(ports.walk).toHaveBeenCalledOnce();
+    expect(ports.waitingRun).not.toHaveBeenCalled();
   });
 
   it('does not ask the channel about an archive that cannot be read', async () => {
@@ -98,19 +105,43 @@ describe('prepare', () => {
   });
 });
 
-describe('asking whether a run still waits for its file', () => {
-  const run = (id: string, over: Partial<WorkflowRun>): WorkflowRun =>
-    ({ id, status: 'queued', request: { v: 1, file: { name: 'a.mp4' } }, progress: null, ...over }) as WorkflowRun;
+describe('the run that waits for a file', () => {
+  const run = (id: string, videoId: string, over: Partial<WorkflowRun> = {}, sizeBytes = 100): WorkflowRun =>
+    ({ id, status: 'queued', request: { v: 1, videoId, file: { name: 'a.mp4', sizeBytes } }, progress: null, ...over }) as WorkflowRun;
+  const none: ReadonlySet<string> = new Set();
+  const asked = (answer: 'yes' | 'no' | 'unreachable' = 'yes') => vi.fn(async (_runId: string) => answer);
 
-  it('asks the server only where the page’s own record leaves it open', async () => {
-    const ask = vi.fn(async () => 'yes' as const);
-    const needs = askWhereOpen([run('over', { status: 'succeeded' }), run('open', {})], ask);
+  it('is asked about only where the page’s own record leaves it open', async () => {
+    const ask = asked();
+    const find = waitingRunAmong([run('over', 'a', { status: 'succeeded' }), run('open', 'b')], none, ask);
 
-    expect(await needs('over')).toBe('no');
+    expect(await find(channel('a', 100, 'over'), 100)).toBeNull();
     expect(ask).not.toHaveBeenCalled();
-    expect(await needs('open')).toBe('yes');
+    expect(await find(channel('b', 100, 'open'), 100)).toBe('open');
     // one the page does not hold is asked about: it may be older than what the page holds
-    expect(await needs('unheard-of')).toBe('yes');
+    expect(await find(channel('c', 100, 'unheard-of'), 100)).toBe('unheard-of');
     expect(ask.mock.calls).toEqual([['open'], ['unheard-of']]);
+  });
+
+  it('is found when it is a second run of the video, which the channel’s list never names', async () => {
+    const find = waitingRunAmong([run('second', 'a'), run('first', 'a', { status: 'succeeded' })], none, asked());
+
+    expect(await find(channel('a', 100, 'first'), 100)).toBe('second');
+  });
+
+  it('is none for a file of another size than the run was started on: its server would refuse it', async () => {
+    const find = waitingRunAmong([run('studio', 'a', {}, 90)], none, asked());
+
+    expect(await find(channel('a', 100, 'studio'), 100)).toBeNull();
+  });
+
+  it('is none while this tab is already sending that run its file', async () => {
+    const find = waitingRunAmong([run('going', 'a')], new Set(['going']), asked());
+
+    expect(await find(channel('a', 100, 'going'), 100)).toBeNull();
+  });
+
+  it('is none when nobody can say it waits', async () => {
+    expect(await waitingRunAmong([run('open', 'a')], none, asked('unreachable'))(channel('a', 100, 'open'), 100)).toBeNull();
   });
 });
