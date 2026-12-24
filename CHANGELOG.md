@@ -51,6 +51,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   0.16.0, not installed).** It says what the file itself measures, and that it is not the video the run was started for.
 - **The privacy page says that the writer works on every clip and story a run makes (`PRD-57` → `CL-280`; not deployed).**
   Sections 2 and 8, in both languages, at the owner's word of 2026-12-23; the drafts kept for clips are named too.
+- **A sample whose file has left the server is no longer offered (`BUG-94` → `CL-285`; not deployed).** The field said it
+  was gone and went on showing it, ready to press. It now stands empty under that sentence and asks for a file.
 - **A published draft keeps no words of its own (`PRD-65` → `CL-284`; not deployed).** It is emptied like one set aside:
   its words stand in the publication and go with it. The privacy page's approved sentence that says so, held back until
   now, is in, in both languages. A draft that no account took on a timeline waits for its owner with its words, where it

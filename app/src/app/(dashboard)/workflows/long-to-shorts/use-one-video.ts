@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { fail, type Failure } from '@/lib/action-result';
+import type { MessageKey } from '@/lib/messages';
 import { isFromEarlierBuild } from '@/lib/stale-build';
 import type { StartVideo } from '@/lib/templates/content-repost/find';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
@@ -15,6 +16,9 @@ import { useChoices, videoChoices } from './customise-model';
 import type { AccountsState } from './setup-parts';
 import type { SampleVideo } from './source-field';
 import type { FieldReady } from './source-field-model';
+
+/** What a start answers when the server no longer has the sample's file. */
+const SAMPLE_GONE: MessageKey = 'lts.sample.gone';
 
 /**
  * ── One video, from its file to its run ─────────────────────────────────────
@@ -73,8 +77,10 @@ export function useOneVideo({ connections, chosen, mode }: { connections: readon
 
   const onReady = (next: FieldReady | null): void => {
     setReady(next);
-    // another file: what was refused was about the one before it
-    setFailure(null);
+    // another file: what was refused was about the one before it. A field left empty by its sample going is no other
+    // file, and the sentence that says the sample went stays
+    const sampleWent = failure?.key === SAMPLE_GONE && ready?.kind === 'sample' && next === null;
+    if (!sampleWent) setFailure(null);
   };
 
   const process = (): Promise<void> =>
@@ -88,6 +94,8 @@ export function useOneVideo({ connections, chosen, mode }: { connections: readon
         const res = await source.start(install.id, video, videoChoices(draft));
         if (!res.ok) {
           setFailure(res);
+          // the field offers nothing that cannot start: the next press would be refused the same way
+          if (res.key === SAMPLE_GONE) setSample(null);
           return;
         }
         // the upload begins from the file already chosen, before anything that holds it can leave

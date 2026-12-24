@@ -176,6 +176,40 @@ describe('one video, from its file to its run', () => {
     expect(host.said).toEqual(['show']);
   });
 
+  it('puts down a sample the server no longer has, and keeps the sentence that says so until a file is brought', async () => {
+    host.installs = [install(INSTALL_SECOND, SECOND, { sample: {} as never })];
+    host.source.sample.mockResolvedValue(ok({ title: 'Sample', picture: '' }));
+    host.source.start.mockResolvedValueOnce(fail('lts.sample.gone'));
+    render();
+    await settle();
+    render().onReady({ kind: 'sample' });
+
+    await render().process();
+    expect(render().sample).toBeNull();
+    // the field, its sample gone, has nothing to start on
+    render().onReady(null);
+    expect(render().failure).toEqual(fail('lts.sample.gone'));
+    expect(render().busy).toBe(false);
+
+    // a file being looked for
+    render().onReady(null);
+    expect(render().failure).toBeNull();
+  });
+
+  it('keeps the sample when its start is refused for another reason, so it can be pressed again', async () => {
+    const video = { title: 'Sample', picture: '' };
+    host.installs = [install(INSTALL_SECOND, SECOND, { sample: {} as never })];
+    host.source.sample.mockResolvedValue(ok(video));
+    host.source.start.mockResolvedValueOnce(fail('engine.err.unreachable'));
+    render();
+    await settle();
+    render().onReady({ kind: 'sample' });
+
+    await render().process();
+    expect(render().sample).toEqual(video);
+    expect(render().failure).toEqual(fail('engine.err.unreachable'));
+  });
+
   it('asks for a sample only on an install that keeps one, and never shows it for another', async () => {
     const video = { title: 'Sample', picture: '' };
     host.installs = [install(INSTALL_FIRST, FIRST), install(INSTALL_SECOND, SECOND, { sample: {} as never })];
