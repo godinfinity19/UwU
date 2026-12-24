@@ -18324,3 +18324,26 @@ entries:
       Backup zero-before-d33823fa-20261224-060614 (integrity ok, row counts the same); check.sh clean, 128 of 128 nodes;
       113 tests green inside the installed image.
 ```
+
+## 2026-12-24 · leader with subagents · a second run that asks first
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A second run of one video asks the person in a window and then waits its turn; the refusal of November stays for a
+      call that does not carry the person's word.
+    why: >-
+      The owner's order, in answer to a proposal to let the second run wait without asking. They had just started one by
+      accident, so a press that costs the server's hours twice should be meant.
+    evidence: >-
+      ADR-216; ISSUES CL-290; workflow run wf_eaed89d2-490 (one engineer, one reviewer of another model).
+  - kind: mistake
+    what: >-
+      The leader wrote in a permanent trap that the development server works in a checkout whose packages are links to
+      another drive. It does not.
+    why: >-
+      A report spoke of the build alone, and the rest of the sentence was filled in without trying it.
+    evidence: >-
+      ISSUES ME-335; the trap's row in section 3 is corrected.
+```

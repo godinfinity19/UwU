@@ -21,6 +21,7 @@ import { SetUpControl } from '../clips-set-up';
 import { useUploads } from '../upload/upload-provider';
 import { useClipsConnections } from '../use-clips-connections';
 import { AddContent, TOUR_PARTS } from './add-content';
+import { AlreadyRunning } from './already-running';
 import { HeroArt } from './art';
 import { ChannelVideos } from './channel-videos';
 import { CustomiseWindow } from './customise-window';
@@ -47,7 +48,8 @@ import { useOneVideo } from './use-one-video';
  *
  * "Process video" starts the run on the file in the field, and its upload with
  * it; the last screen opens on the run, and closing it shows the run in
- * History's queue. "Customise" sets how it is made and where it goes. The first
+ * History's queue. A video whose run still waits or works is asked about first
+ * (`AlreadyRunning`). "Customise" sets how it is made and where it goes. The first
  * time the page is opened it is walked once by the tour, and "Take the tour"
  * plays it again. `openRun` opens one video's details at once: the Processing
  * page links here.
@@ -217,7 +219,7 @@ export function LongToShortsView({
           <WorkflowHeader
             crumbs={{ label: t('lts.crumbs'), parent: { href: '/workflows', label: t('nav.workflows') } }}
             title={t('tpl.content-repost.name')}
-            lede={<Slogan held={touring || details !== null || customising || uploadRun !== null} />}
+            lede={<Slogan held={touring || details !== null || customising || uploadRun !== null || video.alreadyRunning !== null} />}
             tile={<PlatformTile size={80} pauseLabel={t('lts.platforms.pause')} playLabel={t('lts.platforms.play')} />}
             art={<HeroArt className="w-full" />}
           >
@@ -276,6 +278,7 @@ export function LongToShortsView({
             onAnother={addAnother}
           />
         ) : null}
+        <AlreadyRunning video={video.alreadyRunning} onStart={video.startAnyway} onClose={video.dismissAlreadyRunning} />
         {customising ? (
           <CustomiseWindow format={mode} draft={video.draft} onChange={video.change} accounts={video.accounts} onClose={() => setCustomising(false)} />
         ) : null}

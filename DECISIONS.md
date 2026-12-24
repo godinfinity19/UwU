@@ -2693,3 +2693,29 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   Google's refusal, whether a retry counts toward the 24 hours, and when the 14 days begin are still guesses, written
   as such in the code. Three real Takeout archives were read whole. `0049` sits after a gap that belongs to
   `claude/new-vision-rust`, and `migrations.test.ts` holds that gap by name until those files arrive.
+
+## ADR-216: A second run of one video is a question to the person, and a new way is tried by one workspace first
+- Date: 2026-12-24
+- Status: accepted (the owner, 2026-12-24 05:45 UTC: before the second run starts a window says that one is already being
+  made, the person presses OK, and it then waits its turn). Replaces the refusal of 2026-11-24 (`CL-141`).
+- Context: since `CL-141` a start of a video whose run still waited or worked was refused, a StoryX run behind a clips run
+  of the same video among them. The reviewer's sample is one video, so the second thing a reviewer tries was refused. And
+  two ways of adding a video are being built that no reviewer may see working, while they have to be tried by somebody.
+- Decision:
+  - **The refusal is a question.** The server still finds the run that is there and still says so; the page turns that
+    answer into a window, and the person's press sends the same start again with `evenIfRunning`. Only the boolean `true`
+    counts. It skips that one question; the channel, the file, the sample, the engine and the permission are asked as ever.
+  - **The window holds the whole start it asked about**, never the field: a word given for one video cannot start another.
+  - **A call without the word is refused as before**, so a page of an earlier build starts nothing by surprise.
+  - **A way opens for one workspace before everyone.** The registry (`doors.ts`) keeps saying "Soon"; `DOOR_TRIALS` names
+    a way and a workspace. The page draws it open there, and the server asks `isDoorOpenFor` for itself at every step.
+- Alternatives rejected:
+  - **let the second run wait without asking** (the first proposal): the owner asked for the person's own press, since it
+    takes the server's hours a second time;
+  - **refuse only a run of the same kind:** a person may want other clips of the same video, and it is their server;
+  - **a preview build, or a second deployment, for the ways being built:** the trial needs the real engine, the real
+    channel and the real page, and a second installation to keep alive.
+- Consequences: the media service works runs one at a time and keeps everything by the run's id, so a second run of a
+  video is safe there. One that waits more than two hours behind others is stopped by its workflow (`W-305`). "Channel
+  videos" goes on opening a video's first run; the second is in History. Cancelling a run that started is not built
+  (`PRD-71`).

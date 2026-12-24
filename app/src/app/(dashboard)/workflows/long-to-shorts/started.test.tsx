@@ -29,14 +29,25 @@ const page = vi.hoisted(() => ({ path: '/' }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }), usePathname: () => page.path }));
 // a window is a portal, which static markup leaves out: the page's test asks only which run it is drawn for
 vi.mock('./last-screen', () => ({ LastScreen: ({ runId, count }: { runId: string; count: number }) => `last screen ${runId} ${count}` }));
-// a refused start is state behind a press, which static markup cannot make: the page's test hands the hook one
-const start = vi.hoisted(() => ({ refusal: null as Failure | null }));
+// what the page handed the hook and the window, so that the window's buttons can be held to the hook's own answers
+const wired = vi.hoisted(() => ({ hook: null as Ways | null, window: null as { onStart: unknown; onClose: unknown } | null }));
+type Ways = { startAnyway: unknown; dismissAlreadyRunning: unknown };
+vi.mock('./already-running', () => ({
+  AlreadyRunning: (props: { video: string | null; onStart: unknown; onClose: unknown }) => {
+    wired.window = props;
+    return props.video === null ? null : `already running ${props.video}`;
+  },
+}));
+// a refused start, or one that asks first, is state behind a press, which static markup cannot make: the page's test hands
+// the hook one
+const start = vi.hoisted(() => ({ refusal: null as Failure | null, asks: null as string | null }));
 vi.mock('./use-one-video', async (original) => {
   const real = await original<typeof OneVideoModule>();
   return {
     useOneVideo: (input: Parameters<typeof real.useOneVideo>[0]) => {
       const video = real.useOneVideo(input);
-      return start.refusal ? { ...video, failure: start.refusal } : video;
+      wired.hook = video;
+      return { ...video, failure: start.refusal ?? video.failure, alreadyRunning: start.asks ?? video.alreadyRunning };
     },
   };
 });
@@ -150,6 +161,16 @@ describe('a run just started', () => {
     const html = started({ runs: [waiting({ status: 'queued', progress: null, request: { ...request, fileWhole: true } })], initial: asked('missing') });
     expect(html).toContain(EN['runsetup.started.title']);
     expect(hasFileInput(html)).toBe(false);
+  });
+
+  it('shows a second run of the same video waiting its turn behind the first', () => {
+    const first = waiting({ id: '55555555-5555-4555-8555-555555555555', engineRunId: 'e-0', startedAt: '2026-11-13T11:30:00.000Z', request: { ...request, ready: true } });
+    const second = waiting({ status: 'queued', progress: null, request: { ...request, fileWhole: true } });
+    const html = started({ runs: [second, first] });
+    expect(html).toContain(EN['runsetup.started.title']);
+    expect(html).toContain(EN['runsetup.started.ahead.one']);
+    expect(html).toContain(`>${EN['runs.status.queued']}<`);
+    expect(html).not.toContain(EN['runsetup.started.working']);
   });
 
   it('never says the file is missing when the server could not be asked', () => {
@@ -342,6 +363,25 @@ describe('the Long to Shorts page', () => {
     expect(html).toContain(offered);
     expect(html).not.toContain(`${EN['lts.customise']}</`);
     expect(html.indexOf(offered)).toBeLessThan(html.indexOf(`${EN['lts.manual.go']}</`));
+  });
+});
+
+describe('the page, on a video that already has a run', () => {
+  it('asks in a window of its own, whatever its tabs hold, and draws none unasked', () => {
+    const view = (): string => render(<LongToShortsView openRun={null} autoTour={false} startTab="settings" />);
+    expect(view()).not.toContain('already running');
+
+    start.asks = 'A talk';
+    const html = view();
+    start.asks = null;
+
+    expect(html).toContain('already running A talk');
+  });
+
+  it('gives that window the start that carries the person’s word, and the way out that starts nothing', () => {
+    render(<LongToShortsView openRun={null} autoTour={false} />);
+    expect(wired.window?.onStart).toBe(wired.hook?.startAnyway);
+    expect(wired.window?.onClose).toBe(wired.hook?.dismissAlreadyRunning);
   });
 });
 

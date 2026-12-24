@@ -427,7 +427,7 @@ async function workedBefore(orgId: string, videoIds: readonly string[]): Promise
     .order('started_at', { ascending: true })
     .limit(RUNS_READ);
   if (error) {
-    // the videos are kept unmarked; a start of one is still refused while its run is in the queue (`videoInQueue`)
+    // the videos are kept unmarked; a start of one still asks the person first while its run is in the queue (`videoInQueue`)
     console.error(`[automation] the runs kept before the list could not be read: ${error.code ?? ''} ${error.message}`);
     return new Map();
   }

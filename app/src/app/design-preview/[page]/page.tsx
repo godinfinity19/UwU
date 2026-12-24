@@ -5,6 +5,7 @@ import { isLocale, type Locale } from '@/lib/i18n';
 import { MEMBER_ROLES, type MemberRole } from '@/lib/org/types';
 import { PrefsProvider } from '@/lib/prefs';
 import { inAutomaticCountries } from '@/lib/templates/content-repost/automatic';
+import { DOOR_ORDER } from '@/lib/templates/content-repost/doors';
 import { OWNER_FILE_STAGES } from '@/lib/templates/content-repost/stages';
 import { ACTIVE_FIXTURE, EMPTY_FIXTURE, FIXTURE_YOUTUBE_ACCOUNT, fixtureRunId } from '@/lib/workspace/fixtures';
 import type { WorkflowRun, WorkspaceData } from '@/lib/workspace/types';
@@ -19,7 +20,7 @@ import { PreviewPageBody } from './preview-pages';
 
 export const dynamic = 'force-dynamic';
 
-const FIELDS = ['idle', 'looking', 'found', 'refused', 'nochannel', 'sample'] as const satisfies readonly PreviewField[];
+const FIELDS = ['idle', 'looking', 'found', 'already', 'refused', 'nochannel', 'sample'] as const satisfies readonly PreviewField[];
 const LASTS = ['uploading', 'stopped', 'needsfile', 'unreachable', 'processing', 'sample'] as const;
 type Last = (typeof LASTS)[number];
 
@@ -92,7 +93,8 @@ function lastScreenAt(last: Last): { run: WorkflowRun; uploads: UploadsInitial }
  *   /design-preview/workflow — the workflow viewer open over Engines, on a fixture
  *   /design-preview/clips — the clips panel with every run of the fixture open, answered by the preview;
  *     `&country=DE` shows it to a person in one of the automatic way's countries (ADR-173);
- *     `&field=idle|looking|found|refused|nochannel|sample` opens its one field in that state, and
+ *     `&field=idle|looking|found|refused|nochannel|sample` opens its one field in that state, `&field=already` holds a
+ *     video that already has a run, so "Process video" asks first, and
  *     `&last=uploading|stopped|needsfile|unreachable|processing|sample` the last screen of a run made from a file
  *   /design-preview/platform — the platform page, as a platform administrator sees it
  *
@@ -101,7 +103,7 @@ function lastScreenAt(last: Last): { run: WorkflowRun; uploads: UploadsInitial }
  */
 export default async function DesignPreviewPage(props: {
   params: Promise<{ page: string }>;
-  searchParams: Promise<{ state?: string; locale?: string; role?: string; country?: string; field?: string; last?: string }>;
+  searchParams: Promise<{ state?: string; locale?: string; role?: string; country?: string; trial?: string; field?: string; last?: string }>;
 }) {
   const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   if (!isDesignPreviewEnabled() || !isPreviewPage(params.page)) notFound();
@@ -115,6 +117,8 @@ export default async function DesignPreviewPage(props: {
   const locale: Locale = isLocale(searchParams.locale) ? searchParams.locale : 'en';
   const role: MemberRole = MEMBER_ROLES.find((r) => r === searchParams.role) ?? 'owner';
   const inside = inAutomaticCountries(searchParams.country);
+  // `?trial=takeout` draws the way open, as for a workspace that tries it (`door-trials.ts`)
+  const trial = DOOR_ORDER.filter((id) => id === searchParams.trial);
   const org = { id: '11111111-1111-4111-8111-111111111111', name: 'Acme Trading', slug: 'acme', avatarUrl: null, role, memberCount: data.memberCount };
 
   return (
@@ -139,7 +143,7 @@ export default async function DesignPreviewPage(props: {
         {params.page === 'platform' ? (
           <PlatformView copy={platformCopy(locale)} />
         ) : (
-          <PreviewPageBody page={params.page} empty={searchParams.state === 'empty'} inside={inside} field={field} />
+          <PreviewPageBody page={params.page} empty={searchParams.state === 'empty'} inside={inside} field={field} trial={trial} />
         )}
       </DashboardShell>
     </PrefsProvider>

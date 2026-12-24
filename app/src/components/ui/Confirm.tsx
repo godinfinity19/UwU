@@ -66,7 +66,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      <p className="text-body leading-relaxed text-ink-700">{body}</p>
+      <p className="break-words text-body leading-relaxed text-ink-700">{body}</p>
     </Modal>
   );
 }

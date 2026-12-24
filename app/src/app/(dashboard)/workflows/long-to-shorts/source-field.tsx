@@ -13,7 +13,8 @@ import { reportTrouble } from '@/lib/observability/client';
 import { PLATFORMS } from '@/lib/platforms/brand';
 import { useLocale, useT } from '@/lib/prefs';
 import { doorsFor, firstBuiltDoor } from '@/lib/templates/content-repost/automatic';
-import { doorState, type DoorId } from '@/lib/templates/content-repost/doors';
+import type { DoorId } from '@/lib/templates/content-repost/doors';
+import { useDoorOpen } from '@/lib/templates/content-repost/open-doors';
 import { useReduce } from '@/components/motion/reduce';
 import { usePlatformCycle } from '@/components/platforms/PlatformTheme';
 import { Button } from '@/components/ui/Button';
@@ -605,7 +606,7 @@ function Faces({ shown, onPress }: { shown: DoorId; onPress: () => void }) {
 /** A way's own line and button; an unbuilt way's are shown locked (ADR-058). */
 function WayRow({ way, noChannel, onPress }: { way: Exclude<DoorId, 'cloud-folder'>; noChannel: boolean; onPress: () => void }) {
   const t = useT();
-  const built = doorState(way) === 'built';
+  const built = useDoorOpen()(way);
   const live = built && !noChannel;
   const line = way === 'upload' ? 'lts.field.drop' : way === 'takeout' ? 'lts.field.archiveDrop' : 'lts.field.channelLine';
   const action = way === 'upload' ? 'lts.field.file' : way === 'takeout' ? 'lts.field.archive' : 'lts.field.channel';
