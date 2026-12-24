@@ -17,7 +17,7 @@ import { GOOGLE_AUTHORIZE_URL, GOOGLE_TOKEN_URL, googleErrorOf, revokeGoogleToke
  * Not here yet: no page opens the dialog, no callback takes the code, and no token is kept.
  */
 
-export const PORTABILITY_SCOPE = 'https://www.googleapis.com/auth/dataportability.youtube.public_videos';
+const PORTABILITY_SCOPE = 'https://www.googleapis.com/auth/dataportability.youtube.public_videos';
 
 const DAY_SECONDS = 86_400;
 

@@ -13,8 +13,8 @@ import { describe, expect, it } from 'vitest';
 const APP = fileURLToPath(new URL('../../..', import.meta.url));
 const ROOTS = ['src', 'worker', 'public'];
 const TEXT = /\.(?:[cm]?[jt]sx?|json|html)$/;
-/** The constant, or a scope as written or put together; the API's own host, `dataportability.googleapis.com`, is neither. */
-const CARRIES_SCOPE = /\bPORTABILITY_SCOPE\b|(?:auth\/|['"`])dataportability\.(?!googleapis\.com)/;
+/** The constant, or a scope however it is written; the API's own host, `dataportability.googleapis.com`, is neither. */
+const CARRIES_SCOPE = /\bPORTABILITY_SCOPE\b|\bdataportability\b(?!\.googleapis\.com)/;
 
 /** The consent's own file, and the stand-in, which answers the scope as Google would and builds no address. */
 const MAY_NAME_IT = ['src/lib/google-portability/consent.ts', 'src/lib/google-portability/stand-in.ts'];
@@ -34,6 +34,7 @@ describe('a Data Portability scope', () => {
   it('is found however a file brings it in', () => {
     expect(CARRIES_SCOPE.test("const scope = 'https://www.googleapis.com/auth/dataportability.myactivity.search'")).toBe(true);
     expect(CARRIES_SCOPE.test("const scope = `${AUTH}/` + 'dataportability.youtube.public_videos'")).toBe(true);
+    expect(CARRIES_SCOPE.test('const scope = `${AUTH}dataportability.youtube.public_videos`')).toBe(true);
     expect(CARRIES_SCOPE.test("import { PORTABILITY_SCOPE as extra } from '@/lib/google-portability/consent'")).toBe(true);
     expect(CARRIES_SCOPE.test("const API = 'https://dataportability.googleapis.com/v1'")).toBe(false);
     expect(CARRIES_SCOPE.test("const DOMAIN = 'dataportability.googleapis.com'")).toBe(false);
