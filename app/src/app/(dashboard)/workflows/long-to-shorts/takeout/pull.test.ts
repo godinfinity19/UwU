@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fail, ok } from '@/lib/action-result';
 
 import type { UploadEnd } from '../../source-upload';
-import { pull, type PullStep, type PullVideo } from './pull';
+import { alone, pull, type PullStep, type PullVideo } from './pull';
 
 const video = (key: string, runId: string | null = null): PullVideo => ({
   key,
@@ -102,5 +102,31 @@ describe('pull', () => {
     await pull([video('a'), video('b')], doors, steps().onStep, control.signal);
 
     expect(doors.start).toHaveBeenCalledOnce();
+  });
+});
+
+describe('alone', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const locks = (free: boolean) => ({ request: vi.fn(async (_: string, __: unknown, held: (lock: object | null) => Promise<boolean>) => held(free ? {} : null)) });
+
+  it('runs the work while no other tab is pulling, and not otherwise', async () => {
+    const work = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { locks: locks(false) });
+
+    expect(await alone(work)).toBe(false);
+    expect(work).not.toHaveBeenCalled();
+
+    vi.stubGlobal('navigator', { locks: locks(true) });
+    expect(await alone(work)).toBe(true);
+    expect(work).toHaveBeenCalledOnce();
+  });
+
+  it('runs the work in a browser with no locks', async () => {
+    const work = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', {});
+
+    expect(await alone(work)).toBe(true);
+    expect(work).toHaveBeenCalledOnce();
   });
 });

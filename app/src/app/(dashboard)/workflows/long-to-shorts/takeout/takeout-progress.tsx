@@ -1,0 +1,106 @@
+'use client';
+
+import { fileSize } from '@/lib/format';
+import type { MessageKey } from '@/lib/messages';
+import { useLocale, useT } from '@/lib/prefs';
+import { Button, ButtonLink } from '@/components/ui/Button';
+
+import { sentShare, type Upload } from '../../upload/upload-model';
+import type { Row } from './prepare';
+import type { Sending } from './use-takeout';
+
+/** The video being sent, or about to be, by its place among all that were picked. */
+export function Progress({ sending, rows, uploadOf }: { sending: Sending; rows: readonly Row[]; uploadOf: (runId: string) => Upload | undefined }) {
+  const t = useT();
+  const locale = useLocale();
+  const current = sending.queue.find((one) => ['starting', 'sending'].includes(sending.steps[one.key] ?? '')) ?? null;
+  const done = sending.queue.filter((one) => sending.steps[one.key] && !['starting', 'sending', 'waiting'].includes(sending.steps[one.key]!)).length;
+  const runId = current ? (sending.runIds[current.key] ?? current.runId) : null;
+  const upload = runId ? uploadOf(runId) : undefined;
+  const share = upload ? sentShare(upload) : 0;
+  return (
+    <div className="flex flex-col gap-3">
+      <p role="status" className="text-body font-semibold text-ink-900">
+        {t('takeout.sending', { done: Math.min(done + 1, sending.queue.length), total: sending.queue.length })}
+      </p>
+      {current ? <Title row={rows.find((row) => row.key === current.key)} /> : null}
+      <div
+        role="progressbar"
+        aria-label={t('upload.title.sending')}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={share}
+        className="h-1.5 overflow-hidden rounded-full bg-ink-900/10"
+      >
+        <span className="bg-brand-mark block h-full rounded-full transition-[width] motion-reduce:transition-none" style={{ width: `${share}%` }} />
+      </div>
+      {upload ? (
+        <p className="tnum text-xs text-ink-700">{t('source.sending', { sent: fileSize(upload.received, locale), total: fileSize(upload.sizeBytes, locale) })}</p>
+      ) : null}
+      <p className="sheet-note rounded-in p-3 text-body text-ink-700">{t('takeout.keepOpen')}</p>
+    </div>
+  );
+}
+
+/** Why sending stopped, and the two ways on: again, or past this video. */
+export function Paused({ sending, rows, onGoOn, onSkip }: { sending: Sending; rows: readonly Row[]; onGoOn: () => void; onSkip: (key: string) => void }) {
+  const t = useT();
+  const { pause } = sending;
+  if (!pause) return null;
+  const why = 'failure' in pause ? t(pause.failure.key, pause.failure.params) : t(`source.why.${pause.stop}`);
+  return (
+    <div className="flex flex-col gap-3">
+      <Title row={rows.find((row) => row.key === pause.key)} />
+      <p role="alert" className="note-attention p-3 text-body text-ink-900">
+        {why}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="solid" size="sm" onClick={onGoOn}>
+          {t('action.retry')}
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => onSkip(pause.key)}>
+          {t('takeout.skip')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** How it ended: how many went, and the ones that could not. */
+export function Done({ sending, rows }: { sending: Sending; rows: readonly Row[] }) {
+  const t = useT();
+  const sent = sending.queue.filter((one) => sending.steps[one.key] === 'sent').length;
+  const left = sending.queue.filter((one) => sending.steps[one.key] === 'damaged' || sending.steps[one.key] === 'other-file');
+  const why = (key: string): MessageKey => (sending.steps[key] === 'damaged' ? 'source.why.damaged' : 'source.why.other-file');
+  return (
+    <div className="flex flex-col gap-4">
+      <p role="status" className="text-body font-semibold text-ink-900">
+        {sent === 0 ? t('takeout.done.none') : t('takeout.done', { n: sent })}
+      </p>
+      {left.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {left.map((one) => (
+            <li key={one.key} className="note-attention p-3">
+              <Title row={rows.find((row) => row.key === one.key)} />
+              <p className="text-body text-ink-900">{t(why(one.key))}</p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {sent > 0 ? (
+        <ButtonLink href="/runs" variant="tonal" size="sm" className="self-start">
+          {t('takeout.processing')}
+        </ButtonLink>
+      ) : null}
+    </div>
+  );
+}
+
+function Title({ row }: { row: Row | undefined }) {
+  if (!row) return null;
+  return (
+    <p dir="auto" className="align-page truncate text-body text-ink-900">
+      {row.video?.title || row.name}
+    </p>
+  );
+}

@@ -75,3 +75,20 @@ export async function pull(videos: readonly PullVideo[], doors: PullDoors, said:
   }
   return null;
 }
+
+/** The browser's lock that lets one tab send an archive at a time. */
+const LOCK = 'uwu.takeout.pull';
+
+/** Run `work` unless another tab is pulling already; false when one is. A browser with no locks runs it. */
+export async function alone(work: () => Promise<void>): Promise<boolean> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks) {
+    await work();
+    return true;
+  }
+  return locks.request(LOCK, { ifAvailable: true }, async (lock) => {
+    if (!lock) return false;
+    await work();
+    return true;
+  });
+}
