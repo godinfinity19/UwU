@@ -107,6 +107,14 @@ async function allocate(org: string): Promise<string> {
  * and Rust Ops' journal (ADR-180, ADR-189, ADR-190). A dispatch is made under another organization's allocation, so the
  * plan is seen to read the dispatches themselves.
  */
+/** A person's consent to export one channel's videos from Google, kept in an organization (0049). */
+const consentTo = (org: string, person: TestUser, channel: string): Promise<unknown> =>
+  db.query(
+    `insert into public.portability_grants (org_id, channel_id, granted_by, token_ciphertext, token_expires_at, refresh_ciphertext)
+     values ($1, $2, $3, 'v2.k1.iv.tag.data', now(), 'v2.k1.iv.tag.data')`,
+    [org, `UC${channel.padEnd(22, '0')}`, person.id],
+  )
+
 const KEPT_FOR_GOOD: Readonly<Record<'grant_events' | 'ops_allocations' | 'ops_dispatches', (org: string) => Promise<unknown>>> = {
   grant_events: (org) =>
     db.query(`insert into public.grant_events (org_id, key, grant_id, kind, body) values ($1, $2, $2, 'granted', '{"source": "test"}')`, [
@@ -204,16 +212,19 @@ describe('an account erased (0038, PRD-61)', () => {
         [org],
       )
       await db.query(`insert into public.managed_servers (org_id, provider, status) values ($1, 'contabo', 'ready'), ($1, 'contabo', 'retired')`, [org])
+      await consentTo(org, lena, 'lena')
+      await consentTo(org, omar, 'omar')
     }
 
     const { rows } = await asServiceRole(db, () => db.query<{ org_id: string }>('select * from public.erasure_plan($1)', [lena.id]))
 
     const unheld = { publishing: null, engines: null, clip_files: null, servers: null }
+    // Of an organization the account leaves, only its own consent goes with it: Omar's stays.
     expect(new Map(rows.map((row) => [row.org_id, row]))).toEqual(
       new Map<string, unknown>([
-        [hers, { org_id: hers, name: 'Lena Shop', fate: 'erase', publishing: 1, engines: 2, clip_files: 3, servers: 1 }],
-        [empty, { org_id: empty, name: 'Empty', fate: 'erase', publishing: 0, engines: 0, clip_files: 0, servers: 0 }],
-        [shared, { org_id: shared, name: 'Omar Shop', fate: 'leave', ...unheld }],
+        [hers, { org_id: hers, name: 'Lena Shop', fate: 'erase', publishing: 1, engines: 2, clip_files: 3, servers: 1, export_grants: 2 }],
+        [empty, { org_id: empty, name: 'Empty', fate: 'erase', publishing: 0, engines: 0, clip_files: 0, servers: 0, export_grants: 0 }],
+        [shared, { org_id: shared, name: 'Omar Shop', fate: 'leave', ...unheld, export_grants: 1 }],
       ]),
     )
   })
@@ -355,6 +366,31 @@ describe('an account erased (0038, PRD-61)', () => {
     expect(await count('public.managed_servers where org_id = $1', [hers])).toBe(0)
   })
 
+  it('refuses while a consent to export from Google is kept in an organization to erase, whoever gave it, and while one the account gave is kept anywhere', async () => {
+    const rita = await createUser(db, 'rita@consents.example.com', 'Rita')
+    const saul = await createUser(db, 'saul@consents.example.com', 'Saul')
+    const tara = await createUser(db, 'tara@consents.example.com', 'Tara')
+    const hers = await signUpOrganizationOf(rita)
+    const joined = await signUpOrganizationOf(saul)
+    const elsewhere = await signUpOrganizationOf(tara)
+    await join(joined, rita, 'member')
+    // The row leaves with the person or the organization; the consent itself is Google's to end, and only its token can.
+    const kept: readonly (readonly [string, string, TestUser])[] = [
+      ['somebody’s, in hers', hers, saul],
+      ['her own, in one she leaves', joined, rita],
+      ['her own, in one she is no longer in', elsewhere, rita],
+    ]
+    for (const [which, org, person] of kept) {
+      await consentTo(org, person, 'rita')
+      expect(await tryErase(rita, [hers]), which).toMatchObject({ ok: false, code: NOT_YET })
+      await db.query('delete from public.portability_grants where org_id = $1', [org])
+    }
+    await consentTo(joined, saul, 'saul')
+
+    expect(await erase(rita, [hers])).toEqual({ erased: [hers], left: [joined] })
+    expect(await count('public.portability_grants where org_id = $1', [joined])).toBe(1)
+  })
+
   it('holds an organization of theirs alone that keeps a record kept for good in any such table, refuses it named or not, and changes nothing', async () => {
     // Held before anything else is let go of: a disconnect outside the database for an erasure that will refuse cannot
     // be taken back.
@@ -400,10 +436,10 @@ describe('an account erased (0038, PRD-61)', () => {
   })
 })
 
-describe('an account erased before the records kept for good are there (0038 needs none of 0033 to 0037)', () => {
+describe('an account erased before the records kept for good and the consents to export are there (0038 needs none of 0033 to 0037, nor 0049)', () => {
   beforeAll(async () => {
     db = await freshDatabase()
-    await db.query('drop table public.grant_events, public.ops_dispatches, public.ops_allocations cascade')
+    await db.query('drop table public.grant_events, public.ops_dispatches, public.ops_allocations, public.portability_grants cascade')
   }, 60_000)
   afterAll(async () => db.close())
 

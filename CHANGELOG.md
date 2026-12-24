@@ -22,9 +22,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   settled: a run's start key is media service 0.18.0 (`main` had taken 0.15.0 to 0.17.0); a start from the page, from an
   automation and from a file Google hands over all go out under their key; a failure on the two new ways is told through
   `reportServerTrouble` (ADR-203); the owner's task for `0033` is د-٧٤ (`ME-340`); and `0049` has its own check,
-  `supabase/checks/after-0049.sql`. Found on the way and still open: `W-310`, `W-311`.
+  `supabase/checks/after-0049.sql`. Found on the way and closed below: `W-310`, `W-311`.
 
 ### Fixed
+- **An account's erasure ends the consents to export its videos from Google** (`W-310` → `CL-295`, ADR-195 and ADR-196
+  amended). Their rows left with the organization or the person, and with them the one token that could end the consent
+  at Google. The erasure ends them first, through the page's own door: those kept in an organization it erases, and the
+  account's own wherever it gave them. `0038`, applied nowhere yet, counts them and refuses while one is left.
 - **The push gate finds the Deploy workflow its own tests read** (ADR-128 amended, `ME-341`). The gate runs
   `npm run deploy:test` in a copy of `app/` as the commit holds it, and one of those tests reads
   `.github/workflows/deploy.yml`; the copy holds that file too now, as committed.

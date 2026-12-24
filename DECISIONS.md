@@ -3964,6 +3964,12 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   allocation of Rust Ops, is `held` until the owner decides what a paid record's erasure means; invitations sent to
   the person's address in other organizations stay (an owner question in `PRD-61`); and only the server's erasure
   calls these doors (ADR-196), which nothing reaches until the third slice's tool.
+- **Amended 2026-12-24 (`W-310` → `CL-295`), before the migration was applied anywhere:** a consent to export a
+  channel's videos from Google (`0049`, ADR-215) lives outside the database too, and its row leaves by cascade with the
+  organization or with the person who gave it, taking the one token that can end it at Google. The plan counts them
+  (`export_grants`: every one in an organization it erases, the account's own in one it leaves, null in the others), and
+  `erase_account` refuses while one is kept in an organization to erase or was given by the account anywhere, one it
+  has since left included. Both read `portability_grants` only where `0049` has been applied.
 
 ## ADR-196: An account's erasure lets go of the outside through the product's own doors, then the database, then Auth
 - Date: 2026-12-21
@@ -4053,6 +4059,12 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     than the window and no console error. Focus no longer falls to the page when a tool's button is disabled while it
     works (`CL-217`). Nothing of it has run against a real Supabase, and it reaches production only with `0038` and a
     deploy (د-٦٨, د-٦٩).
+- **Amended 2026-12-24 (`W-310` → `CL-295`): the consents to export end first.** A new step, `exports`, runs once for the
+  account, before any organization's own steps: `readGrantsLeaving` lists the consents kept in what is erased and the
+  account's own wherever it gave them, and each ends through `leaveExport`, the page's own door. It runs first because
+  it is the one step that needs a migration (`0049`): on a database without it the erasure stops with nothing let go.
+  Google may end the YouTube connection with the consent; the disconnect that follows removes the account's row whatever
+  Google answers its revoke.
 
 ## ADR-197: Who holds a server is kept on its allocation row and moved through one door, along the machine's diagram
 - Date: 2026-12-21

@@ -8,7 +8,7 @@
 >   د-٧٠); the owner's task for `0033` is **د-٧٤**; the next migration is `0050`; the next ids are in the banner of
 >   `ISSUES.md`.
 > - **Known red here:** `test_clips_media.NormaliseTest` fails with this container's ffmpeg 6.1.1, on `main` too.
-> - **Next, in order:** `W-310` and `W-311`, then the check of a rebuilt server, the owner's own asks in a handover
+> - **Next, in order:** (`W-310` and `W-311` are closed) the check of a rebuilt server, the owner's own asks in a handover
 >   (`W-220`), the agent's adapter for the machine (`W-221`), the rights page (`W-222`), then plans D, F and I.
 
 > ## Update, 2026-12-21 (07:00 Cairo) — Rust Ops' runner and its program are built; read this first if you continue V6

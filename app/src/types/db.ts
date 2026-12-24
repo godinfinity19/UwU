@@ -599,7 +599,7 @@ export type Database = {
         Args: Record<string, never>
         Returns: { server_id: string; org_id: string; generation: number }[]
       }
-      /** what becomes of each organization of an account when it is erased, and what one it erases holds — see 0038 */
+      /** what becomes of each organization of an account when it is erased, and what goes first with it — see 0038 */
       erasure_plan: {
         Args: { p_account: string }
         Returns: {
@@ -610,6 +610,7 @@ export type Database = {
           engines: number | null
           clip_files: number | null
           servers: number | null
+          export_grants: number | null
         }[]
       }
       /** the account's organizations erased as the confirmed plan says, in one transaction — see 0038 */

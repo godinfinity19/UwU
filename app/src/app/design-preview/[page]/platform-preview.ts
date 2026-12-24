@@ -15,7 +15,7 @@ const PLAN: ErasurePlan = {
       id: '11111111-1111-4111-8111-111111111111',
       name: 'Nora Shop',
       fate: 'erase',
-      connected: { publishing: 3, engines: 1, clipFiles: 128, servers: 0 },
+      connected: { exportGrants: 1, publishing: 3, engines: 1, clipFiles: 128, servers: 0 },
     },
     { id: '22222222-2222-4222-8222-222222222222', name: 'Partners', fate: 'leave', connected: null },
   ],

@@ -141,7 +141,7 @@ const en: PlatformCopy = {
       held: { label: 'Held', line: 'It keeps records the platform holds for good, so it is not erased until it is decided what such an organization keeps.' },
     },
     outsideLead: 'Disconnected and deleted first:',
-    outside: { publishing: 'Publishing accounts', engines: 'Engines', clipFiles: 'Clip files', servers: 'Servers still running' },
+    outside: { exportGrants: 'Consents to export from Google', publishing: 'Publishing accounts', engines: 'Engines', clipFiles: 'Clip files', servers: 'Servers still running' },
     verdict: {
       erase: 'Holding the button disconnects and deletes what is listed, erases the organizations marked “Erased”, then erases the account. This cannot be undone.',
       leave: 'Holding the button takes the account out of its organizations, then erases it. This cannot be undone.',
@@ -168,6 +168,7 @@ const en: PlatformCopy = {
     },
     steps: {
       plan: 'reading the plan',
+      exports: 'ending consents to export from Google',
       publishing: 'disconnecting publishing accounts',
       engines: 'removing engines',
       'clip-files': 'deleting clip files',
@@ -255,7 +256,7 @@ const ar: PlatformCopy = {
       held: { label: 'محجوزة', line: 'فيها سجلات تحفظها المنصّة دائمًا، فلا تُمسح حتى يتقرّر ما يبقى من مؤسسة كهذه.' },
     },
     outsideLead: 'يُفصل ويُحذف أولًا:',
-    outside: { publishing: 'حسابات النشر', engines: 'المحرّكات', clipFiles: 'ملفات المقاطع', servers: 'خوادم ما زالت تعمل' },
+    outside: { exportGrants: 'موافقات التصدير من Google', publishing: 'حسابات النشر', engines: 'المحرّكات', clipFiles: 'ملفات المقاطع', servers: 'خوادم ما زالت تعمل' },
     verdict: {
       erase: 'الضغط المطوّل على الزر يفصل ما في القائمة ويحذفه، ثم يمسح المؤسسات المعلَّمة «تُمسح»، ثم يمسح الحساب. لا يمكن التراجع عن ذلك.',
       leave: 'الضغط المطوّل على الزر يُخرج الحساب من مؤسساته ثم يمسحه. لا يمكن التراجع عن ذلك.',
@@ -282,6 +283,7 @@ const ar: PlatformCopy = {
     },
     steps: {
       plan: 'قراءة الخطة',
+      exports: 'إنهاء موافقات التصدير من Google',
       publishing: 'فصل حسابات النشر',
       engines: 'إزالة المحرّكات',
       'clip-files': 'حذف ملفات المقاطع',

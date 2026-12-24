@@ -13,12 +13,15 @@
 --     journal), until the owner decides what an erased organization keeps (PRD-61); `leave` when another owner stays,
 --     or the account owns nothing there; `refuse` while the account is the last owner of an organization others use,
 --     until they hand it on. With each goes its name and, for one it erases, how much it still holds outside the
---     database, so the whole plan is one read however many organizations there are.
+--     database, so the whole plan is one read however many organizations there are. Of one it leaves, the count is of
+--     the account's own consents to export from Google (0049), which go with the account.
 --   · `erase_account(account, organizations)`: takes the account's organizations' locks and reads the plan again, then
 --     acts only when nothing is refused (`object_in_use`) or held (`restrict_violation`), when the plan erases exactly
 --     the organizations its caller was shown (`invalid_parameter_value`), and when nothing that reaches outside the
 --     database is left in them (`object_not_in_prerequisite_state`): a publishing account, an engine, a server that is
---     not retired, a clip's file in storage. The product's own disconnects let those go where they live first, so a
+--     not retired, a clip's file in storage, a consent to export from Google, and wherever it was given one the
+--     account gave itself (0049's rows leave with the organization or the person, and with them the one token that can
+--     end the consent at Google). The product's own disconnects let those go where they live first, so a
 --     plan that holds or refuses stops the server before it lets anything go. Then the first schema's rows by name, the
 --     organizations (their other rows go by cascade), and the account's memberships of the organizations it leaves.
 --   The account itself is the server's next step, through Supabase's API (`auth.admin.deleteUser`), and its profile
@@ -80,11 +83,11 @@ alter table public.profiles
 
 -- ── 3 ─ the plan ─────────────────────────────────────────────────────────────────────────────────────────────────
 
--- The first draft of this file answered without the names and the counts, and what a function returns is changed only
--- by making it again.
+-- The earlier drafts of this file answered without the names and the counts, and without the consents to export, and
+-- what a function returns is changed only by making it again.
 drop function if exists public.erasure_plan(uuid);
 create function public.erasure_plan(p_account uuid)
-returns table (org_id uuid, name text, fate text, publishing int, engines int, clip_files int, servers int)
+returns table (org_id uuid, name text, fate text, publishing int, engines int, clip_files int, servers int, export_grants int)
 language plpgsql
 stable
 security definer
@@ -94,6 +97,8 @@ declare
   v_kept text;
   v_found uuid[];
   v_held uuid[] := '{}';
+  -- by organization, the consents to export kept in it, and how many of them the account gave
+  v_grants jsonb := '{}';
 begin
   if p_account is null then
     raise exception 'an erasure is planned for an account' using errcode = 'null_value_not_allowed';
@@ -109,9 +114,23 @@ begin
       v_held := v_held || v_found;
     end if;
   end loop;
-  -- The four counts are null for an organization it does not erase, whose connections are not this account's to let go.
+  if to_regclass('public.portability_grants') is not null then
+    execute
+      'select coalesce(jsonb_object_agg(k.org_id, jsonb_build_object(''all'', k.n, ''own'', k.own)), ''{}'')
+         from (select g.org_id, count(*)::int as n, (count(*) filter (where g.granted_by = $1))::int as own
+                 from public.portability_grants g
+                where g.org_id in (select m.org_id from public.memberships m where m.user_id = $1)
+                group by g.org_id) k'
+      into v_grants using p_account;
+  end if;
+  -- The first four counts are null for an organization it does not erase, whose connections are not this account's to
+  -- let go; the consents to export are counted in one it leaves too, the account's own alone.
   return query
-    select f.id, o.name, f.fate, c.publishing, c.engines, c.clip_files, c.servers
+    select f.id, o.name, f.fate, c.publishing, c.engines, c.clip_files, c.servers,
+           case f.fate
+             when 'erase' then coalesce((v_grants #>> array[f.id::text, 'all'])::int, 0)
+             when 'leave' then coalesce((v_grants #>> array[f.id::text, 'own'])::int, 0)
+           end
       from (
         select m.org_id as id,
                case
@@ -152,6 +171,7 @@ declare
   v_refuse uuid[];
   v_held uuid[];
   v_asked uuid[];
+  v_consented boolean := false;
   v_connected text[];
 begin
   if p_account is null or p_erase is null then
@@ -187,6 +207,10 @@ begin
       using errcode = 'invalid_parameter_value';
   end if;
 
+  if to_regclass('public.portability_grants') is not null then
+    execute 'select exists (select 1 from public.portability_grants g where g.org_id = any ($1) or g.granted_by = $2)'
+      into v_consented using v_erase, p_account;
+  end if;
   select array_agg(c.kind) into v_connected
     from (
       select 'publishing accounts' as kind
@@ -200,6 +224,8 @@ begin
       select 'clip files'
        where exists (select 1 from public.clips k
                       where k.org_id = any (v_erase) and (k.storage_path is not null or k.thumb_storage_path is not null))
+      union all
+      select 'consents to export' where v_consented
     ) c;
   if v_connected is not null then
     raise exception 'let these go first: %', array_to_string(v_connected, ', ')

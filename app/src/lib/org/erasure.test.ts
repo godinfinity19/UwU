@@ -22,6 +22,11 @@ const INSTAGRAM = 'b0000000-0000-4000-8000-000000000003';
 const THEIR_CHANNEL = 'b0000000-0000-4000-8000-000000000004';
 const ENGINE = 'c0000000-0000-4000-8000-000000000001';
 const THEIR_ENGINE = 'c0000000-0000-4000-8000-000000000002';
+/** Three channels whose videos somebody agreed to have exported from Google (0049). */
+const HER_EXPORT = `UC${'h'.repeat(22)}`;
+const HER_EXPORT_THERE = `UC${'s'.repeat(22)}`;
+const THEIR_EXPORT = `UC${'t'.repeat(22)}`;
+const PARTNER = 'a3333333-3333-4333-8333-333333333333';
 const CLIP = 'd0000000-0000-4000-8000-000000000001';
 /** The platform administrator who asked for the erasure. */
 const BY = 'f0000000-0000-4000-8000-000000000001';
@@ -36,6 +41,8 @@ const state = vi.hoisted(() => ({
   /** a code the database's erasure answers with instead of erasing */
   eraseRefusal: null as string | null,
   revoked: [] as Array<{ platform: string; access: string }>,
+  /** the tokens of the consents to export that Google was asked to end */
+  exportsEnded: [] as string[],
   troubles: [] as Array<{ where: string; line: string; tags: unknown }>,
 }));
 
@@ -50,6 +57,13 @@ vi.mock('@/lib/publishing/sign-in', async (importOriginal) => ({
     state.revoked.push({ platform, access: tokens.access });
   },
 }));
+vi.mock('@/lib/google-portability', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/google-portability')>()),
+  revokePortabilityGrant: async (token: string) => {
+    state.exportsEnded.push(token);
+    return { ok: true, value: undefined };
+  },
+}));
 vi.mock('@/lib/observability/server', () => ({
   reportServerTrouble: (where: string, line: string, _level: string, tags: unknown) => {
     state.troubles.push({ where, line, tags });
@@ -62,6 +76,9 @@ const sorted = (ids: readonly string[]): string[] => [...ids].sort();
 const rows = (table: string): Row[] => state.db.tables[table] ?? [];
 const idsIn = (table: string, org: string): string[] => rows(table).filter((row) => row.org_id === org).map((row) => String(row.id));
 
+/** The consents to export kept in an organization, by their channels. */
+const exportsIn = (org: string): string[] => rows('portability_grants').filter((row) => row.org_id === org).map((row) => String(row.channel_id));
+
 /** What 0038 refuses an erasure for while it is still there: an Instagram account goes with its Page, by cascade. */
 function stillConnected(orgs: readonly string[]): boolean {
   const accounts = rows('publishing_accounts');
@@ -70,11 +87,15 @@ function stillConnected(orgs: readonly string[]): boolean {
     accounts.some((row) => orgs.includes(String(row.org_id)) && (row.parent_id === null || present.has(row.parent_id))) ||
     rows('engine_connections').some((row) => orgs.includes(String(row.org_id))) ||
     rows('managed_servers').some((row) => orgs.includes(String(row.org_id)) && row.status !== 'retired') ||
-    rows('clips').some((row) => orgs.includes(String(row.org_id)) && (row.storage_path !== null || row.thumb_storage_path !== null))
+    rows('clips').some((row) => orgs.includes(String(row.org_id)) && (row.storage_path !== null || row.thumb_storage_path !== null)) ||
+    rows('portability_grants').some((row) => orgs.includes(String(row.org_id)) || row.granted_by === ACCOUNT)
   );
 }
 
-/** A row of 0038's plan: its organization's name, and what one it erases still holds outside the database. */
+/**
+ * A row of 0038's plan: its organization's name, what one it erases still holds outside the database, and of one it
+ * leaves the account's own consents to export.
+ */
 function plannedRow({ org_id, fate }: { org_id: string; fate: string }): Row {
   const of = (table: string): Row[] => rows(table).filter((row) => row.org_id === org_id);
   const files = of('clips').flatMap((row) => [row.storage_path, row.thumb_storage_path]).filter((path) => path !== null);
@@ -83,8 +104,10 @@ function plannedRow({ org_id, fate }: { org_id: string; fate: string }): Row {
     engines: of('engine_connections').length,
     clip_files: files.length,
     servers: of('managed_servers').filter((row) => row.status !== 'retired').length,
+    export_grants: of('portability_grants').length,
   };
-  const unheld = { publishing: null, engines: null, clip_files: null, servers: null };
+  const own = fate === 'leave' ? of('portability_grants').filter((row) => row.granted_by === ACCOUNT).length : null;
+  const unheld = { publishing: null, engines: null, clip_files: null, servers: null, export_grants: own };
   return { org_id, name: String(rows('organizations').find((row) => row.id === org_id)?.name ?? ''), fate, ...(fate === 'erase' ? holds : unheld) };
 }
 
@@ -108,6 +131,15 @@ function playTheDatabase(): void {
 
 const account = (overrides: Row): Row => ({ platform: 'youtube', parent_id: null, name: 'Account', token_ciphertext: 'sealed(access)', refresh_ciphertext: null, ...overrides });
 
+const consent = (org_id: string, channel_id: string, granted_by: string): Row => ({
+  id: `consent-${channel_id}`,
+  org_id,
+  channel_id,
+  granted_by,
+  token_ciphertext: `sealed(access-${channel_id})`,
+  refresh_ciphertext: `sealed(refresh-${channel_id})`,
+});
+
 function seed(): void {
   state.plan = [
     { org_id: HERS, fate: 'erase' },
@@ -129,6 +161,11 @@ function seed(): void {
     { id: THEIR_ENGINE, org_id: SHARED, engine: 'n8n' },
   ];
   state.db.tables.clips = [{ id: CLIP, org_id: HERS, storage_path: 'nora/clip-1.mp4', thumb_storage_path: 'nora/clip-1.jpg' }];
+  state.db.tables.portability_grants = [
+    consent(HERS, HER_EXPORT, ACCOUNT),
+    consent(SHARED, HER_EXPORT_THERE, ACCOUNT),
+    consent(SHARED, THEIR_EXPORT, PARTNER),
+  ];
   state.db.tables.managed_servers = [{ id: 'e0000000-0000-4000-8000-000000000001', org_id: HERS, status: 'retired' }];
   for (const key of ['clips/nora/clip-1.mp4', 'clips/nora/clip-1.jpg', 'clips/partners/clip-9.mp4']) {
     state.db.objects[key] = { bytes: new Uint8Array([1]), contentType: 'video/mp4' };
@@ -145,6 +182,7 @@ beforeEach(() => {
   state.db = fakeDatabase();
   state.eraseRefusal = null;
   state.revoked = [];
+  state.exportsEnded = [];
   state.troubles = [];
   playTheDatabase();
   seed();
@@ -162,8 +200,8 @@ describe('planErasure', () => {
     expect(await planErasure(ACCOUNT)).toEqual({
       account: { id: ACCOUNT, email: ADDRESS },
       organizations: [
-        { id: HERS, name: 'Nora Shop', fate: 'erase', connected: { publishing: 2, engines: 1, clipFiles: 2, servers: 0 } },
-        { id: SHARED, name: 'Partners', fate: 'leave', connected: null },
+        { id: HERS, name: 'Nora Shop', fate: 'erase', connected: { exportGrants: 1, publishing: 2, engines: 1, clipFiles: 2, servers: 0 } },
+        { id: SHARED, name: 'Partners', fate: 'leave', connected: { exportGrants: 1 } },
       ],
     });
   });
@@ -213,13 +251,13 @@ describe('planErasure', () => {
     delete state.db.failures['profiles:select'];
 
     const hers = plannedRow({ org_id: HERS, fate: 'erase' });
-    for (const row of [{ ...hers, fate: 'burn' }, { ...hers, servers: null }]) {
+    for (const row of [{ ...hers, fate: 'burn' }, { ...hers, servers: null }, { ...hers, export_grants: null }]) {
       state.db.functions.erasure_plan = () => ({ data: [row], error: null });
       expect(await planErasure(ACCOUNT)).toEqual({ unplanned: 'unread' });
     }
     state.db.functions.erasure_plan = () => ({ data: null, error: TIMED_OUT });
     expect(await planErasure(ACCOUNT)).toEqual({ unplanned: 'unread' });
-    expect(logged().filter((line) => line.startsWith(`[erasure] planning account ${ACCOUNT}: `))).toHaveLength(3);
+    expect(logged().filter((line) => line.startsWith(`[erasure] planning account ${ACCOUNT}: `))).toHaveLength(4);
   });
 });
 
@@ -241,11 +279,36 @@ describe('eraseAccount', () => {
     expect(asked).toEqual([{ p_account: ACCOUNT, p_erase: [HERS] }]);
   });
 
-  it('scopes every query of an organization to it, and touches nothing of an organization it leaves', async () => {
+  it('ends every consent to export from Google in what it erases, and the account’s own wherever it was given, and leaves another person’s', async () => {
+    const elsewhere = '33333333-3333-4333-8333-333333333333';
+    const herExportElsewhere = `UC${'e'.repeat(22)}`;
+    // Given in an organization she has left since, so no plan names it; and one a member who left gave in hers.
+    const leftInHers = `UC${'l'.repeat(22)}`;
+    rows('portability_grants').push(consent(elsewhere, herExportElsewhere, ACCOUNT), consent(HERS, leftInHers, PARTNER));
+
+    expect(await eraseAccount(order)).toMatchObject({ kind: 'erased' });
+
+    expect(sorted(state.exportsEnded)).toEqual(sorted([HER_EXPORT, HER_EXPORT_THERE, herExportElsewhere, leftInHers].map((channel) => `refresh-${channel}`)));
+    expect(exportsIn(HERS)).toEqual([]);
+    expect(exportsIn(elsewhere)).toEqual([]);
+    expect(exportsIn(SHARED)).toEqual([THEIR_EXPORT]);
+  });
+
+  it('scopes every query of an organization to it, and touches nothing of an organization it leaves but the account’s own consents', async () => {
     await eraseAccount(order);
 
     const scoped = state.db.queries.filter((query) => query.table !== 'organizations' && query.table !== 'profiles');
-    for (const query of scoped) expect(query.filters).toContainEqual(['org_id', 'eq', HERS]);
+    const [consents, others] = [scoped.filter((query) => query.table === 'portability_grants'), scoped.filter((query) => query.table !== 'portability_grants')];
+    for (const query of others) expect(query.filters).toContainEqual(['org_id', 'eq', HERS]);
+    for (const query of consents.filter(({ op }) => op === 'select')) {
+      expect([['org_id', 'in', [HERS]], ['granted_by', 'eq', ACCOUNT]].some((filter) => query.filters.some((one) => JSON.stringify(one) === JSON.stringify(filter)))).toBe(true);
+    }
+    expect(consents.filter(({ op }) => op === 'delete').map((query) => query.filters)).toEqual(
+      expect.arrayContaining([
+        [['org_id', 'eq', HERS], ['channel_id', 'eq', HER_EXPORT]],
+        [['org_id', 'eq', SHARED], ['channel_id', 'eq', HER_EXPORT_THERE]],
+      ]),
+    );
   });
 
   it('logs each step with its job and the account, and answers the job', async () => {
@@ -330,6 +393,8 @@ describe('eraseAccount', () => {
   });
 
   it.each([
+    ['exports', 'portability_grants:select'],
+    ['exports', 'portability_grants:delete'],
     ['publishing', 'publishing_accounts:select'],
     ['publishing', 'publishing_accounts:delete'],
     ['engines', 'engine_connections:select'],
@@ -384,6 +449,7 @@ describe('eraseAccount', () => {
 
     expect(both.map((erasure) => erasure.kind).sort()).toEqual(['erased', 'stopped']);
     expect(state.revoked).toHaveLength(1);
+    expect(sorted(state.exportsEnded)).toEqual(sorted([HER_EXPORT, HER_EXPORT_THERE].map((channel) => `refresh-${channel}`)));
     expect(authCalls(state.db, 'admin.deleteUser')).toHaveLength(1);
     expect(new Set(both.map((erasure) => erasure.job)).size).toBe(2);
   });
@@ -394,6 +460,7 @@ function expectNothingLetGo(): void {
   expect(idsIn('engine_connections', HERS)).toEqual([ENGINE]);
   expect(Object.keys(state.db.objects)).toHaveLength(3);
   expect(state.revoked).toEqual([]);
+  expect(state.exportsEnded).toEqual([]);
   expect(state.db.calls.filter((call) => call.fn === 'erase_account')).toEqual([]);
   expect(authCalls(state.db, 'admin.deleteUser')).toEqual([]);
 }

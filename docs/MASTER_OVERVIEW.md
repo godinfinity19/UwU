@@ -108,7 +108,7 @@ supabase/migrations/       0001 … 0048 — 0016 is the workspace core (its mig
                            each order the hosting door passes on (ADR-190), 0036 the desired state of each allocation,
                            Rust Ops' work list (ADR-191), 0037 a new organization once for each request key (ADR-194),
                            0038 an account's erasure: `erasure_plan` (erase, leave, refuse or held, with
-                           each organization's name and what one it erases still holds) and `erase_account`, the server's alone (ADR-195), called by `lib/org/erasure.ts` (ADR-196),
+                           each organization's name, what one it erases still holds, and the consents to export that go with the account) and `erase_account`, the server's alone (ADR-195), called by `lib/org/erasure.ts` (ADR-196),
                            0039 who holds each server: its stage and revision on its allocation, moved by Rust Ops
                            through `ops_move` along the diagram `runtime/ops/tests/contract/authority/moves.txt`
                            holds for both suites, every move kept in `ops_authority_moves` (ADR-197), 0040 every

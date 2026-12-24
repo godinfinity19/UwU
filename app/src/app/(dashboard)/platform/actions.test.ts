@@ -169,9 +169,9 @@ describe('the account erasure', () => {
   const SHOP = '44444444-4444-4444-8444-444444444444'
   const JOB = '55555555-5555-4555-8555-555555555555'
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-  const NOTHING_OUTSIDE = { publishing: 0, engines: 0, clipFiles: 0, servers: 0 }
-  const STUDIO_ROW = { id: STUDIO, name: 'Amira Studio', fate: 'erase', connected: { publishing: 2, engines: 1, clipFiles: 140, servers: 0 } }
-  const SHOP_ROW = { id: SHOP, name: 'Hassan Trading', fate: 'leave', connected: null }
+  const NOTHING_OUTSIDE = { exportGrants: 0, publishing: 0, engines: 0, clipFiles: 0, servers: 0 }
+  const STUDIO_ROW = { id: STUDIO, name: 'Amira Studio', fate: 'erase', connected: { exportGrants: 1, publishing: 2, engines: 1, clipFiles: 140, servers: 0 } }
+  const SHOP_ROW = { id: SHOP, name: 'Hassan Trading', fate: 'leave', connected: { exportGrants: 1 } }
 
   const planOf = (organizations: unknown[], account = ACCOUNT) => ({ account: { id: account, email: 'amira@example.com' }, organizations })
   const ask = (words?: string) => {
@@ -240,12 +240,13 @@ describe('the account erasure', () => {
             label: 'Erased',
             line: 'The account is its only member, so it is erased with everything in it.',
             outside: [
+              { label: 'Consents to export from Google', count: 1 },
               { label: 'Publishing accounts', count: 2 },
               { label: 'Engines', count: 1 },
               { label: 'Clip files', count: 140 },
             ],
           },
-          { id: SHOP, name: 'Hassan Trading', fate: 'leave', label: 'Stays', line: 'It has other members, so it stays and the account leaves it.', outside: [] },
+          { id: SHOP, name: 'Hassan Trading', fate: 'leave', label: 'Stays', line: 'It has other members, so it stays and the account leaves it.', outside: [{ label: 'Consents to export from Google', count: 1 }] },
           {
             id: '66666666-6666-4666-8666-666666666666',
             name: 'An organization without a name',
@@ -309,7 +310,7 @@ describe('the account erasure', () => {
       state.plan.mockResolvedValue(planOf([STUDIO_ROW, SHOP_ROW]))
       expect(await viewOf()).toMatchObject({
         rows: [
-          { label: 'تُمسح', line: 'الحساب عضوها الوحيد، فتُمسح بكل ما فيها.', outside: [{ label: 'حسابات النشر', count: 2 }, { label: 'المحرّكات', count: 1 }, { label: 'ملفات المقاطع', count: 140 }] },
+          { label: 'تُمسح', line: 'الحساب عضوها الوحيد، فتُمسح بكل ما فيها.', outside: [{ label: 'موافقات التصدير من Google', count: 1 }, { label: 'حسابات النشر', count: 2 }, { label: 'المحرّكات', count: 1 }, { label: 'ملفات المقاطع', count: 140 }] },
           { label: 'تبقى', line: 'فيها أعضاء آخرون، فتبقى ويخرج الحساب منها.' },
         ],
         verdict: 'الضغط المطوّل على الزر يفصل ما في القائمة ويحذفه، ثم يمسح المؤسسات المعلَّمة «تُمسح»، ثم يمسح الحساب. لا يمكن التراجع عن ذلك.',
@@ -361,6 +362,7 @@ describe('the account erasure', () => {
 
     it.each([
       ['plan', 'reading the plan'],
+      ['exports', 'ending consents to export from Google'],
       ['publishing', 'disconnecting publishing accounts'],
       ['engines', 'removing engines'],
       ['clip-files', 'deleting clip files'],

@@ -481,6 +481,11 @@ describe('the owner’s check after 0038, an account erased as the data-deletion
   const HELD = 'an organization keeping records kept for good is held'
   const PROFILE_STAYS = "the account's profile goes with the account"
   const SAYS_WHAT = 'the plan says what each organization holds'
+  /** The plan as it was before the consents to export from Google were counted (W-310). */
+  const UNCOUNTED = `drop function ${PLAN};
+    create function public.erasure_plan(p_account uuid)
+    returns table (org_id uuid, name text, fate text, publishing int, engines int, clip_files int, servers int)
+    language plpgsql stable security definer set search_path = '' as $$ begin return; end $$`
   /** The plan as this migration's first draft wrote it, before it answered with the names and the counts. */
   const DRAFT = `drop function ${PLAN};
     create function public.erasure_plan(p_account uuid) returns table (org_id uuid, fate text)
@@ -513,10 +518,12 @@ describe('the owner’s check after 0038, an account erased as the data-deletion
     expect(pinned[PROFILE]).toBe(false)
   }, 180_000)
 
-  it('names an earlier draft: a plan that holds nothing and says nothing of what goes with each, and an erasure that deletes the profile itself', async () => {
+  it('names an earlier draft: a plan that holds nothing and says nothing of what goes with each, or not of the consents to export, and an erasure that deletes the profile itself', async () => {
     const holdsNothing = await verdictOf((db) => db.exec(DRAFT))
     expect(holdsNothing[HELD]).toBe(false)
     expect(holdsNothing[SAYS_WHAT]).toBe(false)
+    const uncounted = await verdictOf((db) => db.exec(UNCOUNTED))
+    expect(uncounted[SAYS_WHAT]).toBe(false)
     const deletesProfile = await verdictOf((db) =>
       db.exec(`create or replace function public.erase_account(p_account uuid, p_erase uuid[]) returns jsonb
         language plpgsql security definer set search_path = '' as $$
@@ -525,13 +532,15 @@ describe('the owner’s check after 0038, an account erased as the data-deletion
     expect(deletesProfile[PROFILE_STAYS]).toBe(false)
   }, 120_000)
 
-  it('reads true in every column once 0038 has run over its own first draft', async () => {
-    const verdict = await verdictOf(async (db) => {
-      await db.exec(DRAFT)
-      await db.exec(readMigration('0038_account_erasure.sql'))
-    }, '0038_account_erasure.sql')
-    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
-  }, 60_000)
+  it('reads true in every column once 0038 has run over its own earlier drafts', async () => {
+    for (const draft of [DRAFT, UNCOUNTED]) {
+      const verdict = await verdictOf(async (db) => {
+        await db.exec(draft)
+        await db.exec(readMigration('0038_account_erasure.sql'))
+      }, '0038_account_erasure.sql')
+      expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+    }
+  }, 120_000)
 
   it('names a door that runs as its caller, that a person may call, or that the server may not', async () => {
     const invoker = await verdictOf((db) => db.exec(`alter function ${ERASE} security invoker`))

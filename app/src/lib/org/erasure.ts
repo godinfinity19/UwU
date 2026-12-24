@@ -4,7 +4,9 @@ import { z } from 'zod';
 
 import { isFailure } from '@/lib/action-result';
 import { removeConnection } from '@/lib/engines/removal';
+import { leaveExport } from '@/lib/google-way';
 import { reportServerTrouble } from '@/lib/observability/server';
+import { readGrantsLeaving } from '@/lib/portability';
 import { disconnectPublishingAccount } from '@/lib/publishing/disconnect';
 import { LET_GO_AT_ONCE } from '@/lib/publishing/kept-covers';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -32,6 +34,8 @@ import type { ClipFileRow, ErasureFate } from '@/types/db';
 
 /** What an organization to erase still holds outside the database. */
 export type Connected = {
+  /** people's consents to export a channel's videos from Google (ADR-215) */
+  readonly exportGrants: number;
   /** the accounts it connected itself: an Instagram account goes with its Page */
   readonly publishing: number;
   readonly engines: number;
@@ -45,8 +49,8 @@ export type PlannedOrganization = {
   readonly id: string;
   readonly name: string;
   readonly fate: ErasureFate;
-  /** what is let go of first, for an organization it erases */
-  readonly connected: Connected | null;
+  /** what is let go of first: all of it for an organization it erases, the account's own consents for one it leaves */
+  readonly connected: Partial<Connected> | null;
 };
 
 export type ErasurePlan = {
@@ -58,7 +62,7 @@ export type ErasurePlan = {
 export type NoPlan = { readonly unplanned: 'no-account' | 'two-accounts' | 'unread' };
 
 /** A step of the erasure, in the order it runs. */
-export type ErasureStep = 'plan' | 'publishing' | 'engines' | 'clip-files' | 'database' | 'account';
+export type ErasureStep = 'plan' | 'exports' | 'publishing' | 'engines' | 'clip-files' | 'database' | 'account';
 
 /** Why an erasure stopped where a person must look: a refusing or held organization, another plan, a running server. */
 export type ErasureStop = 'refused' | 'held' | 'changed' | 'servers';
@@ -93,8 +97,10 @@ const planSchema = z
         engines: heldSchema,
         clip_files: heldSchema,
         servers: heldSchema,
+        export_grants: heldSchema,
       }),
-      z.object({ org_id: idSchema, name: z.string(), fate: z.enum(['held', 'leave', 'refuse']) }),
+      z.object({ org_id: idSchema, name: z.string(), fate: z.literal('leave'), export_grants: heldSchema }),
+      z.object({ org_id: idSchema, name: z.string(), fate: z.enum(['held', 'refuse']) }),
     ]),
   )
   .max(ROWS_AT_ONCE);
@@ -123,11 +129,15 @@ const plannedOrganization = (row: PlanRow): PlannedOrganization => ({
   id: row.org_id,
   name: row.name,
   fate: row.fate,
-  connected:
-    row.fate === 'erase'
-      ? { publishing: row.publishing, engines: row.engines, clipFiles: row.clip_files, servers: row.servers }
-      : null,
+  connected: connectedOf(row),
 });
+
+function connectedOf(row: PlanRow): PlannedOrganization['connected'] {
+  if (row.fate === 'erase') {
+    return { exportGrants: row.export_grants, publishing: row.publishing, engines: row.engines, clipFiles: row.clip_files, servers: row.servers };
+  }
+  return row.fate === 'leave' ? { exportGrants: row.export_grants } : null;
+}
 
 /**
  * The account erased as its confirmed plan says: the organizations in `erase` are the ones the administrator was shown
@@ -149,6 +159,7 @@ export async function eraseAccount(order: {
 
   const ready = await readyToLetGo(account, erase, say);
   if (ready !== true) return end(ready);
+  if (!(await endExports(account, erase, say))) return end({ kind: 'failed', step: 'exports' });
   for (const orgId of erase) {
     const step = await letGoOutside(orgId, say);
     if (step) return end({ kind: 'failed', step });
@@ -185,6 +196,27 @@ async function readyToLetGo(account: string, erase: readonly string[], say: Say)
 /** Whether the confirmed list is the plan's: the plan names each organization once, so the same length and every one of them confirmed is the same list. */
 const sameIds = (planned: readonly string[], confirmed: readonly string[]): boolean =>
   planned.length === confirmed.length && planned.every((id) => confirmed.includes(id));
+
+/**
+ * Every consent to export from Google that leaves with the account, ended as its page's button does: those kept in an
+ * organization it erases, and its own in any other, whose rows go with it. One already gone is gone.
+ */
+async function endExports(account: string, erase: readonly string[], say: Say): Promise<boolean> {
+  const leaving = await readGrantsLeaving(account, erase);
+  if (isFailure(leaving)) {
+    say(`the consents to export could not be read: ${leaving.key}`);
+    return false;
+  }
+  for (const { org_id: orgId, channel_id: channelId } of leaving) {
+    const ended = await leaveExport(orgId, channelId);
+    if (ended !== true && ended.key !== 'err.notFound') {
+      say(`the consent to export channel ${channelId} in organization ${orgId} was not ended: ${ended.key}`);
+      return false;
+    }
+  }
+  say(`ended ${leaving.length} consent(s) to export`);
+  return true;
+}
 
 /** One organization's publishing accounts, engines and clip files let go; the step that failed, if one did. */
 async function letGoOutside(orgId: string, say: Say): Promise<ErasureStep | null> {

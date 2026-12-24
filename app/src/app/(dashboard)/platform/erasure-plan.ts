@@ -4,7 +4,7 @@ import type { Connected, ErasurePlan, PlannedOrganization } from '@/lib/org/eras
 import type { PlatformCopy } from '@/lib/platform/copy'
 import type { ErasureFate } from '@/types/db'
 
-/** One kind of thing an organization to erase still holds outside the database, and how many. */
+/** One kind of thing outside the database that goes first with an organization's row, and how many. */
 export type ErasureOutside = { readonly label: string; readonly count: number }
 
 /** One organization of the plan, in the administrator's words. */
@@ -35,7 +35,7 @@ type Words = PlatformCopy['erasure']
 type Block = 'own' | 'refuse' | 'held' | 'servers'
 
 /** What an organization holds outside, in the order the erasure lets go of it. */
-const OUTSIDE: ReadonlyArray<keyof Connected> = ['publishing', 'engines', 'clipFiles', 'servers']
+const OUTSIDE: ReadonlyArray<keyof Connected> = ['exportGrants', 'publishing', 'engines', 'clipFiles', 'servers']
 
 /** The plan in words, for the administrator `admin`; `read` names this reading of it. */
 export function planView(words: Words, plan: ErasurePlan, admin: string, read: string): ErasurePlanView {
@@ -65,8 +65,6 @@ function blockOf(plan: ErasurePlan, admin: string): Block | null {
 }
 
 function rowOf(words: Words, { id, name, fate, connected }: PlannedOrganization): ErasureRow {
-  const outside = connected
-    ? OUTSIDE.filter((kind) => connected[kind] > 0).map((kind) => ({ label: words.outside[kind], count: connected[kind] }))
-    : []
+  const outside = OUTSIDE.map((kind) => ({ label: words.outside[kind], count: connected?.[kind] ?? 0 })).filter(({ count }) => count > 0)
   return { id, name: name || words.unnamed, fate, label: words.fates[fate].label, line: words.fates[fate].line, outside }
 }
