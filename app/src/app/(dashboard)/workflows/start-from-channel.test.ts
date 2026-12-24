@@ -58,6 +58,24 @@ const owned = (overrides: Row = {}) => ({
   videoId: VIDEO, channelId: CHANNEL, channelTitle: 'The shop', title: 'Opening day', live: 'none', privacy: 'public', publishedAt: iso(NOW - 24 * HOUR),
   file: { name: 'a.mp4', sizeBytes: 5000, durationMs: 1_800_000 }, contentDurationMs: 1_800_000, ...overrides,
 });
+/**
+ * YouTube answers neither press before both have asked it, so each has already found nothing waiting. Without it the
+ * run key's own arithmetic, done on other threads, decides which of them is first, and a busy machine lets one end
+ * before the other looks (`ME-355`).
+ */
+function answerOnceBothAsk(): void {
+  let asked = 0;
+  let bothAsked = (): void => undefined;
+  const both = new Promise<void>((resolve) => {
+    bothAsked = resolve;
+  });
+  state.video.mockImplementation(async () => {
+    asked += 1;
+    if (asked === 2) bothAsked();
+    await both;
+    return platformOk(owned());
+  });
+}
 const jobs = (): Row[] => state.db.tables.automation_jobs ?? [];
 const waiting = (overrides: Row = {}): Row => ({ id: `job-${jobs().length}`, org_id: ORG, trigger: 'manual', step: 'start', video_row_id: ROW, last_error: null, created_at: iso(NOW), updated_at: iso(NOW), ...overrides });
 const exportOf = (overrides: Row = {}): Row => ({
@@ -114,8 +132,10 @@ describe('a video picked from the channel', () => {
 
   it('is one job when the same press arrives twice at once', async () => {
     state.db.unique = { automation_jobs: ['id'] };
+    answerOnceBothAsk();
     const [one, other] = await Promise.all([startFromChannel(INSTALL, ROW, CHOICES), startFromChannel(INSTALL, ROW, CHOICES)]);
-    expect(one).toEqual(other);
+    expect(one).toMatchObject({ ok: true });
+    expect(other).toEqual(one);
     expect(jobs()).toHaveLength(1);
   });
 

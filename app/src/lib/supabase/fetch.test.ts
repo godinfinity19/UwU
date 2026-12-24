@@ -255,6 +255,28 @@ describe('a request nothing answers', () => {
   })
 })
 
+describe('a design preview', () => {
+  /** The Deploy checks the bundle it ships, which holds production's address, so each of these reached people's own sign-in. */
+  const asks: readonly { readonly what: string; readonly ask: () => PromiseLike<{ readonly error: unknown }> }[] = [
+    { what: 'a sign-in', ask: async () => (await createSupabaseServerClient()).auth.signInWithPassword({ email: 'someone@example.com', password: 'a long passphrase' }) },
+    { what: 'a sign-up', ask: async () => (await createSupabaseServerClient()).auth.signUp({ email: 'someone@example.com', password: 'a long passphrase' }) },
+    { what: 'a new password asked for', ask: async () => (await createSupabaseServerClient()).auth.resetPasswordForEmail('someone@example.com') },
+    { what: 'a read', ask: () => createSupabaseAdminClient().from('organizations').select('id') },
+    { what: 'a write', ask: () => createSupabaseAdminClient().from('organizations').delete().eq('id', ORG) },
+  ]
+
+  beforeEach(() => vi.stubEnv('UWU_DESIGN_PREVIEW', '1'))
+  afterEach(() => vi.stubEnv('UWU_DESIGN_PREVIEW', undefined))
+
+  it.each(asks)('refuses $what at once, and nothing of it leaves', async ({ ask }) => {
+    network({})
+    const { error } = await settle(ask())
+    expect(error).toBeTruthy()
+    expect(sent).toEqual([])
+    expect(reported).not.toHaveBeenCalled()
+  })
+})
+
 describe('reads inside a page, where Next sends one of each', () => {
   it('leave once however many parts of the page ask who is signed in', async () => {
     network({})

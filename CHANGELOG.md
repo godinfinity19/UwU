@@ -21,6 +21,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Fixed
+- **Nothing leaves a design preview** (`BUG-98` → `CL-304`). The Deploy checks the bundle it ships, which holds
+  production's address, so the new form check asked production's own sign-in for a login, an account and a new password.
+  No account, token or e-mail came of it. `supabaseFetch` now answers a preview itself, and the check says so when a form
+  is taken. The second Deploy (`51656955947`) stopped on this and on a test of two presses at once whose order was left
+  to chance (`ME-355`); nothing of it reached production.
 - **The privacy policy and the data deletion page say all of what the code reads and deletes of a person's channel**
   (`PRD-70` → `CL-303`; the owner's yes of 2026-12-24, 19:48 UTC, to sentences 10 to 13 as written). Asked again at
   every start whose the video is, YouTube's categories and languages and the cover when publishing, a video's picture

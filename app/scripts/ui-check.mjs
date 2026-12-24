@@ -2164,7 +2164,8 @@ async function checkWaits(browser) {
 
 /**
  * Every form a person types into, with what is typed: words its own rules take, so the press reaches the server. The
- * preview has nobody signed in and no database behind it, so each is refused.
+ * preview has nobody signed in and no database behind it (`supabaseFetch` lets nothing out of it, `BUG-98`), so each
+ * is refused.
  *
  * @type {readonly { name: string, path: string, opener?: string, typed: Readonly<Record<string, string>>, tick?: string, asksEngine?: true }[]}
  */
@@ -2268,6 +2269,10 @@ async function checkForms(browser) {
       const settled = await answers(page, (button) => button?.disabled === false, await submitOf(page, form).elementHandle());
       if (!settled) failures.push(`${form.name}: its button is still at work after the server answered`);
       await settle(page);
+      if ((await formOf(page, form).getAttribute('data-done')) === 'true') {
+        failures.push(`${form.name}: the server took it, so it reached something real behind the preview`);
+        continue;
+      }
       for (const [name, text] of Object.entries(form.typed)) {
         const held = await formOf(page, form).locator(`input[name="${name}"]`).inputValue();
         if (held !== text) failures.push(`${form.name}: refused by the server, and “${name}” no longer holds what was typed`);
