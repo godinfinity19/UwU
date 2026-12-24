@@ -341,6 +341,53 @@ export type ClipDraftRow = {
   updated_at: string
 }
 
+/* ── exports of a person's own videos from Google (migration 0049) ─────────── */
+
+/** A person's consent to export one channel's public videos, apart from the channel's publishing account. */
+export type PortabilityGrantRow = {
+  id: string
+  org_id: string
+  channel_id: string
+  granted_by: string
+  /** AES-256-GCM envelopes, both — decrypted server-side only */
+  token_ciphertext: string
+  token_expires_at: string
+  refresh_ciphertext: string
+  /** when Google ends the grant; null when its answer named no end */
+  grant_ends_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** `asked` is wanted and not accepted by Google yet; the rest are Google's own states */
+export type PortabilityExportState = 'asked' | 'in-progress' | 'complete' | 'failed' | 'cancelled'
+
+/** One export asked for under a grant; one at a time runs per grant. */
+export type PortabilityExportRow = {
+  id: string
+  org_id: string
+  grant_id: string
+  state: PortabilityExportState
+  /** Google's job, and when Google accepted it; a try again is a new job */
+  job_id: string | null
+  job_at: string | null
+  /** when Google was last asked to start it: a video made public later is not in it */
+  asked_at: string
+  /** when Google last said how it stands */
+  checked_at: string | null
+  /** how often it was tried again after it failed, three at most */
+  tries: number
+  /** before Google accepted it, when it may be asked to start it; after, when the next export may be asked for */
+  next_start_at: string
+  /** until when one worker holds the right to call Google for it */
+  held_until: string | null
+  /** the signed addresses of a complete export, as an AES-256-GCM envelope — decrypted server-side only */
+  addresses_ciphertext: string | null
+  addresses_end_at: string | null
+  created_at: string
+  updated_at: string
+}
+
 // Shape matches supabase-js generated types (Relationships is required for the
 // client to infer Row types instead of falling back to `any`).
 type Table<Row> = {
@@ -369,6 +416,8 @@ export type Database = {
       automations: Table<AutomationRow>
       automation_jobs: Table<AutomationJobRow>
       clip_drafts: Table<ClipDraftRow>
+      portability_grants: Table<PortabilityGrantRow>
+      portability_exports: Table<PortabilityExportRow>
     }
     Views: Record<string, never>
     Functions: {
