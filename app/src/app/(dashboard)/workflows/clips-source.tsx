@@ -20,7 +20,6 @@ import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer 
 import { readRunOverHttp } from './clips-read';
 import { readEditor, type EditorView } from './editor-actions';
 import { editorOverHttp, type EditorOverHttp } from './editor-over-http';
-import { findOwnVideo } from './find-actions';
 import { READ_LIMIT_MS } from './follow-reads';
 import { agreeWithGoogle, stopGoogle } from './google-actions';
 import { readGoogleWayOverHttp } from './google-read';
@@ -29,10 +28,11 @@ import type { HookLine } from './hooks-model';
 import type { FactsReader } from './publish/account-reads';
 import { readFullClips, readFullStoryX, saveFullClips, saveFullStoryX } from './long-to-shorts/automation-actions';
 import type { Find } from './long-to-shorts/source-field-model';
+import { findOverHttp, walkOverHttp } from './own-videos-read';
 import { cancelPublication, publishClip, readDestinations, readMentions, setAsideDraft, type PublishOutcome, type RunPublishing } from './publish-actions';
 import { advanceOverHttp, askReadyOverHttp, readFactsOverHttp, readPublishingOverHttp } from './publishing-read';
 import { readSample, type SampleView } from './sample-actions';
-import { startFromArchive, walkChannels } from './takeout-actions';
+import { startFromArchive } from './takeout-actions';
 import { neededFrom } from './upload/upload-model';
 import { wayTo } from './upload/way';
 
@@ -89,7 +89,7 @@ export type ClipsSource = {
   readonly publishing: PublishingSource;
   /** starts a run through an install on the video a file was found to be, or on the sample (`startFromVideo`) */
   readonly start: (installId: string, video: StartVideo, choices: VideoChoices) => Promise<ActionResult<{ runId: string }>>;
-  /** which video of a connected channel a file is, a request at a time (`findOwnVideo`) */
+  /** which video of a connected channel a file is, a request at a time (`findOverHttp`) */
   readonly find: Find;
   /** what the Google Takeout way asks of the server */
   readonly takeout: TakeoutSource;
@@ -124,7 +124,7 @@ export type GoogleSource = {
 
 /**
  * The Google Takeout way (`takeout/`): the connected channels' videos a page at a time, whether a run still waits for
- * its file, and a start for a video of the archive (`startFromArchive`).
+ * its file, and a start for a video of the archive (`startFromArchive`). The walk goes over its own route (ADR-169).
  */
 export type TakeoutSource = {
   readonly walk: (cursor: WalkCursor | null) => Promise<ActionResult<WalkAnswer>>;
@@ -185,19 +185,15 @@ async function readFacts(accountIds: readonly string[]): Promise<ActionResult<Ac
   }
 }
 
+/** The browser's `fetch`, looked up when an ask is made. */
+const pageFetch: typeof fetch = (address, init) => fetch(address, init);
+
 /** A page of a channel's videos. One that got no answer is told: the person reads that it went wrong, and may ask again. */
 const readChannel = (ask: ChannelAsk): Promise<ActionResult<ChannelPage>> =>
-  readChannelOverHttp(
-    (address, init) => fetch(address, init),
-    ask,
-    (error) => reportTrouble('channel.videos', error, { more: ask.after !== null, online: navigator.onLine }),
-  );
+  readChannelOverHttp(pageFetch, ask, (error) => reportTrouble('channel.videos', error, { more: ask.after !== null, online: navigator.onLine }));
 
 /** The page's asks of the editor. One that got no answer is told: a model may have worked for it, and its work was lost. */
-const EDITOR = editorOverHttp(
-  (address, init) => fetch(address, init),
-  (ask, error) => reportTrouble('editor.ask', error, { ask, online: navigator.onLine }),
-);
+const EDITOR = editorOverHttp(pageFetch, (ask, error) => reportTrouble('editor.ask', error, { ask, online: navigator.onLine }));
 
 const LIVE: ClipsSource = {
   ready: askReady,
@@ -213,9 +209,9 @@ const LIVE: ClipsSource = {
     mentions: readMentions,
   },
   start: startFromVideo,
-  find: findOwnVideo,
+  find: findOverHttp(pageFetch),
   takeout: {
-    walk: walkChannels,
+    walk: walkOverHttp(pageFetch),
     needs: (runId) => wayTo(runId).ask().then(neededFrom, () => 'unreachable' as const),
     start: startFromArchive,
   },

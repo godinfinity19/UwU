@@ -1,7 +1,8 @@
 import { paintCover, pickCoverMoment, writeHook, writeWords } from '@/app/(dashboard)/workflows/editor-actions'
 import { fail, type ActionResult } from '@/lib/action-result'
 import { COVER_FRAME_MAX_BYTES } from '@/lib/editor/cover'
-import { readCappedBytes, readCappedText } from '@/lib/net/capped-body'
+import { readAsked, type Asked } from '@/lib/net/asked-body'
+import { readCappedBytes } from '@/lib/net/capped-body'
 import { answerOwnPage } from '@/lib/net/own-page'
 
 /**
@@ -15,25 +16,12 @@ export const dynamic = 'force-dynamic'
 /** The largest ask that is not a picture: a clip's number, the platforms named and a language. */
 const ASK_MAX_BYTES = 4 * 1024
 
-type Asked = Readonly<Record<string, unknown>>
 type Answering = (run: string, request: Request) => Promise<ActionResult<unknown>>
-
-/** What the page sent, as an object whose members each function reads for itself; null for anything else. */
-async function readAsked(request: Request): Promise<Asked | null> {
-  const body = await readCappedText(request, ASK_MAX_BYTES)
-  if (!body.ok) return null
-  try {
-    const asked: unknown = JSON.parse(body.text)
-    return typeof asked === 'object' && asked !== null && !Array.isArray(asked) ? (asked as Asked) : null
-  } catch {
-    return null
-  }
-}
 
 const asking =
   (ask: (run: string, asked: Asked) => Promise<ActionResult<unknown>>): Answering =>
   async (run, request) => {
-    const asked = await readAsked(request)
+    const asked = await readAsked(request, ASK_MAX_BYTES)
     return asked ? ask(run, asked) : fail('err.invalid')
   }
 

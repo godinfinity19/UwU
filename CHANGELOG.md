@@ -25,6 +25,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   `supabase/checks/after-0049.sql`. Found on the way and still open: `W-310`, `W-311`.
 
 ### Fixed
+- **Looking for a file's video no longer holds the next press** (`W-311` → `CL-294`, ADR-169 amended). The search for
+  which video a file is, and the archive way's walk of the connected channels, were server actions that waited on
+  YouTube, so a press made meanwhile waited behind them. Each step goes to a route of its own now, and a step that gets
+  no answer in a minute ends in the words the page already had.
 - **What an organisation asks of YouTube through the field and the archive way is counted once** (ADR-205 amended). The
   search for a file's video and the walk of the connected channels, 120 steps in five minutes each, were counted in the
   isolate that answered, so a page whose requests reached another isolate began the count again.
