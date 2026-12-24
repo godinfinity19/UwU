@@ -61,7 +61,12 @@
  *   UI_CHECK_URL     where the app answers (default http://localhost:3100)
  *   UI_CHECK_CHROME  a Chrome/Chromium executable; without it the installed
  *                    Google Chrome is used (`channel: 'chrome'`, as on GitHub's runners)
- *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets — run one group
+ *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets — run these groups only, comma-separated
+ *   UI_CHECK_LOCALES en | ar — look in these languages only, comma-separated. With UI_CHECK_ONLY it is one share of
+ *                    the Deploy's checks (the matrix in `.github/workflows/deploy.yml`):
+ *                    `UI_CHECK_ONLY=menus UI_CHECK_LOCALES=en npm run ui:check`
+ *   UI_CHECK_PLAN    1 prints each group and language this run would look at, a line each, and looks at none:
+ *                    `deploy-workflow.test.mjs` adds the Deploy's shares up from it
  *   UI_CHECK_DIALOG  words a dialog's name holds (any case): only the dialogs group runs, and only on those
  *                    dialogs, so a change to one window is checked in a minute, not the whole list
  *   UI_CHECK_LANES   how many groups run at once (default 1, one after another; 2 on a machine with room to spare)
@@ -92,7 +97,7 @@ const BASE = (process.env.UI_CHECK_URL ?? 'http://localhost:3100').replace(/\/+$
 const DIALOG_WORDS = (process.env.UI_CHECK_DIALOG ?? '').trim().toLowerCase();
 // a dialog named alone runs the one group that opens dialogs
 const ONLY = process.env.UI_CHECK_ONLY ?? (DIALOG_WORDS ? 'dialogs' : '');
-const LOCALES = /** @type {const} */ (['en', 'ar']);
+const LOCALES = chosenFrom('UI_CHECK_LOCALES', process.env.UI_CHECK_LOCALES, /** @type {const} */ (['en', 'ar']));
 /** A desktop, the two tablet breakpoints (`lg` 1024, `md` 768 — where the site's links collided) and a phone; the first is the dialogs' and menus' width. */
 const WIDTHS = widthsFrom(process.env.UI_CHECK_WIDTHS) ?? [1440, 1024, 768, 390];
 const HEIGHT = 900;
@@ -208,6 +213,21 @@ function wholeFrom(raw) {
   const lanes = Number(raw.trim());
   if (!Number.isInteger(lanes) || lanes < 1 || lanes > 8) throw new Error(`UI_CHECK_LANES must be a whole number from 1 to 8 — got "${raw}"`);
   return lanes;
+}
+
+/**
+ * `"menus,sheets"` → those of `known`, in its order, or all of them when nothing is asked. A name that is not one of
+ * them is refused aloud: left out in silence, it would be a check that nobody ran.
+ *
+ * @template {string} T
+ * @param {string} setting @param {string | undefined} raw @param {readonly T[]} known
+ * @returns {T[]}
+ */
+function chosenFrom(setting, raw, known) {
+  if (!raw) return [...known];
+  const asked = raw.split(',').map((part) => part.trim());
+  if (asked.some((name) => !known.some((one) => one === name))) throw new Error(`${setting} must be one or more of ${known.join(', ')}, comma-separated — got "${raw}"`);
+  return known.filter((name) => asked.includes(name));
 }
 
 // ── what to look at ─────────────────────────────────────────────────────────
@@ -2083,10 +2103,14 @@ async function buildWithoutSettings() {
 }
 
 async function main() {
-  const chosen = ONLY ? Object.entries(GROUPS).filter(([name]) => name === ONLY) : Object.entries(GROUPS);
-  if (chosen.length === 0) throw new Error(`UI_CHECK_ONLY must be one of ${Object.keys(GROUPS).join(', ')}`);
+  const asked = chosenFrom('UI_CHECK_ONLY', ONLY, Object.keys(GROUPS));
+  const chosen = Object.entries(GROUPS).filter(([name]) => asked.includes(name));
   // words that name no dialog are said before a browser starts
   chosenDialogs();
+  if (process.env.UI_CHECK_PLAN) {
+    for (const name of asked) for (const locale of LOCALES) console.log(`${name} ${locale}`);
+    return;
+  }
   const refused = chosen.some(([name]) => name === 'pages') ? await buildWithoutSettings() : null;
   if (refused) {
     // said and counted as a failure, not thrown: nothing was measured, and there is no stack worth reading
@@ -2108,7 +2132,7 @@ async function main() {
       const { name, count, failures, retried = [] } = await next[1](browser);
       const seconds = ((Date.now() - started) / 1000).toFixed(0);
       const again = retried.length > 0 ? `, ${retried.length} tried again` : '';
-      const line = `${failures.length === 0 ? '✔' : '✘'} ${name}: ${count} checked in ${seconds}s, ${failures.length} finding(s)${again}`;
+      const line = `${failures.length === 0 ? '✔' : '✘'} ${name} [${LOCALES.join(' ')}]: ${count} checked in ${seconds}s, ${failures.length} finding(s)${again}`;
       console.log([line, ...failures.map((failure) => `    ${failure}`), ...retried.map((why) => `    ↻ tried again after: ${why}`)].join('\n'));
       annotate('error', `UI check · ${name}`, failures);
       // a look that threw once is no finding, and still said: a page that stalls every run is a page to look at
