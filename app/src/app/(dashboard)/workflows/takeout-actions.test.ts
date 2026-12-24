@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fail, ok } from '@/lib/action-result';
+import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
+import { fakeRooms } from '@/test/fake-rooms';
 import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabase';
 
 /** The archive way's two actions at their seam: each asks for itself whether the way is open for the workspace. */
@@ -10,9 +12,15 @@ const OTHER_ORG = '22222222-2222-4222-8222-222222222222';
 const VIDEO = { from: 'file', videoId: 'abc123def45', accountId: '33333333-3333-4333-8333-333333333333', file: { name: 'a.mp4', sizeBytes: 5, durationMs: null } } as const;
 const CHOICES = { quality: 'max', count: 3, destinations: [] } as const;
 
-const host = vi.hoisted(() => ({ open: true, db: null as unknown, walk: vi.fn(), start: vi.fn() }));
+const host = vi.hoisted(() => ({ open: true, db: null as unknown, walk: vi.fn(), start: vi.fn(), env: null as Readonly<Record<string, unknown>> | null }));
 
 vi.mock('server-only', () => ({}));
+vi.mock('@opennextjs/cloudflare', () => ({
+  getCloudflareContext: () => {
+    if (!host.env) throw new Error('not running on a Worker');
+    return { env: host.env };
+  },
+}));
 vi.mock('../engines/access', () => ({ session: async () => ({ orgId: ORG }) }));
 vi.mock('@/lib/templates/content-repost/door-trials', () => ({ isDoorOpenFor: (orgId: string, door: string) => host.open && orgId === ORG && door === 'takeout' }));
 vi.mock('@/lib/automation/find-video', () => ({ walkVideos: host.walk }));
@@ -30,6 +38,8 @@ const made = (orgId: string, runId: string | null) => ({ org_id: orgId, video_id
 
 beforeEach(() => {
   host.open = true;
+  host.env = null;
+  _clearRateLimits();
   host.db = dbOf(made(ORG, null), made(OTHER_ORG, 'theirs'));
   host.walk.mockReset().mockResolvedValue({ videos: [], cursor: null });
   host.start.mockReset().mockResolvedValue(ok({ runId: 'run-1' }));
@@ -95,10 +105,15 @@ describe('the archive way’s actions', () => {
     expect(host.start).not.toHaveBeenCalled();
   });
 
-  it('refuse a walk that never ends', async () => {
+  it('refuse a walk that never ends, counted once for the workspace whichever isolate each request reaches', async () => {
+    host.env = { LIVE_ROOM: fakeRooms().binding };
     const answers = [];
-    for (let ask = 0; ask < 125; ask += 1) answers.push(await walkChannels(null));
+    for (let ask = 0; ask < 121; ask += 1) {
+      _clearRateLimits();
+      answers.push(await walkChannels(null));
+    }
 
+    expect(answers.at(-2)).toMatchObject({ ok: true });
     expect(answers.at(-1)).toEqual(fail('eng.err.tooMany'));
   });
 

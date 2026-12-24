@@ -25,6 +25,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   `supabase/checks/after-0049.sql`. Found on the way and still open: `W-310`, `W-311`.
 
 ### Fixed
+- **What an organisation asks of YouTube through the field and the archive way is counted once** (ADR-205 amended). The
+  search for a file's video and the walk of the connected channels, 120 steps in five minutes each, were counted in the
+  isolate that answered, so a page whose requests reached another isolate began the count again.
 - **An agent that comes in late to a server the company still holds is let in** (`W-221`, ADR-206 amended; behind
   `OPS_AGENT_DOOR`, off). A handover its owner cancelled, or a resume pressed before a rebuilt server's agent came in,
   had it refused for good, and nobody was told. It waits now, and a server whose agent missed its day is named even

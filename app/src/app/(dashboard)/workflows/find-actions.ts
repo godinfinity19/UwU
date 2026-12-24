@@ -4,7 +4,8 @@ import { z } from 'zod';
 
 import { fail, isFailure, ok, type ActionResult } from '@/lib/action-result';
 import { findVideo } from '@/lib/automation/find-video';
-import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
+import { withinAllowance } from '@/lib/guardrails/org-allowance';
+import type { RateLimitPolicy } from '@/lib/guardrails/rate-limit';
 import type { FindAnswer } from '@/lib/templates/content-repost/find';
 import { VIDEO_ID } from '@/lib/youtube/ids';
 
@@ -19,7 +20,7 @@ import { session } from '../engines/access';
  * requests are counted.
  */
 
-/** How many steps of a search one organisation may ask in five minutes, in this isolate (approximate). */
+/** How many steps of a search one organisation may ask in five minutes. */
 const SEARCH_ALLOWANCE: RateLimitPolicy = { limit: 120, windowMs: 5 * 60_000 };
 
 const fileFacts = z.object({
@@ -50,7 +51,7 @@ export async function findOwnVideo(file: unknown, cursor: unknown): Promise<Acti
 
   const s = await session('workflows.manage');
   if (isFailure(s)) return s;
-  if (!(await withinLimits(`find:${s.orgId}`, SEARCH_ALLOWANCE, undefined))) return fail('eng.err.tooMany');
+  if (!(await withinAllowance(s.orgId, 'find', SEARCH_ALLOWANCE))) return fail('eng.err.tooMany');
 
   const answer = await findVideo(s.orgId, facts.data, from.data, Date.now());
   return isFailure(answer) ? answer : ok(answer);

@@ -4726,6 +4726,9 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   the clip is uploaded (the count would then stand before free calls, and a repeated last step would pass it by).
   Consequence 4 changes: with a month's window a room keeps one row for up to thirty days, an erased organization's
   too. It holds counts under our own account ids and nothing of a person. A post X refuses stays counted.
+- Amendment (2026-12-24): **YouTube's quota is counted the same way.** The search for a file's video and the walk of an
+  archive's channels spend the installation's quota (120 steps in five minutes for an organization) and were counted in
+  the isolate that answered. Both ask `withinAllowance` now.
 
 ## ADR-206: a managed server's agent is let in once, by a key it made itself
 
