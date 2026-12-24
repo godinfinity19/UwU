@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { MESSAGES } from '@/lib/messages'
 
-import { BUILDERS, NEED_IDS, TEMPLATE_ORDER, TEMPLATE_REGISTRY, builderFor, isBuiltTemplate, templatesIn } from './catalog'
+import { BUILDERS, NEED_IDS, TEMPLATE_ORDER, TEMPLATE_REGISTRY, builderFor, decidedTiers, isBuiltTemplate, templatesIn } from './catalog'
 
 /**
  * The catalogue is a promise the Workflows page makes in two languages. These
@@ -44,5 +44,18 @@ describe('template catalogue', () => {
     expect(templatesIn('built')).toEqual([])
     expect(templatesIn('soon')).toHaveLength(TEMPLATE_ORDER.length)
     expect(Object.keys(BUILDERS)).toEqual([])
+  })
+
+  it('hands admission the tiers the owner decided, and leaves an undecided one out rather than guess', () => {
+    const entries = { ...TEMPLATE_REGISTRY, 'daily-report': { tier: 'medium' }, 'content-repost': { tier: 'high' } } as const
+    expect([...decidedTiers(entries)]).toEqual([
+      ['daily-report', 'medium'],
+      ['content-repost', 'high'],
+    ])
+  })
+
+  it('ranks nothing today — flip this test when the owner decides a workflow’s tier', () => {
+    expect(TEMPLATE_ORDER.map((id) => TEMPLATE_REGISTRY[id].tier)).toEqual(TEMPLATE_ORDER.map(() => 'undecided'))
+    expect(decidedTiers().size).toBe(0)
   })
 })

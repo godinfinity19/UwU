@@ -59,7 +59,7 @@ export type AdmissionInput = {
   /** the organisation's installs that draw on grants */
   readonly installed: readonly Install[];
   readonly product: TemplateId;
-  /** the company's ranking of its workflows; a product missing from it is unranked */
+  /** the company's ranking of its workflows (`decidedTiers` of the catalogue); a product missing from it is unranked */
   readonly tiers: ReadonlyMap<TemplateId, TierId>;
 };
 

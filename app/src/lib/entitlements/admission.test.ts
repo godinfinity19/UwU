@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { TemplateId } from '@/lib/templates/catalog';
+import { decidedTiers, TEMPLATE_ORDER, type TemplateId } from '@/lib/templates/catalog';
 
 import { admit, type Install } from './admission';
 import { standings } from './standing';
@@ -83,6 +83,14 @@ describe('installing a workflow under a package', () => {
 
     const named = foldGrants([packageOf('g-big', { ceiling: 'high', units: 100 }), productOf('g-triage', ['support-triage'])]);
     expect(admit({ ...input, ledger: named })).toEqual({ admitted: true, drawsOn: 'g-triage', tier: null, units: 0 });
+  });
+
+  it('refuses every workflow whose tier the owner has not decided in the catalogue, whatever the package', () => {
+    const ledger = foldGrants([packageOf('g-big', { ceiling: 'high', units: 100 })]);
+    for (const product of TEMPLATE_ORDER) {
+      const answer = admit({ ledger, org: ORG, now: NOW, installed: [], product, tiers: decidedTiers() });
+      expect(answer, product).toEqual({ admitted: false, why: 'unranked' });
+    }
   });
 
   it('draws on the package with the lowest ceiling that can take the workflow, keeping a higher one for what only it opens', () => {
