@@ -2,6 +2,17 @@
   "extends": "next/core-web-vitals",
   "rules": {
     "no-console": ["warn", { "allow": ["warn", "error"] }],
+    "no-restricted-syntax": [
+      "error",
+      {
+        "selector": "ImportDeclaration[source.value='react'] > ImportSpecifier[imported.name='useId']",
+        "message": "Tie elements together with useSteadyId() from @/lib/steady-id: when a page's scripts arrive late React can work out another useId than the server wrote, and the link breaks (W-148). A value that must keep its first id says why on the line that disables this rule."
+      },
+      {
+        "selector": "MemberExpression[property.name='useId']",
+        "message": "Tie elements together with useSteadyId() from @/lib/steady-id: when a page's scripts arrive late React can work out another useId than the server wrote, and the link breaks (W-148). A value that must keep its first id says why on the line that disables this rule."
+      }
+    ],
     "no-restricted-imports": [
       "error",
       {

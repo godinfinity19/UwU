@@ -1,6 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
+// eslint-disable-next-line no-restricted-syntax -- reason: a name for framer-motion's shared layout, never written to the page; a second id would move the pill to a new layout
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';

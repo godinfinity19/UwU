@@ -1,5 +1,6 @@
 'use client';
 
+// eslint-disable-next-line no-restricted-syntax -- reason: the one hook that may: it is made from useId
 import { useId, useSyncExternalStore } from 'react';
 
 /** Nothing to subscribe to: whether the page was taken over never changes once it is true. */

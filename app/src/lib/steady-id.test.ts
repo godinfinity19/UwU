@@ -1,3 +1,4 @@
+// eslint-disable-next-line no-restricted-syntax -- reason: useId's own answer is what the hook is held to
 import { createElement, useId, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
