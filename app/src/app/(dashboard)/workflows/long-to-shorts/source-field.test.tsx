@@ -306,6 +306,10 @@ describe('the Google Takeout way, once open', () => {
     expect(html).not.toContain('aria-disabled="true"');
   });
 
+  it.each(LOCALES)('names the file on a phone, where nothing can be dropped (%s)', (locale) => {
+    expect(opened('takeout', locale)).toContain(MESSAGES[locale]['lts.field.archivePhone']);
+  });
+
   it('has a chooser for zip files only, several at once, and only once the way is open', () => {
     const html = render(
       <OpenDoors trial={['takeout']}>

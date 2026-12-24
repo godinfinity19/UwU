@@ -648,7 +648,8 @@ function WayRow({ way, noChannel, onPress }: { way: Exclude<DoorId, 'cloud-folde
           !built && 'hidden [@container(min-width:400px)]:block [@container(min-width:400px)]:truncate',
         )}
       >
-        <Said wide={t(line)} phone={way === 'upload' ? t(PHONE_WORDS.line) : null} />
+        {/* a phone has nothing to drop: it says which file the button is for */}
+        <Said wide={t(line)} phone={way === 'upload' ? t(PHONE_WORDS.line) : way === 'takeout' ? t('lts.field.archivePhone') : null} />
       </span>
       <DoorSoonBadge id={way} className="me-auto [@container(min-width:400px)]:me-0" />
       <motion.button
