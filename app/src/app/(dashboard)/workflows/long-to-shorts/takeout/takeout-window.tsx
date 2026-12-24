@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
+
 import { useT } from '@/lib/prefs';
 import type { VideoChoices } from '@/lib/templates/content-repost/find';
 import { Button } from '@/components/ui/Button';
@@ -36,6 +38,13 @@ export function TakeoutWindow({
   const choosing = prepared?.ok && !sending;
   const go = choices.format === 'stories' ? 'takeout.go.stories' : 'takeout.go';
 
+  // the button pressed leaves with what it was part of, and the keyboard would fall to the page behind the window
+  const body = useRef<HTMLDivElement>(null);
+  const phase = !sending ? 'choosing' : sending.running ? 'running' : 'stopped';
+  useEffect(() => {
+    if (phase !== 'choosing' && document.activeElement === document.body) body.current?.focus();
+  }, [phase]);
+
   return (
     <Modal
       open
@@ -51,39 +60,41 @@ export function TakeoutWindow({
         ) : undefined
       }
     >
-      {!prepared ? (
-        <div className="flex flex-col gap-3">
-          <p role="status" className="text-body text-ink-700">
-            {t(`takeout.step.${step}`)}
-          </p>
-          <div aria-hidden className="skeleton h-[60px] rounded-in" />
-          <div aria-hidden className="skeleton h-[60px] rounded-in" />
-        </div>
-      ) : !prepared.ok ? (
-        <div role="alert" className="note-attention flex flex-col gap-1 p-3 text-body text-ink-900">
-          {prepared.fileName ? (
-            <bdi className="truncate font-semibold">{prepared.fileName}</bdi>
-          ) : null}
-          <p>{t(prepared.key, { part: prepared.part ?? 0 })}</p>
-        </div>
-      ) : !sending ? (
-        <TakeoutList rows={rows} picked={picked} onToggle={toggle} />
-      ) : sending.elsewhere ? (
-        <div className="flex flex-col items-start gap-3">
-          <p role="alert" className="note-attention p-3 text-body text-ink-900">
-            {t('takeout.elsewhere')}
-          </p>
-          <Button variant="outline" size="sm" onClick={goOn}>
-            {t('action.retry')}
-          </Button>
-        </div>
-      ) : sending.running ? (
-        <Progress sending={sending} rows={rows} uploadOf={uploadOf} />
-      ) : sending.pause ? (
-        <Paused sending={sending} rows={rows} onGoOn={goOn} onSkip={skip} />
-      ) : (
-        <Done sending={sending} rows={rows} />
-      )}
+      <div ref={body} tabIndex={-1} className="outline-none">
+        {!prepared ? (
+          <div className="flex flex-col gap-3">
+            <p role="status" className="text-body text-ink-700">
+              {t(`takeout.step.${step}`)}
+            </p>
+            <div aria-hidden className="skeleton h-[60px] rounded-in" />
+            <div aria-hidden className="skeleton h-[60px] rounded-in" />
+          </div>
+        ) : !prepared.ok ? (
+          <div role="alert" className="note-attention flex flex-col gap-1 p-3 text-body text-ink-900">
+            {prepared.fileName ? (
+              <bdi className="truncate font-semibold">{prepared.fileName}</bdi>
+            ) : null}
+            <p>{t(prepared.key, { part: prepared.part ?? 0 })}</p>
+          </div>
+        ) : !sending ? (
+          <TakeoutList rows={rows} picked={picked} onToggle={toggle} />
+        ) : sending.elsewhere ? (
+          <div className="flex flex-col items-start gap-3">
+            <p role="alert" className="note-attention p-3 text-body text-ink-900">
+              {t('takeout.elsewhere')}
+            </p>
+            <Button variant="outline" size="sm" onClick={goOn}>
+              {t('action.retry')}
+            </Button>
+          </div>
+        ) : sending.running ? (
+          <Progress sending={sending} rows={rows} uploadOf={uploadOf} />
+        ) : sending.pause ? (
+          <Paused sending={sending} rows={rows} onGoOn={goOn} onSkip={skip} />
+        ) : (
+          <Done sending={sending} rows={rows} />
+        )}
+      </div>
     </Modal>
   );
 }
