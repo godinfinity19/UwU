@@ -29,7 +29,7 @@ import { slotsFor, type ClipsSettings } from './settings';
  * branch (`StepKit`), so the two read the same rules.
  */
 
-export type StepValues = Partial<Pick<AutomationJobRow, 'step' | 'run_id' | 'burn_run_id' | 'attempts' | 'next_at' | 'last_error'>>;
+export type StepValues = Partial<Pick<AutomationJobRow, 'step' | 'run_id' | 'burn_run_id' | 'video_row_id' | 'attempts' | 'next_at' | 'last_error'>>;
 export type RunRowOf = Pick<WorkflowRunRow, 'id' | 'engine_run_id' | 'status' | 'request'>;
 
 export type StepKit = {

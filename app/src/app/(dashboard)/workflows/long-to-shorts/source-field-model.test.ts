@@ -13,6 +13,7 @@ import {
   searchFor,
   sentenceOf,
   takesFile,
+  wayOf,
   type FieldState,
   type Find,
   type SearchControl,
@@ -185,6 +186,7 @@ describe('searchFor', () => {
 });
 
 const foundState: FieldState = { kind: 'found', file, facts, video };
+const pickedState: FieldState = { kind: 'picked', video: { ...video, rowId: 'row-1', seconds: 60 } };
 const refusedState: FieldState = { kind: 'refused', failure: fail('lts.refuse.none') };
 const lookingState: FieldState = { kind: 'looking', name: 'my video.mp4' };
 
@@ -192,6 +194,7 @@ describe('what the field reports and takes', () => {
   it('is ready with a found file or the sample, and with nothing else', () => {
     expect(readyOf(foundState)).toEqual({ kind: 'file', file, facts, video });
     expect(readyOf(SAMPLE_STATE)).toEqual({ kind: 'sample' });
+    expect(readyOf(pickedState)).toBe(pickedState);
     for (const state of [IDLE, lookingState, refusedState]) expect(readyOf(state), state.kind).toBeNull();
   });
 
@@ -202,7 +205,7 @@ describe('what the field reports and takes', () => {
   });
 
   it('keeps a chosen file whatever the sample does', () => {
-    for (const state of [lookingState, foundState]) {
+    for (const state of [lookingState, foundState, pickedState]) {
       expect(afterSample(state, true)).toBe(state);
       expect(afterSample(state, false)).toBe(state);
     }
@@ -211,6 +214,14 @@ describe('what the field reports and takes', () => {
   it('takes a file by a built way only, and never by the channel way', () => {
     expect(takesFile('upload')).toBe(true);
     for (const way of ['automatic', 'cloud-folder', 'takeout'] as const) expect(takesFile(way), way).toBe(false);
+  });
+});
+
+describe('the way a held video came in by', () => {
+  it('is the channel for a picked one, the upload for anything a file brought, and none for an empty field', () => {
+    expect(wayOf(pickedState)).toBe('automatic');
+    for (const state of [lookingState, foundState, refusedState, SAMPLE_STATE]) expect(wayOf(state), state.kind).toBe('upload');
+    expect(wayOf(IDLE)).toBeNull();
   });
 });
 
@@ -223,7 +234,7 @@ describe('the sentence above the field', () => {
   });
 
   it('says what will be made of a found video or the sample', () => {
-    expect(sentenceOf({ ...base, state: foundState })).toEqual({ key: 'lts.field.ready.clips', params: { n: 5 }, failed: false });
+    for (const state of [foundState, pickedState]) expect(sentenceOf({ ...base, state })).toEqual({ key: 'lts.field.ready.clips', params: { n: 5 }, failed: false });
     expect(sentenceOf({ ...base, state: SAMPLE_STATE, made: { format: 'stories', count: 8 } })).toEqual({ key: 'lts.field.ready.stories', params: { n: 8 }, failed: false });
   });
 
@@ -242,7 +253,7 @@ describe('the sentence above the field', () => {
 
 describe('the control beside the sentence', () => {
   it('customises a found video or the sample', () => {
-    for (const state of [foundState, SAMPLE_STATE]) expect(controlOf({ state, noChannel: false, cured: false })).toBe('customise');
+    for (const state of [foundState, pickedState, SAMPLE_STATE]) expect(controlOf({ state, noChannel: false, cured: false })).toBe('customise');
     for (const state of [IDLE, lookingState, refusedState]) expect(controlOf({ state, noChannel: false, cured: false })).toBeNull();
   });
 

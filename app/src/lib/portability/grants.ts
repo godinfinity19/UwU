@@ -13,8 +13,7 @@ import { iso } from './limits';
  *
  * One row per channel of an organization (`portability_grants`, migration 0049), its tokens sealed as the publishing
  * accounts' are, and apart from them: neither is found, changed or removed through the other. The caller names the
- * organization, taken from the person's session after checking what they may do. Not here yet: nothing calls it, and
- * who may give or remove a grant is decided where the page is built.
+ * organization, taken from the person's session after checking what they may do.
  */
 
 const OF = 'an export grant';
@@ -48,6 +47,13 @@ export async function readGrant(orgId: string, channelId: string): Promise<Porta
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from('portability_grants').select('*').eq('org_id', orgId).eq('channel_id', channelId).maybeSingle();
   return error ? readFailed(OF, 'portability_grants', error) : data;
+}
+
+/** Every grant an organization holds, one per channel. */
+export async function readGrants(orgId: string): Promise<readonly PortabilityGrantRow[] | Failure> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.from('portability_grants').select('*').eq('org_id', orgId);
+  return error ? readFailed(OF, 'portability_grants', error) : (data ?? []);
 }
 
 /** A grant's tokens, opened for the call that follows. */

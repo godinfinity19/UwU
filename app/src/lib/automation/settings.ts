@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 import { SCHEDULE_WINDOW, YOUTUBE_PRIVACY } from '@/lib/publishing/options/limits';
-import { CLIPS_COUNT_MAX, CLIPS_COUNT_MIN, DEFAULT_CLIPS_COUNT } from '@/lib/templates/content-repost/options';
+import type { StartChoices } from '@/lib/templates/content-repost/engine';
+import { CLIPS_COUNT_MAX, CLIPS_COUNT_MIN, DEFAULT_CLIPS_COUNT, isClipsSeconds } from '@/lib/templates/content-repost/options';
 import { CLIPS_QUALITIES, DEFAULT_CLIPS_QUALITY } from '@/lib/templates/content-repost/quality';
 import { MAX_REQUEST_DESTINATIONS } from '@/lib/templates/content-repost/request';
 import { DEFAULT_STORY_COUNT, DEFAULT_STORY_STYLE, STORY_COUNT_MAX, STORY_COUNT_MIN, STORY_GAP, STORY_STYLES } from '@/lib/templates/content-repost/stories';
@@ -87,6 +88,8 @@ export const clipsSettingsSchema = z.strictObject({
   v: z.literal(CLIPS_SETTINGS_VERSION),
   count: z.number().int().min(CLIPS_COUNT_MIN).max(CLIPS_COUNT_MAX),
   quality: z.enum(CLIPS_QUALITIES),
+  // how long a clip lasts at least, for a job whose run is still to start; none for the service's own clips
+  seconds: z.number().int().refine(isClipsSeconds).optional(),
   hooks: z.boolean().default(true),
   destinations: z.array(z.guid()).max(MAX_REQUEST_DESTINATIONS),
   youtubePrivacy: z.enum(YOUTUBE_PRIVACY),
@@ -131,6 +134,16 @@ export type JobPlan = z.infer<typeof jobPlanSchema>;
 export function readJobPlan(stored: unknown): JobPlan | null {
   const parsed = jobPlanSchema.safeParse(stored);
   return parsed.success ? parsed.data : null;
+}
+
+/** What a plan's run is told as it starts, and the accounts it is meant for. */
+export function startOf(plan: JobPlan): { readonly choices: StartChoices; readonly destinations: readonly string[] } {
+  if (plan.format === 'stories') {
+    const { style, quality, count, destinations } = plan.stories;
+    return { choices: { format: 'stories', style, quality, count }, destinations };
+  }
+  const { quality, count, seconds, destinations } = plan.clips;
+  return { choices: { format: 'clips', quality, count, ...(seconds !== undefined ? { seconds } : {}) }, destinations };
 }
 
 /**

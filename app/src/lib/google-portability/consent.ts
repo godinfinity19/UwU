@@ -14,7 +14,7 @@ import { GOOGLE_AUTHORIZE_URL, GOOGLE_TOKEN_URL, googleErrorOf, revokeGoogleToke
  * 2026-12-24). The scope travels with no other and the request never carries `include_granted_scopes`, which Google
  * refuses here, so this is the only consent address of ours that may name it (`consent-scope.test.ts`). The person
  * chooses on Google's screen how long the grant lasts, and every exchange and renewal says how long is left of it.
- * Not here yet: no page opens the dialog, no callback takes the code, and no token is kept.
+ * Who opens the dialog and keeps the tokens is `lib/google-way/consent.ts`.
  */
 
 const PORTABILITY_SCOPE = 'https://www.googleapis.com/auth/dataportability.youtube.public_videos';

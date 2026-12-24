@@ -122,9 +122,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ run
 
   const reached = await openRun((await params).run)
   if (typeof reached === 'number') return answer(reached)
-  // no upload where the server holds the video already, and none of another size than the file the run was started on
-  const { ready, file } = reached.request
-  if (ready || (file && stretch.total !== file.sizeBytes)) return answer(400)
+  // no upload where the server holds the video already or Google hands it over, and none of another size than the file
+  // the run was started on
+  const { ready, fromGoogle, file } = reached.request
+  if (ready || fromGoogle || (file && stretch.total !== file.sizeBytes)) return answer(400)
   const bytes = await readCappedBytes(request, STRETCH_MAX_BYTES)
   if (!bytes || bytes.byteLength !== Number(length)) return answer(400)
 

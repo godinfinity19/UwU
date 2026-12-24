@@ -145,6 +145,16 @@ describe('the one field', () => {
     expect(markup({ sample: { ...SAMPLE, picture: '/brand/sample.webp' } })).toContain('src="/brand/sample.webp"');
   });
 
+  it('holds a video picked from the channel: its title, its length, where it is from, ready', () => {
+    const picked: FieldState = { kind: 'picked', video: { rowId: 'row-1', videoId: 'abc123def45', accountId: 'account-1', title: 'A day by the sea', picture: null, seconds: 2776 } };
+    for (const locale of LOCALES) {
+      const html = render(<SourceField {...PROPS} inside initial={picked} />, locale);
+      for (const words of ['A day by the sea', '46:16', MESSAGES[locale]['lts.field.picked'], MESSAGES[locale]['lts.field.removePicked']]) expect(html).toContain(words);
+      expect(html).not.toContain(MESSAGES[locale]['lts.field.found']);
+      expect(html).toContain('data-way-face="automatic"');
+    }
+  });
+
   it('waits to be pressed while a start is under way', () => {
     const button = processButton(markup({ initial: FOUND, busy: true }));
 

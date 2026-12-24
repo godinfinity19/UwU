@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
 
@@ -104,5 +104,38 @@ describe('leavingWithConnection', () => {
   it('counts only what waits on the connection’s own runs', async () => {
     expect(await leavingWithConnection(ORG, CONNECTION)).toEqual({ cancelled: 3, atPlatform: 1 });
     expect(await leavingWithConnection(ORG, OTHER_CONNECTION)).toEqual({ cancelled: 1, atPlatform: 1 });
+  });
+});
+
+describe('a channel Google also hands the videos of over (ADR-215)', () => {
+  const CHANNEL = `UC${'a'.repeat(22)}`;
+  const YOUTUBE = 'a0000000-0000-4000-8000-000000000003';
+  const grant = (overrides: Row = {}): Row => ({ org_id: ORG, channel_id: CHANNEL, grant_ends_at: null, ...overrides });
+
+  beforeEach(() => {
+    vi.stubEnv('DOOR_TRIALS', `automatic:${ORG}`);
+    state.db.tables.publishing_accounts?.push({ id: YOUTUBE, org_id: ORG, platform: 'youtube', external_id: CHANNEL });
+    state.db.tables.portability_grants = [grant()];
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('is told that Google may end that with the connection', async () => {
+    expect(await leavingWithAccount(ORG, YOUTUBE)).toEqual({ cancelled: 0, atPlatform: 0, endsExport: true });
+    expect(await leavingWithAccount(ORG, PAGE)).not.toHaveProperty('endsExport');
+  });
+
+  it.each([
+    ['another workspace gave it', () => (state.db.tables.portability_grants = [grant({ org_id: OTHER_ORG })])],
+    ['it has ended already', () => (state.db.tables.portability_grants = [grant({ grant_ends_at: '2026-01-01T00:00:00.000Z' })])],
+    ['it could not be read', () => (state.db.failures = { portability_grants: { code: '42P01', message: 'no such table' } })],
+  ])('is told nothing of it when %s', async (_why, arrange) => {
+    arrange();
+    expect(await leavingWithAccount(ORG, YOUTUBE)).toEqual({ cancelled: 0, atPlatform: 0 });
+  });
+
+  it('reads nothing of it while the way is shut', async () => {
+    vi.stubEnv('DOOR_TRIALS', '');
+    expect(await leavingWithAccount(ORG, YOUTUBE)).toEqual({ cancelled: 0, atPlatform: 0 });
+    expect(state.db.queries.map((query) => query.table)).not.toContain('portability_grants');
   });
 });
