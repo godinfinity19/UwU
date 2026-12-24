@@ -2740,7 +2740,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - **patching the elements after loading:** React does not know of it, and the next change undoes it;
   - **another Next.js version:** the owner's decision, and the fault is in the React it carries.
 - Consequences: each server-drawn component that uses it draws once more right after loading; layout shifts measured the
-  same with and without it. React's own disagreement still happens (10 loads in 30) and no longer breaks a link. The
+  same with and without it. React's own disagreement still happens (10 loads in 30) and no longer breaks a link. Another
+  fault of the same React draws a page twice when a script comes late (`W-309`, mended by React in react/react#35494). The
   page check reads a private field of React, so an upgrade that renames it would make the check silent: look at it then.
 
 ## ADR-218: A Takeout archive is opened on the person's computer, and a tick is their word
