@@ -17,7 +17,7 @@ const REVIEW: Review = {
   silent: false,
 }
 const en = platformCopy('en').review
-const only = (review: Review, locale: 'en' | 'ar' = 'en') => reviewViews(platformCopy(locale).review, locale, [review])[0]
+const only = (review: Review, locale: 'en' | 'ar' = 'en') => reviewViews(platformCopy(locale), locale, [review])[0]
 
 describe('a waiting handover in words', () => {
   it('says whose server it is, since when it waits, and which post to look for where', () => {

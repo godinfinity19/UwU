@@ -64,12 +64,28 @@ export function ToolAnswer({ answer }: { answer: PlatformAnswer }): JSX.Element 
   )
 }
 
-/** A tool's button, saying it is at work while its form is sent. */
-export function ToolSubmit({ idle, busy, ref }: { idle: string; busy: string; ref?: Ref<HTMLButtonElement> }): JSX.Element {
-  const { pending } = useFormStatus()
+/**
+ * A tool's button, saying it is at work while its form is sent. In a form with more than one, each says what it stands
+ * for (`name`, `value`), and only the one that was pressed is at work.
+ */
+export function ToolSubmit({
+  idle,
+  busy,
+  name,
+  value,
+  ref,
+}: {
+  idle: string
+  busy: string
+  name?: string
+  value?: string
+  ref?: Ref<HTMLButtonElement>
+}): JSX.Element {
+  const { pending, data } = useFormStatus()
+  const isPressed = pending && (name === undefined || data?.get(name) === value)
   return (
-    <Button ref={ref} type="submit" variant="outline" disabled={pending}>
-      {pending ? busy : idle}
+    <Button ref={ref} type="submit" variant="outline" disabled={pending} name={name} value={value}>
+      {isPressed ? busy : idle}
     </Button>
   )
 }

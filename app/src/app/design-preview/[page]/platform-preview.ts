@@ -2,8 +2,10 @@ import 'server-only';
 
 import { planView, type ErasurePlanView } from '@/app/(dashboard)/platform/erasure-plan';
 import { reviewViews, type ReviewView } from '@/app/(dashboard)/platform/review-view';
+import { stopViews, type StopView } from '@/app/(dashboard)/platform/stop-view';
 import type { Locale } from '@/lib/i18n';
 import type { Review } from '@/lib/ops/review';
+import type { Stop } from '@/lib/ops/stops';
 import type { ErasurePlan } from '@/lib/org/erasure';
 import { platformCopy } from '@/lib/platform/copy';
 
@@ -48,6 +50,26 @@ const REVIEWS: readonly Review[] = [
   },
 ];
 
+/** Two servers whose return stopped: a rebuild that did not come up, and a reinstall nobody answered for. */
+const STOPS: readonly Stop[] = [
+  {
+    serverId: 'b3333333-3333-4333-8333-333333333333',
+    orgId: '11111111-1111-4111-8111-111111111111',
+    revision: 9,
+    organization: 'Nora Shop',
+    step: 'rebuilding',
+    since: '2026-10-23T05:30:00.000Z',
+  },
+  {
+    serverId: 'b4444444-4444-4444-8444-444444444444',
+    orgId: '22222222-2222-4222-8222-222222222222',
+    revision: 7,
+    organization: 'Partners',
+    step: 'reinstall',
+    since: '2026-10-23T06:15:00.000Z',
+  },
+];
+
 /** The administrator the preview stands for, who is not the account above. */
 const ADMIN = 'f0000000-0000-4000-8000-000000000001';
 
@@ -58,5 +80,10 @@ export function previewErasure(locale: Locale): ErasurePlanView {
 
 /** The review card's handovers, in the preview's language, through the words the page itself uses. */
 export function previewReviews(locale: Locale): readonly ReviewView[] {
-  return reviewViews(platformCopy(locale).review, locale, REVIEWS);
+  return reviewViews(platformCopy(locale), locale, REVIEWS);
+}
+
+/** The stopped servers' card, the same way. */
+export function previewStops(locale: Locale): readonly StopView[] {
+  return stopViews(platformCopy(locale), locale, STOPS);
 }

@@ -5383,3 +5383,43 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - `0050` runs before a Rust Ops that reads it, as `0048` did; its header holds its Undo.
   - Only a fake provider and a simulated host have been through it: 1,200 returns in the simulation, with hosts that boot
     in time, late or never.
+
+## ADR-221: a person's move of a server is made through that person's own database door, never asked of Rust Ops
+
+- Date: 2026-12-24. Status: accepted, built, running nowhere. Migration `0051` is applied nowhere and waits on the
+  owner's word (`OWNER_TASKS` د-٦٦). It covers `W-220` (١), `W-276` and `W-312`, and replaces the plan written in `W-220`
+  since ADR-182: a box of asks that Rust Ops reads and acts on.
+- Context: of the arrows of a server's authority, four are its owner's alone (a handover asked, a handover or a return
+  called off, a return approved, management resumed), and going on from a step that failed is an operator's. Nobody had
+  a way to make any of them, and `ops_move`, which Rust Ops holds, would have made all five.
+- Decision:
+  1. **The database reads who asks.** `ops_ask` is called with the owner's own session, so `auth.uid()` and the
+     membership are Postgres' to check, not a caller's to say. It makes the move in that one call, under the same lock,
+     diagram, report and open-command checks as every other (`ops_move_by`), and keeps who asked beside the move
+     (`asked_by`).
+  2. **Whatever begins something needs a sign-in of the last ten minutes**, read from the session's own `amr` claim: a
+     session kept alive renews none of it. Calling something off needs only the owner.
+  3. **An operator's two words go through the server, under a platform administrator's name:** `ops_resume` sends a
+     failed setup, rebuild or check on and gives the token its new host waits by one more day; `ops_reinstall_found`
+     settles a reinstall whose provider never answered as taken or not taken (`found_by`), and nothing else.
+  4. **Rust Ops loses all five.** `ops_move` refuses them, and `authority.rs` says whose move each arrow is
+     (`moves.txt`, fifth column, read by both suites).
+  5. **A host that comes after its token's day is told `later` while its server still waits for it**, not `expired`, so
+     a person's word can still let it in.
+  6. **The operator's card is on `/platform`** (`lib/ops/stops.ts`), beside the review of ADR-201 and built from the same
+     parts; it is empty and hidden while `OPS_START_FENCE` is off.
+  7. **`ops_ask` is granted to nobody.** Its grant, in a migration of its own, is the switch. It opens with the owner's
+     page, once that page is approved and the export has its price (the owner's word of 2026-12-21).
+- Rejected:
+  - **The box of asks:** an ask waits, so a move or a wipe can overtake it, and it then needs a life, a way to lapse,
+    words for each of those, and a lane of Rust Ops that reads it. The direct call has none of these states.
+  - **`ops_move` granted to the server for the owner:** any key of the Worker could then hand a server over with no
+    owner and no sign-in (`W-220` warned of exactly this).
+  - **A product module for `ops_ask` today:** nothing would call it. It is written with the page.
+  - **A card line for a setup that failed:** nothing reports `setup_failed` yet; the line comes with what does.
+- Consequences:
+  - `0051` replaces the bodies of `ops_move`, `ops_agent_enroll` and `ops_agents_unclaimed`; its header holds its Undo.
+    `ops_move` is now one line over `ops_move_by`, so the owner's checks after `0041` and `0042` follow it there.
+  - A Rust Ops older than this one never made the five moves, so either may run first.
+  - What an operator says is believed: a mistaken "It was reinstalled" leaves a server waiting for a host that will not
+    come (`W-313`).

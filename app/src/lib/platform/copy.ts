@@ -2,6 +2,7 @@ import 'server-only'
 
 import { plural, type Locale } from '@/lib/i18n'
 import { interpolate, type Params } from '@/lib/messages'
+import type { StopStep } from '@/lib/ops/stops'
 import type { Connected, ErasureStep, ErasureStop, NoPlan } from '@/lib/org/erasure'
 import type { ErasureFate } from '@/types/db'
 
@@ -68,11 +69,11 @@ export type PlatformCopy = {
     /** a request that never answered: a plan changes nothing, an erasure may have run in part */
     unanswered: { plan: string; erase: string }
   }
+  /** what the cards of servers that wait for a person say alike */
+  waiting: { unnamed: string; since: string; failed: string; unreadable: string }
   review: ToolCopy & {
     none: string
     unread: string
-    unnamed: string
-    since: string
     /** above the posts to look for, and one of them */
     lead: string
     post: string
@@ -82,8 +83,22 @@ export type PlatformCopy = {
     silent: string
     done: string
     moved: string
-    failed: string
-    unreadable: string
+    unanswered: string
+  }
+  stops: Omit<ToolCopy, 'submit'> & {
+    none: string
+    unread: string
+    /** when an unanswered reinstall was sent */
+    sent: string
+    /** what stopped the server, and where to look */
+    look: Record<StopStep, string>
+    /** the buttons: a failed step's one, and what the person found of a reinstall */
+    goOn: string
+    taken: string
+    notTaken: string
+    /** what each word did once it was written down */
+    heard: { step: string; taken: string; notTaken: string }
+    late: string
     unanswered: string
   }
 }
@@ -177,6 +192,12 @@ const en: PlatformCopy = {
     },
     job: 'In the log, this run is {job}.',
   },
+  waiting: {
+    unnamed: 'An organization without a name',
+    since: 'Waiting since {when}.',
+    failed: 'It could not be saved, and nothing changed. Try again in a minute.',
+    unreadable: 'What was sent could not be read, and nothing changed. Reload the page and try again.',
+  },
   review: {
     eyebrow: 'Handovers',
     title: 'Posts nobody knows the end of',
@@ -185,17 +206,37 @@ const en: PlatformCopy = {
     working: 'Saving…',
     none: 'No handover is waiting.',
     unread: 'The waiting handovers could not be read. Reload the page to try again.',
-    unnamed: 'An organization without a name',
-    since: 'Waiting since {when}.',
     lead: 'Look for these posts on the platform:',
     post: '{platform}, {account}: clip {clip}, sent {when}',
     unmatched: 'No record says which post it was. Look at the organization’s accounts for the last posts before {when}.',
     silent: 'The server’s engine did not say within six hours that it had finished. Check that it is running: while it stays silent, the handover comes back here.',
     done: 'Saved. The server is checked again within a few minutes. If nothing is left unknown the handover goes on, and if something is it comes back here.',
     moved: 'This handover changed after the page opened. Reload the page to see what it waits for.',
-    failed: 'It could not be saved, and nothing changed. Try again in a minute.',
-    unreadable: 'What was sent could not be read, and nothing changed. Reload the page and try again.',
     unanswered: 'No answer came back, so it may have been saved. Press the button again: saying it twice changes nothing.',
+  },
+  stops: {
+    eyebrow: 'Handovers',
+    title: 'Servers that stopped on the way back',
+    body: 'A server its owner gives back is wiped and rebuilt. It waits here when the rebuild did not finish, or when no answer said whether it began. Look at the server in the provider’s account, then say what you found.',
+    working: 'Saving…',
+    none: 'No server is stopped.',
+    unread: 'The stopped servers could not be read. Reload the page to try again.',
+    sent: 'The reinstall was sent {when}.',
+    look: {
+      rebuilding: 'The provider took the reinstall, and the server did not come up within three hours. Check that it runs, and start it if it is off.',
+      verifying: 'The new system came up once and was not heard from again within three hours. Check that the server runs and reaches the internet, and restart it if it does not.',
+      reinstall: 'No answer said whether the provider took the reinstall, and its record does not show it. Look for a reinstall in the server’s history there. If there is none, it is sent again and wipes the server, as its owner approved.',
+    },
+    goOn: 'I looked, continue',
+    taken: 'It was reinstalled',
+    notTaken: 'It was not reinstalled',
+    heard: {
+      step: 'Saved. The rebuild goes on, and if it stops again the server comes back here.',
+      taken: 'Saved. The rebuilt server is checked within a few minutes.',
+      notTaken: 'Saved. The reinstall is sent again within a few minutes.',
+    },
+    late: 'This server moved on after the page opened. Reload the page to see where it stands.',
+    unanswered: 'No answer came back, so it may have been saved. Reload the page to see where the server stands.',
   },
 }
 
@@ -292,6 +333,12 @@ const ar: PlatformCopy = {
     },
     job: 'رقم هذه العملية في السجل: {job}.',
   },
+  waiting: {
+    unnamed: 'مؤسسة بلا اسم',
+    since: 'ينتظر منذ {when}.',
+    failed: 'تعذّر الحفظ ولم يتغيّر شيء. حاول مرة أخرى بعد دقيقة.',
+    unreadable: 'تعذّرت قراءة ما أُرسل ولم يتغيّر شيء. أعِد تحميل الصفحة وحاول مرة أخرى.',
+  },
   review: {
     eyebrow: 'التسليم',
     title: 'منشورات لا يُعرف كيف انتهت',
@@ -300,17 +347,37 @@ const ar: PlatformCopy = {
     working: 'جارٍ الحفظ…',
     none: 'لا تسليم ينتظر.',
     unread: 'تعذّرت قراءة عمليات التسليم المنتظرة. أعِد تحميل الصفحة وحاول مرة أخرى.',
-    unnamed: 'مؤسسة بلا اسم',
-    since: 'ينتظر منذ {when}.',
     lead: 'ابحث عن هذه المنشورات على المنصّة:',
     post: '{platform}، {account}: المقطع {clip}، أُرسل {when}',
     unmatched: 'لا سجل يقول أي منشور هو. انظر في حسابات المؤسسة إلى آخر المنشورات قبل {when}.',
     silent: 'لم يقل محرّك الخادم خلال ست ساعات إنه أنهى عمله. تأكّد من أنه يعمل، فما دام صامتًا يعود التسليم إلى هنا.',
     done: 'حُفظ. يُفحص الخادم مرة أخرى خلال دقائق، فيكمل التسليم إن لم يبقَ شيء غير معروف، ويعود إلى هنا إن بقي.',
     moved: 'تغيّر هذا التسليم بعد فتح الصفحة. أعِد تحميل الصفحة لترى ما ينتظره.',
-    failed: 'تعذّر الحفظ ولم يتغيّر شيء. حاول مرة أخرى بعد دقيقة.',
-    unreadable: 'تعذّرت قراءة ما أُرسل ولم يتغيّر شيء. أعِد تحميل الصفحة وحاول مرة أخرى.',
     unanswered: 'لم يصل ردّ، فربما حُفظ. اضغط الزر مرة أخرى: تكراره لا يغيّر شيئًا.',
+  },
+  stops: {
+    eyebrow: 'التسليم',
+    title: 'خوادم توقّفت في طريق عودتها',
+    body: 'الخادم الذي يعيده مالكه يُمسح ويُبنى من جديد. ينتظر هنا إذا لم يكتمل بناؤه، أو إذا لم يصل ردّ يقول هل بدأ. انظر إلى الخادم في حساب المزوّد، ثم قل ما وجدته.',
+    working: 'جارٍ الحفظ…',
+    none: 'لا خادم متوقّف.',
+    unread: 'تعذّرت قراءة الخوادم المتوقّفة. أعِد تحميل الصفحة وحاول مرة أخرى.',
+    sent: 'أُرسلت إعادة التثبيت {when}.',
+    look: {
+      rebuilding: 'قبل المزوّد إعادة التثبيت، ولم يقم الخادم خلال ثلاث ساعات. تأكّد من أنه يعمل، وشغّله إن كان متوقفًا.',
+      verifying: 'قام النظام الجديد مرة، ثم لم يُسمع منه خلال ثلاث ساعات. تأكّد من أن الخادم يعمل ويصل إلى الإنترنت، وأعِد تشغيله إن لم يكن كذلك.',
+      reinstall: 'لم يصل ردّ يقول هل قبل المزوّد إعادة التثبيت، وسجلّه لا يُظهرها. ابحث عنها في تاريخ الخادم هناك. إن لم تجدها أُرسلت مرة أخرى ومُسح الخادم، كما وافق مالكه.',
+    },
+    goOn: 'نظرتُ، أكمِل',
+    taken: 'أُعيد تثبيته',
+    notTaken: 'لم يُعَد تثبيته',
+    heard: {
+      step: 'حُفظ. يكمل البناء، وإن توقّف مرة أخرى عاد الخادم إلى هنا.',
+      taken: 'حُفظ. يُفحص الخادم الجديد خلال دقائق.',
+      notTaken: 'حُفظ. تُرسل إعادة التثبيت مرة أخرى خلال دقائق.',
+    },
+    late: 'انتقل هذا الخادم إلى خطوة أخرى بعد فتح الصفحة. أعِد تحميل الصفحة لترى أين وصل.',
+    unanswered: 'لم يصل ردّ، فربما حُفظ. أعِد تحميل الصفحة لترى أين وصل الخادم.',
   },
 }
 

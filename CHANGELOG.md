@@ -30,6 +30,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   journal remembers that the system the reinstall installed brought its token, the provider says it runs one server that
   nothing ends, and the server is verified; once its new host is let in, it is restored, paused until its owner resumes
   it. Three hours without a sign send it to a person, and it is never wiped again on a guess.
+- **The moves of a server that belong to a person are made by that person** (ADR-221, `0051`; `W-220` (١) → `CL-297`,
+  `W-276` → `CL-298`, `W-312` → `CL-299`; applied nowhere). An owner asks for a handover, calls one off, approves a
+  return or resumes management through their own session (`ops_ask`, granted to nobody yet), and Rust Ops can make none
+  of them. `/platform` has a card for a server that stopped on its way back, in both languages: the operator looks at
+  the provider and says what they found. Hidden while handovers are off.
+
+### Changed
+- **The owner's checks after `0041` and `0042` follow the move to where its body lives since `0051`** (`ME-344`).
 
 ### Fixed
 - **An account's erasure ends the consents to export its videos from Google** (`W-310` → `CL-295`, ADR-195 and ADR-196

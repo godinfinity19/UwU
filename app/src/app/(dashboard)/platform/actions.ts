@@ -10,6 +10,7 @@ import type { Locale } from '@/lib/i18n'
 import { readLocale } from '@/lib/locale-server'
 import { reportServerTrouble } from '@/lib/observability/server'
 import { endReview, STARTS_MAX } from '@/lib/ops/review'
+import { tellStop, type StopWord } from '@/lib/ops/stops'
 import { eraseAccount, planErasure, type Erasure } from '@/lib/org/erasure'
 import { isPlatformAdmin } from '@/lib/platform/admins'
 import { platformCopy, say, sayCount, type PlatformCopy } from '@/lib/platform/copy'
@@ -173,13 +174,19 @@ function erasureAnswer(words: PlatformCopy['erasure'], erasure: Erasure): Platfo
   }
 }
 
-/** What a review's form sends back: the review the administrator was shown. */
-const ReviewedForm = z.object({
+/** What every form about a waiting server sends back: the server as the administrator was shown it. */
+const shownServer = {
   serverId: z.guid(),
   orgId: z.guid(),
   revision: z.string().regex(/^\d{1,15}$/).transform(Number),
-  starts: z.array(z.guid()).max(STARTS_MAX),
+}
+const serverIn = (form: FormData): Record<keyof typeof shownServer, unknown> => ({
+  serverId: form.get('server'),
+  orgId: form.get('org'),
+  revision: form.get('revision'),
 })
+
+const ReviewedForm = z.object({ ...shownServer, starts: z.array(z.guid()).max(STARTS_MAX) })
 
 /**
  * End the review of a drain (ADR-201): the administrator looked at the posts nobody knows the end of, and the handover
@@ -189,16 +196,41 @@ const ReviewedForm = z.object({
 export async function endReviewAction(_prev: PlatformState, formData: FormData): Promise<PlatformAnswer> {
   const gated = await gate()
   if (gated.refusal) return gated.refusal
-  const words = gated.copy.review
+  const { waiting, review: words } = gated.copy
 
-  const shown = ReviewedForm.safeParse({
-    serverId: formData.get('server'),
-    orgId: formData.get('org'),
-    revision: formData.get('revision'),
-    starts: formData.getAll('start'),
-  })
-  if (!shown.success) return { ok: false, text: words.unreadable }
+  const shown = ReviewedForm.safeParse({ ...serverIn(formData), starts: formData.getAll('start') })
+  if (!shown.success) return { ok: false, text: waiting.unreadable }
   const end = await endReview({ ...shown.data, by: gated.admin })
-  if (end === null) return { ok: false, text: words.failed }
+  if (end === null) return { ok: false, text: waiting.failed }
   return end === 'written' ? { ok: true, text: words.done } : { ok: false, text: words.moved }
+}
+
+const StopForm = z.discriminatedUnion('step', [
+  z.object({ ...shownServer, step: z.enum(['rebuilding', 'verifying']) }),
+  z.object({ ...shownServer, step: z.literal('reinstall'), found: z.enum(['taken', 'not-taken']) }),
+])
+
+/**
+ * Say what the administrator found of a server whose return stopped (ADR-221): a failed step goes on, and of a
+ * reinstall nobody answered for the button pressed says whether the provider took it. As with a review, the form
+ * carries the server as it was shown, and the name is the session's.
+ */
+export async function tellStopAction(_prev: PlatformState, formData: FormData): Promise<PlatformAnswer> {
+  const gated = await gate()
+  if (gated.refusal) return gated.refusal
+  const { waiting, stops: words } = gated.copy
+
+  const sent = StopForm.safeParse({ ...serverIn(formData), step: formData.get('step'), found: formData.get('found') })
+  if (!sent.success) return { ok: false, text: waiting.unreadable }
+  const word = stopWord(sent.data, gated.admin)
+  const heard = await tellStop(word)
+  if (heard === null) return { ok: false, text: waiting.failed }
+  if (heard === 'late') return { ok: false, text: words.late }
+  return { ok: true, text: word.step !== 'reinstall' ? words.heard.step : word.taken ? words.heard.taken : words.heard.notTaken }
+}
+
+function stopWord(sent: z.infer<typeof StopForm>, by: string): StopWord {
+  const { serverId, orgId, revision } = sent
+  const server = { serverId, orgId, revision, by }
+  return sent.step === 'reinstall' ? { ...server, step: sent.step, taken: sent.found === 'taken' } : { ...server, step: sent.step }
 }

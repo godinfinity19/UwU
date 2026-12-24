@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
   plan: vi.fn(),
   erase: vi.fn(),
   endReview: vi.fn(),
+  tellStop: vi.fn(),
   told: [] as unknown[][],
 }))
 
@@ -32,6 +33,7 @@ vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () =
 vi.mock('@/lib/locale-server', () => ({ readLocale: async () => state.locale }))
 vi.mock('@/lib/crypto/rotate', () => ({ rotateEncryptedColumns: state.rotate }))
 vi.mock('@/lib/ops/review', () => ({ endReview: state.endReview, STARTS_MAX: 500 }))
+vi.mock('@/lib/ops/stops', () => ({ tellStop: state.tellStop }))
 vi.mock('@/lib/org/erasure', () => ({ planErasure: state.plan, eraseAccount: state.erase }))
 vi.mock('@/lib/contabo/adapter', () => ({
   contaboHosting: (credentials: unknown) => {
@@ -40,7 +42,7 @@ vi.mock('@/lib/contabo/adapter', () => ({
   },
 }))
 
-const { checkHostingProviderAction, endReviewAction, eraseAccountAction, planAccountErasureAction, rotateEncryptionKeyAction } = await import('./actions')
+const { checkHostingProviderAction, endReviewAction, eraseAccountAction, planAccountErasureAction, rotateEncryptionKeyAction, tellStopAction } = await import('./actions')
 const press = () => rotateEncryptionKeyAction(null, new FormData())
 const check = () => checkHostingProviderAction(null, new FormData())
 
@@ -438,5 +440,62 @@ describe('endReviewAction', () => {
       expect(await endReviewAction(null, unread)).toMatchObject({ ok: false, text: expect.stringMatching(/could not be read/) })
     }
     expect(state.endReview).not.toHaveBeenCalled()
+  })
+})
+
+describe('tellStopAction', () => {
+  const SERVER = '6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f11'
+  const ORG = '11111111-1111-4111-8111-111111111111'
+  const form = (over: Record<string, string> = {}): FormData => {
+    const sent = new FormData()
+    for (const [name, value] of Object.entries({ server: SERVER, org: ORG, revision: '9', step: 'rebuilding', ...over })) sent.set(name, value)
+    return sent
+  }
+  const shown = { serverId: SERVER, orgId: ORG, revision: 9, by: ADMIN_ID }
+  beforeEach(() => {
+    state.tellStop.mockReset()
+    state.tellStop.mockResolvedValue('heard')
+  })
+
+  it('refuses an organization’s owner and a stranger, and sends nothing on', async () => {
+    state.db.user = { id: OWNER_OF_AN_ORG }
+    expect(await tellStopAction(null, form())).toEqual(NOT_ADMIN)
+    state.db.user = null
+    expect(await tellStopAction(null, form())).toEqual(SIGN_IN)
+    expect(state.tellStop).not.toHaveBeenCalled()
+  })
+
+  it('sends a failed step on, in the name of the administrator who is signed in and nobody else', async () => {
+    state.db.user = { id: ADMIN_ID }
+    expect(await tellStopAction(null, form({ by: OWNER_OF_AN_ORG }))).toMatchObject({ ok: true, text: expect.stringMatching(/comes back here/) })
+    await tellStopAction(null, form({ step: 'verifying' }))
+    expect(state.tellStop.mock.calls).toEqual([[{ ...shown, step: 'rebuilding' }], [{ ...shown, step: 'verifying' }]])
+  })
+
+  it('says what became of a reinstall as the button pressed says it, and what follows', async () => {
+    state.db.user = { id: ADMIN_ID }
+    expect(await tellStopAction(null, form({ step: 'reinstall', found: 'taken' }))).toMatchObject({ ok: true, text: expect.stringMatching(/checked/) })
+    expect(await tellStopAction(null, form({ step: 'reinstall', found: 'not-taken' }))).toMatchObject({ ok: true, text: expect.stringMatching(/sent again/) })
+    expect(state.tellStop.mock.calls.map(([word]) => word)).toEqual([
+      { ...shown, step: 'reinstall', taken: true },
+      { ...shown, step: 'reinstall', taken: false },
+    ])
+  })
+
+  it('says so when the server moved on, or when nothing was written down', async () => {
+    state.db.user = { id: ADMIN_ID }
+    state.tellStop.mockResolvedValue('late')
+    expect(await tellStopAction(null, form())).toMatchObject({ ok: false, text: expect.stringMatching(/moved on after the page opened/) })
+    state.tellStop.mockResolvedValue(null)
+    expect(await tellStopAction(null, form())).toMatchObject({ ok: false, text: expect.stringMatching(/could not be saved/) })
+  })
+
+  it('takes no form it cannot read, a reinstall nobody said anything of included', async () => {
+    state.db.user = { id: ADMIN_ID }
+    const unread: Record<string, string>[] = [{ server: 'all' }, { org: '' }, { revision: '-1' }, { step: 'draining' }, { step: 'reinstall' }, { step: 'reinstall', found: 'perhaps' }]
+    for (const over of unread) {
+      expect(await tellStopAction(null, form(over)), JSON.stringify(over)).toMatchObject({ ok: false, text: expect.stringMatching(/could not be read/) })
+    }
+    expect(state.tellStop).not.toHaveBeenCalled()
   })
 })

@@ -7,29 +7,36 @@ import { checkHostingProviderAction, rotateEncryptionKeyAction } from './actions
 import type { ErasurePlanView } from './erasure-plan'
 import { ErasureTool, type ErasureWords } from './erasure-tool'
 import { PlatformTool, type ToolWords } from './platform-tool'
-import { ReviewTool, type ReviewsShown, type ReviewWords } from './review-tool'
+import { ReviewTool, type ReviewWords } from './review-tool'
+import type { ReviewView } from './review-view'
+import { StopTool, type StopWords } from './stop-tool'
+import type { StopView } from './stop-view'
+import type { Shown } from './waiting-card'
 
 /**
  * The platform page's body, given its words. A server component, so the words
  * reach the browser only inside this page's own answer, for the person who was
- * let in. The handovers that wait stand first, since they wait for the reader;
- * without any to show (`null`) their card is not there. The design preview
+ * let in. The servers that wait stand first, since they wait for the reader;
+ * while none is handed over at all (`null`) their cards are not there. The design preview
  * renders it on its fixture as well, with a plan of an account's erasure
  * already read (`erasure`).
  */
 export function PlatformView({
   copy,
   reviews = null,
+  stops = null,
   erasure = null,
 }: {
   copy: PlatformCopy
-  reviews?: ReviewsShown | null
+  reviews?: Shown<ReviewView> | null
+  stops?: Shown<StopView> | null
   erasure?: ErasurePlanView | null
 }): JSX.Element {
   return (
     <>
       <PageHeader title={copy.title} lede={copy.lede} />
       {reviews ? <ReviewTool words={reviewWords(copy.review)} reviews={reviews} /> : null}
+      {stops ? <StopTool words={stopWords(copy.stops)} stops={stops} /> : null}
       <PlatformTool words={wordsOf(copy.rotate)} action={rotateEncryptionKeyAction} />
       <PlatformTool words={wordsOf(copy.hosting)} action={checkHostingProviderAction} />
       <ErasureTool words={erasureWords(copy.erasure)} initial={erasure ? { kind: 'plan', view: erasure } : null} />
@@ -47,6 +54,12 @@ function erasureWords(tool: PlatformCopy['erasure']): ErasureWords {
 function reviewWords(tool: PlatformCopy['review']): ReviewWords {
   const { eyebrow, title, body, lead, submit, working, none, unanswered } = tool
   return { eyebrow, title, body, lead, submit, working, none, unanswered }
+}
+
+/** The stopped servers' own words; what stopped each arrives with it. */
+function stopWords(tool: PlatformCopy['stops']): StopWords {
+  const { eyebrow, title, body, working, none, goOn, taken, notTaken, unanswered } = tool
+  return { eyebrow, title, body, working, none, goOn, taken, notTaken, unanswered }
 }
 
 /** Only what the card shows crosses to the browser; the answers stay with the actions. */

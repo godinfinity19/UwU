@@ -2,18 +2,19 @@ import type { JSX } from 'react'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 
-import { isFailure } from '@/lib/action-result'
+import { isFailure, type Failure } from '@/lib/action-result'
 import { isStartFenceOn } from '@/lib/env'
-import type { Locale } from '@/lib/i18n'
 import { readLocale } from '@/lib/locale-server'
 import { reviewsWaiting } from '@/lib/ops/review'
+import { stopsWaiting } from '@/lib/ops/stops'
 import { isPlatformAdmin } from '@/lib/platform/admins'
-import { platformCopy, type PlatformCopy } from '@/lib/platform/copy'
+import { platformCopy } from '@/lib/platform/copy'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 import { PlatformView } from './platform-view'
-import type { ReviewsShown } from './review-tool'
 import { reviewViews } from './review-view'
+import { stopViews } from './stop-view'
+import type { Shown } from './waiting-card'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'UwUMat9' }
@@ -21,7 +22,7 @@ export const metadata: Metadata = { title: 'UwUMat9' }
 /**
  * The installation's own tools (ADR-087): re-sealing stored secrets after the
  * encryption key changes, checking the server provider's credentials, erasing
- * an account, and ending the review of a handover that waits for a person.
+ * an account, and a person's word on the servers whose handover waits for one.
  * They act on every organization at once, so they are not an organization's
  * settings; a platform administrator reaches them here, and to anyone else
  * the page does not exist. The layout has already sent a signed-out visitor
@@ -37,12 +38,20 @@ export default async function PlatformPage(): Promise<JSX.Element> {
 
   const locale = await readLocale()
   const copy = platformCopy(locale)
-  return <PlatformView copy={copy} reviews={await reviewsShown(copy.review, locale)} />
+  const [reviews, stops] = await Promise.all([
+    waitingServers(reviewsWaiting, (found) => reviewViews(copy, locale, found), copy.review.unread),
+    waitingServers(stopsWaiting, (found) => stopViews(copy, locale, found), copy.stops.unread),
+  ])
+  return <PlatformView copy={copy} reviews={reviews} stops={stops} />
 }
 
-/** The handovers that wait for a person; `null` while no server is handed over at all (`OPS_START_FENCE`). */
-async function reviewsShown(words: PlatformCopy['review'], locale: Locale): Promise<ReviewsShown | null> {
+/** The servers of one card, in words; `null` while no server is handed over at all (`OPS_START_FENCE`). */
+async function waitingServers<Found, View>(
+  read: () => Promise<readonly Found[] | Failure>,
+  inWords: (found: readonly Found[]) => readonly View[],
+  unread: string,
+): Promise<Shown<View> | null> {
   if (!isStartFenceOn()) return null
-  const reviews = await reviewsWaiting()
-  return isFailure(reviews) ? { unread: words.unread } : reviewViews(words, locale, reviews)
+  const found = await read()
+  return isFailure(found) ? { unread } : inWords(found)
 }

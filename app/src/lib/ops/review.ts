@@ -11,6 +11,8 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
 import type { OpsAllocationRow, OpsStartRow, PublishingPlatform } from '@/types/db';
 
+import { organizationNames } from './organization-names';
+
 /**
  * ── The review of a drain (ADR-201): what only a person can settle of a server's handover ──
  *
@@ -59,24 +61,22 @@ export async function reviewsWaiting(): Promise<readonly Review[] | Failure> {
 
   const ids = servers.map((server) => server.server_id);
   const admin = createSupabaseAdminClient();
-  const [reports, starts, managed, organizations] = await Promise.all([
+  const [reports, starts, managed, names] = await Promise.all([
     // nosemgrep: no-admin-client-query-without-org-filter — a platform administrator's page; the servers just read, by their ids
     admin.from('ops_reports').select('server_id, revision, fact, unknown_effects').in('server_id', ids),
     // nosemgrep: no-admin-client-query-without-org-filter — a platform administrator's page; the servers just read, by their ids
     admin.from('ops_starts').select('id, server_id, kind, opened_at, expires_at, unknown_at').in('server_id', ids).order('id').limit(STARTS_MAX),
     // nosemgrep: no-admin-client-query-without-org-filter — a platform administrator's page; the servers just read, by their ids
     admin.from('managed_servers').select('id, connection_id').in('id', ids),
-    // nosemgrep: no-admin-client-query-without-org-filter — a platform administrator's page; the organisations of the servers just read
-    admin.from('organizations').select('id, name').in('id', [...new Set(servers.map((server) => server.org_id))]),
+    organizationNames(servers.map((server) => server.org_id)),
   ]);
   if (reports.error) return readFailed('ops', 'ops_reports', reports.error);
   if (starts.error) return readFailed('ops', 'ops_starts', starts.error);
   if (managed.error) return readFailed('ops', 'managed_servers', managed.error);
-  if (organizations.error) return readFailed('ops', 'organizations', organizations.error);
+  if (isFailure(names)) return names;
 
   const reportAt = new Map(reports.data.map((report) => [`${report.server_id} ${report.revision}`, report]));
   const connectionOf = new Map(managed.data.map((server) => [server.id, server.connection_id]));
-  const nameOf = new Map(organizations.data.map((organization) => [organization.id, organization.name]));
   const open = servers.filter((server) => reportAt.get(`${server.server_id} ${server.revision}`)?.fact !== 'reviewed');
 
   const reviews = await inLanes(open, LANE_WIDTH, async (server): Promise<Review | Failure> => {
@@ -90,7 +90,7 @@ export async function reviewsWaiting(): Promise<readonly Review[] | Failure> {
       serverId: server.server_id,
       orgId: server.org_id,
       revision: server.revision,
-      organization: nameOf.get(server.org_id) ?? '',
+      organization: names.get(server.org_id) ?? '',
       since: server.moved_at,
       starts: publications.map((start) => start.id),
       posts,

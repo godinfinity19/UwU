@@ -410,6 +410,8 @@ export type OpsIntentRow = {
   leased_until: string
   reserved_at: string
   settled_at: string | null
+  /** of a reinstall nobody answered for, the platform administrator who looked at the server (0051) */
+  found_by: string | null
 }
 
 /** What the hosting door's receipt says of a command (`ops_dispatch_once`, migration 0035, ADR-190). */
@@ -439,6 +441,9 @@ export type OpsStartRow = {
 export type OpsFact = 'intake_frozen' | 'drained' | 'reviewed'
 export type OpsReportVerdict = 'written' | 'starting' | 'stale' | 'unadopted'
 export type OpsReviewVerdict = Exclude<OpsReportVerdict, 'starting'>
+/** The journal's word for an operator's on a step that failed, or on a reinstall nobody answered for (migration 0051, ADR-221) */
+export type OpsResumeVerdict = 'moved' | 'stale' | 'unadopted'
+export type OpsReinstallFoundVerdict = 'written' | 'settled' | 'stale' | 'unadopted'
 /** Whether what a server's owner takes away was verified, given up in writing, or is not there yet. */
 export type OpsExport = 'verified' | 'waived' | 'missing'
 
@@ -578,6 +583,16 @@ export type Database = {
       ops_review: {
         Args: { p_server: string; p_org: string; p_seen: number; p_by: string; p_starts: string[] }
         Returns: OpsReviewVerdict
+      }
+      /** an operator who looked sends a failed step on, its host waited for a day more — see 0051 */
+      ops_resume: {
+        Args: { p_server: string; p_org: string; p_seen: number; p_by: string }
+        Returns: OpsResumeVerdict
+      }
+      /** what an operator found of a reinstall nobody answered for — see 0051 */
+      ops_reinstall_found: {
+        Args: { p_server: string; p_org: string; p_seen: number; p_by: string; p_taken: boolean }
+        Returns: OpsReinstallFoundVerdict
       }
       /** a one-use token for the next host of a server, said this once, or why there is none — see 0047 */
       ops_agent_open: {

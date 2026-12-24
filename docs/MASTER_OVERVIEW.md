@@ -103,7 +103,7 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            og-card/ (the share card's template + `npm run og:card`) · eco-factory/ (the
                            hero, ADR-086: factory/ builds it in Blender from code, render.py renders it
                            headless, encode.mjs publishes the still + loop — `npm run eco:hero`; README)
-supabase/migrations/       0001 … 0050 — 0016 is the workspace core (its migration calls them the broker tables), 0033
+supabase/migrations/       0001 … 0051 — 0016 is the workspace core (its migration calls them the broker tables), 0033
                            Rust Ops' journal (ADR-180), 0034 the record of grant events (ADR-189), 0035 the receipt of
                            each order the hosting door passes on (ADR-190), 0036 the desired state of each allocation,
                            Rust Ops' work list (ADR-191), 0037 a new organization once for each request key (ADR-194),
@@ -126,7 +126,8 @@ supabase/migrations/       0001 … 0050 — 0016 is the workspace core (its mig
                            nobody came in on named once (ADR-206), 0048 the reinstall of a server that comes back: reserved
                            once in a generation after its owner's approval, with the moves on either side of it held
                            until it is known (ADR-209), and servers indexed by their stage, 0050 a rebuilt server held
-                           until its new host was heard and then let in (ADR-220);
+                           until its new host was heard and then let in (ADR-220), 0051 the moves that are a person's
+                           made through that person's own door and refused to Rust Ops, with who asked (ADR-221);
                            checks/ holds the owner's read-only checks of a migration on production
 scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint, skill-gate) · runtime-deny (the
                            Rust lock against RustSec, licences and the two-week rule, ADR-187) · source-check (rustfmt,
