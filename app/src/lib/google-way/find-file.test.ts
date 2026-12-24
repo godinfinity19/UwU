@@ -91,6 +91,16 @@ describe('the one file of a person’s export that is a video of theirs', () => 
     expect(storage.requests).toEqual([]);
   });
 
+  it('takes no bytes answered for another range than it asked, whatever they hold', async () => {
+    const storage = store({ [FIRST]: [video('One.mp4', 300)] });
+    vi.stubGlobal('fetch', async (address: string, init: RequestInit) => {
+      const res = await storage.fetch(address, init);
+      const shifted = res.headers.get('content-range')?.replace(/bytes (\d+)-/, (_, first) => `bytes ${Number(first) + 1}-`) ?? '';
+      return new Response(res.body, { status: 206, headers: { 'content-range': shifted } });
+    });
+    expect(await findFile([FIRST], { title: 'One', sizeBytes: 300 })).toEqual({ ok: false, why: 'unreadable' });
+  });
+
   it.each([
     ['an address past its hours', () => new Response('<Error/>', { status: 403 })],
     ['a store that is down', () => new Response(null, { status: 503 })],

@@ -191,6 +191,8 @@ describe('what the page is told', () => {
   it('is of this workspace alone, holds no token and no address, and is nothing while the way is shut', async () => {
     // nor is a video an automation found a video a person picked
     jobs().push(waiting({ org_id: OTHER_ORG }), waiting({ trigger: 'loop' }));
+    // and a job of ours that names another workspace's listed video shows none of it
+    jobs().push(waiting({ video_row_id: FOREIGN_ROW }));
     state.db.tables.portability_exports = [exportOf({ state: 'complete', addresses_ciphertext: 'sealed(["https://storage.googleapis.com/x?Signature"])' })];
     const view = await read();
     expect(view.waits).toEqual([]);
@@ -230,6 +232,16 @@ describe('the consent, from the page', () => {
     expect(await stopGoogle(CHANNEL)).toMatchObject({ ok: false });
     expect(state.db.tables.portability_grants).toHaveLength(1);
     expect(google).not.toHaveBeenCalled();
+    said.mockRestore();
+  });
+
+  it('is ended here even when Google does not take the ending', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const google = standInGoogle();
+    google.answerNext(400, { error: 'invalid_token' });
+    vi.stubGlobal('fetch', google.fetch);
+    expect(await stopGoogle(CHANNEL)).toEqual({ ok: true, value: { grants: [], waits: [] } });
+    expect(state.db.tables.portability_grants).toEqual([]);
     said.mockRestore();
   });
 
