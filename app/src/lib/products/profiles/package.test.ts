@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { SOURCE } from '@/test/product-source';
+import { replacementOf, SOURCE } from '@/test/product-source';
 
 import { bytesOf, managedPackage, portablePackage, readPackage, SETUP_FILE } from './package';
 import { portableDocument } from './profile';
@@ -28,7 +28,7 @@ describe('the portable package', () => {
   });
 
   it('names a connection once, with every step that uses it', () => {
-    const [sends] = SOURCE.portable.delivery.nodes;
+    const [sends] = replacementOf(SOURCE, 'delivery').nodes;
     const document = { ...SOURCE.document, nodes: ['One', 'Two'].map((name) => ({ ...sends!, name })) };
     expect(portablePackage(SOURCE, document).files[SETUP_FILE]).toEqual({ connections: [{ type: 'key', name: 'Your key', nodes: ['One', 'Two'] }] });
   });

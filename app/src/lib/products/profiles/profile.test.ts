@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { SOURCE } from '@/test/product-source';
+import { replacementOf, SOURCE } from '@/test/product-source';
 
 import { portableDocument } from './profile';
 import type { Point, ProductSource, Replacement } from './source';
@@ -13,7 +13,7 @@ import type { Point, ProductSource, Replacement } from './source';
 
 const withChange = (point: Point, change: Partial<Replacement>): ProductSource => ({
   ...SOURCE,
-  portable: { ...SOURCE.portable, [point]: { ...SOURCE.portable[point], ...change } },
+  portable: { ...SOURCE.portable, [point]: { ...replacementOf(SOURCE, point), ...change } },
 });
 const step = (name: string, parameters: object = {}) => ({ name, type: 'work', parameters });
 const to = (node: string) => ({ main: [[{ node, type: 'main', index: 0 }]] });
@@ -44,7 +44,7 @@ describe('the portable document of a product', () => {
 describe('a replacement outside the points', () => {
   it('is refused where it takes a core step’s name, another point’s, or one twice', () => {
     for (const name of ['Work', 'Started', 'Ask the dashboard', 'Keep the receipt']) {
-      const source = withChange('delivery', { nodes: [...SOURCE.portable.delivery.nodes, step(name)] });
+      const source = withChange('delivery', { nodes: [...replacementOf(SOURCE, 'delivery').nodes, step(name)] });
       expect(portableDocument(source), name).toEqual({ ok: false, why: 'outside-points', at: name });
     }
   });
@@ -63,7 +63,7 @@ describe('a replacement outside the points', () => {
 
 describe('a document left in pieces', () => {
   it('is refused where a step is handed on to, and is gone', () => {
-    expect(portableDocument(withChange('delivery', { nodes: [], connections: {}, limits: SOURCE.portable.publisher.limits }))).toEqual({
+    expect(portableDocument(withChange('delivery', { nodes: [], connections: {}, limits: replacementOf(SOURCE, 'publisher').limits }))).toEqual({
       ok: false,
       why: 'dangling',
       at: 'Work',
@@ -77,5 +77,12 @@ describe('a document left in pieces', () => {
 
   it('is refused where a point is empty and no limit says so', () => {
     expect(portableDocument(withChange('publisher', { limits: [] }))).toEqual({ ok: false, why: 'unsaid-gap', at: 'publisher' });
+  });
+
+  it('is whole where the product never had the point, and refused where it only says so', () => {
+    const none = (point: Point): ProductSource => ({ ...SOURCE, portable: { ...SOURCE.portable, [point]: 'none' } });
+    const built = portableDocument(none('publisher'));
+    expect(built.ok && built.limits.map(({ feature }) => feature)).toEqual(['dashboard', 'managed-updates']);
+    expect(portableDocument(none('identity'))).toEqual({ ok: false, why: 'unsaid-gap', at: 'identity' });
   });
 });

@@ -1,4 +1,4 @@
-import type { ProductSource } from '@/lib/products/profiles/source'
+import type { Point, ProductSource, Replacement } from '@/lib/products/profiles/source'
 
 const to = (node: string) => ({ main: [[{ node, type: 'main', index: 0 }]] })
 const nothing = { nodes: [], connections: {} }
@@ -46,4 +46,11 @@ export const SOURCE: ProductSource = {
     types: { clock: ['at'], set: ['what'], work: ['of'], send: ['to'], keep: ['as'] },
     hosts: ['media:8080'],
   },
+}
+
+/** What a source has in a point's place, for a test that knows there is something. */
+export function replacementOf({ portable }: ProductSource, point: Point): Replacement {
+  const change = portable[point]
+  if (change === 'none') throw new Error(`the source has no ${point}`)
+  return change
 }

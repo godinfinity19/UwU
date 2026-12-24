@@ -2,6 +2,7 @@ import type { Install } from '@/lib/entitlements/admission';
 import { rightsFor, type Ledger } from '@/lib/entitlements/grants';
 import { standings } from '@/lib/entitlements/standing';
 
+import type { OpenArtifact } from './profiles/install';
 import type { Release } from './release';
 
 /**
@@ -13,7 +14,7 @@ import type { Release } from './release';
  * one a request named.
  */
 
-/** What starting a run of a release takes: made by `passFor`, so work that asks for one was allowed to start. */
+/** What starting a run of a release takes: made by `passFor` and `passOfCopy`, so work that asks for one was allowed to start. */
 export type RunPass = {
   readonly org: string;
   readonly release: Release;
@@ -60,4 +61,12 @@ export function passFor(input: AccessInput): Access {
   const named = rightsFor(input.ledger, input.org, release.manifest.product, input.now).through;
   const through = [...new Set([...named, ...packagesRunning(input, release)])];
   return through.length > 0 ? { ok: true, pass: { org: input.org, release, through } } : { ok: false, why: 'no-right' };
+}
+
+/**
+ * The pass of a copy its owner runs. Nobody is asked, because a copy that was handed over is its owner's for good and has
+ * nobody to ask; so only the portable build has one, and a private edition's only for the organisation it was made for.
+ */
+export function passOfCopy({ release, profile }: Pick<OpenArtifact, 'release' | 'profile'>, owner: string): RunPass | null {
+  return profile === 'portable' && existsFor(release, owner) ? { org: owner, release, through: [] } : null;
 }

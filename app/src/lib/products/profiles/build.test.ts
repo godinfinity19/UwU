@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PLANTED } from '@/test/planted';
-import { SOURCE } from '@/test/product-source';
+import { replacementOf, SOURCE } from '@/test/product-source';
 import { SHORTS_DOCUMENT } from '@/test/releases';
 
 import { isArtifactOf } from '../release';
@@ -15,7 +15,7 @@ const FACTS = { ...SHORTS_DOCUMENT, functions: ['media.analyze'], signer: 'unsig
 
 const withPortable = (point: 'delivery' | 'trigger', change: object): ProductSource => ({
   ...SOURCE,
-  portable: { ...SOURCE.portable, [point]: { ...SOURCE.portable[point], ...change } },
+  portable: { ...SOURCE.portable, [point]: { ...replacementOf(SOURCE, point), ...change } },
 });
 
 async function built(source = SOURCE, facts: object = FACTS) {
@@ -36,7 +36,7 @@ describe('a release', () => {
 
   it('is another release when either build changes, and the same one when nothing does', async () => {
     const { release } = await built();
-    const [send, keep] = SOURCE.portable.delivery.nodes;
+    const [send, keep] = replacementOf(SOURCE, 'delivery').nodes;
     const portableOnly = await built(withPortable('delivery', { nodes: [send, { ...keep, parameters: { as: 'x' } }] }));
     expect((await built()).release.digest).toBe(release.digest);
     expect(portableOnly.release.digest).not.toBe(release.digest);
@@ -57,12 +57,12 @@ describe('a release', () => {
 
 describe('a release that is not made', () => {
   it('is one whose replacement stands outside the points', async () => {
-    const trespass = withPortable('delivery', { nodes: [...SOURCE.portable.delivery.nodes, { name: 'Work', type: 'work', parameters: {} }] });
+    const trespass = withPortable('delivery', { nodes: [...replacementOf(SOURCE, 'delivery').nodes, { name: 'Work', type: 'work', parameters: {} }] });
     expect(await buildRelease(trespass, FACTS)).toEqual({ ok: false, why: 'outside-points', at: 'Work' });
   });
 
   it('is one whose portable package holds a secret, whichever way it came in', async () => {
-    const [start, set] = SOURCE.portable.trigger.nodes;
+    const [start, set] = replacementOf(SOURCE, 'trigger').nodes;
     const inPoint = withPortable('trigger', { nodes: [{ ...start, parameters: { at: PLANTED.passes['a signed token'] } }, set] });
     const nodes = SOURCE.document.nodes.map((node) => (node.name === 'Work' ? { ...node, parameters: { of: PLANTED.credentials['a provider key'] } } : node));
     for (const source of [inPoint, { ...SOURCE, document: { ...SOURCE.document, nodes } }]) {

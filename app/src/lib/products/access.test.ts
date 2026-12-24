@@ -4,7 +4,7 @@ import type { Install } from '@/lib/entitlements/admission';
 import { foldGrants, type GrantEvent } from '@/lib/entitlements/grants';
 import { ORG_A, ORG_B, PRIVATE_REPORT_DOCUMENT, REPORT_DOCUMENT, SHORTS_DOCUMENT, sealed } from '@/test/releases';
 
-import { passFor, releasesSeenBy } from './access';
+import { passFor, passOfCopy, releasesSeenBy } from './access';
 import type { Release } from './release';
 
 /**
@@ -70,5 +70,17 @@ describe('the pass to run a release', () => {
     expect(asked(ORG_A, shorts.digest, packaged, [install])).toEqual({ ok: false, why: 'no-right' });
     const smaller = foldGrants([granted(ORG_A, 'g-plan', [], { ceiling: 'basic', units: 3 })]);
     expect(asked(ORG_A, report.digest, smaller, [install])).toEqual({ ok: false, why: 'no-right' });
+  });
+});
+
+describe('the pass of a copy that was handed over', () => {
+  it('is its owner’s without anybody being asked, and is held through no grant', () => {
+    expect(passOfCopy({ release: report, profile: 'portable' }, ORG_B)).toEqual({ org: ORG_B, release: report, through: [] });
+  });
+
+  it('is not given for the company’s own build, nor to one a private edition does not exist for', () => {
+    expect(passOfCopy({ release: report, profile: 'managed' }, ORG_B)).toBeNull();
+    expect(passOfCopy({ release: privateReport, profile: 'portable' }, ORG_A)).not.toBeNull();
+    expect(passOfCopy({ release: privateReport, profile: 'portable' }, ORG_B)).toBeNull();
   });
 });

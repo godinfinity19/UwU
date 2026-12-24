@@ -58,6 +58,7 @@ export type ProductSource = {
   readonly document: ProductDocument;
   /** the allowlist: the steps each point owns, and may replace */
   readonly points: { readonly [point in Point]: readonly string[] };
-  readonly portable: { readonly [point in Point]: Replacement };
+  /** what the portable build has at each point; `none` where the product never had that point, so a copy misses nothing */
+  readonly portable: { readonly [point in Point]: Replacement | 'none' };
   readonly allowance: Allowance;
 };

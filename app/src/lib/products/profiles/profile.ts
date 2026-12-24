@@ -23,7 +23,19 @@ export type Portable =
 /** A step read by its name in an expression: `$('Name')`, a quote inside the name escaped. */
 const READ_BY_NAME = /\$\((['"])((?:\\.|(?!\1)[^\\])+)\1\)/g;
 
-const replacements = ({ portable }: ProductSource): readonly (readonly [Point, Replacement])[] => POINTS.map((point) => [point, portable[point]]);
+const replacements = ({ portable }: ProductSource): readonly (readonly [Point, Replacement])[] =>
+  POINTS.flatMap((point) => {
+    const change = portable[point];
+    return change === 'none' ? [] : [[point, change] as const];
+  });
+
+/** The first point with nothing in its place and no limit to say so; or that is said never to have been, and has steps. */
+function unsaidGap({ points, portable }: ProductSource): Point | undefined {
+  return POINTS.find((point) => {
+    const change = portable[point];
+    return change === 'none' ? points[point].length > 0 : change.nodes.length === 0 && change.limits.length === 0;
+  });
+}
 
 /** The first step a point claims that is not in the document, or that an earlier point has. */
 function misclaimed({ document, points }: ProductSource): string | undefined {
@@ -66,8 +78,8 @@ export function portableDocument(source: ProductSource): Portable {
   const owned = new Set(POINTS.flatMap((point) => points[point]));
   const outside = misclaimed(source) ?? trespasser(source);
   if (outside !== undefined) return { ok: false, why: 'outside-points', at: outside };
-  const gap = replacements(source).find(([, { nodes, limits }]) => nodes.length === 0 && limits.length === 0);
-  if (gap !== undefined) return { ok: false, why: 'unsaid-gap', at: gap[0] };
+  const gap = unsaidGap(source);
+  if (gap !== undefined) return { ok: false, why: 'unsaid-gap', at: gap };
 
   const changes = replacements(source).map(([, change]) => change);
   const kept = Object.entries(document.connections).filter(([from]) => !owned.has(from));
