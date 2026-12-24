@@ -1,7 +1,9 @@
 import 'server-only';
 
 import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
+import { grantHolds, readGrant } from '@/lib/portability';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { isDoorOpenFor } from '@/lib/templates/content-repost/door-trials';
 import type { PublishingPlatform } from '@/types/db';
 
 import { accountsLeavingWith } from './accounts';
@@ -44,11 +46,26 @@ async function tally(orgId: string, rows: readonly UnendedRow[] | Failure): Prom
   return { cancelled: waiting.length - atPlatform, atPlatform };
 }
 
-/** What disconnecting this account takes with it: its publications, and those of a Page's Instagram account, which goes with it. */
+/** What disconnecting this account takes with it: its publications, those of a Page's Instagram account, which goes with it, and what Google may end with a channel. */
 export async function leavingWithAccount(orgId: string, accountId: string): Promise<Leaving | Failure> {
   const leaving = await accountsLeavingWith(orgId, accountId);
   if (!leaving) return fail('err.unexpected');
-  return tally(orgId, await unendedRowsOf(orgId, leaving));
+  const [counted, endsExport] = await Promise.all([unendedRowsOf(orgId, leaving).then((rows) => tally(orgId, rows)), holdsExport(orgId, accountId)]);
+  return isFailure(counted) || !endsExport ? counted : { ...counted, endsExport };
+}
+
+/**
+ * Whether Google also hands the videos of this account's channel over (ADR-215): that permission stands apart here, and
+ * Google may end it with the connection. Read only where that way is open, and unread it is not said.
+ */
+async function holdsExport(orgId: string, accountId: string): Promise<boolean> {
+  if (!isDoorOpenFor(orgId, 'automatic')) return false;
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.from('publishing_accounts').select('external_id').eq('org_id', orgId).eq('id', accountId).eq('platform', 'youtube').maybeSingle();
+  if (error) console.warn(`[publishing] the channel of an account could not be read: ${error.code ?? ''} ${error.message}`);
+  if (!data) return false;
+  const grant = await readGrant(orgId, data.external_id);
+  return grant !== null && !isFailure(grant) && grantHolds(grant, Date.now());
 }
 
 /** What removing this engine connection takes with it: the publications of its runs. */

@@ -4,6 +4,7 @@ import { fail, isFailure, readFailed, saveFailed, type Failure } from '@/lib/act
 import type { MessageKey } from '@/lib/messages';
 import { listAccounts, type PublishingAccount } from '@/lib/publishing/accounts';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { automaticOpen } from '@/lib/templates/content-repost/automatic';
 import { STORY_PLATFORMS } from '@/lib/templates/content-repost/stories';
 import type { AutomationJobRow, AutomationRow, AutomationStep, PublishingPlatform } from '@/types/db';
 
@@ -17,8 +18,9 @@ import { chooseSource } from './sources';
  * automation as it stands, and its last videos with the step each is at) and the one way it is saved. Turning it on
  * takes the person's statement that the channel's videos are theirs to reuse, kept with who said it, when, and the
  * version of the words they read (ADR-114 #7, PRD-31 answer 6); it is asked once per source, never per video, since
- * nothing waits for a person in full automation. Scoped by the organisation it is handed, after the action's own
- * capability check.
+ * nothing waits for a person in full automation. While the automatic way is not built (ADR-173) none is turned on, and
+ * one that is on can always be turned off. Scoped by the organisation it is handed, after the action's own capability
+ * check.
  */
 
 /** The version of the statement a person reads before turning an automation on; a new wording is a new version. */
@@ -95,12 +97,21 @@ export async function readStoryAutomation(orgId: string, installId: string): Pro
 }
 
 /**
- * Save the automation of an install: its source, its settings, and whether it is on. Turning it on from off takes
- * the statement and starts the watch from now; turning it off stops new videos (a video already started finishes).
+ * Save the automation of an install: its source, its settings, and whether it is on. Turning it on from off is refused
+ * while the automatic way is not built (`automaticOpen`, ADR-173); otherwise it takes the statement and starts the
+ * watch from now. Turning a saved one off stops new videos (a video already started finishes) and does only that: what
+ * else the save carries is not written. A save of one that is already on never writes whether it is on, so a turn-off
+ * that lands meanwhile stays.
  */
 export async function saveStoryAutomation(orgId: string, userId: string, input: SaveInput): Promise<true | Failure> {
   const install = await activeInstall(orgId, input.installId);
   if (isFailure(install)) return install;
+  const existing = await automationOf(orgId, install.id);
+  if (existing !== null && isFailure(existing)) return existing;
+  if (existing && !input.enabled) return switchOff(orgId, existing.id);
+  const turningOn = input.enabled && !existing?.enabled;
+  if (turningOn && !automaticOpen()) return fail('auto.err.notOpen');
+
   const accounts = await listAccounts(orgId);
   if (isFailure(accounts)) return accounts;
   const own = new Set(accounts.filter((account) => isStoryPlatform(account.platform)).map((account) => account.id));
@@ -109,17 +120,14 @@ export async function saveStoryAutomation(orgId: string, userId: string, input: 
 
   const source = await chooseSource(orgId, input.accountId);
   if (isFailure(source)) return source;
-  const existing = await automationOf(orgId, install.id);
-  if (existing !== null && isFailure(existing)) return existing;
-  const turningOn = input.enabled && !existing?.enabled;
   if (turningOn && input.rights !== true) return fail('auto.err.rights');
 
   const now = new Date().toISOString();
   const values = {
     source_id: source.sourceId,
     settings: { ...input.settings, destinations },
-    enabled: input.enabled,
-    ...(turningOn ? { rights_by: userId, rights_at: now, rights_version: AUTOMATION_RIGHTS_VERSION, enabled_at: now } : {}),
+    // `enabled` is written only when this save turns it on: a turn-off that lands while YouTube answers stays
+    ...(turningOn ? { enabled: true, rights_by: userId, rights_at: now, rights_version: AUTOMATION_RIGHTS_VERSION, enabled_at: now } : {}),
   };
   const admin = createSupabaseAdminClient();
   if (existing) {
@@ -128,7 +136,7 @@ export async function saveStoryAutomation(orgId: string, userId: string, input: 
   }
   const { error } = await admin
     .from('automations')
-    .insert({ id: crypto.randomUUID(), org_id: orgId, install_id: install.id, format: 'stories', created_by: userId, ...values });
+    .insert({ id: crypto.randomUUID(), org_id: orgId, install_id: install.id, format: 'stories', created_by: userId, enabled: input.enabled, ...values });
   return error ? saveFailed(error) : true;
 }
 
@@ -173,11 +181,18 @@ export async function readClipsAutomation(orgId: string, installId: string): Pro
 /**
  * Save the clips automation of an install, as the stories one is saved: its source, its settings (the destinations
  * kept to the organisation's own connected accounts, each Pin's board to a Pinterest account among them), whether it
- * is on, and the statement when it is turned on from off.
+ * is on, and the statement when it is turned on from off. The same two rules hold: none is turned on while the
+ * automatic way is not built, and a saved one is turned off without asking YouTube.
  */
 export async function saveClipsAutomation(orgId: string, userId: string, input: ClipsSaveInput): Promise<true | Failure> {
   const install = await activeInstall(orgId, input.installId);
   if (isFailure(install)) return install;
+  const existing = await automationOf(orgId, install.id, 'clips');
+  if (existing !== null && isFailure(existing)) return existing;
+  if (existing && !input.enabled) return switchOff(orgId, existing.id);
+  const turningOn = input.enabled && !existing?.enabled;
+  if (turningOn && !automaticOpen()) return fail('auto.err.notOpen');
+
   const accounts = await listAccounts(orgId);
   if (isFailure(accounts)) return accounts;
   const own = new Map(accounts.filter((account) => account.status === 'connected').map((account) => [account.id, account.platform]));
@@ -189,24 +204,33 @@ export async function saveClipsAutomation(orgId: string, userId: string, input: 
 
   const source = await chooseSource(orgId, input.accountId);
   if (isFailure(source)) return source;
-  const existing = await automationOf(orgId, install.id, 'clips');
-  if (existing !== null && isFailure(existing)) return existing;
-  const turningOn = input.enabled && !existing?.enabled;
   if (turningOn && input.rights !== true) return fail('auto.err.rights');
 
   const now = new Date().toISOString();
   const values = {
     source_id: source.sourceId,
     settings: { ...input.settings, destinations, pinterestBoards },
-    enabled: input.enabled,
-    ...(turningOn ? { rights_by: userId, rights_at: now, rights_version: AUTOMATION_RIGHTS_VERSION, enabled_at: now } : {}),
+    // `enabled` only when this save turns it on, as the stories one is written
+    ...(turningOn ? { enabled: true, rights_by: userId, rights_at: now, rights_version: AUTOMATION_RIGHTS_VERSION, enabled_at: now } : {}),
   };
   const admin = createSupabaseAdminClient();
   if (existing) {
     const { error } = await admin.from('automations').update(values).eq('org_id', orgId).eq('id', existing.id);
     return error ? saveFailed(error) : true;
   }
-  const { error } = await admin.from('automations').insert({ id: crypto.randomUUID(), org_id: orgId, install_id: install.id, format: 'clips', created_by: userId, ...values });
+  const { error } = await admin
+    .from('automations')
+    .insert({ id: crypto.randomUUID(), org_id: orgId, install_id: install.id, format: 'clips', created_by: userId, enabled: input.enabled, ...values });
+  return error ? saveFailed(error) : true;
+}
+
+/**
+ * Turn a saved automation off, and nothing else of it. It asks neither YouTube nor the accounts: a sign-in that has
+ * ended must never keep an automation on.
+ */
+async function switchOff(orgId: string, automationId: string): Promise<true | Failure> {
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.from('automations').update({ enabled: false }).eq('org_id', orgId).eq('id', automationId);
   return error ? saveFailed(error) : true;
 }
 

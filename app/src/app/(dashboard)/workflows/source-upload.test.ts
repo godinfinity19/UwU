@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { ArchiveError, listArchive } from '@/lib/archive';
+import { entryBytes } from '@/lib/takeout/entry-bytes';
 import { STRETCH_MAX_BYTES } from '@/lib/templates/content-repost/source-file';
+import { zipOf } from '@/test/zip-builder';
 
 import { MOST_TRIES, uploadSource, waitBefore, type Held, type SourceWay, type WayAnswer } from './source-upload';
 
@@ -158,5 +161,61 @@ describe('sending a run’s own file from the page (ADR-173)', () => {
 
   it('sends a file of 2 GB as 256 stretches', () => {
     expect(Math.ceil((2048 * MIB) / STRETCH_MAX_BYTES)).toBe(256);
+  });
+});
+
+describe('uploadSource of a video that is unpacked as it goes', () => {
+  const noWait = { sleep: async () => {} };
+
+  it('asks for each piece once, and sends that piece again when it was lost', async () => {
+    const file = fileOf(STRETCH_MAX_BYTES + 5);
+    const asked: number[] = [];
+    const bytes = { size: file.size, slice: async (from: number, to: number) => (asked.push(from), file.slice(from, to)) };
+    const run = new Run();
+    run.forced.push({ status: 200, received: null }, 'throw');
+
+    await expect(uploadSource(bytes, run.way(), noWait)).resolves.toEqual({ ok: true });
+
+    expect(asked).toEqual([0, STRETCH_MAX_BYTES]);
+    expect(await sameBytes(run, file)).toBe(true);
+  });
+
+  it('goes back into a deflated video when the run holds less than it said, and the file comes in whole', async () => {
+    const video = new Uint8Array(await fileOf(2 * STRETCH_MAX_BYTES + 5).arrayBuffer());
+    const source = zipOf([{ name: 'a.mp4', bytes: video, deflate: true }]);
+    const listing = await listArchive(source);
+    if (!listing.ok) throw listing.error;
+    const run = new Run();
+    const way = run.way();
+    const lossy: SourceWay = {
+      ask: way.ask,
+      send: (offset, total, bytes) => {
+        // the disk lost the end of what came in before the second stretch
+        if (run.sent.length === 1) run.held = run.held.slice(0, 1_000_003);
+        return way.send(offset, total, bytes);
+      },
+    };
+
+    await expect(uploadSource(entryBytes(source, listing.entries[0]!), lossy, noWait)).resolves.toEqual({ ok: true });
+
+    expect(run.sent.slice(0, 3)).toEqual([0, STRETCH_MAX_BYTES, 1_000_003]);
+    expect(await sameBytes(run, new Blob([video]))).toBe(true);
+  });
+
+  it('never completes when a piece cannot be read', async () => {
+    const file = fileOf(STRETCH_MAX_BYTES + 5);
+    const bytes = { size: file.size, slice: async (from: number, to: number) => (from === 0 ? file.slice(from, to) : Promise.reject(new ArchiveError('wrong-checksum', 'not the listed one'))) };
+    const run = new Run();
+
+    await expect(uploadSource(bytes, run.way(), noWait)).resolves.toEqual({ ok: false, stop: 'damaged' });
+
+    expect(run.held.length).toBe(STRETCH_MAX_BYTES);
+  });
+
+  it('calls a file the computer stops giving unreadable, not damaged', async () => {
+    const run = new Run();
+    const bytes = { size: 5, slice: () => Promise.reject(new ArchiveError('unreadable', 'the disk went away')) };
+
+    await expect(uploadSource(bytes, run.way(), noWait)).resolves.toEqual({ ok: false, stop: 'unreadable' });
   });
 });

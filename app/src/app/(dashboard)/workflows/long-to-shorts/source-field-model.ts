@@ -1,0 +1,158 @@
+import { fail, isFailure, type ActionResult, type Failure } from '@/lib/action-result';
+import type { MessageKey, Params } from '@/lib/messages';
+import { isFromEarlierBuild } from '@/lib/stale-build';
+import { addLineKey } from '@/lib/templates/content-repost/automatic';
+import { doorState, type DoorId } from '@/lib/templates/content-repost/doors';
+import { REFUSAL_WORDS, type FileFacts, type FindAnswer, type FindCursor, type FoundVideo, type PickedVideo } from '@/lib/templates/content-repost/find';
+import type { RunFormat } from '@/lib/templates/content-repost/stories';
+
+import { readDurationMs } from './file-length';
+
+/**
+ * ── What the one field holds (`source-field.tsx`) ───────────────────────────
+ *
+ * The field takes a file, asks which video of the owner's channel it is, and reports when there is one to start on.
+ * These are its states and rules, kept apart from the component so each is tested alone. Client-safe.
+ */
+
+export type FieldState =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'looking'; readonly name: string }
+  | { readonly kind: 'found'; readonly file: File; readonly facts: FileFacts; readonly video: FoundVideo }
+  /** picked from the channel's list: no file is held, Google hands it over (ADR-215) */
+  | { readonly kind: 'picked'; readonly video: PickedVideo }
+  | { readonly kind: 'refused'; readonly failure: Failure }
+  | { readonly kind: 'sample' };
+
+export const IDLE: FieldState = { kind: 'idle' };
+export const SAMPLE_STATE: FieldState = { kind: 'sample' };
+
+/** What the page is told there is to start on. */
+export type FieldReady =
+  | { readonly kind: 'file'; readonly file: File; readonly facts: FileFacts; readonly video: FoundVideo }
+  | { readonly kind: 'picked'; readonly video: PickedVideo }
+  | { readonly kind: 'sample' };
+
+export function readyOf(state: FieldState): FieldReady | null {
+  if (state.kind === 'found') return { kind: 'file', file: state.file, facts: state.facts, video: state.video };
+  if (state.kind === 'picked') return state;
+  return state.kind === 'sample' ? { kind: 'sample' } : null;
+}
+
+/** The way a field that holds something holds it by: a file, a refusal and the sample are the upload's. */
+export function wayOf(state: FieldState): DoorId | null {
+  if (state.kind === 'idle') return null;
+  return state.kind === 'picked' ? 'automatic' : 'upload';
+}
+
+/** Whether there is something to start on. */
+export const isSettled = (state: FieldState): boolean => readyOf(state) !== null;
+
+/** The sample follows its prop: in when it arrives and no file is held, out when it goes. A chosen file stays. */
+export function afterSample(state: FieldState, hasSample: boolean): FieldState {
+  if (hasSample && (state.kind === 'idle' || state.kind === 'refused')) return SAMPLE_STATE;
+  if (!hasSample && state.kind === 'sample') return IDLE;
+  return state;
+}
+
+/** Whether a way takes a file: only a built one does, and the channel way is a pick from a list, never a file. */
+export function takesFile(way: DoorId): boolean {
+  return way !== 'automatic' && doorState(way) === 'built';
+}
+
+/* ── the search ──────────────────────────────────────────────────────────── */
+
+export const BUSY_WAIT_MS = 1000;
+/** Busy answers in a row before the search gives up. */
+export const BUSY_IN_A_ROW = 30;
+/** Requests in all before the search gives up. */
+export const MOST_CALLS = 500;
+
+/** Where every search starts: the first channel, the top of its list, nothing carried. */
+export const FIRST_CURSOR: FindCursor = { channel: 0, after: null, studio: [], length: false };
+
+export type Find = (facts: FileFacts, cursor: FindCursor) => Promise<ActionResult<FindAnswer>>;
+
+/** A search that got no answer: counts only, never a word of the file or of a video. */
+export type SearchTrouble = { readonly why: 'thrown' | 'busy' | 'endless'; readonly asked: number };
+
+export type SearchControl = {
+  readonly signal: AbortSignal;
+  readonly sleep: (ms: number) => Promise<void>;
+  /** told once when the search ends with no answer: worth telling whoever watches the product (`reportTrouble`) */
+  readonly troubled?: (error: unknown, facts: SearchTrouble) => void;
+};
+
+const refused = (failure: Failure): FieldState => ({ kind: 'refused', failure });
+
+/**
+ * Looks for the video a file is, a request at a time, until it is found or refused. A request nothing answered ends it
+ * too, or the field would look for ever.
+ *
+ * @returns what the field holds now, or null when the search was aborted and nothing is to change
+ */
+export async function searchFor(file: File, find: Find, { signal, sleep, troubled }: SearchControl): Promise<FieldState | null> {
+  const facts: FileFacts = { name: file.name, sizeBytes: file.size, durationMs: await readDurationMs(file) };
+  const unanswered = (error: unknown, trouble: SearchTrouble): FieldState => {
+    troubled?.(error, trouble);
+    // only a reload cures a page from an earlier build
+    return refused(fail(isFromEarlierBuild(error) ? 'err.stale.body' : 'clips.err.engine'));
+  };
+  let cursor = FIRST_CURSOR;
+  let busy = 0;
+  for (let asked = 1; asked <= MOST_CALLS && !signal.aborted; asked += 1) {
+    let answer: ActionResult<FindAnswer>;
+    try {
+      answer = await find(facts, cursor);
+    } catch (error) {
+      return signal.aborted ? null : unanswered(error, { why: 'thrown', asked });
+    }
+    if (signal.aborted) return null;
+    if (isFailure(answer)) return refused(answer);
+    const found = answer.value;
+    if (found.state === 'found') return { kind: 'found', file, facts, video: found.video };
+    if (found.state === 'refused') return refused(fail(REFUSAL_WORDS[found.why]));
+    cursor = found.cursor;
+    busy = found.busy ? busy + 1 : 0;
+    if (busy >= BUSY_IN_A_ROW) return unanswered(new Error('clips.err.engine'), { why: 'busy', asked });
+    if (found.busy) await sleep(BUSY_WAIT_MS);
+  }
+  return signal.aborted ? null : unanswered(new Error('clips.err.engine'), { why: 'endless', asked: MOST_CALLS });
+}
+
+/* ── the sentence above the field, and the control beside it ─────────────── */
+
+/** What a start would make, as the choices have it. */
+export type Made = { readonly format: RunFormat; readonly count: number };
+
+export type FieldSentence = { readonly key: MessageKey; readonly params?: Params; readonly failed: boolean };
+
+export function sentenceOf(input: {
+  readonly state: FieldState;
+  readonly failure: Failure | null;
+  readonly inside: boolean;
+  readonly noChannel: boolean;
+  readonly made: Made;
+  /** the field rests on the Takeout way, which is open here */
+  readonly archive?: boolean;
+}): FieldSentence {
+  const { state, made } = input;
+  const failure = state.kind === 'refused' ? state.failure : input.failure;
+  if (failure) return { key: failure.key, params: failure.params, failed: true };
+  if (isSettled(state)) {
+    const key = made.format === 'stories' ? 'lts.field.ready.stories' : 'lts.field.ready.clips';
+    return { key, params: { n: made.count }, failed: false };
+  }
+  if (input.noChannel) return { key: 'lts.field.noChannel', failed: false };
+  return { key: input.archive ? 'lts.field.takeoutSteps' : addLineKey(input.inside), failed: false };
+}
+
+export type FieldControl = 'cure' | 'customise' | 'connect' | 'takeout';
+
+/** The one control beside the sentence; a cure for a refused start stands where "Customise" would. */
+export function controlOf(input: { readonly state: FieldState; readonly noChannel: boolean; readonly cured: boolean; readonly archive?: boolean }): FieldControl | null {
+  if (input.cured) return 'cure';
+  if (isSettled(input.state)) return 'customise';
+  if (input.noChannel) return 'connect';
+  return input.archive ? 'takeout' : null;
+}

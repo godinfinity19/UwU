@@ -40,10 +40,13 @@ const youtubeAccount = (overrides: Partial<ReachableAccount> = {}): ReachableAcc
 const owned = (overrides: Partial<OwnedVideo> = {}): OwnedVideo => ({
   videoId: VIDEO,
   channelId: CHANNEL,
+  channelTitle: 'The shop, as YouTube names it now',
+  title: 'Episode 12: the shop',
   live: 'none',
   privacy: 'public',
   publishedAt: '2026-12-01T10:00:00.000Z',
   file: { name: 'episode-12.mp4', sizeBytes: 734_003_200, durationMs: 1_812_345 },
+  contentDurationMs: 1_812_000,
   ...overrides,
 });
 
@@ -53,19 +56,26 @@ function reads(account: ReachableAccount | ReturnType<typeof fail>, video: Platf
 const readAnswer = async (video: OwnedVideo | null): Promise<PlatformResult<OwnedVideo | null>> => platformOk(video);
 
 describe('checkOwnership', () => {
-  it('reaches the account in the caller’s organization, reads the video with its own sign-in, and gives the owner record', async () => {
+  it('reaches the account in the caller’s organization, reads the video once with its own sign-in, and gives the owner record with the title beside it', async () => {
     const port = reads(youtubeAccount(), await readAnswer(owned()));
-    const record = await checkOwnership(ORG, ACCOUNT, VIDEO, port);
+    const checked = await checkOwnership(ORG, ACCOUNT, VIDEO, port);
     expect(port.reach).toHaveBeenCalledWith(ORG, ACCOUNT);
     expect(port.read).toHaveBeenCalledWith('ya29.owner', VIDEO);
-    expect(record).toEqual({
-      videoId: VIDEO,
-      channelId: CHANNEL,
-      fileName: 'episode-12.mp4',
-      fileSizeBytes: 734_003_200,
-      durationMs: 1_812_345,
-      publishedAt: '2026-12-01T10:00:00.000Z',
-      privacyStatus: 'public',
+    expect(port.read).toHaveBeenCalledTimes(1);
+    // the record itself holds no title: it is kept with the run and matched against, and the run's request names the video
+    expect(checked).toEqual({
+      record: {
+        videoId: VIDEO,
+        channelId: CHANNEL,
+        fileName: 'episode-12.mp4',
+        fileSizeBytes: 734_003_200,
+        durationMs: 1_812_345,
+        durationSource: 'fileDetails',
+        publishedAt: '2026-12-01T10:00:00.000Z',
+        privacyStatus: 'public',
+      },
+      title: 'Episode 12: the shop',
+      channel: 'The shop, as YouTube names it now',
     });
   });
 

@@ -15,6 +15,10 @@ from uwu_media.runs import Failed
 HAS_FFMPEG = bool(shutil.which('ffmpeg') and shutil.which('ffprobe'))
 SHAPE = framing.plan_from_faces([{'cx': 0.5, 'cy': 0.4, 'w': 0.08, 'h': 0.2}] * 6, 6, 1920, 1080)
 """The crops a centred presenter gives on a 1920 x 1080 source: follow is [656, 0, 608, 1080]."""
+SCENE = framing.plan_from_scene((0.25, 0.75), 6, 0, 1920, 1080)
+"""The crops of a picture without a presenter whose detail is in its middle half: panel is [480, 0, 960, 1080]."""
+EVERY = SHAPE | SCENE
+"""The crops of every layout, for what holds for them all; follow is the same in both."""
 TWO = [Interval(0.0, 1.5), Interval(2.0, 3.0)]
 KEPT = 'gte(t,-0.0010)*lt(t,1.4990)+gte(t,1.9990)*lt(t,2.9990)'
 MEASURED = {'input_i': '-20.51', 'input_tp': '-5.20', 'input_lra': '3.40', 'input_thresh': '-30.86', 'target_offset': '0.31'}
@@ -62,7 +66,7 @@ class GraphTest(unittest.TestCase):
         # the sound is mastered before the encode, in a process of its own: inside the encode it ran in the one
         # thread that also feeds every picture filter, and cost a 67 s clip 21 s (customer zero, 2026-11-15)
         for layout in render.LAYOUTS:
-            text = render.graph(layout, SHAPE, TWO, CAPTIONS, [Interval(1.5, 2.5)])
+            text = render.graph(layout, EVERY, TWO, CAPTIONS, [Interval(1.5, 2.5)])
             for word in ('[0:a]', '[1:a]', 'aselect', 'loudnorm', '[aout]'):
                 self.assertNotIn(word, text, layout)
 
@@ -94,10 +98,10 @@ class GraphTest(unittest.TestCase):
         # the section's transfer, colours and matrix are said outright, so an untagged frame is mapped all the same
         self.assertTrue(pq.startswith('zscale=tin=smpte2084:pin=bt2020:min=bt2020nc:t=linear:npl=203,'), pq)
         self.assertIn('zscale=tin=arib-std-b67:', render.tone_map('arib-std-b67'))
-        for layout in ('dynamic', 'stack'):
-            self.assertEqual(render.graph(layout, SHAPE, TWO, None, [Interval(1.5, 2.5)], hdr='smpte2084').count(pq), 2, layout)
+        for layout in ('dynamic', 'stack', 'panel'):
+            self.assertEqual(render.graph(layout, EVERY, TWO, None, [Interval(1.5, 2.5)], hdr='smpte2084').count(pq), 2, layout)
         for layout in render.LAYOUTS:
-            self.assertNotIn('tonemap', render.graph(layout, SHAPE, TWO, None, [Interval(1.5, 2.5)]), layout)
+            self.assertNotIn('tonemap', render.graph(layout, EVERY, TWO, None, [Interval(1.5, 2.5)]), layout)
 
     def test_the_ceiling_keeps_the_longest_clip_inside_what_instagram_takes(self) -> None:
         # Instagram takes a Reel of 300 MB at most and 25 Mbit/s (its reference, read 2026-12-08), the least of the
@@ -193,6 +197,18 @@ class GraphTest(unittest.TestCase):
         self.assertIn('scale=1080:960:flags=lanczos[top];', stack)
         self.assertIn(f'[top][bottom]vstack=inputs=2,{render.LOOK},ass=', stack)
 
+    def test_a_panel_is_as_wide_as_the_clip_and_lies_over_a_soft_copy_of_its_picture(self) -> None:
+        panel = render.graph('panel', SCENE, TWO, CAPTIONS, [])
+        self.assertIn('split=2[behind][front];[behind]crop=608:1080:656:0,scale=108:192:flags=area,gblur=', panel)
+        self.assertIn('[front]crop=960:1080:480:0,scale=1080:1216:flags=lanczos[panel];', panel)
+        self.assertIn(f'[backdrop][panel]overlay=0:268,{render.LOOK},ass=', panel, 'the words are drawn over both, once')
+
+    def test_a_panel_starts_under_the_platforms_bar_and_a_short_one_ends_where_the_captions_begin(self) -> None:
+        for name, crop, rows in (('a wide scene', [320, 0, 640, 720], (268, 1216)), ('the whole of a wide picture', [0, 0, 1280, 720], (408, 608)),
+                                 ('one nearly as tall as the clip', [430, 0, 420, 720], (34, 1852)), ('a vertical picture', [0, 0, 1080, 1920], (0, 1920))):
+            with self.subTest(name):
+                self.assertEqual(render.panel_rows(crop), rows)
+
     def test_an_unknown_layout_or_an_empty_edit_is_refused_before_any_work(self) -> None:
         with self.assertRaises(Failed) as refused:
             render.graph('zoom', SHAPE, TWO, None, [])
@@ -279,6 +295,21 @@ class RealRenderTest(unittest.TestCase):
         render.still(self.source, out, 'follow', SHAPE, 1.0, 1.0, self.captions)
         picture = stream(out)
         self.assertEqual((picture['width'], picture['height']), (1080, 1920))
+
+    def test_a_panel_render_shows_its_scene_sharp_and_what_is_around_it_soft(self) -> None:
+        out = self.folder / 'panel.jpg'
+        render.still(self.source, out, 'panel', SCENE, 1.0, 1.0, None)
+        picture = stream(out)
+        self.assertEqual((picture['width'], picture['height']), (1080, 1920))
+
+        def edges(first: int, rows: int) -> float:
+            """How much the picture's lines stand out between two rows, by ffmpeg's own edge detector."""
+            said = media.run(['ffprobe', '-v', 'error', '-f', 'lavfi', '-i',
+                              f"movie={render.filter_path(out)},crop=1080:{rows}:0:{first},edgedetect,signalstats",
+                              '-show_entries', 'frame_tags=lavfi.signalstats.YAVG', '-of', 'csv=p=0']).stdout
+            return float(said.strip().strip(','))
+
+        self.assertGreater(edges(300, 1100), 10 * max(edges(0, 250), edges(1500, 400), 0.05))
 
     def test_an_hdr_section_keeps_its_colours_only_with_the_tone_map(self) -> None:
         # the test card made HDR as YouTube serves it (PQ, BT.2020, 10 bits, its white at 203 nits as HDR video puts

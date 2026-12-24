@@ -211,7 +211,14 @@ describe('listSource', () => {
     state.db.tables.channel_videos = [kept('v1aaaaaaaaa', '2026-11-26T10:00:00.000Z')];
     const list = await listSource(ORG, SOURCE, null, NOW);
     expect(calls).toHaveLength(0);
-    expect(list).toMatchObject({ videos: [{ videoId: 'v1aaaaaaaaa' }] });
+    expect(list).toMatchObject({ videos: [{ videoId: 'v1aaaaaaaaa' }], busy: true });
+  });
+
+  it('says nothing of a held reading when YouTube was not to be asked', async () => {
+    youtube({}, {});
+    state.db.tables.source_channels = [source({ first_page_at: new Date(NOW).toISOString(), reading_until: new Date(NOW + READ_HOLD_MS).toISOString() })];
+    state.db.tables.channel_videos = [kept('v1aaaaaaaaa', '2026-11-26T10:00:00.000Z')];
+    expect(await listSource(ORG, SOURCE, null, NOW)).not.toHaveProperty('busy');
   });
 
   it('asks YouTube nothing when another request took the reading between the read and the claim', async () => {
@@ -223,8 +230,38 @@ describe('listSource', () => {
         state.db.beforeWrite = undefined;
       }
     };
-    await listSource(ORG, SOURCE, null, NOW);
+    expect(await listSource(ORG, SOURCE, null, NOW)).toMatchObject({ busy: true });
     expect(calls).toHaveLength(0);
+  });
+
+  it('hands what each newly kept video’s file measures to the map it is given, and keeps it in no row', async () => {
+    const measured = (videoId: string, publishedAt: string, fileSize: string) => ({ ...facts(videoId, publishedAt), fileDetails: { fileSize, durationMs: '1200400' } });
+    const calls = youtube(
+      {
+        first: { items: [item('v2aaaaaaaaa', '2026-11-27T10:00:00Z'), item('v1aaaaaaaaa', '2026-11-26T10:00:00Z')], next: 'PAGE2' },
+        PAGE2: { items: [item('v0aaaaaaaaa', '2026-11-25T10:00:00Z')] },
+      },
+      { v2aaaaaaaaa: measured('v2aaaaaaaaa', '2026-11-27T10:00:00Z', '734003200'), v0aaaaaaaaa: measured('v0aaaaaaaaa', '2026-11-25T10:00:00Z', '555000111') },
+    );
+    state.db.tables.source_channels = [source()];
+    state.db.tables.channel_videos = [kept('v1aaaaaaaaa', '2026-11-26T10:00:00.000Z')];
+    const files = new Map<string, { sizeBytes: number | null; durationMs: number | null }>();
+
+    const top = await listSource(ORG, SOURCE, null, NOW, { files });
+    expect(top).not.toHaveProperty('busy');
+    expect([...files]).toEqual([['v2aaaaaaaaa', { sizeBytes: 734003200, durationMs: 1200400 }]]);
+    await listSource(ORG, SOURCE, '2026-11-26T10:00:00.000Z|v1aaaaaaaaa', NOW, { files });
+
+    expect(files.get('v0aaaaaaaaa')).toEqual({ sizeBytes: 555000111, durationMs: 1200400 });
+    expect(factCalls(calls).map((c) => new URL(c.url).searchParams.get('part'))).toEqual(Array(2).fill('snippet,contentDetails,status,fileDetails'));
+    expect(JSON.stringify(state.db.tables)).not.toMatch(/734003200|555000111|1200400/);
+  });
+
+  it('asks nothing about files when it is given no map', async () => {
+    const calls = youtube({ first: { items: [item('v2aaaaaaaaa', '2026-11-27T10:00:00Z')] } }, { v2aaaaaaaaa: facts('v2aaaaaaaaa', '2026-11-27T10:00:00Z') });
+    state.db.tables.source_channels = [source()];
+    await listSource(ORG, SOURCE, null, NOW);
+    expect(factCalls(calls).map((c) => new URL(c.url).searchParams.get('part'))).toEqual(['snippet,contentDetails,status']);
   });
 
   it('marks a new video worked on when a run of it was kept before the list existed', async () => {
@@ -265,7 +302,7 @@ describe('listSource', () => {
     vi.stubGlobal('fetch', async () => json({ error: { code: 403, message: 'quota', errors: [{ reason: 'quotaExceeded' }] } }, 403));
     state.db.tables.source_channels = [source()];
     expect(await listSource(ORG, SOURCE, null, NOW)).toEqual({ ok: false, key: 'pub.err.limit' });
-    expect(told).toEqual([['automation.source', expect.stringContaining('reading the first page'), 'warning', { kind: 'limit' }]]);
+    expect(told).toEqual([['automation.source', expect.stringContaining('reading the newest uploads'), 'warning', { kind: 'limit' }]]);
     expect(state.db.tables.source_channels[0]).toMatchObject({ reading_until: null });
   });
 
@@ -353,12 +390,13 @@ describe('recheckPending', () => {
     expect(state.db.tables.channel_videos?.[0]).toMatchObject({ eligibility: 'not-public', facts_at: new Date(NOW).toISOString() });
   });
 
-  it('keeps as gone a draft YouTube no longer describes', async () => {
+  it('keeps as gone a draft YouTube no longer describes, its title as old as the last read that brought it', async () => {
+    const lastRead = new Date(NOW - 20 * 24 * 3600_000).toISOString();
     youtube({}, {});
     state.db.tables.source_channels = [source()];
-    state.db.tables.channel_videos = [draft('d1aaaaaaaaa')];
+    state.db.tables.channel_videos = [draft('d1aaaaaaaaa', { facts_at: lastRead })];
     await recheckPending(ORG, SOURCE, NOW);
-    expect(state.db.tables.channel_videos?.[0]).toMatchObject({ eligibility: 'gone' });
+    expect(state.db.tables.channel_videos?.[0]).toMatchObject({ eligibility: 'gone', title: 'd1aaaaaaaaa', facts_at: lastRead });
   });
 
   it('never asks about or changes another organisation’s videos', async () => {

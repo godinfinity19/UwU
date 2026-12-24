@@ -2,18 +2,23 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
-import { useId, useRef, useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 
 import { hangBelow, pageDirection, useAnchorRect } from '@/lib/anchor';
 import { cn } from '@/lib/cn';
+import { joinNames } from '@/lib/engines/names';
+import type { Locale } from '@/lib/i18n';
 import { keepTyped } from '@/lib/keep-typed';
 import { EASE } from '@/lib/motion';
 import { createOrg, switchOrg } from '@/lib/org/actions';
 import type { OrgSummary } from '@/lib/org/types';
-import { useT } from '@/lib/prefs';
-import { initialOf } from '@/lib/text';
+import { useLocale, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
+import { initialOf, isolate } from '@/lib/text';
 import { useWork } from '@/lib/use-work';
 import { useMenu } from '@/lib/usePopover';
+import { isSending, type Upload } from '@/app/(dashboard)/workflows/upload/upload-model';
+import { useUploads } from '@/app/(dashboard)/workflows/upload/upload-provider';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Field, inputClass, Modal } from '@/components/ui/Modal';
@@ -53,10 +58,13 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
   const t = useT();
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  /** the workspace chosen while a file is being sent: asked about before it stops the upload */
+  const [switching, setSwitching] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useWork();
   const trigger = useRef<HTMLButtonElement>(null);
-  const listId = useId();
+  const listId = useSteadyId();
+  const { uploads } = useUploads();
 
   /*
    * Focus on the first organization as it opens, the arrows, Escape and Tab
@@ -70,6 +78,12 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
   function pick(id: string) {
     if (id === active.id) {
       closeToTrigger();
+      return;
+    }
+    if (isSending(uploads)) {
+      // focus goes back to the button first, so the dialog hands it back there when it closes
+      closeToTrigger();
+      setSwitching(id);
       return;
     }
     setError(null);
@@ -189,13 +203,71 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
       </AnimatePresence>
 
       {creating ? <CreateOrgDialog onClose={() => setCreating(false)} /> : null}
+      {switching ? <SwitchOrgDialog orgId={switching} onClose={() => setSwitching(null)} /> : null}
     </div>
+  );
+}
+
+const sendingOf = (uploads: readonly Upload[]): readonly Upload[] => uploads.filter((upload) => upload.state === 'sending');
+
+/** The files' names, as the sentence about stopping their upload says them. */
+const namesOf = (uploads: readonly Upload[], locale: Locale): string =>
+  joinNames(
+    uploads.map((upload) => isolate(upload.name)),
+    locale,
+  );
+
+/** Switching workspaces stops what is being sent: said first, with the way out. */
+function SwitchOrgDialog({ orgId, onClose }: { orgId: string; onClose: () => void }) {
+  const t = useT();
+  const locale = useLocale();
+  const { uploads, stop } = useUploads();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  // as they were when the dialog opened: stopping them must not empty the sentence that names them
+  const [sending] = useState(() => sendingOf(uploads));
+  const names = namesOf(sending, locale);
+
+  const confirm = () => {
+    if (pending) return;
+    setError(null);
+    sending.forEach((upload) => stop(upload.runId));
+    start(async () => {
+      const res = await switchOrg(orgId);
+      if (res.ok) onClose();
+      else setError(t(res.key, res.params));
+    });
+  };
+
+  return (
+    <Modal open onClose={onClose} title={t('upload.switch.title')} width={440}>
+      <div className="flex flex-col gap-4">
+        <p className="text-body text-ink-700">{t('upload.switch.body', { name: names })}</p>
+        {error ? (
+          <p role="alert" className="rounded-in bg-critical-wash px-3 py-2 text-xs text-critical-ink">
+            {error}
+          </p>
+        ) : null}
+        <div className="flex justify-end gap-2">
+          <Button type="button" size="sm" variant="ghost" onClick={onClose}>
+            {t('action.cancel')}
+          </Button>
+          {/* `aria-disabled`: a button that disables itself under the finger drops focus to the page */}
+          <Button type="button" size="sm" aria-disabled={pending || undefined} onClick={confirm}>
+            {pending ? t('action.working') : t('upload.switch.confirm')}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
 /** A new organization: its name and, optionally, its slug — the server answers with the key of what went wrong, shown here. */
 function CreateOrgDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
+  const locale = useLocale();
+  // the new workspace becomes the active one, which stops what is being sent from this one: said before it is made
+  const { uploads } = useUploads();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   // the keys this opening has sent: read only by the next press, never drawn, so a ref and not state
@@ -231,6 +303,7 @@ function CreateOrgDialog({ onClose }: { onClose: () => void }) {
             {error}
           </p>
         ) : null}
+        {isSending(uploads) ? <p className="text-body text-ink-700">{t('upload.switch.body', { name: namesOf(sendingOf(uploads), locale) })}</p> : null}
         <div className="flex justify-end gap-2">
           <Button type="button" size="sm" variant="ghost" onClick={onClose}>
             {t('action.cancel')}

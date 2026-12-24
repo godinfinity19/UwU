@@ -17481,6 +17481,1014 @@ entries:
       ADR-176.
 ```
 
+## 2026-12-22 · delegation worktree · INF-19, the routes refusal becomes a verified warning
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The deploy step tolerates exit 1 only when three guards hold together, namely the Worker was uploaded before the
+      refusal, nothing but the five-line routes refusal is an error, and the routes equal those of the commit
+      production runs.
+    why: >-
+      The token cannot write routes, so every deploy failed after the upload and Smoke never ran. Each guard closes a
+      different way a broken deploy could look like that harmless refusal.
+    evidence: >-
+      app/scripts/deploy-verdict.mjs and app/scripts/deploy-verdict.test.mjs.
+  - kind: rejected
+    what: >-
+      continue-on-error, an unconditional Smoke, and matching the refusal by a substring such as "No access to the
+      specified resource".
+    why: >-
+      Any of them would pass a second refused trigger (cron, queue or domain) or a failed upload as a success.
+    evidence: >-
+      The tests "rejects a second trigger" and "requires worker upload".
+  - kind: decision
+    what: >-
+      The routes are compared between this commit's production configuration and the one git show reads from the
+      commit production runs; an unreadable or absent base stays a failure.
+    why: >-
+      No Cloudflare request is made from the step. The limit is real and written in ISSUES, since a refused route
+      change still uploads the commit, which the next deploy takes as its base.
+    evidence: >-
+      The test "rejects a route change" and the INF-19 row.
+  - kind: decision
+    what: >-
+      A failed tee sets code 2, and the script runs only when realpathSync of argv[1] is its own file.
+    why: >-
+      A log that may be incomplete proves nothing, and a wrong "not the main module" would exit 0 silently and pass a
+      failed deploy as green.
+    evidence: >-
+      The step body in .github/workflows/deploy.yml and the command tests that expect exit 1.
+  - kind: measurement
+    what: >-
+      npm run deploy:test went from 67 tests (all passing before the change) to 82, all passing.
+    why: >-
+      The baseline was recorded before the first edit so that no existing test could be weakened unseen.
+    evidence: >-
+      npm --prefix app run deploy:test, before and after.
+  - kind: measurement
+    what: >-
+      Each guard removed in turn made its named test fail with actual "tolerated", and restoring it made the test
+      pass again; git hash-object of the script matched after each restore.
+    why: >-
+      A negative test that never failed would not prove the guard is what rejects the case.
+    evidence: >-
+      node --test --test-name-pattern on "requires worker upload", "rejects a second trigger" and "rejects a route
+      change".
+  - kind: measurement
+    what: >-
+      The command on the repository's own production configuration with HEAD as base gave exit 0 for a clean log,
+      0 with one warning for run 76, 1 without an upload line, and 1 for code 2.
+    why: >-
+      The throwaway-repository tests use synthetic routes, so the real file and the real Worker name needed a run.
+    evidence: >-
+      node scripts/deploy-verdict.mjs from app/ on four fixture logs.
+  - kind: measurement
+    what: >-
+      npm 11.16.0 adds no "npm error" line when a plain package script exits 1; npm 10 on the runner was not measured.
+    why: >-
+      Guard 2 treats such a line as an error, so if the runner's npm printed one the tolerated path would never be
+      reached and the deploy would stay red.
+    evidence: >-
+      A scratch package whose script exits 1.
+  - kind: deviation
+    what: >-
+      The Bash rehearsal of the edited step body was not run.
+    why: >-
+      The shell allowlist blocks bash and its message forbids routing around it, so the rehearsal stays unverified.
+    evidence: >-
+      The PreToolUse refusal of the bash call.
+  - kind: mistake
+    what: >-
+      Two expectations in my first tests were wrong. A helper with a default parameter replaced an explicit undefined
+      by the configured Worker name, and one annotation assertion expected a trailing newline that the fixture log did
+      not have.
+    why: >-
+      JavaScript applies a default to an explicit undefined, and the fixture was not written the way tee writes a
+      log. Both showed as failing tests and were fixed in the tests. No ME row, because this task forbids new register
+      numbers.
+    evidence: >-
+      The failing runs of node --test on app/scripts/deploy-verdict.test.mjs.
+  - kind: measurement
+    what: >-
+      Review of the same work. The "Deploy the Worker" logs of runs 63, 69, 71, 72, 73, 74 and 76, read with gh, are
+      each tolerated with exit 1 and equal routes, and hold no "npm error" line; each fails once its upload line is
+      removed. This settles the npm 10 question above.
+    why: >-
+      The fixture is built by hand, so only the real logs show that the five lines are matched as the runner prints
+      them. gh writes the escape byte as two characters, so it has to be restored before a saved log is judged.
+    evidence: >-
+      gh run view --log on the seven runs, judged by deployVerdict in memory.
+  - kind: mistake
+    what: >-
+      The annotation test unescaped the message before checking it, so it passed with the percent sign left
+      unescaped. It now checks the raw annotation too.
+    why: >-
+      A check that first applies the inverse of what it checks cannot see that step missing. Sixteen other changes to
+      the script, one at a time, each turned a test red; this one did not until the check was added.
+    evidence: >-
+      errorMessage in app/scripts/deploy-verdict.test.mjs.
+  - kind: mistake
+    what: >-
+      The rule for a second error knew only "TypeError:" and lines ended by LF. An exception with a code, with no
+      message or with no stack, a fatal error, and an error after a bare CR beside the refusal were all tolerated. The
+      rule now covers each, and a CR ends a line.
+    why: >-
+      The first review tried only errors written the way the rule already read them. Node's own output, made by
+      throwing real exceptions, showed the shapes that were missing, and each missing shape was a false green.
+    evidence: >-
+      The test "rejects another refusal, or any other error beside one".
+  - kind: mistake
+    what: >-
+      The end of the log could show the deploy token cut in half, and IPv6 addresses. The token the step holds and
+      IPv6 addresses are now hidden before the cut, like the account identifier.
+    why: >-
+      The runner masks a secret it finds whole, so the half a cut leaves would pass it. None of the seven real logs
+      holds a masked secret; the hole was found with a synthetic one.
+    evidence: >-
+      The test "the error hides the deploy's credential, whole or cut, and every IPv6 address".
+  - kind: mistake
+    what: >-
+      A Node crash whose own words name no error (a rejected string, a thrown object, an exception with a stack of its
+      own) was still tolerated beside the refusal. The rule now also reads the line Node ends every crash with, its
+      version alone on a line. A line that only mentions a Node version stays harmless.
+    why: >-
+      Listing the ways an error can be worded never ends, while the closing line is the same whatever was thrown.
+    evidence: >-
+      Four real crashes from Node 24.18.0 were each tolerated before the change, and the test table was red. The
+      runner's Node 22 was not measured.
+  - kind: mistake
+    what: >-
+      An IPv6 address written as six groups and a dotted IPv4 kept its six groups in the error annotation. They are
+      now hidden before the IPv4 is replaced.
+    why: >-
+      Once the IPv4 has become zeros, six groups alone match neither form of address the mask knows.
+    evidence: >-
+      The same test, red first, with the address bare, after "host:", in brackets and cut through.
+  - kind: measurement
+    what: >-
+      The final review ran the step's pipeline expression under Bash 5.3.9(1) with harmless stand-ins. Deploy exits 0,
+      1, 2 and 130, each with tee succeeding and then failing, gave 0, 2, 1, 2, 2, 2, 130 and 2.
+    why: >-
+      The expression decides which code the verdict is given, and a failed tee must never arrive as the 1 that can be
+      tolerated. The whole step, with npm and the verdict in it, has still not run.
+    evidence: >-
+      The final review's own run; Bash is blocked in the sessions that wrote the code.
+```
+
+## 2026-12-23 · delegation/261222-d13a · Long to Shorts, the slogan, the way picker and the locked full automation
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The header's sentence becomes the slogan once, by measured words, in one grid cell; a screen reader hears the
+      sentence alone.
+    why: >-
+      The header keeps its height while the words travel, and a reader who cannot see the move loses nothing.
+    evidence: >-
+      slogan.tsx and slogan-model.ts with their tests; ADR-210.
+  - kind: decision
+    what: >-
+      The way picker's face turns on the platform clock until touched, rests on the choice when motion is stopped, and
+      a screen reader hears only the choice.
+    why: >-
+      One clock means the header's pause stops both, and a turning face must never be read out as the person's choice.
+    evidence: >-
+      way-picker.tsx and way-picker-model.ts with their tests; ADR-210.
+  - kind: decision
+    what: >-
+      The country header only picks words and whether the automatic way is listed; it is never stored or logged.
+    why: >-
+      It is a guess about a visitor, fit for what a page says and not for what a person may do.
+    evidence: >-
+      page.tsx and page.test.tsx; unmeasured on production and development (W-277).
+  - kind: decision
+    what: >-
+      The automatic entry of doors.ts gates full automation on the page and on the server; building it means marking it
+      built and lifting the conductor's stop.
+    why: >-
+      Every automatic job stops at the conductor, so a switch that turns one on promises a run that fails.
+    evidence: >-
+      content-repost/automatic.ts, lib/automation/automations.ts and their tests; doors.test.ts holds the two changes
+      together.
+  - kind: rejected
+    what: A looping slogan.
+    why: >-
+      The header's one sentence has to stay readable, and a loop keeps it moving.
+    evidence: ADR-210.
+  - kind: rejected
+    what: A row of tiles for the ways on the page.
+    why: >-
+      It is taller than one field and shows four things to read where the page needs the choice.
+    evidence: ADR-210.
+  - kind: rejected
+    what: Hiding the ways that are not built.
+    why: >-
+      What is not built is shown, locked, with "Soon".
+    evidence: ADR-058.
+  - kind: rejected
+    what: Collapsing the leaving words' width in CSS.
+    why: >-
+      The line would reflow and the header's height would change.
+    evidence: ADR-210.
+  - kind: rejected
+    what: View Transitions for the slogan.
+    why: >-
+      Motion here is framer-motion with the house springs, and a second mechanism would be a second place to keep them.
+    evidence: ADR-122, ADR-210.
+  - kind: decision
+    what: >-
+      Save in the window of an automation that was on turned it off (BUG-78), and one could not be turned off once the
+      YouTube sign-in had ended (BUG-79); both are fixed, BUG-78 with its test seen red first.
+    why: >-
+      A saved automation that is on now stays paused, so its Save must keep it on and its switch must turn it off
+      without a working sign-in.
+    evidence: >-
+      settings-window-save.test.tsx, automations.test.ts; CL-262 and CL-263.
+  - kind: measurement
+    what: >-
+      On a local build the UI checks had no findings and lint, types and 2888 tests passed; a mutated build failed the
+      motion group with 12 findings; the picker's face, seen 9.3 px high at 390 px in English from Germany, was fixed.
+    why: >-
+      A check that has never been seen to fail proves nothing, and one defect was only visible in the screenshots.
+    evidence: >-
+      ui-check.mjs groups motion, dialogs, contrast, pages, wide, menus and sheets; nothing was run on production.
+  - kind: decision
+    what: >-
+      The new ids are numbered after the last ones on claude/new-vision-rust, not after this branch's banner.
+    why: >-
+      An id is never used twice, and that branch holds the newer numbers until it is merged.
+    evidence: >-
+      The banner of ISSUES.md on origin/claude/new-vision-rust, read with git grep.
+```
+
+## 2026-12-23 · delegation worktree · run 261223-8587, the owner-file upload, two faults and a test race
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      In production on e5cd9b49 at 2026-12-23 01:31 UTC, review run ea7530bc-9a47-4342-8ab2-ee8a7102efdd on video
+      NCpd1aaZvQ0 passed the ownership check, then ended receive abandoned after 600.3 seconds with 285 of 388 MB sent,
+      and the next stretch was answered 409.
+    why: >-
+      The run never reached matching, so this failure says nothing about whether the file would have matched. The
+      recorded original is 557527145 bytes with no durationMs; the file being sent was a 387627658 byte, 2776.131
+      second Studio download.
+    evidence: >-
+      The incident facts in this run's cards; ISSUES CL-264.
+  - kind: decision
+    what: >-
+      The receive gate waits as long as the file may take (7200 seconds from the first wait, 1800 seconds with no new
+      byte) and /wait registers the address the run's end wakes. A late file fails as file-late.
+    why: >-
+      The workflow waits for the file before it asks for receive at all, so the ordinary 600 second gate measured the
+      upload, not a silent workflow, and the run's end woke nothing.
+    evidence: >-
+      T6 gave 409 out-of-order and receive abandoned before the change; T7 failed 8 of 10, T9 2 of 42; after it
+      ReceiveGateTest passes 16 of 16 and a slow upload of 1.172 seconds under a 0.4 second gate ended in 3 clips.
+  - kind: decision
+    what: >-
+      A video's length is now taken from fileDetails.durationMs first and from contentDetails.duration otherwise. Zero is
+      no measurement, the record keeps which source gave the length, and the media service gets the same two numbers.
+    why: >-
+      The owner's video had no precise length, so only the original file itself could have matched. An unchanged
+      transport lets a 0.14.0 server accept a newer dashboard.
+    evidence: >-
+      T3 failed 30 of 171 before the change, the 2777 second size-only case and the all-zero refusal among them.
+  - kind: measurement
+    what: >-
+      Production check at 2026-12-23 02:57 UTC. The organization-scoped channel_videos.seconds is 2777, the stored
+      request.owner confirms the connected channel, fileSizeBytes 557527145 and durationMs null, and the Studio file is
+      2776131 ms, so the 869 ms gap passes the existing inclusive 1000 ms.
+    why: >-
+      The 2777 is the stored contentDetails.duration from the channel listing, not a value a run read on the new code,
+      so it shows the data would pass and not that a run has passed.
+    evidence: >-
+      The leader's read, and T3 and T10; 2776 and 2778 seconds are neighbouring test values, not measurements.
+  - kind: decision
+    what: >-
+      Kept the inclusive 1000 ms and opened W-278 for YouTube's undocumented rounding direction.
+    why: >-
+      The videos resource, read 2026-12-23, says only that the listed duration might differ slightly, for example by 1
+      second. Widening the tolerance on one example would accept other videos' files.
+    evidence: >-
+      https://developers.google.com/youtube/data/reference/rest/v3/videos and ISSUES W-278.
+  - kind: decision
+    what: >-
+      The run keeps the single worker while it waits for its file, and freeing that turn is deferred.
+    why: >-
+      Releasing the turn changes the queue and the gates, which is more than this fix needs. The cost is that runs in
+      line wait behind an upload, and a queued run is classified late.
+    evidence: >-
+      ADR-173 amendment of 2026-12-23 and ISSUES W-211.
+  - kind: rejected
+    what: >-
+      Pushing each stretch's state into the run, parking the run while its file arrives, and uploading the whole file
+      before the run starts.
+    why: >-
+      The intake already owns the file's state and the gate can ask it; parking changes the queue and gates; uploading
+      first moves the upload out of the run that holds the owner record and its screens.
+    evidence: >-
+      ADR-173 amendment of 2026-12-23.
+  - kind: decision
+    what: >-
+      The test cleanup now abandons its runs and waits until each is closed before it removes their folder.
+    why: >-
+      A run's status says it has ended while its result, log and end mark are still being written, and Windows removes
+      no open file.
+    evidence: >-
+      T2's delayed-write runner gave 3 errors of 26 (WinError 32 on events.jsonl) before and 26 of 26 after, with 28
+      writes held 0.3 seconds.
+  - kind: mistake
+    what: >-
+      The YT-10 draft promised that a Studio copy would match by its length before a real video's duration had been
+      read and before the lane had completed one run.
+    why: >-
+      The owner's record turned out to have no precise length, so the promise was false until the fallback was added.
+      The later passing measurement does not undo that it came before its evidence.
+    evidence: >-
+      Commit 6b8e511e, docs/plans/2026-12-20-youtube-google-package.md; ISSUES ME-324.
+  - kind: measurement
+    what: >-
+      T13 on one tree (8c7e1d0d): npm run media:test three times, 684 tests, 4 skipped, 166.250, 155.244 and 155.563
+      seconds; app 2829 tests in 259 files, typecheck and lint exit 0; the delayed-write runner 26 of 26.
+    why: >-
+      Three separate media runs on one unchanged tree guard against a pass that only happens once, which the cleanup
+      race had made plausible.
+    evidence: >-
+      T13's evidence packet for this run.
+  - kind: deviation
+    what: >-
+      Nothing is installed or deployed, and no clips run from an owner's file has completed on the new code.
+    why: >-
+      Installation on the review server, the Deploy and the recording need the leader and the owner. Customer zero stays
+      on 0.14.0 until separately authorized.
+    evidence: >-
+      ISSUES PRD-58, CL-264 and the CHANGELOG entry of this run.
+```
+
+## 2026-12-23 · delegation worktree · run 261223-8587, the final review
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      A stretch whose write failed is written wrongly when it is sent again. After a failed fsync the file held
+      abcdabcdefgh for abcdefgh; after a failed note of the last stretch it held only efgh. Both were called complete.
+    why: >-
+      T6 had found the first half and called it outside its card, and no register held it. The page sends a stretch again
+      by itself after a server error, so a disk that fills during an upload is enough to reach it.
+    evidence: >-
+      A script over Intake.receive with os.fsync and then _keep made to fail once; ISSUES BUG-84.
+  - kind: rejected
+    what: >-
+      Fixing BUG-84 in this run.
+    why: >-
+      It is older than the run and outside its order, and cutting the file back before each append settles only the first
+      half. The second needs another order of writes and its own tests.
+    evidence: >-
+      The order's line 12, that the diff holds only what its lines need.
+  - kind: decision
+    what: >-
+      The register banner skips PRD-62 and ADR-210 as well, and offers PRD-63 and ADR-211.
+    why: >-
+      The finished page run 261222-d13a had taken both, and the banner written earlier in this run still offered them, so
+      the next session would have used each number twice.
+    evidence: >-
+      git grep of PRD-62 and ADR-210 in ef3626a4, that run's snapshot.
+  - kind: decision
+    what: >-
+      The reply to Google keeps its wording, and its checklist now names three requests to YouTube that it leaves out.
+    why: >-
+      The checklist said playlistItems served only the paused automation, but the Channel videos tab calls it too. How the
+      reply words this is for the owner and the leader, who send it.
+    evidence: >-
+      app/src/lib/automation/sources.ts, and video-facts.ts and video-picture.ts under lib/templates/content-repost.
+  - kind: decision
+    what: >-
+      Uploading the file before the run is opened was set aside because the start is answered from Open the run.
+    why: >-
+      The block above gives another reason, inferred from the name. The order's own is that a refusal would come only after
+      the whole upload, and that the page would ask about a run that does not exist yet.
+    evidence: >-
+      The order's third idea; the ADR-173 amendment of 2026-12-23, corrected in this review.
+  - kind: mistake
+    what: >-
+      This review saw an untrue sentence in the reply to Google and left a note beside it instead of correcting it, and
+      did not check the rest of its paragraph.
+    why: >-
+      The owner's first requirement is that the reply be correct, and only what it chooses to name is his to decide. The
+      reviewers after this one sent it back.
+    evidence: >-
+      ISSUES ME-325; docs/plans/2026-12-20-youtube-google-package.md, the endpoints paragraph.
+  - kind: decision
+    what: >-
+      The endpoints paragraph is corrected in four places, which reverses the entry above that kept its wording. It names
+      the title and picture reads, the hook and thumbnail made without being asked for, what channels.list is for, and
+      the status read after an upload.
+    why: >-
+      Each was read in the code. Whether to name playlistItems.list stays open, since the screencast does not show it.
+    evidence: >-
+      clips-actions.ts:248 and 250, history.tsx:294, recipe.hooks and recipe.thumbnails in n8n-workflow.json,
+      identity.ts:115, sign-in/youtube.ts:40 and channels/youtube.ts:77.
+  - kind: measurement
+    what: >-
+      A queued run its workflow let go is forgotten as let go by a restart, which then calls its dead file wait.
+    why: >-
+      The word is kept in memory only. Nothing waits for that call, so it costs time and a wrong reason, not a clip.
+    evidence: >-
+      A script over two Runs on one home, end_call None before the restart and the file wait after it; ISSUES W-279.
+```
+
+## 2026-12-23 · delegation worktree · run 261223-8587, the media tests that failed by chance
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      The run took three green runs as proof that the media tests could be trusted, after adding one that fails about 6%
+      of the time itself.
+    why: >-
+      Its order named one cause and looked no further. Such a test passes three runs in a row about 82% of the time. Its
+      new tests also repeated a lesson already written, that a body left unread resets the connection on Windows.
+    evidence: >-
+      The final reviewer's 31 failures of 480 runs; ISSUES ME-326 and CL-181.
+  - kind: decision
+    what: >-
+      Each cause is forced on the test instead of waited for, a slow disk, a body nobody reads and a full disk, and the
+      test has to stay green under it.
+    why: >-
+      160 runs on this machine's fast disk never failed the timing test, so a count of green runs measured the disk. With
+      every fsync half a second late it failed each time.
+    evidence: >-
+      The old test failed 3 of 3 with fsync 0.5, 1 and 2.2 seconds late, and the new one passed 3 of 3 and 160 of 160.
+  - kind: decision
+    what: >-
+      The timing test moves the intake's clock by hand, and its run waits behind another so its wait is kept before its
+      gate opens.
+    why: >-
+      The reviewer's version moved the clock too, but left two real seconds for that wait to arrive, and requests of up to
+      2.2 seconds had been measured.
+    evidence: >-
+      Three breakages of the service in scratch copies, one per rule the test holds, were each caught; ISSUES CL-267.
+  - kind: measurement
+    what: >-
+      The reviewer's detector listed 38 requests with a sent body unread, from 23 call chains, over the old tests, and
+      none over the new, with 4.9 GiB of free disk reported and no failure.
+    why: >-
+      The same detector over both trees shows that the requests went, and not that the detector stopped seeing them.
+    evidence: >-
+      unread.py over the staged tests and over this tree; ISSUES CL-268 and CL-269.
+  - kind: measurement
+    what: >-
+      npm run media:test passed three times in a row on the repaired tests, 684 tests and 4 skipped each, in 141.116,
+      141.251 and 147.022 seconds.
+    why: >-
+      The owner asked for it before the merge. It is the last check here and not the proof, which is the entries above.
+    evidence: >-
+      The three summaries of one command that stops at the first failure.
+  - kind: deviation
+    what: >-
+      Two neighbouring tests that fail only when every fsync takes 2.2 seconds were registered and left as they are.
+    why: >-
+      The owner allowed the four named repairs and only those.
+    evidence: >-
+      81 runs of 27 tests on a slowed disk; ISSUES W-280.
+```
+
+## 2026-12-24 · delegation worktree · run 261223-a12d, Long to Shorts becomes one field and one button
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      One field takes the video's file, finds which video of the connected channel it is, and one button starts
+      (ADR-211). The link, the channel choice and the five setup steps are gone.
+    why: >-
+      The page asked for a link, a channel and then a file, and refused a wrong file only after the whole upload. The
+      file and the channel already answer what those steps asked.
+    evidence: >-
+      DECISIONS ADR-211; app/src/app/(dashboard)/workflows/long-to-shorts/source-field.tsx and find-video.ts.
+  - kind: decision
+    what: >-
+      A video is recognised by the exact file size, or by a length within one second together with its title in the
+      file name. A length alone is never taken.
+    why: >-
+      A YouTube Studio download is another encode, so its size differs; many videos share a length.
+    evidence: >-
+      app/src/lib/youtube/match.ts and its tests.
+  - kind: rejected
+    what: >-
+      Asking the person whether the found video is theirs.
+    why: >-
+      The check decides, and a yes from a person proves nothing.
+    evidence: >-
+      ADR-211, the ways that lost.
+  - kind: rejected
+    what: >-
+      Uploading first and recognising after.
+    why: >-
+      A wrong file would be refused only after the whole upload, and a run that could not go on would exist.
+    evidence: >-
+      ADR-211, the ways that lost.
+  - kind: rejected
+    what: >-
+      Skipping the ownership check for Google's reviewer, or keeping a customer's file as the sample.
+    why: >-
+      The reviewer must see what every customer gets. A run's file is deleted when it ends, as the privacy policy says,
+      so a sample is a file the server's operator puts there.
+    evidence: >-
+      addons/media/uwu_media/intake.py (take_ready); ADR-211.
+  - kind: decision
+    what: >-
+      The upload lives in the dashboard shell, above the pages.
+    why: >-
+      Closing a window or changing a page used to stop it; a closed tab still does, and nothing can change that in a
+      browser.
+    evidence: >-
+      app/src/app/(dashboard)/workflows/upload/upload-provider.tsx; read in code and tests, not tried in a browser.
+  - kind: decision
+    what: >-
+      The pass lifetime joins the existing weak-logic row W-211 instead of a new one.
+    why: >-
+      One finding, one id (ADR-047). The new part is that owner-file clips and stories now get a pass with no writer
+      key, so an upload near two hours leaves one hour for hearing, hooks and covers.
+    evidence: >-
+      lib/engine-model/pass.ts, PASS_LIFETIME_MS; clips-actions.ts, hearingHandoff.
+  - kind: decision
+    what: >-
+      The double hook line, already on main, is registered as BUG-88 and closed as CL-274 in one go.
+    why: >-
+      A fault the run fixed and nobody had written down would repeat.
+    evidence: >-
+      The hooked fact exists since 04cb31df and no burn read it; hooks-actions.ts, linesToBurn.
+  - kind: mistake
+    what: >-
+      The first version of the new search took a kept length of zero for a measurement, and did not read the next page
+      when nothing was kept at the top of a list.
+    why: >-
+      The rule moved from the ownership check to the search without its guard, the same kind as BUG-81, which the run
+      before this one had fixed. Found before any install, by the next card.
+    evidence: >-
+      ISSUES ME-329; lib/automation/find-video.ts, mayBeAsLong.
+  - kind: measurement
+    what: >-
+      The last cards report 3200 app tests in 282 files, types, lint and the production build green, 720 media tests
+      (4 skipped) run one module at a time, and the UI checks with no findings.
+    why: >-
+      These stand for the tree, not for a server; nothing was installed, deployed or tried against YouTube.
+    evidence: >-
+      The run's card replies, T3 and T11.
+  - kind: decision
+    what: >-
+      The privacy page is left as the approved texts have it, and the missing line about the file's name and size is a
+      register row for the owner (PRD-63).
+    why: >-
+      A legal page changes only at the owner's word.
+    evidence: >-
+      app/src/app/(site)/privacy/page.tsx; lib/templates/content-repost/request.ts.
+```
+
+## 2026-12-24 · delegation worktree · run 261223-a12d, the final review
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      A note the leader signed on the plan (a 404 from the file route says nothing of the file) never reached the card
+      that built it, whose own text said the opposite, and the card was passed against its text.
+    why: >-
+      A connection whose key was refused, or a workflow switched off, would have been read as a file already in. The
+      review of a card compared the code with the card alone.
+    evidence: >-
+      ISSUES ME-330; workflows/upload/upload-model.ts, neededFrom; api/clips/[run]/source/route.ts.
+  - kind: decision
+    what: >-
+      A search reads a channel's newest page again once its last look is a minute old, and compares names with the title
+      YouTube gives now.
+    why: >-
+      Within six hours of a look a new upload was refused as not on the channel, and the refusal itself tells the person
+      to publish the video and try again. It costs one unit a search.
+    evidence: >-
+      lib/automation/find-video.ts, NEWEST_EVERY_MS; two tests in find-video.test.ts, red first.
+  - kind: decision
+    what: >-
+      A run's channel name comes from the start's own videos.list answer, not from the account.
+    why: >-
+      The account's name may be 15 days old when a run copies it and keeps it 29 more, which passes YouTube's 30 days.
+    evidence: >-
+      lib/youtube/owned-video.ts, channelTitle; clips-actions.ts, provenVideo.
+  - kind: decision
+    what: >-
+      The check mark of the last screen is drawn only over a run that goes.
+    why: >-
+      It stood over "The upload stopped" and "Your video's file is still needed".
+    evidence: >-
+      long-to-shorts/started.tsx, StartedMark; a test in started.test.tsx, red first.
+  - kind: rejected
+    what: >-
+      Correcting the cookie policy's sentence about browser storage here.
+    why: >-
+      A legal page changes only at the owner's word; it is a register row for him.
+    evidence: >-
+      ISSUES PRD-64; app/(site)/cookies/cookies-view.tsx.
+```
+
+## 2026-12-24 · delegation worktree · run 261223-a12d, the round after the final review
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A picture without a presenter is framed on its scene (ADR-212), from a patch written outside the run and read
+      here as a stranger's work before it went in.
+    why: >-
+      The video Google's reviewer is given shows a table from above; every clip of it was dropped and its run failed.
+      The patch held as written. It said it touched the media service alone, yet a suite of the app reads the service's
+      words from its source and failed, so that suite was mended here.
+    evidence: >-
+      DECISIONS ADR-212; ISSUES CL-276; clips-model.test.ts, the media service's plain words.
+  - kind: mistake
+    what: >-
+      The final review before this one saw that a list with aged videos deleted may keep a hole, called it rare and
+      wrote it nowhere. It also read one page of new uploads where more may stand, and left the Workflows page's count
+      of running runs alone.
+    why: >-
+      Each was judged on the likely case. A look after more than 50 uploads lost videos for good, and the page said
+      "running" before the file was in, which was the owner's first request of this work.
+    evidence: >-
+      ISSUES ME-331, CL-277, CL-281, W-292; five tests in find-video.test.ts and one in workflow-list.test.ts, red
+      first.
+  - kind: decision
+    what: >-
+      New uploads are kept from the oldest page up, after reading down to the first page that holds a kept video.
+    why: >-
+      A look cut short then leaves the newest videos out, which the next look reads again. Keeping the newest first
+      would leave a hole under them that nothing goes back to.
+    evidence: >-
+      lib/automation/sources.ts, readNewestPages.
+  - kind: decision
+    what: >-
+      The approved seventh change of the privacy page went in word for word, but for one sentence, on what becomes of a
+      published draft.
+    why: >-
+      The sentence says a published draft is kept with its publication. The draft belongs to its run, and Disconnect
+      deletes the publication and leaves the draft. The leader's rule was to leave out what the code does not bear out
+      and never to reword it.
+    evidence: >-
+      ISSUES PRD-65; lib/automation/clip-drafts.ts, settleDraft; lib/publishing/accounts.ts, removeAccount.
+  - kind: rejected
+    what: >-
+      Mending in this round the words "Downloading the moments", which a run on an owner's file shows while it cuts from
+      that file.
+    why: >-
+      The round was closed to the leader's list. The words contradict the letter to Google on the same screen, so they
+      are reported first and written into the row that already named them.
+    evidence: >-
+      ISSUES W-206; lib/messages.ts, stage.fetch; docs/plans/2026-12-20-youtube-google-package.md, section 5.
+  - kind: measurement
+    what: >-
+      3213 app tests in 282 files and 733 media tests (4 skipped) pass on the tree of this round, types and lint clean.
+    why: >-
+      They stand for the tree with main's round and the presenter patch in it, not for a server; nothing was installed,
+      deployed or run against YouTube here.
+    evidence: >-
+      The commands of the round's report.
+```
+
+## 2026-12-24 · delegation worktree · pull request 133, the repairs after two reviews before the release
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A published draft is emptied as one set aside is, and a timeline marks a draft sent only once an account took it.
+    why: >-
+      The words stand in the publication and must go with it. Emptying alone would have destroyed the words of a draft
+      that every account refused, since the timeline marked those sent too; the publish window already kept them.
+    evidence: >-
+      ISSUES CL-284; lib/automation/clip-drafts.ts, settleDraft; lib/automation/clips-steps.ts, scheduleClips.
+  - kind: decision
+    what: >-
+      A sample the server no longer has is dropped by the page, and the sentence that says so stays.
+    why: >-
+      The field clears a refusal whenever what it holds changes, so dropping the sample alone would have erased the
+      reason with it.
+    evidence: >-
+      ISSUES CL-285; long-to-shorts/use-one-video.ts.
+  - kind: rejected
+    what: >-
+      Letting a StoryX run of a video wait behind a clips run of the same video, by asking the format in videoInQueue.
+    why: >-
+      Both reviewers offered it, and it changes the owner's order of 2026-11-24 that a video starts once. Only the
+      words were mended; the choice and the letter's sentence wait for the owner.
+    evidence: >-
+      ISSUES PRD-67, CL-286, CL-141; docs/plans/2026-12-20-youtube-google-package.md, "To settle before it goes out".
+  - kind: measurement
+    what: >-
+      3221 app tests in 283 files pass, types and lint clean. The media service did not change and was not run again.
+    why: >-
+      They stand for this tree, not for a server; nothing was installed, deployed or run against YouTube here.
+    evidence: >-
+      The commands of the round's report.
+```
+
+## 2026-12-24 · leader with subagents · the Deploy in five jobs, and a scan that only the Deploy ran
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Pull request 133 was merged without Semgrep reading it, and the first Deploy of the one field stopped two minutes
+      in on five findings, none of them a fault.
+    why: >-
+      Semgrep does not run on the Windows computer the work is led from, and the crew's last reviewer had said so
+      without anybody running the scan elsewhere. Four addresses of a preview page read as PostgREST queries, and a
+      failure's message key was logged out of a variable called token. They were mended by naming, the rules untouched.
+    evidence: >-
+      Deploy runs 51508456477 (stopped) and 51510048927 (past the scan); pull request 134; ISSUES ME-332.
+  - kind: decision
+    what: >-
+      The Deploy is five jobs, and the Worker that the six shares of the UI checks looked at is the one that is deployed.
+    why: >-
+      Forty-six of a Deploy's fifty-six minutes were the UI checks on one runner. Running the groups at once on one
+      runner had failed on 2026-12-05, and a larger runner is a purchase. Shares on free runners keep every check and
+      the same bar.
+    evidence: >-
+      ADR-213; .github/workflows/deploy.yml; app/scripts/deploy-workflow.test.mjs, 26 breaks each turning a test red.
+  - kind: measurement
+    what: >-
+      December's Actions minutes stood at about 1,000 of 2,000 on the 24th, by the wall clock of its runs.
+    why: >-
+      A Deploy in shares bills about 70 minutes against 57, so the count matters in a week of many Deploys.
+    evidence: >-
+      gh run list, summed per run; ADR-128 for the allowance.
+```
+
+## 2026-12-24 · leader with subagents · the trial in the review workspace, and the calls nobody starts
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The reviewer's sample ran from one press to three finished clips in 554 seconds, on production.
+    why: >-
+      The reply to Google tells the reviewer how long a run on the sample takes, and the same video had failed at the
+      framing stage the day before (BUG-90).
+    evidence: >-
+      Engine run 250 in the review workspace, 05:23:56 to 05:33:10 UTC: hear 52 s, fetch 27 s, frame 33 s, render 312 s,
+      inspect 10 s. Clips of 84, 64 and 58 seconds. The clips were looked at quickly, not watched: the three covers,
+      the first seconds of the first, and the files of the other two opening as video.
+  - kind: decision
+    what: >-
+      While no automatic run can start, the automation's watch asks YouTube nothing; and a channel's identity is read
+      a day before the 15 days the privacy page promises.
+    why: >-
+      Two readers checked the reply to Google against the code, sentence by sentence. They found the watch still
+      listing channels whose runs the conductor refuses, and a promise the code met only to the minute.
+    evidence: >-
+      ADR-214; workflow run wf_ff52af3a-a87 (48 sentences against the code, 48 items against the pages);
+      watch.test.ts and identity.test.ts, three tests red before the change.
+```
+
+## 2026-12-24 · leader with subagents · the four parts behind the lock
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The ways for the 29 countries and for Google Takeout are built as four parts with one door each, called by
+      nothing, while Google's YouTube review is open.
+    why: >-
+      Their scope cannot be submitted before the review closes, and a reviewer must see nothing unfinished. Parts that
+      know nothing of each other could be built at once and reviewed by another model each.
+    evidence: >-
+      ADR-215; branches claude/archive-reader, claude/far-archive, claude/portability-api and claude/exports-store,
+      joined on claude/parts-behind-the-lock; workflow run wf_ec6f9bea-aed (ten agents, none failed).
+  - kind: mistake
+    what: >-
+      Two builders reported that every guard they broke turned a test red. The reviewers broke others and found 18 of 45
+      and 18 of 68 that did not, with three real faults behind them.
+    why: >-
+      Each builder tried the list it had written itself, so the list proved only itself.
+    evidence: >-
+      ISSUES ME-333; commits 55512d9f, ff38a4d5, 37f31f16 and b8aa9368.
+  - kind: mistake
+    what: >-
+      The export door read only a grant's newest export, which hid a finished one that still served older videos.
+    why: >-
+      Every test of the rule handed it one record, and which record answers depends on the video.
+    evidence: >-
+      ISSUES ME-334; commit 7570cdc3.
+  - kind: measurement
+    what: >-
+      A Worker's DecompressionStream took in a whole 40 MB video after one read of its output.
+    why: >-
+      It has no backpressure in workerd, and an isolate has 128 MB, so the reader feeds it 16 KB at a time.
+    evidence: >-
+      ISSUES §3; app/src/lib/archive/unpack.ts; wrangler dev --local, compatibility date 2025-03-25.
+```
+
+## 2026-12-24 · leader with subagents · the letter to Google settled line by line, and both servers on 0.16.0
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Every sentence of the reply to Google was checked by two readers who had not written it, one against the code and
+      one against the pages, and reworded where it was true only in part.
+    why: >-
+      Google's reviewer compares the letter with the product and the privacy page. The writer of a sentence reads what it
+      meant; fourteen of forty-eight needed another word, and three places of the privacy page say less than the code does.
+    evidence: >-
+      Workflow run wf_ff52af3a-a87; docs/plans/2026-12-20-youtube-google-package.md, "What each line stands on";
+      ISSUES PRD-70.
+  - kind: measurement
+    what: >-
+      The reviewer's sample on production took 9 min 14 s and 8 min 51 s for three clips, and 9 min 48 s for eight stories.
+    why: >-
+      The letter tells the reviewer how long to wait, and the render is five to six of those minutes.
+    evidence: >-
+      Engine runs 250, 320 and 375 in the review workspace. The clips and stories were looked at quickly, not watched, at
+      the owner's word of 05:34 UTC.
+  - kind: decision
+    what: >-
+      Customer zero took media 0.16.0 only after the same files had ended three runs on the review server.
+    why: >-
+      Both stacks stand on one machine and build one image tag, so the proof on one is the proof of the program on the
+      other; what differs is the engine's database, which was copied first.
+    evidence: >-
+      Backup zero-before-d33823fa-20261224-060614 (integrity ok, row counts the same); check.sh clean, 128 of 128 nodes;
+      113 tests green inside the installed image.
+```
+
+## 2026-12-24 · leader with subagents · a second run that asks first
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A second run of one video asks the person in a window and then waits its turn; the refusal of November stays for a
+      call that does not carry the person's word.
+    why: >-
+      The owner's order, in answer to a proposal to let the second run wait without asking. They had just started one by
+      accident, so a press that costs the server's hours twice should be meant.
+    evidence: >-
+      ADR-216; ISSUES CL-290; workflow run wf_eaed89d2-490 (one engineer, one reviewer of another model).
+  - kind: mistake
+    what: >-
+      The leader wrote in a permanent trap that the development server works in a checkout whose packages are links to
+      another drive. It does not.
+    why: >-
+      A report spoke of the build alone, and the rest of the sentence was filled in without trying it.
+    evidence: >-
+      ISSUES ME-335; the trap's row in section 3 is corrected.
+```
+
+## 2026-12-24 · leader · the first whole Deploy on six runners
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Production is 6363dd0c: the window before a second run of one video, the one-workspace lock (set nowhere) and the
+      account panel's own name. The five-job Deploy took 16 minutes and 48 seconds.
+    why: >-
+      The Deploy before it stopped on one share, the English menus: the account panel had no name. The share was right.
+    evidence: >-
+      Runs 51517166906 (stopped, production untouched) and 51532637678 (green); /api/health; ISSUES W-148, CL-291.
+  - kind: measurement
+    what: >-
+      React in the browser can compute another useId than the one the server wrote, when a page's scripts arrive late.
+      The element keeps the server's id, and whatever is drawn later points at the browser's.
+    why: >-
+      Seen twice at the Deploy's gate and taken for a passing fault in November; measured on production this time.
+    evidence: >-
+      /overview with the layout's and the page's scripts held back 1.8 s: DOM id _R_4p5tlb_, React's _R_169fdb_, one load
+      in two. ISSUES W-148.
+  - kind: mistake
+    what: >-
+      Unfinished work was pushed to its branch before the media service's own checks were run on it, and the name of one
+      test stopped the secrets check of another branch.
+    why: >-
+      The guard for such names lives in a suite that takes minutes, and the push was made to save the work quickly.
+    evidence: >-
+      ISSUES ME-336; run 51530939700, attempts 1 and 2; the guard now also stands in scripts/hooks/pre-commit.
+```
+
+## 2026-12-24 · leader · one piece of sound refused
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      A run on the reviewer's sample failed at "Choosing the moments" because the speech model refused one of its five
+      pieces of sound. The next run, eight minutes later, had all five heard.
+    why: >-
+      n8n 2.47.3 tries a node again only when its first item failed; the refused piece was the fourth.
+    evidence: >-
+      Executions 560 and 663 on the review engine (their "Hear the chunk" items, read without a word of the sound);
+      checkFailure in workflow-execute.js of that version; ISSUES CL-292.
+  - kind: rejected
+    what: >-
+      The account's free daily share of the model as the cause. Five runs of the day came to about 232 minutes of sound
+      and the share is about 214, so it fitted; the sixth run was heard whole, which it could not have been.
+    why: >-
+      A number that fits is not yet the cause. One more run told the two apart in two minutes.
+    evidence: >-
+      developers.cloudflare.com/workers-ai/platform/pricing (read 2026-12-24); execution 663.
+  - kind: decision
+    what: >-
+      The piece is asked for again in our own server, where the model is called, and not in the workflow.
+    why: >-
+      It reaches every engine with one Deploy and nothing to install, and a retry belongs in one layer.
+    evidence: >-
+      app/src/lib/engine-model/words.ts, HEARING_PATIENCE; ISSUES W-306 takes the node's own retry out later.
+```
+
+## 2026-12-24 · leader with subagents · ids that hold
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      An id that ties two elements comes from useSteadyId, never useId; the lint and the page check hold it.
+    why: >-
+      The browser's id and the server's can differ after a slow load, and every link in the page was exposed to it.
+    evidence: >-
+      ADR-217; ISSUES CL-293; workflow run wf_53a62b49-47e (one engineer, one reviewer of another model).
+  - kind: measurement
+    what: >-
+      Loads with a broken link on /design-preview/runs, scripts held back 1.8 s: 11 of 30 before, 0 of 30 after; 0 of 80
+      across ten pages after. With nothing held back, 0 of 10 before.
+    why: >-
+      The fault hides on a fast line, so it was looked for where it lives.
+    evidence: >-
+      Production builds served from a copy of the checkout, driven by Playwright; the report in the run above.
+  - kind: mistake
+    what: >-
+      A builder ran scripts/check-dead-classes.mjs without reading it, and it started a production build in the checkout.
+    why: >-
+      Its name says it checks; it builds first unless told not to.
+    evidence: >-
+      ISSUES ME-337. Both builds were cut short and what they left was removed.
+```
+
+## 2026-12-24 · leader with subagents · the two ways joined, both locked
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Google Takeout is opened in the browser and a tick is the person's word; a video that waits for Google is a job of
+      the control plane, and its run starts when the file can be fetched.
+    why: >-
+      Mostly unpicked files should not travel, and an engine that keeps what its nodes received must never hold a signed
+      address.
+    evidence: >-
+      ADR-218, ADR-219; workflow run wf_7c77abe9-d7c (each way built by one model and reviewed by the other).
+  - kind: mistake
+    what: >-
+      The first build of the Takeout way let a damaged video complete an upload, and the first build of the 29 countries
+      polled a server action.
+    why: >-
+      The first was tested on the failing attempt and not on the one after it; the second forgot a rule already written.
+    evidence: >-
+      ISSUES ME-338, ME-339; both found by the reviewer of the other model and mended before the merge.
+  - kind: deviation
+    what: >-
+      The notice outside the 29 countries and the two-week reminder of the Takeout goal are not built.
+    why: >-
+      They need a place to be kept, so a migration on production, which is the owner's word.
+    evidence: >-
+      ISSUES PRD-72.
+```
+
+## 2026-12-24 · leader · the last release of the YouTube work, and two things found while trying it
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Next.js 15.5.31 and React's fix for the page that is drawn twice wait for one small release after 29 December.
+    why: >-
+      None of the eight advisories reaches this deployment, the project takes a release two weeks after it is out, and the
+      framework is not changed while Google's reviewer uses the site.
+    evidence: >-
+      ISSUES SEC-60, W-309; the release page of v15.5.31 and its advisories, read 2026-12-24.
+  - kind: measurement
+    what: >-
+      Dashboard pages are drawn twice in about one load in twenty: React 19.2.0-canary-0bdb9206 loses its place when a
+      script comes late, and react/react#35494 mends it.
+    why: >-
+      Seen in the browser's console while the release was tried; the same error is in the logs of 23 December.
+    evidence: >-
+      On production, in the tester's own browser: 7 of 147 loads with the file as it is, none of 145 with React's fix in it.
+```
+
 ## 2026-12-20 · claude/v5-foundations · V5 PR A, B and C
 
 ```yaml
@@ -22842,4 +23850,51 @@ entries:
       I wrote the lane for the reinstall and did not ask whose the open command was. A test found it before any commit.
     evidence: >-
       left_to_its_own in runtime/ops/src/reconcile.rs.
+```
+
+## 2026-12-24 · claude/new-vision-rust · main comes into the V6 branch
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      main was merged into the branch with a merge commit, never the other way, and the branch stays off main while
+      Google's review is open.
+    why: >-
+      The two sides had changed the same engine, conductor and media files for three days. Every further slice on an
+      old base would have made the join larger, and a rebase would have rewritten commits other records name.
+    evidence: >-
+      origin/main 963f27e4 into e5602a2f, 42 files in conflict; the coordinator's note of 2026-12-24.
+  - kind: decision
+    what: >-
+      The start key moved to media service 0.18.0.
+    why: >-
+      main had released 0.15.0 and 0.16.0 and written 0.17.0, and a version that means two things on two servers cannot
+      be asked which one it is.
+    evidence: >-
+      addons/media/uwu_media/__init__.py; ADR-202; OWNER_TASKS d-70.
+  - kind: decision
+    what: >-
+      A start of a file Google hands over goes out under a start key of its own, as every other start does.
+    why: >-
+      The way was written on main without the rule, and a start whose answer was lost would have been sent twice.
+    evidence: >-
+      app/src/lib/automation/from-google.test.ts, the test that asks again under the same key; fenced-starts.test.ts.
+  - kind: measurement
+    what: >-
+      The joined tree passes 4,401 unit tests, 434 SQL tests, the Rust suites, 118 memory tests and 125 deploy tests.
+      One of 807 media tests fails here and fails the same on main.
+    why: >-
+      A join is judged on the suites of both sides together. The media failure is this container's ffmpeg 6.1.1 placing
+      a picture's first frame at -0.021 s, so it is told apart from the join by running main beside it.
+    evidence: >-
+      npx vitest run; npm run runtime:test; npm run media:test; test_clips_media.NormaliseTest on main.
+  - kind: mistake
+    what: >-
+      Two branches gave the owner two tasks under one number, d-64.
+    why: >-
+      The register's banner reserves the ids of issues and decisions, and nothing reserves the numbers of the owner's
+      tasks. Blocks above that say d-64 of migration 0033 mean d-74 now.
+    evidence: >-
+      ISSUES ME-340; docs/OWNER_TASKS.md.
 ```

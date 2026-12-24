@@ -5,26 +5,36 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { ActionResult } from '@/lib/action-result';
 import type { ClipsAutomationView, StoryAutomationView } from '@/lib/automation/automations';
 import type { ChannelAsk, ChannelPage } from '@/lib/automation/channel-page';
+import type { GoogleView } from '@/lib/google-way/view';
 import { within } from '@/lib/net/within';
 import { reportTrouble } from '@/lib/observability/client';
 import type { AccountFactsById } from '@/lib/publishing/account-facts';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
+import type { StartVideo, VideoChoices, WalkAnswer, WalkCursor } from '@/lib/templates/content-repost/find';
 
 import { readChannelOverHttp } from './channel-read';
-import { startClips } from './clips-actions';
-import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer, type StartRequest } from './clips-model';
+import { startFromChannel, startFromVideo } from './clips-actions';
+import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer } from './clips-model';
 import { readRunOverHttp } from './clips-read';
 import { readEditor, type EditorView } from './editor-actions';
 import { editorOverHttp, type EditorOverHttp } from './editor-over-http';
+import { findOwnVideo } from './find-actions';
 import { READ_LIMIT_MS } from './follow-reads';
+import { agreeWithGoogle, stopGoogle } from './google-actions';
+import { readGoogleWayOverHttp } from './google-read';
 import { burnHooks } from './hooks-actions';
 import type { HookLine } from './hooks-model';
 import type { FactsReader } from './publish/account-reads';
 import { readFullClips, readFullStoryX, saveFullClips, saveFullStoryX } from './long-to-shorts/automation-actions';
+import type { Find } from './long-to-shorts/source-field-model';
 import { cancelPublication, publishClip, readDestinations, readMentions, setAsideDraft, type PublishOutcome, type RunPublishing } from './publish-actions';
 import { advanceOverHttp, askReadyOverHttp, readFactsOverHttp, readPublishingOverHttp } from './publishing-read';
+import { readSample, type SampleView } from './sample-actions';
+import { startFromArchive, walkChannels } from './takeout-actions';
+import { neededFrom } from './upload/upload-model';
+import { wayTo } from './upload/way';
 
 /**
  * Where a run's publishing is read, a clip is published with each platform's own fields (its covers as image files
@@ -77,8 +87,14 @@ export type ClipsSource = {
   /** a clip's files; `version` names the burn of hook lines whose stories are shown (ADR-141 #3) */
   readonly files: (runId: string, n: number, version?: string | null) => ClipFiles;
   readonly publishing: PublishingSource;
-  /** starts a run for one video through an install, with what the setup window chose (`startClips`) */
-  readonly start: (installId: string, request: StartRequest) => Promise<ActionResult<{ runId: string }>>;
+  /** starts a run through an install on the video a file was found to be, or on the sample (`startFromVideo`) */
+  readonly start: (installId: string, video: StartVideo, choices: VideoChoices) => Promise<ActionResult<{ runId: string }>>;
+  /** which video of a connected channel a file is, a request at a time (`findOwnVideo`) */
+  readonly find: Find;
+  /** what the Google Takeout way asks of the server */
+  readonly takeout: TakeoutSource;
+  /** the video a first run of an install can start on with no file; null where it keeps none (`readSample`) */
+  readonly sample: (installId: string) => Promise<ActionResult<SampleView | null>>;
   /** the accounts a run's clips can be meant for, read before the run exists (`readDestinations`) */
   readonly destinations: () => Promise<ActionResult<{ accounts: RunPublishing['accounts'] }>>;
   /** where a run's video picture is read: the run's own video, through the control plane */
@@ -93,6 +109,27 @@ export type ClipsSource = {
   readonly channel: ChannelSource;
   /** full automation of clips, read and saved (ADR-143) */
   readonly clipsAutomation: ClipsAutomationSource;
+  /** the automatic way: a picked video's file handed over by Google (ADR-215) */
+  readonly google: GoogleSource;
+};
+
+/** Where the automatic way is read, started, agreed to and ended (`startFromChannel`, `google-actions.ts`). */
+export type GoogleSource = {
+  /** read over its own route, never a server action (ADR-169): a read given up through its signal holds nothing */
+  readonly read: (signal?: AbortSignal) => Promise<ActionResult<GoogleView>>;
+  readonly start: (installId: string, videoRowId: string, choices: VideoChoices) => Promise<ActionResult<{ jobId: string }>>;
+  readonly agree: (videoRowId: string) => Promise<ActionResult<{ url: string }>>;
+  readonly stop: (channelId: string) => Promise<ActionResult<GoogleView>>;
+};
+
+/**
+ * The Google Takeout way (`takeout/`): the connected channels' videos a page at a time, whether a run still waits for
+ * its file, and a start for a video of the archive (`startFromArchive`).
+ */
+export type TakeoutSource = {
+  readonly walk: (cursor: WalkCursor | null) => Promise<ActionResult<WalkAnswer>>;
+  readonly needs: (runId: string) => Promise<'yes' | 'no' | 'unreachable'>;
+  readonly start: (installId: string, video: StartVideo, choices: VideoChoices, again: boolean) => Promise<ActionResult<{ runId: string }>>;
 };
 
 /** Where full automation of clips is read and saved for an install (`readFullClips`, `saveFullClips`). */
@@ -175,13 +212,21 @@ const LIVE: ClipsSource = {
     facts: readFacts,
     mentions: readMentions,
   },
-  start: (installId, request) => startClips(installId, request.link, request),
+  start: startFromVideo,
+  find: findOwnVideo,
+  takeout: {
+    walk: walkChannels,
+    needs: (runId) => wayTo(runId).ask().then(neededFrom, () => 'unreachable' as const),
+    start: startFromArchive,
+  },
+  sample: readSample,
   destinations: readDestinations,
   picture: videoPicture,
   editor: { read: readEditor, write: EDITOR.write, pick: EDITOR.pick, paint: EDITOR.paint },
   hooks: { write: EDITOR.hook, burn: (runId, lines) => burnHooks(runId, lines) },
   automation: { read: readFullStoryX, save: saveFullStoryX },
   clipsAutomation: { read: readFullClips, save: saveFullClips },
+  google: { read: (signal) => readGoogleWayOverHttp(fetch, signal), start: startFromChannel, agree: agreeWithGoogle, stop: stopGoogle },
   channel: { read: readChannel, picture: (videoRowId) => `/api/channel-videos/${encodeURIComponent(videoRowId)}/picture` },
 };
 

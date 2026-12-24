@@ -39,9 +39,11 @@ export function reportClientError(error: unknown): void {
  * answer (`publish.facts`, a warning: opened again, it asks again), an ask of the editor's that got none (`editor.ask`,
  * a warning: the person is told and may ask again), a read of an engine's own workflows or of a channel's videos that
  * got none (`engine.workflows`, `channel.videos`, warnings for the same reason), a clip whose send was answered only
- * when sent again (`publish.retried`, a warning), a clip that got no answer at all (`publish.send`), and an account's
+ * when sent again (`publish.retried`, a warning), a clip that got no answer at all (`publish.send`), an account's
  * erasure, the plan before it, or a review's end that got none (`platform.unanswered`, on the platform page: what was
- * asked may have been done).
+ * asked may have been done), a search for a file's video, or a video of an archive, that got no answer (`source.find`,
+ * `source.takeout`), what waits for Google that could not be read (`google.read`, a warning, since it is read again)
+ * and an end of Google's permission that got no answer (`google.stop`).
  */
 const TROUBLE_LEVEL = {
   'clips.follow': 'warning',
@@ -53,6 +55,10 @@ const TROUBLE_LEVEL = {
   'publish.retried': 'warning',
   'publish.send': 'error',
   'platform.unanswered': 'error',
+  'source.find': 'error',
+  'source.takeout': 'error',
+  'google.read': 'warning',
+  'google.stop': 'error',
 } as const
 
 export type TroubleSite = keyof typeof TROUBLE_LEVEL

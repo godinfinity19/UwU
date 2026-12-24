@@ -1851,6 +1851,9 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   4. **May go alone** = every platform's words are the writer's, passed by its second reader, on a clip it found nothing sensitive in. TikTok always goes as a draft for the creator's inbox (a post needs a person's choice of who can watch it, each time, under TikTok's guidelines). A Pin needs its board, and takes the clip's own poster as its cover until the cinematic cover is built.
 - Alternatives considered: **a publication status `awaiting`** (every place that reads a publication's status would learn a state that belongs to no account yet); **the platforms' own drafts** (Instagram has none, and the person would finish each clip in up to eight apps); **a second machine for pasted links** (the owner's own words make the loop the only difference); **the composed requests kept on the job between steps** (the drafts table is that store, and the page reads it too).
 - Consequences: migration `0029` is applied before the deploy that reads it, at the owner's word. The clips gallery shows a clip's draft with "Review and publish"; full automation of clips is unlocked with its own settings window (the destinations, a YouTube video's visibility, each Pin's board, a timeline or drafts). The cinematic cover is phase 3 (`docs/research/clip-covers.md`).
+- Amendment (2026-12-24, ISSUES `CL-284`): a published draft is emptied as one set aside is, since its words are the
+  publication's from then on and go with it. So a draft is marked sent only once an account took the clip, on the
+  timeline as in the window: one that no account took keeps its words and waits for its owner.
 
 ## ADR-146: A connected YouTube channel is shown by its face, its name and its handle, its picture read through the control plane, and Google's sign-in keeps both scopes or nothing
 - Date: 2026-12-04
@@ -2338,7 +2341,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     (`lib/youtube/owned-video.ts`), and the check behind its port (`lib/templates/content-repost/ownership.ts`,
     `OwnershipReads`), which the start calls. A test hands the port its own reads; another platform's check would too.
   - **The parts read are `snippet,status,fileDetails`.** The plan named `contentDetails` too, but nothing reads it, so it
-    is not asked for, and the reply to Google names exactly these.
+    is not asked for, and the reply to Google names exactly these. *(Amended 2026-12-23, below: four parts are read.)*
   - **Absent file details read `owner-unconfirmed`, not "not the owner".** The video is read with the chosen channel's own
     sign-in, and YouTube returns file details in full only once its processing reports them available (the videos
     resource, read 2026-12-20); the refusal is the same, and the words tell the owner to try again later.
@@ -2375,6 +2378,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     waits for its file holds the single turn at its waiting step; the stretches come in beside it, and the whole file
     wakes that step once (suffix `receive`, renamed `file` in YT-9 so it is not taken for the stage). Idempotent by (run, offset): a stretch sent twice is taken once, and other
     bytes at a held offset are a conflict. The room is checked before a byte is kept: the file's size plus 1 GiB.
+    *(Amended 2026-12-23, below: the file's own time limits, the wake and the ended-run refusal.)*
   - **The run's route answers for the person, the door answers for the run.** `api/clips/[run]/source` takes a
     stretch only for a run of the person's organization that holds its owner record and has not ended, at most 120 a
     minute per person (`UPLOAD_RATE_LIMITER`, apart from the 30 engine calls of `paced`: a 2 GB file is 256 stretches, which
@@ -2440,6 +2444,39 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   back what came as `heard-<n>`; a chunk that could not be heard is handed as what came back, and the pick stops as
   `no-transcript`. Two more doors of the same workflow take the file in stretches and say how much came in, each
   answered as the media service answers. Media service 0.14.0.
+
+- Amended 2026-12-23 (run 261223-8587, after an owner's run failed at 01:31 UTC; `BUG-80` → `CL-264`, `BUG-81` → `CL-265`):
+  **the length the file is held to, and the wait for the file.** This replaces "the parts read are
+  `snippet,status,fileDetails`" (YT-2) and adds to the worker discussion of YT-4 and YT-9.
+  - **Four parts are consumed:** `snippet`, `status`, `fileDetails` and `contentDetails`. `fileDetails` stays mandatory
+    (without it the video is `owner-unconfirmed`), and `contentDetails` is never proof of ownership.
+  - **The length:** the positive precise `fileDetails.durationMs` first, else the listed `contentDetails.duration`
+    (whole seconds, turned into milliseconds). A zero, in size or length, is no measurement, and a record needs a
+    usable size or length. The record keeps which source the length came from (`durationSource`), absent on records kept
+    before. **The transport does not change:** the run is still handed `fileSizeBytes` and `durationMs`, so a 0.14.0
+    server reads a newer dashboard's start. Measured on the owner's video on 2026-12-23 at 02:57 UTC: a listed 2777 s
+    against a 2776.131 s Studio file, 869 ms, passes the inclusive 1000 ms, which stays as it is (`W-278`).
+  - **Two clocks for the file, kept by the intake:** 7200 s in all from the workflow's first wait, and 1800 s with no
+    new byte, counted from that wait or from the last newly kept stretch. A later wait or a repeated stretch extends
+    neither. With the file whole and `receive` not yet asked for, the gate is the ordinary 600 s one, from the later of
+    completion and the gate's opening.
+  - **The wake:** `/wait` registers the newest active address, and a late file fails `receive: file-late` and wakes it.
+    A run the workflow abandoned explicitly is not woken; if the file was already late by then it keeps `file-late`.
+    A wait or a stretch for a run that has ended, was let go, or whose registered file is out of time is refused
+    `409 ended`, and nothing of it is kept.
+  - **The queue:** a run waiting for its file keeps the single turn, so the runs behind it wait. A queued run whose time
+    is out refuses bytes at once but is classified only when the worker reaches it. Freeing the turn is deferred
+    (`W-211`).
+  - **Considered and not taken:**
+    - **push-state:** the intake pushing each stretch's state into the run; the gate asks the intake for the state instead,
+      so there is one owner of it;
+    - **parked-run:** letting the run give up its turn while its file comes in and join the line again; it needs a new
+      run state with its own alarm, restart path and words on the page, and is deferred (`W-211`);
+    - **upload-first:** taking the whole file before the run is opened. No turn would be held, but the start is answered
+      from `Open the run`: a refusal would come only after the whole upload, and the page would ask about a run that
+      does not exist yet. Worth weighing again when the held turn is taken up (`W-211`).
+  - **Consequence:** at the two-hour cap the service's `file-late` call can arrive after n8n's own two-hour wait ended, so
+    n8n may show its own message rather than the service's (`W-211`). Media service 0.15.0, not installed anywhere yet.
 
 ## ADR-174: Matt Pocock's skills live in the repository, so every agent on any account has them
 - Date: 2026-12-20
@@ -4507,7 +4544,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 
 ## ADR-202: a start carries a key made of what names it, and the media service begins one run for each key
 
-- Date: 2026-12-22. Status: accepted, built (`CL-240`, media 0.15.0). Production keeps its old behaviour until that
+- Date: 2026-12-22. Status: accepted, built (`CL-240`, media 0.18.0; numbered 0.15.0 on its branch, a number `main` gave to `BUG-80` meanwhile). Production keeps its old behaviour until that
   version is installed on an engine's server (OWNER_TASKS د-٧٠).
 - Context: a run starts with a POST through n8n to the media service. When its answer was lost, nobody here knew whether
   the run had begun. The automation asked again ten minutes later and a person pressed again, and since every execution
@@ -4542,7 +4579,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     beside the first. A lost run that failed is found failed by the next press, and the press after starts afresh.
   - A key lives as long as its run's folder (the newest ended runs are kept), far past an automation's last retry.
   - An automation still stops when a run began and its row could not be kept (`W-268`): trying again is only safe once
-    every engine is on 0.15.0.
+    every engine is on 0.18.0.
   - Rollback: revert the app's commit and starts carry no key; the service then behaves as 0.14.0. Nothing is stored in
     the database, and no migration or workflow change goes with it.
 
@@ -4957,3 +4994,332 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     one: the pair holds an order and an end to what it did.
   - Rollback: `OPS_REINSTALL` unset sends none, and what was sent may still be asked about. `0048`'s header holds its
     Undo, which works only while no intent is a reinstall.
+
+## ADR-210: Long to Shorts says a slogan from its own words, picks the file's way in one picker, and locks full automation until the automatic way is built
+- Date: 2026-12-22
+- Status: accepted. Built from `main`; not merged and not deployed when this was written. Numbered after
+  `claude/new-vision-rust`, which holds ADR-177 to ADR-209.
+- Context: since ADR-173 a YouTube run takes its owner's file, and the conductor stops every automatic job
+  (`PRD-59`). The Long to Shorts page still asked for a link to paste and still let a person turn full automation on.
+- Decision:
+  - **The slogan is made by measured words, once.** The header's sentence stands for 2.4 seconds, then the words that
+    make the slogan travel to their places from the size they had (`slogan.tsx` over `slogan-model.ts`). Both states
+    share one grid cell, so the header keeps its height; a screen reader hears the sentence alone. It stays a sentence
+    while motion is paused or reduced, the window is hidden, or the tour or a window holds the reader.
+  - **The picker's face turns on the platform clock.** One labelled picker lists the ways a file arrives
+    (`way-picker.tsx` over `way-picker-model.ts`). Until it is touched its closed face turns on the same clock as the
+    platform colours, so the header's pause stops it; it holds under the pointer and off screen, and rests on the
+    choice once touched, focused or with motion stopped. A screen reader hears only the choice.
+  - **The country header picks words only.** `cf-ipcountry` becomes one yes or no on the server: inside the EU's 27,
+    Switzerland and the United Kingdom the automatic way is also listed. It blocks nothing, is never stored or logged,
+    and an unknown country counts as outside (`W-277`).
+  - **The `automatic` door gates full automation, on the page and on the server.** It is a `soon` entry in `doors.ts`,
+    read through `content-repost/automatic.ts`. While it is shut, an automation that is off is locked, one that is on
+    reads as paused and can still be turned off, and both saves refuse to turn one on (`auto.err.notOpen`).
+  - **Building the automatic way is two changes together:** mark the door `built`, and lift the conductor's
+    `YOUTUBE_TAKES` stop (`lib/automation/conductor.ts`). `doors.test.ts` fails on the first without the second.
+- Alternatives rejected:
+  - a looping slogan: the header's one sentence must stay readable, and a loop keeps it moving;
+  - a row of tiles for the ways: taller than one field, with four things to read where the page needs the choice;
+  - hiding the ways that are not built: they are shown, locked, with "Soon" (ADR-058);
+  - collapsing the leaving words' width in CSS: the line would reflow and the header's height would change;
+  - View Transitions: motion here is framer-motion with the house springs (ADR-122), and a second mechanism would be a
+    second place to keep them.
+- Consequences: the registry is the one switch for the page's words, the automation's lock and the server's refusal.
+  An automation saved on before this stays on, paused, until someone turns it off or the way is built. The privacy
+  policy still describes automations publishing by themselves (`PRD-62`).
+- Amended 2026-12-24 (ADR-211): the separate picker is gone; its ways are the start of the one field. The slogan, the
+  country and the `automatic` gate stand.
+
+## ADR-211: One video comes in by one field and one button: it is recognised on the owner's channel, made as Customise says, and the last screen tells the truth about the upload
+- Date: 2026-12-24
+- Status: accepted (the owner's design, 2026-12-23). Built from `main` in delegation run `261223-a12d`; not merged, not
+  deployed, and media service 0.16.0 not installed on any server when this was written. Amends ADR-210's picker.
+- Context: since ADR-173 a YouTube run takes its owner's file. The page still asked for a link to name the video, then
+  for the channel, then for the file after the run had started, through a five-step window. A wrong file was refused
+  only after the whole upload, the last screen could not say whether the upload was still going, and a reviewer with no
+  video file of their own could not try the product (`INF-36`, `PRD-58`).
+- Decision:
+  - **One field, one button.** The field takes a file (dropped or chosen), says which video it found, and "Process
+    video" starts. Its start is the way chooser: the file from this device is built; the cloud and Takeout are shown
+    locked, and the automatic way is listed, locked, inside the 29 countries. No link, no channel choice, no rights
+    box: the ownership check answers all three (ADR-173).
+  - **Recognition by exact size, or by length and title.** The browser reads the file's name, size and length.
+    `findOwnVideo` walks the connected channels' kept lists a page a request and asks `videos.list` with `fileDetails`
+    about the videos whose length is near (2 s) in one call. `lib/youtube/match.ts` decides: the very size wins at once
+    (two of them refuse); otherwise a length within 1 s **and** the title's letters and digits equal to the file name's
+    stem, with or without a copy number (YouTube Studio's download); a length alone is never taken, and two such refuse.
+    The list's newest page is read again once its last look is a minute old, where the list itself waits six hours: a
+    person told that only published videos are searched publishes theirs and tries again. A kept video is compared by the
+    title in the same answer, since videos are renamed after they are kept.
+    The search is only a claim: the start asks YouTube again and decides again (`startFromVideo`).
+  - **The search keeps no sizes.** What `fileDetails` says of each video is used for that request and dropped. Only the
+    matched video's record is kept with its run, for the server to check the file against; the run also keeps the
+    brought file's own name and size, which the privacy page names (`CL-282`).
+  - **Customise** is one window of two sections, processing and publishing; a change is kept as it is made.
+  - **The upload is held in the dashboard shell** (`UploadProvider`), above the pages: closing the window or changing
+    page does not stop it; closing the tab or switching workspace does, after asking. The last screen says which it is:
+    sending, stopped, file still needed, or going. Lists say "Uploading" and "Waiting for your file".
+  - **A sample is a hard link.** An install may keep `config.sample`: a video of its own channel whose file its media
+    server already holds at `ready/<video id>/file`, linked into the run by media 0.16.0. No code writes it; the operator
+    does. A start on it passes the same ownership and match checks as a brought file.
+  - **What YouTube's API said is gone within 30 days** (`lib/automation/kept-facts.ts`): channel lists are read again
+    from day 25 or deleted at day 29, and runs forget the title, channel and owner record; a run's title and channel name
+    come from the start's own answer, never from the account, whose name may be 15 days old already. The video id and the file's
+    name and size stay with the run.
+- Alternatives rejected:
+  - **a picker of icons beside the field** (ADR-210's shape): two controls where one answers; the icons became the
+    field's own start;
+  - **asking "is this your video?"**: the check decides, and a person's yes proves nothing;
+  - **the five steps**: four of them asked what the file or the defaults already answer;
+  - **uploading first and recognising after**: a wrong file would be refused only after the whole upload, and a run
+    that could not go on would exist;
+  - **skipping the check for the reviewer**: the reviewer must see what every customer gets; the sample passes it;
+  - **keeping a customer's file as the sample**: a run's file is deleted when it ends, as the privacy policy says; a
+    sample is a file its operator puts there.
+- Consequences: a first run on the review workspace needs no upload once a sample is set (`OWNER_TASKS` د-٦٤). A file that
+  is neither the original nor an untouched Studio download is refused before anything is sent. A search costs YouTube
+  units: 3 the first time for 50 videos, about 41 for 1,000, then 1 to look for
+  newer uploads (none within a minute of the last look), 1 for the facts of any it finds, and 1 for each page that holds a
+  video as long as the file. The run's model pass lives 3 hours from the start (`W-211`).
+
+## ADR-212: A picture without a presenter is framed on its scene
+- Date: 2026-12-24
+- Status: accepted. Built in media service 0.16.0 in delegation run `261223-a12d`; not installed on any server when this
+  was written. Amends ADR-105's framing, which knew one kind of picture: a person who speaks.
+- Context: a clip was cropped around its presenter's face, and a section without one was dropped (`no-presenter`). The
+  video Google's reviewer is given is 46 minutes of a table seen from above, with cards and hands. On 2026-12-24 its run
+  went through the upload, the check, the hearing and the choice of moments on the live site, then lost all three clips
+  to `no-presenter` and failed (ISSUES `BUG-90`). A quarter of the frames with a face was enough for a presenter, and on
+  that video a hand or a painted card passed for one in 18% of its minutes.
+- Decision:
+  - **A presenter is a face in at least half of the frames looked at** (`has_presenter`), not a quarter. On 504 key frames
+    of the video, false presenters fall from 18% of its minutes to 2%.
+  - **Without one, the clip is framed on its scene** (`busiest`): the narrowest run of columns that holds 90% of the detail
+    above the picture's own calm (the 20th percentile of its columns, read 160 wide), with 3% of the width on each side.
+  - **A fourth layout, `panel`**, for a scene wider than 9:16: that part at full height, as wide as the clip, over a soft
+    and slightly darker copy of the same picture. It starts under the platforms' own top bar, and a short one ends where
+    the captions begin. A scene no wider than 9:16 fills the clip and needs no panel.
+  - **The clip's small copy still decides only for a presenter.** When it shows none, the section itself is looked at, and
+    a scene is always read from the section.
+  - **Such a clip lends its painter no frame.** The painter is told to keep the speaker large, and there is nobody to
+    keep. No thumbnail is painted, the clip's poster stands, and the workflow goes on as it does for a frame that could
+    not be made.
+- Alternatives rejected:
+  - **the plain 9:16 crop at the busiest place**: it cuts five of the video's eight cards;
+  - **motion as a second measure**: the reach of the hands widened the crop until the cards were small;
+  - **a detector for hands or cards**: another model to pin, load and answer for, for one kind of video.
+- Consequences: a video with nobody in it is made into clips instead of a failed run. Three clips of that video (84, 87
+  and 58.5 seconds) pass the service's own check, and the owner has seen the picture of all three and one whole clip. A
+  presenter seen in fewer than half of a clip's frames is now framed on the scene. A thumbnail for such a clip is open
+  (`W-287`). `no-presenter` stays among the words the app knows, since services before 0.16.0 and past runs still say it.
+  The detector runs in the image only, so `RealDetectorTest` is part of the check after the install.
+
+## ADR-213: The Deploy builds the Worker once, checks it on six runners side by side, and deploys what was checked
+- Date: 2026-12-24
+- Status: accepted (the owner, 2026-12-23: "ساعتين كتير هي 20 دقيقة"; built 2026-12-24). Not yet proven by a real Deploy
+  when this was written. Amends ADR-128's order of the gates.
+- Context: Deploy `51475898606` took 56 minutes, 46 of them the UI checks, one group after another on one runner
+  (pages 704 in 1,116 s, contrast 352 in 834 s, dialogs 92 in 647 s, motion 105 s, the rest 40 s). Everything before
+  them took nine and a half minutes, the deploy and its smoke test one. On the day a fix has to reach Google's reviewer,
+  an hour for each attempt is most of the day, and the first Deploy of the one field stopped two minutes in (`ME-332`).
+- Decision:
+  - **Five jobs.** `plan` keeps the `main` and `confirm` check, reads the commit production runs and decides whether a
+    page changed. `gates` (the scans, memory, the unit tests, types, lint) and `build` start together after it. `ui` is
+    a matrix of three sets of groups (`pages`; `contrast`; `dialogs,motion,wide,menus,sheets`) by two languages: six
+    runners. `deploy` waits for all four.
+  - **The Worker that was looked at is the Worker that ships.** `build` uploads `app/.open-next` with `.next/BUILD_ID`
+    as an artifact kept one day; every share and the deploy download it by its id, and nothing is built again. The
+    download fails on a digest that does not match.
+  - **A share that fails, is cancelled or never starts means no deploy.** `deploy` runs only when `plan`, `gates` and
+    `build` succeeded and `ui` succeeded, or was skipped because `plan` said no page changed. A finding in one share
+    does not cancel the others, so a run still reports all it found.
+  - **Each job holds what it needs.** Cloudflare's token and the `production` environment are the deploy's alone; the
+    build has the two public Supabase values; the shares and the gates have no secret.
+  - **The shares are held to the checks by a test** (`app/scripts/deploy-workflow.test.mjs`, in `npm run deploy:test`):
+    together they are every group in every language once; a group or a language added to `ui-check.mjs` and given to
+    no share turns it red, and so does a job the deploy does not wait for, a second build, or the token elsewhere.
+    Twenty-six such breaks were made once each, and each turned a test red.
+  - `ui-check.mjs` takes several groups (`UI_CHECK_ONLY`, commas), one language (`UI_CHECK_LOCALES`), and prints its
+    plan without a browser (`UI_CHECK_PLAN=1`), which is what the test reads.
+- Alternatives rejected:
+  - **the groups at once on one runner** (`UI_CHECK_LANES`): tried on 2026-12-05, and pages ran out of time waiting for
+    the processor (run `47520478351`);
+  - **a larger runner:** it is paid for, and a purchase is the owner's word each time;
+  - **fewer checks, or a sample of the pages:** the bar is zero findings on everything, and it stays;
+  - **five runners:** a minute or two of billing less, and one share past ten minutes.
+- Consequences: a Deploy with page checks takes about 17 minutes from its start to the green smoke test, against 57.
+  Measured on 2026-12-24, run `51532637678`: 16 min 48 s (gates 6:11 and build 3:27 side by side, the shares from 6:57
+  to 11:19 with the English pages the longest, deploy and smoke test 1:19). The run before it, `51517166906`, was
+  stopped by one share, as meant: `deploy` was skipped and production stayed as it was. It uses more billed minutes,
+  about 69 against 57, since each job is rounded up and installs for itself; the month's allowance is 2,000 (ADR-128), and December stood at about 1,000 on the 24th. A red gate no longer
+  stops the shares from starting, since they run beside it; it still stops the deploy. The limits are per job (plan 5,
+  gates 20, build 15, a share 30, deploy 15), the longest chain 65, inside the 75 the owner allowed on 2026-12-05
+  (`W-84`). `ui.yml` still runs every group on one runner.
+
+## ADR-214: What nobody starts asks YouTube only for what is used, and inside what the policy promises
+- Date: 2026-12-24
+- Status: accepted (built 2026-12-24, on the owner's standing word of 2026-12-23 to bring the product to the reply to
+  Google; found by the independent check of that reply against the code, workflow run `wf_ff52af3a-a87`).
+- Context: the reply to Google names every call to YouTube and what starts it. Two calls that no person starts did
+  not read as the page and the letter say. (1) The automation's watch (ADR-139) listed each channel of a turned-on
+  automation every six hours (`playlistItems.list`, `videos.list`) and asked again about its videos that were not
+  public yet (`videos.list`, every 15 minutes on the first day), although since the owner-file change (`PRD-59`) the
+  conductor stops every automatic job before it starts: nothing the look found was used. (2) The privacy policy says a
+  connected channel is read "at least every 15 days" and a channel whose access stopped is deleted "within 25 days";
+  the read was due only once 15 days had passed, so both ran over by the minutes the scheduler takes.
+- Decision:
+  - **While a YouTube video is made from its owner's file (`YOUTUBE_TAKES === 'owner-file'`), `planAutomation` watches
+    nothing:** it reads no automation, no channel and no video, asks YouTube nothing and makes no job. It still names
+    the jobs that are due, so each one made before ends with its reason.
+  - **The identity read is due a day before its promise.** `IDENTITY_EVERY_MS` (15 days) stays the promise the privacy
+    page and its test read; `IDENTITY_DUE_AFTER_MS` (14 days) is when the minute reads the channel again. With the ten
+    days of `FORGET_AFTER_MS`, a channel whose access stopped is gone within 24 days and some minutes.
+- Alternatives rejected:
+  - **name the watch's whole schedule in the reply:** true, but it describes calls whose answers nothing uses; not
+    making them is simpler than explaining them;
+  - **turn the remaining automations off in the database:** a write on production for what a guard in code does for
+    every customer, and their owners would find them off on the day the automatic way opens;
+  - **set the promise to 14 days, or say "about every 15 days":** the page's sentence would change, and a legal
+    sentence is the owner's word each time; the second is also a weaker promise than the one approved.
+- Consequences: the list under "Channel videos" is not affected, since it is read when a person opens it
+  (`channel-page.ts`). What was kept from YouTube is still read again or deleted inside 30 days (`kept-facts.ts`, on
+  the publishing minute), whatever the watch does. When the automatic way opens, an automation turned on before the
+  closure would get a job for every video published since (`W-298`): whoever opens it decides that first. A channel
+  costs one more `channels.list` unit in about every fifteen reads.
+
+## ADR-215: The 29 countries and Takeout are built as four parts that know nothing of each other, behind the lock
+- Date: 2026-12-24
+- Status: accepted (built and reviewed 2026-12-24; no caller; migration `0049` waits for the owner's word)
+- Context: two ways to the owner's file are still "Soon": Google's Data Portability API for the EU, Switzerland and the
+  UK, and a Google Takeout archive. Both end in a zip of gigabytes of which one video is wanted. The scope cannot be
+  submitted for verification before the YouTube review closes, and nothing unfinished may be seen by a reviewer.
+- Decision:
+  - **Four parts, each with one small door, and no page.** `lib/archive/` lists a zip and opens one file of it.
+    `uwu_media/far_archive.py` brings one video to the customer's server. `lib/google-portability/` speaks to Google.
+    `lib/portability/` keeps the grant and its exports and decides what comes next.
+  - **Our own archive reader, in TypeScript, with no new dependency.** One reader serves the browser (Takeout) and the
+    Worker (Data Portability). It reads the last 64 KB, the list and the header of each file: 68 KB of a real archive
+    of 787 MB. One bad entry refuses the whole archive, since Google makes these and an odd entry means the file is not
+    what it says. The last piece of a file is handed on only once its data has ended with the right size and CRC, so an
+    upload of the listed size never completes with a wrong file.
+  - **One video, by byte range, from Google's storage only.** The control plane reads the list and hands the media
+    service the offset, the sizes, the method, the CRC and a signed address; the customer's server never sees the list
+    or another video. Hosts are `storage.googleapis.com` and its subdomains, no redirect is followed, and a broken line
+    goes on from the next byte inside one call, because Python's zlib cannot save its state.
+  - **The adapter answers in the platforms' shared kinds.** "Too soon" and "a one-time grant is used up" are a `limit`
+    with what Google said beside it, known by Google's reason and domain, never by the status. A wait is 24 hours at
+    most. Only its consent may build an address with a `dataportability` scope, which a test holds, and the YouTube
+    connection stops sending `include_granted_scopes`: Google refuses incremental consent for these scopes.
+  - **The grant lives apart from `publishing_accounts`, one per organization and channel.** Removing either leaves the
+    other. It goes with the person who gave it. One running export per grant is a partial unique index. What to do next
+    is one pure function over the record and the hour, and a finished export goes on serving the videos it holds while a
+    newer one is made.
+- Alternatives rejected:
+  - **a zip package from npm:** none was tried. A new dependency needs the owner's word, and what matters here (one range
+    per file, a stream held to its size and CRC, a word for each refusal) would be written around it all the same; the
+    reader is 574 lines;
+  - **the customer's server reads the archive's list:** the browser would still need a reader of its own, and the server
+    would hold an address to every video of the person;
+  - **the whole archive through the Worker:** a Worker's unpacking has no backpressure (`ISSUES` §3) and its CPU time
+    is counted;
+  - **a grant as a row of `publishing_accounts`:** a consent for exporting is not a place to publish, and its end must
+    not end the other in our records.
+- Consequences: `PRD-69` lists what comes before any page calls these. A revoke at Google probably ends both grants of a
+  person (`ISSUES` §3). Nothing has met a real Google or a real Data Portability archive yet: the form of two fields in
+  Google's refusal, whether a retry counts toward the 24 hours, and when the 14 days begin are still guesses, written
+  as such in the code. Three real Takeout archives were read whole. `0049` sits after a gap that belongs to
+  `claude/new-vision-rust`, and `migrations.test.ts` holds that gap by name until those files arrive.
+
+## ADR-216: A second run of one video is a question to the person, and a new way is tried by one workspace first
+- Date: 2026-12-24
+- Status: accepted (the owner, 2026-12-24 05:45 UTC: before the second run starts a window says that one is already being
+  made, the person presses OK, and it then waits its turn). Replaces the refusal of 2026-11-24 (`CL-141`).
+- Context: since `CL-141` a start of a video whose run still waited or worked was refused, a StoryX run behind a clips run
+  of the same video among them. The reviewer's sample is one video, so the second thing a reviewer tries was refused. And
+  two ways of adding a video are being built that no reviewer may see working, while they have to be tried by somebody.
+- Decision:
+  - **The refusal is a question.** The server still finds the run that is there and still says so; the page turns that
+    answer into a window, and the person's press sends the same start again with `evenIfRunning`. Only the boolean `true`
+    counts. It skips that one question; the channel, the file, the sample, the engine and the permission are asked as ever.
+  - **The window holds the whole start it asked about**, never the field: a word given for one video cannot start another.
+  - **A call without the word is refused as before**, so a page of an earlier build starts nothing by surprise.
+  - **A way opens for one workspace before everyone.** The registry (`doors.ts`) keeps saying "Soon"; `DOOR_TRIALS` names
+    a way and a workspace. The page draws it open there, and the server asks `isDoorOpenFor` for itself at every step.
+- Alternatives rejected:
+  - **let the second run wait without asking** (the first proposal): the owner asked for the person's own press, since it
+    takes the server's hours a second time;
+  - **refuse only a run of the same kind:** a person may want other clips of the same video, and it is their server;
+  - **a preview build, or a second deployment, for the ways being built:** the trial needs the real engine, the real
+    channel and the real page, and a second installation to keep alive.
+- Consequences: the media service works runs one at a time and keeps everything by the run's id, so a second run of a
+  video is safe there. One that waits more than two hours behind others is stopped by its workflow (`W-305`). "Channel
+  videos" goes on opening a video's first run; the second is in History. Cancelling a run that started is not built
+  (`PRD-71`).
+
+## ADR-217: An id that ties two elements is one React has to write itself
+- Date: 2026-12-24
+- Status: accepted (the owner's standing word of 2026-12-24, 00:38 UTC: a fault that was found and mended ships)
+- Context: labels, tabs, panels and lists point at each other by an id from React's `useId`. When a page's scripts arrive
+  late, React in the browser can compute another id than the server wrote (Next.js 15.5.29 carries React
+  `19.2.0-canary-0bdb9206-20250818`; the same is reported in radix-ui/primitives#3700 and vercel/next.js#84029, read
+  2026-12-24). It keeps the server's id on the element already on the page and uses its own for whatever it draws or
+  changes later, so the two no longer meet. On a production build with the layout's and the page's scripts held back by
+  1.8 seconds, `/design-preview/runs` broke in 11 loads of 30. The Deploy's gate had met it twice by chance (`W-148`).
+- Decision: `useSteadyId()` (`app/src/lib/steady-id.ts`). For the server's page and while it is taken over it is exactly
+  `useId`; right after, in a component that came from the server, the id changes, so React writes it on every element that
+  carries it. A component drawn only in the browser gets its one id at once. ESLint refuses `useId` anywhere else, and the
+  UI check's `pages` group names an id the page holds that React does not.
+- Alternatives rejected:
+  - **a name of its own for each window and panel:** dozens of places, and the next one is forgotten; the account panel got
+    one, because it stopped a Deploy;
+  - **patching the elements after loading:** React does not know of it, and the next change undoes it;
+  - **another Next.js version:** the owner's decision, and the fault is in the React it carries.
+- Consequences: each server-drawn component that uses it draws once more right after loading; layout shifts measured the
+  same with and without it. React's own disagreement still happens (10 loads in 30) and no longer breaks a link. Another
+  fault of the same React draws a page twice when a script comes late (`W-309`, mended by React in react/react#35494). The
+  page check reads a private field of React, so an upgrade that renames it would make the check silent: look at it then.
+
+## ADR-218: A Takeout archive is opened on the person's computer, and a tick is their word
+- Date: 2026-12-24
+- Status: accepted (built and reviewed 2026-12-24, over the parts of ADR-215; the way stays "Soon")
+- Context: outside the 29 countries a creator can bring every video of a channel in one Google Takeout archive. An archive
+  can be 50 GB, mostly files nobody picks, and its videos are deflated, so none can be sent as a slice of the file.
+- Decision:
+  - **The browser opens the archive.** It reads the list, walks the connected channels once whatever the number of files,
+    and matches with the judge the one field uses. Nothing but a cursor leaves the computer before the person presses.
+  - **A video is checked whole before its run is made.** The checksum is known only at the last byte, and the media
+    service cannot start a partial file again, so damaged bytes would otherwise stay under a sound file sent later. The
+    price is reading each video twice (73 MB/s measured in Node).
+  - **One video at a time, through the upload that exists.** What can pass pauses the pull with its reason; a video that
+    never can is left and said, and the rest go on. One tab of a browser sends at a time (Web Locks).
+  - **A tick is the person's word.** A video that has a run is listed apart and unticked. Ticking it asks for another run
+    (`evenIfRunning`, ADR-216), so a pull of many never opens the field's window once a video.
+- Alternatives rejected: the whole archive on the customer's server (it would carry and store mostly what nobody picked);
+  the person unzips it (the hard part stays theirs); sending while unpacking, with the server asked to forget a bad file
+  (a change of the media service for something the browser can know first).
+- Consequences: not tried with an export of the test channel or a real server. The notice shown once and the reminder two
+  weeks later need a stored record, so a migration, and are not built (`PRD-72`).
+
+## ADR-219: What waits for Google is a job here, and the run starts when the file can be fetched
+- Date: 2026-12-24
+- Status: accepted (built and reviewed 2026-12-24; amends ADR-215: its parts now have a caller, `lib/google-way/`)
+- Context: Google's Data Portability API makes a copy of all of a channel's public videos in minutes to days, once a day,
+  and hands over signed addresses that live for hours. A run exists once an engine took it, and n8n keeps what its nodes
+  received.
+- Decision:
+  - **A consent of its own.** The page says what Google hands over, why and for how long, and only its button opens
+    Google's dialog, for the one scope. It comes back to the YouTube callback, whose sealed state says which consent it
+    was; neither is ever taken for the other.
+  - **A picked video is a job of the control plane** (`automation_jobs`, step `start`, no migration), moved by the
+    conductor: it starts an export or shares the day's, asks, retries, renews and gives up with a sentence. Whose the
+    video is, is asked at the press and again just before the run.
+  - **The run's pass seals where the file lies** (which export, which archive, the bytes, the method, the checksum). The
+    media service asks the gateway for the signed address with it, in a fifth shape (`file`), and fetches the bytes
+    itself. No address and no token reaches n8n, a log, the browser or a row in the clear.
+- Alternatives rejected: a run that waits for days on the engine; the address in the start (n8n keeps it); a second
+  callback address (it would start Google's brand review again).
+- Consequences: media 0.17.0 has to be installed before a workspace is named, since an older one waits for an upload.
+  Nothing has met a real Google: the order of the job ids it names, how it answers an old job after a new consent, and its
+  24 hours between consent and first export (`W-308`) are for the first real account to say. Reading a far archive's list
+  costs a request a file (`W-307`).

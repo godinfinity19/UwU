@@ -16,8 +16,8 @@ import { platformLogLine } from './platform-error';
  *
  * YouTube's developer policies (III.E.4) let an app keep what it read from the API about a channel for 30 days
  * unless it reads it again. Each minute the scheduler reads again the few channels whose identity is due, the
- * longest unread first: 15 days after it was last read (so a grant the user withdrew is learnt in time for
- * `freshness.ts` to forget the channel inside the policy's 30 days), or a day after for a channel kept without a picture, so a
+ * longest unread first: a day before the 15 days the privacy policy promises (so a grant the user withdrew is learnt
+ * in time for `freshness.ts` to forget the channel inside the policy's 30 days), or a day after for a channel kept without a picture, so a
  * channel connected before pictures were kept (ADR-146) shows its face within minutes of this shipping. One
  * `channels.list` call each (`readOwnChannel`, one unit of quota), through the channel's own sign-in, renewed when it
  * is close to its end.
@@ -29,9 +29,17 @@ import { platformLogLine } from './platform-error';
  * runs across organisations, and each channel is then read and written within its own.
  */
 
-/** How long a channel's identity is kept before it is read again: with `FORGET_AFTER_MS`, inside the policy's 30 days. */
+/**
+ * The longest a channel's identity is kept before it is read again, as the privacy policy says it ("at least every 15
+ * days"): with `FORGET_AFTER_MS`, inside the policy's 30 days.
+ */
 export const IDENTITY_EVERY_MS = 15 * 24 * 60 * 60_000;
-/** A channel kept without a picture is read again after a day, not after 15. */
+/**
+ * When the read is due: a day before that promise, so that a slow minute, a failed try or a day without the
+ * scheduler does not break it.
+ */
+export const IDENTITY_DUE_AFTER_MS = IDENTITY_EVERY_MS - 24 * 60 * 60_000;
+/** A channel kept without a picture is read again after a day. */
 export const PICTURELESS_EVERY_MS = 24 * 60 * 60_000;
 /** A channel touched this recently (tried, renewed, connected) waits for a later minute. */
 export const RETRY_AFTER_MS = 10 * 60_000;
@@ -58,7 +66,7 @@ const DUE_COLUMNS = 'id, org_id, external_id, identity_at';
 
 /** The connected channels whose identity is due and that were not touched just now, the longest unread first. */
 async function dueIdentities(nowMs: number, limit: number): Promise<Due[]> {
-  const stale = new Date(nowMs - IDENTITY_EVERY_MS).toISOString();
+  const stale = new Date(nowMs - IDENTITY_DUE_AFTER_MS).toISOString();
   const pictureless = new Date(nowMs - PICTURELESS_EVERY_MS).toISOString();
   const untouchedSince = new Date(nowMs - RETRY_AFTER_MS).toISOString();
   const admin = createSupabaseAdminClient();

@@ -2,12 +2,13 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { cn } from '@/lib/cn';
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { since } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { TEMPLATE_REGISTRY, type TemplateId } from '@/lib/templates/catalog';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection, WorkflowInstall } from '@/lib/workspace/types';
@@ -29,8 +30,9 @@ import { EngineWorkflows } from '../engines';
 import { useWorkflowViewer } from '../engines/use-workflow-viewer';
 
 import { CLIPS_TEMPLATE } from './clips-model';
+import { useUploads } from './upload/upload-provider';
 import { useClipsConnections } from './use-clips-connections';
-import { enabledCount, shownRows, workflowRows, type WorkflowFilter, type WorkflowRow, type WorkflowRowState } from './workflow-list';
+import { enabledCount, shownRows, workflowRows, workingCount, type WorkflowFilter, type WorkflowRow, type WorkflowRowState } from './workflow-list';
 
 /**
  * ── My workflows: the list (ADR-114, the owner's Miro board, frame 01) ──────
@@ -67,8 +69,9 @@ export function WorkflowsView() {
   const clipsConnections = useClipsConnections();
   const [filter, setFilter] = useState<WorkflowFilter>('all');
   const [text, setText] = useState('');
-  const listId = useId();
+  const listId = useSteadyId();
 
+  const { uploadOf } = useUploads();
   const worksHere = clipsConnections.length > 0;
   const rows = useMemo(
     () =>
@@ -76,14 +79,15 @@ export function WorkflowsView() {
         installs: view.data.installs,
         runs: view.data.runs,
         available: new Set<TemplateId>(worksHere ? [CLIPS_TEMPLATE] : []),
+        uploadOf: (runId) => uploadOf(runId)?.state,
       }),
-    [view.data.installs, view.data.runs, worksHere],
+    [view.data.installs, view.data.runs, worksHere, uploadOf],
   );
   const nameOf = (row: WorkflowRow): string => (row.kind === 'template' ? t(`tpl.${row.id}.name`) : row.install.templateId);
   const shown = shownRows(rows, { filter, text }, nameOf);
   const open = rows.filter((row) => row.href !== null);
   const onlyOpen = open.length === 1 ? open[0] : undefined;
-  const working = view.runs.counts.queued + view.runs.counts.running;
+  const working = workingCount(view.data.runs, (runId) => uploadOf(runId)?.state);
   const connectionOf = (install: WorkflowInstall | null): EngineConnection | null =>
     install ? (view.data.connections.find((c) => c.id === install.connectionId) ?? null) : null;
 

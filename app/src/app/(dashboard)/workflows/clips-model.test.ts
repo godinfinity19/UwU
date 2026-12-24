@@ -10,6 +10,7 @@ import { keepProgress, type RunProgress, type Stage } from '@/lib/progress/model
 import { progressReportSchema } from '@/lib/progress/schema';
 import { failureOf } from '@/lib/templates/content-repost/plain-words';
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
+import type { RunRequest } from '@/lib/templates/content-repost/request';
 import { isolate } from '@/lib/text';
 import { ACTIVE_FIXTURE } from '@/lib/workspace/fixtures';
 import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
@@ -31,6 +32,7 @@ import {
   isSetUp,
   libraryCounts,
   libraryTabOf,
+  mayNeedFile,
   newerProgress,
   plainWords,
   readinessOf,
@@ -41,9 +43,11 @@ import {
   stageNamed,
   notHolding,
   shownStatus,
+  statusKey,
   tickedAtOpen,
   UNREAD,
   videoPicture,
+  waitsForFile,
 } from './clips-model';
 
 const en = translatorFor('en');
@@ -456,7 +460,7 @@ const read = (path: string): string => readFileSync(join(MEDIA, path), 'utf8');
 /** Every plain word a clips run can end with or carry: each `Failed('…')` of its sources, the checks, and the words `runs.py` adds. */
 function mediaWords(): string[] {
   // runs.py: a stepped run let go at its gate (ADR-163)
-  const sources = [...readdirSync(join(MEDIA, 'clips')).filter((name) => name.endsWith('.py')).map((name) => `clips/${name}`), 'kinds/clips.py', 'kinds/owner_file.py', 'kinds/hooks.py', 'ffmpeg.py', 'runs.py'];
+  const sources = [...readdirSync(join(MEDIA, 'clips')).filter((name) => name.endsWith('.py')).map((name) => `clips/${name}`), 'kinds/clips.py', 'kinds/owner_file.py', 'kinds/hooks.py', 'ffmpeg.py', 'runs.py', 'handover.py', 'far_archive.py'];
   const failed = sources.flatMap((path) => [...read(path).matchAll(/Failed\('([a-z0-9-]+)'\)/g)].map((match) => match[1] ?? ''));
   const verdict = read('clips/inspect.py').split('def verdict')[1]?.split('return [word')[0] ?? '';
   const checks = [...verdict.matchAll(/\('([a-z][a-z-]*)', /g)].map((match) => match[1] ?? '');
@@ -472,7 +476,7 @@ function mediaWords(): string[] {
 describe('the media service’s plain words', () => {
   it('finds the words it checks: failures, checks and the ends a run can have', () => {
     const words = mediaWords();
-    const known = ['bad-link', 'video-unavailable', 'no-presenter', 'ffmpeg-stopped', 'loudness-off', 'frozen-picture', 'interrupted', 'no-clips',
+    const known = ['bad-link', 'video-unavailable', 'proxy-unreadable', 'ffmpeg-stopped', 'loudness-off', 'frozen-picture', 'interrupted', 'no-clips',
       'no-clock', 'voice-not-cleaned', 'abandoned'];
     expect(words).not.toContain('');
     for (const word of known) {
@@ -486,6 +490,22 @@ describe('the media service’s plain words', () => {
     }
   });
 
+  it('still says why a service before 0.16.0 dropped a clip with no presenter, a word this one never sends (ADR-212)', () => {
+    expect(mediaWords()).not.toContain('no-presenter');
+    expect(plainWords(en, 'no-presenter')).toBe('No speaker was found to frame.');
+    expect(plainWords(ar, 'no-presenter')).toBe('لم يُعثر على متحدث يُضبط الكادر عليه.');
+  });
+
+  it('says a file that did not arrive in time in a sentence of its own, in both languages', () => {
+    expect(failureOf('receive: file-late')).toEqual({ stage: 'receive', word: 'file-late' });
+    expect(plainWords(en, 'file-late')).toBe(
+      'The video’s file did not arrive in time, so your server let the run go. Start again and keep the page open until the whole file is sent.',
+    );
+    expect(plainWords(ar, 'file-late')).toBe(
+      'لم يصل ملف الفيديو في الوقت المحدد، فأنهى خادمك التشغيلة. ابدأ من جديد واترك الصفحة مفتوحة حتى يُرسَل الملف كله.',
+    );
+  });
+
   it('shows a word this build does not know as it came, set apart, never as a message', () => {
     expect(plainWords(en, 'disk-full')).toBe('It stopped: ⁨disk-full⁩');
     expect(plainWords(ar, 'disk-full')).toBe('توقّف: ⁨disk-full⁩');
@@ -493,7 +513,7 @@ describe('the media service’s plain words', () => {
   });
 
   it('names a stage by its id, and nothing for one it cannot name', () => {
-    expect(stageNamed(en, 'frame')).toBe('Framing the speaker');
+    expect(stageNamed(en, 'frame')).toBe('Framing the picture');
     expect(stageNamed(ar, 'fetch-info')).toBe('قراءة الفيديو');
     expect(stageNamed(en, 'run')).toBeNull();
   });
@@ -617,6 +637,98 @@ describe('a refusal of a run read', () => {
     for (const key of ['err.signIn', 'clips.err.notFound', 'clips.err.engine', 'clips.err.switchedOff', 'eng.err.tooMany', 'clips.run.unreachable', 'err.unexpected']) {
       expect(isLastingReadFailure(key)).toBe(false);
     }
+  });
+});
+
+/* ── a run that waits for its video's file ──────────────────────────────── */
+
+const askedOf = (rest: Partial<RunRequest> = {}): RunRequest => ({
+  v: 1,
+  source: 'youtube',
+  videoId: 'dQw4w9WgXcQ',
+  title: 'A talk',
+  channel: null,
+  quality: 'max',
+  count: 3,
+  destinations: [],
+  file: { name: 'talk.mp4', sizeBytes: 100 },
+  ...rest,
+});
+
+/** A run of the owner-file kind: what it was asked, how it stands, and the state of its first stage. */
+function fileRun(status: WorkflowRun['status'], request: RunRequest | null, receive: 'pending' | 'running' | 'done' | null = null): WorkflowRun {
+  const progress: RunProgress | null =
+    receive === null ? null : { seq: 1, stages: [{ id: 'receive', expected: 5, state: receive }, { id: 'hear', expected: 5, state: 'pending' }], receivedAt: HEARD, floor: 0 };
+  return { ...run(1, 'a', HEARD, HEARD, progress, status), request };
+}
+
+describe('a run that may still need its file', () => {
+  it('is one that works with its file not begun, or waits its turn', () => {
+    expect(mayNeedFile(fileRun('running', askedOf(), 'pending'))).toBe(true);
+    expect(mayNeedFile(fileRun('queued', askedOf()))).toBe(true);
+    // runs started by the older window kept no file, only the owner's record
+    expect(mayNeedFile(fileRun('queued', askedOf({ file: undefined, owner: {} as RunRequest['owner'] })))).toBe(true);
+  });
+
+  it('never is one the server holds already, or whose upload arrived whole', () => {
+    expect(mayNeedFile(fileRun('running', askedOf({ ready: true }), 'pending'))).toBe(false);
+    expect(mayNeedFile(fileRun('queued', askedOf({ fileWhole: true })))).toBe(false);
+    for (const status of ['queued', 'running'] as const) expect(mayNeedFile(fileRun(status, askedOf({ fromGoogle: true }), 'pending')), status).toBe(false);
+  });
+
+  it('is not told by its stages alone: no request, no file and no owner, or no report, needs nothing', () => {
+    expect(mayNeedFile(fileRun('running', null, 'pending'))).toBe(false);
+    expect(mayNeedFile(fileRun('running', askedOf({ file: undefined }), 'pending'))).toBe(false);
+    expect(mayNeedFile(fileRun('running', askedOf()))).toBe(false);
+    for (const stage of ['running', 'done'] as const) expect(mayNeedFile(fileRun('running', askedOf(), stage))).toBe(false);
+  });
+
+  it('never is one that ended', () => {
+    for (const status of ['succeeded', 'failed', 'cancelled'] as const) expect(mayNeedFile(fileRun(status, askedOf(), 'pending'))).toBe(false);
+  });
+});
+
+describe('the word for how a run stands', () => {
+  const waiting = fileRun('running', askedOf(), 'pending');
+
+  it('says a run whose file has not arrived waits for it, never that it is running', () => {
+    expect(statusKey(waiting)).toBe('runs.status.waitingFile');
+    expect(statusKey(waiting, 'stopped')).toBe('runs.status.waitingFile');
+    for (const t of [en, ar]) expect(t(statusKey(waiting))).not.toBe(t('runs.status.running'));
+  });
+
+  it('says this tab’s upload is on its way, and once the file is in that the run is no longer waiting', () => {
+    expect(statusKey(waiting, 'sending')).toBe('runs.status.uploading');
+    expect(statusKey(fileRun('queued', askedOf()), 'sending')).toBe('runs.status.uploading');
+    expect(statusKey(waiting, 'done')).toBe('runs.status.running');
+  });
+
+  it('keeps the run’s own word otherwise, and for a run that ended whatever this tab did', () => {
+    expect(statusKey(fileRun('queued', askedOf()))).toBe('runs.status.queued');
+    expect(statusKey(fileRun('running', askedOf({ ready: true }), 'pending'))).toBe('runs.status.running');
+    // one whose file Google hands over says so until it is in, and asks nobody for it
+    expect(statusKey(fileRun('running', askedOf({ fromGoogle: true }), 'pending'))).toBe('runs.status.fromGoogle');
+    expect(statusKey(fileRun('running', askedOf({ fromGoogle: true }), 'running'))).toBe('runs.status.running');
+    expect(statusKey(fileRun('queued', askedOf({ fromGoogle: true })))).toBe('runs.status.queued');
+    expect(statusKey(fileRun('failed', askedOf()), 'sending')).toBe('runs.status.failed');
+  });
+});
+
+describe('a run that works on nothing yet, its file not in', () => {
+  const waiting = fileRun('running', askedOf(), 'pending');
+
+  it('is one whose file is on its way, or still to come', () => {
+    expect(waitsForFile(waiting)).toBe(true);
+    expect(waitsForFile(waiting, 'stopped')).toBe(true);
+    expect(waitsForFile(waiting, 'sending')).toBe(true);
+    expect(waitsForFile(fileRun('queued', askedOf()), 'sending')).toBe(true);
+  });
+
+  it('is not one whose file is in or that needs none, one waiting its turn, or one that ended', () => {
+    expect(waitsForFile(waiting, 'done')).toBe(false);
+    expect(waitsForFile(fileRun('running', askedOf({ ready: true }), 'pending'))).toBe(false);
+    expect(waitsForFile(fileRun('queued', askedOf()))).toBe(false);
+    expect(waitsForFile(fileRun('failed', askedOf()), 'sending')).toBe(false);
   });
 });
 

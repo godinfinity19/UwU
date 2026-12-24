@@ -14,7 +14,7 @@ const ACCOUNT = '33333333-3333-4333-8333-333333333331';
 const state: { db: FakeDatabase } = { db: fakeDatabase() };
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 
-const { keepDrafts, listDrafts, settleDraft } = await import('./clip-drafts');
+const { discardPlainDrafts, keepDrafts, listDrafts, plainDraftsBefore, settleDraft } = await import('./clip-drafts');
 
 /**
  * The drafts the pipeline prepares, at the seam the conductor and the page call: each clip's request is kept once
@@ -87,11 +87,49 @@ describe('the drafts of a run', () => {
     expect(rows.find((row) => row.id === 'dx')).toMatchObject({ status: 'ready' });
   });
 
-  it('drops a draft’s words when it is set aside, so they are kept only as a publication’s', async () => {
+  it('drops a draft’s words when it is published or set aside, so they are kept only as a publication’s', async () => {
+    const at = '2026-11-29T12:02:00.000Z';
+    for (const [status, sentAt] of [['sent', at], ['discarded', null]] as const) {
+      state.db.tables.clip_drafts = [
+        { id: 'd2', org_id: ORG, run_id: RUN, job_id: JOB, clip: 2, request: request(2), written: true, sensitive: [], status: 'ready', sent_at: null },
+      ];
+      expect(await settleDraft(ORG, 'd2', status, at)).toBe(true);
+      expect(state.db.tables.clip_drafts[0]).toMatchObject({ status, sent_at: sentAt });
+      expect(state.db.tables.clip_drafts[0]?.request).toEqual({});
+    }
+  });
+});
+
+/**
+ * A draft in our plain words is named by its video's title as YouTube gave it, so it is kept no longer than that title
+ * may be (`kept-facts.ts`): found by its age across organisations, or set aside with its run.
+ */
+describe('the drafts in our plain words', () => {
+  const draft = (id: string, overrides: Record<string, unknown> = {}) => ({
+    id, org_id: ORG, run_id: RUN, job_id: JOB, clip: 1, request: request(1), written: false, sensitive: [], status: 'ready', sent_at: null, created_at: '2026-11-29T12:00:00.000Z', ...overrides,
+  });
+
+  it('are found by their age in every organisation, the oldest first and no more than asked, and nothing else is', async () => {
     state.db.tables.clip_drafts = [
-      { id: 'd2', org_id: ORG, run_id: RUN, job_id: JOB, clip: 2, request: request(2), written: true, sensitive: [], status: 'ready', sent_at: null },
+      draft('newer', { created_at: '2026-11-30T12:00:00.000Z', org_id: OTHER_ORG }),
+      draft('oldest'),
+      draft('written', { written: true }),
+      draft('sent', { status: 'sent' }),
+      draft('young', { created_at: '2026-12-20T12:00:00.000Z' }),
     ];
-    expect(await settleDraft(ORG, 'd2', 'discarded', '2026-11-29T12:02:00.000Z')).toBe(true);
+    expect(await plainDraftsBefore('2026-12-01T00:00:00.000Z', 10)).toEqual([{ id: 'oldest', orgId: ORG }, { id: 'newer', orgId: OTHER_ORG }]);
+    expect(await plainDraftsBefore('2026-12-01T00:00:00.000Z', 1)).toEqual([{ id: 'oldest', orgId: ORG }]);
+    state.db.failures.clip_drafts = { code: '57014', message: 'canceling statement due to statement timeout' };
+    expect(await plainDraftsBefore('2026-12-01T00:00:00.000Z', 10)).toMatchObject({ ok: false });
+  });
+
+  it('of some runs are set aside with their words, in their own organisation, and one the writer wrote or one sent stays', async () => {
+    const stays = [draft('written', { written: true }), draft('sent', { status: 'sent' }), draft('elsewhere', { run_id: JOB }), draft('theirs', { org_id: OTHER_ORG })];
+    state.db.tables.clip_drafts = [draft('d1'), ...stays.map((row) => ({ ...row }))];
+    expect(await discardPlainDrafts(ORG, [RUN])).toBe(1);
     expect(state.db.tables.clip_drafts![0]).toMatchObject({ status: 'discarded', request: {}, sent_at: null });
+    expect(state.db.tables.clip_drafts!.slice(1)).toEqual(stays);
+    state.db.failures['clip_drafts:update'] = { code: '57014', message: 'canceling statement due to statement timeout' };
+    expect(await discardPlainDrafts(ORG, [RUN])).toMatchObject({ ok: false });
   });
 });

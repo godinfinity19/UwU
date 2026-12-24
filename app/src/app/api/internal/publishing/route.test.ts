@@ -12,15 +12,31 @@ import { INTERNAL_PUBLISHING_PATH, internalToken } from '@/lib/live/internal';
 const KEY = new Uint8Array(32).fill(7);
 const ID = 'b0000000-0000-4000-8000-000000000001';
 
-const state = vi.hoisted(() => ({ plan: vi.fn(), start: vi.fn(), identities: vi.fn(), forget: vi.fn(), sweep: vi.fn(), told: [] as unknown[][] }));
+const state = vi.hoisted(() => ({
+  plan: vi.fn(),
+  start: vi.fn(),
+  identities: vi.fn(),
+  forget: vi.fn(),
+  sweep: vi.fn(),
+  facts: vi.fn(),
+  told: [] as unknown[][],
+}));
+const NO_FACTS = { reread: 0, gone: 0, aged: 0, runs: 0, drafts: 0 };
 
 vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
 vi.mock('@/lib/publishing/scheduler', () => ({ planPublishing: (options: unknown) => state.plan(options) }));
 vi.mock('@/lib/publishing/identity', () => ({ refreshIdentities: (options: unknown) => state.identities(options) }));
 vi.mock('@/lib/publishing/freshness', () => ({ forgetFallenChannels: (options: unknown) => state.forget(options) }));
 vi.mock('@/lib/publishing/cover-sweep', () => ({ sweepKeptCovers: (options: unknown) => state.sweep(options) }));
+vi.mock('@/lib/automation/kept-facts', () => ({ keepFactsFresh: (options: unknown) => state.facts(options) }));
 vi.mock('@/lib/publishing/publisher', () => ({
   startScheduled: (id: string, now: number) => state.start(id, now),
+}));
+// no database is in reach here: what reads one for real finds none
+vi.mock('@/lib/supabase/admin', () => ({
+  createSupabaseAdminClient: () => {
+    throw new Error('no database here');
+  },
 }));
 
 const { POST } = await import('./route');
@@ -43,6 +59,7 @@ describe('POST /api/internal/publishing', () => {
     state.identities.mockReset().mockResolvedValue(1);
     state.forget.mockReset().mockResolvedValue(0);
     state.sweep.mockReset().mockResolvedValue(0);
+    state.facts.mockReset().mockResolvedValue(NO_FACTS);
     state.start.mockReset().mockResolvedValue({ accountId: 'a0000000-0000-4000-8000-000000000002', status: 'processing', key: null });
   });
   afterEach(() => {
@@ -57,19 +74,36 @@ describe('POST /api/internal/publishing', () => {
     expect(state.start).not.toHaveBeenCalled();
   });
 
-  it('plans the minute, then reads the channels due a fresh read, forgets the fallen ones and sweeps the kept covers at the same instant, and answers all four', async () => {
+  it('plans the minute, then reads the channels due a fresh read, forgets the fallen ones, sweeps the kept covers and keeps what YouTube told us fresh at the same instant, and answers all five', async () => {
+    const facts = { reread: 50, gone: 1, aged: 2, runs: 3, drafts: 4 };
     state.forget.mockResolvedValue(1);
     state.sweep.mockResolvedValue(2);
+    state.facts.mockResolvedValue(facts);
     const response = await call({ op: 'plan' }, await internalToken(KEY));
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ asked: 2, due: [ID], identities: 1, forgotten: 1, swept: 2 });
+    expect(await response.json()).toEqual({ asked: 2, due: [ID], identities: 1, forgotten: 1, swept: 2, facts });
     expect(state.plan).toHaveBeenCalledWith({ now: expect.any(Number) });
     const [{ now }] = state.plan.mock.calls[0] as [{ now: number }];
     expect(state.identities).toHaveBeenCalledWith({ now });
     expect(state.forget).toHaveBeenCalledWith({ now });
     expect(state.sweep).toHaveBeenCalledWith({ now });
+    expect(state.facts).toHaveBeenCalledWith({ now });
     expect(state.plan.mock.invocationCallOrder[0]).toBeLessThan(state.identities.mock.invocationCallOrder[0] ?? 0);
+    expect(state.sweep.mock.invocationCallOrder[0]).toBeLessThan(state.facts.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it('answers its due publications when keeping the facts fresh fails, database and all', async () => {
+    const real = await vi.importActual<typeof import('@/lib/automation/kept-facts')>('@/lib/automation/kept-facts');
+    state.facts.mockImplementation(real.keepFactsFresh);
+
+    const response = await call({ op: 'plan' }, await internalToken(KEY));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ due: [ID], facts: NO_FACTS });
+    // the four parts of the minute, each told by itself
+    expect(state.told).toHaveLength(4);
+    for (const [where, , level, tags] of state.told) expect([where, level, tags]).toEqual(['automation.source', 'error', { step: 'facts', why: 'thrown' }]);
   });
 
   it('reads no channel when the plan fails: the queue retries the minute first', async () => {
@@ -79,6 +113,7 @@ describe('POST /api/internal/publishing', () => {
     expect(state.identities).not.toHaveBeenCalled();
     expect(state.forget).not.toHaveBeenCalled();
     expect(state.sweep).not.toHaveBeenCalled();
+    expect(state.facts).not.toHaveBeenCalled();
   });
 
   it('plans the minute with no Meta app on the Worker: the other platforms do not wait for it', async () => {

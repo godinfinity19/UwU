@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { duration } from '@/lib/format';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import type { PublishingPlatform } from '@/types/db';
 import { Button } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -128,7 +129,7 @@ function MomentPicker({
   onChange: (atMs: number, image: Blob | null) => void;
 }) {
   const t = useT();
-  const id = useId();
+  const id = useSteadyId();
   const turn = useRef(0);
   const report = useRef(onChange);
   useEffect(() => {
@@ -215,7 +216,7 @@ function MomentPicker({
 /** A picture of the person's: dropped on its slot or picked, read and made small enough here, or refused with why. */
 export function PictureSlot({ image, onChange, legend }: { image: Blob | null; onChange: (image: Blob | null) => void; legend?: string }) {
   const t = useT();
-  const statusId = useId();
+  const statusId = useSteadyId();
   const url = useObjectUrl(image);
   const [failed, setFailed] = useState(false);
   const [reading, setReading] = useState(false);
@@ -374,7 +375,7 @@ export function CoverStep({
   cinematic: Cinematic | null;
 }) {
   const t = useT();
-  const customId = useId();
+  const customId = useSteadyId();
   const [custom, setCustom] = useState<CoverPlatform | null>(null);
   // one line a platform: two accounts of one platform are given the same cover
   const platforms = [...new Set(accounts.map((account) => account.platform))];

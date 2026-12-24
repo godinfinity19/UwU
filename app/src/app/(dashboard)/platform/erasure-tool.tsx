@@ -1,6 +1,6 @@
 'use client'
 
-import { startTransition, useActionState, useEffect, useId, useRef, useState, type JSX } from 'react'
+import { startTransition, useActionState, useEffect, useRef, useState, type JSX } from 'react'
 
 import { RevealBlock } from '@/components/motion/Reveal'
 import { Card } from '@/components/ui/Card'
@@ -9,6 +9,7 @@ import type { IconName } from '@/components/ui/Icon'
 import { Field, inputClass } from '@/components/ui/Modal'
 import { StatusPill, type Tone } from '@/components/ui/Pill'
 import { useT } from '@/lib/prefs'
+import { useSteadyId } from '@/lib/steady-id'
 import type { ErasureFate } from '@/types/db'
 
 import { eraseAccountAction, planAccountErasureAction, type ErasurePlanState, type PlatformState } from './actions'
@@ -139,8 +140,8 @@ function PlanShown({
   onConfirm: () => void
 }): JSX.Element {
   const t = useT()
-  const headingId = useId()
-  const hintId = useId()
+  const headingId = useSteadyId()
+  const hintId = useSteadyId()
   const heading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {

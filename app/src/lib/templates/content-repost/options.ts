@@ -3,7 +3,7 @@ import type { BuildState } from '@/lib/engines/registry';
 /**
  * ── What a clips run can be told, and what the engine takes today ───────────
  *
- * The setup window's processing step (ADR-114) lists every choice the product
+ * The Customise window's processing part (ADR-114) lists every choice the product
  * means to offer, and offers only the ones the installed engine honours: the
  * board's own rule is "backend-supported settings only". A choice is `built`
  * when the media service reads its member from a run's input

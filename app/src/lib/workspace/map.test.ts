@@ -85,6 +85,35 @@ describe('ids are what Postgres stores, not only RFC 4122 versions', () => {
   })
 })
 
+describe('mapInstall and the sample its config keeps', () => {
+  const at = '2026-12-23T08:00:00.000Z'
+  const sample = {
+    videoId: 'sampleVid01',
+    accountId: '66666666-6666-4666-8666-666666666666',
+    fileName: 'sample.mp4',
+    fileSizeBytes: 734_003_200,
+    durationMs: 1_812_345,
+  }
+  const install = {
+    id: '33333333-3333-4333-8333-333333333333', org_id: row.org_id, connection_id: row.id, template_id: 'content-repost',
+    template_version: 1, engine_workflow_id: null, status: 'active', last_error: null, installed_at: at, updated_at: at,
+  }
+
+  it('carries the sample, and nothing else of the config', () => {
+    const m = mapInstall({ ...install, config: { sample, note: 'for the operator' } })
+    expect(m.ok && m.value.sample).toEqual(sample)
+    expect(JSON.stringify(m)).not.toContain('for the operator')
+  })
+
+  it('names no sample for an install without a whole one, and never drops the install over it', () => {
+    for (const config of [undefined, null, {}, 'sample', { sample: null }, { sample: { ...sample, videoId: 'short' } }]) {
+      const m = mapInstall({ ...install, config })
+      expect(m.ok, JSON.stringify(config)).toBe(true)
+      expect(m.ok && 'sample' in m.value, JSON.stringify(config)).toBe(false)
+    }
+  })
+})
+
 describe('mapRun + mapAll', () => {
   it('keeps the good rows and counts the rest', () => {
     const good = {

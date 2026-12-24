@@ -77,6 +77,25 @@ describe('writeLinesFor', () => {
     expect(state.write.mock.calls[0]?.[1]).toMatchObject({ place: { kind: 'clip' } });
   });
 
+  it('asks the writer nothing for a story whose render drew its line, and keeps the others’ places among all of them', async () => {
+    state.write.mockResolvedValue(hook('سطر'));
+    const out = await writeLinesFor('org', DOOR, 'run-1', [story(1), story(2), { ...story(3), hooked: true as const }], 'passage', clock());
+    expect(out.lines.map((line) => line.n)).toEqual([1, 2]);
+    expect(out.written).toBe(2);
+    expect(state.clip.mock.calls.map((call) => call[2])).toEqual(['clip-1-preview.mp4', 'clip-2-preview.mp4']);
+    expect(state.write.mock.calls.map((call) => call[1].place)).toEqual([
+      { kind: 'part', n: 1, of: 3 },
+      { kind: 'part', n: 2, of: 3 },
+    ]);
+  });
+
+  it('hands the burn exactly one line when seven of eight stories were drawn', async () => {
+    state.model = null;
+    const made = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => (n === 5 ? story(n) : { ...story(n), hooked: true as const }));
+    const out = await writeLinesFor('org', DOOR, 'run-1', made, 'passage', clock());
+    expect(out.lines).toEqual([{ n: 5, hook: '', destination: 'التكملة في الجاية', seconds: 30 }]);
+  });
+
   it('gives every story the plain line when the organisation has no writer, asking the engine nothing', async () => {
     state.model = null;
     const out = await writeLinesFor('org', DOOR, 'run-1', [story(1), story(2)], 'highlights', clock());

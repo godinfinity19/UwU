@@ -129,7 +129,7 @@ export async function filesRunOf(s: Session, run: WorkflowRunRow): Promise<Workf
 
 /**
  * What a run of the caller's organization kept of its request (`workflow_runs.request`), or null for a run that
- * kept none and for one that is not there. One read, through the person's own client: only `startClips` writes
+ * kept none and for one that is not there. One read, through the person's own client: only `startFromVideo` writes
  * a request, so a run that holds one is a clips run, and no install is looked up for it.
  */
 export async function findRunRequest(s: Session, runId: unknown): Promise<RunRequest | null | Failure> {

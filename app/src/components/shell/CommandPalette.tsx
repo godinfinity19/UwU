@@ -11,6 +11,8 @@ import { ALL_NAV } from '@/lib/nav';
 import { useT } from '@/lib/prefs';
 import { useDialog } from '@/lib/useDialog';
 import { useWorkspace } from '@/lib/workspace/provider';
+import { statusKey } from '@/app/(dashboard)/workflows/clips-model';
+import { useUploads } from '@/app/(dashboard)/workflows/upload/upload-provider';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon, type IconName } from '@/components/ui/Icon';
 
@@ -33,6 +35,7 @@ const PALETTE_RUNS = 10;
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
   const { view } = useWorkspace();
+  const { uploadOf } = useUploads();
   const reduce = useReduce();
   const t = useT();
   const [query, setQuery] = useState('');
@@ -62,7 +65,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         id: `run-${r.id}`,
         group: t('cmd.g.runs'),
         label: r.workflowName ?? t('runs.unnamed'),
-        sub: t(`runs.status.${r.status}`),
+        sub: t(statusKey(r, uploadOf(r.id)?.state)),
         href: '/runs',
         icon: 'history',
       });
@@ -70,7 +73,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     out.push({ id: 'act-connect', group: t('cmd.g.actions'), label: t('action.connectEngine'), href: '/engines#connect', icon: 'plus' });
     out.push({ id: 'act-invite', group: t('cmd.g.actions'), label: t('action.invite'), href: '/team', icon: 'team' });
     return out;
-  }, [view, t]);
+  }, [view, t, uploadOf]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { nowInstant } from '@/lib/now';
@@ -17,6 +17,7 @@ import {
   type ProcessingSort,
   type RunKind,
 } from '@/lib/runs/processing';
+import { useSteadyId } from '@/lib/steady-id';
 import { failureOf } from '@/lib/templates/content-repost/plain-words';
 import { LONG_TO_SHORTS_PATH } from '@/lib/templates/pages';
 import { useWork } from '@/lib/use-work';
@@ -39,7 +40,8 @@ import { cn } from '@/lib/cn';
 
 import { syncEngineRuns } from '@/app/(dashboard)/engines/actions';
 import { useWorkflowViewer } from '@/app/(dashboard)/engines/use-workflow-viewer';
-import { clipsInstallIds, newerProgress, plainWords, shownStatus, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
+import { clipsInstallIds, newerProgress, plainWords, shownStatus, statusKey, waitsForFile, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
+import { useUploads } from '@/app/(dashboard)/workflows/upload/upload-provider';
 import { useFollowedRuns } from '@/app/(dashboard)/workflows/use-followed-runs';
 
 import type { PublishingFeed } from './publishing-feed';
@@ -72,10 +74,9 @@ export function RunsView({ publishing = null }: { /** the organisation's publish
   const viewer = useWorkflowViewer();
 
   const { runs, installs, connections } = view.data;
-  const counts = useMemo(() => processingCounts(runs, installs, nowInstant()), [runs, installs]);
   const clipsInstalls = useMemo(() => clipsInstallIds(installs), [installs]);
   const unnamed = t('runs.unnamed');
-  const rows = useMemo(() => processingRows(runs, { filter, connectionId, text, sort }, unnamed), [runs, filter, connectionId, text, sort, unnamed]);
+  const { uploadOf } = useUploads();
 
   // the clips runs that wait or work, newest first, are asked about from here (`useFollowedRuns` caps how many)
   const followed = useMemo(
@@ -86,6 +87,19 @@ export function RunsView({ publishing = null }: { /** the organisation's publish
     [runs, clipsInstalls],
   );
   const heard = useFollowedRuns(followed);
+
+  // the counts and the filters take a run whose file is not in as queued: it works on nothing yet. Each row is
+  // still drawn from its own run, so its pill says what it waits for
+  const listed = useMemo(
+    () => runs.map((run) => (waitsForFile(asShown(run, heard.get(run.id)), uploadOf(run.id)?.state) ? { ...run, status: 'queued' as const } : run)),
+    [runs, heard, uploadOf],
+  );
+  const own = useMemo(() => new Map(runs.map((run) => [run.id, run])), [runs]);
+  const counts = useMemo(() => processingCounts(listed, installs, nowInstant()), [listed, installs]);
+  const rows = useMemo(
+    () => processingRows(listed, { filter, connectionId, text, sort }, unnamed).map((row) => own.get(row.id) ?? row),
+    [listed, own, filter, connectionId, text, sort, unnamed],
+  );
 
   const sync = (id: string) => {
     setSyncing(id);
@@ -182,6 +196,11 @@ export function RunsView({ publishing = null }: { /** the organisation's publish
   );
 }
 
+/** A run as the page shows it: what its server last said, where that is newer than the workspace's row. */
+function asShown(run: WorkflowRun, heard: ClipsRead | undefined): WorkflowRun {
+  return { ...run, status: shownStatus(heard?.view?.status, run.status) ?? run.status, progress: newerProgress(heard?.progress ?? null, run.progress) };
+}
+
 /** One of the five counts: a glyph, what it counts, and the figure. */
 function CountTile({ icon, label, value }: { icon: IconName; label: string; value: number }) {
   return (
@@ -225,8 +244,8 @@ function Filters({
   shown: number;
 }) {
   const t = useT();
-  const engineId = useId();
-  const sortId = useId();
+  const engineId = useSteadyId();
+  const sortId = useSteadyId();
   const items: SegItem<ProcessingFilter>[] = PROCESSING_FILTERS.map((key) => ({ key, label: key === 'all' ? t('runs.filter.all') : t(`runs.status.${key}`) }));
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-ink-900/[0.07] px-5 py-3">
@@ -296,12 +315,17 @@ function RunRow({
   onSteps: (connection: EngineConnection) => void;
 }) {
   const t = useT();
-  const status = shownStatus(heard?.view?.status, run.status) ?? run.status;
-  const progress = newerProgress(heard?.progress ?? null, run.progress);
+  const shown = asShown(run, heard);
+  const { status, progress } = shown;
   const moment = useRunMoment(status, progress);
   const name = run.workflowName ?? t('runs.unnamed');
-  const elapsed = elapsedSeconds({ ...run, status }, moment.now);
+  const elapsed = elapsedSeconds(shown, moment.now);
   const error = heard?.view?.error ?? run.error;
+  const { uploadOf } = useUploads();
+  const upload = uploadOf(run.id)?.state;
+  const word = statusKey(shown, upload);
+  // the video a clips run was asked to make clips from: its own title, or its file's name
+  const video = run.request?.title ?? run.request?.file?.name;
 
   return (
     <li data-run={run.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-ink-900/[0.06] px-5 py-3.5 first:border-t-0">
@@ -329,10 +353,10 @@ function RunRow({
               {name}
             </span>
           )}
-          {/* the video a clips run was asked to make clips from, by its own title where the run kept it (ADR-114 #10) */}
-          {run.request?.title ? (
+          {/* by the video's own title where the run kept it (ADR-114 #10) */}
+          {video ? (
             <p dir="auto" className="align-page mt-0.5 break-words text-xs text-ink-700">
-              {run.request.title}
+              {video}
             </p>
           ) : null}
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -346,14 +370,14 @@ function RunRow({
       </div>
 
       <div className="min-w-0 flex-1 basis-[16rem]">
-        <RunTrack status={status} picture={moment.picture} name={name} elapsed={elapsed} />
+        <RunTrack status={status} picture={moment.picture} name={name} elapsed={elapsed} waitingFile={waitsForFile(shown, upload)} />
         {status === 'failed' && error ? <RunError error={error} kind={kind} /> : null}
       </div>
 
       {/* fixed widths from `lg`, so every row's status, share and action sit in one column */}
       <div className="ms-auto flex shrink-0 items-center gap-3">
-        <span className="flex lg:w-28 lg:justify-end">
-          <StatusPill tone={RUN_TONE[status]}>{t(`runs.status.${status}`)}</StatusPill>
+        <span className="flex lg:w-40 lg:justify-end">
+          <StatusPill tone={RUN_TONE[status]}>{t(word)}</StatusPill>
         </span>
         <span className="ltr-num tnum w-12 text-end font-mono text-mono-lg text-ink-700">{shareWords(status, moment.picture)}</span>
         <span className="flex lg:w-24">

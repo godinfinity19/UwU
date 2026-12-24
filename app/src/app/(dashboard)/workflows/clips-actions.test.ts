@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
+import { MESSAGES } from '@/lib/messages';
 import type { MemberRole } from '@/lib/org/types';
 import type { ProgressReport } from '@/lib/progress/model';
 import { isolate } from '@/lib/text';
@@ -14,7 +15,7 @@ import { leasesTaken, runOnOurServer } from '@/test/start-journal';
  * The clips actions at their boundary: an in-memory Supabase plays the database and records every query with
  * its filters, and the template's engine calls are stubbed (`engine.test.ts` tests them against a fake engine).
  * Each assertion is a promise the actions make: the role is checked before anything happens, a key is derived
- * and never stored, the engine is sent a video's id and never what was pasted, every query is scoped to the
+ * and never stored, the engine is sent a video's id, every query is scoped to the
  * caller's organization, and a run that ended is never taken back to running.
  */
 
@@ -46,14 +47,12 @@ const state = vi.hoisted(() => ({
   told: vi.fn(),
   revalidated: [] as string[],
   engine: { hasRunWorkflow: vi.fn(), setRunKey: vi.fn(), askToStart: vi.fn(), askAboutRun: vi.fn() },
-  /** YouTube's public listing of a video (`video-facts.ts`): nothing, unless a test says what it answers */
-  lookUp: vi.fn(),
-  /** the model's gateway a run is handed (`engine-model/pass.ts`): none, unless a test says the seat has a model */
-  handoff: vi.fn(),
+  /** the pass a run hears its file with (`engine-model/pass.ts`): the dashboard has an address, unless a test says it has none */
+  hearing: vi.fn(),
+  /** whether the editor's seat has a writer (`editor/router.ts`) */
+  ready: false,
   /** one video as its owner's sign-in reads it (`youtube/owned-video.ts`, ADR-173) */
   ownedVideo: vi.fn(),
-  /** how a YouTube run gets its video (`sources.ts`): most tests here were written for the link and the person's word */
-  takes: 'link' as 'owner-file' | 'link',
 }));
 
 vi.mock('next/cache', () => ({
@@ -86,18 +85,12 @@ vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
   askAboutRun: state.engine.askAboutRun,
 }));
 
-vi.mock('@/lib/templates/content-repost/video-facts', () => ({ lookUpVideo: state.lookUp }));
-vi.mock('@/lib/engine-model/pass', () => ({ modelHandoff: state.handoff }));
+vi.mock('@/lib/engine-model/pass', () => ({ hearingHandoff: state.hearing }));
+vi.mock('@/lib/editor/router', () => ({ editorReady: () => state.ready }));
 vi.mock('@/lib/youtube/owned-video', () => ({ readOwnedVideo: state.ownedVideo }));
-vi.mock('@/lib/templates/content-repost/sources', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  get YOUTUBE_TAKES() {
-    return state.takes;
-  },
-}));
 vi.mock('@/lib/locale-server', () => ({ readLocale: async () => 'en' }));
 
-const { checkClipsReady, readClips, setUpClips, startClips } = await import('./clips-actions');
+const { checkClipsReady, readClips, setUpClips, startFromVideo } = await import('./clips-actions');
 
 const connection = (overrides: Row = {}): Row => ({
   id: CONN,
@@ -189,12 +182,11 @@ beforeEach(() => {
   state.told.mockReset();
   state.db.unique = { workflow_runs: ['connection_id', 'engine_run_id'] };
   state.role = 'owner';
-  state.handoff.mockReset();
+  state.hearing.mockReset().mockReturnValue({ url: 'https://dashboard.example.com/api/engine-model', pass: 'sealed(hearing)' });
+  state.ready = false;
   state.published = [];
   state.revalidated = [];
   for (const fn of Object.values(state.engine)) fn.mockReset();
-  state.lookUp.mockReset();
-  state.lookUp.mockResolvedValue(null);
   // an engine with the media add-on installed, unless a test says otherwise
   state.engine.hasRunWorkflow.mockResolvedValue({ ok: true, value: true });
 });
@@ -360,126 +352,501 @@ describe('setUpClips', () => {
   });
 });
 
-describe('startClips', () => {
-  /** The person's word that the video is theirs to reuse: every start that gets past the link carries it. */
-  const MINE = { rights: true } as const;
+describe('startFromVideo', () => {
+  const YOUTUBE = 'a0000000-0000-4000-8000-000000000003';
+  const SECOND_YOUTUBE = 'a0000000-0000-4000-8000-000000000004';
+  const FOREIGN_YOUTUBE = 'a0000000-0000-4000-8000-00000000f003';
   const PAGE = 'a0000000-0000-4000-8000-000000000001';
-  const INSTAGRAM = 'a0000000-0000-4000-8000-000000000002';
-  const FOREIGN_PAGE = 'a0000000-0000-4000-8000-00000000f001';
-  const account = (overrides: Row = {}): Row => ({
-    id: PAGE,
+  const CHANNEL = 'UC' + 'a'.repeat(22);
+  const SECOND_CHANNEL = 'UC' + 'c'.repeat(22);
+  const SOURCE = 'b0000000-0000-4000-8000-000000000001';
+  const SECOND_SOURCE = 'b0000000-0000-4000-8000-000000000002';
+  const FOREIGN_SOURCE = 'b0000000-0000-4000-8000-00000000f001';
+  const SAMPLE_VIDEO = 'sampleVid01';
+  const TITLE = 'Episode 12: the shop';
+  const CHOICES = { quality: 'fhd', count: 2, destinations: [] } as const;
+
+  /** The file the owner uploaded: the very size YouTube measured. */
+  const ORIGINAL = { name: 'final cut.mp4', sizeBytes: 734_003_200, durationMs: 1_812_345 };
+  /** YouTube Studio's download of the same video: another size, 155 ms longer, named after the title. */
+  const STUDIO = { name: 'Episode 12 the shop.mp4', sizeBytes: 90_000_000, durationMs: 1_812_500 };
+  const brought = (file: Row, over: Row = {}): Row => ({ from: 'file', videoId: VIDEO, accountId: YOUTUBE, file, ...over });
+
+  const sample = (over: Row = {}): Row => ({ videoId: SAMPLE_VIDEO, accountId: YOUTUBE, fileName: 'sample.mp4', fileSizeBytes: 734_003_200, durationMs: 1_812_345, ...over });
+  const keepSample = (config: unknown): void => {
+    state.db.tables.workflow_installs = [install({ config })];
+  };
+
+  const owned = (over: Row = {}): Row => ({
+    videoId: VIDEO,
+    channelId: CHANNEL,
+    // renamed since the account's own name was last read: a run keeps the one in this answer, as old as its title
+    channelTitle: 'My renamed channel',
+    title: TITLE,
+    live: 'none',
+    privacy: 'public',
+    publishedAt: '2026-12-01T10:00:00.000Z',
+    file: { name: 'final cut.mp4', sizeBytes: 734_003_200, durationMs: 1_812_345 },
+    contentDurationMs: 1_812_000,
+    ...over,
+  });
+  const youtubeAccount = (over: Row = {}): Row => ({
+    id: YOUTUBE,
     org_id: ORG,
-    platform: 'facebook',
-    name: 'Corner Shop',
+    platform: 'youtube',
+    external_id: CHANNEL,
+    name: 'My channel',
     handle: null,
     parent_id: null,
     status: 'connected',
     connected_at: '2026-11-14T16:50:00.000Z',
-    ...overrides,
+    picture_url: null,
+    token_ciphertext: 'sealed(ya29.owner)',
+    token_expires_at: '2099-01-01T00:00:00.000Z',
+    refresh_ciphertext: null,
+    refresh_expires_at: null,
+    ...over,
   });
+  let rows = 0;
+  /** A video the workspace keeps on a channel's list: by default the same title and length on the second channel. */
+  const kept = (over: Row = {}): Row => {
+    rows += 1;
+    return {
+      id: `c0000000-0000-4000-8000-${String(rows).padStart(12, '0')}`,
+      org_id: ORG,
+      source_id: SECOND_SOURCE,
+      video_id: 'twinVideo01',
+      title: 'Episode 12 - The Shop',
+      seconds: 1812,
+      eligibility: 'eligible',
+      run_id: null,
+      worked_at: null,
+      ...over,
+    };
+  };
+
+  /** Nothing reached the engine's start door, and nothing was kept, marked, queued or told. */
+  const expectNothingStarted = (): void => {
+    expect(state.engine.askToStart).not.toHaveBeenCalled();
+    expect(writes()).toEqual([]);
+    expect(state.published).toEqual([]);
+  };
+  const keptRun = (): Row => writes().find((q) => q.table === 'workflow_runs')?.values as Row;
 
   beforeEach(() => {
+    rows = 0;
     state.role = 'member';
-    state.db.tables.workflow_installs = [install()];
+    state.db.tables.workflow_installs = [install({ config: {} })];
     state.db.tables.publishing_accounts = [
-      account(),
-      account({ id: INSTAGRAM, platform: 'instagram', name: 'cornershop', handle: 'cornershop', parent_id: PAGE }),
-      account({ id: FOREIGN_PAGE, org_id: OTHER_ORG, name: 'Another shop' }),
+      youtubeAccount(),
+      youtubeAccount({ id: SECOND_YOUTUBE, external_id: SECOND_CHANNEL, name: 'My second channel' }),
+      youtubeAccount({ id: PAGE, platform: 'facebook', external_id: '1234', name: 'Corner Shop' }),
+      youtubeAccount({ id: FOREIGN_YOUTUBE, org_id: OTHER_ORG, name: 'Another shop' }),
     ];
-    state.lookUp.mockResolvedValue(null);
+    state.db.tables.source_channels = [
+      { id: SOURCE, org_id: ORG, account_id: YOUTUBE },
+      { id: SECOND_SOURCE, org_id: ORG, account_id: SECOND_YOUTUBE },
+      { id: FOREIGN_SOURCE, org_id: OTHER_ORG, account_id: FOREIGN_YOUTUBE },
+    ];
+    state.db.tables.channel_videos = [];
+    state.ownedVideo.mockReset().mockResolvedValue({ ok: true, value: owned() });
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
   });
 
-  it('refuses a viewer before any query or engine call', async () => {
+  it('refuses a viewer, and anything that names no video to start on, before any query or engine call', async () => {
     state.role = 'viewer';
-    expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: false, key: 'err.forbidden' });
-    expect(state.db.queries).toHaveLength(0);
-    expect(state.engine.askToStart).not.toHaveBeenCalled();
-    expect(state.lookUp).not.toHaveBeenCalled();
-  });
+    expect(await startFromVideo(INSTALL, brought(ORIGINAL), CHOICES)).toEqual({ ok: false, key: 'err.forbidden' });
 
-  it('refuses a link that is not a YouTube video’s before any query or engine call', async () => {
-    for (const link of ['https://vimeo.com/123456', `https://youtube.com.evil.example/watch?v=${VIDEO}`, '', 42 as unknown as string]) {
-      expect(await startClips(INSTALL, link, MINE)).toEqual({ ok: false, key: 'clips.err.badLink' });
-    }
-    expect(state.db.queries).toHaveLength(0);
-    expect(state.engine.askToStart).not.toHaveBeenCalled();
-  });
-
-  it('refuses a start without the person’s word that the video is theirs to reuse, before any query or engine call', async () => {
-    const notSaid: unknown[] = [undefined, {}, { rights: false }, { rights: 'true' }, { rights: 1 }, null, 'max', [true]];
-    for (const choices of notSaid) {
-      expect(await startClips(INSTALL, LINK, choices as never)).toEqual({ ok: false, key: 'clips.err.rights' });
-    }
-    expect(state.db.queries).toHaveLength(0);
-    expect(state.engine.askToStart).not.toHaveBeenCalled();
-    expect(state.lookUp).not.toHaveBeenCalled();
-  });
-
-  it('starts only on an active install of this template in the caller’s organization', async () => {
-    const elsewhere = '88888888-8888-4888-8888-000000000001';
-    const otherTemplate = '88888888-8888-4888-8888-000000000002';
-    const removed = '88888888-8888-4888-8888-000000000003';
-    state.db.tables.workflow_installs = [
-      install({ id: elsewhere, org_id: OTHER_ORG }),
-      install({ id: otherTemplate, template_id: 'lead-capture' }),
-      install({ id: removed, status: 'removed' }),
+    state.role = 'member';
+    const none: unknown[] = [
+      undefined,
+      null,
+      'sample',
+      [],
+      {},
+      { from: 'link', link: LINK },
+      { from: 'file' },
+      brought(ORIGINAL, { videoId: LINK }),
+      brought(ORIGINAL, { videoId: '' }),
+      brought(ORIGINAL, { accountId: 'My channel' }),
+      brought(ORIGINAL, { file: null }),
+      brought({ ...ORIGINAL, name: '' }),
+      brought({ ...ORIGINAL, sizeBytes: 0 }),
+      brought({ ...ORIGINAL, sizeBytes: '734003200' }),
+      brought({ ...ORIGINAL, durationMs: Number.NaN }),
+      brought({ ...ORIGINAL, durationMs: 0 }),
     ];
-    for (const id of [elsewhere, otherTemplate, removed, INSTALL, 'not-an-install']) {
-      expect(await startClips(id, LINK, MINE)).toEqual({ ok: false, key: 'clips.err.notSetUp' });
-    }
-    expect(state.engine.askToStart).not.toHaveBeenCalled();
-    expect(writes()).toHaveLength(0);
+    for (const video of none) expect(await startFromVideo(INSTALL, video, CHOICES), JSON.stringify(video)).toEqual({ ok: false, key: 'err.invalid' });
+    expect(state.db.queries).toHaveLength(0);
+    expectNothingStarted();
   });
 
-  it('starts on an n8n connection only', async () => {
-    state.db.tables.workflow_installs = [install({ connection_id: MAKE_CONN })];
-    expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: false, key: NOT_N8N });
-    expect(state.engine.askToStart).not.toHaveBeenCalled();
-  });
+  it('starts on the original file, by its size alone, and keeps the file, the owner record and the title with the run', async () => {
+    const res = await startFromVideo(INSTALL, brought(ORIGINAL), { ...CHOICES, destinations: [PAGE, FOREIGN_YOUTUBE] });
 
-  it('starts nothing on an engine that no longer has the clips workflow, and keeps nothing', async () => {
-    state.engine.hasRunWorkflow.mockResolvedValue({ ok: true, value: false });
-    expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: false, key: 'clips.err.notInstalled' });
-    expect(state.engine.hasRunWorkflow).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: API_KEY });
-    expect(state.engine.askToStart).not.toHaveBeenCalled();
-    expect(state.lookUp).not.toHaveBeenCalled();
-    expect(writes()).toHaveLength(0);
-  });
-
-  describe('a video whose run is still in the engine’s queue', () => {
-    /** What an earlier start of a video kept on its run (`request.ts`). */
-    const askedFor = (overrides: Row = {}): Row => ({
+    expect(state.ownedVideo.mock.calls).toEqual([['ya29.owner', VIDEO]]);
+    const record = {
+      videoId: VIDEO,
+      channelId: CHANNEL,
+      fileName: 'final cut.mp4',
+      fileSizeBytes: 734_003_200,
+      durationMs: 1_812_345,
+      durationSource: 'fileDetails',
+      publishedAt: '2026-12-01T10:00:00.000Z',
+      privacyStatus: 'public',
+    };
+    expect(state.hearing).toHaveBeenCalledWith(ORG, CONN);
+    expect(state.engine.askToStart.mock.calls).toEqual([
+      [
+        { baseUrl: STORED_HOST, runKey: RUN_KEY },
+        expect.stringMatching(/^start-[0-9a-f]{32}$/),
+        VIDEO,
+        { quality: 'fhd', count: 2 },
+        { model: { url: 'https://dashboard.example.com/api/engine-model', pass: 'sealed(hearing)' }, owner: record },
+      ],
+    ]);
+    expect(keptRun()).toMatchObject({ org_id: ORG, connection_id: CONN, install_id: INSTALL, engine_run_id: '42' });
+    expect(keptRun().request).toEqual({
       v: 1,
       source: 'youtube',
       videoId: VIDEO,
-      title: null,
-      channel: null,
-      quality: 'max',
-      count: 3,
-      destinations: [],
-      ...overrides,
+      title: TITLE,
+      channel: 'My renamed channel',
+      quality: 'fhd',
+      count: 2,
+      destinations: [PAGE],
+      owner: { ...record, fileName: '' },
+      file: { name: 'final cut.mp4', sizeBytes: 734_003_200 },
+    });
+    expect(res).toEqual({ ok: true, value: { runId: keptRun().id } });
+    // the run, the source lists' mark and the pipeline's job, and never the install's own config
+    expect(writes().map((q) => [q.op, q.table])).toEqual([
+      ['insert', 'workflow_runs'],
+      ['update', 'channel_videos'],
+      ['insert', 'automation_jobs'],
+    ]);
+    expect(writes().at(-1)?.values).toMatchObject({ org_id: ORG, trigger: 'manual', run_id: keptRun().id, settings: { format: 'clips', clips: { count: 2, hooks: true, destinations: [PAGE] } } });
+    expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }]);
+    expect(state.revalidated).toEqual(['/runs', '/overview', '/workflows']);
+    expectEveryQueryScoped();
+  });
+
+  it('starts on YouTube Studio’s download: as long, and named after the title', async () => {
+    state.db.tables.channel_videos = [kept({ source_id: SOURCE, video_id: VIDEO, title: TITLE })];
+    expect((await startFromVideo(INSTALL, brought(STUDIO), CHOICES)).ok).toBe(true);
+    expect(keptRun().request).toMatchObject({ title: TITLE, file: { name: 'Episode 12 the shop.mp4', sizeBytes: 90_000_000 }, owner: { fileSizeBytes: 734_003_200 } });
+    // the video's own row is no twin of it, and is marked worked on
+    expect(state.db.tables.channel_videos[0]?.run_id).toBe(keptRun().id);
+    expectEveryQueryScoped();
+  });
+
+  it('makes stories when they are asked for, and leaves the lines of clips to the render when a writer is set', async () => {
+    expect((await startFromVideo(INSTALL, brought(ORIGINAL), { ...CHOICES, format: 'stories', style: 'passage', count: 9 })).ok).toBe(true);
+    expect(state.engine.askToStart.mock.calls[0]?.[3]).toEqual({ format: 'stories', style: 'passage', quality: 'fhd', count: 9 });
+    expect(keptRun().request).toMatchObject({ format: 'stories', style: 'passage', count: 9 });
+    expect(writes().find((q) => q.table === 'automation_jobs')?.values).toMatchObject({ settings: { format: 'stories', stories: { hooks: true } } });
+
+    state.db.tables.workflow_runs = [];
+    state.db.queries.length = 0;
+    state.ready = true;
+    expect((await startFromVideo(INSTALL, brought(ORIGINAL), null as never)).ok).toBe(true);
+    expect(state.engine.askToStart.mock.calls[1]?.[3]).toEqual({ quality: 'max', count: 3 });
+    expect(writes().find((q) => q.table === 'automation_jobs')?.values).toMatchObject({ settings: { clips: { hooks: false } } });
+  });
+
+  it.each([
+    ['another size, length and title', { name: 'holiday.mp4', sizeBytes: 5, durationMs: 60_000 }],
+    ['the length alone', { ...STUDIO, name: 'holiday.mp4' }],
+    ['the title alone, 1,001 ms too long', { ...STUDIO, durationMs: 1_813_346 }],
+    ['the title, and a length the browser could not read', { ...STUDIO, durationMs: null }],
+  ])('refuses a file that fits by %s, and starts and keeps nothing', async (_name, file) => {
+    expect(await startFromVideo(INSTALL, brought(file), CHOICES)).toEqual({ ok: false, key: 'clips.err.fileMismatch' });
+    expectNothingStarted();
+  });
+
+  describe('a Studio download when a second video could be the same one', () => {
+    it.each([
+      ['500 ms away on a second channel', {}],
+      ['on the same channel', { source_id: SOURCE }],
+      ['not public', { eligibility: 'not-public' }],
+      ['whose standing nobody has read yet', { eligibility: null }],
+    ])('refuses a video of the same title %s', async (_name, twin) => {
+      state.db.tables.channel_videos = [kept(twin)];
+      expect(await startFromVideo(INSTALL, brought(STUDIO), CHOICES)).toEqual({ ok: false, key: 'lts.refuse.many' });
+      expectNothingStarted();
+      // Postgres reads `<> 'gone'` on a missing word as no match: the row would be left out, so the word is judged here
+      const read = state.db.queries.find((q) => q.table === 'channel_videos');
+      expect(read?.filters.map(([column]) => column)).not.toContain('eligibility');
+      expectEveryQueryScoped();
     });
 
-    it('refuses a second start while the engine says the video’s run still waits or works, and starts nothing', async () => {
-      for (const [kept, said] of [
+    it('takes 1,000 ms between the kept seconds and the file for as long, and a millisecond more for another video', async () => {
+      const file = { ...STUDIO, durationMs: 1_812_000 };
+      for (const seconds of [1811, 1812, 1813]) {
+        state.db.tables.channel_videos = [kept({ seconds })];
+        expect(await startFromVideo(INSTALL, brought(file), CHOICES), `${seconds} s`).toEqual({ ok: false, key: 'lts.refuse.many' });
+      }
+      expectNothingStarted();
+      for (const [seconds, durationMs] of [[1811, 1_812_001], [1813, 1_811_999], [1810, 1_812_000], [1814, 1_812_000], [null, 1_812_000]]) {
+        state.db.tables.workflow_runs = [];
+        state.db.tables.channel_videos = [kept({ seconds })];
+        expect((await startFromVideo(INSTALL, brought({ ...STUDIO, durationMs }), CHOICES)).ok, `${seconds} s against ${durationMs} ms`).toBe(true);
+      }
+    });
+
+    it.each([
+      ['has another title', { title: 'Episode 13: the shop' }],
+      ['is gone from YouTube', { eligibility: 'gone' }],
+      ['is on another organisation’s channel', { org_id: OTHER_ORG, source_id: FOREIGN_SOURCE }],
+    ])('goes on when the other video %s', async (_name, other) => {
+      state.db.tables.channel_videos = [kept(other)];
+      expect((await startFromVideo(INSTALL, brought(STUDIO), CHOICES)).ok).toBe(true);
+      expectEveryQueryScoped();
+    });
+
+    it('goes on when the other video is on a channel no longer connected', async () => {
+      state.db.tables.channel_videos = [kept()];
+      state.db.tables.publishing_accounts = [youtubeAccount(), youtubeAccount({ id: SECOND_YOUTUBE, external_id: SECOND_CHANNEL, status: 'error' })];
+      expect((await startFromVideo(INSTALL, brought(STUDIO), CHOICES)).ok).toBe(true);
+    });
+
+    it('goes on with the original file: its size tells the two apart', async () => {
+      state.db.tables.channel_videos = [kept()];
+      expect((await startFromVideo(INSTALL, brought({ ...ORIGINAL, name: STUDIO.name }), CHOICES)).ok).toBe(true);
+    });
+
+    it('finds the twin past the most rows one read answers with', async () => {
+      state.db.maxRows = 2;
+      const others = Array.from({ length: 5 }, (_, i) => kept({ video_id: `otherVideo${i}`, title: `Another ${i}` }));
+      state.db.tables.channel_videos = [...others, kept()];
+      expect(await startFromVideo(INSTALL, brought(STUDIO), CHOICES)).toEqual({ ok: false, key: 'lts.refuse.many' });
+      expectNothingStarted();
+    });
+
+    it.each(['source_channels', 'channel_videos'])('starts nothing when %s cannot be read: a twin could be there', async (table) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      state.db.failures[`${table}:select`] = { code: '57014', message: 'canceling statement due to statement timeout' };
+      expect(await startFromVideo(INSTALL, brought(STUDIO), CHOICES)).toEqual({ ok: false, key: 'err.unexpected' });
+      expectNothingStarted();
+    });
+  });
+
+  it('starts only on the video YouTube says the named channel owns, whatever the file', async () => {
+    state.ownedVideo.mockResolvedValue({ ok: true, value: owned({ channelId: SECOND_CHANNEL }) });
+    expect(await startFromVideo(INSTALL, brought(ORIGINAL), CHOICES)).toEqual({ ok: false, key: 'clips.err.notOnChannel' });
+    state.ownedVideo.mockResolvedValue({ ok: true, value: owned({ file: null }) });
+    expect(await startFromVideo(INSTALL, brought(ORIGINAL), CHOICES)).toEqual({ ok: false, key: 'clips.err.ownerUnconfirmed' });
+
+    state.ownedVideo.mockClear();
+    expect(await startFromVideo(INSTALL, brought(ORIGINAL, { accountId: FOREIGN_YOUTUBE }), CHOICES)).toEqual({ ok: false, key: 'err.notFound' });
+    expect(state.ownedVideo).not.toHaveBeenCalled();
+    expectNothingStarted();
+  });
+
+  it('starts only on an active install of the caller’s organisation', async () => {
+    const elsewhere = '88888888-8888-4888-8888-000000000001';
+    state.db.tables.workflow_installs = [install({ status: 'removed', config: { sample: sample() } }), install({ id: elsewhere, org_id: OTHER_ORG, config: { sample: sample() } })];
+    for (const id of [INSTALL, elsewhere, 'not-an-install']) {
+      for (const video of [brought(ORIGINAL), { from: 'sample' }]) expect(await startFromVideo(id, video, CHOICES)).toEqual({ ok: false, key: 'clips.err.notSetUp' });
+    }
+    expect(state.ownedVideo).not.toHaveBeenCalled();
+    expectNothingStarted();
+  });
+
+  it('starts nothing a second time while the video’s run still waits or works, and asks YouTube nothing', async () => {
+    expect((await startFromVideo(INSTALL, brought(ORIGINAL), CHOICES)).ok).toBe(true);
+    state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'running' })));
+    state.ownedVideo.mockClear();
+    expect(await startFromVideo(INSTALL, brought(ORIGINAL), CHOICES)).toEqual({ ok: false, key: 'clips.err.alreadyRunning' });
+    expect(state.ownedVideo).not.toHaveBeenCalled();
+    expect(state.engine.askToStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts nothing on an engine without the clips workflow, or where no engine could be given an address to hear the file with', async () => {
+    state.engine.hasRunWorkflow.mockResolvedValueOnce({ ok: true, value: false });
+    expect(await startFromVideo(INSTALL, brought(ORIGINAL), CHOICES)).toEqual({ ok: false, key: 'clips.err.notInstalled' });
+    expect(state.ownedVideo).not.toHaveBeenCalled();
+    state.hearing.mockReturnValue(undefined);
+    expect(await startFromVideo(INSTALL, brought(ORIGINAL), CHOICES)).toEqual({ ok: false, key: 'clips.err.engine' });
+    expectNothingStarted();
+  });
+
+  it('makes one request to YouTube, videos.list', async () => {
+    const { readOwnedVideo } = await vi.importActual<typeof import('@/lib/youtube/owned-video')>('@/lib/youtube/owned-video');
+    state.ownedVideo.mockImplementation(readOwnedVideo);
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(String(url));
+      const item = {
+        id: VIDEO,
+        snippet: { channelId: CHANNEL, title: TITLE, publishedAt: '2026-12-01T10:00:00Z', liveBroadcastContent: 'none' },
+        status: { privacyStatus: 'public' },
+        fileDetails: { fileName: 'final cut.mp4', fileSize: '734003200', durationMs: '1812345' },
+        contentDetails: { duration: 'PT30M12S' },
+      };
+      return new Response(JSON.stringify({ items: [item] }), { status: 200 });
+    });
+    try {
+      expect((await startFromVideo(INSTALL, brought(STUDIO), CHOICES)).ok).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(asked.map((url) => new URL(url)).map(({ origin, pathname }) => origin + pathname)).toEqual(['https://www.googleapis.com/youtube/v3/videos']);
+    expect(keptRun().request).toMatchObject({ title: TITLE });
+  });
+
+  describe('on the workspace’s sample', () => {
+    beforeEach(() => {
+      keepSample({ sample: sample() });
+      state.ownedVideo.mockResolvedValue({ ok: true, value: owned({ videoId: SAMPLE_VIDEO, title: 'The sample talk' }) });
+    });
+
+    it('needs nothing from the browser but the word: the video, its channel and its file come from the install', async () => {
+      // what a page could try to say of it is not read
+      const forged = { from: 'sample', videoId: VIDEO, accountId: FOREIGN_YOUTUBE, title: 'Forged', file: { name: 'forged.mp4', sizeBytes: 1, durationMs: 1 } };
+      for (const video of [{ from: 'sample' }, forged]) {
+        state.db.tables.workflow_runs = [];
+        state.db.queries.length = 0;
+        state.engine.askToStart.mockClear();
+        state.ownedVideo.mockClear();
+        expect((await startFromVideo(INSTALL, video, CHOICES)).ok).toBe(true);
+        expect(state.ownedVideo.mock.calls).toEqual([['ya29.owner', SAMPLE_VIDEO]]);
+        expect(state.engine.askToStart.mock.calls[0]?.[2]).toBe(SAMPLE_VIDEO);
+        expect(state.engine.askToStart.mock.calls[0]?.[4]).toMatchObject({ ready: SAMPLE_VIDEO, owner: { videoId: SAMPLE_VIDEO } });
+        expect(keptRun().request).toMatchObject({
+          videoId: SAMPLE_VIDEO,
+          title: 'The sample talk',
+          channel: 'My renamed channel',
+          file: { name: 'sample.mp4', sizeBytes: 734_003_200 },
+          ready: true,
+        });
+        expect(JSON.stringify(state.db.queries)).not.toMatch(/forged/i);
+        expectEveryQueryScoped();
+      }
+    });
+
+    it('is held to its video like any file', async () => {
+      keepSample({ sample: sample({ fileSizeBytes: 5 }) });
+      expect(await startFromVideo(INSTALL, { from: 'sample' }, CHOICES)).toEqual({ ok: false, key: 'clips.err.fileMismatch' });
+      keepSample({ sample: sample({ accountId: SECOND_YOUTUBE }) });
+      expect(await startFromVideo(INSTALL, { from: 'sample' }, CHOICES)).toEqual({ ok: false, key: 'clips.err.notOnChannel' });
+      keepSample({ sample: sample({ accountId: FOREIGN_YOUTUBE }) });
+      expect(await startFromVideo(INSTALL, { from: 'sample' }, CHOICES)).toEqual({ ok: false, key: 'err.notFound' });
+      expectNothingStarted();
+    });
+
+    it('says the sample is gone when the install keeps none it can read, and asks nobody anything', async () => {
+      for (const config of [undefined, null, {}, { sample: null }, { sample: sample({ videoId: 'short' }) }]) {
+        keepSample(config);
+        expect(await startFromVideo(INSTALL, { from: 'sample' }, CHOICES)).toEqual({ ok: false, key: 'lts.sample.gone' });
+      }
+      expect(state.engine.hasRunWorkflow).not.toHaveBeenCalled();
+      expect(state.ownedVideo).not.toHaveBeenCalled();
+      expectNothingStarted();
+    });
+
+    it('says the sample is gone when its server no longer keeps it (410), and keeps nothing', async () => {
+      state.engine.askToStart.mockResolvedValue(refusal({ kind: 'rejected', status: 410, detail: '{"error":"no-sample"}' }));
+      expect(await startFromVideo(INSTALL, { from: 'sample' }, CHOICES)).toEqual({ ok: false, key: 'lts.sample.gone' });
+      expect(writes()).toEqual([]);
+      expect(state.published).toEqual([]);
+    });
+  });
+
+  it('says what the start door said in words of its own, tells the engine’s, and never calls a brought file the sample', async () => {
+    const said: Array<[Row, Row]> = [
+      [{ kind: 'forbidden', detail: 'Authorization data is wrong!' }, { ok: false, key: 'clips.err.notSetUp' }],
+      [{ kind: 'unauthorized' }, { ok: false, key: 'clips.err.notSetUp' }],
+      // the engine holds the workflow (it was asked just before) and its door is missing: turned off, which no key cures
+      [{ kind: 'rejected', status: 404, detail: 'The requested webhook is not registered.' }, { ok: false, key: 'clips.err.switchedOff' }],
+      [{ kind: 'rejected', status: 500, detail: 'Error in workflow' }, { ok: false, key: 'clips.err.engine' }],
+      [{ kind: 'rejected', status: 502, detail: '' }, { ok: false, key: 'clips.err.engine' }],
+      // only a start on the sample is told the sample is gone
+      [{ kind: 'rejected', status: 410, detail: 'Gone' }, { ok: false, key: 'clips.err.engine' }],
+      [{ kind: 'malformed', detail: 'not JSON' }, { ok: false, key: 'clips.err.engine' }],
+      [{ kind: 'unreachable', detail: 'fetch failed' }, { ok: false, key: 'engine.err.unreachable', params: { detail: isolate('fetch failed') } }],
+    ];
+    for (const [error, expected] of said) {
+      state.engine.askToStart.mockResolvedValueOnce(refusal(error));
+      expect(await startFromVideo(INSTALL, brought(ORIGINAL), CHOICES)).toEqual(expected);
+    }
+    expect(state.told.mock.calls).toEqual([
+      ['engine.door', expect.stringContaining('HTTP 500: Error in workflow'), 'warning', { door: 'start', answered: 'HTTP 500' }],
+      ['engine.door', expect.stringContaining('HTTP 502'), 'warning', { door: 'start', answered: 'HTTP 502' }],
+      ['engine.door', expect.stringContaining('HTTP 410: Gone'), 'warning', { door: 'start', answered: 'HTTP 410' }],
+      ['engine.door', expect.stringContaining('not JSON'), 'warning', { door: 'start', answered: 'in an unexpected shape' }],
+    ]);
+    expect(writes()).toEqual([]);
+    expect(state.published).toEqual([]);
+  });
+
+  it('answers with the run its own first report already stored, and gives it its request', async () => {
+    state.engine.askToStart.mockImplementation(async () => {
+      state.db.tables.workflow_runs = [run({ status: 'queued' })];
+      return answer({ runId: '42' });
+    });
+    expect(await startFromVideo(INSTALL, brought(ORIGINAL), CHOICES)).toEqual({ ok: true, value: { runId: RUN } });
+    expect(state.db.tables.workflow_runs).toHaveLength(1);
+    expect(state.db.tables.workflow_runs?.[0]).toMatchObject({ id: RUN, request: { videoId: VIDEO, file: { sizeBytes: 734_003_200 } } });
+    expectEveryQueryScoped();
+  });
+
+  /** A start of the original file, with these choices over the usual ones. */
+  const startWith = (choices: Row = {}) => startFromVideo(INSTALL, brought(ORIGINAL), { ...CHOICES, ...choices } as never);
+
+  /** What an earlier start of a video kept on its run (`request.ts`). */
+  const askedFor = (over: Row = {}): Row => ({
+    v: 1,
+    source: 'youtube',
+    videoId: VIDEO,
+    title: null,
+    channel: null,
+    quality: 'max',
+    count: 3,
+    destinations: [],
+    ...over,
+  });
+
+  it('starts only through an install of this template, on an n8n connection', async () => {
+    state.db.tables.workflow_installs = [install({ template_id: 'lead-capture', config: {} })];
+    expect(await startWith()).toEqual({ ok: false, key: 'clips.err.notSetUp' });
+    state.db.tables.workflow_installs = [install({ connection_id: MAKE_CONN, config: {} })];
+    expect(await startWith()).toEqual({ ok: false, key: NOT_N8N });
+    expectNothingStarted();
+  });
+
+  describe('a video whose run is still in the engine’s queue', () => {
+    beforeEach(() => {
+      state.engine.askToStart.mockResolvedValue(answer({ runId: '43' }));
+    });
+
+    it('is refused while the engine says that run still waits or works, and nothing is started', async () => {
+      for (const [stored, said] of [
         ['queued', 'queued'],
         ['running', 'running'],
         ['running', 'queued'],
       ]) {
-        state.db.tables.workflow_runs = [run({ status: kept, request: askedFor() })];
+        state.db.tables.workflow_runs = [run({ status: stored, request: askedFor() })];
         state.engine.askAboutRun.mockResolvedValueOnce(answer(view({ status: said })));
-        expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: false, key: 'clips.err.alreadyRunning' });
+        expect(await startWith()).toEqual({ ok: false, key: 'clips.err.alreadyRunning' });
       }
       // the engine is asked with the connection's own door, about the run by the engine's id for it
       expect(state.engine.askAboutRun).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, '42');
-      expect(state.engine.askToStart).not.toHaveBeenCalled();
-      expect(state.lookUp).not.toHaveBeenCalled();
-      expect(writes()).toHaveLength(0);
+      expectNothingStarted();
       expectEveryQueryScoped();
     });
 
-    it('starts the video again when the engine says its kept run ended, or no longer knows it', async () => {
-      state.engine.askToStart.mockResolvedValue(answer({ runId: '43' }));
+    it('refuses a StoryX start behind a clips run of the video too, in words true of either kind of run', async () => {
+      state.db.tables.workflow_runs = [run({ status: 'running', request: askedFor() })];
+      state.engine.askAboutRun.mockResolvedValueOnce(answer(view({ status: 'running' })));
+      const refused = await startWith({ format: 'stories', style: 'highlights', count: 8 });
+      expect(refused).toEqual({ ok: false, key: 'clips.err.alreadyRunning' });
+      expect(MESSAGES.en['clips.err.alreadyRunning']).not.toMatch(/clip|stor(y|ies)/i);
+      expect(MESSAGES.ar['clips.err.alreadyRunning']).not.toMatch(/مقطع|مقاطع|قصة|قصص/);
+      expectNothingStarted();
+    });
+
+    it('starts again when the engine says its kept run ended, or no longer knows it', async () => {
       const ended = [
         answer(view({ status: 'succeeded', finishedAt: '2026-11-13T10:20:00.000Z' })),
         answer(view({ status: 'failed', finishedAt: '2026-11-13T10:20:00.000Z', error: 'fetch: video-unavailable' })),
@@ -489,13 +856,12 @@ describe('startClips', () => {
       for (const said of ended) {
         state.db.tables.workflow_runs = [run({ status: 'running', request: askedFor() })];
         state.engine.askAboutRun.mockResolvedValueOnce(said);
-        expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
+        expect((await startWith()).ok).toBe(true);
       }
       expect(state.engine.askToStart).toHaveBeenCalledTimes(ended.length);
     });
 
     it('asks only about a run of this video kept as waiting or working on this connection of this organization', async () => {
-      state.engine.askToStart.mockResolvedValue(answer({ runId: '43' }));
       state.db.tables.workflow_runs = [
         run({ id: 'another-video', engine_run_id: '11', request: askedFor({ videoId: 'aBcDeFgHiJk' }) }),
         run({ id: 'ended', engine_run_id: '12', status: 'succeeded', request: askedFor() }),
@@ -506,7 +872,7 @@ describe('startClips', () => {
         run({ id: 'no-request', engine_run_id: '17', request: null }),
         run({ id: 'unreadable-request', engine_run_id: '18', request: { videoId: VIDEO } }),
       ];
-      expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
+      expect((await startWith()).ok).toBe(true);
       expect(state.engine.askAboutRun).not.toHaveBeenCalled();
       expect(state.engine.askToStart).toHaveBeenCalledOnce();
     });
@@ -514,22 +880,72 @@ describe('startClips', () => {
     it('says what the engine said when it cannot be asked about the kept run, and starts nothing', async () => {
       state.db.tables.workflow_runs = [run({ status: 'queued', request: askedFor() })];
       state.engine.askAboutRun.mockResolvedValueOnce(refusal({ kind: 'unreachable', detail: 'fetch failed' }));
-      expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: false, key: 'engine.err.unreachable', params: { detail: isolate('fetch failed') } });
-      expect(state.engine.askToStart).not.toHaveBeenCalled();
-      expect(writes()).toHaveLength(0);
+      expect(await startWith()).toEqual({ ok: false, key: 'engine.err.unreachable', params: { detail: isolate('fetch failed') } });
+      expectNothingStarted();
     });
 
     it('starts nothing when the kept runs cannot be read: a second run of the video could start beside the first', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       state.db.failures['workflow_runs:select'] = { code: '57014', message: 'canceling statement due to statement timeout' };
-      expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: false, key: 'err.unexpected' });
-      expect(state.engine.askToStart).not.toHaveBeenCalled();
-      expect(writes()).toHaveLength(0);
+      expect(await startWith()).toEqual({ ok: false, key: 'err.unexpected' });
+      expectNothingStarted();
+    });
+
+    describe('once the person has said to start it anyway', () => {
+      const anyway = (choices: Row = {}) => startWith({ ...choices, evenIfRunning: true });
+
+      beforeEach(() => {
+        state.db.tables.workflow_runs = [run({ status: 'running', request: askedFor() })];
+        state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'running' })));
+      });
+
+      it('starts the second run as any other, clips or stories, and keeps nothing of the word itself', async () => {
+        const res = await anyway();
+        expect(state.engine.askToStart.mock.calls.map((call) => call.slice(2, 4))).toEqual([[VIDEO, { quality: 'fhd', count: 2 }]]);
+        expect(keptRun()).toMatchObject({ org_id: ORG, engine_run_id: '43', request: { videoId: VIDEO, title: TITLE } });
+        expect(res).toEqual({ ok: true, value: { runId: keptRun().id } });
+        expect(state.db.tables.workflow_runs).toHaveLength(2);
+        expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }]);
+        expect(JSON.stringify(state.db.queries)).not.toContain('evenIfRunning');
+        expectEveryQueryScoped();
+
+        state.engine.askToStart.mockResolvedValue(answer({ runId: '44' }));
+        expect((await anyway({ format: 'stories', style: 'passage', count: 9 })).ok).toBe(true);
+        expect(state.engine.askToStart.mock.calls[1]?.[3]).toMatchObject({ format: 'stories', count: 9 });
+      });
+
+      it('starts it where the engine could not have said whether the first still works', async () => {
+        state.engine.askAboutRun.mockResolvedValue(refusal({ kind: 'unreachable', detail: 'fetch failed' }));
+        expect((await anyway()).ok).toBe(true);
+      });
+
+      it('takes nothing but the boolean for that word', async () => {
+        for (const word of [false, 'true', 'yes', 1, {}, [true], null, undefined]) {
+          expect(await startWith({ evenIfRunning: word }), JSON.stringify(word)).toEqual({ ok: false, key: 'clips.err.alreadyRunning' });
+        }
+        expectNothingStarted();
+      });
+
+      it('still holds the start to every other check', async () => {
+        state.role = 'viewer';
+        expect(await anyway()).toEqual({ ok: false, key: 'err.forbidden' });
+        state.role = 'member';
+        state.engine.hasRunWorkflow.mockResolvedValueOnce({ ok: true, value: false });
+        expect(await anyway()).toEqual({ ok: false, key: 'clips.err.notInstalled' });
+        state.ownedVideo.mockResolvedValueOnce({ ok: true, value: owned({ channelId: SECOND_CHANNEL }) });
+        expect(await anyway()).toEqual({ ok: false, key: 'clips.err.notOnChannel' });
+        const another = { name: 'holiday.mp4', sizeBytes: 5, durationMs: 60_000 };
+        expect(await startFromVideo(INSTALL, brought(another), { ...CHOICES, evenIfRunning: true })).toEqual({ ok: false, key: 'clips.err.fileMismatch' });
+        expect(await startFromVideo(INSTALL, { from: 'sample' }, { ...CHOICES, evenIfRunning: true })).toEqual({ ok: false, key: 'lts.sample.gone' });
+        state.db.tables.workflow_installs = [install({ status: 'removed', config: {} })];
+        expect(await anyway()).toEqual({ ok: false, key: 'clips.err.notSetUp' });
+        expectNothingStarted();
+      });
     });
   });
 
   describe('a start whose answer was lost (ADR-202)', () => {
-    /** The media service as it is since 0.15.0: one run for each key, whatever became of the answer. */
+    /** The media service as it is since 0.18.0: one run for each key, whatever became of the answer. */
     let begun: Map<unknown, string>;
     const begin = (key: unknown): string => {
       const known = begun.get(key) ?? String(100 + begun.size);
@@ -550,236 +966,121 @@ describe('startClips', () => {
         return lost;
       });
     };
+    /** Two starts are both sent before either is answered, so neither could have seen the other's run. */
+    const answerOnceBothAreSent = (): void => {
+      let bothSent = (): void => undefined;
+      const both = new Promise<void>((resolve) => (bothSent = resolve));
+      const already = state.engine.askToStart.mock.calls.length;
+      state.engine.askToStart.mockImplementation(async (_door: unknown, key: unknown) => {
+        const runId = begin(key);
+        if (state.engine.askToStart.mock.calls.length === already + 2) bothSent();
+        await both;
+        return answer({ runId });
+      });
+    };
 
     it('is the same run when the person presses again, kept once with what it was asked', async () => {
       loseTheNextAnswer();
-      expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(false);
+      expect((await startWith()).ok).toBe(false);
       expect(rows()).toEqual([]);
-      expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
+      expect((await startWith()).ok).toBe(true);
       expect(begun.size).toBe(1);
       expect(rows()).toMatchObject([{ org_id: ORG, engine_run_id: '100', request: { videoId: VIDEO } }]);
     });
 
     it('is the same run though its own first report reached us meanwhile, which says nothing of its video', async () => {
       loseTheNextAnswer();
-      await startClips(INSTALL, LINK, MINE);
+      await startWith();
       state.db.tables.workflow_runs = [run({ engine_run_id: '100', request: null })];
-      expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: true, value: { runId: RUN } });
+      expect(await startWith()).toEqual({ ok: true, value: { runId: RUN } });
       expect(begun.size).toBe(1);
       expect(rows()).toMatchObject([{ id: RUN, engine_run_id: '100', request: { videoId: VIDEO } }]);
     });
 
     it('begins one run for two presses at the same moment', async () => {
-      // neither is answered before both are sent, so neither could have seen the other's run
-      let bothSent = (): void => undefined;
-      const both = new Promise<void>((resolve) => (bothSent = resolve));
-      state.engine.askToStart.mockImplementation(async (_door: unknown, key: unknown) => {
-        const runId = begin(key);
-        if (state.engine.askToStart.mock.calls.length === 2) bothSent();
-        await both;
-        return answer({ runId });
-      });
-      const [first, second] = await Promise.all([startClips(INSTALL, LINK, MINE), startClips(INSTALL, LINK, MINE)]);
+      answerOnceBothAreSent();
+      const [first, second] = await Promise.all([startWith(), startWith()]);
       expect(first).toEqual(second);
       expect(begun.size).toBe(1);
       expect(rows()).toHaveLength(1);
     });
 
     it('is another run once the video’s last one is known, and for anything else asked of it', async () => {
-      const started = async (choices: Parameters<typeof startClips>[2]): Promise<void> => {
-        expect((await startClips(INSTALL, LINK, choices)).ok).toBe(true);
+      const started = async (choices: Row = {}): Promise<void> => {
+        expect((await startWith(choices)).ok).toBe(true);
       };
-      await started(MINE);
+      await started();
       state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'succeeded' })));
       // the same start asked for once more, after the run it began ended: the person means a second one
-      await started(MINE);
+      await started();
       expect(begun.size).toBe(2);
-      for (const choices of [{ ...MINE, count: 2 }, { ...MINE, quality: 'fast' }, { ...MINE, format: 'stories' }] as const) {
+      for (const choices of [{ count: 1 }, { quality: 'fast' }, { format: 'stories' }]) {
         const before = begun.size;
         state.db.tables.workflow_runs = [];
         await started(choices);
         expect(begun.size).toBe(before + 1);
       }
       state.db.tables.workflow_runs = [];
-      expect((await startClips(INSTALL, `https://youtu.be/${ANOTHER_VIDEO}`, MINE)).ok).toBe(true);
+      state.ownedVideo.mockResolvedValue({ ok: true, value: owned({ videoId: ANOTHER_VIDEO }) });
+      expect((await startFromVideo(INSTALL, brought(ORIGINAL, { videoId: ANOTHER_VIDEO }), CHOICES)).ok).toBe(true);
       expect([...begun.values()]).toEqual(['100', '101', '102', '103', '104', '105']);
     });
 
     it('is told apart by the video’s newest run, not by its first', async () => {
       state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'succeeded' })));
-      const request = { videoId: VIDEO };
+      const request = askedFor();
       const first = run({ status: 'succeeded', started_at: '2026-11-13T10:00:00+00:00', request });
       const second = run({ id: '77777777-7777-4777-8777-0000000000d2', engine_run_id: '52', status: 'succeeded', started_at: '2026-11-13T11:00:00+00:00', request });
       for (const known of [[first], [first, second]]) {
         state.db.tables.workflow_runs = known;
-        expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
+        expect((await startWith()).ok).toBe(true);
       }
       expect(begun.size).toBe(2);
     });
-  });
 
-  it('sends the engine the video’s id, never the pasted text, and keeps the run under the engine’s id for it', async () => {
-    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
-    const res = await startClips(INSTALL, `  https://youtu.be/${VIDEO}?si=share-tracker-123&t=3 `, MINE);
+    describe('when the person said to start it anyway (ADR-216)', () => {
+      const anyway = () => startWith({ evenIfRunning: true });
 
-    // told nothing else: the sharpest picture and three clips, as before the choices existed, and no model while the seat is empty
-    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, expect.stringMatching(/^start-/), VIDEO, { quality: 'max', count: 3 }, { model: undefined, owner: undefined });
-    // the run is kept once; the source lists' mark and the pipeline's job have their own tests
-    const [insert, ...more] = writes().filter((q) => q.table !== 'channel_videos' && q.table !== 'automation_jobs');
-    expect(more).toEqual([]);
-    expect(insert).toMatchObject({ client: 'admin', table: 'workflow_runs', op: 'insert' });
-    const values = insert?.values as Row;
-    expect(values).toMatchObject({
-      org_id: ORG,
-      connection_id: CONN,
-      install_id: INSTALL,
-      engine_run_id: '42',
-      engine_workflow_id: 'uwuContentRepost',
-      workflow_name: 'Long-To-Shorts-Workflow',
-      status: 'running',
-    });
-    expect(values.started_at).toBe(values.synced_at);
-    expect(res).toEqual({ ok: true, value: { runId: values.id } });
-    expect(JSON.stringify(state.db.queries)).not.toContain('share-tracker-123');
-    // a pasted link runs every step full automation runs (ADR-143): its job waits for this run, its clips as drafts
-    const job = writes().find((q) => q.table === 'automation_jobs');
-    expect(job).toMatchObject({ client: 'admin', op: 'insert' });
-    expect(job?.values).toMatchObject({
-      org_id: ORG,
-      trigger: 'manual',
-      install_id: INSTALL,
-      run_id: values.id,
-      step: 'make',
-      settings: { v: 1, format: 'clips', clips: { count: 3, quality: 'max', locale: 'en', publish: { mode: 'drafts' } } },
-    });
-    expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }]);
-    expect(state.revalidated).toEqual(['/runs', '/overview', '/workflows']);
-    expectEveryQueryScoped();
-  });
-
-  it('hands a clips run the model\'s gateway when the seat has a model, and leaves its hook lines to its workflow\'s render (ADR-166)', async () => {
-    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
-    const handoff = { url: 'https://dashboard.example.com/api/engine-model', pass: 'sealed(pass)' };
-    state.handoff.mockReturnValueOnce(handoff);
-    expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
-    expect(state.handoff).toHaveBeenCalledWith(ORG, CONN);
-    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, expect.stringMatching(/^start-/), VIDEO, { quality: 'max', count: 3 }, { model: handoff, owner: undefined });
-    // the pipeline's job burns no second line over the one the render drew
-    const job = writes().find((q) => q.table === 'automation_jobs');
-    expect(job?.values).toMatchObject({ settings: { format: 'clips', clips: { hooks: false } } });
-  });
-
-  it('hands a stories run no model, so its lines are burned as before, and a clips run none while the seat is empty', async () => {
-    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
-    expect((await startClips(INSTALL, LINK, { ...MINE, format: 'stories' })).ok).toBe(true);
-    expect(state.handoff).not.toHaveBeenCalled();
-    expect(writes().find((q) => q.table === 'automation_jobs')?.values).toMatchObject({ settings: { format: 'stories', stories: { hooks: true } } });
-    state.db.tables.workflow_runs = [];
-    expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
-    expect(state.engine.askToStart).toHaveBeenLastCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, expect.stringMatching(/^start-/), VIDEO, { quality: 'max', count: 3 }, { model: undefined, owner: undefined });
-  });
-
-  describe('with the channel the video is on (ADR-173)', () => {
-    const YOUTUBE = 'a0000000-0000-4000-8000-000000000003';
-    const FOREIGN_YOUTUBE = 'a0000000-0000-4000-8000-00000000f003';
-    const CHANNEL = 'UC' + 'a'.repeat(22);
-    const ON_CHANNEL = { channel: YOUTUBE } as const;
-    const owned = (overrides: Row = {}): Row => ({
-      videoId: VIDEO,
-      channelId: CHANNEL,
-      live: 'none',
-      privacy: 'public',
-      publishedAt: '2026-12-01T10:00:00.000Z',
-      file: { name: 'episode-12.mp4', sizeBytes: 734_003_200, durationMs: 1_812_345 },
-      ...overrides,
-    });
-    const youtubeAccount = (overrides: Row = {}): Row =>
-      account({
-        id: YOUTUBE,
-        platform: 'youtube',
-        external_id: CHANNEL,
-        name: 'My channel',
-        token_ciphertext: 'sealed(ya29.owner)',
-        token_expires_at: '2099-01-01T00:00:00.000Z',
-        refresh_ciphertext: null,
-        refresh_expires_at: null,
-        ...overrides,
-      });
-
-    beforeEach(() => {
-      state.db.tables.publishing_accounts = [...(state.db.tables.publishing_accounts ?? []), youtubeAccount(), youtubeAccount({ id: FOREIGN_YOUTUBE, org_id: OTHER_ORG })];
-      state.ownedVideo.mockReset().mockResolvedValue({ ok: true, value: owned() });
-      state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
-    });
-
-    it('asks YouTube with the channel’s own sign-in instead of the person’s word, and keeps the owner record with the run in the organization', async () => {
-      const res = await startClips(INSTALL, LINK, ON_CHANNEL);
-      expect(res.ok).toBe(true);
-      expect(state.ownedVideo).toHaveBeenCalledWith('ya29.owner', VIDEO);
-      const insert = writes().find((q) => q.table === 'workflow_runs');
-      expect(insert).toMatchObject({ client: 'admin', op: 'insert' });
-      expect((insert?.values as Row).org_id).toBe(ORG);
-      expect(((insert?.values as Row).request as Row).owner).toEqual({
-        videoId: VIDEO,
-        channelId: CHANNEL,
-        fileName: 'episode-12.mp4',
-        fileSizeBytes: 734_003_200,
-        durationMs: 1_812_345,
-        publishedAt: '2026-12-01T10:00:00.000Z',
-        privacyStatus: 'public',
-      });
-      // the run is handed the same record, which its file is held to
-      expect(state.engine.askToStart.mock.calls[0]?.[4]).toMatchObject({ owner: ((insert?.values as Row).request as Row).owner });
-      expectEveryQueryScoped();
-    });
-
-    it('starts nothing and keeps nothing when YouTube does not say the channel owns the video', async () => {
-      state.ownedVideo.mockResolvedValue({ ok: true, value: owned({ channelId: 'UC' + 'b'.repeat(22) }) });
-      expect(await startClips(INSTALL, LINK, ON_CHANNEL)).toEqual({ ok: false, key: 'clips.err.notOnChannel' });
-      expect(state.engine.askToStart).not.toHaveBeenCalled();
-      expect(writes()).toEqual([]);
-    });
-
-    it('never reaches another organization’s channel: it is not found, and YouTube is not asked', async () => {
-      expect(await startClips(INSTALL, LINK, { channel: FOREIGN_YOUTUBE })).toEqual({ ok: false, key: 'err.notFound' });
-      expect(state.ownedVideo).not.toHaveBeenCalled();
-      expect(state.engine.askToStart).not.toHaveBeenCalled();
-    });
-
-    it('refuses a channel that is not an account id before any query or engine call', async () => {
-      for (const channel of ['', 'UCabc', 42, null]) {
-        expect(await startClips(INSTALL, LINK, { channel } as never)).toEqual({ ok: false, key: 'clips.err.connectChannel' });
-      }
-      expect(state.db.queries).toHaveLength(0);
-    });
-
-    describe('once a YouTube run takes its owner’s file', () => {
       beforeEach(() => {
-        state.takes = 'owner-file';
-      });
-      afterEach(() => {
-        state.takes = 'link';
+        state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'running' })));
       });
 
-      it('takes no word in place of YouTube’s answer: a start without a channel is refused before any query', async () => {
-        expect(await startClips(INSTALL, LINK, { rights: true })).toEqual({ ok: false, key: 'clips.err.connectChannel' });
-        expect(state.db.queries).toHaveLength(0);
-        expect(state.engine.askToStart).not.toHaveBeenCalled();
+      it('begins a second run beside the first, never the first one again', async () => {
+        const first = await startWith();
+        const second = await anyway();
+        expect([first.ok, second.ok]).toEqual([true, true]);
+        expect(second).not.toEqual(first);
+        expect(begun.size).toBe(2);
+        expect(rows()).toHaveLength(2);
       });
 
-      it('starts a run on a video YouTube says the chosen channel owns', async () => {
-        expect(await startClips(INSTALL, LINK, ON_CHANNEL)).toEqual({ ok: true, value: { runId: expect.any(String) } });
-        expect(state.ownedVideo).toHaveBeenCalledTimes(1);
+      it('begins one second run for one press delivered twice', async () => {
+        await startWith();
+        answerOnceBothAreSent();
+        const [once, again] = await Promise.all([anyway(), anyway()]);
+        expect(again).toEqual(once);
+        expect(begun.size).toBe(2);
+        expect(rows()).toHaveLength(2);
       });
+    });
+  });
+
+  it('keeps the run under the engine’s id for it, as running, and queues its job to keep the clips as drafts (ADR-143)', async () => {
+    expect((await startWith()).ok).toBe(true);
+    expect(keptRun()).toMatchObject({ engine_run_id: '42', engine_workflow_id: 'uwuContentRepost', workflow_name: 'Long-To-Shorts-Workflow', status: 'running' });
+    expect(keptRun().started_at).toBe(keptRun().synced_at);
+    expect(writes().find((q) => q.table === 'automation_jobs')?.values).toMatchObject({
+      step: 'make',
+      install_id: INSTALL,
+      settings: { v: 1, format: 'clips', clips: { count: 2, quality: 'fhd', locale: 'en', publish: { mode: 'drafts' } } },
     });
   });
 
   it('asks for the picture and the count the person chose, and for the sharpest and three when it is told anything else', async () => {
-    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
     const asked = async (choices: Row): Promise<unknown> => {
       state.engine.askToStart.mockClear();
       state.db.tables.workflow_runs = [];
-      expect((await startClips(INSTALL, LINK, { ...MINE, ...choices })).ok).toBe(true);
+      expect((await startFromVideo(INSTALL, brought(ORIGINAL), choices as never)).ok).toBe(true);
       return state.engine.askToStart.mock.calls[0]?.[3];
     };
     expect(await asked({ quality: 'fast', count: 1 })).toEqual({ quality: 'fast', count: 1 });
@@ -793,97 +1094,68 @@ describe('startClips', () => {
   });
 
   it('asks for clips as long as the person chose and keeps the length with the run; the service’s own minute, a length no run makes and stories send none (ADR-165)', async () => {
-    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
     const asked = async (choices: Row): Promise<unknown> => {
       state.engine.askToStart.mockClear();
       state.db.tables.workflow_runs = [];
-      expect((await startClips(INSTALL, LINK, { ...MINE, ...choices })).ok).toBe(true);
+      expect((await startFromVideo(INSTALL, brought(ORIGINAL), choices as never)).ok).toBe(true);
       return state.engine.askToStart.mock.calls[0]?.[3];
     };
     expect(await asked({ quality: 'fhd', count: 5, seconds: 180 })).toEqual({ quality: 'fhd', count: 5, seconds: 180 });
-    expect((writes().find((q) => q.table === 'workflow_runs')?.values as Row).request).toMatchObject({ quality: 'fhd', count: 5, seconds: 180 });
+    expect(keptRun().request).toMatchObject({ quality: 'fhd', count: 5, seconds: 180 });
     for (const other of [60, 0, 90, 241, '180', null, [180], Number.NaN]) {
       expect(await asked({ seconds: other })).toEqual({ quality: 'max', count: 3 });
     }
     expect(await asked({ format: 'stories', seconds: 180 })).not.toHaveProperty('seconds');
   });
 
-  it('starts stories in the style and number chosen, eight highlights unless told, and keeps the run as stories', async () => {
-    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+  it('starts stories in the style and number chosen, eight highlights unless told', async () => {
     const asked = async (choices: Row): Promise<unknown> => {
       state.engine.askToStart.mockClear();
       state.db.tables.workflow_runs = [];
-      expect((await startClips(INSTALL, LINK, { ...MINE, format: 'stories', ...choices })).ok).toBe(true);
+      expect((await startFromVideo(INSTALL, brought(ORIGINAL), { format: 'stories', ...choices } as never)).ok).toBe(true);
       return state.engine.askToStart.mock.calls[0]?.[3];
     };
     expect(await asked({ style: 'passage', count: 9 })).toEqual({ format: 'stories', style: 'passage', quality: 'max', count: 9 });
     expect(await asked({})).toEqual({ format: 'stories', style: 'highlights', quality: 'max', count: 8 });
     for (const other of [0, 10, 2.5, '8', null]) expect(await asked({ count: other })).toMatchObject({ count: 8 });
     for (const other of ['random', 'HIGHLIGHTS', null, 3]) expect(await asked({ style: other })).toMatchObject({ style: 'highlights' });
-
-    await asked({ style: 'passage', count: 4 });
-    const inserts = writes().filter((write) => write.table === 'workflow_runs' && write.op === 'insert');
-    expect((inserts.at(-1)?.values as Row).request).toMatchObject({ format: 'stories', style: 'passage', count: 4 });
   });
 
   it('starts clips, as before stories existed, for any format but stories', async () => {
-    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
     for (const other of ['clips', 'reels', '', null, 7]) {
       state.engine.askToStart.mockClear();
       state.db.tables.workflow_runs = [];
-      expect((await startClips(INSTALL, LINK, { ...MINE, format: other, style: 'passage' })).ok).toBe(true);
-      expect(state.engine.askToStart.mock.calls[0]?.[3]).toEqual({ quality: 'max', count: 3 });
+      expect((await startWith({ format: other, style: 'passage' })).ok).toBe(true);
+      expect(state.engine.askToStart.mock.calls[0]?.[3]).toEqual({ quality: 'fhd', count: 2 });
     }
   });
 
-  it('keeps what the run was asked to do: the video by its id, its public title, the choices, and this organization’s accounts alone', async () => {
-    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
-    state.lookUp.mockResolvedValue({ title: 'A long talk about shops', channel: 'Corner Shop' });
-    const res = await startClips(INSTALL, `https://youtu.be/${VIDEO}?si=share-tracker-123`, {
-      ...MINE,
-      quality: 'fast',
-      count: 2,
-      // another organization's account, an id that is none, a repeat, and something that is not an id
-      destinations: [INSTAGRAM, FOREIGN_PAGE, 'a0000000-0000-4000-8000-00000000dead', PAGE, INSTAGRAM, 7],
-    });
+  it.each(['clips', 'stories'])('hands a %s run the pass it hears its file with, writer or not', async (format) => {
+    expect((await startWith({ format })).ok).toBe(true);
+    expect(state.hearing).toHaveBeenCalledWith(ORG, CONN);
+    expect(state.engine.askToStart.mock.calls[0]?.[4]).toMatchObject({ model: { url: 'https://dashboard.example.com/api/engine-model', pass: 'sealed(hearing)' } });
+  });
 
-    expect(res.ok).toBe(true);
-    expect(state.lookUp).toHaveBeenCalledWith(VIDEO);
-    const insert = writes().find((q) => q.table === 'workflow_runs' && q.op === 'insert');
-    expect((insert?.values as Row).request).toEqual({
-      v: 1,
-      source: 'youtube',
-      videoId: VIDEO,
-      title: 'A long talk about shops',
-      channel: 'Corner Shop',
-      quality: 'fast',
-      count: 2,
-      destinations: [INSTAGRAM, PAGE],
-    });
-    expect(JSON.stringify(state.db.queries)).not.toContain('share-tracker-123');
-    // the accounts were read for this organization, and nothing but the run and the source lists' mark was written
-    expect(state.db.queries.find((q) => q.table === 'publishing_accounts')?.filters).toContainEqual(['org_id', 'eq', ORG]);
-    // the run, the source list's mark, and the pipeline's job for it (ADR-143)
-    expect(writes().map((q) => q.table)).toEqual(['workflow_runs', 'channel_videos', 'automation_jobs']);
+  it('keeps this organisation’s accounts alone, each once, in the order they were named', async () => {
+    const destinations = [SECOND_YOUTUBE, FOREIGN_YOUTUBE, 'a0000000-0000-4000-8000-00000000dead', PAGE, SECOND_YOUTUBE, 7];
+    expect((await startWith({ destinations })).ok).toBe(true);
+    expect((keptRun().request as Row).destinations).toEqual([SECOND_YOUTUBE, PAGE]);
     expectEveryQueryScoped();
   });
 
-  it('reads no account when the start names none, and keeps the run meant for nobody', async () => {
-    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+  it('keeps the run meant for nobody when the start names no account', async () => {
     for (const destinations of [undefined, [], 'all', { 0: PAGE }]) {
       state.db.tables.workflow_runs = [];
       state.db.queries.length = 0;
-      expect((await startClips(INSTALL, LINK, { ...MINE, destinations })).ok).toBe(true);
-      expect(state.db.queries.some((q) => q.table === 'publishing_accounts')).toBe(false);
-      expect(((writes()[0]?.values as Row).request as Row).destinations).toEqual([]);
+      expect((await startWith({ destinations })).ok).toBe(true);
+      expect((keptRun().request as Row).destinations).toEqual([]);
     }
   });
 
   it('marks the video worked on in this organisation’s source lists, where no run claimed it yet (ADR-139 amendment #3)', async () => {
-    const row = (overrides: Row): Row => ({ id: crypto.randomUUID(), org_id: ORG, video_id: VIDEO, run_id: null, worked_at: null, ...overrides });
+    const row = (over: Row): Row => ({ id: crypto.randomUUID(), org_id: ORG, video_id: VIDEO, run_id: null, worked_at: null, ...over });
     state.db.tables.channel_videos = [row({}), row({ org_id: OTHER_ORG }), row({ video_id: 'other111111' })];
-    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
-    const started = await startClips(INSTALL, LINK, MINE);
+    const started = await startWith();
     expect(started.ok).toBe(true);
     const [ours, theirs, otherVideo] = state.db.tables.channel_videos;
     expect(ours).toMatchObject({ run_id: started.ok ? started.value.runId : 'none', worked_at: expect.any(String) });
@@ -892,42 +1164,17 @@ describe('startClips', () => {
     expectEveryQueryScoped();
   });
 
-  it('starts the run though the video’s public listing cannot be read, and keeps it without a title', async () => {
-    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
-    state.lookUp.mockResolvedValue(null);
-    expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
-    expect((writes()[0]?.values as Row).request).toMatchObject({ videoId: VIDEO, title: null, channel: null });
-  });
-
-  it('answers with the run its own first report already stored, gives it its request, and keeps no second one', async () => {
-    state.db.tables.workflow_runs = [run({ status: 'queued' }), run({ id: OTHER_RUN, org_id: OTHER_ORG, connection_id: FOREIGN_CONN })];
-    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
-    state.lookUp.mockResolvedValue({ title: 'A long talk about shops', channel: null });
-
-    expect(await startClips(INSTALL, LINK, { ...MINE, destinations: [PAGE] })).toEqual({ ok: true, value: { runId: RUN } });
-    expect(state.db.tables.workflow_runs).toHaveLength(2);
-    const [ours, theirs] = state.db.tables.workflow_runs ?? [];
-    expect(ours).toMatchObject({ id: RUN, status: 'queued', request: { videoId: VIDEO, title: 'A long talk about shops', destinations: [PAGE] } });
-    // the other organization's run of the same engine id is untouched
-    expect(theirs?.request).toBeUndefined();
-    expectEveryQueryScoped();
-  });
-
   it('starts the run and tells of it when the job that follows it could not be queued', async () => {
-    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
     state.db.failures.automation_jobs = { code: '57014', message: 'timed out' };
-
-    expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
+    expect((await startWith()).ok).toBe(true);
     expect(state.told.mock.calls).toEqual([['automation.job', expect.stringContaining('could not be queued'), 'error', { step: 'queue', why: expect.any(String) }]]);
   });
 
   it('still answers the run when its request cannot be written to the row a report made, and says so in the log', async () => {
     const logged = serverLog();
     state.db.tables.workflow_runs = [run({ status: 'queued' })];
-    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
     state.db.failures['workflow_runs:update'] = { code: '42703', message: 'column "request" does not exist' };
-
-    expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: true, value: { runId: RUN } });
+    expect(await startWith()).toEqual({ ok: true, value: { runId: RUN } });
     expect(logged()).toContain('what a run was asked to do');
   });
 
@@ -947,7 +1194,7 @@ describe('startClips', () => {
         return { data: 'closed', error: null };
       };
 
-      expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
+      expect((await startWith()).ok).toBe(true);
 
       expect(leasesTaken(state.db)).toEqual([{ kind: 'run', outcome: 'settled' }]);
       expectEveryQueryScoped();
@@ -956,7 +1203,7 @@ describe('startClips', () => {
     it('starts nothing once the server’s handover has begun, and says so', async () => {
       runOnOurServer(state.db, ORG, CONN, 'held');
 
-      expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: false, key: 'err.handover' });
+      expect(await startWith()).toEqual({ ok: false, key: 'err.handover' });
 
       expect(state.engine.askToStart).not.toHaveBeenCalled();
       expect(writes()).toHaveLength(0);
@@ -965,9 +1212,9 @@ describe('startClips', () => {
 
     it('settles the lease of a start the engine refused, and keeps as unknown one it never answered', async () => {
       state.engine.askToStart.mockResolvedValueOnce(refusal({ kind: 'forbidden', detail: 'wrong' }));
-      await startClips(INSTALL, LINK, MINE);
+      await startWith();
       state.engine.askToStart.mockResolvedValueOnce(refusal({ kind: 'unreachable', detail: 'timed out' }));
-      await startClips(INSTALL, LINK, MINE);
+      await startWith();
 
       expect(leasesTaken(state.db)).toEqual([
         { kind: 'run', outcome: 'settled' },
@@ -979,34 +1226,26 @@ describe('startClips', () => {
       state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
       state.db.failures['workflow_runs:insert'] = { code: '57014', message: 'timed out' };
 
-      expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(false);
+      expect((await startWith()).ok).toBe(false);
 
       expect(leasesTaken(state.db)).toEqual([{ kind: 'run', outcome: 'unknown' }]);
     });
   });
 
-  it('says what the start door said in words of its own, tells the engine’s, and keeps nothing', async () => {
-    const said: Array<[Row, Row]> = [
-      [{ kind: 'forbidden', detail: 'Authorization data is wrong!' }, { ok: false, key: 'clips.err.notSetUp' }],
-      [{ kind: 'unauthorized' }, { ok: false, key: 'clips.err.notSetUp' }],
-      // the engine holds the workflow (it was asked just before) and its door is missing: turned off, which no key cures
-      [{ kind: 'rejected', status: 404, detail: 'The requested webhook is not registered.' }, { ok: false, key: 'clips.err.switchedOff' }],
-      [{ kind: 'rejected', status: 500, detail: 'Error in workflow' }, { ok: false, key: 'clips.err.engine' }],
-      [{ kind: 'rejected', status: 502, detail: '' }, { ok: false, key: 'clips.err.engine' }],
-      [{ kind: 'malformed', detail: 'not JSON' }, { ok: false, key: 'clips.err.engine' }],
-      [{ kind: 'unreachable', detail: 'fetch failed' }, { ok: false, key: 'engine.err.unreachable', params: { detail: isolate('fetch failed') } }],
-    ];
-    for (const [error, expected] of said) {
-      state.engine.askToStart.mockResolvedValueOnce(refusal(error));
-      expect(await startClips(INSTALL, LINK, MINE)).toEqual(expected);
-    }
-    expect(state.told.mock.calls).toEqual([
-      ['engine.door', expect.stringContaining('HTTP 500: Error in workflow'), 'warning', { door: 'start', answered: 'HTTP 500' }],
-      ['engine.door', expect.stringContaining('HTTP 502'), 'warning', { door: 'start', answered: 'HTTP 502' }],
-      ['engine.door', expect.stringContaining('not JSON'), 'warning', { door: 'start', answered: 'in an unexpected shape' }],
-    ]);
-    expect(writes()).toHaveLength(0);
-    expect(state.published).toEqual([]);
+  it('keeps the listed length, and says it was listed, when the owner’s details carry only the size', async () => {
+    state.ownedVideo.mockResolvedValue({ ok: true, value: owned({ file: { name: 'final cut.mp4', sizeBytes: 734_003_200, durationMs: null }, contentDurationMs: 2_777_000 }) });
+    expect((await startWith()).ok).toBe(true);
+    expect((keptRun().request as Row).owner).toMatchObject({ fileSizeBytes: 734_003_200, durationMs: 2_777_000, durationSource: 'contentDetails' });
+  });
+
+  it.each([
+    ['a size of zero and no length', { file: { name: 'a.mp4', sizeBytes: 0, durationMs: null }, contentDurationMs: null }],
+    ['a length of zero and no size', { file: { name: 'a.mp4', sizeBytes: null, durationMs: 0 }, contentDurationMs: 0 }],
+    ['no measurement at all', { file: { name: 'a.mp4', sizeBytes: null, durationMs: null }, contentDurationMs: null }],
+  ])('starts nothing and keeps nothing for %s', async (_name, video) => {
+    state.ownedVideo.mockResolvedValue({ ok: true, value: owned(video) });
+    expect(await startWith()).toEqual({ ok: false, key: 'clips.err.ownerUnconfirmed' });
+    expectNothingStarted();
   });
 });
 

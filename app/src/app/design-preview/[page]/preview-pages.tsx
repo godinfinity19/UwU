@@ -18,13 +18,15 @@ import { WorkflowsView } from '@/app/(dashboard)/workflows/workflows-view';
 import type { PendingInvite, RosterMember } from '@/lib/org/roster';
 import { useT } from '@/lib/prefs';
 import { FIXTURE_INSTAGRAM_ACCOUNT, FIXTURE_PAGE_ACCOUNT, FIXTURE_X_ACCOUNT, FIXTURE_YOUTUBE_ACCOUNT, fixtureRunId } from '@/lib/workspace/fixtures';
+import type { DoorId } from '@/lib/templates/content-repost/doors';
 import { PageHeader } from '@/components/shell/PageHeader';
 
 import { ClipsSourceProvider } from '@/app/(dashboard)/workflows/clips-source';
 
-import { AutomationPreview, ChannelVideosPreview, ClipsPreview, HistoryPreview, InsightsPreview, PREVIEW_CLIPS_SOURCE, WriterPreview } from './clips-preview';
+import { AutomationPreview, ChannelVideosPreview, ClipsPreview, HistoryPreview, InsightsPreview, PREVIEW_CLIPS_SOURCE, WriterPreview, type PreviewField } from './clips-preview';
 import type { ClientPreviewPage } from './pages';
 import { ProgressPreview } from './progress-preview';
+import type { PreviewPull } from './takeout-preview';
 import { WorkflowPreview } from './workflow-preview';
 
 /** A roster as an owner sees it: every member, every pending invitation with its link. */
@@ -179,8 +181,15 @@ function WorkflowsPreview(): JSX.Element {
   );
 }
 
-/** `empty` is the preview's `?state=empty` — the views that read the workspace get it from the fixture instead. */
-const VIEWS: Record<ClientPreviewPage, (props: { empty: boolean }) => JSX.Element> = {
+/**
+ * `empty` is the preview's `?state=empty` — the views that read the workspace get it from the fixture instead.
+ * `inside` says `?country=` names one of the automatic way's countries (ADR-173), and `field` the state `?field=`
+ * opens the clips page's one field in; `pull` how a pull from a Takeout archive goes there. `firstVisit` lets that
+ * page's tour open by itself (`?tour=first`).
+ */
+type ViewProps = { empty: boolean; inside: boolean; field: PreviewField | null; trial: readonly DoorId[]; pull: PreviewPull | null; firstVisit: boolean };
+
+const VIEWS: Record<ClientPreviewPage, (props: ViewProps) => JSX.Element> = {
   overview: OverviewView,
   engines: EnginesView,
   workflows: WorkflowsPreview,
@@ -203,7 +212,7 @@ const VIEWS: Record<ClientPreviewPage, (props: { empty: boolean }) => JSX.Elemen
   insights: InsightsPreview,
 };
 
-export function PreviewPageBody({ page, empty }: { page: ClientPreviewPage; empty: boolean }) {
+export function PreviewPageBody({ page, ...props }: ViewProps & { page: ClientPreviewPage }) {
   const View = VIEWS[page];
-  return <View empty={empty} />;
+  return <View {...props} />;
 }

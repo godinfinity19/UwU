@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import type { ClipAccount, ClipsAutomationView } from '@/lib/automation/automations';
 import { defaultClipsSettings, type ClipsSettings } from '@/lib/automation/settings';
@@ -9,14 +9,14 @@ import { YOUTUBE_PRIVACY } from '@/lib/publishing/options/limits';
 import type { PinterestBoard } from '@/lib/publishing/options/types';
 import { PLATFORM_REGISTRY } from '@/lib/publishing/platforms';
 import { useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
+import { automationStanding } from '@/lib/templates/content-repost/automatic';
 import { CLIPS_COUNTS } from '@/lib/templates/content-repost/options';
 import { STORY_GAP } from '@/lib/templates/content-repost/stories';
 import { isolate } from '@/lib/text';
 import { Button } from '@/components/ui/Button';
-import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
-import { StatusPill } from '@/components/ui/Pill';
-import { ChannelIdentity, channelOptions } from '@/components/ui/ChannelIdentity';
+import { channelOptions } from '@/components/ui/ChannelIdentity';
 import { PlatformLogo } from '@/components/ui/PlatformLogo';
 import { Segmented } from '@/components/ui/Segmented';
 import { SpringSelect } from '@/components/ui/SpringSelect';
@@ -28,7 +28,8 @@ import { fromLocalInput, toLocalInput } from '../publish/draft';
 import { GapField } from '../publish/gap-field';
 import { ScheduleWheel } from '../publish/schedule-wheel';
 import { gapMinutesOf } from '../publish/story-model';
-import { Field, gapDraftOf, Note, QualityField, useTellHeard, type AutomationHeard } from './full-storyx';
+import { AutomationHead, Note } from './automation-head';
+import { Field, gapDraftOf, QualityField, useTellHeard, type AutomationHeard } from './full-storyx';
 
 /**
  * ── Full automation of clips, working (ADR-143) ──────────────────────────────
@@ -110,44 +111,21 @@ export function FullClipsControls({
     else if (ready) void save(current, true);
     else setWindowFor('turn-on');
   };
+  const standing = automationStanding(on);
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-sub font-semibold text-ink-900">{t('lts.auto.enable')}</span>
-        <div className="flex items-center gap-2.5">
-          <StatusPill tone={on ? 'ok' : 'muted'}>{t(on ? 'auto.fsx.on' : 'auto.fsx.off')}</StatusPill>
-          <Switch checked={on} onCheckedChange={toggle} disabled={busy || view.sources.length === 0} aria-label={t('lts.auto.enable')} />
-        </div>
-      </div>
-      <div>
-        <span className="mb-2 block text-card font-semibold text-ink-900">{t('auto.fsx.source')}</span>
-        <button
-          type="button"
-          onClick={() => setWindowFor('edit')}
-          disabled={view.sources.length === 0}
-          className="flex h-12 w-full items-center gap-3 rounded-in bg-white px-3.5 text-start ring-1 ring-ink-150 transition-[box-shadow] duration-150 ease-brand hover:ring-ink-200 disabled:cursor-not-allowed"
-        >
-          {channel ? (
-            // the channel as YouTube shows it; not a link here, since the button opens the settings window
-            <ChannelIdentity channel={channel} size="sm" linked={false} className="flex-1" />
-          ) : (
-            <>
-              <PlatformLogo id="youtube" box="size-8 shrink-0 rounded-full ring-1 ring-ink-150" />
-              <span className="min-w-0 flex-1 truncate text-body text-ink-600">{view.sources.length === 0 ? t('auto.fsx.source.none') : t('auto.fsx.source.pick')}</span>
-            </>
-          )}
-          <Icon name="settings" size={15} className="shrink-0 text-ink-500" />
-          <span className="sr-only">{t('auto.fsx.settings')}</span>
-        </button>
-        {channel && onChannel ? (
-          <Button variant="ghost" size="sm" icon="play" className="mt-2" onClick={onChannel}>
-            {t('auto.fsx.channelVideos')}
-          </Button>
-        ) : null}
-      </div>
-      {problem ? <Note words={t(problem)} tone="bad" /> : null}
-      {on && channel ? <Note words={t('auto.fsx.watching', { channel: isolate(channel.name) })} /> : null}
+      <AutomationHead
+        label={t('lts.auto.enable')}
+        standing={standing}
+        busy={busy}
+        sources={view.sources.length}
+        channel={channel}
+        problem={problem}
+        onToggle={toggle}
+        onOpen={() => setWindowFor('edit')}
+        onChannelVideos={onChannel}
+      />
       <ClipsSettingsWindow
         open={windowFor !== null}
         turningOn={windowFor === 'turn-on' || (windowFor === 'edit' && !on)}
@@ -163,7 +141,7 @@ export function FullClipsControls({
   );
 }
 
-function ClipsSettingsWindow({
+export function ClipsSettingsWindow({
   open,
   turningOn,
   view,
@@ -183,8 +161,8 @@ function ClipsSettingsWindow({
   const t = useT();
   const [draft, setDraft] = useState<Draft>(initial);
   const [nowMs] = useState(() => Date.now());
-  const rightsId = useId();
-  const firstId = useId();
+  const rightsId = useSteadyId();
+  const firstId = useSteadyId();
   // a window opened again starts from what is saved
   useEffect(() => {
     if (open) setDraft(initial);
@@ -210,7 +188,8 @@ function ClipsSettingsWindow({
           <Button variant="outline" onClick={onClose}>
             {t('action.cancel')}
           </Button>
-          <Button onClick={() => void onSave(draft, turningOn)} disabled={busy || (turningOn && !draft.rights)}>
+          {/* a window turns the automation on or keeps it on; only the switch turns it off */}
+          <Button onClick={() => void onSave(draft, true)} disabled={busy || (turningOn && !draft.rights)}>
             {t(turningOn ? 'auto.fsx.saveOn' : 'auto.fsx.save')}
           </Button>
         </div>

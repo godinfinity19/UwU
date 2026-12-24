@@ -1,9 +1,8 @@
 'use client';
 
-import { useId } from 'react';
-
 import { inOwnClock } from '@/lib/format';
 import { usePrefs, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { Icon } from '@/components/ui/Icon';
 
 import { ChoiceCards } from './choice-cards';
@@ -31,9 +30,9 @@ export type WhenWords = { readonly legend?: string; readonly nowHint?: string; r
 export function WhenSection({ value, onChange, nowMs, words = {} }: { value: WhenDraft; onChange: (next: WhenDraft) => void; nowMs: number; words?: WhenWords }) {
   const t = useT();
   const { locale } = usePrefs();
-  const id = useId();
-  const statusId = useId();
-  const hintId = useId();
+  const id = useSteadyId();
+  const statusId = useSteadyId();
+  const hintId = useSteadyId();
   const checked = whenOf(value, nowMs);
   const problem = typeof checked === 'string' ? checked : null;
   const at = value.mode === 'schedule' ? fromLocalInput(value.local) : Number.NaN;

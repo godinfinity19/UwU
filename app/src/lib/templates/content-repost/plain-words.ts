@@ -25,6 +25,23 @@ export const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, Mess
   // a chunk of the owner's file the recogniser did not hear, or heard as no words (`clips/hear.py`)
   ['no-transcript', 'clips.why.no-transcript'],
   ['no-file', 'clips.why.no-file'],
+  // a file Google hands over (`handover.py`, `far_archive.py`)
+  ['no-address', 'clips.why.google-gone'],
+  ['bad-address', 'clips.why.google-gone'],
+  ['address-refused', 'clips.why.google-gone'],
+  ['redirected', 'clips.why.google-gone'],
+  ['not-a-range', 'clips.why.google-gone'],
+  ['line-broke', 'clips.why.google-line'],
+  ['fetch-slow', 'clips.why.google-slow'],
+  ['bad-entry', 'clips.why.google-damaged'],
+  ['bad-data', 'clips.why.google-damaged'],
+  ['wrong-size', 'clips.why.google-damaged'],
+  ['wrong-crc', 'clips.why.google-damaged'],
+  ['no-room', 'clips.why.no-room'],
+  ['disk-failed', 'clips.why.disk-failed'],
+  // its run was over first, so nobody is told it
+  ['ended', 'clips.why.abandoned'],
+  ['file-late', 'clips.why.file-late'],
   ['download-failed', 'clips.why.download-failed'],
   ['yt-dlp-timeout', 'clips.why.download-slow'],
   ['yt-dlp-missing', 'clips.why.tool-missing'],

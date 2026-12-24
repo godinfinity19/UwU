@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { isFailure, type Failure } from '@/lib/action-result';
-import type { EngineError } from '@/lib/engines/port';
+import type { EngineError, EngineResult } from '@/lib/engines/port';
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
 import { listAccounts, reachAccount } from '@/lib/publishing/accounts';
@@ -9,7 +9,8 @@ import { aloneRefusal } from '@/lib/publishing/chosen-by-person';
 import { SCHEDULE_WINDOW } from '@/lib/publishing/options/limits';
 import { publishFrom, type Delivery, type Publish } from '@/lib/publishing/publisher';
 import { askAboutRun, type Door, type RunView } from '@/lib/templates/content-repost/engine';
-import { readRunRequest } from '@/lib/templates/content-repost/request';
+import type { HooksRequest } from '@/lib/templates/content-repost/hooks';
+import { readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
 import type { AutomationJobRow, AutomationRow, PublishingPlatform, WorkflowRunRow } from '@/types/db';
 
 import { keepDrafts, listDrafts, settleDraft, type ClipDraft, type DraftToKeep } from './clip-drafts';
@@ -29,8 +30,13 @@ import { slotsFor, type ClipsSettings } from './settings';
  * branch (`StepKit`), so the two read the same rules.
  */
 
-export type StepValues = Partial<Pick<AutomationJobRow, 'step' | 'run_id' | 'burn_run_id' | 'attempts' | 'next_at' | 'last_error'>>;
+export type StepValues = Partial<Pick<AutomationJobRow, 'step' | 'run_id' | 'burn_run_id' | 'video_row_id' | 'attempts' | 'next_at' | 'last_error'>>;
 export type RunRowOf = Pick<WorkflowRunRow, 'id' | 'engine_run_id' | 'status' | 'request'>;
+
+/** What was asked of the engine, as its run's row keeps it, and what the engine answered. */
+export type Begun = { readonly request: RunRequest | HooksRequest; readonly started: EngineResult<{ runId: string }> };
+/** A run started and kept, or what its job does instead. */
+export type KeptRun = Pick<WorkflowRunRow, 'id'> | { readonly instead: StepValues };
 
 export type StepKit = {
   readonly stop: (key: MessageKey) => StepValues;
@@ -42,6 +48,8 @@ export type StepKit = {
   /** the engine connection the job's clips are on, whose server their publishing takes a lease of */
   readonly connectionId: string;
   readonly door: () => Promise<Door | Failure>;
+  /** a run started on the job's server under its lease, and its row kept (ADR-199) */
+  readonly startAndKeep: (nowMs: number, begin: () => Promise<Begun>) => Promise<KeptRun>;
   readonly holdTimeline: (orgId: string, automation: AutomationRow, lastMs: number) => Promise<boolean>;
   /** the engine's id for the run whose files go out: its newest burn of hook lines that succeeded, or the run itself */
   readonly filesOf: (run: RunRowOf) => Promise<string>;
@@ -153,7 +161,8 @@ function whyDone(job: AutomationJobRow, failures: number, drafts: readonly ClipD
 /**
  * The drafts that may go alone, on the automation's timeline; the rest wait for a person. A draft one of whose
  * platforms asks that a person chooses each post is sent everywhere else and stays a draft for its owner, who
- * publishes it from the clip: the accounts the timeline set answer "already" there (BUG-49).
+ * publishes it from the clip: the accounts the timeline set answer "already" there (BUG-49). So does a draft no account
+ * took: marked sent it would be emptied, and no publication holds its words.
  */
 export async function scheduleClips(clips: ClipsJob, kit: StepKit, nowMs: number): Promise<StepValues> {
   const { job, automation, settings } = clips;
@@ -200,12 +209,14 @@ async function sendDrafts(publish: Publish, orgId: string, seen: Seen, going: re
       covers: { main: null, versions: [], pinterest: null },
     };
     const clip = { door: seen.door, engineRunId: seen.files, n: draft.clip, reportedBytes: facts.bytes, seconds: facts.seconds };
+    let taken = false;
     for (const accountId of alone) {
       const account = await reachAccount(orgId, accountId, nowMs);
       const outcome = isFailure(account) ? null : await publish(account, clip, delivery, nowMs);
       if (!outcome || outcome.status === 'failed') failures += 1;
+      else taken = true;
     }
-    if (forOwner.length === 0) await settleDraft(orgId, draft.id, 'sent', at(nowMs));
+    if (taken && forOwner.length === 0) await settleDraft(orgId, draft.id, 'sent', at(nowMs));
   }
   return failures;
 }

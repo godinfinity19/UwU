@@ -1052,7 +1052,7 @@
         "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/words",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lend: ($('Recipe').first().json.recipe.hooks === true || $('Recipe').first().json.recipe.thumbnails === true) && typeof $('Run requested').first().json.body.model?.pass === 'string' } }) }}",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lend: ($('Recipe').first().json.recipe.hooks === true || $('Recipe').first().json.recipe.thumbnails === true) && $('Run requested').first().json.body.input?.format !== 'stories' && typeof $('Run requested').first().json.body.model?.pass === 'string' } }) }}",
         "options": {
           "timeout": 10000
         }
@@ -1195,6 +1195,15 @@
                 "type": "string",
                 "operation": "notEmpty",
                 "singleValue": true
+              }
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000c9",
+              "leftValue": "={{ $('Run requested').first().json.body.input?.format ?? '' }}",
+              "rightValue": "stories",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
               }
             }
           ],
@@ -2737,6 +2746,15 @@
                 "operation": "notEmpty",
                 "singleValue": true
               }
+            },
+            {
+              "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000ca",
+              "leftValue": "={{ $('Run requested').first().json.body.input?.format ?? '' }}",
+              "rightValue": "stories",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
             }
           ],
           "combinator": "and"
@@ -3313,7 +3331,7 @@
         -1400
       ],
       "parameters": {
-        "content": "### The file checked\nIts size and length must be what YouTube says of the video on the channel, or the run stops.",
+        "content": "### The file checked\nThe original byte size must match, or the duration must be within one second of YouTube’s. Otherwise the run stops.",
         "height": 600,
         "width": 760,
         "color": 6
@@ -3363,8 +3381,8 @@
         "responseMode": "onReceived",
         "limitWaitTime": true,
         "limitType": "afterTimeInterval",
-        "resumeAmount": 15,
-        "resumeUnit": "minutes",
+        "resumeAmount": 2,
+        "resumeUnit": "hours",
         "options": {
           "webhookSuffix": "receive"
         }
@@ -3420,7 +3438,7 @@
         -1000
       ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'Check the file got no answer within 15 minutes' }}"
+        "errorMessage": "={{ $json.body?.error ?? 'Check the file got no answer within 2 hours' }}"
       }
     },
     {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as Doors from '@/lib/templates/content-repost/doors';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
 
 vi.mock('server-only', () => ({}));
@@ -15,11 +16,16 @@ const FOREIGN_PAGE = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const USER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const SOURCE = '44444444-4444-4444-8444-444444444444';
 
-const state = vi.hoisted(() => ({ choose: vi.fn() }));
+/** `open`: whether the automatic way is built, as a test wants it (`doors.ts` says it is not, today) */
+const state = vi.hoisted(() => ({ choose: vi.fn(), open: true }));
 const db: { current: FakeDatabase } = { current: fakeDatabase() };
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(db.current, 'admin') }));
 vi.mock('./sources', () => ({ chooseSource: state.choose }));
+vi.mock('@/lib/templates/content-repost/doors', async (original) => {
+  const real = await original<typeof Doors>();
+  return { ...real, doorState: (id: Doors.DoorId) => (id === 'automatic' && state.open ? 'built' : real.doorState(id)) };
+});
 
 const { readClipsAutomation, readStoryAutomation, saveClipsAutomation, saveStoryAutomation, AUTOMATION_RIGHTS_VERSION } = await import('./automations');
 const { defaultClipsSettings, defaultStoriesSettings } = await import('./settings');
@@ -63,6 +69,7 @@ beforeEach(() => {
   ];
   db.current.tables.automations = [];
   state.choose.mockReset().mockResolvedValue({ sourceId: SOURCE });
+  state.open = true;
 });
 
 describe('saveStoryAutomation', () => {
@@ -186,5 +193,115 @@ describe('full automation of clips (ADR-143)', () => {
     expect(view.accounts.map((shown) => shown.id).sort()).toEqual([YOUTUBE, PAGE, INSTAGRAM, TIKTOK, PIN].sort());
     expect(view.automation).toMatchObject({ enabled: false, sourceAccountId: null });
     expect(view.automation?.settings?.destinations).toEqual([PAGE, TIKTOK, PIN]);
+  });
+});
+
+/**
+ * While the automatic way is not built (ADR-173) nothing is turned on, and one that is already on can always be turned
+ * off: without YouTube, whose sign-in may have ended, and without another person's save putting it back on.
+ */
+type Ask = { readonly enabled: boolean; readonly rights?: boolean; readonly destinations?: readonly string[]; readonly org?: string };
+
+describe.each([
+  {
+    name: 'saveStoryAutomation',
+    save: ({ enabled, rights = true, destinations = [PAGE], org = ORG }: Ask) =>
+      saveStoryAutomation(org, USER, { installId: INSTALL, accountId: YOUTUBE, settings: { ...defaultStoriesSettings(), destinations: [...destinations] }, enabled, rights }),
+  },
+  {
+    name: 'saveClipsAutomation',
+    save: ({ enabled, rights = true, destinations = [PAGE], org = ORG }: Ask) =>
+      saveClipsAutomation(org, USER, { installId: INSTALL, accountId: YOUTUBE, settings: { ...defaultClipsSettings(), destinations: [...destinations] }, enabled, rights }),
+  },
+])('$name while the automatic way is not built', ({ save }) => {
+  const saved = (): Row => ({ ...db.current.tables.automations?.[0] });
+
+  /** An automation turned on while the way was open, the way shut since; what follows is all a test sees asked. */
+  const turnedOnThenShut = async (): Promise<Row> => {
+    expect(await save({ enabled: true })).toBe(true);
+    shut();
+    return saved();
+  };
+  const shut = (): void => {
+    state.open = false;
+    state.choose.mockClear();
+    db.current.queries = [];
+  };
+
+  it('refuses to turn on one that was never saved, before YouTube is asked', async () => {
+    shut();
+    expect(await save({ enabled: true })).toEqual({ ok: false, key: 'auto.err.notOpen' });
+    expect(db.current.tables.automations).toEqual([]);
+    expect(state.choose).not.toHaveBeenCalled();
+  });
+
+  it('refuses to turn on one that was saved off, and leaves it as it was', async () => {
+    shut();
+    expect(await save({ enabled: false, rights: false })).toBe(true);
+    const before = saved();
+    expect(before.enabled).toBe(false);
+    state.choose.mockClear();
+    expect(await save({ enabled: true, destinations: [INSTAGRAM] })).toEqual({ ok: false, key: 'auto.err.notOpen' });
+    expect(saved()).toEqual(before);
+    expect(state.choose).not.toHaveBeenCalled();
+  });
+
+  it('turns off one that is on though YouTube refuses its sign-in, and changes nothing else of it', async () => {
+    const before = await turnedOnThenShut();
+    state.choose.mockResolvedValue({ ok: false, key: 'pub.err.expired' });
+    expect(await save({ enabled: false, rights: false, destinations: [INSTAGRAM] })).toBe(true);
+    expect(before).toMatchObject({ enabled: true, source_id: SOURCE, enabled_at: expect.any(String) });
+    expect(saved()).toEqual({ ...before, enabled: false });
+    expect(state.choose).not.toHaveBeenCalled();
+    const [update, ...more] = db.current.queries.filter((query) => query.op === 'update');
+    expect(more).toEqual([]);
+    expect(update?.filters).toContainEqual(['org_id', 'eq', ORG]);
+    expect(update?.filters).toContainEqual(['id', 'eq', before.id]);
+    // pressed again, a page that never heard the first answer hears the same one
+    expect(await save({ enabled: false, rights: false })).toBe(true);
+    expect(saved()).toEqual({ ...before, enabled: false });
+  });
+
+  it('turns off its own automation only: not another organisation’s, and not the other kind on the same install', async () => {
+    const before = await turnedOnThenShut();
+    const otherKind: Row = { ...before, id: 'other-kind', format: before.format === 'clips' ? 'stories' : 'clips' };
+    db.current.tables.automations?.push(otherKind);
+    expect(await save({ enabled: false, org: OTHER_ORG })).toEqual({ ok: false, key: 'clips.err.notSetUp' });
+    expect(saved().enabled).toBe(true);
+    expect(await save({ enabled: false })).toBe(true);
+    expect(db.current.tables.automations?.map((row) => [row.id, row.enabled])).toEqual([
+      [before.id, false],
+      ['other-kind', true],
+    ]);
+  });
+
+  it('says so when turning off could not be read or kept, and never that it worked', async () => {
+    const before = await turnedOnThenShut();
+    db.current.failures = { 'automations:update': { code: '57014', message: 'canceling statement' } };
+    expect(await save({ enabled: false })).toMatchObject({ ok: false, key: 'err.saveFailed' });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    db.current.failures = { 'automations:select': { code: '57014', message: 'canceling statement' } };
+    expect(await save({ enabled: false })).toEqual({ ok: false, key: 'err.unexpected' });
+    log.mockRestore();
+    expect(saved()).toEqual(before);
+  });
+
+  it('keeps one that is already on, on, with what was changed in it', async () => {
+    const before = await turnedOnThenShut();
+    expect(await save({ enabled: true, rights: false, destinations: [INSTAGRAM] })).toBe(true);
+    expect(saved()).toMatchObject({ enabled: true, enabled_at: before.enabled_at, rights_at: before.rights_at });
+    expect((saved().settings as { destinations: string[] }).destinations).toEqual([INSTAGRAM]);
+  });
+
+  it('does not turn back on one turned off while the save was asking YouTube', async () => {
+    await turnedOnThenShut();
+    state.choose.mockImplementation(async () => {
+      const [row] = db.current.tables.automations ?? [];
+      if (row) row.enabled = false;
+      return { sourceId: SOURCE };
+    });
+    expect(await save({ enabled: true, rights: false })).toBe(true);
+    expect(state.choose).toHaveBeenCalledOnce();
+    expect(saved().enabled).toBe(false);
   });
 });

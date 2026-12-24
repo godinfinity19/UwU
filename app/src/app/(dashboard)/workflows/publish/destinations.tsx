@@ -1,13 +1,14 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { SPRING } from '@/lib/motion';
 import { brandOf, platformStyle, UNBRANDED_STYLE } from '@/lib/platforms/brand';
 import { useT } from '@/lib/prefs';
 import { PLATFORM_ORDER, PLATFORM_REGISTRY, platformState, type SocialPlatformId } from '@/lib/publishing/platforms';
+import { useSteadyId } from '@/lib/steady-id';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon } from '@/components/ui/Icon';
 import { PlatformLogo, platformInkOf, platformNameOf } from '@/components/ui/PlatformLogo';
@@ -106,7 +107,7 @@ export function Destinations({
 }) {
   const t = useT();
   const reduce = useReduce();
-  const trayId = useId();
+  const trayId = useSteadyId();
   const [open, setOpen] = useState(false);
   const groups = groupedAccounts(accounts);
   const views = viewsOf(accounts);

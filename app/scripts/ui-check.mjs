@@ -7,16 +7,19 @@
  * (`CL-71`), while a portalled header adds a second banner landmark (`CL-68`),
  * or while a sentence pushes a phone page wider than the phone. So:
  *
- *   pages    every design-preview page (active, empty, and as a viewer), the landing, every
+ *   pages    every design-preview page (active, empty, and as a viewer), the clips page
+ *            in each state of its one field and last screen, the landing, every
  *            public page, the sign-in pages and the 404 — in English and
  *            Arabic, at 1440, 1024, 768 and 390 px: axe-core finds nothing,
  *            nothing is wider than the viewport, no two controls cover each
- *            other, every row of logos draws them at one size, nothing is
- *            logged as an error.
+ *            other, every row of logos draws them at one size, every id in
+ *            the page is the one React holds for it (`ui-check-ids.mjs`,
+ *            W-148), nothing is logged as an error.
  *   dialogs  every dialog the preview can open, in both languages: focus is
  *            inside it once it shows, axe finds nothing with it open, Tab
  *            and Shift+Tab never leave it past either of its ends, and
- *            Escape closes it and hands focus back to what opened it.
+ *            Escape closes it and hands focus back to what opened it; and the
+ *            tour a first visit opens has the steps of the one asked for.
  *   menus    the account and organization menus by keyboard: Enter puts focus
  *            on the first item, ArrowUp wraps to the last, Escape gives focus
  *            back to the button.
@@ -38,7 +41,12 @@
  *            wide window (1920 × 950, the owner's): every block, scrolled to the
  *            top of the screen under the bar, shows every object of it that is
  *            in the window (nothing left waiting below the stage, faded out),
- *            and its column is at rest (no transform).
+ *            and its column is at rest (no transform). Then the workflow
+ *            page (ADR-173), in both languages: at every width its sentence
+ *            becomes the slogan once, on one line, the header no taller; at the
+ *            first width the way picker turns, stops under the pointer, with
+ *            focus, on the pause button, in a hidden window and off screen,
+ *            and its open list has no finding.
  *   and on every page at rest, and with every dialog, menu and sheet open: no
  *   pane of glass hangs outside the blurred pane that is its backdrop root, and
  *   none sits under something that fades — with every reveal faded halfway,
@@ -59,7 +67,13 @@
  *   UI_CHECK_URL     where the app answers (default http://localhost:3100)
  *   UI_CHECK_CHROME  a Chrome/Chromium executable; without it the installed
  *                    Google Chrome is used (`channel: 'chrome'`, as on GitHub's runners)
- *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets | waits | forms — run one group
+ *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets | waits | forms — run these groups only,
+ *                    comma-separated
+ *   UI_CHECK_LOCALES en | ar — look in these languages only, comma-separated. With UI_CHECK_ONLY it is one share of
+ *                    the Deploy's checks (the matrix in `.github/workflows/deploy.yml`):
+ *                    `UI_CHECK_ONLY=menus UI_CHECK_LOCALES=en npm run ui:check`
+ *   UI_CHECK_PLAN    1 prints each group and language this run would look at, a line each, and looks at none:
+ *                    `deploy-workflow.test.mjs` adds the Deploy's shares up from it
  *   UI_CHECK_DIALOG  words a dialog's name holds (any case): only the dialogs group runs, and only on those
  *                    dialogs, so a change to one window is checked in a minute, not the whole list
  *   UI_CHECK_LANES   how many groups run at once (default 1, one after another; 2 on a machine with room to spare)
@@ -79,8 +93,11 @@ import { chromium } from 'playwright-core';
 
 import { PREVIEW_PAGE_IDS } from '../src/app/design-preview/[page]/pages.ts';
 import { MESSAGES } from '../src/lib/messages.ts';
+import { TAKEOUT_FILES } from '../src/app/design-preview/[page]/takeout-files.ts';
+import { videoBytes, zipOf } from '../src/test/zip-builder.ts';
 import { SITE_PAGES } from '../src/lib/site-paths.ts';
 
+import { brokenIds } from './ui-check-ids.mjs';
 import { firstLine, measuredOnceMore } from './ui-check-tries.mjs';
 import { answered } from './ui-check-waits.mjs';
 
@@ -89,7 +106,7 @@ const BASE = (process.env.UI_CHECK_URL ?? 'http://localhost:3100').replace(/\/+$
 const DIALOG_WORDS = (process.env.UI_CHECK_DIALOG ?? '').trim().toLowerCase();
 // a dialog named alone runs the one group that opens dialogs
 const ONLY = process.env.UI_CHECK_ONLY ?? (DIALOG_WORDS ? 'dialogs' : '');
-const LOCALES = /** @type {const} */ (['en', 'ar']);
+const LOCALES = chosenFrom('UI_CHECK_LOCALES', process.env.UI_CHECK_LOCALES, /** @type {const} */ (['en', 'ar']));
 /** A desktop, the two tablet breakpoints (`lg` 1024, `md` 768 — where the site's links collided) and a phone; the first is the dialogs' and menus' width. */
 const WIDTHS = widthsFrom(process.env.UI_CHECK_WIDTHS) ?? [1440, 1024, 768, 390];
 const HEIGHT = 900;
@@ -195,6 +212,21 @@ function wholeFrom(raw) {
   return lanes;
 }
 
+/**
+ * `"menus,sheets"` → those of `known`, in its order, or all of them when nothing is asked. A name that is not one of
+ * them is refused aloud: left out in silence, it would be a check that nobody ran.
+ *
+ * @template {string} T
+ * @param {string} setting @param {string | undefined} raw @param {readonly T[]} known
+ * @returns {T[]}
+ */
+function chosenFrom(setting, raw, known) {
+  if (!raw) return [...known];
+  const asked = raw.split(',').map((part) => part.trim());
+  if (asked.some((name) => !known.some((one) => one === name))) throw new Error(`${setting} must be one or more of ${known.join(', ')}, comma-separated — got "${raw}"`);
+  return known.filter((name) => asked.includes(name));
+}
+
 // ── what to look at ─────────────────────────────────────────────────────────
 
 /** The sign-in pages are the folders under `app/(auth)/`, as the public pages are the ones under `app/(site)/`. */
@@ -205,6 +237,13 @@ function authPages() {
     .map((name) => `/${name}`);
 }
 
+/** The clips page's name, kept apart from its address as every preview's is in `pageUrls`: written out in a path with its
+ * query, it reads to the code scan as a database query on a table of that name (`.semgrep/rules.yml`, SEC-24). */
+const CLIPS_PAGE = 'clips';
+
+/** @param {'en' | 'ar'} locale @returns {string} the clips page's preview, active, as a path */
+const clipsPreview = (locale) => `/design-preview/${CLIPS_PAGE}?state=active&locale=${locale}`;
+
 /** @param {'en' | 'ar'} locale */
 function pageUrls(locale) {
   const preview = PREVIEW_PAGE_IDS.flatMap((id) => [
@@ -213,7 +252,16 @@ function pageUrls(locale) {
     // the most restricted role: what a viewer may not use is not offered, and what is offered must pass too
     `/design-preview/${id}?state=active&locale=${locale}&role=viewer`,
   ]);
-  return [...preview, '/', ...SITE_PAGES, ...authPages(), NOT_FOUND_PATH];
+  // the clips page as a person in one of the automatic way's countries sees it: that way listed first (ADR-173)
+  const inside = `${clipsPreview(locale)}&country=DE`;
+  // its one field and its last screen, in every state an address opens (ADR-173)
+  const states = [
+    ...['idle', 'looking', 'found', 'refused', 'nochannel', 'sample'].map((field) => `field=${field}`),
+    ...['uploading', 'stopped', 'needsfile', 'unreachable', 'processing', 'sample'].map((last) => `last=${last}`),
+    // the automatic way, open as for a workspace that tries it: a video picked from the channel, and those on their way
+    ...['picked', 'waits'].map((field) => `country=DE&trial=automatic&field=${field}`),
+  ].map((query) => `${clipsPreview(locale)}&${query}`);
+  return [...preview, inside, ...states, '/', ...SITE_PAGES, ...authPages(), NOT_FOUND_PATH];
 }
 
 /**
@@ -226,13 +274,15 @@ function pageUrls(locale) {
  *
  * `over` says `before` opened a window of its own, which this one takes the place of (ADR-149) and returns to when it closes.
  *
- * `tab` is a tab of the page to open before anything else, for a control that lives on one that is not shown
- * first. `type` is words to type into a field before the trigger is pressed, for a control that waits for them.
- * `inside` is controls pressed in the dialog once it is open and focus is in it, in order, for a part of it that is
- * not shown first (a platform's panel in the publish window); the dialog is measured after them. A control marked
- * `hold` is held down, not clicked (`pressControl`).
+ * `query` is added to the page's address, after its state and language.
  *
- * @typedef {{ name: string, page: string, over?: boolean, tab?: () => Locate, type?: () => { into: Locate, text: string }, before?: (l: 'en' | 'ar') => Locate, trigger: (l: 'en' | 'ar') => Locate, inside?: (l: 'en' | 'ar') => Locate[], returnsTo?: (l: 'en' | 'ar') => Locate }} DialogCheck
+ * `tab` is a tab of the page to open before anything else, for a control that lives on one that is not shown
+ * first. `inside` is controls pressed in the dialog once it is open and focus is in it, in order, for a part of it
+ * that is not shown first (a platform's panel in the publish window); the dialog is measured after them. A control
+ * marked `hold` is held down, not clicked (`pressControl`).
+ *
+ * @typedef {{ name: string, page: string, query?: string, over?: boolean, tab?: () => Locate, before?: (l: 'en' | 'ar') => Locate | Locate[], trigger: (l: 'en' | 'ar') => Locate, files?: () => Promise<Chosen[]>, inside?: (l: 'en' | 'ar') => Locate[], returnsTo?: (l: 'en' | 'ar') => Locate }} DialogCheck
+ * @typedef {{ name: string, mimeType: string, buffer: Buffer }} Chosen a file handed to the chooser the trigger opens
  * @typedef {{ role?: 'button' | 'menuitem' | 'switch', name?: string, exact?: boolean, expanded?: boolean, css?: string, hold?: boolean }} Locate
  */
 
@@ -240,6 +290,8 @@ function pageUrls(locale) {
 const orgButton = (l) => ({ name: label(l, 'org.current').replace('{name}', PREVIEW_ORG), exact: true });
 /** The History tab of a workflow's page (ADR-114): its videos, and the windows they open, live there. */
 const historyTab = () => ({ css: '[role="tab"][id$="-history"]' });
+/** The top bar's control of an upload whose window is closed: the one there that shows a figure. */
+const uploadChip = () => ({ css: 'header button:has(> span.ltr-num)' });
 /** An account's face in the publish window, a tab named `<platform> · <account> · On|Off`, the brand the same in both languages. */
 const platformTab = (/** @type {string} */ platform) => ({ css: `[role="dialog"] [role="tab"]:has-text("${platform} ·")` });
 /** The switch that turns the shown account on, the first switch of its panel. */
@@ -348,8 +400,32 @@ const PUBLISH_FACES = [
   // Facebook turned on first (clip 1 is up on the Page, so it opens off), then held to send
   { face: 'the sending', inside: (/** @type {'en' | 'ar'} */ l) => [publishHere(), nextStep(l), nextStep(l), publishAll()] },
 ];
+const zipFile = (/** @type {string} */ name, /** @type {Buffer} */ buffer) => ({ name, mimeType: 'application/zip', buffer });
+/** An archive of the sizes the preview's channel holds (`takeout-files.ts`), packed as Google packs one. */
+async function takeoutArchive() {
+  const source = zipOf(Object.values(TAKEOUT_FILES).map(({ name, size }) => ({ name: `Takeout/YouTube and YouTube Music/videos/${name}`, bytes: videoBytes(size), deflate: true })));
+  return [zipFile('takeout-20261222T101010Z-001.zip', Buffer.from(await source.read(0, source.length)))];
+}
+/** The field's way picker, turned to Google Takeout; the way's window opens from the files its button is given. */
+const takeoutWay = () => [{ css: '[data-tour="lts-field"] [role="combobox"]' }, { css: '[data-tour="lts-field"] [role="option"][data-way="takeout"]' }];
+const chooseArchive = (/** @type {'en' | 'ar'} */ l) => ({ name: label(l, 'lts.field.archive'), exact: true });
+const archivePicked = (/** @type {string} */ name, /** @type {string} */ query, /** @type {boolean} */ pressed) => ({
+  name,
+  page: 'clips',
+  query: `&trial=takeout${query}`,
+  before: takeoutWay,
+  trigger: chooseArchive,
+  files: takeoutArchive,
+  inside: () => (pressed ? [{ css: '[role="dialog"] button.brand-fill' }] : []),
+});
+
 /** @type {DialogCheck[]} */
 const DIALOGS = [
+  archivePicked('a Takeout archive, what was found in it', '', false),
+  archivePicked('a Takeout archive, being sent', '', true),
+  archivePicked('a Takeout archive, paused', '&pull=paused', true),
+  archivePicked('a Takeout archive, over', '&pull=over', true),
+  { ...archivePicked('a Takeout archive that is no zip', '', false), files: async () => [zipFile('holiday.zip', Buffer.from('not a zip at all, only some words'))] },
   { name: 'connect an engine', page: 'engines', trigger: (l) => ({ name: label(l, 'action.connectEngine'), exact: true }) },
   { name: 'replace key', page: 'engines', trigger: (l) => ({ name: label(l, 'eng.key.replace'), exact: true }) },
   {
@@ -366,14 +442,25 @@ const DIALOGS = [
   },
   { name: 'workflow steps, from an install', page: 'workflows', trigger: (l) => ({ name: label(l, 'wf.view.open') }) },
   { name: 'workflow steps, from a run', page: 'runs', trigger: () => ({ css: 'button[data-opens="steps"]' }) },
-  // the setup window waits for a video's link: the button that opens it does nothing until one is typed
-  {
-    name: 'set up a video',
-    page: 'clips',
-    type: () => ({ into: { css: 'input[data-tour="lts-link"]' }, text: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }),
-    trigger: (l) => ({ name: label(l, 'lts.manual.go') }),
-  },
+  // the preview's automations are both on while the automatic way is shut, so they read as paused (ADR-173)
+  { name: 'the settings of a paused automation', page: 'automation', trigger: () => ({ css: '[data-automation-source]' }) },
   { name: 'the tour of a workflow’s page', page: 'clips', trigger: (l) => ({ name: label(l, 'lts.how.tour') }) },
+  // "Customise" stands beside the field's sentence once the field holds a video
+  { name: 'customise a video', page: 'clips', query: '&field=found', trigger: (l) => ({ name: label(l, 'lts.customise'), exact: true }) },
+  // a video whose run still waits or works: the press starts nothing, and asks whether to start another
+  { name: 'a video that already has a run', page: 'clips', query: '&field=already', trigger: (l) => ({ name: label(l, 'lts.manual.go'), exact: true }) },
+  // the automatic way (ADR-215): what Google is asked for before its own dialog opens, and ending that permission
+  { name: 'let Google hand over the videos', page: 'clips', query: '&trial=automatic&field=picked', trigger: (l) => ({ name: label(l, 'lts.manual.go'), exact: true }) },
+  { name: 'stop getting videos from Google', page: 'clips', query: '&trial=automatic&field=waits', trigger: () => ({ css: 'button[data-opens="google-stop"]' }) },
+  // a file on its way or stopped, its window closed: the top bar's control opens it, and closing it goes to History
+  // (`closeLastScreen`), where the run waits
+  ...['uploading', 'stopped'].map((last) => ({
+    name: `the last screen, ${last}`,
+    page: 'clips',
+    query: `&last=${last}`,
+    trigger: uploadChip,
+    returnsTo: historyTab,
+  })),
   { name: 'a video’s details', page: 'clips', tab: historyTab, trigger: (l) => ({ name: label(l, 'clips.lib.view') }) },
   { name: 'a video’s details, a run that stopped', page: 'clips', tab: historyTab, trigger: (l) => ({ name: label(l, 'clips.lib.details') }) },
   // a clip's player and the publish window open over a video's details, and close alone (`lib/dialog-stack.ts`)
@@ -441,6 +528,15 @@ const DIALOGS = [
     page: 'overview',
     before: orgButton,
     trigger: (l) => ({ role: 'menuitem', name: label(l, 'org.create') }),
+    returnsTo: orgButton,
+  },
+  // choosing another workspace while a file is sent asks before it stops the upload (ADR-211)
+  {
+    name: 'another workspace, while a file is sent',
+    page: 'clips',
+    query: '&last=uploading',
+    before: orgButton,
+    trigger: () => ({ css: '[role="menuitemradio"][aria-checked="false"]' }),
     returnsTo: orgButton,
   },
 ];
@@ -1373,7 +1469,7 @@ async function checkPages(browser) {
               await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
               const unsettled = await revealAll(page);
               const logged = path === NOT_FOUND_PATH ? errors.filter((e) => !/status of 404/.test(e)) : errors;
-              return [...unsettled, ...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await unequalLogos(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page)), ...logged];
+              return [...unsettled, ...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await unequalLogos(page)), ...(await page.evaluate(brokenIds)), ...(await strandedGlass(page)), ...(await fadingGlass(page)), ...logged];
             },
             lines,
           );
@@ -1480,6 +1576,206 @@ async function stageFindings(page) {
   return findings;
 }
 
+/** How long the header's sentence has to become the slogan, its hold (2.4 s, `SLOGAN_HOLD_MS`) included. */
+const SLOGAN_MOVE_TIMEOUT_MS = 15_000;
+/** How long the words' spring takes to come to rest once they have set off. */
+const SLOGAN_REST_MS = 1_500;
+/** How long the way picker has to show a way that is not the chosen one: its first turn comes after one 4 s beat. */
+const PICKER_TURN_TIMEOUT_MS = 15_000;
+/** How long a stopped picker is watched: two of the page's 4 s beats and a second over. */
+const PICKER_HOLD_MS = 9_000;
+/** A phone short enough that the header fills it, with the picker far below. */
+const PICKER_AWAY_WINDOW = { width: 390, height: 600 };
+/** How long the picker's observer has to report that it left the window. */
+const PICKER_AWAY_REPORT_MS = 500;
+/** How long the picker's list takes to open, its rows arriving one after another. */
+const PICKER_LIST_MS = 1_000;
+
+/**
+ * A context with motion allowed, set up as the landing's first motion look is.
+ * @param {import('playwright-core').Browser} browser @param {'en' | 'ar'} locale @param {number} width
+ */
+async function movingContext(browser, locale, width) {
+  const context = await browser.newContext({ viewport: { width, height: HEIGHT }, reducedMotion: 'no-preference' });
+  await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: BASE }]);
+  await context.addInitScript({ content: AXE_SOURCE });
+  return context;
+}
+
+/**
+ * A click that says what could not be pressed: the first line of Playwright's own error names no control.
+ * @param {import('playwright-core').Locator} target @param {string} what
+ */
+async function clickNamed(target, what) {
+  try {
+    await target.click({ timeout: ACTION_TIMEOUT_MS });
+  } catch (error) {
+    throw new Error(`${what} could not be pressed: ${firstLine(error)}`);
+  }
+}
+
+/**
+ * The workflow page's header (ADR-173): it opens on its sentence, which becomes the slogan once: three words on one
+ * line in reading order, the band no taller or shorter, and no replay after a change of tab. The first reading
+ * does not wait for the network to rest, since the sentence stands for only 2.4 s after the page wakes.
+ *
+ * @param {import('playwright-core').Page} page @param {'en' | 'ar'} locale
+ * @returns {Promise<string[]>}
+ */
+async function sloganFindings(page, locale) {
+  /** @type {string[]} */
+  const findings = [];
+  await page.goto(`${BASE}${clipsPreview(locale)}`, { waitUntil: 'domcontentloaded', timeout: NAVIGATION_TIMEOUT_MS });
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const slogan = page.locator('[data-slogan]');
+  const first = await slogan.getAttribute('data-slogan');
+  if (first !== 'sentence') findings.push(`the header did not open on its sentence (data-slogan="${first}" at the first reading)`);
+  const band = page.locator('section').filter({ has: slogan }).first();
+  const height = (await band.boundingBox())?.height ?? 0;
+  try {
+    await page.locator("[data-slogan='moved']").waitFor({ state: 'attached', timeout: SLOGAN_MOVE_TIMEOUT_MS });
+  } catch {
+    return [...findings, `the sentence never became the slogan in ${SLOGAN_MOVE_TIMEOUT_MS / 1000} s`];
+  }
+  await page.waitForTimeout(SLOGAN_REST_MS);
+  const after = (await band.boundingBox())?.height ?? 0;
+  if (Math.abs(after - height) > 1) findings.push(`the header's band went from ${height} px tall to ${after} px as the words moved`);
+  const words = await page.locator('[data-slogan-word]').evaluateAll((all) => all.map((el) => el.getBoundingClientRect()).map(({ left, top }) => ({ left, top })));
+  const tops = words.map((word) => word.top);
+  if (words.length !== 3) findings.push(`the slogan has ${words.length} words, not 3`);
+  else if (Math.max(...tops) - Math.min(...tops) > 2) findings.push(`the slogan's words are not on one line (tops ${tops.map(Math.round).join(', ')})`);
+  const forward = locale === 'ar' ? -1 : 1;
+  if (words.some((word, i) => i > 0 && (word.left - words[i - 1].left) * forward <= 0)) {
+    findings.push(`the slogan's words are not in reading order (lefts ${words.map((word) => Math.round(word.left)).join(', ')})`);
+  }
+  await clickNamed(page.locator("[role='tab'][id$='-history']"), 'the History tab');
+  await clickNamed(page.locator("[role='tab'][id$='-add']"), 'the Add content tab');
+  const back = await slogan.getAttribute('data-slogan');
+  if (back !== 'moved') findings.push(`a change of tab put the header back on its sentence (data-slogan="${back}")`);
+  return findings;
+}
+
+/**
+ * The way picker (ADR-173): untouched, its face turns through the ways, and it stops five times over: it holds
+ * under the pointer and off screen, and shows the chosen way while it has focus, while the header's motion is
+ * paused and while the window is hidden. A face that never turns ends the look, since no stop can be judged.
+ *
+ * @param {import('playwright-core').Page} page @param {'en' | 'ar'} locale
+ * @param {string[]} findings added to as it goes, so what was found before a throw is kept
+ */
+async function lookAtPicker(page, locale, findings) {
+  await page.goto(`${BASE}${clipsPreview(locale)}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+  const picker = page.locator('[data-way-face]');
+  const field = picker.locator('[role="combobox"]');
+  const face = () => picker.getAttribute('data-way-face');
+  const centre = () => picker.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  /** Waits, in view and away from the pointer, for a face that is not the chosen way. @param {string} stop the one about to be tried */
+  const turned = async (stop) => {
+    await page.mouse.move(0, 0);
+    await centre();
+    const turning = await within(page, () => document.querySelector('[data-way-face]')?.getAttribute('data-way-face') !== 'upload', undefined, PICKER_TURN_TIMEOUT_MS);
+    if (!turning) throw new Error(`the picker never turns (waiting to see it stop ${stop})`);
+  };
+  // watched the whole time, not only at its end: three turns of three ways come back to the same face
+  const holds = async (/** @type {string} */ stop) => {
+    const was = await face();
+    const changed = await within(page, (from) => document.querySelector('[data-way-face]')?.getAttribute('data-way-face') !== from, was, PICKER_HOLD_MS);
+    if (changed) findings.push(`the picker did not stop ${stop}: its face left "${was}"`);
+  };
+  const rests = async (/** @type {string} */ stop) => {
+    await page.waitForTimeout(SETTLE_MS);
+    const shown = await face();
+    if (shown !== 'upload') findings.push(`the picker did not go back to the chosen way ${stop}: its face shows "${shown}"`);
+  };
+  const headerButton = (/** @type {keyof typeof MESSAGES.en} */ key) =>
+    clickNamed(page.getByRole('button', { name: label(locale, key), exact: true }), `the header's "${label(locale, key)}" button`);
+
+  await turned('under the pointer');
+  await picker.hover();
+  await holds('under the pointer');
+
+  await turned('with focus');
+  await field.focus();
+  await rests('with focus');
+  await holds('with focus');
+  await field.blur();
+
+  await turned('on the pause button');
+  await headerButton('lts.platforms.pause');
+  // the press scrolled up to the header: back to the picker, or being off screen is what holds it
+  await page.mouse.move(0, 0);
+  await centre();
+  await rests('on the pause button');
+  await holds('on the pause button');
+  await headerButton('lts.platforms.play');
+
+  await turned('in a hidden window');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await rests('in a hidden window');
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
+  await turned('off screen');
+  await page.mouse.move(0, 0);
+  await page.setViewportSize(PICKER_AWAY_WINDOW);
+  await page.locator('h1').first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  const top = await picker.evaluate((el) => el.getBoundingClientRect().top);
+  if (top < PICKER_AWAY_WINDOW.height) findings.push(`the picker is still on screen with the title in view (its top is at ${Math.round(top)} px)`);
+  await page.waitForTimeout(PICKER_AWAY_REPORT_MS);
+  await holds('off screen');
+
+  await page.setViewportSize({ width: WIDTHS[0], height: HEIGHT });
+  await centre();
+  await clickNamed(field, 'the picker');
+  await page.waitForTimeout(PICKER_LIST_MS);
+  for (const finding of [...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await fadingGlass(page))]) {
+    findings.push(`with the picker's list open: ${finding}`);
+  }
+  await page.keyboard.press('Escape');
+}
+
+/**
+ * The header's slogan at every width and the way picker at the first, in both languages, with motion allowed.
+ * @param {import('playwright-core').Browser} browser @param {string[]} failures
+ * @returns {Promise<number>} how many looks were taken
+ */
+async function checkWorkflowMotion(browser, failures) {
+  let count = 0;
+  /** @param {'en' | 'ar'} locale @param {number} width @param {string} what @param {(page: import('playwright-core').Page, findings: string[]) => Promise<void>} look */
+  const take = async (locale, width, what, look) => {
+    const context = await movingContext(browser, locale, width);
+    const page = await context.newPage();
+    const errors = collectErrors(page);
+    /** @type {string[]} */
+    const findings = [];
+    try {
+      await look(page, findings);
+    } catch (error) {
+      findings.push(`stopped before its end: ${firstLine(error)}`);
+    } finally {
+      for (const finding of [...findings, ...errors]) failures.push(`/design-preview/clips [${locale} ${width}, ${what}] ${finding}`);
+      count += 1;
+      await context.close();
+    }
+  };
+  for (const locale of LOCALES) {
+    for (const width of WIDTHS) {
+      await take(locale, width, 'slogan', async (page, findings) => {
+        findings.push(...(await sloganFindings(page, locale)));
+        findings.push(...(await revealAll(page)));
+        findings.push(...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await fadingGlass(page)));
+      });
+    }
+    await take(locale, WIDTHS[0], 'picker', (page, findings) => lookAtPicker(page, locale, findings));
+  }
+  return count;
+}
+
 async function checkMotion(browser) {
   /** @type {string[]} */
   const failures = [];
@@ -1520,6 +1816,7 @@ async function checkMotion(browser) {
       }
     }
   }
+  count += await checkWorkflowMotion(browser, failures);
   return { name: 'motion', count, failures };
 }
 
@@ -1583,6 +1880,25 @@ function chosenDialogs() {
   return chosen;
 }
 
+/**
+ * The tour that opens by itself on a first visit has every step the tour taken by hand has. It opens in the moment
+ * the page is taken over, when the ids of the page change (`useSteadyId`), and a step whose part is looked for by an
+ * id the page does not hold yet is left out without a word.
+ *
+ * @param {import('playwright-core').Page} page @param {'en' | 'ar'} locale
+ * @returns {Promise<string[]>}
+ */
+async function firstTourFindings(page, locale) {
+  const place = page.locator('[role="dialog"] .eyebrow .tnum');
+  await page.goto(`${BASE}${clipsPreview(locale)}&tour=first`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+  const alone = await place.innerText();
+  await page.keyboard.press('Escape');
+  await place.waitFor({ state: 'detached' });
+  await locate(page, { name: label(locale, 'lts.how.tour') }).click();
+  const asked = await place.innerText();
+  return alone === asked ? [] : [`it opens at "${alone}", and at "${asked}" when it is taken by hand`];
+}
+
 /** @param {import('playwright-core').Browser} browser */
 async function checkDialogs(browser) {
   /** @type {string[]} */
@@ -1597,13 +1913,9 @@ async function checkDialogs(browser) {
       const errors = collectErrors(page);
       await answerEngineReads(page);
       try {
-        await page.goto(`${BASE}/design-preview/${dialog.page}?state=active&locale=${locale}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+        await page.goto(`${BASE}/design-preview/${dialog.page}?state=active&locale=${locale}${dialog.query ?? ''}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
         if (dialog.tab) await locate(page, dialog.tab()).click();
-        if (dialog.type) {
-          const typed = dialog.type();
-          await locate(page, typed.into).fill(typed.text);
-        }
-        if (dialog.before) await locate(page, dialog.before(locale)).click();
+        for (const step of [dialog.before?.(locale) ?? []].flat()) await locate(page, step).click();
         // a window may open from another one, which `before` opened (`over`): it takes its place, and Escape goes back to it (ADR-149)
         if (dialog.over) await answers(page, () => document.querySelector('[role="dialog"]') !== null);
         const under = await page.evaluate(() => document.querySelectorAll('[role="dialog"]').length);
@@ -1612,7 +1924,10 @@ async function checkDialogs(browser) {
         // under it, the trigger with it, so a visible match taken later is nothing, or another control with that name
         const owner = dialog.returnsTo ? locate(page, dialog.returnsTo(locale)) : trigger;
         const handle = await owner.elementHandle();
-        await trigger.click();
+        if (dialog.files) {
+          const [chooser] = await Promise.all([page.waitForEvent('filechooser'), trigger.click()]);
+          await chooser.setFiles(await dialog.files());
+        } else await trigger.click();
         // inside the dialog on top: the last one portalled to the end of <body>
         const focusedInside = await answers(page, (n) => {
           const open = document.querySelectorAll('[role="dialog"]');
@@ -1636,6 +1951,20 @@ async function checkDialogs(browser) {
         count += 1;
         await context.close();
       }
+    }
+  }
+  // a run narrowed to some dialogs by name asked for those alone
+  for (const locale of DIALOG_WORDS ? [] : LOCALES) {
+    const where = `the tour of a first visit [${locale}]`;
+    const context = await newContext(browser, locale, WIDTHS[0]);
+    context.setDefaultTimeout(ACTION_TIMEOUT_MS);
+    try {
+      for (const finding of await firstTourFindings(await context.newPage(), locale)) failures.push(`${where}: ${finding}`);
+    } catch (error) {
+      failures.push(`${where}: ${firstLine(error)}`);
+    } finally {
+      count += 1;
+      await context.close();
     }
   }
   return { name: 'dialogs', count, failures };
@@ -1955,7 +2284,7 @@ async function checkForms(browser) {
 
 // ── run ─────────────────────────────────────────────────────────────────────
 
-/** Longest first (pages about 990 s on a runner, contrast 730, dialogs 475, the rest under 110), so the lanes end together. */
+/** Longest first (pages about 990 s on a runner, contrast 730, dialogs 475, motion about 250 on the owner's PC, the rest under 110), so the lanes end together. */
 const GROUPS = {
   pages: checkPages,
   contrast: checkContrast,
@@ -2021,10 +2350,14 @@ async function buildWithoutSettings() {
 }
 
 async function main() {
-  const chosen = ONLY ? Object.entries(GROUPS).filter(([name]) => name === ONLY) : Object.entries(GROUPS);
-  if (chosen.length === 0) throw new Error(`UI_CHECK_ONLY must be one of ${Object.keys(GROUPS).join(', ')}`);
+  const asked = chosenFrom('UI_CHECK_ONLY', ONLY, Object.keys(GROUPS));
+  const chosen = Object.entries(GROUPS).filter(([name]) => asked.includes(name));
   // words that name no dialog are said before a browser starts
   chosenDialogs();
+  if (process.env.UI_CHECK_PLAN === '1') {
+    for (const name of asked) for (const locale of LOCALES) console.log(`${name} ${locale}`);
+    return;
+  }
   const refused = chosen.some(([name]) => name === 'pages') ? await buildWithoutSettings() : null;
   if (refused) {
     // said and counted as a failure, not thrown: nothing was measured, and there is no stack worth reading
@@ -2046,7 +2379,7 @@ async function main() {
       const { name, count, failures, retried = [] } = await next[1](browser);
       const seconds = ((Date.now() - started) / 1000).toFixed(0);
       const again = retried.length > 0 ? `, ${retried.length} tried again` : '';
-      const line = `${failures.length === 0 ? '✔' : '✘'} ${name}: ${count} checked in ${seconds}s, ${failures.length} finding(s)${again}`;
+      const line = `${failures.length === 0 ? '✔' : '✘'} ${name} [${LOCALES.join(' ')}]: ${count} checked in ${seconds}s, ${failures.length} finding(s)${again}`;
       console.log([line, ...failures.map((failure) => `    ${failure}`), ...retried.map((why) => `    ↻ tried again after: ${why}`)].join('\n'));
       annotate('error', `UI check · ${name}`, failures);
       // a look that threw once is no finding, and still said: a page that stalls every run is a page to look at

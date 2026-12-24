@@ -245,7 +245,7 @@ describe('a stories run’s clip, published (StoryX)', () => {
     expect(publications()).toEqual([]);
   });
 
-  it('goes to the platforms the setup window offers stories on, and those alone', () => {
+  it('goes to the platforms "Customise" offers stories on, and those alone', () => {
     expect(Object.keys(STORY_CHANNELS).sort()).toEqual([...STORY_PLATFORMS].sort());
   });
 

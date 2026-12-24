@@ -1,5 +1,16 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
+> ## Update, 2026-12-24 (13:00 Cairo) — `main` is inside `claude/new-vision-rust`; read this first
+>
+> - **State:** the branch holds `main` up to `963f27e4` and is pushed. Nothing of it goes to `main`, to production, to
+>   customer zero's server or to the review server while Google's review is open (the open message is of 17 December).
+> - **Numbers that changed in the join:** the start key is media service **0.18.0**, installed nowhere (OWNER_TASKS
+>   د-٧٠); the owner's task for `0033` is **د-٧٤**; the next migration is `0050`; the next ids are in the banner of
+>   `ISSUES.md`.
+> - **Known red here:** `test_clips_media.NormaliseTest` fails with this container's ffmpeg 6.1.1, on `main` too.
+> - **Next, in order:** `W-310` and `W-311`, then the check of a rebuilt server, the owner's own asks in a handover
+>   (`W-220`), the agent's adapter for the machine (`W-221`), the rights page (`W-222`), then plans D, F and I.
+
 > ## Update, 2026-12-21 (07:00 Cairo) — Rust Ops' runner and its program are built; read this first if you continue V6
 >
 > - **State:** `claude/new-vision-rust`, pushed, stacked on PR #130's branch; not merged, nothing deployed. The runner
@@ -183,7 +194,7 @@
 >   `npm run deploy:test` on HEAD's copy (`CL-239`, ADR-128 amended a third time).
 > - **Since (03:49 Cairo, 2026-12-22):** every start of a run goes through `sendStart` in
 >   `app/src/lib/templates/content-repost/engine.ts` under a `startKey` (`CL-240`, ADR-202, no migration, no change to the
->   workflow file); the media service 0.15.0 begins one run for each key (`addons/media/uwu_media/starts.py`) and is
+>   workflow file); the media service 0.18.0 begins one run for each key (`addons/media/uwu_media/starts.py`) and is
 >   installed nowhere yet (OWNER_TASKS د-٧٠), so production behaves as before until then. The contract test runs in the
 >   cloud sandbox with n8n's image from `ghcr.io` (ISSUES §3). Rust Ops' steps after the seal wait (`W-220`).
 > - **Since (04:57 Cairo, 2026-12-22):** a failure the server handles is told through `reportServerTrouble`
@@ -295,7 +306,7 @@
 >   (wiping the transient secrets), `W-240` (an alert for what needs a person), `W-237` (a release build route).
 > - **Waits on the owner:** the account erasure's two questions (`PRD-61`; the owner chose to build it now, and it is
 >   built) (invitations to the person's address elsewhere; an organization with grant
->   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩), then `0046` (د-٧١, after that deploy and never before); `0039` to `0045` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٦٤)
+>   records); `0038` (د-٦٨), then a deploy for the tool (د-٦٩), then `0046` (د-٧١, after that deploy and never before); `0039` to `0045` with Rust Ops' host (د-٦٦; `0040` drops `ops_advance`); a proposal for `W-252`'s words; `0033` in production (د-٧٤)
 >   and `0034` right after it, approved on 2026-12-21 (د-٦٥); `0037` (د-٦٧, a new
 >   organization once for each request; the code falls back without it); later د-٦٦, the Rust Ops host: `0035` and
 >   `0036`, the binary, its two secrets made there, the database's verifier and `OPS_COMMAND_KEY`.
@@ -314,7 +325,7 @@
 >   and reconciles each allocation on a clock, measuring its clock against the door's before its first command (item
 >   (٨)). Build it against `runtime/ops/tests/door` and `MemoryJournal`, then the local Postgres of
 >   `npm run runtime:test:postgres`; no real call.
-> - **Waits on the owner:** `0033` in production (د-٦٤) and the decision on running `0034` with it (د-٦٥); later
+> - **Waits on the owner:** `0033` in production (د-٧٤) and the decision on running `0034` with it (د-٦٥); later
 >   د-٦٦ (Rust Ops' key, then `0035`).
 > - **Before every commit:** `npm run runtime:test` (it names the `command` feature), `npm run runtime:test:postgres`
 >   when the journal changes, `npm run typecheck` when TypeScript changes; the push gate runs neither (`W-235`).

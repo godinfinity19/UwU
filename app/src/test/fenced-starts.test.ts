@@ -10,8 +10,8 @@ import { describe, expect, it } from 'vitest'
  *
  * A door that forgot its lease would start a run on a server already on its way to its owner, and nothing at that door
  * would show it: every other answer is the same. So the calls that start or change work on an engine are found in the
- * code, parsed with TypeScript, and each must stand inside the function handed to `startFenced`, or to a function of
- * the same file that calls it.
+ * code, parsed with TypeScript, and each must stand inside the function handed to `startFenced`, to a function of the
+ * same file that calls it, or to one of `HANDED`: a fence a file gives to the files that do its steps.
  */
 
 const SRC = fileURLToPath(new URL('..', import.meta.url))
@@ -21,6 +21,8 @@ const SRC = fileURLToPath(new URL('..', import.meta.url))
  */
 const STARTS: ReadonlySet<string> = new Set(['askToStart', 'askToBurn', 'setRunKey', 'installWorkflow', 'setWorkflowActive', 'removeWorkflow', 'publishTo'])
 const FENCE = 'startFenced'
+/** The fences one file hands to others, by the name they are called by, each with the file whose function it is. */
+const HANDED: ReadonlyMap<string, string> = new Map([['startAndKeep', 'lib/automation/conductor.ts']])
 
 const calledName = (call: ts.CallExpression): string | null => {
   if (ts.isIdentifier(call.expression)) return call.expression.text
@@ -40,13 +42,27 @@ const callsTheFence = (node: ts.Node): boolean => {
   return found
 }
 
-/** The start calls of a file, each with whether it goes through the fence. */
-function startsOf(path: string, text: string): { readonly call: string; readonly fenced: boolean }[] {
-  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
-  const fences = new Set([FENCE])
+const parsed = (path: string, text: string): ts.SourceFile => ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+
+/** The functions of a file that ask the fence themselves. */
+function fencesOf(file: ts.SourceFile): Set<string> {
+  const fences = new Set<string>()
   walk(file, (node) => {
     if (ts.isFunctionDeclaration(node) && node.name && callsTheFence(node)) fences.add(node.name.text)
   })
+  return fences
+}
+
+/** Whether a call asks the fence: by its own name, through a function of this file, or through one it was handed. */
+const asksTheFence = (call: ts.CallExpression, own: ReadonlySet<string>): boolean => {
+  const name = calledName(call) ?? ''
+  return name === FENCE || own.has(name) || (ts.isPropertyAccessExpression(call.expression) && HANDED.has(name))
+}
+
+/** The start calls of a file, each with whether it goes through the fence. */
+function startsOf(path: string, text: string): { readonly call: string; readonly fenced: boolean }[] {
+  const file = parsed(path, text)
+  const own = fencesOf(file)
   const starts: { call: string; fenced: boolean }[] = []
   walk(file, (node) => {
     if (!ts.isCallExpression(node)) return
@@ -56,7 +72,7 @@ function startsOf(path: string, text: string): { readonly call: string; readonly
     // inside a function handed to the fence: a call standing in its arguments themselves runs before any lease
     for (let at: ts.Node = node; at.parent; at = at.parent) {
       const handed = ts.isArrowFunction(at) || ts.isFunctionExpression(at)
-      if (handed && ts.isCallExpression(at.parent) && fences.has(calledName(at.parent) ?? '')) fenced = true
+      if (handed && ts.isCallExpression(at.parent) && asksTheFence(at.parent, own)) fenced = true
     }
     const { line } = file.getLineAndCharacterOfPosition(node.getStart())
     starts.push({ call: `${relative(SRC, path).split(sep).join('/')}:${line + 1} ${name}`, fenced })
@@ -77,8 +93,13 @@ describe('a start on an engine', () => {
   it('goes through the start fence at every door', () => {
     const starts = sources(SRC).flatMap((path) => startsOf(path, readFileSync(path, 'utf8')))
     expect(starts.filter((start) => !start.fenced).map((start) => start.call)).toEqual([])
-    // the seven doors of today: a list that comes back empty has lost its way, not found every door fenced
-    expect(starts.length).toBeGreaterThanOrEqual(7)
+    // the eight doors of today: a list that comes back empty has lost its way, not found every door fenced
+    expect(starts.length).toBeGreaterThanOrEqual(8)
+  })
+
+  it.each([...HANDED])('is given a fence that is one: %s of %s', (name, path) => {
+    const file = join(SRC, path)
+    expect([...fencesOf(parsed(file, readFileSync(file, 'utf8')))]).toContain(name)
   })
 
   it.each([
@@ -89,6 +110,8 @@ describe('a start on an engine', () => {
     ['a call inside the fence', 'const door = () => startFenced(on, async () => { const s = await askToStart(d, v, c); return s })', true],
     ['a call handed to a helper that asks the fence', 'function keep(ask) { return startFenced(on, ask) }\nconst door = () => keep(() => askToStart(d, v, c))', true],
     ['a call handed to a helper that does not', 'function keep(ask) { return ask() }\nconst door = () => keep(() => askToStart(d, v, c))', false],
+    ['a call handed to a fence another file gave', 'const step = (kit) => kit.startAndKeep(now, () => askToStart(d, v, c))', true],
+    ['a call handed to a function that only shares its name', 'function startAndKeep(now, ask) { return ask() }\nconst step = () => startAndKeep(now, () => askToStart(d, v, c))', false],
   ])('is told apart: %s', (_what, code, fenced) => {
     expect(startsOf(join(SRC, 'door.ts'), code).map((start) => start.fenced)).toEqual([fenced])
   })

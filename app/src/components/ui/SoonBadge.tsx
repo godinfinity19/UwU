@@ -6,8 +6,8 @@ import { useT } from '@/lib/prefs';
 import { platformState, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { templateState, type TemplateId } from '@/lib/templates/catalog';
 import { doorState, type DoorId } from '@/lib/templates/content-repost/doors';
+import { useDoorOpen } from '@/lib/templates/content-repost/open-doors';
 import { processingOptionState, type ProcessingOptionId } from '@/lib/templates/content-repost/options';
-import { sourceState, type SourceId } from '@/lib/templates/content-repost/sources';
 import { Icon } from '@/components/ui/Icon';
 
 /**
@@ -42,21 +42,25 @@ export function PlatformSoonBadge({ id, className }: { id: SocialPlatformId; cla
   return <SoonMark className={className} />;
 }
 
-/** The same badge for a choice of the setup window's processing step: `content-repost/options` answers. */
+/** The same badge for a choice of how a run is made: `content-repost/options` answers. */
 export function OptionSoonBadge({ id, className }: { id: ProcessingOptionId; className?: string }) {
   if (processingOptionState(id) === 'built') return null;
   return <SoonMark className={className} />;
 }
 
-/** The same badge for a place a long video can come from: `content-repost/sources` answers. */
-export function SourceSoonBadge({ id, className }: { id: SourceId; className?: string }) {
-  if (sourceState(id) === 'built') return null;
+/** The same badge for a way a YouTube video's own file reaches its run: `content-repost/open-doors` answers. */
+export function DoorSoonBadge({ id, className }: { id: DoorId; className?: string }) {
+  const isOpen = useDoorOpen();
+  if (isOpen(id)) return null;
   return <SoonMark className={className} />;
 }
 
-/** The same badge for a way a YouTube video's own file reaches its run: `content-repost/doors` answers. */
-export function DoorSoonBadge({ id, className }: { id: DoorId; className?: string }) {
-  if (doorState(id) === 'built') return null;
+/**
+ * The same badge for videos that come in by themselves: the registry alone answers, since a workspace that tries the
+ * automatic way picks each video by hand (`automationStanding` reads the same).
+ */
+export function AutomationSoonBadge({ className }: { className?: string }) {
+  if (doorState('automatic') === 'built') return null;
   return <SoonMark className={className} />;
 }
 

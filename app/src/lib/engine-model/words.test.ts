@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { Listener } from '@/lib/transcription/workers-ai';
+import workflow from '@/lib/templates/content-repost/n8n-workflow.json';
+import type { Listened, Listener } from '@/lib/transcription/workers-ai';
 
 /**
  * A chunk's words, the gateway's fourth shape (ADR-173, plan section 5.6): one stretch of a video's sound, cut by the
@@ -16,7 +17,7 @@ vi.mock('@/lib/observability/server', () => ({
   },
 }));
 
-const { answerWords } = await import('./words');
+const { answerWords, HEARING_PATIENCE } = await import('./words');
 const { SOUND_MAX_BYTES } = await import('./answer');
 
 const PASS = { v: 1, org: '11111111-1111-4111-8111-111111111111', connection: '33333333-3333-4333-8333-333333333333', id: '44444444-4444-4444-8444-444444444444', exp: 0 } as const;
@@ -35,6 +36,28 @@ function ask(sound: Uint8Array | null, n: string | null = '2'): FormData {
 }
 
 const heard: Listener = async () => ({ ok: true, value: { seconds: 604.2, words: [{ w: ' أهلا', t0: 0.32, t1: 0.81 }] } });
+
+/** What Cloudflare says when the shared model is full (Workers AI errors, 3040, read 2026-12-24). */
+const BUSY: Listened = { ok: false, error: { kind: 'failed', detail: 'AiError: 3040: Capacity temporarily exceeded, please try again.' } };
+
+/** A recogniser that gives these answers, one a try. */
+const listenerOf = (...answers: Listened[]) => vi.fn<Listener>(async () => answers.shift() ?? BUSY);
+
+/** A clock that keeps each wait instead of waiting it, with chance held in the middle. */
+function clockOf() {
+  let at = 1_000_000;
+  const waits: number[] = [];
+  return {
+    waits,
+    spend: (ms: number) => void (at += ms),
+    now: () => at,
+    pause: async (ms: number) => {
+      waits.push(ms);
+      at += ms;
+    },
+    random: () => 0.5,
+  };
+}
 
 describe('answerWords', () => {
   it('hears a chunk and answers its words under its number, with what was heard and what it cost in the log', async () => {
@@ -60,13 +83,58 @@ describe('answerWords', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it('refuses in one word when the recogniser does not answer, and tells the tracker', async () => {
+  it('asks again when the recogniser was too busy, and answers what it heard then', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    state.told = [];
+    const clock = clockOf();
+    const listener = listenerOf(BUSY, BUSY, { ok: true, value: { seconds: 604, words: [{ w: 'hi', t0: 1, t1: 2 }] } });
+    expect(await answerWords(ask(MP3, '4'), PASS, listener, clock)).toEqual({ status: 200, body: { n: 4, seconds: 604, words: [{ w: 'hi', t0: 1, t1: 2 }] } });
+    expect(listener).toHaveBeenCalledTimes(3);
+    // half of each wait is fixed and half is chance, so the chunks of one run do not come back together
+    expect(clock.waits).toEqual([1_500, 6_000]);
+    expect(state.told).toEqual([]);
+    const lines = warn.mock.calls.map(([line]) => String(line));
+    expect(lines.slice(0, 2).every((line) => line.includes('chunk 4') && line.includes(PASS.id) && line.includes('3040'))).toBe(true);
+    warn.mockRestore();
+  });
+
+  it('gives up after the third try, and tells the tracker once', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     state.told = [];
-    const failed: Listener = async () => ({ ok: false, error: { kind: 'failed', detail: 'AiError: 3010' } });
-    expect(await answerWords(ask(MP3), PASS, failed)).toEqual({ status: 502, body: { refused: 'model' } });
-    const missing: Listener = async () => ({ ok: false, error: { kind: 'missing' } });
-    expect(await answerWords(ask(MP3), PASS, missing)).toEqual({ status: 503, body: { refused: 'listener' } });
+    const listener = listenerOf(BUSY, BUSY, BUSY, BUSY);
+    expect(await answerWords(ask(MP3), PASS, listener, clockOf())).toEqual({ status: 502, body: { refused: 'model' } });
+    expect(listener).toHaveBeenCalledTimes(3);
+    expect(state.told).toEqual([{ where: 'engine-model.words', level: 'error' }]);
+  });
+
+  it('starts no try whose answer the workflow would no longer wait for', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const clock = clockOf();
+    const slow = vi.fn<Listener>(async () => {
+      clock.spend(HEARING_PATIENCE.lastStartMs);
+      return BUSY;
+    });
+    expect(await answerWords(ask(MP3), PASS, slow, clock)).toEqual({ status: 502, body: { refused: 'model' } });
+    expect(slow).toHaveBeenCalledTimes(1);
+    expect(clock.waits).toEqual([]);
+  });
+
+  it('leaves the last try two minutes before the workflow stops waiting', () => {
+    const node = workflow.nodes.find(({ name }) => name === 'Hear the chunk');
+    const waits = (node?.parameters as { options?: { timeout?: number } } | undefined)?.options?.timeout ?? 0;
+    expect(waits - HEARING_PATIENCE.lastStartMs).toBeGreaterThanOrEqual(120_000);
+  });
+
+  it('refuses in one word, asked once, what another ask would not change, and tells the tracker', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.told = [];
+    const missing = listenerOf({ ok: false, error: { kind: 'missing' } });
+    expect(await answerWords(ask(MP3), PASS, missing, clockOf())).toEqual({ status: 503, body: { refused: 'listener' } });
+    // it answered, and was paid for: an answer that is not its schema is the same the next time
+    const malformed = listenerOf({ ok: false, error: { kind: 'malformed' } });
+    expect(await answerWords(ask(MP3), PASS, malformed, clockOf())).toEqual({ status: 502, body: { refused: 'model' } });
+    expect([missing, malformed].map((listener) => listener.mock.calls.length)).toEqual([1, 1]);
     expect(state.told).toEqual([
       { where: 'engine-model.words', level: 'error' },
       { where: 'engine-model.words', level: 'error' },

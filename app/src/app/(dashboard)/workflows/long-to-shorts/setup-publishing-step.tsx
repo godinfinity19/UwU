@@ -1,11 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useId } from 'react';
 
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
 import { PLATFORM_ORDER, PLATFORM_REGISTRY, shownAccountName, type SocialPlatformId } from '@/lib/publishing/platforms';
+import { useSteadyId } from '@/lib/steady-id';
 import { Icon } from '@/components/ui/Icon';
 import { PlatformMark } from '@/components/ui/PlatformMark';
 import { PlatformSoonBadge } from '@/components/ui/SoonBadge';
@@ -15,7 +15,7 @@ import { StoryReelNote } from '../publish/story-panel';
 import { takesFormat, type SetupDraft } from './setup-model';
 import { ROW, TileIcon, type Account, type AccountsState, type Change } from './setup-parts';
 
-/* ── The setup window's fourth step: the publishing (ADR-114 #8 and #9) ────── */
+/* ── Where the clips are meant to go, in the Customise window (ADR-114 #8 and #9) ── */
 
 /**
  * Where the clips are meant to go: every platform the product means to publish to, the organization's accounts
@@ -76,7 +76,7 @@ function PlatformRow({
   onToggle: (accountId: string) => void;
 }) {
   const t = useT();
-  const nameId = useId();
+  const nameId = useSteadyId();
   const entry = PLATFORM_REGISTRY[id];
   const soon = entry.state === 'soon';
   const mine = accounts?.filter((account) => account.platform === id) ?? [];

@@ -1,9 +1,10 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { Icon } from '@/components/ui/Icon';
 
 /**
@@ -13,7 +14,7 @@ import { Icon } from '@/components/ui/Icon';
  */
 export function PreviewColumn({ children }: { children: ReactNode }) {
   const t = useT();
-  const id = useId();
+  const id = useSteadyId();
   const [open, setOpen] = useState(false);
   return (
     <div className="md:sticky md:top-0">

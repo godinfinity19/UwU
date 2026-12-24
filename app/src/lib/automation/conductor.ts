@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
-import { tookNothing, type EngineError, type EngineResult } from '@/lib/engines/port';
+import { tookNothing, type EngineError } from '@/lib/engines/port';
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
 import { reportServerTrouble } from '@/lib/observability/server';
@@ -17,14 +17,15 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { askAboutRun, askToBurn, askToStart, type Door, type RunView } from '@/lib/templates/content-repost/engine';
 import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
 import { startKey } from '@/lib/templates/content-repost/start-key';
-import { buildHooksRequest, type HooksRequest } from '@/lib/templates/content-repost/hooks';
-import { buildRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
+import { buildHooksRequest } from '@/lib/templates/content-repost/hooks';
+import { buildRunRequest } from '@/lib/templates/content-repost/request';
 import { STORY_PLATFORMS } from '@/lib/templates/content-repost/stories';
 import type { AutomationJobRow, AutomationRow, AutomationStep, ChannelVideoRow, WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
 
-import { burnFailedOf, scheduleClips, writeClips, type ClipsJob, type StepKit } from './clips-steps';
+import { burnFailedOf, scheduleClips, writeClips, type Begun, type ClipsJob, type KeptRun, type StepKit, type StepValues } from './clips-steps';
+import { startFromGoogle } from './from-google';
 import { writeLinesFor } from './hooks';
-import { readClipsSettings, readJobPlan, readStoriesSettings, slotsFor, type JobPlan, type StoriesSettings } from './settings';
+import { readClipsSettings, readJobPlan, readStoriesSettings, slotsFor, startOf, type JobPlan, type StoriesSettings } from './settings';
 import { markWorked } from './sources';
 
 /**
@@ -34,7 +35,8 @@ import { markWorked } from './sources';
  * it one step and says when it moves next: start the stories run on the customer's server, wait for its stories,
  * write and burn their hook lines, set them on the automation's timeline (or leave them as drafts), done. A clips
  * run goes the same way, its hook lines burned before its words are written and its drafts kept (ADR-143, ADR-152),
- * unless its automation turned the hooks off. What goes out is always the newest burn's files (`filesOf`). No person
+ * unless its automation turned the hooks off. A video a person picked from their channel waits at `start` until Google has
+ * handed over its file (`from-google.ts`). What goes out is always the newest burn's files (`filesOf`). No person
  * is present: every read and write is scoped by the job's own organisation with the service role, and a step that
  * starts something on the server is taken by one delivery at a time (`claimed_until`, with the row's `updated_at`
  * as its version), so a message delivered twice never starts a run twice.
@@ -55,7 +57,7 @@ export const RETRY_AFTER_MS = [10 * 60_000, 60 * 60_000] as const;
 /** How soon a timeline another job holds is tried again. */
 const TIMELINE_BUSY_MS = 60_000;
 
-type Values = Partial<Pick<AutomationJobRow, 'step' | 'run_id' | 'burn_run_id' | 'attempts' | 'next_at' | 'last_error'>>;
+type Values = StepValues;
 
 /**
  * A job as a step reads it: its automation and listed video for a job of the loop (none for a pasted link's), its
@@ -260,7 +262,18 @@ async function runRow(orgId: string, runId: string | null): Promise<RunRow | nul
 /** What the clips branch shares with the stories branch: the same rules for stopping, trying again and the timeline. */
 function kitOf(loaded: Loaded): StepKit {
   const { job, install } = loaded;
-  return { stop, retryOrStop, heldBack, passes, runRow, connectionId: install.connection_id, door: () => doorOf(job.org_id, install), holdTimeline, filesOf: (run) => filesOf(loaded, run) };
+  return {
+    stop,
+    retryOrStop,
+    heldBack,
+    passes,
+    runRow,
+    connectionId: install.connection_id,
+    door: () => doorOf(job.org_id, install),
+    startAndKeep: (nowMs, begin) => startAndKeep(job, install, nowMs, begin),
+    holdTimeline,
+    filesOf: (run) => filesOf(loaded, run),
+  };
 }
 
 /** The engine's id for the run whose files go out: the run's newest burn of its hook lines that succeeded, or the run. */
@@ -285,12 +298,6 @@ async function keepStatus(orgId: string, run: Pick<WorkflowRunRow, 'id' | 'statu
   await publishLive(orgId, 'runs');
 }
 
-/** A run started and kept, or what its job does instead. */
-type KeptRun = Pick<WorkflowRunRow, 'id'> | { readonly instead: Values };
-
-/** What was asked of the engine, as its run's row keeps it, and what the engine answered. */
-type Begun = { readonly request: RunRequest | HooksRequest; readonly started: EngineResult<{ runId: string }> };
-
 /**
  * Start a run on the customer's server and keep its row, or what the job does instead. On a server the company runs
  * it goes under the server's lease (ADR-199), with whatever is paid for on the way to it: a server held back costs
@@ -309,8 +316,11 @@ async function startAndKeep(job: AutomationJobRow, install: Loaded['install'], n
 // ── the steps ───────────────────────────────────────────────────────────────
 
 /** Start the run of the video on the customer's server, once: its stories or its clips, as the automation makes. */
-async function startStep({ job, automation, video, install, plan }: Loaded, nowMs: number): Promise<Values> {
-  // a pasted link's run was started by the person: its job begins where the run is waited on, never here
+async function startStep(loaded: Loaded, nowMs: number): Promise<Values> {
+  const { job, automation, video, install, plan } = loaded;
+  // a run on a file was started by the person, so its job begins where the run is waited on; one that begins here is
+  // a video picked from the channel, whose file Google hands over (ADR-215)
+  if (job.trigger === 'manual') return startFromGoogle({ job, install, plan }, kitOf(loaded), nowMs);
   if (!automation || !video) return stop('auto.why.settings');
   if (!automation.enabled) return stop('auto.why.off');
   // a person started it by hand meanwhile: it is not made twice
@@ -324,11 +334,7 @@ async function startStep({ job, automation, video, install, plan }: Loaded, nowM
   const door = await doorOf(job.org_id, install);
   if (isFailure(door)) return stop(door.key);
 
-  const choices =
-    plan.format === 'stories'
-      ? { format: 'stories' as const, style: plan.stories.style, quality: plan.stories.quality, count: plan.stories.count }
-      : { format: 'clips' as const, quality: plan.clips.quality, count: plan.clips.count };
-  const destinations = plan.format === 'stories' ? plan.stories.destinations : plan.clips.destinations;
+  const { choices, destinations } = startOf(plan);
   const request = buildRunRequest({ videoId: video.video_id, facts: { title: video.title, channel: null }, destinations, ...choices });
   // the same key at every try, so a start whose answer was lost is the run it began, not a second one (ADR-202)
   const key = startKey('job', job.id, 'run', video.video_id, choices);
@@ -363,7 +369,8 @@ async function makeStep({ job, install, plan }: Loaded, nowMs: number): Promise<
 /**
  * Write each clip's hook line and start the burn. A clips run's lines come first when its automation burns them
  * (ADR-152), so its words are written, and its drafts kept, once the burn has ended (`burnStep` comes back here);
- * without hooks, or once burned, its words and drafts go to the clips branch.
+ * without hooks, or once burned, its words and drafts go to the clips branch. A run whose every clip had its line
+ * drawn in its render (ADR-166) has nothing to burn, and goes on as if burned.
  */
 async function writeStep(loaded: Loaded, nowMs: number): Promise<Values> {
   const clips = clipsOf(loaded);
@@ -377,6 +384,9 @@ async function writeStep(loaded: Loaded, nowMs: number): Promise<Values> {
   if (isFailure(door)) return stop(door.key);
   const view = await askAboutRun(door, run.engine_run_id);
   if (!view.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(view.error));
+  if (view.value.clips.every((clip) => clip.hooked === true)) {
+    return clips ? writeClips(clips, kitOf(loaded), nowMs) : { step: 'schedule', attempts: 0, next_at: at(nowMs), last_error: null };
+  }
 
   // a job's run is burned once, and its lines are a model's: whatever it writes at the next try, it is the same burn
   const key = startKey('job', 'burn', run.id);

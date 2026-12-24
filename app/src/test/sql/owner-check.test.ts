@@ -1148,6 +1148,54 @@ describe('the owner’s check after 0048, a server that comes back is reinstalle
   }, 480_000)
 })
 
+describe('the owner’s check after 0049, the grants to export a person’s own videos (ADR-215)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0049.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const CLOSED = '0049 grants and exports, closed to clients'
+  const ONCE = 'one grant a channel, one export at a time under it'
+  const UNDER = "an export stands under its own organization's grant"
+  const SAYS = "an export's record can only say what is so"
+  const GOES = 'a grant goes with its person and its organization'
+  const SERVER = 'the server reads and writes both'
+  const CLIENTS = 'no client reads or writes either'
+  const INDEXES = 'the reads have their indexes'
+
+  it('reads true in every column once 0049 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.keys(verdict)).toEqual([CLOSED, ONCE, UNDER, SAYS, GOES, SERVER, CLIENTS, INDEXES])
+    expect(Object.values(verdict)).toEqual(Array(8).fill(true))
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0049 has run', async () => {
+    const verdict = await verdictOf(async () => undefined, '0048_ops_reinstalls.sql')
+    expect(Object.values(verdict)).toEqual(Array(8).fill(false))
+  }, 60_000)
+
+  it.each([
+    ['alter table public.portability_grants disable row level security', CLOSED],
+    ['alter table public.portability_exports disable row level security', CLOSED],
+    ['alter table public.portability_grants drop constraint portability_grants_once', ONCE],
+    ['drop index public.portability_exports_one_running', ONCE],
+    ['alter table public.portability_exports drop constraint portability_exports_grant', UNDER],
+    ['alter table public.portability_exports drop constraint portability_exports_addresses_when_complete', SAYS],
+    ['alter table public.portability_exports drop constraint portability_exports_state_check', SAYS],
+    ['alter table public.portability_grants drop constraint portability_grants_granted_by_fkey', GOES],
+    ['revoke delete on public.portability_grants from service_role', SERVER],
+    ['grant select on public.portability_exports to authenticated', CLIENTS],
+    ['grant select (channel_id) on public.portability_grants to anon', CLIENTS],
+    ['drop index public.idx_portability_exports_latest', INDEXES],
+  ])('names what is not so after: %s', async (statement, column) => {
+    const verdict = await verdictOf((db) => db.exec(statement))
+    expect(Object.keys(verdict).filter((name) => !verdict[name])).toEqual([column])
+  }, 60_000)
+})
+
 describe('every owner’s check', () => {
   // production holds 0031 and below; a migration whose check was never written was never asked of the owner either (ME-312)
   it('is there for each migration production does not hold yet', () => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { joinNames } from '@/lib/engines/names';
@@ -12,6 +12,7 @@ import { facebookDoor } from '@/lib/publishing/options/compose';
 import { shownAccountName } from '@/lib/publishing/platforms';
 import { inPlatformOrder } from '@/lib/publishing/published';
 import type { Publication } from '@/lib/publishing/publications';
+import { useSteadyId } from '@/lib/steady-id';
 import { useWork } from '@/lib/use-work';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { PublishingPlatform } from '@/types/db';
@@ -244,7 +245,7 @@ function AccountLine({ platform, name, permalink, children }: { platform: Publis
 export function ClipWent({ n, publishing }: { n: number; publishing: RunPublishingState }) {
   const t = useT();
   const { locale } = usePrefs();
-  const listId = useId();
+  const listId = useSteadyId();
   const mayPost = can(useRole(), 'publishing.post');
   const [open, setOpen] = useState(false);
   const firstUp = useRef<number | null>(null);

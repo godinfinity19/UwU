@@ -179,6 +179,43 @@ describe('readVideoFacts', () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({ part: 'snippet,contentDetails,status', id: 'v1aaaaaaaaa,v2aaaaaaaaa', maxResults: '50' });
   });
 
+  const item = (id: string, fileDetails?: object) => ({
+    id,
+    snippet: { title: 'First', publishedAt: '2026-11-27T10:00:00Z', liveBroadcastContent: 'none' },
+    contentDetails: { duration: 'PT12M3S' },
+    status: { uploadStatus: 'processed', privacyStatus: 'public' },
+    ...(fileDetails ? { fileDetails } : {}),
+  });
+
+  it('asks for the file’s own size and length too when told, each a number or none', async () => {
+    const ids = ['v1aaaaaaaaa', 'v2aaaaaaaaa', 'v3aaaaaaaaa', 'v4aaaaaaaaa'];
+    const calls = fakeFetch([
+      () =>
+        json({
+          items: [
+            item(ids[0]!, { fileSize: '557527145', durationMs: '2776131' }),
+            // a zero says nothing, and only digits are a number
+            item(ids[1]!, { fileSize: '0', durationMs: '12.5' }),
+            item(ids[2]!, {}),
+            item(ids[3]!),
+          ],
+        }),
+    ]);
+    const answer = await readVideoFacts(TOKEN, ids, { files: true });
+    const none = { sizeBytes: null, durationMs: null };
+    expect(answer.ok && answer.value.map((video) => video.file)).toEqual([{ sizeBytes: 557_527_145, durationMs: 2_776_131 }, none, none, none]);
+    expect(answer.ok && answer.value[0]).toMatchObject({ videoId: ids[0], title: 'First', seconds: 723 });
+    expect(new URL(calls[0]!.url).searchParams.get('part')).toBe('snippet,contentDetails,status,fileDetails');
+  });
+
+  it('neither asks for the file nor answers one unless told', async () => {
+    const calls = fakeFetch([() => json({ items: [item('v1aaaaaaaaa', { fileSize: '557527145' })] })]);
+    for (const answer of [await readVideoFacts(TOKEN, ['v1aaaaaaaaa']), await readVideoFacts(TOKEN, ['v1aaaaaaaaa'], { files: false })]) {
+      expect(answer.ok && answer.value[0]).not.toHaveProperty('file');
+    }
+    expect(calls.map((call) => new URL(call.url).searchParams.get('part'))).toEqual(['snippet,contentDetails,status', 'snippet,contentDetails,status']);
+  });
+
   it('asks nothing for no video, and refuses an id that is not one before anything is sent', async () => {
     const calls = fakeFetch([() => json({ items: [] })]);
     expect(await readVideoFacts(TOKEN, [])).toEqual({ ok: true, value: [] });

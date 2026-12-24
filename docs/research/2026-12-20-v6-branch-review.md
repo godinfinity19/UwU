@@ -47,7 +47,7 @@ skewed. Fixed in `25974a78` (ADR-188, amended).
 larger package may hold more workflows of a lower tier (`admit`, `TIER_UNITS`, ADR-185); products sold alone stand
 beside packages. Managed and self-managed modes follow the plan's diagram: the owner asks, intake drains, the record is
 sealed, access is revoked past the irreversible point, and a restore reinstalls the host clean before it is resumed
-(`authority.rs`, ADR-182). 0033 is approved for production and waits on the owner's run (`OWNER_TASKS` د-٦٤).
+(`authority.rs`, ADR-182). 0033 is approved for production and waits on the owner's run (`OWNER_TASKS` د-٧٤).
 
 ## Security (differential review)
 

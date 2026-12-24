@@ -4,13 +4,16 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { fail, isFailure, ok, readFailed, saveFailed, type ActionResult, type Failure } from '@/lib/action-result';
-import { planForLink, queueManualJob } from '@/lib/automation/jobs';
+import { isPickedWaiting, planForLink, queueManualJob, queuePickedVideo } from '@/lib/automation/jobs';
 import { markWorked } from '@/lib/automation/sources';
-import { modelHandoff } from '@/lib/engine-model/pass';
-import { tookNothing } from '@/lib/engines/port';
+import { editorReady } from '@/lib/editor/router';
+import { hearingHandoff } from '@/lib/engine-model/pass';
+import { tookNothing, type EngineError } from '@/lib/engines/port';
+import { readListed } from '@/lib/google-way';
 import { publishLive } from '@/lib/live/publish';
 import { readLocale } from '@/lib/locale-server';
 import { reportServerTrouble } from '@/lib/observability/server';
+import { grantHolds, readGrant } from '@/lib/portability';
 import { keepProgress, progressViewOf, type RunProgress } from '@/lib/progress/model';
 import { readRunProgress } from '@/lib/progress/schema';
 import { startFenced } from '@/lib/ops/start-fence';
@@ -18,6 +21,7 @@ import { listAccounts } from '@/lib/publishing/accounts';
 import { tellRunFailed } from '@/lib/runs/run-failed';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { TEMPLATE_REGISTRY } from '@/lib/templates/catalog';
+import { isDoorOpenFor } from '@/lib/templates/content-repost/door-trials';
 import {
   askAboutRun,
   askToStart,
@@ -30,18 +34,20 @@ import {
   type RunView,
   type StartChoices as EngineStartChoices,
 } from '@/lib/templates/content-repost/engine';
-import { youtubeVideoId } from '@/lib/templates/content-repost/link';
+import type { FileFacts, StartVideo, VideoChoices } from '@/lib/templates/content-repost/find';
 import { DEFAULT_CLIPS_COUNT, isClipsCount, isClipsSeconds, secondsToAsk } from '@/lib/templates/content-repost/options';
 import { DEFAULT_CLIPS_QUALITY, isClipsQuality, type ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { DEFAULT_STORY_COUNT, DEFAULT_STORY_STYLE, isStoryCount, isStoryStyle, type RunFormat } from '@/lib/templates/content-repost/stories';
-import { buildRunRequest, formatOf, MAX_REQUEST_DESTINATIONS, readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
+import { buildRunRequest, formatOf, MAX_REQUEST_DESTINATIONS, readRunRequest } from '@/lib/templates/content-repost/request';
 import { checkOwnership } from '@/lib/templates/content-repost/ownership';
-import { YOUTUBE_TAKES } from '@/lib/templates/content-repost/sources';
+import { sampleOf } from '@/lib/templates/content-repost/sample';
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
 import { startKey } from '@/lib/templates/content-repost/start-key';
-import { lookUpVideo } from '@/lib/templates/content-repost/video-facts';
 import { oneLine } from '@/lib/text';
-import type { WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
+import { VIDEO_ID } from '@/lib/youtube/ids';
+import { DURATION_TOLERANCE_MS, fileTitleKeys, matchKind, titleKey } from '@/lib/youtube/match';
+import type { OwnerRecord } from '@/lib/youtube/ownership';
+import type { ChannelVideoRow, WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
 
 import { engineFailure, reachConnection, session, type Session } from '../engines/access';
 
@@ -182,9 +188,9 @@ async function keepInstall(s: Session, connectionId: string): Promise<Pick<Workf
   return error ? saveFailed(error) : { id };
 }
 
-/** The choices a start takes beside the link, as a page sends them: each one is read again here. */
-export type StartChoices = {
-  /** which picture the run fetches (`quality.ts`): anything but one of its two words is the sharpest */
+/** The choices a start takes beside its video, as a page sends them: each one is read again here. */
+type StartChoices = {
+  /** which picture the run fetches (`quality.ts`): anything but one of its words is the sharpest */
   readonly quality?: unknown;
   /** how many clips the run makes (`options.ts`): anything but a count it takes is three; for stories, eight */
   readonly count?: unknown;
@@ -196,39 +202,62 @@ export type StartChoices = {
   readonly style?: unknown;
   /** the publishing accounts the clips are meant for, by id */
   readonly destinations?: unknown;
-  /** the person's word that the video is theirs to reuse: a start without it, or without a channel, is refused */
-  readonly rights?: unknown;
-  /**
-   * the organization's YouTube account the video is on (ADR-173): YouTube is asked whether that channel owns it, and
-   * the person's word is not asked
-   */
-  readonly channel?: unknown;
+  /** the person's word that a run of the video already there does not stop this one: only the boolean `true` is it */
+  readonly evenIfRunning?: unknown;
 };
 
+/** The longest name of a brought file that is read; the run keeps its first 200 characters (`request.ts`). */
+const FILE_NAME_MAX = 1024;
+
+/** A start's video as a page sends it: anything of another shape names none, and what else is sent with it is dropped. */
+const startVideoSchema = z.discriminatedUnion('from', [
+  z.object({
+    from: z.literal('file'),
+    videoId: z.string().regex(VIDEO_ID),
+    accountId: z.guid(),
+    file: z.object({
+      name: z.string().min(1).max(FILE_NAME_MAX),
+      sizeBytes: z.number().int().positive(),
+      // a browser reads a length with a fraction
+      durationMs: z.number().positive().nullable(),
+    }),
+  }),
+  z.object({ from: z.literal('sample') }),
+]) satisfies z.ZodType<StartVideo>;
+
+/** What a start is made on: a video, the account and the file it is said to be, and whether the server holds that file. */
+type Brought = { readonly videoId: string; readonly accountId: string; readonly file: FileFacts; readonly ready: boolean };
+
+/** A brought video that is what it was said to be: the record its file is held to, and the names its run is kept under. */
+type Proven = { readonly record: OwnerRecord; readonly facts: { readonly title: string; readonly channel: string | null } };
+
+/** What the media service answers a start on a sample it no longer keeps (`api.py`, `no-sample`). */
+const SAMPLE_GONE = 410;
+
 /**
- * Start a clips run of one YouTube video on an install of this organization. While YouTube takes the owner's file
- * (`YOUTUBE_TAKES`, ADR-173), the run is started only on a video YouTube says the chosen channel owns, and what it
- * said is kept with the run (`owner`) for its file to be checked against; on the link instead, the person says
- * first that the video is theirs to reuse (ADR-114 #7), a word asked of every start and kept nowhere. The engine is
- * sent the video's own address, built from its id, never the pasted text, and nothing at all when it no
- * longer holds the run workflow. The run is kept in the workspace under the engine's id for it, so its
- * reports and a sync land on the same row, with what it was asked to do (`request.ts`): the video's id, its
- * public title, the choices, and the accounts of this organization its clips are meant for.
+ * Start a clips or stories run on the file a person brought, found to be a video of theirs, or on the workspace's
+ * sample, through an install of this organization. The search's answer is a claim that passed through the browser, so
+ * it is decided again here from YouTube's own answer (ADR-173): the channel owns the video, and the file is that video
+ * (`provenVideo`). What YouTube said is kept with the run (`owner`) for its file to be checked against. YouTube is
+ * asked once, and the run is named by the title in that answer. Of a sample the browser says only the word: its video,
+ * its account and its file are read from the install, and pass the same checks. Nothing is sent to an engine that no
+ * longer holds the run workflow. The run is kept in the workspace under the engine's id for it, so its reports and a
+ * sync land on the same row, with what it was asked to do (`request.ts`).
  * `workflows.manage`: a member may, a viewer may not.
  */
-export async function startClips(installId: string, link: string, choices: StartChoices = {}): Promise<ActionResult<{ runId: string }>> {
+export async function startFromVideo(installId: string, video: unknown, choices: VideoChoices): Promise<ActionResult<{ runId: string }>> {
   const s = await session('workflows.manage');
   if (isFailure(s)) return s;
 
-  const videoId = typeof link === 'string' ? youtubeVideoId(link) : null;
-  if (!videoId) return fail('clips.err.badLink');
+  const named = startVideoSchema.safeParse(video);
+  if (!named.success) return fail('err.invalid');
   // a server action can be called with anything: what is not a set of choices is none
   const asked: StartChoices = typeof choices === 'object' && choices !== null ? choices : {};
-  const channel = channelNamed(asked);
-  if (typeof channel === 'object' && channel !== null) return channel;
 
   const install = await findInstall(s, installId);
   if (isFailure(install)) return install;
+  const brought = broughtVideo(named.data, install.config);
+  if (!brought) return fail('lts.sample.gone');
 
   const opened = await openDoor(s, install.connection_id);
   if (isFailure(opened)) return opened;
@@ -236,69 +265,204 @@ export async function startClips(installId: string, link: string, choices: Start
   const missing = await requireRunWorkflow(opened.reached);
   if (missing) return missing;
 
-  const runs = await findVideoRuns(s, install.connection_id, videoId);
+  const runs = await findVideoRuns(s, install.connection_id, brought.videoId);
   if (isFailure(runs)) return runs;
-  const queued = await videoInQueue(opened.door, runs);
-  if (queued) return queued;
+  if (asked.evenIfRunning !== true) {
+    const queued = await videoInQueue(opened.door, runs);
+    if (queued) return queued;
+  }
 
   const destinations = await meantAccounts(s.orgId, asked.destinations);
   if (isFailure(destinations)) return destinations;
 
-  const owner = channel === null ? undefined : await checkOwnership(s.orgId, channel, videoId);
-  if (owner !== undefined && isFailure(owner)) return owner;
+  const proven = await provenVideo(s.orgId, brought);
+  if (isFailure(proven)) return proven;
 
+  // the run hears its file through the gateway: where no engine can be given an address for it, nothing is asked for
+  const model = hearingHandoff(s.orgId, install.connection_id);
+  if (!model) return fail('clips.err.engine');
+
+  const { videoId, file, ready } = brought;
+  const { record: owner, facts } = proven;
   const told = chosen(asked, isClipsQuality(asked.quality) ? asked.quality : DEFAULT_CLIPS_QUALITY);
-  // a clips run's hook lines are written by its own workflow and drawn in its render, when the seat has a model
-  // (ADR-166); a stories run's lines are burned after it, as before
-  const model = told.format === 'stories' ? undefined : modelHandoff(s.orgId, install.connection_id);
+  const request = buildRunRequest({ videoId, facts, destinations, owner, file: { name: file.name, sizeBytes: file.sizeBytes }, ready, ...told });
   // the start after the last run known of this video, so a press whose answer was lost is the same start when it is
   // pressed again, and one after its run is known is another (ADR-202)
   const key = startKey('page', s.orgId, install.connection_id, 'run', videoId, told, runs[0]?.id ?? null);
   const kept = await startFenced({ orgId: s.orgId, connectionId: install.connection_id, kind: 'run' }, async () => {
-    // the video's public title is asked for beside the start: a listing that is slow or gone costs the run only its name
-    const [started, facts] = await Promise.all([askToStart(opened.door, key, videoId, told, { model, owner }), lookUpVideo(videoId)]);
-    if (!started.ok) return { answer: doorFailure(started.error, 'start'), known: tookNothing(started.error) };
-    const row = await keepRun(s, install, started.value.runId, buildRunRequest({ videoId, facts, destinations, owner, ...told }));
+    const started = await askToStart(opened.door, key, videoId, told, { model, owner, ...(ready ? { ready: videoId } : {}) });
+    if (!started.ok) return { answer: startFailure(started.error, ready), known: tookNothing(started.error) };
+    const row = await keepRun(s, install, started.value.runId, request);
     return { answer: row, known: !isFailure(row) };
   });
   if (isFailure(kept)) return kept;
-  // the source list and the automation read "already worked on" from one table (ADR-139 amendment #3)
-  await markWorked(s.orgId, videoId, kept.id, new Date().toISOString());
-  // a pasted link runs every step full automation runs (ADR-143): its job writes the words and keeps the drafts; a
-  // job that could not be queued costs the run nothing, and is told
-  const queuedJob = await queueManualJob(s.orgId, install.id, kept.id, planForLink(told, destinations, await readLocale(), model !== undefined), Date.now());
+  return followStarted(s, install, kept.id, videoId, planForLink(told, destinations, await readLocale(), editorReady()));
+}
+
+/** Why a start was refused: only one on the sample is answered so by the media service, and a brought file is never called the sample. */
+function startFailure(error: EngineError, ready: boolean): Failure {
+  if (ready && error.kind === 'rejected' && error.status === SAMPLE_GONE) return fail('lts.sample.gone');
+  return doorFailure(error, 'start');
+}
+
+/**
+ * Wait for Google to hand over a video picked from the channel, and start its run then (ADR-215): the same questions
+ * before it as before every start, asked now so a start that cannot be is refused while the person is here, and the
+ * ones that may change meanwhile asked again before the run (`lib/automation/from-google.ts`). Only a video that is
+ * public is taken, since Google hands over no other. Without a grant that still holds, the page asks for the consent.
+ */
+export async function startFromChannel(installId: string, videoRowId: string, choices: VideoChoices): Promise<ActionResult<{ jobId: string }>> {
+  const s = await session('workflows.manage');
+  if (isFailure(s)) return s;
+  if (!isDoorOpenFor(s.orgId, 'automatic')) return fail('google.why.closed');
+
+  const row = z.guid().safeParse(videoRowId);
+  if (!row.success) return fail('err.invalid');
+  const asked: StartChoices = typeof choices === 'object' && choices !== null ? choices : {};
+  const evenIfRunning = asked.evenIfRunning === true;
+
+  const install = await findInstall(s, installId);
+  if (isFailure(install)) return install;
+  const video = await readListed(s.orgId, row.data);
+  if (video === null) return fail('clips.err.notOnChannel');
+  if (isFailure(video)) return video;
+  const opened = await openDoor(s, install.connection_id);
+  if (isFailure(opened)) return opened;
+  const missing = await requireRunWorkflow(opened.reached);
+  if (missing) return missing;
+
+  if (!evenIfRunning) {
+    const runs = await findVideoRuns(s, install.connection_id, video.videoId);
+    if (isFailure(runs)) return runs;
+    const queued = (await videoInQueue(opened.door, runs)) ?? (await videoWaiting(s.orgId, row.data));
+    if (queued) return queued;
+  }
+  const destinations = await meantAccounts(s.orgId, asked.destinations);
+  if (isFailure(destinations)) return destinations;
+
+  const grant = await readGrant(s.orgId, video.channelId);
+  if (grant !== null && isFailure(grant)) return grant;
+  if (grant === null || !grantHolds(grant, Date.now())) return fail('google.why.grant-ended');
+  const owned = await checkOwnership(s.orgId, video.accountId, video.videoId);
+  if (isFailure(owned)) return owned;
+  if (owned.record.privacyStatus !== 'public') return fail('google.why.not-public');
+
+  const told = chosen(asked, isClipsQuality(asked.quality) ? asked.quality : DEFAULT_CLIPS_QUALITY);
+  const plan = planForLink(told, destinations, await readLocale(), editorReady());
+  const queued = await queuePickedVideo(s.orgId, { installId: install.id, videoRowId: row.data, plan, evenIfRunning }, Date.now());
+  return isFailure(queued) ? queued : ok(queued);
+}
+
+/** The refusal of a video that already waits for Google: the same question as for one whose run waits. */
+async function videoWaiting(orgId: string, videoRowId: string): Promise<Failure | null> {
+  const waits = await isPickedWaiting(orgId, videoRowId);
+  if (waits !== true) return waits === false ? null : waits;
+  return fail('clips.err.alreadyRunning');
+}
+
+/** The video a start is made on: the one the browser named, or the install's sample; null when it keeps none. */
+function broughtVideo(video: StartVideo, config: unknown): Brought | null {
+  if (video.from === 'file') return { videoId: video.videoId, accountId: video.accountId, file: video.file, ready: false };
+  const sample = sampleOf(config);
+  if (!sample) return null;
+  const { videoId, accountId, fileName, fileSizeBytes, durationMs } = sample;
+  return { videoId, accountId, file: { name: fileName, sizeBytes: fileSizeBytes, durationMs }, ready: true };
+}
+
+/**
+ * What YouTube and the workspace say of a brought video, or what stops it: the channel owns it (`checkOwnership`), the
+ * file is it, by its very size or as Studio's download of it (`matchKind`; a length alone never is), and for a Studio
+ * download no second video of the organization fits it as well. The title and the channel's name are that answer's own,
+ * never the account's, which may be 15 days old already: a run keeps both for 29 days, and YouTube's words may be kept
+ * for 30 (`lib/automation/kept-facts.ts`).
+ */
+async function provenVideo(orgId: string, { videoId, accountId, file }: Brought): Promise<Proven | Failure> {
+  const owned = await checkOwnership(orgId, accountId, videoId);
+  if (isFailure(owned)) return owned;
+  const { record, title, channel } = owned;
+
+  const kind = matchKind(file, { title, sizeBytes: record.fileSizeBytes, durationMs: record.durationMs });
+  if (kind !== 'size' && kind !== 'studio') return fail('clips.err.fileMismatch');
+
+  if (kind === 'studio') {
+    const accounts = await listAccounts(orgId);
+    if (isFailure(accounts)) return accounts;
+    const channels = accounts.filter((account) => account.platform === 'youtube' && account.status === 'connected').map((account) => account.id);
+    const twin = await refuseTwin(orgId, channels, videoId, file);
+    if (twin) return twin;
+  }
+  return { record, facts: { title, channel } };
+}
+
+/**
+ * The whole seconds within the search's tolerance of a file's length, two or three of them. The workspace keeps the
+ * seconds YouTube lists and the search reads its milliseconds, so near the tolerance's edge the two may differ by the
+ * part of a second that was not kept.
+ */
+function secondsNear(durationMs: number): number[] {
+  const first = Math.ceil((durationMs - DURATION_TOLERANCE_MS) / 1000);
+  const last = Math.floor((durationMs + DURATION_TOLERANCE_MS) / 1000);
+  return Array.from({ length: last - first + 1 }, (_, i) => first + i);
+}
+
+/** Rows asked for in one read; an answer may hold fewer (Supabase's "Max rows"), so only an empty one is the last. */
+const TWINS_PER_READ = 1000;
+
+/**
+ * A Studio download is told by its title and length alone, so a second video of that title, as long, on any of the
+ * organization's connected channels refuses it: nobody can say which of the two it is. Read from the kept lists as they
+ * are, page after page in order of id, and YouTube is not asked. A video gone from YouTube is no twin, and that is
+ * judged here, never by the query: Postgres would leave a row with no word for it out as well. A list that cannot be
+ * read refuses the start, since a twin could be on it. Null when there is no twin.
+ */
+async function refuseTwin(orgId: string, channels: readonly string[], videoId: string, file: FileFacts): Promise<Failure | null> {
+  if (file.durationMs === null) return null;
+  const admin = createSupabaseAdminClient();
+  const { data: sources, error: sourcesError } = await admin.from('source_channels').select('id').eq('org_id', orgId).in('account_id', [...channels]);
+  if (sourcesError) return readFailed('clips start', 'source_channels', sourcesError);
+  const lists = (sources ?? []).map((source) => source.id);
+  const seconds = secondsNear(file.durationMs);
+  const titles = fileTitleKeys(file.name);
+
+  for (let after: string | null = null; ; ) {
+    let query = admin.from('channel_videos').select('id, title, eligibility').eq('org_id', orgId).in('source_id', lists).neq('video_id', videoId).in('seconds', seconds);
+    if (after !== null) query = query.gt('id', after);
+    const { data, error } = await query.order('id').limit(TWINS_PER_READ);
+    if (error) return readFailed('clips start', 'channel_videos', error);
+    const page = (data ?? []) as Array<Pick<ChannelVideoRow, 'id' | 'title' | 'eligibility'>>;
+    if (page.some((other) => other.eligibility !== 'gone' && titles.includes(titleKey(other.title)))) return fail('lts.refuse.many');
+    const last = page.at(-1);
+    if (!last) return null;
+    after = last.id;
+  }
+}
+
+/**
+ * What follows a run started and kept: its video marked worked on, so the source list and the automation read that from
+ * one table (ADR-139 amendment #3), its job queued (ADR-143: it writes the words and keeps the drafts) and the open
+ * pages told. A job that could not be queued costs the run nothing, and is told.
+ */
+async function followStarted(s: Session, install: InstallRef, runId: string, videoId: string, plan: ReturnType<typeof planForLink>): Promise<ActionResult<{ runId: string }>> {
+  await markWorked(s.orgId, videoId, runId, new Date().toISOString());
+  const queuedJob = await queueManualJob(s.orgId, install.id, runId, plan, Date.now());
   if (queuedJob !== true) {
-    reportServerTrouble('automation.job', `[clips] the pipeline's job for run ${kept.id} could not be queued: ${queuedJob.key}`, 'error', { step: 'queue', why: queuedJob.key });
+    reportServerTrouble('automation.job', `[clips] the pipeline's job for run ${runId} could not be queued: ${queuedJob.key}`, 'error', { step: 'queue', why: queuedJob.key });
   }
   await publishLive(s.orgId, 'runs');
 
   revalidatePath('/runs');
   revalidatePath('/overview');
   revalidatePath('/workflows');
-  return ok({ runId: kept.id });
+  return ok({ runId });
 }
 
-/**
- * The channel a start names (ADR-173), as an account id; null for a start on the person's word, which only the link
- * path takes (`YOUTUBE_TAKES`); and a failure for a channel that is not an account id, or for no channel where one
- * is needed.
- */
-function channelNamed(asked: StartChoices): string | null | Failure {
-  if (asked.channel === undefined) {
-    if (YOUTUBE_TAKES === 'owner-file') return fail('clips.err.connectChannel');
-    return asked.rights === true ? null : fail('clips.err.rights');
-  }
-  const id = z.guid().safeParse(asked.channel);
-  return id.success ? id.data : fail('clips.err.connectChannel');
-}
-
-/** An active install of this template in the caller's organization. */
-async function findInstall(s: Session, installId: unknown): Promise<InstallRef | Failure> {
+/** An active install of this template in the caller's organization, with the config its sample is kept in. */
+async function findInstall(s: Session, installId: unknown): Promise<(InstallRef & Pick<WorkflowInstallRow, 'config'>) | Failure> {
   const id = z.guid().safeParse(installId);
   if (!id.success) return fail('clips.err.notSetUp');
   const { data, error } = await s.supabase
     .from('workflow_installs')
-    .select('id, connection_id')
+    .select('id, connection_id, config')
     .eq('org_id', s.orgId)
     .eq('id', id.data)
     .eq('template_id', CLIPS_TEMPLATE)
@@ -309,8 +473,9 @@ async function findInstall(s: Session, installId: unknown): Promise<InstallRef |
 }
 
 /**
- * A second start of a video whose run still waits or works on this engine is refused (the owner's order,
- * 2026-11-24): the same clips would take the server's hours and the bought address's requests twice. A kept row
+ * A second start of a video whose run still waits or works on this engine is refused until the person says to start it
+ * anyway (`evenIfRunning`, the owner's order, 2026-12-24): it takes the server's hours a second time, so it is never
+ * started by surprise. Said, nothing is asked here and the media service works the two in turn. A kept row
  * is a claim and the engine is the truth: it is asked about each run of the video kept as waiting or working, and
  * a run it says ended, or no longer knows, refuses nothing. One it cannot be asked about refuses the start with
  * what it said, since a second run could otherwise start beside the first. Null when the video is in no queue.

@@ -1,17 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { ChannelPage } from '@/lib/automation/channel-page';
 import type { SourceVideo } from '@/lib/automation/sources';
 import { duration, fullDate } from '@/lib/format';
 import type { MessageKey } from '@/lib/messages';
 import { lastAsked } from '@/lib/net/lanes';
-import { useRole } from '@/lib/org/role-context';
-import { can } from '@/lib/org/types';
 import { useLocale, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
+import type { PickedVideo } from '@/lib/templates/content-repost/find';
 import { isolate } from '@/lib/text';
-import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ChannelFaceLink, channelOptions } from '@/components/ui/ChannelIdentity';
@@ -21,8 +20,7 @@ import { SpringSelect } from '@/components/ui/SpringSelect';
 import { Empty } from '@/components/ui/States';
 
 import { useClipsSource } from '../clips-source';
-import type { ProcessRequest } from './add-content';
-import { filterCounts, filterVideos, isNewSince, joinPages, rowStateOf, watchLink, type ChannelFilter, type NotMadeWhy } from './channel-model';
+import { filterCounts, filterVideos, isNewSince, joinPages, rowStateOf, type ChannelFilter, type NotMadeWhy } from './channel-model';
 
 /**
  * ── The channel's videos: a tab of their own (the owner's critiques of 2026-11-29 and 2026-12-04) ──
@@ -30,15 +28,12 @@ import { filterCounts, filterVideos, isNewSince, joinPages, rowStateOf, watchLin
  * Every video of the channel full automation watches (or the one chosen), newest first, fifty at a time, as a grid of
  * cards the way a video site lays out a channel: the picture with its length on it and a "New" mark on each one that
  * came out after full automation was turned on, the title, when it came out, and under them what the video offers:
- * the clips made of it, the two ways to make them (clips or stories, each opening the setup window with its link
- * filled), or why it cannot be made. One filter above the grid, and nothing else: the format is chosen on the video,
- * not as a mode of the page (the owner read the page's "Make: Clips | Stories" switch as one control too many). The list
- * is kept by the control plane (`readChannelVideos`), so opening the tab asks YouTube nothing it was asked in the last
- * six hours, and a picture comes through the control plane by its row.
+ * the clips made of it, or why it cannot be made. Nothing starts from here: a YouTube video is made from its own file,
+ * which is added on the page (ADR-173), or handed over by Google where that way is open, and then the video is taken to
+ * the page's one field. One filter above the grid, and nothing else. The list is kept by the control
+ * plane (`readChannelVideos`), so opening the tab asks YouTube nothing it was asked in the last six hours, and a
+ * picture comes through the control plane by its row.
  */
-
-/** Where a video is processed: the install and connection full automation runs on; null where none is set up. */
-export type ProcessTarget = { readonly installId: string; readonly connectionId: string; readonly label: string };
 
 const WHY_KEY: Record<NotMadeWhy, MessageKey> = {
   short: 'lts.channel.why.short',
@@ -53,18 +48,9 @@ const FILTER_KEY: Record<ChannelFilter, MessageKey> = { all: 'lts.channel.f.all'
 /** The grid's columns: one on a phone, then as many cards of about 16rem as the card holds, up to four. */
 const GRID = 'grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-3 min-[1500px]:grid-cols-4';
 
-export function ChannelVideos({
-  target,
-  onProcess,
-  onOpen,
-}: {
-  target: ProcessTarget | null;
-  onProcess: (request: ProcessRequest) => void;
-  onOpen: (runId: string) => void;
-}) {
+export function ChannelVideos({ onOpen, onPick = null }: { onOpen: (runId: string) => void; /** takes a video to the field; null where its file cannot come from Google */ onPick?: ((video: PickedVideo) => void) | null }) {
   const t = useT();
   const { channel } = useClipsSource();
-  const mayMake = can(useRole(), 'workflows.manage');
   const [page, setPage] = useState<ChannelPage | null>(null);
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
@@ -72,10 +58,10 @@ export function ChannelVideos({
   const [loadingMore, setLoadingMore] = useState(false);
   const [latest] = useState(lastAsked);
   const [filter, setFilter] = useState<ChannelFilter>('all');
-  const titleId = useId();
-  const panelId = useId();
-  const tabsId = useId();
-  const footId = useId();
+  const titleId = useSteadyId();
+  const panelId = useSteadyId();
+  const tabsId = useSteadyId();
+  const footId = useSteadyId();
   /** the first video the last page brought, while the focus is owed to it (the button that loaded it went away) */
   const owed = useRef<string | null>(null);
 
@@ -124,7 +110,6 @@ export function ChannelVideos({
   const shown = page?.channels.find((c) => c.id === page.accountId) ?? null;
   const counts = page ? filterCounts(page.videos, page.watchedSince) : { all: 0, new: 0, unmade: 0 };
   const rows = page ? filterVideos(page.videos, filter, page.watchedSince) : [];
-  const process = mayMake && target ? (video: SourceVideo, format: RunFormat) => onProcess({ ...target, link: watchLink(video.videoId), format }) : null;
 
   if (page && page.channels.length === 0) {
     return (
@@ -185,7 +170,6 @@ export function ChannelVideos({
               items={(['all', 'new', 'unmade'] as const).map((key) => ({ key, label: t(FILTER_KEY[key], { n: String(counts[key]) }) }))}
               panel={{ id: panelId, tabId: (key) => `${tabsId}-${key}` }}
             />
-            {!process && mayMake ? <p className="text-xs text-ink-600">{t('lts.channel.notSetUp')}</p> : null}
           </div>
         ) : null}
 
@@ -207,7 +191,7 @@ export function ChannelVideos({
           ) : (
             <ul className={GRID}>
               {rows.map((video) => (
-                <VideoTile key={video.id} domId={`${panelId}-${video.id}`} video={video} isNew={isNewSince(video, page.watchedSince)} onProcess={process} onOpen={onOpen} />
+                <VideoTile key={video.id} domId={`${panelId}-${video.id}`} video={video} isNew={isNewSince(video, page.watchedSince)} onOpen={onOpen} onPick={onPick && page.accountId ? pickOf(page.accountId, video, channel.picture(video.id), onPick) : null} />
               ))}
             </ul>
           )}
@@ -237,31 +221,33 @@ export function ChannelVideos({
   );
 }
 
+/** A listed video as the field holds it. */
+function pickOf(accountId: string, { id, videoId, title, seconds }: SourceVideo, picture: string, onPick: (video: PickedVideo) => void): () => void {
+  return () => onPick({ rowId: id, videoId, accountId, title, seconds, picture });
+}
+
 /**
  * One video as a card: its picture with its length and the "New" mark on it, its title, when it came out, and what it
- * offers: the clips made of it, the two ways to make them, or why it cannot be made. The two ways are one group named
- * by its word and the video's title, so a screen reader hears "Make, <title>" before "Clips" and "Stories".
+ * offers: the clips made of it, why it cannot be made, or, where Google hands files over, the way to make it.
  */
 function VideoTile({
   domId,
   video,
   isNew,
-  onProcess,
   onOpen,
+  onPick,
 }: {
   /** the card's id, where the focus goes when it is the first video a last page brought */
   domId: string;
   video: SourceVideo;
   isNew: boolean;
-  onProcess: ((video: SourceVideo, format: RunFormat) => void) | null;
   onOpen: (runId: string) => void;
+  onPick: (() => void) | null;
 }) {
   const t = useT();
   const locale = useLocale();
   const state = rowStateOf(video);
   const name = video.title || t('lts.channel.untitled');
-  const titleId = `${domId}-title`;
-  const makeId = `${domId}-make`;
 
   return (
     <li
@@ -283,7 +269,7 @@ function VideoTile({
         ) : null}
       </div>
       <div className="flex flex-1 flex-col gap-1 p-3">
-        <p id={titleId} dir="auto" className="align-page line-clamp-2 text-body font-semibold leading-snug text-ink-900">
+        <p dir="auto" className="align-page line-clamp-2 text-body font-semibold leading-snug text-ink-900">
           {name}
         </p>
         <p className="text-xs text-ink-600">{fullDate(video.publishedAt, locale)}</p>
@@ -307,18 +293,14 @@ function VideoTile({
               <Icon name="info" size={13} className="shrink-0" />
               {t(WHY_KEY[state.why])}
             </p>
-          ) : onProcess ? (
-            <div role="group" aria-labelledby={`${makeId} ${titleId}`} className="flex flex-wrap items-center gap-2">
-              <span id={makeId} className="text-xs font-medium text-ink-600">
-                {t('lts.channel.make.label')}
+          ) : onPick ? (
+            <Button size="sm" variant="tonal" icon="plus" onClick={onPick}>
+              {t('lts.channel.use')}
+              <span className="sr-only">
+                {' — '}
+                <bdi>{name}</bdi>
               </span>
-              <Button size="sm" variant="paper" icon="scissors" onClick={() => onProcess(video, 'clips')}>
-                {t('lts.channel.make.clips')}
-              </Button>
-              <Button size="sm" variant="paper" icon="film" onClick={() => onProcess(video, 'stories')}>
-                {t('lts.channel.make.stories')}
-              </Button>
-            </div>
+            </Button>
           ) : null}
         </div>
       </div>

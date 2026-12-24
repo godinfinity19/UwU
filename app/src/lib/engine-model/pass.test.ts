@@ -5,7 +5,7 @@ const CONN = '33333333-3333-4333-8333-333333333333';
 const NOW = Date.UTC(2026, 11, 15, 14, 0, 0);
 const HOUR = 60 * 60 * 1000;
 
-const state = { ready: true, origin: 'https://dashboard.example.com' };
+const state = { origin: 'https://dashboard.example.com' };
 
 vi.mock('@/lib/crypto/encryption', () => ({
   encryptSecret: (plain: string) => `sealed(${plain})`,
@@ -15,16 +15,14 @@ vi.mock('@/lib/crypto/encryption', () => ({
     return opened[1];
   },
 }));
-vi.mock('@/lib/editor/router', () => ({ editorReady: () => state.ready }));
 vi.mock('@/lib/urls', () => ({ dashboardUrl: () => state.origin }));
 
-const { modelHandoff, openPass, PASS_LIFETIME_MS, sealPass } = await import('./pass');
+const { hearingHandoff, openPass, PASS_LIFETIME_MS, sealPass } = await import('./pass');
 
 const sealedWith = (fields: Record<string, unknown>): string =>
   `sealed(${JSON.stringify({ v: 1, org: ORG, connection: CONN, id: crypto.randomUUID(), exp: NOW + HOUR, ...fields })})`;
 
 beforeEach(() => {
-  state.ready = true;
   state.origin = 'https://dashboard.example.com';
 });
 
@@ -48,17 +46,11 @@ describe('the pass a run carries to the model (ADR-166)', () => {
     }
   });
 
-  it('hands a run the gateway on the dashboard\'s own address with a fresh pass', () => {
-    const handoff = modelHandoff(ORG, CONN, NOW);
+  it('hands a run the gateway on the dashboard\'s own address with a fresh pass, and nothing where it has no address', () => {
+    const handoff = hearingHandoff(ORG, CONN, NOW);
     expect(handoff?.url).toBe('https://dashboard.example.com/api/engine-model');
     expect(openPass(handoff?.pass, NOW)).toMatchObject({ org: ORG, connection: CONN });
-  });
-
-  it('hands nothing while the editor\'s seat is empty, or where the dashboard has no address an engine can reach', () => {
-    state.ready = false;
-    expect(modelHandoff(ORG, CONN, NOW)).toBeUndefined();
-    state.ready = true;
     state.origin = '';
-    expect(modelHandoff(ORG, CONN, NOW)).toBeUndefined();
+    expect(hearingHandoff(ORG, CONN, NOW)).toBeUndefined();
   });
 });

@@ -30,6 +30,11 @@ export type WrittenHooks = {
   readonly writer: boolean;
 };
 
+/** The numbers of the clips whose render drew no line (ADR-166): the only ones the gallery writes and burns. */
+export function undrawn(clips: readonly { n: number; hooked?: true }[]): number[] {
+  return clips.filter((clip) => clip.hooked !== true).map((clip) => clip.n);
+}
+
 /** One story's line: the writer's answer, after its tries, or the plain line. */
 async function lineFor(n: number, ask: (n: number) => Promise<ActionResult<HookAnswer>>, wait: (ms: number) => Promise<void>): Promise<{ line: HookLine; writer: boolean }> {
   for (let attempt = 0; ; attempt += 1) {

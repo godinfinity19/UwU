@@ -1,7 +1,7 @@
 'use client';
 
 import { AnimatePresence } from 'framer-motion';
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { tagOf } from '@/lib/i18n';
 import { PLATFORMS } from '@/lib/platforms/brand';
@@ -10,6 +10,7 @@ import { withHashtags } from '@/lib/publishing/options/compose';
 import { COUNTRY_CODES, type CountryCode } from '@/lib/publishing/options/countries';
 import { AB_GOALS, FACEBOOK, type AbGoal } from '@/lib/publishing/options/limits';
 import type { AbVersion, FacebookOptions } from '@/lib/publishing/options/types';
+import { useSteadyId } from '@/lib/steady-id';
 import { Button } from '@/components/ui/Button';
 import { SpringSelect } from '@/components/ui/SpringSelect';
 import { TagChip } from '@/components/ui/TagChip';
@@ -85,8 +86,8 @@ export function FacebookWords({ options, onChange }: Options) {
 function CountriesField({ values, onChange }: { values: readonly CountryCode[]; onChange: (next: readonly CountryCode[]) => void }) {
   const t = useT();
   const { locale } = usePrefs();
-  const id = useId();
-  const hintId = useId();
+  const id = useSteadyId();
+  const hintId = useSteadyId();
   const names = useMemo(() => {
     const display = new Intl.DisplayNames([tagOf(locale)], { type: 'region' });
     return COUNTRY_CODES.map((code) => ({ code, name: display.of(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name, tagOf(locale)));

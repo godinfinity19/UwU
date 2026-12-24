@@ -10,6 +10,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+> **What is live (2026-12-24, 09:55 UTC).** Production runs `6637b48a` (Deploy `51557242172`, 17 min 40 s, all jobs
+> green): every entry below that was on `main` at that commit, whatever "not deployed" beside it still says. Media
+> service 0.16.0 and its workflow run on the review server (04:18 UTC) and on customer zero (06:07 UTC); 0.17.0 is in the
+> tree and installed nowhere. Migration `0049` is applied nowhere. Tried after the release: both closed ways say "Soon",
+> the YouTube connection stands, and the sample made three clips in 12 min 6 s (run 853).
+
+### Changed
+- **The V6 branch holds everything `main` shipped up to `963f27e4`** (135 commits: the one field, the ready sample, the
+  second run that asks first, the two closed ways). Not merged the other way, and nothing deployed. What the join
+  settled: a run's start key is media service 0.18.0 (`main` had taken 0.15.0 to 0.17.0); a start from the page, from an
+  automation and from a file Google hands over all go out under their key; a failure on the two new ways is told through
+  `reportServerTrouble` (ADR-203); the owner's task for `0033` is د-٧٤ (`ME-340`); and `0049` has its own check,
+  `supabase/checks/after-0049.sql`. Found on the way and still open: `W-310`, `W-311`.
+
 ### Fixed
 - **An agent that comes in late to a server the company still holds is let in** (`W-221`, ADR-206 amended; behind
   `OPS_AGENT_DOOR`, off). A handover its owner cancelled, or a resume pressed before a rebuilt server's agent came in,
@@ -101,7 +115,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **An Instagram account whose sign-in ends at the last step of a post says so (`BUG-70` → `CL-243`).** The post named
   the reason and the account still read as connected, so nothing said to connect it again.
 - **A start whose answer was lost no longer works the same video twice (`W-63`, `W-229` → `CL-240`, ADR-202, media
-  0.15.0).** A start carries a key made of what names it, the media service begins one run for each key, and a start
+  0.18.0).** A start carries a key made of what names it, the media service begins one run for each key, and a start
   that had no answer is asked about by its key before anything else is done. A second press, two presses at once and an
   automation's next try all find the run the first one began. An engine on an older media service behaves as before.
 - **The Runs page shows what n8n is running now (`W-264` → `CL-238`).** n8n's list leaves out a run at work unless it is
@@ -211,6 +225,53 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   run are now sent once, as `lib/publishing/platform-http.ts` already sends a platform's writes.
 
 ### Added
+- **Production runs `2680020f` (2026-12-24, 06:15 UTC), and the reviewer's sample was tried whole on it and on `3de5f354` before it.**
+  Deploys `51510048927` and `51513827673`. In the review workspace two clips runs made three clips each (9 min 14 s and
+  8 min 51 s) and a StoryX run eight stories (9 min 48 s), from a file the server already held; they were looked at
+  quickly, not watched. Customer zero runs media 0.16.0 since 06:07 UTC. Written on production at the owner's word: the
+  sample on the review workspace's install, two failed runs deleted from its history, and five published drafts emptied
+  (`CL-289`).
+- **A second run of a video asks first, then waits its turn (`PRD-67` → `CL-290`, ADR-216; not deployed).** "Process video"
+  on a video whose run still waits or works opens a window that names the video and says a new run will wait. "Start
+  anyway" starts it; cancel, the close button and Escape start nothing. A StoryX run behind a clips run of the same video
+  is asked about the same way. A long name now breaks inside every confirmation instead of running out of it.
+- **The account panel has a name of its own (`W-148`; not deployed).** It was named by an id that a slow page can compute
+  differently in the browser than on the server, so a screen reader sometimes heard a window with no name.
+- **A way of adding a video can be opened for one workspace before it opens for everyone (ADR-216).** The Worker variable
+  `DOOR_TRIALS` names it; unset, nothing changes for anybody.
+- **Google Takeout from the person's own computer, built behind the lock (`PRD-72`, ADR-218; open to nobody).** The archive
+  is read in the browser and matched with the channels in one walk; only the videos the person ticks leave the computer,
+  one at a time, each checked whole before its run is made. Choosing the same archive again goes on with what is left.
+- **The 29 countries, built behind the lock (`PRD-69`, ADR-219; media service 0.17.0, not installed; migration `0049` not
+  applied; open to nobody).** A person agrees once in a consent of its own, picks a video of their channel, and its run
+  starts by itself when Google has handed the file over. The page says what each video waits for and until when.
+- **Four parts for the 29 countries and for Google Takeout, built and called by nothing (ADR-215, `PRD-69`).** An archive
+  reader (`lib/archive/`) lists a zip from its last bytes and gives one file of it as a checked stream, in a browser and in
+  a Worker. `uwu_media/far_archive.py` brings one video out of a far archive by its own byte range. `lib/google-portability/`
+  is the adapter of Google's Data Portability API, with a stand-in that plays whole sequences. `lib/portability/` keeps a
+  person's export grant and its exports (migration `0049`, not applied) and says what comes next. No page, route or run
+  uses any of them, and their ways are still marked "Soon".
+- **The Deploy builds the Worker once and checks it on six runners side by side (ADR-213).** Five jobs:
+  plan, the gates beside the build, the UI checks in six shares, then the deploy of the same Worker by its artifact id.
+  The first whole one took 16 min 48 s against 57 (run `51532637678`). The UI checks can be run one share at a time (`UI_CHECK_ONLY` with
+  commas, `UI_CHECK_LOCALES`, `UI_CHECK_PLAN=1`), and `npm run deploy:test` holds the shares to the checks.
+- **Long to Shorts: one field and one button (ADR-211; not merged, not deployed; media service 0.16.0 not installed).**
+  Add your video's file; the page finds which video of your connected channel it is (by the exact size, or by the
+  length and the title in the file name) and "Process video" starts. A file that is not one of them is refused before
+  anything is sent; a video published or renamed a minute ago is found. "Customise" sets the processing and the publishing in one window. The upload goes on after the
+  window is closed or the page changed, a chip in the top bar leads back to it, and the last screen says whether it is
+  sending, stopped, still needed or going; lists say "Uploading" and "Waiting for your file". The five-step setup
+  window and the link field are gone.
+- **A sample video for a first run with no upload (ADR-211).** An operator puts its file on the media server at
+  `ready/<video id>/file` and names it in the install's `config.sample` (`OWNER_TASKS` د-٦٤).
+- **Long to Shorts: the header's sentence becomes the slogan once, and the way a video's file arrives is one picker
+  (ADR-210; not merged, not deployed; the picker was replaced before release by the field of ADR-211).** The sentence is now "Pick your long videos, convert them to clips,
+  distribute"; after 2.4 seconds it becomes "Pick, convert, distribute" and the header keeps its height. A picker above
+  the link lists the ways: automatic (shown only to visitors from the EU, Switzerland and the UK, locked "Soon"), from
+  your computer, a cloud folder and Google Takeout (both "Soon"). On a phone the sentence takes the band's width under
+  the tile and the name. On a local build the UI checks had no findings (motion 16, dialogs 96, contrast 356, pages 712,
+  wide 6, menus 4, sheets 4), and lint, types and 2888 tests passed. The field's UI checks, on a later build, had no
+  findings either (pages 808, contrast 404, dialogs 98, motion 16, wide 6, menus 4, sheets 4).
 - **A server its customer gives back can be wiped and set up again** (ADR-209, `0048`; part of `W-220` (٣), behind
   `OPS_REINSTALL`, off; no real provider was called). The provider reinstalls it by one command, reserved only after its
   owner approved the return and taken once. A lost answer is asked about by the command's own name in the provider's
@@ -661,6 +722,104 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   database of 2026-12-20.
 
 ### Fixed
+- **Elements tied by an id stay tied after a slow load (`W-148` → `CL-293`, ADR-217; not deployed).** A screen reader
+  no longer meets a field without its label, a panel without its tab or a list that never says which option is active
+  because the page's scripts came late. On a held-back page 11 loads in 30 broke before, none in 30 after.
+- **A run no longer fails because the speech model was too busy for one piece of its sound (`BUG-96` → `CL-292`; live
+  since 2026-12-24, 08:20 UTC, `b3418588`).** Our server asks for that piece twice more, a little later each time, and never past what the workflow
+  waits for. Nothing is installed on an engine for it.
+- **A video without a presenter is made into clips (`BUG-90` → `CL-276`, ADR-212; media service 0.16.0, not installed).**
+  A table of cards seen from above, a screen, hands at work: every clip of such a video was dropped for having no speaker
+  to frame, and the run failed. Its clips are now framed on what there is to see, whole and as wide as the clip. A face
+  counts as a presenter from half of the frames, where a quarter was enough. Such a clip gets no painted thumbnail
+  (`W-287`).
+- **The kept list of a channel's videos no longer loses the ones between two looks (`BUG-91` → `CL-277`; on `main` since
+  ADR-142; not deployed).** After more than 50 uploads since the last look, the ones past the first page were never kept,
+  and their own file was refused. A look now reads down to the first page that holds a kept video and keeps the oldest
+  page first. Lists kept in production may already miss some (`W-293`).
+- **StoryX starts on an owner's file (`BUG-92` → `CL-278`; on `main` since 2026-12-20; not deployed).** Its run was started
+  without the pass its workflow hears the file with.
+- **"Working now" and "running" on the Workflows page no longer count a run whose file is not in yet (`BUG-93` →
+  `CL-281`; not deployed).**
+- **A refused file's line in the media service's log carries no number of YouTube's (`W-283` → `CL-279`; media service
+  0.16.0, not installed).** It says what the file itself measures, and that it is not the video the run was started for.
+- **The privacy page says that the writer works on every clip and story a run makes (`PRD-57` → `CL-280`; not deployed).**
+  Sections 2 and 8, in both languages, at the owner's word of 2026-12-23; the drafts kept for clips are named too.
+- **Two sentences that were not true of a video without a presenter, or of a StoryX start (`BUG-95` → `CL-286`; not
+  deployed).** "Customise" says that a clip is framed on its scene when there is nobody to follow, and a start refused
+  behind a run of the same video no longer speaks of clips.
+- **The automation's watch asks YouTube nothing while no automatic run can start (`W-299` → `CL-287`, ADR-214; not
+  deployed).** Since the owner-file change the conductor stops every automatic job before it starts, yet the minute
+  still listed each watched channel every six hours and asked again about its videos that were not public yet.
+  `planAutomation` now reads no automation, channel or video then; the jobs made before still come due and end with
+  their reason.
+- **A channel's name, handle and picture are read again a day inside the promise (`W-300` → `CL-288`, ADR-214; not
+  deployed).** The privacy page says "at least every 15 days"; the read was due once 15 days had passed. It is due
+  after 14 (`IDENTITY_DUE_AFTER_MS`), and the page and its test still read the promise (`IDENTITY_EVERY_MS`).
+- **Connecting a YouTube channel asks Google for its own two permissions only (ADR-215; not deployed).** The consent
+  address no longer carries `include_granted_scopes`, so a token never gathers what the person granted elsewhere.
+- **A sample whose file has left the server is no longer offered (`BUG-94` → `CL-285`; not deployed).** The field said it
+  was gone and went on showing it, ready to press. It now stands empty under that sentence and asks for a file.
+- **A published draft keeps no words of its own (`PRD-65` → `CL-284`; not deployed).** It is emptied like one set aside:
+  its words stand in the publication and go with it. The privacy page's approved sentence that says so, held back until
+  now, is in, in both languages. A draft that no account took on a timeline waits for its owner with its words, where it
+  was marked sent. Drafts published before this still hold theirs on production (`PRD-66`).
+- **"Add the hooks" and full automation no longer burn a second line over a clip whose line was already drawn
+  (`BUG-88` → `CL-274`; on `main` since ADR-166; not deployed).** Drawn clips are skipped; when every clip is drawn,
+  the burn is refused.
+- **A restart no longer leaves a customer's whole file on the server (`BUG-83` → `CL-270`), and a stretch sent again
+  after a failed write is no longer appended twice (`BUG-84` → `CL-271`). Media service 0.16.0, not installed.**
+- **A run is no longer let go as `abandoned` while its workflow is still hearing an owner's chunks or painting
+  thumbnails (`BUG-89` → `CL-275`; media service 0.16.0, not installed).** The `pick` and `store` stages waited one
+  600 s gate for their ask, while at their own limits the requests before an owner run's `pick` may take 1,004 s and
+  those before `store` 724 s. Both now wait two gates (`LONG_GATES`), and `media-gates.test.ts` counts the two from the
+  workflow document.
+- **What YouTube's API said of a channel is read again or deleted within 30 days (`W-150` → `CL-273`; not deployed).**
+  Channel lists, a run's title, channel and owner record, and unwritten drafts; disconnecting a channel clears the
+  same.
+- **The upload of an owner's file no longer stops when its window closes or the page changes (`W-208` → `CL-272`;
+  closing the tab still stops it).**
+- **A run on its owner's file no longer gives up while the file is still being sent (`BUG-80` → `CL-264`; media service
+  0.15.0, ADR-173 amended; not installed, not deployed).** The `receive` gate now waits as long as the file may take
+  (7200 s from the first wait, 1800 s with no new byte) instead of the ordinary 600 s, a late file fails as `file-late`
+  and wakes the waiting workflow with the run's end, a run that is over refuses its stretches, and the workflow's
+  `File checked` wait is 2 hours. In production on 2026-12-23 at 01:31 UTC the run had ended `receive: abandoned` after
+  600.3 s with 285 of 388 MB sent, before any matching.
+- **A video whose owner file details carry no length is matched by its listed length (`BUG-81` → `CL-265`; not
+  deployed).** `fileDetails.durationMs` comes first, else `contentDetails.duration`; a zero is no measurement. The
+  production check is complete (2026-12-23 02:57 UTC): a listed 2777 s against the owner's 2776.131 s Studio file is
+  869 ms, inside the inclusive 1000 ms. The media service is handed the same two numbers as before.
+- **The owner-file tests no longer delete a run's folder while it is still writing (`BUG-82` → `CL-266`).**
+- **Three more ways the media tests failed by chance are gone, tests only (`BUG-85`…`BUG-87` → `CL-267`…`CL-269`).** The
+  test of a file's whole time moves the intake's clock instead of counting what fits in 1.8 real seconds; a request the
+  service refuses unread is sent without its body (`tests/door.py`); and the server check's test no longer needs 5 GiB
+  free on the machine it runs on.
+- **Not yet proven live:** one approved installation on the review server (media service 0.15.0 and the workflow),
+  then the dashboard Deploy, then a clips run from the owner's file that ends in playable clips, and its recording.
+  Customer zero stays on 0.14.0 until separately authorized; it takes the same two numbers, so the Deploy does not wait
+  for it, but an upload of more than ten minutes still fails there until then. Open: `W-211`, `W-278`, `W-279`, and
+  since 2026-12-24 `PRD-66`…`PRD-68`, `W-284`…`W-297`. The installation is now 0.16.0, not 0.15.0 (`OWNER_TASKS`
+  د-٦٤).
+- **The reply draft to Google says what the code does at each stage** (`docs/plans/2026-12-20-youtube-google-package.md`,
+  not sent): the public title and picture read from YouTube, the hook and thumbnail every clips run makes, and the
+  status read after an upload (`ME-325`). Since 2026-12-24 the reply is the new letter, written for the one field of
+  ADR-211, and the test kit and the screencast's steps follow it.
+- **Save in the window of an automation that was on turned it off (`BUG-78` → `CL-262`).** A window's Save now keeps it
+  on; only the switch turns one off.
+- **An automation could not be turned off once the YouTube sign-in had ended (`BUG-79` → `CL-263`).** Turning one off
+  writes only `enabled: false` and asks YouTube nothing; no other save writes `enabled` unless it turns the automation
+  on.
+- **A Deploy whose only fault is the known routes refusal reaches Smoke again (`INF-19`, still open; not run live).**
+  "Deploy the Worker" now asks `app/scripts/deploy-verdict.mjs` about `cf:deploy`'s exit code and log. Exit 0 passes.
+  Exit 1 passes with one `INF-19` warning only when the Worker was uploaded before the refusal, the log holds that
+  refusal (once or repeated) and no other error, and the routes are those of the commit production runs. Everything
+  else stays an error that shows the end of the log without the deploy token, account identifiers or IP addresses. A
+  route change stays red, yet the uploaded commit becomes the next deploy's base, so the routes must then be checked on
+  Cloudflare. `npm run deploy:test` went from 67 to 83 tests, all passing, the command tried on a throwaway git
+  repository; each of the three guards, removed in turn, turned its named test red. The logs of seven real refused
+  deploys (runs 63, 69, 71 to 74 and 76) are all tolerated. Rehearsed: the step's pipeline expression, under Bash
+  5.3.9 with harmless stand-ins for the deploy and for `tee`, gave the right code for eight pairs of exits. Not
+  rehearsed: the whole step. No deploy was run: the next authorised deploy is the first live proof.
 - **The skill gate stops when it cannot read the branch (`W-226` → `CL-200`, `345c282`, ADR-179; on `claude/new-vision-rust`).**
   A clone without `origin/main` was a warning, and a `git log` that failed read as a branch with no commits, so a
   commit without its `Skills:` line went through either way. Both fail the gate now, in git's own words; the fix it
@@ -685,6 +844,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   reviewer's engine and on customer zero, each after a checked backup of its n8n database (`CL-197`).
 
 ### Changed
+- **Full automation and Full StoryX are locked while the automatic way is not built (ADR-210).** One that is off shows
+  "Soon" and cannot be turned on, by the page or by the server (`auto.err.notOpen`); one that was on reads "Paused" with
+  the reason and can be turned off. The lines about adding a video now say to add it "your way" instead of offering a
+  pasted link as the whole job (the link still says which video it is), and the pause button is now "Pause the motion".
+  The privacy policy is unchanged (`PRD-62`).
+- **Privacy policy, both languages, 23 December, the approved texts (not deployed).** The channel's videos are listed
+  to find the file and read again or deleted within 30 days; a channel whose access stopped is forgotten after 10 days;
+  the visitor's country only picks the ways shown.
+- **Two more legal sentences, at the owner's word of 24 December (`PRD-63` → `CL-282`, `PRD-64` → `CL-283`; not deployed).**
+  The privacy page says that a clips run keeps what was asked of it and the name and size of the file added, and that
+  they go with the run. The cookie page names the three things the browser's local storage remembers (the folded menu,
+  the tour seen, the last choices under "Customise") in place of "keeps nothing else", and its date is 24 December.
+- **Two stage words of a run made true:** "Downloading the moments" is "Preparing the moments" (a run cuts them from
+  the owner's file; nothing is downloaded), and "Framing the speaker" is "Framing the picture" (a video without a
+  presenter is framed on its scene, ADR-212).
 - **Every moment in Rust Ops carries its clock (`W-225` → `CL-202`, ADR-188 amended).** `At<OnJournal>` is what the
   journal stamps, `At<OnController>` what the controller plans and waits on, and comparing the two does not compile;
   `Snapshot<OnJournal>::on_clock` is the one way between them. `Snapshot`, `OpenIntent` and `Pending` take their

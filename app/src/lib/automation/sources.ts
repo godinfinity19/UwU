@@ -3,9 +3,9 @@ import 'server-only';
 import { fail, isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { reachAccount } from '@/lib/publishing/accounts';
-import { platformErrorKey, platformLogLine, type PlatformError } from '@/lib/publishing/platform-error';
+import { platformErrorKey, platformLogLine, type PlatformError, type PlatformResult } from '@/lib/publishing/platform-error';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { eligibilityOf, readUploadsPage, readUploadsPlaylist, readVideoFacts, UPLOADS_PAGE_SIZE, type Eligibility, type ListedVideo, type VideoFacts } from '@/lib/youtube/uploads';
+import { eligibilityOf, readUploadsPage, readUploadsPlaylist, readVideoFacts, UPLOADS_PAGE_SIZE, type Eligibility, type ListedVideo, type VideoFacts, type VideoFile } from '@/lib/youtube/uploads';
 import type { ChannelVideoRow, SourceChannelRow } from '@/types/db';
 
 /**
@@ -14,7 +14,8 @@ import type { ChannelVideoRow, SourceChannelRow } from '@/types/db';
  * The channel a customer chose as full automation's source, and its videos, kept in the database so that a refresh
  * asks YouTube nothing: Google counts every request, even one that brings nothing new, so the saving is in not
  * asking. YouTube is asked only for a page never loaded (where reading stopped), and for the first page at most every
- * six hours; the watch asks for a video a notification names. Held as rules:
+ * six hours, with the pages after it down to the first that holds a video already kept (`readNewestPages`: more than a
+ * page may have been uploaded since); the watch asks for a video a notification names. Held as rules:
  *   · a video appears once per channel: a unique key, written so a refresh, a double press or two open tabs never
  *     duplicate it, and its facts are asked of YouTube once;
  *   · the order is the publication instant with the video's id breaking a tie (`list_key`), so a cursor is one value
@@ -23,7 +24,9 @@ import type { ChannelVideoRow, SourceChannelRow } from '@/types/db';
  *     with the row's `updated_at` as its version (as `claimCheck` does), and one that loses lists what is kept;
  *   · a page pointer YouTube no longer takes is walked again from the first page, past the pages already kept;
  *   · "already worked on" is this same table: a new video takes the run kept of it before the list existed, and every
- *     start marks it (`markWorked`), so the automation and the page read one truth.
+ *     start marks it (`markWorked`), so the automation and the page read one truth;
+ *   · a search may ask what each newly kept video's file measures: handed back in memory, kept in no row;
+ *   · what is kept of a video is asked again or deleted before its thirtieth day (`kept-facts.ts`).
  * No person is required: everything here is scoped by the organisation it is handed, with the service role, so the
  * Worker's minute can use it as a server action does after its own capability check.
  */
@@ -32,7 +35,7 @@ import type { ChannelVideoRow, SourceChannelRow } from '@/types/db';
 export const READ_HOLD_MS = 30_000;
 /** How often the first page is asked for again when someone opens the list (the watch's fallback look). */
 export const FIRST_PAGE_EVERY_MS = 6 * 60 * 60_000;
-/** The most pages one request walks to find where reading stopped after YouTube stopped taking its pointer. */
+/** The most pages one request walks: down to what is kept, or to where reading stopped once YouTube takes its pointer no more. */
 const WALK_PAGES = 40;
 /** The most runs read to mark a page of new videos worked on. */
 const RUNS_READ = 200;
@@ -52,8 +55,17 @@ export type SourceVideo = {
   readonly workedAt: string | null;
 };
 
-/** A page of the list: its videos, newest first, the cursor after the last, and whether there is more to load. */
-export type SourceList = { readonly videos: readonly SourceVideo[]; readonly cursor: string | null; readonly more: boolean };
+/**
+ * A page of the list: its videos, newest first, the cursor after the last, and whether there is more to load.
+ * `busy`: YouTube was to be asked and another request holds the reading, so what is kept may be behind.
+ */
+export type SourceList = { readonly videos: readonly SourceVideo[]; readonly cursor: string | null; readonly more: boolean; readonly busy?: true };
+
+/**
+ * What a search asks of a list. `files`: where what each newly kept video's file measures is put; no row keeps it.
+ * `firstPageEveryMs`: how old the first page may be, in place of the six hours that do for someone who opens the list.
+ */
+export type ListOptions = { readonly files?: Map<string, VideoFile>; readonly firstPageEveryMs?: number };
 
 const listKeyOf = (video: Pick<ListedVideo, 'videoId' | 'publishedAt'>): string => `${video.publishedAt}|${video.videoId}`;
 
@@ -97,22 +109,26 @@ async function sourceOfAccount(orgId: string, accountId: string): Promise<{ read
 
 /**
  * A page of a source's list after `after` (null for the top). What is kept answers first; YouTube is asked only when
- * the top is opened and its first page is older than six hours (or was never read), or when the person has reached
- * the end of what is kept (a cursor past which fewer than a page are kept) and the list is not read to its end.
+ * the top is opened and its last look is older than six hours, or than what `options` says (or there was none), or,
+ * while the list is not read to its end, for the next page: when the person has reached the end of what is kept (a
+ * cursor past which fewer than a page are kept), or at the top when nothing is kept at all (every upload read so far had
+ * no publication time).
  */
-export async function listSource(orgId: string, sourceId: string, after: string | null, nowMs: number): Promise<SourceList | Failure> {
+export async function listSource(orgId: string, sourceId: string, after: string | null, nowMs: number, options: ListOptions = {}): Promise<SourceList | Failure> {
   if (after !== null && !LIST_KEY.test(after)) return fail('err.invalid');
   const source = await readSource(orgId, sourceId);
   if (isFailure(source)) return source;
 
   const keptNow = await keptAfter(orgId, sourceId, after);
   if (isFailure(keptNow)) return keptNow;
-  const wantsFirst = after === null && (source.first_page_at === null || nowMs - Date.parse(source.first_page_at) >= FIRST_PAGE_EVERY_MS);
-  const wantsNext = after !== null && keptNow.length < UPLOADS_PAGE_SIZE && !source.list_complete && source.first_page_at !== null;
+  const firstPageEveryMs = options.firstPageEveryMs ?? FIRST_PAGE_EVERY_MS;
+  const wantsFirst = after === null && (source.first_page_at === null || nowMs - Date.parse(source.first_page_at) >= firstPageEveryMs);
+  const wantsNext = (after === null ? keptNow.length === 0 : keptNow.length < UPLOADS_PAGE_SIZE) && !source.list_complete && source.first_page_at !== null;
   if (!wantsFirst && !wantsNext) return pageOf(keptNow, source.list_complete);
 
-  if (!(await takeReading(orgId, source, nowMs))) return pageOf(keptNow, source.list_complete);
-  const read = wantsFirst ? await readFirstPage(orgId, source, nowMs) : await readNextPage(orgId, source);
+  if (!(await takeReading(orgId, source, nowMs))) return { ...pageOf(keptNow, source.list_complete), busy: true };
+  // the top is opened with nothing after the cursor only when nothing is kept at all
+  const read = wantsFirst ? await readNewestPages(orgId, source, keptNow.length === 0, nowMs, options.files) : await readNextPage(orgId, source, options.files);
   if (isFailure(read)) return read;
   const keptAfterRead = await keptAfter(orgId, sourceId, after);
   if (isFailure(keptAfterRead)) return keptAfterRead;
@@ -200,10 +216,11 @@ export async function recheckPending(orgId: string, sourceId: string, nowMs: num
 /**
  * A kept video's row after YouTube was asked again: what it now is, and when it was published, which YouTube moves to
  * the moment a private video was made public. The list keeps its order by that instant (`list_key`), so a draft made
- * public stands where a video published then would.
+ * public stands where a video published then would. One YouTube did not return keeps the time of its last read: its
+ * title is still that read's, and `kept-facts.ts` counts its thirty days from there.
  */
-function factsOf(videoId: string, facts: VideoFacts | null, factsAt: string) {
-  if (facts === null) return { eligibility: 'gone' as Eligibility, facts_at: factsAt };
+export function factsOf(videoId: string, facts: VideoFacts | null, factsAt: string) {
+  if (facts === null) return { eligibility: 'gone' as Eligibility };
   return {
     title: facts.title,
     published_at: facts.publishedAt,
@@ -253,7 +270,7 @@ function pageOf(rows: readonly ChannelVideoRow[], complete: boolean): SourceList
  * Take the right to ask YouTube for a page: no other request holds it, and the row is still the one read (its
  * `updated_at` as its version). False when another request has it.
  */
-async function takeReading(orgId: string, source: SourceChannelRow, nowMs: number): Promise<boolean> {
+export async function takeReading(orgId: string, source: Pick<SourceChannelRow, 'id' | 'reading_until' | 'updated_at'>, nowMs: number): Promise<boolean> {
   if (source.reading_until !== null && Date.parse(source.reading_until) > nowMs) return false;
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
@@ -273,21 +290,47 @@ async function takeReading(orgId: string, source: SourceChannelRow, nowMs: numbe
 /** What a read did to the list: whether it now reaches the list's end. */
 type ReadOutcome = { readonly complete: boolean };
 
-async function readFirstPage(orgId: string, source: SourceChannelRow, nowMs: number): Promise<ReadOutcome | Failure> {
+/**
+ * What was uploaded since the last look, kept from the oldest page up: a look cut short then leaves the newest videos
+ * out, which the next look reads again, and never a hole under them, which nothing would. `isEmpty` says no video of
+ * the list is kept, so there is none to meet: it starts at its first page, as one never read does.
+ */
+async function readNewestPages(orgId: string, source: SourceChannelRow, isEmpty: boolean, nowMs: number, files?: Map<string, VideoFile>): Promise<ReadOutcome | Failure> {
   const token = await tokenFor(orgId, source);
   if (typeof token !== 'string') return releaseAfter(orgId, source.id, {}, token);
-  const page = await readUploadsPage(token, source.uploads_playlist, null);
-  if (!page.ok) return releaseAfter(orgId, source.id, {}, youtubeFailure('reading the first page', page.error));
-  const keptPage = await keepVideos(orgId, source.id, token, page.value.videos);
-  if (keptPage !== true) return releaseAfter(orgId, source.id, {}, keptPage);
-  // where reading stopped deeper in the list is never moved back by the first page
-  const firstEver = source.first_page_at === null;
-  const complete = firstEver ? page.value.next === null : source.list_complete;
-  const moved = { first_page_at: new Date(nowMs).toISOString(), ...(firstEver ? { next_page_token: page.value.next, list_complete: complete } : {}) };
-  return releaseAfter(orgId, source.id, moved, { complete });
+  const newest = await newestPages(orgId, source, token, source.first_page_at === null || isEmpty ? 1 : WALK_PAGES);
+  if (isFailure(newest)) return releaseAfter(orgId, source.id, {}, newest);
+  for (const videos of newest.pages.reverse()) {
+    const keptPage = await keepVideos(orgId, source.id, token, videos, files);
+    if (keptPage !== true) return releaseAfter(orgId, source.id, {}, keptPage);
+  }
+  const first_page_at = new Date(nowMs).toISOString();
+  // where reading stopped deeper in the list is never moved back by a look that met what is kept
+  if (newest.isMet) return releaseAfter(orgId, source.id, { first_page_at }, { complete: source.list_complete });
+  const complete = newest.next === null;
+  return releaseAfter(orgId, source.id, { first_page_at, next_page_token: newest.next, list_complete: complete }, { complete });
 }
 
-async function readNextPage(orgId: string, source: SourceChannelRow): Promise<ReadOutcome | Failure> {
+/** Pages from the top of the list down to the first that holds a video already kept (`isMet`), at most `most` of them. */
+type NewestPages = { readonly pages: (readonly ListedVideo[])[]; readonly next: string | null; readonly isMet: boolean };
+
+async function newestPages(orgId: string, source: SourceChannelRow, token: string, most: number): Promise<NewestPages | Failure> {
+  const pages: (readonly ListedVideo[])[] = [];
+  let next: string | null = null;
+  do {
+    const page = await readUploadsPage(token, source.uploads_playlist, next);
+    if (!page.ok) return youtubeFailure('reading the newest uploads', page.error);
+    pages.push(page.value.videos);
+    next = page.value.next;
+    if (most === 1) break;
+    const known = await keptIds(orgId, source.id, page.value.videos.map((video) => video.videoId));
+    if (isFailure(known)) return known;
+    if (known.size > 0) return { pages, next, isMet: true };
+  } while (next !== null && pages.length < most);
+  return { pages, next, isMet: false };
+}
+
+async function readNextPage(orgId: string, source: SourceChannelRow, files?: Map<string, VideoFile>): Promise<ReadOutcome | Failure> {
   const token = await tokenFor(orgId, source);
   if (typeof token !== 'string') return releaseAfter(orgId, source.id, {}, token);
   const start = source.next_page_token;
@@ -297,7 +340,7 @@ async function readNextPage(orgId: string, source: SourceChannelRow): Promise<Re
   if (page !== null && !page.ok && !stale) return releaseAfter(orgId, source.id, {}, youtubeFailure('reading the next page', page.error));
   const found = page !== null && page.ok ? page.value : await walkToUnkept(orgId, source, token);
   if (isFailure(found)) return releaseAfter(orgId, source.id, {}, found);
-  const keptPage = await keepVideos(orgId, source.id, token, found.videos);
+  const keptPage = await keepVideos(orgId, source.id, token, found.videos, files);
   if (keptPage !== true) return releaseAfter(orgId, source.id, {}, keptPage);
   const complete = found.next === null;
   return releaseAfter(orgId, source.id, { next_page_token: found.next, list_complete: complete }, { complete });
@@ -330,12 +373,12 @@ async function keptIds(orgId: string, sourceId: string, videoIds: readonly strin
  * Keep the videos of a page that are not kept yet, each with its facts (asked of YouTube once, in one call) and the
  * run kept of it before, if any. A video YouTube no longer describes is kept as gone, never as one to work on.
  */
-async function keepVideos(orgId: string, sourceId: string, token: string, videos: readonly ListedVideo[]): Promise<true | Failure> {
+async function keepVideos(orgId: string, sourceId: string, token: string, videos: readonly ListedVideo[], files?: Map<string, VideoFile>): Promise<true | Failure> {
   const known = await keptIds(orgId, sourceId, videos.map((video) => video.videoId));
   if (isFailure(known)) return known;
   const fresh = videos.filter((video) => !known.has(video.videoId));
   if (fresh.length === 0) return true;
-  const described = await readVideoFacts(token, fresh.map((video) => video.videoId));
+  const described = await describe(token, fresh.map((video) => video.videoId), files);
   if (!described.ok) return youtubeFailure('reading the facts of new videos', described.error);
   const factsById = new Map<string, VideoFacts>(described.value.map((facts) => [facts.videoId, facts]));
   const runs = await workedBefore(orgId, fresh.map((video) => video.videoId));
@@ -345,6 +388,14 @@ async function keepVideos(orgId: string, sourceId: string, token: string, videos
   // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; every row carries this org's org_id
   const { error } = await admin.from('channel_videos').upsert(rows, { onConflict: 'source_id,video_id', ignoreDuplicates: true });
   return error ? saveFailed(error) : true;
+}
+
+/** The facts of videos, in one call. With `files`, what each one's file measures goes into that map, never into a row. */
+async function describe(token: string, videoIds: readonly string[], files?: Map<string, VideoFile>): Promise<PlatformResult<VideoFacts[]>> {
+  if (!files) return readVideoFacts(token, videoIds);
+  const described = await readVideoFacts(token, videoIds, { files: true });
+  if (described.ok) for (const video of described.value) files.set(video.videoId, video.file);
+  return described;
 }
 
 function rowOf(orgId: string, sourceId: string, video: ListedVideo, facts: VideoFacts | null, run: { id: string; at: string } | null, factsAt: string) {
@@ -377,7 +428,7 @@ async function workedBefore(orgId: string, videoIds: readonly string[]): Promise
     .order('started_at', { ascending: true })
     .limit(RUNS_READ);
   if (error) {
-    // the videos are kept unmarked; a start of one is still refused while its run is in the queue (`videoInQueue`)
+    // the videos are kept unmarked; a start of one still asks the person first while its run is in the queue (`videoInQueue`)
     console.warn(`[automation] the runs kept before the list could not be read: ${error.code ?? ''} ${error.message}`);
     return new Map();
   }
@@ -389,14 +440,15 @@ async function workedBefore(orgId: string, videoIds: readonly string[]): Promise
   return found;
 }
 
-async function tokenFor(orgId: string, source: SourceChannelRow): Promise<string | Failure> {
+/** A token of the source's own channel, or why there is none: its sign-in ended, or now names another channel. */
+export async function tokenFor(orgId: string, source: Pick<SourceChannelRow, 'account_id' | 'channel_id'>): Promise<string | Failure> {
   const account = await reachAccount(orgId, source.account_id);
   if (isFailure(account)) return account;
   return account.externalId === source.channel_id ? account.token : fail('auto.err.otherChannel');
 }
 
 /** Give the reading back with what moved, and answer `outcome`; a write that fails is logged, never hidden. */
-async function releaseAfter<T>(orgId: string, sourceId: string, moved: Record<string, unknown>, outcome: T): Promise<T> {
+export async function releaseAfter<T>(orgId: string, sourceId: string, moved: Record<string, unknown>, outcome: T): Promise<T> {
   const admin = createSupabaseAdminClient();
   const { error } = await admin.from('source_channels').update({ ...moved, reading_until: null }).eq('org_id', orgId).eq('id', sourceId);
   if (error) console.warn(`[automation] the source list's reading could not be given back: ${error.code ?? ''} ${error.message}`);

@@ -27,7 +27,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Collection, Iterator, Mapping, Protocol, TypeVar
+from typing import Callable, Collection, Iterator, Literal, Mapping, Protocol, TypeVar
 
 from .engine import is_waiting_address
 from .progress import NAME, Plan, PlanError, Stage
@@ -67,9 +67,26 @@ BEAT_SECONDS = 5.0
 GATE_SECONDS = 600.0
 """How long a stepped run waits at a gate for its workflow to ask for the stage. A workflow asks within a second of
 being woken; one that does not ask in ten minutes has stopped (it was edited, or its engine went down), and the run
-is let go, failed as `abandoned`, so the next run in line is not held behind it."""
+is let go, failed as `abandoned`, so the next run in line is not held behind it.
+
+One gate may be waited at for longer: the first of a run whose file is still coming in (`Work.stage`, `patience`).
+Its workflow is not silent, it waits for that file, so the run keeps the one turn for as long as the intake says a file
+may take (`intake.FILE_TOTAL_SECONDS`, `intake.FILE_IDLE_SECONDS`), the runs in line behind it, and then fails as
+`file-late`. Once the file is whole its workflow has this gate again to ask in.
+
+A stage whose workflow has long work of its own to do before it asks is given more than one gate (`Work.stage`,
+`gates`), and is let go in the same words once they are over."""
+RECEIVE = 'receive'
+"""The first stage of a run made from its owner's own file (`kinds/owner_file.py`), and what tells such a run from any
+other here: its workflow waits for the file before it asks for a stage at all (`Runs.note_file_wait`)."""
 Findings = Callable[[], dict[str, object]]
 """What a stage found, in numbers and plain words, for the wait it wakes; asked for only when a wait is woken."""
+UploadState = tuple[Literal['pending', 'whole'], float] | tuple[Literal['lost'], str] | None
+"""How the file a run waits for stands: `pending` with the seconds it may still take, none left at zero or under;
+`whole` with the seconds since its last byte; `lost` with the plain word for why it will not come (`handover.py`); None
+while nobody waits for a file."""
+Patience = Callable[[float | None], UploadState]
+"""Asks for that at a moment of the wall clock, or now for None (`intake.Intake.patience`)."""
 FINISHED = ('succeeded', 'failed')
 ENDED = 'ended'
 """The file a run's folder gets once its end has been said. A restart reads only the folders without it, and
@@ -149,9 +166,13 @@ class Run:
     steps: Steps | None = None
     """A stepped run's gates while it is worked; None for any other run, and for one read back after a restart."""
     resume_step: str | None = None
-    """The stage its workflow asked for last: the wait the run's end wakes. None until a stage is asked for."""
+    """The stage its workflow asked for last: the wait the run's end wakes. Before any stage is asked for, the wait for
+    its owner's file when its workflow waits there (`Runs.note_file_wait`), and otherwise None."""
     abandoned: bool = False
     """Its workflow let it go, or never asked for its next stage: nothing waits for its end."""
+    abandoned_at: float | None = None
+    """When its workflow let it go in so many words (`Runs.abandon`), by the wall clock; None when it never did. A run
+    let go while in line is judged by how its file stood then, not by how it stands when its turn comes."""
     last_try: bool = True
     """Whether the try its workflow asked for last is that stage's last: a failure of it is then the run's,
     whatever it failed for. True until a workflow says otherwise, as one older than tries never does."""
@@ -181,8 +202,8 @@ class Run:
 
     def end_call(self) -> tuple[str | None, dict[str, object]] | None:
         """Where the run's end wakes its workflow, and with what: for a stepped run, the wait of the stage it was asked
-        for last; for any other run, its one wait. None when nothing waits there: no address was given, a stepped run
-        was never asked for a stage, or its workflow let it go."""
+        for last, or the wait for its file before any; for any other run, its one wait. None when nothing waits there:
+        no address was given, a stepped run was never asked for a stage, or its workflow let it go."""
         if not self.resume_url or self.abandoned:
             return None
         if not self.stepped:
@@ -230,12 +251,15 @@ class Work:
         return folder
 
     @contextmanager
-    def stage(self, stage_id: str, findings: Findings | None = None) -> Iterator[None]:
+    def stage(self, stage_id: str, findings: Findings | None = None, *, patience: Patience | None = None,
+              gates: int = 1) -> Iterator[None]:
         """Work one stage: it is running inside the block, done after it, failed when the block raises.
 
         In a stepped run the stage first waits until its workflow asks for it, and once done it wakes that stage's
-        wait with `findings` (the run's last stage leaves that to the run's end, which carries its result)."""
-        self._wait_turn(stage_id)
+        wait with `findings` (the run's last stage leaves that to the run's end, which carries its result). With
+        `patience` it waits for as long as the file it needs may still take (`_outlast`), and otherwise for `gates`
+        times GATE_SECONDS."""
+        self._wait_turn(stage_id, patience, gates)
         self._plan.start(stage_id)
         self._tell()
         try:
@@ -290,15 +314,49 @@ class Work:
         run.abandoned = True  # the workflow let the run go, or never asked: nothing is woken
         raise Failed('abandoned')
 
-    def _wait_turn(self, stage_id: str) -> None:
-        steps = self._run.steps
-        if steps is None or steps.wait(stage_id, GATE_SECONDS):
+    def _wait_turn(self, stage_id: str, patience: Patience | None = None, gates: int = 1) -> None:
+        steps, lost = self._run.steps, None
+        if steps is None:
             return
-        # The workflow let the run go, or never asked: the run fails where it stopped, and nothing is woken.
-        self._run.abandoned = True
+        if patience is None:
+            asked = steps.wait(stage_id, GATE_SECONDS * gates)
+        else:
+            asked, lost = self._outlast(steps, stage_id, patience)
+        if asked:
+            return
+        if lost is None:
+            # The workflow let the run go, or never asked: the run fails where it stopped, and nothing is woken.
+            self._run.abandoned = True
+        # A late or lost file leaves the mark as it is: a workflow still waiting for the file is woken with the run's
+        # end, and one that let the run go first is not.
         self._plan.start(stage_id)
         self._plan.failed()
-        raise Failed('abandoned')
+        raise Failed(lost or 'abandoned')
+
+    def _outlast(self, steps: Steps, stage_id: str, patience: Patience) -> tuple[bool, str | None]:
+        """Wait at the gate of a stage that needs a file still coming in: whether the stage was asked for, and when it
+        was not, the word for a file that was late or lost. The gate is closed before a no is answered, so nobody is let through a
+        gate the run has given up on.
+
+        While the file is pending its own time is the limit; once it is whole its workflow has an ordinary gate to ask
+        in, from its last byte or from the run's turn, whichever came later; with nobody waiting for a file, an
+        ordinary gate. How the file stands is asked again at least once a gate, since stretches come in meanwhile."""
+        opened = time.monotonic()
+        while True:
+            closed = steps.closed  # read first: `Runs.abandon` notes its moment, then closes, so a closed gate has its moment
+            upload, gate = patience(self._run.abandoned_at), GATE_SECONDS
+            if upload is not None and upload[0] == 'lost':
+                steps.close()
+                return False, upload[1]
+            left = gate - (time.monotonic() - opened)
+            if upload is not None:
+                left = upload[1] if upload[0] == 'pending' else max(left, gate - upload[1])
+            # a stage asked for already is let through whatever time is left: its workflow was told it was taken
+            if steps.wait(stage_id, max(0.0, min(left, gate))):
+                return True, None
+            if closed or left <= 0:
+                steps.close()
+                return False, 'file-late' if left <= 0 and upload is not None and upload[0] == 'pending' else None
 
     def _say_done(self, stage_id: str, findings: Findings | None) -> None:
         if self._run.steps is None or self._woke is None or self._run.abandoned or stage_id == self._plan.names()[-1]:
@@ -603,6 +661,43 @@ class Runs:
                 self._note(run)
         return run, answer == ASKED
 
+    def note_file_wait(self, run_id: str, step: str, address: object) -> bool:
+        """Have the end of a run made from its owner's file wake the wait its workflow waits for the file at, named
+        `step`, until a stage is asked for: a run whose file is late says so there. Asked again, the newest address is
+        the one woken. Whether it was noted: it is not for a run this service does not know, one of another kind, one a
+        stage has been asked of (that stage's wait is the one its end wakes), or one that is over or let go."""
+        if not is_waiting_address(address):
+            raise Refused('bad-request')
+        with self._lock:
+            run = self._runs.get(run_id)
+            if run is None or run.steps is None or run.steps.closed or run.plan.names()[0] != RECEIVE:
+                return False
+            if run.resume_step not in (None, step):
+                return False
+            run.resume_step, run.resume_url = step, str(address)
+            self._note(run)
+            return True
+
+    def knows(self, run_id: str) -> bool:
+        """Whether this service holds the run in mind: one in line, at work, or ended since it last started."""
+        with self._lock:
+            return run_id in self._runs
+
+    def file_end_check(self, run_id: str) -> Callable[[], bool]:
+        """A way to ask, as often as needed, whether a run takes no more of its file: it has ended, its workflow let it
+        go, or its gates are closed. For a run not held in mind, whether its folder says it ended (`ENDED`); never so
+        for an id nobody knows, since a file may be sent before its run is.
+
+        The run is looked up here, once, and the lock let go: the answer takes no lock of the registry's, so the
+        intake may ask it under its own."""
+        if not RUN_ID.fullmatch(run_id):
+            return lambda: False
+        with self._lock:
+            run = self._runs.get(run_id)
+        if run is None:
+            return (self._home / 'runs' / run_id / ENDED).is_file
+        return lambda: run.status in FINISHED or run.abandoned or (run.steps is not None and run.steps.closed)
+
     def hand(self, run_id: str, name: str, data: bytes) -> Run:
         """Keep what a stepped run's workflow hands it while the run is worked: a clip's painted thumbnail scene
         (ADR-167), only a JPEG or a PNG by its first bytes, or what a chunk was heard as (ADR-173), only a JSON object;
@@ -629,16 +724,17 @@ class Runs:
 
     def abandon(self, run_id: str) -> Run:
         """Let a stepped run go, at its workflow's word (its workflow failed): it fails at its next gate, or at once
-        while it waits at one, and nothing is woken. A stage already at work is finished first."""
+        while it waits at one, and nothing is woken. A stage already at work is finished first. A run whose gates are
+        closed, let go before or given up on at a gate, is refused as `ended`: only the first word counts."""
         with self._lock:
             run = self._runs.get(run_id) if RUN_ID.fullmatch(run_id) else None
             if run is None:
                 raise Refused('not-found')
             if not run.stepped:
                 raise Refused('not-stepped')
-            if run.steps is None or run.status in FINISHED:
+            if run.steps is None or run.status in FINISHED or run.steps.closed:
                 raise Refused('ended')
-            run.abandoned = True
+            run.abandoned, run.abandoned_at = True, time.time()  # both before the gate closes: its waiter reads them then
             run.steps.close()
         return run
 

@@ -76,19 +76,19 @@ const HEAD: Record<Locale, readonly [string, string, string, string]> = {
 }
 
 const INTRO_EN = `<h1>Cookie Policy</h1>
-<p>Last updated: November 18, 2026</p>
+<p>Last updated: December 24, 2026</p>
 <p>This policy lists every cookie <strong>UwUMat9</strong> sets, why it is needed, and how long it lasts. We set only cookies the site and the product need in order to work. There are no advertising or tracking cookies, and none of ours is shared with anyone.</p>
 <h2>1. The cookies</h2>`
 
 const INTRO_AR = `<h1>سياسة ملفات تعريف الارتباط</h1>
-<p>آخر تحديث: 18 نوفمبر 2026</p>
+<p>آخر تحديث: 24 ديسمبر 2026</p>
 <p>تسرد هذه السياسة كل ملف تعريف ارتباط يضبطه <strong>UwUMat9</strong>، ولماذا نحتاجه، وكم يبقى. لا نضبط إلا الملفات التي يحتاجها الموقع والمنتج ليعملا. لا ملفات إعلانية ولا ملفات تتبّع، ولا نشارك أيًّا من ملفاتنا مع أحد.</p>
 <h2>١. الملفات</h2>`
 
 const REST_EN = `<h2>2. No consent banner, and why</h2>
 <p>Every cookie above is strictly necessary for something you asked for: a language, a sign-in, an organization, connecting an account to publish to, or a site that stays up. Under the EU ePrivacy rules and similar laws, cookies that are strictly necessary for a service you requested do not need consent, so the site shows no consent banner. If we ever add a cookie that is not strictly necessary, we will ask you first and update this page before it is set.</p>
 <h2>3. Other browser storage</h2>
-<p>UwUMat9 keeps nothing else in your browser: no local storage or similar storage is used to follow you.</p>
+<p>Your browser also remembers three things for you, in its local storage: whether the side menu is folded, that you have seen the page’s tour, and your last choices under “Customise”, the accounts you ticked among them. They only bring the page back as you left it, and are not used to follow you. Clearing this site’s data in your browser removes them.</p>
 <h2>4. Controlling cookies</h2>
 <p>You can delete or block cookies in your browser’s settings. Blocking the sign-in cookie means you cannot stay signed in; blocking the language cookie means pages open in English.</p>
 <h2>5. Changes and contact</h2>
@@ -97,7 +97,7 @@ const REST_EN = `<h2>2. No consent banner, and why</h2>
 const REST_AR = `<h2>٢. لا نافذة موافقة، ولماذا</h2>
 <p>كل ملف أعلاه ضروري تمامًا لشيء طلبته: لغة، أو تسجيل دخول، أو مؤسسة، أو ربط حساب للنشر عليه، أو موقع يبقى متاحًا. وبحسب قواعد الخصوصية الإلكترونية في الاتحاد الأوروبي والقوانين المشابهة، لا تحتاج الملفات الضرورية تمامًا لخدمة طلبتها إلى موافقة، لذلك لا يعرض الموقع نافذة موافقة. وإن أضفنا يومًا ملفًا غير ضروري تمامًا، فسنطلب موافقتك أولًا ونحدّث هذه الصفحة قبل ضبطه.</p>
 <h2>٣. تخزين آخر في المتصفّح</h2>
-<p>لا يحتفظ UwUMat9 بأي شيء آخر في متصفّحك: لا نستخدم التخزين المحلي ولا ما يشبهه لتتبّعك.</p>
+<p>ويتذكّر متصفّحك لك أيضًا ثلاثة أشياء في تخزينه المحلي: هل القائمة الجانبية مطويّة، وأنك شاهدت جولة الصفحة، وآخر اختياراتك في «خصّص» ومنها الحسابات التي علّمت عليها. وهي تعيد الصفحة كما تركتها فقط، ولا تُستخدم لتتبّعك. ومسح بيانات هذا الموقع من متصفّحك يزيلها.</p>
 <h2>٤. التحكّم في الملفات</h2>
 <p>تستطيع حذف ملفات تعريف الارتباط أو حجبها من إعدادات متصفّحك. وحجب ملف تسجيل الدخول يعني أنك لا تبقى مسجّل الدخول، وحجب ملف اللغة يعني أن الصفحات تُفتح بالإنجليزية.</p>
 <h2>٥. التغييرات والتواصل</h2>

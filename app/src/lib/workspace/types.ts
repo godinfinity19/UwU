@@ -5,6 +5,7 @@ import { storedEngineErrorSchema } from '@/lib/engines/error-codec';
 import { ENGINE_RUN_STATUSES } from '@/lib/engines/port';
 import { runProgressSchema } from '@/lib/progress/schema';
 import { runRequestSchema } from '@/lib/templates/content-repost/request';
+import { sampleSchema } from '@/lib/templates/content-repost/sample';
 
 /**
  * ── The workspace vocabulary ────────────────────────────────────────────────
@@ -65,6 +66,8 @@ export const workflowInstallSchema = z.object({
   lastError: z.string().nullable(),
   installedAt: iso,
   updatedAt: iso,
+  /** the video a first run can start on with no upload, when the install's config keeps one (`sample.ts`) */
+  sample: sampleSchema.optional(),
 });
 export type WorkflowInstall = z.infer<typeof workflowInstallSchema>;
 

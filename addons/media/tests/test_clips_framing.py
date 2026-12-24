@@ -1,5 +1,5 @@
-"""Where the picture is cropped: the rectangles a presenter's face gives, the refusal when there is none, and the
-steps around the face detector that can be checked without its model."""
+"""Where the picture is cropped: the rectangles a presenter's face gives, the ones a picture without a presenter gives,
+and the steps around the face detector that can be checked without its model."""
 
 import json
 import shutil
@@ -100,17 +100,83 @@ class GeometryTest(unittest.TestCase):
         self.assertIsNone(framing.largest_face([], 960, 540))
 
 
-class RefusalTest(unittest.TestCase):
-    def test_a_face_in_too_few_frames_is_no_presenter(self) -> None:
-        for found, frames in ((2, 2), (0, 0), (3, 20), (4, 20)):
+class PresenterTest(unittest.TestCase):
+    def test_a_presenter_is_a_face_in_three_frames_and_in_half_of_them(self) -> None:
+        # a hand or a painted card passes for a face now and then: on the owner's table of cards, in a quarter of the
+        # frames for 18 minutes in 100, in half of them for 2
+        for found, frames, somebody in ((2, 2, False), (0, 0, False), (3, 7, False), (9, 20, False), (10, 20, True), (3, 3, True)):
             with self.subTest(found=found, frames=frames):
-                with self.assertRaises(Failed) as refused:
-                    framing.plan_from_faces(faces(0.5, 0.35, 0.2, found), frames, 1920, 1080)
-                self.assertEqual(refused.exception.code, 'no-presenter')
+                self.assertIs(framing.has_presenter(found, frames), somebody)
 
-    def test_a_face_in_three_frames_and_a_quarter_of_them_is_enough(self) -> None:
-        self.assertEqual(framing.plan_from_faces(faces(0.5, 0.35, 0.2, 5), 20, 1920, 1080)['faces'], 5)
-        self.assertEqual(framing.plan_from_faces(faces(0.5, 0.35, 0.2, 3), 3, 1920, 1080)['faces'], 3)
+
+class SceneTest(unittest.TestCase):
+    """A picture without a presenter: the part of its width that holds what there is to see, and the crops that gives."""
+
+    def test_a_scene_is_kept_where_nearly_all_of_its_detail_is(self) -> None:
+        # a table's cards lie in columns 40 to 120 of 160: nine tenths of them are 72 columns, and a margin on each side
+        left, right = framing.busiest([0.0] * 40 + [1.0] * 80 + [0.0] * 40)
+        self.assertAlmostEqual(left, 40 / 160 - 0.03)
+        self.assertAlmostEqual(right, 112 / 160 + 0.03)
+
+    def test_a_little_detail_far_away_does_not_widen_it(self) -> None:
+        left, right = framing.busiest([1.0] + [0.0] * 79 + [1.0] * 40 + [0.0] * 40)
+        self.assertGreater(left, 0.4)
+        self.assertLess(right, 0.8)
+
+    def test_a_picture_with_nothing_to_see_in_it_is_kept_whole(self) -> None:
+        self.assertEqual(framing.busiest([0.0] * 160), (0.0, 1.0))
+
+    def test_detail_at_an_edge_keeps_the_edge(self) -> None:
+        self.assertEqual(framing.busiest([1.0] * 10 + [0.0] * 150)[0], 0.0)
+        self.assertEqual(framing.busiest([0.0] * 159 + [1.0])[1], 1.0)
+
+    def test_a_scene_wider_than_a_clip_is_a_panel_of_its_width_over_the_clips_own_crop(self) -> None:
+        shape = framing.plan_from_scene((0.25, 0.75), 20, 2, 1280, 720)
+        self.assertEqual((shape['mode'], shape['frames'], shape['faces']), ('scene', 20, 2))
+        self.assertEqual((shape['panel'], shape['follow']), ([320, 0, 640, 720], [438, 0, 404, 720]))
+
+    def test_a_scene_no_wider_than_a_clip_fills_it(self) -> None:
+        shape = framing.plan_from_scene((0.4, 0.55), 20, 0, 1280, 720)
+        self.assertNotIn('panel', shape)
+        self.assertEqual(shape['follow'], [406, 0, 404, 720])
+
+    def test_a_vertical_picture_is_the_clip_whatever_it_shows(self) -> None:
+        shape = framing.plan_from_scene((0.0, 1.0), 20, 0, 1080, 1920)
+        self.assertNotIn('panel', shape)
+        self.assertEqual(shape['follow'], [0, 0, 1080, 1920])
+
+
+@unittest.skipUnless(HAS_FFMPEG and cv2 is not None, 'ffmpeg or OpenCV is not installed here')
+class SceneInAVideoTest(unittest.TestCase):
+    """The same, read from real frames, with a detector that finds nobody."""
+
+    def framed(self, folder: Path, picture: str) -> dict:
+        source = card(folder, picture)
+        with mock.patch.object(framing, 'load_opencv', lambda model: cv2), mock.patch.object(framing, '_detect', lambda *_: []):
+            return framing.plan(source, 0.0, 3.0, 1280, 720, folder)
+
+    def test_a_table_beside_the_middle_is_framed_where_it_lies(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            shape = self.framed(Path(folder), 'color=c=gray:size=1280x720:rate=30[g];testsrc2=size=480x360:rate=30[t];[g][t]overlay=700:180')
+            x, _y, width, height = shape['panel']
+            self.assertEqual((shape['mode'], height), ('scene', 720))
+            self.assertLess(x, 740, 'the whole of it is in the picture')
+            self.assertGreater(x + width, 1140)
+            self.assertGreater(x, 600, 'and the empty side is not')
+            kept = json.loads((Path(folder) / framing.FACES_FILE).read_text(encoding='utf-8'))
+            self.assertEqual((kept['faces'], len(kept['scene'])), ([], 2), 'what was seen is kept, so a wrong crop can be traced')
+            self.assertFalse((Path(folder) / framing.PROXY_FOLDER).exists())
+
+    def test_a_plain_picture_is_shown_whole(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(self.framed(Path(folder), 'color=c=gray:size=1280x720:rate=30')['panel'], [0, 0, 1280, 720])
+
+    def test_a_stretch_without_a_frame_is_no_picture(self) -> None:
+        # an ffmpeg that finds none may still say it succeeded
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(framing, 'extract_proxies', lambda *_, **__: []):
+            with self.assertRaises(Failed) as refused:
+                self.framed(Path(folder), 'color=c=gray:size=1280x720:rate=30')
+        self.assertEqual(refused.exception.code, 'no-picture')
 
 
 class DetectorTest(unittest.TestCase):
@@ -118,7 +184,7 @@ class DetectorTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(framing, 'run') as decode:
             missing = Path(folder) / 'none.onnx'
             with self.assertRaises(Failed) as refused:
-                framing.find_faces(Path(folder) / 'section.mp4', 0.0, 10.0, Path(folder), model=missing)
+                framing.look(Path(folder) / 'section.mp4', 0.0, 10.0, Path(folder), model=missing)
             self.assertEqual(refused.exception.code, 'no-face-model')
             decode.assert_not_called()
             with self.assertRaises(Failed) as refused:
@@ -160,7 +226,7 @@ class DetectorTest(unittest.TestCase):
             source, model = card(Path(folder)), Path(folder) / 'model.onnx'
             model.write_bytes(b'not a model')
             with self.assertRaises(Failed) as refused:
-                framing.find_faces(source, 0.5, 2.5, Path(folder), model=model, log=Path(folder) / 'tools.log')
+                framing.look(source, 0.5, 2.5, Path(folder), model=model, log=Path(folder) / 'tools.log')
             self.assertEqual(refused.exception.code, 'no-face-model')
             self.assertFalse((Path(folder) / framing.PROXY_FOLDER).exists())
 
@@ -178,12 +244,10 @@ class ProxyTest(unittest.TestCase):
 
 @unittest.skipUnless(HAS_FFMPEG and cv2 is not None and HAS_MODEL, 'needs ffmpeg, OpenCV and the face model')
 class RealDetectorTest(unittest.TestCase):
-    def test_a_picture_without_a_face_has_no_presenter_and_what_was_looked_for_is_kept(self) -> None:
+    def test_a_picture_without_a_face_is_framed_as_a_scene_and_what_was_looked_for_is_kept(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             source = card(Path(folder), 'color=c=gray:size=1920x1080:rate=30')
-            with self.assertRaises(Failed) as refused:
-                framing.plan(source, 0.0, 3.0, 1920, 1080, Path(folder))
-            self.assertEqual(refused.exception.code, 'no-presenter')
+            self.assertEqual(framing.plan(source, 0.0, 3.0, 1920, 1080, Path(folder))['mode'], 'scene')
             kept = json.loads((Path(folder) / framing.FACES_FILE).read_text(encoding='utf-8'))
             self.assertEqual((kept['faces'], kept['range']), ([], [0.0, 3.0]))
             self.assertGreaterEqual(kept['frames'], 5)

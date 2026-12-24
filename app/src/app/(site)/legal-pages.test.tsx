@@ -1,12 +1,19 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+
 import type { ReactElement } from 'react'
 import { describe, expect, it } from 'vitest'
 
 import { GOOGLE_SIGN_IN_COOKIE } from '@/lib/auth/google-sign-in'
+import { DELETE_AFTER_MS } from '@/lib/automation/kept-facts'
+import { factsOf } from '@/lib/automation/sources'
 import { EDITOR_PROVIDERS, type EditorProvider } from '@/lib/editor/port'
 import { LOCALE_COOKIE } from '@/lib/i18n'
 import { ORG_COOKIE } from '@/lib/org/active'
 import { CHANNELS } from '@/lib/publishing/channels'
 import type { Delivery } from '@/lib/publishing/channels/types'
+import { FORGET_AFTER_MS } from '@/lib/publishing/freshness'
+import { IDENTITY_EVERY_MS } from '@/lib/publishing/identity'
 import { META_PICK_COOKIE, META_STATE_COOKIE } from '@/lib/publishing/meta-flow'
 import {
   defaultFacebook,
@@ -35,7 +42,8 @@ import TermsPage from './terms/page'
  * policy. A platform built, a revoke written or a cookie added without its words fails here, before a deploy can make
  * a page untrue. The same holds for the writer (ADR-137, ADR-138): whoever hears a clip in the editor's seat is named
  * where the policy says what the writer sends, and where it says what leaves an engine (`ME-187`). That the clip is
- * all that is sent is held at the action that sends it (`workflows/editor-actions.test.ts`).
+ * all that is sent is held at the action that sends it (`workflows/editor-actions.test.ts`). And for what YouTube
+ * tells us: every fact kept of a channel's videos has its words, and the days the policy names are the code's own.
  */
 
 type Prose = { readonly en: string; readonly ar: string }
@@ -135,6 +143,80 @@ describe('the privacy policy', () => {
       }
       expect(PRIVACY[version], version).toContain('href="mailto:Support@UwUMat9.com"')
     }
+  })
+})
+
+describe('what YouTube tells us, on the privacy policy', () => {
+  const DAY = 24 * 60 * 60_000
+  /** The item on the videos of a connected channel, and the one on a channel whose access stopped. */
+  const VIDEOS_SAID: Record<Version, RegExp> = {
+    en: /<li><strong>Your channel's videos:<\/strong>([\s\S]*?)<\/li>/,
+    ar: /<li><strong>فيديوهات قناتك:<\/strong>([\s\S]*?)<\/li>/,
+  }
+  const FALLEN_SAID: Record<Version, RegExp> = {
+    en: /<li>(If our access to a YouTube channel stops working[\s\S]*?)<\/li>/,
+    ar: /<li>(إذا توقّف وصولنا إلى قناة YouTube[\s\S]*?)<\/li>/,
+  }
+  /** The words that name each fact kept of a video; what decides whether clips can be made from it is said as one. */
+  const FACT_SAID: Record<string, Prose> = {
+    title: { en: 'title', ar: 'وعنوانه' },
+    seconds: { en: 'length', ar: 'ومدّته' },
+    published_at: { en: 'publication time', ar: 'ووقت نشره' },
+    privacy: { en: 'who may watch them', ar: 'ومن يمكنه مشاهدته' },
+    eligibility: { en: 'whether clips can be made from them', ar: 'وهل يمكن أن تُصنع منه مقاطع' },
+    upload_status: { en: 'whether clips can be made from them', ar: 'وهل يمكن أن تُصنع منه مقاطع' },
+    live: { en: 'whether clips can be made from them', ar: 'وهل يمكن أن تُصنع منه مقاطع' },
+  }
+  /** Ours, not YouTube's: the list's order, which is the publication time and the id, and when the facts were read. */
+  const OURS = ['list_key', 'facts_at']
+
+  it('names every fact kept of a channel’s videos, and the thirty days the code keeps them under', () => {
+    const kept = Object.keys(
+      factsOf('v1aaaaaaaaa', { videoId: 'v1aaaaaaaaa', title: 'A talk', publishedAt: '2026-11-27T10:00:00.000Z', seconds: 1200, privacy: 'public', uploadStatus: 'processed', live: 'none' }, '2026-12-23T10:00:00.000Z'),
+    ).filter((column) => !OURS.includes(column))
+    expect(sorted(kept)).toEqual(sorted(Object.keys(FACT_SAID)))
+    expect(DELETE_AFTER_MS).toBeLessThan(30 * DAY)
+    for (const version of VERSIONS) {
+      const item = PRIVACY[version].match(VIDEOS_SAID[version])?.[1] ?? ''
+      expect(kept.filter((column) => !item.includes(FACT_SAID[column]?.[version] ?? 'no words for it')), version).toEqual([])
+      expect(item, version).toContain({ en: 'within 30 days', ar: 'خلال 30 يومًا' }[version])
+      const account = PRIVACY[version].match(KEPT_FOR_PUBLISHING[version])?.[1] ?? ''
+      expect(account, version).toContain({ en: 'are kept with the run for up to 30 days', ar: 'مع التشغيلة مدة لا تزيد على 30 يومًا' }[version])
+    }
+  })
+
+  it('says when a channel whose access stopped is read, found and deleted, in the days the code takes', () => {
+    const [read, forget] = [IDENTITY_EVERY_MS / DAY, FORGET_AFTER_MS / DAY]
+    // the policy writes this one as a word
+    expect(forget).toBe(10)
+    const days: Record<Version, readonly string[]> = {
+      en: ['ten days after we find', `at least every ${read} days`, `within ${read + forget} days`],
+      ar: ['بعد عشرة أيام من اكتشافنا', `كل ${read} يومًا`, `خلال ${read + forget} يومًا`],
+    }
+    for (const version of VERSIONS) {
+      const item = PRIVACY[version].match(FALLEN_SAID[version])?.[1] ?? ''
+      expect(days[version].filter((words) => !item.includes(words)), version).toEqual([])
+    }
+  })
+})
+
+describe('a clip’s draft', () => {
+  it('is said to go when it is set aside, and to stay with its publication alone once published, as `settleDraft` leaves it', () => {
+    expect(PRIVACY.en).toContain('When you set a draft aside, we delete its words and options. When you publish it, it is kept with that publication.</li>')
+    expect(PRIVACY.ar).toContain('وحين تستبعد مسودة نحذف كلماتها وخياراتها. وحين تنشرها تُحفظ مع ذلك المنشور.</li>')
+  })
+})
+
+describe('the visitor’s country', () => {
+  it('is read by the one page the privacy policy says uses it, and by nothing that could keep it', () => {
+    const src = path.resolve(__dirname, '../..')
+    const readers = readdirSync(src, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+      .filter((file) => /cf-ipcountry/i.test(readFileSync(path.join(src, file), 'utf8')))
+      .map((file) => file.replaceAll('\\', '/'))
+    expect(readers).toEqual(['app/(dashboard)/workflows/long-to-shorts/page.tsx'])
+    expect(PRIVACY.en).toContain('<strong>Your country:</strong>')
+    expect(PRIVACY.ar).toContain('<strong>بلدك:</strong>')
   })
 })
 

@@ -117,20 +117,21 @@ describe('refreshIdentities', () => {
     expect(write?.filters).toEqual(expect.arrayContaining([['org_id', 'eq', ORG], ['id', 'eq', accountId(1)]]));
   });
 
-  it('reads only what is due: 15 days for a channel with a picture, a day for one without, never one touched in the last ten minutes', async () => {
+  it('reads only what is due: a day before the 15 the policy promises for a channel with a picture, a day for one without, never one touched in the last ten minutes', async () => {
     state.db.tables.publishing_accounts = [
-      channelRow(1, { picture_url: PICTURE, identity_at: ago(14 * DAY) }),
+      channelRow(1, { picture_url: PICTURE, identity_at: ago(13 * DAY) }),
       channelRow(2, { picture_url: PICTURE, identity_at: ago(16 * DAY) }),
+      channelRow(6, { picture_url: PICTURE, identity_at: ago(14 * DAY + 60_000) }),
       channelRow(3, { identity_at: ago(12 * 60 * 60_000) }),
       channelRow(4, { identity_at: ago(2 * DAY), updated_at: ago(5 * 60_000) }),
       channelRow(5, { identity_at: ago(2 * DAY) }),
     ];
-    const tokens = youtube({ [`token-${accountId(2)}`]: ok(2), [`token-${accountId(5)}`]: ok(5) });
+    const tokens = youtube({ [`token-${accountId(2)}`]: ok(2), [`token-${accountId(5)}`]: ok(5), [`token-${accountId(6)}`]: ok(6) });
 
-    expect(await refreshIdentities({ now: NOW })).toBe(2);
+    expect(await refreshIdentities({ now: NOW })).toBe(3);
 
     // the longest unread first
-    expect(tokens).toEqual([`token-${accountId(2)}`, `token-${accountId(5)}`]);
+    expect(tokens).toEqual([`token-${accountId(2)}`, `token-${accountId(6)}`, `token-${accountId(5)}`]);
   });
 
   it('asks about connected YouTube channels only, in every organisation, each within its own', async () => {

@@ -1,13 +1,12 @@
 import type { ActionResult, Failure } from '@/lib/action-result';
-import type { Translator } from '@/lib/i18n';
+import type { MessageKey, Translator } from '@/lib/i18n';
 import { holdsClip } from '@/lib/publishing/reclaim';
 import { keepProgress, STAGE_STATES, type ProgressReport, type RunProgress, type Stage, type StageState } from '@/lib/progress/model';
 import { stageName } from '@/lib/progress/words';
 import type { TemplateId } from '@/lib/templates/catalog';
 import { failureOf, PLAIN_WORDS } from '@/lib/templates/content-repost/plain-words';
-import type { ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { CLIPS_STAGES, isClipsProgress } from '@/lib/templates/content-repost/stages';
-import type { RunFormat, StoryStyle } from '@/lib/templates/content-repost/stories';
+import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { isolate } from '@/lib/text';
 import type { RunStatus, WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
 import type { PublicationStatus } from '@/types/db';
@@ -39,23 +38,6 @@ export type ClipsAnswer = ActionResult<ClipsRunView>;
 
 export type Clip = ClipsRunView['clips'][number];
 export type DroppedClip = ClipsRunView['dropped'][number];
-
-/**
- * What a start sends (`startClips`, through `ClipsSource.start`): the link as pasted, which the server reads
- * again; the picture and the count; each account the clips are meant for, once; and the channel the video is on,
- * which YouTube is asked about (ADR-173), or, on the link path, the person's word that the video is theirs to
- * reuse, which only a true can carry. A stories run (StoryX) also names its format and style.
- */
-export type StartRequest = {
-  readonly link: string;
-  readonly quality: ClipsQuality;
-  readonly count: number;
-  /** how long a clips run's clips last at least, when it is not the service's own (`options.ts`) */
-  readonly seconds?: number;
-  readonly destinations: string[];
-  readonly format?: 'stories';
-  readonly style?: StoryStyle;
-} & ({ readonly channel: string } | { readonly rights: true });
 
 /** A run that has ended says nothing new: reading it again would show the same clips. */
 export function isEnded(status: string): boolean {
@@ -102,7 +84,7 @@ export function clipsInstallOf(installs: readonly WorkflowInstall[], connectionI
   return installs.find((i) => i.connectionId === connectionId && i.templateId === CLIPS_TEMPLATE && i.status !== 'removed') ?? null;
 }
 
-/** An install clips can be made through: an active one, as `startClips` asks. Any other is set up again first. */
+/** An install clips can be made through: an active one, as `startFromVideo` asks. Any other is set up again first. */
 export function isSetUp(install: WorkflowInstall | null): install is WorkflowInstall {
   return install?.status === 'active';
 }
@@ -354,6 +336,55 @@ export function runSteps(status: WorkflowRun['status'], progress: RunProgress | 
   return CLIPS_STAGES.map((id, i) => ({ id, state: at < 0 || i > at ? 'pending' : i < at ? 'done' : 'failed' }));
 }
 
+/* ── a run that waits for its video's file ──────────────────────────────── */
+
+/**
+ * Whether a run may still need its video's file, from what the page holds of it: one that waits or works, was asked
+ * for on a file or on an owner's video (`owner` beside `file`: the older window kept no file), and whose server holds
+ * it neither already (`ready`) nor since (`fileWhole`). One that works, only while its first stage, receiving the file,
+ * has not begun. A waiting run is not told apart by its stages alone.
+ */
+export function mayNeedFile(run: WorkflowRun): boolean {
+  if (run.status !== 'queued' && run.status !== 'running') return false;
+  const request = run.request;
+  if (!request || !(request.file || request.owner) || request.ready === true || request.fromGoogle === true || request.fileWhole === true) return false;
+  return run.status === 'queued' || isBeforeItsFile(run);
+}
+
+/** Whether a run at work has yet to be let at its file. */
+function isBeforeItsFile(run: WorkflowRun): boolean {
+  const first = run.progress?.stages[0];
+  return first?.id === 'receive' && first.state === 'pending';
+}
+
+/**
+ * The word for how a run stands, wherever its status is printed. While a run waits or works, this tab's upload says
+ * more than the run does: a file on its way is uploading, and once it is in the run is never said to wait for it.
+ */
+export function statusKey(run: WorkflowRun, upload?: 'sending' | 'stopped' | 'done'): MessageKey {
+  if (run.status !== 'queued' && run.status !== 'running') return `runs.status.${run.status}`;
+  if (upload === 'sending') return 'runs.status.uploading';
+  if (upload === 'done') return `runs.status.${run.status}`;
+  if (run.status !== 'running') return `runs.status.${run.status}`;
+  if (run.request?.fromGoogle && isBeforeItsFile(run)) return 'runs.status.fromGoogle';
+  return mayNeedFile(run) ? 'runs.status.waitingFile' : 'runs.status.running';
+}
+
+/** Whether a run works on nothing yet because its file is not in, as its status says. */
+export function waitsForFile(run: Parameters<typeof statusKey>[0], upload?: Parameters<typeof statusKey>[1]): boolean {
+  const key = statusKey(run, upload);
+  return key === 'runs.status.uploading' || key === 'runs.status.waitingFile';
+}
+
+/**
+ * Whether nothing can be made of a run yet because its file is not in: it is on its way from this tab, or the run may
+ * still need it. Wider than `waitsForFile`, which is about the run's own line, where one that waits its turn says that:
+ * a count of what is at work takes neither.
+ */
+export function lacksItsFile(run: WorkflowRun, upload?: 'sending' | 'stopped' | 'done'): boolean {
+  return upload !== 'done' && (upload === 'sending' || mayNeedFile(run));
+}
+
 /* ── where the browser finds a finished clip ────────────────────────────── */
 
 /** The numbers the clips route serves (`clip-1` to `clip-9`). */
@@ -392,7 +423,7 @@ export function clipFiles(runId: string, n: number, version: string | null = nul
 
 /**
  * The accounts ticked when a clip's publish window opens: the ones the run's clips were meant for (chosen in
- * the setup window, ADR-114 #9) among the accounts that can take this clip; every account that can, for a run
+ * the run's choices, ADR-114 #9) among the accounts that can take this clip; every account that can, for a run
  * that named none. Ticked is only a start: the person publishes, and unticks what they do not want.
  */
 export function tickedAtOpen(usable: readonly string[], meant: readonly string[]): string[] {

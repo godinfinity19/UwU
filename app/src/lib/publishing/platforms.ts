@@ -3,7 +3,7 @@ import type { BuildState } from '@/lib/engines/registry';
 /**
  * ── The social platforms clips are published to: built or soon ─────────────
  *
- * The Publishing page and the setup window's publishing step draw one tile per
+ * The Publishing page and the Customise window's publishing part draw one tile per
  * platform here (ADR-113, ADR-114), and a "Soon" badge asks this file, never a
  * page (ADR-058). Every platform the product means to publish to is listed, by
  * the owner's word of 2026-11-16: the built ones work, and the others are

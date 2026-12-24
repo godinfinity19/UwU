@@ -2,7 +2,11 @@
 
     GET  /healthz                        is the service up (no key: it says nothing but that)
     POST /v1/runs                        start a run; the same run id again answers the run already known, and another
-                                         id under a start key that already began a run is refused (ADR-202)
+                                         id under a start key that already began a run is refused (ADR-202). One whose
+                                         input names a ready sample (`ready`, a video's id) has it as its whole file at
+                                         once, and one this server does not keep is answered 410 {"error":"no-sample"}.
+                                         One whose input says its file comes from Google (`export`) has it fetched
+                                         (`handover.py`)
     GET  /v1/runs/<id>                   where a run is, asked about by its id or by the key it was started under
     POST /v1/runs/<id>/steps/<stage>     a stepped run's next stage, and the wait its end wakes (ADR-163)
     POST /v1/runs/<id>/abandon           let a stepped run go: its workflow failed
@@ -15,7 +19,9 @@
                                          a chunk was heard as, `heard-<n>`, a JSON object (ADR-173)
     POST /v1/intake/<id>?offset=&total=  one stretch of a run's owner file, the body the bytes themselves (ADR-173)
     GET  /v1/intake/<id>                 how much of it has come in: where an upload that was cut goes on
-    POST /v1/intake/<id>/wait            the wait its workflow waits at, woken once the file is whole
+    POST /v1/intake/<id>/wait            the wait its workflow waits at, woken once the file is whole, or with the run's
+                                         end when the run ends before that; a run that is over takes neither this nor a
+                                         stretch: both are answered 409 {"error":"ended"}, and nothing of them is kept
 
 What this service answers is JSON, but for the files of the two GET addresses before the last, and a body is read
 only up to its limit: a file handed up to HANDED_MAX_BYTES, any other body up to MAX_BODY_BYTES. Without the shared key, every GET
@@ -43,8 +49,9 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import parse_qs, urlsplit
 
-from .engine import KEY_HEADER
-from .intake import STRETCH_MAX_BYTES, Intake
+from .engine import KEY_HEADER, is_waiting_address
+from .handover import Handovers, export_of
+from .intake import STEP, STRETCH_MAX_BYTES, Intake, out_of_time
 from .runs import HANDED_MAX_BYTES, Refused, Runs
 
 MAX_BODY_BYTES = 64 * 1024
@@ -65,16 +72,18 @@ CHUNK_BYTES = 1024 * 1024
 REFUSALS = {
     'bad-request': 400, 'unknown-kind': 400, 'unknown-step': 400, 'not-found': 404,
     'not-stepped': 409, 'out-of-order': 409, 'ended': 409, 'busy': 503, 'unavailable': 503,
-    'conflict': 409, 'cut-short': 400, 'no-room': 507, 'already-started': 409,
+    'conflict': 409, 'cut-short': 400, 'no-room': 507, 'already-started': 409, 'no-sample': 410,
 }
 
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address: tuple[str, int], key: str, runs: Runs, *, intake: Intake | None = None) -> None:
+    def __init__(self, address: tuple[str, int], key: str, runs: Runs, *, intake: Intake | None = None,
+                 handovers: Handovers | None = None) -> None:
         super().__init__(address, Handler)
         self.key, self.runs, self.intake = key, runs, intake
+        self.handovers = handovers or (Handovers(intake) if intake is not None else None)
         self._places = threading.BoundedSemaphore(MAX_CONNECTIONS)
 
     def process_request(self, request: object, client_address: object) -> None:
@@ -258,7 +267,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _stretch(self, run_id: str, query: str) -> None:
         """Take one stretch of a run's owner file (`Intake.receive`): its place and the file's size in the query, said
-        once each as whole numbers, and its bytes read from the request as they come, never held whole."""
+        once each as whole numbers, and its bytes read from the request as they come, never held whole. The run is
+        looked up once, before the first byte; whether it has ended is asked of it again once the last one is in."""
         asked = parse_qs(query, keep_blank_values=True)
         offset, total = asked.get('offset', []), asked.get('total', [])
         length = self.headers.get('content-length', '')
@@ -273,22 +283,67 @@ class Handler(BaseHTTPRequestHandler):
             self._answer(400, {'error': 'bad-request'})
             return
         assert self.server.intake is not None
+        ended = self.server.runs.file_end_check(run_id)
         try:
-            received = self.server.intake.receive(run_id, int(offset[0]), int(total[0]), self.rfile.read, int(length))
+            received = self.server.intake.receive(run_id, int(offset[0]), int(total[0]), self.rfile.read, int(length), ended=ended)
         except Refused as refusal:
             self._answer(REFUSALS.get(refusal.code, 400), {'error': refusal.code})
             return
         self._answer(200, received.answer())
 
     def _wait_for_file(self, run_id: str, body: object) -> tuple[int, dict[str, object]]:
+        """Have the whole file wake the workflow at its wait (`Intake.wait`), and the run's own end too, should the run
+        end before the file is whole (`Runs.note_file_wait`).
+
+        A run that is over, or known here with its file out of time, is refused as `ended` with nothing kept: nothing
+        would wake that wait, or only a run that has given up on the file. An id nobody knows waits as it always did."""
         assert self.server.intake is not None
-        asked = body if isinstance(body, dict) else {}
-        received = self.server.intake.wait(run_id, asked.get('resumeUrl'))
+        intake, runs = self.server.intake, self.server.runs
+        address = body.get('resumeUrl') if isinstance(body, dict) else None
+        ended = runs.file_end_check(run_id)
+        if is_waiting_address(address) and (ended() or (runs.knows(run_id) and out_of_time(intake.patience(run_id)))):
+            raise Refused('ended')
+        received = intake.wait(run_id, address)  # it refuses an address that is not the engine's
+        if not runs.note_file_wait(run_id, STEP, address) and ended():
+            # The run ended while its wait was being kept, as one that fails at its start does while its workflow asks:
+            # its end no longer looks there. What was kept for the wait alone goes; a file with bytes goes with its run.
+            if received is None:
+                intake.let_go(run_id)
+            raise Refused('ended')
         return 200, {'runId': run_id, 'waiting': True, **(received.answer() if received else {})}
 
     def _start(self, body: object) -> tuple[int, dict[str, object]]:
-        run, new = self.server.runs.accept(body)
+        export = export_of(body.get('input') if isinstance(body, dict) else None)
+        if export is not None and self.server.handovers is None:
+            raise Refused('bad-request')
+        linked = self._link_ready(body)
+        try:
+            run, new = self.server.runs.accept(body)
+        except Exception:
+            if linked is not None and self.server.intake is not None and not self.server.runs.knows(linked):
+                self.server.intake.let_go(linked)  # unless the same start, sent twice, was taken meanwhile
+            raise
+        if new and export is not None and self.server.handovers is not None:
+            self.server.handovers.begin(run.id, export, self.server.runs.file_end_check(run.id))
         return 202 if new else 200, {'runId': run.id, 'status': run.status, 'stages': run.plan.names()}
+
+    def _link_ready(self, body: object) -> str | None:
+        """Give a run about to start the ready sample its input names (`Intake.take_ready`), before the run is taken: a
+        sample that is not here then refuses the start, and a run taken finds its file whole. The run's id when it was
+        given now; None when none is named, when the run is known already, and when it has a whole file of its own.
+
+        No lock of the registry's is held here: the intake asks it about runs under its own (`Intake.receive`)."""
+        asked = body if isinstance(body, dict) else {}
+        about, given = asked.get('run'), asked.get('input')
+        ready = given.get('ready') if isinstance(about, dict) and isinstance(given, dict) else None
+        if ready is None:
+            return None
+        run_id, intake = about.get('id'), self.server.intake
+        if isinstance(run_id, str) and self.server.runs.knows(run_id):
+            return None
+        if intake is None or not isinstance(run_id, str):
+            raise Refused('bad-request')
+        return run_id if intake.take_ready(run_id, ready) else None
 
     def _step(self, run_id: str, step: str, body: object) -> tuple[int, dict[str, object]]:
         asked = body if isinstance(body, dict) else {}

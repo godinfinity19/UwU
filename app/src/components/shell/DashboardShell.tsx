@@ -16,6 +16,7 @@ import { MobileNav } from '@/components/shell/MobileNav';
 import { Overlays } from '@/components/shell/Overlays';
 import { Sidebar } from '@/components/shell/Sidebar';
 import { Topbar } from '@/components/shell/Topbar';
+import { UploadProvider, type UploadsInitial } from '@/app/(dashboard)/workflows/upload/upload-provider';
 
 /**
  * The dashboard shell — the client half of the layout.
@@ -42,6 +43,7 @@ export function DashboardShell({
   role,
   platformAdmin = false,
   live = false,
+  uploadsInitial,
   children,
 }: {
   data: WorkspaceData;
@@ -60,6 +62,8 @@ export function DashboardShell({
   platformAdmin?: boolean;
   /** keep the page live (ADR-091): only a signed-in person's real dashboard, never a design preview */
   live?: boolean;
+  /** the design preview's uploads, drawn with no network; a real dashboard passes none */
+  uploadsInitial?: UploadsInitial;
   children: React.ReactNode;
 }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -68,36 +72,39 @@ export function DashboardShell({
   return (
     <WorkspaceProvider data={data} dropped={dropped} incomplete={incomplete} loadedAt={loadedAt}>
       <RoleProvider role={role}>
-        {/* one curve for every animation in the tree, set once */}
-        <MotionConfig transition={{ ease: EASE, duration: 0.24 }} reducedMotion="user">
-          <ScrollProgress />
-          {live ? <LiveUpdates orgId={activeOrg.id} loadedAt={loadedAt} /> : null}
+        {/* above the pages, so an upload goes on when its window closes or the person moves to another page */}
+        <UploadProvider initial={uploadsInitial} scope={activeOrg.id}>
+          {/* one curve for every animation in the tree, set once */}
+          <MotionConfig transition={{ ease: EASE, duration: 0.24 }} reducedMotion="user">
+            <ScrollProgress />
+            {live ? <LiveUpdates orgId={activeOrg.id} loadedAt={loadedAt} /> : null}
 
-          <a
-            href="#main"
-            className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:z-[95] focus:rounded-in focus:bg-ink-900 focus:px-4 focus:py-2 focus:text-body focus:text-white focus:start-4"
-          >
-            {t('a11y.skip')}
-          </a>
+            <a
+              href="#main"
+              className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:z-[95] focus:rounded-in focus:bg-ink-900 focus:px-4 focus:py-2 focus:text-body focus:text-white focus:start-4"
+            >
+              {t('a11y.skip')}
+            </a>
 
-          {/* the window's whole width (the owner's word of 2026-11-18): the rail stands at the window's edge and the
-              bar spans what is left. A page's own column stops at `max-w-content`, so on a very wide screen its
-              lines stay readable and the sky shows beside it, never beside the rail */}
-          <div className="flex min-h-dvh">
-            <Sidebar userName={userName} email={email} handle={handle} avatarUrl={avatarUrl} role={role} platformAdmin={platformAdmin} />
+            {/* the window's whole width (the owner's word of 2026-11-18): the rail stands at the window's edge and the
+                bar spans what is left. A page's own column stops at `max-w-content`, so on a very wide screen its
+                lines stay readable and the sky shows beside it, never beside the rail */}
+            <div className="flex min-h-dvh">
+              <Sidebar userName={userName} email={email} handle={handle} avatarUrl={avatarUrl} role={role} platformAdmin={platformAdmin} />
 
-            <div className="flex min-w-0 flex-1 flex-col">
-              <Topbar onOpenPalette={() => setPaletteOpen(true)} activeOrg={activeOrg} orgs={orgs} platformAdmin={platformAdmin} />
-              <main id="main" className="mx-auto flex w-full max-w-content flex-1 flex-col gap-5 px-4 pb-24 pt-4 lg:px-8 lg:pb-16 lg:pt-6">
-                {children}
-              </main>
-              <MobileNav />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <Topbar onOpenPalette={() => setPaletteOpen(true)} activeOrg={activeOrg} orgs={orgs} platformAdmin={platformAdmin} />
+                <main id="main" className="mx-auto flex w-full max-w-content flex-1 flex-col gap-5 px-4 pb-24 pt-4 lg:px-8 lg:pb-16 lg:pt-6">
+                  {children}
+                </main>
+                <MobileNav />
+              </div>
             </div>
-          </div>
 
-          <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-          <Overlays role={role} />
-        </MotionConfig>
+            <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+            <Overlays role={role} />
+          </MotionConfig>
+        </UploadProvider>
       </RoleProvider>
     </WorkspaceProvider>
   );

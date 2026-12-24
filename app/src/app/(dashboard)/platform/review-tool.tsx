@@ -1,9 +1,10 @@
 'use client'
 
-import { useActionState, useEffect, useId, useRef, type JSX } from 'react'
+import { useActionState, useEffect, useRef, type JSX } from 'react'
 
 import { RevealBlock } from '@/components/motion/Reveal'
 import { Card } from '@/components/ui/Card'
+import { useSteadyId } from '@/lib/steady-id'
 
 import { endReviewAction, type PlatformAnswer, type PlatformState } from './actions'
 import { orUnanswered, type Unanswered } from './platform-requests'
@@ -46,7 +47,7 @@ export function ReviewTool({ words, reviews }: { words: ReviewWords; reviews: Re
 
 function ReviewRow({ review, words }: { review: ReviewView; words: ReviewWords }): JSX.Element {
   const [state, send] = useActionState<PlatformState | Unanswered, FormData>(endReviewOf, null)
-  const headingId = useId()
+  const headingId = useSteadyId()
   const heading = useRef<HTMLHeadingElement>(null)
   const submit = useRef<HTMLButtonElement>(null)
   const answer: PlatformAnswer | null = state && 'kind' in state ? { ok: false, text: words.unanswered } : state

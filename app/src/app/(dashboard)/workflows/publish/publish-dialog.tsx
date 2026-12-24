@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { ok, type ActionResult } from '@/lib/action-result';
 import { withTranslation, withWords } from '@/lib/editor/apply';
@@ -14,6 +14,7 @@ import { COVERS_PER_REQUEST_MAX } from '@/lib/publishing/options/limits';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { SocialPlatformId } from '@/lib/publishing/platforms';
 import type { Publication } from '@/lib/publishing/publications';
+import { useSteadyId } from '@/lib/steady-id';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { Button } from '@/components/ui/Button';
 import { HoldButton } from '@/components/ui/HoldButton';
@@ -143,8 +144,8 @@ export function PublishDialog({
   const { locale } = usePrefs();
   const { toast } = useWorkspace();
   const { publishing, editor } = useClipsSource();
-  const panelId = useId();
-  const holdHintId = useId();
+  const panelId = useSteadyId();
+  const holdHintId = useSteadyId();
   const handle = useRef<PreviewHandle | null>(null);
   const gate = useRef(pressGate());
   // a clip a Reel refuses goes to a Page as a video, which takes none of the Reel's own switches (PRD-37)

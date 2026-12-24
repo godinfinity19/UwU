@@ -1,10 +1,11 @@
 'use client';
 
-import { useId, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
+import { useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
 
 import { cn } from '@/lib/cn';
 import { duration } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { Icon } from '@/components/ui/Icon';
 
 import { playFaceOf, positionWords } from './clip-video-model';
@@ -63,7 +64,7 @@ export function ClipVideo({
 }) {
   const t = useT();
   const locale = useLocale();
-  const placeId = useId();
+  const placeId = useSteadyId();
   const own = useRef<HTMLVideoElement | null>(null);
   const video = videoRef ?? own;
   const [playing, setPlaying] = useState(false);
