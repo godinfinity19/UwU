@@ -4,7 +4,8 @@ Drafts for plan section 8 (`docs/plans/2026-12-20-youtube-official-source.md`). 
 rule holds: the reply goes only once every sentence in it is live on production **and** on the reviewer's stack, and is
 visible in the screencast. The owner sends; the agent drafts.
 
-**Where it stands (2026-12-24).** The one field is live on production since 05:22 UTC. The review server runs media 0.16.0
+**Where it stands (2026-12-24).** The one field is live on production since 05:22 UTC, and the window before a second
+run since 07:22 UTC. Eight of the eleven scenes are filmed on that release; scenes 1, 8 and 9 wait for the owner. The review server runs media 0.16.0
 and the workflow, and the review workspace holds the sample. Three runs on it ended well there the same morning: two
 clips runs, three clips each, in 9 min 14 s and 8 min 51 s, and one StoryX run, eight stories in 9 min 48 s.
 
@@ -172,7 +173,7 @@ None of this is available to our users today. The page marks these ways “Soon�
 
 In each of these the file will come from its owner, and the checks above will still apply.
 
-The test account and its connected channel are the same as in our message of 13 December. A sample is ready in it, so you can finish a run yourselves without a file of your own: open “Workflows”, then “Long to Shorts”, close the short tour if it opens, and press “Process video”. A clips run on it takes about nine minutes, and a StoryX run about ten. To make StoryX from it too, open the “StoryX” tab and press the same button. If a run of this video is still going, the page says so and asks first, and the new run then waits its turn. The sample is the channel owner’s own file of one video on the connected channel. We placed it on the automation server ourselves, so it is not uploaded, and it passes the same three ownership checks as any other file. Only the test account has it; every other user brings their own file.
+The test account and its connected channel are the same as in our message of 13 December. A sample is ready in it, so you can finish a run yourselves without a file of your own: open “Workflows”, then “Long to Shorts”, close the short tour if it opens, and press “Process video”. A run on it takes about ten to fifteen minutes. To make StoryX from it too, open the “StoryX” tab and press the same button. If a run of this video is still going, the page says so and asks first, and the new run then waits its turn. The sample is the channel owner’s own file of one video on the connected channel. We placed it on the automation server ourselves, so it is not uploaded, and it passes the same three ownership checks as any other file. Only the test account has it; every other user brings their own file.
 
 Best regards,
 UwU Technologies LLC
@@ -207,7 +208,7 @@ above.
 | “will come … will still apply” | none of those ways is built | `content-repost/doors.ts` |
 | “close the short tour if it opens” | on a browser’s first visit a tour opens over the page | `long-to-shorts-view.tsx:138-145`, `components/tour/Tour.tsx:135` |
 | “the page says so and asks first, and the new run then waits its turn” | a second run of a video whose run waits or works starts only on the person’s own word (ADR-216, the owner’s order of 24 December) | `workflows/clips-actions.ts` (`videoInQueue`), `long-to-shorts/use-one-video.ts` |
-| “about nine minutes” | two clips runs on the sample, on production: 9 min 14 s and 8 min 51 s; one StoryX run: 9 min 48 s | engine runs 250, 320 and 375, 24 December |
+| “about ten to fifteen minutes” | on production, 24 December: 9 min 14 s, 8 min 51 s and 9 min 48 s early in the day; about 12 and 13 minutes later, when the speech model answered slower | engine runs 250, 320, 375, 458 and 663 |
 | the sample: “We placed it … three ownership checks” | a sample run passes checks 1, 2 and 3 and is not uploaded | `clips-actions.ts:251,266,304`, `owner_file.py:58-73`, `verify.py:81` |
 | “Only the test account has it” | nothing in the code limits it; production holds one install with a sample, the review workspace’s (read 24 December 05:27 UTC) | `workflow_installs.config` |
 | “Until 20 December 2026 …” | the register: both servers moved to media 0.14.0 that day (`CL-197`); the code cannot show it | `ISSUES.md` |
