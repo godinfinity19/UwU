@@ -107,6 +107,26 @@ describe('listing an archive', () => {
     expect(await entriesOf(zipOf([{ name: 'a.mp4', bytes: videoBytes(10) }], { comment }))).toHaveLength(1)
   })
 
+  it('finds the end records behind the longest comment an archive can have', async () => {
+    const comment = Buffer.alloc(65_535, 7)
+
+    expect(await entriesOf(zipOf([{ name: 'a.mp4', bytes: videoBytes(10) }], { zip64: true, comment }))).toHaveLength(1)
+  })
+
+  it('reads a wide number from the zip64 field wherever it stands among the extra ones', async () => {
+    const stamp = [0x55, 0x54, 5, 0, 3, 0, 0, 0, 0]
+    const wide = [1, 0, 8, 0, 144, 1, 0, 0, 0, 0, 0, 0]
+    const listed = { size: 0xffffffff, extra: Uint8Array.from([...stamp, ...wide]) }
+
+    expect(await entriesOf(zipOf([{ name: 'a.mp4', bytes: videoBytes(400), listed }]))).toMatchObject([{ size: 400 }])
+  })
+
+  it('lists a file packed as small as deflate can make it', async () => {
+    const [entry] = await entriesOf(zipOf([{ name: 'a.bin', bytes: new Uint8Array(16 * 1024 * 1024), deflate: true }]))
+
+    expect(entry!.size / entry!.packedSize).toBeGreaterThan(1_000)
+  })
+
   it('lists nothing in an archive that holds nothing', async () => {
     expect(await entriesOf(zipOf([]))).toEqual([])
   })
@@ -128,6 +148,8 @@ describe('refusing an archive', () => {
     ['the last part of a split archive', zipOf([video()], { end: { disk: 2 } }), 'part-of-several'],
     ['the last part of a split zip64 archive', zipOf([video()], { zip64: true, end: { disk: 2 } }), 'part-of-several'],
     ['the first part of a split archive', sourceOf([Buffer.from('PK\x07\x08PK\x03\x04'), videoBytes(900)]), 'part-of-several'],
+    ['a list that begins in another part', zipOf([video()], { end: { listDisk: 1 } }), 'part-of-several'],
+    ['a list only some of which is in this part', zipOf([video(), video('b.mp4')], { end: { countHere: 1 } }), 'part-of-several'],
     ['a file that begins in another part', listedAs({ disk: 1 }), 'part-of-several'],
 
     ['a list that names more files than it holds', zipOf([video()], { end: { count: 2 } }), 'false-list'],
@@ -135,7 +157,14 @@ describe('refusing an archive', () => {
     ['a list that is not one', zipOf([], { directory: videoBytes(92), end: { count: 1 } }), 'false-list'],
     ['a list said to be past the end', zipOf([video()], { end: { directoryOffset: 900_000 } }), 'false-list'],
     ['a list that does not end where the end record begins', zipOf([video()], { end: { directorySize: 40 } }), 'false-list'],
-    ['a zip64 end record that is told another list', zip64Disagreeing(), 'false-list'],
+    ['a zip64 end record that is told another count', zip64Disagreeing([14, 12]), 'false-list'],
+    ['a zip64 end record that is told a list of another size', zip64Disagreeing([10]), 'false-list'],
+    ['a zip64 end record that is told a list elsewhere', zip64Disagreeing([6]), 'false-list'],
+    [
+      'a zip64 end record said to be before the last bytes',
+      zipOf([{ name: 'a.mp4', bytes: videoBytes(100_000) }], { zip64: true, end: { recordOffset: 0 } }),
+      'false-list',
+    ],
     ['a zip64 end record said to be past the end', zipOf([video()], { zip64: true, end: { recordOffset: 9_000 } }), 'false-list'],
     ['a zip64 end record that is not one', zipOf([video()], { zip64: true, end: { recordMark: 7 } }), 'false-list'],
     ['a zip64 end record of another length', zipOf([video()], { zip64: true, end: { recordSize: 60 } }), 'false-list'],
@@ -161,6 +190,7 @@ describe('refusing an archive', () => {
     ['a name with a Windows path', zipOf([video('..\\a.mp4')]), 'unsafe-name'],
     ['a name on a drive', zipOf([video('C:a.mp4')]), 'unsafe-name'],
     ['a name with a hidden end', zipOf([video('a.mp4\0.txt')]), 'unsafe-name'],
+    ['a name with a delete character', zipOf([video('a\u007f.mp4')]), 'unsafe-name'],
     ['a file with no name', zipOf([video('')]), 'unsafe-name'],
     ['a name that is not text', listedAs({ name: Uint8Array.of(0x61, 0xff, 0x2e, 0x6d, 0x34) }), 'unsafe-name'],
 
@@ -188,6 +218,22 @@ describe('refusing an archive', () => {
 
     expect(await problemOf(archive)).toBe('list-too-long')
     expect(bytesRead(archive)).toBeLessThan(70_000)
+  })
+
+  // a list of zeros is read and found false: proof that its count and its size were let through
+  it.each<[string, number, number, ArchiveProblem]>([
+    ['as many entries as are read', 10_000, 1_000_000, 'false-list'],
+    ['one entry more', 10_001, 1_000_000, 'list-too-long'],
+    ['a list as long as is read', 3, 8 * 1024 * 1024, 'false-list'],
+    ['a list one byte longer', 3, 8 * 1024 * 1024 + 1, 'list-too-long'],
+  ])('holds the ceiling: %s', async (_what, count, size, problem) => {
+    expect(await problemOf(zipOf([], { directory: { zeros: size }, end: { count } }))).toBe(problem)
+  })
+
+  it('does not pass a fault of its own off as a refusal', async () => {
+    const broken = { length: 100, read: async () => null as unknown as Uint8Array }
+
+    await expect(listArchive(broken)).rejects.toThrow(TypeError)
   })
 
   it('refuses entries over one another before it looks at any of them', async () => {
@@ -230,14 +276,17 @@ async function problemOf(source: ArchiveSource): Promise<ArchiveProblem | 'liste
   return listed.ok ? 'listed' : listed.error.problem
 }
 
-/** An archive whose two end records name two lists: a reader of the older record would see other files. */
-function zip64Disagreeing(): ArchiveSource {
+/**
+ * An archive whose two end records name two lists: a reader of the older record would see other files. The older record
+ * is changed so many bytes before the archive's end: its two counts stand at 14 and 12, the list's size at 10 and its
+ * place at 6.
+ */
+function zip64Disagreeing(beforeEnd: readonly number[]): ArchiveSource {
   const archive = zipOf([video(), video('b.mp4')], { zip64: true })
-  // the older record counts its entries twice, 14 and 12 bytes before the archive’s end
-  const counts = [archive.length - 14, archive.length - 12]
+  const places = beforeEnd.map((back) => archive.length - back)
   const read = async (offset: number, length: number): Promise<Uint8Array> => {
     const bytes = await archive.read(offset, length)
-    for (const place of counts) if (place >= offset && place < offset + length) bytes[place - offset] = 1
+    for (const place of places) if (place >= offset && place < offset + length) bytes[place - offset]! ^= 1
     return bytes
   }
   return { length: archive.length, read }

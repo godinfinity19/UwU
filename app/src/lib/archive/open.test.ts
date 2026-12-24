@@ -88,6 +88,18 @@ describe('opening one file of an archive', () => {
     expect(archive.reads).toHaveLength(readAhead)
   })
 
+  it('lets go of the unpacker when it is let go', async () => {
+    const unpacker = eagerUnpacker()
+    vi.stubGlobal('DecompressionStream', unpacker.DecompressionStream)
+    const archive = zipOf([{ name: 'a.mp4', bytes: videoBytes(MIB), ownMethod: 8, listed: { method: 8 } }])
+    const reader = openEntry(archive, await entryOf(archive)).getReader()
+    await reader.read()
+
+    await reader.cancel()
+
+    expect(unpacker.isLetGo()).toBe(true)
+  })
+
   it('hands an unpacker that takes everything no more than was read, as a Worker’s would', async () => {
     const bytes = videoBytes(MIB)
     const unpacker = eagerUnpacker()
@@ -184,6 +196,7 @@ const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve
 function eagerUnpacker() {
   const held: Uint8Array[] = []
   let isClosed = false
+  let isLetGo = false
   let most = 0
   let onChange: () => void = () => undefined
   const read = async (): Promise<ReadableStreamReadResult<Uint8Array>> => {
@@ -204,10 +217,10 @@ function eagerUnpacker() {
     onChange()
   }
   class DecompressionStream {
-    readonly readable = { getReader: () => ({ read, cancel: async () => undefined }) }
+    readonly readable = { getReader: () => ({ read, cancel: async () => void (isLetGo = true) }) }
     readonly writable = { getWriter: () => ({ write, close }) }
   }
-  return { DecompressionStream, mostHeld: () => most }
+  return { DecompressionStream, mostHeld: () => most, isLetGo: () => isLetGo }
 }
 
 /** An archive whose line breaks at the first read that passes `place`. */

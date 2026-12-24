@@ -39,6 +39,9 @@ type End = {
   readonly recordMark: number
   readonly recordSize: number
   readonly disk: number
+  /** The part the list is said to begin in, and how many of its entries this part is said to list. */
+  readonly listDisk: number
+  readonly countHere: number
   readonly count: number
   readonly directorySize: number
   readonly directoryOffset: number
@@ -131,15 +134,15 @@ function listEntry(listed: Listed, zip64: boolean): Uint8Array {
 function endRecords(end: End, zip64: boolean, comment: Uint8Array): Uint8Array {
   const wide = zip64
     ? join(
-        fields([4, end.recordMark], [8, end.recordSize], [2, 45], [2, 45], [4, end.disk], [4, end.disk]),
-        fields([8, end.count], [8, end.count], [8, end.directorySize], [8, end.directoryOffset]),
+        fields([4, end.recordMark], [8, end.recordSize], [2, 45], [2, 45], [4, end.disk], [4, end.listDisk]),
+        fields([8, end.countHere], [8, end.count], [8, end.directorySize], [8, end.directoryOffset]),
         fields([4, 0x07064b50], [4, 0], [8, end.recordOffset], [4, end.disk + 1]),
       )
     : new Uint8Array()
-  const count = Math.min(end.count, U16_MAX)
+  const narrow = (count: number) => Math.min(count, U16_MAX)
   return join(
     wide,
-    fields([4, 0x06054b50], [2, end.disk], [2, end.disk], [2, count], [2, count]),
+    fields([4, 0x06054b50], [2, end.disk], [2, end.listDisk], [2, narrow(end.countHere)], [2, narrow(end.count)]),
     fields([4, Math.min(end.directorySize, U32_MAX)], [4, Math.min(end.directoryOffset, U32_MAX)]),
     fields([2, comment.byteLength]),
     comment,
@@ -184,7 +187,9 @@ export function zipOf(files: readonly ZipFile[], options: ZipOptions = {}): Coun
     recordMark: 0x06064b50,
     recordSize: 44,
     disk: 0,
+    listDisk: 0,
     count: files.length,
+    countHere: options.end?.count ?? files.length,
     directorySize: lengthOf(directory),
     directoryOffset,
     ...options.end,
