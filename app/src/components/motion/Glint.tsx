@@ -1,5 +1,6 @@
 'use client';
 
+// eslint-disable-next-line no-restricted-syntax -- reason: no element points at it; a pane's rhythm is drawn from the first id, so the sweep never changes under a reader
 import { useId, type CSSProperties } from 'react';
 
 import { cn } from '@/lib/cn';
@@ -12,9 +13,9 @@ const PERIOD_SPREAD_S = 1;
  * A number in [0, 1) from a string and a salt: FNV-1a over the characters, then
  * MurmurHash3's finaliser, without which ids that differ in their last character
  * (`«r1»`, `«r2»`) land close together and their panes would shine in step.
- * React's `useId` is the string: the same on the server and in the browser, and
- * different for every pane, so each pane gets timings of its own with nothing
- * to hydrate apart.
+ * React's `useId` is the string: different for every pane, so each pane gets
+ * timings of its own. Where the browser works out another than the server wrote
+ * (W-148), the page keeps the server's rhythm, which nothing points at.
  */
 export function unitHash(text: string, salt: number): number {
   let hash = 0x811c9dc5 ^ salt;

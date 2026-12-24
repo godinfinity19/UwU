@@ -1,10 +1,11 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { cn } from '@/lib/cn';
 import { SPRING } from '@/lib/motion';
+import { useSteadyId } from '@/lib/steady-id';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon, type IconName } from '@/components/ui/Icon';
 
@@ -34,7 +35,7 @@ export function ChoiceCards<V extends string>({
   /** a choice inside another block: tighter, and its lines left out */
   small?: boolean;
 }) {
-  const name = useId();
+  const name = useSteadyId();
   const reduce = useReduce();
   // nothing arrives as the cards first show: only a choice made afterwards does
   const shown = useRef(false);

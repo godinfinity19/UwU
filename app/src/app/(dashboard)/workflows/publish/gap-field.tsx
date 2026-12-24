@@ -1,9 +1,8 @@
 'use client';
 
-import { useId } from 'react';
-
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { Icon } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
 
@@ -23,7 +22,7 @@ const DAYS = Array.from({ length: STORY_GAP.daysMax }, (_, index) => index + 1);
 
 /** One of the two typed fields: its name above it, a short box of digits (the field fills the box's width). */
 function Part({ label, value, onChange, describedBy }: { label: string; value: string; onChange: (next: string) => void; describedBy: string }) {
-  const id = useId();
+  const id = useSteadyId();
   return (
     <div className="flex w-20 flex-col gap-1">
       <label htmlFor={id} className="text-xs font-medium text-ink-700">
@@ -46,9 +45,9 @@ function Part({ label, value, onChange, describedBy }: { label: string; value: s
 
 export function GapField({ value, onChange }: { value: GapDraft; onChange: (next: GapDraft) => void }) {
   const t = useT();
-  const titleId = useId();
-  const statusId = useId();
-  const hintId = useId();
+  const titleId = useSteadyId();
+  const statusId = useSteadyId();
+  const hintId = useSteadyId();
   const minutes = gapMinutesOf(value);
   const problem = minutes === null ? t('pub.story.gapInvalid') : minutes < STORY_GAP.minMinutes ? t('pub.story.gapShort', { n: STORY_GAP.minMinutes }) : null;
   const describedBy = `${statusId} ${hintId}`;

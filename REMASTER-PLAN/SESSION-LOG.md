@@ -18408,3 +18408,31 @@ entries:
     evidence: >-
       app/src/lib/engine-model/words.ts, HEARING_PATIENCE; ISSUES W-306 takes the node's own retry out later.
 ```
+
+## 2026-12-24 · leader with subagents · ids that hold
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      An id that ties two elements comes from useSteadyId, never useId; the lint and the page check hold it.
+    why: >-
+      The browser's id and the server's can differ after a slow load, and every link in the page was exposed to it.
+    evidence: >-
+      ADR-217; ISSUES CL-293; workflow run wf_53a62b49-47e (one engineer, one reviewer of another model).
+  - kind: measurement
+    what: >-
+      Loads with a broken link on /design-preview/runs, scripts held back 1.8 s: 11 of 30 before, 0 of 30 after; 0 of 80
+      across ten pages after. With nothing held back, 0 of 10 before.
+    why: >-
+      The fault hides on a fast line, so it was looked for where it lives.
+    evidence: >-
+      Production builds served from a copy of the checkout, driven by Playwright; the report in the run above.
+  - kind: mistake
+    what: >-
+      A builder ran scripts/check-dead-classes.mjs without reading it, and it started a production build in the checkout.
+    why: >-
+      Its name says it checks; it builds first unless told not to.
+    evidence: >-
+      ISSUES ME-337. Both builds were cut short and what they left was removed.
+```

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState, useTransition } from 'react';
+import { useMemo, useState, useTransition } from 'react';
 
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { nowInstant } from '@/lib/now';
@@ -17,6 +17,7 @@ import {
   type ProcessingSort,
   type RunKind,
 } from '@/lib/runs/processing';
+import { useSteadyId } from '@/lib/steady-id';
 import { LONG_TO_SHORTS_PATH } from '@/lib/templates/pages';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection, WorkflowRun } from '@/lib/workspace/types';
@@ -241,8 +242,8 @@ function Filters({
   shown: number;
 }) {
   const t = useT();
-  const engineId = useId();
-  const sortId = useId();
+  const engineId = useSteadyId();
+  const sortId = useSteadyId();
   const items: SegItem<ProcessingFilter>[] = PROCESSING_FILTERS.map((key) => ({ key, label: key === 'all' ? t('runs.filter.all') : t(`runs.status.${key}`) }));
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-ink-900/[0.07] px-5 py-3">

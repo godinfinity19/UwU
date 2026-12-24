@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
 import type { Failure } from '@/lib/action-result';
 import type { ConsentOutcome, GoogleGrant, GoogleWait } from '@/lib/google-way/view';
@@ -8,6 +8,7 @@ import { fullDate, inOwnClock } from '@/lib/format';
 import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { useLocale, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { isolate } from '@/lib/text';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Confirm';
@@ -24,7 +25,7 @@ import type { GoogleWay } from './use-google-way';
  */
 export function GoogleBand({ way, said, onAddFile }: { way: GoogleWay; said: ConsentOutcome | null; onAddFile: () => void }) {
   const t = useT();
-  const titleId = useId();
+  const titleId = useSteadyId();
   const mayStop = can(useRole(), 'publishing.manage');
   const [leaving, setLeaving] = useState<GoogleGrant | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);

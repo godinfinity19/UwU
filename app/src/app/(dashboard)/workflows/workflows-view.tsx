@@ -2,12 +2,13 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { cn } from '@/lib/cn';
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { since } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { TEMPLATE_REGISTRY, type TemplateId } from '@/lib/templates/catalog';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection, WorkflowInstall } from '@/lib/workspace/types';
@@ -68,7 +69,7 @@ export function WorkflowsView() {
   const clipsConnections = useClipsConnections();
   const [filter, setFilter] = useState<WorkflowFilter>('all');
   const [text, setText] = useState('');
-  const listId = useId();
+  const listId = useSteadyId();
 
   const { uploadOf } = useUploads();
   const worksHere = clipsConnections.length > 0;

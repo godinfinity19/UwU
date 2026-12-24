@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
-import { useId, useRef, useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 
 import { hangBelow, pageDirection, useAnchorRect } from '@/lib/anchor';
 import { cn } from '@/lib/cn';
@@ -12,6 +12,7 @@ import { EASE } from '@/lib/motion';
 import { createOrg, switchOrg } from '@/lib/org/actions';
 import type { OrgSummary } from '@/lib/org/types';
 import { useLocale, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { initialOf, isolate } from '@/lib/text';
 import { useMenu } from '@/lib/usePopover';
 import { isSending, type Upload } from '@/app/(dashboard)/workflows/upload/upload-model';
@@ -59,7 +60,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const trigger = useRef<HTMLButtonElement>(null);
-  const listId = useId();
+  const listId = useSteadyId();
   const { uploads } = useUploads();
 
   /*

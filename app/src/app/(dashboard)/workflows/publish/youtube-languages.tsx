@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import type { ActionResult, Failure } from '@/lib/action-result';
 import type { Holding } from '@/lib/editor/words';
@@ -8,6 +8,7 @@ import { useT } from '@/lib/prefs';
 import { utf8Bytes, withHashtags } from '@/lib/publishing/options/compose';
 import { YOUTUBE } from '@/lib/publishing/options/limits';
 import type { YouTubeLanguage, YouTubeOptions, YouTubeTranslation } from '@/lib/publishing/options/types';
+import { useSteadyId } from '@/lib/steady-id';
 import { Button } from '@/components/ui/Button';
 import { SpringSelect } from '@/components/ui/SpringSelect';
 
@@ -198,8 +199,8 @@ function OtherLanguages({
   writer,
 }: Options & { languages: LanguagesRead; listed: readonly YouTubeLanguage[]; writer: TranslationWriter | null }) {
   const t = useT();
-  const addId = useId();
-  const hintId = useId();
+  const addId = useSteadyId();
+  const hintId = useSteadyId();
   const [arrived, setArrived] = useState<string | null>(null);
   const { list, removed } = useFocusAfterRemoval(addId);
   const { translations } = options;

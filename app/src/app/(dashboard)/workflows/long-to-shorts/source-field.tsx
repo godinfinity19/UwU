@@ -2,7 +2,7 @@
 
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'framer-motion';
 import Image from 'next/image';
-import { useEffect, useId, useRef, useState, type DragEvent, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 
 import type { Failure } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
@@ -12,6 +12,7 @@ import { SPRING, springOf } from '@/lib/motion';
 import { reportTrouble } from '@/lib/observability/client';
 import { PLATFORMS } from '@/lib/platforms/brand';
 import { useLocale, useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { doorsFor, firstBuiltDoor } from '@/lib/templates/content-repost/automatic';
 import type { DoorId } from '@/lib/templates/content-repost/doors';
 import { useDoorOpen } from '@/lib/templates/content-repost/open-doors';
@@ -124,7 +125,7 @@ export function SourceField(props: SourceFieldProps) {
   const reduce = useReduce();
   const ways = doorsFor(inside);
   const { current, moving } = usePlatformCycle();
-  const own = useId();
+  const own = useSteadyId();
   const listId = `${own}-list`;
   const optionId = (index: number): string => `${own}-option-${index}`;
 

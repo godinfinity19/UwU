@@ -1,9 +1,8 @@
 'use client';
 
-import { useId } from 'react';
-
 import { useT } from '@/lib/prefs';
 import { PLATFORM_REGISTRY, type SocialPlatformId } from '@/lib/publishing/platforms';
+import { useSteadyId } from '@/lib/steady-id';
 import { Icon } from '@/components/ui/Icon';
 import { PlatformLogo, platformInkOf, platformNameOf } from '@/components/ui/PlatformLogo';
 import { PlatformSoonBadge } from '@/components/ui/SoonBadge';
@@ -22,8 +21,8 @@ import { FieldChips } from './fields';
 
 export function AccountHeader({ account, on, onToggle }: { account: DraftAccount; on: boolean; onToggle: (on: boolean) => void }) {
   const t = useT();
-  const id = useId();
-  const reasonId = useId();
+  const id = useSteadyId();
+  const reasonId = useSteadyId();
   return (
     <div className="sheet-tile flex items-center gap-3 p-3">
       <PlatformLogo id={account.platform} box="size-10 shrink-0 rounded-full ring-1 ring-ink-150" />

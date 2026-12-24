@@ -12,12 +12,14 @@
  *            public page, the sign-in pages and the 404 — in English and
  *            Arabic, at 1440, 1024, 768 and 390 px: axe-core finds nothing,
  *            nothing is wider than the viewport, no two controls cover each
- *            other, every row of logos draws them at one size, nothing is
- *            logged as an error.
+ *            other, every row of logos draws them at one size, every id in
+ *            the page is the one React holds for it (`ui-check-ids.mjs`,
+ *            W-148), nothing is logged as an error.
  *   dialogs  every dialog the preview can open, in both languages: focus is
  *            inside it once it shows, axe finds nothing with it open, Tab
  *            and Shift+Tab never leave it past either of its ends, and
- *            Escape closes it and hands focus back to what opened it.
+ *            Escape closes it and hands focus back to what opened it; and the
+ *            tour a first visit opens has the steps of the one asked for.
  *   menus    the account and organization menus by keyboard: Enter puts focus
  *            on the first item, ArrowUp wraps to the last, Escape gives focus
  *            back to the button.
@@ -92,6 +94,7 @@ import { TAKEOUT_FILES } from '../src/app/design-preview/[page]/takeout-files.ts
 import { videoBytes, zipOf } from '../src/test/zip-builder.ts';
 import { SITE_PAGES } from '../src/lib/site-paths.ts';
 
+import { brokenIds } from './ui-check-ids.mjs';
 import { firstLine, measuredOnceMore } from './ui-check-tries.mjs';
 
 const APP_DIR = fileURLToPath(new URL('..', import.meta.url));
@@ -1484,7 +1487,7 @@ async function checkPages(browser) {
               await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
               const unsettled = await revealAll(page);
               const logged = path === NOT_FOUND_PATH ? errors.filter((e) => !/status of 404/.test(e)) : errors;
-              return [...unsettled, ...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await unequalLogos(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page)), ...logged];
+              return [...unsettled, ...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await unequalLogos(page)), ...(await page.evaluate(brokenIds)), ...(await strandedGlass(page)), ...(await fadingGlass(page)), ...logged];
             },
             lines,
           );
@@ -1895,6 +1898,25 @@ function chosenDialogs() {
   return chosen;
 }
 
+/**
+ * The tour that opens by itself on a first visit has every step the tour taken by hand has. It opens in the moment
+ * the page is taken over, when the ids of the page change (`useSteadyId`), and a step whose part is looked for by an
+ * id the page does not hold yet is left out without a word.
+ *
+ * @param {import('playwright-core').Page} page @param {'en' | 'ar'} locale
+ * @returns {Promise<string[]>}
+ */
+async function firstTourFindings(page, locale) {
+  const place = page.locator('[role="dialog"] .eyebrow .tnum');
+  await page.goto(`${BASE}${clipsPreview(locale)}&tour=first`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+  const alone = await place.innerText();
+  await page.keyboard.press('Escape');
+  await place.waitFor({ state: 'detached' });
+  await locate(page, { name: label(locale, 'lts.how.tour') }).click();
+  const asked = await place.innerText();
+  return alone === asked ? [] : [`it opens at "${alone}", and at "${asked}" when it is taken by hand`];
+}
+
 /** @param {import('playwright-core').Browser} browser */
 async function checkDialogs(browser) {
   /** @type {string[]} */
@@ -1948,6 +1970,20 @@ async function checkDialogs(browser) {
         count += 1;
         await context.close();
       }
+    }
+  }
+  // a run narrowed to some dialogs by name asked for those alone
+  for (const locale of DIALOG_WORDS ? [] : LOCALES) {
+    const where = `the tour of a first visit [${locale}]`;
+    const context = await newContext(browser, locale, WIDTHS[0]);
+    context.setDefaultTimeout(ACTION_TIMEOUT_MS);
+    try {
+      for (const finding of await firstTourFindings(await context.newPage(), locale)) failures.push(`${where}: ${finding}`);
+    } catch (error) {
+      failures.push(`${where}: ${firstLine(error)}`);
+    } finally {
+      count += 1;
+      await context.close();
     }
   }
   return { name: 'dialogs', count, failures };

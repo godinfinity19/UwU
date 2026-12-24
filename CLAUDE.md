@@ -359,7 +359,7 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   menu (a non-modal dialog; the UI gate walks it) · `RingingBell` on the activity bell. A reference's update is
   compared by hand, never pulled. A new removal waits like the others.
 - **One easing:** Apple's `cubic-bezier(.32,.72,0,1)` — `--ease`, `ease-brand`, `EASE` are the
-  same numbers; durations from `lib/motion.ts` `DUR`. `prefers-reduced-motion` = no movement. A render that branches on it reads `useReduce()` (`components/motion/reduce.ts`), never framer-motion's `useReducedMotion()`, which is `null` on the server and the real value on the client's first render (React #418, `ME-128`); ESLint refuses that import. An exit is the
+  same numbers; durations from `lib/motion.ts` `DUR`. `prefers-reduced-motion` = no movement. A render that branches on it reads `useReduce()` (`components/motion/reduce.ts`), never framer-motion's `useReducedMotion()`, which is `null` on the server and the real value on the client's first render (React #418, `ME-128`); ESLint refuses that import. An id that ties two elements comes from `useSteadyId()` (`lib/steady-id.ts`, ADR-217), never `useId`: on a slow load the server's id and the browser's can differ, and the link breaks. ESLint refuses that too. An exit is the
   one other curve, `EASE_EXIT` (accelerating away), and only on the site's stage.
 - **Two reveal modes, one component (ADR-088):** the dashboard is **quiet** (`Reveal*` arrive once, 12px, and stay); the
   public site is a **stage** (`RevealStage` in `(site)/layout.tsx`): on a desktop with a pointer and motion allowed,

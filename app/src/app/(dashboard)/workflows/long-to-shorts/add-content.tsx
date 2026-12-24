@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import Image from 'next/image';
 
@@ -11,6 +11,7 @@ import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { PLATFORM_IDS, PLATFORMS } from '@/lib/platforms/brand';
 import { useT } from '@/lib/prefs';
+import { useSteadyId } from '@/lib/steady-id';
 import { isolate } from '@/lib/text';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { useWorkspace } from '@/lib/workspace/provider';
@@ -214,8 +215,8 @@ export function AddContent({ onTour, onChannel, ...oneVideo }: OneVideoProps & {
  */
 function FullAutomation({ installId, onChannel }: { installId: string | null; onChannel: () => void }) {
   const t = useT();
-  const titleId = useId();
-  const panelId = useId();
+  const titleId = useSteadyId();
+  const panelId = useSteadyId();
   const [mode, setMode] = useState<RunFormat>('clips');
   const stories = mode === 'stories';
   const features = stories ? STORYX_FEATURES : AUTO_FEATURES;
@@ -298,9 +299,9 @@ function FullAutomation({ installId, onChannel }: { installId: string | null; on
  */
 function OneVideo({ connections, chosen, onChosen, mode, onMode, field, below, fieldTurn }: OneVideoProps) {
   const t = useT();
-  const titleId = useId();
-  const engineId = useId();
-  const panelId = useId();
+  const titleId = useSteadyId();
+  const engineId = useSteadyId();
+  const panelId = useSteadyId();
   const { view } = useWorkspace();
   const [justSetUp, setJustSetUp] = useState(false);
   const stories = mode === 'stories';
@@ -413,7 +414,7 @@ function OnConnection({
 /** How a video goes, in the design's three steps, and the way to the tour that shows it on the page itself. */
 function HowItWorks({ onTour }: { onTour: () => void }) {
   const t = useT();
-  const titleId = useId();
+  const titleId = useSteadyId();
   return (
     // one row when the window holds the title, the three steps and the tour side by side; otherwise the title and
     // the tour on top and the steps under them across the band, so a step never wraps word by word

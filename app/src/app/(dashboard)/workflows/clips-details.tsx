@@ -1,11 +1,12 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
 import { clock, duration, shortDate } from '@/lib/format';
 import type { Locale, Translator } from '@/lib/i18n';
 import { useLocale, useT } from '@/lib/prefs';
 import { elapsedSeconds } from '@/lib/runs/processing';
+import { useSteadyId } from '@/lib/steady-id';
 import { isolate } from '@/lib/text';
 import type { EngineConnection, RunStatus, WorkflowRun } from '@/lib/workspace/types';
 import { Button } from '@/components/ui/Button';
@@ -68,8 +69,8 @@ export function ClipsDetails({
   const t = useT();
   const locale = useLocale();
   const [tab, setTab] = useState<Tab>('clips');
-  const panelId = useId();
-  const tabsId = useId();
+  const panelId = useSteadyId();
+  const tabsId = useSteadyId();
   const { known, reading, again } = useClipsRun(runId, true);
   const status: RunStatus = shownStatus(known.view?.status, run?.status) ?? 'queued';
   const progress = newerProgress(known.progress, run?.progress ?? null);

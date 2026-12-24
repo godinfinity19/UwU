@@ -2720,3 +2720,25 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   video is safe there. One that waits more than two hours behind others is stopped by its workflow (`W-305`). "Channel
   videos" goes on opening a video's first run; the second is in History. Cancelling a run that started is not built
   (`PRD-71`).
+
+## ADR-217: An id that ties two elements is one React has to write itself
+- Date: 2026-12-24
+- Status: accepted (the owner's standing word of 2026-12-24, 00:38 UTC: a fault that was found and mended ships)
+- Context: labels, tabs, panels and lists point at each other by an id from React's `useId`. When a page's scripts arrive
+  late, React in the browser can compute another id than the server wrote (Next.js 15.5.29 carries React
+  `19.2.0-canary-0bdb9206-20250818`; the same is reported in radix-ui/primitives#3700 and vercel/next.js#84029, read
+  2026-12-24). It keeps the server's id on the element already on the page and uses its own for whatever it draws or
+  changes later, so the two no longer meet. On a production build with the layout's and the page's scripts held back by
+  1.8 seconds, `/design-preview/runs` broke in 11 loads of 30. The Deploy's gate had met it twice by chance (`W-148`).
+- Decision: `useSteadyId()` (`app/src/lib/steady-id.ts`). For the server's page and while it is taken over it is exactly
+  `useId`; right after, in a component that came from the server, the id changes, so React writes it on every element that
+  carries it. A component drawn only in the browser gets its one id at once. ESLint refuses `useId` anywhere else, and the
+  UI check's `pages` group names an id the page holds that React does not.
+- Alternatives rejected:
+  - **a name of its own for each window and panel:** dozens of places, and the next one is forgotten; the account panel got
+    one, because it stopped a Deploy;
+  - **patching the elements after loading:** React does not know of it, and the next change undoes it;
+  - **another Next.js version:** the owner's decision, and the fault is in the React it carries.
+- Consequences: each server-drawn component that uses it draws once more right after loading; layout shifts measured the
+  same with and without it. React's own disagreement still happens (10 loads in 30) and no longer breaks a link. The
+  page check reads a private field of React, so an upgrade that renames it would make the check silent: look at it then.

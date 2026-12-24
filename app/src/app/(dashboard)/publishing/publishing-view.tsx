@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useId, useMemo, useState, useTransition, type ReactNode } from 'react';
+import { useMemo, useState, useTransition, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
@@ -13,6 +13,7 @@ import { useT } from '@/lib/prefs';
 import { leavingFrom, leavingWords, type Leaving } from '@/lib/publishing/leaving-words';
 import { PLATFORM_ORDER, PLATFORM_REGISTRY, shownAccountName, standingOf, type PlatformStanding, type SocialPlatformId } from '@/lib/publishing/platforms';
 import type { SignInOutcome, SignInPlatform } from '@/lib/publishing/sign-in';
+import { useSteadyId } from '@/lib/steady-id';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { Button } from '@/components/ui/Button';
@@ -555,8 +556,8 @@ function Disclosure({
   children: ReactNode;
 }) {
   const t = useT();
-  const buttonId = useId();
-  const panelId = useId();
+  const buttonId = useSteadyId();
+  const panelId = useSteadyId();
   return (
     <div className="glass-tile rounded-in">
       <h3>

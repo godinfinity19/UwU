@@ -99,7 +99,8 @@ function lastScreenAt(last: Last): { run: WorkflowRun; uploads: UploadsInitial }
  *     video that already has a run, so "Process video" asks first; with `&trial=automatic`, `&field=picked` holds a video
  *     of the channel that Google may not hand over yet, `&field=waits` shows the ones on their way;
  *     `&last=uploading|stopped|needsfile|unreachable|processing|sample` the last screen of a run made from a file,
- *     and `&trial=takeout&pull=sending|paused|over` how a pull from a Takeout archive goes once one is chosen
+ *     and `&trial=takeout&pull=sending|paused|over` how a pull from a Takeout archive goes once one is chosen;
+ *     `&tour=first` lets the tour open by itself, as on a first visit
  *   /design-preview/platform — the platform page, as a platform administrator sees it
  *
  * `role` shows what a less privileged member sees — controls their role may not
@@ -107,7 +108,7 @@ function lastScreenAt(last: Last): { run: WorkflowRun; uploads: UploadsInitial }
  */
 export default async function DesignPreviewPage(props: {
   params: Promise<{ page: string }>;
-  searchParams: Promise<{ state?: string; locale?: string; role?: string; country?: string; trial?: string; field?: string; last?: string; pull?: string }>;
+  searchParams: Promise<{ state?: string; locale?: string; role?: string; country?: string; trial?: string; field?: string; last?: string; pull?: string; tour?: string }>;
 }) {
   const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   if (!isDesignPreviewEnabled() || !isPreviewPage(params.page)) notFound();
@@ -148,7 +149,15 @@ export default async function DesignPreviewPage(props: {
         {params.page === 'platform' ? (
           <PlatformView copy={platformCopy(locale)} />
         ) : (
-          <PreviewPageBody page={params.page} empty={searchParams.state === 'empty'} inside={inside} field={field} trial={trial} pull={pull} />
+          <PreviewPageBody
+            page={params.page}
+            empty={searchParams.state === 'empty'}
+            inside={inside}
+            field={field}
+            trial={trial}
+            pull={pull}
+            firstVisit={searchParams.tour === 'first'}
+          />
         )}
       </DashboardShell>
     </PrefsProvider>

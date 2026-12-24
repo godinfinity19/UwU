@@ -1,12 +1,13 @@
 'use client'
 
 import { motion } from 'framer-motion'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 
 import { cn } from '@/lib/cn'
 import type { MessageKey } from '@/lib/messages'
 import { SPRING } from '@/lib/motion'
 import { useT } from '@/lib/prefs'
+import { useSteadyId } from '@/lib/steady-id'
 import { CLIPS_QUALITIES } from '@/lib/templates/content-repost/quality'
 import { STORY_COUNTS, STORY_STYLES, type StoryStyle } from '@/lib/templates/content-repost/stories'
 import { useReduce } from '@/components/motion/reduce'
@@ -91,8 +92,8 @@ function StylePicker({
   onChange: (style: StoryStyle) => void
 }) {
   const t = useT()
-  const name = useId()
-  const legend = useId()
+  const name = useSteadyId()
+  const legend = useSteadyId()
   return (
     <fieldset aria-labelledby={legend} className="flex flex-col gap-2">
       <legend id={legend} className="mb-1 text-body font-semibold text-ink-900">
@@ -146,7 +147,7 @@ function StylePicker({
 function StyleTips() {
   const t = useT()
   const [open, setOpen] = useState(false)
-  const panel = useId()
+  const panel = useSteadyId()
   return (
     <div className="flex flex-col gap-2">
       <button
