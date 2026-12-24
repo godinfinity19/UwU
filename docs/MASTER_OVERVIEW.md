@@ -104,7 +104,7 @@ scripts/                   gates: check-dead-classes · memory-check (+ session-
 .agents/skills/            anthropic-batch/ — retired by ADR-160 (no batch API is used); its files leave at the owner's word
                            claude-api-design/ — the house skill for code that calls the Claude API (ADR-092)
 GLOSSARY.md · docs/agents/ the project's terms; how Matt Pocock's engineering skills use this repo (ADR-085)
-.github/workflows/         ci.yml (on demand, ADR-128) · deploy.yml (manual, production, from main only; every gate once, the UI checks when a page changed)
+.github/workflows/         ci.yml (on demand, ADR-128) · deploy.yml (manual, production, from main only; five jobs since ADR-213: plan, gates beside build, the UI checks on six runners when a page changed, then the deploy of the Worker that was checked)
 ```
 
 Beside the app: `addons/media/` is the media service (ADR-098), the add-on that does a run's heavy media

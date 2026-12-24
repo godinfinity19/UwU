@@ -2578,3 +2578,44 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   presenter seen in fewer than half of a clip's frames is now framed on the scene. A thumbnail for such a clip is open
   (`W-287`). `no-presenter` stays among the words the app knows, since services before 0.16.0 and past runs still say it.
   The detector runs in the image only, so `RealDetectorTest` is part of the check after the install.
+
+## ADR-213: The Deploy builds the Worker once, checks it on six runners side by side, and deploys what was checked
+- Date: 2026-12-24
+- Status: accepted (the owner, 2026-12-23: "ساعتين كتير هي 20 دقيقة"; built 2026-12-24). Not yet proven by a real Deploy
+  when this was written. Amends ADR-128's order of the gates.
+- Context: Deploy `51475898606` took 56 minutes, 46 of them the UI checks, one group after another on one runner
+  (pages 704 in 1,116 s, contrast 352 in 834 s, dialogs 92 in 647 s, motion 105 s, the rest 40 s). Everything before
+  them took nine and a half minutes, the deploy and its smoke test one. On the day a fix has to reach Google's reviewer,
+  an hour for each attempt is most of the day, and the first Deploy of the one field stopped two minutes in (`ME-332`).
+- Decision:
+  - **Five jobs.** `plan` keeps the `main` and `confirm` check, reads the commit production runs and decides whether a
+    page changed. `gates` (the scans, memory, the unit tests, types, lint) and `build` start together after it. `ui` is
+    a matrix of three sets of groups (`pages`; `contrast`; `dialogs,motion,wide,menus,sheets`) by two languages: six
+    runners. `deploy` waits for all four.
+  - **The Worker that was looked at is the Worker that ships.** `build` uploads `app/.open-next` with `.next/BUILD_ID`
+    as an artifact kept one day; every share and the deploy download it by its id, and nothing is built again. The
+    download fails on a digest that does not match.
+  - **A share that fails, is cancelled or never starts means no deploy.** `deploy` runs only when `plan`, `gates` and
+    `build` succeeded and `ui` succeeded, or was skipped because `plan` said no page changed. A finding in one share
+    does not cancel the others, so a run still reports all it found.
+  - **Each job holds what it needs.** Cloudflare's token and the `production` environment are the deploy's alone; the
+    build has the two public Supabase values; the shares and the gates have no secret.
+  - **The shares are held to the checks by a test** (`app/scripts/deploy-workflow.test.mjs`, in `npm run deploy:test`):
+    together they are every group in every language once; a group or a language added to `ui-check.mjs` and given to
+    no share turns it red, and so does a job the deploy does not wait for, a second build, or the token elsewhere.
+    Twenty-six such breaks were made once each, and each turned a test red.
+  - `ui-check.mjs` takes several groups (`UI_CHECK_ONLY`, commas), one language (`UI_CHECK_LOCALES`), and prints its
+    plan without a browser (`UI_CHECK_PLAN=1`), which is what the test reads.
+- Alternatives rejected:
+  - **the groups at once on one runner** (`UI_CHECK_LANES`): tried on 2026-12-05, and pages ran out of time waiting for
+    the processor (run `47520478351`);
+  - **a larger runner:** it is paid for, and a purchase is the owner's word each time;
+  - **fewer checks, or a sample of the pages:** the bar is zero findings on everything, and it stays;
+  - **five runners:** a minute or two of billing less, and one share past ten minutes.
+- Consequences: a Deploy with page checks should take about 17 to 18 minutes from its start to the green smoke test
+  (pages about 10.5 minutes a share, the longest), against 56: an estimate from the one run above, until a real Deploy
+  gives the times. It uses more billed minutes, about 70 against 57, since each job is rounded up and installs for
+  itself; the month's allowance is 2,000 (ADR-128), and December stood at about 1,000 on the 24th. A red gate no longer
+  stops the shares from starting, since they run beside it; it still stops the deploy. The limits are per job (plan 5,
+  gates 20, build 15, a share 30, deploy 15), the longest chain 65, inside the 75 the owner allowed on 2026-12-05
+  (`W-84`). `ui.yml` still runs every group on one runner.
