@@ -24187,3 +24187,26 @@ entries:
     evidence: >-
       npx tsc alone ran out of memory under the same two gigabytes.
 ```
+
+## 2026-12-24 · claude/new-vision-rust-live · The four sentences the privacy page left out
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Sentences 10 to 13 went onto the privacy policy and the data deletion page word for word, in both languages, and
+      into the Deploy that was still to run.
+    why: >-
+      The owner approved those exact words, and a reviewer reads the page beside the letter. A second Deploy for text
+      alone would have cost another seventy of a month's last minutes.
+    evidence: >-
+      ISSUES CL-303; six tests failed before the words and passed after.
+  - kind: decision
+    what: >-
+      Each sentence is held by a test that names what the code does and carries the words whole, not by a list of
+      fragments.
+    why: >-
+      These are approved legal words. A fragment test would let the rest of the sentence drift from what was approved.
+    evidence: >-
+      app/src/app/(site)/legal-pages.test.tsx, the block named for PRD-70.
+```

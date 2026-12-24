@@ -11,7 +11,8 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
  * deletion commitment is kept word for word. Section 2, disconnecting a
  * publishing account, came with publishing (ADR-108, ISSUES `PRD-24`,
  * 2026-11-14) and covers every platform since ADR-118…ADR-121 (2026-11-18, at
- * the owner's word) and Vimeo since ADR-136 (2026-11-25, at his word); the
+ * the owner's word) and Vimeo since ADR-136 (2026-11-25, at his word), and names
+ * what else goes with an account since 2026-12-24 (ISSUES `CL-303`); the
  * publishing app registers this page as its deletion
  * INSTRUCTIONS, with no callback, which is why section 2 asks for Disconnect
  * or an email. `legal-pages.test.tsx` holds its withdrawal sentence to the
@@ -23,7 +24,7 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 export const metadata: Metadata = sitePageMetadata('/data-deletion')
 
 const CONTENT_EN = `<h1>Data Deletion</h1>
-<p>Last updated: November 18, 2026</p>
+<p>Last updated: December 24, 2026</p>
 
 <h2>1. Removing an engine connection</h2>
 <p>In your workspace, open <em>Engines</em>, choose the connection and select <strong>Remove</strong> (owners and admins can do this). It deletes, at once and permanently:</p>
@@ -38,7 +39,8 @@ const CONTENT_EN = `<h1>Data Deletion</h1>
 <p>In your workspace, open <em>Publishing</em>, choose the account and select <strong>Disconnect</strong> (owners and admins can do this). It deletes, at once and permanently:</p>
 <ul>
   <li>the account's access token, and the token that renews it where the platform issued one, which we stored encrypted (disconnecting a Facebook Page also disconnects the Instagram account connected through it);</li>
-  <li>the record of what was published to the accounts it removes.</li>
+  <li>the record of what was published to the accounts it removes;</li>
+  <li>the account's name and the address of its picture, and for a YouTube channel the list of its videos and the automation that takes them.</li>
 </ul>
 <p>For YouTube, TikTok, X and Vimeo, <strong>Disconnect</strong> also asks the platform to withdraw our access. Posts already published stay on the platform until you delete them there. Removing UwUMat9 in a platform's own settings stops our access at once, but the platform does not tell us, so use <strong>Disconnect</strong> as well, or write to us.</p>
 
@@ -57,7 +59,7 @@ const CONTENT_EN = `<h1>Data Deletion</h1>
 <p>Any question about your data: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
 const CONTENT_AR = `<h1>حذف البيانات</h1>
-<p>آخر تحديث: 18 نوفمبر 2026</p>
+<p>آخر تحديث: 24 ديسمبر 2026</p>
 
 <h2>1. إزالة اتصال محرّك</h2>
 <p>في مساحة عملك افتح <em>المحرّكات</em>، واختر الاتصال ثم <strong>إزالة</strong> (للمالك والمدير). يُحذف فورًا ونهائيًّا:</p>
@@ -72,7 +74,8 @@ const CONTENT_AR = `<h1>حذف البيانات</h1>
 <p>في مساحة عملك افتح <em>النشر</em>، واختر الحساب ثم <strong>افصل</strong> (للمالك والمدير). يُحذف فورًا ونهائيًّا:</p>
 <ul>
   <li>رمز الوصول الخاص بالحساب، ومعه رمز التجديد حين أصدرته المنصة، وكنا نخزّنهما مشفّرين (وفصل صفحة Facebook يفصل معها حساب Instagram المربوط عبرها)؛</li>
-  <li>سجلّ ما نُشر على الحسابات التي يحذفها.</li>
+  <li>سجلّ ما نُشر على الحسابات التي يحذفها؛</li>
+  <li>اسم الحساب وعنوان صورته، وفي قناة YouTube قائمة فيديوهاتها والأتمتة التي تأخذ منها.</li>
 </ul>
 <p>وفي YouTube وTikTok وX وVimeo يطلب <strong>افصل</strong> من المنصة أيضًا أن تسحب وصولنا. ما نُشر فعلًا يبقى على المنصة حتى تحذفه هناك. وإزالة UwUMat9 من إعدادات المنصة نفسها توقف وصولنا فورًا، لكن المنصة لا تُبلغنا بذلك، فاستخدم <strong>افصل</strong> أيضًا أو راسلنا.</p>
 

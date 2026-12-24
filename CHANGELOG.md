@@ -21,6 +21,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Fixed
+- **The privacy policy and the data deletion page say all of what the code reads and deletes of a person's channel**
+  (`PRD-70` → `CL-303`; the owner's yes of 2026-12-24, 19:48 UTC, to sentences 10 to 13 as written). Asked again at
+  every start whose the video is, YouTube's categories and languages and the cover when publishing, a video's picture
+  read and never stored, its id kept with the run, and what Disconnect deletes besides the tokens. Both languages, each
+  sentence held by `legal-pages.test.tsx`.
 - **The type check fits the Deploy's machine again** (`BUG-97` → `CL-302`). Three constants typed `ReadonlySet<MessageKey>`
   are plain lists, and the lint refuses the shape: 2,518 MB and 70 s became 1,701 MB and 24 s, where a GitHub runner
   gives Node 2 GB. The first Deploy of New Vision Rust (`51653339937`) stopped at its build on this; nothing of it

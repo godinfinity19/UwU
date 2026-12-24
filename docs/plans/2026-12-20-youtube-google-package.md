@@ -234,16 +234,16 @@ Cloudflare named for transcription (`PRD-60`). 2026-12-24: the writer works on e
 file's name and size (`CL-282`), the browser's own storage in the cookie policy (`CL-283`), drafts (`CL-284`). Both
 languages, every time.
 
-**Proposed on 2026-12-24, waiting for the owner's word** (`PRD-70`). The independent check found places where the page
-says less than the code does. Nothing in it is false about what is kept or sent beyond these:
+**Said in full since 2026-12-24, at the owner's word of 19:48 UTC** (`PRD-70` → `CL-303`). The independent check found
+four places where the page said less than the code does:
 
-1. Section 5, first point: what the connection is used for leaves out three uses: confirming with YouTube that a video is
+1. Section 5, first point: what the connection is used for left out three uses: confirming with YouTube that a video is
    the channel's before a run starts, filling in the publish form (YouTube's categories and languages), and setting the
    cover a person chose.
 2. Section 2, "Your channel's videos": our server fetches a video's public thumbnail from YouTube's picture server to show
    it, and does not store it.
-3. Sections 5 and 7, "Disconnect", and the data deletion page: Disconnect also deletes a YouTube channel's name, handle
-   and picture address, the list of its videos and the automation that takes them. Section 7 already says so for a channel
-   whose access stopped.
+3. Sections 5 and 7, "Disconnect", and the data deletion page: they left out that Disconnect also deletes a YouTube
+   channel's name, handle and picture address, the list of its videos and the automation that takes them. Section 7
+   already said so for a channel whose access stopped.
 4. Section 2, "Workflows and runs": the id of the video a run was made from stays with the run and is deleted with it
    (`PRD-68`).
