@@ -38,6 +38,7 @@ export async function keepGrant(orgId: string, { channelId, personId, tokens }: 
     refresh_ciphertext: encryptSecret(tokens.refreshToken),
     grant_ends_at: tokens.refreshExpiresAt,
   };
+  // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; its one row carries this org's org_id
   const { error } = await admin.from('portability_grants').upsert(values, { onConflict: 'org_id,channel_id' });
   return error ? saveFailed(error) : true;
 }
