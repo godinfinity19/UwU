@@ -144,7 +144,8 @@ export function LongToShortsView({
   // a video picked on the channel's tab, until the field lets it go: the field is mounted with its tab
   const [picked, setPicked] = useState<PickedVideo | null>(back?.picked ?? null);
   const [said, setSaid] = useState<ConsentOutcome | null>(back?.outcome ?? null);
-  const mayPick = useDoorOpen()('automatic') && can(useRole(), 'workflows.manage');
+  const isOpen = useDoorOpen();
+  const mayPick = can(useRole(), 'workflows.manage') && isOpen('automatic');
   const googleWay = useGoogleWay(library.length);
   const video = useOneVideo({
     connections,
