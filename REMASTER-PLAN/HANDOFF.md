@@ -5,8 +5,11 @@
 > - **The owner's order of 20:39 Cairo (ADR-228)** replaces every older line here that keeps the branch off `main` until
 >   Google's review ends. PR 145 is merged as one merge commit, with PRs 146 and 147 after it, and production runs
 >   `e2ca267d` (Deploy `51661349817`).
-> - **What is left of it:** media 0.18.0 on both engines and Rust Ops installed and stopped (the OVH thread), then one
->   whole run from the dashboard with a new file. Nobody has seen the signed-in pages of this version on production yet.
+> - **The servers are done** (the OVH thread, the same evening): media 0.18.0 on both engines, each after a backup; Rust
+>   Ops installed from `e2ca267d` and stopped, its doors at 404; the review sample run whole, three clips in 6 min 22 s;
+>   nine signed-in pages opened. **What is left:** one run in the owner's own workspace, which needs their sign-in.
+> - **On `main` and not deployed:** the contact link that crossed the hosts (`CL-307`). The owner films on `e2ca267d`, so
+>   the next Deploy waits for a moment agreed with the YouTube thread.
 > - **The order, the way back and what waits for the owner:** `docs/OWNER_TASKS.md` د-٧٣. **What is temporary and has
 >   to go afterwards:** `ISSUES.md` `W-324`, and the 29-country trial's list in
 >   `docs/plans/2026-12-24-country-way-trial.md`.
@@ -23,8 +26,8 @@
 > - **State:** the branch holds `main` up to `963f27e4` and is pushed; its pull request is the draft **PR 145**, which
 >   holds all of PR 130. The plan is built as code to its end. Nothing of it goes to `main`, to production, to
 >   customer zero's server or to the review server while Google's review is open (the open message is of 17 December).
-> - **Numbers that changed in the join:** the start key is media service **0.18.0**, installed nowhere (OWNER_TASKS
->   د-٧٠); the owner's task for `0033` is **د-٧٤**; the next migration is `0054`; the next ids are in the banner of
+> - **Numbers that changed in the join:** the start key is media service **0.18.0**, on both engines since the evening of
+>   2026-12-24 (OWNER_TASKS د-٧٠); the owner's task for `0033` is **د-٧٤**; the next migration is `0054`; the next ids are in the banner of
 >   `ISSUES.md`.
 > - **Known red here:** `test_clips_media.NormaliseTest` fails with this container's ffmpeg 6.1.1, on `main` too.
 > - **Next, in order:** (`W-310`, `W-311`, the check of a rebuilt server, ADR-220, the moves that belong to a
@@ -217,7 +220,7 @@
 > - **Since (03:49 Cairo, 2026-12-22):** every start of a run goes through `sendStart` in
 >   `app/src/lib/templates/content-repost/engine.ts` under a `startKey` (`CL-240`, ADR-202, no migration, no change to the
 >   workflow file); the media service 0.18.0 begins one run for each key (`addons/media/uwu_media/starts.py`) and is
->   installed nowhere yet (OWNER_TASKS د-٧٠), so production behaves as before until then. The contract test runs in the
+>   on both engines since 2026-12-24 (OWNER_TASKS د-٧٠). The contract test runs in the
 >   cloud sandbox with n8n's image from `ghcr.io` (ISSUES §3). Rust Ops' steps after the seal wait (`W-220`).
 > - **Since (04:57 Cairo, 2026-12-22):** a failure the server handles is told through `reportServerTrouble`
 >   (`app/src/lib/observability/server.ts`, `CL-241`, ADR-203, no migration, no setting), which writes the log line itself;

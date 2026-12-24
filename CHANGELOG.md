@@ -13,9 +13,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > **What is live (2026-12-24, 20:42 UTC).** Production runs `e2ca267d`: New Vision Rust (Deploy `51661349817`, 15 min
 > 31 s, all jobs green; ADR-228), so every entry below that was on `main` at that commit, whatever "not deployed" beside
 > it still says. Checked after it: both hosts name the commit; 100 looks at the public and sign-in pages, two languages
-> and two widths, no finding; the four approved privacy sentences word for word; no refused request at the database. Not
-> checked: the signed-in pages and a whole run on this version. Both engines still run media 0.16.0. Every door of Rust
-> Ops and of a managed server is closed, and the 29-country way is open to no workspace.
+> and two widths, no finding; the four approved privacy sentences word for word; no refused request at the database. Later
+> the same evening, from the servers' side: both engines run media 0.18.0, each after a backup of its own; the review
+> sample ran whole, three playable clips in 6 min 22 s; nine signed-in pages opened, with one fault between them
+> (`BUG-99`, below, fixed and not deployed). Not checked: a run in the owner's own workspace. Rust Ops is installed and
+> stopped, its doors answer 404, and the 29-country way is open to no workspace.
 >
 > **Before it (2026-12-24, 09:55 UTC).** Production ran `6637b48a` (Deploy `51557242172`, 17 min 40 s, all jobs
 > green): every entry below that was on `main` at that commit, whatever "not deployed" beside it still says. Media
@@ -28,6 +30,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Fixed
+- **A link to the other host is left to the browser (`BUG-99` → `CL-307`; not deployed).** The dashboard's billing,
+  servers, help and workflows pages fetched `/contact` ahead through the router; it lives on the site's host, so the
+  policy refused the fetch and each visit wrote two errors in the console. `ButtonLink` takes `otherHost`, the
+  invitation page names the dashboard's own address, and `src/test/cross-host-links.test.ts` fails on the next such link.
+  In a browser on a production build with both hosts: two errors a page before, none after, and none on 52 pages.
 - **Nothing leaves a design preview** (`BUG-98` → `CL-304`). The Deploy checks the bundle it ships, which holds
   production's address, so the new form check asked production's own sign-in for a login, an account and a new password.
   No account, token or e-mail came of it. `supabaseFetch` now answers a preview itself, and the check says so when a form
