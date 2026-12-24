@@ -46,7 +46,7 @@ printf '127.0.0.1 localhost %s\n' "$HOST" > /etc/hosts
 # often as a case says.
 mkdir "$WORK/bin"
 for name in curl install sha256sum; do ln -s "$(PATH=/usr/bin:/bin command -v "$name")" "$WORK/bin/$name"; done
-for name in apt-get systemctl systemd-sysusers sleep; do
+for name in apt-get sync systemctl systemd-sysusers sleep; do
   cat > "$WORK/bin/$name" <<SH
 #!/bin/sh
 echo "$name \$*" >> "$WORK/asked"
@@ -88,10 +88,12 @@ PY
 
 fail() { cat "$WORK/said" >&2; echo "FAILED: $1" >&2; exit 1; }
 
-# The host as a boot that worked leaves it: Docker started, then the program and its files, the agent last.
+# The host as a boot that worked leaves it: Docker started, then the program and its files, and all of it on the disk
+# before the agent starts.
 is_ready() {
-  tail -n 4 "$WORK/asked" | diff - <(printf '%s\n' 'systemctl enable --now docker.service' \
-    'systemd-sysusers /etc/sysusers.d/uwu-agent.conf' 'systemctl daemon-reload' 'systemctl enable --now uwu-agent.service') || fail "$1"
+  tail -n 6 "$WORK/asked" | diff - <(printf '%s\n' 'systemctl enable --now docker.service' \
+    'systemd-sysusers /etc/sysusers.d/uwu-agent.conf' 'systemctl daemon-reload' 'systemctl enable uwu-agent.service' \
+    'sync ' 'systemctl start uwu-agent.service') || fail "$1"
   echo "$DIGEST  /usr/local/bin/uwu-agent" | sha256sum --check --quiet || fail "$1"
   for unit in uwu-agent.service uwu-install@.service uwu-component@.service; do
     diff "$HERE/../deploy/$unit" "/etc/systemd/system/$unit" || fail "$1"
@@ -117,7 +119,7 @@ boot() {
   rm -f "$WORK/asked" "$WORK/ready"
   echo "$apt" > "$WORK/apt-get.fails"
   echo "$systemctl" > "$WORK/systemctl.fails"
-  echo 0 | tee "$WORK/sleep.fails" > "$WORK/systemd-sysusers.fails"
+  echo 0 | tee "$WORK/sleep.fails" "$WORK/sync.fails" > "$WORK/systemd-sysusers.fails"
   # before the mounts, which may hide this machine's own python3
   serve "$served" "$product"
   for place in "${PLACES[@]}"; do mount -t tmpfs tmpfs "$place"; done

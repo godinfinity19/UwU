@@ -94,7 +94,10 @@ function startProgram(door: string, program: string): string {
     `${PROGRAM} setup`,
     'systemd-sysusers /etc/sysusers.d/uwu-agent.conf',
     'systemctl daemon-reload',
-    'systemctl enable --now uwu-agent.service',
+    'systemctl enable uwu-agent.service',
+    // the product lets a host in by its key once, so all it runs the agent by outlives a power cut from here on
+    'sync',
+    'systemctl start uwu-agent.service',
   ].join(' && ');
 }
 
