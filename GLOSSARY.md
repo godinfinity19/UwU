@@ -258,6 +258,60 @@ _Avoid_: suspended, disabled, uninstalled
 What a refund, a chargeback or the company's withdrawal does to one grant: it stops giving rights and stays on record with its reason; it never touches a server and never another organization's grant.
 _Avoid_: delete, cancel (a cancelled grant still runs to its end)
 
+### Products
+
+**Release**:
+One version of one product, whole: what it is, what it needs and may do, and its artifacts, known by its digest; a later version is another release and never changes it.
+_Avoid_: version (a number names no release), build
+
+**Edition**:
+Who a release exists for: everyone, or one organization it was made for; a private one is the same product under the same right.
+_Avoid_: variant, plan, custom version
+
+**Placement**:
+An install on an allocation, with the release it runs and the room it keeps while installed, running or paused.
+_Avoid_: deployment, instance
+
+**Managed build**:
+The product as the company runs it, tied to the dashboard.
+_Avoid_: cloud version, SaaS version
+
+**Portable build**:
+The same product as it is handed over: it runs on its owner's engine with their own connections and asks the company nothing.
+_Avoid_: export, lite version, offline version
+
+**Point**:
+One of the five places where the two builds may differ: the trigger, the delivery, the publisher, who the company is to the product, and how a release arrives.
+_Avoid_: hook, plugin, extension
+
+**Copy's gap**:
+What a portable build goes without, said in its release with the reason; the code calls it a limit, and it has nothing to do with a platform's Limit.
+_Avoid_: missing feature, bug
+
+**Receipt**:
+The destination's own proof that it holds what was delivered; without one a delivery is unknown, never done.
+_Avoid_: log line, confirmation
+
+**Vault function**:
+A function the company runs for a consumer and charges by the call, never installed on a customer's server.
+_Avoid_: API, plugin, tool
+
+**Consumer grant**:
+A consumer's own right to one version of one Vault function, with a budget and an end; managing a server never gives it, and losing the server never takes it.
+_Avoid_: API key, licence
+
+**Unresolved call**:
+A function call nobody knows the end of; it keeps its units until evidence says what happened.
+_Avoid_: failed call, timeout
+
+**Plan** (of the workflow builder):
+A workflow described as steps from the capability catalogue, before anything runs; a pricing plan is a Package.
+_Avoid_: draft, blueprint
+
+**Capability** (of the workflow builder):
+One thing a plan's step may do, from the closed catalogue; a permission a template needs is a Capability slot.
+_Avoid_: node, action, tool
+
 ### States
 
 **Soon**:

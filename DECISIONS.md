@@ -5423,3 +5423,123 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - A Rust Ops older than this one never made the five moves, so either may run first.
   - What an operator says is believed: a mistaken "It was reinstalled" leaves a server waiting for a host that will not
     come (`W-313`).
+
+## ADR-222: an install is written only against the installs it was decided from, and a test grant needs a setting
+
+- Date: 2026-12-24. Status: accepted, built, reached by no customer. Migration `0052` is applied nowhere and waits on the
+  owner's word (after `0034`, `OWNER_TASKS` د-٦٥). It closes `W-222` items (ج), (هـ) and (و) and part of (ح) (`CL-300`).
+- Context: admission (ADR-185) is pure and decides from the installs it is handed, so two decisions made from the same
+  installs could both take a package's last units. The only grant source is `test`, and nothing but care kept it from a
+  build that sells.
+- Decision:
+  1. **`product_install` takes the version its caller decided from** and answers `stale` when the installs moved; the
+     caller reads and decides again, three times at most, then tells the person to press again. The version is the
+     highest `revision` of the organization's own rows, so there is no second counter to keep in step.
+  2. **The install's id comes from the press,** so a press whose answer was lost is sent again and stays one install.
+  3. **Removing asks for no version:** giving units back overspends nothing. It moves the version, and the row is kept.
+  4. **Tier and units are kept as they were admitted,** so a new ranking never moves what is already installed. The tier
+     of a workflow stands on its catalogue entry; all six are `undecided`, and a package refuses such a one (`unranked`).
+  5. **`recordGrant` refuses the source `test` unless `ALLOW_TEST_GRANTS` is `1`.** The setting is in no deployed file.
+  6. **`/billing` shows what an organization holds** once it was granted something, and which workflows a smaller package
+     pauses; an organization with no grant sees the page as before.
+- Rejected:
+  - **A counter table for the version:** a second row to lock and to erase, saying what the rows already say.
+  - **`RESTRICT` to `organizations`:** `grant_events` already holds the proof of sale; what was installed is the
+    organization's own use and goes with it.
+  - **A serializable transaction in the product:** PostgREST gives none across two requests.
+- Consequences:
+  - Remove changes the record alone. Nothing stops the workflow on its engine, nor starts it again (`W-222` (ح)).
+  - Turning the setting off does not end test grants already recorded.
+
+## ADR-223: a release is known by its digest, and an install is placed by three answers
+
+- Date: 2026-12-24. Status: accepted, built as pure code (`app/src/lib/products/`), stored nowhere. Plan D of
+  `NewVisionRust/MASTER-PLAN.md` §12. The daily operations report (`lib/templates/daily-report/`) is the second product.
+- Decision:
+  1. **A release is one strict manifest, named by the SHA-256 of its canonical JSON** (RFC 8785, `lib/crypto/canonical`).
+     Installs, runs and approvals name that digest and never a number, so what was approved is what runs, and nobody
+     reaches another's release by guessing a version.
+  2. **Who a release exists for, and who may run it, are two questions.** Its edition says the first, a grant the second,
+     and the grant names the product alone, so a private edition is sold and refunded as the product it is. Another
+     organization's release is answered `unknown`, as one that does not exist.
+  3. **Placing an install asks three things,** the release, the grant and the room on the server, and says which refused.
+     None of them buys, resizes or ends a server.
+  4. **A report covers the previous day by the customer's clock,** with the hours a clock change skips or repeats read as
+     RFC 5545 reads them, and is delivered once: its intent (organization, install, day, destination) is kept before
+     anything is sent. A send nobody heard the end of is asked after, and stays `unknown` when nobody can say.
+- Rejected:
+  - **A bundle as a product with a manifest of its own:** a bundle is a grant that names products (ADR-184), and a second
+    meaning would need its own refunds.
+  - **A key made of the release or the settings:** a new release on the same morning would send the day twice.
+- Consequences:
+  - No table holds a release, a placement or a report's run yet, so two placements in one moment can both take the last
+    room. Engine and component ranges, triggers and rollback are read and enforced by nothing (`W-314`).
+  - A destination that says `absent` and is wrong causes a second send (`W-315`).
+
+## ADR-224: one product source makes the managed and the portable build, and the portable one is scanned as it is handed over
+
+- Date: 2026-12-24. Status: accepted, built, given to nobody. Plan F of `NewVisionRust/MASTER-PLAN.md` §12, on ADR-080's
+  two modes. Long to Shorts and the daily report both have a source.
+- Decision:
+  1. **Five points alone may differ:** the trigger, the delivery, the publisher, who the company is to the product, and
+     how a release arrives. Each owns its steps by name; every other step is the same in both builds, and a replacement
+     that touches or rewires one is refused. The n8n workflow file stays the managed build as it is.
+  2. **Both builds are made at once under one manifest.** A build whose portable package is not clean makes no release,
+     and there is no way to ask for one without the scan.
+  3. **The scan refuses what the product does not list,** by file, member, step type and parameter, and then reads every
+     text for keys, passes, hosts, ids and logs. A finding names the place and the kind, never the text.
+  4. **What a copy goes without is written in the manifest with its reason** (`limits`): a point with nothing in its place
+     must say one.
+  5. **A release nobody signed opens in a test and never on a customer's server;** one that names a key is refused
+     everywhere until its signature is checked, since a key only named is no signature.
+  6. **A copy asks nobody.** Its owner's pass comes from the package, a side that refuses is never replaced by the other,
+     and a function of the company's answers `unavailable` where the copy has no connection of its own.
+  7. **An update is offered, never applied:** an edited copy is replaced only on a yes that names that copy and that release.
+  8. **The portable Long to Shorts starts from a form with a login,** which adds one step type to ADR-115's list, and each
+     clip's send is two lines in a table of its own: started, and what came of it. An answer of 500 and more is `unknown`.
+- Rejected:
+  - **A second workflow file for the copy:** two sources drift, and the owner's word is one workflow a template.
+  - **A manual trigger:** n8n's Error Trigger does not run for one, so a failure would be silent.
+  - **Taking known secrets out instead of refusing:** what nobody thought of would pass.
+- Consequences:
+  - **The portable Long to Shorts cannot make a clip today** (read in the code, not run): the media service refuses
+    YouTube links (ADR-173) and hears an owner's file through the company's function. Its manifest says both (`W-316`).
+  - It was never imported into an engine. What only an engine can show is listed in `W-316`.
+
+## ADR-225: a call of a Vault function is reserved, run and settled once, and time alone frees nothing
+
+- Date: 2026-12-24. Status: accepted, built as pure rules over a store held in memory (`app/src/lib/vault-functions/`),
+  behind no door. `NewVisionRust/MASTER-PLAN.md` §8.
+- Decision:
+  1. **A consumer's grant is its own:** one version of one function, a budget and an end. A managed server's identity is
+     never read as a consumer's, and nothing here can install, change or restart anything.
+  2. **The units are reserved before the function runs,** under the request's id and the digest of what it asked: the same
+     id with another body is a `conflict`, and the same request again reads what stands.
+  3. **An answer in shape is charged; one that certainly did not run, or came out of shape, frees its units.** Anything
+     less certain, or a reservation past its end, is `unresolved` and keeps them until evidence says what happened
+     (`resolveInvocation`).
+  4. **One atomic door** (`VaultStore.transact`) shows a consumer's grants and the call together, by the store's own clock,
+     so a table can apply the same rules inside one transaction.
+- Rejected: **freeing a reservation when its time runs out**, since a function still running would then be free;
+  **one key for a server's management and its functions**, since a refund of one would end the other.
+- Consequences: two tables and one database function are needed before a door opens; nothing reconciles, limits the pace
+  of calls or records who resolved one (`W-318`).
+
+## ADR-226: the workflow builder's plan is data from a catalogue, and an approval holds for exactly what was shown
+
+- Date: 2026-12-24. Status: accepted, built (`app/src/lib/workflow-builder/`), reached from no page. Plan I of
+  `NewVisionRust/MASTER-PLAN.md` §12, within ADR-080: it is a tool for the company's team, and what a customer may
+  author on a managed engine is n8n's to answer in writing (`PRD-11`).
+- Decision:
+  1. **A plan names capabilities from a closed catalogue** and nothing else: no step runs code, calls an address the plan
+     writes or carries a free field. It names no organization; that comes from the session.
+  2. **Destinations and connections are handles the organization owns,** and one that is another's is told apart from one
+     that does not exist by nothing.
+  3. **The simulator takes no port,** so it reaches nothing: what would be sent is written down.
+  4. **An approval is bound to the organization, the revision, four digests, the target and the cost ceiling, and ends
+     within seven days.** It is checked against the plan as it stands now, checks and all.
+  5. **`requestDeploy` has no successful answer.** An engine is refused as unlicensed, the simulator as no deployment.
+- Rejected: **letting a model write n8n's JSON and filtering it**, since a filter must know every node there is;
+  **an approval by plan id**, which an edit after it would inherit.
+- Consequences: an approval carries no signature, so it is kept on the server when it is kept at all; who approved is not
+  recorded, and no rule asks for a person's step before an external send (`W-319`).

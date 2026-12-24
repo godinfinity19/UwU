@@ -35,6 +35,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   return or resumes management through their own session (`ops_ask`, granted to nobody yet), and Rust Ops can make none
   of them. `/platform` has a card for a server that stopped on its way back, in both languages: the operator looks at
   the provider and says what they found. Hidden while handovers are off.
+- **What an organization installed is kept under its grant, and two presses cannot spend a package's last units twice**
+  (ADR-222, `0052`; part of `W-222` → `CL-300`; applied nowhere). An install is written only against the installs it was
+  decided from. A grant from the test source needs `ALLOW_TEST_GRANTS`, set in no deployed file. `/billing` shows what an
+  organization holds, only to one that was granted something, and nobody has been.
+- **A product is a release known by its digest, and there is a second product** (ADR-223; pure code, no page): who a
+  release exists for, who may run it and whether a server has room are three answers, and none of them buys anything.
+  The daily operations report is delivered once a day by the customer's own clock, to a test destination alone.
+- **One source makes the build the company runs and the one it hands over** (ADR-224), for Long to Shorts and the daily
+  report. The second is scanned as it would be handed over, says what it goes without, and opens in a test alone until
+  somebody signs it. The n8n workflow file did not change. The portable Long to Shorts cannot make a clip yet (`W-316`).
+- **The rules of a paid function's call** (ADR-225): reserved, run and settled once, an unknown one held until it is
+  known, and a right of its own that managing a server never gives. No door, no table.
+- **The rules of the workflow builder** (ADR-226): a plan made of a closed catalogue, simulated without reaching anything
+  and approved for exactly what was shown. It deploys nothing, by design.
 
 ### Changed
 - **The owner's checks after `0041` and `0042` follow the move to where its body lives since `0051`** (`ME-344`).
