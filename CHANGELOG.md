@@ -30,6 +30,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Fixed
+- **One word without its time no longer throws away ten minutes of sound and ends the run (`BUG-100` → `CL-308`; not
+  deployed).** One of the evening's seven runs on OVH failed at 21:49 UTC with two of its five pieces unheard. Sentry
+  shows the speech model had answered: our reader took its answer as one shape and refused it whole, and an answer
+  refused that way was asked for once. Cloudflare's schema promises only the text, so the answer is now read a word at
+  a time (`transcription/answer.ts`): a broken word is dropped by itself, and a piece that lost more than three words
+  and more than one in twenty is refused. A piece refused, by our reader or by the model, is asked for again alone,
+  after waits that double from two seconds to thirty and never before the time a refusal names, until 150 seconds. What
+  was wrong is told to the log and to Sentry, the field, the rule and the number, never a word of the video. The
+  morning's fix (`CL-292`) had taken the same failure for a full model and did not touch it. Which field was missing is
+  still unread (`W-326`).
 - **A link to the other host is left to the browser (`BUG-99` → `CL-307`; not deployed).** The dashboard's billing,
   servers, help and workflows pages fetched `/contact` ahead through the router; it lives on the site's host, so the
   policy refused the fetch and each visit wrote two errors in the console. `ButtonLink` takes `otherHost`, the

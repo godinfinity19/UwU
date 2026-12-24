@@ -2,6 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
+import { retryAfterAt } from '@/lib/net/retry-after';
 import type { PublishingPlatform } from '@/types/db';
 
 import type { PlatformError } from './platform-error';
@@ -136,12 +137,6 @@ export const POLICY_FAMILY = {
 function dateAt(value: string): number | null {
   const at = Date.parse(value.trim());
   return Number.isFinite(at) ? at : null;
-}
-
-/** RFC 9110 §10.2.3: a whole number of seconds from now, or an HTTP date. */
-function retryAfterAt(value: string, now: number): number | null {
-  const trimmed = value.trim();
-  return /^\d{1,9}$/.test(trimmed) ? now + Number(trimmed) * 1000 : dateAt(trimmed);
 }
 
 /** Meta's header holds up to 32 entries per business; what is read of each is its wait. */

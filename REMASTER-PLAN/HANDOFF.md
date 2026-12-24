@@ -6,10 +6,13 @@
 >   Google's review ends. PR 145 is merged as one merge commit, with PRs 146 and 147 after it, and production runs
 >   `e2ca267d` (Deploy `51661349817`).
 > - **The servers are done** (the OVH thread, the same evening): media 0.18.0 on both engines, each after a backup; Rust
->   Ops installed from `e2ca267d` and stopped, its doors at 404; the review sample run whole, three clips in 6 min 22 s;
+>   Ops installed from `e2ca267d` and, since 00:05 Cairo on 25 December, running in watching mode (it reads the database
+>   as `uwu_ops`, ticks every minute, knows no managed server, and its order door is closed); the review sample run whole, three clips in 6 min 22 s;
 >   nine signed-in pages opened. **What is left:** one run in the owner's own workspace, which needs their sign-in.
-> - **On `main` and not deployed:** the contact link that crossed the hosts (`CL-307`). The owner films on `e2ca267d`, so
->   the next Deploy waits for a moment agreed with the YouTube thread.
+> - **On `main` and not deployed:** the contact link that crossed the hosts (`CL-307`), and the reading of
+>   what the speech model answers (`CL-308`: one word without its time ended a run at 23:49 Cairo). The owner put the
+>   filming off until the infrastructure is the plan's, so one Deploy takes both now. After it, read the next
+>   `engine-model.words` in Sentry: it names the field that was broken (`W-326`).
 > - **The order, the way back and what waits for the owner:** `docs/OWNER_TASKS.md` د-٧٣. **What is temporary and has
 >   to go afterwards:** `ISSUES.md` `W-324`, and the 29-country trial's list in
 >   `docs/plans/2026-12-24-country-way-trial.md`.

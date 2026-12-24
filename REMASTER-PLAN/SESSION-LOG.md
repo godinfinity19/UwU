@@ -24330,3 +24330,109 @@ entries:
       the review sample; nine signed-in pages opened; the database reached from OVH over TLS 1.3 with a verified
       certificate and no sign-in. OWNER_TASKS د-٧٣.
 ```
+
+## 2026-12-24 · claude/hearing-patience · two pieces of sound refused, and a patience shorter than it said
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Two of a run's five pieces of sound were refused by the speech model, and the run failed.
+    why: >-
+      The engine's own record separates the causes. The refused word was the model's, not the gateway's limit on an
+      address, on a pass or on an organisation; no other run was hearing in that minute; and the same fault came on the
+      old server the same morning, so the move to OVH is not the cause.
+    evidence: >-
+      Execution 1392 on the review engine, 21:49 UTC, pieces 3 and 4 answered 502 and model, the node took 56.5 seconds;
+      execution 560 on Contabo at 07:42 UTC. Read by the thread that runs the servers, not by this session.
+  - kind: mistake
+    what: >-
+      The morning's fix gave the hearing a limit of 150 seconds and three tries that end within eleven.
+    why: >-
+      The number of tries was chosen by feel beside the limit that had been worked out, and the test counted tries
+      instead of saying how long the model stays full, so nothing showed that the limit could never be reached.
+    evidence: >-
+      A test with a model full for 15 seconds and then hearing was red on the released code; ISSUES ME-357.
+  - kind: decision
+    what: >-
+      A refused piece is asked for again, alone, after waits that double from two seconds to thirty, with a last try at
+      150 seconds.
+    why: >-
+      The node waits 300 seconds and a piece has taken up to 110 to be heard, so 150 is the last start that can still be
+      answered. The wait is drawn by chance so five pieces do not come back together, and it never undercuts the time a
+      refusal names.
+    evidence: >-
+      app/src/lib/engine-model/words.test.ts; eighteen guards broken once, each caught.
+  - kind: decision
+    what: >-
+      The binding is asked for its raw answer, so a refusal keeps its status, its code and its request id.
+    why: >-
+      The words it throws hold no status and no Retry-After, and two failures of one day could not be told apart
+      afterwards. An answer the binding has already opened is still read, because one of Cloudflare's own packages says
+      the binding ignores the option while the binding's source and its tests honour it.
+    evidence: >-
+      Tried on workerd 1.20261023.1 with the real binding module in front of a service that answers 429 with
+      Retry-After. Not measured on production before the Deploy.
+  - kind: rejected
+    what: >-
+      Sending the pieces one after another, or two at a time.
+    why: >-
+      Nothing shows that five at once cause the refusals. Cloudflare's stated limit is 720 asks a minute and the refusal
+      is of a model shared by everyone. It would make every run slower for a cause nobody has seen.
+    evidence: >-
+      Three of the five pieces were heard in the same minute; the refusal's code is still unread, ISSUES W-326.
+```
+
+## 2026-12-25 · claude/hearing-patience · the model had answered, and our reader threw the answer away
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The three pieces of sound that failed on 24 December were answered by the speech model, and refused by our own
+      reader.
+    why: >-
+      A refusal by Cloudflare is recorded as failed with its words, and an answer our reader cannot take is recorded as
+      malformed. All three are recorded as malformed.
+    evidence: >-
+      Sentry issue UWUMAT9-APP-D, 07:43:15, 21:50:09 and 21:50:19 UTC, read by the thread that works on YouTube while
+      this session could not reach Sentry.
+  - kind: mistake
+    what: >-
+      The same failure was fixed twice for a cause that had been guessed.
+    why: >-
+      The engine hears one word for both cases, and it was read as a refusal. The other case was even left with one try,
+      beside a comment saying the same answer would come back, which nobody had measured: the same video was heard whole
+      eight minutes after the first failure. The cause was written in a place this session could not open, and nobody
+      was asked to read it before the fix was written.
+    evidence: >-
+      ISSUES ME-358; the correction came minutes before the merge.
+  - kind: decision
+    what: >-
+      The answer is read a word at a time: a broken word is dropped by itself, and an answer that lost more than three
+      words and more than one in twenty is refused.
+    why: >-
+      Cloudflare's schema requires the text and nothing else, so a segment's words and a word's times may be missing by
+      right. A caption that misses a word costs far less than a failed run, and the limit keeps a mostly broken answer
+      from passing as a quiet one.
+    evidence: >-
+      cloudflare-docs, whisper-large-v3-turbo.json, read 2026-12-24; app/src/lib/transcription/answer.test.ts, 26 tests
+      red before the change; 21 guards broken once, each caught.
+  - kind: decision
+    what: >-
+      An answer in a broken shape is asked for again like a refusal, and what was wrong with it is told to Sentry as the
+      field, the rule and the number.
+    why: >-
+      Another try of the same sound was heard whole. The field is needed because which one breaks is still unknown, and
+      a word of a customer's video must never reach a log.
+    evidence: >-
+      app/src/lib/engine-model/words.test.ts; ISSUES W-326 says what to read next.
+  - kind: rejected
+    what: >-
+      Taking a time a little under zero as zero.
+    why: >-
+      It would keep one more word by guessing at a cause nobody has seen. The word is dropped and its number is told, so
+      the next occurrence decides it.
+    evidence: >-
+      ISSUES W-326.
+```
