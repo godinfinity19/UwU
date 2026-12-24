@@ -52,6 +52,8 @@ export type ZipFile = {
   readonly descriptor?: boolean
   /** The four bytes that say the file's own header begins, in place of the true ones. */
   readonly ownMark?: number
+  /** How the file's own header says it is packed, in place of the truth. */
+  readonly ownMethod?: number
   /** Bytes of extra field in the file's own header, which the list never mentions. */
   readonly localExtra?: number
   /** The file's sizes and place are written in a zip64 field even though they would fit without one. */
@@ -99,7 +101,7 @@ function localHeader(file: ZipFile, truth: Listed): Uint8Array {
   const name = Buffer.from(file.name)
   const extra = new Uint8Array(file.localExtra ?? 0)
   return join(
-    fields([4, file.ownMark ?? 0x04034b50], [2, 20], [2, truth.flags], [2, truth.method], [4, 0]),
+    fields([4, file.ownMark ?? 0x04034b50], [2, 20], [2, truth.flags], [2, file.ownMethod ?? truth.method], [4, 0]),
     fields([4, known ? truth.crc32 : 0]),
     fields([4, known ? Math.min(truth.packedSize, U32_MAX) : 0]),
     fields([4, known ? Math.min(truth.size, U32_MAX) : 0]),
