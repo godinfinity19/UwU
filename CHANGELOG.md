@@ -50,6 +50,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **The rules of the workflow builder** (ADR-226): a plan made of a closed catalogue, simulated without reaching anything
   and approved for exactly what was shown. It deploys nothing, by design, and the site still says "Soon" of the builder:
   what turns a person's words into a plan is not written.
+- **A review of the seven slices before their pull request:** nobody can say any more that a reinstall never ran once its
+  new system was heard (`0051`, `ME-350`); a daily report sent again has its whole time to send (`ME-351`); the scan of a
+  portable package refuses a bare host under a country's ending; two servers of one name keep two names on `/platform`;
+  and on a phone a workflow's name on `/billing` keeps a line of its own.
 
 ### Changed
 - **The owner's checks after `0041` and `0042` follow the move to where its body lives since `0051`** (`ME-344`).
