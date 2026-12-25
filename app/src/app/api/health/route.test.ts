@@ -154,3 +154,72 @@ describe('the health answer', () => {
     expect(asked).toHaveLength(4)
   })
 })
+
+describe('whether our server is answered by the Worker’s door', () => {
+  const SITE = 'https://site.example'
+  const onOurServer = (): void => {
+    vi.stubEnv('UWU_SERVED_BY', 'ovh')
+    vi.stubEnv('APP_URL', SITE)
+    vi.stubEnv('TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, 7).toString('base64'))
+  }
+  const theDoor = (given: () => Promise<Response>): void => {
+    answer = async (url) => (url.origin === SITE ? given() : Response.json([]))
+  }
+  const itsOwn = async (): Promise<Response> =>
+    Response.json({ success: true }, { headers: { 'x-uwu-edge-status': '200' } })
+
+  it('is asked only on our server, with a question that changes nothing', async () => {
+    theDoor(itsOwn)
+    expect(await health()).not.toHaveProperty('edgeAnswers')
+    expect(askedOf(SITE)).toHaveLength(0)
+    vi.resetModules()
+    onOurServer()
+    expect(await health()).toMatchObject({ servedBy: 'ovh', edgeAnswers: true })
+    const [knock] = askedOf(SITE)
+    expect(knock?.url.pathname).toBe('/api/edge')
+    expect(knock?.headers.get('x-uwu-edge')).toMatch(/^v1\./)
+  })
+
+  it('counts a no from the limiter too: the door answered', async () => {
+    onOurServer()
+    theDoor(async () =>
+      Response.json({ success: false }, { headers: { 'x-uwu-edge-status': '200' } }),
+    )
+    expect(await health()).toMatchObject({ edgeAnswers: true })
+  })
+
+  it.each([
+    ['a challenge', async () => new Response('', { status: 403, headers: { 'cf-mitigated': 'challenge' } })],
+    ['a page that is not the door’s', async () => Response.json({ success: true })],
+    ['a shut door', async () => new Response(null, { status: 404 })],
+    ['another operation’s answer', async () => Response.json({ heard: 1 }, { headers: { 'x-uwu-edge-status': '200' } })],
+    ['nothing at all', async () => Promise.reject(new TypeError('secret address'))],
+  ])('is false for %s, and the health still answers', async (_what, given) => {
+    onOurServer()
+    theDoor(given)
+    const said = await health()
+    expect(said).toMatchObject({ status: 'ok', edgeAnswers: false, databaseAnswers: true })
+    expect(JSON.stringify(said)).not.toContain('secret')
+  })
+
+  it('is false without the site’s address or the key, and the health still answers', async () => {
+    onOurServer()
+    vi.stubEnv('TOKEN_ENCRYPTION_KEY', '')
+    expect(await health()).toMatchObject({ status: 'ok', edgeAnswers: false })
+  })
+
+  it('gives up on a silent door well before the switch script does, and asks once in 15 seconds', async () => {
+    onOurServer()
+    theDoor(() => new Promise<Response>(() => undefined))
+    const first = health()
+    // the note is signed off the clock, so the wait starts only once the question is out
+    await vi.waitFor(() => expect(askedOf(SITE)).toHaveLength(1))
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(await first).toMatchObject({ edgeAnswers: false })
+    await health()
+    expect(askedOf(SITE)).toHaveLength(1)
+    vi.advanceTimersByTime(16_000)
+    theDoor(itsOwn)
+    expect(await health()).toMatchObject({ edgeAnswers: true })
+  })
+})
