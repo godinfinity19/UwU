@@ -16,6 +16,12 @@ exports.getRequestHandlers = async (options) => ({
     if (page === 'broken') throw new Error('a page of ours')
     if (page === 'setting') return void res.end(process.env[rest])
     if (page === 'asks') return void res.end(await asked(decodeURIComponent(rest)))
+    if (page === 'never-settles') return new Promise(() => res.write('begun'))
+    if (page === 'works-after') {
+      res.end('whole')
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      return void appendFileSync('journal', 'finished ')
+    }
     if (page === 'works-on') {
       res.on('close', () => appendFileSync('journal', 'left '))
       await new Promise((resolve) => setTimeout(resolve, 200))

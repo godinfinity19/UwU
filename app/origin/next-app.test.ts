@@ -95,6 +95,22 @@ describe('the app’s end', () => {
     expect(journal()).toBe('left finished closed')
   })
 
+  it('waits for what a request still does once its answer is whole', async () => {
+    const url = await start()
+    expect(await (await fetch(`${url}/works-after`)).text()).toBe('whole')
+    expect(await app?.close(5_000)).toBe(true)
+    expect(journal()).toBe('finished closed')
+  })
+
+  it('does not wait for an answer that had begun when its asker left', async () => {
+    const url = await start()
+    const leaving = new AbortController()
+    await fetch(`${url}/never-settles`, { signal: leaving.signal })
+    leaving.abort()
+    await delay(50)
+    expect(await app?.close(1_000)).toBe(true)
+  })
+
   it('waits no longer than it was told, and says that work was cut', async () => {
     const url = await start()
     const asked = fetch(`${url}/works-on`).catch(() => 'cut')

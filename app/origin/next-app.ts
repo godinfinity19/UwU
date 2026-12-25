@@ -6,7 +6,7 @@
  *  - it believes the Host it is given, which the front wrote from the signed passage, so a route and the
  *    middleware see the address the visitor asked, as they do on the Worker;
  *  - it leaves compressing to Cloudflare, and writes nothing into its folder, which is read-only;
- *  - its work is counted, so an end waits for what still runs after its asker has left.
+ *  - its work is counted, so an end waits for what still runs after its asker has left (`serve`).
  *
  * `getRequestHandlers` is Next's own and no promise of its: `next-app.test.ts` holds the file it is in.
  */
@@ -79,6 +79,19 @@ function restoreHost(req: IncomingMessage): void {
   if (typeof asked === 'string') req.headers.host = asked
 }
 
+/**
+ * Settles when an answer that had begun loses its asker, since its handler may never settle: Next waits
+ * for ever to write one more piece to whoever left while it waited (`pipe-readable.js` of 15.5.29). An
+ * asker who left before the answer began is another matter: what they asked for is still being done.
+ */
+function leftMidway(res: ServerResponse): Promise<void> {
+  return new Promise((resolve) => {
+    res.once('close', () => {
+      if (res.headersSent && !res.writableFinished) resolve()
+    })
+  })
+}
+
 function serve(
   handle: Handle,
   running: Set<Promise<void>>,
@@ -87,13 +100,12 @@ function serve(
   const limits = { maxHeaderSize: HEADERS_MAX, requestTimeout: REQUEST_MAX_MS }
   return http.createServer(limits, (req, res) => {
     restoreHost(req)
-    const work = handle(req, res)
-      .catch((error: unknown) => {
-        tell(`the app failed on a request: ${error instanceof Error ? error.name : 'unknown'}`)
-        if (res.headersSent) return void res.destroy()
-        res.writeHead(500).end('Internal Server Error')
-      })
-      .finally(() => running.delete(work))
+    const answered = handle(req, res).catch((error: unknown) => {
+      tell(`the app failed on a request: ${error instanceof Error ? error.name : 'unknown'}`)
+      if (res.headersSent) return void res.destroy()
+      res.writeHead(500).end('Internal Server Error')
+    })
+    const work = Promise.race([answered, leftMidway(res)]).finally(() => running.delete(work))
     running.add(work)
   })
 }
