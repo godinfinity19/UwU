@@ -144,7 +144,7 @@ export function PublishingView({ accounts: read, choice, outcome, signIn, availa
   return (
     <RevealGroup className="flex flex-col gap-5">
       <RevealItem>
-        <Hero available={availability.meta} connected={accounts.some((account) => account.platform === 'facebook')} />
+        <Hero available={availability.meta} read={read !== null} connected={accounts.some((account) => account.platform === 'facebook')} />
       </RevealItem>
       {outcome ? (
         <RevealItem>
@@ -271,7 +271,7 @@ function useConnect(app: ConnectApp | null): { readonly connect: () => void; rea
 }
 
 /** The page's opening: what it is, and its one clear action. */
-function Hero({ available, connected }: { available: boolean; connected: boolean }) {
+function Hero({ available, read, connected }: { available: boolean; read: boolean; connected: boolean }) {
   const t = useT();
   const mayManage = can(useRole(), 'publishing.manage');
   const { connect, pending } = useConnect('meta');
@@ -285,7 +285,7 @@ function Hero({ available, connected }: { available: boolean; connected: boolean
           <div className="mt-4 flex flex-wrap items-center gap-3">
             {!available ? (
               <p className="text-body text-ink-700">{t('pub.meta.unavailable')}</p>
-            ) : mayManage ? (
+            ) : !read ? null : mayManage ? (
               <Button variant={connected ? 'outline' : 'solid'} icon="link" disabled={pending} onClick={connect}>
                 {pending ? t('pub.meta.opening') : connected ? t('pub.meta.reconnect') : t('pub.meta.connect')}
               </Button>
