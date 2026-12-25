@@ -3,8 +3,8 @@
  * Turns one of the two settings that move the site: which database it uses (`DATABASE_PHASE`) and where its API runs
  * (`API_HOME`). Both are Worker secrets, so a change takes a minute and no deploy. Run by the Switch workflow
  * (`.github/workflows/switch.yml`) only: it asks production first, puts the value, then waits until both hosts say it.
- * The API is sent to our server only after that server has proven, to a request the Worker signed, that it can take it;
- * and if it then does not arrive, the script puts the Worker back itself.
+ * The API is sent to our server only after that server has proven, to a request the Worker signed, that it can take it and
+ * that a large body comes to it whole; and if the switch then does not arrive, the script puts the Worker back itself.
  */
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -31,6 +31,16 @@ const ASK_TIMEOUT_MS = 10_000
 const PROOF = [['servedBy', 'ovh'], ['databasePhase', 'own'], ['databaseAnswers', true], ['edgeAnswers', true], ['sealedOpens', true]]
 /** Why the Worker's signed question got no answer, as it says it (`lib/origin/gate.ts`). */
 const REASONS = ['missing', 'stale', 'altered', 'away']
+/**
+ * What became of a body sent to our server that it did not say has come whole, by the status of the answer. Our front
+ * refuses with a status alone (`origin/way-in.ts`); 405 is said of a body by every build that has no such question.
+ */
+const LOSSES = {
+  200: 'did not arrive as it was sent',
+  405: 'was not taken (405): the Worker or our server runs a build from before this question',
+  411: 'reached our server without its length (411)',
+  413: 'was longer than our server takes (413)',
+}
 
 /** The value goes to wrangler on standard input, so it is not an argument here. */
 export const putArguments = (setting) => ['--no', '--', 'wrangler', 'secret', 'put', setting, '--config', CONFIG_FILES.production]
@@ -39,7 +49,7 @@ export const putArguments = (setting) => ['--no', '--', 'wrangler', 'secret', 'p
 function healthOf(body) {
   const said = {}
   if (SETTINGS.DATABASE_PHASE.includes(body?.databasePhase)) said.databasePhase = body.databasePhase
-  for (const name of ['databaseAnswers', 'ownDatabaseAnswers', 'edgeAnswers', 'sealedOpens']) if (typeof body?.[name] === 'boolean') said[name] = body[name]
+  for (const name of ['databaseAnswers', 'ownDatabaseAnswers', 'edgeAnswers', 'sealedOpens', 'bodyArrives']) if (typeof body?.[name] === 'boolean') said[name] = body[name]
   if (SETTINGS.API_HOME.includes(body?.servedBy)) said.servedBy = body.servedBy
   if (REASONS.includes(body?.why)) said.why = body.why
   if (/^[0-9a-f]{40}$/.test(body?.commit)) said.commit = body.commit
@@ -112,28 +122,43 @@ async function arrives(setting, value, edges) {
   return false
 }
 
-/** What one round of the signed question left unsaid, naming the host, or null when it left nothing. */
+const reasonOf = ({ why }) => (why ? ` (${why})` : '')
+
+function lossOf(sent) {
+  if (sent.status === undefined) return 'was not answered'
+  return LOSSES[sent.status] ?? `was answered ${sent.status}${reasonOf(sent)}`
+}
+
+/** What one host's answers to the signed question left unproven, or null when they left nothing. */
+function lackAt(host, said) {
+  const [[first, wanted], ...rest] = PROOF
+  if (said[first] !== wanted) return `the ${host} host did not say ${first}: "${wanted}"${reasonOf(said)}`
+  const lacks = rest.filter(([name, value]) => said[name] !== value).map(([name, value]) => `${name}: ${value}`)
+  if (lacks.length > 0) return `the ${host} host did not say ${lacks.join(' or ')}`
+  return said.sent.bodyArrives === true ? null : `a body sent to the ${host} host ${lossOf(said.sent)}`
+}
+
+/** What one round of the signed question left unproven, or null when it left nothing. */
 function lackOf(answers) {
   for (const [host, said] of Object.entries(answers)) {
-    const [[first, wanted], ...rest] = PROOF
-    if (said[first] !== wanted) {
-      return `Our server is not proven: the ${host} host did not say ${first}: "${wanted}"${said.why ? ` (${said.why})` : ''}.`
-    }
-    const lacks = rest.filter(([name, value]) => said[name] !== value).map(([name, value]) => `${name}: ${value}`)
-    if (lacks.length > 0) return `Our server is not proven: the ${host} host did not say ${lacks.join(' or ')}.`
+    const lack = lackAt(host, said)
+    if (lack) return `Our server is not proven: ${lack}.`
   }
   return null
 }
 
-/** The signed question has to pass several times in a row: why the API may not be sent to our server yet, or its build. */
+/**
+ * The signed question has to pass several times in a row. `lack` says why the API may not be sent to our server yet, and
+ * `build` which one it runs: its own word only, for without an address to ask there the Worker answers this itself.
+ */
 async function proofOf(edges) {
   let build
   for (let agreements = 0; agreements < AGREEMENTS_NEEDED; agreements++) {
     if (agreements > 0) await edges.sleep(PAUSE_MS)
     const answers = await edges.prove()
+    build = answers.dashboard.servedBy === 'ovh' ? answers.dashboard.commit : undefined
     const lack = lackOf(answers)
-    if (lack) return { lack }
-    build = answers.dashboard.commit
+    if (lack) return { lack, build }
   }
   return { build }
 }
@@ -174,7 +199,7 @@ export async function switchSetting({ setting, value, env }, edges) {
   if (why) return stopped(why, 'Nothing was changed.')
   const isToOurServer = setting === 'API_HOME' && value === 'ovh'
   const proof = isToOurServer ? await proofOf(edges) : {}
-  if (proof.lack) return stopped(proof.lack, 'Nothing was changed.')
+  if (proof.lack) return stopped(proof.lack, ...(proof.build ? [buildsOf(health.site.commit, proof.build)] : []), 'Nothing was changed.')
   const previous = currentOf(setting, health)
 
   const failure = await failureOf(setting, value, edges)
@@ -186,25 +211,47 @@ export async function switchSetting({ setting, value, env }, edges) {
 
 /* ── the edges: wrangler and the two hosts ────────────────────────────────── */
 
-async function healthAt(host, query) {
+/** The one question the Worker sends to our server whatever `API_HOME` says. */
+const SIGNED = 'home=ovh&'
+
+/** A redirect is not followed: the other host's answer would pass for this one's. */
+const askHealth = (host, query, init = {}) =>
+  fetch(`${host}/api/health?${query}switch=${Date.now()}`, { ...init, cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(ASK_TIMEOUT_MS) })
+
+async function healthAt(host, query = '') {
   try {
-    // a redirect is not followed: the other host's answer would pass for this one's
-    const answer = await fetch(`${host}/api/health?${query}switch=${Date.now()}`, { cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(ASK_TIMEOUT_MS) })
-    return healthOf(await answer.json())
+    return healthOf(await (await askHealth(host, query)).json())
   } catch {
     return {}
   }
 }
 
-async function healthOfBoth(query) {
-  const [site, dashboard] = await Promise.all([healthAt(HOSTS.site, query), healthAt(HOSTS.dashboard, query)])
+/** What our server says of a body sent to it as a page sends an upload, and with what status; empty when nothing answered. */
+async function sendBody(host) {
+  // loaded where it is sent, not with the script: the way back to the Worker waits on nothing of the proof
+  const { proofBody } = await import('../src/lib/origin/proof-body.ts')
+  try {
+    const answer = await askHealth(host, SIGNED, { method: 'POST', body: proofBody() })
+    // a refusal may come without a word, and its status says enough
+    return { status: answer.status, ...healthOf(await answer.json().catch(() => null)) }
+  } catch {
+    return {}
+  }
+}
+
+async function provesAt(host) {
+  const [said, sent] = await Promise.all([healthAt(host, SIGNED), sendBody(host)])
+  return { ...said, sent }
+}
+
+async function ofBoth(ask) {
+  const [site, dashboard] = await Promise.all([ask(HOSTS.site), ask(HOSTS.dashboard)])
   return { site, dashboard }
 }
 
 export const edges = {
-  ask: () => healthOfBoth(''),
-  /** The one request the Worker sends to our server whatever `API_HOME` says. */
-  prove: () => healthOfBoth('home=ovh&'),
+  ask: () => ofBoth(healthAt),
+  prove: () => ofBoth(provesAt),
   put: async (setting, value) => spawnSync('npx', putArguments(setting), { input: value, stdio: ['pipe', 'inherit', 'inherit'] }).status === 0,
   sleep: (milliseconds) => new Promise((done) => setTimeout(done, milliseconds)),
   now: () => Date.now(),

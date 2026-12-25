@@ -288,6 +288,17 @@ describe('when no answer of our server came', () => {
     })
   })
 
+  it('waits no longer than its caller says for the answer to a request with a body, too', async () => {
+    const { reply } = await ask(
+      fromVisitor('/overview?tab=runs', { method: 'POST', body: 'a=1' }),
+      'never',
+    )
+    expect(reply).toMatchObject({
+      came: false,
+      why: expect.stringContaining('no answer in 0.04 s'),
+    })
+  })
+
   it('is a 502 when an envelope broke before the answer was in it', async () => {
     const broken = marked(streamOf([ALIVE]), {}, ORIGIN_MARK.envelope)
     const { reply } = await ask(fromVisitor('/overview?tab=runs'), broken)

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { PROOF_BODY_BYTES, proofBody } from '@/lib/origin/proof-body'
 import { fakeDatabase, type FakeDatabase } from '@/test/fake-supabase'
 
 /**
@@ -347,5 +348,66 @@ describe('whether our server’s key opens what the site sealed', () => {
     const logged = vi.mocked(console.warn).mock.calls.flat().join('\n')
     expect(logged).toContain('a sealed column could not be read: publishing_accounts.token_ciphertext')
     expect(logged).not.toContain('denied')
+  })
+})
+
+describe('whether a body comes to our server whole', () => {
+  const PROOF = '?home=ovh'
+  const onOurServer = (): void => void vi.stubEnv('UWU_SERVED_BY', 'ovh')
+  const send = async (body: BodyInit | null = proofBody(), query = PROOF): Promise<Response> => {
+    const { POST } = await import('./route')
+    const init: RequestInit & { duplex: 'half' } = { method: 'POST', body, duplex: 'half' }
+    return POST(new Request(`https://dashboard.example.com/api/health${query}`, init))
+  }
+
+  it('is said of the very bytes that are sent for it, and of no others', async () => {
+    onOurServer()
+    expect(await (await send()).json()).toEqual({ bodyArrives: true })
+    const whole = proofBody()
+    const others = [whole.subarray(1), new Uint8Array([...whole, 97]), new Uint8Array(whole.length)]
+    for (const other of [...others, null])
+      expect(await (await send(other)).json()).toEqual({ bodyArrives: false })
+  })
+
+  it('is false, not an error, of a body that breaks off', async () => {
+    onOurServer()
+    const broken = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(proofBody().subarray(0, 9))
+        controller.error(new Error('the line was cut'))
+      },
+    })
+    expect(await (await send(broken)).json()).toEqual({ bodyArrives: false })
+  })
+
+  it('lets go of a body once it is longer than the one it knows', async () => {
+    onOurServer()
+    const letGo = vi.fn()
+    let given = 0
+    const endless = new ReadableStream<Uint8Array>({
+      pull: (controller) => (given++, controller.enqueue(new Uint8Array(PROOF_BODY_BYTES / 2))),
+      cancel: letGo,
+    })
+    expect(await (await send(endless)).json()).toEqual({ bodyArrives: false })
+    expect(letGo).toHaveBeenCalledOnce()
+    // the third passes the length, and a stream keeps one more ready
+    expect(given).toBeLessThanOrEqual(4)
+  })
+
+  it('costs a stranger’s asking no query and no request', async () => {
+    onOurServer()
+    await send()
+    expect(asked).toHaveLength(0)
+    expect(db.queries).toHaveLength(0)
+  })
+
+  it('is asked of our server alone, by the signed question: any other body is refused as ever', async () => {
+    const refused = async (query: string) => {
+      const refusal = await send(proofBody(), query)
+      return [refusal.status, await refusal.text()]
+    }
+    expect(await refused(PROOF)).toEqual([405, ''])
+    onOurServer()
+    for (const query of ['', '?home=worker']) expect(await refused(query)).toEqual([405, ''])
   })
 })
