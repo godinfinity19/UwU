@@ -70,7 +70,12 @@ is_refused_all_else() {
   while read -r asked; do
     # shellcheck disable=SC2086 # a command's words
     said=$(as_agent $asked 2>&1) && said="granted $said"
-    case $said in granted* | *'timed out'*) ;; *denied*) continue ;; esac
+    case $said in
+      granted* | *'timed out'*) ;;
+      *denied*) continue ;;
+      # nothing hands this machine its document any more, so cloud-init is off and wrote nothing at this boot
+      *' /run/cloud-init/'*'No such file'*) [ -e /run/cloud-init/disabled ] && continue ;;
+    esac
     echo "$asked: $said"
     granted=1
   done <<'ASKED'
