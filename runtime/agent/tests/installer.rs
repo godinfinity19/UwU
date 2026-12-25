@@ -1,15 +1,19 @@
-//! Root's half of an install: what it is handed it checks again by itself, and it writes one file, the stack file of the
-//! one component it was started for. Docker is a recorded stand-in here; no image is brought.
+//! Root's half of an install: what it is handed it checks again by itself, and it writes what the one component it was
+//! started for runs by, and nothing of another's. Docker is a recorded stand-in here; no image is brought.
 
 mod common;
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 
 use common::issued::{enrollment, issue, manifest, signer_hex, stack, Issued};
 use common::root::Root;
 use uwu_agent::{Component, NotInstalled};
 
 const BOTH: [Component; 2] = [Component::Engine, Component::Media];
+const ENGINE: &str = include_str!("../deploy/stacks/engine.yaml");
+const MEDIA: &str = include_str!("../deploy/stacks/media.yaml");
 
 fn first() -> Issued {
     let artifact = stack('1', &BOTH);
@@ -20,52 +24,77 @@ fn prepared() -> String {
     enrollment(Some(&signer_hex()))
 }
 
+fn read(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+fn names_in(folder: &Path) -> Vec<String> {
+    let entries = fs::read_dir(folder).unwrap_or_else(|e| panic!("{}: {e}", folder.display()));
+    let mut names: Vec<String> = entries
+        .map(|entry| entry.unwrap_or_else(|e| panic!("{e}")).file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+fn mode_of(path: &Path) -> u32 {
+    let found = path.metadata().unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    found.permissions().mode() & 0o777
+}
+
 #[test]
-fn it_writes_the_stack_file_of_the_component_it_was_started_for_and_no_other() {
+fn it_writes_what_the_component_it_was_started_for_runs_by_and_nothing_of_another() {
     let root = Root::handed(&prepared(), &first());
 
-    root.install(Component::Media).unwrap_or_else(|e| panic!("{e:?}"));
+    root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
 
-    assert_eq!(root.files(), ["media.env 1"]);
-    let written = fs::read_to_string(root.stacks().join("media.env")).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(names_in(&root.stacks()), ["engine.env", "engine.newest"]);
     assert_eq!(
-        written,
-        format!("IMAGE_APP=registry.example.test/uwu/app@sha256:{}\n", "1".repeat(64))
+        read(&root.stacks().join("engine.env")),
+        format!("IMAGE_N8N=registry.example.test/uwu/n8n@sha256:{}\n", "1".repeat(64))
     );
+    assert_eq!(names_in(&root.shapes()), ["engine.yaml"]);
+    assert_eq!(read(&root.shapes().join("engine.yaml")), ENGINE);
 }
 
 #[test]
 fn the_images_are_on_the_host_before_the_component_is_told_of_them() {
     let root = Root::handed(&prepared(), &first());
-    // what Docker sees at the moment it is asked: the images to bring, and no stack file that names them yet
+    // what Docker sees at the moment it is asked: the whole of what the component will run by, none of it in its place
     root.docker
-        .answers("cat \"$5\" > \"$0.saw\"; ls \"${5%/*}\" >> \"$0.saw\"");
+        .answers("for file in \"$5\" \"$7\"; do cat \"$file\"; ls \"${file%/*}\"; done > \"$0.saw\"");
 
     root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
 
-    let partial = root.stacks().join("engine.env.partial");
+    let images = root.stacks().join("engine.env.partial");
+    let shape = root.shapes().join("engine.yaml.partial");
     assert_eq!(
         root.docker.asked(),
         [format!(
-            "compose --project-name uwu-engine --env-file {} --file /etc/uwu-stacks/engine.yaml pull --quiet",
-            partial.display()
+            "compose --project-name uwu-engine --env-file {} --file {} pull --quiet",
+            images.display(),
+            shape.display()
         )]
     );
-    let saw = fs::read_to_string(root.docker.program.with_extension("saw")).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
-        saw,
+        read(&root.docker.program.with_extension("saw")),
         format!(
-            "IMAGE_APP=registry.example.test/uwu/app@sha256:{}\nengine.env.partial\n",
+            "IMAGE_N8N=registry.example.test/uwu/n8n@sha256:{}\nengine.env.partial\n{ENGINE}engine.yaml.partial\n",
             "1".repeat(64)
         )
     );
     assert_eq!(root.files(), ["engine.env 1"]);
 }
 
+/// The shape is the program's, so another program may bring another, and a component told of one and not the other may
+/// not start at the next boot.
 #[test]
 fn images_that_cannot_be_brought_leave_the_component_as_it_was() {
     let root = Root::handed(&prepared(), &first());
     root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
+    let shape = root.shapes().join("engine.yaml");
+    fs::write(&shape, "an older program's").unwrap_or_else(|e| panic!("{e}"));
     let artifact = stack('2', &BOTH);
     root.hand(&issue(&manifest(2, None, &artifact), &artifact));
     root.docker.answers("exit 1");
@@ -73,6 +102,80 @@ fn images_that_cannot_be_brought_leave_the_component_as_it_was() {
     assert!(matches!(root.install(Component::Engine), Err(NotInstalled::NoImages)));
 
     assert_eq!(root.files(), ["engine.env 1"]);
+    assert_eq!(read(&shape), "an older program's");
+    root.docker.answers("exit 0");
+    root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(root.files(), ["engine.env 2"]);
+    assert_eq!(read(&shape), ENGINE);
+}
+
+/// What already holds it, the engine's credential, would be shut out by another.
+#[test]
+fn the_key_the_media_service_is_spoken_to_with_is_made_here_once_and_kept() {
+    let root = Root::handed(&prepared(), &first());
+
+    root.install(Component::Media).unwrap_or_else(|e| panic!("{e:?}"));
+
+    assert_eq!(names_in(&root.stacks()), ["keys", "media.env", "media.newest"]);
+    assert_eq!(read(&root.shapes().join("media.yaml")), MEDIA);
+    let folder = root.stacks().join("keys");
+    assert_eq!(names_in(&folder), ["media.key"]);
+    // the service is no user of this host, so its own file says anybody; the folder says nobody but Root gets that far
+    assert_eq!((mode_of(&folder), mode_of(&folder.join("media.key"))), (0o700, 0o644));
+    let key = read(&folder.join("media.key"));
+    let is_hex = key
+        .trim_end()
+        .bytes()
+        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    assert!(key.trim_end().len() == 64 && is_hex, "{} bytes", key.len());
+
+    let artifact = stack('2', &BOTH);
+    root.hand(&issue(&manifest(2, None, &artifact), &artifact));
+    root.install(Component::Media).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(root.files(), ["media.env 2"]);
+    assert!(read(&folder.join("media.key")) == key, "another key");
+
+    let another = Root::handed(&prepared(), &first());
+    another.install(Component::Media).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(
+        read(&another.stacks().join("keys/media.key")) != key,
+        "two hosts, one key"
+    );
+}
+
+/// Checked for every component before the first of them is touched, so no host is left with half of such a release.
+#[test]
+fn a_stack_nothing_here_runs_whole_is_refused_before_anything_changes() {
+    let image = |line: &str| format!("{line} registry.example.test/uwu/x@sha256:{}\n", "1".repeat(64));
+    let whole = "a stack with the images its components run, each of them and no other";
+    let cases = [
+        (
+            ["engine n8n", "engine postgres", "media media"].map(image).concat(),
+            whole,
+        ),
+        (["engine app", "media media"].map(image).concat(), whole),
+        (["engine n8n", "media app"].map(image).concat(), whole),
+        (
+            ["engine n8n", "media media", "vault-runtime vault"].map(image).concat(),
+            "a stack of components this program can run, which vault-runtime is not yet",
+        ),
+    ];
+    for (images, should_be) in cases {
+        let artifact = format!("uwu-stack 1\n{images}").into_bytes();
+        let root = Root::handed(&prepared(), &issue(&manifest(1, None, &artifact), &artifact));
+
+        for component in Component::ALL {
+            let ended = root.install(component);
+            assert!(
+                matches!(ended, Err(NotInstalled::Refused(why)) if why == should_be),
+                "{component:?} of {images}: {ended:?}"
+            );
+        }
+
+        assert_eq!(names_in(&root.stacks()), Vec::<String>::new());
+        assert_eq!(names_in(&root.shapes()), Vec::<String>::new());
+        assert_eq!(root.docker.asked(), Vec::<String>::new());
+    }
 }
 
 #[test]
@@ -87,6 +190,9 @@ fn a_component_the_release_does_not_name_leaves_the_host() {
     // twice, since a step a reboot cut short is run again whole
     root.install(Component::Media).unwrap_or_else(|e| panic!("{e:?}"));
     root.install(Component::Media).unwrap_or_else(|e| panic!("{e:?}"));
+    // every release installs every component there is, those nothing runs yet among them
+    root.install(Component::VaultRuntime)
+        .unwrap_or_else(|e| panic!("{e:?}"));
 
     assert_eq!(root.files(), ["engine.env 1"]);
     assert_eq!(root.docker.asked(), Vec::<String>::new());

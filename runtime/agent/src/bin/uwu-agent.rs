@@ -71,7 +71,11 @@ fn install(component: Component) -> io::Result<ExitCode> {
             .map(PathBuf::from)
             .filter(|folder| folder.is_absolute())
     };
-    let (Some(credentials), Some(stacks)) = (folder("CREDENTIALS_DIRECTORY"), folder("STATE_DIRECTORY")) else {
+    let (Some(credentials), Some(stacks), Some(shapes)) = (
+        folder("CREDENTIALS_DIRECTORY"),
+        folder("STATE_DIRECTORY"),
+        folder("CONFIGURATION_DIRECTORY"),
+    ) else {
         log.refused(
             now_ms(),
             "install",
@@ -82,6 +86,7 @@ fn install(component: Component) -> io::Result<ExitCode> {
     let installer = Installer {
         credentials: &credentials,
         stacks: &stacks,
+        shapes: &shapes,
         docker: Path::new("/usr/bin/docker"),
         disk: &Fsync,
     };

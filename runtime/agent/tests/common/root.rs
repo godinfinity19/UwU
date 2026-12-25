@@ -25,7 +25,7 @@ impl Root {
 
     pub fn prepared(enrollment: &str) -> Self {
         let disk = Disk::new();
-        for folder in ["credentials", "stacks"] {
+        for folder in ["credentials", "stacks", "shapes"] {
             fs::create_dir(disk.home.join(folder)).unwrap_or_else(|e| panic!("{folder}: {e}"));
         }
         let root = Root {
@@ -59,10 +59,21 @@ impl Root {
         self.disk.home.join("stacks")
     }
 
+    pub fn shapes(&self) -> PathBuf {
+        self.disk.home.join("shapes")
+    }
+
+    /// The power went: both folders hold what their disk kept.
+    pub fn cut(&self) {
+        self.disk.platter.cut(&self.stacks());
+        self.disk.platter.cut(&self.shapes());
+    }
+
     pub fn install(&self, component: Component) -> Result<(), NotInstalled> {
         Installer {
             credentials: &self.disk.home.join("credentials"),
             stacks: &self.stacks(),
+            shapes: &self.shapes(),
             docker: &self.docker.program,
             disk: &*self.disk.platter,
         }

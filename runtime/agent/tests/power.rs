@@ -3,9 +3,9 @@
 
 mod common;
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use common::issued::{enrollment, issue, manifest, signer_hex, stack};
 use common::machine::Disk;
@@ -164,24 +164,27 @@ fn a_release_that_was_reported_is_not_applied_again() {
 
 // ── Root's install ──────────────────────────────────────────────────────────
 
-/// Release `number` of the engine and the media service, which names nothing to go back to.
-fn install(root: &Root, number: u8) -> Result<(), NotInstalled> {
-    let artifact = stack(char::from(b'0' + number), &BOTH);
-    root.hand(&issue(&manifest(number.into(), None, &artifact), &artifact));
-    root.install(Component::Engine)
+fn prepared() -> Root {
+    Root::prepared(&enrollment(Some(&signer_hex())))
 }
 
-/// Release 2 is installed over release 1 until the power goes, after `syncs`; before that it was `stopped` once, after
-/// so many. Whether it stood to its end.
-fn is_installed(root: &Root, stopped: Option<u32>, syncs: u32, reached: Reached) -> bool {
-    install(root, 1).unwrap_or_else(|e| panic!("{e:?}"));
-    root.disk.platter.reached.set(Some(reached));
+/// Release `number` of the engine and the media service, which names nothing to go back to.
+fn install(root: &Root, component: Component, number: u8) -> Result<(), NotInstalled> {
+    let artifact = stack(char::from(b'0' + number), &BOTH);
+    root.hand(&issue(&manifest(number.into(), None, &artifact), &artifact));
+    root.install(component)
+}
+
+/// The component is installed from release `number` until the power goes, after `syncs`; before that it was `stopped`
+/// once, after so many. Whether it stood to its end.
+fn is_installed(root: &Root, (component, number): (Component, u8), stopped: Option<u32>, syncs: u32) -> bool {
     let mut stood = false;
     for lasts in stopped.into_iter().chain([syncs]) {
         root.disk.platter.lasts.set(Some(lasts));
-        stood = unless_it_goes_down(|| install(root, 2).unwrap_or_else(|e| panic!("{e:?}"))).is_some();
+        let install = || install(root, component, number).unwrap_or_else(|e| panic!("{e:?}"));
+        stood = unless_it_goes_down(install).is_some();
     }
-    root.disk.platter.cut(&root.stacks());
+    root.cut();
     stood
 }
 
@@ -197,20 +200,78 @@ fn a_component_is_installed_whole_or_not_at_all_and_its_number_is_never_behind_i
         |name| name == "engine.newest.partial",
     ];
     for (which, reached) in each.into_iter().enumerate() {
-        for stopped in [None, Some(0), Some(1), Some(2), Some(3)] {
+        for stopped in [None, Some(0), Some(1), Some(2), Some(3), Some(4), Some(5)] {
             for syncs in 0.. {
-                let root = Root::prepared(&enrollment(Some(&signer_hex())));
-                let is_done = is_installed(&root, stopped, syncs, reached);
+                let root = prepared();
+                install(&root, Component::Engine, 1).unwrap_or_else(|e| panic!("{e:?}"));
+                root.disk.platter.reached.set(Some(reached));
+                let is_done = is_installed(&root, (Component::Engine, 2), stopped, syncs);
 
                 let at = format!("names {which}, stopped {stopped:?}, sync {syncs}");
                 let found = root.files();
                 let has_second = found == ["engine.env 2"];
                 assert!(has_second || found == ["engine.env 1"] && !is_done, "{at}: {found:?}");
                 if has_second {
-                    let refused = matches!(install(&root, 1), Err(NotInstalled::Refused(_)));
-                    assert!(refused, "{at}");
+                    let first = install(&root, Component::Engine, 1);
+                    assert!(matches!(first, Err(NotInstalled::Refused(_))), "{at}");
                 }
-                install(&root, 2).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+                install(&root, Component::Engine, 2).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+                if is_done {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/// The key of the media service, once the service can be started: it is told of its images last, and by then it has the
+/// rest of what it runs by.
+fn key_it_starts_with(root: &Root, at: &str) -> Option<String> {
+    if root.files().is_empty() {
+        return None;
+    }
+    let read = |path: PathBuf| fs::read_to_string(&path).unwrap_or_else(|e| panic!("{at}: {}: {e}", path.display()));
+    let shape = read(root.shapes().join("media.yaml"));
+    assert_eq!(shape, include_str!("../deploy/stacks/media.yaml"), "{at}");
+    let key = read(root.stacks().join("keys/media.key"));
+    assert_eq!(key.trim_end().len(), 64, "{at}");
+    Some(key)
+}
+
+/// On a host the component was never on, where nothing of an older release makes up for what the power took.
+#[test]
+fn a_component_can_be_started_only_once_it_has_all_it_runs_by_and_its_key_is_then_for_good() {
+    let each: [Reached; 6] = [
+        NONE,
+        ALL,
+        |name| name == "media.env",
+        |name| name == "media.yaml",
+        |name| name == "keys",
+        |name| name == "media.key",
+    ];
+    for (which, reached) in each.into_iter().enumerate() {
+        for stopped in [
+            None,
+            Some(0),
+            Some(1),
+            Some(2),
+            Some(3),
+            Some(4),
+            Some(5),
+            Some(6),
+            Some(7),
+        ] {
+            for syncs in 0.. {
+                let root = prepared();
+                root.disk.platter.reached.set(Some(reached));
+                let is_done = is_installed(&root, (Component::Media, 1), stopped, syncs);
+
+                let at = format!("names {which}, stopped {stopped:?}, sync {syncs}");
+                let key = key_it_starts_with(&root, &at);
+                assert!(key.is_some() || !is_done, "{at}");
+                install(&root, Component::Media, 1).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+                let now = key_it_starts_with(&root, &at);
+                assert!(key.is_none() || key == now, "{at}: another key");
                 if is_done {
                     break;
                 }

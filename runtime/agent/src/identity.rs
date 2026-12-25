@@ -8,10 +8,9 @@ use std::path::Path;
 use uwu_protocol::RequestKey;
 
 use crate::disk::{replace, Durable, PRIVATE};
+use crate::random::secret;
 
 const IDENTITY: &str = "identity";
-/// The kernel's generator, which waits until it was seeded: a host asks on its first boot.
-const RANDOM: &str = "/dev/random";
 const SEED_LEN: usize = 32;
 
 /// Why a host has no key to speak with. Nothing is repaired here: a new key would be a host the product never let in.
@@ -46,8 +45,7 @@ fn kept(file: File) -> Result<RequestKey, IdentityError> {
 }
 
 fn made(home: &Path, disk: &dyn Durable) -> Result<RequestKey, IdentityError> {
-    let mut seed = [0; SEED_LEN];
-    File::open(RANDOM)?.read_exact(&mut seed)?;
+    let seed: [u8; SEED_LEN] = secret()?;
     replace(disk, &home.join(IDENTITY), &seed, PRIVATE)?;
     Ok(RequestKey::from_seed(seed))
 }

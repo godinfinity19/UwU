@@ -158,7 +158,7 @@ impl Server {
         self.said
             .extend(String::from_utf8_lossy(&lines).lines().map(str::to_owned));
         if let (None, Some(root)) = (&run, &self.machine.borrow().root) {
-            root.disk.platter.cut(&root.stacks());
+            root.cut();
         }
         run.is_some()
     }

@@ -1,0 +1,92 @@
+# The media service beside the engine of a managed server, and its voice cleaner: the add-on as its own installer runs
+# it (`addons/media/compose.yaml`, which says why each line is as it is), but for what a managed host has instead of
+# that installer. `tests/shapes.rs` holds the two together, line by line.
+#
+# It has no address to report to and none bought for YouTube: both are a connection's, and nothing brings a managed
+# host either of them yet. So reports stay in the service, and a run works on the file its customer sent.
+#
+# A part of the agent's program and never of a release, which names the image and nothing else (`src/shape.rs`). Root's
+# one-shot writes it to /etc/uwu-stacks/media.yaml when it installs the component: a change made there is lost.
+name: uwu-media
+
+services:
+  media:
+    image: ${IMAGE_MEDIA:?the image its release names}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 512
+    mem_limit: 3g
+    cpu_shares: 512
+    logging:
+      driver: local
+      options: { max-size: 10m, max-file: '3' }
+    # the host's own loopback, where the agent asks whether it is well: nothing outside reaches it
+    ports:
+      - '127.0.0.1:8080:8080'
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    environment:
+      UWU_MEDIA_KEY_FILE: /run/uwu/media.key
+      UWU_MEDIA_HOME: /var/lib/uwu-media
+      UWU_CLEAN_DIR: /var/lib/uwu-clean
+      UWU_ENGINE_URL: http://n8n:5678
+    secrets:
+      - source: media-key
+        target: /run/uwu/media.key
+    volumes:
+      - media-home:/var/lib/uwu-media
+      - clean-jobs:/var/lib/uwu-clean
+    networks:
+      engine:
+        aliases: [uwu-media]
+    extra_hosts:
+      - 'youtube.com:0.0.0.0'
+      - 'www.youtube.com:0.0.0.0'
+      - 'm.youtube.com:0.0.0.0'
+      - 'music.youtube.com:0.0.0.0'
+      - 'youtu.be:0.0.0.0'
+      - 'www.youtu.be:0.0.0.0'
+      - 'youtube-nocookie.com:0.0.0.0'
+      - 'www.youtube-nocookie.com:0.0.0.0'
+      - 'youtubei.googleapis.com:0.0.0.0'
+      - 'redirector.googlevideo.com:0.0.0.0'
+
+  cleaner:
+    image: ${IMAGE_MEDIA:?the image its release names}
+    command: ['python3', '-m', 'uwu_media.cleaner']
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 128
+    mem_limit: 1500m
+    cpu_shares: 256
+    logging:
+      driver: local
+      options: { max-size: 10m, max-file: '3' }
+    healthcheck:
+      disable: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    environment:
+      UWU_CLEAN_DIR: /var/lib/uwu-clean
+    volumes:
+      - clean-jobs:/var/lib/uwu-clean
+
+volumes:
+  media-home:
+  clean-jobs:
+
+# made by Root's one-shot on this host, once: whoever speaks to the service holds it too
+secrets:
+  media-key:
+    file: /var/lib/uwu-stacks/keys/media.key
+
+# the engine's, which its own file makes: until then this one does not start, and is tried again
+networks:
+  engine:
+    external: true
+    name: n8n_default

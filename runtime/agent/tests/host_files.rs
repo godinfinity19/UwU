@@ -104,21 +104,22 @@ fn root_s_one_shot_is_handed_what_the_agent_keeps_and_what_the_first_boot_left()
             "artifact:/var/lib/uwu-agent/handed/artifact",
         ]
     );
-    assert_eq!(values(install, "StateDirectory"), ["uwu-stacks"]);
-    assert_eq!(values(install, "StateDirectoryMode"), ["0755"]);
+    // the two folders a component is run from, each the one its unit reads
+    for key in ["StateDirectory", "ConfigurationDirectory"] {
+        assert_eq!(values(install, key), ["uwu-stacks"]);
+        assert_eq!(values(install, &format!("{key}Mode")), ["0755"]);
+    }
 }
 
 #[test]
-fn an_installed_component_runs_by_its_images_and_after_every_boot() {
+fn an_installed_component_runs_by_what_root_wrote_and_after_every_boot() {
     let laid = laid();
     let component = &laid[COMPONENT];
-    let stack = "/var/lib/uwu-stacks/%i.env";
-    assert_eq!(values(component, "ConditionPathExists"), [stack]);
-    let started = values(component, "ExecStart");
-    assert!(
-        started.len() == 1 && started[0].contains(&format!("--env-file {stack} ")),
-        "{started:?}"
-    );
+    let images = "/var/lib/uwu-stacks/%i.env";
+    assert_eq!(values(component, "ConditionPathExists"), [images]);
+    let compose = "/usr/bin/docker compose --project-name uwu-%i";
+    let up = format!("{compose} --env-file {images} --file /etc/uwu-stacks/%i.yaml up --quiet-pull --remove-orphans");
+    assert_eq!(values(component, "ExecStart"), [up]);
     let every: Vec<String> = Component::ALL
         .map(|c| format!("uwu-component@{}.service", c.name()))
         .to_vec();

@@ -26,7 +26,7 @@
 //! power but six requests of the service manager, by the names of units that were on the host before any release. A
 //! release's artifact is a `Stack`, the images each component runs by their digests; Root's one-shot (`Installer`)
 //! checks it again before a component is told of it. The files a host needs for that are in the program
-//! (`lay_host_files`). How each component's containers are run is not among them yet (ISSUES `W-221`).
+//! (`lay_host_files`), and so is how each component's containers are run (`Shape`), which Root writes beside the images.
 //!
 //! The signature and the digest are ports (`Verifier`, `Hasher`); their adapters are Ed25519 and SHA-256 from reviewed
 //! crates (`Ed25519Verifier`, `Sha256Hasher`, ADR-186).
@@ -45,8 +45,10 @@ mod newest;
 mod prepared;
 mod product;
 mod program;
+mod random;
 mod release;
 mod releases;
+mod shape;
 mod stack;
 mod standing;
 mod start;
@@ -71,6 +73,7 @@ pub use release::{
     Action, Compat, Component, Digest, Generation, Malformed, Manifest, ReleaseId, Sequence, ServerId, Signature,
     Version,
 };
+pub use shape::{Run, Shape};
 pub use stack::Stack;
 pub use standing::{Begun, Entry};
 pub use start::{Start, Unready};
