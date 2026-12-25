@@ -2,18 +2,23 @@
 """Copies of the data services, and the way back from one. Runs as root on the server they live on.
 
   copies.py take                       a sealed copy here: the whole database, the vault's root key, the list of files
-  copies.py push [<copy>]              the newest copy (or that one) to the bucket, with every file it does not hold yet
-  copies.py daily                      take, check, push, and drop the old ones: the unit of the nightly timer
+  copies.py hourly                     take and push the database, with the files that came since the last nightly copy
+  copies.py nightly                    take, stand a second database up from it, and push it with every file
   copies.py list                       the copies here and in the bucket
   copies.py bring <copy>               one back from the bucket, its files with it
   copies.py check <copy> [--same]      a second database stands up from it, with no network, and is compared with the one
                                        at work; --same: anything different is a failure
   copies.py restore <copy> --replace   puts it in place of the one at work, after a copy of that one
 
-Everything is sealed with gpg (AES-256) under BACKUP_KEY before it leaves this machine. A stored file never changes, only
-its name does, so each goes to the bucket once, under the digest of its name.
+Everything is sealed with gpg (AES-256) under BACKUP_KEY before it leaves this machine.
+
+No copy lives longer than 5 days, here or there. In the bucket that is for the bucket's own rules, set in Cloudflare's
+dashboard: daily/ is locked for 4 days and expires after 4, hourly/ is locked for 1 and expires after 2, and an expired
+object is gone within a day. The key on this machine may delete in the bucket, so nothing here ever does, and a lock stops
+one who takes the key. Here it is drop_here, and units/uwu-copies.conf should the timers ever stand still.
 """
 import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -29,10 +34,12 @@ import xml.etree.ElementTree
 HOME = pathlib.Path(__file__).resolve().parent
 STACK = os.environ.get('UWU_STACK', 'uwu-data')
 COPIES = pathlib.Path(os.environ.get('UWU_COPIES', HOME.parent / 'data-backups'))
-KEEP_HERE, KEEP_THERE = 3, 14
+KEEP_HERE = 3
+KINDS = ('daily', 'hourly')
 STAMP = re.compile(r'\d{8}T\d{6}Z')
 SEALED = ('database.tar.gz.gpg', 'vault-key.tar.gpg', 'files.json.gpg')
 room = pathlib.Path(tempfile.mkdtemp(prefix='uwu-copies.', dir='/run'))
+alone = open('/run/uwu-copies.lock', 'w', encoding='ascii')
 
 
 def run(*command, **more):
@@ -138,64 +145,70 @@ def bucket(path, *asked, into=None):
 def there(prefix):
     names, more = [], ''
     while more is not None:
-        page = xml.etree.ElementTree.fromstring(bucket(f'?list-type=2{more}&prefix={prefix}'))
+        page = xml.etree.ElementTree.fromstring(bucket(f'?{more}list-type=2&prefix={quoted(prefix)}'))
         space = page.tag.partition('}')[0] + '}' if page.tag.startswith('{') else ''
         names += [one.findtext(f'{space}Key') for one in page.iter(f'{space}Contents')]
         token = page.findtext(f'{space}NextContinuationToken')
-        more = f'&continuation-token={quoted(token)}' if token else None
+        more = f'continuation-token={quoted(token)}&' if token else None
     return names
 
 
 def quoted(text):
-    return ''.join(letter if letter.isalnum() or letter in '-._~' else f'%{ord(letter):02X}' for letter in text)
-
-
-def push(name=None):
-    copy = here(name)
-    files, top, already = json.loads(unseal(copy / SEALED[2], 'cat')), volume('files'), set(there('files/'))
-    missing = [one for one in files if pool_name(one) not in already]
-    for one in missing:
-        sealed = room / 'one.gpg'
-        seal(sealed, ['cat', top / one['path']])
-        bucket(pool_name(one), '-T', sealed)
-        sealed.unlink()
-    # the list of digests last: a copy without it never finished
-    for part in (*SEALED, 'SHA256SUMS'):
-        bucket(f'daily/{copy.name}/{part}', '-T', copy / part)
-    print(f'pushed {copy.name}: {len(missing)} new files, {len(files) - len(missing)} already there')
+    return ''.join(letter if letter.isascii() and letter.isalnum() or letter in '-._~' else ''.join(f'%{byte:02X}' for byte in letter.encode()) for letter in text)
 
 
 def copies_there():
-    return sorted({key.split('/')[1] for key in there('daily/') if key.endswith('/SHA256SUMS')})
+    """The whole copies in the bucket, by kind."""
+    return {kind: sorted(key.split('/')[1] for key in there(f'{kind}/') if key.endswith('/SHA256SUMS')) for kind in KINDS}
+
+
+def files_there(*copies):
+    """Where each stored file lies, by the name it has in a copy; the first of the copies that holds it wins."""
+    found = {}
+    for copy in copies:
+        for key in there(f'{copy}/files/'):
+            found.setdefault(key.removeprefix(f'{copy}/'), key)
+    return found
+
+
+def push(name, kind):
+    copy, top = here(name), volume('files')
+    files = json.loads(unseal(copy / SEALED[2], 'cat'))
+    held_already = files_there(f'daily/{copies_there()["daily"][-1]}') if kind == 'hourly' and copies_there()['daily'] else {}
+    going = [one for one in files if pool_name(one) not in held_already]
+    for one in going:
+        sealed = room / 'one.gpg'
+        seal(sealed, ['cat', top / one['path']])
+        bucket(f'{kind}/{name}/{pool_name(one)}', '-T', sealed)
+        sealed.unlink()
+    # the list of digests last: a copy without it never finished
+    for part in (*SEALED, 'SHA256SUMS'):
+        bucket(f'{kind}/{name}/{part}', '-T', copy / part)
+    print(f'pushed {kind}/{name} with {len(going)} of its {len(files)} files; the last nightly copy holds the rest')
 
 
 def bring(name):
+    kept = copies_there()
+    kind = next((kind for kind in KINDS if name in kept[kind]), None)
+    if not kind:
+        sys.exit(f'{name} is not in the bucket')
     copy = COPIES / name
     (copy / 'files').mkdir(parents=True, exist_ok=True)
     for part in (*SEALED, 'SHA256SUMS'):
-        bucket(f'daily/{name}/{part}', into=copy / part)
+        bucket(f'{kind}/{name}/{part}', into=copy / part)
     whole(copy)
     files = json.loads(unseal(copy / SEALED[2], 'cat'))
+    lie = files_there(f'{kind}/{name}', *(f'daily/{other}' for other in reversed(kept['daily'])))
+    if lost := [one for one in files if pool_name(one) not in lie]:
+        sys.exit(f'{len(lost)} of its files are nowhere in the bucket')
     for one in files:
-        bucket(pool_name(one), into=copy / pool_name(one))
-    print(f'brought {name} back with its {len(files)} files')
+        bucket(lie[pool_name(one)], into=copy / pool_name(one))
+    print(f'brought {kind}/{name} back with its {len(files)} files')
 
 
-def drop_old():
+def drop_here():
     for old in sorted(one for one in COPIES.iterdir() if STAMP.fullmatch(one.name))[:-KEEP_HERE]:
         shutil.rmtree(old)
-    kept = copies_there()
-    for old in kept[:-KEEP_THERE]:
-        for part in ('SHA256SUMS', *SEALED):
-            bucket(f'daily/{old}/{part}', '-X', 'DELETE')
-    named = set()
-    for name in kept[-KEEP_THERE:]:
-        bucket(f'daily/{name}/{SEALED[2]}', into=room / 'list.gpg')
-        named |= {pool_name(one) for one in json.loads(unseal(room / 'list.gpg', 'cat'))}
-    stray = [key for key in there('files/') if key not in named]
-    for key in stray:
-        bucket(key, '-X', 'DELETE')
-    print(f'in the bucket: {min(len(kept), KEEP_THERE)} copies, {len(named)} files; {len(stray)} files no copy names were dropped')
 
 
 # ---- the way back
@@ -314,22 +327,32 @@ def lay(copy, one):
     os.umask(0o077)
 
 
-def daily():
+def hourly():
+    push(take(), 'hourly')
+    drop_here()
+
+
+def nightly():
     name = take()
     if check(name):
         return 1
-    push(name)
-    drop_old()
+    push(name, 'daily')
+    drop_here()
     return 0
 
 
 def main(asked):
     os.umask(0o077)
+    # one at a time: a nightly copy that takes long must not meet the hourly one, nor either of them a restore
+    fcntl.flock(alone, fcntl.LOCK_EX)
     match asked:
         case ['take']: take()
-        case ['push', *name] if len(name) < 2: push(*name)
-        case ['daily']: return daily()
-        case ['list']: print('here:', *sorted(one.name for one in COPIES.glob('*Z')), '\nin the bucket:', *copies_there())
+        case ['hourly']: hourly()
+        case ['nightly']: return nightly()
+        case ['list']:
+            print('here:', *sorted(one.name for one in COPIES.glob('*Z')))
+            for kind, copies in copies_there().items():
+                print(f'{kind}:', *copies)
         case ['bring', name] if STAMP.fullmatch(name): bring(name)
         case ['check', name]: return check(name)
         case ['check', name, '--same']: return check(name, same=True)

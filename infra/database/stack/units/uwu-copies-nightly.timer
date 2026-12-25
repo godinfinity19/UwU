@@ -1,0 +1,10 @@
+[Unit]
+Description=Every night, a copy tried on a second database before it is sent
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=true
+Unit=uwu-copies@nightly.service
+
+[Install]
+WantedBy=timers.target

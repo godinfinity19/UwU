@@ -1,0 +1,12 @@
+[Unit]
+Description=The %i sealed copy of the data services
+Requires=docker.service
+After=docker.service network-online.target
+OnFailure=uwu-trouble@%p@%i.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/uwu/data/copies.py %i
+TimeoutStartSec=2h
+Nice=10
+IOSchedulingClass=idle

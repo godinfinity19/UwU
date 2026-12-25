@@ -63,7 +63,7 @@ def main() -> int:
             print(f'unfinished uploads removed: {intake.forget_old()}', flush=True)
             time.sleep(FORGET_EVERY_SECONDS)
 
-    runs = Runs(settings.home, kinds(settings.egress_proxy, intake), tell, ended, wake=stage_done)
+    runs = Runs(settings.home, kinds(settings.egress_proxy, intake), tell, ended, wake=stage_done, keeping=settings.keeping)
     cut_short = runs.recover()  # says their ends at once; their workflows are woken while the service listens
     runs.start()
     # after the runs, so a run that was just ended is known to be: its workflow hears its end, never that its file came in
