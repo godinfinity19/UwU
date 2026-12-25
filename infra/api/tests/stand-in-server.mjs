@@ -25,7 +25,7 @@ const namesOf = (work, folder) => ({
 export function server(t) {
   const { work, env } = standIns(t)
   const world = join(work, 'docker.json')
-  const state = () => (existsSync(world) ? JSON.parse(read(world)) : { containers: [], releases: {}, made: 0 })
+  const state = () => (existsSync(world) ? JSON.parse(read(world)) : { containers: [], networks: {}, releases: {}, made: 0 })
   const set = (change) => writeFileSync(world, JSON.stringify({ ...state(), ...change }))
   set({})
   return installIn('app')

@@ -68,7 +68,7 @@ test('a release that is not sound is taken away and the one that runs is never a
 test('when Docker makes no container the one that runs stays', (t) => {
   const at = server(t)
   at.install(pack(at.work, ONE))
-  at.set({ refuses: true })
+  at.set({ refuses: { 'compose up': 'no such network' } })
   const { status, said } = at.install(pack(at.work, TWO))
   assert.equal(status, 1)
   assert.match(said, /no such network[\s\S]*no container was made/)

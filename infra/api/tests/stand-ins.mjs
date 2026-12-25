@@ -1,6 +1,6 @@
 // The programs the scripts beside this folder call, as small stand-ins on the PATH: a seal that only its own name opens,
-// a Docker whose containers are lines in a file, and a systemd that knows which units are on. What the real ones do with
-// these scripts is shown by rehearse.sh.
+// a Docker (stand-in-docker.cjs), and a systemd that knows which units are on. What the real ones do with these scripts
+// is shown by rehearse.sh.
 import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,42 +22,7 @@ else {
   process.stdout.write(Buffer.from(value, 'base64'))
 }`
 
-const DOCKER = `
-const { appendFileSync, readFileSync, writeFileSync } = require('node:fs')
-const { basename } = require('node:path')
-const world = process.env.DOCKER_WORLD
-const read = () => JSON.parse(readFileSync(world, 'utf8'))
-const state = read()
-const keep = () => writeFileSync(world, JSON.stringify(state))
-const args = process.argv.slice(2)
-const verb = args[0] === 'compose' ? args.find((one) => ['ps', 'rm', 'up'].includes(one)) : args[0]
-const told = (line) => appendFileSync(world + '.journal', line + '\\n')
-const byId = (id) => state.containers.find((one) => one.id === id)
-const project = args[args.indexOf('--project-name') + 1]
-const ours = state.containers.filter((one) => one.project === project)
-const without = (ids) => { state.containers = state.containers.filter((one) => !ids.includes(one.id)); keep() }
-const behaviour = (one) => state.releases[basename(one.release).slice(0, 40)] ?? {}
-const ids = args.filter((one) => /^c\\d+$/.test(one))
-if (args[0] === 'compose' && verb === 'ps') {
-  const all = args.includes('--all')
-  for (const one of ours) if (all || one.running) console.log(one.id)
-} else if (args[0] === 'compose' && verb === 'rm') without(ours.filter((one) => !one.running).map((one) => one.id))
-else if (verb === 'up') {
-  const wanted = Number(args[args.indexOf('--scale') + 1].split('=')[1])
-  if (state.refuses) { console.error('no such network'); process.exit(1) }
-  const names = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.startsWith('UWU_')))
-  for (let there = ours.length; there < wanted; there += 1) {
-    state.containers.push({ id: 'c' + ++state.made, project, release: process.env.UWU_RELEASE, running: true, names })
-  }
-  keep(); told('up ' + basename(process.env.UWU_RELEASE).slice(0, 4))
-} else if (verb === 'inspect') console.log(behaviour(byId(args.at(-1))).state ?? 'running healthy 0')
-else if (verb === 'exec') {
-  const { commit = basename(byId(ids[0]).release).slice(0, 40), servedBy = 'ovh', databaseAnswers = true } = behaviour(byId(ids[0]))
-  console.log(JSON.stringify({ status: 'ok', commit, servedBy, databaseAnswers }))
-} else if (verb === 'logs') console.error('its last words')
-else if (verb === 'stop') { for (const id of ids) { byId(id).running = false; told('stop ' + id) } keep() }
-else if (verb === 'rm') { without(ids); told('rm ' + ids.join(' ')) }
-else { console.error('no stand-in for ' + args.join(' ')); process.exit(64) }`
+const DOCKER = `require(${JSON.stringify(fileURLToPath(new URL('stand-in-docker.cjs', import.meta.url)))})`
 
 const SYSTEMCTL = `
 const { readFileSync } = require('node:fs')
