@@ -67,8 +67,8 @@ export function UndoButton({
   disabled?: boolean;
   dropsOnLeave?: boolean;
   ref?: Ref<UndoHandle>;
-  /** called once the wait runs out without an undo: the real work */
-  onCommit: () => void;
+  /** called once the wait runs out without an undo: the real work, answering whether it was done */
+  onCommit: () => Promise<boolean | undefined>;
 }) {
   const t = useT();
   const reduce = useReduce();
@@ -144,7 +144,10 @@ export function UndoButton({
       setSeconds(Math.ceil(left / 1000));
       if (left === 0) {
         setPhase('done');
-        commitRef.current();
+        // refused, or lost on the way: the button is there to be pressed again
+        void commitRef.current().then((done) => {
+          if (!done) setPhase('idle');
+        });
         return;
       }
       frame = requestAnimationFrame(tick);
@@ -171,7 +174,7 @@ export function UndoButton({
   // the page went away while it waited: the action is done, as it would have been, unless leaving means "no"
   useEffect(
     () => () => {
-      if (phaseRef.current === 'pending' && !dropsRef.current) commitRef.current();
+      if (phaseRef.current === 'pending' && !dropsRef.current) void commitRef.current();
     },
     [],
   );

@@ -20,7 +20,7 @@ const DAY = 86_400_000;
 const installId = (n: number): string => `33333333-3333-4333-8333-${String(n).padStart(12, '0')}`;
 
 /** `presses` holds each remove button's work, by the workflow it names: the undo button waits five seconds first */
-const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase, warned: [] as string[], presses: new Map<string, () => void>() }));
+const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase, warned: [] as string[], presses: new Map<string, () => Promise<boolean | undefined>>() }));
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined }));
@@ -30,7 +30,7 @@ vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: () => undefi
 vi.mock('@/lib/org/active', () => ({ getPageOrg: async () => ({ orgId: ORG, role: 'owner' }), getActiveOrg: async () => ({ orgId: ORG, role: 'owner' }) }));
 
 vi.mock('@/components/ui/UndoButton', () => ({
-  UndoButton: ({ label, context = '', onCommit }: { label: string; context?: string; onCommit: () => void }) => {
+  UndoButton: ({ label, context = '', onCommit }: { label: string; context?: string; onCommit: () => Promise<boolean | undefined> }) => {
     state.presses.set(context, onCommit);
     return <button type="button">{label}</button>;
   },
@@ -182,6 +182,14 @@ describe('the billing page of an organization that was granted something', () =>
     await drawn('en');
     state.presses.get('Daily report')?.();
     await vi.waitFor(() => expect(state.db.calls.map(({ fn, args }) => [fn, args])).toEqual([['product_uninstall', { p_org: ORG, p_install: installId(2) }]]));
+  });
+
+  it.each<[string, boolean]>([['removed', true], ['not_found', false]])('answers its button whether it was done: %s', async (database, done) => {
+    state.db.tables.grant_events = [PACKAGE];
+    state.db.tables.product_installs = [install(2, 'daily-report')];
+    state.db.functions.product_uninstall = () => (done ? { data: database, error: null } : { data: null, error: { code: '08006', message: 'connection failure' } });
+    await drawn('en');
+    await expect(state.presses.get('Daily report')?.()).resolves.toBe(done);
   });
 
   it.each(['grant_events', 'product_installs'])('says that part could not be read when %s does not answer, and names no table', async (table) => {

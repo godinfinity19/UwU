@@ -37,6 +37,7 @@ export const hooks = {
     return [value, (next: unknown) => void (slots[at] = typeof next === 'function' ? (next as (was: unknown) => unknown)(slots[at]) : next)];
   },
   useRef: (initial: unknown) => keptAt(() => ({ current: initial }))[0],
+  useTransition: () => [false, (work: () => unknown) => void work()],
   useCallback: (callback: unknown) => callback,
   useMemo: (make: () => unknown) => make(),
   useEffect: run,

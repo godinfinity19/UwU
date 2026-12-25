@@ -10,8 +10,9 @@ import { WaitingLine } from './clips-publish';
 vi.mock('react', async (original) => ({ ...(await original<object>()), ...(await import('@/test/hook-host')).hooks }));
 vi.mock('@/lib/prefs', () => ({ useT: () => (key: string) => key, usePrefs: () => ({ locale: 'en' }) }));
 vi.mock('@/lib/workspace/provider', () => ({ useWorkspace: () => ({ toast: () => undefined }) }));
-vi.mock('@/lib/use-work', () => ({ useWork: () => [false, () => undefined] }));
-vi.mock('./clips-source', () => ({ useClipsSource: () => ({ publishing: {} }) }));
+vi.mock('@/lib/use-work', () => ({ useWork: () => [false, (work: () => Promise<unknown>) => work()] }));
+const cancel = vi.hoisted(() => vi.fn());
+vi.mock('./clips-source', () => ({ useClipsSource: () => ({ publishing: { cancel } }) }));
 vi.mock('./publish-actions', () => ({}));
 
 beforeEach(mount);
@@ -31,5 +32,14 @@ describe('"Keep it" beside an armed "Call off"', () => {
     findAll<{ onClick: () => void }>(asked, is(Button))[0]?.props.onClick();
 
     expect(undo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a "Call off"', () => {
+  it.each([true, false])('answers its button whether it was done: %s', async (ok) => {
+    cancel.mockResolvedValue(ok ? { ok, value: { publications: [] } } : { ok, key: 'err.unexpected' });
+    findAll<{ onClick: () => void }>(draw(), is('button'))[0]?.props.onClick();
+
+    await expect(findAll<{ onCommit: () => Promise<boolean> }>(draw(), is(UndoButton))[0]?.props.onCommit()).resolves.toBe(ok);
   });
 });

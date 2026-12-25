@@ -624,7 +624,12 @@ export function AccountRow({ account, pageName }: { account: ShownAccount; pageN
       setLeaving(await leavingFrom(() => readAccountLeaving(account.id)));
       setAsking(true);
     });
-  const remove = () => start(async () => answer(await disconnectAccount(account.id)));
+  const remove = () =>
+    start(async () => {
+      const removed = await disconnectAccount(account.id);
+      answer(removed);
+      return removed.ok;
+    });
 
   return (
     <li className="rule-dotted flex flex-col gap-2 py-3">

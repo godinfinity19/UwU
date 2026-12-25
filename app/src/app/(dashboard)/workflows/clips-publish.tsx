@@ -134,16 +134,17 @@ export function WaitingLine({ publication, name, mayCancel, onCalledOff }: { pub
   const at = t('pub.at', { time: inOwnClock(publication.scheduledFor, locale) });
   const why = waitingWords(publication.status, publication.error);
 
-  const callOff = (): void =>
+  const callOff = () =>
     start(async () => {
       const res = await publishing.cancel(publication.id);
       if (!res.ok) {
         toast('bad', t(res.key, res.params));
         setAsking(false);
-        return;
+        return false;
       }
       toast('ok', t('pub.cancelled'));
       onCalledOff(res.value.publications);
+      return true;
     });
 
   if (asking) {
@@ -190,7 +191,7 @@ export function WaitingLine({ publication, name, mayCancel, onCalledOff }: { pub
  * dropped with it after the five seconds every removal waits. Its send is the card's own button, which opens the
  * publish window filled from it.
  */
-export function DraftNote({ draft, context, onSetAside }: { draft: DraftView; context: string; onSetAside: () => void }) {
+export function DraftNote({ draft, context, onSetAside }: { draft: DraftView; context: string; onSetAside: () => Promise<boolean> }) {
   const t = useT();
   const sensitive = draft.sensitive.length > 0;
   const why = sensitive ? 'clips.draft.sensitive' : draft.written ? 'clips.draft.written' : 'clips.draft.plain';

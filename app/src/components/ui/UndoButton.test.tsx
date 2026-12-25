@@ -15,7 +15,7 @@ let frames: FrameRequestCallback[] = [];
 
 beforeEach(() => {
   mount();
-  onCommit.mockReset();
+  onCommit.mockReset().mockResolvedValue(true);
   frames = [];
   vi.stubGlobal('navigator', { platform: 'Linux' });
   vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
@@ -62,5 +62,28 @@ describe('a wait that its page takes away', () => {
     arm({ dropsOnLeave: true });
     frames[0]?.(performance.now() + 6000);
     expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the button once its work has answered', () => {
+  const pressable = (props: Props = {}): unknown => (capsule(draw(props))?.props as { 'aria-disabled'?: boolean } | undefined)?.['aria-disabled'] === undefined;
+  const waitOut = async (): Promise<void> => {
+    arm();
+    frames[0]?.(performance.now() + 6000);
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+
+  it('stays done when it was done', async () => {
+    await waitOut();
+    expect(pressable()).toBe(false);
+  });
+
+  it.each([false, undefined])('is given back when it was not done, to be pressed again: %s', async (answer) => {
+    onCommit.mockResolvedValue(answer);
+    await waitOut();
+    expect(pressable()).toBe(true);
+    arm();
+    expect(frames).toHaveLength(2);
   });
 });

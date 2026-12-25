@@ -10,7 +10,7 @@ import { ToolSubmit } from './platform-tool'
 import type { Send, VaultWords } from './vault-tool'
 import type { ConsumerView } from './vault-view'
 
-type Revoke = (kind: 'consumer' | 'grant', id: string) => void
+type Revoke = (kind: 'consumer' | 'grant', id: string) => Promise<boolean | undefined>
 
 /** One consumer, its grants, and the form that gives it another. A revoked one keeps its history and takes no grant. */
 export function ConsumerRow({
