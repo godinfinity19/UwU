@@ -4,11 +4,13 @@
 
 mod support;
 
+use serde_json::{json, Value};
 use std::io::{self, Cursor, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
+use support::Vault;
 
 use uwu_vault::http::{read_request, serve, Refused, Request, Response, MOST_BODY, MOST_HEAD};
 
@@ -181,4 +183,19 @@ fn past_the_bound_of_callers_it_answers_busy() {
     drop(held);
     thread::sleep(Duration::from_millis(300));
     assert!(ask(&address, "/x").starts_with("HTTP/1.1 200"));
+}
+
+// A small body can ask the parser for hundreds of times its own size: many tiny objects are.
+#[test]
+fn a_body_of_very_many_values_is_refused_before_it_is_parsed() {
+    let vault = Vault::at(None);
+    let many = Value::Array(vec![json!({"": 0}); 60_000]);
+    let (status, answer) = vault.call("many-values-01", "vault://captions/lines", many);
+    assert_eq!((status, answer["why"].as_str()), (400, Some("malformed")));
+    assert_eq!(answer["detail"], Value::Null);
+
+    // marks inside a string are words, not values: an escaped quote does not end it
+    let words = format!("1\n00:00:01,000 --> 00:00:02,000\n\"{}\n", ",[{\\".repeat(50_000));
+    let (status, answer) = vault.call("many-commas-01", "vault://captions/lines", json!({ "captions": words }));
+    assert_eq!((status, answer["ok"].as_bool()), (200, Some(true)), "{answer}");
 }

@@ -1,10 +1,12 @@
-//! Reads its settings, listens, and answers until it is stopped.
+//! Reads its settings, listens, and answers until it is stopped. With `--health`, asks the program listening here
+//! whether it is up: the image has no shell and no tool to ask with.
 
 use std::env;
-use std::io;
-use std::net::TcpListener;
+use std::io::{self, Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use uwu_vault::company::{Company, Door, HttpDoor, SystemClock};
 use uwu_vault::config::Config;
@@ -14,6 +16,13 @@ use uwu_vault::secret::{InnerKey, TokenFile};
 use uwu_vault::service::Service;
 
 fn main() -> ExitCode {
+    if env::args().nth(1).as_deref() == Some("--health") {
+        return if healthy() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     let log = Log::new(io::stdout());
     match run(log) {
         Ok(()) => ExitCode::SUCCESS,
@@ -22,6 +31,24 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn healthy() -> bool {
+    let bind = env::var("UWU_VAULT_BIND").unwrap_or_default();
+    let port = bind
+        .rsplit(':')
+        .next()
+        .and_then(|port| port.parse::<u16>().ok())
+        .unwrap_or(8090);
+    let limit = Duration::from_secs(3);
+    let Ok(mut stream) = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), limit) else {
+        return false;
+    };
+    let mut start = [0; 12];
+    stream.set_read_timeout(Some(limit)).is_ok()
+        && stream.write_all(b"GET /healthz HTTP/1.0\r\n\r\n").is_ok()
+        && stream.read_exact(&mut start).is_ok()
+        && start == *b"HTTP/1.1 200"
 }
 
 fn run(log: Log) -> Result<(), (&'static str, &'static str)> {

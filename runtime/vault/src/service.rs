@@ -16,6 +16,9 @@ use crate::secret::InnerKey;
 pub const KEY_HEADER: &str = "x-uwu-vault-key";
 /// Calls at work at once; a call may wait out the company for minutes.
 const MOST_CALLS: usize = 8;
+/// Commas and opening brackets a body may hold outside its strings. The longest caption list the functions take (20000
+/// lines of four members) holds about 100000.
+const MOST_MARKS: usize = 120_000;
 
 pub struct Service {
     key: InnerKey,
@@ -141,6 +144,9 @@ fn not_here(status: u16) -> Response {
 
 /// Exactly the four members of a call, as the company's door takes them.
 fn read_call(body: &[u8]) -> Option<Call> {
+    if !is_sparse(body) {
+        return None;
+    }
     let Ok(Value::Object(mut object)) = serde_json::from_slice(body) else {
         return None;
     };
@@ -161,6 +167,22 @@ fn read_call(body: &[u8]) -> Option<Call> {
         version,
         input,
     })
+}
+
+/// Whether the body is safe to parse: each tiny object costs the parser hundreds of bytes, so a body of the allowed size
+/// but full of them would take more memory than the whole program has.
+fn is_sparse(body: &[u8]) -> bool {
+    let (mut marks, mut in_string, mut escaped) = (0, false, false);
+    for byte in body {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' if in_string => escaped = true,
+            b'"' => in_string = !in_string,
+            b',' | b'{' | b'[' if !in_string => marks += 1,
+            _ => {}
+        }
+    }
+    marks <= MOST_MARKS
 }
 
 /// `^[A-Za-z0-9_-]{8,64}$`
