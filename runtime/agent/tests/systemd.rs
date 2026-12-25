@@ -6,7 +6,7 @@ mod common;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -95,10 +95,20 @@ impl Service {
     }
 }
 
-/// Everything the agent may be told to do, on every component there is.
+/// Every step a release may have, on every component there is.
 fn every_action() -> Vec<Action> {
     let all = Component::ALL.into_iter();
     all.flat_map(|c| [Action::Install(c), Action::Restart(c)]).collect()
+}
+
+/// All a release can have an agent do on its host.
+fn do_everything(host: &mut Systemd, artifact: &Path) {
+    for component in Component::ALL {
+        host.bring(component, artifact).unwrap_or_else(|e| panic!("{e}"));
+    }
+    for action in every_action() {
+        host.run(action, artifact).unwrap_or_else(|e| panic!("{e}"));
+    }
 }
 
 /// What a host was asked for that changes something of it, without the word every ask begins with.
@@ -120,18 +130,18 @@ fn renewed(service: &Service, component: Component, patience: Duration) -> Vec<S
 }
 
 #[test]
-fn an_action_starts_the_one_unit_it_has_and_says_nothing_of_the_release() {
+fn whatever_it_does_starts_the_one_unit_that_has_it_to_do_and_says_nothing_of_the_release() {
     let service = Service::new();
     let mut host = service.host(Duration::ZERO);
 
-    for action in every_action() {
-        host.run(action, &service.artifact("7"))
-            .unwrap_or_else(|e| panic!("{e}"));
-    }
+    do_everything(&mut host, &service.artifact("7"));
 
     assert_eq!(
         service.systemctl.asked(),
         [
+            "--no-ask-password start uwu-fetch@engine.service",
+            "--no-ask-password start uwu-fetch@media.service",
+            "--no-ask-password start uwu-fetch@vault-runtime.service",
             "--no-ask-password start uwu-install@engine.service",
             "--no-ask-password restart uwu-component@engine.service",
             "--no-ask-password start uwu-install@media.service",
@@ -240,11 +250,7 @@ fn the_host_s_rule_names_exactly_what_the_agent_asks_for() {
     for component in Component::ALL {
         service.installed(component);
     }
-    let mut host = service.host(Duration::ZERO);
-    for action in every_action() {
-        host.run(action, &service.artifact("7"))
-            .unwrap_or_else(|e| panic!("{e}"));
-    }
+    do_everything(&mut service.host(Duration::ZERO), &service.artifact("7"));
     let mut asked = changes(&service);
 
     let mut granted: Vec<String> = RULE
@@ -255,21 +261,23 @@ fn the_host_s_rule_names_exactly_what_the_agent_asks_for() {
 
     asked.sort();
     granted.sort();
-    assert_eq!(granted.len(), 9);
+    assert_eq!(granted.len(), 12);
     assert_eq!(granted, asked);
 }
 
 #[test]
-fn an_install_hands_root_the_release_it_is_of_whichever_was_handed_before() {
+fn root_is_handed_the_release_it_is_asked_for_whichever_was_handed_before() {
     let service = Service::new();
     let mut host = service.host(Duration::ZERO);
-    let handed = service.disk.home.join("handed");
+    let handed = || fs::read_to_string(service.disk.home.join("handed/artifact")).unwrap_or_else(|e| panic!("{e}"));
 
-    for sequence in ["7", "8", "8", "7"] {
-        host.run(Action::Install(Component::Engine), &service.artifact(sequence))
+    for (brought, installed) in [("7", "8"), ("8", "7"), ("7", "7")] {
+        host.bring(Component::Engine, &service.artifact(brought))
             .unwrap_or_else(|e| panic!("{e}"));
-        let artifact = fs::read_to_string(handed.join("artifact")).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(artifact, sequence);
+        assert_eq!(handed(), brought);
+        host.run(Action::Install(Component::Engine), &service.artifact(installed))
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(handed(), installed);
     }
 }
 
@@ -278,6 +286,9 @@ fn a_unit_that_fails_fails_the_step() {
     let service = Service::new();
     service.systemctl.answers("exit 1");
     let mut host = service.host(Duration::ZERO);
+    for component in Component::ALL {
+        assert!(host.bring(component, &service.artifact("7")).is_err(), "{component:?}");
+    }
     for action in every_action() {
         assert!(host.run(action, &service.artifact("7")).is_err(), "{action:?}");
     }

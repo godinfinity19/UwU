@@ -20,6 +20,9 @@ use uwu_agent::{
     now_ms, Action, Component, Ended, Generation, Manifest, Prepared, Program, Reason, ServerId, Systemd, Turn, Version,
 };
 
+/// The images of a server's first release are two asks of its machine, and its engine's install the third.
+const ONCE_THE_ENGINE_IS_INSTALLED: Cut = Cut::After(3);
+
 #[test]
 fn a_host_that_is_let_in_applies_the_newest_release_and_reports_it_once() {
     let mut server = Server::new();
@@ -31,7 +34,7 @@ fn a_host_that_is_let_in_applies_the_newest_release_and_reports_it_once() {
     assert_eq!(server.reports(), [(1, Ended::Healthy)]);
     assert_eq!(
         server.office.borrow().asked,
-        ["enroll", "newest", "report", "newest", "newest", "newest"]
+        ["enroll", "newest", "newest", "report", "newest", "newest"]
     );
     assert_eq!(server.said(r#""event":"release","#), 1, "{:?}", server.said);
 
@@ -46,12 +49,12 @@ fn a_host_that_is_let_in_applies_the_newest_release_and_reports_it_once() {
 fn an_unhealthy_release_goes_back_to_the_one_before_and_says_so() {
     let mut server = Server::new();
     server.issue(1, '1', None);
-    server.run(3);
+    server.run(4);
     let sick: &'static [u8] = stack('2', &BOTH).leak();
     server.machine.borrow_mut().sick.push(sick);
     server.issue(2, '2', Some(1));
 
-    server.run(3);
+    server.run(4);
 
     assert!(server.runs('1'));
     assert_eq!(server.reports(), [(1, Ended::Healthy), (2, Ended::RolledBack)]);
@@ -67,7 +70,7 @@ fn a_release_is_said_to_end_when_it_did_and_not_when_it_was_offered() {
     let clock = || NOW + 1_000 * server.asked_of_the_machine() as u64;
 
     let mut program = server.program(&mut lines);
-    for _ in 0..2 {
+    for _ in 0..3 {
         program.turn(clock).unwrap_or_else(|e| panic!("{e}"));
     }
     drop(program);
@@ -122,7 +125,7 @@ fn a_release_that_cannot_be_taken_back_is_reported_stuck() {
     server.machine.borrow_mut().sick.push(stack('1', &BOTH).leak());
     server.issue(1, '1', None);
 
-    server.run(3);
+    server.run(4);
 
     assert_eq!(server.reports(), [(1, Ended::Stuck)]);
 }
@@ -166,10 +169,10 @@ fn after_a_second_release(is_sick: bool, cuts: &[Cut]) -> Server {
 #[test]
 fn a_release_left_half_applied_is_finished_before_a_newer_one_is_begun() {
     let mut server = Server::new();
-    // the host goes down once the engine is installed, and meanwhile a newer release is issued
-    server.machine.borrow_mut().cuts.push(Cut::After(1));
+    server.machine.borrow_mut().cuts.push(ONCE_THE_ENGINE_IS_INSTALLED);
     server.issue(1, '1', None);
-    assert!(!server.run(2));
+    assert!(!server.run(3));
+    // meanwhile a newer one is issued
     server.issue(2, '2', Some(1));
 
     server.run(5);
@@ -181,9 +184,9 @@ fn a_release_left_half_applied_is_finished_before_a_newer_one_is_begun() {
 #[test]
 fn a_release_left_half_applied_is_finished_though_the_product_has_nothing_more_to_say_of_it() {
     let mut server = Server::new();
-    server.machine.borrow_mut().cuts.push(Cut::After(1));
+    server.machine.borrow_mut().cuts.push(ONCE_THE_ENGINE_IS_INSTALLED);
     server.issue(1, '1', None);
-    assert!(!server.run(2));
+    assert!(!server.run(3));
     server.office.borrow_mut().newest = None;
 
     server.run(2);
@@ -197,12 +200,12 @@ fn a_report_whose_answer_was_lost_is_sent_again_and_the_release_is_not_applied_t
     let mut server = Server::new();
     server.office.borrow_mut().lost = vec!["report", "report"];
     server.issue(1, '1', None);
-    server.run(5);
+    server.run(6);
     let asked = server.asked_of_the_machine();
-    assert_eq!(asked, 5);
+    assert_eq!(asked, 7);
     assert_eq!(
         server.office.borrow().asked,
-        ["enroll", "newest", "report", "report", "report"]
+        ["enroll", "newest", "newest", "report", "report", "report"]
     );
 
     // the host went down before it reported: the next start is told of the release again, and only says how it ended
@@ -218,12 +221,12 @@ fn a_step_that_fails_is_tried_again_after_a_wait() {
     server.machine.borrow_mut().fails = BTreeMap::from([("install media", 2)]);
     server.issue(1, '1', None);
 
-    server.run(5);
+    server.run(6);
 
     assert_eq!(server.reports(), [(1, Ended::Healthy)]);
     assert_eq!(
         server.office.borrow().asked,
-        ["enroll", "newest", "newest", "newest", "report"]
+        ["enroll", "newest", "newest", "standing", "standing", "report"]
     );
     assert_eq!(server.said(r#""event":"release_halted""#), 1, "{:?}", server.said);
 }
@@ -334,7 +337,7 @@ fn a_release_that_is_not_this_host_s_runs_nothing_and_the_product_is_told_why() 
     for (why, issued) in cases {
         let mut server = Server::new();
         server.issue(1, '1', None);
-        server.run(3);
+        server.run(4);
         let asked = server.asked_of_the_machine();
         server.office.borrow_mut().newest = Some((2, issued));
 
@@ -351,7 +354,7 @@ fn a_release_that_is_not_this_host_s_runs_nothing_and_the_product_is_told_why() 
         assert_eq!(server.said(&line), 1, "{why:?}: {:?}", server.said);
 
         server.issue(3, '3', Some(1));
-        server.run(3);
+        server.run(4);
 
         assert!(server.runs('3'), "{why:?}");
     }
@@ -370,7 +373,7 @@ fn a_release_that_cannot_be_read_or_begun_is_told_by_the_number_it_was_offered_b
     ] {
         let mut server = Server::new();
         server.issue(1, '1', None);
-        server.run(3);
+        server.run(4);
         let asked = server.asked_of_the_machine();
         let path = server.disk.home.join("journal");
         let kept = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{e}"));
@@ -402,9 +405,9 @@ fn a_host_that_was_brought_no_signer_s_key_applies_nothing_and_says_so() {
 #[test]
 fn a_host_that_was_turned_away_applies_nothing_more_and_ends() {
     let mut server = Server::new();
-    server.machine.borrow_mut().cuts.push(Cut::After(1));
+    server.machine.borrow_mut().cuts.push(ONCE_THE_ENGINE_IS_INSTALLED);
     server.issue(1, '1', None);
-    assert!(!server.run(2));
+    assert!(!server.run(3));
     let asked = server.asked_of_the_machine();
     server.office.borrow_mut().turned_away = true;
 
@@ -415,7 +418,7 @@ fn a_host_that_was_turned_away_applies_nothing_more_and_ends() {
 }
 
 /// On a real host's service manager, stood in for by a recorded `systemctl`: whatever a release says, what is run is
-/// one of nine requests by a fixed name. A manifest that names anything else is not one, though its signer signed it.
+/// one of twelve requests by a fixed name. A manifest that names anything else is not one, though its signer signed it.
 #[test]
 fn the_agent_runs_nothing_but_the_fixed_units_whatever_the_release_says() {
     let artifact = stack('1', &Component::ALL);
@@ -460,7 +463,7 @@ fn the_agent_runs_nothing_but_the_fixed_units_whatever_the_release_says() {
         );
         issued = sign(text.into_bytes(), &issued.artifact);
         office.borrow_mut().newest = Some((number, issued));
-        for _ in 0..3 {
+        for _ in 0..4 {
             program.turn(|| NOW).unwrap_or_else(|e| panic!("{e}"));
         }
         asked.push(systemctl.asked());
@@ -470,16 +473,10 @@ fn the_agent_runs_nothing_but_the_fixed_units_whatever_the_release_says() {
     assert!(asked.iter().all(Vec::is_empty), "{asked:?}");
     let refused = [1, 2, 3, 4, 5].map(|number| (number, Ended::Refused(Reason::Malformed)));
     assert_eq!(office.borrow().reports, BTreeMap::from(refused));
-    let mut fixed: Vec<String> = Vec::new();
-    for component in Component::ALL {
-        fixed.push(format!(
-            "--no-ask-password start uwu-install@{}.service",
-            component.name()
-        ));
-        fixed.push(format!(
-            "--no-ask-password restart uwu-component@{}.service",
-            component.name()
-        ));
-    }
-    assert_eq!(ran, fixed);
+    let ask = |verb: &str, component: Component| format!("--no-ask-password {verb}@{}.service", component.name());
+    let fetches = Component::ALL.map(|component| ask("start uwu-fetch", component));
+    let steps = Component::ALL
+        .map(|component| ["start uwu-install", "restart uwu-component"].map(|verb| ask(verb, component)))
+        .concat();
+    assert_eq!(ran, [&fetches[..], &steps].concat());
 }

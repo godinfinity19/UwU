@@ -3,7 +3,7 @@
 //! in is the database's to hold, and so is why a host refused one.
 
 use crate::journal::JournalFault;
-use crate::releases::{takes_releases, ReleaseEnded, ReleaseKept, ReleaseReserved, Releases, SignedRelease};
+use crate::releases::{takes_releases, Offered, ReleaseEnded, ReleaseKept, ReleaseReserved, Releases, SignedRelease};
 use crate::state::{AllocationId, Generation};
 
 use super::MemoryJournal;
@@ -13,6 +13,7 @@ use super::MemoryJournal;
 pub(super) struct Given {
     generation: Generation,
     signed: Option<SignedRelease>,
+    offered: Offered,
     ended: Option<ReleaseEnded>,
 }
 
@@ -49,8 +50,15 @@ impl MemoryJournal {
         self.releases.get_mut(allocation)?.get_mut(place)
     }
 
-    /// `ops_release_report` and `ops_release_refuse`, for the host that is in: the first word on a release kept under the
-    /// server's present generation stands. Whether this one does.
+    /// When the product offers the release kept under `sequence`; none when nothing is.
+    pub fn offers(&self, allocation: &AllocationId, sequence: u64) -> Option<Offered> {
+        let place = usize::try_from(sequence).ok()?.checked_sub(1)?;
+        let given = self.releases.get(allocation)?.get(place)?;
+        given.signed.as_ref().map(|_| given.offered)
+    }
+
+    /// `ops_release_report` and `ops_release_refuse`, for the host that is in, and `ops_release_put_off`: the first word on
+    /// a release kept under the server's present generation stands. Whether this one does.
     pub fn release_ends(&mut self, allocation: &AllocationId, sequence: u64, ended: ReleaseEnded) -> bool {
         let current = self.generation(allocation);
         match self.given(allocation, sequence) {
@@ -83,6 +91,7 @@ impl Releases for MemoryJournal {
         given.push(Given {
             generation: seen,
             signed: None,
+            offered: Offered::OnceQuiet,
             ended: None,
         });
         Ok(ReleaseReserved::Reserved {
@@ -97,6 +106,7 @@ impl Releases for MemoryJournal {
         seen: Generation,
         sequence: u64,
         release: &SignedRelease,
+        offered: Offered,
     ) -> Result<ReleaseKept, JournalFault> {
         match self.takes_release(allocation, seen) {
             Err(NotNow::Stale) => return Ok(ReleaseKept::Stale),
@@ -107,6 +117,10 @@ impl Releases for MemoryJournal {
         Ok(match self.given(allocation, sequence) {
             Some(given) if given.generation == seen => {
                 if given.signed.get_or_insert_with(|| release.clone()) == release {
+                    // the operator's word is only ever added
+                    if offered == Offered::OverWork {
+                        given.offered = offered;
+                    }
                     ReleaseKept::Kept
                 } else {
                     ReleaseKept::Taken

@@ -41,7 +41,7 @@ use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::{NoTls, Socket};
 use uwu_ops::{
     apply, AllocationId, At, Authorities, AuthorityMoved, CommandKind, DesireWritten, DesiredState, Desires, Event,
-    Export, Fact, Generation, Holder, HostSeen, Intent, Journal, JournalFault, JournalPassword, OnJournal,
+    Export, Fact, Generation, Holder, HostSeen, Intent, Journal, JournalFault, JournalPassword, Offered, OnJournal,
     PostgresJournal, Rebuilds, Refusal, ReleaseEnded, ReportWritten, Reservation, Unanswered,
 };
 
@@ -372,7 +372,8 @@ fn said(admin: &Admin, server: &AllocationId, seen: u64, fact: Fact) -> Result<S
 authorities_contract!(postgres_servers());
 
 impl ReleasesBench for PgServers {
-    /// The server's host is let in when none is yet, and says it through the product's door, both as the tables' owner.
+    /// The server's host is let in when none is yet, and says it through the product's door, as the product puts one off
+    /// through its own, all as the tables' owner.
     fn release_ends(&mut self, allocation: &AllocationId, sequence: u64, ended: ReleaseEnded) {
         let is_in = self
             .admin
@@ -381,7 +382,12 @@ impl ReleasesBench for PgServers {
             assert_eq!(self.host_asks(allocation), HostSeen::LetIn, "{allocation:?}");
         }
         let sequence = i64::try_from(sequence).unwrap_or(i64::MAX);
+        let put_off = "select public.ops_release_put_off($1::text::uuid, $2)";
         let (door, word) = match ended {
+            ReleaseEnded::CustomerBusy => {
+                assert_eq!(self.admin.text(put_off, &[&allocation.0, &sequence]), "written");
+                return;
+            }
             ReleaseEnded::Healthy => ("ops_release_report", "healthy"),
             ReleaseEnded::RolledBack => ("ops_release_report", "rolled_back"),
             ReleaseEnded::Stuck => ("ops_release_report", "stuck"),
@@ -395,6 +401,19 @@ impl ReleasesBench for PgServers {
             &[&allocation.0, &sequence, &word],
         );
         assert_eq!(verdict, "written", "release {sequence} {word}");
+    }
+
+    fn offers(&mut self, allocation: &AllocationId, sequence: u64) -> Offered {
+        let sequence = i64::try_from(sequence).unwrap_or(i64::MAX);
+        let over_work = self.admin.text(
+            "select over_work::text from public.ops_releases
+              where server_id = $1::text::uuid and sequence = $2 and kept_at is not null",
+            &[&allocation.0, &sequence],
+        );
+        match over_work.as_str() {
+            "true" => Offered::OverWork,
+            _ => Offered::OnceQuiet,
+        }
     }
 }
 

@@ -5,8 +5,9 @@ of private images.
 The first two who ask for the program get half of it and then nothing, as when the product goes down in the middle. The
 door lets in whoever asks, offers the first release that is there (`release.py`) and has not ended, and writes down
 each ask without its token. It looks at no signature, which `tests/contract/enrollment` holds both sides to; what it is
-for is that the real program is brought, asks and is heard. The registry gives an image to nobody who does not sign in,
-and to nobody at all while a file named `registry-down` is here.
+for is that the real program is brought, asks and is heard. While a file named `busy` is here it offers a release once
+and then says not yet, as the product does when a customer's work begins in between. The registry gives an image to
+nobody who does not sign in, and to nobody at all while a file named `registry-down` is here.
 """
 
 import base64
@@ -23,6 +24,7 @@ GIVEN = json.loads((HERE / "given.json").read_text())
 RELEASES = HERE / "releases"
 BLOBS = HERE / "images/blobs/sha256"
 REGISTRY_DOWN = HERE / "registry-down"
+BUSY = HERE / "busy"
 ASKED = HERE / "program-asked"
 HALVES = 2
 HALF_WAITS_S = 15
@@ -35,8 +37,13 @@ def answer(ask: dict) -> dict:
         (RELEASES / f"{ask['release']}.ended").write_text(ask["ended"])
     if ask["ask"] == "newest":
         for issued in sorted(RELEASES.glob("*.json")):
-            if not issued.with_suffix(".ended").exists():
-                return held | {"answer": "release", "release": int(issued.stem)} | json.loads(issued.read_text())
+            if issued.with_suffix(".ended").exists():
+                continue
+            offered = issued.with_suffix(".offered")
+            if BUSY.exists() and offered.exists():
+                return {"v": 1, "answer": "later"}
+            offered.touch()
+            return held | {"answer": "release", "release": int(issued.stem)} | json.loads(issued.read_text())
     return held
 
 

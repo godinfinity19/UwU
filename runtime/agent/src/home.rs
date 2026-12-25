@@ -14,7 +14,7 @@ use crate::disk::Durable;
 use crate::file_journal::{FileJournal, JournalError};
 use crate::identity::{self, IdentityError};
 use crate::install::{next_step, next_step_back, Next, Verdict, Work};
-use crate::release::{Action, Manifest, Signature};
+use crate::release::{Action, Component, Manifest, Signature};
 use crate::releases::{NotKept, Releases};
 use crate::standing::{Begun, Entry, Standing};
 use crate::verify::{Hasher, Verified};
@@ -25,6 +25,10 @@ const OTHERS: u32 = 0o077;
 /// The machine the agent works on: its clock, the allowlisted actions, and whether its components answer.
 pub trait Host {
     fn now_ms(&self) -> u64;
+
+    /// Have on the machine the images an install of the component from `artifact` would run. It changes nothing of what
+    /// runs there, so it may be asked for while work of the customer's is under way, and again until it is done.
+    fn bring(&mut self, component: Component, artifact: &Path) -> io::Result<()>;
 
     /// Run one allowlisted action, installing from `artifact`. A step that was cut short is run again whole, so doing it
     /// twice must come to the same.
@@ -62,6 +66,8 @@ pub enum Halt {
     NotTheArtifact,
     /// The artifact could not be read, or not be kept on the disk.
     Artifact(io::Error),
+    /// The images a component would run could not be brought. Nothing was begun with them.
+    Images(io::Error),
     /// A step failed. It is tried three times, then the release is taken back; so is each way back, then it is stuck.
     Step(io::Error),
 }
@@ -125,12 +131,41 @@ impl Home {
 
     /// The release a reboot left half applied, as it came: opened and verified again, it is finished before any other.
     pub fn half_applied(&self) -> io::Result<Option<(Vec<u8>, Signature)>> {
-        match Standing::of(self.journal.entries()) {
-            Ok(Standing { last: Some(last), .. }) if !last.is_settled() => {
-                self.releases.signed(last.begun.sequence).map(Some)
-            }
-            _ => Ok(None),
+        self.begun_and_unsettled()
+            .map(|begun| self.releases.signed(begun.sequence))
+            .transpose()
+    }
+
+    /// Whether a release was begun here and has not ended.
+    pub(crate) fn is_half_applied(&self) -> bool {
+        self.begun_and_unsettled().is_some()
+    }
+
+    fn begun_and_unsettled(&self) -> Option<&Begun> {
+        let last = Standing::of(self.journal.entries()).ok()?.last?;
+        (!last.is_settled()).then_some(last.begun)
+    }
+
+    /// Have on the host whatever a verified release needs before anything there is changed: its artifact, kept, and the
+    /// images its components would run. What it came to when it is not one to begin; none once it may be.
+    pub(crate) fn bring<H: Hasher, M: Host>(
+        &mut self,
+        release: &Verified<'_>,
+        artifact: &mut dyn Read,
+        hasher: &H,
+        host: &mut M,
+    ) -> Result<Option<Verdict>, Halt> {
+        if let Next::Rest(verdict) = next_step(release, self.journal.entries(), host.now_ms()) {
+            return Ok(Some(verdict));
         }
+        self.keep(release, artifact, hasher)?;
+        let kept = self.releases.artifact(release.manifest().sequence);
+        for action in &release.manifest().actions {
+            if let Action::Install(component) = action {
+                host.bring(*component, &kept).map_err(Halt::Images)?;
+            }
+        }
+        Ok(None)
     }
 
     /// Apply a verified release until nothing more is to be done for it, or it must wait (`Halt`). `artifact` is read

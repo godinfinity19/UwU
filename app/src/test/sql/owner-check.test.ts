@@ -1412,7 +1412,7 @@ describe('the owner’s check after 0053, what a managed server is to run (W-221
   }, 60_000)
 })
 
-describe('the owner’s check after 0054, a release its host will not apply (W-321)', () => {
+describe('the owner’s check after 0054, a release its host never began (W-321)', () => {
   const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0054.sql', import.meta.url)), 'utf8')
   const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
     const db = await freshDatabase({ through })
@@ -1421,16 +1421,19 @@ describe('the owner’s check after 0054, a release its host will not apply (W-3
     await db.close()
     return rows[0] ?? {}
   }
-  const CLOSED = '0054 why, written by nobody and read by the server'
+  const CLOSED = '0054 its words, written by nobody and read by the server'
   const WHY = 'a release may end refused, and never without why'
+  const BUSY = 'a release may be put off for work, and none is run over unasked'
   const IN = 'a host being turned away is waited for, then not heard'
-  const PRESENT = 'only what was kept for the present generation is refused'
+  const PRESENT = 'only what was kept for the present generation ends so'
   const FIRST = 'the first word on how a release ended stands'
-  const DOOR = 'its door runs as its owner, for the server alone'
-  const applied = { [CLOSED]: true, [WHY]: true, [IN]: true, [PRESENT]: true, [FIRST]: true, [DOOR]: true }
+  const DOORS = 'each door runs as its owner, for its own role alone'
+  const applied = { [CLOSED]: true, [WHY]: true, [BUSY]: true, [IN]: true, [PRESENT]: true, [FIRST]: true, [DOORS]: true }
   const missing = (...columns: string[]) => ({ ...applied, ...Object.fromEntries(columns.map((column) => [column, false])) })
-  const body = /create or replace function public\.ops_release_refuse\([\s\S]*?\n\$\$;/.exec(readMigration('0054_ops_releases_refused.sql'))?.[0] ?? ''
-  const without = (text: string, by = ''): string => (body.includes(text) ? body.replaceAll(text, by) : '')
+  const without = (name: string, text: string, by = ''): string => {
+    const body = new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?\\n\\$\\$;`).exec(readMigration('0054_ops_releases_refused.sql'))?.[0] ?? ''
+    return body.includes(text) ? body.replaceAll(text, by) : ''
+  }
   const ruled = (name: string, rule: string): string =>
     `alter table public.ops_releases drop constraint ${name}, add constraint ${name} check (${rule})`
 
@@ -1445,21 +1448,34 @@ describe('the owner’s check after 0054, a release its host will not apply (W-3
 
   it.each([
     ['grant update (refusal) on public.ops_releases to service_role', [CLOSED]],
+    ['grant update (over_work) on public.ops_releases to uwu_ops', [CLOSED]],
     ['grant select (refusal) on public.ops_releases to authenticated', [CLOSED]],
     ['revoke select on public.ops_releases from service_role', [CLOSED]],
     ['alter table public.ops_releases drop constraint ops_releases_refused_why', [WHY]],
-    [ruled('ops_releases_ended_check', `ended in ('healthy', 'rolled_back', 'stuck')`), [WHY]],
+    [ruled('ops_releases_ended_check', `ended in ('healthy', 'rolled_back', 'stuck', 'customer_busy')`), [WHY]],
+    [ruled('ops_releases_ended_check', `ended in ('healthy', 'rolled_back', 'stuck', 'refused')`), [BUSY]],
     // a check passes on null, so this one lets a refusal through that says nothing
-    [ruled('ops_releases_refused_why', `case when ended = 'refused' then refusal in ('unsigned', 'unexplained_journal') else refusal is null end`), [WHY]],
-    [without('for no key update'), [IN]],
-    [without(' and g.ended_at is null'), [IN]],
-    [without(' and r.generation = v_generation'), [PRESENT]],
-    [without(' and r.kept_at is not null'), [PRESENT]],
-    [without('if v_ended is null then', 'if true then'), [FIRST]],
-    ['alter function public.ops_release_refuse(text, bigint, text) security invoker', [DOOR]],
-    ['alter function public.ops_release_refuse(text, bigint, text) reset search_path', [DOOR]],
-    ['grant execute on function public.ops_release_refuse(text, bigint, text) to uwu_ops', [DOOR]],
-    ['revoke execute on function public.ops_release_refuse(text, bigint, text) from service_role', [DOOR]],
+    [ruled('ops_releases_refused_why', `case when ended = 'refused' then refusal in ('unsigned', 'no_images') else refusal is null end`), [WHY]],
+    [ruled('ops_releases_refused_why', `case when ended = 'refused' then coalesce(refusal in ('unsigned', 'unexplained_journal'), false) else refusal is null end`), [WHY]],
+    ['alter table public.ops_releases alter column over_work set default true', [BUSY]],
+    ['alter table public.ops_releases alter column over_work drop not null', [BUSY]],
+    [without('ops_release_refuse', 'for no key update'), [IN]],
+    [without('ops_release_refuse', ' and g.ended_at is null'), [IN]],
+    [without('ops_release_put_off', 'for no key update'), [IN]],
+    [without('ops_release_refuse', ' and r.generation = v_generation'), [PRESENT]],
+    [without('ops_release_refuse', ' and r.kept_at is not null'), [PRESENT]],
+    [without('ops_release_put_off', ' and r.generation = v_generation'), [PRESENT]],
+    [without('ops_release_put_off', ' and r.kept_at is not null'), [PRESENT]],
+    [without('ops_release_refuse', 'if v_ended is null then', 'if true then'), [FIRST]],
+    [without('ops_release_put_off', 'if v_ended is null then', 'if true then'), [FIRST]],
+    ['alter function public.ops_release_refuse(text, bigint, text) security invoker', [DOORS]],
+    ['alter function public.ops_release_put_off(uuid, bigint) reset search_path', [DOORS]],
+    ['alter function public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text) security invoker', [DOORS]],
+    ['grant execute on function public.ops_release_refuse(text, bigint, text) to uwu_ops', [DOORS]],
+    ['grant execute on function public.ops_release_put_off(uuid, bigint) to authenticated', [DOORS]],
+    ['grant execute on function public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text) to service_role', [DOORS]],
+    ['revoke execute on function public.ops_release_refuse(text, bigint, text) from service_role', [DOORS]],
+    ['revoke execute on function public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text) from uwu_ops', [DOORS]],
   ])('names what is not so after: %.90s', async (statement, columns) => {
     expect(statement).not.toBe('')
     expect(await verdictOf((db) => db.exec(statement))).toEqual(missing(...columns))

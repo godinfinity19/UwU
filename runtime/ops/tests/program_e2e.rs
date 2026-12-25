@@ -463,9 +463,10 @@ fn issues_a_release_for_the_server_it_is_named_for() {
         secret(&credentials.join("stack"), stack.as_bytes());
         credentials
     };
-    let run = |credentials: &Path| {
+    let run_with = |credentials: &Path, words: &[&str]| {
         let output = Command::new(PROGRAM)
             .args(["release", &server.0])
+            .args(words)
             .env_clear()
             .env("UWU_OPS_JOURNAL", journal_settings())
             .env("UWU_OPS_JOURNAL_ROOT", environment("UWU_OPS_TEST_ROOT"))
@@ -479,6 +480,7 @@ fn issues_a_release_for_the_server_it_is_named_for() {
         };
         (output.status.code(), line.clone())
     };
+    let run = |credentials: &Path| run_with(credentials, &[]);
 
     let stack = format!(
         "uwu-stack 1\nengine n8n docker.io/n8nio/n8n@sha256:{}\n",
@@ -497,6 +499,12 @@ fn issues_a_release_for_the_server_it_is_named_for() {
         "select count(*)::text from public.ops_releases where server_id = $1::text::uuid and kept_at is not null";
     assert_eq!(admin.text(kept, &[&server.0]), "2");
 
+    // the third runs over its customer's work, and only that one
+    let (code, line) = run_with(&good, &["over-work"]);
+    assert_eq!((code, &line["over_work"]), (Some(0), &true.into()), "{line}");
+    let over = "select string_agg(sequence::text, ',') from public.ops_releases where server_id = $1::text::uuid and over_work";
+    assert_eq!(admin.text(over, &[&server.0]), "3");
+
     for (stack, why) in [
         ("uwu-stack 2\n".to_owned(), "not_a_stack"),
         (stack.replace("engine n8n", "engine app"), "not_runnable"),
@@ -510,5 +518,5 @@ fn issues_a_release_for_the_server_it_is_named_for() {
     ));
     let (code, line) = run(&good);
     assert_eq!((code, &line["why"]), (Some(75), &"held".into()), "{line}");
-    assert_eq!(admin.text(kept, &[&server.0]), "2");
+    assert_eq!(admin.text(kept, &[&server.0]), "3");
 }

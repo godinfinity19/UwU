@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::fs;
 use std::io;
 use std::path::Path;
 use std::rc::Rc;
@@ -26,6 +27,8 @@ pub struct Office {
     pub generation: u64,
     pub newest: Option<(u64, Issued)>,
     pub reports: BTreeMap<u64, Ended>,
+    /// Work of the customer's is under way: a release that waits for a host is not offered to it.
+    pub is_at_work: bool,
     pub turned_away: bool,
     /// The asks that arrive and whose answers are lost, by their names.
     pub lost: Vec<&'static str>,
@@ -65,6 +68,7 @@ impl Product for Door {
             .as_ref()
             .filter(|(sequence, _)| name == "newest" && !office.reports.contains_key(sequence));
         Ok(match unreported {
+            Some(_) if office.is_at_work => Answer::Later,
             Some((sequence, issued)) => Answer::Release(
                 generation,
                 Envelope {
@@ -86,6 +90,10 @@ pub struct Shared(Rc<RefCell<Machine>>);
 impl Host for Shared {
     fn now_ms(&self) -> u64 {
         self.0.borrow().now_ms()
+    }
+
+    fn bring(&mut self, component: Component, artifact: &Path) -> io::Result<()> {
+        self.0.borrow_mut().bring(component, artifact)
     }
 
     fn run(&mut self, action: Action, artifact: &Path) -> io::Result<()> {
@@ -182,6 +190,11 @@ impl Server {
         let machine = self.machine.borrow();
         BOTH.iter()
             .all(|c| machine.runs(*c) == Some(&stack(version, &BOTH)[..]))
+    }
+
+    /// The agent's journal, as it stands on the disk.
+    pub fn journal(&self) -> String {
+        fs::read_to_string(self.disk.home.join("journal")).unwrap_or_else(|e| panic!("the journal: {e}"))
     }
 
     pub fn asked_of_the_machine(&self) -> usize {

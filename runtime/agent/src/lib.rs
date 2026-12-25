@@ -23,9 +23,11 @@
 //! signer's key came with the token, at the server's first boot, and a host brought none applies nothing.
 //!
 //! The machine itself is a port (`Host`), and `Systemd` is a real server: the agent has a user of its own there and no
-//! power but nine requests of the service manager, by the names of units that were on the host before any release. A
-//! release's artifact is a `Stack`, the images each component runs by their digests; Root's one-shot (`Installer`)
-//! checks it again before a component is told of it. The files a host needs for that are in the program
+//! power but twelve requests of the service manager, by the names of units that were on the host before any release. A
+//! release's artifact is a `Stack`, the images each component runs by their digests; Root's one-shots (`Installer`)
+//! check it again before an image is brought and before a component is told of it. A release is begun only once its
+//! images are there and it is offered again, since the product offers none while work of the customer's is under way
+//! (`Updates`). The files a host needs for that are in the program
 //! (`lay_host_files`), and so is how each component's containers are run (`Run`), which Root writes beside the images.
 //!
 //! The signature and the digest are ports (`Verifier`, `Hasher`); their adapters are Ed25519 and SHA-256 from reviewed

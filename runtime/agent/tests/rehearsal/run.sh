@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A server's first boot, stopped twice in the middle, five releases and a reboot, on a real systemd with cloud-init,
+# A server's first boot, stopped twice in the middle, six releases and a reboot, on a real systemd with cloud-init,
 # polkit, Docker and the packages of Ubuntu's archive, in a container made for it: `first-boot.sh` shows what the first
 # boot asks for, this shows what comes of it. By hand, after a change to the document, the program, a unit or a
 # component's file; it needs Docker, python3, Ubuntu's archive and ghcr.io, and about ten minutes.

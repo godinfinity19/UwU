@@ -7,7 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 /// Each file's path under the host's root, and what it holds.
-const FILES: [(&str, &str); 5] = [
+const FILES: [(&str, &str); 6] = [
     (
         "etc/sysusers.d/uwu-agent.conf",
         include_str!("../deploy/uwu-agent.sysusers"),
@@ -15,6 +15,10 @@ const FILES: [(&str, &str); 5] = [
     (
         "etc/polkit-1/rules.d/50-uwu-agent.rules",
         include_str!("../deploy/50-uwu-agent.rules"),
+    ),
+    (
+        "etc/systemd/system/uwu-fetch@.service",
+        include_str!("../deploy/uwu-fetch@.service"),
     ),
     (
         "etc/systemd/system/uwu-install@.service",

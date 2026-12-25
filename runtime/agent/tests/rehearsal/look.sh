@@ -3,7 +3,7 @@
 # machine nobody can sign in to says it on its console, and in `journalctl --unit uwu-rehearsal-look`.
 #
 # USAGE  bash look.sh [<part>...]   first_boot: what the first boot left, once it has come to its end; releases: what
-#                                   five releases do, which it issues; still_runs: what an earlier boot installed.
+#                                   six releases do, which it issues; still_runs: what an earlier boot installed.
 #                                   With none, the first, then whichever of the others this boot is for
 set -uo pipefail
 
@@ -35,28 +35,32 @@ waits() {
   done
 }
 
-# What the door heard since it last stood up: the agent asks within seconds of its own start.
-was_heard() {
-  local stood
-  stood=$(systemctl show --value --property InvocationID uwu-rehearsal-door.service)
-  journalctl --output cat "_SYSTEMD_INVOCATION_ID=$stood" | grep --quiet --fixed-strings "$1"
+# Whether a unit has said it since it last started.
+has_said() {
+  local started
+  started=$(systemctl show --value --property InvocationID "$1.service")
+  journalctl --output cat "_SYSTEMD_INVOCATION_ID=$started" | grep --quiet --fixed-strings "$2"
 }
 
-# heard <words> <seconds>
-heard() {
-  waits "$2" was_heard "$1" && return
-  journalctl --output cat --lines 20 --unit uwu-agent.service --unit 'uwu-install@*' --unit 'uwu-component@*'
+# says <unit> <words> <seconds>
+says() {
+  waits "$3" has_said "$1" "$2" && return
+  journalctl --output cat --lines 20 --unit uwu-agent.service --unit 'uwu-fetch@*' --unit 'uwu-install@*' --unit 'uwu-component@*'
   return 1
 }
+
+# What the door heard: the agent asks within seconds of its own start.
+heard() { says uwu-rehearsal-door "$@"; }
 
 # As the agent's own user. A question nobody is there to answer would wait for ever.
 as_agent() { timeout 30 runuser --user uwu-agent -- "$@"; }
 
 # Taken up by the service manager, whatever comes of it: a unit nothing was handed to yet fails by itself.
-is_granted_its_nine() {
+is_granted_its_twelve() {
   local component asked said
   for component in "${COMPONENTS[@]}"; do
-    for asked in "start uwu-install@$component" "reload-or-restart uwu-component@$component" "restart uwu-component@$component"; do
+    for asked in "start uwu-fetch@$component" "start uwu-install@$component" "reload-or-restart uwu-component@$component" \
+      "restart uwu-component@$component"; do
       # shellcheck disable=SC2086 # two words
       said=$(as_agent systemctl --no-ask-password $asked.service 2>&1) && continue
       case $said in 'Job for '*) ;; *) echo "$asked: $said"; return 1 ;; esac
@@ -79,6 +83,8 @@ is_refused_all_else() {
     echo "$asked: $said"
     granted=1
   done <<'ASKED'
+systemctl --no-ask-password stop uwu-fetch@engine.service
+systemctl --no-ask-password start uwu-fetch@other.service
 systemctl --no-ask-password stop uwu-install@engine.service
 systemctl --no-ask-password start uwu-install@other.service
 systemctl --no-ask-password start uwu-component@engine.service
@@ -113,7 +119,7 @@ patience() {
   systemctl show --value --property Environment uwu-agent.service | tr ' ' '\n' | sed -n 's/^UWU_PATIENCE_SECONDS=//p'
 }
 
-# A release may take the twenty minutes of its image (`uwu-install@.service`), then all its component has to come up.
+# A release may take the twenty minutes of its image (`uwu-fetch@.service`), then all its component has to come up.
 release_ends_within() { echo $((1320 + $(patience))); }
 
 # The agent asks within seconds of its start, but for one the power left in the middle of a release: it ends that first.
@@ -141,7 +147,7 @@ first_boot() {
   shows 'an image is on the disk before Docker says it is there' is_told_to_sync
   shows 'the agent runs' systemctl is-active uwu-agent.service
   shows 'the door let it in, and it asked for its newest release' heard '"ask": "newest"' "$(asks_within)"
-  shows 'its user is granted the nine requests of its rule' is_granted_its_nine
+  shows 'its user is granted the twelve requests of its rule' is_granted_its_twelve
   shows 'its user is refused all else, Docker and what Root was brought included' is_refused_all_else
 }
 
@@ -180,37 +186,76 @@ stands_still() { docker top "$ENGINE" -eo pid | tail --lines +2 | xargs kill -ST
 
 sent_to_one_that_hangs() { stands_still && issues "$@"; }
 
-bring_images() { shows 'the image its releases run is kept for the registry' sh "$HERE/images.sh" "$HERE/images"; }
+is_not_begun() { ! grep "^begun r$1 " /var/lib/uwu-agent/journal; }
+
+# stands <the id of a run> <how>, as n8n says it
+stands() { [ "$(python3 "$HERE/work.py" stand "$1")" = "$2" ]; }
+
+bring_images() { shows 'the images its releases run are kept for the registry' sh "$HERE/images.sh" "$HERE/images"; }
+
+# Of the two made for this (`variants.py`).
+image_that_is() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$HERE/images/variants.json" "$1"; }
+
+# A release that changes what the engine runs, at a moment when a customer's work is under way: its images come, and
+# nothing of it is begun before that work has ended.
+a_release_waits_for_work() {
+  local newer=$1 since run
+  since=$(running)
+  touch "$HERE/busy"
+  shows 'a release of another image is issued' issues 2 "$newer"
+  shows 'its image is brought first' says uwu-agent '"event":"release_brought"' "$(release_ends_within)"
+  run=$(python3 "$HERE/work.py" begin 25 25)
+  shows 'work of the customer is under way' stands "$run" running
+  shows 'it ends well' waits 90 stands "$run" success
+  shows 'nothing was begun before it had' is_not_begun 2
+  shows 'nor was the engine stopped' is_untouched_since "$since"
+  rm "$HERE/busy"
+  shows 'the agent asks again by itself, and the product hears it is well' \
+    heard '"release": 2, "ended": "healthy"' $((300 + $(release_ends_within)))
+  shows 'the engine runs as released' runs_as_released "$newer"
+  shows 'what was done before is still known to it' stands "$run" success
+}
+
+# A release that comes up and never answers, issued while the registry is down.
+a_release_is_taken_back() {
+  local before=$1 elsewhere=$2 since
+  since=$(running)
+  touch "$HERE/registry-down"
+  shows 'a release is issued while the registry is down' issues 3 "$elsewhere"
+  shows 'its image does not come' says uwu-agent '"why":"images"' 300
+  shows 'it is not begun without it' is_not_begun 3
+  shows 'nor was the engine stopped' is_untouched_since "$since"
+  rm "$HERE/registry-down"
+  shows 'once the registry is up it is begun, does not answer and is taken back, and the product hears of it' \
+    heard '"release": 3, "ended": "rolled_back"' $((300 + $(patience) + $(release_ends_within)))
+  shows 'the engine is what it was before it' runs_as_released "$before"
+}
 
 releases() {
-  local digest nobodys since
+  local digest newer since
   digest=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["manifests"][0]["digest"])' "$HERE/images/index.json")
-  nobodys="sha256:$(printf '%064d' 0)"
+  newer=$(image_that_is newer)
   shows 'a release is issued' issues 1 "$digest"
   shows 'it brings the engine, and the product hears it is well' \
     heard '"release": 1, "ended": "healthy"' "$(release_ends_within)"
   shows 'the engine runs as released, at the loopback alone' runs_as_released "$digest"
   shows 'its database is ready' engine_answers
   shows 'it seals with the key its host made for it' seals_with_the_key_it_was_given
+  shows 'a customer has work for it' python3 "$HERE/work.py" ready
+  a_release_waits_for_work "$newer"
+  a_release_is_taken_back "$newer" "$(image_that_is elsewhere)"
   since=$(running)
-  touch "$HERE/registry-down"
-  shows 'a release is issued while the registry is down' issues 2 "$nobodys"
-  shows 'it is taken back without it, and the product hears of it' \
-    heard '"release": 2, "ended": "rolled_back"' "$(release_ends_within)"
-  rm "$HERE/registry-down"
-  shows 'the engine is what it was before it' runs_as_released "$digest"
-  shows 'and was not stopped for it, nor for the way back' is_untouched_since "$since"
-  shows 'a release of the image it runs is issued' issues 3 "$digest"
-  shows 'the product hears it is well' heard '"release": 3, "ended": "healthy"' "$(release_ends_within)"
+  shows 'a release of the image it runs is issued' issues 4 "$newer"
+  shows 'the product hears it is well' heard '"release": 4, "ended": "healthy"' "$(release_ends_within)"
   shows 'the engine was not stopped for it' is_untouched_since "$since"
-  shows 'an engine that hangs is sent a release of the same image' sent_to_one_that_hangs 4 "$digest"
+  shows 'an engine that hangs is sent a release of the same image' sent_to_one_that_hangs 5 "$newer"
   shows 'which has it started anew, and the product hears it is well' \
-    heard '"release": 4, "ended": "healthy"' "$(release_ends_within)"
+    heard '"release": 5, "ended": "healthy"' "$(release_ends_within)"
   shows 'it was started for it' was_started_since "$since"
   shows 'its database is ready again' engine_answers
   since=$(running)
-  shows 'a release of another signer is issued' issues 5 "$digest" "$(printf '%064d' 0)"
-  shows 'it is refused, and the product hears why' heard '"release": 5, "ended": "refused", "why": "unsigned"' 60
+  shows 'a release of another signer is issued' issues 6 "$digest" "$(printf '%064d' 0)"
+  shows 'it is refused, and the product hears why' heard '"release": 6, "ended": "refused", "why": "unsigned"' 60
   shows 'nothing ran for it' is_untouched_since "$since"
   echo "facts  AppArmor: $(docker inspect --format '{{.AppArmorProfile}}' "$ENGINE"); cgroup $(docker info --format '{{.CgroupVersion}}')"
   echo "facts  $(docker stats --no-stream --format '{{.Name}}: {{.MemUsage}}, {{.PIDs}} processes' "$ENGINE")"

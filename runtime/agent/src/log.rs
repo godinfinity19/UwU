@@ -37,6 +37,8 @@ enum Line<'a> {
     Held { at: u64, generation: u64 },
     /// The host was brought no release signer's key at its first boot: it stays in and applies nothing.
     NoSigner { at: u64 },
+    /// The images of a release are on the host: it is asked for once more, and begun when it is offered again.
+    ReleaseBrought { at: u64, release: u64 },
     /// How a release ended here, one this host does not apply included, and then why.
     Release {
         at: u64,
@@ -47,8 +49,8 @@ enum Line<'a> {
     /// A release left half applied under a generation that is over, and where the host was taken back to:
     /// `healthy_release`, `nothing` (there was none before it) or `stuck` (going back failed too).
     ReleaseTakenBack { at: u64, release: u64, to: &'static str },
-    /// A release that stopped before it ended, on a step or the disk, or that was begun and is not one this host goes on
-    /// with now (a `Reason`): it is tried again.
+    /// A release that stopped before it ended, on its images, a step or the disk, or that was begun and is not one this
+    /// host goes on with now (a `Reason`): it is tried again.
     ReleaseHalted { at: u64, why: &'static str },
     /// The product says not yet.
     Later { at: u64 },
@@ -106,6 +108,7 @@ impl<W: Write> Log<W> {
     pub(crate) fn settled(&mut self, at: u64, settled: Settled) -> io::Result<()> {
         self.line(&match settled {
             Settled::Nothing => return Ok(()),
+            Settled::Brought(Sequence(release)) => Line::ReleaseBrought { at, release },
             Settled::Ended(Sequence(release), ended) => Line::Release { at, release, ended },
             Settled::TakenBack(Sequence(release), to) => Line::ReleaseTakenBack { at, release, to },
             Settled::Halted(why) => Line::ReleaseHalted { at, why },

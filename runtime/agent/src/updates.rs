@@ -1,6 +1,10 @@
 //! What this host does about a release: finishes the one a reboot left half applied, else takes the one the product
 //! offers, and says how it ended.
 //!
+//! One is taken in two steps. Its images are brought first, which may take minutes and changes nothing that runs; it is
+//! begun only when it is offered again after that, since the product, which knows of the customer's work, does not offer
+//! a release while any is under way.
+//!
 //! Every release goes the whole way here, the one from the agent's own disk too: its signature is checked with the key
 //! the host was brought at its first boot, then that it is for this server under the generation the product just said,
 //! and only then does anything run. One left half applied under a generation that is over is the exception: nobody will
@@ -13,11 +17,17 @@ use crate::install::Verdict;
 use crate::release::{Generation, Manifest, Sequence, ServerId, Signature, Version};
 use crate::verify::{open, verify, HostFacts, Refusal, Verified};
 
+/// How long the images of a release may be in coming, from the first try. A registry that is away for a while ends no
+/// release, and an image nobody has does not hold a server for as long as its release is good.
+const IMAGES_WITHIN_MS: u64 = 60 * 60 * 1000;
+
 /// What became of the release at hand. The words are its log's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Settled {
     /// There was none.
     Nothing,
+    /// Its images are on the host: it is begun when it is offered again.
+    Brought(Sequence),
     Ended(Sequence, Ended),
     /// It was left half applied and its generation is over: what the host was taken back to. The product is not told,
     /// since it is no release of the generation it would be told under.
@@ -26,14 +36,34 @@ pub(crate) enum Settled {
     Halted(&'static str),
 }
 
+/// The release whose images were asked for last.
+#[derive(Clone, Copy, Debug)]
+struct Images {
+    release: Sequence,
+    /// When they were first asked for, by the host's clock.
+    since_ms: u64,
+    are_here: bool,
+}
+
 /// The agent's home and the machine it works on.
 #[derive(Debug)]
 pub(crate) struct Updates<H> {
     pub home: Home,
-    pub host: H,
+    host: H,
+    /// Known to this start of the agent alone: the next one asks for them again, and those that are here are not
+    /// brought twice.
+    images: Option<Images>,
 }
 
 impl<H: Host> Updates<H> {
+    pub fn new(home: Home, host: H) -> Self {
+        Updates {
+            home,
+            host,
+            images: None,
+        }
+    }
+
     /// One release at a time: a newer one waits for the next ask while an older one is finished.
     pub fn settle(
         &mut self,
@@ -85,7 +115,34 @@ impl<H: Host> Updates<H> {
     fn take(&mut self, signer: &Ed25519Verifier, facts: &HostFacts, offered: &Envelope) -> Result<Settled, Reason> {
         let manifest = open(&offered.manifest, &offered.signature, signer)?;
         let verified = verify(&manifest, &offered.signature, facts, signer)?;
-        self.apply(&verified, &offered.artifact)
+        match self.images {
+            Some(images) if images.are_here && images.release == manifest.sequence => {
+                self.apply(&verified, &offered.artifact)
+            }
+            _ => self.bring(&verified, &offered.artifact),
+        }
+    }
+
+    fn bring(&mut self, release: &Verified<'_>, mut artifact: &[u8]) -> Result<Settled, Reason> {
+        let sequence = release.manifest().sequence;
+        let since_ms = match self.images {
+            Some(images) if images.release == sequence => images.since_ms,
+            _ => self.host.now_ms(),
+        };
+        let brought = self.home.bring(release, &mut artifact, &Sha256Hasher, &mut self.host);
+        self.images = Some(Images {
+            release: sequence,
+            since_ms,
+            are_here: matches!(brought, Ok(None)),
+        });
+        match brought {
+            Ok(None) => Ok(Settled::Brought(sequence)),
+            Ok(Some(verdict)) => ended(sequence, &verdict),
+            Err(Halt::Images(_)) if self.host.now_ms().saturating_sub(since_ms) >= IMAGES_WITHIN_MS => {
+                Err(Reason::NoImages)
+            }
+            Err(halt) => halted(halt),
+        }
     }
 
     fn apply(&mut self, release: &Verified<'_>, mut artifact: &[u8]) -> Result<Settled, Reason> {
@@ -98,6 +155,7 @@ fn halted(halt: Halt) -> Result<Settled, Reason> {
     match halt {
         Halt::NotTheArtifact => Err(Reason::OtherArtifact),
         Halt::Step(_) => Ok(Settled::Halted("step")),
+        Halt::Images(_) => Ok(Settled::Halted("images")),
         Halt::Journal(_) | Halt::Artifact(_) => Ok(Settled::Halted("disk")),
     }
 }

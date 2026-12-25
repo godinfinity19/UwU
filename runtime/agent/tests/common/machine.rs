@@ -37,7 +37,7 @@ pub struct Machine {
     /// Asked of the machine, it takes the whole host down, every time.
     pub deadly: Option<&'static str>,
     pub cuts: Vec<Cut>,
-    /// Root's half of each install, where the releases are really signed.
+    /// Root's half of each fetch and each install, where the releases are really signed.
     pub root: Option<Root>,
 }
 
@@ -69,6 +69,20 @@ impl Machine {
             go_down();
         }
     }
+
+    /// Asked for `what`, it does it, unless it fails or the host goes down under it. The number of the ask.
+    fn begun(&mut self, what: &str) -> io::Result<u32> {
+        let nth = self.asked_for(what.to_owned());
+        self.cut(Cut::Before(nth));
+        if self.deadly == Some(what) {
+            go_down();
+        }
+        if let Some(left) = self.fails.get_mut(what).filter(|left| **left > 0) {
+            *left -= 1;
+            return Err(io::Error::other(format!("{what} failed")));
+        }
+        Ok(nth)
+    }
 }
 
 impl Host for Machine {
@@ -76,20 +90,21 @@ impl Host for Machine {
         self.now_ms
     }
 
+    fn bring(&mut self, component: Component, artifact: &Path) -> io::Result<()> {
+        let nth = self.begun(&format!("fetch {}", component.name()))?;
+        if let (Some(root), Some(folder)) = (&self.root, artifact.parent()) {
+            root.fetch_from(folder, component)?;
+        }
+        self.cut(Cut::After(nth));
+        Ok(())
+    }
+
     fn run(&mut self, action: Action, artifact: &Path) -> io::Result<()> {
         let (what, component) = match action {
             Action::Install(c) => (format!("install {}", c.name()), c),
             Action::Restart(c) => (format!("restart {}", c.name()), c),
         };
-        let nth = self.asked_for(what.clone());
-        self.cut(Cut::Before(nth));
-        if self.deadly == Some(what.as_str()) {
-            go_down();
-        }
-        if let Some(left) = self.fails.get_mut(what.as_str()).filter(|left| **left > 0) {
-            *left -= 1;
-            return Err(io::Error::other(format!("{what} failed")));
-        }
+        let nth = self.begun(&what)?;
         if matches!(action, Action::Install(_)) {
             if let (Some(root), Some(folder)) = (&self.root, artifact.parent()) {
                 root.install_from(folder, component)?;

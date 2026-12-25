@@ -46,7 +46,8 @@ const LET_GO_THROUGH_DOORS = ['ops_starts'] as const
  * under the server's allocation (0043, ADR-199), a host let in as its agent only by the token its server was
  * ordered with (0047, ADR-206), an install of a product only through `product_install` and `product_uninstall`,
  * against the version of the installs it was decided from (0052, W-222), and a release only by its number, then by what
- * was signed under it, then by its host's word (0053, W-221; 0054, W-321). A direct write would pass every guard the functions hold.
+ * was signed under it, then by its host's word, or the product's that it was put off (0053, W-221; 0054, W-321). A direct
+ * write would pass every guard the functions hold.
  */
 const WRITTEN_THROUGH_DOORS = [
   'ops_agents',

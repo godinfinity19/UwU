@@ -19,7 +19,7 @@ import sys
 HERE = pathlib.Path(__file__).parent
 SIGNER = HERE / "../../../ops/tests/contract/hosting/rfc8032-test-1.json"
 ON_HOST = "/opt/uwu-rehearsal"
-OURS = ("door.py", "release.py", "images.sh", "stand.sh", "look.sh")
+OURS = ("door.py", "release.py", "work.py", "images.sh", "variants.py", "stand.sh", "look.sh")
 PATIENCE = "/etc/systemd/system/uwu-agent.service.d/patience.conf"
 
 

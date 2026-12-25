@@ -16,7 +16,7 @@ use uwu_agent::{
 
 use crate::clock::{At, OnController};
 use crate::journal::JournalFault;
-use crate::releases::{ReleaseKept, ReleaseReserved, Releases, SignedRelease};
+use crate::releases::{Offered, ReleaseKept, ReleaseReserved, Releases, SignedRelease};
 use crate::state::{AllocationId, Generation};
 
 /// How long a release may be begun: a host takes none that is good for over a day by its own clock (`next_step`), and
@@ -43,6 +43,7 @@ pub struct Order<'a> {
     pub generation: Generation,
     /// The stack document (`Stack`).
     pub stack: &'a [u8],
+    pub offered: Offered,
 }
 
 /// Why no release was issued. From `Unsigned` on, a number was given and is burned.
@@ -85,7 +86,7 @@ pub fn issue(
         signature,
         artifact: content.artifact.to_owned(),
     };
-    match journal.keep_release(order.allocation, order.generation, sequence, &release) {
+    match journal.keep_release(order.allocation, order.generation, sequence, &release, order.offered) {
         Ok(ReleaseKept::Kept) => Ok(sequence),
         Ok(refused) => Err(NotIssued::NotKept(refused)),
         Err(fault) => Err(NotIssued::Journal(fault)),

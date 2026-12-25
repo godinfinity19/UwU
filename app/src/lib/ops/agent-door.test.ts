@@ -8,7 +8,7 @@ import { toBase64Url } from '@/lib/crypto/base64url';
 import { ENGINE_LIMITER } from '@/lib/guardrails/edge-limiter';
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
-import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabase';
+import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
 
 import { AGENT_WIRE } from './agent-ask';
 import { signedBytes } from './signature';
@@ -17,8 +17,9 @@ import { signedBytes } from './signature';
  * The door a managed server's agent asks at (ADR-206): a request in, a response out, an in-memory Supabase playing the
  * functions of `0047`, `0053` and `0054`. What is promised: the door is shut unless it is switched on; nothing reaches the
  * database before an ask is signed, within the minute, by the very key it names; what the database says of a host
- * becomes one of four answers, the agent never told which refusal it met; a token that comes back after it was used, and
- * a release that did not take or was not taken, are told to a person, without the token or the key.
+ * becomes one of four answers, the agent never told which refusal it met; a release is offered at its moment alone
+ * (`release-moment.test.ts` says when that is); a token that comes back after it was used, and a release that did not take
+ * or was not taken, are told to a person, without the token or the key.
  */
 
 const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase, troubles: [] as unknown[][] }));
@@ -107,10 +108,24 @@ const stands = (rows: unknown): void => {
 const manifestOf = (numbered: string): string => `uwu-release 1\nrelease r7\ntarget ${SERVER}\ngeneration 4\n${numbered}\n`;
 const OFFERED = { manifest: manifestOf('sequence 7'), signature: 'ab'.repeat(64), artifact: 'uwu-stack 1\n' };
 const NONE_OFFERED = { manifest: null, signature: null, artifact: null };
-/** What `ops_release_newest` answers: the rows it returns. */
+/** What `ops_release_newest` answers: the rows it returns, of a release kept an hour ago on a server nobody works on. */
 const offers = (rows: unknown): void => {
   state.db.functions.ops_release_newest = () => ({ data: rows, error: null });
+  state.db.tables.ops_releases = [release()];
 };
+const ORG = '11111111-1111-4111-8111-111111111111';
+const HOUR = 60 * 60_000;
+const release = (overrides: Row = {}): Row => ({
+  server_id: SERVER,
+  org_id: ORG,
+  sequence: 7,
+  kept_at: new Date(NOW - HOUR).toISOString(),
+  over_work: false,
+  ended: null,
+  ...overrides,
+});
+/** A run of the customer's on its way to the server, whose lease has a minute left. */
+const startsUnderWay = (): Row[] => [{ id: 's-1', server_id: SERVER, org_id: ORG, kind: 'run', expires_at: new Date(NOW + 60_000).toISOString() }];
 /** What `ops_release_report` and `ops_release_refuse` answer. */
 const hears = (word: string, generation: number | null = 4): void => {
   const said = () => ({ data: [{ verdict: word, generation }], error: null });
@@ -232,6 +247,19 @@ describe('a host that asks for its newest release', () => {
   it('is told only where it stands when there is none', async () => {
     offers([{ generation: 4, ...NONE_OFFERED }]);
     expect(await answered(request(newest()))).toEqual({ status: 200, body: { v: 1, answer: 'held', generation: 4 } });
+    expect(state.db.queries).toEqual([]);
+  });
+
+  it('is told to ask again while its customer’s work is under way, and only where it stands once the release was put off for it', async () => {
+    offers([{ generation: 4, ...OFFERED }]);
+    state.db.tables.ops_starts = startsUnderWay();
+    state.db.functions.ops_release_put_off = () => ({ data: 'written', error: null });
+    expect(await answered(request(newest()))).toEqual({ status: 200, body: { v: 1, answer: 'later' } });
+    expect(lines.join('\n')).toContain(`release 7 of ${SERVER} waits`);
+
+    state.db.tables.ops_releases = [release({ kept_at: new Date(NOW - 6 * HOUR).toISOString() })];
+    expect(await answered(request(newest()))).toEqual({ status: 200, body: { v: 1, answer: 'held', generation: 4 } });
+    expect(state.db.calls.at(-1)).toMatchObject({ fn: 'ops_release_put_off', args: { p_server: SERVER, p_sequence: 7 } });
   });
 
   it('is refused, and offered nothing, once its key is not in', async () => {
@@ -304,6 +332,7 @@ describe('a database that does not answer as it should', () => {
     const unnumbered = ['expires 7', 'expires 7\nsequence 7', 'sequence 0', 'sequence 07', 'sequence 7 8'].map((line) => [
       { generation: 4, ...OFFERED, manifest: manifestOf(line) },
     ]);
+    unnumbered.push([{ generation: 4, ...OFFERED, manifest: OFFERED.manifest.replace(`target ${SERVER}`, 'target nobody') }]);
     for (const data of [null, [{ generation: null, ...NONE_OFFERED }], [{ generation: 4, ...half }], [{ generation: 4, ...OFFERED }, { generation: 4, ...OFFERED }], ...unnumbered]) {
       _clearRateLimits();
       offers(data);
@@ -329,6 +358,15 @@ describe('a database that does not answer as it should', () => {
     expect((await answered(request(newest()))).status).toBe(503);
     expect((await answered(request(report()))).status).toBe(503);
     expect((await answered(request(refusal()))).status).toBe(503);
+  });
+
+  it('offers no release it cannot tell the moment of', async () => {
+    for (const table of ['ops_releases', 'ops_starts', 'managed_servers']) {
+      _clearRateLimits();
+      offers([{ generation: 4, ...OFFERED }]);
+      state.db.failures = { [table]: { code: '08006', message: 'connection reset' } };
+      expect({ table, ...(await answered(request(newest()))) }).toEqual({ table, status: 503, body: { v: 1, error: 'unread' } });
+    }
   });
 
   it('tells a person of an answer no build of ours reads, and leaves a refusal of the database to the door it came in by', async () => {

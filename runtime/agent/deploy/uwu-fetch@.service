@@ -1,0 +1,53 @@
+# Brings the images one component of a managed server would run by the release its agent keeps, and changes nothing of
+# what it runs: `uwu-fetch@engine.service` and its two siblings, read against systemd 255. Installed as
+# /etc/systemd/system/uwu-fetch@.service. The agent starts it before it begins a release, and again for an hour from its
+# first try while the images do not come; then the release ends, refused, and the host is as it was (`src/updates.rs`).
+#
+# All below is `uwu-install@.service`'s, word for word, and a test holds the two together: the release is checked here as
+# it is there, before Docker is asked for anything, so nobody who holds the agent has an image brought that this
+# server's signer did not name.
+
+[Unit]
+Description=UwUMat9 brings the images of %i
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/uwu-agent fetch %i
+# read by the service manager and handed over in memory, so this program opens nothing in a folder another user writes
+LoadCredential=enrollment:/etc/uwu-agent/enrollment.json
+# the sign-in to the company's registry, by the name Docker reads; a host that was brought none brings public images
+LoadCredential=config.json:/etc/uwu-agent/registry.json
+SetCredential=config.json:{}
+LoadCredential=manifest:/var/lib/uwu-agent/handed/manifest
+LoadCredential=signature:/var/lib/uwu-agent/handed/signature
+LoadCredential=artifact:/var/lib/uwu-agent/handed/artifact
+# which images each component runs, and how: anybody on the host may read both, and only Root says it
+StateDirectory=uwu-stacks
+StateDirectoryMode=0755
+ConfigurationDirectory=uwu-stacks
+ConfigurationDirectoryMode=0755
+UMask=0022
+# a registry that never ends fails the try
+TimeoutStartSec=20min
+
+# Root by its name only, which is what Docker's socket and the stack files ask of it: no capability, and no other file
+# of the host is its to write
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+LimitCORE=0

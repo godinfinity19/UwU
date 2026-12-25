@@ -4,19 +4,30 @@
 //! `tests/postgres_journal.rs` on Postgres.
 
 use uwu_ops::{
-    AllocationId, AuthorityMoved, Event, Generation, HostSeen, ReleaseEnded, ReleaseKept, ReleaseReserved, Releases,
-    SignedRelease, Stage,
+    AllocationId, AuthorityMoved, Event, Generation, HostSeen, Offered, ReleaseEnded, ReleaseKept, ReleaseReserved,
+    Releases, SignedRelease, Stage,
 };
 
 use crate::authorities::{moved, rebuild_begun, rebuilding, walked_from, AuthoritiesBench};
 use crate::persons::Persons;
 use crate::retire::retire;
 
-/// A journal that keeps releases, and the product's door that takes a host's word on one.
+/// A journal that keeps releases, and the product's doors: a host's word on one, its own, and when it offers it.
 pub trait ReleasesBench: AuthoritiesBench {
-    /// The host that is in says how the release kept under `sequence` ended.
+    /// The host that is in says how the release kept under `sequence` ended, or the product puts it off.
     fn release_ends(&mut self, allocation: &AllocationId, sequence: u64, ended: ReleaseEnded);
+
+    /// When the product offers the release kept under `sequence`, as it reads it.
+    fn offers(&mut self, allocation: &AllocationId, sequence: u64) -> Offered;
 }
+
+/// Every way a release ends but the one that leaves the server running it.
+const NOT_HEALTHY: [ReleaseEnded; 4] = [
+    ReleaseEnded::RolledBack,
+    ReleaseEnded::Stuck,
+    ReleaseEnded::Refused,
+    ReleaseEnded::CustomerBusy,
+];
 
 /// Every rule as a `#[test]` of its own.
 macro_rules! releases_contract {
@@ -25,6 +36,7 @@ macro_rules! releases_contract {
             gives_a_number_once_whatever_became_of_the_one_before,
             names_the_last_healthy_release_to_go_back_to,
             keeps_what_was_signed_once_under_its_number,
+            waits_for_its_customers_work_unless_its_operator_said_not_to,
             keeps_nothing_under_a_number_it_did_not_give_for_the_generation,
             takes_no_release_for_a_server_on_its_way_to_its_customer,
             restores_a_server_only_once_its_newest_release_is_healthy,
@@ -74,9 +86,18 @@ fn kept<B: ReleasesBench>(
     sequence: u64,
     release: &SignedRelease,
 ) -> ReleaseKept {
+    kept_offered(bench, (allocation, seen, sequence), release, Offered::OnceQuiet)
+}
+
+fn kept_offered<B: ReleasesBench>(
+    bench: &mut B,
+    (allocation, seen, sequence): (&AllocationId, Generation, u64),
+    release: &SignedRelease,
+    offered: Offered,
+) -> ReleaseKept {
     bench
         .store()
-        .keep_release(allocation, seen, sequence, release)
+        .keep_release(allocation, seen, sequence, release, offered)
         .unwrap_or_else(|fault| panic!("keep: {fault:?}"))
 }
 
@@ -112,14 +133,14 @@ pub fn names_the_last_healthy_release_to_go_back_to<B: ReleasesBench>(mut bench:
     let first = Generation(1);
     let healthy = issued(&mut bench, &server, first);
     bench.release_ends(&server, healthy, ReleaseEnded::Healthy);
-    for ended in [ReleaseEnded::RolledBack, ReleaseEnded::Stuck, ReleaseEnded::Refused] {
+    for ended in NOT_HEALTHY {
         let failed = issued(&mut bench, &server, first);
         bench.release_ends(&server, failed, ended);
     }
     issued(&mut bench, &server, first);
-    assert_eq!(reserved(&mut bench, &server, first), number(6, Some(healthy)));
+    assert_eq!(reserved(&mut bench, &server, first), number(7, Some(healthy)));
     let next = retire(bench.store(), &server).generation;
-    assert_eq!(reserved(&mut bench, &server, next), number(7, None));
+    assert_eq!(reserved(&mut bench, &server, next), number(8, None));
 }
 
 pub fn keeps_what_was_signed_once_under_its_number<B: ReleasesBench>(mut bench: B) {
@@ -130,6 +151,29 @@ pub fn keeps_what_was_signed_once_under_its_number<B: ReleasesBench>(mut bench: 
     assert_eq!(kept(&mut bench, &server, first, 1, &release), ReleaseKept::Kept);
     assert_eq!(kept(&mut bench, &server, first, 1, &release), ReleaseKept::Kept);
     assert_eq!(kept(&mut bench, &server, first, 1, &other), ReleaseKept::Taken);
+}
+
+/// An operator who forgot the word says it by keeping the same release again, and nobody takes it back by leaving it out.
+pub fn waits_for_its_customers_work_unless_its_operator_said_not_to<B: ReleasesBench>(mut bench: B) {
+    let server = bench.adopt();
+    let first = Generation(1);
+    let keep = |bench: &mut B, sequence, mark, offered| {
+        let release = signed(&server, first, sequence, mark);
+        let verdict = kept_offered(bench, (&server, first, sequence), &release, offered);
+        (verdict, bench.offers(&server, sequence))
+    };
+    let (quiet, over) = (Offered::OnceQuiet, Offered::OverWork);
+    for sequence in [1, 2] {
+        assert_eq!(
+            bench.store().reserve_release(&server, first),
+            Ok(number(sequence, None))
+        );
+    }
+    assert_eq!(keep(&mut bench, 1, 1, quiet), (ReleaseKept::Kept, quiet));
+    assert_eq!(keep(&mut bench, 1, 2, over), (ReleaseKept::Taken, quiet));
+    assert_eq!(keep(&mut bench, 1, 1, over), (ReleaseKept::Kept, over));
+    assert_eq!(keep(&mut bench, 1, 1, quiet), (ReleaseKept::Kept, over));
+    assert_eq!(keep(&mut bench, 2, 1, quiet), (ReleaseKept::Kept, quiet));
 }
 
 pub fn keeps_nothing_under_a_number_it_did_not_give_for_the_generation<B: ReleasesBench>(mut bench: B) {
@@ -171,7 +215,7 @@ pub fn restores_a_server_only_once_its_newest_release_is_healthy<B: ReleasesBenc
     let verifying = walked_from(&mut bench, &server, begun, &[Event::ReinstallVerified]);
     assert_eq!(bench.host_asks(&server), HostSeen::LetIn);
     let restored = |bench: &mut B| moved(bench, &server, verifying.revision, Event::Restored);
-    for ended in [ReleaseEnded::RolledBack, ReleaseEnded::Stuck, ReleaseEnded::Refused] {
+    for ended in NOT_HEALTHY {
         let failed = issued(&mut bench, &server, verifying.generation);
         assert_eq!(restored(&mut bench), AuthorityMoved::Unapplied);
         bench.release_ends(&server, failed, ended);

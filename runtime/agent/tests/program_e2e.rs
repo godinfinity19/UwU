@@ -164,6 +164,8 @@ fn ends_as_its_service_file_counts_on() {
         &["stop"],
         &["run", "now"],
         &["setup", "/elsewhere"],
+        &["fetch"],
+        &["fetch", "../engine"],
         &["install"],
         &["install", "../engine"],
         &["install", "engine", "media"],
@@ -175,36 +177,35 @@ fn ends_as_its_service_file_counts_on() {
         assert_eq!(output.status.code(), Some(64), "{arguments:?}");
         assert_eq!(
             String::from_utf8_lossy(&output.stderr),
-            "usage: uwu-agent run|setup|install engine|media|vault-runtime\n"
+            "usage: uwu-agent run|setup|fetch|install engine|media|vault-runtime\n"
         );
     }
 }
 
-/// Root's one-shot, started with nothing it can install from: it says what it lacks and ends as a unit that failed.
+/// Root's one-shots, started with nothing to bring or install from: each says what it lacks and ends as a unit that failed.
 #[test]
-fn installs_nothing_it_was_not_handed() {
+fn brings_and_installs_nothing_it_was_not_handed() {
     let folders = ["CREDENTIALS_DIRECTORY", "STATE_DIRECTORY", "CONFIGURATION_DIRECTORY"];
-    let install = |credentials: &Disk, without: &str| {
-        let mut command = Command::new(PROGRAM);
-        command.args(["install", "engine"]).env_clear();
-        for folder in folders.into_iter().filter(|folder| *folder != without) {
-            command.env(folder, &credentials.home);
-        }
-        let (code, said) = ended(&mut command);
-        assert_eq!(code, Some(78));
-        assert_eq!(
-            (&said[0]["event"], &said[0]["what"]),
-            (&"refused".into(), &"install".into())
-        );
-        said[0]["why"].as_str().unwrap_or_default().to_owned()
-    };
     let (enrolled, _home) = prepared(&closed_origin());
-    assert!(install(&Disk::new(), "").starts_with("what the product prepared the server with"));
-    assert_eq!(
-        install(&enrolled, ""),
-        "a server prepared with its release signer's key"
-    );
-    for folder in folders {
-        assert!(install(&enrolled, folder).starts_with("the folders the service manager names"));
+    for word in ["fetch", "install"] {
+        let one_shot = |credentials: &Disk, without: &str| {
+            let mut command = Command::new(PROGRAM);
+            command.args([word, "engine"]).env_clear();
+            for folder in folders.into_iter().filter(|folder| *folder != without) {
+                command.env(folder, &credentials.home);
+            }
+            let (code, said) = ended(&mut command);
+            assert_eq!(code, Some(78));
+            assert_eq!((&said[0]["event"], &said[0]["what"]), (&"refused".into(), &word.into()));
+            said[0]["why"].as_str().unwrap_or_default().to_owned()
+        };
+        assert!(one_shot(&Disk::new(), "").starts_with("what the product prepared the server with"));
+        assert_eq!(
+            one_shot(&enrolled, ""),
+            "a server prepared with its release signer's key"
+        );
+        for folder in folders {
+            assert!(one_shot(&enrolled, folder).starts_with("the folders the service manager names"));
+        }
     }
 }

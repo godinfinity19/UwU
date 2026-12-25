@@ -13,18 +13,21 @@ use common::release;
 use common::server::{Server, BOTH};
 use uwu_agent::{Ended, Generation, Manifest};
 
-/// What the machine is asked of a release in full: two installs, two restarts and the health check.
+/// What the machine is asked before a release is begun: the images of its two components.
+const FETCHES: u32 = 2;
+/// What it is asked of one in full: two installs, two restarts and the health check.
 const STEPS: u32 = 5;
 
-/// A server that runs release 1, and goes down at `cut` (counted from here) with release 2 begun; then its generation
-/// goes from 3 to 4, whose first release is number 3.
+/// A server that runs release 1, and goes down at `cut` (counted from the first step) with release 2 begun; then its
+/// generation goes from 3 to 4, whose first release is number 3.
 fn half_way(cut: fn(u32) -> Cut, step: u32) -> Server {
     let mut server = Server::new();
     server.issue(1, '1', None);
-    assert!(server.run(3));
-    server.machine.borrow_mut().cuts.push(cut(STEPS + step));
+    assert!(server.run(4));
+    let before = FETCHES + STEPS + FETCHES;
+    server.machine.borrow_mut().cuts.push(cut(before + step));
     server.issue(2, '2', Some(1));
-    assert!(!server.run(2));
+    assert!(!server.run(3));
     moved(&server, 3);
     server
 }
@@ -65,7 +68,7 @@ fn it_goes_back_to_the_healthy_one_before_then_the_new_one_is_taken() {
             assert!(server.runs('1'), "{:?}", cut(step));
             assert_eq!(taken_back(&server, 2, "healthy_release"), 1, "{:?}", server.said);
 
-            assert!(server.run(3));
+            assert!(server.run(4));
             assert!(server.runs('3'), "{:?}", cut(step));
             // nobody is told how it ended: whoever issued it has no say over this server any more
             assert_eq!(server.reports(), [(1, Ended::Healthy), (3, Ended::Healthy)]);
@@ -95,9 +98,9 @@ fn it_goes_back_though_not_one_step_of_it_was_tried() {
 fn with_no_healthy_one_before_it_is_given_up_and_the_new_one_is_taken() {
     for step in 1..=STEPS {
         let mut server = Server::new();
-        server.machine.borrow_mut().cuts.push(Cut::After(step));
+        server.machine.borrow_mut().cuts.push(Cut::After(FETCHES + step));
         server.issue(1, '1', None);
-        assert!(!server.run(2));
+        assert!(!server.run(3));
         moved(&server, 2);
 
         server.run(5);

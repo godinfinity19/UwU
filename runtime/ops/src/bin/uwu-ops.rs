@@ -1,13 +1,15 @@
 //! `uwu-ops`, Rust Ops' runner as a Linux service (ADR-192).
 //!
 //! ```text
-//! uwu-ops run                 steps every allocation the product wants something of, every server whose handover
-//!                             waits on the product's report, and every server that waits for its reinstall, until
-//!                             it is stopped
-//! uwu-ops release <server>    issues one release for a managed server: the stack document it is handed, signed with
-//!                             the release key it is handed (`deploy/uwu-release@.service`)
-//! uwu-ops public-key <file>   prints the public half of the key in <file>, for the Worker: the command key's is its
-//!                             OPS_COMMAND_KEY, the release key's its OPS_RELEASE_KEY
+//! uwu-ops run                           steps every allocation the product wants something of, every server whose
+//!                                       handover waits on the product's report, and every server that waits for its
+//!                                       reinstall, until it is stopped
+//! uwu-ops release <server>              issues one release for a managed server: the stack document it is handed,
+//!                                       signed with the release key it is handed (`deploy/uwu-release@.service`). It
+//!                                       waits for the customer's work, six hours at most, and is then put off
+//! uwu-ops release <server> over-work    issues it to run over that work (`deploy/uwu-release-over-work@.service`)
+//! uwu-ops public-key <file>             prints the public half of the key in <file>, for the Worker: the command
+//!                                       key's is its OPS_COMMAND_KEY, the release key's its OPS_RELEASE_KEY
 //! ```
 //!
 //! `run` reads its settings and secrets (`Config::load`), makes its first connection to the journal, then turns until
@@ -19,7 +21,7 @@
 //! line and exits with the same codes, 65 for a stack or a server's id no host would take, and 75 when the journal takes
 //! no release for the server now.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Stdout, Write};
 use std::path::Path;
 use std::process::ExitCode;
@@ -28,8 +30,8 @@ use std::time::Duration;
 
 use uwu_ops::{
     issue, read_command_key, AllocationId, At, Authorities, CommandProvider, Config, Desires, Handovers, Holder,
-    Journal, JournalFault, Log, NotIssued, OnController, Order, PostgresJournal, Program, Rebuilds, ReleaseConfig,
-    ReleaseKey, ReleaseReserved, Releases,
+    Journal, JournalFault, Log, NotIssued, Offered, OnController, Order, PostgresJournal, Program, Rebuilds,
+    ReleaseConfig, ReleaseKey, ReleaseReserved, Releases,
 };
 
 const USAGE: u8 = 64;
@@ -40,19 +42,24 @@ const IO_ERROR: u8 = 74;
 const NOT_NOW: u8 = 75;
 const CONFIG: u8 = 78;
 
+const USAGE_IS: &str = "usage: uwu-ops run | uwu-ops release <server> [over-work] | uwu-ops public-key <file>
+A release waits until its customer's work is over. With over-work it is begun at once: a run that is still working two
+minutes after its engine was told to stop is lost, and one that stands in a Wait of over a minute goes on afterwards.";
+
 fn main() -> ExitCode {
-    let mut arguments = std::env::args_os().skip(1);
-    let (command, file, rest) = (arguments.next(), arguments.next(), arguments.next());
-    match (command.as_deref().and_then(OsStr::to_str), file, rest) {
-        (Some("run"), None, None) => run(),
-        (Some("release"), Some(server), None) => release(AllocationId(server.to_string_lossy().into_owned())),
-        (Some("public-key"), Some(file), None) => public_key(Path::new(&file)),
+    let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let words: Vec<&OsStr> = arguments.iter().map(OsString::as_os_str).collect();
+    let is = |word: &OsStr, known: &str| word == known;
+    match words[..] {
+        [command] if is(command, "run") => run(),
+        [command, server] if is(command, "release") => release(server, Offered::OnceQuiet),
+        [command, server, word] if is(command, "release") && is(word, "over-work") => {
+            release(server, Offered::OverWork)
+        }
+        [command, file] if is(command, "public-key") => public_key(Path::new(file)),
         _ => {
             // nothing is left to say when standard error is closed
-            let _ = writeln!(
-                io::stderr(),
-                "usage: uwu-ops run | uwu-ops release <server> | uwu-ops public-key <file>"
-            );
+            let _ = writeln!(io::stderr(), "{USAGE_IS}");
             ExitCode::from(USAGE)
         }
     }
@@ -127,7 +134,8 @@ fn serve<S: Journal + Desires + Authorities + Handovers + Rebuilds>(
     }
 }
 
-fn release(server: AllocationId) -> ExitCode {
+fn release(server: &OsStr, offered: Offered) -> ExitCode {
+    let server = AllocationId(server.to_string_lossy().into_owned());
     let mut log = Log::new(io::stdout());
     let config = match ReleaseConfig::load(|name| std::env::var_os(name)) {
         Ok(config) => config,
@@ -147,11 +155,11 @@ fn release(server: AllocationId) -> ExitCode {
     } = config;
     match journal_root {
         Some(root) => match PostgresJournal::connect_verified(&journal, journal_password, &root) {
-            Ok(store) => issue_for(&server, &stack, store, key, log),
+            Ok(store) => issue_for(&server, offered, &stack, store, key, log),
             Err(fault) => journal_refused(log, fault),
         },
         None => match PostgresJournal::connect_local(&journal, journal_password) {
-            Ok(store) => issue_for(&server, &stack, store, key, log),
+            Ok(store) => issue_for(&server, offered, &stack, store, key, log),
             Err(fault) => journal_refused(log, fault),
         },
     }
@@ -160,6 +168,7 @@ fn release(server: AllocationId) -> ExitCode {
 /// One release for `server`, under the generation the journal holds for it now.
 fn issue_for<S: Authorities + Releases>(
     server: &AllocationId,
+    offered: Offered,
     stack: &[u8],
     mut store: S,
     mut key: ReleaseKey,
@@ -172,6 +181,7 @@ fn issue_for<S: Authorities + Releases>(
                 allocation: server,
                 generation: authority.generation,
                 stack,
+                offered,
             };
             issue(&order, now, &mut store, &mut key)
         }
@@ -179,7 +189,7 @@ fn issue_for<S: Authorities + Releases>(
         Err(fault) => Err(NotIssued::Journal(fault)),
     };
     match issued {
-        Ok(sequence) => match log.release_issued(now, server, sequence) {
+        Ok(sequence) => match log.release_issued(now, server, sequence, offered) {
             Ok(()) => ExitCode::SUCCESS,
             Err(_) => ExitCode::from(IO_ERROR),
         },

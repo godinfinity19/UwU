@@ -14,6 +14,7 @@ use serde_json::Value;
 use uwu_agent::{lay_host_files, Component};
 
 const AGENT: &str = "etc/systemd/system/uwu-agent.service";
+const FETCH: &str = "etc/systemd/system/uwu-fetch@.service";
 const INSTALL: &str = "etc/systemd/system/uwu-install@.service";
 const COMPONENT: &str = "etc/systemd/system/uwu-component@.service";
 const RULE: &str = "etc/polkit-1/rules.d/50-uwu-agent.rules";
@@ -57,7 +58,10 @@ fn values<'t>(unit: &'t str, key: &str) -> Vec<&'t str> {
 #[test]
 fn lays_the_units_the_rule_and_the_user_and_nothing_else() {
     let laid = laid();
-    assert_eq!(laid.keys().collect::<Vec<_>>(), [RULE, AGENT, COMPONENT, INSTALL, USER]);
+    assert_eq!(
+        laid.keys().collect::<Vec<_>>(),
+        [RULE, AGENT, COMPONENT, FETCH, INSTALL, USER]
+    );
     assert_eq!(laid[AGENT], include_str!("../deploy/uwu-agent.service"));
 }
 
@@ -77,7 +81,7 @@ fn the_agent_runs_as_the_one_user_the_rule_knows_with_no_other_power() {
     assert_eq!(values(agent, "CapabilityBoundingSet"), [""]);
     assert_eq!(values(agent, "NoNewPrivileges"), ["yes"]);
     // Docker's socket is Root's power, whoever holds it
-    for unit in [AGENT, INSTALL, COMPONENT] {
+    for unit in [AGENT, FETCH, INSTALL, COMPONENT] {
         for key in [
             "SupplementaryGroups",
             "ReadWritePaths",
@@ -113,6 +117,22 @@ fn root_s_one_shot_is_handed_what_the_agent_keeps_and_what_the_first_boot_left()
         assert_eq!(values(install, key), ["uwu-stacks"]);
         assert_eq!(values(install, &format!("{key}Mode")), ["0755"]);
     }
+}
+
+/// Both are Root's, and both are handed what the agent says to: a lock or a limit written into the one is not to be
+/// missing from the other. They differ in the word their program is started with, and in what they say of themselves.
+#[test]
+fn root_s_fetch_is_handed_and_held_as_its_install_is() {
+    let laid = laid();
+    assert_eq!(values(&laid[FETCH], "ExecStart"), ["/usr/local/bin/uwu-agent fetch %i"]);
+    let held = |unit: &str| -> Vec<String> {
+        laid[unit]
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with("Description="))
+            .map(|line| line.replace("uwu-agent fetch %i", "uwu-agent install %i"))
+            .collect()
+    };
+    assert_eq!(held(FETCH), held(INSTALL));
 }
 
 #[test]
@@ -216,7 +236,7 @@ fn brought() -> Vec<String> {
 /// and polkit, which reads the rule.
 fn needed(laid: &BTreeMap<String, String>) -> BTreeSet<String> {
     let mut needed = BTreeSet::from(["polkit".to_owned()]);
-    for unit in [AGENT, INSTALL, COMPONENT].map(|name| &laid[name]) {
+    for unit in [AGENT, FETCH, INSTALL, COMPONENT].map(|name| &laid[name]) {
         for command in unit
             .lines()
             .filter(|line| line.starts_with("Exec"))

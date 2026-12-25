@@ -3,6 +3,9 @@
 # `systemctl start uwu-release@<the server's id>`, on the company's own host. Installed as
 # /etc/systemd/system/uwu-release@.service beside uwu-ops.service, whose settings file and password it shares.
 #
+# It is applied at a moment when no work of the customer's is under way. When there is none for six hours it is put off
+# (`customer_busy` in the journal), and is issued again: with uwu-release-over-work@.service, over that work.
+#
 # The document names every image the server runs, by its digest, in this order (`runtime/agent/src/stack.rs`). A component
 # with no line leaves the server, and only the images its file runs can be named (`runtime/agent/deploy/stacks/`):
 #
