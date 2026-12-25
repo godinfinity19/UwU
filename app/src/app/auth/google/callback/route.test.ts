@@ -44,7 +44,7 @@ async function opened(next = '/invite/9f2c'): Promise<{ state: string; nonce: st
   state.jar.set('uwu_google_signin', started.sealed)
   const sealedState = new URL(started.url).searchParams.get('state') ?? ''
   const back = readGoogleReturn(new URL(`${CALLBACK}?code=probe&state=${sealedState}`), started.sealed)
-  if (back === null || back === 'denied') throw new Error('the sealed cookie did not open')
+  if (back === null || 'denied' in back) throw new Error('the sealed cookie did not open')
   return { state: sealedState, nonce: back.nonce }
 }
 
@@ -101,10 +101,10 @@ describe('the Google sign-in callback', () => {
     expect(authCalls(state.db, 'signInWithIdToken')).toHaveLength(0)
   })
 
-  it('reads a sign-in cancelled on Google’s screen as not finished', async () => {
+  it('reads a sign-in cancelled on Google’s screen as not finished, and keeps where it was going', async () => {
     const { state: sealedState } = await opened()
     const response = await arrive(`error=access_denied&state=${sealedState}`)
-    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=auth_callback`)
+    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=auth_callback&next=%2Finvite%2F9f2c`)
     expect(state.tokenRequests).toHaveLength(0)
   })
 

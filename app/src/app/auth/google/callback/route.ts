@@ -34,7 +34,8 @@ export async function GET(request: Request): Promise<Response> {
   const back = (reason: string, next?: string): Response => NextResponse.redirect(loginAgainUrl(base, reason, next), 303)
 
   const answer = readGoogleReturn(url, sealed)
-  if (answer === null || answer === 'denied') return back(SIGN_IN_ERRORS.callback)
+  if (answer === null) return back(SIGN_IN_ERRORS.callback)
+  if ('denied' in answer) return back(SIGN_IN_ERRORS.callback, answer.next)
   const app = youtubeSettings()
   if (!app.ok) {
     tellGoogleNotSetUp(app.missing)

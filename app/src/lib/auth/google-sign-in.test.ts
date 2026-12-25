@@ -23,7 +23,7 @@ type Sealed = { state: string; verifier: string; nonce: string; next: string };
 /** What the cookie holds, read back the way the callback reads it. */
 function opened(sealed: string): Sealed {
   const back = readGoogleReturn(new URL(`${REDIRECT}?code=probe&state=${encodeURIComponent(stateOf(sealed))}`), sealed);
-  if (back === null || back === 'denied') throw new Error('the sealed cookie did not open');
+  if (back === null || 'denied' in back) throw new Error('the sealed cookie did not open');
   return { state: stateOf(sealed), verifier: back.verifier, nonce: back.nonce, next: back.next };
 }
 
@@ -90,8 +90,8 @@ describe('readGoogleReturn', () => {
     expect(back(`code=abc&state=${STATE}`, 'not-a-sealed-cookie')).toBeNull();
   });
 
-  it('reads a sign-in the person cancelled on Google as cancelled, and a missing or oversized code as nothing', () => {
-    expect(back(`error=access_denied&state=${STATE}`, sealedFor(STATE))).toBe('denied');
+  it('reads a sign-in the person cancelled on Google as cancelled, with where it was going, and a missing or oversized code as nothing', () => {
+    expect(back(`error=access_denied&state=${STATE}`, sealedFor(STATE))).toEqual({ denied: true, next: '/overview' });
     expect(back(`state=${STATE}`, sealedFor(STATE))).toBeNull();
     expect(back(`code=${'c'.repeat(5000)}&state=${STATE}`, sealedFor(STATE))).toBeNull();
   });

@@ -41,6 +41,9 @@ const sealedSchema = z.object({
 
 export type GoogleReturn = { readonly code: string; readonly verifier: string; readonly nonce: string; readonly next: string };
 
+/** A sign-in the person cancelled on Google's screen, with where it was going. */
+type Cancelled = { readonly denied: true; readonly next: string };
+
 async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -71,13 +74,14 @@ export async function openGoogleSignIn(input: {
 
 /**
  * What came back from Google, read against the sealed cookie: the code with its verifier, nonce and landing page;
- * `denied` when the person cancelled on Google's screen; null for anything else (no cookie, another state, no code).
+ * `denied`, with the landing page, when the person cancelled on Google's screen; null for anything else (no cookie,
+ * another state, no code).
  */
-export function readGoogleReturn(url: URL, sealed: string | undefined): GoogleReturn | 'denied' | null {
+export function readGoogleReturn(url: URL, sealed: string | undefined): GoogleReturn | Cancelled | null {
   const expected = unseal(sealed, sealedSchema);
   const state = url.searchParams.get('state');
   if (!expected || !state || !sameState(state, expected.state)) return null;
-  if (url.searchParams.has('error')) return 'denied';
+  if (url.searchParams.has('error')) return { denied: true, next: expected.next };
   const code = url.searchParams.get('code');
   if (!code || code.length > CODE_MAX) return null;
   return { code, verifier: expected.verifier, nonce: expected.nonce, next: expected.next };
