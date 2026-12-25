@@ -17,6 +17,7 @@ import type { AutomationStep } from '@/types/db';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
 import { channelOptions } from '@/components/ui/ChannelIdentity';
+import { platformNameOf } from '@/components/ui/PlatformLogo';
 import { Segmented } from '@/components/ui/Segmented';
 import { SpringSelect } from '@/components/ui/SpringSelect';
 import { Switch } from '@/components/ui/Switch';
@@ -265,9 +266,9 @@ export function SettingsWindow({
                 <li key={account.id} className="flex items-center justify-between gap-3 border-t border-ink-900/[0.06] py-2 first:border-t-0">
                   <span className="min-w-0 flex-1 truncate text-body text-ink-900">
                     <bdi dir="auto">{account.name}</bdi>
-                    <span className="ms-2 text-xs text-ink-600">{account.platform === 'facebook' ? 'Facebook' : 'Instagram'}</span>
+                    <span className="ms-2 text-xs text-ink-600">{platformNameOf(account.platform)}</span>
                   </span>
-                  <Switch checked={settings.destinations.includes(account.id)} onCheckedChange={(on) => toggleAccount(account.id, on)} aria-label={account.name} />
+                  <Switch checked={settings.destinations.includes(account.id)} onCheckedChange={(on) => toggleAccount(account.id, on)} aria-label={`${account.name} ${platformNameOf(account.platform)}`} />
                 </li>
               ))}
             </ul>
