@@ -1,0 +1,1981 @@
+{
+  "v": 1,
+  "note": "The inner door of the Vault Runtime: what a flow calls. The words shared with the company's door are held to door.json.",
+  "healthz": {
+    "method": "GET",
+    "path": "/healthz",
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  },
+  "key": {
+    "header": "x-uwu-vault-key",
+    "note": "Everything but /healthz asks for it."
+  },
+  "functionsDoor": {
+    "method": "GET",
+    "path": "/v1/functions",
+    "body": {
+      "functions": [
+        {
+          "id": "vault://captions/lines",
+          "version": 1,
+          "placement": "local",
+          "available": true
+        },
+        {
+          "id": "vault://media/moments",
+          "version": 1,
+          "placement": "hybrid",
+          "available": false,
+          "reason": "not-connected"
+        },
+        {
+          "id": "vault://media/analyze",
+          "version": 1,
+          "placement": "private",
+          "available": false,
+          "reason": "not-connected"
+        }
+      ]
+    }
+  },
+  "callsDoor": {
+    "method": "POST",
+    "path": "/v1/calls",
+    "requestId": "^[A-Za-z0-9_-]{8,64}$",
+    "call": {
+      "requestId": "request-0001",
+      "fn": "vault://captions/lines",
+      "version": 1,
+      "input": {
+        "captions": "1\n00:00:01,000 --> 00:00:02,000\nhello\n"
+      }
+    }
+  },
+  "limits": {
+    "bodyBytes": 2097152,
+    "headBytes": 16384,
+    "callers": 32,
+    "calls": 8,
+    "patienceSeconds": 150
+  },
+  "answers": [
+    {
+      "name": "ok",
+      "status": 200,
+      "body": {
+        "ok": true,
+        "output": {
+          "moments": [
+            {
+              "first": 1,
+              "last": 2,
+              "score": 80,
+              "reason": "a whole thought",
+              "from": 0,
+              "to": 4
+            }
+          ]
+        },
+        "charged": 1,
+        "replayed": false
+      }
+    },
+    {
+      "name": "malformed",
+      "status": 400,
+      "body": {
+        "ok": false,
+        "why": "malformed",
+        "again": "no"
+      }
+    },
+    {
+      "name": "not-connected",
+      "status": 503,
+      "body": {
+        "ok": false,
+        "why": "not-connected",
+        "again": "same"
+      }
+    },
+    {
+      "name": "unauthorized",
+      "status": 401,
+      "body": {
+        "ok": false,
+        "why": "unauthorized",
+        "again": "no"
+      }
+    },
+    {
+      "name": "busy",
+      "status": 429,
+      "body": {
+        "ok": false,
+        "why": "busy",
+        "again": "same",
+        "waitSeconds": 5
+      }
+    },
+    {
+      "name": "not-a-consumer",
+      "status": 401,
+      "body": {
+        "ok": false,
+        "why": "not-a-consumer",
+        "again": "no"
+      }
+    },
+    {
+      "name": "quota",
+      "status": 402,
+      "body": {
+        "ok": false,
+        "why": "quota",
+        "again": "same"
+      }
+    },
+    {
+      "name": "no-right",
+      "status": 403,
+      "body": {
+        "ok": false,
+        "why": "no-right",
+        "again": "same"
+      }
+    },
+    {
+      "name": "revoked",
+      "status": 403,
+      "body": {
+        "ok": false,
+        "why": "revoked",
+        "again": "same"
+      }
+    },
+    {
+      "name": "expired",
+      "status": 403,
+      "body": {
+        "ok": false,
+        "why": "expired",
+        "again": "same"
+      }
+    },
+    {
+      "name": "disabled",
+      "status": 403,
+      "body": {
+        "ok": false,
+        "why": "disabled",
+        "again": "same"
+      }
+    },
+    {
+      "name": "unknown-function",
+      "status": 404,
+      "body": {
+        "ok": false,
+        "why": "unknown-function",
+        "again": "no"
+      }
+    },
+    {
+      "name": "conflict",
+      "status": 409,
+      "body": {
+        "ok": false,
+        "why": "conflict",
+        "again": "new"
+      }
+    },
+    {
+      "name": "in-progress",
+      "status": 409,
+      "body": {
+        "ok": false,
+        "why": "in-progress",
+        "again": "same",
+        "waitSeconds": 30
+      }
+    },
+    {
+      "name": "unresolved",
+      "status": 409,
+      "body": {
+        "ok": false,
+        "why": "unresolved",
+        "again": "same",
+        "waitSeconds": 300
+      }
+    },
+    {
+      "name": "forgotten",
+      "status": 410,
+      "body": {
+        "ok": false,
+        "why": "forgotten",
+        "again": "no"
+      }
+    },
+    {
+      "name": "length",
+      "status": 411,
+      "body": {
+        "ok": false,
+        "why": "length",
+        "again": "same"
+      }
+    },
+    {
+      "name": "too-large",
+      "status": 413,
+      "body": {
+        "ok": false,
+        "why": "too-large",
+        "again": "no"
+      }
+    },
+    {
+      "name": "bad-input",
+      "status": 422,
+      "body": {
+        "ok": false,
+        "why": "bad-input",
+        "again": "no"
+      }
+    },
+    {
+      "name": "too-many",
+      "status": 429,
+      "body": {
+        "ok": false,
+        "why": "too-many",
+        "again": "same",
+        "waitSeconds": 60
+      }
+    },
+    {
+      "name": "failed",
+      "status": 502,
+      "body": {
+        "ok": false,
+        "why": "failed",
+        "again": "new",
+        "waitSeconds": 60
+      }
+    },
+    {
+      "name": "bad-output",
+      "status": 502,
+      "body": {
+        "ok": false,
+        "why": "bad-output",
+        "again": "new"
+      }
+    },
+    {
+      "name": "unavailable",
+      "status": 503,
+      "body": {
+        "ok": false,
+        "why": "unavailable",
+        "again": "same",
+        "waitSeconds": 30
+      }
+    }
+  ],
+  "excerpts": {
+    "note": "What vault://media/analyze takes here and at the company's door: both must say the same of each.",
+    "taken": [
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 2,
+            "text": "words"
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "n": 7,
+            "from": 1.5,
+            "to": 3,
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ],
+        "language": "ar"
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 2,
+            "text": "words"
+          },
+          {
+            "n": 2,
+            "from": 2,
+            "to": 240,
+            "text": "words"
+          }
+        ],
+        "language": "zh-Hans-CN"
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 1,
+            "text": "words"
+          },
+          {
+            "n": 2,
+            "from": 1,
+            "to": 2,
+            "text": "words"
+          },
+          {
+            "n": 3,
+            "from": 2,
+            "to": 3,
+            "text": "words"
+          },
+          {
+            "n": 4,
+            "from": 3,
+            "to": 4,
+            "text": "words"
+          },
+          {
+            "n": 5,
+            "from": 4,
+            "to": 5,
+            "text": "words"
+          },
+          {
+            "n": 6,
+            "from": 5,
+            "to": 6,
+            "text": "words"
+          },
+          {
+            "n": 7,
+            "from": 6,
+            "to": 7,
+            "text": "words"
+          },
+          {
+            "n": 8,
+            "from": 7,
+            "to": 8,
+            "text": "words"
+          },
+          {
+            "n": 9,
+            "from": 8,
+            "to": 9,
+            "text": "words"
+          },
+          {
+            "n": 10,
+            "from": 9,
+            "to": 10,
+            "text": "words"
+          },
+          {
+            "n": 11,
+            "from": 10,
+            "to": 11,
+            "text": "words"
+          },
+          {
+            "n": 12,
+            "from": 11,
+            "to": 12,
+            "text": "words"
+          },
+          {
+            "n": 13,
+            "from": 12,
+            "to": 13,
+            "text": "words"
+          },
+          {
+            "n": 14,
+            "from": 13,
+            "to": 14,
+            "text": "words"
+          },
+          {
+            "n": 15,
+            "from": 14,
+            "to": 15,
+            "text": "words"
+          },
+          {
+            "n": 16,
+            "from": 15,
+            "to": 16,
+            "text": "words"
+          },
+          {
+            "n": 17,
+            "from": 16,
+            "to": 17,
+            "text": "words"
+          },
+          {
+            "n": 18,
+            "from": 17,
+            "to": 18,
+            "text": "words"
+          },
+          {
+            "n": 19,
+            "from": 18,
+            "to": 19,
+            "text": "words"
+          },
+          {
+            "n": 20,
+            "from": 19,
+            "to": 20,
+            "text": "words"
+          },
+          {
+            "n": 21,
+            "from": 20,
+            "to": 21,
+            "text": "words"
+          },
+          {
+            "n": 22,
+            "from": 21,
+            "to": 22,
+            "text": "words"
+          },
+          {
+            "n": 23,
+            "from": 22,
+            "to": 23,
+            "text": "words"
+          },
+          {
+            "n": 24,
+            "from": 23,
+            "to": 24,
+            "text": "words"
+          },
+          {
+            "n": 25,
+            "from": 24,
+            "to": 25,
+            "text": "words"
+          },
+          {
+            "n": 26,
+            "from": 25,
+            "to": 26,
+            "text": "words"
+          },
+          {
+            "n": 27,
+            "from": 26,
+            "to": 27,
+            "text": "words"
+          },
+          {
+            "n": 28,
+            "from": 27,
+            "to": 28,
+            "text": "words"
+          },
+          {
+            "n": 29,
+            "from": 28,
+            "to": 29,
+            "text": "words"
+          },
+          {
+            "n": 30,
+            "from": 29,
+            "to": 30,
+            "text": "words"
+          },
+          {
+            "n": 31,
+            "from": 30,
+            "to": 31,
+            "text": "words"
+          },
+          {
+            "n": 32,
+            "from": 31,
+            "to": 32,
+            "text": "words"
+          },
+          {
+            "n": 33,
+            "from": 32,
+            "to": 33,
+            "text": "words"
+          },
+          {
+            "n": 34,
+            "from": 33,
+            "to": 34,
+            "text": "words"
+          },
+          {
+            "n": 35,
+            "from": 34,
+            "to": 35,
+            "text": "words"
+          },
+          {
+            "n": 36,
+            "from": 35,
+            "to": 36,
+            "text": "words"
+          },
+          {
+            "n": 37,
+            "from": 36,
+            "to": 37,
+            "text": "words"
+          },
+          {
+            "n": 38,
+            "from": 37,
+            "to": 38,
+            "text": "words"
+          },
+          {
+            "n": 39,
+            "from": 38,
+            "to": 39,
+            "text": "words"
+          },
+          {
+            "n": 40,
+            "from": 39,
+            "to": 40,
+            "text": "words"
+          },
+          {
+            "n": 41,
+            "from": 40,
+            "to": 41,
+            "text": "words"
+          },
+          {
+            "n": 42,
+            "from": 41,
+            "to": 42,
+            "text": "words"
+          },
+          {
+            "n": 43,
+            "from": 42,
+            "to": 43,
+            "text": "words"
+          },
+          {
+            "n": 44,
+            "from": 43,
+            "to": 44,
+            "text": "words"
+          },
+          {
+            "n": 45,
+            "from": 44,
+            "to": 45,
+            "text": "words"
+          },
+          {
+            "n": 46,
+            "from": 45,
+            "to": 46,
+            "text": "words"
+          },
+          {
+            "n": 47,
+            "from": 46,
+            "to": 47,
+            "text": "words"
+          },
+          {
+            "n": 48,
+            "from": 47,
+            "to": 48,
+            "text": "words"
+          },
+          {
+            "n": 49,
+            "from": 48,
+            "to": 49,
+            "text": "words"
+          },
+          {
+            "n": 50,
+            "from": 49,
+            "to": 50,
+            "text": "words"
+          },
+          {
+            "n": 51,
+            "from": 50,
+            "to": 51,
+            "text": "words"
+          },
+          {
+            "n": 52,
+            "from": 51,
+            "to": 52,
+            "text": "words"
+          },
+          {
+            "n": 53,
+            "from": 52,
+            "to": 53,
+            "text": "words"
+          },
+          {
+            "n": 54,
+            "from": 53,
+            "to": 54,
+            "text": "words"
+          },
+          {
+            "n": 55,
+            "from": 54,
+            "to": 55,
+            "text": "words"
+          },
+          {
+            "n": 56,
+            "from": 55,
+            "to": 56,
+            "text": "words"
+          },
+          {
+            "n": 57,
+            "from": 56,
+            "to": 57,
+            "text": "words"
+          },
+          {
+            "n": 58,
+            "from": 57,
+            "to": 58,
+            "text": "words"
+          },
+          {
+            "n": 59,
+            "from": 58,
+            "to": 59,
+            "text": "words"
+          },
+          {
+            "n": 60,
+            "from": 59,
+            "to": 60,
+            "text": "words"
+          },
+          {
+            "n": 61,
+            "from": 60,
+            "to": 61,
+            "text": "words"
+          },
+          {
+            "n": 62,
+            "from": 61,
+            "to": 62,
+            "text": "words"
+          },
+          {
+            "n": 63,
+            "from": 62,
+            "to": 63,
+            "text": "words"
+          },
+          {
+            "n": 64,
+            "from": 63,
+            "to": 64,
+            "text": "words"
+          },
+          {
+            "n": 65,
+            "from": 64,
+            "to": 65,
+            "text": "words"
+          },
+          {
+            "n": 66,
+            "from": 65,
+            "to": 66,
+            "text": "words"
+          },
+          {
+            "n": 67,
+            "from": 66,
+            "to": 67,
+            "text": "words"
+          },
+          {
+            "n": 68,
+            "from": 67,
+            "to": 68,
+            "text": "words"
+          },
+          {
+            "n": 69,
+            "from": 68,
+            "to": 69,
+            "text": "words"
+          },
+          {
+            "n": 70,
+            "from": 69,
+            "to": 70,
+            "text": "words"
+          },
+          {
+            "n": 71,
+            "from": 70,
+            "to": 71,
+            "text": "words"
+          },
+          {
+            "n": 72,
+            "from": 71,
+            "to": 72,
+            "text": "words"
+          },
+          {
+            "n": 73,
+            "from": 72,
+            "to": 73,
+            "text": "words"
+          },
+          {
+            "n": 74,
+            "from": 73,
+            "to": 74,
+            "text": "words"
+          },
+          {
+            "n": 75,
+            "from": 74,
+            "to": 75,
+            "text": "words"
+          },
+          {
+            "n": 76,
+            "from": 75,
+            "to": 76,
+            "text": "words"
+          },
+          {
+            "n": 77,
+            "from": 76,
+            "to": 77,
+            "text": "words"
+          },
+          {
+            "n": 78,
+            "from": 77,
+            "to": 78,
+            "text": "words"
+          },
+          {
+            "n": 79,
+            "from": 78,
+            "to": 79,
+            "text": "words"
+          },
+          {
+            "n": 80,
+            "from": 79,
+            "to": 80,
+            "text": "words"
+          },
+          {
+            "n": 81,
+            "from": 80,
+            "to": 81,
+            "text": "words"
+          },
+          {
+            "n": 82,
+            "from": 81,
+            "to": 82,
+            "text": "words"
+          },
+          {
+            "n": 83,
+            "from": 82,
+            "to": 83,
+            "text": "words"
+          },
+          {
+            "n": 84,
+            "from": 83,
+            "to": 84,
+            "text": "words"
+          },
+          {
+            "n": 85,
+            "from": 84,
+            "to": 85,
+            "text": "words"
+          },
+          {
+            "n": 86,
+            "from": 85,
+            "to": 86,
+            "text": "words"
+          },
+          {
+            "n": 87,
+            "from": 86,
+            "to": 87,
+            "text": "words"
+          },
+          {
+            "n": 88,
+            "from": 87,
+            "to": 88,
+            "text": "words"
+          },
+          {
+            "n": 89,
+            "from": 88,
+            "to": 89,
+            "text": "words"
+          },
+          {
+            "n": 90,
+            "from": 89,
+            "to": 90,
+            "text": "words"
+          },
+          {
+            "n": 91,
+            "from": 90,
+            "to": 91,
+            "text": "words"
+          },
+          {
+            "n": 92,
+            "from": 91,
+            "to": 92,
+            "text": "words"
+          },
+          {
+            "n": 93,
+            "from": 92,
+            "to": 93,
+            "text": "words"
+          },
+          {
+            "n": 94,
+            "from": 93,
+            "to": 94,
+            "text": "words"
+          },
+          {
+            "n": 95,
+            "from": 94,
+            "to": 95,
+            "text": "words"
+          },
+          {
+            "n": 96,
+            "from": 95,
+            "to": 96,
+            "text": "words"
+          },
+          {
+            "n": 97,
+            "from": 96,
+            "to": 97,
+            "text": "words"
+          },
+          {
+            "n": 98,
+            "from": 97,
+            "to": 98,
+            "text": "words"
+          },
+          {
+            "n": 99,
+            "from": 98,
+            "to": 99,
+            "text": "words"
+          },
+          {
+            "n": 100,
+            "from": 99,
+            "to": 100,
+            "text": "words"
+          },
+          {
+            "n": 101,
+            "from": 100,
+            "to": 101,
+            "text": "words"
+          },
+          {
+            "n": 102,
+            "from": 101,
+            "to": 102,
+            "text": "words"
+          },
+          {
+            "n": 103,
+            "from": 102,
+            "to": 103,
+            "text": "words"
+          },
+          {
+            "n": 104,
+            "from": 103,
+            "to": 104,
+            "text": "words"
+          },
+          {
+            "n": 105,
+            "from": 104,
+            "to": 105,
+            "text": "words"
+          },
+          {
+            "n": 106,
+            "from": 105,
+            "to": 106,
+            "text": "words"
+          },
+          {
+            "n": 107,
+            "from": 106,
+            "to": 107,
+            "text": "words"
+          },
+          {
+            "n": 108,
+            "from": 107,
+            "to": 108,
+            "text": "words"
+          },
+          {
+            "n": 109,
+            "from": 108,
+            "to": 109,
+            "text": "words"
+          },
+          {
+            "n": 110,
+            "from": 109,
+            "to": 110,
+            "text": "words"
+          },
+          {
+            "n": 111,
+            "from": 110,
+            "to": 111,
+            "text": "words"
+          },
+          {
+            "n": 112,
+            "from": 111,
+            "to": 112,
+            "text": "words"
+          },
+          {
+            "n": 113,
+            "from": 112,
+            "to": 113,
+            "text": "words"
+          },
+          {
+            "n": 114,
+            "from": 113,
+            "to": 114,
+            "text": "words"
+          },
+          {
+            "n": 115,
+            "from": 114,
+            "to": 115,
+            "text": "words"
+          },
+          {
+            "n": 116,
+            "from": 115,
+            "to": 116,
+            "text": "words"
+          },
+          {
+            "n": 117,
+            "from": 116,
+            "to": 117,
+            "text": "words"
+          },
+          {
+            "n": 118,
+            "from": 117,
+            "to": 118,
+            "text": "words"
+          },
+          {
+            "n": 119,
+            "from": 118,
+            "to": 119,
+            "text": "words"
+          },
+          {
+            "n": 120,
+            "from": 119,
+            "to": 120,
+            "text": "words"
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 2,
+            "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+          }
+        ]
+      }
+    ],
+    "refused": [
+      {
+        "lines": []
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 1,
+            "text": "words"
+          },
+          {
+            "n": 2,
+            "from": 1,
+            "to": 2,
+            "text": "words"
+          },
+          {
+            "n": 3,
+            "from": 2,
+            "to": 3,
+            "text": "words"
+          },
+          {
+            "n": 4,
+            "from": 3,
+            "to": 4,
+            "text": "words"
+          },
+          {
+            "n": 5,
+            "from": 4,
+            "to": 5,
+            "text": "words"
+          },
+          {
+            "n": 6,
+            "from": 5,
+            "to": 6,
+            "text": "words"
+          },
+          {
+            "n": 7,
+            "from": 6,
+            "to": 7,
+            "text": "words"
+          },
+          {
+            "n": 8,
+            "from": 7,
+            "to": 8,
+            "text": "words"
+          },
+          {
+            "n": 9,
+            "from": 8,
+            "to": 9,
+            "text": "words"
+          },
+          {
+            "n": 10,
+            "from": 9,
+            "to": 10,
+            "text": "words"
+          },
+          {
+            "n": 11,
+            "from": 10,
+            "to": 11,
+            "text": "words"
+          },
+          {
+            "n": 12,
+            "from": 11,
+            "to": 12,
+            "text": "words"
+          },
+          {
+            "n": 13,
+            "from": 12,
+            "to": 13,
+            "text": "words"
+          },
+          {
+            "n": 14,
+            "from": 13,
+            "to": 14,
+            "text": "words"
+          },
+          {
+            "n": 15,
+            "from": 14,
+            "to": 15,
+            "text": "words"
+          },
+          {
+            "n": 16,
+            "from": 15,
+            "to": 16,
+            "text": "words"
+          },
+          {
+            "n": 17,
+            "from": 16,
+            "to": 17,
+            "text": "words"
+          },
+          {
+            "n": 18,
+            "from": 17,
+            "to": 18,
+            "text": "words"
+          },
+          {
+            "n": 19,
+            "from": 18,
+            "to": 19,
+            "text": "words"
+          },
+          {
+            "n": 20,
+            "from": 19,
+            "to": 20,
+            "text": "words"
+          },
+          {
+            "n": 21,
+            "from": 20,
+            "to": 21,
+            "text": "words"
+          },
+          {
+            "n": 22,
+            "from": 21,
+            "to": 22,
+            "text": "words"
+          },
+          {
+            "n": 23,
+            "from": 22,
+            "to": 23,
+            "text": "words"
+          },
+          {
+            "n": 24,
+            "from": 23,
+            "to": 24,
+            "text": "words"
+          },
+          {
+            "n": 25,
+            "from": 24,
+            "to": 25,
+            "text": "words"
+          },
+          {
+            "n": 26,
+            "from": 25,
+            "to": 26,
+            "text": "words"
+          },
+          {
+            "n": 27,
+            "from": 26,
+            "to": 27,
+            "text": "words"
+          },
+          {
+            "n": 28,
+            "from": 27,
+            "to": 28,
+            "text": "words"
+          },
+          {
+            "n": 29,
+            "from": 28,
+            "to": 29,
+            "text": "words"
+          },
+          {
+            "n": 30,
+            "from": 29,
+            "to": 30,
+            "text": "words"
+          },
+          {
+            "n": 31,
+            "from": 30,
+            "to": 31,
+            "text": "words"
+          },
+          {
+            "n": 32,
+            "from": 31,
+            "to": 32,
+            "text": "words"
+          },
+          {
+            "n": 33,
+            "from": 32,
+            "to": 33,
+            "text": "words"
+          },
+          {
+            "n": 34,
+            "from": 33,
+            "to": 34,
+            "text": "words"
+          },
+          {
+            "n": 35,
+            "from": 34,
+            "to": 35,
+            "text": "words"
+          },
+          {
+            "n": 36,
+            "from": 35,
+            "to": 36,
+            "text": "words"
+          },
+          {
+            "n": 37,
+            "from": 36,
+            "to": 37,
+            "text": "words"
+          },
+          {
+            "n": 38,
+            "from": 37,
+            "to": 38,
+            "text": "words"
+          },
+          {
+            "n": 39,
+            "from": 38,
+            "to": 39,
+            "text": "words"
+          },
+          {
+            "n": 40,
+            "from": 39,
+            "to": 40,
+            "text": "words"
+          },
+          {
+            "n": 41,
+            "from": 40,
+            "to": 41,
+            "text": "words"
+          },
+          {
+            "n": 42,
+            "from": 41,
+            "to": 42,
+            "text": "words"
+          },
+          {
+            "n": 43,
+            "from": 42,
+            "to": 43,
+            "text": "words"
+          },
+          {
+            "n": 44,
+            "from": 43,
+            "to": 44,
+            "text": "words"
+          },
+          {
+            "n": 45,
+            "from": 44,
+            "to": 45,
+            "text": "words"
+          },
+          {
+            "n": 46,
+            "from": 45,
+            "to": 46,
+            "text": "words"
+          },
+          {
+            "n": 47,
+            "from": 46,
+            "to": 47,
+            "text": "words"
+          },
+          {
+            "n": 48,
+            "from": 47,
+            "to": 48,
+            "text": "words"
+          },
+          {
+            "n": 49,
+            "from": 48,
+            "to": 49,
+            "text": "words"
+          },
+          {
+            "n": 50,
+            "from": 49,
+            "to": 50,
+            "text": "words"
+          },
+          {
+            "n": 51,
+            "from": 50,
+            "to": 51,
+            "text": "words"
+          },
+          {
+            "n": 52,
+            "from": 51,
+            "to": 52,
+            "text": "words"
+          },
+          {
+            "n": 53,
+            "from": 52,
+            "to": 53,
+            "text": "words"
+          },
+          {
+            "n": 54,
+            "from": 53,
+            "to": 54,
+            "text": "words"
+          },
+          {
+            "n": 55,
+            "from": 54,
+            "to": 55,
+            "text": "words"
+          },
+          {
+            "n": 56,
+            "from": 55,
+            "to": 56,
+            "text": "words"
+          },
+          {
+            "n": 57,
+            "from": 56,
+            "to": 57,
+            "text": "words"
+          },
+          {
+            "n": 58,
+            "from": 57,
+            "to": 58,
+            "text": "words"
+          },
+          {
+            "n": 59,
+            "from": 58,
+            "to": 59,
+            "text": "words"
+          },
+          {
+            "n": 60,
+            "from": 59,
+            "to": 60,
+            "text": "words"
+          },
+          {
+            "n": 61,
+            "from": 60,
+            "to": 61,
+            "text": "words"
+          },
+          {
+            "n": 62,
+            "from": 61,
+            "to": 62,
+            "text": "words"
+          },
+          {
+            "n": 63,
+            "from": 62,
+            "to": 63,
+            "text": "words"
+          },
+          {
+            "n": 64,
+            "from": 63,
+            "to": 64,
+            "text": "words"
+          },
+          {
+            "n": 65,
+            "from": 64,
+            "to": 65,
+            "text": "words"
+          },
+          {
+            "n": 66,
+            "from": 65,
+            "to": 66,
+            "text": "words"
+          },
+          {
+            "n": 67,
+            "from": 66,
+            "to": 67,
+            "text": "words"
+          },
+          {
+            "n": 68,
+            "from": 67,
+            "to": 68,
+            "text": "words"
+          },
+          {
+            "n": 69,
+            "from": 68,
+            "to": 69,
+            "text": "words"
+          },
+          {
+            "n": 70,
+            "from": 69,
+            "to": 70,
+            "text": "words"
+          },
+          {
+            "n": 71,
+            "from": 70,
+            "to": 71,
+            "text": "words"
+          },
+          {
+            "n": 72,
+            "from": 71,
+            "to": 72,
+            "text": "words"
+          },
+          {
+            "n": 73,
+            "from": 72,
+            "to": 73,
+            "text": "words"
+          },
+          {
+            "n": 74,
+            "from": 73,
+            "to": 74,
+            "text": "words"
+          },
+          {
+            "n": 75,
+            "from": 74,
+            "to": 75,
+            "text": "words"
+          },
+          {
+            "n": 76,
+            "from": 75,
+            "to": 76,
+            "text": "words"
+          },
+          {
+            "n": 77,
+            "from": 76,
+            "to": 77,
+            "text": "words"
+          },
+          {
+            "n": 78,
+            "from": 77,
+            "to": 78,
+            "text": "words"
+          },
+          {
+            "n": 79,
+            "from": 78,
+            "to": 79,
+            "text": "words"
+          },
+          {
+            "n": 80,
+            "from": 79,
+            "to": 80,
+            "text": "words"
+          },
+          {
+            "n": 81,
+            "from": 80,
+            "to": 81,
+            "text": "words"
+          },
+          {
+            "n": 82,
+            "from": 81,
+            "to": 82,
+            "text": "words"
+          },
+          {
+            "n": 83,
+            "from": 82,
+            "to": 83,
+            "text": "words"
+          },
+          {
+            "n": 84,
+            "from": 83,
+            "to": 84,
+            "text": "words"
+          },
+          {
+            "n": 85,
+            "from": 84,
+            "to": 85,
+            "text": "words"
+          },
+          {
+            "n": 86,
+            "from": 85,
+            "to": 86,
+            "text": "words"
+          },
+          {
+            "n": 87,
+            "from": 86,
+            "to": 87,
+            "text": "words"
+          },
+          {
+            "n": 88,
+            "from": 87,
+            "to": 88,
+            "text": "words"
+          },
+          {
+            "n": 89,
+            "from": 88,
+            "to": 89,
+            "text": "words"
+          },
+          {
+            "n": 90,
+            "from": 89,
+            "to": 90,
+            "text": "words"
+          },
+          {
+            "n": 91,
+            "from": 90,
+            "to": 91,
+            "text": "words"
+          },
+          {
+            "n": 92,
+            "from": 91,
+            "to": 92,
+            "text": "words"
+          },
+          {
+            "n": 93,
+            "from": 92,
+            "to": 93,
+            "text": "words"
+          },
+          {
+            "n": 94,
+            "from": 93,
+            "to": 94,
+            "text": "words"
+          },
+          {
+            "n": 95,
+            "from": 94,
+            "to": 95,
+            "text": "words"
+          },
+          {
+            "n": 96,
+            "from": 95,
+            "to": 96,
+            "text": "words"
+          },
+          {
+            "n": 97,
+            "from": 96,
+            "to": 97,
+            "text": "words"
+          },
+          {
+            "n": 98,
+            "from": 97,
+            "to": 98,
+            "text": "words"
+          },
+          {
+            "n": 99,
+            "from": 98,
+            "to": 99,
+            "text": "words"
+          },
+          {
+            "n": 100,
+            "from": 99,
+            "to": 100,
+            "text": "words"
+          },
+          {
+            "n": 101,
+            "from": 100,
+            "to": 101,
+            "text": "words"
+          },
+          {
+            "n": 102,
+            "from": 101,
+            "to": 102,
+            "text": "words"
+          },
+          {
+            "n": 103,
+            "from": 102,
+            "to": 103,
+            "text": "words"
+          },
+          {
+            "n": 104,
+            "from": 103,
+            "to": 104,
+            "text": "words"
+          },
+          {
+            "n": 105,
+            "from": 104,
+            "to": 105,
+            "text": "words"
+          },
+          {
+            "n": 106,
+            "from": 105,
+            "to": 106,
+            "text": "words"
+          },
+          {
+            "n": 107,
+            "from": 106,
+            "to": 107,
+            "text": "words"
+          },
+          {
+            "n": 108,
+            "from": 107,
+            "to": 108,
+            "text": "words"
+          },
+          {
+            "n": 109,
+            "from": 108,
+            "to": 109,
+            "text": "words"
+          },
+          {
+            "n": 110,
+            "from": 109,
+            "to": 110,
+            "text": "words"
+          },
+          {
+            "n": 111,
+            "from": 110,
+            "to": 111,
+            "text": "words"
+          },
+          {
+            "n": 112,
+            "from": 111,
+            "to": 112,
+            "text": "words"
+          },
+          {
+            "n": 113,
+            "from": 112,
+            "to": 113,
+            "text": "words"
+          },
+          {
+            "n": 114,
+            "from": 113,
+            "to": 114,
+            "text": "words"
+          },
+          {
+            "n": 115,
+            "from": 114,
+            "to": 115,
+            "text": "words"
+          },
+          {
+            "n": 116,
+            "from": 115,
+            "to": 116,
+            "text": "words"
+          },
+          {
+            "n": 117,
+            "from": 116,
+            "to": 117,
+            "text": "words"
+          },
+          {
+            "n": 118,
+            "from": 117,
+            "to": 118,
+            "text": "words"
+          },
+          {
+            "n": 119,
+            "from": 118,
+            "to": 119,
+            "text": "words"
+          },
+          {
+            "n": 120,
+            "from": 119,
+            "to": 120,
+            "text": "words"
+          },
+          {
+            "n": 121,
+            "from": 120,
+            "to": 121,
+            "text": "words"
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 2,
+            "text": "words"
+          },
+          {
+            "n": 1,
+            "from": 2,
+            "to": 3,
+            "text": "words"
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 5,
+            "to": 6,
+            "text": "words"
+          },
+          {
+            "n": 2,
+            "from": 4,
+            "to": 7,
+            "text": "words"
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 3,
+            "to": 3,
+            "text": "words"
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 200,
+            "text": "words"
+          },
+          {
+            "n": 2,
+            "from": 200,
+            "to": 241,
+            "text": "words"
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "n": 0,
+            "from": 0,
+            "to": 2,
+            "text": "words"
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "n": 1.5,
+            "from": 0,
+            "to": 2,
+            "text": "words"
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": -1,
+            "to": 2,
+            "text": "words"
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 2,
+            "text": ""
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 2,
+            "text": "a\nb"
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 2,
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 2,
+            "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 2,
+            "text": "words"
+          }
+        ],
+        "language": "english"
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 2,
+            "text": "words"
+          }
+        ],
+        "language": null
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 2,
+            "text": "words"
+          }
+        ],
+        "extra": 1
+      },
+      {
+        "lines": [
+          {
+            "n": 1,
+            "from": 0,
+            "to": 2,
+            "text": "x",
+            "speaker": "a"
+          }
+        ]
+      },
+      {
+        "language": "en"
+      },
+      [
+        1
+      ]
+    ]
+  }
+}
