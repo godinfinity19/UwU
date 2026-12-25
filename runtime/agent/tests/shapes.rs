@@ -195,12 +195,14 @@ fn a_component_answers_where_the_agent_asks_it() {
 
 /// What a managed host's file leaves out of the add-on's, where its installer writes it beside the file, and what it
 /// has of its own.
-const NOT_HERE: [&str; 8] = [
+const NOT_HERE: [&str; 10] = [
     "    build: .",
     "      UWU_ENGINE_URL: ${UWU_ENGINE_URL:?the engine's address on the shared network}",
     "      UWU_REPORT_URL: ${UWU_REPORT_URL:-}",
     "      UWU_REPORT_SECRET_FILE: ${UWU_REPORT_SECRET_FILE:-}",
     "      UWU_EGRESS_PROXY: ${UWU_EGRESS_PROXY:-}",
+    "      UWU_KEPT_RUNS_MAX_GB: ${UWU_KEPT_RUNS_MAX_GB:-}",
+    "      UWU_KEPT_RUNS_MIN_DAYS: ${UWU_KEPT_RUNS_MIN_DAYS:-}",
     "      - ${UWU_SECRETS_DIR:?a folder holding media.key}:/run/uwu:ro",
     "    depends_on: [media]",
     "    name: ${UWU_ENGINE_NETWORK:?the engine's Docker network}",

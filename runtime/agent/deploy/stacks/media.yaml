@@ -3,7 +3,8 @@
 # that installer. `tests/shapes.rs` holds the two together, line by line.
 #
 # It has no address to report to and none bought for YouTube: both are a connection's, and nothing brings a managed
-# host either of them yet. So reports stay in the service, and a run works on the file its customer sent.
+# host either of them yet. So reports stay in the service, and a run works on the file its customer sent. What ended
+# runs may keep cannot be chosen here either: the service's own rule holds, a quarter of the disk and thirty days.
 #
 # A part of the agent's program and never of a release, which names the image and nothing else (`src/shape.rs`). Root's
 # one-shot writes it to /etc/uwu-stacks/media.yaml when it installs the component: a change made there is lost.
