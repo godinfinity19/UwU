@@ -36,8 +36,8 @@ const ROOMS: Readonly<Record<Kind, Rooms>> = {
     address: { places: 3, line: 40 },
     session: { places: 2, line: 20 },
   },
-  // what the app's memory has room for (`infra/api/compose.yaml`): a body stands there two or three times over. It is
-  // more than anybody needs: a tab sends its writes one at a time, a publish window up to three
+  // what the app's memory has room for (`infra/api/compose.yaml`): a stretch of a file stands there up to six times on
+  // its way through. It is more than anybody needs: a tab sends its writes one at a time, a publish window up to three
   write: {
     all: { places: 16, line: 100 },
     address: { places: 8, line: 40 },
@@ -51,8 +51,8 @@ const READ_AT_ONCE = ['/api/', '/auth/', '/_next/static/']
 const OWN_CALLS = '/api/internal/'
 /** A body that says it is no larger never waits: a sign-in, a publication and a report are this small. */
 const SMALL_BODY = 64 * 1024
-/** What a page's own action carries at the most (`next.config.mjs`). What is larger is a stretch of a file. */
-const ACTION_BODY = 2 * 1024 * 1024
+/** The most any door takes but the one for files: a sound to be heard (`src/lib/engine-model/gateway.ts`). */
+const LARGEST_BUT_FILES = 4.5 * 1024 * 1024
 
 type Asked = Pick<IncomingMessage, 'method' | 'url' | 'headers'>
 
@@ -61,11 +61,12 @@ const isWithin = (bytes: number, headers: IncomingHttpHeaders): boolean =>
   Number(headers['content-length']) <= bytes
 
 /**
- * Whether a write weighs until it is answered: the app holds a stretch of a file for as long as the engine it goes to
- * takes over it, and an engine may be anybody's. Of an action little is left once it runs, which may be for minutes.
+ * Whether a write weighs until it is answered. The app holds a stretch of a file for as long as the engine it goes to
+ * takes over it, and an engine may be anybody's. Little is left of an action once it runs, which may be for minutes; and
+ * the sounds of a long video come all at once, each counted by its run's own pass, and may not wait for one another.
  */
 export const isHeldToItsEnd = ({ headers }: Pick<Asked, 'headers'>): boolean =>
-  !isWithin(ACTION_BODY, headers)
+  !isWithin(LARGEST_BUT_FILES, headers)
 
 /** What a request waits as, or null when it goes straight in. */
 export function kindOf({ method, url = '', headers }: Asked): Kind | null {

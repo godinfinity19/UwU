@@ -5,15 +5,14 @@ import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 
-import { pointName } from './names.mjs'
-import { database, makePerson, signIn } from './people.mjs'
+import { minuteWrites } from './minute.mjs'
+import { ENGINE_NAME as NAME, pointName } from './names.mjs'
+import { makePerson, signIn } from './people.mjs'
 import { press } from './product.mjs'
-import { ENGINE, ENGINE_PORT, HOMES, SITE, ask, container, docker } from './scene.mjs'
+import { ENGINE, ENGINE_PORT, HOMES, ask, container, docker } from './scene.mjs'
 import { onTheWire } from './wire.mjs'
 import { connectEngine, enginesOf, makeWorkspace } from './workspace.mjs'
 
-/** A name anyone may own, the engine's own when it says the truth. */
-const NAME = 'engine.example.com'
 const OUTSIDE = new URL(ENGINE).hostname
 const REFUSED = { ok: false, key: 'url.refused.resolvesPrivate' }
 const STORED_REFUSAL = '{"kind":"refused","reason":"resolvesPrivate"}'
@@ -110,29 +109,6 @@ test('an address typed as what it is: the names and the numbers of our own netwo
     })
   }
 })
-
-const AN_HOUR_MS = 3_600_000
-
-/**
- * The clock's minute, struck at the Worker, and what it wrote of one connection. It asks every engine kept in the
- * database, which others use at the same time: so it is struck only while all of them are the scene's.
- */
-async function minuteWrites(connection) {
-  const kept = await database('/rest/v1/engine_connections?select=base_url')
-  const others = kept.filter(({ base_url }) => ![OUTSIDE, NAME].includes(new URL(base_url).hostname))
-  assert.deepEqual(others, [], 'an engine of someone else would be asked too')
-  // an answer that changes nothing is written down only when the last one is old
-  const row = `/rest/v1/engine_connections?id=eq.${connection}`
-  const struck = new Date()
-  await database(row, { method: 'PATCH', body: { last_tested_at: new Date(struck - AN_HOUR_MS).toISOString() } })
-  await ask(HOMES.ovh, { host: SITE, path: '/__scheduled' })
-  for (let tries = 0; tries < 60; tries += 1) {
-    const [{ status, last_error, last_tested_at }] = await database(`${row}&select=status,last_error,last_tested_at`)
-    if (new Date(last_tested_at) >= struck) return { status, last_error }
-    await delay(500)
-  }
-  throw new Error('the minute never asked after the connection')
-}
 
 /** The product's doors that ask a kept engine because a person did something, each answered with what the person hears. */
 const doorsOf = ({ connection, install, run, cookie }) => ({

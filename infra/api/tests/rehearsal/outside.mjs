@@ -30,6 +30,8 @@ const came = []
 const given = []
 /** The files brought to a run, by the run's id: how much of each came in, and the sum of it. */
 const brought = new Map()
+/** How long the engine takes over a stretch once it has it, as it was last told at /slow. */
+let slownessMs = 0
 /** Each name's addresses, as the resolver is told to give them. */
 const names = new Map()
 
@@ -47,13 +49,18 @@ const engineDoors = {
   },
   '/given': (_req, res) => sayJson(res, given),
   // a run's own file, a stretch after another
-  '/webhook/uwu/content-repost/source': (req, res, body) => {
+  '/webhook/uwu/content-repost/source': async (req, res, body) => {
+    await delay(slownessMs)
     const { runId, offset, total } = Object.fromEntries(new URL(req.url, 'https://engine').searchParams)
     const file = Number(offset) === 0 ? { received: 0, sum: createHash('sha256') } : brought.get(runId)
     brought.set(runId, file)
     file.sum.update(body)
     file.received += body.length
     sayJson(res, { received: file.received, total: Number(total), complete: file.received === Number(total) })
+  },
+  '/slow': (_req, res, body) => {
+    slownessMs = Number(body)
+    sayJson(res, {})
   },
   '/brought': (req, res) => sayJson(res, brought.get(req.url.split('/')[2]).sum.copy().digest('hex')),
   // an answer that begins late, for the waits of our own (`/late/<seconds>`)

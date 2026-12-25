@@ -1,0 +1,119 @@
+# The app on our own server
+
+The build the Worker runs, once more, as one container behind Cloudflare. The Worker's setting `API_HOME` decides who
+answers: with `ovh` it signs each request and sends it here through a tunnel, with `worker` it answers by itself. That
+way back takes a minute, and nothing on this server is touched by it. No port of the machine is open.
+
+| File | What it does |
+| --- | --- |
+| `install.sh` | Puts a release in place and swaps to it. `--back`: the release before. `--again`: this one, for settings that changed. |
+| `compose.yaml`, `Dockerfile` | The container: Node and nothing else, read-only, an ordinary user. A release is a folder beside it. |
+| `run.sh` | The container's first process: starts the app, passes a stop on to it, says in one line why it ended. |
+| `health.sh` | Asked every five seconds in the container: does the app answer, is its door open. Ends an app that hangs. |
+| `settings.names` | The sealed settings the app is given. Nothing else in `/etc/uwu-secrets` is. |
+| `open-settings.sh`, `keep-settings.sh` | Take what the site sealed for this server, once, and seal it to this machine. |
+| `hand-settings.sh`, `units/` | Open the settings into memory for the container: at every swap, and after a restart of the machine. |
+| `settings.env.example`, `names.env.example` | This server's own plain settings; and the names of a second install. |
+| `tests/` | The scripts with stand-ins (`npm run deploy:test` in `app/`), and `rehearse.sh`, all of it on real containers. |
+
+Run as root on a Linux with Docker (Compose v2), systemd and a clock that is kept in step. The database stack
+(`../database/stack`) is up first.
+
+## The first time
+
+1. This folder at `/opt/uwu/app`, without `tests/`. Copy `settings.env.example` to `settings.env` and read it through.
+2. The secrets, from the row the site sealed for this server:
+   `sh open-settings.sh <private-key.pem> <row.json> /run/handed`, then `./keep-settings.sh /run/handed`, which removes
+   that folder once each value is sealed and has been read back.
+3. `./install.sh uwu-app-<commit>.tar.gz`, with its `.sha256` beside it: the artifact `uwu-app-release-…` of a Deploy,
+   kept there for three days. It names every setting that has no value here, and says the line that turns on the unit
+   for a restart of the machine. Run that line.
+4. The tunnel's connector joins the network `uwu_app_door`, which step 3 made, and sends `origin.uwumat9.com` to
+   `http://uwu-app:8080`.
+5. `API_HOME` through the Switch workflow, which asks this server first.
+
+## A new release
+
+`install.sh` starts it beside the one that runs, where nobody can reach it. It is put at the door once it says its own
+commit and that the database answers, within 90 seconds; then the old one is asked to stop and has five minutes to finish
+what it has. When it does not answer so, or the line of whoever typed drops, it is taken away and the old one runs on; the
+log of a refused one stays in `refused.log`. For the time of a swap both are in memory.
+
+A Deploy does not put its release here. The Worker and this server may stand a release apart: a page finds its files
+wherever it came from, here for one release back as well.
+
+## The vault key
+
+The Worker signs what it sends with `TOKEN_ENCRYPTION_KEY`, and this server checks it with its own. Changed on one side
+alone, every request here is refused and everybody sees "back in a few minutes". So it is turned on the Worker alone:
+
+1. `API_HOME=worker`.
+2. The turn itself, steps 1 to 3 of `app/src/lib/crypto/rotate.ts`: the old value as `TOKEN_ENCRYPTION_KEY_PREVIOUS`, the
+   new one as `TOKEN_ENCRYPTION_KEY`, and every stored secret sealed again from `/platform`.
+3. Both values here: handed over as in "The first time", 2, then `./install.sh --again`.
+4. `API_HOME=ovh`.
+5. The previous key away on both sides: the Worker's secret, and here
+   `rm /etc/uwu-secrets/TOKEN_ENCRYPTION_KEY_PREVIOUS` and `./install.sh --again`.
+
+The clock belongs to this too: what the Worker signed is good for a minute, so a server whose clock is further off than
+that refuses everybody. `install.sh` takes no release while the machine says its clock is not in step.
+
+## What it does by itself
+
+- **It ends, or is killed:** Docker starts it again, in about a second. The last line before that says why, also when it
+  was for its memory: `uwu-app: ended with code …`.
+- **It hangs:** after two minutes without any answer the health check ends it, says so in its log, and Docker starts it
+  again.
+- **Many ask at once:** eight pages are drawn at a time, at most three of them for one session, and beside them four that
+  browsers fetch ahead of a press. The rest wait in line for up to twenty seconds. Whoever finds the line full, or waits
+  longer, sees "back in a few minutes", or as a program 503 with `Retry-After`, and `docker logs` says so.
+- **Many send large bodies at once:** sixteen come in at a time, eight from one address, four of one session, and each has
+  three minutes to come whole. A stretch of a file keeps its place until its engine has it. The rest wait and are told as
+  above; an upload that is told so goes on by itself.
+- **Never in either line:** what says it is 64 KiB or less (a sign-in, a press, a report of an engine), a clip on its way
+  to somebody, and the Worker's own minute.
+- **The database or Redis is away, or comes later than the app:** it stays up, says `databaseAnswers: false` at
+  `/api/health`, and finds them once they are there.
+- **The machine starts again:** the unit opens the settings before Docker starts, and nothing waits for the database.
+- **It is asked to stop:** it takes nobody new and finishes what runs, a publication above all, for five minutes at the
+  most.
+
+`docker logs` holds 50 MB of what it said, and a kind of refusal at the door is told once in ten minutes.
+
+## What it takes
+
+The container may hold 1.5 GB, and while a swap goes on there are two of them. Measured on four cores that others used
+too:
+
+| What goes on | Held at the most |
+| --- | --- |
+| Nobody, after a start | 140 MiB |
+| Forty people side by side on the fullest pages, for a minute | 235 MiB |
+| Sixteen stretches of files that arrive together, as many as the front lets in | 890 MiB |
+| A clip of 200 MiB to a slow reader | 17 MiB beside the rest |
+
+384 MB of it may be heap, and no more than 121 were ever alive there. A stretch of a file, 8 MiB, stands outside the heap
+up to six times on its way through, so the front's rooms (`app/origin/crowd.ts`) and the container's limit are moved
+together or not at all: `app/origin/container.test.ts` holds one to the other.
+
+## A second install on the same server
+
+A folder of its own with a `names.env` (its example says each name) and its own `settings.env`, which also gives
+`APP_URL`, `DASHBOARD_URL`, `COOKIE_DOMAIN` and `SENTRY_DSN`: a release brings production's. Its door is its own network,
+and a connector that stands on the doors of two asks for `http://<UWU_PROJECT>-front:8080`, since both answer to
+`uwu-app`.
+
+## What the scripts take away
+
+Never a volume, an image, or anything they did not make.
+
+- `install.sh`: releases older than the one before this, from `releases/`; at the next swap, the container that was
+  stopped at this one, with its log; a new container that was refused. `refused.log` holds the last refusal only.
+- `keep-settings.sh`: the folder it was given, once every value in it is sealed and read back. A value given again takes
+  the place of the one before.
+- `hand-settings.sh`: the opened settings in memory, which it writes anew.
+
+## Rehearsal
+
+`tests/rehearse.sh` builds the whole road on one machine, without a way out: a Worker of the same build, a stand-in for
+the tunnel, this folder's scripts and container, and a database stack that is up already. Its head says what it needs.

@@ -4,6 +4,9 @@ import { readFileSync, writeFileSync } from 'node:fs'
 
 import { ENGINE, container, docker } from './scene.mjs'
 
+/** A name anyone may own, the engine's own when it says the truth. */
+export const ENGINE_NAME = 'engine.example.com'
+
 /** From now on `name` leads to `check` for the product's check, and to `connection` for whoever connects to it. */
 export async function pointName(name, { check, connection = check }) {
   await fetch(`${ENGINE}/names`, { method: 'POST', body: JSON.stringify({ [name]: check }) })

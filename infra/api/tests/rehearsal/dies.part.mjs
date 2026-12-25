@@ -30,9 +30,10 @@ for (const [death, path, says] of [
 
 test('what a health check leaves behind when it is cut is buried by the first process', async () => {
   const id = container()
-  docker('exec', id, 'sh', '-c', '(sleep 1 & echo $! > /tmp/orphan)')
+  // without its output closed, Docker would wait for it as well
+  docker('exec', id, 'sh', '-c', '(sleep 3 > /dev/null 2>&1 & echo $! > /tmp/orphan)')
   const state = () => docker('exec', id, 'sh', '-c', 'cat "/proc/$(cat /tmp/orphan)/status" 2> /dev/null || true')
   assert.match(state(), /^PPid:\s+1$/m, 'it hangs from the first process')
-  await wait(2_000)
-  assert.equal(state(), '')
+  await wait(4_000)
+  assert.equal(state(), '', 'and is gone once it has ended')
 })
