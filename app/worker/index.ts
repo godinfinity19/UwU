@@ -36,6 +36,7 @@ import {
   splitQueued,
   type PublishMessage,
 } from '../src/lib/live/publishing-dispatch'
+import { dispatchVaultReconcile } from '../src/lib/live/vault-dispatch'
 import { requireVaultKey } from '../src/lib/live/worker-config'
 import { serverReportingOptions } from '../src/lib/observability/error-reporting'
 import { openLiveSocket } from './live'
@@ -79,7 +80,7 @@ const handler = {
   /**
    * Each minute: plan the health sweep, the scheduler's minute and full automation's, side by side, and hand what
    * they name to the queue (ADR-091 rule 5, ADR-117, ADR-139); beside them, the product's part of a server's
-   * handover, which queues nothing (ADR-199). None stops the others; a minute in which any failed still fails.
+   * handover and the Vault calls nobody answered, which queue nothing (ADR-199). None stops the others; a minute in which any failed still fails.
    */
   async scheduled(_controller, env, ctx) {
     if (isClockHeld(workerPhase(env, tellOfPhase))) return
@@ -89,6 +90,7 @@ const handler = {
       publishing: () => dispatchPublishingPlan(app.fetch, env.ENGINE_HEALTH, app.origin, app.token),
       automation: () => dispatchAutomationPlan(app.fetch, env.ENGINE_HEALTH, app.origin, app.token),
       handover: () => dispatchHandoverPlan(app.fetch, app.origin, app.token),
+      vault: () => dispatchVaultReconcile(app.fetch, app.origin, app.token),
     })
   },
 

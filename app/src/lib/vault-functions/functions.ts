@@ -15,7 +15,7 @@ export const VAULT_FUNCTIONS: readonly VaultFunction[] = [MEDIA_ANALYZE]
 
 /** The functions whose lost calls can have done nothing outside: the reconciler releases those by itself. */
 export const releasableFunctions = (functions: readonly VaultFunction[] = VAULT_FUNCTIONS): readonly string[] =>
-  [...new Set(functions.filter((one) => one.effects === 'none').map((one) => one.id))]
+  [...new Set(functions.map((one) => one.id))].filter((id) => functions.every((one) => one.id !== id || one.effects === 'none'))
 
 /** Runs a function on the seat it is given. One it does not know certainly did not run. */
 export function vaultExecutor(seat: (org: string) => Promise<EditorModel | null>): VaultDeps['executor'] {
