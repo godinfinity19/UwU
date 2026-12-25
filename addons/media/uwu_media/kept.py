@@ -1,6 +1,7 @@
 """Which ended runs' folders the service may no longer keep, and a dry look at them that changes nothing.
 
-The count of kept runs (`MAX_REMEMBERED`) cannot protect a disk: one run's clips may weigh hundreds of
+No run goes for how many there are: nothing of an owner's is removed without their own press, so past
+`MAX_REMEMBERED` the service only says so. The disk is what is guarded: one run's clips may weigh hundreds of
 megabytes, and on an engine's server the database shares that disk, so a full one stops both. A publication
 waits at the control plane, unknown to this service, and its clip is read from the run's folder at its hour; so
 size alone never removes a run that ended less than a least age ago, and never the newest one.
@@ -37,9 +38,10 @@ ENDED = 'ended'
 only folders with it are ever removed. A restart that comes after a run's end is said but before its
 workflow is woken leaves that workflow to the limit of its wait: a restart wakes only the runs it cut short."""
 MAX_REMEMBERED = 200
-"""How many finished runs the service keeps, in mind and on disk. Asked about, such a run is answered from memory, or
-from its folder once a restart has emptied the memory. The same run id started again is answered from memory, as
-that run, while its run is among them, and starts a new run once it is not, as after a restart. The engine's ids
+"""How many finished runs the service keeps in mind, and past how many kept folders it says so. Asked about, a run is
+answered from memory, or from its folder once it is forgotten or a restart has emptied the memory. The same run id
+started again is answered from memory, as that run, while its run is among them, and starts a new run once it is
+not, as after a restart. The engine's ids
 (n8n's execution ids) repeat only when its database starts over or goes back: the engine installed afresh, or
 restored from a copy."""
 MIN_FREE_BYTES = 5 * 1024**3
@@ -152,20 +154,18 @@ class Going:
     """What a service would remove now of its ended runs."""
 
     ended: list[Path]
-    past_count: list[Path]
     over: list[Path]
     left_bytes: int
     ceiling: int
 
 
-def going(home: Path, keeping: Keeping, disk_total: int, now: float, most: int) -> Going:
-    """The one rule, read by the service and by the look: the runs past the newest `most` go, then the oldest
-    while the others' bytes are over the ceiling."""
+def going(home: Path, keeping: Keeping, disk_total: int, now: float) -> Going:
+    """The one rule, read by the service and by the look: the oldest go while the others' bytes are over the
+    ceiling."""
     ended = ended_runs(home)
-    past = ended[:max(0, len(ended) - most)]
     ceiling = keeping.ceiling(disk_total)
-    over, left = over_ceiling(ended[len(past):], ceiling, now - keeping.min_seconds)
-    return Going(ended, past, over, left, ceiling)
+    over, left = over_ceiling(ended, ceiling, now - keeping.min_seconds)
+    return Going(ended, over, left, ceiling)
 
 
 def _line(found: Going, free: int) -> str:
@@ -173,7 +173,7 @@ def _line(found: Going, free: int) -> str:
     biggest = max((_held([folder]) for folder in found.ended), default=0)
     days = [moment for moment in map(_ended_at, found.ended) if moment is not None]
     oldest = time.strftime('%Y-%m-%d', time.gmtime(min(days))) if days else '-'
-    gone = len(found.past_count) + len(found.over)
+    gone = len(found.over)
     return (f'ended runs: {len(found.ended)}, kept {total / GIGABYTE:.1f} GB (shared files once), '
             f'biggest {biggest / GIGABYTE:.1f} GB, oldest ended {oldest}, free {free / GIGABYTE:.1f} GB, '
             f'ceiling {found.ceiling / GIGABYTE:.1f} GB, would go now: {gone} runs, {(total - found.left_bytes) / GIGABYTE:.1f} GB')
@@ -188,12 +188,12 @@ def main(args: Sequence[str]) -> int:
         keeping = keeping_of(given[0] or os.environ.get('UWU_KEPT_RUNS_MAX_GB', ''),
                              given[1] or os.environ.get('UWU_KEPT_RUNS_MIN_DAYS', ''))
         disk = shutil.disk_usage(home)
-        found = going(home, keeping, disk.total, time.time(), MAX_REMEMBERED)
+        found = going(home, keeping, disk.total, time.time())
         print(_line(found, disk.free))
     except (OSError, ValueError) as error:
         print(f'the kept runs could not be looked at: {error if isinstance(error, ValueError) else "the home cannot be read"}')
         return 2
-    return 3 if found.past_count or found.over else 0
+    return 3 if found.over else 0
 
 
 if __name__ == '__main__':

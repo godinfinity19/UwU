@@ -523,7 +523,7 @@ class Runs:
         self._lock = threading.Lock()
         self._keeping, self._disk = keeping, disk
         self._pruning = threading.Lock()  # a run's end and a start on a short disk may both remove
-        self._said_over = False
+        self._said_over = self._said_many = False
         self._worker = threading.Thread(target=self._work, name='runs', daemon=True)
 
     def start(self) -> None:
@@ -782,14 +782,15 @@ class Runs:
         return self._disk(self._home).free < MIN_FREE_BYTES
 
     def _prune(self) -> None:
-        """Remove the folders of ended runs the service may no longer keep: those past the newest MAX_REMEMBERED,
-        and then the oldest while their bytes are over the ceiling (`kept.going`). A run with no `ENDED` mark
+        """Remove the folders of ended runs the service may no longer keep: the oldest while their bytes are over the
+        ceiling (`kept.going`). None goes for how many there are: that is only said. A run with no `ENDED` mark
         waits or works, and is neither counted nor touched."""
         with self._pruning:
-            found = going(self._home, self._keeping, self._disk(self._home).total, time.time(), MAX_REMEMBERED)
-            for folder in [*found.past_count, *found.over]:
+            found = going(self._home, self._keeping, self._disk(self._home).total, time.time())
+            for folder in found.over:
                 self._remove(folder)
             self._say_over(found.left_bytes, found.ceiling)
+            self._say_many(len(found.ended) - len(found.over))
 
     def _remove(self, folder: Path) -> None:
         """Remove an ended run's folder, and forget the run and the key it was started under with it."""
@@ -813,6 +814,14 @@ class Runs:
                   'days ago stay. Raise UWU_KEPT_RUNS_MAX_GB, lower UWU_KEPT_RUNS_MIN_DAYS, or give the disk more room.',
                   flush=True)
         self._said_over = left > ceiling
+
+    def _say_many(self, count: int) -> None:
+        """Say once, until there are fewer again, that more ended runs are kept than MAX_REMEMBERED."""
+        if count > MAX_REMEMBERED and not self._said_many:
+            print(f'{count} ended runs are kept, more than {MAX_REMEMBERED}: none is removed for their number. Their '
+                  'folders stay on the disk until the ceiling on their bytes, or whoever runs this server, removes them.',
+                  flush=True)
+        self._said_many = count > MAX_REMEMBERED
 
     def recover(self) -> int:
         """End, as failed, every run a restart cut short, and say so: nothing is left looking alive.
@@ -942,7 +951,8 @@ class Runs:
                 self._close(run)
 
     def _forget_old(self) -> None:
-        """Keep the newest finished runs, in mind and on disk, and let the older go: a service runs for months."""
+        """Keep the newest finished runs in mind and forget the older, whose folders answer for them: a service runs
+        for months."""
         with self._lock:
             finished = [run_id for run_id, run in self._runs.items() if run.status in FINISHED]
             for run_id in finished[:-MAX_REMEMBERED]:

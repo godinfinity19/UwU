@@ -51,7 +51,7 @@ takes no new run (`no-room`).
 | Path | What it is |
 |---|---|
 | `uwu_media/progress.py` | A run's stages and the reports about them: the producer's half of the progress contract |
-| `uwu_media/runs.py` | Taking runs and working them, one at a time; ending a run that a restart cut short; keeping the folders of ended runs within their count and ceiling |
+| `uwu_media/runs.py` | Taking runs and working them, one at a time; ending a run that a restart cut short; keeping the folders of ended runs under their ceiling |
 | `uwu_media/kept.py` | Which ended runs' folders go when their bytes pass the ceiling |
 | `uwu_media/starts.py` | Start keys: which run each key began, so a start asked for again is the run it began the first time |
 | `uwu_media/reporting.py` | Where events go: a log in the run's folder, and signed to the control plane, newest first |
@@ -250,8 +250,9 @@ five minutes at most, until it is taken or a newer event of its run replaces it:
 control plane was away reaches it once it is back. One it refuses for good (a wrong secret or address) is
 not sent again. Either way the service's log says so, once for each run.
 
-The folders of the newest 200 ended runs are kept, as their runs are in memory, and older ones are removed. Their
-bytes are kept under a ceiling too (`UWU_KEPT_RUNS_MAX_GB`, a quarter of the disk unless set, so that two stacks on one disk
+No ended run's folder is removed for how many there are: the newest 200 runs are kept in memory, an older one is
+answered from its folder, and past 200 folders the log says so once. Their
+bytes are kept under a ceiling (`UWU_KEPT_RUNS_MAX_GB`, a quarter of the disk unless set, so that two stacks on one disk
 leave half of it), the oldest removed first,
 a file two runs share counted once. Size alone never removes the newest ended run, nor one that ended less than
 `UWU_KEPT_RUNS_MIN_DAYS` ago (30: a publication is scheduled at most 29 days ahead, and its clip is read from the

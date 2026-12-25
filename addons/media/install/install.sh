@@ -92,7 +92,7 @@ UWU_REPORT_SECRET_FILE=$REPORT_SECRET_FILE
 EOF
 compose() { docker compose --project-directory "$HOME_DIR/app" --project-name "$PROJECT" "$@"; }
 # The new image looks at the runs the service keeps, before it takes the old one's place: the new service removes
-# what is past its count or ceiling as soon as it starts.
+# what is past its ceiling as soon as it starts.
 compose build --quiet
 looked=0
 said=$(compose run --rm --no-deps -T media python3 -m uwu_media.kept /var/lib/uwu-media "$KEPT_MAX_GB" "$KEPT_MIN_DAYS" </dev/null) || looked=$?
