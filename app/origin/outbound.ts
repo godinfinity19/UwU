@@ -1,6 +1,6 @@
 /**
- * The way out of our own server for every request the app sends. Two things are not there as they are on
- * the Worker the app was written for, and both are settled here once, for every caller:
+ * The way out of our own server for every request the app sends. Three things are not there as they are on
+ * the Worker the app was written for, and all are settled here once, for every caller:
  *
  *  - Node gives an answer up after five minutes, where the app gives a platform fifteen to take a clip.
  *    The limits here are past the app's own longest one, so the app's decides.
@@ -8,6 +8,7 @@
  *    are, so no address on the inside of a network is opened but for the hosts the installation names. A
  *    name is judged by the addresses its connection is about to open: a resolver that changes its answer
  *    after the app's own check (`src/lib/net/safe-url.ts`) gains nothing by it.
+ *  - A request that failed there says why. Node's says only that it did.
  */
 import { lookup, type LookupAddress, type LookupAllOptions } from 'node:dns'
 import type { LookupFunction } from 'node:net'
@@ -89,11 +90,27 @@ export function outboundDispatcher(options: OutboundOptions): Dispatcher {
   return agent.compose(judgedLiteral(isOurs))
 }
 
+/**
+ * Node says only "fetch failed" and keeps the reason in `cause`, where the app's log lines, written for a Worker, do not
+ * look. The reason is added by its code: its words may name an address of our own network, and a page may show them.
+ */
+function withReason(error: unknown): unknown {
+  if (!(error instanceof TypeError) || !(error.cause instanceof Error)) return error
+  const { code } = error.cause as NodeJS.ErrnoException
+  error.message = `${error.message} (${code ?? error.cause.message})`
+  return error
+}
+
 /** Sends every `fetch` of this process through the way out. Returns what puts the former way back. */
 export function openOutbound(options: OutboundOptions): () => void {
-  const former = held[FETCH_DISPATCHER]
+  const former = { dispatcher: held[FETCH_DISPATCHER], fetch: globalThis.fetch }
   held[FETCH_DISPATCHER] = outboundDispatcher(options)
+  globalThis.fetch = (input, init) =>
+    former.fetch(input, init).catch((error: unknown) => {
+      throw withReason(error)
+    })
   return () => {
-    held[FETCH_DISPATCHER] = former
+    held[FETCH_DISPATCHER] = former.dispatcher
+    globalThis.fetch = former.fetch
   }
 }

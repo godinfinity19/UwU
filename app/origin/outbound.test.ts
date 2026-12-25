@@ -117,6 +117,33 @@ describe('how long an answer is waited for', () => {
 })
 
 describe('the way out', () => {
+  it('says why a request failed: the reason’s code, which names no address, or else its words', async () => {
+    const { port } = await inside()
+    const close = openOutbound({ insideHosts: ['localhost'] })
+    try {
+      const refused = fetch(`http://127.0.0.1:${port}/`)
+      await expect(refused).rejects.toThrow(new TypeError('fetch failed (ERR_INSIDE_ADDRESS)'))
+      const cut = new ReadableStream({ pull: () => Promise.reject(new Error('It ended early.')) })
+      const init = { method: 'POST', body: cut, duplex: 'half' } as RequestInit
+      await expect(fetch(`http://localhost:${port}/`, init)).rejects.toThrow(
+        new TypeError('fetch failed (It ended early.)'),
+      )
+    } finally {
+      close()
+    }
+  })
+
+  it('hands a caller’s own limit on as it is', async () => {
+    const { port } = await inside(() => undefined)
+    const close = openOutbound({ insideHosts: ['127.0.0.1'] })
+    try {
+      const asked = fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(20) })
+      await expect(asked).rejects.toMatchObject({ name: 'TimeoutError' })
+    } finally {
+      close()
+    }
+  })
+
   it('takes an answer whose headers are longer than Node takes by itself', async () => {
     const { port } = await inside((_, res) =>
       res.setHeader('x-long', 'a'.repeat(40_000)).end('long'),
