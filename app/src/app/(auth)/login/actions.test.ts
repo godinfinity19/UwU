@@ -531,8 +531,13 @@ describe('googleOAuthAction', () => {
 
   it('sends nobody anywhere while Google sign-in is switched off in Supabase, and says why on the sign-in page', async () => {
     state.google = 'off'
-    await expect(googleOAuthAction(form({ next: '/invite/9f2c' }))).rejects.toMatchObject(redirectedTo('/login?error=google_off'))
+    await expect(googleOAuthAction(form({ next: '/invite/9f2c' }))).rejects.toMatchObject(redirectedTo('/login?error=google_off&next=%2Finvite%2F9f2c'))
     expect(state.cookiesSet.size).toBe(0)
+  })
+
+  it('keeps the invitation when the Google client is not set up here either', async () => {
+    vi.stubEnv('YOUTUBE_OAUTH_CLIENT_SECRET', '')
+    await expect(googleOAuthAction(form({ next: '/invite/9f2c' }))).rejects.toMatchObject(redirectedTo('/login?error=google_off&next=%2Finvite%2F9f2c'))
   })
 
   it('says Google is off when the Google client is not set up on this installation', async () => {
