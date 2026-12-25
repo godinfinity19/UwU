@@ -5,7 +5,11 @@
 
 [Unit]
 Description=UwUMat9 runs %i
-Requires=docker.service
+# wanted and not required: one that requires Docker is given up on for good at a boot where Docker fails its first start,
+# which it tries again by itself two seconds later. A part of it all the same: when Docker has died, it leaves what it ran
+# stopped, and only this unit's own new start brings that back
+Wants=docker.service
+PartOf=docker.service
 After=docker.service
 # a component that is not installed is not started, and that is no failure: this is also how one leaves the host
 ConditionPathExists=/var/lib/uwu-stacks/%i.env

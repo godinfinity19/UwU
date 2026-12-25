@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# A server's first boot, stopped twice in the middle, six releases, a reboot and one more without the agent, on a real
-# systemd with cloud-init, polkit, Docker and the packages of Ubuntu's archive, in a container made for it:
-# `first-boot.sh` shows what the first boot asks for, this shows what comes of it. By hand, after a change to the
-# document, the program, a unit or a component's file; it needs Docker, python3, Ubuntu's archive and ghcr.io, and about
-# ten minutes.
+# A server's first boot, stopped twice in the middle, six releases, a reboot and one more without the agent, with a Docker
+# that fails its first start at both, on a real systemd with cloud-init, polkit, Docker and the packages of Ubuntu's
+# archive, in a container made for it: `first-boot.sh` shows what the first boot asks for, this shows what comes of it. By
+# hand, after a change to the document, the program, a unit or a component's file; it needs Docker, python3, Ubuntu's
+# archive and ghcr.io, and about ten minutes.
 #
 # Everything it makes is named uwu-agent-trial-* and is taken away at the end, unless KEEP=1 leaves it to be looked at.
 # What a container cannot show: AppArmor, which the kernel may lack, what a power cut takes with it that was not on the
@@ -78,8 +78,14 @@ echo 'stopped again while the program is half brought'
 stop_and_start true
 found
 
-echo 'after a reboot, the settings of the engine all zeros as a power cut may leave them'
+echo 'after a reboot where Docker fails its first start, the settings of the engine all zeros as a power cut may leave them'
 on_host docker exec uwu-engine-n8n-1 sh -c 'head -c 88 /dev/zero > /home/node/.n8n/config'
+# so at the reboot after it too: /run is a new one at each. Docker's own unit starts it again two seconds later
+docker exec --interactive "$HOST" sh -c 'mkdir -p "$1" && cat > "$1/uwu-rehearsal.conf"' - \
+  /etc/systemd/system/docker.service.d <<'UNIT'
+[Service]
+ExecStartPre=/bin/sh -c '! mkdir /run/uwu-rehearsal-docker'
+UNIT
 docker restart "$HOST" >/dev/null
 found
 

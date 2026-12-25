@@ -155,6 +155,18 @@ fn an_installed_component_runs_by_what_root_wrote() {
     assert_eq!(values(component, "ExecStop"), [format!("{compose} stop")]);
 }
 
+/// What requires a service is given up on for good when that fails to start, and nobody is there to start it again; what
+/// is a part of one is only stopped and started with it. Seen on systemd 255 (`rehearsal/run.sh`).
+#[test]
+fn a_component_waits_for_docker_and_does_not_fall_with_it() {
+    let component = &laid()[COMPONENT];
+    assert!(values(component, "Requires").is_empty());
+    for key in ["Wants", "PartOf", "After"] {
+        assert_eq!(values(component, key), ["docker.service"], "{key}");
+    }
+    assert_eq!(values(component, "Restart"), ["on-failure"]);
+}
+
 /// A server becomes its customer's own, who may take the agent away: his engine goes on after a reboot all the same.
 #[test]
 fn the_boot_starts_every_component_and_the_agent_starts_none() {
