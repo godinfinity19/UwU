@@ -65,6 +65,19 @@ class OneMail(unittest.TestCase):
             server.look(times=5)
             self.assertEqual([subject for subject, _ in server.mails], [f'Server: {SITE} is down'], answer)
 
+    def test_a_look_that_breaks_is_told_and_the_others_go_on(self):
+        self.server.database = 'an answer nobody expected'
+        self.server.containers[AUTH] = 'exited'
+        self.server.look(times=5)
+        self.assertEqual([subject for subject, _ in self.server.mails], [f'Server: {AUTH} is down, and 1 more'])
+        self.assertIn('the watch: database broke with ValueError', self.server.mails[0][1])
+
+    def test_a_look_that_breaks_again_after_an_hour_is_told_again(self):
+        for answer, times in (('odd', 5), ('f|5|100', 60), ('odd', 5)):
+            self.server.database = answer
+            self.server.look(times=times)
+        self.assertEqual([subject for subject, _ in self.server.mails], ['Server: the watch is down'] * 2)
+
     def test_a_media_service_that_does_not_answer_is_asked_once_an_hour(self):
         self.server.settings(WATCHED_KEPT='media')
         self.server.kept = ''

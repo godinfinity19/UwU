@@ -108,6 +108,17 @@ def kept_runs():
             yield f'{container}, kept runs', float(found[1]) <= float(found[2]), f'{found[1]} GB, and {found[2]} GB was to be the most'
 
 
+def everything():
+    """Every look, and the watch itself: one that breaks is told like any other fault, and the rest go on."""
+    broken = []
+    for look in (services, database, ways_in, machine, copies, kept_runs):
+        try:
+            yield from look()
+        except Exception as trouble:  # whatever it is: a watch that dies tells nobody
+            broken.append(f'{look.__name__} broke with {type(trouble).__name__}')
+    yield 'the watch', not broken, ', '.join(broken) or 'whole'
+
+
 def counted(before, well):
     """One thing's count after one more look: bad looks in a row, well looks in a row, and whether its fault was told."""
     bad, calm, told = before
@@ -125,7 +136,7 @@ def tell(news):
 
 def main(asked):
     STATE.parent.mkdir(mode=0o700, exist_ok=True)
-    looks = [*services(), *database(), *ways_in(), *machine(), *copies(), *kept_runs()]
+    looks = list(everything())
     if asked == ['--say']:
         for name, well, what in looks:
             print(f"{'ok ' if well else 'BAD'}  {name}: {what}")
