@@ -1,21 +1,20 @@
 // One copy of the app put in the place of another while people use it, and the line dropped in the middle of that; and the
 // container stopped by hand, started again, and its process killed.
 import assert from 'node:assert/strict'
-import { execFile, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { before, test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
-import { promisify } from 'node:util'
 
 import { database } from './people.mjs'
 import { press } from './product.mjs'
-import { CLIP_BYTES, HOMES, SITE, ask, clipSum, container, containers, docker, lastWordOf, open, secondsUntilItAnswers } from './scene.mjs'
+import {
+  CLIP_BYTES, HOMES, INSTALL, SITE, ask, clipSum, container, containers, docker, lastWordOf, open, restarts, secondsUntilItAnswers, swap,
+} from './scene.mjs'
 import { makeWorkspace } from './workspace.mjs'
 
-const INSTALL = `${process.env.REHEARSAL_DIR}/api/install.sh`
 const DOOR = `${process.env.REHEARSAL_PROJECT}-door`
-const swap = () => promisify(execFile)(INSTALL, ['--again'])
 
 let own
 before(async () => {
@@ -140,10 +139,9 @@ test('while it is stopped each asker is told when to come back, and the public s
 
 test('its process killed: Docker starts it again by itself', async (t) => {
   const id = container()
-  const restarts = () => Number(docker('inspect', id, '--format', '{{.RestartCount}}'))
-  const already = restarts()
+  const already = restarts(id)
   docker('exec', id, 'sh', '-c', 'kill -KILL "$(cat /tmp/uwu-app.pid)"')
   await wait(50)
   t.diagnostic(`it answered ${await secondsUntilItAnswers()} s later`)
-  assert.deepEqual([container(), restarts()], [id, already + 1])
+  assert.deepEqual([container(), restarts(id)], [id, already + 1])
 })

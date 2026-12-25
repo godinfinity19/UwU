@@ -6,9 +6,10 @@ import { readFileSync } from 'node:fs'
 import { before, test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 
+import { seconds } from './bodies.mjs'
 import { minuteWrites } from './minute.mjs'
 import { press } from './product.mjs'
-import { HOMES, ask, clipPieces, container, docker, memory, smallCopy } from './scene.mjs'
+import { HOMES, ask, clipPieces, container, memory, restarts, smallCopy } from './scene.mjs'
 import { makeWorkspace, waitForFile } from './workspace.mjs'
 
 const PAGES = [
@@ -31,8 +32,6 @@ before(async () => {
   already = restarts()
 })
 
-const restarts = () => Number(docker('inspect', container(), '--format', '{{.RestartCount}}'))
-const seconds = (ms) => `${(ms / 1_000).toFixed(1)} s`
 const askPage = ({ cookie }, path, more = {}) => ask(HOMES.ovh, { path, headers: { cookie, accept: 'text/html', ...more } })
 const isWhole = ({ status, text }) => status === 200 && text.endsWith('</html>')
 
