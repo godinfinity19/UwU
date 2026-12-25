@@ -31,7 +31,8 @@ Run as root on a Linux with Docker (Compose v2), systemd and a clock that is kep
    for a restart of the machine. Run that line.
 4. The tunnel's connector joins the network `uwu_app_door`, which step 3 made, and sends `origin.uwumat9.com` to
    `http://uwu-app:8080`.
-5. `API_HOME` through the Switch workflow, which asks this server first.
+5. `API_HOME` through the Switch workflow, which asks this server first and sends it a large body from each host: when one
+   does not come whole, or the release here is older than that question, it says so and changes nothing.
 
 ## A new release
 
