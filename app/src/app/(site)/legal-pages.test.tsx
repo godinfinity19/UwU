@@ -266,13 +266,21 @@ describe('a clip’s draft', () => {
 })
 
 describe('the visitor’s country', () => {
+  /** Everything that reads it: one page, and the two ends of the way to our own server when that page is drawn there. */
+  const READERS = [
+    'origin/onward.ts',
+    'src/app/(dashboard)/workflows/long-to-shorts/page.tsx',
+    'src/lib/origin/forward.ts',
+  ]
+
   it('is read by the one page the privacy policy says uses it, and by nothing that could keep it', () => {
-    const src = path.resolve(__dirname, '../..')
-    const readers = readdirSync(src, { recursive: true, encoding: 'utf8' })
+    const app = path.resolve(__dirname, '../../..')
+    const readers = ['origin', 'src']
+      .flatMap((folder) => readdirSync(path.join(app, folder), { recursive: true, encoding: 'utf8' }).map((file) => path.join(folder, file)))
       .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
-      .filter((file) => /cf-ipcountry/i.test(readFileSync(path.join(src, file), 'utf8')))
+      .filter((file) => /cf-ipcountry/i.test(readFileSync(path.join(app, file), 'utf8')))
       .map((file) => file.replaceAll('\\', '/'))
-    expect(readers).toEqual(['app/(dashboard)/workflows/long-to-shorts/page.tsx'])
+    expect(readers.sort()).toEqual(READERS)
     expect(PRIVACY.en).toContain('<strong>Your country:</strong>')
     expect(PRIVACY.ar).toContain('<strong>بلدك:</strong>')
   })
