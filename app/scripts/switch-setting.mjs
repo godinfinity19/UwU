@@ -9,7 +9,12 @@ import { fileURLToPath } from 'node:url'
 
 import { CONFIG_FILES, mayPublishProduction } from './environments.mjs'
 
-export const SETTINGS = { DATABASE_PHASE: ['supabase', 'moving', 'own'], API_HOME: ['worker', 'ovh'] }
+export const SETTINGS = { DATABASE_PHASE: ['supabase', 'moving', 'settling', 'own'], API_HOME: ['worker', 'ovh'] }
+
+/** The one phase each is reached from; `moving` is reached from every one. */
+const REACHED_FROM = { supabase: 'moving', settling: 'moving', own: 'settling' }
+/** The phases our own database answers in. */
+const AT_HOME = ['settling', 'own']
 
 const HOSTS = { site: 'https://uwumat9.com', dashboard: 'https://dashboard.uwumat9.com' }
 /** A new value spreads over Cloudflare's places in seconds: this many answers in a row say it has arrived. */
@@ -46,8 +51,8 @@ function refusal(setting, value, health) {
       ? 'The database is not left while the API may still run on our server: set API_HOME=worker first.'
       : null
   }
-  if (current !== 'moving') return `The database goes to ${value} only from moving, and it is at ${current}.`
-  if (value === 'own' && health.site.databaseAnswers !== true) return 'Our own database does not answer (databaseAnswers is not true), so it is not switched to.'
+  if (current !== REACHED_FROM[value]) return `The database goes to ${value} only from ${REACHED_FROM[value]}, and it is at ${current}.`
+  if (AT_HOME.includes(value) && health.site.databaseAnswers !== true) return 'Our own database does not answer (databaseAnswers is not true), so it is not switched to.'
   return null
 }
 
@@ -56,12 +61,19 @@ function saysNewState(setting, value, { site, dashboard }) {
     if (value === 'worker') return site.servedBy === 'worker' && dashboard.servedBy === 'worker'
     return site.servedBy === 'worker' && dashboard.servedBy === 'ovh' && dashboard.databaseAnswers === true
   }
-  return [site, dashboard].every((host) => host.databasePhase === value && (value !== 'own' || host.databaseAnswers === true))
+  return [site, dashboard].every((host) => host.databasePhase === value && (!AT_HOME.includes(value) || host.databaseAnswers === true))
 }
 
-/** The one line that says how to undo: every change the rules allow may be turned back in one step. */
+/** The first step from `value` back towards `previous`. Our own database is entered and left a step at a time. */
+function stepBack(value, previous) {
+  if (value === 'own') return 'moving'
+  return previous === 'own' ? REACHED_FROM.own : previous
+}
+
+/** The one line that says how to undo. */
 function goBack(setting, value, previous) {
-  const other = previous ?? SETTINGS[setting].find((one) => one !== value)
+  const before = previous ?? SETTINGS[setting].find((one) => one !== value)
+  const other = setting === 'DATABASE_PHASE' && before !== value ? stepBack(value, before) : before
   if (other === value) return 'It said this before the change, so there is nothing to go back to: look at /api/health on both hosts.'
   return `Go back: run this workflow again with setting ${setting}, value ${other}, and the word switch.`
 }

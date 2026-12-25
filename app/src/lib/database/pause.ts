@@ -2,8 +2,10 @@
  * ── The pause while the data moves ──
  *
  * In the phase `moving` the Worker writes nothing anywhere: whatever could reach a database or a session is answered
- * 503 before the app is asked, and the public site, its files and the health answer go on. Framework-free: the Worker's
- * entry calls it.
+ * 503 before the app is asked, and the public site, its files and the health answer go on. In `settling` people may
+ * also sign in and look at their pages; whatever would keep something new still waits, so the first write our own
+ * database gets, but for sign-in's own rows, comes after it has been checked. Framework-free: the Worker's entry calls
+ * it.
  */
 
 import { LIVE_SOCKET_PATH } from '../live/protocol'
@@ -26,6 +28,11 @@ const ASSET_FILES: ReadonlySet<string> = new Set(['/favicon.ico', '/icon.svg'])
 
 const PUBLIC_PATHS: ReadonlySet<string> = new Set<string>([...SITE_PAGES, ...CRAWLER_FILES, HEALTH_PATH, ...ASSET_FILES])
 
+/** Where a person signs in, and where a sign-in comes back to. */
+const SIGN_IN_PATHS: ReadonlySet<string> = new Set(['/login', '/auth/callback', '/auth/verify'])
+/** Behind these a read may keep something too: a run's place, a renewed platform sign-in, a connected account. */
+const KEEPING_PREFIXES = ['/api/', '/auth/'] as const
+
 /** The security headers every page of ours leaves with (`next.config.mjs`), which this answer does not pass through. */
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'X-Frame-Options': 'DENY',
@@ -35,16 +42,31 @@ const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
 }
 
+const isRead = ({ method }: Request): boolean => method === 'GET' || method === 'HEAD'
+
 /**
  * Only a read goes through. A server action is a POST that Next will run from whatever page it is sent to, a public one
  * included, so no write is let in by its path.
  */
-function isOpenWhilePaused(request: Request): boolean {
-  if (request.method !== 'GET' && request.method !== 'HEAD') return false
+function isOpenWhileMoving(request: Request): boolean {
+  if (!isRead(request)) return false
   const { hostname, pathname } = new URL(request.url)
   if (pathname === LIVE_SOCKET_PATH) return false
   if (pathname === '/') return !isDashboardHostName(hostname)
   return PUBLIC_PATHS.has(pathname) || ASSET_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+}
+
+/** The sign-in is the one write let in by its path: nobody could look at a page without it. */
+function isOpenWhileSettling(request: Request): boolean {
+  const { pathname } = new URL(request.url)
+  if (SIGN_IN_PATHS.has(pathname) || isOpenWhileMoving(request)) return true
+  return isRead(request) && !KEEPING_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+}
+
+/** What each phase lets through; a phase that is not here holds nothing. */
+const OPEN_IN: Partial<Record<DatabasePhase, (request: Request) => boolean>> = {
+  moving: isOpenWhileMoving,
+  settling: isOpenWhileSettling,
 }
 
 function localeOf(headers: Headers): PauseLocale {
@@ -52,8 +74,8 @@ function localeOf(headers: Headers): PauseLocale {
   return chosen.includes(`${LOCALE_COOKIE}=ar`) ? 'ar' : 'en'
 }
 
-const isPageLoad = ({ method, headers }: Request): boolean =>
-  (method === 'GET' || method === 'HEAD') && !headers.has('rsc') && (headers.get('accept') ?? '').includes('text/html')
+const isPageLoad = (request: Request): boolean =>
+  isRead(request) && !request.headers.has('rsc') && (request.headers.get('accept') ?? '').includes('text/html')
 
 /** The answer's body and type, in the shape its asker can read. */
 function sayTo(request: Request): { body: string; type: string; policy: string } {
@@ -73,7 +95,8 @@ function sayTo(request: Request): { body: string; type: string; policy: string }
 
 /** The pause's answer to `request`, or null when the request goes on as usual. No session is read or renewed. */
 export function pausedAnswer(request: Request, phase: DatabasePhase): Response | null {
-  if (phase !== 'moving' || isOpenWhilePaused(request)) return null
+  const isOpen = OPEN_IN[phase]
+  if (!isOpen || isOpen(request)) return null
   const { body, type, policy } = sayTo(request)
   return new Response(request.method === 'HEAD' ? null : body, {
     status: 503,

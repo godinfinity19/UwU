@@ -100,6 +100,13 @@ describe('a mail’s link', () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
 
+  it('trades a link while the move settles, as it will after it', async () => {
+    vi.stubEnv('DATABASE_PHASE', 'settling')
+    redirecting(`${DASHBOARD}/auth/callback?code=c-1`)
+    expect(await went()).not.toBe(FAILED)
+    expect(fetcher).toHaveBeenCalledOnce()
+  })
+
   it.each(['supabase', 'moving'])('asks nobody in the phase %s', async (phase) => {
     vi.stubEnv('DATABASE_PHASE', phase)
     expect(await went()).toBe(FAILED)

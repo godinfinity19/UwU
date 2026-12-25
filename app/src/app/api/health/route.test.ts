@@ -55,7 +55,7 @@ describe('the health answer', () => {
     for (const { headers } of asked) expect(headers.has('x-uwu-door')).toBe(false)
   })
 
-  it.each(['moving', 'own'])('asks our own database in the phase %s, with the door key and following nothing', async (phase) => {
+  it.each(['moving', 'settling', 'own'])('asks our own database in the phase %s, with the door key and following nothing', async (phase) => {
     vi.stubEnv('DATABASE_PHASE', phase)
     expect(await health()).toMatchObject({ databasePhase: phase, databaseAnswers: true })
     expect(asked).toHaveLength(2)

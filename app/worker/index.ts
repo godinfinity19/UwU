@@ -18,6 +18,7 @@ import { captureMessage, withSentry } from '@sentry/nextjs/cloudflare'
 import nextHandler from '../.open-next/worker.js'
 
 import { letGoWhilePaused, pausedAnswer, workerPhase } from '../src/lib/database/pause'
+import { isClockHeld } from '../src/lib/database/phase'
 import {
   dispatchAutomationMessages,
   dispatchAutomationPlan,
@@ -81,7 +82,7 @@ const handler = {
    * handover, which queues nothing (ADR-199). None stops the others; a minute in which any failed still fails.
    */
   async scheduled(_controller, env, ctx) {
-    if (workerPhase(env, tellOfPhase) === 'moving') return
+    if (isClockHeld(workerPhase(env, tellOfPhase))) return
     const app = await internalApp(env, ctx)
     await runEach({
       health: () => dispatchHealthPlan(app.fetch, env.ENGINE_HEALTH, app.origin, app.token),
@@ -96,7 +97,7 @@ const handler = {
    * checked or started, acknowledged, or left for the queue to retry.
    */
   async queue(batch, env, ctx) {
-    if (workerPhase(env, tellOfPhase) === 'moving') return letGoWhilePaused(batch.messages)
+    if (isClockHeld(workerPhase(env, tellOfPhase))) return letGoWhilePaused(batch.messages)
     const app = await internalApp(env, ctx)
     const { automation, rest: notAutomation } = splitAutomation(batch.messages)
     const { publishing, rest } = splitQueued(notAutomation)
