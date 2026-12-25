@@ -103,7 +103,8 @@ describe('a server with nothing under way', () => {
 
     expect(reports()).toHaveLength(2);
     expect(reports()).toEqual(expect.arrayContaining([drained(FIRST, 0, { p_seen: 7 }), drained(SECOND, 0, { p_org: OTHER_ORG })]));
-    expect(state.isIdle).toHaveBeenCalledWith({ baseUrl: 'https://1.example.com', apiKey: 'key-1' });
+    // a run that only waits is lost with the server, so it is work here
+    expect(state.isIdle).toHaveBeenCalledWith({ baseUrl: 'https://1.example.com', apiKey: 'key-1' }, { waitsAside: false });
     expect(state.troubles).toEqual([]);
   });
 

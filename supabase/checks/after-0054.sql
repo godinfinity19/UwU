@@ -9,7 +9,7 @@ with releases (rel) as (
 ), said (rel, name, att, kept, by_itself) as (
   select a.attrelid, a.attname, a.attnum, a.attnotnull, pg_get_expr(d.adbin, d.adrelid)
     from releases r
-    join pg_attribute a on a.attrelid = r.rel and a.attname in ('refusal', 'over_work', 'way_back')
+    join pg_attribute a on a.attrelid = r.rel and a.attname in ('refusal', 'over_work', 'way_back', 'unheard_since')
       and not a.attisdropped
     left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
 ), rules (name, says) as (
@@ -20,6 +20,7 @@ with releases (rel) as (
     from (values ('public.ops_release_report(text, bigint, text)', 'service_role'),
                  ('public.ops_release_refuse(text, bigint, text)', 'service_role'),
                  ('public.ops_release_put_off(uuid, bigint)', 'service_role'),
+                 ('public.ops_release_unheard(uuid, bigint, boolean)', 'service_role'),
                  ('public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text)', 'uwu_ops'),
                  ('public.ops_release_reserve(uuid, bigint)', 'uwu_ops')) d (signature, holder)
     join pg_proc p on p.oid = to_regprocedure(d.signature)
@@ -29,7 +30,7 @@ with releases (rel) as (
   select r.oid, r.rolname from pg_roles r where r.rolname in ('anon', 'authenticated', 'service_role', 'uwu_ops')
 )
 select
-  coalesce((select count(*) = 12 and bool_and(
+  coalesce((select count(*) = 16 and bool_and(
           has_column_privilege(r.oid, s.rel, s.att, 'SELECT') = (r.rolname = 'service_role')
           and not has_any_column_privilege(r.oid, s.rel, 'INSERT,UPDATE'))
       from roles r cross join said s), false)
@@ -41,6 +42,10 @@ select
   exists (select 1 from rules where name = 'ops_releases_ended_check' and says ~ '''customer_busy''')
     and exists (select 1 from said where name = 'over_work' and kept and by_itself = 'false')
     as "a release may be put off for work, and none is run over unasked",
+  exists (select 1 from doors where name = 'ops_release_unheard' and src ~ 'for no key update'
+      and src ~ 'when p_unheard then coalesce\(r\.unheard_since, clock_timestamp\(\)\) end'
+      and src ~ 'r\.generation = v_generation' and src ~ 'r\.ended is null' and src ~ 'r\.kept_at is not null')
+    as "an engine's silence is kept from its first moment to its end",
   coalesce((select count(*) = 3 and bool_and(src ~ 'for no key update'
           and (name = 'ops_release_put_off' or src ~ 'g\.ended_at is null')) from ends), false)
     as "a host being turned away is waited for, then not heard",
@@ -54,6 +59,6 @@ select
       and src ~ 'i\.kind = ''reinstall'' and i\.outcome = ''accepted''' and src ~ 'max\(n\.way_back\)'
       and src ~ 'n\.refusal = ''no_way_back''' and src ~ 'v_generation, v_healthy\)')
     as "a release goes back only to what its host still holds",
-  coalesce((select count(*) = 20 and bool_and(d.as_owner and has_function_privilege(r.oid, d.fn, 'execute') = (r.rolname = d.holder))
+  coalesce((select count(*) = 24 and bool_and(d.as_owner and has_function_privilege(r.oid, d.fn, 'execute') = (r.rolname = d.holder))
       from roles r cross join doors d), false)
     as "each door runs as its owner, for its own role alone";

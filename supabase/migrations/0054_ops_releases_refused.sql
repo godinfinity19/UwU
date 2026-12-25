@@ -12,7 +12,9 @@
 -- (`app/src/lib/ops/agent-door.ts`). When it never is, the release is put off, and nothing was run over:
 --   · `customer_busy` is a fifth word of `ended`, the product's own and no host's: `ops_release_put_off` writes it;
 --   · `over_work` is the operator's word, given as a release is issued (`ops_release_keep_over_work`), that this one is
---     offered whatever its customer is doing. No clock ever says it.
+--     offered whatever its customer is doing. No clock ever says it;
+--   · `unheard_since` is since when that customer's engine has said nothing to the product that asks it, which
+--     `ops_release_unheard` keeps: one answer missed is not the word that nothing runs, and a silence that lasts may be.
 -- And a release is told to go back to one its host still has, or to none, so that one that ended badly closes no road:
 --   · `ops_release_reserve` named the last healthy one of the present generation. A handover called off and a return that
 --     is over each issue the next generation over a disk nobody touched, and the first release after either had no way
@@ -26,7 +28,7 @@
 -- What 0053 asks of a release's end is that there is none yet (it is offered) or that it is `healthy` (it is gone back
 -- to, and a server that comes back stands on it), so one of the new two is none of these, and no other body changes.
 --
--- Expand only: three columns, a check made wider, a check, three functions, and two bodies replaced. Nothing calls them
+-- Expand only: four columns, a check made wider, a check, four functions, and two bodies replaced. Nothing calls them
 -- while `OPS_AGENT_DOOR` is unset and Rust Ops has no release key. It may run again, and a lock that is not free within
 -- five seconds ends it with nothing applied. So it is with the undo, which ends the same way while a release is kept as
 -- refused or put off: 0053 has no word for either.
@@ -34,9 +36,10 @@
 --   begin;
 --   set local lock_timeout = '5s';
 --   drop function public.ops_release_refuse(text, bigint, text), public.ops_release_put_off(uuid, bigint),
---     public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text);
+--     public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text),
+--     public.ops_release_unheard(uuid, bigint, boolean);
 --   alter table public.ops_releases drop constraint ops_releases_refused_why, drop column refusal, drop column over_work,
---     drop column way_back, drop constraint ops_releases_ended_check,
+--     drop column way_back, drop column unheard_since, drop constraint ops_releases_ended_check,
 --     add constraint ops_releases_ended_check check (ended in ('healthy', 'rolled_back', 'stuck'));
 --   comment on table public.ops_releases is
 --     'What each managed server is to run, one number a row: given, then the signed release kept under it, then how it ended '
@@ -130,6 +133,7 @@ set local lock_timeout = '5s';
 alter table public.ops_releases add column if not exists refusal text;
 alter table public.ops_releases add column if not exists over_work boolean not null default false;
 alter table public.ops_releases add column if not exists way_back bigint;
+alter table public.ops_releases add column if not exists unheard_since timestamptz;
 
 alter table public.ops_releases drop constraint if exists ops_releases_ended_check;
 alter table public.ops_releases add constraint ops_releases_ended_check
@@ -146,12 +150,15 @@ alter table public.ops_releases add constraint ops_releases_refused_why check (
 comment on table public.ops_releases is
   'What each managed server is to run, one number a row: given, then the signed release kept under it, then how it ended. '
   'Written only through ops_release_reserve, ops_release_keep and ops_release_keep_over_work by its issuer, and through '
-  'ops_release_report, ops_release_refuse and ops_release_put_off by the product.';
+  'ops_release_report, ops_release_refuse, ops_release_put_off and ops_release_unheard by the product.';
 comment on column public.ops_releases.ended is
   'How it ended, as the host that was in then said it, or customer_busy: the product put it off, since the work of the '
   'server''s customer never came to an end. Null until either.';
 comment on column public.ops_releases.over_work is
   'Whether its operator chose, as it was issued, that it is offered whatever work of the customer''s it stops.';
+comment on column public.ops_releases.unheard_since is
+  'Since when the engine of the server''s customer has said nothing, as the product asked it whether the release may be '
+  'offered. Null while it answers, and for a release it was never asked for.';
 comment on column public.ops_releases.way_back is
   'The number of the release it was told to go back to if it did not take, as its own was given. Null for none.';
 comment on column public.ops_releases.refusal is
@@ -283,6 +290,27 @@ begin
 end
 $$;
 
+-- Whether that customer's engine had anything to say of its work, asked while the release waits: the first silence is kept
+-- until it answers, so the product can tell one answer missed from an engine that is gone. It is kept of a release that
+-- is offered now, and of no other.
+create or replace function public.ops_release_unheard(p_server uuid, p_sequence bigint, p_unheard boolean) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_generation  bigint;
+begin
+  -- The allocation row first, as every door of the journal.
+  select a.generation into v_generation
+    from public.ops_allocations a where a.server_id = p_server for no key update;
+  update public.ops_releases r
+     set unheard_since = case when p_unheard then coalesce(r.unheard_since, clock_timestamp()) end
+   where r.server_id = p_server and r.sequence = p_sequence and r.generation = v_generation
+     and r.ended is null and r.kept_at is not null;
+end
+$$;
+
 -- ── its operator lets it run over the work ───────────────────────────────────────
 
 -- `ops_release_keep`, with the operator's word beside what was signed. The answers are its own.
@@ -355,10 +383,14 @@ $$;
 
 revoke execute on function
   public.ops_release_put_off(uuid, bigint),
+  public.ops_release_unheard(uuid, bigint, boolean),
   public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text),
   public.ops_release_reserve(uuid, bigint)
 from public, anon, authenticated, service_role, uwu_ops;
-grant execute on function public.ops_release_put_off(uuid, bigint) to service_role;
+grant execute on function
+  public.ops_release_put_off(uuid, bigint),
+  public.ops_release_unheard(uuid, bigint, boolean)
+to service_role;
 grant execute on function
   public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text),
   public.ops_release_reserve(uuid, bigint)

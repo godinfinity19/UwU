@@ -265,6 +265,19 @@ describe('isIdle', () => {
     expect(!res.ok && res.error.kind).toBe('rejected')
   })
 
+  it('leaves aside a run that only waits when it is told to, and no other: n8n keeps that one through a restart', async () => {
+    holding(['waiting'])
+    expect(await engine.isIdle(creds, { waitsAside: true })).toEqual({ ok: true, value: true })
+    expect(calls.map((c) => statusAsked(c.url))).not.toContain('waiting')
+    for (const held of ['new', 'running']) {
+      holding([held])
+      expect({ held, idle: await engine.isIdle(creds, { waitsAside: true }) }).toEqual({ held, idle: { ok: true, value: false } })
+    }
+    // a run that was queued as the first question came is running as the second does
+    holding(['running', 'running'])
+    expect(await engine.isIdle(creds, { waitsAside: true })).toEqual({ ok: true, value: false })
+  })
+
   it('asks no second question of an engine whose answer never came: each would wait as long again', async () => {
     respond(() => new Response(new ReadableStream({ pull: (body) => body.error(new Error('cut off')) })))
     const res = await engine.isIdle(creds)

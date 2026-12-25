@@ -90,7 +90,7 @@ async function drain(server: Draining, nowMs: number): Promise<Outcome> {
   if (drainingFor < CLIP_READ_MS && connectionId && (await isClipBeingRead(server.org_id, connectionId))) return 'working';
 
   // an engine that cannot be asked, or does not answer, has not said that it is quiet
-  const quiet = (await askWhetherIdle(server, await engineOf(server, connectionId))) === 'idle';
+  const quiet = (await askWhetherIdle(server, await engineOf(server, connectionId), { waitsAside: false })) === 'idle';
   if (!quiet && drainingFor < DRAIN_LIMIT_MS) return 'working';
 
   // what a run or a change did, it did on this server alone, and the engine has said that it is over

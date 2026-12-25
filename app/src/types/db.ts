@@ -475,6 +475,8 @@ export type OpsReleaseRow = {
   way_back: number | null
   /** its operator's word, given as it was issued, that it is offered whatever work of the customer's it stops */
   over_work: boolean
+  /** since when the server's engine has not answered while this release waits; none once it did */
+  unheard_since: string | null
   /** in its host's word, or `customer_busy` for one the product put off */
   ended: 'healthy' | 'rolled_back' | 'stuck' | 'refused' | 'customer_busy' | null
   /** why its host would not begin it, of one that ended `refused` */
@@ -726,6 +728,11 @@ export type Database = {
       ops_release_put_off: {
         Args: { p_server: string; p_sequence: number }
         Returns: Exclude<OpsReleaseReportVerdict, 'refused'>
+      }
+      /** whether the server's engine answered as a release waited: the first silence is kept until it does — see 0054 */
+      ops_release_unheard: {
+        Args: { p_server: string; p_sequence: number; p_unheard: boolean }
+        Returns: undefined
       }
       /** one product installed under a grant, while the installs are at the version it was decided from — see 0052 */
       product_install: {

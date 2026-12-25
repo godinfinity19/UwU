@@ -1429,12 +1429,13 @@ describe('the owner’s check after 0054, a release its host never began (W-321)
   const CLOSED = '0054 its words, written by nobody and read by the server'
   const WHY = 'a release may end refused, and never without why'
   const BUSY = 'a release may be put off for work, and none is run over unasked'
+  const SILENCE = "an engine's silence is kept from its first moment to its end"
   const IN = 'a host being turned away is waited for, then not heard'
   const GIVEN = 'a host is heard of what it was given, whatever moved since'
   const FIRST = 'the first word on how a release ended stands'
   const BACK = 'a release goes back only to what its host still holds'
   const DOORS = 'each door runs as its owner, for its own role alone'
-  const applied = { [CLOSED]: true, [WHY]: true, [BUSY]: true, [IN]: true, [GIVEN]: true, [FIRST]: true, [BACK]: true, [DOORS]: true }
+  const applied = { [CLOSED]: true, [WHY]: true, [BUSY]: true, [SILENCE]: true, [IN]: true, [GIVEN]: true, [FIRST]: true, [BACK]: true, [DOORS]: true }
   const missing = (...columns: string[]) => ({ ...applied, ...Object.fromEntries(columns.map((column) => [column, false])) })
   // From the start of a line: the undo in 0054's header holds 0053's bodies of two of them as well.
   const bodyOf = (name: string, migration: string): string =>
@@ -1468,6 +1469,11 @@ describe('the owner’s check after 0054, a release its host never began (W-321)
     [ruled('ops_releases_refused_why', `case when ended = 'refused' then coalesce(refusal in ('unsigned', 'unexplained_journal'), false) else refusal is null end`), [WHY]],
     ['alter table public.ops_releases alter column over_work set default true', [BUSY]],
     ['alter table public.ops_releases alter column over_work drop not null', [BUSY]],
+    [without('ops_release_unheard', 'coalesce(r.unheard_since, clock_timestamp())', 'clock_timestamp()'), [SILENCE]],
+    [without('ops_release_unheard', 'for no key update'), [SILENCE]],
+    [without('ops_release_unheard', ' and r.generation = v_generation'), [SILENCE]],
+    [without('ops_release_unheard', 'r.ended is null and '), [SILENCE]],
+    [without('ops_release_unheard', ' and r.kept_at is not null'), [SILENCE]],
     [without('ops_release_refuse', 'for no key update'), [IN]],
     [without('ops_release_refuse', ' and g.ended_at is null'), [IN]],
     [without('ops_release_put_off', 'for no key update'), [IN]],
@@ -1489,13 +1495,16 @@ describe('the owner’s check after 0054, a release its host never began (W-321)
     [bodyOf('ops_release_reserve', '0053_ops_releases.sql'), [BACK]],
     [bodyOf('ops_release_report', '0053_ops_releases.sql'), [GIVEN]],
     ['grant update (way_back) on public.ops_releases to uwu_ops', [CLOSED]],
+    ['grant update (unheard_since) on public.ops_releases to service_role', [CLOSED]],
     ['alter function public.ops_release_reserve(uuid, bigint) security invoker', [DOORS]],
     ['alter function public.ops_release_refuse(text, bigint, text) security invoker', [DOORS]],
     ['alter function public.ops_release_report(text, bigint, text) security invoker', [DOORS]],
     ['alter function public.ops_release_put_off(uuid, bigint) reset search_path', [DOORS]],
+    ['alter function public.ops_release_unheard(uuid, bigint, boolean) security invoker', [DOORS]],
     ['alter function public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text) security invoker', [DOORS]],
     ['grant execute on function public.ops_release_refuse(text, bigint, text) to uwu_ops', [DOORS]],
     ['grant execute on function public.ops_release_put_off(uuid, bigint) to authenticated', [DOORS]],
+    ['grant execute on function public.ops_release_unheard(uuid, bigint, boolean) to uwu_ops', [DOORS]],
     ['grant execute on function public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text) to service_role', [DOORS]],
     ['revoke execute on function public.ops_release_refuse(text, bigint, text) from service_role', [DOORS]],
     ['revoke execute on function public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text) from uwu_ops', [DOORS]],

@@ -564,10 +564,10 @@ done
 sleep 0.4
 asked=$("${P[@]}" -c "$S set statement_timeout = '7s'; select count(*) from public.ops_release_newest('$(key 26)')" 2>&1 || true)
 wait "${tried[@]}" || true
-doors="'ops_release_refuse', 'ops_release_put_off', 'ops_release_keep_over_work'"
+doors="'ops_release_refuse', 'ops_release_put_off', 'ops_release_unheard', 'ops_release_keep_over_work'"
 expect "Z 0054 and its undo while a transaction holds their table" \
   "$(cat "$WORK"/z.*.sql | grep -c 55P03) gave up, $("${P[@]}" -c "select count(*) from pg_proc where proname in ($doors)") doors stand, $asked offered" \
-  "2 gave up, 3 doors stand, 0 offered"
+  "2 gave up, 4 doors stand, 0 offered"
 wait
 
 exit "$failed"
