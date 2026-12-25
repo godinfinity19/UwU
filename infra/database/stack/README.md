@@ -25,7 +25,8 @@ containers and volumes); a second stack on one machine also needs `UWU_NETWORKS`
 
 ## The doors
 
-- `gateway:8000` on the network `uwu_data`: for the API beside it. Each service's own key, no more.
+- `gateway:8000` on the network `uwu_data`, and on no other: for the API beside it. Each service's own key, no more. The mail
+  templates on `gateway:8002` are on that network alone too.
 - `uwu-data-gateway:8001` on `uwu_door`: for whatever carries a public name. `403 closed` without the header
   `x-uwu-door: <DOOR_KEY>`, and then each service's own key on top.
 - The database's socket in `SOCKET_FOLDER`: for Rust Ops on the same machine, as `uwu_ops` with its password.
