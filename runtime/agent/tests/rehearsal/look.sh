@@ -344,6 +344,10 @@ if [ $# = 0 ]; then
   elif is_gone; then set -- outlives_the_agent
   else set -- first_boot still_runs; fi
 fi
+# Before any of them is looked at: a name typed wrong would be passed over, and said to hold.
+for part in "$@"; do
+  declare -F "$part" >/dev/null || { echo "look.sh has no part named $part" >&2; exit 2; }
+done
 for part in "$@"; do "$part"; done
 [ "$missing" = 0 ] && echo "all of it holds: $*"
 exit "$missing"
