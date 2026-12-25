@@ -11,7 +11,7 @@ use std::fmt;
 use ed25519_dalek::{Signer, SigningKey};
 
 #[cfg(feature = "client")]
-pub use client::{DoorClient, Reply};
+pub use client::{agent, DoorClient, Reply};
 pub use endpoint::{BadEndpoint, Endpoint};
 
 const BASE64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
