@@ -99,21 +99,30 @@ export function endGrant(orgId: string, grant: PortabilityGrantRow, nowMs: numbe
   return change(orgId, grant, { grant_ends_at: iso(nowMs) });
 }
 
+/** How many times a change is written over a row that keeps changing, before it is given up. */
+const KEEP_ATTEMPTS = 3;
+
 /**
  * Written only over the refresh token it came from, so what Google said of an old consent never touches a newer one.
- * The grant as it now is; null when a newer one stands.
+ * The key rotation seals that same token again without changing it, so a write that matched nothing reads the row and
+ * goes over the new envelope. The grant as it now is; null when a newer one stands, or when it could not be written.
  */
 async function change(orgId: string, grant: PortabilityGrantRow, values: Partial<PortabilityGrantRow>): Promise<PortabilityGrantRow | null | Failure> {
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin
-    .from('portability_grants')
-    .update(values)
-    .eq('org_id', orgId)
-    .eq('id', grant.id)
-    .eq('refresh_ciphertext', grant.refresh_ciphertext)
-    .select('*')
-    .maybeSingle();
-  return error ? saveFailed(error) : data;
+  const from = grant.refresh_ciphertext;
+  let held = from;
+  for (let attempt = 1; attempt <= KEEP_ATTEMPTS; attempt += 1) {
+    const { data, error } = await admin.from('portability_grants').update(values).eq('org_id', orgId).eq('id', grant.id).eq('refresh_ciphertext', held).select('*').maybeSingle();
+    if (error) return saveFailed(error);
+    if (data) return data;
+    const now = await admin.from('portability_grants').select('refresh_ciphertext').eq('org_id', orgId).eq('id', grant.id).maybeSingle();
+    if (now.error) return readFailed(OF, 'portability_grants', now.error);
+    // the grant left, or a newer consent stands: nothing said of the old one is to be written
+    if (!now.data || decryptSecret(now.data.refresh_ciphertext) !== decryptSecret(from)) return null;
+    held = now.data.refresh_ciphertext;
+  }
+  console.warn('[portability] what Google said of a grant could not be kept: its row kept changing');
+  return null;
 }
 
 /** A channel's grant removed with the record of its exports, and the token to revoke it at Google with. */

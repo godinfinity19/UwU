@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { encryptSecret } from '@/lib/crypto/encryption';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
 import type { PortabilityExportRow, PortabilityGrantRow } from '@/types/db';
 
@@ -22,6 +23,8 @@ const ADDRESSES = ['https://storage.googleapis.com/a?sig=1', 'https://storage.go
 const TOKENS = { accessToken: 'access-1', accessExpiresAt: '2026-12-01T13:00:00.000Z', refreshToken: 'refresh-1', refreshExpiresAt: '2027-05-30T12:00:00.000Z' };
 
 const state: { db: FakeDatabase } = { db: fakeDatabase() };
+/** the grant's refresh token as it stands in its row, sealed once for each test */
+let sealedRefresh = '';
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 
 const door = await import('./index');
@@ -36,7 +39,7 @@ const grantRow = (values: Partial<PortabilityGrantRow> = {}): PortabilityGrantRo
   granted_by: PERSON,
   token_ciphertext: 'sealed-access',
   token_expires_at: NOW_ISO,
-  refresh_ciphertext: 'sealed-refresh',
+  refresh_ciphertext: sealedRefresh,
   grant_ends_at: '2027-05-30T12:00:00.000Z',
   created_at: NOW_ISO,
   updated_at: 'version-1',
@@ -68,10 +71,19 @@ function movedMeanwhile(table: 'portability_grants' | 'portability_exports', val
   state.db.beforeWrite = () => Object.assign(state.db.tables[table]?.[0] ?? {}, values);
 }
 
+/** The key rotation seals the same refresh token again, once, between a read and its write. */
+function resealedOnce(): void {
+  state.db.beforeWrite = () => {
+    state.db.beforeWrite = undefined;
+    Object.assign(state.db.tables.portability_grants?.[0] ?? {}, { refresh_ciphertext: encryptSecret('refresh-1') });
+  };
+}
+
 beforeEach(() => {
   vi.unstubAllEnvs();
   vi.stubEnv('TOKEN_ENCRYPTION_KEY', Buffer.from(new Uint8Array(32).fill(7)).toString('base64'));
   state.db = fakeDatabase();
+  sealedRefresh = encryptSecret('refresh-1');
 });
 
 describe('a grant', () => {
@@ -94,7 +106,7 @@ describe('a grant', () => {
   it('takes a renewed token, and a later end when the person prolonged it', async () => {
     state.db.tables.portability_grants = [grantRow()];
     const renewed = await door.keepRenewedToken(ORG, grantRow(), { accessToken: 'access-2', accessExpiresAt: '2026-12-01T14:00:00.000Z', refreshToken: null, refreshExpiresAt: '2027-08-01T00:00:00.000Z' });
-    expect(renewed).toMatchObject({ token_expires_at: '2026-12-01T14:00:00.000Z', refresh_ciphertext: 'sealed-refresh', grant_ends_at: '2027-08-01T00:00:00.000Z' });
+    expect(renewed).toMatchObject({ token_expires_at: '2026-12-01T14:00:00.000Z', refresh_ciphertext: sealedRefresh, grant_ends_at: '2027-08-01T00:00:00.000Z' });
     expect(JSON.stringify(grants())).not.toContain('access-2');
   });
 
@@ -126,10 +138,37 @@ describe('a grant', () => {
     const renewal = { accessToken: 'access-2', accessExpiresAt: '2026-12-01T14:00:00.000Z', refreshToken: null, refreshExpiresAt: null };
     for (const write of [() => door.keepRenewedToken(ORG, grantRow(), renewal), () => door.endGrant(ORG, grantRow(), NOW)]) {
       state.db.tables.portability_grants = [grantRow()];
-      movedMeanwhile('portability_grants', { refresh_ciphertext: 'sealed-newer' });
+      const newer = encryptSecret('refresh-9');
+      movedMeanwhile('portability_grants', { refresh_ciphertext: newer });
       expect(await write()).toBeNull();
-      expect(grants()[0]).toMatchObject({ refresh_ciphertext: 'sealed-newer', token_ciphertext: 'sealed-access', grant_ends_at: '2027-05-30T12:00:00.000Z' });
+      expect(grants()[0]).toMatchObject({ refresh_ciphertext: newer, token_ciphertext: 'sealed-access', grant_ends_at: '2027-05-30T12:00:00.000Z' });
     }
+  });
+
+  it('keeps a renewal, and an end, over a consent the key rotation sealed again meanwhile', async () => {
+    const renewal = { accessToken: 'access-2', accessExpiresAt: '2026-12-01T14:00:00.000Z', refreshToken: 'refresh-2', refreshExpiresAt: null };
+    state.db.tables.portability_grants = [grantRow()];
+    resealedOnce();
+    const renewed = await door.keepRenewedToken(ORG, grantRow(), renewal);
+    expect(door.grantTokens(renewed as PortabilityGrantRow)).toMatchObject({ accessToken: 'access-2', refreshToken: 'refresh-2' });
+
+    state.db.tables.portability_grants = [grantRow()];
+    resealedOnce();
+    expect(await door.endGrant(ORG, grantRow(), NOW)).toMatchObject({ grant_ends_at: NOW_ISO });
+  });
+
+  it('gives a renewal up after three writes over a row that keeps changing, and says so in the log', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let turns = 0;
+    state.db.tables.portability_grants = [grantRow()];
+    state.db.beforeWrite = () => {
+      turns += 1;
+      Object.assign(grants()[0] ?? {}, { refresh_ciphertext: encryptSecret('refresh-1') });
+    };
+    expect(await door.keepRenewedToken(ORG, grantRow(), { accessToken: 'access-2', accessExpiresAt: '2026-12-01T14:00:00.000Z', refreshToken: null, refreshExpiresAt: null })).toBeNull();
+    expect(turns).toBe(3);
+    expect(warned).toHaveBeenCalledWith(expect.stringContaining('could not be kept'));
+    warned.mockRestore();
   });
 
   it('is removed for its own organization only, handing back the token it is revoked with', async () => {
