@@ -52,7 +52,16 @@ export function TeamClient({
   const owners = members.filter((m) => m.role === 'owner');
   const invitable = MEMBER_ROLES.filter((r) => canInviteAs(myRole, r));
 
-  const run = (fn: () => Promise<ActionResult>) => start(async () => setResult(await fn()));
+  /** Runs one change and says how it went; the answer is what an undo button waits for. */
+  const attempt = (fn: () => Promise<ActionResult>) =>
+    new Promise<boolean>((done) =>
+      start(async () => {
+        const answer = await fn();
+        setResult(answer);
+        done(answer.ok);
+      }),
+    );
+  const run = (fn: () => Promise<ActionResult>) => void attempt(fn);
 
   return (
     <>
@@ -135,7 +144,7 @@ export function TeamClient({
                         tone="danger"
                         context={name}
                         disabled={pending}
-                        onCommit={() => run(() => removeMember(m.userId))}
+                        onCommit={() => attempt(() => removeMember(m.userId))}
                       />
                     ) : null}
                   </div>
@@ -194,7 +203,7 @@ export function TeamClient({
                           tone="danger"
                           context={i.email}
                           disabled={pending}
-                          onCommit={() => run(() => revokeInvite(i.id))}
+                          onCommit={() => attempt(() => revokeInvite(i.id))}
                         />
                       </>
                     ) : (

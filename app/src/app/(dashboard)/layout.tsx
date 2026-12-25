@@ -52,7 +52,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const active = await getActiveOrg(supabase)
   const cache = await statusCache()
   const kept = cache ? { role: active.role, cache } : undefined
-  const { data, dropped, degraded, failed, loadedAt, isShedding } = await loadWorkspace(supabase, active.orgId, kept)
+  const { data, dropped, degraded, failed, installsUnread, loadedAt, isShedding } = await loadWorkspace(supabase, active.orgId, kept)
   const locale = await readLocale()
 
   return (
@@ -61,6 +61,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       data={data}
       dropped={dropped}
       incomplete={degraded.length > 0 || failed.length > 0}
+      installsUnread={installsUnread}
       loadedAt={loadedAt}
       isShedding={isShedding}
       userName={displayName}

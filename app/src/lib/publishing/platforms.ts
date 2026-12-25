@@ -77,15 +77,30 @@ export function shownAccountName(account: { readonly platform: string; readonly 
   return KNOWN_BY_HANDLE.has(account.platform) && account.handle ? `@${account.handle}` : account.name;
 }
 
-/** How a platform stands for an organisation: its accounts all connected, one of them needing a new sign-in, or none. */
-export type PlatformStanding = 'connected' | 'attention' | 'none';
+/** How one account stands: usable, waiting for a new sign-in, or unlinked from its Page. */
+export type AccountStanding = 'connected' | 'attention' | 'unlinked';
 
-/** How a platform stands, from the organisation's accounts on it, and how many there are. */
+type StandingAccount = { readonly status: 'connected' | 'error'; readonly unlinked: boolean };
+
+export function accountStanding(account: StandingAccount): AccountStanding {
+  if (account.status === 'connected') return 'connected';
+  return account.unlinked ? 'unlinked' : 'attention';
+}
+
+/** How a platform stands for an organisation: as its accounts do, or with none. */
+export type PlatformStanding = AccountStanding | 'none';
+
+/**
+ * How a platform stands, from the organisation's accounts on it, and how many there are. A sign-in to renew is told
+ * first; an unlinked account is told only while no other account there works, since it is kept for as long as the
+ * person keeps it.
+ */
 export function standingOf(
-  accounts: readonly { readonly platform: string; readonly status: 'connected' | 'error' }[],
+  accounts: readonly (StandingAccount & { readonly platform: string })[],
   id: SocialPlatformId,
 ): { readonly standing: PlatformStanding; readonly count: number } {
   const mine = accounts.filter((account) => account.platform === id);
-  if (mine.length === 0) return { standing: 'none', count: 0 };
-  return { standing: mine.some((account) => account.status === 'error') ? 'attention' : 'connected', count: mine.length };
+  const standings = new Set(mine.map(accountStanding));
+  const standing = (['attention', 'connected', 'unlinked'] as const).find((each) => standings.has(each)) ?? 'none';
+  return { standing, count: mine.length };
 }

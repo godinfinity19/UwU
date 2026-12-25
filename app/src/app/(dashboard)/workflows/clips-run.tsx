@@ -282,10 +282,11 @@ function ClipCard({
   const mine = state?.publications.filter((publication) => publication.clipNumber === clip.n) ?? [];
   // the clip's draft, as the pipeline prepared it (ADR-143); a stories run's stories are published from their own window
   const draft = story ? null : (state?.drafts.find((candidate) => candidate.clip === clip.n) ?? null);
-  const setAside = async (draftId: string): Promise<void> => {
+  const setAside = async (draftId: string): Promise<boolean> => {
     const res = await sending.setAside(draftId);
     if (!res.ok) toast('bad', t(res.key, res.params));
     await publishing.reload();
+    return res.ok;
   };
   const cover = useObjectUrl(covers.shared.mode === 'auto' || story ? null : covers.shared.image);
   const which = t(story ? 'clips.story.which' : 'clips.clip.which', { n: clip.n });
@@ -382,7 +383,7 @@ function ClipCard({
         ) : null}
 
         <ClipWent n={clip.n} publishing={publishing} />
-        {draft && mayPost ? <DraftNote draft={draft} context={which} onSetAside={() => void setAside(draft.id)} /> : null}
+        {draft && mayPost ? <DraftNote draft={draft} context={which} onSetAside={() => setAside(draft.id)} /> : null}
 
         <div className="mt-auto flex items-center gap-1.5">
           {mayPost && accounts.length > 0 ? (

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
+import { fail, isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
 import type { MessageKey } from '@/lib/messages';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { oneLine } from '@/lib/text';
@@ -78,9 +78,24 @@ export type ClaimInput = {
   readonly status?: 'uploading' | 'scheduled';
 };
 
+/** What the one who lost a claim is told: what the row is now, or that it left with its account. */
+async function takenByAnother(input: ClaimInput): Promise<Claim | Failure> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('publications')
+    .select('status')
+    .eq('org_id', input.orgId)
+    .eq('account_id', input.accountId)
+    .eq('run_id', input.runId)
+    .eq('clip_number', input.clipNumber)
+    .maybeSingle();
+  if (error) return readFailed('publishing', 'publications', error);
+  return data ? { kind: 'already', status: data.status } : fail('err.notFound');
+}
+
 /**
  * A clip claimed for one account: a new row, or one that failed or was called off taken over; the one already on
- * its way, waiting for its time or up is left as it is.
+ * its way, waiting for its time or up is left as it is. Of any number who ask at one moment, one is told `claimed`.
  */
 export async function claimPublication(input: ClaimInput): Promise<Claim | Failure> {
   const admin = createSupabaseAdminClient();
@@ -109,8 +124,16 @@ export async function claimPublication(input: ClaimInput): Promise<Claim | Failu
   };
   if (existing) {
     if (!RECLAIMABLE.includes(existing.status)) return { kind: 'already', status: existing.status };
-    const { error } = await admin.from('publications').update(fresh).eq('org_id', input.orgId).eq('id', existing.id).eq('status', existing.status);
-    return error ? saveFailed(error) : { kind: 'claimed', id: existing.id };
+    const { data: taken, error } = await admin
+      .from('publications')
+      .update(fresh)
+      .eq('org_id', input.orgId)
+      .eq('id', existing.id)
+      .eq('status', existing.status)
+      .select('id');
+    if (error) return saveFailed(error);
+    // PostgREST reports no error for an update that matched nothing: only the row handed back says this call won
+    return (taken ?? []).length > 0 ? { kind: 'claimed', id: existing.id } : takenByAnother(input);
   }
 
   const id = crypto.randomUUID();
@@ -122,8 +145,8 @@ export async function claimPublication(input: ClaimInput): Promise<Claim | Failu
     clip_number: input.clipNumber,
     ...fresh,
   });
-  // a second click that raced the first lost to the unique key: the first one is on its way
-  if (error?.code === '23505') return { kind: 'already', status: 'uploading' };
+  // a second click that raced the first lost to the unique key
+  if (error?.code === '23505') return takenByAnother(input);
   return error ? saveFailed(error) : { kind: 'claimed', id };
 }
 

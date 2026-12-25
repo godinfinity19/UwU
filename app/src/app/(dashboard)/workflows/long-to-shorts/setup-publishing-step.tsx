@@ -111,7 +111,7 @@ function PlatformRow({
                     />
                     <span className="min-w-0">
                       <bdi className="break-words">{shownAccountName(account)}</bdi>
-                      {account.status === 'connected' ? null : <span className="block text-xs text-critical-ink">{t('pubstate.needsSignIn')}</span>}
+                      {account.status === 'connected' ? null : <span className="block text-xs text-critical-ink">{t(account.unlinked ? 'pubstate.unlinked' : 'pubstate.needsSignIn')}</span>}
                     </span>
                   </label>
                 </li>

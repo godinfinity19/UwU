@@ -128,9 +128,9 @@ export function SettingsTab({ connections }: { connections: readonly EngineConne
  * One engine the workflow runs on: its logo and name (and the engine's own name under one the person gave it), how
  * the workflow stands there, the control that sets it up, and its steps as the engine holds them.
  */
-function WhereRow({ connection, onSteps }: { connection: EngineConnection; onSteps: ReturnType<typeof useWorkflowViewer>['open'] }) {
+export function WhereRow({ connection, onSteps }: { connection: EngineConnection; onSteps: ReturnType<typeof useWorkflowViewer>['open'] }) {
   const t = useT();
-  const { view } = useWorkspace();
+  const { view, installsUnread } = useWorkspace();
   const install = clipsInstallOf(view.data.installs, connection.id);
   const engineName = ENGINE_REGISTRY[connection.engine].name;
   const label = connection.label || engineName;
@@ -149,7 +149,7 @@ function WhereRow({ connection, onSteps }: { connection: EngineConnection; onSte
         </p>
         {label !== engineName ? <p className="text-xs text-ink-600">{engineName}</p> : null}
       </div>
-      <StatusPill tone={ready ? 'ok' : 'muted'}>{ready ? t('clips.module.ready') : t('clips.module.notSetUp')}</StatusPill>
+      {installsUnread ? null : <StatusPill tone={ready ? 'ok' : 'muted'}>{ready ? t('clips.module.ready') : t('clips.module.notSetUp')}</StatusPill>}
       {ready && workflowId ? (
         <Button size="sm" variant="paper" icon="eye" onClick={() => onSteps(connection, { id: workflowId, name })}>
           {t('wf.view.open')}

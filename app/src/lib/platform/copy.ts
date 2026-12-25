@@ -41,6 +41,8 @@ export type PlatformCopy = {
   rotate: ToolCopy & {
     crashed: string
     partial: string
+    moved: string
+    passedOver: string
     nothing: string
     done: string
     donePrevious: string
@@ -121,6 +123,8 @@ const en: PlatformCopy = {
     working: 'Re-sealing…',
     crashed: 'It stopped before it finished. Values already re-sealed are fine and the rest are untouched. Run it again to finish.',
     partial: 'Re-sealed {rewritten}. {failed} could not be opened and were left as they were, most likely because the previous key is not set. Set it and run this again.',
+    moved: '{moved} changed every time they were written and were left as they were. Run this again, and keep the previous key until nothing is left over.',
+    passedOver: 'Passed over, sealed to the new server and not to this key: {count}.',
     nothing: 'Nothing to re-seal: all {current} values already use key “{key}”.',
     done: 'Re-sealed {rewritten} of {scanned} values with key “{key}”.',
     donePrevious: 'Re-sealed {rewritten} of {scanned} values with key “{key}”. Remove the previous key now: until you do, it still opens everything.',
@@ -259,6 +263,8 @@ const ar: PlatformCopy = {
     working: 'جارٍ إعادة الختم…',
     crashed: 'توقّف قبل أن يكتمل. القيم التي أُعيد ختمها سليمة والباقي لم يُمَس. شغّله مرة أخرى ليكتمل.',
     partial: 'القيم المُعاد ختمها: {rewritten}. وتعذّر فتح {failed} فتُركت كما هي، والأرجح أن المفتاح السابق غير مضبوط. اضبطه وشغّل هذا مرة أخرى.',
+    moved: 'قيم تغيّرت عند كل محاولة كتابة فتُركت كما هي، وعددها {moved}. شغّل هذا مرة أخرى، ولا تحذف المفتاح السابق حتى لا يبقى شيء.',
+    passedOver: 'صفوف مختومة للخادم الجديد لا بهذا المفتاح، فتُركت كما هي، وعددها {count}.',
     nothing: 'لا شيء لإعادة ختمه: كل القيم ({current}) تستخدم المفتاح «{key}» أصلًا.',
     done: 'القيم المُعاد ختمها بالمفتاح «{key}»: {rewritten} من {scanned}.',
     donePrevious: 'القيم المُعاد ختمها بالمفتاح «{key}»: {rewritten} من {scanned}. احذف المفتاح السابق الآن، فحتى تحذفه يظل يفتح كل شيء.',

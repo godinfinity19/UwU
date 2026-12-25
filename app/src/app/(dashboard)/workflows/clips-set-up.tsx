@@ -99,6 +99,9 @@ export function SetUpControl({ again = false, onSetUp }: { again?: boolean; onSe
 /** Not set up, or set up and since changed: what the server would say, and the one control that sets it up. */
 export function ClipsSetUp({ again, onSetUp }: { again: boolean; onSetUp: () => void }) {
   const t = useT();
+  const { installsUnread } = useWorkspace();
+  // it may well be set up already: nothing to offer until that is read
+  if (installsUnread) return <p className="text-body text-ink-600">{t('state.incomplete.title')}</p>;
   return (
     <div className="flex flex-col items-start gap-2">
       {/* an install that is no longer active says what the server says when it is asked to make clips through one */}

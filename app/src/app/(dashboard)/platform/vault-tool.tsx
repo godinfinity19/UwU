@@ -73,7 +73,11 @@ export function VaultTool({ words, functions, initial = {} }: { words: VaultWord
                   consumer={one}
                   org={standing.org}
                   onGrant={async (form) => take(await grant(null, form))}
-                  onRevoke={async (kind, id) => take(await revokeVaultAction({ org: standing.org, kind, id }))}
+                  onRevoke={async (kind, id) => {
+                    const revoked = await revokeVaultAction({ org: standing.org, kind, id })
+                    take(revoked)
+                    return revoked.answer?.ok
+                  }}
                 />
               ))}
             </ul>

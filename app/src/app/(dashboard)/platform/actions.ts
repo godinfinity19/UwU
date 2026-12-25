@@ -46,12 +46,13 @@ export async function rotateEncryptionKeyAction(_prev: PlatformState, _formData:
 
 /** What the administrator who pressed the button needs to hear, and do next. */
 function rotationAnswer(copy: PlatformCopy, report: RotationReport): PlatformAnswer {
-  if (report.failures.length > 0) {
-    console.warn('[rotate] failures:', report.failures)
-    const tables = [...new Set(report.failures.map((failure) => failure.table))].join(', ')
-    reportServerTrouble('keys.rotation', `[rotate] ${report.failures.length} could not be sealed again, in ${tables}`, 'error', { why: 'partial' })
-    return { ok: false, text: say(copy.rotate.partial, { rewritten: report.rewritten, failed: report.failures.length }) }
-  }
+  const answer = sealingAnswer(copy, report)
+  if (report.passedOver === 0) return answer
+  return { ...answer, text: `${answer.text} ${say(copy.rotate.passedOver, { count: report.passedOver })}` }
+}
+
+function sealingAnswer(copy: PlatformCopy, report: RotationReport): PlatformAnswer {
+  if (report.failures.length > 0 || report.unsettled > 0) return leftOver(copy, report)
   if (report.rewritten === 0) {
     return { ok: true, text: say(copy.rotate.nothing, { current: report.alreadyCurrent, key: report.activeKeyId }) }
   }
@@ -60,6 +61,22 @@ function rotationAnswer(copy: PlatformCopy, report: RotationReport): PlatformAns
      to leave. */
   const params = { rewritten: report.rewritten, scanned: report.scanned, key: report.activeKeyId }
   return { ok: true, text: say(report.previousKeyConfigured ? copy.rotate.donePrevious : copy.rotate.done, params) }
+}
+
+/** A pass that left something on the old key: what, told to the tracker and to the administrator. */
+function leftOver(copy: PlatformCopy, report: RotationReport): PlatformAnswer {
+  const said: string[] = []
+  if (report.failures.length > 0) {
+    console.warn('[rotate] failures:', report.failures)
+    const tables = [...new Set(report.failures.map((failure) => failure.table))].join(', ')
+    reportServerTrouble('keys.rotation', `[rotate] ${report.failures.length} could not be sealed again, in ${tables}`, 'error', { why: 'partial' })
+    said.push(say(copy.rotate.partial, { rewritten: report.rewritten, failed: report.failures.length }))
+  }
+  if (report.unsettled > 0) {
+    reportServerTrouble('keys.rotation', `[rotate] ${report.unsettled} kept changing and were not sealed again`, 'warning', { why: 'moving' })
+    said.push(say(copy.rotate.moved, { moved: report.unsettled }))
+  }
+  return { ok: false, text: said.join(' ') }
 }
 
 /**

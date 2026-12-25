@@ -134,7 +134,7 @@ const INSTAGRAM_ACCOUNT = FIXTURE_INSTAGRAM_ACCOUNT;
  */
 const PUBLISHING: RunPublishing = {
   accounts: [
-    { id: PAGE_ACCOUNT, platform: 'facebook', name: 'Corner Shop', handle: null, parentId: null, status: 'connected', connectedAt: '2026-11-13T09:00:00.000Z', picture: null, link: null },
+    { id: PAGE_ACCOUNT, platform: 'facebook', name: 'Corner Shop', handle: null, parentId: null, status: 'connected', connectedAt: '2026-11-13T09:00:00.000Z', picture: null, link: null, unlinked: false },
     {
       id: INSTAGRAM_ACCOUNT,
       platform: 'instagram',
@@ -145,6 +145,7 @@ const PUBLISHING: RunPublishing = {
       connectedAt: '2026-11-13T09:00:00.000Z',
       picture: null,
       link: null,
+      unlinked: false,
     },
     {
       id: FIXTURE_YOUTUBE_ACCOUNT,
@@ -156,6 +157,7 @@ const PUBLISHING: RunPublishing = {
       connectedAt: '2026-11-18T09:00:00.000Z',
       picture: null,
       link: null,
+      unlinked: false,
     },
     {
       id: FIXTURE_TIKTOK_ACCOUNT,
@@ -167,6 +169,7 @@ const PUBLISHING: RunPublishing = {
       connectedAt: '2026-11-18T09:00:00.000Z',
       picture: null,
       link: null,
+      unlinked: false,
     },
     {
       id: FIXTURE_SNAPCHAT_ACCOUNT,
@@ -178,6 +181,7 @@ const PUBLISHING: RunPublishing = {
       connectedAt: '2026-11-18T09:00:00.000Z',
       picture: null,
       link: null,
+      unlinked: false,
     },
     {
       id: FIXTURE_X_ACCOUNT,
@@ -189,6 +193,7 @@ const PUBLISHING: RunPublishing = {
       connectedAt: '2026-11-18T09:00:00.000Z',
       picture: null,
       link: null,
+      unlinked: false,
     },
     {
       id: FIXTURE_PINTEREST_ACCOUNT,
@@ -200,6 +205,7 @@ const PUBLISHING: RunPublishing = {
       connectedAt: '2026-11-18T09:00:00.000Z',
       picture: null,
       link: null,
+      unlinked: false,
     },
     {
       id: FIXTURE_VIMEO_ACCOUNT,
@@ -211,6 +217,7 @@ const PUBLISHING: RunPublishing = {
       connectedAt: '2026-11-25T09:00:00.000Z',
       picture: null,
       link: null,
+      unlinked: false,
     },
   ],
   publications: [

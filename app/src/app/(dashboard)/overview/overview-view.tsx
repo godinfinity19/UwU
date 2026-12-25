@@ -32,7 +32,7 @@ const RUN_TONE = { queued: 'muted', running: 'info', succeeded: 'ok', failed: 'b
 export function OverviewView() {
   const t = useT();
   const locale = useLocale();
-  const { view, stateOf } = useWorkspace();
+  const { view, stateOf, incomplete, dropped } = useWorkspace();
   const { uploadOf } = useUploads();
   const { setup } = view;
   const firstServer = view.servers.all[0];
@@ -173,7 +173,10 @@ export function OverviewView() {
         <RevealItem>
           <Card>
             <CardHead title={t('ov.alerts.title')} />
-            {view.alerts.length === 0 ? (
+            {view.alerts.length === 0 && (incomplete || dropped > 0) ? (
+              // no all-clear over what was not read
+              <p className="text-body text-ink-700">{t(incomplete ? 'state.incomplete.title' : 'state.dropped.title')}</p>
+            ) : view.alerts.length === 0 ? (
               <div className="flex items-center gap-3 rounded-card bg-success-wash/70 p-4 text-success-ink">
                 <Icon name="check-circle" size={18} />
                 <p className="text-body font-medium">{t('ov.alerts.none')}</p>
