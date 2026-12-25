@@ -17,6 +17,7 @@ import { grantHolds, readGrant } from '@/lib/portability';
 import { startFenced } from '@/lib/ops/start-fence';
 import { listAccounts } from '@/lib/publishing/accounts';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import { TEMPLATE_REGISTRY } from '@/lib/templates/catalog';
 import { isDoorOpenFor } from '@/lib/templates/content-repost/door-trials';
 import {
@@ -64,6 +65,8 @@ import { keepRun, type InstallRef } from './keep-run';
  */
 
 const CLIPS_VERSION = TEMPLATE_REGISTRY[CLIPS_TEMPLATE].version;
+/** What a set-up writes on the install it keeps, new or brought back. */
+const SET_UP = { template_version: CLIPS_VERSION, engine_workflow_id: RUN_WORKFLOW_ID, status: 'active', last_error: null } as const;
 
 /** Where a run is and what it made, as the page draws it. */
 export type ClipsRunView = {
@@ -145,31 +148,45 @@ export async function setUpClips(connectionId: string): Promise<ActionResult<{ i
   return ok({ installId: kept.id });
 }
 
-/** The connection's one install of the template, made or brought back to active. */
+/**
+ * The connection's one install of the template, made or brought back to active. The database holds it to one live
+ * install (migration 0059), so a press that loses the race to another takes the row that press made.
+ */
 async function keepInstall(s: Session, connectionId: string): Promise<Pick<WorkflowInstallRow, 'id'> | Failure> {
-  const { data: kept, error: keptError } = await s.supabase
+  const kept = await installToKeep(s, connectionId);
+  if (kept) return isFailure(kept) ? kept : bringBack(s.orgId, kept);
+
+  const id = crypto.randomUUID();
+  const db = createSupabaseAdminClient();
+  const { error } = await db
     .from('workflow_installs')
-    .select('id')
+    .insert({ id, org_id: s.orgId, connection_id: connectionId, template_id: CLIPS_TEMPLATE, installed_by: s.userId, ...SET_UP });
+  if (!error) return { id };
+  if (error.code !== UNIQUE_VIOLATION) return saveFailed(error);
+  const made = await installToKeep(s, connectionId);
+  if (!made) return saveFailed(error);
+  return isFailure(made) ? made : bringBack(s.orgId, made);
+}
+
+/** The install a set-up keeps: the live one, else the first ever made; null when the connection has none. */
+async function installToKeep(s: Session, connectionId: string): Promise<Pick<WorkflowInstallRow, 'id'> | null | Failure> {
+  const { data, error } = await s.supabase
+    .from('workflow_installs')
+    .select('id, status')
     .eq('org_id', s.orgId)
     .eq('connection_id', connectionId)
     .eq('template_id', CLIPS_TEMPLATE)
-    .order('installed_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
+    .order('installed_at', { ascending: true });
   // without it, a second install would be made beside the one kept
-  if (keptError) return readFailed('clips set-up', 'workflow_installs', keptError);
+  if (error) return readFailed('clips set-up', 'workflow_installs', error);
+  const found = data?.find((install) => install.status !== 'removed') ?? data?.[0];
+  return found ? { id: found.id } : null;
+}
 
-  const values = { template_version: CLIPS_VERSION, engine_workflow_id: RUN_WORKFLOW_ID, status: 'active', last_error: null } as const;
+async function bringBack(orgId: string, install: Pick<WorkflowInstallRow, 'id'>): Promise<Pick<WorkflowInstallRow, 'id'> | Failure> {
   const db = createSupabaseAdminClient();
-  if (kept) {
-    const { error } = await db.from('workflow_installs').update(values).eq('org_id', s.orgId).eq('id', kept.id);
-    return error ? saveFailed(error) : kept;
-  }
-  const id = crypto.randomUUID();
-  const { error } = await db
-    .from('workflow_installs')
-    .insert({ id, org_id: s.orgId, connection_id: connectionId, template_id: CLIPS_TEMPLATE, installed_by: s.userId, ...values });
-  return error ? saveFailed(error) : { id };
+  const { error } = await db.from('workflow_installs').update(SET_UP).eq('org_id', orgId).eq('id', install.id);
+  return error ? saveFailed(error) : install;
 }
 
 /** The choices a start takes beside its video, as a page sends them: each one is read again here. */
