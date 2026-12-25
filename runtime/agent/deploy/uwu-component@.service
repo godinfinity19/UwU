@@ -13,13 +13,16 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=exec
-ExecStart=/usr/bin/docker compose --project-name uwu-%i --env-file /var/lib/uwu-stacks/%i.env --file /etc/uwu-stacks/%i.yaml up --quiet-pull --remove-orphans
-Restart=always
+# its containers are Docker's to keep running. Attached to them, Compose would pass on what they say, which may be a
+# customer's words: those stay with the containers, and why Compose could not start one is this unit's own log
+ExecStart=/usr/bin/docker compose --project-name uwu-%i --env-file /var/lib/uwu-stacks/%i.env --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans
+RemainAfterExit=yes
+# by its name alone: a component that has left the host has no images' file to be stopped by
+ExecStop=/usr/bin/docker compose --project-name uwu-%i stop
+Restart=on-failure
 RestartSec=10s
 # the engine ends the runs it is in the middle of
 TimeoutStopSec=90s
-# a component's own lines may hold a customer's words: they stay with its containers
-StandardOutput=null
 
 CapabilityBoundingSet=
 NoNewPrivileges=yes

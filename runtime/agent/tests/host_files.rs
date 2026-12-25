@@ -118,8 +118,14 @@ fn an_installed_component_runs_by_what_root_wrote_and_after_every_boot() {
     let images = "/var/lib/uwu-stacks/%i.env";
     assert_eq!(values(component, "ConditionPathExists"), [images]);
     let compose = "/usr/bin/docker compose --project-name uwu-%i";
-    let up = format!("{compose} --env-file {images} --file /etc/uwu-stacks/%i.yaml up --quiet-pull --remove-orphans");
+    // detached, so that no word of a customer's passes through the host's own log
+    let up = format!(
+        "{compose} --env-file {images} --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans"
+    );
     assert_eq!(values(component, "ExecStart"), [up]);
+    assert_eq!(values(component, "RemainAfterExit"), ["yes"]);
+    // by its name alone: a component that has left the host has no files to be stopped by
+    assert_eq!(values(component, "ExecStop"), [format!("{compose} stop")]);
     let every: Vec<String> = Component::ALL
         .map(|c| format!("uwu-component@{}.service", c.name()))
         .to_vec();
