@@ -62,6 +62,11 @@ export async function layOutRelease({ app, release, commit, settings }) {
   await bundle(FRONT, join(release, 'front.cjs'))
   writeFileSync(join(release, 'app.env'), envLines(settings))
   writeFileSync(join(release, 'COMMIT'), `${commit}\n`)
+  writeList(release)
+}
+
+/** Names every file of a laid out release with its SHA-256, in the shape `sha256sum --check` reads. The last thing done to one. */
+export function writeList(/** @type {string} */ release) {
   const listed = filesOf(release).map((file) => `${digestOf(join(release, file))}  ${file}\n`)
   writeFileSync(join(release, LIST), listed.join(''))
 }

@@ -1,15 +1,16 @@
 // Everything a rehearsal needs of the world outside our server, in one container (rehearse.sh), over TLS as the product
 // asks of every address it is given:
-//   the engine       a customer's n8n, as far as the product asks it, with one clip of 199 MiB
+//   the engine       a customer's n8n, as far as the product asks it, with clips of 199 MiB and their small copies
 //   the tracker      where the error tracker's envelopes arrive; what came is read back from the engine, at /came
 //   the resolver     what the app asks of a name before it goes there (DNS over HTTPS); told each answer at /names
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:https'
 import { isIPv4, isIPv6 } from 'node:net'
-import { Readable } from 'node:stream'
+import { createHash } from 'node:crypto'
+import { Readable, pipeline } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
 
-import { CLIP_BYTES, ENGINE_PORT, TRACKER_PORT, clipPieces } from './scene.mjs'
+import { CLIP_BYTES, ENGINE_PORT, TRACKER_PORT, clipPieces, smallCopy } from './scene.mjs'
 
 const RESOLVER_PORT = 443
 
@@ -25,6 +26,10 @@ const sayJson = (res, said) => {
 }
 
 const came = []
+/** Each clip that was asked for, and whether it was taken to its end. */
+const given = []
+/** The files brought to a run, by the run's id: how much of each came in, and the sum of it. */
+const brought = new Map()
 /** Each name's addresses, as the resolver is told to give them. */
 const names = new Map()
 
@@ -33,12 +38,24 @@ const engineDoors = {
   '/api/v1/workflows/uwuContentRepost': (_req, res) => res.writeHead(404).end(),
   '/api/v1': (_req, res) => sayJson(res, { data: [], nextCursor: null }),
   // n8n 2.x hands a file out without saying its length (ISSUES BUG-30)
-  '/webhook/uwu/content-repost/clip': async (_req, res, body) => {
-    const isPicture = JSON.parse(body).name.endsWith('.jpg')
-    res.writeHead(200, { 'content-type': isPicture ? 'image/jpeg' : 'video/mp4' })
-    if (isPicture) return res.end(Buffer.alloc(40_000, 7))
-    Readable.from(clipPieces(CLIP_BYTES)).on('error', () => res.destroy()).pipe(res)
+  '/webhook/uwu/content-repost/clip': (_req, res, body) => {
+    const { name } = JSON.parse(body)
+    const picture = [Buffer.alloc(40_000, 7)]
+    const [type, file] = name.endsWith('.jpg') ? ['image/jpeg', picture] : ['video/mp4', name.endsWith('-preview.mp4') ? [smallCopy()] : clipPieces(CLIP_BYTES)]
+    res.writeHead(200, { 'content-type': type })
+    pipeline(Readable.from(file), res, (error) => given.push({ name, toItsEnd: !error }))
   },
+  '/given': (_req, res) => sayJson(res, given),
+  // a run's own file, a stretch after another
+  '/webhook/uwu/content-repost/source': (req, res, body) => {
+    const { runId, offset, total } = Object.fromEntries(new URL(req.url, 'https://engine').searchParams)
+    const file = Number(offset) === 0 ? { received: 0, sum: createHash('sha256') } : brought.get(runId)
+    brought.set(runId, file)
+    file.sum.update(body)
+    file.received += body.length
+    sayJson(res, { received: file.received, total: Number(total), complete: file.received === Number(total) })
+  },
+  '/brought': (req, res) => sayJson(res, brought.get(req.url.split('/')[2]).sum.copy().digest('hex')),
   // an answer that begins late, for the waits of our own (`/late/<seconds>`)
   '/late': async (req, res) => {
     await delay(Number(req.url.split('/')[2]) * 1000)

@@ -37,9 +37,20 @@ export function clipSum(bytes) {
   return sum.digest('hex')
 }
 
-/** One request over TLS, its answer still to be read. */
-export function open({ address, name = SITE }, { host = DASHBOARD, path = '/', method = 'GET', headers = {}, body } = {}) {
-  const where = { host: address, servername: name, ca: certificate(), agent: false, setHost: false }
+/** A clip's small copy: an MP4 as far as its boxes go, its index before its picture as ffmpeg's `+faststart` leaves it. */
+export function smallCopy() {
+  const picture = Buffer.concat([...clipPieces(12 * 1024 * 1024)])
+  const box = (type, holds) => {
+    const head = Buffer.from(`....${type}`, 'latin1')
+    head.writeUInt32BE(head.length + holds.length)
+    return Buffer.concat([head, holds])
+  }
+  return Buffer.concat([box('ftyp', Buffer.alloc(24)), box('moov', Buffer.alloc(100_000)), box('mdat', picture)])
+}
+
+/** One request over TLS, its answer still to be read. Whoever asked leaves when `signal` says so. */
+export function open({ address, name = SITE }, { host = DASHBOARD, path = '/', method = 'GET', headers = {}, body, signal } = {}) {
+  const where = { host: address, servername: name, ca: certificate(), agent: false, setHost: false, signal }
   return new Promise((resolve, reject) => {
     const asked = request({ ...where, path, method, headers: { host, ...headers } }, (answer) => resolve({ answer, asked }))
     asked.on('error', reject)

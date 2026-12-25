@@ -2,7 +2,6 @@
 // app's container stands beside the database and Redis here as it does in production, so what is refused could have been
 // reached; and what leaves it is told by the machine's kernel (wire.mjs), never by the app.
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
 import { before, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -11,6 +10,7 @@ import { database, makePerson, signIn } from './people.mjs'
 import { press } from './product.mjs'
 import { ENGINE, ENGINE_PORT, HOMES, SITE, ask, container, docker } from './scene.mjs'
 import { onTheWire } from './wire.mjs'
+import { connectEngine, enginesOf, makeWorkspace } from './workspace.mjs'
 
 /** A name anyone may own, the engine's own when it says the truth. */
 const NAME = 'engine.example.com'
@@ -45,13 +45,10 @@ const ITS_OWN = new Set([`${gateway}:8000`, '127.0.0.1:3000', '127.0.0.1:8080'])
 const sentInside = (lines) =>
   lines.filter((line) => isInside(line) && (line.first === TLS_HELLO || (line.opened && !ITS_OWN.has(`${line.to}:${line.port}`))))
 
-const rowsOf = (org) => database(`/rest/v1/engine_connections?org_id=eq.${org}&select=id,status,last_error`)
-
-/** The connect dialog, filled in and sent by someone new: an engine may be asked thirty times a minute by one person. */
+/** What the connect dialog said of an address, what was sent for it, and what is kept of it. */
 async function connect(address, person, cookie) {
-  const form = { engine: 'n8n', label: 'A rehearsal', base_url: address, api_key: 'a key made up for a rehearsal' }
-  const { value: said, lines } = await onTheWire(() => press('ovh', { action: 'connectEngine', page: '/engines', cookie, form }))
-  return { said, lines, kept: await rowsOf(person.org) }
+  const { value: said, lines } = await onTheWire(() => connectEngine(address, cookie))
+  return { said, lines, kept: await enginesOf(person.org) }
 }
 
 let person, cookie
@@ -137,44 +134,20 @@ async function minuteWrites(connection) {
   throw new Error('the minute never asked after the connection')
 }
 
-/** An install of the clips workflow on a connection, with a sample to start from and a run that made one clip. */
-async function makeRun(org, connection) {
-  const sample = { videoId: 'dQw4w9WgXcQ', accountId: randomUUID(), fileName: 'a rehearsal.mp4', fileSizeBytes: 1000, durationMs: 60_000 }
-  const on = { org_id: org, connection_id: connection, engine_workflow_id: 'uwuContentRepost' }
-  const [install] = await database('/rest/v1/workflow_installs', {
-    method: 'POST',
-    body: { ...on, template_id: 'content-repost', template_version: 1, status: 'active', config: { sample } },
-  })
-  const [run] = await database('/rest/v1/workflow_runs', {
-    method: 'POST',
-    body: { ...on, install_id: install.id, engine_run_id: '42', status: 'succeeded', started_at: new Date().toISOString() },
-  })
-  return { install: install.id, run: run.id }
-}
-
 /** The product's doors that ask a kept engine because a person did something, each answered with what the person hears. */
-const doorsOf = ({ connection, install, run, session }) => ({
-  'a test of the connection': () => press('ovh', { action: 'testEngineConnection', page: '/engines', cookie: session, args: [connection] }),
-  'a sync of its runs': () => press('ovh', { action: 'syncEngineRuns', page: '/engines', cookie: session, args: [connection] }),
-  'a run\'s start': () => press('ovh', { action: 'startFromVideo', page: '/workflows/long-to-shorts', cookie: session, args: [install, { from: 'sample' }, {}] }),
-  'a clip\'s picture': async () => (await ask(HOMES.ovh, { path: `/api/clips/${run}/clip-1.jpg`, headers: { cookie: session } })).status,
+const doorsOf = ({ connection, install, run, cookie }) => ({
+  'a test of the connection': () => press('ovh', { action: 'testEngineConnection', page: '/engines', cookie, args: [connection] }),
+  'a sync of its runs': () => press('ovh', { action: 'syncEngineRuns', page: '/engines', cookie, args: [connection] }),
+  'a run\'s start': () => press('ovh', { action: 'startFromVideo', page: '/workflows/long-to-shorts', cookie, args: [install, { from: 'sample' }, {}] }),
+  'a clip\'s picture': async () => (await ask(HOMES.ovh, { path: `/api/clips/${run}/clip-1.jpg`, headers: { cookie } })).status,
 })
-
-/** Someone with an engine kept under `address`, and what a clips run needs on it. */
-async function makeKept(address) {
-  const owner = await makePerson()
-  const session = await signIn('ovh', owner)
-  const { said, kept } = await connect(address, owner, session)
-  const connection = kept[0].id
-  return { said, connection, session, ...(await makeRun(owner.org, connection)) }
-}
 
 /** A connection opened before is kept for a few seconds, and leads where it led: longer than that. */
 const KEPT_OPEN_MS = 6_000
 
 test('an engine already kept, whose name changes later', async (t) => {
   await pointName(NAME, { check: [OUTSIDE] })
-  const kept = await makeKept(`https://${NAME}:${ENGINE_PORT}`)
+  const kept = await makeWorkspace(`https://${NAME}:${ENGINE_PORT}`)
   const doors = doorsOf(kept)
   await t.test('while the name says the truth, every door reaches it', async () => {
     assert.equal(kept.said.ok, true)
@@ -206,7 +179,7 @@ test('an engine already kept, whose name changes later', async (t) => {
 test('an engine that sends its caller on to the gateway, which only our server could reach: not followed', async (t) => {
   const askedEngine = (lines) => lines.some(({ to, port }) => to === OUTSIDE && port === ENGINE_PORT)
   const followed = (lines) => lines.filter(({ asked }) => asked?.includes('/led-here'))
-  const { value: kept, lines: atFirst } = await onTheWire(() => makeKept(`${ENGINE}/moved`))
+  const { value: kept, lines: atFirst } = await onTheWire(() => makeWorkspace(`${ENGINE}/moved`))
   assert.deepEqual([kept.said.ok, askedEngine(atFirst), followed(atFirst)], [false, true, []])
   const doors = { ...doorsOf(kept), 'the minute': () => minuteWrites(kept.connection) }
   for (const [door, knock] of Object.entries(doors)) {
