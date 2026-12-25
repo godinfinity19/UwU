@@ -64,26 +64,43 @@ mount --bind "$WORK/etc" /etc
 mkdir -p /etc/containerd /etc/polkit-1 /etc/sysusers.d /etc/uwu-agent
 printf '127.0.0.1 localhost %s\n' "$HOST" > /etc/hosts
 
-# What the script finds: five programs as they are, and stand-ins that write down what they were asked, and whether the
-# host was said to be ready by then. Each fails as often as a case says, or is where the power goes.
+# What the script finds: seven programs as they are, and stand-ins that write down what they were asked, and whether the
+# host was said to be ready by then. Each fails as often as a case says, or is where the power goes. dpkg and apt take
+# what a cut left half done as Ubuntu's own do, which `rehearsal/packages.sh` asks: a package unpacked `ahead` of what it
+# needs waits until apt mends that, and one to come `again` until apt is told so by its name.
 STAND_INS=(mount dpkg apt-get systemctl systemd-sysusers sync)
 mkdir "$WORK/bin"
-for name in curl install rm sha256sum touch; do ln -s "$(PATH=/usr/bin:/bin command -v "$name")" "$WORK/bin/$name"; done
+for name in curl grep install rm sed sha256sum touch; do ln -s "$(PATH=/usr/bin:/bin command -v "$name")" "$WORK/bin/$name"; done
 for name in "${STAND_INS[@]}"; do
   cat > "$WORK/bin/$name" <<SH_IN
 #!/bin/sh
 said="$name \$*"
 [ ! -e $READY ] || said="\$said, once ready"
 echo "\$said" >> "$WORK/asked"
+read -r half < "$WORK/half"
+[ "\$*" != --audit ] || { echo "\$half"; exit; }
 read -r left < "$WORK/$name.fails"
 case \$left in
   0) ;;
   cut) echo 0 > "$WORK/$name.fails"; kill -9 "\$PPID" ;;
   *) echo "\$((left - 1))" > "$WORK/$name.fails"; exit 100 ;;
 esac
+case "$name \$half: \$*" in
+  dpkg\ a*) exit 1 ;;
+  apt-get*--fix-broken*) half=\${half#ahead}; echo \$half > "$WORK/half"; [ -z "\$half" ] || exit 100 ;;
+  apt-get\ again:*'--reinstall docker.io '*) echo > "$WORK/half" ;;
+  apt-get\ a*install*) exit 100 ;;
+esac
 SH_IN
   chmod +x "$WORK/bin/$name"
 done
+cat > "$WORK/bin/dpkg-query" <<SH_IN
+#!/bin/sh
+read -r half < "$WORK/half"
+case \$half in *again) echo 'reinstreq docker.io' ;; esac
+echo 'ok curl'
+SH_IN
+chmod +x "$WORK/bin/dpkg-query"
 
 # The product's side: what is under a path, after as many failures as a case asks for.
 serve() {
@@ -158,15 +175,16 @@ waits_for_the_disk_until_ready() {
 }
 
 # boot <what it shows> <is_ready|is_bare|is_ready_without_what_was_spoiled> <tries> [served=<folder>] [product=N]
-#      [<stand-in>=N]
+#      [half=<ahead|again>] [<stand-in>=N]
 # where N is how often each fails before it works, or `cut` for the power that goes while it works
 boot() {
-  local served=$SERVED product=0 tries=0 name told
+  local served=$SERVED product=0 half='' tries=0 name told
   rm -f "$WORK/asked" "$WORK/ready" "$WORK/said"
   for name in "${STAND_INS[@]}"; do echo 0 > "$WORK/$name.fails"; done
   for told in "${@:4}"; do
-    case $told in served=* | product=*) local "${told?}" ;; esac
+    case $told in served=* | product=* | half=*) local "${told?}" ;; esac
   done
+  echo "$half" > "$WORK/half"
   # before the mounts, which may hide this machine's own python3
   serve "$served" "$product"
   for place in "${PLACES[@]}"; do mount -t tmpfs tmpfs "$place"; done
@@ -174,7 +192,7 @@ boot() {
   cp -r "$WORK/written/." /
   mkdir -p "$(dirname "$SPOILED")" && touch "$SPOILED"
   for told in "${@:4}"; do
-    case $told in served=* | product=*) ;; *) echo "${told#*=}" > "$WORK/${told%%=*}.fails" ;; esac
+    case $told in served=* | product=* | half=*) ;; *) echo "${told#*=}" > "$WORK/${told%%=*}.fails" ;; esac
   done
   : > "$WORK/asked"
   until on_host /usr/local/sbin/uwu-first-boot; do
@@ -196,6 +214,9 @@ boot 'an archive that is down is asked again, with nothing kept that a cut may h
   is_ready_without_what_was_spoiled 2 apt-get=1
 boot 'its lists are not kept either when another holds its packages' is_ready_without_what_was_spoiled 2 apt-get=2
 boot 'a lock of dpkg that another holds is waited for' is_ready 3 dpkg=2
+boot 'a package the power was cut in is brought again, by its name' is_ready 1 half=again
+boot 'a package unpacked before what it needs is given that first' is_ready 1 half=ahead
+boot 'a package that is both is ended all the same' is_ready 1 half='ahead again'
 boot 'a Docker that does not start at first is started again' is_ready 2 systemctl=1
 for name in "${STAND_INS[@]}"; do
   boot "a power cut while $name works is gone on from" is_ready 2 "$name=cut"
