@@ -33,13 +33,13 @@ export const BUILT = {
   config: { compress: true, distDir: './.next', experimental: { trustHostHeader: false, kept: 1 } },
 }
 
-/** Makes one in a folder of its own and says where. */
-export function standInRelease(): string {
+/** Makes one in a folder of its own and says where. `more` is written under the stand-in, to change it. */
+export function standInRelease(more = ''): string {
   const folder = mkdtempSync(path.join(tmpdir(), 'uwu-release-'))
   const next = path.join(folder, 'node_modules/next/dist/server/lib')
   mkdirSync(next, { recursive: true })
   mkdirSync(path.join(folder, '.next'))
-  writeFileSync(path.join(next, 'start-server.js'), STAND_IN_NEXT)
+  writeFileSync(path.join(next, 'start-server.js'), `${STAND_IN_NEXT}\n${more}`)
   writeFileSync(path.join(folder, '.next/required-server-files.json'), JSON.stringify(BUILT))
   return folder
 }

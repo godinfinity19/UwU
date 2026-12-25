@@ -8,6 +8,8 @@
 import { startServer, type RunningServer } from './server'
 
 const STOP_WITHIN_MS = 5 * 60_000
+/** For what is already on its way out once nothing runs any more: a last line to the error tracker. */
+const LAST_WORD_MS = 2_000
 
 const tell = (line: string): void => console.warn(`uwu-app: ${line}`)
 
@@ -31,7 +33,8 @@ async function stop(): Promise<void> {
   tell('asked to stop, what runs may finish')
   const isWhole = await server.close(STOP_WITHIN_MS)
   tell(isWhole ? 'stopped' : 'stopped, and what still ran was cut')
-  process.exit(0)
+  process.exitCode = 0
+  setTimeout(() => process.exit(), LAST_WORD_MS).unref()
 }
 
 process.once('SIGTERM', () => void stop())
