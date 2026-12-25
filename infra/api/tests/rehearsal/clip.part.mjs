@@ -78,7 +78,8 @@ test('a small copy, whole and in the parts a player asks for: the same through b
       await t.test(`${range}, ${home}`, async () => {
         const { path, headers } = clip('clip-1-preview.mp4')
         const answer = await ask(where, { path, headers: range === 'whole' ? headers : { ...headers, range } })
-        assert.deepEqual([answer.status, answer.headers['content-length'], answer.headers['accept-ranges']], [status, String(to - from + 1), 'bytes'])
+        // no length in either home: Next takes away the one a route says (its send-response.js), and a player goes by the range
+        assert.deepEqual([answer.status, answer.headers['content-length'], answer.headers['accept-ranges']], [status, undefined, 'bytes'])
         assert.equal(answer.headers['content-range'], status === 206 ? `bytes ${from}-${to}/${file.length}` : undefined)
         assert.ok(answer.body.equals(file.subarray(from, to + 1)), 'its bytes are not the file\'s')
       })
