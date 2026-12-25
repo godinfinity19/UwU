@@ -42,6 +42,8 @@ const doors = {
 }
 exports.getRequestHandlers = async (options) => ({
   ...(await asBefore(options)),
+  // the tests' own writes a journal as it ends, into a folder nothing can be written to here
+  server: { close: async () => {} },
   async requestHandler(req, res) {
     const [, door, ...rest] = req.url.split('/')
     await doors[door](req, res, ...rest)

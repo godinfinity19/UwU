@@ -84,11 +84,14 @@ make_settings() {
 
 # The Worker of this build under the site's own names, with a certificate made for the day; where our server is, it reads
 # from its own settings. Wrangler bundles it first, which takes most of the memory given here, so the two are started one
-# after the other.
+# after the other. It watches what it bundled and starts again when a file of it changes, which cuts every answer that is
+# open, so both read a copy: somebody may go on writing while the scene stands.
+WATCHED=(src worker wrangler.production.jsonc)
 start_worker() {
-  local home=$1; shift
+  local home=$1 copies=() name; shift
+  for name in "${WATCHED[@]}"; do copies+=(-v "$W/watched/$name:$APP/$name:ro"); done
   start "worker-$home" --ip "$(address "$home")" --init --memory 3g "$@" --workdir "$APP" \
-    --mount "type=bind,src=$APP,dst=$APP,readonly" --mount "type=tmpfs,dst=$APP/.wrangler" \
+    --mount "type=bind,src=$APP,dst=$APP,readonly" "${copies[@]}" --mount "type=tmpfs,dst=$APP/.wrangler" \
     -v "$W/certs:/certs:ro" -v "$W/worker.env:/run/worker.env:ro" \
     -e WRANGLER_SEND_METRICS=false -e NODE_EXTRA_CA_CERTS=/certs/ca.pem \
     "$NODE" node node_modules/.bin/wrangler dev --local --config wrangler.production.jsonc --ip 0.0.0.0 --port 443 \
@@ -121,6 +124,8 @@ up() {
   make_settings
   start outside --ip "$(address outside)" -v "$HERE/rehearsal:/rehearsal:ro" -v "$W/certs:/certs:ro" "$NODE" node /rehearsal/outside.mjs
   docker network connect --ip "$(address resolver)" "$RESOLVER_NETWORK" uwu-api-outside
+  mkdir "$W/watched"
+  (cd "$APP" && cp -r "${WATCHED[@]}" "$W/watched")
   # To the app the site is the Worker of the move, which is given no way to the database: whatever its pages show, our
   # server read. To the Worker that answers by itself the site is itself.
   start_worker ovh "${SITE_NAMES[@]/#/--network-alias=}"
