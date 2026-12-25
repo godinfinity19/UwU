@@ -74,6 +74,7 @@
 --   commit;
 
 begin;
+
 set local lock_timeout = '5s';
 
 create or replace function public.handle_new_user()
