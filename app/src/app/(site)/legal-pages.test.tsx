@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import type { ReactElement } from 'react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { GOOGLE_SIGN_IN_COOKIE } from '@/lib/auth/google-sign-in'
 import { DELETE_AFTER_MS } from '@/lib/automation/kept-facts'
@@ -143,6 +143,63 @@ describe('the privacy policy', () => {
         expect(PRIVACY[version], `${version} ${address}`).toContain(`href="${address}"`)
       }
       expect(PRIVACY[version], version).toContain('href="mailto:Support@UwUMat9.com"')
+    }
+  })
+})
+
+/**
+ * Where a workspace's data lives (`privacy/data-home.ts`). The words follow the database the product runs on while the
+ * page is drawn, so nobody reads of a move before it happened, or of the old house after it.
+ */
+describe("the house of a workspace's data, on the privacy policy", () => {
+  /** What only the old words say, and what only the new ones say, in each version. */
+  const HOSTED = { en: '<strong>Supabase</strong> (database and authentication)', ar: '<strong>Supabase</strong> (قاعدة البيانات والمصادقة)' }
+  const OWN = {
+    en: [
+      '<strong>OVHcloud</strong> (the servers in Germany that run our database and sign-in)',
+      'encrypted backups of our database',
+      '<strong>Zoho</strong> (the mailbox that sends our sign-in emails)',
+      'we delete the last copy left there within 7 days of the move',
+      'We keep encrypted backups of our database for up to 5 days',
+    ],
+    ar: [
+      '<strong>OVHcloud</strong> (الخوادم التي تعمل عليها قاعدة بياناتنا وتسجيل الدخول، في ألمانيا)',
+      'ونسخ احتياطية مشفّرة من قاعدة بياناتنا',
+      '<strong>Zoho</strong> (البريد الذي يرسل رسائل تسجيل الدخول)',
+      'ونحذف آخر نسخة باقية هناك خلال 7 أيام من النقل',
+      'نحتفظ بنسخ احتياطية مشفّرة من قاعدة بياناتنا لمدة أقصاها 5 أيام',
+    ],
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  const inPhase = (phase: string): Prose => {
+    vi.stubEnv('DATABASE_PHASE', phase)
+    return proseOf(PrivacyPage)
+  }
+
+  it.each(['', 'supabase', 'moving'])('is the one the data is still in while the phase is "%s"', (phase) => {
+    const prose = inPhase(phase)
+    for (const version of VERSIONS) {
+      expect(prose[version], version).toContain(HOSTED[version])
+      for (const words of OWN[version]) expect(prose[version], version).not.toContain(words)
+    }
+  })
+
+  it.each(['settling', 'own'])('is our own server once the data is there (%s), with who sends its mails and how long its backups last', (phase) => {
+    const prose = inPhase(phase)
+    for (const version of VERSIONS) {
+      expect(prose[version], version).not.toContain(HOSTED[version])
+      for (const words of OWN[version]) expect(prose[version], version).toContain(words)
+    }
+  })
+
+  it('leaves no hole where the words are set in, whichever they are', () => {
+    for (const phase of ['', 'own']) {
+      const prose = inPhase(phase)
+      for (const version of VERSIONS) expect(prose[version], `${phase} ${version}`).not.toMatch(/undefined|\[object|=>/)
     }
   })
 })

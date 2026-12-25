@@ -1,5 +1,19 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
+> ## Update, 2026-12-25 (03:15 Cairo) — the infrastructure becomes the plan's; read this first
+>
+> - **The owner's order (24 December, 22:05 and 22:59 UTC):** nothing is filmed or sent to Google until the database, the
+>   API, Redis, Rust Agent and Vault Runtime run as `NewVisionRust/MASTER-PLAN.md` has them. Never say the plan is
+>   applied for what is only built, and never ask them to explain it again.
+> - **The database (ADR-229), on `claude/own-database`:** the services run on our server at OVH, closed, with an equal
+>   copy of production in them, and production is still Supabase's. The move is a setting: `DATABASE_PHASE` goes
+>   `supabase` → `moving` → `settling` → `own` through the Switch workflow, and the server's half is
+>   `infra/database/stack/move/`. Before anything is paused, `/api/health` has to say `ownDatabaseAnswers: true`.
+> - **The way back** is open until `switch.sh open`; after it, only with the owner's word (`back --lose`).
+> - **What needs the owner's hand is one list:** `docs/OWNER_TASKS.md` د-٧٥. **What leaves after the move:** `W-329`.
+> - **Who does what:** one thread writes to the repository; the servers are installed by the thread on the owner's PC.
+> - **Migrations:** `0054` is taken by the agent's fourth word and `0055` by Vault; the next is `0056`.
+
 > ## Update, 2026-12-24 (22:42 Cairo) — New Vision Rust is on production; read this first
 >
 > - **The owner's order of 20:39 Cairo (ADR-228)** replaces every older line here that keeps the branch off `main` until
@@ -9,9 +23,8 @@
 >   Ops installed from `e2ca267d` and, since 00:05 Cairo on 25 December, running in watching mode (it reads the database
 >   as `uwu_ops`, ticks every minute, knows no managed server, and its order door is closed); the review sample run whole, three clips in 6 min 22 s;
 >   nine signed-in pages opened. **What is left:** one run in the owner's own workspace, which needs their sign-in.
-> - **On `main` and not deployed:** the contact link that crossed the hosts (`CL-307`), and the reading of
->   what the speech model answers (`CL-308`: one word without its time ended a run at 23:49 Cairo). The owner put the
->   filming off until the infrastructure is the plan's, so one Deploy takes both now. After it, read the next
+> - **Live since 00:35 Cairo on 25 December (`2768c40c`):** the contact link that crossed the hosts (`CL-307`), and the reading of
+>   what the speech model answers (`CL-308`: one word without its time ended a run at 23:49 Cairo). Read the next
 >   `engine-model.words` in Sentry: it names the field that was broken (`W-326`).
 > - **The order, the way back and what waits for the owner:** `docs/OWNER_TASKS.md` د-٧٣. **What is temporary and has
 >   to go afterwards:** `ISSUES.md` `W-324`, and the 29-country trial's list in
@@ -30,7 +43,7 @@
 >   holds all of PR 130. The plan is built as code to its end. Nothing of it goes to `main`, to production, to
 >   customer zero's server or to the review server while Google's review is open (the open message is of 17 December).
 > - **Numbers that changed in the join:** the start key is media service **0.18.0**, on both engines since the evening of
->   2026-12-24 (OWNER_TASKS د-٧٠); the owner's task for `0033` is **د-٧٤**; the next migration is `0054`; the next ids are in the banner of
+>   2026-12-24 (OWNER_TASKS د-٧٠); the owner's task for `0033` is **د-٧٤**; the next migration was `0054` then; the next ids are in the banner of
 >   `ISSUES.md`.
 > - **Known red here:** `test_clips_media.NormaliseTest` fails with this container's ffmpeg 6.1.1, on `main` too.
 > - **Next, in order:** (`W-310`, `W-311`, the check of a rebuilt server, ADR-220, the moves that belong to a

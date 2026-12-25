@@ -1,0 +1,366 @@
+#!/usr/bin/python3 -I
+"""Copies of the data services, and the way back from one. Runs as root on the server they live on.
+
+  copies.py take                       a sealed copy here: the whole database, the vault's root key, the list of files
+  copies.py hourly                     take and push the database, with the files that came since the last nightly copy
+  copies.py nightly                    take, stand a second database up from it, and push it with every file
+  copies.py list                       the copies here and in the bucket
+  copies.py bring <copy>               one back from the bucket, its files with it
+  copies.py check <copy> [--same]      a second database stands up from it, with no network, and is compared with the one
+                                       at work; --same: anything different is a failure
+  copies.py restore <copy> --replace   puts it in place of the one at work, after a copy of that one
+
+Everything is sealed with gpg (AES-256) under BACKUP_KEY before it leaves this machine.
+
+No copy lives longer than 5 days, here or there. In the bucket that is for the bucket's own rules, set in Cloudflare's
+dashboard: daily/ is locked for 4 days and expires after 4, hourly/ is locked for 1 and expires after 2, and an expired
+object is gone within a day. The key on this machine may delete in the bucket, so nothing here ever does, and a lock stops
+one who takes the key. Here it is drop_here, and units/uwu-copies.conf should the timers ever stand still.
+"""
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree
+
+HOME = pathlib.Path(__file__).resolve().parent
+STACK = os.environ.get('UWU_STACK', 'uwu-data')
+COPIES = pathlib.Path(os.environ.get('UWU_COPIES', HOME.parent / 'data-backups'))
+KEEP_HERE = 3
+KINDS = ('daily', 'hourly')
+STAMP = re.compile(r'\d{8}T\d{6}Z')
+SEALED = ('database.tar.gz.gpg', 'vault-key.tar.gpg', 'files.json.gpg')
+room = pathlib.Path(tempfile.mkdtemp(prefix='uwu-copies.', dir='/run'))
+alone = open('/run/uwu-copies.lock', 'w', encoding='ascii')
+
+
+def run(*command, **more):
+    return subprocess.run(command, check=True, **more)
+
+
+def said(*command, **more):
+    return run(*command, stdout=subprocess.PIPE, text=True, **more).stdout.strip()
+
+
+def held(name):
+    """A secret from the environment, else sealed to this machine."""
+    if os.environ.get(name):
+        return os.environ[name]
+    sealed = pathlib.Path('/etc/uwu-secrets', name)
+    if not sealed.exists():
+        sys.exit(f'{name} is not on this machine')
+    return said('systemd-creds', 'decrypt', '--quiet', f'--name={name}', sealed, '-', stderr=subprocess.DEVNULL)
+
+
+def gpg(*asked):
+    key = room / 'key'
+    if not key.exists():
+        key.write_text(held('BACKUP_KEY'), encoding='ascii')
+    return ['gpg', '--batch', '--quiet', '--yes', '--homedir', str(room), '--pinentry-mode', 'loopback', '--passphrase-file', str(key), *map(str, asked)]
+
+
+def seal(target, *source):
+    """What the commands in source make, one feeding the next, sealed into target. All of them have to end well."""
+    line, feed = [], subprocess.DEVNULL
+    for command in (*source, gpg('--symmetric', '--cipher-algo', 'AES256', '--compress-algo', 'none', '-o', target)):
+        line.append(subprocess.Popen([*map(str, command)], stdin=feed, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+        feed = line[-1].stdout
+    for one in line:
+        trouble = one.stderr.read().decode(errors='replace')
+        if one.wait():
+            sys.exit(f'{one.args[0]} failed: {trouble[-300:]}')
+
+
+def unseal(source, *into):
+    opened = subprocess.Popen(gpg('--decrypt', source), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    done = subprocess.run([*map(str, into)], stdin=opened.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    opened.stdout.close()
+    if opened.wait():
+        sys.exit(f'{source.name} does not open with this key')
+    if done.returncode:
+        sys.exit(f'{into[0]} failed: {done.stderr.decode(errors="replace")[-300:]}')
+    return done.stdout
+
+
+def volume(name):
+    return pathlib.Path(said('docker', 'volume', 'inspect', f'{STACK}_{name}', '--format', '{{.Mountpoint}}'))
+
+
+def digest(path):
+    with open(path, 'rb') as file:
+        return hashlib.file_digest(file, 'sha256').hexdigest()
+
+
+def stored():
+    """Every file the storage service keeps: its content and the notes it leaves on the file itself (type, caching)."""
+    top = volume('files')
+    return [{'path': str(path.relative_to(top)), 'size': path.stat().st_size, 'digest': digest(path),
+             'notes': {note: os.getxattr(path, note).decode() for note in sorted(os.listxattr(path)) if note.startswith('user.')}}
+            for path in sorted(top.rglob('*')) if path.is_file()]
+
+
+def pool_name(one):
+    return f"files/{hashlib.sha256(one['path'].encode()).hexdigest()}.gpg"
+
+
+def take():
+    began, copy = time.monotonic(), COPIES / time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
+    copy.mkdir(parents=True)
+    # as the image's own superuser, over the socket inside its container: no password is spoken
+    seal(copy / SEALED[0], ['docker', 'exec', f'{STACK}-db-1', 'pg_basebackup', '-U', 'supabase_admin', '-h', '/var/run/postgresql', '-D', '-', '-Ft', '-X', 'fetch', '-c', 'fast'], ['gzip', '-1'])
+    seal(copy / SEALED[1], ['tar', '-C', volume('pg-custom'), '-cf', '-', '.'])
+    # after the database, so every file it names is in the list
+    listed = room / 'files.json'
+    files = stored()
+    listed.write_text(json.dumps(files), encoding='utf-8')
+    seal(copy / SEALED[2], ['cat', listed])
+    (copy / 'SHA256SUMS').write_text(''.join(f'{digest(copy / name)}  {name}\n' for name in SEALED), encoding='ascii')
+    print(f'taken {copy.name} in {time.monotonic() - began:.0f} s: {sum(one.stat().st_size for one in copy.iterdir()) / 1e6:.1f} MB, naming {len(files)} files')
+    return copy.name
+
+
+# ---- the bucket (S3 API of Cloudflare R2, signed by curl)
+
+def bucket(path, *asked, into=None):
+    url = os.environ.get('COPIES_URL') or next((line.split('=', 1)[1].strip() for line in (HOME / 'settings.env').read_text(encoding='utf-8').splitlines() if line.startswith('COPIES_URL=')), '')
+    if not url:
+        sys.exit('COPIES_URL is not set')
+    # the key goes in over stdin: an argument would show in the list of processes
+    done = subprocess.run(['curl', '-sS', '--retry', '4', '--retry-connrefused', '--connect-timeout', '20', '--max-time', '1800', '--aws-sigv4', 'aws:amz:auto:s3', '-K', '-',
+                           '-o', str(into or room / 'answer'), '-w', '%{http_code}', *map(str, asked), f'{url}/{path}'],
+                          input=f"user = \"{held('R2_ACCESS_KEY_ID')}:{held('R2_SECRET_ACCESS_KEY')}\"\n", capture_output=True, text=True)
+    if done.returncode or done.stdout[:1] != '2':
+        sys.exit(f'the bucket did not take or give {path.split("?")[0]} ({done.stdout or done.stderr[-200:]})')
+    return None if into else (room / 'answer').read_bytes()
+
+
+def there(prefix):
+    names, more = [], ''
+    while more is not None:
+        page = xml.etree.ElementTree.fromstring(bucket(f'?{more}list-type=2&prefix={quoted(prefix)}'))
+        space = page.tag.partition('}')[0] + '}' if page.tag.startswith('{') else ''
+        names += [one.findtext(f'{space}Key') for one in page.iter(f'{space}Contents')]
+        token = page.findtext(f'{space}NextContinuationToken')
+        more = f'continuation-token={quoted(token)}&' if token else None
+    return names
+
+
+def quoted(text):
+    return ''.join(letter if letter.isascii() and letter.isalnum() or letter in '-._~' else ''.join(f'%{byte:02X}' for byte in letter.encode()) for letter in text)
+
+
+def copies_there():
+    """The whole copies in the bucket, by kind."""
+    return {kind: sorted(key.split('/')[1] for key in there(f'{kind}/') if key.endswith('/SHA256SUMS')) for kind in KINDS}
+
+
+def files_there(*copies):
+    """Where each stored file lies, by the name it has in a copy; the first of the copies that holds it wins."""
+    found = {}
+    for copy in copies:
+        for key in there(f'{copy}/files/'):
+            found.setdefault(key.removeprefix(f'{copy}/'), key)
+    return found
+
+
+def push(name, kind):
+    copy, top = here(name), volume('files')
+    files = json.loads(unseal(copy / SEALED[2], 'cat'))
+    held_already = files_there(f'daily/{copies_there()["daily"][-1]}') if kind == 'hourly' and copies_there()['daily'] else {}
+    going = [one for one in files if pool_name(one) not in held_already]
+    for one in going:
+        sealed = room / 'one.gpg'
+        seal(sealed, ['cat', top / one['path']])
+        bucket(f'{kind}/{name}/{pool_name(one)}', '-T', sealed)
+        sealed.unlink()
+    # the list of digests last: a copy without it never finished
+    for part in (*SEALED, 'SHA256SUMS'):
+        bucket(f'{kind}/{name}/{part}', '-T', copy / part)
+    print(f'pushed {kind}/{name} with {len(going)} of its {len(files)} files; the last nightly copy holds the rest')
+
+
+def bring(name):
+    kept = copies_there()
+    kind = next((kind for kind in KINDS if name in kept[kind]), None)
+    if not kind:
+        sys.exit(f'{name} is not in the bucket')
+    copy = COPIES / name
+    (copy / 'files').mkdir(parents=True, exist_ok=True)
+    for part in (*SEALED, 'SHA256SUMS'):
+        bucket(f'{kind}/{name}/{part}', into=copy / part)
+    whole(copy)
+    files = json.loads(unseal(copy / SEALED[2], 'cat'))
+    lie = files_there(f'{kind}/{name}', *(f'daily/{other}' for other in reversed(kept['daily'])))
+    if lost := [one for one in files if pool_name(one) not in lie]:
+        sys.exit(f'{len(lost)} of its files are nowhere in the bucket')
+    for one in files:
+        bucket(lie[pool_name(one)], into=copy / pool_name(one))
+    print(f'brought {kind}/{name} back with its {len(files)} files')
+
+
+def drop_here():
+    for old in sorted(one for one in COPIES.iterdir() if STAMP.fullmatch(one.name))[:-KEEP_HERE]:
+        shutil.rmtree(old)
+
+
+# ---- the way back
+
+def here(name=None):
+    found = sorted(one.name for one in COPIES.glob('*') if STAMP.fullmatch(one.name)) if COPIES.exists() else []
+    if not found or (name and name not in found):
+        sys.exit(f'no such copy here; there are {len(found)}')
+    whole(COPIES / (name or found[-1]))
+    return COPIES / (name or found[-1])
+
+
+def whole(copy):
+    for line in (copy / 'SHA256SUMS').read_text(encoding='ascii').splitlines():
+        kept, name = line.split('  ')
+        if digest(copy / name) != kept:
+            sys.exit(f'{copy.name} is damaged: {name}')
+
+
+STATE = r"""
+select format('select %L || count(*) || '' '' || coalesce(md5(string_agg(md5(t::text), '''' order by md5(t::text) collate "C")), ''-'') from %I.%I t;', 'rows ' || schemaname || '.' || tablename || ' ', schemaname, tablename)
+from pg_tables where schemaname not in ('pg_catalog', 'information_schema') order by 1
+\gexec
+select 'function ' || p.oid::regprocedure || ' ' || md5(pg_get_functiondef(p.oid)) || ' ' || coalesce(p.proacl::text, '-') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('auth', 'public', 'storage') and p.prokind = 'f';
+select 'policy ' || schemaname || '.' || tablename || ' ' || policyname || ' ' || md5(coalesce(qual, '') || coalesce(with_check, '')) from pg_policies;
+select 'relation ' || c.oid::regclass || ' ' || c.relrowsecurity::text || ' ' || coalesce(c.relacl::text, '-') from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('auth', 'public', 'storage') and c.relkind in ('r', 'v');
+"""
+
+
+def state(container):
+    return sorted(said('docker', 'exec', '-i', container, 'psql', '-U', 'supabase_admin', '-h', '/var/run/postgresql', '-d', 'postgres', '-XqAt', '-v', 'ON_ERROR_STOP=1', input=STATE).splitlines())
+
+
+def answers(container, seconds=90):
+    for _ in range(seconds):
+        if not subprocess.run(['docker', 'exec', container, 'pg_isready', '-q', '-U', 'postgres', '-h', 'localhost'], stderr=subprocess.DEVNULL).returncode:
+            return
+        time.sleep(1)
+    sys.exit(f'{container} did not start')
+
+
+@contextlib.contextmanager
+def second_database(copy):
+    """One started from the copy, in a folder of its own and with no network. Nothing of it is left at the end."""
+    folder, name = pathlib.Path(tempfile.mkdtemp(prefix='uwu-return.', dir=COPIES)), f'{STACK}-return'
+    image = said('docker', 'inspect', f'{STACK}-db-1', '--format', '{{.Config.Image}}')
+    try:
+        folder.chmod(0o755)
+        for part, sealed, more in (('pg', SEALED[0], '-xz'), ('custom', SEALED[1], '-x')):
+            (folder / part).mkdir()
+            unseal(copy / sealed, 'tar', more, '--numeric-owner', '-C', folder / part)
+            shutil.copystat(volume('pg' if part == 'pg' else 'pg-custom'), folder / part)
+            owner = volume('pg' if part == 'pg' else 'pg-custom').stat()
+            os.chown(folder / part, owner.st_uid, owner.st_gid)
+        run('docker', 'run', '-d', '--name', name, '--network', 'none', '--memory', '700m', '--shm-size', '128m', '-v', f'{folder}/pg:/var/lib/postgresql/data', '-v', f'{folder}/custom:/etc/postgresql-custom',
+            image, 'postgres', '-c', 'config_file=/etc/postgresql/postgresql.conf', '-c', 'shared_buffers=64MB', stdout=subprocess.DEVNULL)
+        answers(name)
+        yield name
+    finally:
+        subprocess.run(['docker', 'rm', '-f', name], capture_output=True)
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def check(name, same=False):
+    copy, began = here(name), time.monotonic()
+    with second_database(copy) as second:
+        then, now = state(second), state(f'{STACK}-db-1')
+    apart = set(then) ^ set(now)
+    print(f'ok   a second database stood up from it in {time.monotonic() - began:.0f} s: {sum(int(one.split()[2]) for one in then if one.startswith("rows "))} rows in {sum(one.startswith("rows ") for one in then)} tables')
+    print(f'{"FAIL" if apart and same else "ok  "} {len(then)} lines about it (rows, functions, rules, rights), {len(apart)} not as in the one at work')
+    if apart and same:
+        print('\n'.join(sorted(apart))[:1500])
+    lost = [one for one in json.loads(unseal(copy / SEALED[2], 'cat')) if not kept_somewhere(copy, one)]
+    print(f'{"FAIL" if lost else "ok  "} every file it names is kept whole: {len(lost)} are not')
+    return 1 if lost or (apart and same) else 0
+
+
+def kept_somewhere(copy, one):
+    at_work, brought = volume('files') / one['path'], copy / pool_name(one)
+    if brought.exists():
+        return hashlib.sha256(unseal(brought, 'cat')).hexdigest() == one['digest']
+    return at_work.exists() and digest(at_work) == one['digest']
+
+
+def restore(name):
+    copy = here(name)
+    files = json.loads(unseal(copy / SEALED[2], 'cat'))
+    if lost := [one for one in files if not kept_somewhere(copy, one)]:
+        sys.exit(f'{len(lost)} of its files are not here: copies.py bring {name}')
+    if not subprocess.run(['docker', 'exec', f'{STACK}-db-1', 'pg_isready', '-q'], stderr=subprocess.DEVNULL).returncode:
+        print('first, the one at work:', end=' ')
+        take()
+    began, others = time.monotonic(), [f'{STACK}-{service}-1' for service in ('auth', 'rest', 'storage')]
+    run('docker', 'stop', *others, f'{STACK}-db-1', stdout=subprocess.DEVNULL)
+    for part, sealed, more in (('pg', SEALED[0], '-xz'), ('pg-custom', SEALED[1], '-x')):
+        for old in volume(part).iterdir():
+            shutil.rmtree(old) if old.is_dir() and not old.is_symlink() else old.unlink()
+        unseal(copy / sealed, 'tar', more, '--numeric-owner', '-C', volume(part))
+    for one in files:
+        lay(copy, one)
+    run('docker', 'start', f'{STACK}-db-1', stdout=subprocess.DEVNULL)
+    answers(f'{STACK}-db-1')
+    run('docker', 'start', *others, stdout=subprocess.DEVNULL)
+    print(f'restored {name} in {time.monotonic() - began:.0f} s; files that came after it are still on the disk, unnamed')
+
+
+def lay(copy, one):
+    target = volume('files') / one['path']
+    if target.exists() and digest(target) == one['digest']:
+        return
+    os.umask(0o022)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(unseal(copy / pool_name(one), 'cat'))
+    for note, value in one['notes'].items():
+        os.setxattr(target, note, value.encode())
+    os.umask(0o077)
+
+
+def hourly():
+    push(take(), 'hourly')
+    drop_here()
+
+
+def nightly():
+    name = take()
+    if check(name):
+        return 1
+    push(name, 'daily')
+    drop_here()
+    return 0
+
+
+def main(asked):
+    os.umask(0o077)
+    # one at a time: a nightly copy that takes long must not meet the hourly one, nor either of them a restore
+    fcntl.flock(alone, fcntl.LOCK_EX)
+    match asked:
+        case ['take']: take()
+        case ['hourly']: hourly()
+        case ['nightly']: return nightly()
+        case ['list']:
+            print('here:', *sorted(one.name for one in COPIES.glob('*Z')))
+            for kind, copies in copies_there().items():
+                print(f'{kind}:', *copies)
+        case ['bring', name] if STAMP.fullmatch(name): bring(name)
+        case ['check', name]: return check(name)
+        case ['check', name, '--same']: return check(name, same=True)
+        case ['restore', name, '--replace']: restore(name)
+        case _: sys.exit(__doc__)
+
+
+try:
+    sys.exit(main(sys.argv[1:]))
+finally:
+    shutil.rmtree(room, ignore_errors=True)

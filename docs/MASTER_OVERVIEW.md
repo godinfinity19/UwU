@@ -67,9 +67,10 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
     api/engines/[id]/…     what a page reads of a customer's engine as it opens: clips (can it make them), workflows (its own list), workflows/[workflow] (one's steps); api/channel-videos: a page of a channel's videos (CL-251)
     api/clips/[run]/[name] a clip, its still or its small copy, streamed from the run's engine (ADR-105); the last two kept a day by the browser (CL-248)
     api/clips/[run]/picture  the picture of the run's video, read by the control plane (ADR-114)
-    api/clip-fetch/[file]  a clip Meta fetches itself, opened by the ticket in the address's query alone (ADR-172)
+    api/clip-fetch/[file]  a clip Meta fetches itself, opened by the ticket in the address's query alone (ADR-172), and
+                           a kept cover under a ticket of its own kind (ADR-229)
     api/publishing-accounts/[account]/picture  a connected YouTube channel's picture, read by the control plane (ADR-146)
-    api/health             liveness + the live commit
+    api/health             liveness + the live commit + the database's phase and whether each of its homes answers
     api/auth/signout       clears the session on both hosts
     api/live/ticket        a one-minute ticket for the page's live socket, behind the page's own gate (ADR-091)
     api/internal/health    the minute's health check — called in process by the Worker's entry only (404 from outside)
@@ -81,6 +82,7 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            sound in, its thumbnail's idea out, sealed; the seal and a clean frame in, the scene
                            out as a picture (ADR-167)
     auth/callback          Supabase's own OAuth/magic-link landing
+    auth/verify            where a mail's link lands on our own database (ADR-229); a HEAD spends nothing
     invite/[token]         accept an invitation
     (site)/                the public site on the apex — the landing and twenty pages (product, how it
                            works, catalogue, managed servers, security, pricing, FAQ, community,
@@ -173,7 +175,11 @@ runtime/                   Rust (ADR-178), one workspace, `npm run runtime:test`
 .agents/skills/            anthropic-batch/ — retired by ADR-160 (no batch API is used); its files leave at the owner's word
                            claude-api-design/ — the house skill for code that calls the Claude API (ADR-092)
 GLOSSARY.md · docs/agents/ the project's terms; how Matt Pocock's engineering skills use this repo (ADR-085)
-.github/workflows/         ci.yml (on demand, ADR-128) · deploy.yml (manual, production, from main only; five jobs since ADR-213: plan, gates beside build, the UI checks on six runners when a page changed, then the deploy of the Worker that was checked)
+infra/                     what runs on our own server, installed there from here. database/ (ADR-229): stack/ the four
+                           services behind their gateway, Redis, the sealed copies and the server's half of the
+                           switch; mail/ the three sign-in mails, written from one file; move/ the role the copy reads
+                           production with. api/ holds what opens the site's sealed keys there (ADR-230, W-329)
+.github/workflows/         switch.yml (the two settings that move the site, ADR-230) · ci.yml (on demand, ADR-128) · deploy.yml (manual, production, from main only; five jobs since ADR-213: plan, gates beside build, the UI checks on six runners when a page changed, then the deploy of the Worker that was checked)
 ```
 
 Beside the app: `addons/media/` is the media service (ADR-098), the add-on that does a run's heavy media
@@ -220,8 +226,9 @@ found is in `ISSUES.md` (`PRD-22`, `INF-16`, the §3 trap on automatic editing).
 Hosting: one Cloudflare Worker (`uwumat9-app`) answers `uwumat9.com`, `www.`
 and `dashboard.`; `middleware.ts` splits the hosts. Its entry is `app/worker/index.ts`
 (ADR-091): one Durable Object class (`Room`, a room per organisation), a Cron Trigger
-each minute and a Queue (`uwumat9-engine-health`). Supabase holds the database,
-auth and the encrypted vault. See CLAUDE.md "CURRENT hosting". The Worker lives on the
+each minute and a Queue (`uwumat9-engine-health`). The database, sign-in, the files'
+storage and the encrypted vault are Supabase's until `DATABASE_PHASE` says our own (ADR-229,
+`lib/database/`; `/api/health` says which). See CLAUDE.md "CURRENT hosting". The Worker lives on the
 company's Cloudflare account, named by `account_id` in `app/wrangler.production.jsonc` (ADR-095); how the
 move stands, and which build is live, is `INF-14`. Engine servers are outside this tree: each one
 we run gets a Cloudflare Tunnel of its own on that account (ADR-095); customer zero's state is
@@ -316,6 +323,7 @@ holds the two files to it.
 | `auth/providers.ts` · `auth/sign-in-errors.ts` · `auth/google-sign-in.ts` (ADR-127) | whether Supabase Auth takes Google (`googleSignInState`: the button shows only then); the `?error=` names a sign-in comes back with, read into words, never echoed; Google's sign-in on our own domain: the dialog (PKCE S256, a nonce sent as its SHA-256, `openid email profile`), the return read against the sealed cookie, and the code traded for the ID token that `/auth/google/callback` hands to `signInWithIdToken` | `google-sign-in.ts` server-only; the cookie `uwu_google_signin` lives on `/auth/google` for ten minutes; the company's one Google client is YouTube's (`youtubeSettings()`); no `supabase.co` address in the Google project, whose verification covers every redirect domain (`INF-30`) |
 | `platform/admins.ts` · `platform/copy.ts` | `isPlatformAdmin(userId)` — the installation's operators, from `PLATFORM_ADMIN_USER_IDS` (ids, not emails; unset = nobody); the platform page's words, server-only, both languages (ADR-087) | server-only; the gate for anything that crosses organizations, never an org role (ADR-067) |
 | `net/safe-url.ts` · `net/safe-redirect.ts` · `net/resilient-fetch.ts` · `net/byte-range.ts` (a part of a file: read from a `Range`, relayed out of a whole stream) · `net/mp4-length.ts` (an MP4's length off its first boxes, for an engine that says none, `CL-248`) · `net/csp.ts` · `net/forward.ts` · `net/capped-body.ts` | SSRF guard (DoH; an IPv6 literal judged by its eight groups, `ipv6Groups`; refusals as codes → `url.refused.*`), internal-redirect allow-list, retrying fetch | `safe-url.test.ts` (`SEC-44`), `safe-redirect.test.ts` |
+| `database/phase.ts` · `door.ts` · `pause.ts` · `pause-page.ts` · `answers.ts` (ADR-229) | which database the site uses while it runs (`DATABASE_PHASE`: supabase, moving, settling, own; a word nobody can read waits as moving), the door key our own gateway asks for and no redirect followed, what waits at the Worker's entry in each phase and its page, and whether each home answers (3 s, kept 15 s) | `phase`, `door`, `pause` and `route.test.ts` of `/api/health` |
 | `supabase/admin.ts` · `supabase/server.ts` · `supabase/fetch.ts` (ADR-193) | the service-role client and the person's own; both send through `supabaseFetch`: a database read straight (postgrest-js 2.x tries reads again itself), an Auth or Storage read through `resilientFetch`, a write once unless its request carries `IDEMPOTENT` (taken off before it leaves); a read is given up on after 10 s and a write after 20 (`net/within.ts`), and nothing asks again after that. A write whose answer never came (`supabase.unanswered`) and a refusal that is a fault (`supabase.refused`: any of the database's but those its callers know by name, and Auth's and Storage's from 500 up) are told here, for every caller, by method, route and code only (`supabase/telling.ts`, ADR-203) | `fetch.test.ts` counts the tries of the real clients over a fake network; the marked callers are the hosting door's receipt and a kept cover; nothing leaves a design preview, whose bundle may hold production's address (`CL-304`) |
 | `media/alpha-video.ts` | whether a browser keeps VP9's alpha (WebKit does not): the mascot's loops and the hero's loop play only where it does (ADR-086) | `alpha-video.test.ts` |
 | `env.ts` · `urls.ts` · `locale-server.ts` | every env variable spelled once; the two origins; the locale cookie on the server | |

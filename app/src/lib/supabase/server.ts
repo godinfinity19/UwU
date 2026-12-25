@@ -1,10 +1,12 @@
 import { createServerClient } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
-import { getClientEnv, zoneCookieOptions } from '@/lib/env'
+import { doorHeaders } from '@/lib/database/door'
+import { databaseHome } from '@/lib/env'
 import type { Database } from '@/types/db'
 
 import { supabaseFetch } from './fetch'
+import { sessionCookieOptions } from './session-cookie'
 
 /**
  * Supabase client for Server Components, Server Actions and Route Handlers.
@@ -14,10 +16,10 @@ import { supabaseFetch } from './fetch'
  */
 export async function createSupabaseServerClient(): Promise<SupabaseClient<Database>> {
   const cookieStore = await cookies()
-  const { NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY } = getClientEnv()
+  const home = databaseHome()
 
-  return createServerClient<Database>(NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, {
-    global: { fetch: supabaseFetch },
+  return createServerClient<Database>(home.url, home.anonKey, {
+    global: { fetch: supabaseFetch, headers: doorHeaders(home) },
       /**
        * Widen the session cookie to the whole zone so a login on the apex is
        * readable on dashboard.uwumat9.com. Without a Domain the cookie is
@@ -26,10 +28,10 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient<Datab
        * COOKIE_DOMAIN MUST be unset in local dev: a '.uwumat9.com' cookie is not
        * settable from localhost, and every local login would fail silently.
        *
-       * The middleware client reads the SAME `zoneCookieOptions()` — the two
-       * writers of this cookie can no longer disagree about its Domain.
+       * The middleware client reads the SAME `sessionCookieOptions()` — the two
+       * writers of this cookie can no longer disagree about its Domain or name.
        */
-      cookieOptions: zoneCookieOptions(),
+      cookieOptions: sessionCookieOptions(),
     cookies: {
       getAll() {
         return cookieStore.getAll()

@@ -67,6 +67,9 @@ find "$HOME_DIR/app" -name __pycache__ -type d -prune -exec rm -rf {} +
 # a clips run fails at its first stage; the server check needs no network and runs either way.
 # UWU_REPORT_URL, UWU_REPORT_SECRET_FILE: where run events go, and the file with their signing secret; empty
 # until the connection exists on the control plane.
+# UWU_KEPT_RUNS_MAX_GB: how many GB ended runs may keep (empty: a quarter of the disk); UWU_KEPT_RUNS_MIN_DAYS: how
+# many days a run stays before size alone may remove it (empty: 30). Nothing kept is removed by an install
+# unasked: it looks first (uwu_media/kept.py) and stops when anything would go, unless UWU_KEPT_RUNS_AGREED=1.
 # Each is taken from the environment, and an install given none keeps the value the last .env held, written
 # there by an install or by hand: an install run again never silently drops an address or a secret's path.
 kept() { # <name>: the value the last .env gave it, or nothing
@@ -75,15 +78,36 @@ kept() { # <name>: the value the last .env gave it, or nothing
 EGRESS_PROXY=${UWU_EGRESS_PROXY:-$(kept UWU_EGRESS_PROXY)}
 REPORT_URL=${UWU_REPORT_URL:-$(kept UWU_REPORT_URL)}
 REPORT_SECRET_FILE=${UWU_REPORT_SECRET_FILE:-$(kept UWU_REPORT_SECRET_FILE)}
+KEPT_MAX_GB=${UWU_KEPT_RUNS_MAX_GB:-$(kept UWU_KEPT_RUNS_MAX_GB)}
+KEPT_MIN_DAYS=${UWU_KEPT_RUNS_MIN_DAYS:-$(kept UWU_KEPT_RUNS_MIN_DAYS)}
 cat > "$HOME_DIR/app/.env" <<EOF
 UWU_ENGINE_NETWORK=$ENGINE_NETWORK
 UWU_ENGINE_URL=$ENGINE_URL
 UWU_SECRETS_DIR=$HOME_DIR/secrets
 UWU_EGRESS_PROXY=$EGRESS_PROXY
+UWU_KEPT_RUNS_MAX_GB=$KEPT_MAX_GB
+UWU_KEPT_RUNS_MIN_DAYS=$KEPT_MIN_DAYS
 UWU_REPORT_URL=$REPORT_URL
 UWU_REPORT_SECRET_FILE=$REPORT_SECRET_FILE
 EOF
-docker compose --project-directory "$HOME_DIR/app" --project-name "$PROJECT" up -d --build --quiet-pull --force-recreate
+compose() { docker compose --project-directory "$HOME_DIR/app" --project-name "$PROJECT" "$@"; }
+# The new image looks at the runs the service keeps, before it takes the old one's place: the new service removes
+# what is past its count or ceiling as soon as it starts.
+compose build --quiet
+looked=0
+said=$(compose run --rm --no-deps -T media python3 -m uwu_media.kept /var/lib/uwu-media "$KEPT_MAX_GB" "$KEPT_MIN_DAYS" </dev/null) || looked=$?
+if [ "$looked" != 0 ]; then
+  echo "$said"
+  if [ "${UWU_KEPT_RUNS_AGREED:-}" != 1 ]; then
+    if [ "$looked" = 3 ]; then
+      echo "stopped: this install would remove kept runs, and the service was left as it is. Run it again with UWU_KEPT_RUNS_AGREED=1 to go on, or set a higher UWU_KEPT_RUNS_MAX_GB." >&2
+    else
+      echo "stopped: the kept runs could not be looked at, and the service was left as it is." >&2
+    fi
+    exit 1
+  fi
+fi
+compose up -d --build --quiet-pull --force-recreate
 for _ in $(seq 1 45); do
   state=$(docker inspect -f '{{.State.Health.Status}}' "$SERVICE_CONTAINER" 2>/dev/null || echo starting)
   [ "$state" = healthy ] && break

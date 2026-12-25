@@ -24,7 +24,7 @@
     "cf:build": "opennextjs-cloudflare build --config wrangler.production.jsonc",
     "cf:deploy": "node scripts/deploy-guard.mjs && opennextjs-cloudflare deploy --config wrangler.production.jsonc",
     "cf:deploy:dev": "node scripts/deploy-dev.mjs",
-    "deploy:test": "node --test scripts/environments.test.mjs scripts/deploy-development.test.mjs scripts/bundle.test.mjs scripts/ui-check-tries.test.mjs scripts/ui-check-waits.test.mjs scripts/ui-check-ids.test.mjs scripts/lint-refusals.test.mjs scripts/deploy-verdict.test.mjs scripts/deploy-workflow.test.mjs scripts/agent-programs.test.mjs"
+    "deploy:test": "node --test scripts/environments.test.mjs scripts/deploy-development.test.mjs scripts/bundle.test.mjs scripts/ui-check-tries.test.mjs scripts/ui-check-waits.test.mjs scripts/ui-check-ids.test.mjs scripts/lint-refusals.test.mjs scripts/deploy-verdict.test.mjs scripts/deploy-workflow.test.mjs scripts/agent-programs.test.mjs scripts/switch-setting.test.mjs scripts/switch-workflow.test.mjs ../infra/database/mail/mails.test.mjs"
   },
   "dependencies": {
     "@sentry/nextjs": "11.12.0",

@@ -24436,3 +24436,89 @@ entries:
     evidence: >-
       ISSUES W-326.
 ```
+
+## 2026-12-25 · claude/own-database · the database gets a home of our own, and a way there and back
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The database moves to our own server on PostgreSQL 17 with sign-in, the data API and file storage from Supabase's
+      open-source edition, and not on plain PostgreSQL.
+    why: >-
+      The product leans on all three, and the row rules are read through the second. Writing them again would have been
+      the largest and least tested part of the move, for a gain nobody asked for.
+    evidence: >-
+      ADR-229; infra/database/stack; every migration and all 26 checks ran on it, and seven copied accounts signed in.
+  - kind: decision
+    what: >-
+      Which database the site uses is a setting read while it runs, in four phases, and not a deploy.
+    why: >-
+      A deploy takes sixteen minutes each way. In the hour of the move the way back has to cost a minute.
+    evidence: >-
+      app/src/lib/database/phase.ts; the switch on the server took 6 s and the step back 6 s in its rehearsal.
+  - kind: decision
+    what: >-
+      A phase was added between the copy and the first new row, where people sign in on the new database and nothing else
+      is kept.
+    why: >-
+      The Worker's minute writes a health check by itself, so the first row nobody can take back came about a minute
+      after opening, before a person could have looked. Now the last check is real sign-ins while going back is free.
+    evidence: >-
+      app/src/lib/database/pause.ts; 217 related tests, 11 of 11 broken guards caught.
+  - kind: decision
+    what: >-
+      The site refuses to be paused for the move until the live Worker reaches the new database.
+    why: >-
+      Its health page asked only the database of the current phase, so a wrong character in the door key would have
+      shown itself with the site already stopped.
+    evidence: >-
+      app/scripts/switch-setting.mjs, refusalToPause; three guards broken by hand, each red.
+  - kind: rejected
+    what: >-
+      A port open to the internet, Hyperdrive, replication, and writing to both databases.
+    why: >-
+      The first shows the database to everyone, the second changes how every query is written, and the last two put two
+      writers on one thing to save the fifteen seconds a whole copy takes.
+    evidence: >-
+      MASTER-PLAN lines 396 to 402; the copy and its comparison measured 15 s on the server.
+  - kind: decision
+    what: >-
+      The site's own keys go to the server once, sealed to its public key, by one press on the operator's page.
+    why: >-
+      Cloudflare never shows a secret again, and twenty-four values carried by hand would pass through a chat or a file.
+    evidence: >-
+      ADR-230; app/src/app/(dashboard)/platform/handover; the refusals are tests.
+  - kind: decision
+    what: >-
+      Ended runs are bounded by a share of the disk, and never removed before thirty days.
+    why: >-
+      Two engines and now the database share one disk, and their number alone said nothing about their weight. Thirty
+      days is the longest a publication may wait, so what is scheduled from a new run stays.
+    evidence: >-
+      ADR-231; installed on both engines the same night, 20 and 40 kept runs before and after.
+  - kind: mistake
+    what: >-
+      The first retention sent for the outside copies broke the privacy page.
+    why: >-
+      It was chosen from how many copies feel safe. A copy made the day before an account is erased would have outlived
+      the thirty days the page promises.
+    evidence: >-
+      ISSUES ME-359; caught by the coordinator before anything was installed.
+  - kind: mistake
+    what: >-
+      The order of the move paused the site before the live Worker had ever reached the new database.
+    why: >-
+      The rehearsal on another machine was taken for proof of a path only production has, its tunnel, its door key and
+      its own secret.
+    evidence: >-
+      ISSUES ME-360; found before anything ran, closed by the health page's third answer.
+  - kind: mistake
+    what: >-
+      The interface checks were started with the temporary folder set to a long path, and the browser fell over in both
+      groups before its first page.
+    why: >-
+      A socket's path may not pass 107 characters. The check was never tried on something small before the long build.
+    evidence: >-
+      ISSUES ME-361 and its trap in section 3.
+```

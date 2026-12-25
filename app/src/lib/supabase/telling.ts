@@ -39,7 +39,7 @@ export function tellUnanswered(asked: Asked, how: Unanswered, error: unknown): v
 export function tellNotConfigured(): void {
   reportServerTrouble(
     'app.setup',
-    '[supabase] not configured: NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY must be set when the app is built (README, "Run locally")',
+    '[supabase] not configured: NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY must be set when the app is built (README, "Run locally"), or OWN_DATABASE on the Worker when its database is our own',
     'error',
   )
 }

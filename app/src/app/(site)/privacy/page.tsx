@@ -2,6 +2,9 @@ import type { Metadata } from 'next'
 
 import { sitePageMetadata } from '@/app/_site/metadata'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
+import { databasePhase } from '@/lib/env'
+
+import { dataHomeWords, type DataHomeWords } from './data-home'
 
 /**
  * The privacy policy, rewritten on 2026-10-23 to describe what the product
@@ -61,11 +64,15 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
  * Their word of the same night (19:48 UTC) says in full what was said in part (ISSUES `PRD-70` → `CL-303`): what is read
  * on YouTube at a start and when publishing (section 5), a video's picture and its id (section 2), and what Disconnect
  * deletes besides the tokens (sections 5 and 7, and the data deletion page).
+ *
+ * Their word of 2026-12-25 (23:59 UTC the day before) says where the data lives once our database is on our own server,
+ * who sends the sign-in mails, and how long an encrypted backup is kept (sections 7 and 8, `data-home.ts`): the page
+ * says it from the moment the product runs there.
  */
 export const metadata: Metadata = sitePageMetadata('/privacy')
 
-const CONTENT_EN = `<h1>Privacy Policy</h1>
-<p>Last updated: December 24, 2026 · Effective date: October 23, 2026</p>
+const CONTENT_EN = (home: DataHomeWords): string => `<h1>Privacy Policy</h1>
+<p>Last updated: ${home.updated} · Effective date: October 23, 2026</p>
 
 <h2>1. Who We Are</h2>
 <p><strong>UwUMat9</strong> ("we", "us", "our") is an automation control plane operated by <strong>UwU Technologies LLC</strong>. It connects the automation engine you run (such as your own n8n instance), installs workflows on it at your request, shows you the status of the runs and, when you connect accounts to publish to (a Facebook Page and the Instagram account linked to it, a YouTube channel, or a TikTok, Snapchat, X, Pinterest or Vimeo account), publishes the clips you choose to them. For any privacy question, contact us at <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
@@ -128,12 +135,12 @@ const CONTENT_EN = `<h1>Privacy Policy</h1>
   <li>An engine's key, installed-workflow records and runs are deleted immediately when you remove the connection.</li>
   <li>A publishing account's tokens, its name and the address of its picture, and the record of what was published to it are deleted immediately when you disconnect it (for a Facebook Page, together with the Instagram account linked to it; for a YouTube channel, together with the list of its videos and the automation that takes them).</li>
   <li>If our access to a YouTube channel stops working and is not renewed by connecting the channel again (for example, because you withdrew it in your Google Account), we delete what <strong>Disconnect</strong> deletes for that channel (its tokens, its name, handle and picture address, the list of its videos and the automation that takes them, and the record of what was published to it) ten days after we find that it stopped working, then ask Google to withdraw our access. We read a connected channel's name, handle and picture again at least every 15 days, which is also when we find a withdrawn access at the latest, so what we keep of the channel is deleted within 25 days of you withdrawing it. Nothing on YouTube itself is changed.</li>
-  <li>Your account and workspace information is retained while your account is active so the service can function.</li>
+  <li>Your account and workspace information is retained while your account is active so the service can function.</li>${home.retention}
   <li>You may request full deletion of your account and all associated data at any time by emailing <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>. We complete deletion requests within 30 days. See also <a href="/data-deletion">Data Deletion</a>.</li>
 </ul>
 
 <h2>8. Third-Party Services</h2>
-<p>UwUMat9 runs on infrastructure providers that process data on our behalf under standard data-protection safeguards: <strong>Supabase</strong> (database and authentication) and <strong>Cloudflare</strong> (hosting, network, and Workers AI transcription). If you sign in with Google, Google's own terms and privacy policy apply to that sign-in. The automation engine you connect is yours, and its provider's terms apply to it.</p>
+<p>UwUMat9 runs on infrastructure providers that process data on our behalf under standard data-protection safeguards: ${home.providers} If you sign in with Google, Google's own terms and privacy policy apply to that sign-in. The automation engine you connect is yours, and its provider's terms apply to it.</p>
 <p><strong>Error reports and server logs:</strong> to find and fix faults, the technical details of an error that happens in the product (the page, the time, the error message and where it happened in our code) go to <strong>Sentry</strong>, and our servers' technical logs (which requests arrived, when, and how they ended) go to <strong>ClickHouse</strong>, which keeps them for a limited period. Neither receives your name, your email address, your cookies or the parameters of a web address.</p>
 <p>UwUMat9's use and transfer to any other app of information received from Google APIs, including YouTube API Services, adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements. We use that information only to sign you in and to provide the YouTube features described in section 5. We do not sell it, use it for advertising, or use it to develop, improve or train generalized artificial intelligence or machine learning models, and we do not transfer it to anyone for those purposes.</p>
 <p><strong>Platforms you publish to:</strong> when you publish, the clip and its words go to the platform you chose: Meta (Facebook and Instagram), Google (YouTube), TikTok, Snap (Snapchat), X, Pinterest or Vimeo. Each platform's terms and privacy policy apply to what is published there (section 5).</p>
@@ -153,8 +160,8 @@ const CONTENT_EN = `<h1>Privacy Policy</h1>
 <h2>12. Contact</h2>
 <p>Questions or requests: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
-const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
-<p>آخر تحديث: 24 ديسمبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
+const CONTENT_AR = (home: DataHomeWords): string => `<h1>سياسة الخصوصية</h1>
+<p>آخر تحديث: ${home.updated} · تاريخ السريان: 23 أكتوبر 2026</p>
 <p><em>العربية ترجمة استرشادية، والنسخة الإنجليزية هي المرجع.</em></p>
 
 <h2>1. من نحن</h2>
@@ -218,12 +225,12 @@ const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
   <li>يُحذف مفتاح المحرّك وسجلّات المسارات المثبّتة وتشغيلاته فور إزالة الاتصال.</li>
   <li>تُحذف رموز حساب النشر واسمه وعنوان صورته وسجلّ ما نُشر عليه فور فصله (وفي صفحة Facebook يُحذف معها حساب Instagram المربوط عبرها، وفي قناة YouTube تُحذف معها قائمة فيديوهاتها والأتمتة التي تأخذ منها).</li>
   <li>إذا توقّف وصولنا إلى قناة YouTube ولم يتجدّد بربطها من جديد (مثلًا لأنك سحبته من حسابك في Google)، نحذف ما يحذفه زر <strong>«افصل»</strong> لهذه القناة (رموزها، واسمها ومعرّفها وعنوان صورتها، وقائمة فيديوهاتها والأتمتة التي تأخذ منها، وسجلّ ما نُشر عليها) بعد عشرة أيام من اكتشافنا توقّفه، ثم نطلب من Google سحب وصولنا. ونقرأ اسم القناة المربوطة ومعرّفها وصورتها من جديد مرة على الأقل كل 15 يومًا، وعندها نكتشف السحب في أبعد تقدير، فيُحذف ما نحتفظ به عن القناة خلال 25 يومًا من سحبك للوصول. ولا يتغيّر شيء على YouTube نفسه.</li>
-  <li>بيانات حسابك ومساحة عملك تُحفظ ما دام حسابك نشطًا لتعمل الخدمة.</li>
+  <li>بيانات حسابك ومساحة عملك تُحفظ ما دام حسابك نشطًا لتعمل الخدمة.</li>${home.retention}
   <li>يمكنك طلب حذف حسابك وكل بياناته في أي وقت عبر البريد <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>، وننفّذ الطلب خلال 30 يومًا. راجع أيضًا <a href="/data-deletion">حذف البيانات</a>.</li>
 </ul>
 
 <h2>8. الخدمات الخارجية</h2>
-<p>يعمل UwUMat9 على مزوّدي بنية تحتية يعالجون البيانات نيابةً عنا بضمانات حماية البيانات المعتادة: <strong>Supabase</strong> (قاعدة البيانات والمصادقة) و<strong>Cloudflare</strong> (الاستضافة والشبكة، والتفريغ الصوتي عبر Workers AI). وإن سجّلت الدخول عبر Google فشروط Google وسياسة خصوصيته تنطبق على ذلك الدخول. والمحرّك الذي تربطه ملكك، وتنطبق عليه شروط مزوّده.</p>
+<p>يعمل UwUMat9 على مزوّدي بنية تحتية يعالجون البيانات نيابةً عنا بضمانات حماية البيانات المعتادة: ${home.providers} وإن سجّلت الدخول عبر Google فشروط Google وسياسة خصوصيته تنطبق على ذلك الدخول. والمحرّك الذي تربطه ملكك، وتنطبق عليه شروط مزوّده.</p>
 <p><strong>تقارير الأخطاء وسجلات الخوادم:</strong> لنجد الأعطال ونصلحها، تذهب التفاصيل التقنية لأي خطأ يقع في المنتج (الصفحة والوقت ورسالة الخطأ وموضعه في شيفرتنا) إلى <strong>Sentry</strong>، وتذهب السجلات التقنية لخوادمنا (أي الطلبات وصلت ومتى وكيف انتهت) إلى <strong>ClickHouse</strong> الذي يحتفظ بها مدة محدودة. ولا يتلقى أيٌّ منهما اسمك ولا بريدك الإلكتروني ولا ملفات تعريف الارتباط ولا معاملات عناوين الويب.</p>
 <p>استخدام UwUMat9 للمعلومات الواردة من واجهات Google، ومنها «YouTube API Services»، ونقلها إلى أي تطبيق آخر، يلتزم بـ <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">سياسة بيانات مستخدمي خدمات Google API</a>، بما في ذلك متطلبات الاستخدام المحدود. ولا نستخدم هذه المعلومات إلا لتسجيل دخولك ولتقديم مزايا YouTube الموضّحة في البند 5. ولا نبيعها، ولا نستخدمها في الإعلانات، ولا في تطوير نماذج ذكاء اصطناعي أو تعلّم آلي عامة أو تحسينها أو تدريبها، ولا ننقلها إلى أي جهة لهذه الأغراض.</p>
 <p><strong>المنصات التي تنشر عليها:</strong> حين تنشر يذهب المقطع ونصه إلى المنصة التي اخترتها: Meta (Facebook وInstagram)، أو Google (YouTube)، أو TikTok، أو Snap (Snapchat)، أو X، أو Pinterest، أو Vimeo، وتنطبق شروط كل منصة وسياسة خصوصيتها على ما يُنشر هناك (البند 5).</p>
@@ -244,9 +251,10 @@ const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
 <p>للأسئلة أو الطلبات: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
 export default function PrivacyPage() {
+  const home = dataHomeWords(databasePhase())
   return (
     <SitePageShell>
-      <BilingualProse en={CONTENT_EN} ar={CONTENT_AR} />
+      <BilingualProse en={CONTENT_EN(home.en)} ar={CONTENT_AR(home.ar)} />
     </SitePageShell>
   )
 }

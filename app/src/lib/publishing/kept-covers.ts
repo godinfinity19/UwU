@@ -1,8 +1,10 @@
 import 'server-only';
 
+import { databasePhase } from '@/lib/env';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
 
+import { coverAddress } from './clip-address';
 import { imageTypeOf } from './images';
 
 /**
@@ -52,10 +54,18 @@ export async function keepCover(orgId: string, publicationId: string, bytes: Uin
   return false;
 }
 
-/** A short address a platform fetches a kept cover from; null when none is kept, or the address could not be made. */
+/**
+ * A short address a platform fetches a kept cover from; null when none is kept, or the address could not be made.
+ * Supabase's storage signs one itself; our own answers nobody without the gateway's key, so there the address is on
+ * our site (`cover-fetch.ts`), for a JPEG alone.
+ */
 export async function keptCoverAddress(orgId: string, publicationId: string): Promise<string | null> {
   const path = pathOf(orgId, publicationId);
   if (!path) return null;
+  if (databasePhase() !== 'supabase') {
+    const kept = await readKeptCover(orgId, publicationId);
+    return kept && imageTypeOf(kept) === 'image/jpeg' ? coverAddress({ orgId, publicationId }) : null;
+  }
   try {
     const { data, error } = await bucket().createSignedUrl(path, SIGNED_FOR_SECONDS);
     // a publication that kept no cover has no object to sign: that is the ordinary case, not a failure

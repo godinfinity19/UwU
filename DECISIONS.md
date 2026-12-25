@@ -5617,3 +5617,94 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     own schema answered the same question.
   - **`0046` with the others:** the live version reads that table as the signed-in person, so every engine would vanish
     from the dashboard until the Deploy ended, and going back to it would need the undo first.
+
+## ADR-229: the product's database lives on our own server, and it moves there and back by a setting while the site waits
+
+- Date: 2026-12-25. Status: accepted, the owner's decision (24 December, 22:05 UTC: the database on a PostgreSQL of our
+  own at OVH before anything is filmed or sent) and their yes to the live move once its rehearsal is green (23:07 UTC).
+  It is the "separate decision" of `NewVisionRust/MASTER-PLAN.md` (lines 31, 94, 136 and 400). When the live move is
+  made, `INF-44` says so.
+- Context: production's database is 17 MB, fifty tables behind row rules and seven people, on Supabase's free plan, which
+  keeps no copy of it (`INF-44`). The product uses three of Supabase's services besides PostgreSQL: sign-in, the data API
+  that applies the row rules, and file storage. The plan wants PostgreSQL as the one authoritative store, each cutover
+  treated by itself, and never two writers for one thing.
+- Decision:
+  1. **PostgreSQL 17 with the same three services from Supabase's open-source edition** (`infra/database/stack/`), images
+     pinned by digest, on a network with no way out, nothing listening on the host. The Worker reaches them through a
+     Cloudflare Tunnel and a door key the gateway asks for before anything behind it (`lib/database/door.ts`); a redirect
+     is never followed and no key leaves the home's own host.
+  2. **Which database the site uses is read while it runs.** `OWN_DATABASE` holds the address and its keys, and
+     `DATABASE_PHASE` is `supabase`, `moving`, `settling` or `own` (`lib/database/phase.ts`). A word nobody can read waits
+     as `moving`. A move is one setting and about a minute, never a deploy.
+  3. **While it moves, everything that keeps something waits at the Worker's entry** (`pause.ts`): a calm page or a 503
+     that says when to ask again. In `settling` our own database answers and people may sign in and look, and the server
+     actions, the minute, the queue, the machines' doors and the live socket still wait. So the last check is people really
+     signing in, before the first new row exists. `own` opens the rest. The public pages never stop.
+  4. **The way back is open until people work there.** Up to `own` it costs a new sign-in at most. The server's own step
+     back refuses when a table of the site differs, or anything of sign-in beyond the rows a sign-in writes, and always
+     once the site was opened (`switch.sh open`): from then on going back would lose work, and only the owner may say so.
+  5. **Nobody is signed out.** The cookie keeps the name it has, and the new service takes a ticket the old one signed
+     until it ends, an hour at most, and renews it itself.
+  6. **The copy is compared, not counted:** the contents of every table, every structure, rule and right, a line for each
+     person and each live session, each stored file by its fingerprint. The switch refuses without a clean comparison
+     younger than fifteen minutes.
+  7. **The site is paused only once it reaches our own database.** `/api/health` asks it in every phase
+     (`ownDatabaseAnswers`), and the Switch tool does not set `moving` from `supabase` while it does not answer.
+  8. **Copies leave the server encrypted and leave the world on time** (`copies.py`): one an hour kept two days, one a
+     night kept four, none older than five days, and a trial restore every night. The bucket's own rules delete them,
+     never our program, so a key taken from the server cannot; the owner sets those rules (`OWNER_TASKS` د-٧٥), and
+     until then nothing there is deleted. Five days keeps the thirty the privacy page promises.
+  9. **An address handed to somebody else's machine is the site's own,** since the database's answers nobody without the
+     door key: a kept cover goes by a ticket (`cover-ticket.ts`), a link in a mail by `/auth/verify`.
+  10. **The privacy page says where the data is by the same phase** (`privacy/data-home.ts`), so the words change with the
+      fact and not with a deploy.
+- Rejected:
+  - **Plain PostgreSQL alone:** sign-in, the row rules as an API and the files would all be written again.
+  - **A paid plan at Supabase:** it answers the copies, not the owner's order.
+  - **A port open to the internet, or Hyperdrive:** both change how every query is written, and the first shows the
+    database to everyone.
+  - **Replicating, or writing to both:** two writers, for a copy that takes fifteen seconds whole.
+  - **The switch as a deploy:** sixteen minutes each way, in the one hour where a minute matters.
+- Consequences:
+  - A question crosses from Cloudflare to Germany, about 93 ms against 72, until the API runs beside the database (about
+    2 ms).
+  - When that server stops, everything behind the sign-in stops and the public pages go on; it comes back elsewhere from
+    the outside copy, with up to an hour of work lost.
+  - The four services are ours to update, and a mail scanner that opens a sign-in link spends it (`W-328`).
+  - What exists only for the move leaves after it (`W-329`).
+
+## ADR-230: the site's own keys go to our server once, sealed to its lock, and one workflow turns the two settings that move the site
+
+- Date: 2026-12-25. Status: accepted within the owner's yes to the live API move (24 December, 23:07 UTC); the press
+  itself is the owner's hand.
+- Context: the API is to run on our server with the keys the Worker holds. Cloudflare never shows a secret again, and
+  twenty-four values carried by hand would pass through a chat, a file or a screen.
+- Decision:
+  1. **One action on `/platform` seals them** (`platform/handover/`): for a platform administrator who signed in within
+     ten minutes, each named setting (`allowlist.ts`) encrypted with RSA-OAEP to our server's public key, whose
+     fingerprint is in the code. The result is one row only the server can open. It works once and then refuses, shows and
+     sends nothing, and the log says that it happened and never what.
+  2. **`infra/api/open-settings.sh` opens it there,** each value into a file of its own, and the row is deleted.
+  3. **The tool leaves in the very next deploy,** its words and its script with it (`W-329`).
+  4. **`DATABASE_PHASE` and `API_HOME` are Worker secrets turned only by the Switch workflow** (`switch.yml`), on `main`,
+     with `confirm` typed, in the deploy's own queue. It asks production first, refuses an order the phases do not allow,
+     hands the value over standard input, waits until both hosts say it five times in a row, and names the step back.
+- Rejected: typing the values again; a download; a route that answers them, sealed or not; plain variables in the Wrangler
+  file, which the next deploy would set back.
+- Consequences: a value longer than 446 bytes stops the whole hand-over rather than leave one out; an empty one counts as
+  absent. The key that opens the row is destroyed after its use.
+
+## ADR-231: an engine keeps its ended runs within a share of the disk, and age protects what may still be published
+
+- Date: 2026-12-25. Status: accepted; media 0.19.0 is on both engines since that night, before 02:46 Cairo, a copy of each
+  engine first, and no run was removed by it. How long a plan keeps its clips is still the owner's to say (`INF-18`).
+- Context: ended runs were kept by their number alone, two hundred, whatever they weigh. Both engines share one disk, and
+  since this week the database does too.
+- Decision: the service removes the oldest ended runs once they pass `UWU_KEPT_RUNS_MAX_GB`, a quarter of the disk unless
+  told (24 GB an engine today); never the newest one, never one younger than thirty days (`UWU_KEPT_RUNS_MIN_DAYS`), the
+  longest a publication may wait. With less than 5 GB free a new run is refused as `no-room`, so a run never takes the
+  database's room. An install says first what would go, and removes nothing without `UWU_KEPT_RUNS_AGREED=1`.
+- Rejected: half of the disk for each engine, which is the whole of it (found in review); age alone, which has no ceiling;
+  a button on the dashboard, before the plans say what a customer may keep.
+- Consequences: a clip of a run older than thirty days, scheduled by hand, can still lose its file when the size asks for
+  it (`W-128`).

@@ -1,9 +1,12 @@
 import { createServerClient } from '@supabase/ssr'
 import type { NextRequest, NextResponse } from 'next/server'
-import { getClientEnv, zoneCookieOptions } from '@/lib/env'
+import { doorHeaders, keptOnItsHost } from '@/lib/database/door'
+import { databaseHome } from '@/lib/env'
 import { continueWith, type ForwardedHeaders } from '@/lib/net/forward'
 import { within } from '@/lib/net/within'
 import type { Database } from '@/types/db'
+
+import { sessionCookieOptions } from './session-cookie'
 
 /**
  * How long a page waits here for Auth, the library's own tries included. The page behind asks Auth again, with longer
@@ -26,12 +29,13 @@ export async function updateSession(request: NextRequest, forwarded: ForwardedHe
      them — and so do the headers the caller forwards (the CSP nonce). */
   let response = continueWith(request, forwarded)
 
-  const { NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY } = getClientEnv()
+  const home = databaseHome()
 
   const supabase = createServerClient<Database>(
-    NEXT_PUBLIC_SUPABASE_URL,
-    NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    home.url,
+    home.anonKey,
     {
+      global: { fetch: keptOnItsHost((input, init) => fetch(input, init)), headers: doorHeaders(home) },
       /**
        * Widen the session cookie to the whole zone so a login on the apex is
        * readable on dashboard.uwumat9.com. Without a Domain the cookie is
@@ -40,11 +44,11 @@ export async function updateSession(request: NextRequest, forwarded: ForwardedHe
        * COOKIE_DOMAIN MUST be unset in local dev: a '.uwumat9.com' cookie is not
        * settable from localhost, and every local login would fail silently.
        *
-       * The other supabase client reads the SAME `zoneCookieOptions()` — if the
-       * middleware wrote a cookie under a different Domain than the server client
-       * reads, the session would refresh into a cookie nobody can see.
+       * The other supabase client reads the SAME `sessionCookieOptions()` — if the
+       * middleware wrote a cookie under a different Domain or name than the server
+       * client reads, the session would refresh into a cookie nobody can see.
        */
-      cookieOptions: zoneCookieOptions(),
+      cookieOptions: sessionCookieOptions(),
       cookies: {
         getAll() {
           return request.cookies.getAll()

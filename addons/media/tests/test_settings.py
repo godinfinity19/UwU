@@ -74,6 +74,19 @@ class SettingsTest(unittest.TestCase):
             for part in ('203.0.113.7', 'user:pw', written):
                 self.assertNotIn(part, message, written)
 
+    def test_what_ended_runs_may_keep_is_half_the_disk_and_thirty_days_unless_said(self) -> None:
+        keeping = load(self.env(UWU_KEPT_RUNS_MAX_GB='', UWU_KEPT_RUNS_MIN_DAYS=' ')).keeping
+        self.assertEqual((keeping.max_bytes, keeping.min_seconds), (None, 30 * 86400))
+        keeping = load(self.env(UWU_KEPT_RUNS_MAX_GB=' 20 ', UWU_KEPT_RUNS_MIN_DAYS='0')).keeping
+        self.assertEqual((keeping.max_bytes, keeping.min_seconds), (20 * 1024**3, 0))
+
+    def test_a_ceiling_or_an_age_that_is_not_a_whole_number_in_range_is_refused(self) -> None:
+        for name, wrongs in (('UWU_KEPT_RUNS_MAX_GB', ('0', '-1', '1.5', '20GB', '1000001', '\u0662')),
+                             ('UWU_KEPT_RUNS_MIN_DAYS', ('-1', '7d', '3651', 'thirty'))):
+            for wrong in wrongs:
+                with self.subTest(name=name, wrong=wrong):
+                    self.assertIn(name, self.refused(self.env(**{name: wrong})))
+
 
 if __name__ == '__main__':
     unittest.main()

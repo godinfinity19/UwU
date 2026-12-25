@@ -2,7 +2,8 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { getClientEnv, isSupabaseConfigured } from '@/lib/env';
+import { doorHeaders, keptOnItsHost } from '@/lib/database/door';
+import { databaseHome, isSupabaseConfigured } from '@/lib/env';
 
 /**
  * ── Which outside sign-ins Supabase Auth takes (ISSUES BUG-34) ──────────────
@@ -22,25 +23,27 @@ const settingsAnswer = z.object({ external: z.object({ google: z.boolean().optio
 const REMEMBER_MS = 60_000;
 const TIMEOUT_MS = 3_000;
 
-let remembered: { readonly atMs: number; readonly google: boolean } | null = null;
+let remembered: { readonly url: string; readonly atMs: number; readonly google: boolean } | null = null;
 
 type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** Whether Supabase Auth takes a Google sign-in now: "unknown" when its settings could not be read. */
 export async function googleSignInState(nowMs: number = Date.now(), fetcher: Fetcher = fetch): Promise<ProviderState> {
   if (!isSupabaseConfigured()) return 'off';
-  if (remembered && nowMs - remembered.atMs < REMEMBER_MS) return remembered.google ? 'on' : 'off';
+  const { url } = databaseHome();
+  if (remembered?.url === url && nowMs - remembered.atMs < REMEMBER_MS) return remembered.google ? 'on' : 'off';
   const google = await readGoogleSetting(fetcher);
   if (google === null) return 'unknown';
-  remembered = { atMs: nowMs, google };
+  remembered = { url, atMs: nowMs, google };
   if (!google) console.warn('[auth] Google sign-in is switched off in Supabase Auth, so the sign-in pages do not offer it.');
   return google ? 'on' : 'off';
 }
 
 async function readGoogleSetting(fetcher: Fetcher): Promise<boolean | null> {
   try {
-    const { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: key } = getClientEnv();
-    const response = await fetcher(`${url}/auth/v1/settings`, { headers: { apikey: key }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const home = databaseHome();
+    const headers = { apikey: home.anonKey, ...doorHeaders(home) };
+    const response = await keptOnItsHost(fetcher as typeof fetch)(`${home.url}/auth/v1/settings`, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) {
       console.warn(`[auth] Supabase Auth's settings answered HTTP ${response.status}`);
       return null;
