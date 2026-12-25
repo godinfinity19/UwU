@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { ALIVE, BODY_FRAME_MAX, END, HEAD_MAX, bodyFrames, headFrame, openEnvelope } from './envelope'
+import {
+  ALIVE,
+  BODY_FRAME_MAX,
+  END,
+  HEAD_MAX,
+  bodyFrames,
+  headFrame,
+  openEnvelope,
+} from './envelope'
 
 const SILENCE_MS = 200
 const text = (value: string): Uint8Array => new TextEncoder().encode(value)
@@ -30,22 +38,43 @@ function streamOf(parts: readonly Uint8Array[], after: 'ends' | 'breaks' | 'wait
   return { stream, seen }
 }
 
-const HEAD = headFrame({ status: 201, headers: [['content-type', 'text/plain'], ['Set-Cookie', 'a=1; Path=/'], ['Set-Cookie', 'b=2; Path=/']] })
+const HEAD = headFrame({
+  status: 201,
+  headers: [
+    ['content-type', 'text/plain'],
+    ['Set-Cookie', 'a=1; Path=/'],
+    ['Set-Cookie', 'b=2; Path=/'],
+  ],
+})
 const open = (parts: readonly Uint8Array[], after?: 'ends' | 'breaks' | 'waits') =>
   openEnvelope(streamOf(parts, after).stream, { silenceMs: SILENCE_MS })
 
 describe('a long answer in its envelope', () => {
   it('comes out as the app gave it: its status, every cookie apart, its body', async () => {
-    const answer = await open([ALIVE, ALIVE, HEAD, ...bodyFrames(text('one ')), ALIVE, ...bodyFrames(text('two')), END])
+    const answer = await open([
+      ALIVE,
+      ALIVE,
+      HEAD,
+      ...bodyFrames(text('one ')),
+      ALIVE,
+      ...bodyFrames(text('two')),
+      END,
+    ])
     expect(answer.status).toBe(201)
-    expect(answer.headers).toEqual([['content-type', 'text/plain'], ['Set-Cookie', 'a=1; Path=/'], ['Set-Cookie', 'b=2; Path=/']])
+    expect(answer.headers).toEqual([
+      ['content-type', 'text/plain'],
+      ['Set-Cookie', 'a=1; Path=/'],
+      ['Set-Cookie', 'b=2; Path=/'],
+    ])
     expect(await new Response(answer.body).text()).toBe('one two')
   })
 
   it('comes out the same however the network cut it up', async () => {
     const whole = joined([ALIVE, HEAD, ...bodyFrames(text('a sentence, cut anywhere')), END])
     for (const size of [1, 3, 7, whole.length]) {
-      const pieces = Array.from({ length: Math.ceil(whole.length / size) }, (_, i) => whole.slice(i * size, (i + 1) * size))
+      const pieces = Array.from({ length: Math.ceil(whole.length / size) }, (_, i) =>
+        whole.slice(i * size, (i + 1) * size),
+      )
       const answer = await open(pieces)
       expect(await new Response(answer.body).text()).toBe('a sentence, cut anywhere')
     }
@@ -83,10 +112,33 @@ describe('a long answer in its envelope', () => {
   })
 
   it('is broken when it holds anything but what we write', async () => {
-    const frame = (kind: number, length: number, payload: Uint8Array = new Uint8Array(0)): Uint8Array =>
-      joined([new Uint8Array([kind, length >>> 24, (length >>> 16) & 255, (length >>> 8) & 255, length & 255]), payload])
-    const notHeads = ['', '[]', '{"status":"200","headers":[]}', '{"status":99,"headers":[]}', '{"status":600,"headers":[]}', '{"status":200}', '{"status":200,"headers":[["a"]]}', '{"status":200,"headers":[["a",1]]}']
-    for (const body of notHeads) await expect(open([frame(1, body.length, text(body))])).rejects.toThrow('no head')
+    const frame = (
+      kind: number,
+      length: number,
+      payload: Uint8Array = new Uint8Array(0),
+    ): Uint8Array =>
+      joined([
+        new Uint8Array([
+          kind,
+          length >>> 24,
+          (length >>> 16) & 255,
+          (length >>> 8) & 255,
+          length & 255,
+        ]),
+        payload,
+      ])
+    const notHeads = [
+      '',
+      '[]',
+      '{"status":"200","headers":[]}',
+      '{"status":99,"headers":[]}',
+      '{"status":600,"headers":[]}',
+      '{"status":200}',
+      '{"status":200,"headers":[["a"]]}',
+      '{"status":200,"headers":[["a",1]]}',
+    ]
+    for (const body of notHeads)
+      await expect(open([frame(1, body.length, text(body))])).rejects.toThrow('no head')
     await expect(open([frame(9, 0)])).rejects.toThrow('unknown')
     await expect(open([...bodyFrames(text('early')), HEAD])).rejects.toThrow('unknown')
     await expect(open([frame(1, HEAD_MAX + 1)])).rejects.toThrow('too large')
@@ -97,7 +149,12 @@ describe('a long answer in its envelope', () => {
   })
 
   it('is read only as fast as the asker takes it, and let go when they leave', async () => {
-    const { stream, seen } = streamOf([HEAD, joined(bodyFrames(text('one'))), joined(bodyFrames(text('two'))), END])
+    const { stream, seen } = streamOf([
+      HEAD,
+      joined(bodyFrames(text('one'))),
+      joined(bodyFrames(text('two'))),
+      END,
+    ])
     const answer = await openEnvelope(stream, { silenceMs: SILENCE_MS })
     expect(seen.asked).toBe(1)
     const reader = answer.body.getReader()

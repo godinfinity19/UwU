@@ -54,9 +54,16 @@ function passageOf({ method, headers, url }: Request): Passage {
   }
 }
 
-async function headersFor(request: Request, target: string, { key, now }: OriginCall): Promise<Headers> {
+async function headersFor(
+  request: Request,
+  target: string,
+  { key, now }: OriginCall,
+): Promise<Headers> {
   const headers = new Headers([...request.headers].filter(([name]) => travelsOn(name)))
-  headers.set(PASSAGE_HEADER, await writePassage(key, passageOf(request), { method: request.method, target, now }))
+  headers.set(
+    PASSAGE_HEADER,
+    await writePassage(key, passageOf(request), { method: request.method, target, now }),
+  )
   // a page streamed in pieces and a heartbeat are both held back by whoever gathers bytes to compress them
   headers.set('accept-encoding', 'identity')
   return headers
@@ -78,9 +85,16 @@ async function send(request: Request, target: string, call: OriginCall): Promise
   return within(call.headWaitMs ?? HEAD_WAIT_MS, (signal) => call.fetch(url, { ...init, signal }))
 }
 
-type Given = { readonly status: number; readonly headers: Iterable<readonly [string, string]>; readonly body: ReadableStream<Uint8Array> | null }
+type Given = {
+  readonly status: number
+  readonly headers: Iterable<readonly [string, string]>
+  readonly body: ReadableStream<Uint8Array> | null
+}
 
-function passBack({ status, headers, body }: Given, isKept: (name: string) => boolean = travelsBack): OriginAnswer {
+function passBack(
+  { status, headers, body }: Given,
+  isKept: (name: string) => boolean = travelsBack,
+): OriginAnswer {
   const kept = new Headers()
   for (const [name, value] of headers) if (isKept(name)) kept.append(name, value)
   const isBodiless = BODILESS.has(status)
@@ -89,10 +103,15 @@ function passBack({ status, headers, body }: Given, isKept: (name: string) => bo
 }
 
 /** A length is named of bytes that come as they are; what comes out of an envelope is read to its end. */
-const travelsOutOfEnvelope = (name: string): boolean => travelsBack(name) && name.toLowerCase() !== 'content-length'
+const travelsOutOfEnvelope = (name: string): boolean =>
+  travelsBack(name) && name.toLowerCase() !== 'content-length'
 
-async function openAnswer(envelope: ReadableStream<Uint8Array> | null, silenceMs: number): Promise<OriginAnswer> {
-  if (!envelope) return none('our server’s answer was cut on its way: an envelope with nothing in it', 502)
+async function openAnswer(
+  envelope: ReadableStream<Uint8Array> | null,
+  silenceMs: number,
+): Promise<OriginAnswer> {
+  if (!envelope)
+    return none('our server’s answer was cut on its way: an envelope with nothing in it', 502)
   try {
     return passBack(await openEnvelope(envelope, { silenceMs }), travelsOutOfEnvelope)
   } catch (error) {
@@ -103,13 +122,18 @@ async function openAnswer(envelope: ReadableStream<Uint8Array> | null, silenceMs
 /** Why an answer that is not the app's is none. */
 function refusalOf(mark: string | null, status: number): string {
   const [kind, reason] = (mark ?? '').split(':')
-  if (kind === ORIGIN_MARK.refused) return `our server refused a request the Worker signed: ${reason}`
+  if (kind === ORIGIN_MARK.refused)
+    return `our server refused a request the Worker signed: ${reason}`
   if (kind === ORIGIN_MARK.appAway) return 'our server is up and the app on it is not'
   return `our server did not answer: a ${status} that is not its own`
 }
 
 /** Asks our server for `target` as the visitor asked the Worker (`strictTarget` of the request's address). */
-export async function askOrigin(request: Request, target: string, call: OriginCall): Promise<OriginAnswer> {
+export async function askOrigin(
+  request: Request,
+  target: string,
+  call: OriginCall,
+): Promise<OriginAnswer> {
   let response: Response
   try {
     response = await send(request, target, call)

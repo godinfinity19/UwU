@@ -13,7 +13,16 @@ const WWW = 'www.example.com'
 
 describe('what our own server is asked', () => {
   it('is everything on the dashboard host', () => {
-    for (const path of ['/', '/overview', '/login', '/api/health', '/api/clips/r1/clip-1.mp4', '/auth/youtube/callback', '/robots.txt', '/privacy']) {
+    for (const path of [
+      '/',
+      '/overview',
+      '/login',
+      '/api/health',
+      '/api/clips/r1/clip-1.mp4',
+      '/auth/youtube/callback',
+      '/robots.txt',
+      '/privacy',
+    ]) {
       expect(belongsToOrigin(DASHBOARD, path)).toBe(true)
     }
     expect(belongsToOrigin('Dashboard.example.com', '/overview')).toBe(true)
@@ -25,30 +34,53 @@ describe('what our own server is asked', () => {
   })
 
   it('is on the apex only what belongs to the API', () => {
-    const doors = ['/auth/callback', '/auth/google/callback', '/api/auth/signout', '/api/clip-fetch/clip.mp4', '/invite/abc']
+    const doors = [
+      '/auth/callback',
+      '/auth/google/callback',
+      '/api/auth/signout',
+      '/api/clip-fetch/clip.mp4',
+      '/invite/abc',
+    ]
     for (const path of doors) expect(belongsToOrigin(APEX, path)).toBe(true)
   })
 
   it('is never the public site, its crawler files, its health or what it sends to the dashboard', () => {
-    for (const path of ['/', ...SITE_PAGES, ...CRAWLER_FILES, '/api/health', '/overview', '/login', '/no-such-page']) {
+    for (const path of [
+      '/',
+      ...SITE_PAGES,
+      ...CRAWLER_FILES,
+      '/api/health',
+      '/overview',
+      '/login',
+      '/no-such-page',
+    ]) {
       expect(belongsToOrigin(APEX, path)).toBe(false)
     }
   })
 
   it('is never what only the Worker can answer, on either host', () => {
-    for (const path of [ERROR_TUNNEL_PATH, '/api/live/socket', '/api/edge', '/_next/image', '/api/internal/health']) {
+    for (const path of [
+      ERROR_TUNNEL_PATH,
+      '/api/live/socket',
+      '/api/edge',
+      '/_next/image',
+      '/api/internal/health',
+    ]) {
       expect(belongsToOrigin(DASHBOARD, path)).toBe(false)
       expect(belongsToOrigin(APEX, path)).toBe(false)
     }
   })
 
   it('is never asked of www, which only sends on to the bare host', () => {
-    for (const path of ['/', '/auth/callback', '/api/clip-fetch/clip.mp4']) expect(belongsToOrigin(WWW, path)).toBe(false)
+    for (const path of ['/', '/auth/callback', '/api/clip-fetch/clip.mp4'])
+      expect(belongsToOrigin(WWW, path)).toBe(false)
   })
 
   it('takes a name that only begins like a door for what it is', () => {
-    for (const path of ['/authors', '/api/auth/signout-all', '/api/clip-fetcher', '/invited']) expect(belongsToOrigin(APEX, path)).toBe(false)
-    for (const path of ['/api/monitoring-room', '/api/edges', '/_next/images']) expect(belongsToOrigin(DASHBOARD, path)).toBe(true)
+    for (const path of ['/authors', '/api/auth/signout-all', '/api/clip-fetcher', '/invited'])
+      expect(belongsToOrigin(APEX, path)).toBe(false)
+    for (const path of ['/api/monitoring-room', '/api/edges', '/_next/images'])
+      expect(belongsToOrigin(DASHBOARD, path)).toBe(true)
   })
 })
 
@@ -57,7 +89,9 @@ describe('the doors of the app', () => {
 
   it('every sign-in callback there is goes to one home on the apex', () => {
     const callbacks = readdirSync(`${appFolder}/auth`, { withFileTypes: true }).flatMap((entry) =>
-      entry.isDirectory() ? [entry.name === 'callback' ? '/auth/callback' : `/auth/${entry.name}/callback`] : [],
+      entry.isDirectory()
+        ? [entry.name === 'callback' ? '/auth/callback' : `/auth/${entry.name}/callback`]
+        : [],
     )
     expect(callbacks.length).toBeGreaterThan(5)
     for (const path of callbacks) expect(belongsToOrigin(APEX, path)).toBe(true)

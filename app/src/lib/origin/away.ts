@@ -63,16 +63,23 @@ function localeOf(headers: Headers): Locale {
 }
 
 const isPageLoad = ({ method, headers }: Request): boolean =>
-  (method === 'GET' || method === 'HEAD') && !headers.has('rsc') && (headers.get('accept') ?? '').includes('text/html')
+  (method === 'GET' || method === 'HEAD') &&
+  !headers.has('rsc') &&
+  (headers.get('accept') ?? '').includes('text/html')
 
 /** The answer in the shape its asker can read. */
 function sayTo(request: Request, locale: Locale): { body: string; type: string; policy: string } {
   const nothing = "default-src 'none'; frame-ancestors 'none'"
   const sentence = `${WORDS[locale].title}. ${WORDS[locale].body}`
   // a server action's caller takes a plain-text answer as the words of the error it throws
-  if (request.headers.has('next-action')) return { body: sentence, type: 'text/plain; charset=utf-8', policy: nothing }
+  if (request.headers.has('next-action'))
+    return { body: sentence, type: 'text/plain; charset=utf-8', policy: nothing }
   if (!isPageLoad(request)) {
-    return { body: JSON.stringify({ error: 'away', message: sentence }), type: 'application/json', policy: nothing }
+    return {
+      body: JSON.stringify({ error: 'away', message: sentence }),
+      type: 'application/json',
+      policy: nothing,
+    }
   }
   const nonce = createNonce()
   const policy = `${nothing}; style-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'`

@@ -14,7 +14,10 @@ describe('where the API runs', () => {
 
   it('is our own server when the word is ovh, typed with a line end or in capitals', () => {
     for (const word of ['ovh', 'ovh\n', ' OVH ']) {
-      expect(readApiHome({ API_HOME: word, API_ORIGIN_URL: ADDRESS })).toEqual({ at: 'ovh', address: ADDRESS })
+      expect(readApiHome({ API_HOME: word, API_ORIGIN_URL: ADDRESS })).toEqual({
+        at: 'ovh',
+        address: ADDRESS,
+      })
     }
   })
 
@@ -41,7 +44,11 @@ describe('where the API runs', () => {
   })
 
   it('takes this machine without TLS, for a rehearsal', () => {
-    for (const address of ['http://127.0.0.1:8080', 'http://localhost:8080/', 'http://[::1]:8080']) {
+    for (const address of [
+      'http://127.0.0.1:8080',
+      'http://localhost:8080/',
+      'http://[::1]:8080',
+    ]) {
       expect(readApiHome({ API_HOME: 'ovh', API_ORIGIN_URL: address })).toEqual({
         at: 'ovh',
         address: address.replace(/\/$/, ''),

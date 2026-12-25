@@ -64,7 +64,12 @@ export function bodyFrames(piece: Uint8Array): Uint8Array[] {
 
 type Frame = { readonly kind: number; readonly payload: Uint8Array }
 
-const LARGEST: Readonly<Record<number, number>> = { [KIND.alive]: 0, [KIND.head]: HEAD_MAX, [KIND.body]: BODY_FRAME_MAX, [KIND.end]: 0 }
+const LARGEST: Readonly<Record<number, number>> = {
+  [KIND.alive]: 0,
+  [KIND.head]: HEAD_MAX,
+  [KIND.body]: BODY_FRAME_MAX,
+  [KIND.end]: 0,
+}
 
 /** The frames of an envelope one at a time, whatever pieces the network cut it into. */
 function readFrames(envelope: ReadableStream<Uint8Array>, silenceMs: number) {
@@ -73,10 +78,14 @@ function readFrames(envelope: ReadableStream<Uint8Array>, silenceMs: number) {
 
   async function take(length: number): Promise<Uint8Array> {
     while (held.length < length) {
-      const { done, value } = await within(silenceMs, () => reader.read()).catch((cause: unknown) => {
-        const isSilence = cause instanceof Error && cause.name === 'AbortError'
-        throw isSilence ? new Error(`the envelope fell silent for ${silenceMs / 1000} s`, { cause }) : cause
-      })
+      const { done, value } = await within(silenceMs, () => reader.read()).catch(
+        (cause: unknown) => {
+          const isSilence = cause instanceof Error && cause.name === 'AbortError'
+          throw isSilence
+            ? new Error(`the envelope fell silent for ${silenceMs / 1000} s`, { cause })
+            : cause
+        },
+      )
       if (done) throw new Error('the envelope ended before it was whole')
       held = held.length === 0 ? value : join(held, value)
     }

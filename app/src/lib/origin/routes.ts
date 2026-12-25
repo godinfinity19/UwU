@@ -8,7 +8,12 @@
  */
 import { INTERNAL_PATH_PREFIX } from '../live/internal'
 import { LIVE_SOCKET_PATH } from '../live/protocol'
-import { CLIP_FETCH_PATH, EDGE_DOOR_PATH, ERROR_TUNNEL_PATH, isDashboardHostName } from '../site-paths'
+import {
+  CLIP_FETCH_PATH,
+  EDGE_DOOR_PATH,
+  ERROR_TUNNEL_PATH,
+  isDashboardHostName,
+} from '../site-paths'
 
 /**
  * Answered by the Worker on every host: the live socket and the door to what Cloudflare holds; the

@@ -80,7 +80,8 @@ export async function readNote(
   const [version, at, carried, seal, ...more] = note.split('.')
   const bytes = fromBase64Url(carried ?? '')
   const given = fromBase64Url(seal ?? '')
-  if (version !== VERSION || !at || !bytes || !given || more.length > 0) return { ok: false, why: 'altered' }
+  if (version !== VERSION || !at || !bytes || !given || more.length > 0)
+    return { ok: false, why: 'altered' }
   const claims = new TextDecoder().decode(bytes)
   const holds = await crypto.subtle.verify('HMAC', key, given, sealed(at, claims, bound))
   if (!holds) return { ok: false, why: 'altered' }

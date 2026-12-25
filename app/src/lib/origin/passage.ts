@@ -28,8 +28,7 @@ export interface Passage {
 }
 
 export type PassageReading =
-  | { readonly ok: true; readonly passage: Passage }
-  | Extract<NoteReading, { readonly ok: false }>
+  { readonly ok: true; readonly passage: Passage } | Extract<NoteReading, { readonly ok: false }>
 
 /** The request the passage is for, as it stands on the wire, and the time. */
 type Asked = { readonly method: string; readonly target: string; readonly now: number }
@@ -52,13 +51,19 @@ function parsePassage(claims: string): Passage | null {
   }
   if (!Array.isArray(parts) || parts.length !== 5) return null
   const [host, scheme, address, country, unwraps] = parts as readonly unknown[]
-  const isNamed = typeof host === 'string' && host !== '' && (scheme === 'https' || scheme === 'http')
-  const isTold = typeof address === 'string' && typeof country === 'string' && typeof unwraps === 'boolean'
+  const isNamed =
+    typeof host === 'string' && host !== '' && (scheme === 'https' || scheme === 'http')
+  const isTold =
+    typeof address === 'string' && typeof country === 'string' && typeof unwraps === 'boolean'
   return isNamed && isTold ? { host, scheme, address, country, unwraps } : null
 }
 
 /** The passage of a request that came through the site's own front door, or why it did not. */
-export async function readPassage(key: CryptoKey, note: string | null, asked: Asked): Promise<PassageReading> {
+export async function readPassage(
+  key: CryptoKey,
+  note: string | null,
+  asked: Asked,
+): Promise<PassageReading> {
   const reading = await readNote(key, note, { bound: boundTo(asked), now: asked.now })
   if (!reading.ok) return reading
   const passage = parsePassage(reading.claims)

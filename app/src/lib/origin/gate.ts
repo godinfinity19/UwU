@@ -22,14 +22,16 @@ export interface Gate {
   readonly tell: (line: string) => void
 }
 
-const NO_KEY = 'TOKEN_ENCRYPTION_KEY is missing or malformed: no request can be signed, so the API stays on the Worker'
+const NO_KEY =
+  'TOKEN_ENCRYPTION_KEY is missing or malformed: no request can be signed, so the API stays on the Worker'
 
 const trouble = quietWindow()
 
 /** One line for a kind of trouble in ten minutes: our server being away is one cause, however many asked. */
 function tellQuietly({ tell }: Gate, line: string): void {
   const telling = trouble(line, Date.now())
-  if (telling.tell) tell(telling.quieted > 0 ? `${line} (${telling.quieted} more since it was last told)` : line)
+  if (telling.tell)
+    tell(telling.quieted > 0 ? `${line} (${telling.quieted} more since it was last told)` : line)
 }
 
 /** What a call to our server needs, or null while the API lives in this Worker. */
@@ -63,5 +65,7 @@ export async function callOrigin(request: Request, gate: Gate): Promise<Response
 /** A visitor's request answered by our server, or null when this Worker answers it. */
 export async function answerFromOrigin(request: Request, gate: Gate): Promise<Response | null> {
   const { host, pathname } = new URL(request.url)
-  return belongsToOrigin(request.headers.get('host') ?? host, pathname) ? callOrigin(request, gate) : null
+  return belongsToOrigin(request.headers.get('host') ?? host, pathname)
+    ? callOrigin(request, gate)
+    : null
 }

@@ -5,12 +5,20 @@ import { TROUBLE_QUIET_MS } from '../observability/quiet'
 import { ORIGIN_HEADER, ORIGIN_MARK } from './headers'
 
 const VAULT_KEY = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => i)).toString('base64')
-const OVH = { API_HOME: 'ovh', API_ORIGIN_URL: 'https://origin.example.com', TOKEN_ENCRYPTION_KEY: VAULT_KEY }
+const OVH = {
+  API_HOME: 'ovh',
+  API_ORIGIN_URL: 'https://origin.example.com',
+  TOKEN_ENCRYPTION_KEY: VAULT_KEY,
+}
 
 const from = (host: string, path: string, init: RequestInit = {}): Request =>
-  new Request(`https://${host}${path}`, { ...init, headers: { host, ...(init.headers as Record<string, string>) } })
+  new Request(`https://${host}${path}`, {
+    ...init,
+    headers: { host, ...(init.headers as Record<string, string>) },
+  })
 
-const dashboard = (path: string, init?: RequestInit): Request => from('dashboard.example.com', path, init)
+const dashboard = (path: string, init?: RequestInit): Request =>
+  from('dashboard.example.com', path, init)
 
 /** A fresh isolate: what the gate has already told lives as long as one does. */
 async function openGate(env: object) {
@@ -18,11 +26,16 @@ async function openGate(env: object) {
   const { answerFromOrigin, callOrigin } = await import('./gate')
   const told: string[] = []
   const gate = { env, tell: (line: string) => void told.push(line) }
-  return { told, visit: (request: Request) => answerFromOrigin(request, gate), call: (request: Request) => callOrigin(request, gate) }
+  return {
+    told,
+    visit: (request: Request) => answerFromOrigin(request, gate),
+    call: (request: Request) => callOrigin(request, gate),
+  }
 }
 
 const network = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
-const fromApp = (body: string): Response => new Response(body, { headers: { [ORIGIN_HEADER]: ORIGIN_MARK.app } })
+const fromApp = (body: string): Response =>
+  new Response(body, { headers: { [ORIGIN_HEADER]: ORIGIN_MARK.app } })
 
 beforeEach(() => {
   network.mockReset().mockImplementation(async () => fromApp('from our server'))
@@ -62,10 +75,20 @@ describe('the one switch', () => {
   it('sends on what belongs to the API, and leaves the public site to the Worker', async () => {
     const { visit, told } = await openGate(OVH)
     expect(await (await visit(dashboard('/overview?tab=runs')))?.text()).toBe('from our server')
-    expect(network).toHaveBeenCalledWith('https://origin.example.com/overview?tab=runs', expect.objectContaining({ method: 'GET' }))
-    expect(await (await visit(from('example.com', '/auth/callback?code=1')))?.text()).toBe('from our server')
+    expect(network).toHaveBeenCalledWith(
+      'https://origin.example.com/overview?tab=runs',
+      expect.objectContaining({ method: 'GET' }),
+    )
+    expect(await (await visit(from('example.com', '/auth/callback?code=1')))?.text()).toBe(
+      'from our server',
+    )
     network.mockClear()
-    for (const request of [from('example.com', '/pricing'), from('example.com', '/api/health'), dashboard('/api/monitoring'), dashboard('/%zz')]) {
+    for (const request of [
+      from('example.com', '/pricing'),
+      from('example.com', '/api/health'),
+      dashboard('/api/monitoring'),
+      dashboard('/%zz'),
+    ]) {
       expect(await visit(request)).toBeNull()
     }
     expect(network).not.toHaveBeenCalled()
@@ -77,7 +100,10 @@ describe('the one switch', () => {
     const request = dashboard('/api/internal/health', { method: 'POST', body: '{}' })
     expect(await visit(request.clone())).toBeNull()
     expect(await (await call(request))?.text()).toBe('from our server')
-    expect(network).toHaveBeenCalledWith('https://origin.example.com/api/internal/health', expect.objectContaining({ method: 'POST' }))
+    expect(network).toHaveBeenCalledWith(
+      'https://origin.example.com/api/internal/health',
+      expect.objectContaining({ method: 'POST' }),
+    )
   })
 })
 
@@ -89,11 +115,15 @@ describe('our server out of reach', () => {
     const page = await visit(dashboard('/overview', { headers: { accept: 'text/html' } }))
     expect(page?.status).toBe(503)
     expect(await page?.text()).toContain('Back in a few minutes')
-    expect((await call(dashboard('/api/internal/health', { method: 'POST', body: '{}' })))?.status).toBe(503)
+    expect(
+      (await call(dashboard('/api/internal/health', { method: 'POST', body: '{}' })))?.status,
+    ).toBe(503)
     expect(told).toEqual(['our server did not answer: a 530 that is not its own'])
     vi.setSystemTime(Date.now() + TROUBLE_QUIET_MS)
     await visit(dashboard('/overview'))
     expect(told).toHaveLength(2)
-    expect(told[1]).toBe('our server did not answer: a 530 that is not its own (1 more since it was last told)')
+    expect(told[1]).toBe(
+      'our server did not answer: a 530 that is not its own (1 more since it was last told)',
+    )
   })
 })
