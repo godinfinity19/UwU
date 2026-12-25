@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import type { HookPlace } from '@/lib/editor/story-hook';
 
+import { CLIPS_PER_RUN_MAX } from './limits';
 import { formatOf, type RunRequest } from './request';
 import { DEFAULT_STORY_STYLE, type StoryStyle } from './stories';
 
@@ -18,9 +19,6 @@ import { DEFAULT_STORY_STYLE, type StoryStyle } from './stories';
  */
 
 export const HOOKS_REQUEST_VERSION = 1;
-/** The most clips one run makes: nine stories, five clips. */
-const MOST_STORIES = 9;
-
 /** What a burn's run made: clips, or stories in a style. Where each clip stands follows from it (`placeOf`). */
 export type HookSource = 'clips' | StoryStyle;
 
@@ -32,8 +30,8 @@ export function hookSourceOf(asked: RunRequest): HookSource {
 const hooksRequestSchema = z.object({
   v: z.literal(HOOKS_REQUEST_VERSION),
   hooksOf: z.guid(),
-  written: z.number().int().min(0).max(MOST_STORIES),
-  plain: z.number().int().min(0).max(MOST_STORIES),
+  written: z.number().int().min(0).max(CLIPS_PER_RUN_MAX),
+  plain: z.number().int().min(0).max(CLIPS_PER_RUN_MAX),
 });
 export type HooksRequest = z.infer<typeof hooksRequestSchema>;
 
