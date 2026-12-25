@@ -146,11 +146,12 @@ This platform is an **engine-agnostic automation control plane** — "the automa
 - Small, atomic commits. One logical change each. Never commit broken code to `main`.
 
 ## 11) Documentation discipline
-- The canonical docs are 8 files: `CLAUDE.md`, **`ISSUES.md`**, `docs/PRD.md`, `docs/api.md`, `docs/MASTER_OVERVIEW.md`, `ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`. (`docs/agent.md` retired with the content assistant, ADR-061.)
+- The canonical docs are 11 files: `CLAUDE.md`, **`ISSUES.md`**, `docs/PRD.md`, `docs/PRODUCT.md`, `docs/DESIGN.md`, `docs/SECURITY.md`, `docs/api.md`, `docs/MASTER_OVERVIEW.md`, `ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`. (`docs/agent.md` retired with the content assistant, ADR-061.)
 - **`ISSUES.md` is the living register** and the only one that answers "what is wrong *today*". `ROADMAP.md` holds direction and a done log; `DECISIONS.md` holds why a shape was chosen; `ISSUES.md` holds open defects, permanent traps, weak-but-working logic, and a log of mistakes actually made. They do not overlap: a trap belongs in ISSUES because it recurs, a decision belongs in DECISIONS because it was settled. Keep them current — if behavior changes, docs change in the same commit. (Architecture/conventions/security/design/OAuth reference now live in the "Harvested notes" section of this file.)
 - **`docs/PRD.md` is the design-free product spec** — what every page must contain and do, the business rules, and the honest gap list. It deliberately says nothing about colour, type or materials; the design contract below owns that. When a page's *behaviour* changes, PRD.md changes.
+- **The three principle files say how to choose, and hold no fact that has another home** (ADR-232; when to read which is §16). A change that breaks a line of theirs is a decision: the owner's word, an ADR, and the line changed in the same commit.
 - Public functions/modules get a short doc comment (purpose, params, returns).
-- **`REMASTER-PLAN/SESSION-LOG.md` is not one of the eight and is not prose.** It is an
+- **`REMASTER-PLAN/SESSION-LOG.md` is not one of the canonical docs and is not prose.** It is an
   append-only feed for a journal kept outside this repo (§0). Do not tidy it, do not
   deduplicate it, do not rewrite an old block when a decision is later reversed — append
   the reversal as its own entry with its own `why`. A log you may edit is a log you cannot
@@ -168,6 +169,7 @@ No half-features. No dead buttons. No silent skips.
 ## 14) Communication
 - Explain progress to the owner in **simple, concise Arabic**.
 - Show a short plan before large changes. Ask before anything destructive or irreversible.
+- **A deletion is pressed by the owner's own hand (their order, 2026-12-25; ADR-232).** Rows, a table, a column, a bucket, a backup, a server, an account or a trial's data go only after they press a button on a card that names exactly what goes and whether it can come back. A typed yes is not that press, an earlier one included. Code removed by a commit is ordinary work: git keeps it. What the privacy page promises to expire, and what a customer deletes in the product, go on by themselves; a new limit of ours warns, it does not delete.
 - Report outcomes faithfully: if tests fail, say so; if a step was skipped, say so.
 
 ## 15) Cost, tokens and agent tooling (ADR-085)
@@ -187,12 +189,22 @@ A token that enters the context is paid for when it is written, and again, at a 
   - **Dashboard:** `vercel-react-best-practices`, `vercel-composition-patterns`, `webapp-testing`, with the four design skills above.
   - **Tests beyond examples:** `property-based-testing`, `mutation-testing`. **A missing capability:** `find-skills`, then the review in ADR-175 before anything is added.
 - **When, in the order of a task (ADR-179), and the line that proves it.** Opening or resuming: `uwu-project-memory`. Before deciding a non-trivial change: `grilling` (`grill-with-docs` where the area has docs), `domain-modeling` for a new term, the routing rows above; a capability the list lacks: `find-skills` first. Shaping a module: `codebase-design` and `architecture-patterns`; reshaping one: `improve-codebase-architecture`. Every behaviour: `tdd`, red first, each cycle; every failure: `diagnosing-bugs` before a hypothesis. A new boundary or secret: `security-requirement-extraction`, `stride-analysis-patterns`, `sharp-edges`. Before a pull request: `code-review`, and `differential-review` inline. An incident: `incident-runbook-templates`, then `postmortem-writing`; a thread's end: `handoff`. **Each commit names the skills its work loaded in a trailer line, `Skills: tdd, rust-best-practices`**: `memory-check` (pre-push) refuses a branch commit with none, with a name that is not a folder of `.claude/skills/`, or without the skill its kind needs (`SKILL_RULES` in `scripts/skill-gate.mjs`: `tdd` for `feat`/`fix`/`perf`, `diagnosing-bugs` for `fix`, a module skill for `refactor`, `rust-best-practices` for Rust, a Postgres skill for a migration, an n8n skill for the workflow, a UI skill for a page). The trailer is the author's word, so naming a skill not loaded is a mistake for `ISSUES.md` §5.
-- **One thread per task, no subagents (the owner's order, 2026-12-20; ADR-176).** No subagents and no workflows, research included. A thread holds one task to its end and closes; the next task opens in a new thread with the handoff. Each task is stamped in the task log of `ROADMAP.md` when it opens and closes, Cairo time, as `(7:00)` and `(يوم 20 شهر 12)`.
+- **One thread per task (the owner's order, 2026-12-20; ADR-176).** Helpers are allowed again since their order of 2026-12-24 (ADR-232): at most four at once, reviewers included, two of them on the larger model, each in a worktree of its own and with an order in the form of §16, while one session keeps the memory files and the branch that is pushed. A thread holds one task to its end and closes; the next task opens in a new thread with the handoff. Each task is stamped in the task log of `ROADMAP.md` when it opens and closes, Cairo time, as `(7:00)` and `(يوم 20 شهر 12)`.
 - **No batch path (ADR-160).** Nothing here goes through a batch API, Anthropic's Message Batches, Gemini's Batch API or any other provider's: the owner works on a Claude subscription and cancelled the path for good on 2026-12-11. Bulk model work runs through ordinary calls, and only when the work needs it.
 - **Claude Desktop runs on the Claude API and is configured from `docs/CLAUDE_DESKTOP.md` (ADR-092):** house rules in its `organizationInstructions`, Sonnet 5.5 at medium as the default, skills from the private marketplace `godinfinity19/uwumat9-claude-plugins`. Its house skills are copies of `.agents/skills/` here: change the source first. Code that calls the Claude API follows the `claude-api-design` skill.
 - **Effort is the main cost dial, and it can change mid-session.** On models with per-message effort (Opus 5.5 and 5, Sonnet 5.5, Haiku 5.5, Fable and Mythos 5.1), OpenCode sends a changed variant as a mid-conversation system message, so the prompt cache survives the switch: `max` or `xhigh` for design and hard debugging, `high` for ordinary coding, `medium` or `low` for mechanical edits, docs and git. Changing the *model* restarts the cache; choose it at the start.
 - **Keep the cached prefix still.** Tools, then instructions, then history are cached in that order. Editing an instruction file, the MCP servers or the tool list mid-session makes the next request pay for all of it again; leave such edits for the end of a session.
 - **Shrink what enters the context.** Read a range or a structural view when orientation is enough, run verbose commands as `lean-ctx -c "…"` (`lean-ctx raw "…"` when the exact bytes matter), and return only what is needed from Code Mode. In OpenCode the `ctx_*` tools sit in Code Mode (`tools["lean-ctx"]`) and native tools are not redirected; the "shadow mode" wording in `LEAN-CTX.md` and in the lean-ctx block of `AGENTS.md` describes Claude Code's hooks.
+
+## 16) Taking a request (ADR-232)
+The owner gives the goal and a first sketch of the way, and expects us to complete it. A step taken on the words alone is a mistake for `ISSUES.md` §5.
+- **Complete it before the first change.** Find what was left out, the environment or speciality it needs, and what will fail first; load the matching skills (§15); build the completed version, and say in one line what you added. The checklist: `docs/agents/requests.md`.
+- **Principles before choices.** They decide where this file and the ADRs are silent, and they replace what you assume a product should do:
+  - what a customer can do, sees or is promised: `docs/PRODUCT.md`;
+  - anything drawn, moved or worded on a screen: `docs/DESIGN.md`;
+  - sign-in, roles, an organization's data, a secret, a typed address, a public route, a server, a dependency or a migration, and before calling something a vulnerability: `docs/SECURITY.md`.
+- **Take the bigger version, end to end:** the cause everywhere it lives, with its tests, words and docs. Bring the owner only money, deleting (§14), sending in their name, security settings, what a customer will see or be promised, a new dependency, a changed goal, or an architecture that is dear to undo: once, with a recommendation, while the rest goes on.
+- **An order to a thread, a routine or a plan's step states the goal, the limits and the proof,** and leaves the way to whoever carries it out. Write a step only where the order itself matters.
 
 ## Agent skills
 
@@ -207,6 +219,10 @@ The five default roles, written in backticks at the start of a row's description
 ### Domain docs
 
 Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in `DECISIONS.md`. See `docs/agents/domain.md`.
+
+### Weekly routines
+
+The upkeep that may run on a schedule, its limits and whether it is on: `docs/agents/routines.md`.
 
 ---
 
@@ -258,7 +274,7 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
 - Phase 1 shipped (2026-07-09): 9 cross-linked dashboard pages; Content Profile + Settings read/write DB; auth (email/password + magic link) with protected routes + middleware; Supabase full schema + RLS (`auth_org_id()`, `handle_new_user`) + seed (5 ideas, 33 tools, 4 cost scenarios); org-scoped/multi-tenant from day 1; Docker Compose (web + Caddy).
 - Run locally: apply `supabase/migrations/0001_schema.sql` → `0002_rls.sql` → `seed.sql`; `cd app && cp .env.example .env.local` (fill `NEXT_PUBLIC_SUPABASE_URL/ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`); `npm install && npm run dev` (:3000). App boots with a setup notice if Supabase unconfigured (never crashes). Verify via `npm run typecheck && npm run lint && npm run build`.
 
-### SECURITY.md
+### SECURITY.md (the retired file; the threat model is `docs/SECURITY.md`)
 - Only bootstrap keys live in env (Supabase URL+anon, `SUPABASE_SERVICE_ROLE_KEY`, `TOKEN_ENCRYPTION_KEY`). A customer's secrets are stored encrypted: an engine's key and webhook secret in `engine_connections` (migration `0016`), the clip era's platform tokens in the vault below, which has had no caller since ADR-061 (`W-18`).
 - Vault = `org_secrets` (migration `0005`), org-bound key→value, each value AES-256-GCM encrypted before Postgres. **Service-role only**: RLS on, zero grants to anon/authenticated (anon SELECT → 401). Backend door: `app/src/lib/secrets/` (`getSecret/setSecret/hasSecret/listSecretKeys/deleteSecret`) via the service-role admin client (`lib/supabase/admin.ts`) + crypto; typed `SECRET_KEYS` registry.
 - Encryption: `app/src/lib/crypto/encryption.ts` AES-256-GCM, ciphertext `v2.<keyId>.<iv>.<authTag>.<data>` (base64url; the legacy `v1.<iv>.<authTag>.<data>` is still read), 32-byte `TOKEN_ENCRYPTION_KEY`. Covers `org_secrets.value_ciphertext` and `engine_connections.api_key_ciphertext`/`webhook_secret_ciphertext`, the columns the key rotation re-seals (`lib/crypto/rotate.ts`); `platform_accounts` and `n8n_connections` are clip-era. Gen key: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
@@ -500,8 +516,8 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   icons; a small link on glass is `brand-700` (`brand-600` is the accent's text); a lede on the bare sky is
   `ink-700`. axe calls glass "incomplete", so the `contrast` group, which measures the pixels, is the check. A table's flexible column is `w-full max-w-0` and its short columns `whitespace-nowrap`, or the table widens to its longest line (or squeezes the others). **A name from a customer's data is `dir="auto"` + `align-page`** (cut at its own end, aligned by the page — `match-parent` does not work in Chrome); where people find things by name it wraps, in compact lists it truncates (`CL-76`).
 - **Visual QA is a screenshot, not a build.** `UWU_DESIGN_PREVIEW=1 next dev -p 3100`, then
-  `node shot.mjs http://localhost:3100/design-preview/<page>?state=active|empty&locale=en|ar <png>`
-  (playwright-core + `/opt/pw-browsers` Chromium). Check en, ar (RTL), empty, active and 390px — and at 390px
+  photograph `http://localhost:3100/design-preview/<page>?state=active|empty&locale=en|ar` with a few lines of
+  Playwright (Chromium is under `/opt/pw-browsers`). Check en, ar (RTL), empty, active and 390px — and at 390px
   MEASURE: `document.documentElement.scrollWidth` must equal the viewport; if not, list the outermost elements whose
   `getBoundingClientRect().right` passes it. A wider page only shows up as a wider screenshot. `CardHead`'s `sub` is
   a nowrap count label, never a sentence. `?role=viewer|member|admin|owner` shows a page as that role.

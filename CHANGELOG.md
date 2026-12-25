@@ -72,6 +72,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   reached production.
 
 ### Changed
+- **The product, design and security principles live in the repository, and a request is completed before it is carried
+  out (ADR-232).** `docs/PRODUCT.md`, `docs/DESIGN.md` and `docs/SECURITY.md` say how to choose where the rules are
+  silent; `CLAUDE.md` §16 says when each is read; an order to a thread or a helper states the goal, the limits and the
+  proof. A deletion waits for the owner's own press on a card. The weekly upkeep is written and not switched on. No code
+  changed, and nothing to deploy.
 - **The privacy policy names the place the data is in (the owner's yes of 2026-12-24, 23:59 UTC; not deployed).** While
   the database is Supabase's the page says today's words; from the moment ours answers it says the servers in Germany,
   who runs them, who carries our mail, and that no copy lives longer than five days (`privacy/data-home.ts`).
