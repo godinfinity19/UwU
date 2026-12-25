@@ -1431,8 +1431,9 @@ describe('the owner’s check after 0054, a release its host never began (W-321)
   const DOORS = 'each door runs as its owner, for its own role alone'
   const applied = { [CLOSED]: true, [WHY]: true, [BUSY]: true, [IN]: true, [PRESENT]: true, [FIRST]: true, [BACK]: true, [DOORS]: true }
   const missing = (...columns: string[]) => ({ ...applied, ...Object.fromEntries(columns.map((column) => [column, false])) })
+  // From the start of a line: the undo in 0054's header holds 0053's body of one of them as well.
   const bodyOf = (name: string, migration: string): string =>
-    new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?\\n\\$\\$;`).exec(readMigration(migration))?.[0] ?? ''
+    new RegExp(`^create or replace function public\\.${name}\\([\\s\\S]*?\\n\\$\\$;`, 'm').exec(readMigration(migration))?.[0] ?? ''
   const without = (name: string, text: string, by = ''): string => {
     const body = bodyOf(name, '0054_ops_releases_refused.sql')
     return body.includes(text) ? body.replaceAll(text, by) : ''

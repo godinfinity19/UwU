@@ -29,7 +29,8 @@
 # command client's minute for a whole command (ADR-190, W-234), a test too slow for `npm run runtime:test`. Last, the
 # races outside the journal: twenty presses of the create dialog at once under one request key (0037, ADR-194), an
 # organization's owners and members against each other and against an account's erasure (0038), and the installs of one
-# organization, each decided from the installs it read (0052, W-222).
+# organization, each decided from the installs it read (0052, W-222). And a migration, and its undo, against a transaction
+# somebody left open over the table they change (0054).
 #
 #   npm run runtime:test:postgres             # needs Postgres 14 or later (initdb, pg_ctl, psql), openssl, node and
 #                                             # cargo; as root, the `postgres` user
@@ -546,5 +547,27 @@ wait
 expect "Y twenty releases issued at once" \
   "$(cat "$WORK"/y.* | grep -c '^reserved ') reserved, $(cat "$WORK"/y.* | grep '^reserved ' | sort -u | wc -l) numbers, $("${P[@]}" -c "select max(sequence) from public.ops_releases where server_id = '$s'") the last" \
   "20 reserved, 20 numbers, 20 the last"
+
+# Z: a migration, and its undo, against a transaction somebody left open over the table they change (0054). Whoever asks
+# for that table after them waits behind them, a host's ask among them, so they give up soon and leave nothing half done.
+# The undo is its header's, sent a statement at a time as psql sends a file. Without its limit each waited for as long as
+# the transaction stood, and the ask with them.
+M="$ROOT/supabase/migrations/0054_ops_releases_refused.sql"
+sed -n '/^-- Undo/,/^-- ==/s/^--   //p' "$M" >"$WORK/undo.sql"
+"${P[@]}" -c "begin; select count(*) from public.ops_releases; select pg_sleep(6); commit;" >/dev/null &
+sleep 0.4
+tried=()
+for f in "$M" "$WORK/undo.sql"; do
+  "${P[@]}" -v VERBOSITY=sqlstate -f "$f" >"$WORK/z.$(basename "$f")" 2>&1 &
+  tried+=("$!")
+done
+sleep 0.4
+asked=$("${P[@]}" -c "$S set statement_timeout = '4s'; select count(*) from public.ops_release_newest('$(key 26)')" 2>&1 || true)
+wait "${tried[@]}" || true
+doors="'ops_release_refuse', 'ops_release_put_off', 'ops_release_keep_over_work'"
+expect "Z 0054 and its undo while a transaction holds their table" \
+  "$(cat "$WORK"/z.*.sql | grep -c 55P03) gave up, $("${P[@]}" -c "select count(*) from pg_proc where proname in ($doors)") doors stand, $asked offered" \
+  "2 gave up, 3 doors stand, 0 offered"
+wait
 
 exit "$failed"

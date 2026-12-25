@@ -24,15 +24,65 @@
 --
 -- Expand only: three columns, a check made wider, a check, three functions, and a body replaced. Nothing calls them while
 -- `OPS_AGENT_DOOR` is unset and Rust Ops has no release key.
--- Undo, while no release is kept as refused or put off: `ops_release_reserve` back to 0053's body, then
+-- Undo, all of it or nothing (it fails while a release is kept as refused or put off, which 0053 has no word for):
+--   begin;
+--   set local lock_timeout = '2s';
 --   drop function public.ops_release_refuse(text, bigint, text), public.ops_release_put_off(uuid, bigint),
 --     public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text);
 --   alter table public.ops_releases drop constraint ops_releases_refused_why, drop column refusal, drop column over_work,
 --     drop column way_back, drop constraint ops_releases_ended_check,
 --     add constraint ops_releases_ended_check check (ended in ('healthy', 'rolled_back', 'stuck'));
+--   comment on table public.ops_releases is
+--     'What each managed server is to run, one number a row: given, then the signed release kept under it, then how it ended '
+--     'on its host. Written only through ops_release_reserve, ops_release_keep and ops_release_report.';
+--   comment on column public.ops_releases.ended is
+--     'How it ended, as the host that was in then said it. Null until that host says.';
+--   create or replace function public.ops_release_reserve(p_server uuid, p_generation bigint)
+--   returns table (verdict text, sequence bigint, healthy bigint)
+--   language plpgsql
+--   security definer
+--   set search_path = ''
+--   as $$
+--   declare
+--     v_org         uuid;
+--     v_generation  bigint;
+--     v_stage       text;
+--     v_sequence    bigint;
+--     v_healthy     bigint;
+--   begin
+--     -- The allocation row first, as every door of the journal: two signers wait for each other here, and the second reads
+--     -- the number the first was given.
+--     select a.org_id, a.generation, a.stage into v_org, v_generation, v_stage
+--       from public.ops_allocations a where a.server_id = p_server for no key update;
+--     if not found then
+--       return query select 'unadopted'::text, null::bigint, null::bigint;
+--       return;
+--     end if;
+--     if p_generation is distinct from v_generation then
+--       return query select 'stale'::text, null::bigint, null::bigint;
+--       return;
+--     end if;
+--     if not public.ops_takes_releases(v_stage) then
+--       return query select 'held'::text, null::bigint, null::bigint;
+--       return;
+--     end if;
+--     select coalesce(max(r.sequence), 0) + 1,
+--            max(r.sequence) filter (where r.generation = v_generation and r.ended = 'healthy')
+--       into v_sequence, v_healthy
+--       from public.ops_releases r where r.server_id = p_server;
+--     insert into public.ops_releases (server_id, org_id, sequence, generation)
+--     values (p_server, v_org, v_sequence, v_generation);
+--     return query select 'reserved'::text, v_sequence, v_healthy;
+--   end
+--   $$;
+--   commit;
 -- ============================================================================
 
 begin;
+
+-- Whoever asks for a table after one that waits for it waits behind it. So this waits no longer than Rust Ops does for a
+-- lock (`SESSION_LIMITS`, `runtime/ops/src/postgres.rs`), then fails with nothing changed, and is run again.
+set local lock_timeout = '2s';
 
 -- ── why it was not begun ─────────────────────────────────────────────────────────
 
