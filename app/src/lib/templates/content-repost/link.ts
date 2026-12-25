@@ -1,9 +1,11 @@
 /**
  * ── A YouTube link, as the clips run takes it ───────────────────────────────
  *
- * The page checks a pasted link before anything is sent; the server checks it
- * again and sends the engine only the address it builds from the video's id,
- * never the pasted text. The links taken are the media service's own
+ * No page takes a link (ADR-211): a run starts from the person's own file or the
+ * ready sample, and the engine is sent the address the server builds from the
+ * video's id. The id is read back out of that address before it leaves
+ * (`askToStart`), so a word that is not an id is never sent. The links read are the
+ * media service's own
  * (`addons/media/uwu_media/clips/youtube.py`, `video_id`): youtube.com/watch?v=,
  * m.youtube.com, youtube.com/shorts/ and /live/, and youtu.be/, with or without
  * www and the scheme. The link's other parameters (a time, a playlist, a share
