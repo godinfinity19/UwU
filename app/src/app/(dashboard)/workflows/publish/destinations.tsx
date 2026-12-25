@@ -14,7 +14,7 @@ import { Icon } from '@/components/ui/Icon';
 import { PlatformLogo, platformInkOf, platformNameOf } from '@/components/ui/PlatformLogo';
 import { useTabKeys } from '@/components/ui/Segmented';
 
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 import { groupedAccounts } from './send-model';
 
 /**

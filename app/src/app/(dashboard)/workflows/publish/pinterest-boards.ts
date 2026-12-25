@@ -3,7 +3,7 @@
 import type { PinterestBoard } from '@/lib/publishing/options/types';
 
 import type { AccountRead } from './account-reads';
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 
 /**
  * ── A Pinterest account's boards, read when the window opens (ADR-121) ───────

@@ -15,7 +15,7 @@ import { formatOf, readRunRequest } from '@/lib/templates/content-repost/request
 import { startKey } from '@/lib/templates/content-repost/start-key';
 import type { WorkflowRunRow } from '@/types/db';
 
-import { session, type Session } from '../engines/access';
+import { session, type Session } from '@/lib/org/session';
 
 import { doorFailure, findBurns, findClipsRun, openDoor } from './clips-access';
 import { keepRun } from './keep-run';

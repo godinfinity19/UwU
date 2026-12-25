@@ -25,7 +25,7 @@ import { UndoButton, type UndoHandle } from '@/components/ui/UndoButton';
 import { useClipsSource } from './clips-source';
 import { followPublishingInBrowser } from './follow-in-browser';
 import type { DraftView, RunPublishing } from './publish-actions';
-import type { DraftAccount } from './publish/draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 import { failureWords, isMoving, stateWords, waitingWords } from './publish/publication-words';
 import type { PublishingFollow } from './publishing-follow';
 

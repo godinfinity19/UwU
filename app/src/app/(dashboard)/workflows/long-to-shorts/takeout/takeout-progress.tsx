@@ -5,7 +5,7 @@ import type { MessageKey } from '@/lib/messages';
 import { useLocale, useT } from '@/lib/prefs';
 import { Button, ButtonLink } from '@/components/ui/Button';
 
-import { sentShare, type Upload } from '../../upload/upload-model';
+import { sentShare, type Upload } from '@/lib/uploads/upload-model';
 import type { Row } from './prepare';
 import { isLeft, type Sending } from './use-takeout';
 

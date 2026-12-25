@@ -41,8 +41,9 @@ import { cn } from '@/lib/cn';
 
 import { syncEngineRuns } from '@/app/(dashboard)/engines/actions';
 import { useWorkflowViewer } from '@/app/(dashboard)/engines/use-workflow-viewer';
-import { clipsInstallIds, newerProgress, plainWords, shownStatus, statusKey, waitsForFile, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
-import { useUploads } from '@/app/(dashboard)/workflows/upload/upload-provider';
+import { clipsInstallIds, newerProgress, plainWords, shownStatus, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
+import { statusKey, waitsForFile } from '@/lib/runs/status';
+import { useUploads } from '@/components/uploads/upload-provider';
 import { useFollowedRuns } from '@/app/(dashboard)/workflows/use-followed-runs';
 
 import type { PublishingFeed } from './publishing-feed';

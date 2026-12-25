@@ -29,7 +29,7 @@ import {
   type Covers,
   type CoverSaying,
 } from './cover-model';
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 import { coverFromFile } from './image';
 import { Rise } from './motion';
 import { useObjectUrl } from './object-url';

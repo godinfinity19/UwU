@@ -8,7 +8,8 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { oneLine } from '@/lib/text';
 import type { WorkflowRunRow } from '@/types/db';
 
-import { engineFailure, type Reached, type Session } from './access';
+import { engineFailure, type Reached } from '@/lib/engines/access';
+import { type Session } from '@/lib/org/session';
 
 /** The most runs one sync reads from an engine. */
 const RUN_SYNC_LIMIT = 50;

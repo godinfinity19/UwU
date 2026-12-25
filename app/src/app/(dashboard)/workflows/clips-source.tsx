@@ -34,8 +34,8 @@ import { cancelPublication, publishClip, readDestinations, readMentions, setAsid
 import { advanceOverHttp, askReadyOverHttp, readFactsOverHttp, readPublishingOverHttp } from './publishing-read';
 import { readSample, type SampleView } from './sample-actions';
 import { startFromArchive } from './takeout-actions';
-import { neededFrom } from './upload/upload-model';
-import { wayTo } from './upload/way';
+import { neededFrom } from '@/lib/uploads/upload-model';
+import { wayTo } from '@/lib/uploads/way';
 
 /**
  * Where a run's publishing is read, a clip is published with each platform's own fields (its covers as image files

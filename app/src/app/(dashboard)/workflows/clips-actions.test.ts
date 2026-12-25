@@ -90,7 +90,8 @@ vi.mock('@/lib/editor/router', () => ({ editorReady: () => state.ready }));
 vi.mock('@/lib/youtube/owned-video', () => ({ readOwnedVideo: state.ownedVideo }));
 vi.mock('@/lib/locale-server', () => ({ readLocale: async () => 'en' }));
 
-const { checkClipsReady, readClips, setUpClips, startFromVideo } = await import('./clips-actions');
+const { checkClipsReady, setUpClips, startFromVideo } = await import('./clips-actions');
+const { readClips } = await import('./clips-read-actions');
 
 const connection = (overrides: Row = {}): Row => ({
   id: CONN,
@@ -312,6 +313,30 @@ describe('setUpClips', () => {
     ]);
     expect(state.db.tables.workflow_installs?.find((row) => row.org_id === OTHER_ORG)?.status).toBe('removed');
     expectEveryQueryScoped();
+  });
+
+  it('takes the install another press made meanwhile, when its own insert is refused', async () => {
+    state.db.unique = { workflow_installs: ['org_id', 'connection_id', 'template_id'] };
+    state.db.beforeWrite = (query) => {
+      if (query.table === 'workflow_installs' && query.op === 'insert') state.db.tables.workflow_installs = [install({ status: 'installing' })];
+    };
+    state.engine.setRunKey.mockResolvedValue({ ok: true, value: undefined });
+
+    expect(await setUpClips(CONN)).toEqual({ ok: true, value: { installId: INSTALL } });
+    expect(state.db.tables.workflow_installs).toHaveLength(1);
+    expect(state.db.tables.workflow_installs?.[0]?.status).toBe('active');
+    expectEveryQueryScoped();
+  });
+
+  it('brings back the live install, not a removed one made before it', async () => {
+    state.db.tables.workflow_installs = [
+      install({ id: OTHER_INSTALL, status: 'removed', installed_at: '2026-01-01T00:00:00Z' }),
+      install({ status: 'error', installed_at: '2026-02-01T00:00:00Z' }),
+    ];
+    state.engine.setRunKey.mockResolvedValue({ ok: true, value: undefined });
+
+    expect(await setUpClips(CONN)).toEqual({ ok: true, value: { installId: INSTALL } });
+    expect(state.db.tables.workflow_installs.find((row) => row.id === OTHER_INSTALL)?.status).toBe('removed');
   });
 
   it('writes nothing when the engine refuses the key, and says what it said', async () => {

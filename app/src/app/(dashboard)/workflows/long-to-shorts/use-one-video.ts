@@ -10,7 +10,7 @@ import type { EngineConnection } from '@/lib/workspace/types';
 
 import { useClipsSource } from '../clips-source';
 import { pressGate } from '../publish/send-model';
-import { useUploads } from '../upload/upload-provider';
+import { useUploads } from '@/components/uploads/upload-provider';
 import { canProcess, hasNoChannel, targetOf } from './add-model';
 import { useChoices, videoChoices } from './customise-model';
 import type { AccountsState } from './setup-parts';

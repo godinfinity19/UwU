@@ -14,7 +14,8 @@ import { deriveRunKey } from '@/lib/templates/content-repost/run-key';
 import { oneLine } from '@/lib/text';
 import type { WorkflowRunRow } from '@/types/db';
 
-import { engineFailure, reachConnection, session, type Pace, type Reached, type Session } from '../engines/access';
+import { engineFailure, reachConnection, type Pace, type Reached } from '@/lib/engines/access';
+import { session, type Session } from '@/lib/org/session';
 
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
 

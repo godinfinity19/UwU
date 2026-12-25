@@ -7,7 +7,8 @@ import { Segmented } from '@/components/ui/Segmented';
 import { UndoButton } from '@/components/ui/UndoButton';
 import { findAll, mount, render } from '@/test/hook-host';
 
-import { AccountRow, PublishingView } from './publishing-view';
+import { AccountRow } from './manage-dialog';
+import { PublishingView } from './publishing-view';
 
 vi.mock('react', async (original) => ({ ...(await original<object>()), ...(await import('@/test/hook-host')).hooks }));
 vi.mock('@/lib/prefs', () => ({ useT: () => (key: string) => key, useLocale: () => 'en', usePrefs: () => ({ locale: 'en' }) }));

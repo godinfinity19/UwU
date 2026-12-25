@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { toLocalInput, type DraftAccount } from './draft';
+import { toLocalInput, type DraftAccount } from '@/lib/publishing/draft';
 import { buildStoryRequests, DEFAULT_GAP, gapMinutesOf, storiesToSend, storyAccountsOf, timelineOf, type StoryDraft, type StoryWhen } from './story-model';
 
 const PAGE = '11111111-1111-4111-8111-111111111111';

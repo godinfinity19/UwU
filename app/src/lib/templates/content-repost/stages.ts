@@ -12,7 +12,6 @@
  */
 
 export const CLIPS_STAGES = ['fetch-info', 'pick', 'fetch', 'words', 'frame', 'render', 'inspect', 'store'] as const;
-export type ClipsStageId = (typeof CLIPS_STAGES)[number];
 
 /**
  * A run made from its owner's own file (ADR-173) reads no YouTube page: its file is received and matched, then heard,

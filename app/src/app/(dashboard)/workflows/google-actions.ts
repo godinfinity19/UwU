@@ -13,7 +13,7 @@ import { tellNotSetUp } from '@/lib/publishing/telling';
 import { isDoorOpenFor } from '@/lib/templates/content-repost/door-trials';
 import { CHANNEL_ID } from '@/lib/youtube/ids';
 
-import { session, type Session } from '../engines/access';
+import { session, type Session } from '@/lib/org/session';
 
 /**
  * ── The automatic way, from the page (ADR-215) ──────────────────────────────

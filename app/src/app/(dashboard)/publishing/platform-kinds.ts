@@ -1,5 +1,5 @@
 import type { MessageKey } from '@/lib/messages';
-import type { SocialPlatformId } from '@/lib/publishing/platforms';
+import type { PlatformStanding, SocialPlatformId } from '@/lib/publishing/platforms';
 import {
   META_SCOPE_WORDS,
   PINTEREST_SCOPE_WORDS,
@@ -10,6 +10,7 @@ import {
   YOUTUBE_SCOPE_WORDS,
 } from '@/lib/publishing/scopes';
 import type { SignInPlatform } from '@/lib/publishing/sign-in/types';
+import type { Tone } from '@/components/ui/Pill';
 import type { PublishingPlatform } from '@/types/db';
 
 /**
@@ -122,3 +123,7 @@ export const SECURITY_LINES: Readonly<Record<ConnectApp, readonly MessageKey[]>>
   pinterest: ['pub.security.pinterest.sealed', 'pub.security.passes', 'pub.security.pinterest.remove'],
   vimeo: ['pub.security.vimeo.sealed', 'pub.security.passes', 'pub.security.vimeo.idle', 'pub.security.vimeo.remove'],
 };
+
+/** How a platform or an account stands, as its pill says it. */
+export const STANDING_TONE = { connected: 'ok', attention: 'bad', unlinked: 'bad', none: 'muted' } as const satisfies Record<PlatformStanding, Tone>;
+export const STANDING_WORDS = { connected: 'pubstate.connected', attention: 'pubstate.needsSignIn', unlinked: 'pubstate.unlinked', none: 'pub.state.none' } as const satisfies Record<PlatformStanding, MessageKey>;

@@ -9,7 +9,8 @@ import { DOOR_ORDER, doorState, type DoorId } from '@/lib/templates/content-repo
 import { OpenDoors } from '@/lib/templates/content-repost/open-doors';
 import { PlatformTheme } from '@/components/platforms/PlatformTheme';
 
-import { Holds, SourceField, type SourceFieldProps } from './source-field';
+import { SourceField, type SourceFieldProps } from './source-field';
+import { Holds } from './source-field-faces';
 import type { FieldState } from './source-field-model';
 
 type Locale = 'en' | 'ar';

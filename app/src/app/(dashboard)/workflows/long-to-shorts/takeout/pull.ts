@@ -3,8 +3,8 @@ import { isFromEarlierBuild } from '@/lib/stale-build';
 import type { StartVideo } from '@/lib/templates/content-repost/find';
 import { isDamage, type EntryBytes } from '@/lib/takeout/entry-bytes';
 
-import type { UploadEnd, UploadStop } from '../../source-upload';
-import type { UploadFile } from '../../upload/upload-provider';
+import type { UploadEnd, UploadStop } from '@/lib/uploads/source-upload';
+import type { UploadFile } from '@/components/uploads/upload-provider';
 
 /**
  * ── Sending the videos picked from an archive ────────────────────────────────

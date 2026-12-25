@@ -7,7 +7,8 @@ import { isBuiltEngine, type BuiltEngineId, type EngineId } from '@/lib/engines/
 import type { MessageKey } from '@/lib/messages';
 import { startFenced } from '@/lib/ops/start-fence';
 
-import { engineFailure, reachConnection, session } from './access';
+import { engineFailure, reachConnection } from '@/lib/engines/access';
+import { session } from '@/lib/org/session';
 
 /**
  * ── The engine's own workflows ───────────────────────────────────────────────

@@ -6,7 +6,7 @@ import { X_POST, X_REPLY_SETTINGS, type XReplySetting } from '@/lib/publishing/o
 import type { XOptions } from '@/lib/publishing/options/types';
 
 import { Advanced } from './advanced';
-import { xCount } from './draft';
+import { xCount } from '@/lib/publishing/draft';
 import { CountedField, FieldGroup, FieldNotes, SelectField, SwitchField, TagsField } from './fields';
 import { Rise } from './motion';
 

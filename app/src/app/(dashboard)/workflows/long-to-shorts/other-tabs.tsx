@@ -24,7 +24,8 @@ import { WriterCard } from '../writer-card';
 import { PanelHead } from '../panel-head';
 import { FullClipsControls } from './full-clips';
 import type { AutomationHeard } from './automation-shared';
-import { AutomationActivity, FullStoryXControls } from './full-storyx';
+import { AutomationActivity } from './automation-activity';
+import { FullStoryXControls } from './full-storyx';
 
 /**
  * ── The workflow's two quieter tabs (ADR-114 #3, redrawn by ADR-148) ─────────

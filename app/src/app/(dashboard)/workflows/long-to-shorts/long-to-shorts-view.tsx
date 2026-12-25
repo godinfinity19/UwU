@@ -25,7 +25,7 @@ import { Tour, type TourStep } from '@/components/tour/Tour';
 import { ClipsDetails } from '../clips-details';
 import { clipsInstallIds, clipsInstallOf, clipsLibrary, curedBySetUp, isSetUp, libraryTabOf, type LibraryTab } from '../clips-model';
 import { SetUpControl } from '../clips-set-up';
-import { useUploads } from '../upload/upload-provider';
+import { useUploads } from '@/components/uploads/upload-provider';
 import { useClipsConnections } from '../use-clips-connections';
 import { AddContent, TOUR_PARTS } from './add-content';
 import { AlreadyRunning } from './already-running';

@@ -23,10 +23,11 @@ import { PlatformStack } from '@/components/ui/PlatformStack';
 import { Segmented } from '@/components/ui/Segmented';
 
 import { sentWhen, videoName } from '../clips-details';
-import { libraryTabOf, mayNeedFile, newerProgress, shownStatus, statusKey, waitsForFile, type ClipsRead, type LibraryTab } from '../clips-model';
+import { libraryTabOf, newerProgress, shownStatus, type ClipsRead, type LibraryTab } from '../clips-model';
+import { mayNeedFile, statusKey, waitsForFile } from '@/lib/runs/status';
 import { useClipsSource } from '../clips-source';
 import { RunOrigin } from '../run-origin';
-import { useUploads } from '../upload/upload-provider';
+import { useUploads } from '@/components/uploads/upload-provider';
 import { useFollowedRuns } from '../use-followed-runs';
 import { cardStateOf, type CardTone } from './history-model';
 

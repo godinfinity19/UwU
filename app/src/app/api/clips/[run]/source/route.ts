@@ -8,7 +8,8 @@ import { readRunRequest, type RunRequest } from '@/lib/templates/content-repost/
 import { askAboutSource, sendStretch } from '@/lib/templates/content-repost/source-door'
 import { isStretchOf, STRETCH_MAX_BYTES, type SourceReceived } from '@/lib/templates/content-repost/source-file'
 
-import { pacedUpload, session } from '@/app/(dashboard)/engines/access'
+import { pacedUpload } from '@/lib/engines/access'
+import { session } from '@/lib/org/session'
 import { findClipsRun, openDoor, type Opened } from '@/app/(dashboard)/workflows/clips-access'
 import { isEnded } from '@/app/(dashboard)/workflows/clips-model'
 

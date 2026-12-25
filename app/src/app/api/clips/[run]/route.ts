@@ -1,4 +1,4 @@
-import { readClips } from '@/app/(dashboard)/workflows/clips-actions'
+import { readClips } from '@/app/(dashboard)/workflows/clips-read-actions'
 import { answerOwnPage } from '@/lib/net/own-page'
 
 /**

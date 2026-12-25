@@ -31,7 +31,6 @@ export const engineIdSchema = z.enum(ENGINE_ORDER);
 
 export const CONNECTION_STATUSES = ['untested', 'connected', 'error'] as const;
 export const connectionStatusSchema = z.enum(CONNECTION_STATUSES);
-export type ConnectionStatus = z.infer<typeof connectionStatusSchema>;
 
 export const engineConnectionSchema = z.object({
   id: pgUuid,
@@ -52,7 +51,6 @@ export type EngineConnection = z.infer<typeof engineConnectionSchema>;
 
 export const INSTALL_STATUSES = ['installing', 'active', 'inactive', 'error', 'removed'] as const;
 export const installStatusSchema = z.enum(INSTALL_STATUSES);
-export type InstallStatus = z.infer<typeof installStatusSchema>;
 
 export const workflowInstallSchema = z.object({
   id: pgUuid,
@@ -99,7 +97,6 @@ export type WorkflowRun = z.infer<typeof workflowRunSchema>;
 
 export const SERVER_STATUSES = ['requested', 'provisioning', 'ready', 'error', 'suspended', 'retired'] as const;
 export const serverStatusSchema = z.enum(SERVER_STATUSES);
-export type ServerStatus = z.infer<typeof serverStatusSchema>;
 
 export const managedServerSchema = z.object({
   id: pgUuid,

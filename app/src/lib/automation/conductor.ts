@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
+import { isFailure, readFailed, type Failure } from '@/lib/action-result';
 import { tookNothing, type EngineError } from '@/lib/engines/port';
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
@@ -507,9 +507,4 @@ async function sendAll(
     }
   }
   return failures;
-}
-
-/** A job's step, for a page: a failure is our word, never an engine's or a platform's. */
-export function failureOf(job: Pick<AutomationJobRow, 'step' | 'last_error'>): Failure | null {
-  return job.step === 'failed' && job.last_error ? fail(job.last_error as MessageKey) : null;
 }

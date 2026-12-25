@@ -5,7 +5,7 @@ import { PINTEREST } from '@/lib/publishing/options/limits';
 import type { PinterestOptions } from '@/lib/publishing/options/types';
 
 import { Advanced } from './advanced';
-import { pinterestCount } from './draft';
+import { pinterestCount } from '@/lib/publishing/draft';
 import { CountedField, FieldGroup, FieldNotes, LinkField, SelectField, SwitchField, TagsField } from './fields';
 import { Rise } from './motion';
 import type { BoardsRead } from './pinterest-boards';

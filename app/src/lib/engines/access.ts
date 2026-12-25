@@ -3,37 +3,26 @@ import 'server-only';
 import { z } from 'zod';
 
 import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
-import { decryptSecret } from '@/lib/crypto/encryption';
-import { engineFor, isEngineId, type AutomationEnginePort, type EngineCredentials, type EngineError } from '@/lib/engines';
+import type { AutomationEnginePort, EngineCredentials, EngineError } from '@/lib/engines';
 import { engineErrorMessage } from '@/lib/engines/errors';
+import { credentialsOf, openStored } from '@/lib/engines/stored';
 import { ENGINE_LIMITER, sharedLimiter, UPLOAD_LIMITER } from '@/lib/guardrails/edge-limiter';
 import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
-import { assertPublicHttpUrl, urlRefusalKey } from '@/lib/net/safe-url';
-import { getActiveOrg } from '@/lib/org/active';
-import { can, type Capability } from '@/lib/org/types';
+import { urlRefusalKey } from '@/lib/net/safe-url';
+import type { Session } from '@/lib/org/session';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
-import type { Database, EngineConnectionRow } from '@/types/db';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { EngineConnectionRow } from '@/types/db';
 
 /**
- * ── Who is asking, and which connection they may use ────────────────────────
+ * ── Which connection they may use, its key, and its pace ────────────────────
  *
- * The steps every engine action takes before it does anything: the caller in
- * their active organization (re-derived from the cookie against their
- * memberships, `getActiveOrg`), the capability checked on the server — hiding a
- * button hides nothing, a Server Action is a public endpoint — and a stored
- * connection of THIS organization, its adapter, and its host re-vetted
- * (`assertPublicHttpUrl`), because a row may predate the destination check.
+ * The steps an engine action takes once it knows who is asking (`lib/org/session.ts`): a stored connection of THIS
+ * organization, its adapter and its host re-vetted (`stored.ts`), and the pace of the calls made to it.
  *
- * Who they are is read through the person's own client. The connection itself
- * holds a sealed key, so its table answers the server alone (ADR-204): it is
- * read with the service role, for the organization just proven and no other.
- * Nothing here writes; the actions that write create that client themselves, so
- * the Semgrep tenancy rule sees each of their queries (`ME-20`).
+ * The connection holds a sealed key, so its table answers the server alone (ADR-204): it is read with the service
+ * role, for the organization just proven and no other. Nothing here writes; the actions that write create that client
+ * themselves, so the Semgrep tenancy rule sees each of their queries (`ME-20`).
  */
-
-export type Session = { readonly supabase: SupabaseClient<Database>; readonly orgId: string; readonly userId: string };
 
 /** A stored connection of the caller's organization, and the adapter that speaks to it. */
 export type Located = { readonly row: EngineConnectionRow; readonly adapter: AutomationEnginePort };
@@ -97,22 +86,6 @@ export async function pacedFiles(s: Session): Promise<Failure | null> {
  */
 export type Pace = (s: Session) => Promise<Failure | null>;
 
-/** The caller in their active org — holding `capability` when one is named; any member otherwise. */
-export async function session(capability?: Capability): Promise<Session | Failure> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return fail('err.signIn');
-  try {
-    const { orgId, role } = await getActiveOrg(supabase);
-    if (capability && !can(role, capability)) return fail('err.forbidden');
-    return { supabase, orgId, userId: user.id };
-  } catch {
-    return fail('err.signIn');
-  }
-}
-
 /** A stored connection of this org and its adapter, with its host re-vetted — without touching its key. */
 export async function locateConnection(s: Session, connectionId: unknown): Promise<Located | Failure> {
   const id = idSchema.safeParse(connectionId);
@@ -127,14 +100,11 @@ export async function locateConnection(s: Session, connectionId: unknown): Promi
     .maybeSingle();
   if (error) return readFailed('engines', 'engine_connections', error);
   if (!row) return fail('err.notFound');
-  if (!isEngineId(row.engine)) return fail('err.invalid');
-  const adapter = engineFor(row.engine);
-  if (!adapter) return fail('engine.err.unsupported', { feature: row.engine });
-
-  const target = await assertPublicHttpUrl(row.base_url);
-  if (!target.ok) return fail(urlRefusalKey(target.reason));
-
-  return { row, adapter };
+  const opened = await openStored(row);
+  if (opened.ok) return { row, adapter: opened.adapter };
+  if (opened.why === 'unknown') return fail('err.invalid');
+  if (opened.why === 'unsupported') return fail('engine.err.unsupported', { feature: row.engine });
+  return fail(urlRefusalKey(opened.reason));
 }
 
 /** A located connection with its stored key, decrypted here for the one engine call that follows. */
@@ -144,7 +114,7 @@ export async function reachConnection(s: Session, connectionId: unknown, pace: P
   const tooSoon = await pace(s);
   if (tooSoon) return tooSoon;
   const { row } = located;
-  return { ...located, creds: { baseUrl: row.base_url, apiKey: decryptSecret(row.api_key_ciphertext) } };
+  return { ...located, creds: credentialsOf(row) };
 }
 
 /** An engine's refusal as an action's answer — the same words the connection card uses (`lib/engines/errors.ts`). */

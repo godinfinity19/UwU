@@ -1,7 +1,7 @@
 import type { FacebookOptions, InstagramOptions, PinterestOptions, SnapchatOptions, VimeoOptions, XOptions, YouTubeOptions } from '@/lib/publishing/options/types';
 import type { PublishingPlatform } from '@/types/db';
 
-import type { TikTokDraft } from './draft';
+import type { TikTokDraft } from '@/lib/publishing/draft';
 
 /**
  * ── The words a post is shown with, on each platform (ADR-122) ───────────────

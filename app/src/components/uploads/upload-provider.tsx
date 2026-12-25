@@ -7,9 +7,9 @@ import { LONG_TO_SHORTS_PATH } from '@/lib/templates/pages';
 
 import type { ByteSource } from '@/lib/templates/content-repost/source-file';
 
-import { uploadSource, type UploadEnd } from '../source-upload';
-import { isSending, uploadsReducer, type Upload } from './upload-model';
-import { wayTo } from './way';
+import { uploadSource, type UploadEnd } from '@/lib/uploads/source-upload';
+import { isSending, uploadsReducer, type Upload } from '@/lib/uploads/upload-model';
+import { wayTo } from '@/lib/uploads/way';
 
 /**
  * ── The uploads of this tab, above the pages (ADR-173) ───────────────────────

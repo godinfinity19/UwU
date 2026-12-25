@@ -7,5 +7,3 @@
  */
 
 export const TIKTOK_REQUIRED_NAMES = ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'] as const
-
-export type TikTokRequiredName = (typeof TIKTOK_REQUIRED_NAMES)[number]

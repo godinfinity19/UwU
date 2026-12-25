@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/Button';
 import { StatusPill, type Tone } from '@/components/ui/Pill';
 import { PlatformLogo, platformNameOf } from '@/components/ui/PlatformLogo';
 
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 import { failureWords, isMoving, stateWords } from './publication-words';
 import { overallOf, progressOf, verdictOf, type Overall, type Sent, type Verdict } from './send-model';
 

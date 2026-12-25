@@ -7,7 +7,7 @@ import RunsPage from './page';
 
 const reads = vi.hoisted(() => ({ accounts: vi.fn(), publications: vi.fn() }));
 vi.mock('server-only', () => ({}));
-vi.mock('../engines/access', () => ({ session: async () => ({ orgId: 'o', userId: 'u', role: 'owner' }) }));
+vi.mock('@/lib/org/session', () => ({ session: async () => ({ orgId: 'o', userId: 'u', role: 'owner' }) }));
 vi.mock('@/lib/publishing/accounts', () => ({ listAccounts: reads.accounts }));
 vi.mock('@/lib/publishing/publications', () => ({ recentPublications: reads.publications }));
 vi.mock('./runs-view', () => ({ RunsView: () => null }));

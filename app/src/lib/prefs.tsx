@@ -10,7 +10,6 @@ import {
   translatorFor,
   type Direction,
   type Locale,
-  type MessageKey,
   type Translator,
 } from '@/lib/i18n';
 
@@ -127,25 +126,4 @@ export function useT(): Translator {
 
 export function useLocale(): Locale {
   return usePrefs().locale;
-}
-
-/** for the rare component that needs a key without the hook ceremony */
-export function useMessage(key: MessageKey): string {
-  return usePrefs().t(key);
-}
-
-/**
- * Platform names, status words and the other enum labels are message keys, not
- * strings on the constant. Storing the Arabic on `PLATFORM_LABEL` is what made
- * the first pass untranslatable: a display string sitting in a data module can
- * only ever be one language.
- */
-export function useLabels() {
-  const { t } = usePrefs();
-  return {
-    platform: (p: string) => t(`platform.${p}` as MessageKey),
-    status: (s: string) => t(`status.${s}` as MessageKey),
-    actor: (a: string) => t(`actor.${a}` as MessageKey),
-    run: (k: string) => t(`run.${k}` as MessageKey),
-  };
 }

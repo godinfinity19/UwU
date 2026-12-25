@@ -6,7 +6,7 @@ import { isFailure, ok, readFailed, type ActionResult } from '@/lib/action-resul
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { sampleOf } from '@/lib/templates/content-repost/sample';
 
-import { session } from '../engines/access';
+import { session } from '@/lib/org/session';
 
 import { CLIPS_TEMPLATE } from './clips-access';
 

@@ -20,9 +20,6 @@ import { releaseSource, sourceAgain, uploadClip, type MetaSource } from './ruplo
  * Bytes go through Meta's resumable upload (`rupload.ts`); a Page Reel's address goes there as `file_url`.
  */
 
-/** An Instagram caption holds 2,200 characters (the Media reference). */
-export const INSTAGRAM_CAPTION_MAX = 2200;
-
 const startAnswer = z.object({ video_id: z.string().regex(GRAPH_ID) });
 const successAnswer = z.object({ success: z.literal(true) });
 

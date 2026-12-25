@@ -94,33 +94,3 @@ export function CountChip({ children, tone }: { children: ReactNode; tone?: 'war
     </span>
   );
 }
-
-/** delta line under a KPI — arrow + colour + word, all three */
-export function Delta({
-  value,
-  suffix,
-  tone = 'auto',
-  onInk = false,
-}: {
-  value: number;
-  suffix: string;
-  tone?: 'auto' | 'flat';
-  onInk?: boolean;
-}) {
-  const up = value > 0;
-  const flat = value === 0 || tone === 'flat';
-  const colour = onInk
-    ? 'text-white/70'
-    : flat
-      ? 'text-ink-600'
-      : up
-        ? 'text-success-ink'
-        : 'text-critical-ink';
-
-  return (
-    <span className={cn('inline-flex items-center gap-[5px] text-xs', colour)}>
-      <Icon name={flat ? 'minus' : up ? 'trending-up' : 'trending-down'} size={13} strokeWidth={1.75} />
-      <span className="tabular-nums">{suffix}</span>
-    </span>
-  );
-}

@@ -2,7 +2,7 @@ import type { Failure } from '@/lib/action-result';
 import { reportTrouble } from '@/lib/observability/client';
 import { isFromEarlierBuild } from '@/lib/stale-build';
 
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 import { sendUntilAnswered, sentOf, unansweredAnswer, type FailedTry, type PublishAnswer } from './send-model';
 import type { Sending } from './send-progress';
 

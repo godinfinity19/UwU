@@ -19,9 +19,3 @@ export const COUNTRY_CODES = [
   'UA', 'UG', 'UM', 'US', 'UY', 'UZ', 'VA', 'VC', 'VE', 'VG', 'VI', 'VN', 'VU', 'WF', 'WS', 'YE', 'YT', 'ZA', 'ZM', 'ZW',
 ] as const;
 export type CountryCode = (typeof COUNTRY_CODES)[number];
-
-const KNOWN: ReadonlySet<string> = new Set(COUNTRY_CODES);
-
-export function isCountryCode(value: string): value is CountryCode {
-  return KNOWN.has(value);
-}

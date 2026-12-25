@@ -246,14 +246,6 @@ export function stageItemAfter(delay: number, flat = false): Variants {
 const HERO_BEAT = 0.07;
 /** how long the hero waits before its first line moves */
 export const HERO_LEAD = 0.06;
-/**
- * When the console's notes arrive — after the pane has landed, not with it.
- *
- * `HERO_LEAD + 3 beats + DUR.enter ≈ 0.69`, so this lands as the last line of
- * copy is still settling: the notes read as a consequence of the pane arriving
- * rather than as decoration that happened to share a timeline with it.
- */
-export const HERO_SPARK_LEAD = 0.55;
 
 /**
  * `custom` carries the delay; children never read it — `heroChild` is an object,

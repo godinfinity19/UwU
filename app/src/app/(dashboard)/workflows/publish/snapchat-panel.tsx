@@ -6,7 +6,7 @@ import type { SnapchatOptions } from '@/lib/publishing/options/types';
 import { Pills } from '@/components/ui/Pills';
 
 import { Advanced } from './advanced';
-import { snapchatCount } from './draft';
+import { snapchatCount } from '@/lib/publishing/draft';
 import { CountedField, FieldGroup, FieldNotes, LinkField, SelectField, TagsField } from './fields';
 import { Rise } from './motion';
 

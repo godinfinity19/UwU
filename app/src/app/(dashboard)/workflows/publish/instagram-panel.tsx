@@ -8,7 +8,7 @@ import type { InstagramOptions } from '@/lib/publishing/options/types';
 import { Button } from '@/components/ui/Button';
 
 import { Advanced } from './advanced';
-import { instagramCounts } from './draft';
+import { instagramCounts } from '@/lib/publishing/draft';
 import { CountedField, FieldGroup, FieldNotes, SelectField, SwitchField, TagsField } from './fields';
 import { Rise } from './motion';
 

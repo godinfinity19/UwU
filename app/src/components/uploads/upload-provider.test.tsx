@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 
-import type { uploadSource } from '../source-upload';
+import type { uploadSource } from '@/lib/uploads/source-upload';
 import { UploadProvider, type Uploads } from './upload-provider';
 
 /**
@@ -62,7 +62,7 @@ vi.mock('react', async (original) => {
   };
 });
 vi.mock('next/navigation', () => ({ usePathname: () => '/workflows/long-to-shorts' }));
-vi.mock('../source-upload', () => ({ uploadSource: host.send }));
+vi.mock('@/lib/uploads/source-upload', () => ({ uploadSource: host.send }));
 
 /** What the page has asked the window to hear, as a browser keeps it. */
 let listeners: Array<(event: BeforeUnloadEvent) => void> = [];

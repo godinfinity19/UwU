@@ -18,7 +18,7 @@ import { isClipNumber } from '@/lib/templates/content-repost/limits';
 import { formatOf, readRunRequest } from '@/lib/templates/content-repost/request';
 import type { PublishingPlatform, WorkflowRunRow } from '@/types/db';
 
-import { session, type Session } from '../engines/access';
+import { session, type Session } from '@/lib/org/session';
 
 import { doorFailure, findClipsRun, openDoor } from './clips-access';
 import { editorFailure } from './editor-refusals';

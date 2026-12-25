@@ -22,10 +22,10 @@ const MINUTE_MS = 60_000;
 /** How long a run is first left before the job looks at it: a run takes minutes to make anything. */
 export const FIRST_LOOK_MS = 3 * MINUTE_MS;
 
-/** The plan a pasted link's job carries: what its run was started with, its clips and stories waiting as drafts. */
 /**
- * The plan of a run a person started by its link. `drawn` says the run's own workflow writes its hook lines and
- * draws them in its render (ADR-166): the job then burns no second line over them.
+ * The plan a pasted link's job carries: what its run was started with, its clips and stories waiting as drafts.
+ * `drawn` says the run's own workflow writes its hook lines and draws them in its render (ADR-166): the job then
+ * burns no second line over them.
  */
 export function planForLink(started: StartChoices, destinations: readonly string[], locale: 'en' | 'ar', drawn = false): JobPlan {
   if (started.format === 'stories') {

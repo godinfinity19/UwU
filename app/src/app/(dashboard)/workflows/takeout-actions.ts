@@ -12,7 +12,7 @@ import { isDoorOpenFor } from '@/lib/templates/content-repost/door-trials';
 import type { VideoChoices, WalkAnswer } from '@/lib/templates/content-repost/find';
 import { VIDEO_ID } from '@/lib/youtube/ids';
 
-import { session, type Session } from '../engines/access';
+import { session, type Session } from '@/lib/org/session';
 import { startFromVideo } from './clips-actions';
 
 /**

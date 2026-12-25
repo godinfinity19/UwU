@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { PublishRequest } from '@/lib/publishing/options/types';
 
-import { defaultFacebook, defaultInstagram, defaultPinterest, defaultVimeo, type DraftAccount } from './draft';
+import { defaultFacebook, defaultInstagram, defaultPinterest, defaultVimeo } from './draft';
+import { type DraftAccount } from '@/lib/publishing/draft';
 import { groupedAccounts, inSends, overallOf, pressGate, progressOf, RESEND_WAITS_MS, sendUntilAnswered, sentOf, unansweredAnswer, verdictOf, type FailedTry, type Sent } from './send-model';
 
 const PAGE = '11111111-1111-4111-8111-111111111111';

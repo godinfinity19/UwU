@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, ok } from '@/lib/action-result';
 import { ArchiveError, type ArchiveProblem } from '@/lib/archive';
 
-import type { UploadEnd } from '../../source-upload';
+import type { UploadEnd } from '@/lib/uploads/source-upload';
 import { alone, insisted, pull, type PullStep, type PullVideo } from './pull';
 
 const video = (key: string, runId: string | null = null): PullVideo => ({

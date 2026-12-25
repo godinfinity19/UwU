@@ -11,8 +11,8 @@ import { ALL_NAV } from '@/lib/nav';
 import { useT } from '@/lib/prefs';
 import { useDialog } from '@/lib/useDialog';
 import { useWorkspace } from '@/lib/workspace/provider';
-import { statusKey } from '@/app/(dashboard)/workflows/clips-model';
-import { useUploads } from '@/app/(dashboard)/workflows/upload/upload-provider';
+import { statusKey } from '@/lib/runs/status';
+import { useUploads } from '@/components/uploads/upload-provider';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon, type IconName } from '@/components/ui/Icon';
 

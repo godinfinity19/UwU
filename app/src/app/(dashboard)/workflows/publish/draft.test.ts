@@ -5,7 +5,6 @@ import { FACEBOOK, VIMEO_PRIVACY, type VimeoPrivacy } from '@/lib/publishing/opt
 import {
   AB_DURATIONS,
   addTag,
-  buildRequest,
   defaultFacebook,
   defaultInstagram,
   defaultPinterest,
@@ -14,17 +13,20 @@ import {
   defaultVimeo,
   defaultX,
   defaultYouTube,
+  finishedInApp,
+  splitTyped,
+} from './draft';
+import {
+  buildRequest,
   facebookAsSent,
   facebookCount,
   facebookFits,
-  finishedInApp,
   instagramCounts,
-  splitTyped,
   toLocalInput,
   youtubeCounts,
   type Draft,
   type DraftAccount,
-} from './draft';
+} from '@/lib/publishing/draft';
 
 /**
  * The publish window's model (ADR-117, ADR-118, ADR-119), pure: what a person typed becomes the request the server

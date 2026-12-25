@@ -12,7 +12,7 @@ import type { WorkflowRun, WorkspaceData } from '@/lib/workspace/types';
 import { platformCopy } from '@/lib/platform/copy';
 import { DashboardShell } from '@/components/shell/DashboardShell';
 import { PlatformView } from '@/app/(dashboard)/platform/platform-view';
-import type { UploadsInitial } from '@/app/(dashboard)/workflows/upload/upload-provider';
+import type { UploadsInitial } from '@/components/uploads/upload-provider';
 
 import type { PreviewField } from './clips-preview';
 import { isPreviewPage } from './pages';

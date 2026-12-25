@@ -12,7 +12,7 @@ const read = vi.hoisted(() => ({ incomplete: false, dropped: 0, runsUnread: fals
 vi.mock('@/lib/workspace/provider', () => ({
   useWorkspace: () => ({ view: deriveWorkspace(EMPTY_WORKSPACE, new Date('2026-12-25T00:00:00Z')), stateOf: () => 'empty', ...read }),
 }));
-vi.mock('@/app/(dashboard)/workflows/upload/upload-provider', () => ({ useUploads: () => ({ uploadOf: () => undefined }) }));
+vi.mock('@/components/uploads/upload-provider', () => ({ useUploads: () => ({ uploadOf: () => undefined }) }));
 
 const drawn = (): string =>
   renderToStaticMarkup(
