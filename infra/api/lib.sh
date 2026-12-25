@@ -50,3 +50,9 @@ quietly() { local said; said=$("$@" 2>&1) || { printf '%s\n' "$said" | tail -5 >
 # the release that runs, or nothing
 current() { sed -n 's/^UWU_RELEASE=//p' "$H/release.env" 2>/dev/null || true; }
 compose() { docker compose --project-directory "$H" --project-name "$UWU_PROJECT" "$@"; }
+# runs this where the app runs, in the release that runs now: its own programs lie there
+in_app() {
+  local release; release=$(current)
+  [ -n "$release" ] || stop "there is no release here yet"
+  UWU_RELEASE=$release compose exec -T uwu-app "$@"  # compose.yaml asks for the name
+}

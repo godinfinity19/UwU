@@ -1,8 +1,4 @@
-import http, {
-  type IncomingHttpHeaders,
-  type IncomingMessage,
-  type ServerResponse,
-} from 'node:http'
+import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import { Readable } from 'node:stream'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +12,7 @@ import { isDashboardHostName } from '../src/lib/site-paths'
 import { LOOPBACK } from './limits'
 import { listen, stopAll } from './stand-in'
 import { serve } from './stand-in-front'
+import { asTheyAre, tunnelTo, withoutLength } from './stand-in-tunnel'
 
 /**
  * The switch to our server from end to end on this machine: the script's own questions, through the Worker's gate and
@@ -67,26 +64,6 @@ const ofTheWorker = routed({
   GET: async () =>
     Response.json({ servedBy: 'worker', databasePhase: 'own', commit: WORKERS_BUILD }),
 })
-
-type Carry = (headers: IncomingHttpHeaders) => IncomingHttpHeaders
-const asTheyAre: Carry = (headers) => headers
-const withoutLength: Carry = ({ 'content-length': _, ...headers }) => headers
-
-/** Cloudflare's tunnel to `front`; `carry` is what it makes of a request's headers. */
-const tunnelTo = (front: string, carry: Carry): Promise<number> =>
-  listen(
-    http.createServer((req, res) => {
-      const { method, headers } = req
-      const onward = http.request(`${front}${req.url}`, { method, headers: carry(headers) })
-      onward.once('response', (answer) => {
-        res.writeHead(answer.statusCode as number, answer.headers)
-        answer.pipe(res)
-      })
-      // an answer given before the whole body was read closes the body's way: the answer is what counts
-      onward.on('error', () => res.headersSent || res.destroy())
-      req.pipe(onward)
-    }),
-  )
 
 const OF_THIS_BUILD: Route = { GET: health.GET, POST: health.POST }
 const OF_ONE_BEFORE: Route = { GET: health.GET }
