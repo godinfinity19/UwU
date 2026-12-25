@@ -8,7 +8,7 @@ import { CONFIG_FILES, readConfig } from './environments.mjs'
 import { SETTINGS, putArguments, switchSetting } from './switch-setting.mjs'
 
 const RUNNER = { GITHUB_ACTIONS: 'true' }
-const phase = (databasePhase, extra = {}) => ({ databasePhase, databaseAnswers: true, servedBy: 'worker', ...extra })
+const phase = (databasePhase, extra = {}) => ({ databasePhase, databaseAnswers: true, ownDatabaseAnswers: true, servedBy: 'worker', ...extra })
 const both = (site, dashboard = site) => ({ site, dashboard })
 
 /**
@@ -100,6 +100,18 @@ test('moving is reached from every side, but the database is not left while the 
     const at = world({ before: both(phase('own'), dashboard) })
     assert.match(said(await turn('DATABASE_PHASE', 'moving', at)), /API_HOME=worker/)
     assert.deepEqual(at.puts, [])
+  }
+})
+
+test('the site is paused for the move only while our own database answers it, and for the way back whatever it says', async () => {
+  for (const extra of [{ ownDatabaseAnswers: false }, { ownDatabaseAnswers: undefined }]) {
+    const at = world({ before: both(phase('supabase', extra)) })
+    assert.match(said(await turn('DATABASE_PHASE', 'moving', at)), /does not answer the site/)
+    assert.deepEqual(at.puts, [])
+    for (const from of ['settling', 'own']) {
+      const back = world({ before: both(phase(from, { databaseAnswers: false, ...extra })), after: [both(phase('moving'))] })
+      assert.equal((await turn('DATABASE_PHASE', 'moving', back)).ok, true, from)
+    }
   }
 })
 
