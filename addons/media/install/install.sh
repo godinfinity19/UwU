@@ -13,7 +13,9 @@
 # answer for each other. The first stack is left as it is.
 #
 # It can be run again: the two keys are made once and kept, the image is rebuilt from the folder given,
-# and the workflow and its credentials are replaced by their ids, never duplicated. The one exception is
+# and the workflow and its credentials are replaced by their ids, never duplicated. A workflow that says the
+# same as the one the engine has published is not imported again, since an import shuts its doors until it is
+# published; after a change the install waits for the doors to answer. The one other exception is
 # the run key: the dashboard's "Set up" writes its own into the engine (ADR-105), so run.key goes into the
 # engine only while the engine holds no run key, or with --new-keys; an install run again never takes the
 # dashboard's key back. Once that Set up has run, start-run.py's run.key no longer opens the doors.
@@ -197,24 +199,98 @@ if docker exec -u node "$ENGINE_CONTAINER" n8n list:workflow --active=true --onl
   engine_did 'Workflow unpublished successfully' n8n unpublish:workflow --id="$OLD_FILES_WORKFLOW_ID"
 fi
 
-echo "== the workflow $WORKFLOW_ID"
-new_engine_file
-python3 - "$WORKFLOW" "$WORKFLOW_ID" <<'PY' | into_engine
+# An import unpublishes the workflow it replaces, so its doors are shut until the engine takes the publish up:
+# a run that starts then is lost. So the engine is asked first whether it has published this very workflow.
+# n8n 2.47.3 hands it back with members of its own added and in its own order, and every member it was given as
+# it was: what is compared is each member the document says.
+published_as_given() {
+  docker exec -u node "$ENGINE_CONTAINER" n8n export:workflow --id="$WORKFLOW_ID" --published </dev/null 2>/dev/null |
+    python3 -c '
+import json
+import re
+import sys
+
+said = sys.stdin.read()
+at = re.search(r"^\[\{", said, re.M)
+if not at:
+    sys.exit(1)
+published = json.JSONDecoder().raw_decode(said, at.start())[0][0]
+with open(sys.argv[1], encoding="utf-8") as source:
+    document = json.load(source)
+sys.exit(any(published.get(name) != value for name, value in document.items() if name not in ("id", "active")))
+' "$WORKFLOW"
+}
+
+# The doors that ask for a key, a "METHOD path" each. One that asks for none would run on being knocked on.
+DOORS=$(python3 - "$WORKFLOW" <<'PY'
+import json
+import sys
+
+for node in json.load(open(sys.argv[1], encoding='utf-8'))['nodes']:
+    asked = node.get('parameters', {})
+    if node.get('type') == 'n8n-nodes-base.webhook' and not node.get('disabled') and asked.get('authentication', 'none') != 'none':
+        print(asked.get('httpMethod', 'GET'), asked['path'])
+PY
+)
+
+closed_doors() { # prints the doors the running engine does not know: a knock without a key answers 404 there
+  # shellcheck disable=SC2086  # a method and a path each, neither holding a space
+  docker exec -i -u node "$ENGINE_CONTAINER" node - $DOORS <<'JS'
+const [port, webhooks] = [process.env.N8N_PORT || 5678, process.env.N8N_ENDPOINT_WEBHOOK || 'webhook']
+const asked = process.argv.slice(2)
+const doors = asked.flatMap((method, i) => (i % 2 ? [] : [[method, asked[i + 1]]]))
+const shut = ([method, path]) =>
+  fetch(`http://127.0.0.1:${port}/${webhooks}/${path}`, { method, signal: AbortSignal.timeout(5000) })
+    .then((answer) => (answer.status === 404 || answer.status >= 500 ? path : ''))
+    .catch(() => path)
+Promise.all(doors.map(shut)).then((all) => {
+  const closed = all.filter(Boolean)
+  if (closed.length) console.log(closed.join(', '))
+  process.exitCode = closed.length ? 1 : 0
+})
+JS
+}
+
+# n8n's command line tells a running engine nothing: the engine takes a publish up some seconds later (2.47.3:
+# about 12), and until it takes an import up the old doors still answer. So after a change they are believed
+# only once they have answered several looks in a row.
+await_doors() { # <how many looks in a row>
+  local answered=0 closed=''
+  for _ in $(seq 1 45); do
+    if closed=$(closed_doors); then answered=$((answered + 1)); else answered=0; fi
+    if [ "$answered" -ge "$1" ]; then echo "the engine answers at the workflow's doors"; return 0; fi
+    sleep 2
+  done
+  echo "the engine does not answer yet at the workflow's doors: ${closed:-it could not be asked}. A run started now is lost: look again before one is"
+}
+
+LOOKS_AFTER_A_CHANGE=5
+looks=1
+if published_as_given; then
+  echo "== the workflow $WORKFLOW_ID: the engine has published this very one, and it is not imported again"
+else
+  echo "== the workflow $WORKFLOW_ID"
+  new_engine_file
+  python3 - "$WORKFLOW" "$WORKFLOW_ID" <<'PY' | into_engine
 import json
 import sys
 
 document = json.load(open(sys.argv[1], encoding='utf-8'))
 print(json.dumps([{**document, 'id': sys.argv[2], 'active': False}]))
 PY
-# The import leaves the workflow unpublished (n8n 2.47.3 unpublishes one it replaces), so the publish is never a
-# republish, which n8n's command line refuses. The engine says "Publishing workflow…" before it tries: what it
-# says once it has published is when the change applies, and that is what is checked.
-engine_did 'Successfully imported 1 workflow' n8n import:workflow --input="$IN_ENGINE_TMP"
-engine_did 'this change' n8n publish:workflow --id="$WORKFLOW_ID"
-case $ENGINE_SAID in *'Restart n8n'*) RESTART_NEEDED=yes ;; esac
+  # The import leaves the workflow unpublished (n8n 2.47.3 unpublishes one it replaces), so the publish is never a
+  # republish, which n8n's command line refuses. The engine says "Publishing workflow…" before it tries: what it
+  # says once it has published is when the change applies, and that is what is checked.
+  engine_did 'Successfully imported 1 workflow' n8n import:workflow --input="$IN_ENGINE_TMP"
+  engine_did 'this change' n8n publish:workflow --id="$WORKFLOW_ID"
+  case $ENGINE_SAID in *'Restart n8n'*) RESTART_NEEDED=yes ;; esac
+  looks=$LOOKS_AFTER_A_CHANGE
+fi
 
 echo "installed: workflow $WORKFLOW_ID, service $PROJECT on $ENGINE_NETWORK"
 if [ -n "$RESTART_NEEDED" ]; then
   # n8n's command line cannot hand a running engine its new webhooks unless the engine runs its publication service
   echo "the engine takes the workflow once it starts again: restart $ENGINE_CONTAINER when no run is in progress"
+else
+  await_doors "$looks"
 fi
