@@ -78,6 +78,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   `supabase/checks/after-0049.sql`. Found on the way and closed below: `W-310`, `W-311`.
 
 ### Added
+- **The move of the database and the way back are rehearsed whole on one machine (`infra/database/rehearsal/`).** Two
+  stacks, the server's own scripts, the Worker's bundle and a real browser: people sign up by mail, a publication waits
+  for its hour, the site pauses, the copy is compared (87 tables, 92 policies, 1,428 grants), the site settles, goes back,
+  moves again and opens. What blocks a free way back is walked too: a closed session, a changed password, one new row.
+  Green on 25 December in ten minutes, on the code that was then deployed. `visitor.mjs` looks at a live site while it
+  settles, with no account, and writes nothing. The folder's README holds the order both halves follow.
 - **The product's database can live on our own server, and moves there and back by a setting (ADR-229; on the branch
   `claude/own-database`, nothing moved yet).** `infra/database/` holds the services, the copy and its comparison, the
   server's half of the switch, sealed copies outside the server with a trial restore every night, and the three sign-in
