@@ -149,7 +149,7 @@ export function useOneVideo({
       retry();
       setFieldTurn((turn) => turn + 1);
     } catch (error) {
-      setFailure(fail(isFromEarlierBuild(error) ? 'err.stale.body' : 'clips.err.engine'));
+      setFailure(fail(isFromEarlierBuild(error) ? 'err.stale.body' : 'err.unanswered'));
       // said on the page; thrown on so the error tracker hears of it
       throw error;
     } finally {

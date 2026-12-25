@@ -157,6 +157,18 @@ describe('one video, from its file to its run', () => {
     expect(render().failure).toBeNull();
   });
 
+  // the run may well have been made: "try again in a moment" would say it was not
+  it('says a start that got no answer may have been made', async () => {
+    host.source.start.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render().onReady(READY);
+    await settle();
+
+    await expect(render().process()).rejects.toThrow('Failed to fetch');
+
+    expect(render().failure).toEqual(fail('err.unanswered'));
+    expect(host.uploads.start).not.toHaveBeenCalled();
+  });
+
   it('drops a refusal when the file changes', async () => {
     host.source.start.mockResolvedValueOnce(fail('clips.err.notSetUp'));
     render().onReady(READY);
