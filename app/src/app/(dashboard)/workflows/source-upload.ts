@@ -1,5 +1,5 @@
 import { isDamage } from '@/lib/takeout/entry-bytes';
-import { nextStretch, type ByteSource } from '@/lib/templates/content-repost/source-file';
+import { nextStretch, STRETCH_MAX_BYTES, type ByteSource } from '@/lib/templates/content-repost/source-file';
 
 /**
  * ── Sending a run's own file from the page (ADR-173, YT-4) ───────────────────
@@ -10,6 +10,9 @@ import { nextStretch, type ByteSource } from '@/lib/templates/content-repost/sou
  * place (409) sends the upload back to what the run says it holds; one that met a full minute (429), a failure of
  * the way there (5xx) or no answer at all is sent again after a growing wait with jitter, as long as `Retry-After`
  * asks at least, up to `MOST_TRIES` in a row. Any other answer ends the upload with its reason.
+ *
+ * Our server gives a stretch three minutes to come whole. One that was long on its way and did not come through is cut
+ * in half, down to `STRETCH_MIN_BYTES`, so a slow connection finishes too; once they come through quickly they grow.
  *
  * The way to the server is handed in (`SourceWay`), so the upload is tested without a network.
  */
@@ -37,6 +40,10 @@ export const MOST_TRIES = 8;
 const MOST_RESYNCS = 3;
 const FIRST_WAIT_MS = 1_000;
 const LONGEST_WAIT_MS = 60_000;
+/** A stretch that takes longer than this is as much as its connection brings in the time it has, or more. */
+const LONG_ON_ITS_WAY_MS = 60_000;
+/** The least a stretch is cut to: a minute's worth at the slowest our server waits for (`app/origin/take-in.ts`). */
+const STRETCH_MIN_BYTES = 1024 * 1024;
 
 /** The wait before try `n` (from 1) of the same call: doubling from a second, up to a minute, a fifth of it at random. */
 export function waitBefore(n: number, retryAfterSeconds: number | null | undefined, random: () => number = Math.random): number {
@@ -53,6 +60,8 @@ type Options = {
   readonly signal?: AbortSignal;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly random?: () => number;
+  /** milliseconds on a clock that only goes forward */
+  readonly now?: () => number;
 };
 
 const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -88,19 +97,35 @@ const pieceOf = async (file: ByteSource, from: number, to: number): Promise<Blob
   }
 };
 
+/** How much a stretch may carry after one of at most `most` that took `ms`, and came through or did not. */
+function mostAfter(most: number, ms: number, cameThrough: boolean): number {
+  const isLong = ms > LONG_ON_ITS_WAY_MS;
+  if (!cameThrough && isLong) return Math.max(STRETCH_MIN_BYTES, most / 2);
+  if (cameThrough && !isLong) return Math.min(STRETCH_MAX_BYTES, most * 2);
+  return most;
+}
+
 /** Send `file` to its run, from what the run holds already, until the run holds all of it. */
 export async function uploadSource(file: ByteSource, way: SourceWay, options: Options = {}): Promise<UploadEnd> {
+  const now = options.now ?? ((): number => performance.now());
   let received = await heldOf(file, way, options);
   let resyncs = 0;
+  let most = STRETCH_MAX_BYTES;
   while (typeof received === 'number') {
     options.onProgress?.(received, file.size);
     const stretch = nextStretch(file.size, received);
     if (stretch === null) return { ok: true };
     const { offset, length } = stretch;
-    // read once: a send that is tried again sends the same bytes, so nothing is unpacked twice
+    // read once: a send that is tried again sends the same bytes, or the first of them, so nothing is unpacked twice
     const piece = await pieceOf(file, offset, offset + length);
     if (typeof piece === 'string') return { ok: false, stop: piece };
-    const sent = await tried(() => way.send(offset, file.size, piece), options);
+    const send = async (): Promise<WayAnswer> => {
+      const from = now();
+      const answer = await way.send(offset, file.size, piece.slice(0, most)).catch((): WayAnswer => ({ status: 0 }));
+      most = mostAfter(most, now() - from, !isPassing(answer.status));
+      return answer;
+    };
+    const sent = await tried(send, options);
     if (sent === null) return { ok: false, stop: options.signal?.aborted ? 'stopped' : 'unreachable' };
     if (sent.status === 409) {
       // the run holds what it holds: go on from there, unless it keeps refusing the same place

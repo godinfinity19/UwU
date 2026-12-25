@@ -164,6 +164,81 @@ describe('sending a run’s own file from the page (ADR-173)', () => {
   });
 });
 
+/**
+ * A connection that brings `bytesPerSecond`, to a server that gives a stretch three minutes to come whole
+ * (`app/origin/times.ts`): the way of a run, the clock that goes on while a stretch is on it, and what each try carried.
+ * The end of one that took longer is an answer, or no more than a connection that breaks.
+ */
+function overSlowLine(run: Run, bytesPerSecond: () => number, end: 'answer' | 'break' = 'answer') {
+  const SERVER_WAITS_MS = 180_000;
+  const way = run.way();
+  const carried: number[] = [];
+  let clock = 0;
+  const slow: SourceWay = {
+    ask: way.ask,
+    send: async (offset, total, bytes) => {
+      carried.push(bytes.size / MIB);
+      const needs = (bytes.size / bytesPerSecond()) * 1000;
+      clock += Math.min(needs, SERVER_WAITS_MS);
+      if (needs <= SERVER_WAITS_MS) return way.send(offset, total, bytes);
+      if (end === 'break') throw new TypeError('Failed to fetch');
+      return { status: 503, retryAfterSeconds: 60 };
+    },
+  };
+  return { way: slow, carried, options: { ...noWait, now: () => clock } };
+}
+
+describe('a connection too slow for a whole stretch in the time the server gives one', () => {
+  it.each(['answer', 'break'] as const)('is sent smaller ones from there on, and the file comes in whole (%s)', async (end) => {
+    const run = new Run();
+    const file = fileOf(STRETCH_MAX_BYTES + 5);
+    // 0.2 Mbit/s: 8 MiB take five minutes and a half
+    const { way, carried, options } = overSlowLine(run, () => 25_000, end);
+
+    await expect(uploadSource(file, way, options)).resolves.toEqual({ ok: true });
+
+    expect(carried.slice(0, -1)).toEqual([8, 4, 4]);
+    expect(await sameBytes(run, file)).toBe(true);
+  }, 20_000);
+
+  it('is sent larger ones again once it is quick', async () => {
+    const run = new Run();
+    const { way, carried, options } = overSlowLine(run, () => (run.held.length === 0 ? 15_000 : 5_000_000));
+
+    await expect(uploadSource(fileOf(STRETCH_MAX_BYTES * 3), way, options)).resolves.toEqual({ ok: true });
+
+    // the first of 2 came through and took more than two minutes, so the next is no larger
+    expect(carried).toEqual([8, 4, 2, 2, 4, 8, 8]);
+  }, 20_000);
+
+  it('is sent a smaller one at the first cut, however many came through quickly before', async () => {
+    const run = new Run();
+    const { way, carried, options } = overSlowLine(run, () => (run.held.length < STRETCH_MAX_BYTES * 3 ? 5_000_000 : 25_000));
+
+    await expect(uploadSource(fileOf(STRETCH_MAX_BYTES * 4), way, options)).resolves.toEqual({ ok: true });
+
+    expect(carried).toEqual([8, 8, 8, 8, 4, 4]);
+  }, 20_000);
+
+  it('is sent none under a mebibyte, and is given up after as many tries as any other', async () => {
+    const { way, carried, options } = overSlowLine(new Run(), () => 1_000);
+
+    await expect(uploadSource(fileOf(STRETCH_MAX_BYTES), way, options)).resolves.toEqual({ ok: false, stop: 'unreachable' });
+
+    expect(carried).toEqual([8, 4, 2, ...Array.from({ length: MOST_TRIES - 3 }, () => 1)]);
+  }, 20_000);
+
+  it('is not what a stretch met that was turned away at once: the same is sent again', async () => {
+    const run = new Run();
+    const { way, carried, options } = overSlowLine(run, () => 5_000_000);
+    run.forced.push({ status: 200, received: null }, { status: 503 }, 'throw');
+
+    await expect(uploadSource(fileOf(STRETCH_MAX_BYTES), way, options)).resolves.toEqual({ ok: true });
+
+    expect(carried).toEqual([8, 8, 8]);
+  }, 20_000);
+});
+
 describe('uploadSource of a video that is unpacked as it goes', () => {
   const noWait = { sleep: async () => {} };
 

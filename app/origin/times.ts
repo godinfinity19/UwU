@@ -9,7 +9,8 @@ export const TIMES = {
   waitMs: 20_000,
   /** What still has its place after this gives it on: a slow database or reader holds it up, or it publishes. */
   keepMs: 15_000,
-  /** A body comes whole within this: 8 MiB at 0.37 Mbit/s. */
+  /** A body comes whole within this: 8 MiB at 0.37 Mbit/s. A page whose connection is slower sends less of a file at
+   * once (`source-upload.ts`). */
   bodyMs: 180_000,
   /** And it brings its least in each of these (`take-in.ts`). */
   paceMs: 15_000,
