@@ -21,6 +21,12 @@ export const ERROR_TUNNEL_PATH = '/api/monitoring'
  */
 export const CLIP_FETCH_PATH = '/api/clip-fetch'
 
+/**
+ * Where our own server asks the Worker for what only Cloudflare holds: a room, a shared limit, a model that hears. On
+ * the apex, which the Worker always answers itself.
+ */
+export const EDGE_DOOR_PATH = '/api/edge'
+
 /** One folder each under `app/(site)/`; the landing (`/`) is that folder's own page. */
 export const SITE_PAGES = [
   '/about',
