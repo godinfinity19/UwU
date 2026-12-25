@@ -31,3 +31,13 @@ export function callbackUrl(origin: string, landing: string): string {
   const base = `${origin}/auth/callback`
   return landing === DEFAULT_LANDING ? base : `${base}?next=${encodeURIComponent(landing)}`
 }
+
+/**
+ * The sign-in page after a sign-in that did not go through: why (`sign-in-errors`), and where it started, so the next
+ * try still lands there. Without it an invited person who tried again landed on the overview.
+ */
+export function loginAgainUrl(base: string, reason: string, next: unknown): string {
+  const landing = landingPath(next)
+  const kept = landing === DEFAULT_LANDING ? '' : `&next=${encodeURIComponent(landing)}`
+  return `${base}/login?error=${reason}${kept}`
+}

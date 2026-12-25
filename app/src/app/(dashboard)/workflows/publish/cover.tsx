@@ -222,10 +222,15 @@ export function PictureSlot({ image, onChange, legend }: { image: Blob | null; o
   const [reading, setReading] = useState(false);
   const [over, setOver] = useState(false);
 
+  /** the person's latest word: a picture still being read for an earlier one is let go */
+  const turn = useRef(0);
+
   const take = (file: File | undefined): void => {
     if (!file) return;
+    const mine = ++turn.current;
     setReading(true);
     void coverFromFile(file).then((made) => {
+      if (mine !== turn.current) return;
       setReading(false);
       setFailed(made === null);
       if (made) onChange(made);
@@ -281,7 +286,17 @@ export function PictureSlot({ image, onChange, legend }: { image: Blob | null; o
               {url ? t('pub.cover.replace') : t('pub.f.cover.pick')}
             </label>
             {url ? (
-              <Button size="sm" variant="ghost" icon="trash" onClick={() => onChange(null)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="trash"
+                onClick={() => {
+                  turn.current += 1;
+                  setReading(false);
+                  setFailed(false);
+                  onChange(null);
+                }}
+              >
                 {t('pub.cover.remove')}
               </Button>
             ) : null}

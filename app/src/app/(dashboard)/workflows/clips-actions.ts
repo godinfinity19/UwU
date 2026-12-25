@@ -18,6 +18,7 @@ import { keepProgress, progressViewOf, type RunProgress } from '@/lib/progress/m
 import { readRunProgress } from '@/lib/progress/schema';
 import { startFenced } from '@/lib/ops/start-fence';
 import { listAccounts } from '@/lib/publishing/accounts';
+import { keepRunState } from '@/lib/runs/keep-state';
 import { tellRunFailed } from '@/lib/runs/run-failed';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { TEMPLATE_REGISTRY } from '@/lib/templates/catalog';
@@ -69,9 +70,6 @@ import { keepRun, type InstallRef } from './keep-run';
  */
 
 const CLIPS_VERSION = TEMPLATE_REGISTRY[CLIPS_TEMPLATE].version;
-
-/** The stored report's number, as a PostgREST filter reads it (`run-ingest.ts`). */
-const STORED_SEQ = 'progress->seq';
 
 /** The statuses of a run that still holds the media service's queue: waiting for its turn, or being worked on. */
 const IN_QUEUE = ['queued', 'running'] as const;
@@ -268,7 +266,7 @@ export async function startFromVideo(installId: string, video: unknown, choices:
   const runs = await findVideoRuns(s, install.connection_id, brought.videoId);
   if (isFailure(runs)) return runs;
   if (asked.evenIfRunning !== true) {
-    const queued = await videoInQueue(opened.door, runs);
+    const queued = (await videoInQueue(opened.door, runs)) ?? (await videoWaiting(s.orgId, brought.videoId));
     if (queued) return queued;
   }
 
@@ -334,7 +332,7 @@ export async function startFromChannel(installId: string, videoRowId: string, ch
   if (!evenIfRunning) {
     const runs = await findVideoRuns(s, install.connection_id, video.videoId);
     if (isFailure(runs)) return runs;
-    const queued = (await videoInQueue(opened.door, runs)) ?? (await videoWaiting(s.orgId, row.data));
+    const queued = (await videoInQueue(opened.door, runs)) ?? (await videoWaiting(s.orgId, video.videoId));
     if (queued) return queued;
   }
   const destinations = await meantAccounts(s.orgId, asked.destinations);
@@ -354,8 +352,8 @@ export async function startFromChannel(installId: string, videoRowId: string, ch
 }
 
 /** The refusal of a video that already waits for Google: the same question as for one whose run waits. */
-async function videoWaiting(orgId: string, videoRowId: string): Promise<Failure | null> {
-  const waits = await isPickedWaiting(orgId, videoRowId);
+async function videoWaiting(orgId: string, videoId: string): Promise<Failure | null> {
+  const waits = await isPickedWaiting(orgId, videoId);
   if (waits !== true) return waits === false ? null : waits;
   return fail('clips.err.alreadyRunning');
 }
@@ -643,18 +641,8 @@ async function keepRunView(orgId: string, run: WorkflowRunRow, view: RunView): P
   if (!changed || (run.finished_at && !view.finishedAt)) return progress;
   const newlyFailed = view.status === 'failed' && run.status !== 'failed';
 
-  const writesProgress = hasProgress && progress !== null && progress !== kept;
-  const values = { status: view.status, finished_at: view.finishedAt, error, synced_at: now, ...(writesProgress ? { progress } : {}) };
-  const db = createSupabaseAdminClient();
-  let update = db.from('workflow_runs').update(values, { count: 'exact' }).eq('org_id', orgId).eq('id', run.id);
-  if (!view.finishedAt) update = update.is('finished_at', null);
-  if (writesProgress) {
-    const seq = storedSeq(run.progress);
-    update = seq === null ? update.is(STORED_SEQ, null) : update.filter(STORED_SEQ, 'eq', seq);
-  }
-  const { error: writeError, count } = await update;
-  if (writeError) console.warn('[clips] keeping what the engine said of a run failed:', writeError.code ?? '', writeError.message);
-  else if (count) {
+  const report = hasProgress && progress !== null && progress !== kept ? { value: progress, over: storedSeq(run.progress) } : undefined;
+  if (await keepRunState(orgId, run.id, view, report)) {
     if (newlyFailed) tellRunFailed(run.id, view.error);
     await publishLive(orgId, 'runs');
     revalidatePath('/runs');

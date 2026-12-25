@@ -296,7 +296,20 @@ describe('advanceJob: make, write and burn', () => {
   const BURN = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
   beforeEach(() => {
-    db.current.tables.workflow_runs = [{ id: RUN, org_id: ORG, connection_id: CONN, engine_run_id: '42', status: 'running' }];
+    db.current.tables.workflow_runs = [{ id: RUN, org_id: ORG, connection_id: CONN, engine_run_id: '42', status: 'running', finished_at: null }];
+  });
+
+  it('never takes a run back to running over an end that was kept while the engine was asked', async () => {
+    db.current.tables.automation_jobs = [job({ step: 'make', run_id: RUN })];
+    const ended = { status: 'succeeded', finished_at: '2026-11-28T11:59:00.000Z' };
+    state.view.mockImplementation(async () => {
+      Object.assign(db.current.tables.workflow_runs?.[0] ?? {}, ended);
+      return view({ status: 'running', finishedAt: null, clips: [] });
+    });
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('make');
+    expect(db.current.tables.workflow_runs?.[0]).toMatchObject(ended);
+    expect(state.live).not.toHaveBeenCalled();
+    expectEveryQueryScoped();
   });
 
   it('waits while the run works, keeping its status on its row', async () => {

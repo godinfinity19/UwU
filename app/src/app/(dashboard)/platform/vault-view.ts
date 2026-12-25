@@ -1,5 +1,6 @@
 import { say } from '@/lib/platform/copy'
 import type { VaultCopy } from '@/lib/platform/vault-copy'
+import { fullDate } from '@/lib/format'
 import type { Locale } from '@/lib/i18n'
 import { isolate } from '@/lib/text'
 import type { OrganizationStanding, WaitingCall } from '@/lib/vault-functions/operator'
@@ -11,8 +12,7 @@ export type ConsumerView = { readonly id: string; readonly name: string; readonl
 export type StandingView = { readonly org: string; readonly name: string; readonly consumers: readonly ConsumerView[] }
 export type WaitingView = { readonly org: string; readonly consumer: string; readonly requestId: string; readonly fn: string; readonly organization: string; readonly since: string }
 
-const day = (locale: Locale, at: number | string): string =>
-  new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(at))
+const day = (locale: Locale, at: number | string): string => fullDate(new Date(at).toISOString(), locale)
 
 export function standingView(words: VaultCopy, locale: Locale, standing: OrganizationStanding, nowMs: number = Date.now()): StandingView {
   return {

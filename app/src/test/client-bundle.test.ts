@@ -6,7 +6,7 @@ import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
 /**
- * The browser's bundle never holds where the database is. `lib/env.ts` mixes the readers of public and server names,
+ * The browser's bundle never holds where the database is, nor a schema library. `lib/env.ts` mixes the readers of public and server names,
  * so no module a client component can reach (by its imports, a server action's file being where the reach ends) may be
  * it, or name one of the database's settings.
  */
@@ -27,8 +27,11 @@ function sourceOf(from: string, specifier: string): string | null {
   return tried.find((path) => existsSync(path) && statSync(path).isFile()) ?? null
 }
 
-/** A module's directive and the modules it brings at run time: a type import brings none. */
-function read(path: string): { directive: string | null; imports: string[] } {
+/** Packages a browser must not carry: a schema library's weight comes with the first value that reaches it (SEC-45's note). */
+const SERVER_ONLY_PACKAGES = new Set(['zod'])
+
+/** A module's directive, the modules it brings at run time and the packages it names: a type import brings none. */
+function read(path: string): { directive: string | null; imports: string[]; packages: string[] } {
   const file = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, false)
   const first = file.statements[0]
   const directive = first && ts.isExpressionStatement(first) && ts.isStringLiteral(first.expression) ? first.expression.text : null
@@ -36,9 +39,13 @@ function read(path: string): { directive: string | null; imports: string[] } {
     const typed = ts.isImportDeclaration(statement) ? statement.importClause?.isTypeOnly : ts.isExportDeclaration(statement) && statement.isTypeOnly
     if (typed || !(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement))) return []
     const specifier = statement.moduleSpecifier
-    return specifier && ts.isStringLiteral(specifier) ? [sourceOf(path, specifier.text)] : []
+    return specifier && ts.isStringLiteral(specifier) ? [{ name: specifier.text, source: sourceOf(path, specifier.text) }] : []
   })
-  return { directive, imports: imports.filter((found): found is string => found !== null) }
+  return {
+    directive,
+    imports: imports.flatMap(({ source }) => (source === null ? [] : [source])),
+    packages: imports.flatMap(({ name, source }) => (source === null ? [name] : [])),
+  }
 }
 
 function reachedByClients(): Set<string> {
@@ -56,6 +63,13 @@ function reachedByClients(): Set<string> {
 }
 
 describe('what a client component can reach', () => {
+  it('holds no schema library', () => {
+    const found = [...reachedByClients()]
+      .filter((path) => read(path).packages.some((name) => SERVER_ONLY_PACKAGES.has(name.split('/')[0] ?? '')))
+      .map((path) => relative(SRC, path).split('\\').join('/'))
+    expect(found).toEqual([])
+  })
+
   it('holds neither the environment reader nor a database setting', () => {
     const reached = [...reachedByClients()].map((path) => relative(SRC, path).split('\\').join('/'))
     expect(reached.length).toBeGreaterThan(200)

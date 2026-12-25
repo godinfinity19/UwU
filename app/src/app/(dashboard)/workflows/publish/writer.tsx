@@ -69,6 +69,7 @@ export function WriterBar({
   const { editor } = useClipsSource();
   const { toast } = useWorkspace();
   const [ready, setReady] = useState<boolean | null>(null);
+  const [unread, setUnread] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Failure | null>(null);
   const [last, setLast] = useState<WordsView | null>(null);
@@ -78,7 +79,10 @@ export function WriterBar({
     if (!editor) return;
     let alive = true;
     void editor.read().then((answer) => {
-      if (alive) setReady(answer.ok && answer.value.ready);
+      if (!alive) return;
+      setReady(answer.ok && answer.value.ready);
+      // a read that failed says why, never that the writer is off today
+      setUnread(answer.ok ? null : answer.key);
     });
     return () => {
       alive = false;
@@ -91,7 +95,7 @@ export function WriterBar({
     return (
       <p className="sheet-note flex items-start gap-2 px-3 py-2.5 text-sm text-ink-700">
         <Icon name="sparkles" size={14} className="mt-[3px] shrink-0 text-ink-600" />
-        {t('pub.write.unavailable')}
+        {t(unread ?? 'pub.write.unavailable')}
       </p>
     );
   }

@@ -113,6 +113,7 @@ describe('checkConnections', () => {
     expect(update?.filters).toEqual([
       ['org_id', 'eq', ORG],
       ['id', 'eq', UP],
+      ['api_key_ciphertext', 'eq', 'sealed(key-2222)'],
     ])
     expect(state.published).toEqual([])
   })
@@ -128,6 +129,7 @@ describe('checkConnections', () => {
     expect(update?.filters).toEqual([
       ['org_id', 'eq', OTHER_ORG],
       ['id', 'eq', DOWN],
+      ['api_key_ciphertext', 'eq', 'sealed(key-3333)'],
     ])
     expect(state.published).toEqual([{ orgId: OTHER_ORG, topic: 'connections' }])
     expect(state.told).toEqual([['engine.stopped', expect.stringContaining(DOWN), 'warning', { engine: 'n8n', kind: 'unreachable' }]])
@@ -188,6 +190,23 @@ describe('checkConnections', () => {
 
     await expect(checkConnections([UP])).resolves.toEqual([{ id: UP, result: 'skipped' }])
     expect(state.probe).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a changed answer', down, minutesAgo(5)],
+    ['an unchanged one whose record was due', up(), minutesAgo(15)],
+  ])('writes nothing for %s when the key was replaced while the engine was asked', async (_name, answer, tested) => {
+    state.db.tables.engine_connections = [connection(DOWN, { last_tested_at: tested })]
+    const replaced = { api_key_ciphertext: 'sealed(new-key)', status: 'connected', last_error: null, last_tested_at: tested }
+    state.probe.mockImplementation(async () => {
+      state.db.tables.engine_connections = [{ ...connection(DOWN), ...replaced }]
+      return answer
+    })
+
+    await expect(checkConnections([DOWN])).resolves.toEqual([{ id: DOWN, result: 'skipped' }])
+    expect(state.db.tables.engine_connections[0]).toMatchObject(replaced)
+    expect(state.published).toEqual([])
+    expect(state.told).toEqual([])
   })
 
   it('keeps checking the rest of the batch when one write fails, and tells of the one', async () => {

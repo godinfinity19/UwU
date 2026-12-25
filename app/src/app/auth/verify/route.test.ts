@@ -126,3 +126,17 @@ describe('a mail’s link', () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
 })
+
+describe('a link that could not be traded', () => {
+  const params = { token: TOKEN, type: 'signup', redirect_to: `${DASHBOARD}/auth/callback?next=%2Finvite%2Fabc` }
+
+  it('keeps the page the sign-in started from, for the next try', async () => {
+    redirecting(`${DASHBOARD}/auth/callback?error=access_denied`)
+    expect(await went(link(params))).toBe(`${FAILED}&next=%2Finvite%2Fabc`)
+  })
+
+  it('keeps no page that is not ours', async () => {
+    redirecting(`${DASHBOARD}/auth/callback?error=access_denied`)
+    expect(await went(link({ ...params, redirect_to: `${DASHBOARD}/auth/callback?next=https%3A%2F%2Fevil.example` }))).toBe(FAILED)
+  })
+})

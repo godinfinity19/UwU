@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { Callout } from '@/components/ui/Callout';
 import { UndoButton } from '@/components/ui/UndoButton';
 import { findAll, mount, render } from '@/test/hook-host';
 
@@ -30,5 +31,20 @@ describe('a removal on the team page', () => {
 
     expect(buttons).toHaveLength(2);
     for (const button of buttons) await expect(button.props.onCommit()).resolves.toBe(ok);
+  });
+});
+
+describe('a roster part that could not be read', () => {
+  const page = (unread: { names: boolean; invites: boolean }): ReactNode =>
+    render(() => TeamClient({ org: { id: 'o', name: 'Acme', slug: 'acme', memberCount: 2 } as never, myRole: 'owner', myUserId: 'me', pendingCount: unread.invites ? null : 1, members: [member] as never, invites: (unread.invites ? [] : [invite]) as never, unread }));
+  const said = (drawn: ReactNode): unknown[] => findAll<{ children?: unknown }>(drawn, is(Callout)).map((callout) => callout.props.children);
+  const removals = (drawn: ReactNode): number => findAll(drawn, is(UndoButton)).length;
+
+  it('is said in place of its list, and the other list stands', () => {
+    mount();
+    expect(said(page({ names: true, invites: false }))).toEqual(['team.unread.names']);
+    expect(removals(page({ names: true, invites: false }))).toBe(1);
+    expect(said(page({ names: false, invites: true }))).toEqual(['team.unread.invites']);
+    expect(removals(page({ names: false, invites: true }))).toBe(1);
   });
 });

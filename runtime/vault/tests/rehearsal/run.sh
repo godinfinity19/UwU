@@ -40,6 +40,12 @@ printf '%s\n' "$TOKEN" | UWU_VAULT_HOME="$WORK/home" UWU_VAULT_PROJECT=$PROJECT 
   UWU_VAULT_PORT=$PORT UWU_VAULT_IMAGE=$IMAGE bash "$RUNTIME/vault/deploy/install.sh" "$RUNTIME" http://127.0.0.1:9100
 KEY=$(cat "$WORK/home/secrets/inner.key")
 
+echo "== run again with nothing but its folder: what was kept stands"
+cp "$WORK/home/.env" "$WORK/env.first"
+UWU_VAULT_HOME="$WORK/home" bash "$RUNTIME/vault/deploy/install.sh" "$RUNTIME" </dev/null >/dev/null
+diff "$WORK/env.first" "$WORK/home/.env" || { echo "a second run wrote over the kept settings" >&2; exit 1; }
+[ "$(cat "$WORK/home/secrets/inner.key")" = "$KEY" ] || { echo "a second run made a new inner key" >&2; exit 1; }
+
 echo "== the stand-in door, on the program's own loopback"
 docker run -d --name "$DOOR" --network "container:$VAULT" --entrypoint node -v "$HERE/stand-in.js:/stand-in.js:ro" \
   "$ENGINE_IMAGE" /stand-in.js >/dev/null

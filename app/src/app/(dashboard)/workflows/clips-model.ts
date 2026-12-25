@@ -387,11 +387,6 @@ export function lacksItsFile(run: WorkflowRun, upload?: 'sending' | 'stopped' | 
 
 /* ── where the browser finds a finished clip ────────────────────────────── */
 
-/** The numbers the clips route serves (`clip-1` to `clip-9`). */
-export function isClipNumber(n: number): boolean {
-  return Number.isInteger(n) && n >= 1 && n <= 9;
-}
-
 export type ClipFiles = { readonly poster: string; readonly watch: string; readonly download: string; readonly preview: string };
 
 /**

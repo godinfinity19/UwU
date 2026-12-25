@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState, useEffect } from 'react';
+import { useActionState } from 'react';
 import {
   AuthDivider,
   AuthField,
@@ -11,9 +11,8 @@ import {
   GoogleOAuthButton,
   PasswordField,
 } from '../_components/AuthBits';
+import { AuthAnswer, useAuthMascot } from '../_components/auth-answer';
 import { signupAction, type LoginState } from '../login/actions';
-import { Icon } from '@/components/ui/Icon';
-import { useMascot } from '@/components/uwu/useMascot';
 import { PASSWORD_MIN_LENGTH } from '@/lib/auth/password-rules';
 import { cn } from '@/lib/cn';
 import { keepTyped } from '@/lib/keep-typed';
@@ -26,18 +25,9 @@ import { useT } from '@/lib/prefs';
  */
 export function SignupFormShell({ mainSiteUrl, next, google = true }: { mainSiteUrl: string; next?: string; google?: boolean }) {
   const [state, formAction] = useActionState<LoginState, FormData>(signupAction, null);
-  const { flash, setRestState } = useMascot();
   const t = useT();
 
-  useEffect(() => {
-    if (!state) return;
-    if (state.mascotState === 'email' || state.ok) {
-      setRestState('email');
-      flash('email', 15000);
-    } else {
-      flash('problem', 5000);
-    }
-  }, [state, flash, setRestState]);
+  useAuthMascot(state);
 
   return (
     <div>
@@ -123,25 +113,7 @@ export function SignupFormShell({ mainSiteUrl, next, google = true }: { mainSite
             <AuthSubmit label={t('auth.signup.submit')} pending={t('auth.signup.submitting')} />
           </div>
 
-          {state ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className={cn(
-                'flex items-start gap-2.5 rounded-in border p-3 text-body leading-relaxed',
-                state.ok
-                  ? 'border-success-line bg-success-wash text-success-ink'
-                  : 'border-critical-line bg-critical-wash text-critical-ink',
-              )}
-            >
-              <Icon
-                name={state.ok ? 'check-circle' : 'alert'}
-                size={17}
-                className="mt-0.5 shrink-0"
-              />
-              <span>{t(state.key, state.params)}</span>
-            </div>
-          ) : null}
+          <AuthAnswer state={state} />
         </form>
       </div>
 

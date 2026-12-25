@@ -7,7 +7,7 @@ import { fullDate } from '@/lib/format';
 import { keepTyped } from '@/lib/keep-typed';
 import { changeRole, inviteMember, removeMember, revokeInvite } from '@/lib/org/actions';
 import { can, canInviteAs, canRemoveMember, MEMBER_ROLES, type MemberRole, type OrgSummary } from '@/lib/org/types';
-import type { PendingInvite, RosterMember } from '@/lib/org/roster';
+import type { PendingInvite, RosterUnread, RosterMember } from '@/lib/org/roster';
 import { useLocale, useT } from '@/lib/prefs';
 import { RevealBlock } from '@/components/motion/Reveal';
 import { PageHeader } from '@/components/shell/PageHeader';
@@ -34,13 +34,15 @@ export function TeamClient({
   members,
   invites,
   pendingCount,
+  unread = { names: false, invites: false },
 }: {
   org: OrgSummary;
   myRole: MemberRole;
   myUserId: string;
   members: RosterMember[];
   invites: PendingInvite[];
-  pendingCount: number;
+  pendingCount: number | null;
+  unread?: RosterUnread;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -72,7 +74,7 @@ export function TeamClient({
           <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <Stat k={t('team.stat.members')} v={members.length} d={t('team.stat.membersSub', { org: org.name })} />
             <Stat k={t('team.stat.owners')} v={owners.length} d={t('team.stat.ownersSub')} />
-            <Stat k={t('team.stat.pending')} v={pendingCount} d={t('team.stat.pendingSub')} />
+            <Stat k={t('team.stat.pending')} v={pendingCount ?? '—'} d={t('team.stat.pendingSub')} />
             <Stat k={t('team.stat.you')} v={t(`role.${myRole}`)} d={t('team.stat.youSub')} />
           </dl>
         </Card>
@@ -89,69 +91,75 @@ export function TeamClient({
       <RevealBlock>
         <Card>
           <CardHead title={t('team.members')} sub={`${members.length}`} />
-          <ul className="flex flex-col">
-            {members.map((m) => {
-              const name = m.name ?? t('team.noProfile');
-              const isMe = m.userId === myUserId;
-              return (
-                // The person keeps a line of their own on a phone — name wrapped, never cut to a letter — and the controls drop below.
-                <li key={m.userId} className="rule-dotted flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                  <div className="flex min-w-[min(100%,14rem)] flex-1 items-center gap-3">
-                    <Avatar name={name} size={36} />
-                    <div className="min-w-0 flex-1">
-                      <p className="break-words text-card font-semibold text-ink-900">
-                        <bdi>{name}</bdi>
-                        {isMe ? <span className="text-ink-600"> — {t('team.you')}</span> : null}
-                      </p>
-                      <p className="ltr-num align-page truncate font-mono text-mono-sm text-ink-600">
-                        {m.handle ? `@${m.handle} · ` : ''}
-                        {m.email}
-                      </p>
+          {unread.names ? (
+            <Callout tone="warn" icon="alert">
+              {t('team.unread.names')}
+            </Callout>
+          ) : (
+            <ul className="flex flex-col">
+              {members.map((m) => {
+                const name = m.name ?? t('team.noProfile');
+                const isMe = m.userId === myUserId;
+                return (
+                  // The person keeps a line of their own on a phone — name wrapped, never cut to a letter — and the controls drop below.
+                  <li key={m.userId} className="rule-dotted flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+                    <div className="flex min-w-[min(100%,14rem)] flex-1 items-center gap-3">
+                      <Avatar name={name} size={36} />
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-card font-semibold text-ink-900">
+                          <bdi>{name}</bdi>
+                          {isMe ? <span className="text-ink-600"> — {t('team.you')}</span> : null}
+                        </p>
+                        <p className="ltr-num align-page truncate font-mono text-mono-sm text-ink-600">
+                          {m.handle ? `@${m.handle} · ` : ''}
+                          {m.email}
+                        </p>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
-                    {m.joinedAt ? (
-                      <span className="text-xs text-ink-600">{t('team.joined', { when: fullDate(m.joinedAt, locale) })}</span>
-                    ) : null}
+                    <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
+                      {m.joinedAt ? (
+                        <span className="text-xs text-ink-600">{t('team.joined', { when: fullDate(m.joinedAt, locale) })}</span>
+                      ) : null}
 
-                    {mayChangeRole && !isMe ? (
-                      <SpringSelect<MemberRole>
-                        aria-label={t('team.roleFor', { name })}
-                        defaultValue={m.role}
-                        disabled={pending}
-                        float
-                        size="sm"
-                        className="w-auto shrink-0"
-                        onChange={(next) => run(() => changeRole(m.userId, next))}
-                        options={MEMBER_ROLES.map((r) => ({ value: r, label: t(`role.${r}`) }))}
-                      />
-                    ) : (
-                      <StatusPill
-                        tone={m.role === 'owner' ? 'info' : 'neutral'}
-                        icon={m.role === 'owner' ? 'shield' : m.role === 'viewer' ? 'eye' : 'user'}
-                      >
-                        {t(`role.${m.role}`)}
-                      </StatusPill>
-                    )}
+                      {mayChangeRole && !isMe ? (
+                        <SpringSelect<MemberRole>
+                          aria-label={t('team.roleFor', { name })}
+                          defaultValue={m.role}
+                          disabled={pending}
+                          float
+                          size="sm"
+                          className="w-auto shrink-0"
+                          onChange={(next) => run(() => changeRole(m.userId, next))}
+                          options={MEMBER_ROLES.map((r) => ({ value: r, label: t(`role.${r}`) }))}
+                        />
+                      ) : (
+                        <StatusPill
+                          tone={m.role === 'owner' ? 'info' : 'neutral'}
+                          icon={m.role === 'owner' ? 'shield' : m.role === 'viewer' ? 'eye' : 'user'}
+                        >
+                          {t(`role.${m.role}`)}
+                        </StatusPill>
+                      )}
 
-                    {/* hidden, not offered-then-refused: the last owner, yourself, and anyone above your rank */}
-                    {!isMe && canRemoveMember(myRole, m.role) && !(m.role === 'owner' && owners.length === 1) ? (
-                      <UndoButton
-                        label={t('action.remove')}
-                        doneLabel={t('undo.removed')}
-                        icon="trash"
-                        tone="danger"
-                        context={name}
-                        disabled={pending}
-                        onCommit={() => attempt(() => removeMember(m.userId))}
-                      />
-                    ) : null}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                      {/* hidden, not offered-then-refused: the last owner, yourself, and anyone above your rank */}
+                      {!isMe && canRemoveMember(myRole, m.role) && !(m.role === 'owner' && owners.length === 1) ? (
+                        <UndoButton
+                          label={t('action.remove')}
+                          doneLabel={t('undo.removed')}
+                          icon="trash"
+                          tone="danger"
+                          context={name}
+                          disabled={pending}
+                          onCommit={() => attempt(() => removeMember(m.userId))}
+                        />
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Card>
       </RevealBlock>
 
@@ -182,6 +190,14 @@ export function TeamClient({
                 {pending ? t('action.working') : t('team.invite.submit')}
               </button>
             </form>
+
+            {unread.invites ? (
+              <div className="mt-4">
+                <Callout tone="warn" icon="alert">
+                  {t('team.unread.invites')}
+                </Callout>
+              </div>
+            ) : null}
 
             {invites.length > 0 ? (
               <ul className="mt-4 flex flex-col">

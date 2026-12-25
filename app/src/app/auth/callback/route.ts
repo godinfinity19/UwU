@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 
-import { landingPath } from '@/lib/auth/landing'
+import { landingPath, loginAgainUrl } from '@/lib/auth/landing'
 import { SIGN_IN_ERRORS } from '@/lib/auth/sign-in-errors'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { dashboardUrl } from '@/lib/urls'
@@ -24,5 +24,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.redirect(`${base}/login?error=${SIGN_IN_ERRORS.callback}`)
+  return NextResponse.redirect(loginAgainUrl(base, SIGN_IN_ERRORS.callback, safeNext))
 }

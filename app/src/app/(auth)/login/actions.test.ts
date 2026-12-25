@@ -555,3 +555,10 @@ describe('googleOAuthAction', () => {
     expect(back).toMatchObject({ next: '/overview' })
   })
 })
+
+describe('a password reset the sign-in service refuses', () => {
+  it('says the link was not sent, never that a sign-in failed', async () => {
+    state.db.auth.resetPasswordForEmail = { data: {}, error: { code: 'unexpected_failure', message: 'Database error' } }
+    expect(await forgotPasswordAction(null, form({ email: someone() }))).toMatchObject({ ok: false, key: 'auth.err.reset', params: { detail: isolate('Database error') } })
+  })
+})

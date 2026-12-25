@@ -12,6 +12,7 @@ import { SCHEDULE_WINDOW } from '@/lib/publishing/options/limits';
 import { publishFrom, type Delivery, type Publish } from '@/lib/publishing/publisher';
 import { filesRunOf, openConnectionDoor } from '@/lib/publishing/run-door';
 import { keepRunFor } from '@/lib/runs/keep-run';
+import { keepRunState } from '@/lib/runs/keep-state';
 import { tellRunFailed } from '@/lib/runs/run-failed';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { askAboutRun, askToBurn, askToStart, type Door, type RunView } from '@/lib/templates/content-repost/engine';
@@ -283,17 +284,7 @@ async function filesOf({ job, install }: Loaded, run: Pick<RunRow, 'id' | 'engin
 
 /** A run's status and end kept on its row when the engine says they changed, so the Processing page shows them. */
 async function keepStatus(orgId: string, run: Pick<WorkflowRunRow, 'id' | 'status'>, view: RunView): Promise<void> {
-  if (run.status === view.status) return;
-  const admin = createSupabaseAdminClient();
-  const { error } = await admin
-    .from('workflow_runs')
-    .update({ status: view.status, finished_at: view.finishedAt, synced_at: new Date().toISOString(), ...(view.error ? { error: view.error } : {}) })
-    .eq('org_id', orgId)
-    .eq('id', run.id);
-  if (error) {
-    console.warn(`[automation] run ${run.id}'s status could not be kept: ${error.code ?? ''} ${error.message}`);
-    return;
-  }
+  if (run.status === view.status || !(await keepRunState(orgId, run.id, view))) return;
   if (view.status === 'failed') tellRunFailed(run.id, view.error);
   await publishLive(orgId, 'runs');
 }

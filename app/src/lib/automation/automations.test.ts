@@ -28,7 +28,7 @@ vi.mock('@/lib/templates/content-repost/doors', async (original) => {
 });
 
 const { readClipsAutomation, readStoryAutomation, saveClipsAutomation, saveStoryAutomation, AUTOMATION_RIGHTS_VERSION } = await import('./automations');
-const { defaultClipsSettings, defaultStoriesSettings } = await import('./settings');
+const { defaultClipsSettings, defaultStoriesSettings } = await import('./defaults');
 
 /**
  * Full StoryX's settings at their seam (ADR-139, ADR-141): what the window reads, and the one way it is saved. Turning

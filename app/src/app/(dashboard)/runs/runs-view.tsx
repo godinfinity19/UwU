@@ -29,6 +29,7 @@ import { RunTrack, shareWords, useRunMoment } from '@/components/runs/RunTrack';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { Callout } from '@/components/ui/Callout';
 import { DegradedNotice } from '@/components/ui/DegradedNotice';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
@@ -62,7 +63,7 @@ const KIND_ICON: Record<RunKind, IconName> = { clips: 'scissors', hooks: 'scisso
  * A clips run that waits or works is followed from here (`useFollowedRuns`), so a run started on the clips
  * page moves on this one too, for every role; every other run moves as its reports and syncs arrive (ADR-091).
  */
-export function RunsView({ publishing = null }: { /** the organisation's publishing, read by the page on the server; null where it could not be */ publishing?: PublishingFeed | null }) {
+export function RunsView({ publishing = null }: { /** the organisation's publishing, read by the page on the server; `unread` where it could not be */ publishing?: PublishingFeed | 'unread' | null }) {
   const t = useT();
   const { view, stateOf, toast, retry } = useWorkspace();
   const [filter, setFilter] = useState<ProcessingFilter>('all');
@@ -145,7 +146,13 @@ export function RunsView({ publishing = null }: { /** the organisation's publish
       {publishing ? (
         <RevealItem>
           <div id={PUBLISHING_ANCHOR} className="scroll-mt-24">
-            <PublishingList feed={publishing} />
+            {publishing === 'unread' ? (
+              <Callout icon="alert" tone="warn">
+                {t('runs.publishing.unread')}
+              </Callout>
+            ) : (
+              <PublishingList feed={publishing} />
+            )}
           </div>
         </RevealItem>
       ) : null}

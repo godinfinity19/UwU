@@ -86,7 +86,8 @@ export type ShownPage = { readonly id: string; readonly name: string; readonly i
 export type SignInReturn = { readonly platform: SignInPlatform; readonly outcome: SignInOutcome };
 
 export type PublishingProps = {
-  readonly accounts: readonly ShownAccount[];
+  /** null where they could not be read: an empty list is a workspace with none connected */
+  readonly accounts: readonly ShownAccount[] | null;
   readonly choice: readonly ShownPage[] | null;
   readonly outcome: MetaOutcome | null;
   readonly signIn: SignInReturn | null;
@@ -122,11 +123,12 @@ const TILE_WORDS = {
   rumble: 'pub.tile.rumble',
 } as const satisfies Record<SocialPlatformId, MessageKey>;
 
-export function PublishingView({ accounts, choice, outcome, signIn, availability, problem }: PublishingProps) {
+export function PublishingView({ accounts: read, choice, outcome, signIn, availability, problem }: PublishingProps) {
   const t = useT();
   const [filter, setFilter] = useState<Filter>('all');
   const [text, setText] = useState('');
   const [managing, setManaging] = useState<PublishingPlatform | null>(null);
+  const accounts = useMemo(() => read ?? [], [read]);
 
   const standings = useMemo(() => new Map(PLATFORM_ORDER.map((id) => [id, standingOf(accounts, id)] as const)), [accounts]);
   const kept = justConnectedChannel(accounts, signIn);
@@ -171,62 +173,70 @@ export function PublishingView({ accounts, choice, outcome, signIn, availability
         </RevealItem>
       ) : null}
 
-      <RevealItem>
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <section aria-labelledby="platforms" className="flex min-w-0 flex-col gap-3">
-            <h2 id="platforms" className="sr-only">
-              {t('pub.grid.title')}
-            </h2>
-            <div className="flex flex-wrap items-center gap-3">
-              <Segmented
-                value={filter}
-                onChange={setFilter}
-                items={[
-                  { key: 'all', label: t('pub.filter.all') },
-                  { key: 'connected', label: t('pub.filter.connected', { n: linked }) },
-                  { key: 'none', label: t('pub.filter.notConnected', { n: PLATFORM_ORDER.length - linked }) },
-                ]}
-                label={t('pub.filter.label')}
-                size="sm"
-                grow={false}
-              />
-              <div className="relative min-w-[min(100%,12rem)] flex-1">
-                <Icon name="search" size={14} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-500" />
-                <input
-                  type="search"
-                  value={text}
-                  onChange={(event) => setText(event.target.value)}
-                  aria-label={t('pub.search.label')}
-                  placeholder={t('pub.search.label')}
-                  className={cn(inputClass, 'h-[32px] ps-8 text-sm')}
+      {read === null ? (
+        <RevealItem>
+          <Callout tone="warn" icon="alert">
+            {t('pub.unread')}
+          </Callout>
+        </RevealItem>
+      ) : (
+        <RevealItem>
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <section aria-labelledby="platforms" className="flex min-w-0 flex-col gap-3">
+              <h2 id="platforms" className="sr-only">
+                {t('pub.grid.title')}
+              </h2>
+              <div className="flex flex-wrap items-center gap-3">
+                <Segmented
+                  value={filter}
+                  onChange={setFilter}
+                  items={[
+                    { key: 'all', label: t('pub.filter.all') },
+                    { key: 'connected', label: t('pub.filter.connected', { n: linked }) },
+                    { key: 'none', label: t('pub.filter.notConnected', { n: PLATFORM_ORDER.length - linked }) },
+                  ]}
+                  label={t('pub.filter.label')}
+                  size="sm"
+                  grow={false}
                 />
+                <div className="relative min-w-[min(100%,12rem)] flex-1">
+                  <Icon name="search" size={14} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-500" />
+                  <input
+                    type="search"
+                    value={text}
+                    onChange={(event) => setText(event.target.value)}
+                    aria-label={t('pub.search.label')}
+                    placeholder={t('pub.search.label')}
+                    className={cn(inputClass, 'h-[32px] ps-8 text-sm')}
+                  />
+                </div>
               </div>
-            </div>
-            {shown.length === 0 ? (
-              <p className="py-8 text-center text-body text-ink-700">{t('pub.search.none')}</p>
-            ) : (
-              <ul className="grid gap-3 sm:grid-cols-2">
-                {shown.map((id) => (
-                  <PlatformTile key={id} id={id} {...(standings.get(id) ?? { standing: 'none', count: 0 })} availability={availability} onManage={setManaging} />
-                ))}
-              </ul>
-            )}
-          </section>
-          <aside aria-labelledby="pub-why" className="flex flex-col gap-3">
-            <WhyCard />
-            <Link href="/help" className="surface-card group flex items-center gap-3 rounded-card p-4 shadow-hair transition-shadow duration-150 ease-brand hover:shadow-card">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-in border border-ink-150 bg-white/70 text-ink-700">
-                <Icon name="help" size={18} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-body font-semibold text-ink-900">{t('pub.help.title')}</span>
-                <span className="block text-xs text-ink-600">{t('pub.help.body')}</span>
-              </span>
-              <Icon name="chevron-right" size={14} className="shrink-0 text-ink-500 rtl:rotate-180" />
-            </Link>
-          </aside>
-        </div>
-      </RevealItem>
+              {shown.length === 0 ? (
+                <p className="py-8 text-center text-body text-ink-700">{t('pub.search.none')}</p>
+              ) : (
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {shown.map((id) => (
+                    <PlatformTile key={id} id={id} {...(standings.get(id) ?? { standing: 'none', count: 0 })} availability={availability} onManage={setManaging} />
+                  ))}
+                </ul>
+              )}
+            </section>
+            <aside aria-labelledby="pub-why" className="flex flex-col gap-3">
+              <WhyCard />
+              <Link href="/help" className="surface-card group flex items-center gap-3 rounded-card p-4 shadow-hair transition-shadow duration-150 ease-brand hover:shadow-card">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-in border border-ink-150 bg-white/70 text-ink-700">
+                  <Icon name="help" size={18} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-body font-semibold text-ink-900">{t('pub.help.title')}</span>
+                  <span className="block text-xs text-ink-600">{t('pub.help.body')}</span>
+                </span>
+                <Icon name="chevron-right" size={14} className="shrink-0 text-ink-500 rtl:rotate-180" />
+              </Link>
+            </aside>
+          </div>
+        </RevealItem>
+      )}
 
       {managing ? <ManageDialog platform={managing} accounts={accounts} availability={availability} onClose={() => setManaging(null)} /> : null}
     </RevealGroup>

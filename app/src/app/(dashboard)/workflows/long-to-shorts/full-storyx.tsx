@@ -1,19 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { cn } from '@/lib/cn';
 import type { RecentVideo, StoryAutomationView } from '@/lib/automation/automations';
-import { defaultStoriesSettings, type StoriesSettings } from '@/lib/automation/settings';
+import { defaultStoriesSettings } from '@/lib/automation/defaults';
+import type { StoriesSettings } from '@/lib/automation/settings';
 import type { MessageKey } from '@/lib/messages';
 import { fullDate } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
 import { useSteadyId } from '@/lib/steady-id';
 import { automationStanding } from '@/lib/templates/content-repost/automatic';
-import { CLIPS_QUALITIES, type ClipsQuality } from '@/lib/templates/content-repost/quality';
-import { STORY_COUNTS, STORY_GAP, STORY_STYLES } from '@/lib/templates/content-repost/stories';
+import { STORY_COUNTS, STORY_STYLES } from '@/lib/templates/content-repost/stories';
 import type { AutomationStep } from '@/types/db';
-import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
 import { channelOptions } from '@/components/ui/ChannelIdentity';
@@ -21,14 +20,11 @@ import { Segmented } from '@/components/ui/Segmented';
 import { SpringSelect } from '@/components/ui/SpringSelect';
 import { Switch } from '@/components/ui/Switch';
 
-import { fromLocalInput, toLocalInput } from '../publish/draft';
-import { GapField } from '../publish/gap-field';
-import { ScheduleWheel } from '../publish/schedule-wheel';
-import { gapMinutesOf, type GapDraft } from '../publish/story-model';
 import { StoryPanel } from '../publish/story-panel';
 
 import { useClipsSource } from '../clips-source';
-import { AutomationHead, Note } from './automation-head';
+import { AutomationHead, Note, ReadFailed } from './automation-head';
+import { AutomationFooter, Field, PublishTime, QualityField, useAutomation, type AutomationDraft, type AutomationHeard, type ActivityView } from './automation-shared';
 
 /**
  * ── Full StoryX, working (ADR-139, ADR-141) ──────────────────────────────────
@@ -51,47 +47,6 @@ const STEP_TONE: Record<AutomationStep, 'neutral' | 'ok' | 'bad' | 'info'> = {
   done: 'ok',
   failed: 'bad',
 };
-const DAY_MINUTES = 24 * 60;
-
-/** What the Automation tab reads of either automation: whether there is one, and its last videos. */
-export type ActivityView = { readonly automation: { readonly enabled: boolean } | null; readonly recent: readonly RecentVideo[] };
-
-/** What an automation's controls tell what stands beside them: the automation as last read or saved, or that it could not be read. */
-export type AutomationHeard = { readonly kind: 'read'; readonly view: ActivityView } | { readonly kind: 'failed' };
-
-/**
- * Hands `onHeard` what the controls hold: the view each time it is read or saved, or the failure when the first read
- * failed. The callback is read through a ref, so a caller may pass a new function on every render without reading
- * the automation again.
- */
-export function useTellHeard(view: ActivityView | null, problem: MessageKey | null, onHeard: ((heard: AutomationHeard) => void) | undefined): void {
-  const tell = useRef(onHeard);
-  useEffect(() => {
-    tell.current = onHeard;
-  });
-  useEffect(() => {
-    if (view) tell.current?.({ kind: 'read', view });
-    else if (problem) tell.current?.({ kind: 'failed' });
-  }, [view, problem]);
-}
-
-/** The picture a run fetches, as a choice: the three pictures and the line that says what each costs. */
-export function QualityField({ value, onChange }: { value: ClipsQuality; onChange: (quality: ClipsQuality) => void }) {
-  const t = useT();
-  return (
-    <Field title={t('clips.quality.label')}>
-      <Segmented
-        label={t('clips.quality.label')}
-        value={value}
-        onChange={onChange}
-        items={CLIPS_QUALITIES.map((quality) => ({ key: quality, label: t(`clips.quality.${quality}`) }))}
-        grow
-      />
-      <p className="mt-2 text-xs text-ink-600">{t(`clips.quality.hint.${value}`)}</p>
-    </Field>
-  );
-}
-
 /** A job's step in words: a stories run's, and a clips run's where the two differ (its clips made, its words written). */
 const STORY_STEP: Record<AutomationStep, MessageKey> = {
   start: 'auto.step.start',
@@ -104,12 +59,7 @@ const STORY_STEP: Record<AutomationStep, MessageKey> = {
 };
 const CLIPS_STEP: Record<AutomationStep, MessageKey> = { ...STORY_STEP, make: 'auto.clipsStep.make', write: 'auto.clipsStep.write' };
 
-export function gapDraftOf(minutes: number): GapDraft {
-  if (minutes % DAY_MINUTES === 0 && minutes / DAY_MINUTES <= STORY_GAP.daysMax) return { mode: 'days', days: minutes / DAY_MINUTES };
-  return { mode: 'time', hours: String(Math.floor(minutes / 60)), minutes: String(minutes % 60) };
-}
-
-type Draft = { readonly accountId: string; readonly settings: StoriesSettings; readonly rights: boolean };
+type Draft = AutomationDraft<StoriesSettings>;
 
 export function FullStoryXControls({
   installId,
@@ -123,60 +73,16 @@ export function FullStoryXControls({
 }) {
   const t = useT();
   const { automation: source } = useClipsSource();
-  const [view, setView] = useState<StoryAutomationView | null>(null);
-  const [problem, setProblem] = useState<MessageKey | null>(null);
-  const [windowFor, setWindowFor] = useState<'edit' | 'turn-on' | null>(null);
-  const [busy, setBusy] = useState(false);
-  useTellHeard(view, problem, onHeard);
-
-  useEffect(() => {
-    if (!installId) return;
-    let live = true;
-    void source.read(installId).then((answer) => {
-      if (!live) return;
-      if (answer.ok) setView(answer.value);
-      else setProblem(answer.key);
-    });
-    return () => {
-      live = false;
-    };
-  }, [installId, source]);
-
-  const save = useCallback(
-    async (draft: Draft, enabled: boolean): Promise<boolean> => {
-      if (!installId) return false;
-      setBusy(true);
-      const answer = await source.save({ installId, accountId: draft.accountId, settings: draft.settings, enabled, rights: draft.rights });
-      setBusy(false);
-      if (!answer.ok) {
-        setProblem(answer.key);
-        return false;
-      }
-      setProblem(null);
-      setView(answer.value);
-      return true;
-    },
-    [installId, source],
-  );
+  const { view, problem, busy, windowFor, setWindowFor, save, readAgain, on, channel, current, toggle } = useAutomation({
+    installId,
+    source,
+    defaults: defaultStoriesSettings,
+    onHeard,
+  });
 
   if (!installId) return <Note words={t('auto.fsx.notSetUp')} />;
-  if (!view) return problem ? <Note words={t(problem)} tone="bad" /> : <div className="skeleton h-24 rounded-in" aria-busy="true" />;
+  if (!view) return problem ? <ReadFailed words={t(problem)} onRetry={readAgain} /> : <div className="skeleton h-24 rounded-in" aria-busy="true" />;
 
-  const automation = view.automation;
-  const on = automation?.enabled ?? false;
-  const channel = view.sources.find((source) => source.id === automation?.sourceAccountId) ?? null;
-  const current: Draft = {
-    accountId: automation?.sourceAccountId ?? view.sources[0]?.id ?? '',
-    settings: automation?.settings ?? defaultStoriesSettings(),
-    rights: false,
-  };
-  const ready = automation?.rightsAt !== null && automation?.rightsAt !== undefined && Boolean(channel) && current.settings.destinations.length > 0;
-
-  const toggle = (next: boolean): void => {
-    if (!next) void save(current, false);
-    else if (ready) void save(current, true);
-    else setWindowFor('turn-on');
-  };
   const standing = automationStanding(on);
 
   return (
@@ -291,8 +197,6 @@ export function SettingsWindow({
   const [draft, setDraft] = useState<Draft>(initial);
   const [nowMs] = useState(() => Date.now());
   const rightsId = useSteadyId();
-  const firstId = useSteadyId();
-  const firstNote = useSteadyId();
   // a window opened again starts from what is saved
   useEffect(() => {
     if (open) setDraft(initial);
@@ -301,7 +205,6 @@ export function SettingsWindow({
   const set = (settings: Partial<StoriesSettings>): void => setDraft((before) => ({ ...before, settings: { ...before.settings, ...settings } }));
   const { settings } = draft;
   const publish = settings.publish;
-  const firstLocal = publish.mode === 'timeline' ? toLocalInput(Date.parse(publish.firstAt)) : toLocalInput(nowMs + 3600_000);
   const toggleAccount = (id: string, on: boolean): void =>
     set({ destinations: on ? [...settings.destinations, id] : settings.destinations.filter((chosen) => chosen !== id) });
 
@@ -312,17 +215,7 @@ export function SettingsWindow({
       title={t('auto.fsx.window')}
       sub={t('auto.fsx.window.sub')}
       fit
-      footer={
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" onClick={onClose}>
-            {t('action.cancel')}
-          </Button>
-          {/* a window turns the automation on or keeps it on; only the switch turns it off */}
-          <Button onClick={() => void onSave(draft, true)} disabled={busy || (turningOn && !draft.rights)}>
-            {t(turningOn ? 'auto.fsx.saveOn' : 'auto.fsx.save')}
-          </Button>
-        </div>
-      }
+      footer={<AutomationFooter turningOn={turningOn} busy={busy} agreed={draft.rights} onClose={onClose} onSave={() => void onSave(draft, true)} />}
     >
       <div className="flex flex-col gap-5">
         <Field title={t('auto.fsx.source')}>
@@ -383,48 +276,7 @@ export function SettingsWindow({
         {view.accounts.some((account) => account.platform === 'instagram') ? (
           <StoryPanel platform="instagram" options={settings.stories.instagram} onChange={(instagram) => set({ stories: { ...settings.stories, instagram } })} />
         ) : null}
-        <Field title={t('auto.fsx.publish')}>
-          <Segmented
-            label={t('auto.fsx.publish')}
-            value={publish.mode}
-            onChange={(mode) =>
-              set({ publish: mode === 'drafts' ? { mode } : { mode, firstAt: new Date(fromLocalInput(firstLocal)).toISOString(), gapMinutes: STORY_GAP.defaultMinutes } })
-            }
-            items={[
-              { key: 'timeline', label: t('auto.fsx.timeline') },
-              { key: 'drafts', label: t('auto.fsx.drafts') },
-            ]}
-            grow
-          />
-          {publish.mode === 'drafts' ? (
-            <p className="mt-2 text-xs text-ink-600">{t('auto.fsx.drafts.why')}</p>
-          ) : (
-            <div className="mt-3 flex flex-col gap-3">
-              <span id={firstId} className="text-sm font-semibold text-ink-900">
-                {t('auto.fsx.first')}
-              </span>
-              <span id={firstNote} className="sr-only">
-                {t('auto.fsx.first')}
-              </span>
-              <ScheduleWheel
-                local={firstLocal}
-                fallback={toLocalInput(nowMs + 3600_000)}
-                nowMs={nowMs}
-                labelledBy={firstId}
-                describedBy={firstNote}
-                onChange={(local) => set({ publish: { ...publish, firstAt: new Date(fromLocalInput(local)).toISOString() } })}
-              />
-              <span className="text-sm font-semibold text-ink-900">{t('auto.fsx.gap')}</span>
-              <GapField
-                value={gapDraftOf(publish.gapMinutes)}
-                onChange={(gap) => {
-                  const minutes = gapMinutesOf(gap);
-                  if (minutes !== null && minutes >= STORY_GAP.minMinutes) set({ publish: { ...publish, gapMinutes: minutes } });
-                }}
-              />
-            </div>
-          )}
-        </Field>
+        <PublishTime publish={publish} nowMs={nowMs} onChange={(next) => set({ publish: next })} words={{ drafts: 'auto.fsx.drafts', draftsWhy: 'auto.fsx.drafts.why', first: 'auto.fsx.first' }} />
         {turningOn ? (
           <label htmlFor={rightsId} className="sheet-note flex items-start gap-3 rounded-in p-3.5">
             <input
@@ -442,14 +294,5 @@ export function SettingsWindow({
         ) : null}
       </div>
     </Modal>
-  );
-}
-
-export function Field({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <span className="mb-2 block text-sm font-semibold text-ink-900">{title}</span>
-      {children}
-    </div>
   );
 }
