@@ -55,7 +55,7 @@ impl DoorClient {
             address: format!("{}{}", endpoint.origin(), wire.path),
             wire,
             key,
-            agent: agent(user_agent),
+            agent: agent(user_agent, WHOLE_REQUEST),
         }
     }
 
@@ -108,7 +108,9 @@ fn never_left(error: &ureq::Error) -> bool {
     }
 }
 
-fn agent(user_agent: &str) -> Agent {
+/// An outgoing HTTPS agent with the doors' safe settings: the host's TLS roots, no proxy, no redirect, one connection a
+/// request, and `whole_request` for all of it.
+pub fn agent(user_agent: &str, whole_request: Duration) -> Agent {
     let tls = TlsConfig::builder()
         .provider(TlsProvider::NativeTls)
         .root_certs(RootCerts::PlatformVerifier)
@@ -119,7 +121,7 @@ fn agent(user_agent: &str) -> Agent {
         .max_redirects(0)
         .max_idle_connections(0)
         .http_status_as_error(false)
-        .timeout_global(Some(WHOLE_REQUEST))
+        .timeout_global(Some(whole_request))
         .timeout_connect(Some(CONNECT))
         .user_agent(user_agent)
         .build()
