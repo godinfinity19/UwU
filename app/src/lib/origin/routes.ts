@@ -27,8 +27,12 @@ const WORKER_PATHS: ReadonlySet<string> = new Set([
   '/_next/image',
 ])
 
-/** On the public site's host: every sign-in's return, an invitation, and a clip a platform fetches. */
-const APEX_DOORS = ['/auth/', '/invite/', `${CLIP_FETCH_PATH}/`] as const
+/**
+ * On the public site's host: every sign-in's return, an invitation, and a clip a platform fetches; and a
+ * static file, which reaches the Worker's code only when its own files lack it (no `run_worker_first` in
+ * the Wrangler files): the invitation page may come from a release the Worker does not hold.
+ */
+const APEX_DOORS = ['/auth/', '/invite/', `${CLIP_FETCH_PATH}/`, '/_next/static/'] as const
 
 /** Whether a request for `pathname` on `host` goes to our own server; both as the Worker received them. */
 export function belongsToOrigin(host: string, pathname: string): boolean {
