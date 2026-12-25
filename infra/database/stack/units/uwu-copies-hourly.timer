@@ -1,0 +1,10 @@
+[Unit]
+Description=Every hour, a sealed copy of the data services to the bucket
+
+[Timer]
+OnCalendar=*-*-* *:10:00 UTC
+Persistent=true
+Unit=uwu-copies@hourly.service
+
+[Install]
+WantedBy=timers.target
