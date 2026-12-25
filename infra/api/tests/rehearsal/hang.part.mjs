@@ -24,4 +24,5 @@ test('it is ended after two minutes without an answer, says why in its log, and 
   const { status } = await hung
   assert.equal(status, 503, 'whoever asked is told to come back')
   assert.match(logOf(id), /^uwu-app: no answer for 1[2-4]\d seconds: ended, to be started again$/m)
+  assert.match(logOf(id), /^uwu-app: ended with code 137: it was killed, and not for its memory/m)
 })

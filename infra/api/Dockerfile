@@ -9,10 +9,11 @@ RUN rm -rf /opt/yarn-* /usr/local/lib/node_modules /usr/local/include/node \
   /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 COPY --chmod=0755 health.sh /usr/local/bin/uwu-health
+COPY --chmod=0755 run.sh /usr/local/bin/uwu-run
 
 # Whoever starts it: this image is our own server, which the app reads to find its way to what only Cloudflare holds.
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 UWU_SERVED_BY=ovh
 USER 10002:10002
 WORKDIR /release
 ENTRYPOINT []
-CMD ["node", "front.cjs"]
+CMD ["uwu-run", "node", "front.cjs"]

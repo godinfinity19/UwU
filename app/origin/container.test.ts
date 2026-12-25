@@ -51,8 +51,18 @@ describe('the container of the app on our own server', () => {
     expect(text('compose.yaml')).not.toMatch(/\$\{\w+:?-/)
   })
 
-  it('can end an app that hangs, and its health check has its own answer before Docker gives up on it', () => {
-    expect(app.init).toBe(true)
+  it('has a first process of its own, so that an app that hangs can be ended and one that dies says why', () => {
+    expect(app.command).toEqual(['uwu-run', 'node', expect.stringMatching(/^--max/), 'front.cjs'])
+    expect(app.init).toBeUndefined()
+    for (const [script, name] of [
+      ['run.sh', 'uwu-run'],
+      ['health.sh', 'uwu-health'],
+    ]) {
+      expect(text('Dockerfile')).toContain(`COPY --chmod=0755 ${script} /usr/local/bin/${name}\n`)
+    }
+  })
+
+  it('has its own answer to its health check before Docker gives up on it', () => {
     const { timeout } = app.healthcheck as { readonly timeout: string }
     const within = /UWU_ANSWER_WITHIN:-(\d+)/.exec(text('health.sh'))?.[1]
     expect(Number(within)).toBeLessThan(Number(/^(\d+)s$/.exec(timeout)?.[1]))

@@ -41,6 +41,9 @@ const doors = {
   left: (req, res) => say(res, left),
   // never lets go of the one thread everything runs on
   hangs: () => { for (;;); },
+  // takes memory without an end: what the container may have, or what its heap may
+  eats: () => { for (const eaten = []; ;) eaten.push(Buffer.alloc(16 * 1024 * 1024, 1)) },
+  fills: () => { for (const filled = []; ;) filled.push({ one: filled.length }) },
 }
 exports.getRequestHandlers = async (options) => ({
   ...(await asBefore(options)),

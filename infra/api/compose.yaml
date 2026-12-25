@@ -18,11 +18,10 @@ name: ${UWU_PROJECT:?set by lib.sh}
 services:
   uwu-app:
     build: .
-    image: uwu-app-node:22.24.0-2  # Node's version, and a number that rises with the Dockerfile and health.sh
+    image: uwu-app-node:22.24.0-3  # Node's version, and a number that rises with the Dockerfile and what it copies
     # The heap has to stay well under the container's memory: what a stream holds is not in the heap. Both are measured
     # (README.md, "What it takes").
-    command: [node, --max-old-space-size=384, front.cjs]
-    init: true  # so that the app is not the first process, which nothing inside a container can end (health.sh)
+    command: [uwu-run, node, --max-old-space-size=384, front.cjs]
     mem_limit: 768m
     memswap_limit: 768m
     restart: unless-stopped
