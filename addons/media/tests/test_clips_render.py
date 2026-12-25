@@ -52,7 +52,7 @@ class GraphTest(unittest.TestCase):
         text = render.graph('follow', SHAPE, TWO, None, [])
         # put on the clip's 30 frames a second first: a frame's number then says its time whatever rate the source
         # was recorded at, and a 60-frame source is not cropped, scaled and sharpened twice as often as the clip shows
-        self.assertEqual(text, f"[0:v]fps=30,select='{KEPT}',setpts=N/30/TB,{SQUARE},crop=608:1080:656:0,scale=1080:1920:flags=lanczos,setsar=1,{render.LOOK}[vout]\n")
+        self.assertEqual(text, f"[0:v]fps=30,select='{KEPT}',setpts=N,{SQUARE},crop=608:1080:656:0,scale=1080:1920:flags=lanczos,setsar=1,{render.LOOK}[vout]\n")
 
     def test_the_look_sharpens_with_a_small_kernel_on_the_luma_and_grades_lightly(self) -> None:
         # the first clips were sharpened with `unsharp=5:5:0.45`, which took 26 ms of every frame on customer zero,
@@ -282,6 +282,18 @@ class RealRenderTest(unittest.TestCase):
                                 '-f', 'rawvideo', '-'], capture_output=True, check=True).stdout
         first = next(index for index, luma in enumerate(lumas) if luma > 128)
         self.assertAlmostEqual(first / render.OUT_FPS, 9.0, delta=1.5 / render.OUT_FPS)
+
+    def test_every_frame_of_a_clip_has_its_own_place_in_time(self) -> None:
+        # a place reckoned in seconds and back falls a hair short at some frames (123, 245 to 247, 490) and lands on
+        # the frame before it: the encoder then drops one of the two and the picture stutters
+        kept = [Interval(0.0, 9.0)]
+        graph = render.graph('follow', {'follow': [218, 0, 202, 360]}, kept, None, ())
+        long = self.folder / 'long.mp4'
+        media.run([*media.FFMPEG, '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30:duration=9', '-c:v', 'libx264', '-preset', 'ultrafast', str(long)])
+        frames = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(long), '-filter_complex', graph, '-map', '[vout]',
+                                 '-fps_mode', 'passthrough', '-f', 'framecrc', '-'], capture_output=True, check=True, text=True).stdout
+        places = [int(line.split(',')[2]) for line in frames.splitlines() if not line.startswith('#')]
+        self.assertEqual(places, list(range(9 * render.OUT_FPS)))
 
     def test_a_source_of_wide_pixels_leaves_as_a_clip_of_square_ones_in_its_true_shape(self) -> None:
         # a square drawn on 1440x1080 of wide pixels (4:3): shown 1920 wide, so 240 stored columns are 320 shown ones.

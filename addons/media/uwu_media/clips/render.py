@@ -341,7 +341,7 @@ def graph(layout: str, framing: Mapping[str, Any], intervals: list[Interval], ca
     # write an uneven rate, so only on an even grid does a kept frame's number say its time: numbered as they came,
     # the picture left the sound by seconds. It also brings a 50 or 60 frame source down before the crop, the scale
     # and the look, not after them by the encoder, where half of that work was done on frames nobody sees.
-    kept = f"[0:v]fps={OUT_FPS},select='{select_expression(intervals)}',setpts=N/{OUT_FPS}/TB,"
+    kept = f"[0:v]fps={OUT_FPS},select='{select_expression(intervals)}',setpts=N,"  # fps counts time in frames: N is the place itself
     whole = _framed(layout, framing, kept, tight, hdr) + burn
     if not small:
         return f'{whole}[vout]\n'
