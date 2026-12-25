@@ -56,6 +56,7 @@ vi.mock('@/lib/guardrails/edge-limiter', () => ({ AUTH_LIMITER: 'AUTH_RATE_LIMIT
 vi.mock('@/lib/auth/providers', () => ({ googleSignInState: async () => state.google }))
 
 const { forgotPasswordAction, googleOAuthAction, loginAction, signupAction } = await import('./actions')
+const { _clearRateLimits } = await import('@/lib/guardrails/rate-limit')
 
 /*
  * What a person types into a password field, kept in names that do not say
@@ -68,7 +69,6 @@ const MISTYPED = 'not what was set'
 const TOO_SHORT = 'short'
 const TOO_LONG = 'x'.repeat(73)
 
-/** Each test signs in as somebody new, so the limiter's buckets never leak between tests. */
 let people = 0
 const someone = (): string => `person-${++people}@shop.example.com`
 
@@ -80,7 +80,14 @@ function form(fields: Record<string, string>): FormData {
 
 const redirectedTo = (url: string) => ({ url })
 
+/** The same caller at another address. */
+function comeFrom(address: string): void {
+  state.headers = new Headers({ host: 'dashboard.uwumat9.com', 'cf-connecting-ip': address })
+}
+
 beforeEach(() => {
+  _clearRateLimits() // every test knocks from one network
+  state.told.length = 0
   state.google = 'on'
   state.cookiesSet.clear()
   state.db = fakeDatabase()
@@ -272,6 +279,96 @@ describe('loginAction', () => {
     await expect(loginAction(null, form({ email: someone(), password: TYPED }))).rejects.toMatchObject(
       redirectedTo('/overview'),
     )
+  })
+})
+
+describe('what one network may try, whatever e-mail it types', () => {
+  const tooMany = { ok: false, key: 'auth.err.tooMany', mascotState: 'problem' }
+  const signIn = (email: string) => loginAction(null, form({ email, password: MISTYPED }))
+  const mails = {
+    link: () => loginAction(null, form({ email: someone(), mode: 'magic' })),
+    signup: () => signupAction(null, form({ email: someone(), password: TYPED, name: 'Mona' })),
+    reset: () => forgotPasswordAction(null, form({ email: someone() })),
+  }
+
+  beforeEach(() => {
+    state.db.auth.signInWithPassword = { data: {}, error: { code: 'invalid_credentials', message: 'Invalid login credentials' } }
+  })
+
+  it('stops trying passwords on one account after another, and nobody else', async () => {
+    for (let attempt = 0; attempt < 30; attempt++) expect(await signIn(someone())).toMatchObject({ key: 'auth.err.credentials' })
+    expect(await signIn(someone())).toEqual(tooMany)
+    expect(authCalls(state.db, 'signInWithPassword')).toHaveLength(30)
+    comeFrom('198.51.100.8')
+    expect(await signIn(someone())).toMatchObject({ key: 'auth.err.credentials' })
+  })
+
+  it('stops asking for mails after ten in an hour, whichever door asks', async () => {
+    const asked = [mails.link, mails.signup, mails.reset, mails.link, mails.signup, mails.reset, mails.link, mails.signup, mails.reset, mails.link]
+    for (const ask of asked) expect(await ask()).toMatchObject({ ok: true })
+    const sent = state.db.calls.length
+    for (const ask of Object.values(mails)) expect(await ask()).toEqual(tooMany)
+    expect(state.db.calls).toHaveLength(sent)
+  })
+
+  it('counts guesses and mails apart: whoever used up the one may still ask for the other', async () => {
+    for (let guess = 0; guess < 31; guess++) await signIn(someone())
+    expect(await mails.link()).toMatchObject({ ok: true })
+    comeFrom('198.51.100.8')
+    for (let mail = 0; mail < 11; mail++) await mails.reset()
+    expect(await signIn(someone())).toMatchObject({ key: 'auth.err.credentials' })
+  })
+
+  it('takes a whole IPv6 home for one network', async () => {
+    for (let mail = 0; mail < 10; mail++) {
+      comeFrom(`2001:db8:0:7::${mail + 1}`)
+      await mails.reset()
+    }
+    comeFrom('2001:db8:0:7::ffff')
+    expect(await mails.reset()).toEqual(tooMany)
+  })
+
+  it('asks its own count alone: the location’s, a few a minute, would shut out an office', async () => {
+    const keys: string[] = []
+    state.shared = { limit: async ({ key }) => ({ success: Boolean(keys.push(key)) }) }
+    const email = someone()
+    await signIn(email)
+    expect(keys).toEqual([expect.stringContaining(email)])
+  })
+})
+
+describe('an e-mail longer than any mailbox’s', () => {
+  const endless = `${'x'.repeat(250)}@shop.example.com`
+  const invalid = { ok: false, key: 'auth.err.emailInvalid', mascotState: 'problem' }
+
+  it('is refused at every door, before it is counted or asked about', async () => {
+    const asked: string[] = []
+    state.shared = { limit: async ({ key }) => ({ success: Boolean(asked.push(key)) }) }
+    expect(await loginAction(null, form({ email: endless, password: TYPED }))).toEqual(invalid)
+    expect(await loginAction(null, form({ email: endless, mode: 'magic' }))).toEqual(invalid)
+    expect(await signupAction(null, form({ email: endless, password: TYPED, name: 'Mona' }))).toEqual(invalid)
+    expect(await forgotPasswordAction(null, form({ email: endless }))).toEqual(invalid)
+    expect(state.db.calls).toEqual([])
+    expect(asked).toEqual([])
+  })
+})
+
+describe('the hour’s mails', () => {
+  const refuse = (message: string) => {
+    state.db.auth.resetPasswordForEmail = { data: {}, error: { code: 'over_email_send_rate_limit', message } }
+  }
+
+  it('are told of when they have run out, since then nobody gets one, and never with an e-mail in it', async () => {
+    refuse('email rate limit exceeded')
+    const email = someone()
+    expect(await forgotPasswordAction(null, form({ email }))).toMatchObject({ key: 'auth.err.tooMany' })
+    expect(state.told).toEqual([['auth.sign-in', expect.not.stringContaining(email), 'error', { step: 'mail' }]])
+  })
+
+  it('are not told of when one person asked twice within the minute', async () => {
+    refuse('For security purposes, you can only request this after 42 seconds.')
+    expect(await forgotPasswordAction(null, form({ email: someone() }))).toMatchObject({ key: 'auth.err.tooMany' })
+    expect(state.told).toEqual([])
   })
 })
 

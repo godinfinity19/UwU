@@ -2,7 +2,7 @@ import 'server-only';
 
 import { reportServerTrouble } from '@/lib/observability/server';
 
-/** Google's sign-in, offered on the sign-in page and not working: told to whoever runs the installation (ADR-203). */
+/** What stops people at the sign-in page and only whoever runs the installation can mend, told to them (ADR-203). */
 
 /** The company's Google client has a setting missing here: nobody can sign in with Google until it is set. */
 export function tellGoogleNotSetUp(missing: readonly string[]): void {
@@ -13,4 +13,9 @@ export function tellGoogleNotSetUp(missing: readonly string[]): void {
 export function tellGoogleRefused(step: 'code' | 'token', said: string): void {
   const line = step === 'code' ? "Google refused the sign-in's code" : "Supabase refused Google's ID token";
   reportServerTrouble('auth.sign-in', `[auth] ${line}: ${said}`, 'error', { step });
+}
+
+/** The hour's mails are spent: until some of the hour has passed nobody gets a link, a confirmation or a new password. */
+export function tellMailsSpent(): void {
+  reportServerTrouble('auth.sign-in', "[auth] the hour's sign-in mails are spent: nobody gets one until some of the hour has passed", 'error', { step: 'mail' });
 }

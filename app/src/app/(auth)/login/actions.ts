@@ -13,13 +13,12 @@ import {
   openGoogleSignIn,
 } from '@/lib/auth/google-sign-in'
 import { callbackUrl, landingPath } from '@/lib/auth/landing'
+import { mayKnock } from '@/lib/auth/limits'
 import { googleSignInState } from '@/lib/auth/providers'
 import { SIGN_IN_ERRORS } from '@/lib/auth/sign-in-errors'
-import { tellGoogleNotSetUp } from '@/lib/auth/telling'
+import { tellGoogleNotSetUp, tellMailsSpent } from '@/lib/auth/telling'
 import { isProduction, youtubeSettings } from '@/lib/env'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordSchema } from '@/lib/auth/password'
-import { AUTH_LIMITER, sharedLimiter } from '@/lib/guardrails/edge-limiter'
-import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit'
 import type { MessageKey, Params } from '@/lib/messages'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { isolate, oneLine } from '@/lib/text'
@@ -32,13 +31,8 @@ import type { UwuState } from '@/components/uwu/Uwu'
  */
 export type LoginState = (ActionResult & { readonly mascotState?: UwuState }) | null
 
-/**
- * Per e-mail and address, in this isolate. The Workers binding adds a
- * one-minute limit shared across the location (`ratelimits` in the Wrangler files, ISSUES `SEC-6`).
- */
-const LOGIN_POLICY: RateLimitPolicy = { limit: 10, windowMs: 5 * 60 * 1000 }
-const SIGNUP_POLICY: RateLimitPolicy = { limit: 5, windowMs: 10 * 60 * 1000 }
-const RESET_POLICY: RateLimitPolicy = { limit: 5, windowMs: 10 * 60 * 1000 }
+/** The longest address a mailbox can have (RFC 5321). A longer one is refused before it is counted, kept or asked about. */
+const EMAIL_MAX_LENGTH = 254
 /** Where a reset e-mail lands: the page that actually sets the new password (BUG-9). */
 const RESET_LANDING = '/account/password'
 
@@ -92,9 +86,10 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   const landing = landingPath(formData.get('next'))
 
   if (!email) return problem('auth.err.email')
+  if (email.length > EMAIL_MAX_LENGTH) return problem('auth.err.emailInvalid')
 
   // Brute-force guardrail (Constitution §8).
-  if (!(await underLimits('login', email, LOGIN_POLICY))) return problem('auth.err.tooMany')
+  if (!(await mayKnock(mode === 'magic' ? 'link' : 'login', email))) return problem('auth.err.tooMany')
 
   const supabase = await createSupabaseServerClient()
   const callbackOrigin = dashboardUrl() || (await getOrigin())
@@ -114,7 +109,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
 }
 
 const signupSchema = z.object({
-  email: z.string().trim().email(),
+  email: z.string().trim().max(EMAIL_MAX_LENGTH).email(),
   password: passwordSchema,
   name: z.string().trim().min(2).max(80),
 })
@@ -134,7 +129,7 @@ function signupProblem(error: z.ZodError): LoginState {
 
 /**
  * Server-side signup (email + password). Same guardrails as login: validated
- * with zod at the boundary and rate-limited per email+IP. If email confirmation
+ * with zod at the boundary and counted by `mayKnock`. If email confirmation
  * is enabled in Supabase, the caller shows a "check your inbox" state; when
  * auto-confirm is on, the session is live and we go straight to the dashboard.
  */
@@ -148,7 +143,7 @@ export async function signupAction(_prev: LoginState, formData: FormData): Promi
   const { email, password, name } = parsed.data
   const landing = landingPath(formData.get('next'))
 
-  if (!(await underLimits('signup', email, SIGNUP_POLICY))) return problem('auth.err.tooMany')
+  if (!(await mayKnock('signup', email))) return problem('auth.err.tooMany')
 
   const supabase = await createSupabaseServerClient()
   const callbackOrigin = dashboardUrl() || (await getOrigin())
@@ -180,9 +175,9 @@ export async function forgotPasswordAction(
   formData: FormData,
 ): Promise<LoginState> {
   const email = String(formData.get('email') ?? '').trim()
-  if (!email || !email.includes('@')) return problem('auth.err.emailInvalid')
+  if (!email.includes('@') || email.length > EMAIL_MAX_LENGTH) return problem('auth.err.emailInvalid')
 
-  if (!(await underLimits('reset', email, RESET_POLICY))) return problem('auth.err.tooMany')
+  if (!(await mayKnock('reset', email))) return problem('auth.err.tooMany')
 
   const supabase = await createSupabaseServerClient()
   const callbackOrigin = dashboardUrl() || (await getOrigin())
@@ -191,24 +186,6 @@ export async function forgotPasswordAction(
   })
 
   return error ? signInRefusal(error) : sentToInbox('auth.resetSent')
-}
-
-/**
- * The limiter's key. On Cloudflare the client's address is `cf-connecting-ip`,
- * which the edge sets and a client cannot. `x-forwarded-for` is the fallback
- * only, and only its LAST hop: Cloudflare appends the real address to whatever
- * the client sent, so keying on the whole header let anyone rotate a fake
- * prefix and reset their own limit.
- */
-async function underLimits(action: string, email: string, policy: RateLimitPolicy): Promise<boolean> {
-  return withinLimits(await rateLimitKey(action, email), policy, sharedLimiter(AUTH_LIMITER))
-}
-
-async function rateLimitKey(action: string, email: string): Promise<string> {
-  const h = await headers()
-  const forwarded = h.get('x-forwarded-for')?.split(',').at(-1)?.trim()
-  const clientId = h.get('cf-connecting-ip') ?? forwarded ?? 'local'
-  return `${action}:${email.toLowerCase()}:${clientId}`
 }
 
 async function getOrigin(): Promise<string> {
@@ -221,10 +198,18 @@ async function getOrigin(): Promise<string> {
 /** An error from Supabase Auth: the code it sends (`@supabase/auth-js` `ErrorCode`) and its English line. */
 type AuthRefusal = { readonly code?: string; readonly message: string }
 
+const TOO_MANY_MAILS = 'over_email_send_rate_limit'
+
 const TOO_MANY: readonly (readonly [string, MessageKey])[] = [
   ['over_request_rate_limit', 'auth.err.tooMany'],
-  ['over_email_send_rate_limit', 'auth.err.tooMany'],
+  [TOO_MANY_MAILS, 'auth.err.tooMany'],
 ]
+
+/**
+ * Whether the sign-in service has sent all the mails it may in an hour. The one refusal read by its wording: the same
+ * code also stands for one person who asked twice within the minute, which is nobody's trouble.
+ */
+const isOutOfMails = ({ code, message }: AuthRefusal): boolean => code === TOO_MANY_MAILS && message.includes('email rate limit exceeded')
 
 /** Sign-in, magic-link and reset refusals the person can act on, by code. */
 const SIGN_IN_REFUSALS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
@@ -257,6 +242,7 @@ function refusal(
   byWording: (lower: string) => MessageKey | undefined,
   fallback: MessageKey,
 ): LoginState {
+  if (isOutOfMails(error)) tellMailsSpent()
   const key = error.code ? known.get(error.code) : byWording(error.message.toLowerCase())
   return key ? problem(key) : problem(fallback, { detail: isolate(oneLine(error.message)) })
 }
