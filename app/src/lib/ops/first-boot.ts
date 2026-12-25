@@ -30,10 +30,18 @@ import { openPublicKey } from './signature';
 const ENROLLMENT_FILE = '/etc/uwu-agent/enrollment.json';
 /** Where Root's install finds Docker's sign-in (`runtime/agent/deploy/uwu-install@.service`). */
 const REGISTRY_FILE = '/etc/uwu-agent/registry.json';
-/** Cloudflare's ceiling for one static file, 25 MiB (its Workers limits page, read 2026-12-22); the program is 1.7 MB. */
+/** Cloudflare's ceiling for one static file, 25 MiB (its Workers limits page, read 2026-12-22); the program is 2 MB. */
 const PROGRAM_BYTES_MAX = 25 * 1024 * 1024;
 /** The most `ops_agent_open` gives: a server may take hours to come up, and no other token is opened while it does. */
 const TOKEN_MINUTES = 24 * 60;
+
+/**
+ * Read by containerd, which keeps Docker's images, from its first start on: a layer's files are on the disk before its
+ * books say the layer is there. Left to itself it does not wait for them, and a power cut during a pull, or within about
+ * half a minute of one, leaves an image that is there, is never brought again and does not run.
+ */
+const IMAGES_FILE = '/etc/containerd/config.toml';
+const IMAGES_ON_DISK = "version = 3\n\n[plugins.'io.containerd.service.v1.diff-service']\n  sync_fs = true\n";
 
 /** Where the program is brought before it is known to be ours, in memory; only Root writes there. */
 const BROUGHT = '/run/uwu-agent.new';
@@ -67,14 +75,15 @@ type Preparation = {
 
 /** The provider's first-boot data for a host: a cloud-config in JSON, which YAML reads as it stands. */
 export function firstBootDocument({ server, token, door, program, signer, reader }: Preparation): string {
-  const files = [rootsFile(ENROLLMENT_FILE, { v: 1, server, token, door, ...(signer ? { signer } : {}) })];
-  if (reader) files.push(rootsFile(REGISTRY_FILE, signInOf(reader)));
+  const files = [rootsFile(ENROLLMENT_FILE, JSON.stringify({ v: 1, server, token, door, ...(signer ? { signer } : {}) }))];
+  if (reader) files.push(rootsFile(REGISTRY_FILE, JSON.stringify(signInOf(reader))));
+  files.push(rootsFile(IMAGES_FILE, IMAGES_ON_DISK));
   return `#cloud-config\n${JSON.stringify({ write_files: files, runcmd: [startProgram(door, program)] })}\n`;
 }
 
 /** A file nobody but Root reads. */
-function rootsFile(path: string, content: object): Record<'path' | 'owner' | 'permissions' | 'content', string> {
-  return { path, owner: 'root:root', permissions: '0600', content: JSON.stringify(content) };
+function rootsFile(path: string, content: string): Record<'path' | 'owner' | 'permissions' | 'content', string> {
+  return { path, owner: 'root:root', permissions: '0600', content };
 }
 
 /** Docker's own file of sign-ins, holding one. Its hub's stands under an older address than the hub's images do. */

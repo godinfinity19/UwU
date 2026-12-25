@@ -100,8 +100,12 @@ ASKED
   return "$granted"
 }
 
+# As containerd itself reads its settings, in the one table that counts: it passes over what it does not know.
+is_told_to_sync() { containerd config dump | sed -n '/v1\.diff-service/,/^$/p' | grep --quiet 'sync_fs = true'; }
+
 first_boot() {
   shows 'Docker answers, and Compose is there' docker compose ls
+  shows 'an image is on the disk before Docker says it is there' is_told_to_sync
   shows 'the agent runs' systemctl is-active uwu-agent.service
   shows 'the door let it in, and it asked for its newest release' heard '"ask": "newest"' 60
   shows 'its user is granted the six requests of its rule' is_granted_its_six

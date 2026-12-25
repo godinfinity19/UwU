@@ -54,8 +54,9 @@ describe('the document', () => {
   });
 
   it('brings no sign-in to a registry while there is none', () => {
-    const [first] = filesIn(document);
-    expect(filesIn(firstBootDocument({ ...given, reader: null }))).toEqual([first]);
+    const others = filesIn(document).filter(({ path }) => path !== '/etc/uwu-agent/registry.json');
+    expect(others).toHaveLength(2);
+    expect(filesIn(firstBootDocument({ ...given, reader: null }))).toEqual(others);
   });
 
   // Docker looks its own hub's sign-in up by this address, whatever its images are called

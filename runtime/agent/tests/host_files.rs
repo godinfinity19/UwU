@@ -147,16 +147,22 @@ fn first_boot() -> Value {
     serde_json::from_str(document.trim_start_matches("#cloud-config\n")).unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// What the units are handed from the host's own settings is what the first boot left there, and Root's alone to read.
-/// The agent is handed one of them, which lets it in, and never the sign-in to the company's registry.
-#[test]
-fn the_first_boot_writes_every_setting_the_units_are_handed() {
-    let written: BTreeMap<String, Value> = first_boot()["write_files"]
+/// The files that boot leaves, each by its path.
+fn written() -> BTreeMap<String, Value> {
+    first_boot()["write_files"]
         .as_array()
         .map_or(&[][..], Vec::as_slice)
         .iter()
         .map(|file| (file["path"].as_str().unwrap_or_default().to_owned(), file.clone()))
-        .collect();
+        .collect()
+}
+
+/// What the units are handed from the host's own settings is what the first boot left there, and Root's alone to read.
+/// The agent is handed one of them, which lets it in, and never the sign-in to the company's registry.
+#[test]
+fn the_first_boot_writes_every_setting_the_units_are_handed() {
+    let mut written = written();
+    written.retain(|path, _| path.starts_with("/etc/uwu-agent/"));
     let laid = laid();
     let handed = |unit: &str| -> BTreeSet<String> {
         values(&laid[unit], "LoadCredential")
@@ -177,6 +183,18 @@ fn the_first_boot_writes_every_setting_the_units_are_handed() {
             "{path}"
         );
     }
+}
+
+/// Root's install brings only the images Docker lacks, so one that Docker says it has must be whole, whenever the power
+/// was cut. containerd 2.2.1, left to itself, said so while files were still missing from the disk 15 seconds after a pull.
+#[test]
+fn docker_says_it_has_an_image_once_its_files_are_on_the_disk() {
+    let settings = &written()["/etc/containerd/config.toml"]["content"];
+    let synced = "\n[plugins.'io.containerd.service.v1.diff-service']\n  sync_fs = true\n";
+    assert!(
+        settings.as_str().is_some_and(|said| said.ends_with(synced)),
+        "{settings}"
+    );
 }
 
 /// What the first boot asks Ubuntu's archive for.
