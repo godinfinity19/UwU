@@ -113,7 +113,8 @@ describe('names whose server stays silent', () => {
     await new Promise((resolve) => setTimeout(resolve, 100))
     const started = performance.now()
     expect(await send(`http://gateway:${port}/`, options)).toBe('inside')
-    expect(performance.now() - started).toBeLessThan(1_000)
+    // one silence costs its own asker 4.5 seconds at the least
+    expect(performance.now() - started).toBeLessThan(3_000)
     leaving.abort()
     await Promise.all(silent)
   })

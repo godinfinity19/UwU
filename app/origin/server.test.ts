@@ -1,7 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
@@ -10,7 +9,7 @@ import { noteKey } from '../src/lib/origin/note'
 
 import { startServer, type RunningServer } from './server'
 import { freePort, noteFor } from './stand-in'
-import { standInRelease } from './stand-in-release'
+import { journalOf, standInRelease, untilWritten } from './stand-in-release'
 
 const SECRET = Uint8Array.from({ length: 32 }, (_, i) => i + 1)
 
@@ -98,24 +97,23 @@ describe('the app’s copy on our own server', () => {
 describe('its end', () => {
   it('answers whom it had begun to answer, takes nobody new, and ends the app last', async () => {
     const { url, ask } = await start()
-    const asked = ask('/works-on')
-    await delay(50)
+    const asked = ask('/works-on/1000')
+    await untilWritten(releaseDir, 'begun')
     const closing = running?.close(5_000)
     await expect(fetch(url)).rejects.toThrow()
     expect(JSON.parse(await asked)).toMatchObject({ mode: 'production' })
     expect(await closing).toBe(true)
-    const journal = readFileSync(path.join(releaseDir, 'journal'), 'utf8')
-    expect(journal.startsWith('finished ')).toBe(true)
-    expect(journal.endsWith('closed')).toBe(true)
+    expect(journalOf(releaseDir)).toMatch(/^begun finished .*closed$/)
   })
 
   it('has one limit for all of it, and says when something was cut', async () => {
     const { ask } = await start()
-    const asked = ask('/works-on').catch(() => 'cut')
-    await delay(50)
+    const asked = ask('/works-on/10000').catch(() => 'cut')
+    await untilWritten(releaseDir, 'begun')
     const from = Date.now()
-    expect(await running?.close(40)).toBe(false)
-    expect(Date.now() - from).toBeLessThan(150)
+    expect(await running?.close(1_000)).toBe(false)
+    // with a limit of its own for the app it would take twice as long
+    expect(Date.now() - from).toBeLessThan(1_900)
     expect(await asked).toBe('cut')
   })
 })
