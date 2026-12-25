@@ -385,7 +385,40 @@ fn a_unit_that_fails_fails_the_step() {
         .is_err());
 }
 
-/// Its containers may be half made anew: the step is tried again, and nothing else is asked for in its place.
+/// It fell on the way, as when somebody else has its port. The service manager leaves a unit that is up as it is, and
+/// tries one that fails to start again until it holds (`Restart=` in its file): so it is started, once, and not only told.
+#[test]
+fn a_component_that_falls_while_it_takes_what_differs_is_started_anew() {
+    let mut service = Service::new();
+    service.installed(Component::Engine);
+    let looks = AtomicU32::new(0);
+    service.answers_by_path(Component::Engine, move |_| {
+        let is_before = looks.fetch_add(1, Ordering::Relaxed) == 0;
+        if is_before {
+            IS_WELL
+        } else {
+            IS_SICK
+        }
+    });
+    service
+        .systemctl
+        .answers("case \"$*\" in *reload-or-restart*) exit 1;; esac");
+
+    let began = Instant::now();
+    let asked = renewed(&service, Component::Engine, Duration::from_millis(80));
+
+    assert!(began.elapsed() >= Duration::from_millis(80));
+    assert_eq!(
+        asked,
+        [
+            "reload-or-restart uwu-component@engine.service",
+            "restart uwu-component@engine.service"
+        ]
+    );
+}
+
+/// It goes on as it was, so it is not stopped for what it could not take: the step is tried again, and nothing else is
+/// asked for in its place.
 #[test]
 fn a_component_that_could_not_take_what_differs_fails_the_step() {
     let mut service = Service::new();
@@ -397,6 +430,32 @@ fn a_component_that_could_not_take_what_differs_fails_the_step() {
 
     let ran = service
         .host(Duration::ZERO)
+        .run(Action::Restart(Component::Engine), &service.artifact("7"));
+
+    assert!(ran.is_err());
+    assert_eq!(changes(&service), ["reload-or-restart uwu-component@engine.service"]);
+}
+
+/// Nor is one that is only busy: it answers late, before the release and after it.
+#[test]
+fn a_component_that_is_busy_and_could_not_take_what_differs_is_not_stopped_either() {
+    let mut service = Service::new();
+    service.installed(Component::Engine);
+    let looks = AtomicU32::new(0);
+    service.answers_by_path(Component::Engine, move |_| {
+        let is_late = looks.fetch_add(1, Ordering::Relaxed) < 4;
+        if is_late {
+            IS_SICK
+        } else {
+            IS_WELL
+        }
+    });
+    service
+        .systemctl
+        .answers("case \"$*\" in *reload-or-restart*) exit 1;; esac");
+
+    let ran = service
+        .host(Duration::from_secs(10))
         .run(Action::Restart(Component::Engine), &service.artifact("7"));
 
     assert!(ran.is_err());

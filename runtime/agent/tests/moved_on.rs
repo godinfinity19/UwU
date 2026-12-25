@@ -6,13 +6,16 @@
 mod common;
 
 use std::fs;
+use std::path::Path;
+use std::time::Duration;
 
 use common::issued::{enrollment, issue, manifest, signer_hex, stack_of, Issued};
-use common::machine::Cut;
+use common::machine::{Cut, Disk};
+use common::program::Recorded;
 use common::root::Root;
 use common::server::Server;
 use common::{release, NOW};
-use uwu_agent::{Component, Ended, Generation, Manifest, NotInstalled, Reason};
+use uwu_agent::{Action, Component, Ended, Generation, Host, Manifest, NotInstalled, Reason, Systemd};
 use Component::{Engine, Media};
 
 /// Both components, the engine of one version and the media service of another.
@@ -195,6 +198,45 @@ fn a_release_that_fails_leaves_an_engine_it_moved_on_and_puts_the_rest_back() {
     assert_eq!(server.said(why), 1, "{:?}", server.said);
 
     ends_in_the_newer_engine_and_goes_on(server, "with no reboot");
+}
+
+/// It fell while it took the next release: what its unit starts by then is the stack file as Root left it, and that
+/// names the images the engine was moved on to.
+#[test]
+fn an_engine_that_falls_after_that_is_started_on_the_images_it_was_moved_on_to() {
+    let mut server = offered_a_newer_engine_and_a_sick_media_service();
+    server.run_until_it_stands(9);
+    let stacks = server
+        .machine
+        .borrow()
+        .root
+        .as_ref()
+        .map(Root::stacks)
+        .unwrap_or_default();
+    let asked = Disk::new();
+    let started = asked.home.join("started");
+    let manager = Recorded::new(
+        &asked.home,
+        "systemctl",
+        &format!(
+            "case \"$*\" in *reload-or-restart*) exit 1;; *' restart uwu-component@engine.service') cp '{}' '{}';; esac",
+            stacks.join("engine.env").display(),
+            started.display(),
+        ),
+    );
+    let mut host = Systemd {
+        systemctl: manager.program,
+        stacks,
+        // nobody answers there: it is down
+        doors: Vec::new(),
+        ..Systemd::new(asked.home.clone(), Duration::ZERO)
+    };
+
+    host.run(Action::Restart(Engine), Path::new("the artifact a start does not read"))
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    let started = fs::read_to_string(&started).unwrap_or_else(|e| panic!("nothing was started: {e}"));
+    assert!(started.trim_end().ends_with(&"2".repeat(64)), "{started}");
 }
 
 #[test]
