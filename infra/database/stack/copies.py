@@ -327,8 +327,16 @@ def lay(copy, one):
     os.umask(0o077)
 
 
+def sent(kind):
+    """The hour a copy of this kind last reached the bucket whole, for watch.py."""
+    kept = pathlib.Path('/var/lib/uwu-copies')
+    kept.mkdir(mode=0o700, exist_ok=True)
+    (kept / kind).touch()
+
+
 def hourly():
     push(take(), 'hourly')
+    sent('hourly')
     drop_here()
 
 
@@ -337,6 +345,7 @@ def nightly():
     if check(name):
         return 1
     push(name, 'daily')
+    sent('nightly')
     drop_here()
     return 0
 

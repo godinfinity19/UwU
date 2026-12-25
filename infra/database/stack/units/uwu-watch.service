@@ -1,0 +1,8 @@
+[Unit]
+Description=One look at what this server serves
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/uwu/data/watch.py
+TimeoutStartSec=3min

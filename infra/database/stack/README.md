@@ -12,8 +12,10 @@ PostgreSQL, sign-in, the data API, file storage and Redis on a server of our own
 | `install.sh` | Puts it up, or brings it to what the files say. Makes the secrets once, in `secrets.env`. |
 | `check.sh` | Made-up people through the gateway, a killed database, Redis at its limit. For an empty stack; ends with 1 on any failure. |
 | `copies.py` | Sealed copies, here and in a bucket, and the way back. `copies.py` alone prints its commands. |
-| `units/` | A copy every hour; every night (02:30 UTC) one tried on a second database before it is sent; a mail to the company's own mailbox when either fails. |
-| `trouble.py` | That mail. |
+| `units/` | A copy every hour; every night (02:30 UTC) one tried on a second database before it is sent; `uwu-watch` runs `watch.py` every minute. |
+| `watch.py` | Looks at the services, the disk, the site and the age of the copies. One mail for a fault that has lasted five minutes, and no second one about it. `watch.py --say` prints the look and tells nobody. |
+| `trouble.py` | That mail, from the company's mailbox to itself. |
+| `tests/` | `watch.py` and `trouble.py` against a made-up server: `python3 -m unittest discover -s infra/database/stack/tests` from the repository's root. |
 | `move/copy.sh` | The old database copied, laid in here and compared. Reads the old one, writes nothing there. |
 | `move/switch.sh` | The server's half of the switch, and the way back. |
 
