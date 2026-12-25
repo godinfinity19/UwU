@@ -1431,3 +1431,54 @@ describe('every owner’s check', () => {
     expect(long).toEqual([])
   })
 })
+
+describe('the owner’s check after 0055, the company’s side of Vault (W-318)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0055.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const CLOSED = '0055 vault tables, closed to clients'
+  const TENANT = 'a grant and a call stay within their organization'
+  const ONE = 'one record for each request of a consumer'
+  const GOES = 'all three go with their organization'
+  const FROZEN = 'a call that ended stays as it ended'
+  const RACE = 'a decision made before another write is refused'
+  const AS_OWNER = 'every door runs as its owner'
+  const DOORS = 'the server reads, and writes through the doors alone'
+  const applied = { [CLOSED]: true, [TENANT]: true, [ONE]: true, [GOES]: true, [FROZEN]: true, [RACE]: true, [AS_OWNER]: true, [DOORS]: true }
+  const missing = (...columns: string[]) => ({ ...applied, ...Object.fromEntries(columns.map((column) => [column, false])) })
+  const writeWithout = (line: string): string => {
+    const body = /create or replace function public\.vault_write\([\s\S]*?\n\$\$;/.exec(readMigration('0055_vault_functions.sql'))?.[0] ?? ''
+    return body.includes(line) ? body.replace(line, '') : ''
+  }
+
+  it('reads true in every column once 0055 has run', async () => {
+    expect(await verdictOf(async () => undefined)).toEqual(applied)
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0055 has run', async () => {
+    expect(await verdictOf(async () => undefined, '0053_ops_releases.sql')).toEqual(missing(...Object.keys(applied)))
+    expect(await verdictOf(async () => undefined, '0031_covers.sql')).toEqual(missing(...Object.keys(applied)))
+  }, 120_000)
+
+  it.each([
+    ['alter table public.vault_consumers disable row level security', [CLOSED]],
+    ['grant select (secret_digest) on public.vault_consumers to anon', [CLOSED]],
+    ['alter table public.vault_grants drop constraint vault_grants_consumer', [TENANT]],
+    ['alter table public.vault_invocations drop constraint vault_invocations_address', [ONE]],
+    ['alter table public.vault_consumers drop constraint vault_consumers_org_id_fkey', [GOES]],
+    ['alter table public.vault_invocations disable trigger vault_invocations_frozen', [FROZEN]],
+    [writeWithout('for no key update'), [RACE]],
+    [writeWithout('or p_seen is distinct from v_revision'), [RACE]],
+    ['alter function public.vault_view(uuid, uuid, text) security invoker', [AS_OWNER]],
+    ['grant execute on function public.vault_view(uuid, uuid, text) to authenticated', [DOORS]],
+    ['grant insert on public.vault_grants to service_role', [DOORS]],
+  ])('names what is not so after: %.90s', async (statement, columns) => {
+    expect(statement).not.toBe('')
+    expect(await verdictOf((db) => db.exec(statement))).toEqual(missing(...columns))
+  }, 60_000)
+})
