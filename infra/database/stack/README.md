@@ -58,7 +58,7 @@ them; the next run of any command takes them away. A folder of `data-backups` wi
 
 A bucket that refuses leaves three copies here, as a well one does. A stored file that the product removes while a copy is
 made is said and left out of it. `copies.py bring` of a copy whose files are not all in the bucket still brings the database,
-ends as failed and names what is lacking; `restore` does not take such a copy.
+ends as failed and names what is lacking; `restore` takes such a copy only when told to go without them (below).
 
 ## On a new server
 
@@ -68,7 +68,9 @@ sign-in, the data API and storage are healthy. In order:
 1. Bring `BACKUP_KEY`: the copy of it that is kept away from the old server, since the one sealed on a machine opens on no
    other. Without it no copy opens. Seal it, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `SUPPORT_MAIL_PASSWORD` as
    under "Secrets", fill in `settings.env`, and run `install.sh`.
-2. `copies.py list`, `copies.py bring <copy>`, `copies.py restore <copy> --replace`.
+2. `copies.py list`, `copies.py bring <copy>`, `copies.py restore <copy> --replace`. When `bring` says the copy is not the
+   whole and the bucket no longer holds the rest, `copies.py restore <copy> --replace --without-lost-files` lays back the
+   database and every file that is there, names the missing ones and ends with 3: not a whole restore.
 3. New here, made by `install.sh`: the JWT secret, the two service keys, the door key and the database and Redis
    passwords. Accounts, data and files are the copy's; `uwu_ops` keeps the password it had.
 4. Set again what held the old ones: `OWN_DATABASE` (the anon key, the service key, the door key) as the Worker's secret,
