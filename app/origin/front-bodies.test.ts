@@ -40,30 +40,24 @@ const sendAll = (url: string, many: number, { target, ...init }: Sent): Promise<
     return asked
   })
 
-/** An app that takes every request in and answers each only once it is told to. */
+/** An app that takes every request in and answers each only once it is told to; `inside.most` is how many it ever had at once. */
 async function serveHeld(times?: Partial<Times>) {
   const held: ServerResponse[] = []
+  const inside = { most: 0 }
   const front = await serve((req, res) => {
     req.resume()
     held.push(res)
+    inside.most = Math.max(inside.most, held.filter((each) => !each.writableEnded).length)
   }, times)
-  return { ...front, held, done: (res: ServerResponse | undefined): unknown => res?.end('done') }
-}
-
-/** An app that takes so long over each, and how many it ever had at once. */
-async function serveHearing(hearsMs: number, times?: Partial<Times>) {
-  const inside = { now: 0, most: 0 }
-  const front = await serve((req, res) => {
-    inside.now += 1
-    inside.most = Math.max(inside.most, inside.now)
-    req.resume().once('end', () =>
-      setTimeout(() => {
-        inside.now -= 1
-        res.end('heard')
-      }, hearsMs),
-    )
-  }, times)
-  return { ...front, inside }
+  const done = (res: ServerResponse | undefined): unknown => res?.end('done')
+  /** Answers so many, each once it has come in: a place is given back before the next one needs it. */
+  const answerAll = async (many: number): Promise<void> => {
+    for (let next = 0; next < many; next++) {
+      await until(() => held.length > next)
+      done(held[next])
+    }
+  }
+  return { ...front, held, inside, done, answerAll }
 }
 
 /** So many bytes, and then nothing: whoever sends them never says that this was all. */
@@ -92,17 +86,23 @@ afterEach(stopAll)
 
 describe('the sounds of a long video', () => {
   it('are all heard, though they come at once from one address', async () => {
-    const { url, inside, told } = await serveHearing(300, { keepMs: 40, waitMs: 100 })
-    const statuses = await statusesOf(sendAll(url, PIECES, SOUND))
-    expect([statuses, told]).toEqual([Array(PIECES).fill(200), []])
+    const { url, held, inside, told, answerAll } = await serveHeld({ keepMs: 40, waitMs: 100 })
+    const asked = sendAll(url, PIECES, SOUND)
+    await until(() => held.length === SOUNDS_OF_ONE)
+    await pause(200)
+    await answerAll(PIECES)
+    expect([await statusesOf(asked), told]).toEqual([Array(PIECES).fill(200), []])
     expect(inside.most).toBe(SOUNDS_OF_ONE)
   })
 
   it('are never more at once than the app has room for, wherever they come from, and none is lost', async () => {
-    const { url, inside } = await serveHearing(300, { keepMs: 40 })
+    const { url, held, inside, answerAll } = await serveHeld({ keepMs: 40 })
     const asked = ['198.51.100.1', '198.51.100.2', '198.51.100.3'].flatMap((address, i) =>
       sendAll(url, i < 2 ? 27 : 26, { ...SOUND, address }),
     )
+    await until(() => held.length === SOUNDS_AT_ONCE)
+    await pause(200)
+    await answerAll(asked.length)
     expect(await statusesOf(asked)).toEqual(Array(80).fill(200))
     expect(inside.most).toBe(SOUNDS_AT_ONCE)
   })
@@ -174,15 +174,12 @@ describe('a stretch of a file', () => {
 
 describe('a large write', () => {
   it('waits for those before it, and is answered as they are done', async () => {
-    const { url, held, done } = await serveHeld(FOR_GOOD)
+    const { url, held, answerAll } = await serveHeld(FOR_GOOD)
     const asked = sendAll(url, ACTIONS_OF_ONE + 2, ACTION)
     await until(() => held.length === ACTIONS_OF_ONE)
     await pause(50)
     expect(held).toHaveLength(ACTIONS_OF_ONE)
-    for (let next = 0; next < asked.length; next++) {
-      await until(() => held.length > next)
-      done(held[next])
-    }
+    await answerAll(asked.length)
     expect(await statusesOf(asked)).toEqual(asked.map(() => 200))
   })
 
