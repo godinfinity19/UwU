@@ -9,6 +9,7 @@ import type { StoriesSettings } from '@/lib/automation/settings';
 import type { MessageKey } from '@/lib/messages';
 import { fullDate } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
+import { useWorkspace } from '@/lib/workspace/provider';
 import { useSteadyId } from '@/lib/steady-id';
 import { automationStanding } from '@/lib/templates/content-repost/automatic';
 import { STORY_COUNTS, STORY_STYLES } from '@/lib/templates/content-repost/stories';
@@ -72,6 +73,7 @@ export function FullStoryXControls({
   onHeard?: (heard: AutomationHeard) => void;
 }) {
   const t = useT();
+  const { installsUnread } = useWorkspace();
   const { automation: source } = useClipsSource();
   const { view, problem, busy, windowFor, setWindowFor, save, readAgain, on, channel, current, toggle } = useAutomation({
     installId,
@@ -80,7 +82,8 @@ export function FullStoryXControls({
     onHeard,
   });
 
-  if (!installId) return <Note words={t('auto.fsx.notSetUp')} />;
+  // with the installs unread it may well be set up already
+  if (!installId) return <Note words={t(installsUnread ? 'state.incomplete.title' : 'auto.fsx.notSetUp')} />;
   if (!view) return problem ? <ReadFailed words={t(problem)} onRetry={readAgain} /> : <div className="skeleton h-24 rounded-in" aria-busy="true" />;
 
   const standing = automationStanding(on);

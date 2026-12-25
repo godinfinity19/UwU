@@ -16,6 +16,7 @@ const source = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), told: vi.fn() }
 vi.mock('react', async (original) => ({ ...(await original<typeof ReactModule>()), ...(await import('@/test/hook-host')).hooks }));
 vi.mock('@/lib/prefs', () => ({ useT: () => (key: string) => key }));
 vi.mock('@/lib/steady-id', () => ({ useSteadyId: () => 'id' }));
+vi.mock('@/lib/workspace/provider', () => ({ useWorkspace: () => ({ installsUnread: false }) }));
 vi.mock('../clips-source', () => ({ useClipsSource: () => ({ automation: source, clipsAutomation: source }) }));
 
 const settle = () => new Promise<void>((done) => setTimeout(done, 0));
