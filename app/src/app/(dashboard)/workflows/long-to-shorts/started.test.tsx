@@ -7,6 +7,7 @@ import { MESSAGES } from '@/lib/messages';
 import { RoleProvider } from '@/lib/org/role-context';
 import type { MemberRole } from '@/lib/org/types';
 import { PrefsProvider } from '@/lib/prefs';
+import { PUBLISHING_ANCHOR } from '@/lib/publishing/processing-link';
 import type { RunRequest } from '@/lib/templates/content-repost/request';
 import { LONG_TO_SHORTS_PATH } from '@/lib/templates/pages';
 import { WorkspaceProvider } from '@/lib/workspace/provider';
@@ -280,6 +281,12 @@ describe('every list says the same of a run that waits for its file', () => {
     expect(countOf(EN['runs.tile.queued'])).toBe('1');
     expect(html).toContain(EN['runs.status.waitingFile']);
     expect(html).toContain(EN['runs.progress.waitingFile']);
+  });
+
+  it('Processing says its publications could not be read, never that there are none', () => {
+    const html = render(<RunsView publishing="unread" />);
+    expect(html).toContain(EN['runs.publishing.unread']);
+    expect(html).toContain(`id="${PUBLISHING_ANCHOR}"`);
   });
 
   it('the activity bell says what a waiting run waits for, and counts only the others as running', () => {

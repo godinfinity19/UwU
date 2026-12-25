@@ -61,11 +61,13 @@ export default async function InvitePage(props: { params: Promise<{ token: strin
 
   const check = await checkInvitation(params.token)
   const invite = check.ok ? check.invite : null
-  const problem = shownError(searchParams.e) ?? (check.ok ? null : check.problem)
 
   const db = createSupabaseAdminClient()
   // nosemgrep: no-admin-client-query-without-org-filter — the org a live invitation names, by its own id; the invitee is not a member yet
-  const { data: org } = invite ? await db.from('organizations').select('name, slug').eq('id', invite.org_id).maybeSingle() : { data: null }
+  const { data: org, error: orgError } = invite ? await db.from('organizations').select('name, slug').eq('id', invite.org_id).maybeSingle() : { data: null, error: null }
+  // nobody is asked to join a workspace that could not be named
+  if (orgError) console.warn(`[invite] reading the organisation failed: ${orgError.code ?? ''} ${orgError.message}`)
+  const problem = shownError(searchParams.e) ?? (check.ok ? (orgError ? ('invite.err.unread' as const) : null) : check.problem)
   const invitedElsewhere = invite && invite.email.toLowerCase() !== (user.email ?? '').toLowerCase()
 
   return (

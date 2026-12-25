@@ -36,6 +36,9 @@ export type RosterMember = {
   joinedAt: string | null
 }
 
+/** The parts of a roster that could not be read. */
+export type RosterUnread = { readonly names: boolean; readonly invites: boolean }
+
 export type PendingInvite = {
   id: string
   email: string
@@ -55,12 +58,14 @@ export type PendingInvite = {
  * The roster as `viewerRole` may see it. Everyone sees the members; only a role
  * that can invite sees the pending invitations (an invitee's address is not a
  * viewer's business), and even then a link only where `canInviteAs` says so.
- * `pendingCount` is the number every role may know.
+ * `pendingCount` is the number every role may know, null where it was not read.
+ * A read that failed after the members' own is marked in `unread`, so the page
+ * never draws nameless people, or no invitations, as if that were so.
  */
 export async function loadRoster(
   orgId: string,
   viewerRole: MemberRole,
-): Promise<{ members: RosterMember[]; invites: PendingInvite[]; pendingCount: number }> {
+): Promise<{ members: RosterMember[]; invites: PendingInvite[]; pendingCount: number | null; unread: RosterUnread }> {
   const db = createSupabaseAdminClient()
 
   const [mRes, iRes] = await Promise.all([
@@ -91,6 +96,9 @@ export async function loadRoster(
           rows.map((r) => r.user_id),
         )
     : { data: [], error: null }
+  for (const [what, error] of [['profiles', profiles.error], ['invitations', iRes.error]] as const) {
+    if (error) console.warn(`[team] reading ${what} failed: ${error.code ?? ''} ${error.message}`)
+  }
 
   type P = {
     user_id: string
@@ -137,5 +145,10 @@ export async function loadRoster(
     createdAt: i.created_at,
   }))
 
-  return { members, invites: can(viewerRole, 'org.invite') ? invites : [], pendingCount: invites.length }
+  return {
+    members,
+    invites: can(viewerRole, 'org.invite') ? invites : [],
+    pendingCount: iRes.error ? null : invites.length,
+    unread: { names: profiles.error !== null, invites: iRes.error !== null },
+  }
 }

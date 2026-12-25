@@ -2,10 +2,12 @@ import type { ReactElement, ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Button } from '@/components/ui/Button';
+import { Callout } from '@/components/ui/Callout';
+import { Segmented } from '@/components/ui/Segmented';
 import { UndoButton } from '@/components/ui/UndoButton';
 import { findAll, mount, render } from '@/test/hook-host';
 
-import { AccountRow } from './publishing-view';
+import { AccountRow, PublishingView } from './publishing-view';
 
 vi.mock('react', async (original) => ({ ...(await original<object>()), ...(await import('@/test/hook-host')).hooks }));
 vi.mock('@/lib/prefs', () => ({ useT: () => (key: string) => key, useLocale: () => 'en', usePrefs: () => ({ locale: 'en' }) }));
@@ -38,5 +40,22 @@ describe('a Disconnect', () => {
     await vi.waitFor(() => expect(findAll(draw(), is(UndoButton))).toHaveLength(1));
 
     await expect(findAll<{ onCommit: () => Promise<boolean> }>(draw(), is(UndoButton))[0]?.props.onCommit()).resolves.toBe(ok);
+  });
+});
+
+describe('a publishing page whose accounts could not be read', () => {
+  const page = (accounts: [] | null): ReactNode => render(() => PublishingView({ accounts, choice: null, outcome: null, signIn: null, availability: {} as never, problem: null }));
+  const said = (drawn: ReactNode): unknown[] => findAll<{ children?: unknown }>(drawn, is(Callout)).map((callout) => callout.props.children);
+
+  it('says so, and offers no list that would read as nothing connected', () => {
+    mount();
+    expect(findAll(page(null), is(Segmented))).toEqual([]);
+    expect(said(page(null))).toContain('pub.unread');
+  });
+
+  it('draws the list for a workspace with no account, which is not the same thing', () => {
+    mount();
+    expect(findAll(page([]), is(Segmented))).toHaveLength(1);
+    expect(said(page([]))).not.toContain('pub.unread');
   });
 });
