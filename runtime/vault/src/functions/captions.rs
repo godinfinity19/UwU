@@ -128,23 +128,7 @@ fn clock(stamp: &str) -> Option<f64> {
 
 /// The words alone: tags and `{\an8}` marks taken away, entities read, spaces and control characters made one space.
 fn clean(text: &str) -> String {
-    let mut plain = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(c) = rest.chars().next() {
-        let close = match c {
-            '<' => Some('>'),
-            '{' if rest.starts_with("{\\") => Some('}'),
-            _ => None,
-        };
-        match close.and_then(|close| rest.find(close)) {
-            Some(end) => rest = &rest[end + 1..],
-            None => {
-                plain.push(c);
-                rest = &rest[c.len_utf8()..];
-            }
-        }
-    }
-    let plain = plain
+    let plain = without_marks(text)
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&nbsp;", " ")
@@ -156,4 +140,28 @@ fn clean(text: &str) -> String {
         .filter(|w| !w.is_empty())
         .collect();
     words.join(" ")
+}
+
+/// Takes `<…>` and `{\…}` away. Past the last place its kind closes an opening is a letter, and nothing is looked for:
+/// each search that is made ends at what it takes away, so the text is read once however many openings it holds.
+fn without_marks(text: &str) -> String {
+    let left_at_last = |close: char| text.rfind(close).map_or(usize::MAX, |at| text.len() - at);
+    let (tag, style) = (left_at_last('>'), left_at_last('}'));
+    let mut plain = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let close = match c {
+            '<' if rest.len() > tag => Some('>'),
+            '{' if rest.len() > style && rest.starts_with("{\\") => Some('}'),
+            _ => None,
+        };
+        match close.and_then(|close| rest.find(close)) {
+            Some(end) => rest = &rest[end + 1..],
+            None => {
+                plain.push(c);
+                rest = &rest[c.len_utf8()..];
+            }
+        }
+    }
+    plain
 }

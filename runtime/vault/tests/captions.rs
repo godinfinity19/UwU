@@ -2,6 +2,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::time::{Duration, Instant};
+
 use uwu_vault::functions::parse_captions;
 
 fn texts(source: &str) -> Vec<String> {
@@ -61,6 +63,26 @@ fn a_file_of_too_many_cues_is_refused() {
     let one = "00:00:01,000 --> 00:00:02,000\nx\n\n";
     assert!(parse_captions(&one.repeat(20_000)).is_ok());
     assert!(parse_captions(&one.repeat(20_001)).is_err());
+}
+
+// Looked for to the end of the text at each opening, a mark that never closes took 94 seconds in a body of two million
+// bytes, and one call at work is one of eight.
+#[test]
+fn marks_that_never_close_are_words_read_in_one_pass() {
+    for mark in ["<", "{\\"] {
+        let words = mark.repeat(500_000 / mark.len());
+        let started = Instant::now();
+        assert_eq!(texts(&format!("00:00:01,000 --> 00:00:02,000\n{words}\n")), [words]);
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "{mark}: {:?}",
+            started.elapsed()
+        );
+    }
+    assert_eq!(
+        texts("00:00:01,000 --> 00:00:02,000\n<i>a</i> < b {\\an8}c {\\d\n"),
+        ["a < b c {\\d"]
+    );
 }
 
 #[test]
