@@ -45,6 +45,8 @@ export type WorkspaceLoad = {
   /** errors that were neither absence nor success — logged and flagged, never swallowed */
   failed: { table: WorkspaceTable; message: string }[];
   loadedAt: string;
+  /** the cache was down for this read: what nobody is waiting for should give way (`lib/live/event-reread.ts`) */
+  isShedding: boolean;
 };
 
 async function read(
@@ -158,13 +160,14 @@ export type Kept = { readonly role: string; readonly cache: StatusCache };
 export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: string, kept?: Kept): Promise<WorkspaceLoad> {
   const loadedAt = new Date().toISOString();
   const read = () => readCollections(supabase, orgId);
+  let isShedding = false;
   const collections = kept
     ? kept.cache.remember({ orgId, role: kept.role }, summaryCodec(orgId, { degraded: [], failed: [] }), async () => {
         const found = await read();
         /* asked after the rows: someone put out of the organization meanwhile reads it as empty, which is not it */
         const holds = found.isWhole && ((await countMembers(supabase, orgId)).count ?? 0) > 0;
         return { ...found, isWhole: holds };
-      })
+      }, () => { isShedding = true; })
     : read();
   const [{ data: found, dropped, degraded, failed }, members] = await Promise.all([collections, countMembers(supabase, orgId)]);
 
@@ -174,5 +177,5 @@ export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: s
     memberCount: members.count ?? EMPTY_WORKSPACE.memberCount,
   };
 
-  return { data, dropped, degraded, failed, loadedAt };
+  return { data, dropped, degraded, failed, loadedAt, isShedding };
 }

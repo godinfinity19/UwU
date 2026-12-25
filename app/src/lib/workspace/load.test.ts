@@ -191,6 +191,21 @@ describe('loadWorkspace with a cache', () => {
     },
   )
 
+  it('says it is shedding only when the store could not help, and never where there is no cache', async () => {
+    expect((await load()).isShedding).toBe(false)
+    expect((await through()).isShedding).toBe(false)
+    expect((await through()).isShedding).toBe(false)
+    cache = createStatusCache({
+      store: { get: async () => ({ state: 'down' }), put: async () => false, close: () => undefined },
+      lifeMs: 15_000,
+      jitterMs: 0,
+      fallbacksAtOnce: 8,
+    })
+    const shed = await through()
+    expect(shed.isShedding).toBe(true)
+    expect(shed.data.runs).toHaveLength(1)
+  })
+
   it('holds no sealed key in what it keeps', async () => {
     await through()
     expect([...kept.values()].join()).not.toMatch(/ciphertext|sealed|v2\.k1/)

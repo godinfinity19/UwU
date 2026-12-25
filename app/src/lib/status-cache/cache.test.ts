@@ -226,6 +226,21 @@ describe('the status cache', () => {
     expect(await Promise.all([first, second, third])).toEqual(['0', '1', '2'])
   })
 
+  it('tells everyone it could not help that it could not, and nobody it could', async () => {
+    const { cache, counting, store } = setup()
+    const heard: string[] = []
+    await cache.remember(owner, codec, counting('a'), () => heard.push('miss'))
+    await cache.remember(owner, codec, counting('b'), () => heard.push('hit'))
+    store.isDown = true
+    const slow = held()
+    const first = cache.remember(owner, codec, slow.read, () => heard.push('first'))
+    const joined = cache.remember(owner, codec, slow.read, () => heard.push('joined'))
+    await settle()
+    slow.answer('c')
+    await Promise.all([first, joined])
+    expect(heard.sort()).toEqual(['first', 'joined'])
+  })
+
   it('counts what happened, without a key or a value, and starts over once told', async () => {
     const { cache, counting } = setup()
     expect(cache.report()).toBeNull()

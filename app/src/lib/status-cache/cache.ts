@@ -29,14 +29,15 @@ export type StatusCacheOptions = {
 }
 
 export type StatusCache = {
-  remember<T>(viewer: Viewer, codec: Codec<T>, read: () => Promise<T>): Promise<T>
+  /** `onDown` is called when the answer had to come from the database because the store could not help. */
+  remember<T>(viewer: Viewer, codec: Codec<T>, read: () => Promise<T>, onDown?: () => void): Promise<T>
   drop(written: Written): void
   trouble(why: string): void
   /** What happened since the last report, in one line with no key and no content; null when nothing did. */
   report(): string | null
 }
 
-type Flight = { readonly value: unknown; readonly isShared: boolean }
+type Flight = { readonly value: unknown; readonly isShared: boolean; readonly isDown: boolean }
 
 const none = () => ({ hits: 0, misses: 0, joined: 0, down: 0, kept: 0, drops: 0, troubles: 0 })
 
@@ -70,34 +71,38 @@ export function createStatusCache(options: StatusCacheOptions): StatusCache {
     const kept = found.state === 'hit' ? codec.decode(found.value) : null
     if (kept !== null) {
       counts.hits += 1
-      return { value: kept, isShared: true }
+      return { value: kept, isShared: true, isDown: false }
     }
-    counts[found.state === 'down' ? 'down' : 'misses'] += 1
-    const value = found.state === 'down' ? await inTurn(read) : await read()
+    const isDown = found.state === 'down'
+    counts[isDown ? 'down' : 'misses'] += 1
+    const value = isDown ? await inTurn(read) : await read()
     const text = codec.encode(value)
-    if (text !== null && found.state !== 'down') {
+    if (text !== null && !isDown) {
       // not waited for: the page does not owe the cache a round trip
       void store.put(key, text, lifeMs + Math.floor(random() * jitterMs)).then((isKept) => {
         if (isKept) counts.kept += 1
       })
     }
-    return { value, isShared: text !== null }
+    return { value, isShared: text !== null, isDown }
   }
 
   return {
-    async remember<T>(viewer: Viewer, codec: Codec<T>, read: () => Promise<T>): Promise<T> {
+    async remember<T>(viewer: Viewer, codec: Codec<T>, read: () => Promise<T>, onDown?: () => void): Promise<T> {
       const key = `uwu:${SCHEMA}:${viewer.orgId}:${viewer.role}:${revision.of(viewer.orgId)}`
       const other = flights.get(key)
       if (other) {
         // another's failure, or an answer not fit to keep, was that asker's own: this one reads for itself
         const flight = await other.catch(() => null)
+        if (flight?.isDown) onDown?.()
         if (!flight?.isShared) return read()
         counts.joined += 1
         return flight.value as T
       }
       const mine = fetchFor(key, codec, read).finally(() => flights.delete(key))
       flights.set(key, mine)
-      return (await mine).value as T
+      const flight = await mine
+      if (flight.isDown) onDown?.()
+      return flight.value as T
     },
     drop(written) {
       counts.drops += 1
