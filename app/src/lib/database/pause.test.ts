@@ -19,46 +19,59 @@ const ask = (address: string, { method = 'GET', headers = {} }: Ask = {}) =>
 
 const ACTION = { method: 'POST', headers: { 'next-action': 'abc', accept: 'text/x-component' } }
 
-/** Every kind of address the Worker is asked, on both hosts, and whether the pause lets it through. */
-const ADDRESSES: readonly [string, string, Ask, boolean][] = [
-  ['the landing', `${APEX}/`, {}, true],
-  ['a public page', `${APEX}/pricing`, {}, true],
-  ['a public page on the dashboard host, which redirects to the site', `${DASHBOARD}/pricing`, {}, true],
-  ['a crawler file', `${APEX}/robots.txt`, {}, true],
-  ['a crawler file of the dashboard', `${DASHBOARD}/robots.txt`, {}, true],
-  ['a built asset', `${DASHBOARD}/_next/static/chunks/a.js`, {}, true],
-  ['the logo', `${DASHBOARD}/brand/logo-96.png`, {}, true],
-  ['the mascot', `${APEX}/uwu/uwu-status.js`, {}, true],
-  ['health on the site', `${APEX}/api/health`, {}, true],
-  ['health on the dashboard', `${DASHBOARD}/api/health`, {}, true],
-  ['the dashboard’s root', `${DASHBOARD}/`, {}, false],
-  ['a dashboard page', `${DASHBOARD}/overview`, {}, false],
-  ['a sign-in page', `${DASHBOARD}/login`, {}, false],
-  ['a sign-in page asked of the site', `${APEX}/signup`, {}, false],
-  ['an invitation', `${DASHBOARD}/invite/token`, {}, false],
-  ['a server action on a dashboard page', `${DASHBOARD}/workflows`, ACTION, false],
-  ['a server action sent to a public page', `${APEX}/pricing`, ACTION, false],
-  ['any write to a public page', `${APEX}/`, { method: 'POST' }, false],
-  ['the sign-in return', `${APEX}/auth/callback?code=c`, {}, false],
-  ['a mail’s link', `${DASHBOARD}/auth/verify?token=t&type=signup`, {}, false],
-  ['a platform’s callback', `${DASHBOARD}/auth/youtube/callback?code=c`, {}, false],
-  ['a clip', `${DASHBOARD}/api/clips/x/clip-1.mp4`, {}, false],
-  ['a route under api named like a picture', `${DASHBOARD}/api/clips/x/poster.jpg`, {}, false],
-  ['a path that climbs out of the assets', `${DASHBOARD}/_next/../overview`, {}, false],
-  ['the live socket', `${DASHBOARD}${LIVE_SOCKET_PATH}`, { headers: { upgrade: 'websocket' } }, false],
-  ['the sign-out route', `${APEX}/api/auth/signout`, { method: 'POST' }, false],
+/** The phases of the move in their order; `supabase`, before it, holds nothing. */
+const MOVE = ['moving', 'settling', 'own'] as const satisfies readonly DatabasePhase[]
+
+/** Every kind of address the Worker is asked, on both hosts, and the first phase of the move that lets it through. */
+const ADDRESSES: readonly [string, string, Ask, (typeof MOVE)[number]][] = [
+  ['the landing', `${APEX}/`, {}, 'moving'],
+  ['a public page', `${APEX}/pricing`, {}, 'moving'],
+  ['a public page on the dashboard host, which redirects to the site', `${DASHBOARD}/pricing`, {}, 'moving'],
+  ['a crawler file', `${APEX}/robots.txt`, {}, 'moving'],
+  ['a crawler file of the dashboard', `${DASHBOARD}/robots.txt`, {}, 'moving'],
+  ['a built asset', `${DASHBOARD}/_next/static/chunks/a.js`, {}, 'moving'],
+  ['the logo', `${DASHBOARD}/brand/logo-96.png`, {}, 'moving'],
+  ['the mascot', `${APEX}/uwu/uwu-status.js`, {}, 'moving'],
+  ['health on the site', `${APEX}/api/health`, {}, 'moving'],
+  ['health on the dashboard', `${DASHBOARD}/api/health`, {}, 'moving'],
+  ['the dashboard’s root', `${DASHBOARD}/`, {}, 'settling'],
+  ['a dashboard page', `${DASHBOARD}/overview`, {}, 'settling'],
+  ['a path that climbs out of the assets', `${DASHBOARD}/_next/../overview`, {}, 'settling'],
+  ['an invitation, which a look does not accept', `${DASHBOARD}/invite/token`, {}, 'settling'],
+  ['a sign-in page', `${DASHBOARD}/login`, {}, 'settling'],
+  ['a sign-in page asked of the site', `${APEX}/signup`, {}, 'settling'],
+  ['the sign-in itself', `${DASHBOARD}/login`, ACTION, 'settling'],
+  ['the sign-in return', `${APEX}/auth/callback?code=c`, {}, 'settling'],
+  ['a mail’s link', `${DASHBOARD}/auth/verify?token=t&type=signup`, {}, 'settling'],
+  ['a new account', `${DASHBOARD}/signup`, ACTION, 'own'],
+  ['a server action on a dashboard page', `${DASHBOARD}/workflows`, ACTION, 'own'],
+  ['a server action sent to a public page', `${APEX}/pricing`, ACTION, 'own'],
+  ['any write to a public page', `${APEX}/`, { method: 'POST' }, 'own'],
+  ['a platform’s callback, which keeps an account', `${DASHBOARD}/auth/youtube/callback?code=c`, {}, 'own'],
+  ['a run’s place, which a read keeps', `${DASHBOARD}/api/clips/x`, {}, 'own'],
+  ['what a publish window reads, which renews a sign-in', `${DASHBOARD}/api/publishing-accounts/facts`, {}, 'own'],
+  ['a clip', `${DASHBOARD}/api/clips/x/clip-1.mp4`, {}, 'own'],
+  ['a route under api named like a picture', `${DASHBOARD}/api/clips/x/poster.jpg`, {}, 'own'],
+  ['an engine’s word of a run', `${DASHBOARD}/api/hooks/runs/c`, { method: 'POST' }, 'own'],
+  ['an agent’s ask', `${DASHBOARD}/api/ops/agent`, { method: 'POST' }, 'own'],
+  ['a command of the operator', `${DASHBOARD}/api/ops/hosting`, { method: 'POST' }, 'own'],
+  ['the live socket', `${DASHBOARD}${LIVE_SOCKET_PATH}`, { headers: { upgrade: 'websocket' } }, 'own'],
+  ['the sign-out route', `${APEX}/api/auth/signout`, { method: 'POST' }, 'own'],
 ]
 
 describe('the pause, over every phase and address', () => {
-  it.each(ADDRESSES)('%s', async (_what, address, asked, open) => {
-    for (const phase of ['supabase', 'own'] satisfies DatabasePhase[]) {
-      expect(pausedAnswer(ask(address, asked), phase), phase).toBeNull()
+  it.each(ADDRESSES)('%s', async (_what, address, asked, opens) => {
+    expect(pausedAnswer(ask(address, asked), 'supabase'), 'supabase').toBeNull()
+    for (const phase of MOVE) {
+      const paused = pausedAnswer(ask(address, asked), phase)
+      if (MOVE.indexOf(phase) >= MOVE.indexOf(opens)) {
+        expect(paused, phase).toBeNull()
+        continue
+      }
+      expect(paused?.status, phase).toBe(503)
+      expect(Number(paused?.headers.get('retry-after'))).toBeGreaterThan(0)
+      expect(paused?.headers.get('cache-control')).toBe('no-store')
     }
-    const paused = pausedAnswer(ask(address, asked), 'moving')
-    if (open) return expect(paused).toBeNull()
-    expect(paused?.status).toBe(503)
-    expect(Number(paused?.headers.get('retry-after'))).toBeGreaterThan(0)
-    expect(paused?.headers.get('cache-control')).toBe('no-store')
   })
 
   it('leaves open exactly what the site answers itself, but for its endpoints', () => {
@@ -137,6 +150,7 @@ describe('the Worker’s reading of the phase', () => {
     const tell = vi.fn()
     expect(workerPhase({}, tell)).toBe('supabase')
     expect(workerPhase({ DATABASE_PHASE: 'own' }, tell)).toBe('own')
+    expect(workerPhase({ DATABASE_PHASE: 'settling' }, tell)).toBe('settling')
     expect(workerPhase({ DATABASE_PHASE: 'onw' }, tell)).toBe('moving')
     expect(workerPhase({ DATABASE_PHASE: 'onw' }, tell)).toBe('moving')
     expect(tell).toHaveBeenCalledOnce()

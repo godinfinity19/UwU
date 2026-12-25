@@ -15,10 +15,10 @@ on:
         type: choice
         options: [DATABASE_PHASE, API_HOME]
       value:
-        description: 'DATABASE_PHASE: supabase, moving, own. API_HOME: worker, ovh'
+        description: 'DATABASE_PHASE: supabase, moving, settling, own. API_HOME: worker, ovh'
         required: true
         type: choice
-        options: [supabase, moving, own, worker, ovh]
+        options: [supabase, moving, settling, own, worker, ovh]
       confirm:
         description: 'Type "switch" to change production'
         required: true

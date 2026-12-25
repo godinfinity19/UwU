@@ -188,8 +188,8 @@ describe("the house of a workspace's data, on the privacy policy", () => {
     }
   })
 
-  it('is our own server once the product runs on it, with who sends its mails and how long its backups last', () => {
-    const prose = inPhase('own')
+  it.each(['settling', 'own'])('is our own server once the data is there (%s), with who sends its mails and how long its backups last', (phase) => {
+    const prose = inPhase(phase)
     for (const version of VERSIONS) {
       expect(prose[version], version).not.toContain(HOSTED[version])
       for (const words of OWN[version]) expect(prose[version], version).toContain(words)

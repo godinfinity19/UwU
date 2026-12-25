@@ -3,6 +3,7 @@ import 'server-only'
 import { z } from 'zod'
 
 import { doorHeaders, keptOnItsHost, type DatabaseHome } from '@/lib/database/door'
+import { isAtHome } from '@/lib/database/phase'
 import { databaseHome, databasePhase, findDatabaseHome } from '@/lib/env'
 import { reportServerTrouble } from '@/lib/observability/server'
 
@@ -57,7 +58,7 @@ async function ask(home: DatabaseHome, link: MailLink): Promise<Response> {
 
 /** The code the link gives, or null: the phase is not ours, the link is spent, or the service did not answer. */
 export async function tradeMailLink(link: MailLink, dashboardOrigin: string): Promise<Traded | null> {
-  if (databasePhase() !== 'own' || !findDatabaseHome()) return null
+  if (!isAtHome(databasePhase()) || !findDatabaseHome()) return null
   try {
     const answer = await ask(databaseHome(), link)
     if (answer.status >= 500) tell(`answered HTTP ${answer.status}`)

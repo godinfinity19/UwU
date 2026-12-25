@@ -1,4 +1,4 @@
-import type { DatabasePhase } from '@/lib/database/phase'
+import { isAtHome, type DatabasePhase } from '@/lib/database/phase'
 
 /**
  * What the policy says of the house a workspace's data lives in.
@@ -52,4 +52,4 @@ const OWN: Languages = {
 }
 
 /** The words for the house the data is in while the product runs in this phase. */
-export const dataHomeWords = (phase: DatabasePhase): Languages => (phase === 'own' ? OWN : HOSTED)
+export const dataHomeWords = (phase: DatabasePhase): Languages => (isAtHome(phase) ? OWN : HOSTED)
