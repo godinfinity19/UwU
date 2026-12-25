@@ -508,6 +508,36 @@ test('git inside the deploy’s copy knows the files HEAD holds, and nothing sta
   }
 })
 
+test('what the deploy’s tests do with git stays with them, though the hook that runs them names the repository pushed from', () => {
+  const repo = throwawayRepo('source-check')
+  const pushedFrom = () => [repo.run(['log', '--format=%H %s']), repo.run(['config', '--local', '--list'])]
+  const script = [
+    "import { execFileSync } from 'node:child_process'",
+    "import { mkdtempSync, rmSync } from 'node:fs'",
+    "const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd })",
+    "const own = mkdtempSync('own-')",
+    "git(own, 'init', '-q')",
+    "for (const cwd of [own, '..']) git(cwd, 'commit', '-q', '--allow-empty', '-m', 'made by a test')",
+    'rmSync(own, { recursive: true })',
+  ]
+  try {
+    installModules(repo.dir)
+    repo.commit('feat(x): an app', {
+      'app/commits.mjs': script.join('\n'),
+      'app/package.json': JSON.stringify({ private: true, scripts: { 'deploy:test': 'node commits.mjs' } }),
+    })
+    const before = pushedFrom()
+    process.env.GIT_DIR = join(repo.dir, '.git')
+    const verdict = judgeDeploy(repo.dir)
+    delete process.env.GIT_DIR
+    assert.deepEqual(verdict, { passed: 'npm run deploy:test passed on app/ as HEAD holds it' })
+    assert.deepEqual(pushedFrom(), before)
+  } finally {
+    delete process.env.GIT_DIR
+    repo.done()
+  }
+})
+
 test('without app/node_modules the deploy’s tests stop the push and name the install, rather than passing', () => {
   const repo = throwawayRepo('source-check')
   try {

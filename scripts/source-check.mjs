@@ -35,6 +35,7 @@ import { existsSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSyn
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { withoutGit } from '../app/scripts/git-env.mjs'
 import { attempt, exportCommitted, gitIn, reasonOf } from './git-run.mjs'
 import { readBranch } from './skill-gate.mjs'
 
@@ -275,15 +276,22 @@ function typecheckIn(app) {
 }
 
 /**
- * `npm run deploy:test` in the copied `app/`. One of its tests asks git which files the repository holds, and the copy
- * is no repository: git is pointed at this one's, with an index of its own that names what HEAD holds, so a file only
- * staged is not counted and the writer's index is never read or written. It sits beside the copy and goes with it.
+ * `npm run deploy:test` in the copied `app/`. Its tests ask git which files the repository holds, so the copy is made a
+ * repository: its index names what HEAD holds, a file only staged is not counted, and it borrows this one's objects.
+ * What a test writes with git stays in the copy and goes with it: nothing here says which repository is pushed from.
  */
 function deployTestsIn(root) {
   return (app) => {
-    const gitDir = gitIn(root)(['rev-parse', '--absolute-git-dir'])
-    const env = { ...process.env, GIT_DIR: gitDir, GIT_INDEX_FILE: join(dirname(app), 'index') }
-    execFileSync('git', ['read-tree', 'HEAD'], { env, stdio: 'pipe' })
+    const pushed = gitIn(root)
+    const tree = pushed(['rev-parse', 'HEAD^{tree}'])
+    const objects = pushed(['rev-parse', '--path-format=absolute', '--git-path', 'objects'])
+
+    const env = withoutGit(process.env)
+    const copy = dirname(app)
+    const git = (...args) => execFileSync('git', args, { cwd: copy, env, stdio: 'pipe' })
+    git('init', '--quiet')
+    writeFileSync(join(copy, '.git', 'objects', 'info', 'alternates'), `${objects}\n`)
+    git('read-tree', tree)
     return npmIn(app, 'deploy:test', env)
   }
 }

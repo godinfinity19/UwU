@@ -13,6 +13,7 @@ import { runInNewContext } from 'node:vm'
 import { parse } from 'yaml'
 
 import { SYSTEM_IMAGE } from '../src/lib/contabo/products.ts'
+import { withoutGit } from './git-env.mjs'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const UI_CHECK = fileURLToPath(new URL('./ui-check.mjs', import.meta.url))
@@ -249,7 +250,7 @@ function runStep(step, { site, dashboard, repository = tmpdir(), sha }) {
     writeFileSync(join(work, 'curl'), curl, { mode: 0o755 })
     writeFileSync(join(work, 'sleep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
     writeFileSync(join(work, 'output'), '')
-    const env = { ...process.env, PATH: `${work}${delimiter}${process.env.PATH}`, GITHUB_SHA: sha, GITHUB_OUTPUT: join(work, 'output') }
+    const env = { ...withoutGit(process.env), PATH: `${work}${delimiter}${process.env.PATH}`, GITHUB_SHA: sha, GITHUB_OUTPUT: join(work, 'output') }
     const { status, stdout } = spawnSync('bash', ['-c', step.run], { cwd: repository, env, encoding: 'utf8' })
     return { status, said: stdout, output: readFileSync(join(work, 'output'), 'utf8') }
   } finally {
@@ -265,7 +266,8 @@ const ownServer = (commit) => ({ status: 'ok', commit, servedBy: 'ovh' })
 test('the commit production runs is the Worker’s, whichever release our own server runs', (t) => {
   const repository = mkdtempSync(join(tmpdir(), 'uwu-history-'))
   t.after(() => rmSync(repository, { recursive: true, force: true }))
-  const git = (...command) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...command], { cwd: repository, encoding: 'utf8' }).trim()
+  const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.com']
+  const git = (...command) => execFileSync('git', [...identity, ...command], { cwd: repository, env: withoutGit(process.env), encoding: 'utf8' }).trim()
   git('init', '-q')
   const [older, live, sha] = ['older', 'live', 'this one'].map((message) => {
     git('commit', '-q', '--allow-empty', '--no-verify', '-m', message)
