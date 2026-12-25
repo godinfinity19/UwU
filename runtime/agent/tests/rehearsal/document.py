@@ -5,7 +5,8 @@ comes of it at every boot (`stand.sh`). cloud-init takes it whole, in the contai
 24.04 made for this and thrown away after, which must reach Ubuntu's archive, and ghcr.io for the engine's image
 (`images.sh`). Its power may be cut at any moment of it.
 
-USAGE  python3 runtime/agent/tests/rehearsal/document.py <program> > user-data
+USAGE  python3 runtime/agent/tests/rehearsal/document.py <program> [<seconds>] > user-data
+       where a machine slower than a server says how many seconds a component has to come up, up to 3600
 """
 
 import base64
@@ -19,6 +20,7 @@ HERE = pathlib.Path(__file__).parent
 SIGNER = HERE / "../../../ops/tests/contract/hosting/rfc8032-test-1.json"
 ON_HOST = "/opt/uwu-rehearsal"
 OURS = ("door.py", "release.py", "images.sh", "stand.sh", "look.sh")
+PATIENCE = "/etc/systemd/system/uwu-agent.service.d/patience.conf"
 
 
 def on_host(name: str, content: bytes) -> dict:
@@ -26,7 +28,7 @@ def on_host(name: str, content: bytes) -> dict:
     return {"path": f"{ON_HOST}/{name}", "owner": "root:root", "permissions": "0644", "encoding": "gz+b64", "content": packed}
 
 
-def document(program: bytes) -> dict:
+def document(program: bytes, patience: str | None = None) -> dict:
     fixture = json.loads((HERE / "../contract/first-boot/prepared.json").read_text())
     given = fixture["given"]
     digest = hashlib.sha256(program).hexdigest()
@@ -38,6 +40,9 @@ def document(program: bytes) -> dict:
         on_host("given.json", json.dumps(known).encode()),
         on_host(f"uwu-agent-{digest}", program),
     ]
+    if patience:
+        told = f"[Service]\nEnvironment=UWU_PATIENCE_SECONDS={patience}\n"
+        ours.append({"path": PATIENCE, "owner": "root:root", "permissions": "0644", "content": told})
     return product | {
         "write_files": [*product["write_files"], *ours],
         "runcmd": [f"sh {ON_HOST}/stand.sh {names}", *product["runcmd"]],
@@ -45,4 +50,5 @@ def document(program: bytes) -> dict:
 
 
 if __name__ == "__main__":
-    print("#cloud-config\n" + json.dumps(document(pathlib.Path(sys.argv[1]).read_bytes())))
+    path, *patience = sys.argv[1:]
+    print("#cloud-config\n" + json.dumps(document(pathlib.Path(path).read_bytes(), *patience)))

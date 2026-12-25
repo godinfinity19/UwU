@@ -108,12 +108,20 @@ ASKED
 # As containerd itself reads its settings, in the one table that counts: it passes over what it does not know.
 is_told_to_sync() { containerd config dump | sed -n '/v1\.diff-service/,/^$/p' | grep --quiet 'sync_fs = true'; }
 
-# The agent asks within seconds of its start, but for one the power left in the middle of a release: it ends that first,
-# which may take the twenty minutes of an image. One that is stuck reads the same here, and is only waited for longer.
+# As long as the agent gives a component to come up, which a machine slower than a server says in a drop-in.
+patience() {
+  systemctl show --value --property Environment uwu-agent.service | tr ' ' '\n' | sed -n 's/^UWU_PATIENCE_SECONDS=//p'
+}
+
+# A release may take the twenty minutes of its image (`uwu-install@.service`), then all its component has to come up.
+release_ends_within() { echo $((1320 + $(patience))); }
+
+# The agent asks within seconds of its start, but for one the power left in the middle of a release: it ends that first.
+# One that is stuck reads the same here, and is only waited for longer.
 asks_within() {
   case $(tail --lines 1 /var/lib/uwu-agent/journal 2>/dev/null) in
     '' | 'healthy '* | 'rolled-back '*) echo 60 ;;
-    *) echo 1500 ;;
+    *) release_ends_within ;;
   esac
 }
 
@@ -143,7 +151,7 @@ issues() { python3 "$HERE/release.py" "$@" && systemctl restart uwu-agent.servic
 is_ready() { curl --silent --fail --output /dev/null http://127.0.0.1:5678/healthz/readiness; }
 
 engine_answers() {
-  waits 180 is_ready && return
+  waits "$(patience)" is_ready && return
   docker ps --all
   journalctl --output cat --lines 20 --unit uwu-component@engine.service
   return 1
@@ -171,15 +179,16 @@ releases() {
   local digest nobodys since
   digest=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["manifests"][0]["digest"])' "$HERE/images/index.json")
   nobodys="sha256:$(printf '%064d' 0)"
-  # its image is brought within the twenty minutes of `uwu-install@.service`
   shows 'a release is issued' issues 1 "$digest"
-  shows 'it brings the engine, and the product hears it is well' heard '"release": 1, "ended": "healthy"' 1500
+  shows 'it brings the engine, and the product hears it is well' \
+    heard '"release": 1, "ended": "healthy"' "$(release_ends_within)"
   shows 'the engine runs as released, at the loopback alone' runs_as_released "$digest"
   shows 'its database is ready' engine_answers
   shows 'it seals with the key its host made for it' seals_with_the_key_it_was_given
   touch "$HERE/registry-down"
   shows 'a release is issued while the registry is down' issues 2 "$nobodys"
-  shows 'it is taken back without it, and the product hears of it' heard '"release": 2, "ended": "rolled_back"' 600
+  shows 'it is taken back without it, and the product hears of it' \
+    heard '"release": 2, "ended": "rolled_back"' "$(release_ends_within)"
   rm "$HERE/registry-down"
   shows 'the engine is what it was before it' runs_as_released "$digest"
   shows 'its database is ready again' engine_answers

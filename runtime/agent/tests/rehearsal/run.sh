@@ -9,6 +9,7 @@
 # disk yet, and a machine that is really its own; `document.py` writes the same document for one.
 #
 # USAGE  bash runtime/agent/tests/rehearsal/run.sh
+#        with PATIENCE=900 on a machine slower than a server: the seconds a component has to come up (`document.py`)
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -36,7 +37,7 @@ RUN apt-get --quiet update && DEBIAN_FRONTEND=noninteractive apt-get --quiet --y
 DOCKERFILE
 
 DIGEST=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[0])' "$SERVED/programs.json")
-python3 "$HERE/document.py" "$SERVED/uwu-agent-$DIGEST" > "$WORK/user-data"
+python3 "$HERE/document.py" "$SERVED/uwu-agent-$DIGEST" ${PATIENCE:+"$PATIENCE"} > "$WORK/user-data"
 echo 'instance-id: uwu-rehearsal' > "$WORK/meta-data"
 sh "$HERE/images.sh" "$IMAGES"
 
