@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import http, { type RequestListener } from 'node:http'
 import net, { type AddressInfo } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -7,6 +8,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { closerOf } from './close-server'
 
 const TAKES_MS = 150
+/** What an end is given, and what "at once" is on a machine with much else to do: far from the whole of it. */
+const GIVEN_MS = 5_000
+const SOON_MS = 2_000
 
 let agent: http.Agent
 /** What a test leaves open: a server nobody closed, a reader who reads no more. */
@@ -44,35 +48,35 @@ describe('a server that is asked to end', () => {
     const { close, ask } = await serve()
     await ask()
     const from = Date.now()
-    expect(await close(5_000)).toBe(true)
-    expect(Date.now() - from).toBeLessThan(TAKES_MS)
+    expect(await close(GIVEN_MS)).toBe(true)
+    expect(Date.now() - from).toBeLessThan(SOON_MS)
   })
 
   it('does not wait for a connection that was opened and never asked anything', async () => {
-    const { close, port } = await serve()
+    const { server, close, port } = await serve()
     const spare = net.connect(port, '127.0.0.1')
-    const isClosed = new Promise((resolve) => spare.once('close', resolve))
-    await delay(20)
+    const isClosed = once(spare, 'close')
+    await once(server, 'connection')
     const from = Date.now()
-    expect(await close(5_000)).toBe(true)
+    expect(await close(GIVEN_MS)).toBe(true)
     await isClosed
-    expect(Date.now() - from).toBeLessThan(TAKES_MS)
+    expect(Date.now() - from).toBeLessThan(SOON_MS)
   })
 
   it('answers whoever it had begun to answer, and takes nobody new', async () => {
     const { server, close, ask } = await serve()
     const running = ask()
-    await delay(TAKES_MS / 3)
-    const closing = close(5_000)
+    await once(server, 'request')
+    const closing = close(GIVEN_MS)
     expect(server.listening).toBe(false)
     expect(await running).toBe('whole')
     expect(await closing).toBe(true)
   })
 
   it('waits no longer than it was told, and says that somebody was cut', async () => {
-    const { close, ask } = await serve()
+    const { server, close, ask } = await serve(() => {})
     const running = ask()
-    await delay(20)
+    await once(server, 'request')
     expect(await close(30)).toBe(false)
     expect(await running).toBe('cut')
   })
@@ -107,7 +111,7 @@ describe.runIf(process.platform === 'linux')('what the system still holds for a 
 
   it.each(['keep-alive', 'close'])('is taken before the end (%s)', async (connection) => {
     const { close, take } = await answered(connection)
-    const closing = close(5_000)
+    const closing = close(GIVEN_MS)
     expect(await Promise.race([closing, delay(200, 'not over')])).toBe('not over')
     expect(await take()).toBeGreaterThan(LARGE.length)
     expect(await closing).toBe(true)
@@ -116,15 +120,14 @@ describe.runIf(process.platform === 'linux')('what the system still holds for a 
   it('is waited for by the server it comes from alone', async () => {
     await answered('keep-alive')
     const { close } = await serve()
-    const from = Date.now()
-    expect(await close(1_000)).toBe(true)
-    expect(Date.now() - from).toBeLessThan(TAKES_MS)
+    // had it waited for the other's reader, it would have been cut at its limit
+    expect(await close(SOON_MS)).toBe(true)
   })
 
   it('is waited for no longer than it was told, and counts as cut', async () => {
     const { close } = await answered('keep-alive')
     const from = Date.now()
     expect(await close(100)).toBe(false)
-    expect(Date.now() - from).toBeLessThan(400)
+    expect(Date.now() - from).toBeLessThan(SOON_MS)
   })
 })

@@ -21,7 +21,7 @@ export type FileVideo = Extract<StartVideo, { from: 'file' }>;
 export type PullVideo = {
   readonly key: string;
   readonly video: FileVideo;
-  /** the person asked for a video made already */
+  /** the person asked for a video made already, or pressed to start this one anyway */
   readonly again: boolean;
   /** the run that waits for this file, from an earlier pull or an earlier try */
   readonly runId: string | null;
@@ -38,6 +38,9 @@ export type PullDoors = {
 };
 
 type Said = (key: string, step: PullStep, runId: string | null) => void;
+
+/** The videos with the person's word, given at a pause, that the one of `key` is to be made anyway. */
+export const insisted = (videos: readonly PullVideo[], key: string): PullVideo[] => videos.map((one) => (one.key === key ? { ...one, again: true } : one));
 
 /** A video that got no run: left and said where it never can or need not be, and a pause for anything else. */
 function noRun(one: PullVideo, why: 'damaged' | Failure, said: Said): Pause | null {

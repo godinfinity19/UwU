@@ -48,6 +48,7 @@ vi.mock('./sample-actions', () => ({ readSample: vi.fn() }));
 vi.mock('./takeout-actions', () => ({ startFromArchive: vi.fn() }));
 
 const UNANSWERED = { ok: false, key: 'err.unanswered' };
+const UNREAD = { ok: false, key: 'err.notRead' };
 const gone = (): Promise<never> => Promise.reject(new TypeError('Failed to fetch'));
 const settle = () => new Promise<void>((done) => setTimeout(done, 0));
 const is = (type: unknown) => (element: ReactElement) => element.type === type;
@@ -63,17 +64,24 @@ const live = () => render(() => useClipsSource() as never) as unknown as ReturnT
 
 describe("the page's source, when a request never came back", () => {
   it.each([
-    ['automation.read', () => live().automation.read('i'), actions.readFullStoryX],
     ['automation.save', () => live().automation.save({}), actions.saveFullStoryX],
-    ['clipsAutomation.read', () => live().clipsAutomation.read('i'), actions.readFullClips],
     ['clipsAutomation.save', () => live().clipsAutomation.save({}), actions.saveFullClips],
     ['publishing.cancel', () => live().publishing.cancel('p'), actions.cancelPublication],
     ['publishing.setAside', () => live().publishing.setAside('d'), actions.setAsideDraft],
     ['hooks.burn', () => live().hooks!.burn('r', []), actions.burnHooks],
-    ['editor.read', () => live().editor!.read(), actions.readEditor],
-  ])('%s answers, and tells the tracker', async (_name, ask, action) => {
+  ])('%s, a write, answers that it may be done, and tells the tracker', async (_name, ask, action) => {
     action.mockImplementation(gone);
     await expect(ask()).resolves.toMatchObject(UNANSWERED);
+    expect(actions.told).toHaveBeenCalledWith('action.unanswered', expect.any(TypeError), expect.anything());
+  });
+
+  it.each([
+    ['automation.read', () => live().automation.read('i'), actions.readFullStoryX],
+    ['clipsAutomation.read', () => live().clipsAutomation.read('i'), actions.readFullClips],
+    ['editor.read', () => live().editor!.read(), actions.readEditor],
+  ])('%s, a read, says it was not read, and tells the tracker', async (_name, ask, action) => {
+    action.mockImplementation(gone);
+    await expect(ask()).resolves.toMatchObject(UNREAD);
     expect(actions.told).toHaveBeenCalledWith('action.unanswered', expect.any(TypeError), expect.anything());
   });
 
@@ -97,7 +105,7 @@ describe.each([
 
     const failed = draw();
     const said = findAll<{ words: string; onRetry: () => void }>(failed, is(ReadFailed))[0];
-    expect(said?.props.words).toBe('err.unanswered');
+    expect(said?.props.words).toBe('err.notRead');
     said!.props.onRetry();
     draw();
     await settle();
@@ -125,7 +133,7 @@ describe('the writer card', () => {
     await settle();
 
     const words = JSON.stringify(render(() => WriterCard()), (key, value) => (key === '_owner' || key === '_store' ? undefined : value));
-    expect(words).toContain('err.unanswered');
+    expect(words).toContain('err.notRead');
     expect(words).not.toContain('skeleton');
     expect(words).not.toContain('lts.settings.editor.off');
   });
@@ -139,7 +147,7 @@ describe('the writer in the publish window', () => {
     await settle();
 
     const words = JSON.stringify(draw(), (key, value) => (key === '_owner' || key === '_store' ? undefined : value));
-    expect(words).toContain('err.unanswered');
+    expect(words).toContain('err.notRead');
     expect(words).not.toContain('pub.write.unavailable');
   });
 });

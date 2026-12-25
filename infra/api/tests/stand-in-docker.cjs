@@ -42,6 +42,8 @@ const VERBS = {
     }
     tell(`up ${basename(release).slice(0, 4)}`)
   },
+  // everything after the service's name is run in its container
+  'compose exec': () => tell(`in ${basename(process.env.UWU_RELEASE).slice(0, 4)}: ${args.slice(args.indexOf('uwu-app', args.indexOf('exec')) + 1).join(' ')}`),
   'network inspect': () => {
     const network = state.networks[args.at(-1)] ?? fail('no such network')
     console.log(String(network.internal))

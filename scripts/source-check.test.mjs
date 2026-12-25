@@ -2,10 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, globSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix, relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import {
   CLIPPY_ARGS,
@@ -534,11 +534,11 @@ test('the deploy’s tests find everything the commit holds beside the app, not 
 })
 
 test('a change to a test of npm run deploy:test outside app/scripts, or to a file one brings in or reads, runs them', () => {
-  const app = new URL('../app/', import.meta.url)
-  const { scripts } = JSON.parse(readFileSync(new URL('package.json', app), 'utf8'))
-  const named = scripts['deploy:test'].split(' ').filter((word) => word.endsWith('.test.mjs'))
-  const read = named.flatMap((name) => {
-    const test = new URL(name, app)
+  const app = join(ROOT, 'app')
+  const { scripts } = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'))
+  const taken = [...scripts['deploy:test'].matchAll(/"([^"]+)"/g)].flatMap(([, tests]) => globSync(tests, { cwd: app }))
+  const read = taken.flatMap((name) => {
+    const test = pathToFileURL(join(app, name))
     const reached = /(?:from |new URL\()'(\.\.\/[^']+)'/g
     const brought = [...readFileSync(test, 'utf8').matchAll(reached)].map(([, from]) => new URL(from, test))
     return [test, ...brought]

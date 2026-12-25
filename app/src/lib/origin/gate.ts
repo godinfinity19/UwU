@@ -1,8 +1,8 @@
 /**
  * The one place the Worker's entry asks where the API lives. While `API_HOME` says our own server, what
  * belongs to the API is answered from there; for everything else, and while the word is `worker`, the
- * answer is null and the app inside this Worker answers as it always did. One request goes there in either
- * case: the health question that proves the way before the switch.
+ * answer is null and the app inside this Worker answers as it always did. One question goes there in either
+ * case, asked with a body and without: the health question that proves the way before the switch.
  *
  * Framework-free: the Worker's entry bundles it.
  */

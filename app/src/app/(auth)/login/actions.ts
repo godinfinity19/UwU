@@ -12,7 +12,7 @@ import {
   GOOGLE_SIGN_IN_TTL_MS,
   openGoogleSignIn,
 } from '@/lib/auth/google-sign-in'
-import { callbackUrl, landingPath } from '@/lib/auth/landing'
+import { callbackUrl, landingPath, loginAgainUrl } from '@/lib/auth/landing'
 import { mayKnock } from '@/lib/auth/limits'
 import { googleSignInState } from '@/lib/auth/providers'
 import { SIGN_IN_ERRORS } from '@/lib/auth/sign-in-errors'
@@ -49,12 +49,14 @@ const sentToInbox = (key: MessageKey): LoginState => ({ ...succeed(key), mascotS
  * set up here, it sends nobody anywhere and the sign-in page says so (BUG-34).
  */
 export async function googleOAuthAction(formData: FormData): Promise<void> {
-  if ((await googleSignInState()) === 'off') redirect(`/login?error=${SIGN_IN_ERRORS.googleOff}`)
+  // where the sign-in started is kept on the way back, so an invited person still lands on the invitation
+  const unavailable = loginAgainUrl('', SIGN_IN_ERRORS.googleOff, formData.get('next'))
+  if ((await googleSignInState()) === 'off') redirect(unavailable)
   // one Google client for the company: the sign-in uses YouTube's, on the domain Google verified
   const app = youtubeSettings()
   if (!app.ok) {
     tellGoogleNotSetUp(app.missing)
-    redirect(`/login?error=${SIGN_IN_ERRORS.googleOff}`)
+    redirect(unavailable)
   }
   const origin = dashboardUrl() || (await getOrigin())
   const started = await openGoogleSignIn({

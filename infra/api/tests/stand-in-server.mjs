@@ -47,6 +47,7 @@ export function server(t) {
       work, home, names, set, seal, containers,
       beside: installIn,
       journal: () => (existsSync(`${world}.journal`) ? read(`${world}.journal`).trim().split('\n') : []),
+      script: (name, ...args) => run(join(home, name), args, { ...env, DOCKER_WORLD: world }),
       install: (argument, more = {}) => run(join(home, 'install.sh'), [argument], { ...env, DOCKER_WORLD: world, ...more }),
       /** The same, typed on a line that may drop: nobody reads what it says when `isRead` is false. */
       installOnALine: (argument, isRead = true) => runOnALine(join(home, 'install.sh'), [argument], { ...env, DOCKER_WORLD: world }, isRead),

@@ -13,6 +13,7 @@ way back takes a minute, and nothing on this server is touched by it. No port of
 | `settings.names` | The sealed settings the app is given. Nothing else in `/etc/uwu-secrets` is. |
 | `keep-settings.sh` | Takes a folder with a file a setting and seals each value to this machine. |
 | `hand-settings.sh`, `units/` | Open the settings into memory for the container: at every swap, and after a restart of the machine. |
+| `ask-door.sh` | Asks this server's door from outside, as the site will, before the site is sent here. |
 | `measure-summary.sh` | What the summary's cache would save here: see "The summary's cache". |
 | `settings.env.example`, `names.env.example` | This server's own plain settings; and the names of a second install. |
 | `tests/` | The scripts with stand-ins (`npm run deploy:test` in `app/`), and `rehearse.sh`, all of it on real containers. |
@@ -31,7 +32,11 @@ Run as root on a Linux with Docker (Compose v2), systemd and a clock that is kep
    for a restart of the machine. Run that line.
 4. The tunnel's connector joins the network `uwu_app_door`, which step 3 made, and sends `origin.uwumat9.com` to
    `http://uwu-app:8080`.
-5. `API_HOME` through the Switch workflow, which asks this server first.
+5. `./ask-door.sh https://origin.uwumat9.com` asks that door from outside, as the site will: whoever comes without a
+   signature is refused, and signed pages and a large body come through. It says each answer and how long two pages take,
+   and ends with 0 when all of them are right. Nothing goes on before that.
+6. `API_HOME` through the Switch workflow, which asks this server first and sends it a large body from each host: when one
+   does not come whole, or the release here is older than that question, it says so and changes nothing.
 
 ## A new release
 

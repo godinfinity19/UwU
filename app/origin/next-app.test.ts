@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { startNextApp, type RunningApp } from './next-app'
 import { freePort } from './stand-in'
-import { BUILT, standInRelease } from './stand-in-release'
+import { BUILT, journalOf, standInRelease, untilWritten } from './stand-in-release'
 
 let releaseDir: string
 let app: RunningApp | undefined
@@ -32,8 +31,6 @@ async function start(): Promise<string> {
   app = await startNextApp({ releaseDir, port, tell: (line) => told.push(line) })
   return `http://127.0.0.1:${port}`
 }
-
-const journal = (): string => readFileSync(path.join(releaseDir, 'journal'), 'utf8')
 
 describe('the app on our own server', () => {
   it('is started from its release’s folder with what the build settled, but for four things', async () => {
@@ -87,19 +84,19 @@ describe('the app’s end', () => {
   it('waits for the work of a request whose asker has left', async () => {
     const url = await start()
     const leaving = new AbortController()
-    const asked = fetch(`${url}/works-on`, { signal: leaving.signal }).catch(() => 'left')
-    await delay(50)
+    const asked = fetch(`${url}/works-on/1000`, { signal: leaving.signal }).catch(() => 'left')
+    await untilWritten(releaseDir, 'begun')
     leaving.abort()
     await asked
     expect(await app?.close(5_000)).toBe(true)
-    expect(journal()).toBe('left finished closed')
+    expect(journalOf(releaseDir)).toBe('begun left finished closed')
   })
 
   it('waits for what a request still does once its answer is whole', async () => {
     const url = await start()
     expect(await (await fetch(`${url}/works-after`)).text()).toBe('whole')
     expect(await app?.close(5_000)).toBe(true)
-    expect(journal()).toBe('finished closed')
+    expect(journalOf(releaseDir)).toBe('finished closed')
   })
 
   it('does not wait for an answer that had begun when its asker left', async () => {
@@ -107,14 +104,14 @@ describe('the app’s end', () => {
     const leaving = new AbortController()
     await fetch(`${url}/never-settles`, { signal: leaving.signal })
     leaving.abort()
-    await delay(50)
+    await untilWritten(releaseDir, 'left')
     expect(await app?.close(1_000)).toBe(true)
   })
 
   it('waits no longer than it was told, and says that work was cut', async () => {
     const url = await start()
-    const asked = fetch(`${url}/works-on`).catch(() => 'cut')
-    await delay(50)
+    const asked = fetch(`${url}/works-on/10000`).catch(() => 'cut')
+    await untilWritten(releaseDir, 'begun')
     expect(await app?.close(20)).toBe(false)
     expect(await asked).toBe('cut')
   })

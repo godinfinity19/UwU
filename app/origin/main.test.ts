@@ -14,7 +14,7 @@ import { noteKey } from '../src/lib/origin/note'
 
 import { bundle } from './bundle'
 import { freePort, noteFor } from './stand-in'
-import { standInRelease } from './stand-in-release'
+import { journalOf, standInRelease, untilWritten } from './stand-in-release'
 
 const SECRET = Uint8Array.from({ length: 32 }, (_, i) => i + 1)
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -70,39 +70,41 @@ async function run(more = ''): Promise<{ frontPort: number; exit: Promise<unknow
 }
 
 const isReady = () => vi.waitFor(() => expect(said).toContain('uwu-app: ready'), 5_000)
-const journal = (): string => readFileSync(path.join(releaseDir, 'journal'), 'utf8')
+
+/** Asks for a page that works for a second, and hands the request on once the work has begun. */
+async function beginWork(frontPort: number): Promise<{ answer: Promise<Response> }> {
+  const page = '/works-on/1000'
+  const note = await noteFor(page, { key: await noteKey(SECRET, 'forward') })
+  const answer = fetch(`http://127.0.0.1:${frontPort}${page}`, {
+    headers: { [PASSAGE_HEADER]: note },
+  })
+  await untilWritten(releaseDir, 'begun')
+  return { answer }
+}
 
 describe('the container’s one process', () => {
   it('answers what is signed once it is ready, and ends with 0 after whom it was answering', async () => {
     const { frontPort, exit } = await run()
     await isReady()
-    const note = await noteFor('/works-on', { key: await noteKey(SECRET, 'forward') })
-    const asked = fetch(`http://127.0.0.1:${frontPort}/works-on`, {
-      headers: { [PASSAGE_HEADER]: note },
-    })
-    await delay(60)
+    const { answer } = await beginWork(frontPort)
     child?.kill('SIGTERM')
-    expect((await asked).status).toBe(200)
+    expect((await answer).status).toBe(200)
     expect(await exit).toEqual([0, null])
-    expect(journal()).toContain('finished')
+    expect(journalOf(releaseDir)).toContain('finished')
     expect(said).toContain('uwu-app: stopped\n')
   })
 
   it('is asked to stop once: whoever asks again cuts nothing short', async () => {
     const { frontPort, exit } = await run()
     await isReady()
-    const note = await noteFor('/works-on', { key: await noteKey(SECRET, 'forward') })
-    const asked = fetch(`http://127.0.0.1:${frontPort}/works-on`, {
-      headers: { [PASSAGE_HEADER]: note },
-    })
-    await delay(60)
+    const { answer } = await beginWork(frontPort)
     for (const signal of ['SIGTERM', 'SIGTERM', 'SIGINT'] as const) {
       child?.kill(signal)
       await delay(20)
     }
-    expect((await asked).status).toBe(200)
+    expect((await answer).status).toBe(200)
     expect(await exit).toEqual([0, null])
-    expect(journal()).toContain('finished')
+    expect(journalOf(releaseDir)).toContain('finished')
     expect(said.match(/asked to stop/g)).toHaveLength(1)
   })
 
@@ -128,7 +130,7 @@ describe('the container’s one process', () => {
     const from = Date.now()
     child?.kill('SIGTERM')
     expect(await exit).toEqual([0, null])
-    expect(journal()).toBe('the last word')
+    expect(journalOf(releaseDir)).toBe('the last word')
     expect(Date.now() - from).toBeLessThan(4_000)
   })
 
@@ -139,7 +141,7 @@ describe('the container’s one process', () => {
         return new Promise((resolve) => setTimeout(resolve, 60_000))
       }`
     const { exit } = await run(neverReady)
-    await vi.waitFor(() => expect(journal()).toBe('starting'), 5_000)
+    await untilWritten(releaseDir, 'starting')
     child?.kill('SIGTERM')
     expect(await exit).toEqual([0, null])
     expect(said).not.toContain('ready')

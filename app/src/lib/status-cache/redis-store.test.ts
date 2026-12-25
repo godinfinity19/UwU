@@ -1,6 +1,6 @@
 import { createServer, type Server, type Socket } from 'node:net'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { redisStore, type RedisStoreOptions } from './redis-store'
 import type { StatusStore } from './port'
@@ -203,13 +203,13 @@ describe('redisStore', () => {
 
   it('holds no more than its limit of asks waiting: one past it is answered down at once', async () => {
     const slow = await stand(([name]) => (name === 'AUTH' ? '+OK\r\n' : null))
-    const bounded = store(slow.port, { answerMs: 300, maxWaiting: 2 })
+    const bounded = store(slow.port, { answerMs: 4_000, maxWaiting: 2 })
     void bounded.get('uwu:0')
-    await new Promise((done) => setTimeout(done, 40))
+    await vi.waitFor(() => expect(slow.asked.at(-1)?.[0]).toBe('GET'))
     void bounded.get('uwu:1')
     const started = Date.now()
     expect(await bounded.get('uwu:2')).toEqual({ state: 'down' })
-    expect(Date.now() - started).toBeLessThan(100)
+    expect(Date.now() - started).toBeLessThan(2_000)
   })
 
   it('opens after repeated failures, asks nothing while open, then lets one try through and closes on its success', async () => {

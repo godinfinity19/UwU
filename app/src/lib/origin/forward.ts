@@ -30,6 +30,7 @@ export interface OriginCall {
   readonly key: CryptoKey
   readonly now: number
   readonly fetch: (url: string, init: RequestInit) => Promise<Response>
+  /** How long the head of the answer is waited for; unnamed, a request without a body has `HEAD_WAIT_MS`. */
   readonly headWaitMs?: number
   readonly silenceMs?: number
 }
@@ -92,9 +93,10 @@ async function send(request: Request, target: string, call: OriginCall): Promise
   }
   // joined as text: parsed as an address of its own, a path could name another host
   const url = `${call.address}${target}`
-  // a body takes the visitor as long as their line does, so only a request without one is timed
-  if (request.body) return call.fetch(url, init)
-  return within(call.headWaitMs ?? HEAD_WAIT_MS, (signal) => call.fetch(url, { ...init, signal }))
+  // a body takes the visitor as long as their line does, so one is timed only where the caller names a time
+  const waitMs = call.headWaitMs ?? (request.body ? null : HEAD_WAIT_MS)
+  if (waitMs === null) return call.fetch(url, init)
+  return within(waitMs, (signal) => call.fetch(url, { ...init, signal }))
 }
 
 type Given = {
