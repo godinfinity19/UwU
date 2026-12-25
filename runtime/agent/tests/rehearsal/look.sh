@@ -108,11 +108,20 @@ ASKED
 # As containerd itself reads its settings, in the one table that counts: it passes over what it does not know.
 is_told_to_sync() { containerd config dump | sed -n '/v1\.diff-service/,/^$/p' | grep --quiet 'sync_fs = true'; }
 
+# The agent asks within seconds of its start, but for one the power left in the middle of a release: it ends that first,
+# which may take the twenty minutes of an image. One that is stuck reads the same here, and is only waited for longer.
+asks_within() {
+  case $(tail --lines 1 /var/lib/uwu-agent/journal 2>/dev/null) in
+    '' | 'healthy '* | 'rolled-back '*) echo 60 ;;
+    *) echo 1500 ;;
+  esac
+}
+
 first_boot() {
   shows 'Docker answers, and Compose is there' docker compose ls
   shows 'an image is on the disk before Docker says it is there' is_told_to_sync
   shows 'the agent runs' systemctl is-active uwu-agent.service
-  shows 'the door let it in, and it asked for its newest release' heard '"ask": "newest"' 60
+  shows 'the door let it in, and it asked for its newest release' heard '"ask": "newest"' "$(asks_within)"
   shows 'its user is granted the six requests of its rule' is_granted_its_six
   shows 'its user is refused all else, Docker and what Root was brought included' is_refused_all_else
 }
