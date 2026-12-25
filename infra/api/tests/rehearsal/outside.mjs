@@ -30,6 +30,7 @@ const names = new Map()
 
 const engineDoors = {
   // a key it takes and no workflow in it: enough to be connected
+  '/api/v1/workflows/uwuContentRepost': (_req, res) => res.writeHead(404).end(),
   '/api/v1': (_req, res) => sayJson(res, { data: [], nextCursor: null }),
   // n8n 2.x hands a file out without saying its length (ISSUES BUG-30)
   '/webhook/uwu/content-repost/clip': async (_req, res, body) => {
@@ -56,7 +57,8 @@ const pair = { cert: readFileSync('/certs/site.pem'), key: readFileSync('/certs/
 const serve = (port, answer) => createServer(pair, async (req, res) => answer(req, res, await readAll(req))).listen(port)
 
 serve(ENGINE_PORT, (req, res, body) => {
-  const door = Object.entries(engineDoors).find(([path]) => req.url === path || req.url.startsWith(`${path}/`))
+  const { pathname } = new URL(req.url, 'https://engine')
+  const door = Object.entries(engineDoors).find(([path]) => pathname === path || pathname.startsWith(`${path}/`))
   if (!door) return res.writeHead(404).end()
   return door[1](req, res, body)
 })
@@ -69,7 +71,10 @@ serve(TRACKER_PORT, (req, res, body) => {
 const RECORDS = { A: { type: 1, of: isIPv4 }, AAAA: { type: 28, of: isIPv6 } }
 serve(RESOLVER_PORT, (req, res) => {
   const asked = new URL(req.url, 'https://resolver').searchParams
-  const { type, of } = RECORDS[asked.get('type')]
+  const record = RECORDS[asked.get('type')]
+  // an engine kept under a name without a port is asked here too
+  if (!record) return res.writeHead(404).end()
+  const { type, of } = record
   const addresses = (names.get(asked.get('name')) ?? []).filter(of)
   sayJson(res, { Status: addresses.length ? 0 : 3, Answer: addresses.map((data) => ({ name: asked.get('name'), type, TTL: 1, data })) })
 })
