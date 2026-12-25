@@ -50,8 +50,8 @@ const ownDatabaseSchema = z.strictObject({
   doorKey: z.string().min(1).optional(),
 })
 
-/** `OWN_DATABASE`, one line of JSON; null when it is unset or unusable. Its value is never in an error or a log. */
-function ownDatabase(): DatabaseHome | null {
+/** Our own database whatever the phase: `OWN_DATABASE`, one line of JSON, null when it is unset or unusable. Its value is never in an error or a log. */
+export function findOwnDatabase(): DatabaseHome | null {
   let value: unknown
   try {
     value = JSON.parse(process.env.OWN_DATABASE ?? '')
@@ -84,7 +84,7 @@ export function databasePhase(): DatabasePhase {
  * its health) and in `own`. Null when that one is not configured; never the other one in its place. Server-only.
  */
 export function findDatabaseHome(): DatabaseHome | null {
-  return databasePhase() === 'supabase' ? supabaseDatabase() : ownDatabase()
+  return databasePhase() === 'supabase' ? supabaseDatabase() : findOwnDatabase()
 }
 
 export function databaseHome(): DatabaseHome {

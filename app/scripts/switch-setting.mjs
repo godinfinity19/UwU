@@ -26,17 +26,28 @@ const ASK_TIMEOUT_MS = 10_000
 /** The value goes to wrangler on standard input, so it is not an argument here. */
 export const putArguments = (setting) => ['--no', '--', 'wrangler', 'secret', 'put', setting, '--config', CONFIG_FILES.production]
 
-/** What one host's health answer says of the three fields; a field that is missing or of another kind stays unsaid. */
+/** What one host's health answer says of the fields read here; one that is missing or of another kind stays unsaid. */
 function healthOf(body) {
   const said = {}
   if (SETTINGS.DATABASE_PHASE.includes(body?.databasePhase)) said.databasePhase = body.databasePhase
-  if (typeof body?.databaseAnswers === 'boolean') said.databaseAnswers = body.databaseAnswers
+  for (const name of ['databaseAnswers', 'ownDatabaseAnswers']) if (typeof body?.[name] === 'boolean') said[name] = body[name]
   if (SETTINGS.API_HOME.includes(body?.servedBy)) said.servedBy = body.servedBy
   return said
 }
 
 /** What production says the setting is now: the apex is always the Worker's, the dashboard is wherever the API runs. */
 const currentOf = (setting, { site, dashboard }) => (setting === 'API_HOME' ? dashboard.servedBy : site.databasePhase)
+
+/** Why the site may not be paused. For the move it is only while our own database is there to go to; for the way back, whatever that one says. */
+function refusalToPause(current, { site, dashboard }) {
+  if (current === 'supabase' && site.ownDatabaseAnswers !== true) {
+    return 'Our own database does not answer the site yet (ownDatabaseAnswers is not true), so the site is not paused for the move.'
+  }
+  if (current === 'own' && dashboard.servedBy !== 'worker') {
+    return 'The database is not left while the API may still run on our server: set API_HOME=worker first.'
+  }
+  return null
+}
 
 /** Why the change may not be made, or null when it may. */
 function refusal(setting, value, health) {
@@ -46,11 +57,7 @@ function refusal(setting, value, health) {
     return health.site.databasePhase === 'own' ? null : 'API_HOME goes to ovh only while the database is our own, and production does not say it is.'
   }
   if (current === undefined) return 'Production does not say which database it uses, so nothing is changed.'
-  if (value === 'moving') {
-    return current === 'own' && health.dashboard.servedBy !== 'worker'
-      ? 'The database is not left while the API may still run on our server: set API_HOME=worker first.'
-      : null
-  }
+  if (value === 'moving') return refusalToPause(current, health)
   if (current !== REACHED_FROM[value]) return `The database goes to ${value} only from ${REACHED_FROM[value]}, and it is at ${current}.`
   if (AT_HOME.includes(value) && health.site.databaseAnswers !== true) return 'Our own database does not answer (databaseAnswers is not true), so it is not switched to.'
   return null
