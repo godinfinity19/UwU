@@ -41,8 +41,16 @@ const APP = 'app'
 const RUNTIME = 'runtime'
 /** What `tsc` reads under `app/`: sources, declarations, and the JSON it imports or is configured by. */
 const TYPES_INPUT = /^app\/.+\.(?:[cm]?ts|tsx|jsonc?)$/
-/** The one file outside `app/` that `npm run deploy:test` reads: the workflow whose shares and waits it checks. */
-const DEPLOY_WORKFLOW = '.github/workflows/deploy.yml'
+/**
+ * What `npm run deploy:test` reads outside `app/`, files and folders: the workflow whose shares and waits it checks,
+ * the one that turns production's settings, and the sign-in mails with the database stack that sends them.
+ */
+const DEPLOY_BESIDE = [
+  '.github/workflows/deploy.yml',
+  '.github/workflows/switch.yml',
+  'infra/database/mail',
+  'infra/database/stack',
+]
 /**
  * What else `npm run deploy:test` reads: the Wrangler files, wherever one may appear, the scripts under test, and the
  * packages with the commands they are held to.
@@ -94,6 +102,9 @@ const RUST_STEPS = [
   { check: 'test', refused: `the Rust tests failed on ${RUNTIME}/ as HEAD holds it`, fix: FIX_AND_PUSH },
 ]
 
+/** Whether a path is one of `DEPLOY_BESIDE`, or lies in a folder it names. */
+const isDeployBeside = (path) => DEPLOY_BESIDE.some((read) => path === read || path.startsWith(`${read}/`))
+
 /**
  * The checks a branch needs, from its commits since main as `readBranch` read them; or why it could not be read and
  * the fix, which stops the push (W-226).
@@ -107,7 +118,7 @@ export function checksFor(branch) {
   return {
     rust: paths.some((path) => path.startsWith(`${RUNTIME}/`)),
     types: paths.some((path) => TYPES_INPUT.test(path)),
-    deploy: paths.some((path) => path === DEPLOY_WORKFLOW || DEPLOY_INPUT.test(path)),
+    deploy: paths.some((path) => isDeployBeside(path) || DEPLOY_INPUT.test(path)),
   }
 }
 
@@ -180,7 +191,7 @@ export function judgeDeploy(root, { test = deployTestsIn(root) } = {}) {
   if (!hasModules(root)) return withoutModules('npm run deploy:test')
   let answer
   try {
-    answer = withCommitted(root, APP, test, [DEPLOY_WORKFLOW])
+    answer = withCommitted(root, APP, test, DEPLOY_BESIDE)
   } catch (error) {
     return unreadFolder(APP, String(error?.message ?? error))
   }

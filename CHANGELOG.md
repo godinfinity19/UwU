@@ -88,6 +88,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **The Switch workflow, and a one-time sealed hand-over of the site's own keys to our server (ADR-230; not pressed, not
   run).** Both settings that move the site change only there, on `main`, after production was asked, and the tool waits
   until both hosts say the new value five times in a row.
+- **The push runs the deploy's own tests for every file they read (`scripts/source-check.mjs`).** `npm run deploy:test` had
+  come to read the Switch workflow and the sign-in mails, and the pre-push check ran it for neither. Now a change to
+  either, or to the database stack that sends the mails, runs it, on the files as the commit holds them; a test fails when
+  `deploy:test` names a file outside `app/` that the check does not carry.
 - **An engine keeps its ended runs within a share of the disk (ADR-231, media service 0.19.0; on both engines).** A
   quarter of the disk by default (`UWU_KEPT_RUNS_MAX_GB`), oldest removed first, never the newest or one younger than
   30 days (`UWU_KEPT_RUNS_MIN_DAYS`); under 5 GB free a new run is refused as `no-room`; an install removes none

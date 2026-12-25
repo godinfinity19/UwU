@@ -78,14 +78,17 @@ test('a branch that changed runtime/ needs rustfmt, and one that changed both ne
 })
 
 test('pictures, styles, docs and paths that only begin with the words need no check', () => {
-  const others = ['app/public/a.webp', 'app/src/a.css', 'docs/api.md', 'apps/a.ts', 'app.ts', 'docs/app/a.ts', 'runtime-notes.md', 'docs/wrangler.md']
+  const others = ['app/public/a.webp', 'app/src/a.css', 'docs/api.md', 'apps/a.ts', 'app.ts', 'docs/app/a.ts', 'runtime-notes.md', 'docs/wrangler.md', '.github/workflows/ci.yml', 'infra/database/README.md', 'infra/database/mailbox.md']
   assert.deepEqual(checksFor(branchOf(others, ['ISSUES.md'])), { rust: false, types: false, deploy: false })
   assert.deepEqual(checksFor(branchOf()), { rust: false, types: false, deploy: false })
 })
 
-test('what npm run deploy:test reads needs it: a Wrangler file wherever it is, a script, the packages it is held to, the workflow', () => {
+test('what npm run deploy:test reads needs it: a Wrangler file wherever it is, a script, the packages it is held to, the workflows, the mails', () => {
   for (const path of [
     '.github/workflows/deploy.yml',
+    '.github/workflows/switch.yml',
+    'infra/database/mail/mails.mjs',
+    'infra/database/stack/compose.yaml',
     'app/wrangler.jsonc',
     'app/wrangler.production.jsonc',
     'addons/wrangler.toml',
@@ -451,22 +454,31 @@ test('the deploy’s tests read app/ as the commit holds it, so a setting made r
   }
 })
 
-test('the deploy’s tests find the workflow the commit holds beside the app, not the tree’s', () => {
+test('the deploy’s tests find what the commit holds beside the app, not the tree’s: both workflows, the mails and their stack', () => {
   const repo = throwawayRepo('source-check')
+  const beside = ['.github/workflows/deploy.yml', '.github/workflows/switch.yml', 'infra/database/mail/mails.mjs', 'infra/database/stack/compose.yaml']
   try {
-    repo.commit('feat(x): an app and its deploy', { 'app/wrangler.jsonc': '{}\n', '.github/workflows/deploy.yml': 'jobs: committed\n' })
+    const committed = Object.fromEntries(beside.map((path) => [path, `${path} as committed\n`]))
+    repo.commit('feat(x): an app and its deploy', { 'app/wrangler.jsonc': '{}\n', ...committed })
     installModules(repo.dir)
-    writeFileSync(join(repo.dir, '.github/workflows/deploy.yml'), 'jobs: only in the tree\n')
+    for (const path of beside) writeFileSync(join(repo.dir, path), 'only in the tree\n')
     const seen = []
     const test = (app) => {
-      seen.push(readFileSync(join(app, '../.github/workflows/deploy.yml'), 'utf8'))
+      seen.push(...beside.map((path) => readFileSync(join(app, '..', path), 'utf8')))
       return { ok: true }
     }
     assert.ok(judgeDeploy(repo.dir, { test }).passed)
-    assert.deepEqual(seen, ['jobs: committed\n'])
+    assert.deepEqual(seen, Object.values(committed))
   } finally {
     repo.done()
   }
+})
+
+test('every test npm run deploy:test names outside app/ goes into its copy', () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('../app/package.json', import.meta.url), 'utf8'))
+  const outside = scripts['deploy:test'].split(' ').filter((word) => word.startsWith('../')).map((word) => word.slice('../'.length))
+  assert.notDeepEqual(outside, [])
+  for (const path of outside) assert.equal(checksFor(branchOf([path])).deploy, true, path)
 })
 
 test('git inside the deploy’s copy knows the files HEAD holds, and nothing staged or loose in the tree', () => {
