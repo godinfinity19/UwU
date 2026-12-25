@@ -15,6 +15,7 @@ import type { Publication } from '@/lib/publishing/publications';
 import type { StartVideo, VideoChoices, WalkAnswer, WalkCursor } from '@/lib/templates/content-repost/find';
 
 import { readChannelOverHttp } from './channel-read';
+import { answered } from './answered';
 import { startFromChannel, startFromVideo } from './clips-actions';
 import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer } from './clips-model';
 import { readRunOverHttp } from './clips-read';
@@ -202,9 +203,9 @@ const LIVE: ClipsSource = {
   publishing: {
     read: (runId, signal) => readPublishingOverHttp(fetch, runId, signal),
     publish: publishClip,
-    setAside: setAsideDraft,
+    setAside: answered('publishing.setAside', setAsideDraft),
     advance: (runId) => advanceOverHttp(fetch, runId),
-    cancel: cancelPublication,
+    cancel: answered('publishing.cancel', cancelPublication),
     facts: readFacts,
     mentions: readMentions,
   },
@@ -218,10 +219,10 @@ const LIVE: ClipsSource = {
   sample: readSample,
   destinations: readDestinations,
   picture: videoPicture,
-  editor: { read: readEditor, write: EDITOR.write, pick: EDITOR.pick, paint: EDITOR.paint },
-  hooks: { write: EDITOR.hook, burn: (runId, lines) => burnHooks(runId, lines) },
-  automation: { read: readFullStoryX, save: saveFullStoryX },
-  clipsAutomation: { read: readFullClips, save: saveFullClips },
+  editor: { read: answered('editor.read', readEditor), write: EDITOR.write, pick: EDITOR.pick, paint: EDITOR.paint },
+  hooks: { write: EDITOR.hook, burn: answered('hooks.burn', burnHooks) },
+  automation: { read: answered('storyx.read', readFullStoryX), save: answered('storyx.save', saveFullStoryX) },
+  clipsAutomation: { read: answered('clips-automation.read', readFullClips), save: answered('clips-automation.save', saveFullClips) },
   google: { read: (signal) => readGoogleWayOverHttp(fetch, signal), start: startFromChannel, agree: agreeWithGoogle, stop: stopGoogle },
   channel: { read: readChannel, picture: (videoRowId) => `/api/channel-videos/${encodeURIComponent(videoRowId)}/picture` },
 };

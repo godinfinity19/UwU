@@ -22,6 +22,7 @@ export type Send = (form: FormData) => Promise<void>
 const show = orUnanswered(showVaultAction, 'vault')
 const consumer = orUnanswered(issueConsumerAction, 'vault')
 const grant = orUnanswered(issueGrantAction, 'vault')
+const revoke = orUnanswered((_state: null, input: Parameters<typeof revokeVaultAction>[0]) => revokeVaultAction(input), 'vault')
 
 /**
  * The consumers and grants of one organization, found by its id. What is listed is the server's last answer, read
@@ -74,9 +75,9 @@ export function VaultTool({ words, functions, initial = {} }: { words: VaultWord
                   org={standing.org}
                   onGrant={async (form) => take(await grant(null, form))}
                   onRevoke={async (kind, id) => {
-                    const revoked = await revokeVaultAction({ org: standing.org, kind, id })
+                    const revoked = await revoke(null, { org: standing.org, kind, id })
                     take(revoked)
-                    return revoked.answer?.ok
+                    return 'kind' in revoked ? false : revoked.answer?.ok
                   }}
                 />
               ))}

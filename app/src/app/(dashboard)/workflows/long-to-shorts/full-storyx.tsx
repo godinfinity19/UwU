@@ -29,7 +29,7 @@ import { gapMinutesOf, type GapDraft } from '../publish/story-model';
 import { StoryPanel } from '../publish/story-panel';
 
 import { useClipsSource } from '../clips-source';
-import { AutomationHead, Note } from './automation-head';
+import { AutomationHead, Note, ReadFailed } from './automation-head';
 
 /**
  * ── Full StoryX, working (ADR-139, ADR-141) ──────────────────────────────────
@@ -128,6 +128,8 @@ export function FullStoryXControls({
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [windowFor, setWindowFor] = useState<'edit' | 'turn-on' | null>(null);
   const [busy, setBusy] = useState(false);
+  /** how many times the person asked for the read again */
+  const [asked, setAsked] = useState(0);
   useTellHeard(view, problem, onHeard);
 
   useEffect(() => {
@@ -141,7 +143,7 @@ export function FullStoryXControls({
     return () => {
       live = false;
     };
-  }, [installId, source]);
+  }, [installId, source, asked]);
 
   const save = useCallback(
     async (draft: Draft, enabled: boolean): Promise<boolean> => {
@@ -161,7 +163,11 @@ export function FullStoryXControls({
   );
 
   if (!installId) return <Note words={t('auto.fsx.notSetUp')} />;
-  if (!view) return problem ? <Note words={t(problem)} tone="bad" /> : <div className="skeleton h-24 rounded-in" aria-busy="true" />;
+  const readAgain = (): void => {
+    setProblem(null);
+    setAsked((turn) => turn + 1);
+  };
+  if (!view) return problem ? <ReadFailed words={t(problem)} onRetry={readAgain} /> : <div className="skeleton h-24 rounded-in" aria-busy="true" />;
 
   const automation = view.automation;
   const on = automation?.enabled ?? false;
