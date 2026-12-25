@@ -39,6 +39,7 @@ macro_rules! releases_contract {
             names_none_to_go_back_to_from_before_its_server_was_reinstalled,
             names_no_release_again_that_its_host_would_not_go_back_to,
             names_the_one_that_ended_healthy_while_the_next_was_issued,
+            names_the_one_that_ended_healthy_while_its_server_was_asked_for,
             keeps_what_was_signed_once_under_its_number,
             waits_for_its_customers_work_unless_its_operator_said_not_to,
             keeps_nothing_under_a_number_it_did_not_give_for_the_generation,
@@ -203,6 +204,19 @@ pub fn names_the_one_that_ended_healthy_while_the_next_was_issued<B: ReleasesBen
     bench.release_ends(&server, applied, ReleaseEnded::Healthy);
     bench.release_ends(&server, too_soon, ReleaseEnded::NoWayBack);
     assert_eq!(reserved(&mut bench, &server, first), number(4, Some(applied)));
+}
+
+/// A host says how a release ended once it has, which may be after its server's customer asked for the server and thought
+/// better of it: by then under another generation, over the same disk.
+pub fn names_the_one_that_ended_healthy_while_its_server_was_asked_for<B: ReleasesBench>(mut bench: B) {
+    let server = bench.adopt();
+    let first = Generation(1);
+    let healthy = issued(&mut bench, &server, first);
+    bench.release_ends(&server, healthy, ReleaseEnded::Healthy);
+    let applied = issued(&mut bench, &server, first);
+    let next = retire(bench.store(), &server).generation;
+    bench.release_ends(&server, applied, ReleaseEnded::Healthy);
+    assert_eq!(reserved(&mut bench, &server, next), number(3, Some(applied)));
 }
 
 pub fn keeps_what_was_signed_once_under_its_number<B: ReleasesBench>(mut bench: B) {

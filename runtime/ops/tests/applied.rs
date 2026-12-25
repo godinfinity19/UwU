@@ -127,6 +127,11 @@ impl Server {
 
     /// Issues the server's next release, has its host apply it, and tells the journal how it ended. What it came to.
     fn takes(&mut self, looks: Looks) -> Verdict {
+        self.takes_while(looks, |_| ())
+    }
+
+    /// The same, with something that happens before the journal is told.
+    fn takes_while(&mut self, looks: Looks, meanwhile: impl FnOnce(&mut Self)) -> Verdict {
         let generation = self.generation();
         let order = Order {
             allocation: &self.allocation,
@@ -150,6 +155,7 @@ impl Server {
             Verdict::NoWayBack(_) => ReleaseEnded::NoWayBack,
             other => panic!("{other:?}"),
         };
+        meanwhile(self);
         assert!(self.journal.release_ends(&self.allocation, sequence, ended));
         verdict
     }
@@ -218,6 +224,21 @@ fn takes_its_host_back_from_the_first_release_after_a_handover_that_was_called_o
     assert_eq!(
         server.takes(SICK_AND_WELL_AGAIN_BEFORE_IT),
         Verdict::RolledBack(named(1))
+    );
+}
+
+/// Its customer asked for the server and thought better of it before the host had said how that one ended.
+#[test]
+fn takes_its_host_back_from_the_release_after_one_that_ended_as_its_server_was_asked_for() {
+    let mut server = Server::new();
+    assert_eq!(server.takes(WELL), Verdict::Applied);
+    let asked_for = |server: &mut Server| {
+        retire::retire(&mut server.journal, &server.allocation);
+    };
+    assert_eq!(server.takes_while(WELL, asked_for), Verdict::Applied);
+    assert_eq!(
+        server.takes(SICK_AND_WELL_AGAIN_BEFORE_IT),
+        Verdict::RolledBack(named(2))
     );
 }
 

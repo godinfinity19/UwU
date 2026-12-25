@@ -1357,7 +1357,11 @@ describe('the owner’s check after 0052, what an organization has installed (W-
 
 describe('the owner’s check after 0053, what a managed server is to run (W-221)', () => {
   const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0053.sql', import.meta.url)), 'utf8')
-  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+  // Asked of the database it is run on, right after 0053: 0054 replaces a body it reads, and has a check of its own.
+  const verdictOf = async (
+    prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>,
+    through = '0053_ops_releases.sql',
+  ): Promise<Verdict> => {
     const db = await freshDatabase({ through })
     await prepare(db)
     const { rows } = await db.query<Verdict>(check())
@@ -1426,13 +1430,13 @@ describe('the owner’s check after 0054, a release its host never began (W-321)
   const WHY = 'a release may end refused, and never without why'
   const BUSY = 'a release may be put off for work, and none is run over unasked'
   const IN = 'a host being turned away is waited for, then not heard'
-  const PRESENT = 'only what was kept for the present generation ends so'
+  const GIVEN = 'a host is heard of what it was given, whatever moved since'
   const FIRST = 'the first word on how a release ended stands'
   const BACK = 'a release goes back only to what its host still holds'
   const DOORS = 'each door runs as its owner, for its own role alone'
-  const applied = { [CLOSED]: true, [WHY]: true, [BUSY]: true, [IN]: true, [PRESENT]: true, [FIRST]: true, [BACK]: true, [DOORS]: true }
+  const applied = { [CLOSED]: true, [WHY]: true, [BUSY]: true, [IN]: true, [GIVEN]: true, [FIRST]: true, [BACK]: true, [DOORS]: true }
   const missing = (...columns: string[]) => ({ ...applied, ...Object.fromEntries(columns.map((column) => [column, false])) })
-  // From the start of a line: the undo in 0054's header holds 0053's body of one of them as well.
+  // From the start of a line: the undo in 0054's header holds 0053's bodies of two of them as well.
   const bodyOf = (name: string, migration: string): string =>
     new RegExp(`^create or replace function public\\.${name}\\([\\s\\S]*?\\n\\$\\$;`, 'm').exec(readMigration(migration))?.[0] ?? ''
   const without = (name: string, text: string, by = ''): string => {
@@ -1467,20 +1471,27 @@ describe('the owner’s check after 0054, a release its host never began (W-321)
     [without('ops_release_refuse', 'for no key update'), [IN]],
     [without('ops_release_refuse', ' and g.ended_at is null'), [IN]],
     [without('ops_release_put_off', 'for no key update'), [IN]],
-    [without('ops_release_refuse', ' and r.generation = v_generation'), [PRESENT]],
-    [without('ops_release_refuse', ' and r.kept_at is not null'), [PRESENT]],
-    [without('ops_release_put_off', ' and r.generation = v_generation'), [PRESENT]],
-    [without('ops_release_put_off', ' and r.kept_at is not null'), [PRESENT]],
+    [without('ops_release_report', 'for no key update'), [IN]],
+    [without('ops_release_report', ' and g.ended_at is null'), [IN]],
+    [without('ops_release_refuse', ' and r.generation >= v_since'), [GIVEN]],
+    [without('ops_release_refuse', ' and r.kept_at is not null'), [GIVEN]],
+    [without('ops_release_report', ' and r.generation >= v_since'), [GIVEN]],
+    [without('ops_release_report', ' and r.kept_at is not null'), [GIVEN]],
+    [without('ops_release_put_off', ' and r.generation = v_generation'), [GIVEN]],
+    [without('ops_release_put_off', ' and r.kept_at is not null'), [GIVEN]],
+    [without('ops_release_report', 'if v_ended is null then', 'if true then'), [FIRST]],
     [without('ops_release_refuse', 'if v_ended is null then', 'if true then'), [FIRST]],
     [without('ops_release_put_off', 'if v_ended is null then', 'if true then'), [FIRST]],
     [without('ops_release_reserve', " and i.outcome = 'accepted'"), [BACK]],
     [without('ops_release_reserve', " and n.refusal = 'no_way_back'"), [BACK]],
     [without('ops_release_reserve', 'v_generation, v_healthy);', 'v_generation, null);'), [BACK]],
-    // 0053 run again over 0054 puts its own body back
+    // 0053 run again over 0054 puts its own bodies back
     [bodyOf('ops_release_reserve', '0053_ops_releases.sql'), [BACK]],
+    [bodyOf('ops_release_report', '0053_ops_releases.sql'), [GIVEN]],
     ['grant update (way_back) on public.ops_releases to uwu_ops', [CLOSED]],
     ['alter function public.ops_release_reserve(uuid, bigint) security invoker', [DOORS]],
     ['alter function public.ops_release_refuse(text, bigint, text) security invoker', [DOORS]],
+    ['alter function public.ops_release_report(text, bigint, text) security invoker', [DOORS]],
     ['alter function public.ops_release_put_off(uuid, bigint) reset search_path', [DOORS]],
     ['alter function public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text) security invoker', [DOORS]],
     ['grant execute on function public.ops_release_refuse(text, bigint, text) to uwu_ops', [DOORS]],

@@ -17,13 +17,14 @@ with releases (rel) as (
    where c.conrelid = (select rel from releases) and c.contype = 'c' and c.convalidated
 ), doors (name, holder, fn, src, as_owner) as (
   select p.proname, d.holder, p.oid, p.prosrc, p.prosecdef and coalesce('search_path=""' = any (p.proconfig), false)
-    from (values ('public.ops_release_refuse(text, bigint, text)', 'service_role'),
+    from (values ('public.ops_release_report(text, bigint, text)', 'service_role'),
+                 ('public.ops_release_refuse(text, bigint, text)', 'service_role'),
                  ('public.ops_release_put_off(uuid, bigint)', 'service_role'),
                  ('public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text)', 'uwu_ops'),
                  ('public.ops_release_reserve(uuid, bigint)', 'uwu_ops')) d (signature, holder)
     join pg_proc p on p.oid = to_regprocedure(d.signature)
 ), ends (name, src) as (
-  select name, src from doors where name in ('ops_release_refuse', 'ops_release_put_off')
+  select name, src from doors where name in ('ops_release_report', 'ops_release_refuse', 'ops_release_put_off')
 ), roles as (
   select r.oid, r.rolname from pg_roles r where r.rolname in ('anon', 'authenticated', 'service_role', 'uwu_ops')
 )
@@ -40,17 +41,19 @@ select
   exists (select 1 from rules where name = 'ops_releases_ended_check' and says ~ '''customer_busy''')
     and exists (select 1 from said where name = 'over_work' and kept and by_itself = 'false')
     as "a release may be put off for work, and none is run over unasked",
-  coalesce((select count(*) = 2 and bool_and(src ~ 'for no key update') from ends), false)
-    and exists (select 1 from ends where name = 'ops_release_refuse' and src ~ 'g\.ended_at is null')
+  coalesce((select count(*) = 3 and bool_and(src ~ 'for no key update'
+          and (name = 'ops_release_put_off' or src ~ 'g\.ended_at is null')) from ends), false)
     as "a host being turned away is waited for, then not heard",
-  coalesce((select count(*) = 2 and bool_and(src ~ 'r\.generation = v_generation' and src ~ 'r\.kept_at is not null') from ends), false)
-    as "only what was kept for the present generation ends so",
-  coalesce((select count(*) = 2 and bool_and(src ~ 'if v_ended is null then') from ends), false)
+  coalesce((select count(*) = 3 and bool_and(src ~ 'r\.kept_at is not null' and case name
+          when 'ops_release_put_off' then src ~ 'r\.generation = v_generation'
+          else src ~ 'g\.generation into v_server, v_since' and src ~ 'r\.generation >= v_since' end) from ends), false)
+    as "a host is heard of what it was given, whatever moved since",
+  coalesce((select count(*) = 3 and bool_and(src ~ 'if v_ended is null then') from ends), false)
     as "the first word on how a release ended stands",
   exists (select 1 from doors where name = 'ops_release_reserve'
       and src ~ 'i\.kind = ''reinstall'' and i\.outcome = ''accepted''' and src ~ 'max\(n\.way_back\)'
       and src ~ 'n\.refusal = ''no_way_back''' and src ~ 'v_generation, v_healthy\)')
     as "a release goes back only to what its host still holds",
-  coalesce((select count(*) = 16 and bool_and(d.as_owner and has_function_privilege(r.oid, d.fn, 'execute') = (r.rolname = d.holder))
+  coalesce((select count(*) = 20 and bool_and(d.as_owner and has_function_privilege(r.oid, d.fn, 'execute') = (r.rolname = d.holder))
       from roles r cross join doors d), false)
     as "each door runs as its owner, for its own role alone";

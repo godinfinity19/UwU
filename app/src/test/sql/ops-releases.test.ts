@@ -111,6 +111,21 @@ const KEEP_OVER_WORK = `select public.ops_release_keep_over_work($1, $2, $3, $4,
 const overWorkOf = async (server: string): Promise<boolean[]> =>
   (await db.query<{ over_work: boolean }>(`select over_work from public.ops_releases where server_id = $1 order by sequence`, [server])).rows.map((row) => row.over_work)
 
+/**
+ * A server under the third of its generations, whose host was let in under the second: one release kept `before` that
+ * host, one of its own (`passed`), and after them a number nothing was signed under.
+ */
+async function passedOn(): Promise<{ server: string; key: string; before: number; passed: number; generation: number }> {
+  const server = await newServer()
+  const before = await issueRelease(db, server)
+  await retire(db, server)
+  const key = await letIn(server)
+  const passed = await issueRelease(db, server)
+  const generation = await retire(db, server)
+  await reserve(server, generation)
+  return { server, key, before, passed, generation }
+}
+
 const endedOf = async (server: string): Promise<(string | null)[]> =>
   (await db.query<{ ended: string | null }>(`select ended from public.ops_releases where server_id = $1 order by sequence`, [server])).rows.map((row) => row.ended)
 
@@ -188,6 +203,16 @@ describe('the release the next one goes back to', () => {
     const tooSoon = await issueRelease(db, server)
     await report(key, applied, 'healthy')
     await refuse(key, tooSoon, 'no_way_back')
+    expect(await wayBack(server)).toBe(applied)
+  })
+
+  it('is the one that ended healthy while its customer asked for the server and thought better of it', async () => {
+    const server = await newServer()
+    const key = await letIn(server)
+    await report(key, await issueRelease(db, server), 'healthy')
+    const applied = await issueRelease(db, server)
+    await retire(db, server)
+    await report(key, applied, 'healthy')
     expect(await wayBack(server)).toBe(applied)
   })
 })
@@ -310,17 +335,14 @@ describe('a host’s report', () => {
     expect(await report(next, sequence, 'healthy')).toEqual({ verdict: 'written', generation: 1 })
   })
 
-  it('is of a release kept for its own server under the present generation, and of no other', async () => {
-    const server = await newServer()
-    const key = await letIn(server)
-    const passed = await issueRelease(db, server)
-    const generation = await retire(db, server)
-    await reserve(server, generation)
-    const unknown = { verdict: 'unknown', generation }
-    expect(await report(key, passed, 'healthy')).toEqual(unknown)
-    expect(await report(key, passed + 1, 'healthy')).toEqual(unknown)
-    expect(await report(key, 99, 'healthy')).toEqual(unknown)
-    expect(await endedOf(server)).toEqual([null, null])
+  it('is of a release kept for its own server since it was let in, whatever the generation is by then, and of no other', async () => {
+    const { server, key, before, passed, generation } = await passedOn()
+    expect(await report(key, passed, 'healthy')).toEqual({ verdict: 'written', generation })
+    expect(await report(key, passed, 'healthy')).toEqual({ verdict: 'written', generation })
+    for (const sequence of [before, passed + 1, 99]) {
+      expect(await report(key, sequence, 'healthy')).toEqual({ verdict: 'unknown', generation })
+    }
+    expect(await endedOf(server)).toEqual([null, 'healthy', null])
   })
 
   it('says one of three words', async () => {
@@ -363,19 +385,23 @@ describe('a release its host will not apply', () => {
     expect(await endedOf(server)).toEqual(['refused', 'stuck'])
   })
 
-  it('is heard from the host that is in, of a release kept for its own server under the present generation', async () => {
+  it('is refused to a host that was turned away, and to a key that was never in', async () => {
     const server = await newServer()
     const key = await letIn(server)
-    const passed = await issueRelease(db, server)
-    const next = await letIn(server)
-    expect(await refuse(key, passed, 'expired')).toEqual({ verdict: 'refused', generation: null })
-    expect(await refuse(newKey(), passed, 'expired')).toEqual({ verdict: 'refused', generation: null })
-    const generation = await retire(db, server)
-    await reserve(server, generation)
-    for (const sequence of [passed, passed + 1, 99]) {
-      expect(await refuse(next, sequence, 'expired')).toEqual({ verdict: 'unknown', generation })
+    const sequence = await issueRelease(db, server)
+    await letIn(server)
+    expect(await refuse(key, sequence, 'expired')).toEqual({ verdict: 'refused', generation: null })
+    expect(await refuse(newKey(), sequence, 'expired')).toEqual({ verdict: 'refused', generation: null })
+    expect(await endedOf(server)).toEqual([null])
+  })
+
+  it('is one kept for its own server since it was let in, whatever the generation is by then, and no other', async () => {
+    const { server, key, before, passed, generation } = await passedOn()
+    expect(await refuse(key, passed, 'no_way_back')).toEqual({ verdict: 'written', generation })
+    for (const sequence of [before, passed + 1, 99]) {
+      expect(await refuse(key, sequence, 'expired')).toEqual({ verdict: 'unknown', generation })
     }
-    expect(await endedOf(server)).toEqual([null, null])
+    expect(await endedOf(server)).toEqual([null, 'refused', null])
   })
 
   it('is refused for a reason of the list and no other, and no other word has one', async () => {
@@ -571,6 +597,15 @@ describe('a server that comes back', () => {
     const server = await newServer()
     await issueRelease(db, server)
     expect(await restored(await comingBack(server))).toBe('moved')
+  })
+
+  it('is told nothing of a release from before its reinstall: its host never had it', async () => {
+    const server = await newServer()
+    const before = await issueRelease(db, server)
+    await comingBack(server)
+    const key = await keyOf(server)
+    expect(await report(key, before, 'healthy')).toMatchObject({ verdict: 'unknown' })
+    expect(await refuse(key, before, 'expired')).toMatchObject({ verdict: 'unknown' })
   })
 
   it('goes back to nothing from before its reinstall, and once its return is over to what was healthy since', async () => {

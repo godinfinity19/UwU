@@ -18,14 +18,18 @@
 --     is over each issue the next generation over a disk nobody touched, and the first release after either had no way
 --     back. It names the last healthy one since that disk was emptied, by a reinstall a provider took;
 --   · `way_back` keeps what it named. A host that refuses a release for that (`no_way_back`) holds less than was heard of
---     it, as after a snapshot was put back, and would refuse every later one the same: what it refused is named no more.
+--     it, as after a snapshot was put back, and would refuse every later one the same: what it refused is named no more;
+--   · a host was heard of the present generation's releases alone. One it was busy with as its customer asked for the
+--     server ends under the next generation, and how was lost: the release after it named an older one to go back to and
+--     was refused for it, and the one after that had none. Both doors a host speaks at (`ops_release_report` was 0053's)
+--     hear it of every release kept since it was let in.
 -- What 0053 asks of a release's end is that there is none yet (it is offered) or that it is `healthy` (it is gone back
 -- to, and a server that comes back stands on it), so one of the new two is none of these, and no other body changes.
 --
--- Expand only: three columns, a check made wider, a check, three functions, and a body replaced. Nothing calls them while
--- `OPS_AGENT_DOOR` is unset and Rust Ops has no release key. It may run again, and a lock that is not free within five
--- seconds ends it with nothing applied. So it is with the undo, which ends the same way while a release is kept as refused
--- or put off: 0053 has no word for either.
+-- Expand only: three columns, a check made wider, a check, three functions, and two bodies replaced. Nothing calls them
+-- while `OPS_AGENT_DOOR` is unset and Rust Ops has no release key. It may run again, and a lock that is not free within
+-- five seconds ends it with nothing applied. So it is with the undo, which ends the same way while a release is kept as
+-- refused or put off: 0053 has no word for either.
 -- Undo:
 --   begin;
 --   set local lock_timeout = '5s';
@@ -39,6 +43,43 @@
 --     'on its host. Written only through ops_release_reserve, ops_release_keep and ops_release_report.';
 --   comment on column public.ops_releases.ended is
 --     'How it ended, as the host that was in then said it. Null until that host says.';
+--   create or replace function public.ops_release_report(p_key text, p_sequence bigint, p_ended text)
+--   returns table (verdict text, generation bigint)
+--   language plpgsql
+--   security definer
+--   set search_path = ''
+--   as $$
+--   declare
+--     v_server      uuid;
+--     v_generation  bigint;
+--     v_ended       text;
+--   begin
+--     if p_ended is null or p_ended not in ('healthy', 'rolled_back', 'stuck') then
+--       raise exception 'a release ends healthy, rolled_back or stuck, not %', coalesce(p_ended, 'null')
+--         using errcode = 'invalid_parameter_value';
+--     end if;
+--     select g.server_id into v_server from public.ops_agents g where g.public_key = p_key;
+--     -- The allocation row first, as every door of the journal: a host being turned away is waited for, then read again.
+--     select a.generation into v_generation
+--       from public.ops_allocations a where a.server_id = v_server for no key update;
+--     if not exists (select 1 from public.ops_agents g where g.public_key = p_key and g.ended_at is null) then
+--       return query select 'refused'::text, null::bigint;
+--       return;
+--     end if;
+--     select r.ended into v_ended
+--       from public.ops_releases r
+--      where r.server_id = v_server and r.sequence = p_sequence and r.generation = v_generation and r.kept_at is not null;
+--     if not found then
+--       return query select 'unknown'::text, v_generation;
+--       return;
+--     end if;
+--     if v_ended is null then
+--       update public.ops_releases r set ended = p_ended, reported_at = clock_timestamp()
+--        where r.server_id = v_server and r.sequence = p_sequence;
+--     end if;
+--     return query select case when coalesce(v_ended, p_ended) = p_ended then 'written' else 'settled' end, v_generation;
+--   end
+--   $$;
 --   create or replace function public.ops_release_reserve(p_server uuid, p_generation bigint)
 --   returns table (verdict text, sequence bigint, healthy bigint)
 --   language plpgsql
@@ -118,6 +159,48 @@ comment on column public.ops_releases.refusal is
 
 -- ── the host says it ─────────────────────────────────────────────────────────────
 
+-- 0053's door and its answers, for every release kept since the host that speaks was let in: a freeze, a handover called
+-- off and a resume each issue the next generation over a host that may be busy with a release of the one before. None is
+-- offered again for it: what is offered is the present generation's.
+create or replace function public.ops_release_report(p_key text, p_sequence bigint, p_ended text)
+returns table (verdict text, generation bigint)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_server      uuid;
+  v_since       bigint;
+  v_generation  bigint;
+  v_ended       text;
+begin
+  if p_ended is null or p_ended not in ('healthy', 'rolled_back', 'stuck') then
+    raise exception 'a release ends healthy, rolled_back or stuck, not %', coalesce(p_ended, 'null')
+      using errcode = 'invalid_parameter_value';
+  end if;
+  select g.server_id, g.generation into v_server, v_since from public.ops_agents g where g.public_key = p_key;
+  -- The allocation row first, as every door of the journal: a host being turned away is waited for, then read again.
+  select a.generation into v_generation
+    from public.ops_allocations a where a.server_id = v_server for no key update;
+  if not exists (select 1 from public.ops_agents g where g.public_key = p_key and g.ended_at is null) then
+    return query select 'refused'::text, null::bigint;
+    return;
+  end if;
+  select r.ended into v_ended
+    from public.ops_releases r
+   where r.server_id = v_server and r.sequence = p_sequence and r.generation >= v_since and r.kept_at is not null;
+  if not found then
+    return query select 'unknown'::text, v_generation;
+    return;
+  end if;
+  if v_ended is null then
+    update public.ops_releases r set ended = p_ended, reported_at = clock_timestamp()
+     where r.server_id = v_server and r.sequence = p_sequence;
+  end if;
+  return query select case when coalesce(v_ended, p_ended) = p_ended then 'written' else 'settled' end, v_generation;
+end
+$$;
+
 -- A release the host that is in will not apply, and why. The verdicts are `ops_release_report`'s: `written` (now, or
 -- already and the same), `settled` (another word stands), `unknown`, or `refused` for a host that is not in. A reason
 -- that is not of the list is the table's to turn away.
@@ -129,11 +212,12 @@ set search_path = ''
 as $$
 declare
   v_server      uuid;
+  v_since       bigint;
   v_generation  bigint;
   v_ended       text;
   v_refusal     text;
 begin
-  select g.server_id into v_server from public.ops_agents g where g.public_key = p_key;
+  select g.server_id, g.generation into v_server, v_since from public.ops_agents g where g.public_key = p_key;
   -- The allocation row first, as every door of the journal: a host being turned away is waited for, then read again.
   select a.generation into v_generation
     from public.ops_allocations a where a.server_id = v_server for no key update;
@@ -143,7 +227,7 @@ begin
   end if;
   select r.ended, r.refusal into v_ended, v_refusal
     from public.ops_releases r
-   where r.server_id = v_server and r.sequence = p_sequence and r.generation = v_generation and r.kept_at is not null;
+   where r.server_id = v_server and r.sequence = p_sequence and r.generation >= v_since and r.kept_at is not null;
   if not found then
     return query select 'unknown'::text, v_generation;
     return;
@@ -158,9 +242,14 @@ begin
 end
 $$;
 
-revoke execute on function public.ops_release_refuse(text, bigint, text)
+revoke execute on function
+  public.ops_release_report(text, bigint, text),
+  public.ops_release_refuse(text, bigint, text)
 from public, anon, authenticated, service_role, uwu_ops;
-grant execute on function public.ops_release_refuse(text, bigint, text) to service_role;
+grant execute on function
+  public.ops_release_report(text, bigint, text),
+  public.ops_release_refuse(text, bigint, text)
+to service_role;
 
 -- ── the product puts it off ──────────────────────────────────────────────────────
 

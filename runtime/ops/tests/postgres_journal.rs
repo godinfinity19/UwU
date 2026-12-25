@@ -372,13 +372,15 @@ fn said(admin: &Admin, server: &AllocationId, seen: u64, fact: Fact) -> Result<S
 authorities_contract!(postgres_servers());
 
 impl ReleasesBench for PgServers {
-    /// The server's host is let in when none is yet, and says it through the product's door, as the product puts one off
-    /// through its own, all as the tables' owner.
+    /// The server's host is let in when none is yet, whatever the generation is by then, and says it through the product's
+    /// door, as the product puts one off through its own, all as the tables' owner.
     fn release_ends(&mut self, allocation: &AllocationId, sequence: u64, ended: ReleaseEnded) {
-        let is_in = self
-            .admin
-            .text("select public.ops_host_seen($1::text::uuid)", &[&allocation.0]);
-        if is_in != "let_in" {
+        let is_in = self.admin.text(
+            "select exists(select 1 from public.ops_agents
+              where server_id = $1::text::uuid and ended_at is null and enrolled_at is not null)::text",
+            &[&allocation.0],
+        );
+        if is_in != "true" {
             assert_eq!(self.host_asks(allocation), HostSeen::LetIn, "{allocation:?}");
         }
         let sequence = i64::try_from(sequence).unwrap_or(i64::MAX);
