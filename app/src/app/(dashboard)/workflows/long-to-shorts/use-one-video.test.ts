@@ -53,7 +53,7 @@ vi.mock('react', async (original) => ({
   },
 }));
 vi.mock('../clips-source', () => ({ useClipsSource: () => host.source }));
-vi.mock('../upload/upload-provider', () => ({ useUploads: () => host.uploads }));
+vi.mock('@/components/uploads/upload-provider', () => ({ useUploads: () => host.uploads }));
 vi.mock('@/lib/workspace/provider', () => ({ useWorkspace: () => ({ view: { data: { installs: host.installs } }, retry: host.retry }) }));
 vi.mock('./customise-model', async (original) => ({
   ...(await original<typeof Choices>()),

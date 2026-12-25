@@ -3,7 +3,7 @@
 import { VIMEO_PRIVACY, type VimeoPrivacy } from '@/lib/publishing/options/limits';
 
 import type { AccountRead } from './account-reads';
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 
 /**
  * ── A Vimeo account's plan, read when the window opens (ADR-136) ─────────────

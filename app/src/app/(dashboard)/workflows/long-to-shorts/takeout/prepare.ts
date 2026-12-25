@@ -7,7 +7,7 @@ import { readArchives, type ArchiveVideo } from '@/lib/takeout/read-archives';
 import type { ChannelVideo, WalkAnswer, WalkCursor } from '@/lib/templates/content-repost/find';
 import type { WorkflowRun } from '@/lib/workspace/types';
 
-import { mayNeedFile } from '../../clips-model';
+import { mayNeedFile } from '@/lib/runs/status';
 import { readDurationMs } from '../file-length';
 
 /**

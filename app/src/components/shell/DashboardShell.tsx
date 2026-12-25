@@ -16,7 +16,7 @@ import { MobileNav } from '@/components/shell/MobileNav';
 import { Overlays } from '@/components/shell/Overlays';
 import { Sidebar } from '@/components/shell/Sidebar';
 import { Topbar } from '@/components/shell/Topbar';
-import { UploadProvider, type UploadsInitial } from '@/app/(dashboard)/workflows/upload/upload-provider';
+import { UploadProvider, type UploadsInitial } from '@/components/uploads/upload-provider';
 
 /**
  * The dashboard shell — the client half of the layout.

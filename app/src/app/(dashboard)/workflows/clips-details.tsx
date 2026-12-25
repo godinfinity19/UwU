@@ -16,12 +16,13 @@ import { Modal } from '@/components/ui/Modal';
 import { Segmented } from '@/components/ui/Segmented';
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 
-import { newerProgress, plainWords, runSteps, shownStatus, statusKey, waitsForFile } from './clips-model';
+import { newerProgress, plainWords, runSteps, shownStatus } from './clips-model';
+import { statusKey, waitsForFile } from '@/lib/runs/status';
 import { ClipsDropped, ClipsSteps, RunOutcome } from './clips-run';
 import { ClipsTarget } from './clips-set-up';
 import { RunOrigin, RunState } from './run-origin';
-import { useUploads } from './upload/upload-provider';
-import { useFileNeeded } from './upload/use-file-needed';
+import { useUploads } from '@/components/uploads/upload-provider';
+import { useFileNeeded } from '@/components/uploads/use-file-needed';
 import { useClipsRun } from './use-clips-run';
 
 /**

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ok } from '@/lib/action-result';
 
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 import { carrySends } from './send-in-browser';
 import type { Sending } from './send-progress';
 

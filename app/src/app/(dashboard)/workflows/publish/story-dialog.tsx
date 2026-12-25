@@ -19,7 +19,7 @@ import { useClipsSource } from '../clips-source';
 
 import { ClipPreview, type PreviewOverlay } from './clip-preview';
 import { Destinations, firstView, tabIdOf, viewsOf, type View } from './destinations';
-import type { DraftAccount, WhenDraft } from './draft';
+import type { DraftAccount, WhenDraft } from '@/lib/publishing/draft';
 import { Swap } from './motion';
 import { PreviewColumn } from './preview-column';
 import { carrySends } from './send-in-browser';

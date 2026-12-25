@@ -17,7 +17,8 @@ import { TagChip } from '@/components/ui/TagChip';
 
 import { Advanced } from './advanced';
 import { PictureSlot } from './cover';
-import { AB_DURATIONS, facebookCount } from './draft';
+import { AB_DURATIONS } from './draft';
+import { facebookCount } from '@/lib/publishing/draft';
 import { CountedField, FieldGroup, FieldNotes, SelectField, SwitchField, TagsField } from './fields';
 import { Rise } from './motion';
 

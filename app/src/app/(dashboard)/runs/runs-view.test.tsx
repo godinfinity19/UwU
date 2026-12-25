@@ -14,7 +14,7 @@ vi.mock('@/lib/workspace/provider', () => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined }), usePathname: () => '/' }));
 vi.mock('@/app/(dashboard)/engines/use-workflow-viewer', () => ({ useWorkflowViewer: () => ({ open: () => undefined, viewer: null }) }));
-vi.mock('@/app/(dashboard)/workflows/upload/upload-provider', () => ({ useUploads: () => ({ uploadOf: () => undefined }) }));
+vi.mock('@/components/uploads/upload-provider', () => ({ useUploads: () => ({ uploadOf: () => undefined }) }));
 vi.mock('@/app/(dashboard)/workflows/use-followed-runs', () => ({ useFollowedRuns: () => new Map() }));
 vi.mock('@/components/ui/DegradedNotice', () => ({ DegradedNotice: () => null }));
 

@@ -1,4 +1,4 @@
-import type { UploadStop, WayAnswer } from '../source-upload';
+import type { UploadStop, WayAnswer } from './source-upload';
 
 /**
  * ── What this tab is sending, or sent (ADR-173) ──────────────────────────────

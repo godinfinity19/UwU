@@ -52,7 +52,7 @@ its access rather than one feature.
 | `app/src/lib/templates/content-repost/doors.ts`, `app/src/lib/templates/content-repost/door-trials.ts`, `app/src/lib/templates/content-repost/open-doors.tsx` | The ways and who may try one |
 | `app/src/lib/templates/content-repost/sources.ts`, `app/src/lib/templates/content-repost/source-door.ts`, `app/src/lib/templates/content-repost/source-file.ts` | Where a video may come from, and the file's passage to the engine |
 | `app/src/lib/templates/content-repost/find.ts`, `app/src/lib/templates/content-repost/ownership.ts`, `app/src/lib/templates/content-repost/sample.ts` | The search, the ownership record, the ready sample |
-| `app/src/app/(dashboard)/workflows/upload`, `app/src/app/(dashboard)/workflows/source-upload.ts` | The upload, held by the dashboard's frame so it outlives a page |
+| `app/src/lib/uploads`, `app/src/components/uploads` | The upload, held by the dashboard's frame so it outlives a page |
 | `app/src/app/(dashboard)/workflows/find-actions.ts`, `app/src/app/(dashboard)/workflows/takeout-actions.ts`, `app/src/app/(dashboard)/workflows/google-actions.ts` | What the page asks the server |
 | `app/src/app/(dashboard)/workflows/long-to-shorts/takeout`, `app/src/app/(dashboard)/workflows/long-to-shorts/source-field.tsx` | The field and the ways inside it |
 | `app/src/app/api/channel-videos`, `app/src/app/api/google-way`, `app/src/app/api/clips/[run]/source` | Lists, the export's progress, the file's bytes |

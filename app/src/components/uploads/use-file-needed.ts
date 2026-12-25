@@ -6,10 +6,10 @@ import { can } from '@/lib/org/types';
 import { useRole } from '@/lib/org/role-context';
 import type { WorkflowRun } from '@/lib/workspace/types';
 
-import { mayNeedFile } from '../clips-model';
-import { neededFrom } from './upload-model';
+import { mayNeedFile } from '@/lib/runs/status';
+import { neededFrom } from '@/lib/uploads/upload-model';
 import { useAskedFiles, useUploads, type AskedFile } from './upload-provider';
-import { wayTo } from './way';
+import { wayTo } from '@/lib/uploads/way';
 
 export type FileNeeded = {
   readonly state: 'no' | 'asking' | 'yes' | 'unreachable';

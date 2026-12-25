@@ -9,7 +9,7 @@ import { Pills } from '@/components/ui/Pills';
 import type { AccountRead } from './account-reads';
 import { Advanced } from './advanced';
 import { Agreement, AgreementLink } from './agreement';
-import { youtubeCounts } from './draft';
+import { youtubeCounts } from '@/lib/publishing/draft';
 import { CountedField, FieldGroup, FieldNotes, SelectField, SwitchField, TagsField } from './fields';
 import { Rise } from './motion';
 import { YouTubeLanguages, type LanguagesRead, type TranslationWriter } from './youtube-languages';

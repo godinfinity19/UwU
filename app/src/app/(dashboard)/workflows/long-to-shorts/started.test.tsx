@@ -19,8 +19,8 @@ import { RunsView } from '@/app/(dashboard)/runs/runs-view';
 
 import { UNREAD } from '../clips-model';
 import { RunOutcome } from '../clips-run';
-import type { Upload } from '../upload/upload-model';
-import { UploadProvider, useUploads, type Uploads, type UploadsInitial } from '../upload/upload-provider';
+import type { Upload } from '@/lib/uploads/upload-model';
+import { UploadProvider, useUploads, type Uploads, type UploadsInitial } from '@/components/uploads/upload-provider';
 import { History } from './history';
 import { LongToShortsView } from './long-to-shorts-view';
 import { Started } from './started';

@@ -13,7 +13,7 @@ import { STORY_GAP } from '@/lib/templates/content-repost/stories';
 import { Button } from '@/components/ui/Button';
 import { Segmented } from '@/components/ui/Segmented';
 
-import { fromLocalInput, toLocalInput } from '../publish/draft';
+import { fromLocalInput, toLocalInput } from '@/lib/publishing/draft';
 import { GapField } from '../publish/gap-field';
 import { ScheduleWheel } from '../publish/schedule-wheel';
 import { gapMinutesOf, type GapDraft } from '../publish/story-model';

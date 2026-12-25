@@ -6,7 +6,7 @@ import type { VideoChoices, WalkCursor } from '@/lib/templates/content-repost/fi
 import { useWorkspace } from '@/lib/workspace/provider';
 
 import { useClipsSource } from '../../clips-source';
-import { useUploads } from '../../upload/upload-provider';
+import { useUploads } from '@/components/uploads/upload-provider';
 import { prepare, type Prepared, waitingRunAmong, type PrepareStep, type Row } from './prepare';
 import { alone, insisted, pull, type Pause, type PullStep, type PullVideo } from './pull';
 

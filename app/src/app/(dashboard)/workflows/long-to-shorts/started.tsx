@@ -19,10 +19,11 @@ import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 
 import { videoName } from '../clips-details';
-import { clipsInstallIds, clipsLibrary, newerProgress, shownStatus, statusKey, waitsForFile } from '../clips-model';
-import { sentShare, type Upload } from '../upload/upload-model';
-import { useUploads } from '../upload/upload-provider';
-import { useFileNeeded, type FileNeeded } from '../upload/use-file-needed';
+import { clipsInstallIds, clipsLibrary, newerProgress, shownStatus } from '../clips-model';
+import { statusKey, waitsForFile } from '@/lib/runs/status';
+import { sentShare, type Upload } from '@/lib/uploads/upload-model';
+import { useUploads } from '@/components/uploads/upload-provider';
+import { useFileNeeded, type FileNeeded } from '@/components/uploads/use-file-needed';
 import { useFollowedRuns } from '../use-followed-runs';
 import { queueAhead } from './setup-model';
 

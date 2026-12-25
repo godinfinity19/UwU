@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 
 /**
  * ── What every publish window does while it is open (ADR-122) ────────────────

@@ -5,7 +5,7 @@ import { usePrefs, useT } from '@/lib/prefs';
 import { Icon } from '@/components/ui/Icon';
 import { PlatformLogo, platformNameOf } from '@/components/ui/PlatformLogo';
 
-import type { DraftAccount, WhenDraft } from './draft';
+import type { DraftAccount, WhenDraft } from '@/lib/publishing/draft';
 import { GapField } from './gap-field';
 import { Rise } from './motion';
 import { Fact, Standing } from './review';

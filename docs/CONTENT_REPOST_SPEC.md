@@ -34,7 +34,7 @@
 | neither | refused |
 
 - **Customise** (`customise-window.tsx`): one window, processing above publishing, each change kept as it is made, one "Done". **Process video** waits until the field holds a video; the server checks ownership and the match again (`startFromVideo`) before the engine is asked.
-- **The last screen** (`last-screen.tsx`, `started.tsx`) says one true thing at a time: sending, stopped (with its reason and "Go on"), the file still needed, asking, unreachable, or going. The upload is held by the dashboard shell (`workflows/upload/`): it goes on between pages and stops if the tab closes or the workspace changes.
+- **The last screen** (`last-screen.tsx`, `started.tsx`) says one true thing at a time: sending, stopped (with its reason and "Go on"), the file still needed, asking, unreachable, or going. The upload is held by the dashboard shell (`components/uploads/`, its rules in `lib/uploads/`): it goes on between pages and stops if the tab closes or the workspace changes.
 - **The sample.** `workflow_installs.config.sample` (`videoId`, `accountId`, `fileName`, `fileSizeBytes`, `durationMs`) names a video whose file the operator put at `ready/<video id>/file` on the service's volume (0.16.0); the field offers it with no upload (`OWNER_TASKS` د-٦٤).
 
 ## 2. The parts
@@ -218,7 +218,7 @@ Each is one slice through every layer, test first. `[x]` is done.
 | The field: its states, the search and the sentences | `long-to-shorts/source-field-model.test.ts`, `source-field.test.tsx` |
 | Which video a file is | `app/src/lib/youtube/match.test.ts`, `app/src/lib/automation/find-video.test.ts`, `workflows/find-actions.test.ts` |
 | The sample, on the page and on the server | `workflows/sample-actions.test.ts`, `addons/media/tests/test_intake.py` |
-| The last screen and the upload | `long-to-shorts/started.test.tsx`, `workflows/upload/upload-model.test.ts` |
+| The last screen and the upload | `long-to-shorts/started.test.tsx`, `lib/uploads/upload-model.test.ts` |
 | Sources, processing choices and platforms: built or soon | each registry's own test, held to the tree |
 | Starting with choices, and the request kept with its run | `clips-actions.test.ts` (the fake Supabase), `src/test/sql` (0021) |
 | A video's picture, handed on by the control plane | `app/src/lib/templates/content-repost/video-picture.test.ts` |

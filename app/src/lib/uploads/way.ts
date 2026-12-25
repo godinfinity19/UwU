@@ -1,4 +1,4 @@
-import type { Held, SourceWay, WayAnswer } from '../source-upload';
+import type { Held, SourceWay, WayAnswer } from './source-upload';
 
 /**
  * The way from a page to a run's file (`/api/clips/[run]/source`), as `source-upload.ts` takes it: what the route said

@@ -33,7 +33,6 @@ import { momentOf, pictureFor, resolveCover, type CoverPlatform, type Covers } f
 import { useObjectUrl } from './object-url';
 import { Destinations, firstView, tabIdOf, viewsOf, type View } from './destinations';
 import {
-  buildRequest,
   defaultFacebook,
   defaultInstagram,
   defaultPinterest,
@@ -43,10 +42,13 @@ import {
   defaultX,
   defaultYouTube,
   finishedInApp,
+} from './draft';
+import {
+  buildRequest,
   tiktokProblem,
   type DraftAccount,
   type WhenDraft,
-} from './draft';
+} from '@/lib/publishing/draft';
 import { FacebookAdvanced, FacebookWords } from './facebook-panel';
 import { InstagramAdvanced, InstagramWords } from './instagram-panel';
 import { Swap } from './motion';

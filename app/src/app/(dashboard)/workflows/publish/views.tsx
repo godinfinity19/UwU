@@ -8,7 +8,7 @@ import { PlatformLogo, platformInkOf, platformNameOf } from '@/components/ui/Pla
 import { PlatformSoonBadge } from '@/components/ui/SoonBadge';
 import { Switch } from '@/components/ui/Switch';
 
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 import { FieldChips } from './fields';
 
 /**

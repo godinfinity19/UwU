@@ -6,7 +6,7 @@ import type { PublicationStatus, PublishingPlatform } from '@/types/db';
 import { CLIP_UPLOADS_AT_ONCE } from '@/lib/net/lanes';
 import { isFromEarlierBuild } from '@/lib/stale-build';
 
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 import { isMoving } from './publication-words';
 
 /**

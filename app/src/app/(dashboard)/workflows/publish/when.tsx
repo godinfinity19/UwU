@@ -6,7 +6,7 @@ import { useSteadyId } from '@/lib/steady-id';
 import { Icon } from '@/components/ui/Icon';
 
 import { ChoiceCards } from './choice-cards';
-import { fromLocalInput, toLocalInput, whenOf, type WhenDraft } from './draft';
+import { fromLocalInput, toLocalInput, whenOf, type WhenDraft } from '@/lib/publishing/draft';
 import { ScheduleWheel } from './schedule-wheel';
 
 /**
