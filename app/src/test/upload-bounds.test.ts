@@ -7,8 +7,6 @@ import { describe, expect, it } from 'vitest'
 import { EDGE_ASK_MAX_BYTES } from '@/lib/edge/contract'
 import { BODY_MAX_BYTES } from '@/lib/engine-model/gateway'
 
-import nextConfig from '../../next.config.mjs'
-
 /**
  * On our own server Next keeps a copy of every request body its middleware matches, and cuts that copy
  * at this many bytes with only a line in its log: the route is then handed the first part as if it were
@@ -20,6 +18,8 @@ const APP = fileURLToPath(new URL('../..', import.meta.url))
 const SOURCE = join(APP, 'src')
 
 const read = (path: string): string => readFileSync(path, 'utf8')
+// read as text: the config has no types, and loading it runs what a build runs
+const NEXT_CONFIG = read(join(APP, 'next.config.mjs'))
 
 const sources = readdirSync(SOURCE, { recursive: true, encoding: 'utf8' })
   .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && !name.startsWith('test/'))
@@ -75,7 +75,7 @@ describe('every upload bound', () => {
     const streams = read(join(APP, 'node_modules/next/dist/server/body-streams.js'))
     const written = /DEFAULT_BODY_CLONE_SIZE_LIMIT = ([\d *]+)/.exec(streams)?.[1]
     expect(productOf(written ?? '0')).toBe(NEXT_BODY_LIMIT_BYTES)
-    expect(nextConfig.experimental).not.toHaveProperty('middlewareClientMaxBodySize')
+    expect(NEXT_CONFIG).not.toContain('middlewareClientMaxBodySize')
 
     const bounds = sources.flatMap(boundsIn)
     expect(bounds.map(([what]) => what)).toContain('src/app/api/clips/[run]/source/route.ts STRETCH_MAX_BYTES')
@@ -93,7 +93,8 @@ describe('every upload bound', () => {
   })
 
   it('holds for a server action, whose bound Next is told', () => {
-    const [, megabytes] = /^(\d+)mb$/.exec(nextConfig.experimental.serverActions.bodySizeLimit) ?? []
+    const megabytes = /bodySizeLimit: '(\d+)mb'/.exec(NEXT_CONFIG)?.[1]
+    expect(Number(megabytes) * 1024 * 1024).toBeGreaterThan(0)
     expect(Number(megabytes) * 1024 * 1024).toBeLessThan(NEXT_BODY_LIMIT_BYTES)
   })
 })
