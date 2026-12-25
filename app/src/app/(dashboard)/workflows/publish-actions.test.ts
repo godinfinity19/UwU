@@ -601,6 +601,13 @@ describe('publishClip, for a clip whose last step was sent before its account wa
     expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
   });
 
+  it('claims and sends nothing while Meta still has the container in hand, since it may go up yet', async () => {
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'IN_PROGRESS', detail: null } });
+    expect(await again()).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'failed', key: 'pub.err.notAsked' }] } });
+    expect(rowsOf('publications')).toEqual([expect.objectContaining({ status: 'failed', error: 'pub.err.unlinked', container_id: '9001' })]);
+    expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
+  });
+
   it('sends nothing when the row of an earlier send cannot be read', async () => {
     state.db.failures['publications:select'] = { code: 'XX000', message: 'down' };
     const res = await again();
