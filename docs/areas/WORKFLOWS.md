@@ -85,7 +85,8 @@ owns inside them is in the neighbour's table, and the longer path wins.
 
 - `cd app && npx vitest run src/lib/templates src/lib/runs src/lib/automation "src/app/(dashboard)/workflows"`
 - A change to the n8n file: `addons/media/tests/contract/run.sh`, on a throwaway n8n, by hand.
-- A change under `addons/media`: `npm run media:test`, and the app's tests too, since two suites read its sources.
+- A change under `addons/media`: `npm run media:test`, and the app's tests too, since two suites read its sources. A
+  change to its `compose.yaml`: `npm run runtime:test` too ([Customer servers](CUSTOMER-SERVERS.md)).
 - A page: the interface gate (`docs/DESIGN.md`, "How a change is judged").
 
 **Skills:** `uwu-product-runtime`; for the n8n file `n8n-workflow-patterns`, `n8n-validation-expert`,

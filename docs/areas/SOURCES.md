@@ -63,7 +63,8 @@ On the server the file is taken in by `addons/media/uwu_media/intake.py`, or fet
 ## Built, open to nobody yet
 
 Google Takeout (`PRD-72`) and Google's export for the 29 countries (`PRD-69`). Each row says what comes before a
-workspace is let in. The automatic way and a folder in the cloud are "Soon" in `doors.ts`.
+workspace is let in. In `doors.ts` only the upload is built: the automatic way (which the export serves), Takeout and a
+folder in the cloud are "Soon".
 
 ## What it touches
 

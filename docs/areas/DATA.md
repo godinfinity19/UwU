@@ -9,8 +9,9 @@ Every area: [the map](../PRODUCT.md#the-areas).
 
 Every customer shares one database, and a customer's keys are in it. This area makes sure one organization never sees
 another's row, that a secret cannot be read from outside the server, and that an account which leaves takes its data
-with it. It has its own document because every other area stores something, and a table made carelessly is a public API:
-anyone holding the public key can ask the data API directly.
+with it. It has its own document because every other area stores something, and a table made carelessly is one a client
+role can read or write through the data API. On our server a door key stands in front of that API (ADR-229); a table's
+grants are written as if it did not.
 
 `docs/SECURITY.md` says what we protect and why. This file says how a table, a secret and a sign-in are made.
 
@@ -36,6 +37,8 @@ anyone holding the public key can ask the data API directly.
   `app/src/test/sql/default-privileges.test.ts` and `erase-account.test.ts`.
 - **A migration only adds** while the release before it still runs, and it is applied before the deploy that reads it
   (ADR-102, ADR-228). It is proven on a real Postgres first and carries its check, `supabase/checks/after-<number>.sql`.
+- **A migration gives up on a busy lock after 5 seconds and is undone whole by the statements in its header.**
+  `app/src/test/sql/migrations.test.ts` holds it from `0055` on. How one is run on the server: `supabase/README.md`.
 - **Deleting rows, a column or a table waits for the owner's own press:** `CLAUDE.md` §14.
 
 **People**
@@ -63,7 +66,7 @@ anyone holding the public key can ask the data API directly.
 | `app/src/app/(dashboard)/team`, `app/src/app/(dashboard)/settings`, `app/src/app/(dashboard)/account` | The pages about people |
 | `app/src/types` | The rows as the code knows them |
 | `supabase` | The migrations and their checks |
-| `infra/database` | The database's own services, its sign-in mail, its copies, the move and its rehearsal |
+| `infra/database` | The database's own services, its sign-in mail, its copies, and what is left of the move |
 
 ## Built, not running yet
 
@@ -84,5 +87,6 @@ permissions stay out of it.
 - An action: `app/src/test/fake-supabase.ts` records its queries. Seed a second organization beside the first, then
   break each guard once and see its test turn red.
 - Sign-in and people: `npx vitest run src/lib/org src/lib/auth src/lib/supabase src/lib/database src/lib/crypto`
+- The database's services and their copies: `npm run stack:test`
 
 **Skills:** `uwu-data-jobs`, `supabase-postgres-best-practices`, `postgresql-table-design`, `secrets-management`.

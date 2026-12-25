@@ -29,7 +29,9 @@ product sees one kind of publication.
 - **The official API or nothing** (ADR-135). A fact about a platform is read on that platform's own page, with the day
   it was read beside it (`ME-186`).
 - **Once for each clip and account.** A request whose answer never came is asked about before it is repeated: when
-  `saidNo` is false the row stays `processing` (ADR-140, `CL-244`).
+  `saidNo` is false the row stays `processing` (ADR-140, `CL-244`). A failed one is taken again by the one call that
+  moved its row, and where an unlinked account left one unanswered, Instagram is asked first.
+- **Connecting a Page again removes no record.** An Instagram account its Page no longer links is kept and left unused.
 - **A clip is a stream, one upload at a time.** No request carries more of it than `REQUEST_BYTES_MAX`; a larger clip
   goes in stretches, or to Meta as a short-lived address (ADR-170, ADR-171, ADR-172).
 - **A send goes through `publishFrom`,** which holds the server's lease around it (ADR-199).

@@ -28,6 +28,8 @@ Cloudflare Worker and a server of ours, and code that is right in one can be wro
   value to `REMASTER-PLAN/HANDOFF.md`.
 - **Our server lets in only what the Worker signed** for that one method and address. In the other direction it may make
   a few bounded asks of the Worker, listed in `app/src/lib/edge/contract.ts`, and nothing else.
+- **Our server's front bounds what it holds.** Pages and large bodies come in a few at a time, and a large body says
+  its length or is refused (`app/origin/way-in.ts`).
 - **What must survive our server stopping stays on the Worker:** the public pages, the live rooms, the minute.
 - **A process keeps nothing another one needs.** Memory belongs to one isolate, so a count that must hold everywhere is
   kept in a room or in the database (ADR-205).
