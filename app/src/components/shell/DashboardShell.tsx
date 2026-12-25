@@ -34,6 +34,7 @@ export function DashboardShell({
   dropped,
   incomplete,
   loadedAt,
+  isShedding,
   userName,
   email,
   handle,
@@ -51,6 +52,8 @@ export function DashboardShell({
   /** some of the workspace could not be read; the server logged which part and why */
   incomplete: boolean;
   loadedAt: string;
+  /** passed on to the live updates: the server sheds load */
+  isShedding?: boolean;
   userName: string;
   email: string;
   handle: string | null;
@@ -77,7 +80,7 @@ export function DashboardShell({
           {/* one curve for every animation in the tree, set once */}
           <MotionConfig transition={{ ease: EASE, duration: 0.24 }} reducedMotion="user">
             <ScrollProgress />
-            {live ? <LiveUpdates orgId={activeOrg.id} loadedAt={loadedAt} /> : null}
+            {live ? <LiveUpdates orgId={activeOrg.id} loadedAt={loadedAt} isShedding={isShedding} /> : null}
 
             <a
               href="#main"
