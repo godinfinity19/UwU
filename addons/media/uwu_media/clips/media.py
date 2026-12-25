@@ -83,18 +83,28 @@ def _first_picture(media: Path, log: Path | None) -> float:
     return found
 
 
+def _on_its_side(video: dict) -> bool:
+    """Whether the picture is shown a quarter turn from how it is stored, either way round, as a phone held upright
+    stores it. ffmpeg turns it as it decodes, so every crop is planned on the sides as shown."""
+    turn = next((note['rotation'] for note in video.get('side_data_list', []) if 'rotation' in note), 0)
+    return round(float(turn)) % 180 == 90
+
+
 def probe(media: Path, *, log: Path | None = None) -> dict:
-    """Duration, the first video stream's size and frame rate, its HDR transfer (None for SDR), where the file's
+    """Duration, the first video stream's size as it is shown and its frame rate, its HDR transfer (None for SDR), where the file's
     clock starts and where its picture does."""
     out = run(['ffprobe', '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', str(media)], log=log).stdout
     data = json.loads(out)
     video = next((s for s in data.get('streams', []) if s.get('codec_type') == 'video'), None)
     if video is None:
         raise Failed('no-picture')
+    width, height = int(video['width']), int(video['height'])
+    if _on_its_side(video):
+        width, height = height, width
     return {
         'duration': float(data['format']['duration']),
-        'width': int(video['width']),
-        'height': int(video['height']),
+        'width': width,
+        'height': height,
         'fps': _rate(video),
         'video_codec': video.get('codec_name', ''),
         'hdr': video.get('color_transfer') if video.get('color_transfer') in HDR_TRANSFERS else None,
