@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { readCappedBytes } from '@/lib/net/capped-body';
+import { isTypeTooLong } from '@/lib/net/content-type';
 
 /**
  * ── The form of an ask, taken apart only when it can be one ─────────────────
@@ -47,6 +48,7 @@ function isFewParts(body: Uint8Array, delimiter: string): boolean {
 /** The form a request carries, or null for a body that is none, or more than any ask is made of. */
 export async function readForm(request: Request, maxBytes: number): Promise<FormData | null> {
   const type = request.headers.get('content-type') ?? '';
+  if (isTypeTooLong(type)) return null;
   const delimiter = delimiterOf(type);
   if (!delimiter && !PLAIN.test(type)) return null;
   const body = await readCappedBytes(request, delimiter ? maxBytes : PLAIN_MAX_BYTES);

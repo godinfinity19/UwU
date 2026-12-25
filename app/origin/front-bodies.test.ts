@@ -258,6 +258,22 @@ describe('a body no door of the app would take', () => {
   })
 })
 
+describe('a body whose type is longer than any we take', () => {
+  /** Next looks through a form posted at any page for these words, and through all of it for each of them. */
+  const LONG = { 'content-type': `multipart/form-data; boundary=${'-'.repeat(2_000)}` }
+
+  it.each([
+    ['small, which nothing else would hold back', 'x'],
+    ['large', Buffer.alloc(100_000)],
+  ])('is refused before the app hears of it: one that is %s', async (_, body) => {
+    const { url, seen, told } = await serveHeld()
+    const answer = await ask(url, '/login', { method: 'POST', body, headers: LONG })
+    const said = [answer.status, markOf(answer), answer.headers.get('connection')]
+    expect([said, seen.length]).toEqual([[400, ORIGIN_MARK.app, 'close'], 0])
+    expect(told).toEqual(['a request was refused: its type is longer than any we take'])
+  })
+})
+
 describe('a body that comes slowly', () => {
   const ELSEWHERE = ['198.51.100.1', '198.51.100.2', '198.51.100.3', '198.51.100.4']
   const SLOW_WRITE = { target: ACTION.target, length: 100_000 }

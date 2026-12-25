@@ -81,7 +81,9 @@ that refuses everybody. `install.sh` takes no release while the machine says its
   seven stretches of files at a time, three of one session, and twenty sounds of long videos, each until its engine has it
   or it is heard. What came whole waits up to three minutes for that; the rest are told as above, and an upload that is
   told so goes on by itself. A body that does not say how long it is (411), or is longer than its door in the app takes
-  (413: a sound 4.5 MiB, a stretch 8, any other 2), is refused before any of it comes, and `docker logs` says so.
+  (413: a sound 4.5 MiB, a stretch 8, any other 2), is refused before any of it comes, and `docker logs` says so. So is
+  one of any size whose `content-type` is longer than 128 letters (400): the longest honest one has some 116, and a form
+  is looked through for the words its type names, which takes seconds once they are long.
 - **Somebody sends next to nothing:** what brings less than 16 KiB a second, or is not whole after three minutes, is ended.
   A page whose connection is slow sends its file in smaller stretches. How many it takes to hold others up all the same is
   under "What it does not cover".
@@ -123,6 +125,10 @@ together or not at all: `app/origin/container.test.ts` holds one to the other.
 Whoever means harm can still fill one of the front's rooms, with bodies that say their length and bring the 16 KiB a second
 they must. Each is over after three minutes at the most, and its room goes to whoever waits then. Pages, clips, sign-ins
 and all that is small never wait for them.
+
+A long video suffers before the sounds' room is full: its engine sends every ten minutes of it at once, and one sound that
+finds no room fails the run. One address that holds 28 slow bodies leaves room for some 25 sounds, so a video past four
+hours fails beside it.
 
 | Room | One address holds | Two | It is full with | Who is told to come back meanwhile |
 | --- | --- | --- | --- | --- |

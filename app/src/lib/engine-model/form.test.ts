@@ -70,6 +70,19 @@ describe('a body that is no ask', () => {
     }
   });
 
+  it('is not looked through for words as long as its sender likes, which would hold up everybody for their square', async () => {
+    const long = '-'.repeat(2_000);
+    const field = 'Content-Disposition: form-data; name="shape"\r\n\r\nfile\r\n';
+    const forms: Readonly<Record<string, Request>> = {
+      'said once': asked(`--${long}\r\n${field}--${long}--\r\n`, `multipart/form-data; boundary=${long}`),
+      'said beside short ones, which one reader finds and another does not': sent([part('shape', 'file')], `multipart/form-data; x="boundary=${BOUNDARY}"; boundary=${long}`),
+    };
+    for (const [what, request] of Object.entries(forms)) {
+      expect(await read(request), what).toBeNull();
+      expect(request.bodyUsed, what).toBe(false);
+    }
+  });
+
   it('is not taken apart when it holds more than any ask, which would hold up everybody for as long', async () => {
     const field = part('a', '');
     const none: Readonly<Record<string, Request>> = {

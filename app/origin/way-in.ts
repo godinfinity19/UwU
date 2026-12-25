@@ -5,6 +5,7 @@
  * times over, for as long as it comes and for as long as it works on it: a few slow senders would fill it. Here it
  * stands once, and the app is given only what is whole, when it has room for what that weighs.
  */
+import { isTypeTooLong } from '../src/lib/net/content-type'
 import { ORIGIN_HEADER, ORIGIN_MARK } from '../src/lib/origin/headers'
 
 import { kindOf, sharesOf, type Kind } from './crowd'
@@ -23,7 +24,11 @@ export interface WayInOptions extends HandOnOptions {
 type Wanted = AskOptions & { readonly kind: Kind; readonly name: string; readonly rooms: Rooms }
 
 /** Said before a byte of a body is taken in. */
-const REFUSALS = { 411: 'it does not say how long it is', 413: 'it is too large' }
+const REFUSALS = {
+  400: 'its type is longer than any we take',
+  411: 'it does not say how long it is',
+  413: 'it is too large',
+}
 
 const isDrawn = (kind: Kind): kind is Drawn => kind === 'page' || kind === 'link'
 
@@ -50,8 +55,12 @@ export function openWayIn({ places, times, ...onward }: WayInOptions) {
     handOn(admitted, onward)
   }
 
-  function refuse({ res }: Admitted, kind: Heavy, status: keyof typeof REFUSALS): void {
-    onward.tell(`a ${kind} was refused: ${REFUSALS[status]}`)
+  function refuse(
+    { res }: Admitted,
+    what: Heavy | 'request',
+    status: keyof typeof REFUSALS,
+  ): void {
+    onward.tell(`a ${what} was refused: ${REFUSALS[status]}`)
     res.writeHead(status, { [ORIGIN_HEADER]: ORIGIN_MARK.app, connection: 'close' }).end()
   }
 
@@ -97,6 +106,8 @@ export function openWayIn({ places, times, ...onward }: WayInOptions) {
   }
 
   return async (admitted: Admitted): Promise<void> => {
+    if (isTypeTooLong(admitted.req.headers['content-type']))
+      return refuse(admitted, 'request', 400)
     const kind = kindOf(admitted.req)
     if (kind === null) return handOn(admitted, onward)
     return isDrawn(kind) ? draw(admitted, kind) : bringIn(admitted, kind)

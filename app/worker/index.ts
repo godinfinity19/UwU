@@ -38,6 +38,7 @@ import {
 } from '../src/lib/live/publishing-dispatch'
 import { dispatchVaultReconcile } from '../src/lib/live/vault-dispatch'
 import { requireVaultKey } from '../src/lib/live/worker-config'
+import { isTypeTooLong } from '../src/lib/net/content-type'
 import { serverReportingOptions } from '../src/lib/observability/error-reporting'
 import { answerFromOrigin, callOrigin } from '../src/lib/origin/gate'
 import { openLiveSocket } from './live'
@@ -77,6 +78,7 @@ const handler = {
     // while the data moves (`lib/database/pause.ts`), before anything that could reach it
     const paused = pausedAnswer(request, workerPhase(env, tell))
     if (paused) return paused
+    if (isTypeTooLong(request.headers.get('content-type'))) return new Response('bad request', { status: 400 })
     const { pathname } = new URL(request.url)
     if (pathname === LIVE_SOCKET_PATH) return openLiveSocket(request, env)
     // the app's internal routes are called by the handlers below; from outside they do not exist
