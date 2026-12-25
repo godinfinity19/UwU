@@ -202,6 +202,30 @@ describe('the status cache', () => {
     expect(await Promise.all([asks[0], asks[2], asks[3]])).toEqual(['0', '2', '3'])
   })
 
+  it('lets nobody who arrives later take the turn of one who was waiting', async () => {
+    const { cache, store } = setup({ fallbacks: 1 })
+    store.isDown = true
+    const reads = [held(), held(), held()]
+    const started: number[] = []
+    const ask = (i: number) =>
+      cache.remember({ orgId: ORG, role: `role-${i}` }, codec, () => {
+        started.push(i)
+        return (reads[i] as ReturnType<typeof held>).read()
+      })
+    const first = ask(0)
+    const second = ask(1)
+    await settle()
+    reads[0]?.answer('0')
+    await settle()
+    const third = ask(2)
+    await settle()
+    expect(started).toEqual([0, 1])
+    reads[1]?.answer('1')
+    await settle()
+    reads[2]?.answer('2')
+    expect(await Promise.all([first, second, third])).toEqual(['0', '1', '2'])
+  })
+
   it('counts what happened, without a key or a value, and starts over once told', async () => {
     const { cache, counting } = setup()
     expect(cache.report()).toBeNull()
