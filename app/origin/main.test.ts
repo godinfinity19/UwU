@@ -41,8 +41,13 @@ beforeEach(() => {
 })
 afterEach(() => {
   child?.kill('SIGKILL')
-  for (const folder of [releaseDir, settingsDir]) rmSync(folder, { recursive: true, force: true })
+  for (const made of [releaseDir, settingsDir, pidFile()]) {
+    rmSync(made, { recursive: true, force: true })
+  }
 })
+
+// beside the settings, which are read whole
+const pidFile = (): string => `${settingsDir}.pid`
 
 /** Starts the bundled front in a release whose Next is the stand-in, changed by `more`. */
 async function run(more = ''): Promise<{ frontPort: number; exit: Promise<unknown[]> }> {
@@ -55,6 +60,7 @@ async function run(more = ''): Promise<{ frontPort: number; exit: Promise<unknow
       UWU_SETTINGS_DIR: settingsDir,
       UWU_FRONT_PORT: String(frontPort),
       UWU_APP_PORT: String(appPort),
+      UWU_PID_FILE: pidFile(),
     },
     stdio: ['ignore', 'ignore', 'pipe'],
   })
@@ -80,6 +86,31 @@ describe('the container’s one process', () => {
     expect(await exit).toEqual([0, null])
     expect(journal()).toContain('finished')
     expect(said).toContain('uwu-app: stopped\n')
+  })
+
+  it('is asked to stop once: whoever asks again cuts nothing short', async () => {
+    const { frontPort, exit } = await run()
+    await isReady()
+    const note = await noteFor('/works-on', { key: await noteKey(SECRET, 'forward') })
+    const asked = fetch(`http://127.0.0.1:${frontPort}/works-on`, {
+      headers: { [PASSAGE_HEADER]: note },
+    })
+    await delay(60)
+    for (const signal of ['SIGTERM', 'SIGTERM', 'SIGINT'] as const) {
+      child?.kill(signal)
+      await delay(20)
+    }
+    expect((await asked).status).toBe(200)
+    expect(await exit).toEqual([0, null])
+    expect(journal()).toContain('finished')
+    expect(said.match(/asked to stop/g)).toHaveLength(1)
+  })
+
+  it('writes its number where the health check looks for it, before it starts', async () => {
+    rmSync(path.join(settingsDir, 'TOKEN_ENCRYPTION_KEY'))
+    const { exit } = await run()
+    await exit
+    expect(readFileSync(pidFile(), 'utf8')).toBe(String(child?.pid))
   })
 
   it('lets what was already on its way out leave, and waits no longer than that', async () => {

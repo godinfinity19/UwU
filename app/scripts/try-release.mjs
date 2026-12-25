@@ -48,6 +48,7 @@ function start({ release, settings, ports: [front, app] }) {
       UWU_SETTINGS_DIR: settings,
       UWU_FRONT_PORT: String(front),
       UWU_APP_PORT: String(app),
+      UWU_PID_FILE: `${settings}.pid`,
       UWU_SERVED_BY: 'ovh',
       UWU_DESIGN_PREVIEW: '1',
       NEXT_TELEMETRY_DISABLED: '1',
