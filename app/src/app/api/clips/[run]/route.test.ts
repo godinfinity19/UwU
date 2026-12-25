@@ -11,7 +11,7 @@ import { fail, ok } from '@/lib/action-result'
 const RUN = '77777777-7777-4777-8777-777777777777'
 
 const reader = vi.hoisted(() => ({ readClips: vi.fn() }))
-vi.mock('@/app/(dashboard)/workflows/clips-actions', () => reader)
+vi.mock('@/app/(dashboard)/workflows/clips-read-actions', () => reader)
 
 const { GET } = await import('./route')
 

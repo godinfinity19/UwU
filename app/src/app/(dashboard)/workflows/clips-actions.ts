@@ -14,56 +14,49 @@ import { publishLive } from '@/lib/live/publish';
 import { readLocale } from '@/lib/locale-server';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { grantHolds, readGrant } from '@/lib/portability';
-import { keepProgress, progressViewOf, type RunProgress } from '@/lib/progress/model';
-import { readRunProgress } from '@/lib/progress/schema';
 import { startFenced } from '@/lib/ops/start-fence';
 import { listAccounts } from '@/lib/publishing/accounts';
-import { keepRunState } from '@/lib/runs/keep-state';
-import { tellRunFailed } from '@/lib/runs/run-failed';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { TEMPLATE_REGISTRY } from '@/lib/templates/catalog';
 import { isDoorOpenFor } from '@/lib/templates/content-repost/door-trials';
 import {
   askAboutRun,
   askToStart,
-  CLIPS_STATUSES,
   hasRunWorkflow,
   RUN_WORKFLOW_ID,
   setRunKey,
   type ClipsStatus,
   type Door,
-  type RunView,
   type StartChoices as EngineStartChoices,
 } from '@/lib/templates/content-repost/engine';
 import type { FileFacts, StartVideo, VideoChoices } from '@/lib/templates/content-repost/find';
 import { DEFAULT_CLIPS_COUNT, isClipsCount, isClipsSeconds, secondsToAsk } from '@/lib/templates/content-repost/options';
 import { DEFAULT_CLIPS_QUALITY, isClipsQuality, type ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { DEFAULT_STORY_COUNT, DEFAULT_STORY_STYLE, isStoryCount, isStoryStyle, type RunFormat } from '@/lib/templates/content-repost/stories';
-import { buildRunRequest, formatOf, MAX_REQUEST_DESTINATIONS, readRunRequest } from '@/lib/templates/content-repost/request';
+import { buildRunRequest, MAX_REQUEST_DESTINATIONS, readRunRequest } from '@/lib/templates/content-repost/request';
 import { checkOwnership } from '@/lib/templates/content-repost/ownership';
 import { sampleOf } from '@/lib/templates/content-repost/sample';
-import { isClipsProgress } from '@/lib/templates/content-repost/stages';
+import { isInQueue } from '@/lib/templates/content-repost/run-view';
 import { startKey } from '@/lib/templates/content-repost/start-key';
-import { oneLine } from '@/lib/text';
 import { VIDEO_ID } from '@/lib/youtube/ids';
 import { DURATION_TOLERANCE_MS, fileTitleKeys, matchKind, titleKey } from '@/lib/youtube/match';
 import type { OwnerRecord } from '@/lib/youtube/ownership';
-import type { ChannelVideoRow, WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
+import type { ChannelVideoRow, WorkflowInstallRow } from '@/types/db';
 
 import { engineFailure, reachConnection } from '@/lib/engines/access';
 import { session, type Session } from '@/lib/org/session';
 
-import { CLIPS_TEMPLATE, doorFailure, findBurns, findClipsRun, findVideoRuns, openDoor, readerSession, requireRunWorkflow, type Reader, type VideoRun } from './clips-access';
+import { CLIPS_TEMPLATE, doorFailure, findVideoRuns, openDoor, requireRunWorkflow, type VideoRun } from './clips-access';
 import { keepRun, type InstallRef } from './keep-run';
 
 /**
  * ── Clips by hand: the content-repost template tried from the dashboard ────
  *
  * Ask whether an n8n connection can make clips, set the template up on it,
- * start a run of one YouTube video, and read where the run is and what it
- * made. The engine and the media service beside it do the work
- * (`lib/templates/content-repost/`); these actions ask, keep the install and
- * the run in the workspace, and answer with what the engine said. Every query
+ * and start a run of one YouTube video; reading the run is
+ * `clips-read-actions.ts`. The engine and the media service beside it do the
+ * work (`lib/templates/content-repost/`); these actions ask, keep the install
+ * and the run in the workspace, and answer with what the engine said. Every query
  * carries `org_id`; reads go through the person's own client, writes through
  * the service role created in the function that writes (`ME-20`), and every
  * write that changes what a page shows is told to the organization's open
@@ -71,14 +64,6 @@ import { keepRun, type InstallRef } from './keep-run';
  */
 
 const CLIPS_VERSION = TEMPLATE_REGISTRY[CLIPS_TEMPLATE].version;
-
-/** The statuses of a run that still holds the media service's queue: waiting for its turn, or being worked on. */
-const IN_QUEUE = ['queued', 'running'] as const;
-
-/** Whether a status, kept or told by the engine, is one of a run still in the queue. */
-function isInQueue(status: string): boolean {
-  return (IN_QUEUE as readonly string[]).includes(status);
-}
 
 /** Where a run is and what it made, as the page draws it. */
 export type ClipsRunView = {
@@ -533,127 +518,4 @@ async function meantAccounts(orgId: string, named: unknown): Promise<string[] | 
     if (typeof id === 'string' && own.has(id) && !meant.includes(id)) meant.push(id);
   }
   return meant;
-}
-
-/**
- * Where a run of this template is now, and once it has ended, its clips: asked of the engine, and kept on the
- * run when its status, error or end changed. Any member may look; only a role that may sync runs keeps what
- * the engine said (`runs.sync`, as a sync asks), and a viewer reads it without a write. A page reads it through
- * the run's route (`app/api/clips/[run]/route.ts`), never as a server action (ADR-169).
- */
-export async function readClips(runId: string): Promise<ActionResult<ClipsRunView>> {
-  const s = await readerSession();
-  if (isFailure(s)) return s;
-
-  const run = await findClipsRun(s, runId);
-  if (isFailure(run)) return run;
-
-  const opened = await openDoor(s, run.connection_id);
-  if (isFailure(opened)) return opened;
-
-  const view = await askAboutRun(opened.door, run.engine_run_id);
-  if (!view.ok) return doorFailure(view.error, 'view');
-  // a server check whose first report was not kept yet: the engine's own word says what it is
-  if (!isClipsProgress(view.value.progress)) return fail('clips.err.notFound');
-
-  // a viewer gets the same answer, kept nowhere
-  const progress = s.mayKeep
-    ? await keepRunView(s.orgId, run, view.value)
-    : foldedProgress(run, view.value, new Date().toISOString()).progress;
-  const asked = readRunRequest(run.request);
-  const format = asked ? formatOf(asked) : 'clips';
-  return ok({
-    status: view.value.status,
-    progress: progressViewOf(view.value.status) ? progress : null,
-    error: view.value.error === null ? null : oneLine(view.value.error),
-    clips: view.value.clips.map(({ n, seconds, bytes, checks, preview, hooked }) => ({
-      n,
-      seconds,
-      bytes,
-      checks: [...checks],
-      preview: preview === true,
-      ...(hooked === true ? { hooked: true as const } : {}),
-    })),
-    dropped: view.value.dropped.map(({ n, stage, why }) => ({ n, stage, why })),
-    format,
-    // a server older than stories says nothing of what it made, and makes clips
-    madeAsAsked: (view.value.format ?? 'clips') === format,
-    // a clips run's clips take hook lines as a stories run's stories do (ADR-152)
-    hooks: await hooksView(s, run, opened.door),
-  });
-}
-
-/** A status a burn's row keeps, as the page reads a run's: one it has no word for ended. */
-function burnStatus(status: string): ClipsStatus {
-  return (CLIPS_STATUSES as readonly string[]).includes(status) ? (status as ClipsStatus) : 'failed';
-}
-
-/**
- * A run's newest burn of its hook lines (ADR-141 #3, ADR-152), or null for a run never burned and for burns that
- * cannot be read (the clips are then shown as they were made). A burn still in the queue is asked of the engine
- * and kept like any run; an ended one is read from its row. `shown` is the burn whose clips the page shows.
- */
-async function hooksView(s: Reader, run: WorkflowRunRow, door: Door): Promise<HooksView | null> {
-  const burns = await findBurns(s, run);
-  if (isFailure(burns) || !burns.latest) return null;
-  const { latest, done } = burns;
-  if (!isInQueue(latest.status)) {
-    return { status: burnStatus(latest.status), progress: null, error: latest.error ? oneLine(latest.error) : null, shown: done?.id ?? null };
-  }
-  const asked = await askAboutRun(door, latest.engine_run_id);
-  if (!asked.ok) return { status: burnStatus(latest.status), progress: readRunProgress(latest.progress), error: null, shown: done?.id ?? null };
-  const progress = s.mayKeep ? await keepRunView(s.orgId, latest, asked.value) : foldedProgress(latest, asked.value, new Date().toISOString()).progress;
-  return {
-    status: asked.value.status,
-    progress: progressViewOf(asked.value.status) ? progress : null,
-    error: asked.value.error === null ? null : oneLine(asked.value.error),
-    shown: asked.value.status === 'succeeded' ? latest.id : (done?.id ?? null),
-  };
-}
-
-/** Two moments as the same instant: Postgres writes `+00:00` where the engine writes `Z`. */
-function sameMoment(a: string | null, b: string | null): boolean {
-  return a === null || b === null ? a === b : Date.parse(a) === Date.parse(b);
-}
-
-/** The number of the report a run holds, as stored, or null (`run-ingest.ts` writes it the same way). */
-function storedSeq(progress: unknown): number | null {
-  const seq = typeof progress === 'object' && progress !== null && 'seq' in progress ? progress.seq : null;
-  return typeof seq === 'number' ? seq : null;
-}
-
-/**
- * The progress a run holds, and that with the engine's newest report folded in as the run events fold it
- * (`keepProgress`): the newest report by its number, never below the highest share the run has reached.
- */
-function foldedProgress(run: WorkflowRunRow, view: RunView, now: string): { readonly kept: RunProgress | null; readonly progress: RunProgress | null } {
-  const kept = 'progress' in run ? readRunProgress(run.progress) : null;
-  return { kept, progress: view.progress ? keepProgress(kept, view.progress, now) : kept };
-}
-
-/**
- * Keep what the engine said of a run, when its status, error or end changed, and answer the run's progress
- * as kept (`foldedProgress`). A finished run is never taken back to unfinished. The report is written only
- * where the database has the column (`0019`, read with the row), and only while the stored report is the one
- * read; a write that lost to a run event changes nothing, and the page still gets the engine's word. A write
- * the database refuses is logged and the page still gets the engine's word: the run itself is unaffected.
- */
-async function keepRunView(orgId: string, run: WorkflowRunRow, view: RunView): Promise<RunProgress | null> {
-  const now = new Date().toISOString();
-  const hasProgress = 'progress' in run;
-  const { kept, progress } = foldedProgress(run, view, now);
-
-  const error = view.error === null ? null : oneLine(view.error);
-  const changed = run.status !== view.status || run.error !== error || !sameMoment(run.finished_at, view.finishedAt);
-  if (!changed || (run.finished_at && !view.finishedAt)) return progress;
-  const newlyFailed = view.status === 'failed' && run.status !== 'failed';
-
-  const report = hasProgress && progress !== null && progress !== kept ? { value: progress, over: storedSeq(run.progress) } : undefined;
-  if (await keepRunState(orgId, run.id, view, report)) {
-    if (newlyFailed) tellRunFailed(run.id, view.error);
-    await publishLive(orgId, 'runs');
-    revalidatePath('/runs');
-    revalidatePath('/overview');
-  }
-  return progress;
 }

@@ -90,7 +90,8 @@ vi.mock('@/lib/editor/router', () => ({ editorReady: () => state.ready }));
 vi.mock('@/lib/youtube/owned-video', () => ({ readOwnedVideo: state.ownedVideo }));
 vi.mock('@/lib/locale-server', () => ({ readLocale: async () => 'en' }));
 
-const { checkClipsReady, readClips, setUpClips, startFromVideo } = await import('./clips-actions');
+const { checkClipsReady, setUpClips, startFromVideo } = await import('./clips-actions');
+const { readClips } = await import('./clips-read-actions');
 
 const connection = (overrides: Row = {}): Row => ({
   id: CONN,
