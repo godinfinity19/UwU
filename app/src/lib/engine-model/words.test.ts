@@ -93,6 +93,17 @@ describe('answerWords', () => {
     expect(await answerWords(ask(BARE_MP3), PASS, listener)).toMatchObject({ status: 200 });
   });
 
+  it('holds the sound once while it is heard: the request it came in lets go of it', async () => {
+    const form = ask(MP3);
+    let left: FormDataEntryValue | null = 'not asked';
+    await answerWords(form, PASS, async (sound) => {
+      left = form.get('sound');
+      expect(sound).toEqual(MP3);
+      return HEARD;
+    });
+    expect(left).toBeNull();
+  });
+
   it('hears nothing that is not one MP3 within the bound, or not a chunk’s number', async () => {
     const listener = vi.fn(heard);
     for (const sound of [null, OGG, new Uint8Array(SOUND_MAX_BYTES + 1).fill(0xff)]) {

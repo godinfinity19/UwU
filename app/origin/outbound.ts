@@ -1,16 +1,17 @@
 /**
- * The way out of our own server for every request the app sends. Three things are not there as they are on
+ * The way out of our own server for every request the app sends. Four things are not there as they are on
  * the Worker the app was written for, and all are settled here once, for every caller:
  *
  *  - Node gives an answer up after five minutes, where the app gives a platform fifteen to take a clip.
  *    The limits here are past the app's own longest one, so the app's decides.
+ *  - Node looks names up two at a time for the whole process. Here nobody waits for another's (`names.ts`).
  *  - On the Worker nothing private is within reach. Here the database, the engines and the machine itself
  *    are, so no address on the inside of a network is opened but for the hosts the installation names. A
  *    name is judged by the addresses its connection is about to open: a resolver that changes its answer
  *    after the app's own check (`src/lib/net/safe-url.ts`) gains nothing by it.
  *  - A request that failed there says why. Node's says only that it did.
  */
-import { lookup, type LookupAddress, type LookupAllOptions } from 'node:dns'
+import type { LookupAddress } from 'node:dns'
 import type { LookupFunction } from 'node:net'
 
 import type { Agent, Dispatcher } from 'undici-types'
@@ -18,21 +19,16 @@ import type { Agent, Dispatcher } from 'undici-types'
 import { INSIDE_ADDRESS_CODE, isIP, isPrivateAddress } from '../src/lib/net/private-address'
 
 import { HEADERS_MAX } from './limits'
+import { namesAt, type AddressesOf } from './names'
 
 /** How long an answer may be silent, before its head and between two pieces of its body. */
 export const WAIT_MAX_MS = 16 * 60_000
-
-type Resolve = (
-  host: string,
-  options: LookupAllOptions,
-  done: (error: NodeJS.ErrnoException | null, addresses: LookupAddress[]) => void,
-) => void
 
 export interface OutboundOptions {
   /** The hosts of our own that stand on the inside of a network: the database's, and this machine for Next. */
   readonly insideHosts: readonly string[]
   readonly waitMaxMs?: number
-  readonly resolve?: Resolve
+  readonly addressesOf?: AddressesOf
 }
 
 /** Where Node keeps what its own `fetch` sends through (`undici/lib/global.js`). */
@@ -53,18 +49,23 @@ const NodeAgent = nodeAgent()
 const refusal = (host: string): NodeJS.ErrnoException =>
   Object.assign(new Error(`${host} is on the inside of a network`), { code: INSIDE_ADDRESS_CODE })
 
-/** Resolves a name and hands on what it is, unless one of its addresses is on the inside. */
-function judgedLookup(isOurs: (host: string) => boolean, resolve: Resolve): LookupFunction {
-  return (host, options, done) => {
-    resolve(host, { ...options, all: true }, (error, addresses) => {
-      if (error) return done(error, [])
-      const isInside = addresses.some(({ address }) => isPrivateAddress(address))
-      if (isInside && !isOurs(host)) return done(refusal(host), [])
-      const [first] = addresses
-      if (options.all || !first) return done(null, addresses)
-      done(null, first.address, first.family)
-    })
+/** Finds where a name leads and hands on what was found, unless one of its addresses is on the inside. */
+function judgedLookup(isOurs: (host: string) => boolean, addressesOf: AddressesOf): LookupFunction {
+  const judged = async (host: string): Promise<LookupAddress[]> => {
+    const addresses = await addressesOf(host)
+    const isInside = addresses.some(({ address }) => isPrivateAddress(address))
+    if (isInside && !isOurs(host)) throw refusal(host)
+    return addresses
   }
+  return (host, options, done) =>
+    void judged(host).then(
+      (addresses) => {
+        const [first] = addresses
+        if (options.all || !first) return done(null, addresses)
+        done(null, first.address, first.family)
+      },
+      (error: NodeJS.ErrnoException) => done(error, []),
+    )
 }
 
 /** An address written as one is never looked up, so it is judged before its connection is asked for. */
@@ -79,13 +80,13 @@ const judgedLiteral =
   }
 
 export function outboundDispatcher(options: OutboundOptions): Dispatcher {
-  const { insideHosts, waitMaxMs = WAIT_MAX_MS, resolve = lookup } = options
+  const { insideHosts, waitMaxMs = WAIT_MAX_MS, addressesOf = namesAt() } = options
   const isOurs = (host: string): boolean => insideHosts.includes(host)
   const agent = new NodeAgent({
     headersTimeout: waitMaxMs,
     bodyTimeout: waitMaxMs,
     maxHeaderSize: HEADERS_MAX,
-    connect: { lookup: judgedLookup(isOurs, resolve) },
+    connect: { lookup: judgedLookup(isOurs, addressesOf) },
   })
   return agent.compose(judgedLiteral(isOurs))
 }

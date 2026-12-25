@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { BODY_MAX_BYTES as SOUND_MAX_BYTES } from '../src/lib/engine-model/gateway'
 import { SESSION_COOKIE_NAME } from '../src/lib/supabase/session-cookie'
-import { STRETCH_MAX_BYTES } from '../src/lib/templates/content-repost/source-file'
 
-import { isHeldToItsEnd, kindOf, sharesOf, type Kind } from './crowd'
+import { kindOf, sharesOf } from './crowd'
 import type { Share } from './places'
+import { AT_DOOR, DRAWN, IN_APP, type Rooms } from './rooms'
 import { PASSAGE } from './stand-in'
+import { BODY_MOST } from './take-in'
 
 const HERE = PASSAGE.address
 const ELSEWHERE = '198.51.100.7'
@@ -14,11 +14,18 @@ const ELSEWHERE = '198.51.100.7'
 const session = (name: string): string =>
   `lang=ar; ${SESSION_COOKIE_NAME}.0=base64-${name}; ${SESSION_COOKIE_NAME}.1=rest-of-${name}; org=1`
 
-const KINDS: readonly Kind[] = ['page', 'link', 'write']
-
-type From = { readonly kind?: Kind; readonly address?: string; readonly cookie?: string }
-const sharesFrom = ({ kind = 'page', address = HERE, cookie }: From): readonly Share[] =>
-  sharesOf(kind, { cookie }, { ...PASSAGE, address })
+type From = {
+  readonly name?: string
+  readonly rooms?: Rooms
+  readonly address?: string
+  readonly cookie?: string
+}
+const sharesFrom = ({
+  name = 'page',
+  rooms = DRAWN.page,
+  address = HERE,
+  cookie,
+}: From): readonly Share[] => sharesOf(name, rooms, { cookie }, { ...PASSAGE, address })
 /** How many of their shares two askers have in common. */
 function inCommon(one: From, other: From): number {
   const names = sharesFrom(other).map(({ of }) => of)
@@ -27,18 +34,6 @@ function inCommon(one: From, other: From): number {
 
 const says = (length: number) => ({ 'content-length': String(length) })
 const IN_PARTS = { 'transfer-encoding': 'chunked' }
-
-describe('how long a write weighs', () => {
-  it('is until it is answered for a stretch of a file, or whatever does not say how much it is', () => {
-    expect(isHeldToItsEnd({ headers: says(STRETCH_MAX_BYTES) })).toBe(true)
-    expect(isHeldToItsEnd({ headers: IN_PARTS })).toBe(true)
-  })
-
-  it('is no longer than others for a sound to be heard, of which an engine sends many at once', () => {
-    expect(isHeldToItsEnd({ headers: says(SOUND_MAX_BYTES) })).toBe(false)
-    expect(isHeldToItsEnd({ headers: says(SOUND_MAX_BYTES + 1) })).toBe(true)
-  })
-})
 
 describe('what waits for a place', () => {
   const PAGES = [
@@ -62,7 +57,12 @@ describe('what waits for a place', () => {
   })
 
   it('is a body that may be large, wherever it goes: the app takes it in before it judges it', () => {
-    const doors = ['/api/clips/a/source', '/api/health', '/api/nothing-here', '/auth/nothing-here']
+    const doors = [
+      '/api/health',
+      '/api/nothing-here',
+      '/auth/nothing-here',
+      '/api/clips/a/b/source',
+    ]
     for (const url of [...PAGES, ...doors]) {
       for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS']) {
         expect(kindOf({ method, url, headers: LARGE }), url).toBe('write')
@@ -71,11 +71,28 @@ describe('what waits for a place', () => {
     }
   })
 
+  it('is a sound where an engine asks the model, and a file where a run’s own goes', () => {
+    for (const headers of [LARGE, IN_PARTS]) {
+      for (const [url, kind] of [
+        ['/api/engine-model', 'sound'],
+        ['/api/engine-model?n=1', 'sound'],
+        ['/api/engine-models', 'write'],
+        ['/api/clips/4f1c/source?offset=0&total=9', 'file'],
+        ['/api/clips/4f1c/source', 'file'],
+        ['/api/clips/4f1c/sources', 'write'],
+      ] as const) {
+        expect(kindOf({ method: 'POST', url, headers }), url).toBe(kind)
+      }
+    }
+  })
+
   it('is no body that says it is small, so large ones never hold up a sign-in, a publication or a report', () => {
-    const doors = ['/login', '/workflows/long-to-shorts', '/api/ops/agent', '/api/hooks/runs/1']
+    const doors = ['/login', '/workflows/long-to-shorts', '/api/ops/agent', '/api/engine-model']
     for (const url of doors) {
       expect(kindOf({ method: 'POST', url, headers: SMALL }), url).toBe(null)
       expect(kindOf({ method: 'POST', url, headers: says(0) }), url).toBe(null)
+      // neither a length nor parts: there is no body
+      expect(kindOf({ method: 'OPTIONS', url, headers: {} }), url).toBe(null)
     }
   })
 
@@ -104,14 +121,11 @@ describe('who counts together', () => {
     expect(inCommon({}, { address: ELSEWHERE })).toBe(1)
   })
 
-  it('leaves room for the rest, however many ask: a session has less than an address, and it less than all', () => {
-    for (const kind of KINDS) {
-      const [all, address, own] = sharesFrom({ cookie: session('me'), kind })
-      for (const room of ['places', 'line'] as const) {
-        const [most = 0, some = 0, few = 0] = [all?.[room], address?.[room], own?.[room]]
-        expect([few > 0, some > few, most > some]).toEqual([true, true, true])
-      }
-    }
+  it('is whoever brings no session, all together, where a body is taken in for them', () => {
+    const file = { name: 'file', rooms: AT_DOOR.file }
+    expect(inCommon(file, { ...file, address: ELSEWHERE })).toBe(2)
+    expect(inCommon(file, { ...file, address: ELSEWHERE, cookie: session('me') })).toBe(1)
+    expect(sharesFrom({ ...file, cookie: session('me') })).toHaveLength(3)
   })
 
   it('knows a session by its whole cookie, and by no other', () => {
@@ -138,12 +152,33 @@ describe('who counts together', () => {
 
   it('is only who asks for the same: no press waits behind links, and no write behind pages', () => {
     const me = { cookie: session('me') }
-    for (const kind of KINDS) {
-      const others = KINDS.filter((one) => one !== kind)
-      for (const other of others) {
-        expect(inCommon({ ...me, kind }, { ...me, kind: other })).toBe(0)
+    expect(inCommon({ ...me, name: 'page' }, { ...me, name: 'link' })).toBe(0)
+    expect(inCommon({ ...me, name: 'link' }, { ...me, name: 'link' })).toBe(3)
+  })
+})
+
+describe('the rooms', () => {
+  const ROOMS = [...Object.values(DRAWN), ...Object.values(AT_DOOR), ...Object.values(IN_APP)]
+
+  it('leave some for the rest, however much one asks for: a session has less than an address, and it less than all', () => {
+    for (const { all, address, session: own, stranger } of ROOMS) {
+      for (const room of ['places', 'line'] as const) {
+        expect([all[room] > address[room], address[room] > 0]).toEqual([true, true])
+        for (const less of [own, stranger]) {
+          if (less) expect([address[room] > less[room], less[room] > 0]).toEqual([true, true])
+        }
       }
-      expect(inCommon({ ...me, kind }, { ...me, kind })).toBe(3)
+    }
+  })
+
+  it('have a place for the largest body there may be, whoever sends it, or it would wait for nothing', () => {
+    for (const { all, address, session: own = all, stranger = all } of [
+      ...Object.values(AT_DOOR),
+      ...Object.values(IN_APP),
+    ]) {
+      for (const { places } of [all, address, own, stranger]) {
+        expect(places).toBeGreaterThanOrEqual(BODY_MOST)
+      }
     }
   })
 })
