@@ -70,6 +70,9 @@
     "APP_DOMAIN": "uwumat9.com",
     "DASHBOARD_URL": "https://dashboard.uwumat9.com",
     "COOKIE_DOMAIN": ".uwumat9.com",
+    /* Our own server's address, behind its Cloudflare Tunnel (`lib/origin/`): where the API is
+       answered while the Worker secret API_HOME says "ovh". Unset, or "worker", nothing goes there. */
+    "API_ORIGIN_URL": "https://origin.uwumat9.com",
     /* ADR-108: the Meta app publishing goes through, "UwUMat9 Publishing", and its
        Facebook Login for Business configuration (a user access token with the six
        permissions). Neither is a secret: both travel in Meta's sign-in address.
