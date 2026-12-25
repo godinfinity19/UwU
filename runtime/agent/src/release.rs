@@ -161,6 +161,13 @@ pub enum Action {
 }
 
 impl Action {
+    /// What a release of the whole server does, and so does the way back from one: each component is installed, then each
+    /// is started again.
+    pub fn all() -> impl Iterator<Item = Action> {
+        let every = |action: fn(Component) -> Action| Component::ALL.into_iter().map(action);
+        every(Action::Install).chain(every(Action::Restart))
+    }
+
     pub(crate) fn component(self) -> Component {
         match self {
             Action::Install(component) | Action::Restart(component) => component,

@@ -44,9 +44,10 @@ fn moved(server: &Server, sequence: u64) {
     server.offer(&first, &artifact);
 }
 
+/// The whole line: the disk gave back all of it, so there is no answer of its to say.
 fn taken_back(server: &Server, release: u64, to: &str) -> usize {
     server.said(&format!(
-        r#""event":"release_taken_back","at":{},"release":{release},"to":"{to}""#,
+        r#"{{"event":"release_taken_back","at":{},"release":{release},"to":"{to}","why":"other_generation"}}"#,
         common::NOW
     ))
 }

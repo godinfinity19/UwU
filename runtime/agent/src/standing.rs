@@ -2,7 +2,7 @@
 //! began went. A line that nothing here writes after the ones before it leaves the journal unexplained, and nothing is
 //! done on it.
 
-use crate::release::{Digest, ReleaseId, Sequence};
+use crate::release::{Digest, Manifest, ReleaseId, Sequence};
 
 /// How often a step is tried, however each try ended: an error, or the host going down in the middle of it. Written
 /// before the try, so a release that takes the host down is counted by the boots it cost.
@@ -25,7 +25,8 @@ pub enum Entry {
     Healthy(ReleaseId),
     /// The host did not answer after the release, or a step was tried `TRIES` times and never ended.
     Unhealthy(ReleaseId),
-    /// The generation it was issued under ended while it was half applied: it is taken back, whatever its steps came to.
+    /// It was left half applied and is not gone on with, since its generation is over or the disk lost what it came as:
+    /// it is taken back, whatever its steps came to.
     Withdrawn(ReleaseId),
     /// The release is about to be taken back.
     GoingBack(ReleaseId),
@@ -44,6 +45,22 @@ pub struct Begun {
     pub sequence: Sequence,
     pub digest: Digest,
     pub rollback: Option<ReleaseId>,
+}
+
+impl Begun {
+    pub(crate) fn of(manifest: &Manifest) -> Self {
+        Begun {
+            release: manifest.release.clone(),
+            sequence: manifest.sequence,
+            digest: manifest.digest.clone(),
+            rollback: manifest.rollback.clone(),
+        }
+    }
+
+    /// Whether this very release is what the manifest names.
+    pub(crate) fn is_of(&self, manifest: &Manifest) -> bool {
+        self.sequence == manifest.sequence && self.release == manifest.release && self.digest == manifest.digest
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

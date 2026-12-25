@@ -14,7 +14,7 @@ use crate::disk::Durable;
 use crate::file_journal::{FileJournal, JournalError};
 use crate::identity::{self, IdentityError};
 use crate::install::{next_step, next_step_back, Next, Verdict, Work};
-use crate::release::{Action, Component, Manifest, Signature};
+use crate::release::{Action, Component, Manifest, ReleaseId, Signature};
 use crate::releases::{NotKept, Releases};
 use crate::standing::{Begun, Entry, Last, Standing};
 use crate::verify::{Hasher, Verified};
@@ -184,6 +184,7 @@ impl Home {
         hasher: &H,
         host: &mut M,
     ) -> Result<Verdict, Halt> {
+        let begun = Begun::of(release.manifest());
         let mut is_kept = false;
         loop {
             match next_step(release, self.journal.entries(), host.now_ms()) {
@@ -193,24 +194,31 @@ impl Home {
                     self.keep(release, artifact, hasher)?;
                     is_kept = true;
                 }
-                Next::Do(work) => self.work(release.manifest(), work, hasher, host)?,
+                Next::Do(work) => self.work(&begun, &release.manifest().actions, work, hasher, host)?,
             }
         }
     }
 
     /// Take back the release this host left half applied, until it is settled or must wait (`Halt`): to the healthy one
     /// before it, or, with none, only the journal closes it and what it changed stays until a newer one replaces it.
-    /// `manifest` is the one kept with that release, whose signature the caller checked.
+    /// `kept` is the manifest it came with, whose signature the caller checked, where the disk still has it: without one
+    /// the journal says what was begun, and all there is on the host goes back.
     pub(crate) fn take_back<H: Hasher, M: Host>(
         &mut self,
-        manifest: &Manifest,
+        kept: Option<&Manifest>,
         hasher: &H,
         host: &mut M,
     ) -> Result<Verdict, Halt> {
+        let begun = match self.last() {
+            Some(last) if kept.is_none_or(|manifest| last.begun.is_of(manifest)) => last.begun.clone(),
+            _ => return Ok(Verdict::Unexplained),
+        };
+        let all: Vec<Action> = Action::all().collect();
+        let actions = kept.map_or(&all, |manifest| &manifest.actions);
         loop {
-            match next_step_back(manifest, self.journal.entries()) {
+            match next_step_back(self.journal.entries()) {
                 Next::Rest(verdict) => return Ok(verdict),
-                Next::Do(work) => self.work(manifest, work, hasher, host)?,
+                Next::Do(work) => self.work(&begun, actions, work, hasher, host)?,
             }
         }
     }
@@ -227,24 +235,21 @@ impl Home {
         self.journal.append(entry).map_err(Halt::Journal)
     }
 
+    /// `actions` are what this way of the release does to the host, on and back.
     fn work<H: Hasher, M: Host>(
         &mut self,
-        manifest: &Manifest,
+        begun: &Begun,
+        actions: &[Action],
         work: Work,
         hasher: &H,
         host: &mut M,
     ) -> Result<(), Halt> {
-        let id = || manifest.release.clone();
+        let id = || begun.release.clone();
         match work {
-            Work::Begin => self.note(Entry::Begun(Begun {
-                release: id(),
-                sequence: manifest.sequence,
-                digest: manifest.digest.clone(),
-                rollback: manifest.rollback.clone(),
-            }))?,
+            Work::Begin => self.note(Entry::Begun(begun.clone()))?,
             Work::Run { step, action } => {
                 self.note(Entry::Tried { release: id(), step })?;
-                host.run(action, &self.releases.artifact(manifest.sequence))
+                host.run(action, &self.releases.artifact(begun.sequence))
                     .map_err(Halt::Step)?;
                 self.note(Entry::StepDone { release: id(), step })?;
             }
@@ -259,7 +264,7 @@ impl Home {
             }
             Work::GiveUp => self.note(Entry::Unhealthy(id()))?,
             Work::Withdraw => self.note(Entry::Withdrawn(id()))?,
-            Work::GoBack(healthy) => self.go_back(manifest, healthy, hasher, host)?,
+            Work::GoBack(healthy) => self.go_back(id(), actions, healthy, hasher, host)?,
         }
         Ok(())
     }
@@ -268,7 +273,8 @@ impl Home {
     /// one that works, or be at work on its data still. The others go back beside it.
     fn go_back<H: Hasher, M: Host>(
         &mut self,
-        Manifest { release, actions, .. }: &Manifest,
+        release: ReleaseId,
+        actions: &[Action],
         healthy: Begun,
         hasher: &H,
         host: &mut M,
@@ -303,9 +309,8 @@ impl Home {
             )));
         }
         self.note(Entry::RolledBack {
-            from: release.clone(),
+            from: release,
             to: healthy.release,
-        })?;
-        Ok(())
+        })
     }
 }

@@ -341,7 +341,8 @@ fn a_release_whose_generation_is_over_leaves_an_engine_it_moved_on_too() {
 
     server.run(9);
 
-    let said = format!(r#""event":"release_taken_back","at":{NOW},"release":2,"to":"stuck""#);
+    let said =
+        format!(r#"{{"event":"release_taken_back","at":{NOW},"release":2,"to":"stuck","why":"other_generation"}}"#);
     assert_eq!(server.said(&said), 1, "{:?}", server.said);
     assert_eq!(files(&server), ["engine.env 2", "media.env 3"]);
     assert_eq!(

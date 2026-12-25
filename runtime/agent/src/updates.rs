@@ -7,8 +7,9 @@
 //!
 //! Every release goes the whole way here, the one from the agent's own disk too: its signature is checked with the key
 //! the host was brought at its first boot, then that it is for this server under the generation the product just said,
-//! and only then does anything run. One left half applied under a generation that is over is the exception: nobody will
-//! ever say more of it, so it is taken back, and the releases of the generation the host is under now find it settled.
+//! and only then does anything run. One left half applied is not gone on with when its generation is over, or when the
+//! disk does not give back what it came as: nobody will ever say more of it, since the product is asked for no release
+//! before it is settled. So it is taken back, by what the journal says of it, and the releases after it are taken.
 //!
 //! How a release ended is the journal's word, and no try's (`Updates::came_to`): the last way back that fails ends it,
 //! while the try that failed only stopped. So the product hears at once what it would hear at the agent's next start.
@@ -20,7 +21,7 @@ use crate::crypto::{Ed25519Verifier, Sha256Hasher};
 use crate::home::{Halt, Home, Host};
 use crate::install::Verdict;
 use crate::release::{Generation, Manifest, Sequence, ServerId, Signature, Version};
-use crate::standing::Progress;
+use crate::standing::{Begun, Progress};
 use crate::verify::{open, verify, HostFacts, Refusal, Verified};
 
 /// How long the images of a release may be in coming, from the first of a row of tries: hours in which none was asked for
@@ -41,9 +42,14 @@ pub(crate) enum Settled {
         /// What stopped its last way back, as in `Halted`.
         answer: Option<String>,
     },
-    /// It was left half applied and its generation is over: what the host was taken back to. It ended here as any
-    /// other, and the product keeps how.
-    TakenBack(Sequence, &'static str),
+    /// It was left half applied and is not gone on with: what the host was taken back to, and why, as in `Halted`. It
+    /// ended here as any other, and the product keeps how.
+    TakenBack {
+        release: Sequence,
+        to: &'static str,
+        why: &'static str,
+        answer: Option<String>,
+    },
     /// It stopped before it ended, and goes on when it is tried again. `answer` is what the disk or the service manager
     /// said, where one of them stopped it.
     Halted { why: &'static str, answer: Option<String> },
@@ -52,8 +58,10 @@ pub(crate) enum Settled {
 impl Settled {
     fn answer(self) -> Option<String> {
         match self {
-            Settled::Ended { answer, .. } | Settled::Halted { answer, .. } => answer,
-            Settled::Nothing | Settled::Brought(_) | Settled::TakenBack(..) => None,
+            Settled::Ended { answer, .. } | Settled::TakenBack { answer, .. } | Settled::Halted { answer, .. } => {
+                answer
+            }
+            Settled::Nothing | Settled::Brought(_) => None,
         }
     }
 }
@@ -121,24 +129,26 @@ impl<H: Host> Updates<H> {
             generation,
             agent,
         };
-        match self.home.half_applied() {
-            // it was begun, so it is not said to be refused: it may still end
-            Ok(Some((manifest, signature))) => self
-                .finish(signer, &facts, &manifest, &signature)
-                .unwrap_or_else(|why| waiting(why.word())),
-            Ok(None) => offered.map_or(Settled::Nothing, |offered| {
-                self.take(signer, &facts, &offered)
-                    .unwrap_or_else(|why| Settled::Ended {
-                        release: offered.release,
-                        ended: Ended::Refused(why),
-                        answer: None,
-                    })
-            }),
-            Err(error) => stopped("disk", &error),
-        }
+        let finished = match self.home.half_applied() {
+            Ok(None) => {
+                return offered.map_or(Settled::Nothing, |offered| {
+                    self.take(signer, &facts, &offered)
+                        .unwrap_or_else(|why| Settled::Ended {
+                            release: offered.release,
+                            ended: Ended::Refused(why),
+                            answer: None,
+                        })
+                })
+            }
+            Ok(Some((manifest, signature))) => self.finish(signer, &facts, &manifest, &signature),
+            Err(error) => self.take_back(None, "disk", Some(&error)),
+        };
+        // it was begun, so it is not said to be refused: it may still end
+        finished.unwrap_or_else(|why| waiting(why.word()))
     }
 
-    /// Go on with the release a reboot left half applied, or take it back when its generation is over.
+    /// Go on with the release a reboot left half applied, or take it back when its generation is over or the disk does
+    /// not give back what it came as.
     fn finish(
         &mut self,
         signer: &Ed25519Verifier,
@@ -146,18 +156,46 @@ impl<H: Host> Updates<H> {
         manifest: &[u8],
         signature: &Signature,
     ) -> Result<Settled, Reason> {
-        let manifest = open(manifest, signature, signer)?;
-        match verify(&manifest, signature, facts, signer) {
-            Err(Refusal::OtherGeneration { release, host }) if release < host => {
-                let back = self.home.take_back(&manifest, &Sha256Hasher, &mut self.host);
-                Ok(match self.came_to(manifest.sequence, back)? {
-                    Settled::Ended { release, ended, .. } => Settled::TakenBack(release, left_at(&manifest, ended)),
-                    waiting => waiting,
-                })
+        let manifest = match open(manifest, signature, signer) {
+            Ok(manifest) => manifest,
+            // its signature held when it was kept
+            Err(damaged) => return self.take_back(None, Reason::from(damaged).word(), None),
+        };
+        let verified = match verify(&manifest, signature, facts, signer) {
+            Err(why @ Refusal::OtherGeneration { release, host }) if release < host => {
+                return self.take_back(Some(&manifest), Reason::from(why).word(), None)
             }
-            // its artifact was on the disk whole before it was begun
-            verified => self.apply(&verified?, &[]),
+            verified => verified?,
+        };
+        // its artifact was on the disk whole before it was begun, and comes from nowhere else
+        match self
+            .home
+            .apply(&verified, &mut io::empty(), &Sha256Hasher, &mut self.host)
+        {
+            Err(Halt::NotTheArtifact) => self.take_back(Some(&manifest), Reason::OtherArtifact.word(), None),
+            Err(Halt::Artifact(error)) => self.take_back(Some(&manifest), "disk", Some(&error)),
+            applied => self.came_to(manifest.sequence, applied),
         }
+    }
+
+    /// Take back the release left half applied, by the manifest it came with where the disk still has it.
+    fn take_back(
+        &mut self,
+        kept: Option<&Manifest>,
+        why: &'static str,
+        said: Option<&io::Error>,
+    ) -> Result<Settled, Reason> {
+        let begun = self.home.last().ok_or(Reason::UnexplainedJournal)?.begun.clone();
+        let back = self.home.take_back(kept, &Sha256Hasher, &mut self.host);
+        Ok(match self.came_to(begun.sequence, back)? {
+            Settled::Ended { release, ended, .. } => Settled::TakenBack {
+                release,
+                to: left_at(&begun, ended),
+                why,
+                answer: said.map(ToString::to_string),
+            },
+            waiting => waiting,
+        })
     }
 
     fn take(&mut self, signer: &Ed25519Verifier, facts: &HostFacts, offered: &Envelope) -> Result<Settled, Reason> {
@@ -242,10 +280,10 @@ fn waiting(why: &'static str) -> Settled {
 }
 
 /// Where the host of a release that was taken back stands.
-fn left_at(manifest: &Manifest, ended: Ended) -> &'static str {
+fn left_at(taken_back: &Begun, ended: Ended) -> &'static str {
     match ended {
         // what it had changed stays, until the next release replaces it
-        Ended::Stuck if manifest.rollback.is_none() => "nothing",
+        Ended::Stuck if taken_back.rollback.is_none() => "nothing",
         Ended::Stuck => "stuck",
         _ => "healthy_release",
     }

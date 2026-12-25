@@ -132,7 +132,7 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
             Settled::Halted { .. } => self.settled_nothing(),
             // offered now, it was offered at a moment when no work of the customer's was under way
             Settled::Brought(_) => AT_ONCE_MS,
-            Settled::TakenBack(..) => {
+            Settled::TakenBack { .. } => {
                 self.untold = self.updates.last_ending();
                 AT_ONCE_MS
             }
