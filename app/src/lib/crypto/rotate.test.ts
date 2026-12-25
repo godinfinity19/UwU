@@ -163,10 +163,15 @@ describe('rotating while a value changes', () => {
     expect(writes.flatMap((query) => query.filters.map(([column]) => column))).not.toContain('addresses_ciphertext')
   })
 
-  it('leaves the settings handed over to the new server alone: they are sealed to its key, not to ours', async () => {
+  it('passes over the settings handed to the new server, which its key alone opens, and says so', async () => {
     const handed = JSON.stringify({ v: 1, lock: 'ab12', sealed: {} })
     state.db.tables.org_secrets = [{ id: 's1', org_id: ORG, key: 'handover.sealed_settings', value_ciphertext: handed }]
-    expect(await rotateEncryptedColumns()).toMatchObject({ scanned: 0, failures: [] })
+    expect(await rotateEncryptedColumns()).toMatchObject({ scanned: 0, rewritten: 0, passedOver: 1, failures: [] })
     expect(rowOf('org_secrets').value_ciphertext).toBe(handed)
+  })
+
+  it('passes over no other row it cannot open: that is a failure', async () => {
+    state.db.tables.org_secrets = [{ id: 's1', org_id: ORG, key: 'handover.other', value_ciphertext: '{"v":1}' }]
+    expect(await rotateEncryptedColumns()).toMatchObject({ passedOver: 0, failures: [{ table: 'org_secrets', id: 's1' }] })
   })
 })

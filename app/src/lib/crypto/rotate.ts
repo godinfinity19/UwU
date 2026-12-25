@@ -4,7 +4,6 @@ import { z } from 'zod'
 
 import { decryptSecret, encryptSecret, isSealedWithActiveKey, keyFingerprint } from './encryption'
 import { getEncryptionKey, getPreviousEncryptionKey } from '@/lib/env'
-import { HANDOVER_ROW_KEY } from '@/lib/secrets/handover-row'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import type { Database } from '@/types/db'
 
@@ -69,6 +68,12 @@ export type RotationTarget = {
   }
 }[RotatableTable]
 
+/**
+ * The one row of `org_secrets` the vault key never sealed: settings handed to a new server, sealed to that server's
+ * key. Passed over by this name and counted; every other row that cannot be opened is a failure.
+ */
+const HANDOVER_ROW_KEY = 'handover.sealed_settings'
+
 /** How many times a row that keeps changing is read and written before it is left for the next run. */
 const WRITE_ATTEMPTS = 3
 
@@ -119,6 +124,8 @@ export type RotationReport = {
   alreadyCurrent: number
   /** values left as they were because their row changed at every try: run again */
   unsettled: number
+  /** rows the vault key never sealed, left alone by name */
+  passedOver: number
   failures: RotationFailure[]
 }
 
@@ -132,6 +139,7 @@ export async function rotateEncryptedColumns(): Promise<RotationReport> {
     rewritten: 0,
     alreadyCurrent: 0,
     unsettled: 0,
+    passedOver: 0,
     failures: [],
   }
 
@@ -141,7 +149,10 @@ export async function rotateEncryptedColumns(): Promise<RotationReport> {
       report.failures.push({ table: target.table, id: '—', column: '*', reason: rows })
       continue
     }
-    for (const row of rows) await resealRow(db, target, row, report)
+    for (const row of rows) {
+      if (target.table === 'org_secrets' && row.key === HANDOVER_ROW_KEY) report.passedOver += 1
+      else await resealRow(db, target, row, report)
+    }
   }
 
   return report
@@ -157,9 +168,9 @@ type SealedRow = z.infer<typeof sealedRowsSchema>[number]
 
 /** The table's sealed rows, or the one of them named; why they could not be read, as a string. */
 async function readSealed(db: Db, target: RotationTarget, id?: string): Promise<SealedRow[] | string> {
-  const columns = ['id', ...target.columns, ...(target.version ? [target.version] : [])].join(',')
-  let query = db.from(target.table).select(columns)
-  if (target.table === 'org_secrets') query = query.filter('key', 'neq', HANDOVER_ROW_KEY)
+  const named = target.table === 'org_secrets' ? ['key'] : []
+  const columns = ['id', ...named, ...target.columns, ...(target.version ? [target.version] : [])].join(',')
+  const query = db.from(target.table).select(columns)
   const { data, error } = await (id === undefined ? query : query.eq('id', id))
   if (error) return `read failed: ${error.message}`
   /* A dynamic column list types the result as an error string, so the rows

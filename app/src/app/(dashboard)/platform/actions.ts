@@ -46,6 +46,12 @@ export async function rotateEncryptionKeyAction(_prev: PlatformState, _formData:
 
 /** What the administrator who pressed the button needs to hear, and do next. */
 function rotationAnswer(copy: PlatformCopy, report: RotationReport): PlatformAnswer {
+  const answer = sealingAnswer(copy, report)
+  if (report.passedOver === 0) return answer
+  return { ...answer, text: `${answer.text} ${say(copy.rotate.passedOver, { count: report.passedOver })}` }
+}
+
+function sealingAnswer(copy: PlatformCopy, report: RotationReport): PlatformAnswer {
   if (report.failures.length > 0 || report.unsettled > 0) return leftOver(copy, report)
   if (report.rewritten === 0) {
     return { ok: true, text: say(copy.rotate.nothing, { current: report.alreadyCurrent, key: report.activeKeyId }) }

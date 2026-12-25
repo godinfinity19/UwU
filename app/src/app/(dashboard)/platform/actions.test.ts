@@ -54,7 +54,7 @@ beforeEach(() => {
   state.locale = 'en'
   state.told = []
   state.rotate.mockReset()
-  state.rotate.mockResolvedValue({ scanned: 4, rewritten: 3, alreadyCurrent: 1, unsettled: 0, failures: [], activeKeyId: 'k2', previousKeyConfigured: true })
+  state.rotate.mockResolvedValue({ scanned: 4, rewritten: 3, alreadyCurrent: 1, unsettled: 0, passedOver: 0, failures: [], activeKeyId: 'k2', previousKeyConfigured: true })
   vi.stubEnv('PLATFORM_ADMIN_USER_IDS', ADMIN_ID.toUpperCase())
 })
 afterEach(() => {
@@ -90,7 +90,7 @@ describe('rotateEncryptionKeyAction', () => {
   it('reports a partial pass as a failure, with the counts, and tells which tables it stopped in', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     state.db.user = { id: ADMIN_ID }
-    state.rotate.mockResolvedValue({ scanned: 4, rewritten: 2, alreadyCurrent: 0, unsettled: 0, failures: [{ table: 'org_secrets', id: 'x', column: 'value_ciphertext', reason: 'no key opens it' }], activeKeyId: 'k2', previousKeyConfigured: true })
+    state.rotate.mockResolvedValue({ scanned: 4, rewritten: 2, alreadyCurrent: 0, unsettled: 0, passedOver: 0, failures: [{ table: 'org_secrets', id: 'x', column: 'value_ciphertext', reason: 'no key opens it' }], activeKeyId: 'k2', previousKeyConfigured: true })
     const answer = await press()
     expect(answer.ok).toBe(false)
     expect(answer.text).toMatch(/^Re-sealed 2\. 1 could not be opened/)
@@ -99,9 +99,15 @@ describe('rotateEncryptionKeyAction', () => {
 
   it('never says the previous key may go while a value kept changing', async () => {
     state.db.user = { id: ADMIN_ID }
-    state.rotate.mockResolvedValue({ scanned: 4, rewritten: 3, alreadyCurrent: 0, unsettled: 1, failures: [], activeKeyId: 'k2', previousKeyConfigured: true })
+    state.rotate.mockResolvedValue({ scanned: 4, rewritten: 3, alreadyCurrent: 0, unsettled: 1, passedOver: 0, failures: [], activeKeyId: 'k2', previousKeyConfigured: true })
     expect(await press()).toEqual({ ok: false, text: '1 changed every time they were written and were left as they were. Run this again, and keep the previous key until nothing is left over.' })
     expect(state.told).toEqual([['keys.rotation', expect.stringMatching(/1 kept changing/), 'warning', { why: 'moving' }]])
+  })
+
+  it('says what was passed over beside whatever else it answers', async () => {
+    state.db.user = { id: ADMIN_ID }
+    state.rotate.mockResolvedValue({ scanned: 4, rewritten: 0, alreadyCurrent: 4, unsettled: 0, passedOver: 1, failures: [], activeKeyId: 'k2', previousKeyConfigured: false })
+    expect(await press()).toEqual({ ok: true, text: 'Nothing to re-seal: all 4 values already use key “k2”. Passed over, sealed to the new server and not to this key: 1.' })
   })
 
   it('answers a pass that broke, and tells what broke', async () => {
@@ -115,7 +121,7 @@ describe('rotateEncryptionKeyAction', () => {
   it('answers in the administrator’s language', async () => {
     state.db.user = { id: ADMIN_ID }
     state.locale = 'ar'
-    state.rotate.mockResolvedValue({ scanned: 4, rewritten: 0, alreadyCurrent: 4, unsettled: 0, failures: [], activeKeyId: 'k2', previousKeyConfigured: false })
+    state.rotate.mockResolvedValue({ scanned: 4, rewritten: 0, alreadyCurrent: 4, unsettled: 0, passedOver: 0, failures: [], activeKeyId: 'k2', previousKeyConfigured: false })
     expect(await press()).toEqual({ ok: true, text: 'لا شيء لإعادة ختمه: كل القيم (4) تستخدم المفتاح «k2» أصلًا.' })
   })
 })
