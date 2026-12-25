@@ -68,8 +68,8 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
         let heard = self.product.ask(next_ask(&self.prepared, self.held, self.untold));
         let now = clock();
         let longest = match heard {
-            Ok(Answer::Held(generation)) => self.is_in(now, generation, None)?,
-            Ok(Answer::Release(generation, offered)) => self.is_in(now, generation, Some(offered))?,
+            Ok(Answer::Held(generation)) => self.is_in(&clock, generation, None)?,
+            Ok(Answer::Release(generation, offered)) => self.is_in(&clock, generation, Some(offered))?,
             Ok(Answer::Refused) => {
                 self.log.turned_away(now)?;
                 return Ok(Turn::TurnedAway);
@@ -86,10 +86,15 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
     }
 
     /// The host is in under `generation`: what that asks of its releases, and the longest wait after it.
-    fn is_in(&mut self, now: u64, generation: Generation, offered: Option<Envelope>) -> io::Result<u64> {
+    fn is_in(
+        &mut self,
+        clock: &impl Fn() -> u64,
+        generation: Generation,
+        offered: Option<Envelope>,
+    ) -> io::Result<u64> {
         let was_let_in_now = self.held.is_none();
         if self.held != Some(generation) || self.unsettled > 0 {
-            self.log.held(now, generation)?;
+            self.log.held(clock(), generation)?;
         }
         self.held = Some(generation);
         // the product heard how the last one ended, and a newer one waits for its next ask
@@ -98,13 +103,13 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
         }
         let Some(signer) = &self.prepared.signer else {
             if was_let_in_now {
-                self.log.no_signer(now)?;
+                self.log.no_signer(clock())?;
             }
             return Ok(self.settled());
         };
         let settled = self.updates.settle(signer, &self.prepared.server, generation, offered);
         if settled != self.said {
-            self.log.settled(now, settled)?;
+            self.log.settled(clock(), settled)?;
             self.said = settled;
         }
         Ok(match settled {

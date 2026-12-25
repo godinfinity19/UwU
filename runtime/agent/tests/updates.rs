@@ -55,6 +55,30 @@ fn an_unhealthy_release_goes_back_to_the_one_before_and_says_so() {
     assert_eq!(server.reports(), [(1, Ended::Healthy), (2, Ended::RolledBack)]);
 }
 
+/// Images may take twenty minutes to come: the line a release ends in is what says when it did.
+#[test]
+fn a_release_is_said_to_end_when_it_did_and_not_when_it_was_offered() {
+    let server = Server::new();
+    server.issue(1, '1', None);
+    let mut lines = Vec::new();
+    // each thing asked of the machine takes a second
+    let clock = || NOW + 1_000 * server.asked_of_the_machine() as u64;
+
+    let mut program = server.program(&mut lines);
+    for _ in 0..2 {
+        program.turn(clock).unwrap_or_else(|e| panic!("{e}"));
+    }
+    drop(program);
+
+    let said = String::from_utf8_lossy(&lines);
+    assert!(clock() > NOW);
+    let ended = format!(
+        r#"{{"event":"release","at":{},"release":1,"ended":"healthy"}}"#,
+        clock()
+    );
+    assert!(said.contains(&ended), "{said}");
+}
+
 /// The service manager starts a program that failed again after 30 seconds, so the busiest minute holds the first half
 /// minutes of two runs and the first ask of a third: even then the door hears half of what it takes, or less
 /// (`contract/enrollment/limits.json`).
