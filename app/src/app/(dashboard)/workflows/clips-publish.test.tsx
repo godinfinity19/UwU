@@ -36,6 +36,11 @@ describe('"Keep it" beside an armed "Call off"', () => {
 });
 
 describe('a "Call off"', () => {
+  it('drops its wait when what holds it is closed: closing is a "no" here', () => {
+    findAll<{ onClick: () => void }>(draw(), is('button'))[0]?.props.onClick();
+    expect(findAll<{ dropsOnLeave?: boolean }>(draw(), is(UndoButton))[0]?.props.dropsOnLeave).toBe(true);
+  });
+
   it.each([true, false])('answers its button whether it was done: %s', async (ok) => {
     cancel.mockResolvedValue(ok ? { ok, value: { publications: [] } } : { ok, key: 'err.unexpected' });
     findAll<{ onClick: () => void }>(draw(), is('button'))[0]?.props.onClick();

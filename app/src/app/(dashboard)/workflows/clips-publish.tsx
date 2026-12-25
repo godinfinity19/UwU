@@ -152,7 +152,18 @@ export function WaitingLine({ publication, name, mayCancel, onCalledOff }: { pub
       <div className="sheet-note flex w-full flex-col gap-1.5 p-2">
         <p className="text-ink-800">{t('pub.cancel.confirm')}</p>
         <div className="flex flex-wrap gap-1.5">
-          <UndoButton ref={yes} label={t('pub.cancel.yes')} doneLabel={t('undo.cancelled')} icon="close" tone="danger" context={name} disabled={pending} onCommit={callOff} />
+          <UndoButton
+            ref={yes}
+            label={t('pub.cancel.yes')}
+            doneLabel={t('undo.cancelled')}
+            icon="close"
+            tone="danger"
+            context={name}
+            disabled={pending}
+            // closing the window that holds the question means "keep it", as on the other questions
+            dropsOnLeave
+            onCommit={callOff}
+          />
           <Button
             ref={keep}
             size="sm"
