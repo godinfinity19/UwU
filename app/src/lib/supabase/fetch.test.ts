@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { onDatabaseWrite, type Written } from '@/lib/status-cache/writes'
+
 import { createSupabaseAdminClient } from './admin'
 import { IDEMPOTENT, supabaseFetch } from './fetch'
 import { createSupabaseServerClient } from './server'
@@ -452,5 +454,29 @@ describe('telling of a request Supabase refused', () => {
     network({ refuses: () => json({ code: 500, error_code: 'unexpected_failure', msg: 'Database error finding user' }, 500) })
     await settle(db.auth.getUser('header.payload.signature'))
     expect(told().map(({ line, tags }) => [line, tags])).toEqual([['[supabase] GET /auth/v1/user was refused (500, http-500)', { code: 'http-500' }]])
+  })
+})
+
+describe('what a cache of the summary hears', () => {
+  afterEach(() => onDatabaseWrite(null))
+
+  it('a write of either client names its organization before and after, and a read says nothing', async () => {
+    const heard: Written[] = []
+    onDatabaseWrite((orgs) => heard.push(orgs))
+    network({})
+    await settle(createSupabaseAdminClient().from('workflow_runs').select('id').eq('org_id', ORG))
+    expect(heard).toEqual([])
+    await settle(createSupabaseAdminClient().from('workflow_runs').insert({ org_id: ORG }))
+    const person = await createSupabaseServerClient()
+    await settle(person.from('engine_connections').update({ label: 'x' }).eq('org_id', ORG))
+    expect(heard).toEqual([[ORG], [ORG], [ORG], [ORG]])
+  })
+
+  it('a write the network lost is told too', async () => {
+    const heard: Written[] = []
+    onDatabaseWrite((orgs) => heard.push(orgs))
+    network({ lost: 1 })
+    await settle(createSupabaseAdminClient().rpc('provision_org', { p_name: 'Acme', p_slug: 'acme', p_owner: 'u-1' }))
+    expect(heard).toEqual(['all', 'all'])
   })
 })
