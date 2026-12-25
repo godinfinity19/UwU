@@ -54,14 +54,22 @@ impl Service {
 
     /// The component answers `status` on the loopback, until the test ends.
     fn answers(&mut self, component: Component, status: &'static str) {
+        self.answers_by_path(component, move |_| status);
+    }
+
+    /// The component answers each path it is asked for as `answer` says.
+    fn answers_by_path(&mut self, component: Component, answer: impl Fn(&str) -> &'static str + Send + 'static) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
         self.doors
             .push((component, listener.local_addr().unwrap_or_else(|e| panic!("{e}"))));
         thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(mut stream) = stream else { return };
-                let _ = stream.read(&mut [0; 512]);
-                let _ = write!(stream, "{status}");
+                let mut asked = [0; 512];
+                let length = stream.read(&mut asked).unwrap_or_default();
+                let asked = String::from_utf8_lossy(&asked[..length]);
+                let path = asked.split(' ').nth(1).unwrap_or_default();
+                let _ = write!(stream, "{}", answer(path));
             }
         });
     }
@@ -216,6 +224,30 @@ fn a_host_is_not_healthy_while_one_of_them_is_not() {
 
         assert!(!service.is_healthy(), "{name}");
     }
+}
+
+/// n8n says on `/healthz` that it listens, seconds before its database is where its version needs it (measured: 5 s on an
+/// empty one), and says so at every start of an engine that never gets there. Asked there, that release would be healthy.
+#[test]
+fn an_engine_that_listens_is_not_well_until_its_database_is_ready() {
+    const YES: &str = "HTTP/1.1 200 OK\r\n\r\n";
+    const NOT_YET: &str = "HTTP/1.1 503 Service Unavailable\r\n\r\n";
+    let mut moving = Service::new();
+    moving.installed(Component::Engine);
+    moving.answers_by_path(Component::Engine, |path| if path == "/healthz" { YES } else { NOT_YET });
+    assert!(!moving.is_healthy());
+
+    let mut ready = Service::new();
+    for component in [Component::Engine, Component::Media] {
+        ready.installed(component);
+        let its_own = if component == Component::Engine {
+            "/healthz/readiness"
+        } else {
+            "/healthz"
+        };
+        ready.answers_by_path(component, move |path| if path == its_own { YES } else { NOT_YET });
+    }
+    assert!(ready.is_healthy());
 }
 
 #[test]

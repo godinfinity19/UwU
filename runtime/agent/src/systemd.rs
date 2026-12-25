@@ -95,7 +95,7 @@ impl Systemd {
     fn is_well(&self, component: Component) -> bool {
         let door = self.doors.iter().find(|(named, _)| *named == component);
         self.ask(&["is-active", "--quiet", unit(component)]).is_ok()
-            && door.is_some_and(|(_, address)| answers(*address).unwrap_or(false))
+            && door.is_some_and(|(_, address)| answers(*address, question(component)).unwrap_or(false))
     }
 }
 
@@ -157,13 +157,22 @@ fn door(component: Component) -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], port))
 }
 
+/// What a component is asked there. The engine listens before its database is where its version needs it, and says on
+/// `/healthz` that it is well all the while.
+fn question(component: Component) -> &'static str {
+    match component {
+        Component::Engine => "/healthz/readiness",
+        Component::Media | Component::VaultRuntime => "/healthz",
+    }
+}
+
 /// Whether what listens there says it is well. A connection alone says nothing: Docker takes it for a container that is
 /// not up.
-fn answers(address: SocketAddr) -> io::Result<bool> {
+fn answers(address: SocketAddr, question: &str) -> io::Result<bool> {
     let mut stream = TcpStream::connect_timeout(&address, ANSWER_WITHIN)?;
     stream.set_read_timeout(Some(ANSWER_WITHIN))?;
     stream.set_write_timeout(Some(ANSWER_WITHIN))?;
-    stream.write_all(b"GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n")?;
+    stream.write_all(format!("GET {question} HTTP/1.0\r\nHost: localhost\r\n\r\n").as_bytes())?;
     let mut start = [0; WELL[0].len()];
     stream.read_exact(&mut start)?;
     Ok(WELL.contains(&&start[..]))
