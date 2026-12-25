@@ -1,0 +1,6 @@
+[Unit]
+Description=A mail that %i failed
+
+[Service]
+Type=oneshot
+ExecStart=/opt/uwu/data/trouble.py %i

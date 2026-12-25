@@ -1,0 +1,40 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+(services) {
+	handle /healthz {
+		respond "ok"
+	}
+	handle_path /auth/v1/* {
+		reverse_proxy auth:9999
+	}
+	handle_path /rest/v1/* {
+		reverse_proxy rest:3000
+	}
+	handle_path /storage/v1/* {
+		reverse_proxy storage:5000
+	}
+	handle {
+		respond 404
+	}
+}
+# from inside the server
+:8000 {
+	import services
+}
+# from outside, through whatever carries its name: the door key first, on top of each service's own keys
+:8001 {
+	@stranger not header x-uwu-door {$DOOR_KEY}
+	route {
+		respond @stranger "closed" 403
+		request_header -x-uwu-door
+		import services
+	}
+}
+# the mail templates, for the sign-in service alone: it reads them over HTTP and in no other way
+:8002 {
+	root * /mail
+	file_server
+}

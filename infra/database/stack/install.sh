@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Puts the stack up, or brings it to what these files say. Safe to run again: the secrets are made once and kept.
+set -euo pipefail
+umask 077
+. "$(dirname "$0")/lib.sh"
+[ -s "$H/settings.env" ] || { echo "settings.env is missing: copy settings.env.example and fill it in" >&2; exit 2; }
+
+if [ ! -s "$H/secrets.env" ]; then
+  python3 -I - > "$H/secrets.env" <<'MAKE'
+import base64, hashlib, hmac, json, secrets, time
+
+def part(value):
+    return base64.urlsafe_b64encode(value).rstrip(b'=').decode()
+
+def key(role):
+    now = int(time.time())
+    claims = {'role': role, 'iss': 'uwumat9', 'iat': now, 'exp': now + 5 * 365 * 86400}
+    body = '.'.join(part(json.dumps(one, separators=(',', ':')).encode()) for one in ({'alg': 'HS256', 'typ': 'JWT'}, claims))
+    return f"{body}.{part(hmac.new(jwt_secret.encode(), body.encode(), hashlib.sha256).digest())}"
+
+jwt_secret = secrets.token_hex(32)
+for name in ('POSTGRES', 'AUTHENTICATOR', 'AUTH_ADMIN', 'STORAGE_ADMIN', 'REDIS'):
+    print(f'{name}_PASSWORD={secrets.token_hex(24)}')
+print(f"JWT_SECRET={jwt_secret}\nANON_KEY={key('anon')}\nSERVICE_ROLE_KEY={key('service_role')}\nDOOR_KEY={secrets.token_hex(32)}")
+MAKE
+  echo "secrets made: $(cut -d= -f1 "$H/secrets.env" | paste -sd' ')"
+fi
+load
+MAIL_PASSWORD=$(held SUPPORT_MAIL_PASSWORD); export MAIL_PASSWORD
+
+# one signing key, ours; every service believes it and the old public ones
+eval "$(OLD_PUBLIC_KEYS=${OLD_PUBLIC_KEYS:-[]} python3 -I - <<'KEYS'
+import base64, json, os, shlex
+ours = {'kty': 'oct', 'kid': 'ours', 'alg': 'HS256', 'k': base64.urlsafe_b64encode(os.environ['JWT_SECRET'].encode()).rstrip(b'=').decode()}
+old = [{name: key[name] for name in ('kty', 'kid', 'alg', 'crv', 'x', 'y', 'n', 'e') if name in key} | {'key_ops': ['verify']} for key in json.loads(os.environ['OLD_PUBLIC_KEYS'])]
+print('export JWT_KEYS=' + shlex.quote(json.dumps([ours | {'key_ops': ['sign', 'verify']}, *old])))
+print('export JWT_JWKS=' + shlex.quote(json.dumps({'keys': [ours, *old]})))
+KEYS
+)"
+
+# Redis holds derived, short-lived answers alone: one user, our prefix, no power over the server
+printf 'user default off\nuser health on nopass resetkeys resetchannels -@all +ping\nuser uwu on #%s ~uwu:* resetchannels -@all +@read +@write +@connection +@transaction +ttl +pttl +expire +exists -@dangerous -@admin -keys\n' \
+  "$(printf '%s' "$REDIS_PASSWORD" | sha256sum | cut -d' ' -f1)" > "$H/start/users.acl"
+# the services read these as their own users
+chmod 0755 "$H/start" "$H/mail"; find "$H/start" "$H/mail" -type f -exec chmod 0644 {} +
+
+# the socket's folder belongs to the image's own postgres user, whatever number that has
+install -d -m 0755 "$SOCKET_FOLDER"
+chown "$(docker run --rm --network none --entrypoint id "$(sed -n 's/^ *image: \(supabase\/postgres.*\)/\1/p' "$H/compose.yaml")" -u postgres)" "$SOCKET_FOLDER"
+quietly() { local said; said=$("$@" 2>&1) || { printf '%s\n' "$said" | tail -5 >&2; return 1; }; }
+quietly compose config --quiet
+quietly compose pull
+up() { quietly compose up -d --wait --wait-timeout 120 --remove-orphans; }
+# a database that was down until now is still called unhealthy for a few seconds after it starts, and the rest gives up at once
+up || { echo "once more, in 15 s" >&2; sleep 15; up; }
+docker ps --filter "label=com.docker.compose.project=$STACK" --format '{{.Names}} | {{.Status}}'
