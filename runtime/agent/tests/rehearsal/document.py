@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes the first-boot document of a rehearsal: the product's own (`tests/contract/first-boot`), with the product and
-its registry stood in for on the host itself, since a machine made for this has no route to them, then two releases.
+its registry stood in for on the host itself, since a machine made for this has no route to them, then three releases.
 cloud-init runs it whole, in the container `run.sh` starts, or on any Ubuntu 24.04 made for this and thrown away after,
 which must reach Ubuntu's archive, and ghcr.io for the engine's image (`images.sh`).
 

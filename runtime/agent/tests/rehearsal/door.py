@@ -31,7 +31,7 @@ def answer(ask: dict) -> dict:
     if ask["ask"] == "newest":
         for issued in sorted(RELEASES.glob("*.json")):
             if not issued.with_suffix(".ended").exists():
-                return held | {"answer": "release"} | json.loads(issued.read_text())
+                return held | {"answer": "release", "release": int(issued.stem)} | json.loads(issued.read_text())
     return held
 
 

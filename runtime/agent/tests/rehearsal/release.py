@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Issues one release of a rehearsal for the door beside it to offer, as Rust Ops does (`runtime/ops/src/issue.rs`): every
 component installed, then every one started again, going back to the last release that was well. It is signed with the
-published test key whose public half the document gives the host (RFC 8032, `tests/contract/hosting`).
+published test key whose public half the document gives the host (RFC 8032, `tests/contract/hosting`), or by whoever holds
+another seed.
 
-USAGE  python3 release.py <number> <the digest of the engine's image>
+USAGE  python3 release.py <number> <the digest of the engine's image> [<another signer's seed, in hex>]
 """
 
 import hashlib
@@ -43,22 +44,22 @@ def manifest(number: int, stack: str) -> str:
     )
 
 
-def signature(text: str) -> str:
+def signature(text: str, seed: str) -> str:
     with tempfile.TemporaryDirectory() as folder:
         key, message = pathlib.Path(folder, "key"), pathlib.Path(folder, "message")
-        key.write_bytes(ED25519 + bytes.fromhex(GIVEN["seedHex"]))
+        key.write_bytes(ED25519 + bytes.fromhex(seed))
         message.write_text(text)
         sign = ["openssl", "pkeyutl", "-sign", "-rawin", "-keyform", "DER", "-inkey", str(key), "-in", str(message)]
         return subprocess.run(sign, check=True, capture_output=True).stdout.hex()
 
 
 def main() -> None:
-    number, digest = int(sys.argv[1]), sys.argv[2]
+    number, digest, seed = int(sys.argv[1]), sys.argv[2], (sys.argv[3:] or [GIVEN["seedHex"]])[0]
     stack = f"uwu-stack 1\nengine n8n {GIVEN['reader']['registry']}/n8n-io/n8n@{digest}\n"
     text = manifest(number, stack)
     issued = RELEASES / f"{number}.json"
     partial = issued.with_suffix(".partial")
-    partial.write_text(json.dumps({"manifest": text, "signature": signature(text), "artifact": stack}))
+    partial.write_text(json.dumps({"manifest": text, "signature": signature(text, seed), "artifact": stack}))
     partial.rename(issued)
 
 

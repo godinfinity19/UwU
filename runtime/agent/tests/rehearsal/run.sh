@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# A server's first boot, two signed releases and a reboot, on a real systemd with cloud-init, polkit, Docker and the
-# packages of Ubuntu's archive, in a container made for it: `first-boot.sh` shows what the first boot asks for, this shows
-# what comes of it. By hand, after a change to the command, the program, a unit or a component's file; it needs Docker,
+# A server's first boot, three releases and a reboot, on a real systemd with cloud-init, polkit, Docker and the packages
+# of Ubuntu's archive, in a container made for it: `first-boot.sh` shows what the first boot asks for, this shows what
+# comes of it. By hand, after a change to the command, the program, a unit or a component's file; it needs Docker,
 # python3, Ubuntu's archive and ghcr.io, and about five minutes.
 #
 # Everything it makes is named uwu-agent-trial-* and is taken away at the end, unless KEEP=1 leaves it to be looked at.

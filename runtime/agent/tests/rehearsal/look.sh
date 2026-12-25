@@ -3,8 +3,8 @@
 # systemd at every one after it (`stand.sh`), so a machine nobody can sign in to says it on its console, in
 # /var/log/cloud-init-output.log and in `journalctl --unit uwu-rehearsal-look`.
 #
-# USAGE  bash look.sh <part>...   first_boot: what the first boot left; releases: what two releases do, which it issues;
-#                                 still_runs: what an earlier boot installed
+# USAGE  bash look.sh <part>...   first_boot: what the first boot left; releases: what three releases do, which it
+#                                 issues; still_runs: what an earlier boot installed
 set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -128,8 +128,11 @@ runs_as_released() {
   [ "${image##*@}" = "$1" ] && [ "$port" = '5678/tcp -> 127.0.0.1:5678' ]
 }
 
+started_at() { docker inspect --format '{{.State.StartedAt}}' "$ENGINE"; }
+is_untouched_since() { [ "$(started_at)" = "$1" ]; }
+
 releases() {
-  local digest nobodys
+  local digest nobodys since
   digest=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["manifests"][0]["digest"])' "$HERE/images/index.json")
   nobodys="sha256:$(printf '%064d' 0)"
   # its image is brought within the twenty minutes of `uwu-install@.service`
@@ -143,6 +146,10 @@ releases() {
   rm "$HERE/registry-down"
   shows 'the engine is what it was before it' runs_as_released "$digest"
   shows 'its database is ready again' engine_answers
+  since=$(started_at)
+  shows 'a release of another signer is issued' issues 3 "$digest" "$(printf '%064d' 0)"
+  shows 'it is refused, and the product hears why' heard '"release": 3, "ended": "refused", "why": "unsigned"' 60
+  shows 'nothing ran for it' is_untouched_since "$since"
   echo "facts  AppArmor: $(docker inspect --format '{{.AppArmorProfile}}' "$ENGINE"); cgroup $(docker info --format '{{.CgroupVersion}}')"
   echo "facts  $(docker stats --no-stream --format '{{.Name}}: {{.MemUsage}}, {{.PIDs}} processes' "$ENGINE")"
 }
