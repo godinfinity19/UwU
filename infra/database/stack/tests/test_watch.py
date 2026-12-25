@@ -49,6 +49,28 @@ class OneMail(unittest.TestCase):
         self.server.look()
         self.assertEqual([subject for subject, _ in self.server.mails], ['Server: database is down'])
 
+    def test_what_cannot_be_looked_at_for_a_while_is_not_told_twice(self):
+        self.server.database = 'f|99|100'
+        self.server.look(times=5)
+        self.server.database = ''
+        self.server.look(times=5)
+        self.server.database = 'f|99|100'
+        self.server.look(times=5)
+        self.assertEqual([subject for subject, _ in self.server.mails], ['Server: connections is down', 'Server: database is down'])
+
+    def test_a_health_address_that_answers_something_else_does_not_stop_the_watch(self):
+        for answer in ('[]', '7', '"ok"', 'null'):
+            server = Server(self)
+            server.answers[SITE] = answer
+            server.look(times=5)
+            self.assertEqual([subject for subject, _ in server.mails], [f'Server: {SITE} is down'], answer)
+
+    def test_a_media_service_that_does_not_answer_is_asked_once_an_hour(self):
+        self.server.settings(WATCHED_KEPT='media')
+        self.server.kept = ''
+        self.server.look(times=10)
+        self.assertEqual(sum('uwu_media.kept' in command for command in self.server.asked), 1)
+
 
 class WhatIsLookedAt(unittest.TestCase):
     def setUp(self):

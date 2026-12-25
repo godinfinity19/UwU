@@ -67,6 +67,8 @@ def ways_in():
     for url in setting('WATCHED_SITES').split():
         try:
             health = json.loads(said('curl', '-s', '-m', '15', url))
+            if not isinstance(health, dict):  # JSON, and no health: it must not end the whole look
+                raise ValueError
             yield url, health.get('status') == 'ok' and health.get('databaseAnswers', True) is True, f"{health.get('status')}, its database answers: {health.get('databaseAnswers')}"
         except ValueError:
             yield url, False, 'no answer'
@@ -96,6 +98,8 @@ def kept_runs():
     for container in setting('WATCHED_KEPT').split():
         kept = STATE.parent / f'kept.{container}'
         if not kept.exists() or time.time() - kept.stat().st_mtime > 3600:
+            # asked, whatever comes of it: a minute's wait at every look could outlast the unit, and then nobody is told
+            kept.touch()
             line = said('docker', 'exec', container, 'python3', '-m', 'uwu_media.kept', '/var/lib/uwu-media', seconds=60)
             if line:
                 kept.write_text(line, encoding='utf-8')
@@ -130,7 +134,8 @@ def main(asked):
         before = json.loads(STATE.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         before = {}
-    after = {name: counted(before.get(name, [0, 0, False]), well) for name, well, _ in looks}
+    # what could not be looked at this time keeps its count, or a fault already told would be told again
+    after = before | {name: counted(before.get(name, [0, 0, False]), well) for name, well, _ in looks}
     news = [(name, what) for name, _, what in looks if after[name][0] >= LASTING and not after[name][2]]
     if news and tell(news):
         for name, _ in news:
