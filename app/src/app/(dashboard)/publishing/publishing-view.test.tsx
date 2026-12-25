@@ -47,6 +47,18 @@ describe('a publishing page whose accounts could not be read', () => {
   const page = (accounts: [] | null): ReactNode => render(() => PublishingView({ accounts, choice: null, outcome: null, signIn: null, availability: {} as never, problem: null }));
   const said = (drawn: ReactNode): unknown[] => findAll<{ children?: unknown }>(drawn, is(Callout)).map((callout) => callout.props.children);
 
+  // the head's button would offer to connect what may well be connected already
+  it('offers no connection from its head either', () => {
+    mount();
+    const offered = (accounts: [] | null): number => {
+      const drawn = render(() => PublishingView({ accounts, choice: null, outcome: null, signIn: null, availability: { meta: true } as never, problem: null }));
+      const head = findAll(drawn, (element) => 'connected' in (element.props as object))[0] as ReactElement;
+      return findAll(render(() => (head.type as (props: unknown) => ReactNode)(head.props)), is(Button)).length;
+    };
+
+    expect([offered(null), offered([])]).toEqual([0, 1]);
+  });
+
   it('says so, and offers no list that would read as nothing connected', () => {
     mount();
     expect(findAll(page(null), is(Segmented))).toEqual([]);

@@ -904,6 +904,21 @@ describe('startFromVideo', () => {
         expect((await startWith({ evenIfRunning: true })).ok).toBe(true);
       });
 
+      // the minute keeps the pick's run and then moves its job on: whichever is read first, the other must see it
+      it('is seen when the minute starts it between the two questions', async () => {
+        state.db.tables.channel_videos = [listed()];
+        state.db.tables.automation_jobs = [pick()];
+        state.db.afterRead = (query) => {
+          if (query.table !== 'workflow_runs' && query.table !== 'automation_jobs') return;
+          state.db.afterRead = undefined;
+          (state.db.tables.workflow_runs ??= []).push(run({ id: OTHER_RUN, engine_run_id: '99', status: 'queued', request: askedFor() }));
+          Object.assign(state.db.tables.automation_jobs![0]!, { step: 'make' });
+        };
+        state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'queued' })));
+        expect(await startWith()).toEqual({ ok: false, key: 'clips.err.alreadyRunning' });
+        expectNothingStarted();
+      });
+
       it('is not held by a pick of another video, one past its start, or one of another workspace', async () => {
         state.db.tables.channel_videos = [listed(), listed({ id: 'row-2', video_id: 'aBcDeFgHiJk' }), listed({ id: 'row-3', org_id: OTHER_ORG })];
         state.db.tables.automation_jobs = [

@@ -33,7 +33,7 @@ export function TakeoutWindow({
   onClose: () => void;
 }) {
   const t = useT();
-  const { step, prepared, picked, toggle, sending, send, goOn, skip, uploadOf } = useTakeout(files, installId, choices);
+  const { step, prepared, picked, toggle, sending, send, goOn, anyway, skip, uploadOf } = useTakeout(files, installId, choices);
   const rows = prepared?.ok ? prepared.rows : [];
   const choosing = prepared?.ok && !sending;
   const go = choices.format === 'stories' ? 'takeout.go.stories' : 'takeout.go';
@@ -90,7 +90,7 @@ export function TakeoutWindow({
         ) : sending.running ? (
           <Progress sending={sending} rows={rows} uploadOf={uploadOf} />
         ) : sending.pause ? (
-          <Paused sending={sending} rows={rows} onGoOn={goOn} onSkip={skip} />
+          <Paused sending={sending} rows={rows} onGoOn={goOn} onAnyway={anyway} onSkip={skip} />
         ) : (
           <Done sending={sending} rows={rows} />
         )}

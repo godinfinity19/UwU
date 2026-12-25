@@ -8,7 +8,7 @@ import { Readable } from 'node:stream'
 import { before, test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 
-import { bring, counted, seconds, slowDown, STRETCH_BYTES } from './bodies.mjs'
+import { bring, counted, mostAtTheEngine, seconds, slowDown, STRETCH_BYTES } from './bodies.mjs'
 import { makePerson, signIn } from './people.mjs'
 import { idOf, press } from './product.mjs'
 import { CLIP_BYTES, DASHBOARD, HOMES, clipSum, container, logOf, open, restarts, watchMemory } from './scene.mjs'
@@ -19,6 +19,8 @@ const MANY = 300
 const ACTION_BYTES = 1950 * 1024
 const STANDING_MS = 10_000
 const LAST_BYTES = 64
+/** The stretches the app has room for at once: 56 MiB of files (`IN_APP`, `app/origin/rooms.ts`), 8 each. */
+const STRETCHES_IN_APP = 7
 /** Whoever waits longer than this beside others was held up by them. */
 const AT_ONCE_MS = 5_000
 
@@ -97,8 +99,10 @@ test('files for an engine that takes its time: no more of them stand in the app 
   }
   const watched = watchMemory()
   await Promise.all(people.flatMap((person) => Array.from({ length: 10 }, () => bringer(person))))
-  t.diagnostic(`${watched().most} MiB held at the most, answered ${counted(answers)}`)
+  const atOnce = await mostAtTheEngine()
+  t.diagnostic(`${watched().most} MiB held at the most, ${atOnce} stretches at once, answered ${counted(answers)}`)
   assert.equal(restarts(), already)
+  assert.ok(atOnce <= STRETCHES_IN_APP, `${atOnce} stood in the app at once`)
   assert.ok(answers.includes(200), 'what had a place was taken in')
 })
 

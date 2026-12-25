@@ -46,7 +46,7 @@ export async function syncRuns(s: Session, reached: Reached): Promise<RunSync> {
     status: r.status,
     started_at: r.startedAt,
     finished_at: r.finishedAt,
-    error: r.error ? oneLine(r.error) : null,
+    ...reasonOf(r),
     synced_at: syncedAt,
   }));
   const stored = await storedRuns(s, row.id, rows);
@@ -54,6 +54,15 @@ export async function syncRuns(s: Session, reached: Reached): Promise<RunSync> {
 
   const written = await writeSync(s.orgId, row.id, { ...planSync(rows, stored), gone: left.gone });
   return { landed: written.landed, runs: rows.length, failed: written.failed ? saveFailed(written.failed) : null };
+}
+
+/**
+ * The reason a run's row is written with. Where the engine gives none, as n8n's list never does, the column is left
+ * out and keeps what it holds; a run that succeeded has no reason to keep.
+ */
+function reasonOf(run: EngineRunSummary): { readonly error?: string | null } {
+  if (run.error) return { error: oneLine(run.error) };
+  return run.status === 'succeeded' ? { error: null } : {};
 }
 
 /** The installs of a connection by their workflow at the engine. A run synced without its install would lose the link it has. */
@@ -117,7 +126,7 @@ async function storedRuns(s: Session, connectionId: string, rows: readonly Synce
 }
 
 /** A run as a sync writes it: the engine's view of it, for this organization and connection. */
-type SyncedRun = Omit<WorkflowRunRow, 'id' | 'progress'>;
+type SyncedRun = Omit<WorkflowRunRow, 'id' | 'progress' | 'error'> & { readonly error?: string | null };
 
 /** What a sync read of a run it already keeps. */
 type StoredRun = Pick<WorkflowRunRow, 'engine_run_id' | 'finished_at' | 'progress'>;
@@ -168,8 +177,11 @@ async function writeSync(orgId: string, connectionId: string, plan: SyncPlan): P
   const onConflict = 'connection_id,engine_run_id';
   const answers: WriteAnswer[] = [];
   const failed = (): WriteAnswer['error'] => answers.find((answer) => answer.error)?.error ?? null;
-  // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; every row carries this org's org_id
-  if (plan.ended.length) answers.push(await db.from('workflow_runs').upsert(plan.ended, { onConflict }));
+  // PostgREST writes null into a column some rows of a batch name and others do not, so the two go apart (`reasonOf`)
+  for (const batch of [plan.ended.filter((run) => 'error' in run), plan.ended.filter((run) => !('error' in run))]) {
+    // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; every row carries this org's org_id
+    if (batch.length && !failed()) answers.push(await db.from('workflow_runs').upsert(batch, { onConflict }));
+  }
   // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; every row carries this org's org_id
   if (plan.added.length && !failed()) answers.push(await db.from('workflow_runs').upsert(plan.added, { onConflict, ignoreDuplicates: true }));
   if (!failed()) {

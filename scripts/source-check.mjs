@@ -54,7 +54,7 @@ const TYPES_INPUT = /^app\/.+\.(?:[cm]?ts|tsx|jsonc?)$/
 /**
  * What `npm run deploy:test` judges, so a branch that touched one of these runs it: the workflow whose shares and waits
  * it checks, the one that turns production's settings and the watch over what the repository pins; the packages with the
- * commands they are held to; the scripts that put the app on our own server, and the sign-in mails with the database
+ * commands they are held to; the scripts that put the app and Vault on a server, and the sign-in mails with the database
  * stack that sends them; the scripts under test, the lint rules one of them breaks on purpose, the front of our own
  * server's release with the modules that are its own, and the system a customer's server runs; and wherever one may
  * appear, a Wrangler file, a file that pins an image or a crate, and a suite of Python's. The modules the front shares
@@ -65,6 +65,7 @@ const DEPLOY_INPUT = [
   /^\.github\/(?:dependabot|workflows\/(?:deploy|switch))\.yml$/,
   /^(?:app\/)?package(?:-lock)?\.json$/,
   /^infra\/(?:api|database\/(?:mail|stack))\//,
+  /^runtime\/vault\/(?:deploy\/|tests\/[^/]+\.test\.mjs$)/,
   /^app\/(?:\.eslintrc\.json$|scripts\/|origin\/|src\/lib\/(?:origin\/|contabo\/products\.ts$))/,
   /(?:^|\/)(?:wrangler[^/]*\.(?:jsonc?|toml)|Dockerfile|compose[^/]*\.ya?ml|Cargo\.lock|test_[^/]+\.py)$/,
 ]

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { buildHooksRequest, burnsOf, hookSourceOf, placeOf, readHooksRequest } from './hooks';
 import { buildRunRequest, readRunRequest, type RunRequest } from './request';
@@ -18,6 +18,18 @@ describe('a hooks run\'s request', () => {
     expect(readRunRequest(buildHooksRequest(RUN, [{ written: true }]))).toBeNull();
     expect(readHooksRequest({ v: 1, hooksOf: 'not a run', written: 1, plain: 0 })).toBeNull();
     expect(readHooksRequest(null)).toBeNull();
+  });
+});
+
+describe('how many lines a kept burn may count', () => {
+  it('is as many as a run makes clips (`limits.ts`), never a number of its own', async () => {
+    vi.resetModules();
+    vi.doMock('./limits', () => ({ CLIPS_PER_RUN_MAX: 4 }));
+    const hooks = await import('./hooks');
+    const kept = (written: number) => hooks.readHooksRequest({ v: 1, hooksOf: RUN, written, plain: 0 });
+
+    expect([kept(4)?.written, kept(5)]).toEqual([4, null]);
+    vi.doUnmock('./limits');
   });
 });
 

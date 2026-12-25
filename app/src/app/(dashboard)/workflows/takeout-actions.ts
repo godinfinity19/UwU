@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { fail, isFailure, ok, readFailed, type ActionResult, type Failure } from '@/lib/action-result';
 import { walkVideos } from '@/lib/automation/find-video';
+import { isPickedWaiting } from '@/lib/automation/jobs';
 import { withinAllowance } from '@/lib/guardrails/org-allowance';
 import type { RateLimitPolicy } from '@/lib/guardrails/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -49,10 +50,11 @@ export async function walkChannels(cursor: unknown): Promise<ActionResult<WalkAn
 }
 
 /**
- * Start a run on a video of an archive. One made already is started again only when `again` says the person ticked it:
- * a page read before the last start, as a second tab's is, must not make it twice. That tick is also the person's word
- * for a video whose run still waits or works, so a pull of many never opens the field's window once a video; without it
- * the server refuses as it does everywhere (`startFromVideo`).
+ * Start a run on a video of an archive. One made already is started again only when `again` says the person ticked it,
+ * or pressed to start it anyway: a page read before the last start, as a second tab's is, must not make it twice. That
+ * word also covers a video whose run still waits or works, so a pull of many never opens the field's window once a
+ * video; without it the server refuses as it does everywhere (`startFromVideo`). One that still waits for Google is
+ * refused in words of its own, since nothing was started meanwhile.
  */
 export async function startFromArchive(installId: string, video: unknown, choices: VideoChoices, again: boolean): Promise<ActionResult<{ runId: string }>> {
   const named = videoFromFile.safeParse(video);
@@ -66,6 +68,8 @@ export async function startFromArchive(installId: string, video: unknown, choice
     const { data, error } = await admin.from('channel_videos').select('run_id').eq('org_id', s.orgId).eq('video_id', named.data.videoId);
     if (error) return readFailed('takeout start', 'channel_videos', error);
     if (data.some((row) => row.run_id !== null)) return fail('takeout.err.already');
+    const waits = await isPickedWaiting(s.orgId, named.data.videoId);
+    if (waits !== false) return waits === true ? fail('takeout.err.waits') : waits;
   }
   return startFromVideo(installId, video, { ...choices, evenIfRunning: again === true });
 }

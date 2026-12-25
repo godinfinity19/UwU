@@ -25,7 +25,7 @@
     "release:pack": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/pack-release.mjs",
     "cf:deploy": "node scripts/deploy-guard.mjs && opennextjs-cloudflare deploy --config wrangler.production.jsonc",
     "cf:deploy:dev": "node scripts/deploy-dev.mjs",
-    "deploy:test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"scripts/*.test.mjs\" \"../infra/**/*.test.mjs\""
+    "deploy:test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"scripts/*.test.mjs\" \"../infra/**/*.test.mjs\" \"../runtime/*/tests/*.test.mjs\""
   },
   "dependencies": {
     "@sentry/nextjs": "11.12.0",

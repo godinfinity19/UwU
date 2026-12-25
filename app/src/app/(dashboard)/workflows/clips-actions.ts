@@ -263,10 +263,13 @@ export async function startFromVideo(installId: string, video: unknown, choices:
   const missing = await requireRunWorkflow(opened.reached);
   if (missing) return missing;
 
+  // the waiting picks are read before the runs: one the minute starts between the two is then among the runs
+  const waiting = asked.evenIfRunning === true ? null : await videoWaiting(s.orgId, brought.videoId);
+  if (waiting) return waiting;
   const runs = await findVideoRuns(s, install.connection_id, brought.videoId);
   if (isFailure(runs)) return runs;
   if (asked.evenIfRunning !== true) {
-    const queued = (await videoInQueue(opened.door, runs)) ?? (await videoWaiting(s.orgId, brought.videoId));
+    const queued = await videoInQueue(opened.door, runs);
     if (queued) return queued;
   }
 
@@ -330,9 +333,12 @@ export async function startFromChannel(installId: string, videoRowId: string, ch
   if (missing) return missing;
 
   if (!evenIfRunning) {
+    // the waiting picks before the runs, as a brought file asks them (`startFromVideo`)
+    const waiting = await videoWaiting(s.orgId, video.videoId);
+    if (waiting) return waiting;
     const runs = await findVideoRuns(s, install.connection_id, video.videoId);
     if (isFailure(runs)) return runs;
-    const queued = (await videoInQueue(opened.door, runs)) ?? (await videoWaiting(s.orgId, video.videoId));
+    const queued = await videoInQueue(opened.door, runs);
     if (queued) return queued;
   }
   const destinations = await meantAccounts(s.orgId, asked.destinations);

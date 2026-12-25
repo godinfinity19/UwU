@@ -3,7 +3,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
-import { answered } from '@/lib/answered';
+import { answered, answeredRead } from '@/lib/answered';
 import type { ClipsAutomationView, StoryAutomationView } from '@/lib/automation/automations';
 import type { ChannelAsk, ChannelPage } from '@/lib/automation/channel-page';
 import type { GoogleView } from '@/lib/google-way/view';
@@ -219,10 +219,10 @@ const LIVE: ClipsSource = {
   sample: readSample,
   destinations: readDestinations,
   picture: videoPicture,
-  editor: { read: answered('editor.read', readEditor), write: EDITOR.write, pick: EDITOR.pick, paint: EDITOR.paint },
+  editor: { read: answeredRead('editor.read', readEditor), write: EDITOR.write, pick: EDITOR.pick, paint: EDITOR.paint },
   hooks: { write: EDITOR.hook, burn: answered('hooks.burn', burnHooks) },
-  automation: { read: answered('storyx.read', readFullStoryX), save: answered('storyx.save', saveFullStoryX) },
-  clipsAutomation: { read: answered('clips-automation.read', readFullClips), save: answered('clips-automation.save', saveFullClips) },
+  automation: { read: answeredRead('storyx.read', readFullStoryX), save: answered('storyx.save', saveFullStoryX) },
+  clipsAutomation: { read: answeredRead('clips-automation.read', readFullClips), save: answered('clips-automation.save', saveFullClips) },
   google: { read: (signal) => readGoogleWayOverHttp(fetch, signal), start: startFromChannel, agree: agreeWithGoogle, stop: stopGoogle },
   channel: { read: readChannel, picture: (videoRowId) => `/api/channel-videos/${encodeURIComponent(videoRowId)}/picture` },
 };
