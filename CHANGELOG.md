@@ -10,7 +10,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-24, 20:42 UTC).** Production runs `e2ca267d`: New Vision Rust (Deploy `51661349817`, 15 min
+> **What is live (2026-12-24, 22:35 UTC).** Production runs `2768c40c` (Deploy `51677159826`, all ten jobs green; PRs 149
+> and 150), with the fixes of `BUG-99` and `BUG-100`, whatever "not deployed" beside an older entry still says. Both
+> engines run media 0.19.0 since the same night, each after a backup of its own, and no kept run was removed. Not
+> checked: a real video on 0.19.0, and the one-step return to 0.18.0. **The database is still Supabase's.** An equal copy
+> of it stands on our own server, closed and serving nobody (ADR-229).
+>
+> **Before it (2026-12-24, 20:42 UTC).** Production ran `e2ca267d`: New Vision Rust (Deploy `51661349817`, 15 min
 > 31 s, all jobs green; ADR-228), so every entry below that was on `main` at that commit, whatever "not deployed" beside
 > it still says. Checked after it: both hosts name the commit; 100 looks at the public and sign-in pages, two languages
 > and two widths, no finding; the four approved privacy sentences word for word; no refused request at the database. Later
@@ -30,8 +36,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Fixed
-- **One word without its time no longer throws away ten minutes of sound and ends the run (`BUG-100` → `CL-308`; not
-  deployed).** One of the evening's seven runs on OVH failed at 21:49 UTC with two of its five pieces unheard. Sentry
+- **One word without its time no longer throws away ten minutes of sound and ends the run (`BUG-100` → `CL-308`; live
+  since 22:35 UTC, `2768c40c`).** One of the evening's seven runs on OVH failed at 21:49 UTC with two of its five pieces unheard. Sentry
   shows the speech model had answered: our reader took its answer as one shape and refused it whole, and an answer
   refused that way was asked for once. Cloudflare's schema promises only the text, so the answer is now read a word at
   a time (`transcription/answer.ts`): a broken word is dropped by itself, and a piece that lost more than three words
@@ -61,6 +67,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   reached production.
 
 ### Changed
+- **The privacy policy names the place the data is in (the owner's yes of 2026-12-24, 23:59 UTC; not deployed).** While
+  the database is Supabase's the page says today's words; from the moment ours answers it says the servers in Germany,
+  who runs them, who carries our mail, and that no copy lives longer than five days (`privacy/data-home.ts`).
 - **The V6 branch holds everything `main` shipped up to `963f27e4`** (135 commits: the one field, the ready sample, the
   second run that asks first, the two closed ways). Not merged the other way, and nothing deployed. What the join
   settled: a run's start key is media service 0.18.0 (`main` had taken 0.15.0 to 0.17.0); a start from the page, from an
@@ -69,6 +78,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   `supabase/checks/after-0049.sql`. Found on the way and closed below: `W-310`, `W-311`.
 
 ### Added
+- **The product's database can live on our own server, and moves there and back by a setting (ADR-229; on the branch
+  `claude/own-database`, nothing moved yet).** `infra/database/` holds the services, the copy and its comparison, the
+  server's half of the switch, sealed copies outside the server with a trial restore every night, and the three sign-in
+  mails in both languages. On the site: the address and keys in `OWN_DATABASE`, the four phases of `DATABASE_PHASE`, a
+  door key on every request, a calm page while it moves, `/auth/verify` for a mail's link, and an address of our own for
+  a kept cover. `/api/health` gains `databasePhase`, `databaseAnswers` and `ownDatabaseAnswers`; with no phase set the
+  site uses Supabase as before.
+- **The Switch workflow, and a one-time sealed hand-over of the site's own keys to our server (ADR-230; not pressed, not
+  run).** Both settings that move the site change only there, on `main`, after production was asked, and the tool waits
+  until both hosts say the new value five times in a row.
+- **An engine keeps its ended runs within a share of the disk (ADR-231, media service 0.19.0; on both engines).** A
+  quarter of the disk by default (`UWU_KEPT_RUNS_MAX_GB`), oldest removed first, never the newest or one younger than
+  30 days (`UWU_KEPT_RUNS_MIN_DAYS`); under 5 GB free a new run is refused as `no-room`; an install removes none
+  without `UWU_KEPT_RUNS_AGREED=1`.
 - **The privacy policy says what a consent to Google's own copy of a channel's videos does** (`935e5cb0`, ADR-215; the
   owner's yes of 2026-12-24, 18:47 UTC). One item of section 5 in both languages, held to its facts by
   `legal-pages.test.tsx`. The way itself is open to no workspace (`PRD-69`).
