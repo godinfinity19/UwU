@@ -10,11 +10,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-24, 22:35 UTC).** Production runs `2768c40c` (Deploy `51677159826`, all ten jobs green; PRs 149
+> **What is live (2026-12-25, 02:00 UTC).** Production runs `29ade220` (PR 151), and its database, sign-in and files
+> are on our own PostgreSQL at OVH since 01:58 UTC (ADR-229): seven minutes closed, three of them the pause itself, every
+> table compared before the site opened. The first encrypted copy of it was restored whole, and the server came back by
+> itself from a restart at 02:31 UTC in two minutes. The API still answers from Cloudflare, Redis stands on the server and
+> nothing uses it, and Rust Agent and Vault Runtime are installed nowhere. Not checked: a real person's fresh sign-in.
+>
+> **Before it (2026-12-24, 22:35 UTC).** Production ran `2768c40c` (Deploy `51677159826`, all ten jobs green; PRs 149
 > and 150), with the fixes of `BUG-99` and `BUG-100`, whatever "not deployed" beside an older entry still says. Both
 > engines run media 0.19.0 since the same night, each after a backup of its own, and no kept run was removed. Not
-> checked: a real video on 0.19.0, and the one-step return to 0.18.0. **The database is still Supabase's.** An equal copy
-> of it stands on our own server, closed and serving nobody (ADR-229).
+> checked: a real video on 0.19.0, and the one-step return to 0.18.0. The database was still Supabase's.
 >
 > **Before it (2026-12-24, 20:42 UTC).** Production ran `e2ca267d`: New Vision Rust (Deploy `51661349817`, 15 min
 > 31 s, all jobs green; ADR-228), so every entry below that was on `main` at that commit, whatever "not deployed" beside
@@ -78,14 +83,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   `supabase/checks/after-0049.sql`. Found on the way and closed below: `W-310`, `W-311`.
 
 ### Added
+- **Vault Runtime (`runtime/vault`), the program that runs the vault's functions on a customer's own server (not installed
+  anywhere yet).** One image with three functions: `captions/lines` works alone, `media/moments` asks the company's side
+  for the choice, and `media/analyze` reads only what stands on that server. It comes with its installer, an example
+  flow for n8n and a rehearsal, and it answers nobody without the server's inner key.
+- **The company's side of the vault (`0055`, not applied).** A consumer and its grant are kept with a digest of the
+  secret and never the secret; `POST /api/vault/calls` reserves, runs and settles a call once and stays closed until
+  `VAULT_CALL_DOOR=1`; a tool on `/platform` issues and withdraws them. `supabase/checks/after-0055.sql` is its check.
 - **The move of the database and the way back are rehearsed whole on one machine (`infra/database/rehearsal/`).** Two
   stacks, the server's own scripts, the Worker's bundle and a real browser: people sign up by mail, a publication waits
   for its hour, the site pauses, the copy is compared (87 tables, 92 policies, 1,428 grants), the site settles, goes back,
   moves again and opens. What blocks a free way back is walked too: a closed session, a changed password, one new row.
   Green on 25 December in ten minutes, on the code that was then deployed. `visitor.mjs` looks at a live site while it
   settles, with no account, and writes nothing. The folder's README holds the order both halves follow.
-- **The product's database can live on our own server, and moves there and back by a setting (ADR-229; on the branch
-  `claude/own-database`, nothing moved yet).** `infra/database/` holds the services, the copy and its comparison, the
+- **The product's database can live on our own server, and moves there and back by a setting (ADR-229; live
+  since 01:58 UTC on 25 December).** `infra/database/` holds the services, the copy and its comparison, the
   server's half of the switch, sealed copies outside the server with a trial restore every night, and the three sign-in
   mails in both languages. On the site: the address and keys in `OWN_DATABASE`, the four phases of `DATABASE_PHASE`, a
   door key on every request, a calm page while it moves, `/auth/verify` for a mail's link, and an address of our own for

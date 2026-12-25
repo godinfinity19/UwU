@@ -1,18 +1,34 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-25 (03:15 Cairo) — the infrastructure becomes the plan's; read this first
+> ## Update, 2026-12-25 (05:30 Cairo) — the infrastructure becomes the plan's; read this first
 >
-> - **The owner's order (24 December, 22:05 and 22:59 UTC):** nothing is filmed or sent to Google until the database, the
->   API, Redis, Rust Agent and Vault Runtime run as `NewVisionRust/MASTER-PLAN.md` has them. Never say the plan is
+> - **Goal (the owner's order, 24 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
+>   anything is filmed or sent to Google. Target 1 AM on 26 December, outer edge noon that day. Never say the plan is
 >   applied for what is only built, and never ask them to explain it again.
-> - **The database (ADR-229), on `claude/own-database`:** the services run on our server at OVH, closed, with an equal
->   copy of production in them, and production is still Supabase's. The move is a setting: `DATABASE_PHASE` goes
->   `supabase` → `moving` → `settling` → `own` through the Switch workflow, and the server's half is
->   `infra/database/stack/move/`. Before anything is paused, `/api/health` has to say `ownDatabaseAnswers: true`.
-> - **The way back** is open until `switch.sh open`; after it, only with the owner's word (`back --lose`).
-> - **What needs the owner's hand is one list:** `docs/OWNER_TASKS.md` د-٧٥. **What leaves after the move:** `W-329`.
-> - **Who does what:** one thread writes to the repository; the servers are installed by the thread on the owner's PC.
-> - **Migrations:** `0054` is taken by the agent's fourth word and `0055` by Vault; the next is `0056`.
+> - **Live:** both hosts on `29ade220` (PR 151). The database, sign-in and files are on our own PostgreSQL at OVH since
+>   03:58 Cairo on 25 December (`DATABASE_PHASE=own`, ADR-229); its copies leave encrypted every night and one was
+>   restored whole. Media 0.19.0 on both engines. Rust Ops watches and knows no server.
+> - **Not live:** the API still answers from Cloudflare. Redis stands on the server and nothing uses it. Rust Agent and
+>   Vault Runtime are installed nowhere.
+>
+> | Branch | Holds | State |
+> |---|---|---|
+> | `claude/our-servers` | the move's rehearsal, the sealed hand-over, the vault's door (`0055`), Vault Runtime | reviewed; records to finish, then its pull request |
+> | `claude/api-origin` | the API on our server: `infra/api`, `app/origin`, `app/src/lib/origin` (the signed passage) | tried in closed containers; under review; commit messages to reword |
+> | `claude/status-cache` | the dashboard's summary through Redis, off by default; stands on `claude/api-origin` | finished, measured; to review |
+> | `claude/agent-ready` | Rust Agent on Ubuntu 24.04, signed releases, private images (`0054`) | last checks; to review |
+>
+> - **Next, in order:** the API's rehearsal on OVH, the owner's sealed press on `/platform`, the live switch of the API
+>   (tell the coordinator before and after), Rust Agent's trial under a second Rust Ops with a throwaway company, the
+>   first real server, Vault Runtime's install, one full check, the 29-country trial and its removal, the filming.
+> - **Waits for the owner's own hand:** the sealed press, migrations `0046`, `0054` and `0055`, the doors' settings, and
+>   every deletion: nothing is deleted, wiped or dropped without their own mouse press on a card that says what goes and
+>   whether it can come back. A typed yes never counts for that. The list: `docs/OWNER_TASKS.md` د-٧٥.
+> - **Going back** to the old database loses what was written since the move: `switch.sh back --lose` is their word alone.
+> - **Who does what:** one thread writes to the repository; the servers are installed by the thread on the owner's PC,
+>   through the coordinator. Copies of every branch: `/mnt/project-files/launch/branches/`.
+> - **Migrations:** `0054` is the agent's and `0055` the vault's; the next is `0056`. An hourly scheduled task resumes the
+>   work after a usage limit; it is deleted when the plan is finished.
 
 > ## Update, 2026-12-24 (22:42 Cairo) — New Vision Rust is on production; read this first
 >
